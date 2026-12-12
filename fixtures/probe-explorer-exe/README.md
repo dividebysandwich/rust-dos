@@ -52,8 +52,12 @@ C:\ and no error comes back to the program.
 On rust-dos main the file isn't there, ShellExecuteExA fails with error
 2 (`hInstApp` 2, SE_ERR_FNF), and CreateProcessA fails with error 2.
 
-The built-in Windows shows no folder windows: a folder that
-ShellExecute opens is taken as opened by its Explorer, with no window
-(`open_folder` in `src/win32/shell32/exec.rs`). So its EXPLORER.EXE is
-a program that ends at once with exit code 1, which is what the calling
-program sees on Windows 98 SE.
+The built-in Windows has no Explorer process that could keep a folder
+window open once the Explorer a program started has ended: a window
+goes with the thread that made it. A folder that ShellExecute opens
+gets no window there (`open_folder` in `src/win32/shell32/exec.rs`),
+and the group windows that Program Manager's DDE commands open
+(`src/win32/user32/ddeml.rs`) belong to the program that sends them. So
+its EXPLORER.EXE is a program that ends at once with exit code 1, which
+is what the calling program sees on Windows 98 SE, and opens no folder
+window.

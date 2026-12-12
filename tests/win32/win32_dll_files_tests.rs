@@ -118,6 +118,18 @@ fn run_logged(
     files: &[(&str, &[u8])],
     program: Vec<u8>,
 ) -> (u8, Vec<String>) {
+    let (cpu, lines) = run_machine(test, board, files, program);
+    (cpu.errorlevel, lines)
+}
+
+/// `run_logged`, with the machine as the program left it in place of its
+/// exit code.
+fn run_machine(
+    test: &str,
+    board: Option<Board>,
+    files: &[(&str, &[u8])],
+    program: Vec<u8>,
+) -> (Cpu, Vec<String>) {
     let mut all = files.to_vec();
     all.push(("T.EXE", &program));
     let mut cpu = Cpu::new(scratch(test, &all));
@@ -138,7 +150,7 @@ fn run_logged(
             let printed = [&console.stdout[..], &console.stderr[..]].concat();
             assert!(printed.is_empty(), "{}", String::from_utf8_lossy(&printed));
             let lines = log.borrow().clone();
-            return (cpu.errorlevel, lines);
+            return (cpu, lines);
         }
     }
     let console = cpu.host_console.as_ref().unwrap();
@@ -2179,8 +2191,16 @@ fn starts_explorer() -> Vec<u8> {
     })
 }
 
+/// The Explorer a setup starts as it ends isn't the program the settings
+/// window then asks the almanac about: it is the built-in Windows's own.
 #[test]
 fn explorer_exe_is_there_and_ends_with_exit_code_1() {
-    let exit = run("explorer-exe", None, &[], starts_explorer());
+    let (cpu, _) = run_machine("explorer-exe", None, &[], starts_explorer());
+    let exit = cpu.errorlevel;
     assert_eq!(exit, 0x1F, "the checks that failed: {:05b}", !exit & 0x1F);
+    let last = cpu.almanac.last_program.as_deref().unwrap_or("");
+    assert!(
+        !last.to_ascii_uppercase().ends_with("\\EXPLORER.EXE"),
+        "{last}"
+    );
 }
