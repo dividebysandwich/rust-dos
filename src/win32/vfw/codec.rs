@@ -324,9 +324,7 @@ impl Codec {
                 if (y.width, y.height) != (width as usize, height as usize) {
                     return None;
                 }
-                fn plane<'a>(
-                    p: &oxideav_indeo::indeo5::Iv50Plane<'a>,
-                ) -> super::indeo5::Plane<'a> {
+                fn plane<'a>(p: &oxideav_indeo::indeo5::Iv50Plane<'a>) -> super::indeo5::Plane<'a> {
                     (p.data, p.width, p.height, p.stride)
                 }
                 let indexes =
