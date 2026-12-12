@@ -349,9 +349,9 @@ test('shader switching cannot reuse composed pixels as the xBRZ base', () => {
   assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 3);
 });
 
-test('switching to xBRZ uploads the refreshed frame and its damage immediately', () => {
+function checkXbrzUpload(shownLook) {
   const memory = new WebAssembly.Memory({ initial: 1 });
-  let selected;
+  let selected = shownLook?.name;
   let prepared = false;
   const uploads = [];
   let layouts = 0;
@@ -382,7 +382,7 @@ test('switching to xBRZ uploads the refreshed frame and its damage immediately',
       shader: () => 'xbrz', filter: () => 'sharp', mono: () => false,
       shader_curvature: () => [0, 0], shader_glow: () => 0, aspect: () => '4:3',
     },
-    shownLook: null, shownAspect: '4:3', layout() { layouts++; },
+    shownLook, shownAspect: '4:3', layout() { layouts++; },
   };
   page.draw = load('draw', page);
   const show = load('showPicture', page);
@@ -397,6 +397,14 @@ test('switching to xBRZ uploads the refreshed frame and its damage immediately',
   assert.deepEqual([...overlay.rows], [1, 3]);
   assert.deepEqual([...overlay.pixels], Array(96).fill(33));
   assert.equal(layouts, 1);
+}
+
+test('selecting xBRZ initially uploads the refreshed frame and its damage', () => {
+  checkXbrzUpload(undefined);
+});
+
+test('changing only the shader to xBRZ uploads the refreshed frame immediately', () => {
+  checkXbrzUpload({ name: 'none', filter: 'sharp', mono: false, curvature: [0, 0], glow: 0 });
 });
 
 
