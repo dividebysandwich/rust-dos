@@ -163,6 +163,35 @@ request, including a bug main already had. A finding about a different
 call follows AGENTS.md's lifecycle (step 2): an explanation or an
 issue.
 
+## The evidence pass
+
+A pull request that changes what the emulated DOS or Windows does for a
+program (a call's result, what it leaves in registers and memory, its
+side effects, what a system DLL exports) gets an evidence pass after
+its review (AGENTS.md's lifecycle, step 2). BIOS and hardware changes
+don't need one. A fresh agent runs this in the pull request's worktree,
+given the same things as the reviewer and nothing more:
+
+```
+/code-review xhigh Evidence pass: this pull request changes what the emulated DOS or Windows does for a program. Don't review the code's style or structure. Check, against docs/real-behaviour.md: (1) each claim the description, the comments and the tests make about the real system has a source that counts there, a probe whose source and output are in the pull request or documentation cited by section, and the source shows what is claimed; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, on the system version the program needs, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither); (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use; (4) the game check ran the reviewed head against main and shows the difference the description claims. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers. Don't change code: report only.
+```
+
+The author settles each finding as the review's:
+
+- A claim without a source, or with evidence that doesn't settle it,
+  gets a probe that settles it, or a cited document. Until then the
+  claim comes out of the description, the comments and the tests,
+  and the code follows what the evidence does show.
+- Code that departs from the evidence is fixed in the pull request.
+- A case the change touches that no evidence covers gets a probe if a
+  program could reach it. A case no program can reach gets an issue
+  with the `low-priority` label, and the description says the
+  emulator's choice there rests on no evidence yet.
+
+The comment on the review's judgement calls also lists the evidence
+pass's findings and what became of each. The pull request doesn't go
+ready while one is open.
+
 ## In the pull request
 
 - Give each claim about the real system with its source: the probe's
