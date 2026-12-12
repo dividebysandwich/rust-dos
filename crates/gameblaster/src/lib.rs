@@ -272,13 +272,16 @@ mod tests {
         copy.load(&mut rust_dos_savestate::Reader::new(&w.buf))
             .unwrap();
         assert_eq!(copy.read(0x22A), 0x42);
-        let mut audible = false;
-        for frame in 0..500 {
+        // The tone is low at the save point. Run past the next rising
+        // edge so the comparison reaches the noise riding on the tone.
+        let (mut positive, mut negative) = (false, false);
+        for frame in 0..1000 {
             let (left, right) = gb.render();
             assert_eq!(left, right, "equal levels for amplitude 77h at frame {frame}");
-            audible |= left != 0.0;
+            positive |= left > 0.0;
+            negative |= left < 0.0;
             assert_eq!(copy.render(), (left, right), "frame {frame}");
         }
-        assert!(audible, "both cards stayed silent");
+        assert!(positive && negative, "the output should cross zero");
     }
 }

@@ -896,12 +896,13 @@ mod tests {
         copy.load(&mut rust_dos_savestate::Reader::new(&w.buf))
             .unwrap();
         assert_eq!(copy.envelope_registers(), [0x86, 0x00]);
-        let mut louder_on_left = false;
-        for step in 0..5000 {
-            let (left, right) = chip.step();
-            louder_on_left |= left > right;
-            assert_eq!(copy.step(), (left, right), "step {step}");
+        // After 777 steps the tones are low and the triangle has
+        // advanced twice. At level 2, amplitudes Fh and 9h give 7/64
+        // and 4/64 of full scale (32767).
+        assert_eq!(chip.step(), (3583, 2047));
+        assert_eq!(copy.step(), (3583, 2047));
+        for step in 1..5000 {
+            assert_eq!(copy.step(), chip.step(), "step {step}");
         }
-        assert!(louder_on_left, "9Fh should play louder on the left");
     }
 }

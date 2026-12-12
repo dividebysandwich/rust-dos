@@ -78,7 +78,10 @@ fn the_disney_fifo_fills_on_select_edges_and_drains_at_7khz() {
     assert!(!fifo_full(&mut bus), "Select stayed high");
     bus.io_write(0x37A, 0x04);
     assert!(!fifo_full(&mut bus), "falling edge");
-    disney_write(&mut bus, 0xF0);
+    bus.io_write(0x378, 0xF0);
+    bus.io_write(0x37A, 0x0C);
+    assert!(fifo_full(&mut bus), "the rising edge fills the last slot");
+    bus.io_write(0x37A, 0x04);
     assert!(fifo_full(&mut bus));
     // A rising edge while full must not add another byte.
     bus.io_write(0x378, 0x00);
