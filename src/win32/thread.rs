@@ -1106,7 +1106,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                 .or_else(|| {
                     let queue = wait.queue.as_ref()?;
                     super::user32::message::wait_ready(win32, tid, queue, now)
-                        .then_some(wait.objects.len() as u32)
+                        .then(|| queue.wake_result.unwrap_or(wait.objects.len() as u32))
                 })
                 .or_else(|| {
                     wait.deadline.filter(|&d| now >= d)?;

@@ -1298,6 +1298,29 @@ pub fn asks_hit_test(state: &State, m: &Msg) -> bool {
     is_hit_tested(m.message) && !captured && m.hwnd != DESKTOP && enabled
 }
 
+/// Retarget a mouse message whose original window passed the hit on.
+/// The new window can still put the hit elsewhere with WM_NCHITTEST.
+pub(super) fn retarget_mouse(state: &State, mut m: Msg, hwnd: u32) -> Msg {
+    let offset = m.message - if m.message >= WM_MOUSEMOVE {
+        WM_MOUSEMOVE
+    } else {
+        WM_NCMOUSEMOVE
+    };
+    let hit = hit_test(state, hwnd, m.x, m.y);
+    m.hwnd = hwnd;
+    if hit == HTCLIENT {
+        let (cx, cy) = state.client_origin(hwnd);
+        m.message = WM_MOUSEMOVE + offset;
+        m.wparam = mk_flags(&state.input);
+        m.lparam = super::make_long(m.x - cx, m.y - cy);
+    } else {
+        m.message = WM_NCMOUSEMOVE + offset;
+        m.wparam = hit;
+        m.lparam = super::make_long(m.x, m.y);
+    }
+    m
+}
+
 /// The devices' mouse message `m` as the hit test code `hit` that its
 /// window answered to WM_NCHITTEST makes it: in the client area
 /// (HTCLIENT), the client message, with the point in client coordinates
@@ -4325,6 +4348,32 @@ mod tests {
         // MOUSEEVENTF_MOVE, 10 right and 5 down.
         mouse_event(&mut cpu, &[0x0001, 10, 5, 0, 0]);
         assert_eq!(user(&mut cpu).input.cursor, (w / 2 + 10, h / 2 + 5));
+    }
+
+    #[test]
+    fn input_state_reports_a_key_once_with_a_move_pending() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        message::tests::process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let state = user(&mut cpu);
+        let hwnd = state
+            .new_window(window::Window {
+                tid,
+                ..window::Window::default()
+            })
+            .expect("a window");
+        state.desktop = true;
+        state.input.capture = hwnd;
+        state.input.foreground = tid;
+        state.activation_mut(tid).focus = hwnd;
+        cpu.bus.mouse.move_by(10.0, 0.0);
+        keybd_event(&mut cpu, &[b'A' as u32, 30, 0, 0]);
+        assert_eq!(message::get_input_state(&mut cpu, &[]), Some(1));
+        assert_eq!(message::get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(
+            message::get_queue_status(&mut cpu, &[message::QS_INPUT]),
+            Some((QS_MOUSEMOVE | QS_KEY) << 16)
+        );
     }
 
     /// A grey arrow held down is one WM_KEYDOWN, extended, and stays
