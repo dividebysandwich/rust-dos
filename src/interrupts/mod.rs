@@ -46,7 +46,10 @@ pub fn enter_hle(cpu: &mut Cpu, vector: u8) {
 /// their results back in CF and ZF, from the handler, with the rest of
 /// the flags the INT pushed: DF comes back as the caller set it, as the
 /// five BIOSes in `fixtures/probe-int10-df/` and MS-DOS 5.0 in
-/// `fixtures/probe-dos-df/` do. (Quien94's palette code steps backwards
+/// `fixtures/probe-dos-df/` do. Vectors no probe reaches rest on
+/// that mechanism: a hooked vector runs its driver's handler, not
+/// this trap, and unhooked the DOS default is the same IRET.
+/// (Quien94's palette code steps backwards
 /// through a colour table with DF set and calls INT 10h for each entry;
 /// clearing DF there made the next entry read forwards, past the table.)
 /// The handlers of the hardware interrupts (IRQ 0-7, vectors 08h-0Fh)
