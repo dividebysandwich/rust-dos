@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds FONTDISP.EXE, Wine 1.2.3's fontdisp.c with the conformance
+# Builds FONTDISP.EXE, rust-dos's own fontdisp.c with the conformance
 # tests' framework and runtime, as tests/win32/conformance_tests.rs
 # builds it, in this folder. CC is i686-w64-mingw32-gcc (or a wrapper
 # for WSL's i686-w64-mingw32-gcc-win32). Run from the repository's root.
