@@ -749,10 +749,13 @@ list the kinds (code found in memory at a Sound Blaster reset, a DOS
 program at load or skipped at EXEC, a Win32 program at load, Win32
 shims) and what each fix needs.
 
-- A fix is written for the game's last patched version, with its last
-  official patch installed (as it shipped, if it had none), or for GOG's
-  release. Any other version, such as a release without the last patch
-  or another rerelease, needs a maintainer's approval first.
+- Before any other step, find the game's last patched version: look in
+  the R2 patches bucket, on the game's discs and in its readme, and for
+  the publisher's patches and later releases. Install it, and show the
+  bug on it: a patch may already fix it. The fix is written for that
+  version (as it shipped, if no patch was found), or for GOG's release.
+  Any other version needs a maintainer's approval first. The pull
+  request names the version and says where you looked.
 - Never hand out a patched game file, bytes for a player to change, a
   patch tool, or an upload of any of them. The R2 patches bucket holds
   the publishers' own patches, not ours.
