@@ -357,10 +357,12 @@ def find_in(folder, name, is_dir=False):
 
 
 def cue_track(folder, name):
-    """The file that a CUE sheet in `folder` names `name`, found as
-    rust-dos finds it (find_file in src/cdrom/image.rs): by its relative
-    path below the sheet's folder, else by its file name beside the
-    sheet, each part as written or in any case. An absolute path, or one
+    """The file that a CUE sheet in `folder` names `name`, found in the
+    places rust-dos looks (find_file in src/cdrom/image.rs): by its
+    relative path below the sheet's folder, else by its file name beside
+    the sheet, each part as written or in any case. It finds more than
+    rust-dos, which reads the name as UTF-8 and folds only ASCII letters;
+    both machines read the staged sheet, so that changes nothing. An absolute path, or one
     that climbs out of the folder with "..", counts by its file name
     alone, as it is the ripping machine's. None if it isn't there."""
     for text in host_names(name):
@@ -729,8 +731,9 @@ def parse(argv=None):
     p.add_argument("--log", help="the guest's path of the probe's log")
     p.add_argument("--done", help="the line that ends a complete log, such as done")
     p.add_argument("--settle", type=positive, default=15.0,
-                   help="without --done, the seconds the log stays the same once complete "
-                        "[%(default)s]")
+                   help="without --done, the seconds the log stays the same once complete; "
+                        "with --cd, also the seconds 86Box waits for the CD check's list "
+                        "after the log [%(default)s]")
     p.add_argument("--timeout", type=positive, default=600.0,
                    help="seconds to wait for the log [%(default)s]")
     p.add_argument("--windows-dir", default="C:\\WINDOWS",
@@ -936,10 +939,13 @@ def main(argv=None):
                 elif not r.complete:
                     r.last = data
         if check is not None:
-            readable = cd_readable(check(), a.cd_letter) or readable
+            final = cd_readable(check(), a.cd_letter)
+            if final is not None:
+                readable = final
             if not readable:
                 runs[0].complete = False
-                said = ("never finished its list" if readable is None else
+                said = ("never finished its list (within --settle of the log)"
+                        if readable is None else
                         "listed no CD with a file or folder in it")
                 print(f"== 86Box: at {a.cd_letter}:\\ the guest {said} ({CD_CHECK_LIST[1:]}), "
                       f"so it can't read the disc of --cd {a.cd}; the run counts as failed, "
