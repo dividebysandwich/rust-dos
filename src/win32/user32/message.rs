@@ -1613,10 +1613,15 @@ fn take_message(
         if remove {
             state.queue_mut(tid).quit = None;
         }
+        // It has the time and the cursor's place when it is taken, as on
+        // Windows 98 SE (fixtures/probe-boot-ticks/).
+        let (x, y) = state.input.cursor;
         let m = Msg {
             message: WM_QUIT,
             wparam: code,
             time: crate::idle::windows_millis(now),
+            x,
+            y,
             ..Msg::default()
         };
         return Some((m, None));
@@ -2104,8 +2109,13 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg) -> Option<Next> {
     let remove = t.var(GET_REMOVE) != 0;
     let state = user(cpu);
     let q = state.queue_mut(tid);
-    q.last_time = m.time;
-    q.last_pos = (m.x, m.y);
+    // GetMessageTime and GetMessagePos keep the last message's time and
+    // place through a WM_PAINT or a WM_QUIT, which Windows makes when it
+    // is taken, as Windows 98 SE does (fixtures/probe-boot-ticks/).
+    if !matches!(m.message, WM_PAINT | WM_QUIT) {
+        q.last_time = m.time;
+        q.last_pos = (m.x, m.y);
+    }
     q.changed = 0;
     let result = if flags & WAITS != 0 {
         (m.message != WM_QUIT) as u32
