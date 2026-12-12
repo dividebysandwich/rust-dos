@@ -163,6 +163,47 @@ request, including a bug main already had. A finding about a different
 call follows AGENTS.md's lifecycle (step 2): an explanation or an
 issue.
 
+## The evidence pass
+
+A pull request that changes what the emulated BIOS, DOS, Windows or
+hardware does for a program (a call's result, what it leaves in
+registers and memory, a device register's value or its timing, its side
+effects, what a system DLL exports) gets an evidence pass after its
+review's fixes and before the game check (AGENTS.md's lifecycle, steps 2
+and 3), so that the game check runs on a build with the pass's fixes. A
+fresh agent runs this, given the same things as the reviewer and nothing
+more. It works in the pull request's worktree, or for outside code from
+a checkout of main that reads the worktree's files by their paths, as
+[outside-code.md](outside-code.md) says:
+
+```
+/code-review xhigh Evidence pass: this pull request changes what the emulated BIOS, DOS, Windows or hardware does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns and a chip's or card's datasheet or technical reference counts for its registers, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, for a DOS or Windows call on the system version the program needs, for a BIOS call on the BIOSes that tools/bios_probe.py runs (and where they differ, the description says which one the emulator follows, and the code follows it throughout), for hardware on the card or chip the emulator models, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither); (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
+```
+
+The author checks each finding against the files, as with the review's,
+and rejects one only with evidence that rules it out. A confirmed
+finding is settled this way:
+
+- A claim without a source, or with evidence that doesn't settle it,
+  gets a probe that settles it, or a cited document. Until then the
+  claim comes out of the description, the code's comments and the tests,
+  and the code follows what the evidence does show.
+- Code that departs from the evidence is fixed in the pull request.
+- A case the change touches that no evidence covers gets a probe that
+  makes the call that way, even where the program the work is for
+  doesn't. A case that no probe can set up gets an issue with the
+  `low-priority` label, and the description says the emulator's choice
+  there rests on no evidence yet.
+
+If settling added a probe or a document or changed the code, a new fresh
+agent runs the pass once more, on what settling added or changed. The
+pass also runs again, once its findings are settled, when it stopped at
+the skill's limit on findings (15 at xhigh), which leaves the rest out.
+
+The comment on the review's judgement calls also lists the evidence
+pass's findings, the evidence for each rejected one, and what became of
+each. The pull request doesn't go ready while one is open.
+
 ## In the pull request
 
 - Give each claim about the real system with its source: the probe's

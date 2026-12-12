@@ -5786,17 +5786,27 @@ there is no Inno overwrite option.
 `rust-dos report PROGRAM` tells
 [almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a
 game plays, as *Report settings to Almanac* in the settings window does,
-without starting the emulator. `PROGRAM` is the file on the host that
-players start: the almanac knows the game and its version by its name,
-size and checksums. The settings sent are the ones Rust-DOS would start
-the game with: the configuration file's (or `--config`'s), the options
-given before `report` (`--cycles`, `--core`, `--fps-cap`), and with
+without starting the emulator. `PROGRAM` is the file that players start:
+the almanac knows the game and its version by its name, size and
+checksums. It is a file on the host, or, where the host has no file of
+that path, a full DOS path on a drive the game starts with, such as
+`D:\GAME.EXE` on a CD image: the profile's drives, and the others as
+the machine has them, C: from `-d`, else the configuration, else the
+current folder. Rust-DOS reads that one from the drive as the game
+would, from an ISO, CUE, CHD or disk image too, with the changes the
+game made in its saves folder, and writes nothing to the drive. Without
+`PROGRAM`, the report is of the program that `[launch]`'s `game`
+starts. The settings sent are the ones Rust-DOS would start the game
+with: the configuration file's (or `--config`'s), the options given
+before `report` (`--cycles`, `--core`, `--fps-cap`), and with
 `--game NAME` the game profile's over them. As from the settings window,
 only the machine's settings go: no drives, paths or commands. A CD
 drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
+rust-dos -c rebel2.conf report 'D:\REBEL2.EXE'
+rust-dos --game "Rebel Assault II" report
 rust-dos -c u7.conf report --name "Ultima VII: The Black Gate" --year 1992 \
     --rating yellow --notes "Needs the mouse driver" /games/u7/ULTIMA7.COM
 ```

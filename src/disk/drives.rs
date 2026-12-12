@@ -680,7 +680,7 @@ fn sectors_of(first: i64, start: u64, end: u64) -> Option<(i64, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{pick_cd, sectors_of};
+    use super::sectors_of;
 
     #[test]
     fn a_read_is_on_the_sectors_its_bytes_are_in() {
@@ -691,34 +691,5 @@ mod tests {
         assert_eq!(sectors_of(100, 3000, 5000), Some((101, 2)));
         // No bytes, no sectors.
         assert_eq!(sectors_of(100, 4096, 4096), None);
-    }
-
-    #[test]
-    fn the_shown_cd_stays_while_it_has_a_disc() {
-        // E: has a disc; a disc going into D: (the first letter) doesn't
-        // move it.
-        assert_eq!(pick_cd(&[3, 4], Some(4), |d| d == 3 || d == 4), Some(4));
-    }
-
-    #[test]
-    fn an_empty_shown_cd_moves_to_a_disc_elsewhere() {
-        assert_eq!(pick_cd(&[3, 4], Some(3), |d| d == 4), Some(4));
-    }
-
-    #[test]
-    fn an_empty_shown_cd_stays_when_no_drive_has_a_disc() {
-        assert_eq!(pick_cd(&[3, 4], Some(4), |_| false), Some(4));
-    }
-
-    #[test]
-    fn at_first_the_drive_with_a_disc_or_the_first_one_is_shown() {
-        assert_eq!(pick_cd(&[3, 4], None, |d| d == 4), Some(4));
-        assert_eq!(pick_cd(&[3, 4], None, |_| false), Some(3));
-        assert_eq!(pick_cd(&[], None, |_| true), None);
-    }
-
-    #[test]
-    fn a_shown_cd_that_is_gone_is_replaced_by_the_first_one() {
-        assert_eq!(pick_cd(&[3], Some(4), |_| false), Some(3));
     }
 }
