@@ -1,0 +1,6 @@
+first WM_PAINT time 12632, GetMessageTime 0, GetTickCount 12632, pt 110,210, GetMessagePos 0,0
+posted message time 12632, GetMessageTime 12632, GetTickCount 12632, pt 120,220, GetMessagePos 120,220
+WM_PAINT time 12693, GetMessageTime 12632, GetTickCount 12693, pt 130,230, GetMessagePos 120,220
+posted message time 12693, GetMessageTime 12693, GetTickCount 12693, pt 140,240, GetMessagePos 140,240
+WM_QUIT time 12753, GetMessageTime 12693, GetTickCount 12753, pt 150,250, GetMessagePos 140,240
+done

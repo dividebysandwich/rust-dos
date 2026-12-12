@@ -5,32 +5,85 @@ WM_PAINT handler draws a status bar when `timeGetTime()` minus a time
 that starts at 0 is between 600 ms and 5 s, and the game paints once
 before it has loaded that bar's bitmaps. The built-in Windows' clocks
 counted from the machine's power-on, so the game read about 700 ms
-there. The question was what a real Windows 98 SE gives the first
-program it starts after booting.
+there. The questions were what a real Windows 98 SE gives the first
+program it starts after booting, whether its other clocks and the
+times of its messages are on the same count, and what GetMessageTime
+and GetMessagePos give after the messages that Windows makes when they
+are taken.
 
-`uptime.c` logs GetTickCount, timeGetTime, timeGetSystemTime and
-QueryPerformanceCounter (in milliseconds) as soon as it starts. Then it
-posts itself a message and logs the message's time, GetMessageTime and
-GetTickCount after the message is taken.
+## The programs
 
-`build.sh` builds `UPTIME.EXE` with Open Watcom (`WATCOM` set to its
-folder). `tools/guest_probe.py` ran it on Windows 98 SE in 86Box from
-`WIN.INI`'s `run=` line, so it was the first program after the boot, as
-`C:\UPTIME.EXE` with no arguments. `results-win98se-86box.txt` is its
-log, `C:\UPTIME.TXT`. An earlier build, which posted its message before
-it had a message queue, read 13700 ms from GetTickCount, 13709 from
-timeGetTime and timeGetSystemTime, and 13707 from
-QueryPerformanceCounter on the same machine.
+- `uptime.c`, a Win32 program, logs GetTickCount, timeGetTime,
+  timeGetSystemTime and QueryPerformanceCounter (in milliseconds) as
+  soon as it starts. Then it reads GetTickCount, timeGetTime and
+  QueryPerformanceCounter one after the other in 20 rounds, 13 ms
+  apart. Then it takes messages, each after moving the cursor with
+  SetCursorPos, and logs each one's time and place beside GetTickCount,
+  GetMessageTime and GetMessagePos: a message it posts itself, its
+  window's first WM_PAINT, a WM_PAINT after InvalidateRect (taken by
+  PeekMessage, then by GetMessage), a WM_TIMER of its window's timer, a
+  WM_TIMER of a timer with a TimerProc and the time the TimerProc is
+  given, and a WM_QUIT after PostQuitMessage (taken by PeekMessage, then
+  by GetMessage), each WM_QUIT after a posted message. Last, it reads
+  DirectShow's system clock (CLSID_SystemClock) and DirectMusic's master
+  clock (IDirectMusic::GetMasterClock) 5 times each, each read just
+  after a timeGetTime. It writes `C:\UPTIME.TXT`.
+- `msgtm16.c`, a Win16 program, takes its window's first WM_PAINT, a
+  message it posts itself, a WM_PAINT after InvalidateRect, another
+  posted message and a WM_QUIT, all by GetMessage and each after moving
+  the cursor, and logs the same. It writes `C:\MSGTM16.TXT`.
 
-What Windows 98 SE does:
+`build.sh` builds `UPTIME.EXE` and `MSGTM16.EXE` with Open Watcom
+(`WATCOM` set to its folder).
 
-- All four clocks count from when Windows started, about 13.6 seconds
-  before the first program runs, on the probe machine.
-- A message's time and GetMessageTime are on the same count as
-  GetTickCount.
-- QueryPerformanceFrequency gives 1193180 (`idle::PERFORMANCE_FREQUENCY`).
+## Where they ran
 
-The same program on rust-dos's built-in Windows at bc83f6175 read 3 ms
-from each clock and 7 ms in the message's time. With #3989's change the
-built-in Windows' clocks start at the 13580 ms that GetTickCount gave
-here (`idle::WINDOWS_UPTIME_MS`).
+Windows 98 SE in 86Box 6.0, on the standard machine of
+`tools/guest_probe.py`, each as the first program after the boot, from
+`WIN.INI`'s `run=` line:
+
+    python tools/guest_probe.py --kind windows --image w98se.img \
+        --put fixtures/probe-boot-ticks/UPTIME.EXE='C:\UPTIME.EXE' \
+        --run 'C:\UPTIME.EXE' --log 'C:\UPTIME.TXT' --done done \
+        --out fixtures/probe-boot-ticks/results-win98se-86box-2.txt
+
+and the same with `MSGTM16.EXE` and `C:\MSGTM16.TXT`.
+
+- `results-win98se-86box-1.txt`: the first version of `uptime.c`, in
+  commit 0f36fa2ab, which logged the first four clocks and the posted
+  message only.
+- `results-win98se-86box-2.txt` and `results-win98se-86box-3.txt`:
+  `uptime.c` as it is here, on two more boots.
+- `results-msgtm16-win98se-86box.txt`: `msgtm16.c`.
+- `results-rust-dos.txt`: `uptime.c` on rust-dos's built-in Windows 98
+  SE with #3989's change, by the same command with `--rust-dos` and
+  `--no-86box`.
+
+The times differ from boot to boot. The cursor's places are the ones
+the programs set, and 320,240, where Windows puts the cursor at start.
+
+## What Windows 98 SE does
+
+- GetTickCount gave the first program 13580, 13431 and 13226 ms in the
+  three boots. Microsoft's references for GetTickCount and timeGetTime
+  say both count from the system's start.
+- GetTickCount and timeGetTime are on one count: they read the same in
+  39 of the 40 rounds, and in the other timeGetTime read 1 ms more. The
+  program's first timeGetTime reads 18 to 40 ms later than its first
+  GetTickCount, as that call takes that long.
+- QueryPerformanceCounter read 1.0 to 2.0 ms less than GetTickCount and
+  timeGetTime, read just before it, in every round.
+  QueryPerformanceFrequency gives 1193180.
+- A message posted with PostThreadMessage has the time and the cursor's
+  place of the post. A WM_PAINT, a WM_TIMER and a WM_QUIT have the time
+  and the place when they are taken. A TimerProc is given GetTickCount
+  at the DispatchMessage that calls it, which can be later than its
+  WM_TIMER's time.
+- GetMessageTime and GetMessagePos give a WM_TIMER's time and place,
+  but keep the last message's through a WM_PAINT and a WM_QUIT, taken by
+  PeekMessage or GetMessage, in the Win32 and the Win16 program. Before
+  the first message they give 0 and 0,0 in the Win16 one.
+- In the Win16 program, a posted message's place is the cursor's when
+  GetMessage takes it (#4037).
+- DirectShow's system clock and DirectMusic's master clock read what
+  timeGetTime read just before, in each of the 5 reads of both boots.
