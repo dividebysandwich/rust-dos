@@ -144,7 +144,9 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
             }
             i += 1;
         }
-        if i == start {
+        // No digit after "&H" or "&O" is no number. A first digit past a
+        // room of none is a digit all the same, which overflows above.
+        if digit_value(at(start), p.base_shift).is_none() {
             return none(&p);
         }
         p.out_flags |= NUMPRS_HEX_OCT;
@@ -765,6 +767,18 @@ mod tests {
             (hr, p.digits, p.used),
             (DISP_E_TYPEMISMATCH, vec![1, 2, 3, 4, 5], 7)
         );
+        // With no room, the first digit that isn't a leading zero is past
+        // it: "&H5" overflows after "&H" as "&H05" does after "&H0", and
+        // both are read as hexadecimal (NUMPRS_HEX_OCT).
+        let big = NUMPRS_STD & !NUMPRS_USE_ALL;
+        for (t, used) in [("&H5", 2), ("&H05", 3)] {
+            let (hr, p) = parse(&units(t), big, 0).err().unwrap();
+            assert_eq!(
+                (hr, p.used, p.out_flags & NUMPRS_HEX_OCT),
+                (DISP_E_OVERFLOW, used, NUMPRS_HEX_OCT),
+                "{t}"
+            );
+        }
     }
 
     #[test]
