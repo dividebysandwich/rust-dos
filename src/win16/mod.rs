@@ -453,8 +453,9 @@ pub fn task_time32(cpu: &Cpu, ms: u32) -> u32 {
 /// The milliseconds since Windows started (`idle::windows_millis`), as
 /// the running task's GetTickCount gives them, without the idle
 /// detection's record of a read (`idle::tick_count`): Windows 3.1's for a
-/// task with the shim `Win31Ticks`. A Win16 timer's callback gets this time, as Windows 3.1's
-/// DispatchMessage passes it GetTickCount's (Microsoft KB Q81592).
+/// task with the shim `Win31Ticks`. A Win16 timer's callback gets this
+/// time, as Windows 3.1's DispatchMessage passes it GetTickCount's
+/// (Microsoft KB Q81592).
 pub fn task_now(cpu: &Cpu) -> u32 {
     let micros = cpu.bus.clock.now_micros();
     if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
