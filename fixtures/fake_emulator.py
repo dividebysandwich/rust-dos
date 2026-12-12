@@ -150,6 +150,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
             if old or path.endswith("reset_peak=true"):
                 fake.peak = 0
             audio = {"peak": peak} if old else {"peak": peak, "peak_reset": "on_request"}
+            flips = faults.get("flips_at", {}).get(str(fake.stops), faults.get("flips", 7))
             return self.answer(
                 {
                     "audio": {} if faults.get("no_peak") else audio,
@@ -157,7 +158,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
                     "warnings": faults.get("status_warnings", []),
                     "icount": "5" if faults.get("bad_icount") else fake.icount + faults.get("icount", 0),
                     "deterministic": None if faults.get("live") else {"emulated_ms": fake.ns // MS},
-                    "activity": {"emulated_ns": fake.ns, "flips": faults.get("flips", 7)},
+                    "activity": {"emulated_ns": fake.ns, "flips": flips},
                     "video": {"toadforce": {"renderer": renderer}, "voodoo": card},
                 }
             )
@@ -165,7 +166,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
             if faults.get("text_picture"):
                 return self.answer({})
             # src/capture/png.rs: 8-bit RGBA.
-            row = bytes([0, 1, 2, faults.get("blue", 3), 255])
+            blue = faults.get("blue_at", {}).get(str(fake.stops), faults.get("blue", 3))
+            row = bytes([0, 1, 2, blue, 255])
             return self.answer(png(1, 1, row, faults.get("level", 1)), kind="image/png")
         if path.startswith("/api/memory?addr=phys:417&"):
             # mem_get in src/debug/server.rs, with hex_bytes of trace.rs.

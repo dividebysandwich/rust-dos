@@ -2196,16 +2196,21 @@ class Compare(Tools):
     def test_the_table(self):
         import xxhash
 
-        self.complete()
+        self.complete(blue_at={"3": 4}, flips_at={"2": 8, "3": 9})
         code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
         self.assertEqual(code, 0, text)
-        rows = text.splitlines()
-        picture = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x03\xff")
-        named = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 7]]')
-        self.assertEqual(rows[2], f"| 1000 | 1000000000 | 100000000 | `{picture}` | `{named}` |")
-        self.assertEqual(rows[3], f"| 2000 | 2000000000 | 200000000 | none | `{named}` |")
-        self.assertEqual(rows[4], f"| 3000 | 3000000000 | 300000000 | `{picture}` | `{named}` |")
-        self.assertEqual(len(rows), 5)
+        first = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x03\xff")
+        last = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x04\xff")
+        a = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 7]]')
+        b = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 8]]')
+        c = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 9]]')
+        self.assertEqual(text.splitlines(), [
+            "| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |",
+            "|---|---|---|---|---|",
+            f"| 1000 | 1000000000 | 100000000 | `{first}` | `{a}` |",
+            f"| 2000 | 2000000000 | 200000000 | none | `{b}` |",
+            f"| 3000 | 3000000000 | 300000000 | `{last}` | `{c}` |",
+        ])
 
     def test_a_run_without_a_named_answer_has_no_table(self):
         self.plan["setups"]["gl"]["answers"] = {"/api/status": ["activity.nothing"]}
