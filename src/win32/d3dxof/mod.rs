@@ -17,7 +17,6 @@ const BAD_VALUE: u32 = 0x8876_0353;
 const BAD_ALLOC: u32 = 0x8876_0356;
 const NOT_FOUND: u32 = 0x8876_0357;
 const FILE_NOT_FOUND: u32 = 0x8876_0359;
-const NOT_DONE_YET: u32 = 0x8876_0358;
 const RESOURCE_NOT_FOUND: u32 = 0x8876_035A;
 const BAD_FILE_TYPE: u32 = 0x8876_035D;
 const BAD_FILE_VERSION: u32 = 0x8876_035E;
@@ -36,8 +35,8 @@ const LOAD_FROM_MEMORY: u32 = 2;
 const LOAD_FROM_STREAM: u32 = 4;
 const LOAD_FROM_URL: u32 = 8;
 
-/// The source that the load options `flags` name. Windows 98 SE's D3DXOF
-/// (DirectX 6.1, d3dxof.dll 4.6.2.436) takes the resource's bit first,
+/// The source that the load options `flags` name. Windows 98 SE's own
+/// d3dxof.dll (4.6.2.436) takes the resource's bit first,
 /// then the memory's, then the URL's, then the stream's, and reads a file
 /// when none is set, whatever the bits above the low 4 hold
 /// (`fixtures/probe-d3dxof-load-options`): 3, 5 and 7 read a resource,
@@ -518,10 +517,14 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
             let size = cpu.bus.guest_read_32(source + 4);
             guest_bytes(cpu, at, size)
         }
-        // DirectX 6.1's D3DXOF doesn't read streams: it returns
-        // DXFILEERR_NOTDONEYET, with or without the bits above the low 4
-        // (`fixtures/probe-d3dxof-load-options`).
-        LOAD_FROM_STREAM => Err(NOT_DONE_YET),
+        // Windows 98 SE's own d3dxof.dll returns DXFILEERR_NOTDONEYET
+        // for a stream (`fixtures/probe-d3dxof-load-options`), but the
+        // built-in D3DXOF reports a later DirectX's version, which
+        // wasn't probed.
+        LOAD_FROM_STREAM => {
+            let function = "IDirectXFile::CreateEnumObject from an IStream";
+            return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
+        }
         LOAD_FROM_URL => {
             let function = "IDirectXFile::CreateEnumObject from a URL";
             return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);

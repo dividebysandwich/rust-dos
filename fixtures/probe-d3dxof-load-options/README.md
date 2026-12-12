@@ -39,7 +39,7 @@ rust-dos-lock shared --name guest-probe-xopts -- \
 ## Results
 
 The log starts with Windows' version and d3dxof.dll's: 4.10.2222 and
-4.6.2.436, DirectX 6.1's D3DXOF.
+4.6.2.436, Windows 98 SE's own d3dxof.dll.
 
 The bits above the low 4 don't count: 0xFFFFFFF0 and 0x10 read a file,
 0xFFFFFFF1 and 0x11 the resource, 0xFFFFFFF2 and 0x12 memory, and
@@ -47,14 +47,15 @@ The bits above the low 4 don't count: 0xFFFFFFF0 and 0x10 read a file,
 the resource's bit (1) first, then the memory's (2), then the URL's (8),
 then the stream's (4):
 
-- 3, 5, 7 and 9 read a resource; a DXFILELOADMEMORY or an IStream given
-  with 3, 5 or 7 fails with DXFILEERR_RESOURCENOTFOUND (0x8876035A);
+- 3, 5, 7 and 9 read a resource; a DXFILELOADMEMORY given with 3, 5 or
+  7, or an IStream given with 5, fails with DXFILEERR_RESOURCENOTFOUND
+  (0x8876035A);
 - 6, 0xA and 0xE read memory; an IStream given with 6 is read as a
   DXFILELOADMEMORY and fails with DXFILEERR_BADFILETYPE (0x8876035D);
 - 0xC takes the URL: an IStream given with it fails with
   DXFILEERR_URLNOTFOUND (0x8876035B);
-- 4 doesn't read the stream: DirectX 6.1's D3DXOF returns
-  DXFILEERR_NOTDONEYET (0x88760358) for it, with high bits or without.
+- 4 with a valid IStream gives DXFILEERR_NOTDONEYET (0x88760358), with
+  high bits or without.
 
 The enumerator is NULL after each failure. A URL that can be read
 wasn't tried.
