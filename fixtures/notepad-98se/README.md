@@ -59,7 +59,9 @@ from 1999-01-01 12:00:00.
   Stops at 6, 7, 9, 11, 12, 14 and 16 s.
 - **What it reaches:** COMDLG32's Explorer-style `GetSaveFileNameA` and
   `GetOpenFileNameA` once each, with names typed without their
-  extension, which the dialogs complete with the file type's `txt`
-  (#3951), and the file written to the overlay and read back.
+  extension, which the dialogs complete with the file type's `txt`,
+  and the file written to the overlay and read back. A build before
+  #3951's fix saves the file, but its Open dialog says "File not found"
+  for `note` at 16 s.
 - **Limits:** the folder is the one the dialogs start in; no other
   folder is opened.

@@ -99,13 +99,21 @@ Nothing in the log changes from run to run.
 
 ## rust-dos
 
-On main, the Explorer-style Open dialog checked OFN_FILEMUSTEXIST before
-it added an extension (E1, E2, E12, E14, E15, E17, E20), added the
-extension only to a file that was there (E7, E13, E19), took the file
-type's extension for a NULL `lpstrDefExt` (E10, S6) and `lpstrDefExt`
-for an empty one, and none to several names (E18, E19, E25). The
-old-style dialog added `lpstrDefExt` to `bare` (O3, O12, O15). Both gave
-nFileExtension 0 for a file without an extension and set
-OFN_EXTENSIONDIFFERENT for one in the Explorer-style dialog.
+On main, 29 of the 50 cases differ from Windows 98 SE:
 
-With #3951's change, rust-dos gives every line Windows 98 SE gives.
+- The Explorer-style Open dialog checked OFN_FILEMUSTEXIST before it
+  added an extension, so `savegame` and `notes` got "File not found"
+  (E1, E2, E12, E15, E17, E24), and a missing file was named without
+  the extension, or with the wrong one (E5, E14).
+- It added an extension only to a file that was there (E7, E13, E22),
+  took the file type's extension for a NULL `lpstrDefExt` (E10, S3,
+  S6), and added none to several names (E18, E19, E25). Several names
+  of which one wasn't there left lpstrFile empty (E20, E21).
+- OFN_EXTENSIONDIFFERENT was set for a file without an extension (E4,
+  E8, E22) and not with an empty `lpstrDefExt` (E13, S4).
+- The old-style dialog added `lpstrDefExt` to `bare` when only `bare`
+  was there (O3, O12, O15), and gave nFileExtension 0 for a file
+  without an extension (O6, O10, O13, O16).
+
+With #3951's change, `results-rust-dos-branch.txt` is the same as
+`results-win98se-86box.txt`, line for line.

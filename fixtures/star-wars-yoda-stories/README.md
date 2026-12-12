@@ -79,16 +79,20 @@ end elsewhere: look at the pictures.
 - **Limits:** "loaded" and "saved" differ in the mouse pointer's place and
   in a few single pixels scattered over the view. A build before #3951's
   fix checked that the file was there before it added the extension, so
-  `savegame` got "File not found", and "loaded" shows that message over
-  the zone Luke walked to.
+  `savegame` got "File not found", and "loaded" shows that message in
+  front of the Open dialog.
 
 ## Results
 
-Build: main at 27ed7004c (XXH3-128 of the program
-`4b06cac7e911c9734bacf956c789c63f`), with the runner at bc83f6175. Each
-plan ran twice on that build, and `compare.py --repeat` found the runs
-identical: the same pictures, answers, audio peaks, instruction counts
-and the wait met at the same time.
+dagobah: main at 27ed7004c (XXH3-128 of the program
+`4b06cac7e911c9734bacf956c789c63f`), with the runner at bc83f6175.
+save-load: #4030's branch at 82b239bf2 (XXH3-128 of the program
+`ef9e17d140131fd873527b65579028c8`), with its runner. Each plan ran
+twice on its build, and `compare.py --repeat` found the runs identical:
+the same pictures, answers, audio peaks, instruction counts and the
+wait met at the same time. On main at aca3a546e, save-load gives the
+same results up to "loaded", where the Open dialog shows "File not
+found".
 
 The wait "arrival", the same in both scenes:
 
@@ -118,4 +122,4 @@ save-load:
 | arrival+14000 | 19470000010 | 422515607 | `00e919254bf4b146c60905b5febbc94f` | `73414dd572783d7b27aab84d77e2436e` | 32512 |
 | arrival+16000 | 21470000010 | 422638903 | `c8c016a3b60822e92b81c0fe9094bb0d` | `1db1abf3d5af6cd5a445ed0ff0991ed8` | 3802 |
 | arrival+18000 | 23470000010 | 422858574 | `69838e7d4586c9d86a69e6e5f9aa6f5c` | `a690b3ea92916ad3e0363bb928ae19cc` | 3604 |
-| arrival+21000 | 26470000010 | 502225470 | `93fffd4837ca90dd33634344baf3bce4` | `b60fc0b6649f91e39d8e970e69e9534a` | 32064 |
+| arrival+21000 | 26470000010 | 502238768 | `009c25818e6fed35ca98b6b20ab03ce1` | `28eea9606e972887cb8a67ffb23da470` | 31511 |
