@@ -35,5 +35,9 @@ The second probe reads GetInputState once per sample. Taking a posted
 message or missing the filter leaves a key fresh. Peeking at the key
 counts as seeing it even if a hook rejects it or the key stays queued.
 Reading a key leaves a new mouse button press fresh. The queue column
-also records Windows' status bits after a filtered peek and destruction
-of the target window, independently of the GetInputState return value.
+also records Windows' status bits independently of the GetInputState
+return value. With capture, a removed input class can still appear in
+the high word while other input remains queued. Without capture, the
+probe shows when a search discards a click on the transparent static
+control. The final rows show when a search clears the status bits left
+after destruction of the target window.

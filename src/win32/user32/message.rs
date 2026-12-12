@@ -279,6 +279,8 @@ pub struct Callback {
 /// A thread's message queue.
 #[derive(Clone, Debug, Default)]
 pub struct Queue {
+    /// Input classes still reported by GetQueueStatus after removal.
+    pub retained_input: Since<INPUT_STATUS_SAVED, u32>,
     pub tid: u32,
     pub posted: VecDeque<Msg>,
     /// Keyboard and mouse messages for the thread's windows.
@@ -315,6 +317,19 @@ pub struct Queue {
     /// for messages (input::take_activation): what, the window, the
     /// thread on the other side and the input queue; zeros for nothing.
     pub activation: [u32; 4],
+}
+
+impl Queue {
+    // A normal removal clears the input status bits together when the
+    // last message goes. Until then even the removed class still shows
+    // up in the high word (fixtures/probe-input-state/edge.c).
+    fn input_removed(&mut self, message: u32) {
+        if self.input.is_empty() {
+            *self.retained_input = 0;
+        } else {
+            *self.retained_input |= qs_of(message);
+        }
+    }
 }
 
 /// A timer of SetTimer.
@@ -1513,6 +1528,7 @@ pub fn peek_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 struct Quiet {
     activation: [u32; 4],
     changed: u32,
+    retained_input: u32,
     lengths: [usize; 7],
     seen: super::input::Seen,
     idle: Option<bool>,
@@ -1530,6 +1546,7 @@ fn quiet(cpu: &mut Cpu) -> Option<Quiet> {
     Some(Quiet {
         activation: q.activation,
         changed: q.changed,
+        retained_input: *q.retained_input,
         lengths: [
             q.posted.len(),
             q.input.len(),
@@ -1575,6 +1592,29 @@ pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     );
     // What the wait returns doesn't matter: TRUE.
     None
+}
+
+/// Which classes of input the filter can make Windows look through.
+fn searches_input(f: Filter, bits: u32) -> bool {
+    let overlaps = |first, last| {
+        f.wants_message(first) || f.wants_message(last) || (first..=last).contains(&f.min)
+    };
+    (bits & QS_KEY != 0 && overlaps(WM_KEYDOWN, WM_SYSDEADCHAR))
+        || (bits & QS_MOUSEMOVE != 0
+            && (f.wants_message(WM_MOUSEMOVE) || f.wants_message(WM_NCMOUSEMOVE)))
+        || (bits & QS_MOUSEBUTTON != 0
+            && (overlaps(WM_LBUTTONDOWN, WM_MOUSEMOVE + 10)
+                || overlaps(WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE + 9)))
+}
+
+/// An uncaptured click on a transparent system control can go past
+/// the thread's windows. A subclass can answer the hit test itself.
+fn transparent_target(state: &State, m: &Msg) -> bool {
+    super::input::asks_hit_test(state, m)
+        && super::class::of(state, m.hwnd).is_some_and(|class| {
+            class.system && state.window(m.hwnd).is_some_and(|w| w.proc == class.proc)
+        })
+        && super::controls::hit_transparent(state, m.hwnd)
 }
 
 /// Take the message the filter `f` wants from the thread `tid`'s queue,
@@ -1624,7 +1664,27 @@ fn take_message(
     }
     // Input.
     let q = state.queue(tid)?;
-    if let Some(i) = q.input.iter().position(|m| f.wants(state, m)) {
+    // A filtered search can encounter an undeliverable mouse message
+    // even when looking for keys. Without a matching status bit Windows
+    // skips the search. Capture keeps the mouse in this queue.
+    let mut i = 0;
+    let mut scanning = searches_input(f, *q.retained_input);
+    if q.input.is_empty() && scanning {
+        *state.queue_mut(tid).retained_input = 0;
+    }
+    while let Some(m) = state.queue(tid)?.input.get(i) {
+        let wanted = f.wants(state, m);
+        scanning |= wanted;
+        if scanning && transparent_target(state, m) {
+            let q = state.queue_mut(tid);
+            let dropped = q.input.remove(i).unwrap();
+            q.changed &= !qs_of(dropped.message);
+            continue;
+        }
+        if !wanted {
+            i += 1;
+            continue;
+        }
         let q = state.queue_mut(tid);
         let m = if remove {
             q.input.remove(i).unwrap()
@@ -1635,7 +1695,7 @@ fn take_message(
         // of it the message is in (`hit_answered`), which can make it one
         // the filter doesn't want.
         if remove && !super::input::is_hit_tested(m.message) {
-            input_taken(state, pid, &m);
+            input_taken(state, tid, pid, &m);
         }
         return Some((m, Some(i)));
     }
@@ -2030,7 +2090,7 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next>
             *queued = tested.clone();
         }
     } else if wanted {
-        input_taken(state, pid, &tested);
+        input_taken(state, tid, pid, &tested);
     } else {
         let q = state.queue_mut(tid);
         let at = (t.var(GET_TESTED_AT) as usize).min(q.input.len());
@@ -2047,7 +2107,8 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next>
 /// state follows it, and a key or button the user pressed lets its
 /// process `pid` bring a window to the foreground. A message a program
 /// posts, even one of these, doesn't count.
-fn input_taken(state: &mut super::State, pid: u32, m: &Msg) {
+fn input_taken(state: &mut super::State, tid: u32, pid: u32, m: &Msg) {
+    state.queue_mut(tid).input_removed(m.message);
     super::input::message_taken(state, m);
     if is_input(m.message) {
         state.input.last_input = pid;
@@ -2094,6 +2155,7 @@ fn drop_input(cpu: &mut Cpu, tid: u32, m: &Msg) {
     let q = state.queue_mut(tid);
     if let Some(i) = q.input.iter().position(|x| x == m) {
         q.input.remove(i);
+        q.input_removed(m.message);
         super::input::message_taken(state, m);
     }
 }
@@ -2367,6 +2429,7 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     let q = user(cpu).queue_mut(tid);
+    have |= *q.retained_input;
     let changed = q.changed & mask;
     q.changed &= !mask;
     Some((have & mask) << 16 | changed)
@@ -2885,7 +2948,14 @@ pub fn kill_window_timers(cpu: &mut Cpu, hwnd: u32) {
     for q in state.queues.iter_mut() {
         dde.extend(q.posted.iter().filter(|m| m.hwnd == hwnd).map(|m| *m.dde));
         q.posted.retain(|m| m.hwnd != hwnd);
-        q.input.retain(|m| m.hwnd != hwnd);
+        // Destruction removes the target immediately. Its status
+        // survives until the thread looks for the missing input.
+        q.input.retain(|m| {
+            if m.hwnd == hwnd {
+                *q.retained_input |= qs_of(m.message);
+            }
+            m.hwnd != hwnd
+        });
     }
     super::ddelparam::dropped(cpu, &dde);
 }
@@ -2919,7 +2989,10 @@ crate::state_fields!(Callback {
     data,
     result
 });
+pub const INPUT_STATUS_SAVED: u16 = 176;
+
 crate::state_fields!(Queue {
+    retained_input,
     tid,
     posted,
     input,
