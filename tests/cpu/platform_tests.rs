@@ -434,6 +434,18 @@ fn int_15h_block_move_copies_to_extended_memory() {
 }
 
 #[test]
+fn repeated_presses_of_the_same_key_fill_all_15_slots() {
+    let mut cpu = cpu();
+    for _ in 0..100 {
+        rust_dos::keyboard::deliver_key_down(&mut cpu.bus, 0x1E61, false);
+    }
+    for i in 1..=15 {
+        assert_eq!(read_key(&mut cpu), Some(0x1E61), "press {i}");
+    }
+    assert_eq!(read_key(&mut cpu), None);
+}
+
+#[test]
 fn a_full_keyboard_buffer_keeps_the_first_15_keys_and_reuses_a_freed_slot() {
     use rust_dos::keyboard::deliver_key_down;
 
@@ -501,7 +513,11 @@ fn bios_translates_shift_ctrl_and_alt_combinations() {
     cpu.bus.write_8(0x0417, ALT);
     deliver_key_down(&mut cpu.bus, 0x3F00, false);
     assert_eq!(read_key(&mut cpu), Some(0x6C00));
-    assert_eq!(cpu.bus.kbc.read_data(), 0x3F, "the controller gets the plain make code");
+    assert_eq!(
+        cpu.bus.kbc.read_data(),
+        0x3F,
+        "the controller gets the plain make code"
+    );
 }
 
 #[test]
