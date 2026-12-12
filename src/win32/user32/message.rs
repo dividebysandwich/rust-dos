@@ -1326,7 +1326,7 @@ pub(in crate::win32) fn queue_window_notification(state: &mut State, mut msg: Ms
 }
 
 /// The time and cursor position a message posted now has.
-pub(in crate::win32) fn stamp(cpu: &Cpu, mut msg: Msg) -> Msg {
+pub(crate) fn stamp(cpu: &Cpu, mut msg: Msg) -> Msg {
     msg.time = now_ms(cpu);
     let (x, y) = cpu.bus.win32.user.input.cursor;
     msg.x = x;
@@ -3273,7 +3273,7 @@ crate::state_fields!(Callback {
     data,
     result
 });
-pub const INPUT_STATUS_SAVED: u16 = 178;
+pub const INPUT_STATUS_SAVED: u16 = 179;
 
 crate::state_fields!(Queue {
     retained_input,
@@ -3292,7 +3292,7 @@ crate::state_fields!(Queue {
     last_pos,
     activation
 });
-pub const TIMER_STATUS_SAVED: u16 = 180;
+pub const TIMER_STATUS_SAVED: u16 = 181;
 
 crate::state_fields!(Timer {
     hwnd,
@@ -3305,7 +3305,7 @@ crate::state_fields!(Timer {
     seen
 });
 crate::state_fields!(Filter { hwnd, min, max });
-pub const WAIT_STATUS_SAVED: u16 = 179;
+pub const WAIT_STATUS_SAVED: u16 = 180;
 
 crate::state_fields!(QueueWait {
     mask,
