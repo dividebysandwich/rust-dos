@@ -909,11 +909,11 @@ impl DiskController {
         // one name looks it up as a path does: the folder is read again
         // when nothing kept has it, unless a recent read hadn't it either.
         let keep = |long: &str, dos: &str| wanted.is_none_or(|w| (w.keep)(long, dos));
-        let listed = if let Some(name) = wanted.and_then(|w| w.name) {
+        let listed = if wanted.is_some_and(|w| w.name.is_some()) {
             let find = |entries: &[(String, String)]| {
                 entries.iter().any(|(l, d)| keep(l, d)).then_some(())
             };
-            self.find_host_where(&host_dir, name, find).map(|(entries, _)| entries)
+            self.find_host_where(&host_dir, find).map(|(entries, _)| entries)
         } else if pattern.contains(['*', '?']) {
             match self.host_entries(&host_dir) {
                 Ok((_, true)) => {

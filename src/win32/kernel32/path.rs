@@ -969,6 +969,10 @@ pub(crate) fn find_entries(cpu: &Cpu, dir: &str, pattern: &str) -> Result<Vec<Fi
     let listed = disk
         .list_directory_where(&spec, 0x16, &wanted)
         .map_err(|e| e as u32)?;
+    // A miss needs no long names: reading them stats the folder again.
+    if listed.is_empty() {
+        return Ok(Vec::new());
+    }
     // The long name of each short one, the first where two had one.
     let names = disk.long_names(dir).unwrap_or_default();
     let mut long = HashMap::new();

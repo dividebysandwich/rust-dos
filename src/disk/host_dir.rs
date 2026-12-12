@@ -1,7 +1,6 @@
 //! The cache of host folder entries and FindNext listings.
 
 use super::*;
-use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};
 use std::time::Duration;
 use web_time::Instant;
@@ -41,16 +40,19 @@ type Entries = Rc<[(String, String)]>;
 /// Windows doesn't update it on FAT and exFAT, and unpackers and copy tools
 /// set it back. So a name that isn't among a folder's kept entries is
 /// looked for again in a fresh read (`reread`) before it counts as missing.
-/// The names that a read less than `TRUST` ago didn't have are noted
-/// (`missing`) and count as missing without another read: programs poll
-/// for files that aren't there (Sub Culture opens a missing sound file
-/// fifty times a second), and a read of a large folder takes far longer
-/// than the call should. A missing name isn't statted or opened on the
-/// host either (`DiskController::locate_found`): Sub Culture's open asked
-/// the host five times about the missing file, and now asks once (whether
-/// its folder is a folder). A name the guest is about to create is looked
-/// for again (`creating`), so that a file another program made in the
-/// meantime is the one the guest gets.
+/// A name that a read less than `TRUST` ago didn't have counts as missing
+/// without another read (`known_missing`), whether or not it was asked
+/// for before: programs poll for files that aren't there (Sub Culture
+/// opens a missing sound file fifty times a second), others ask for many
+/// names a folder lacks (Polaris SnoCross looks for over 16,000 texture
+/// files that aren't there in one load, in folders of a dozen files), and
+/// a read of a folder takes far longer than the call should. Another
+/// program's file shows within `TRUST` this way too. A missing name isn't
+/// statted or opened on the host either (`DiskController::locate_found`):
+/// Sub Culture's open asked the host five times about the missing file,
+/// and now asks once (whether its folder is a folder). A name the guest
+/// is about to create is looked for again (`creating`), so that a file
+/// another program made in the meantime is the one the guest gets.
 ///
 /// The listings of the last few searches are kept the same way, for
 /// FindNext (`DiskController::find_directory_entry`), whatever their size:
@@ -236,9 +238,10 @@ pub(super) struct HostDir {
     /// When `entries` were read.
     read: Instant,
     entries: Rc<[(String, String)]>,
-    /// Names, uppercased, that were looked up and aren't in `entries`, the
-    /// oldest first.
-    missing: VecDeque<String>,
+    /// Whether a name `entries` lack counts as missing until `TRUST` after
+    /// `read` (`known_missing`): not once the guest is about to create a
+    /// file (`creating`).
+    settles: bool,
 }
 
 impl HostDirCache {
@@ -254,8 +257,6 @@ impl HostDirCache {
     /// Searches kept at most: a program walking a tree has one open per
     /// level.
     const MAX_SEARCHES: usize = 8;
-    /// Missing names noted per folder at most; the oldest goes first.
-    const MAX_MISSING: usize = 32;
 
     /// Now, as `TRUST` is measured.
     fn now(&self) -> Instant {
@@ -469,9 +470,7 @@ impl HostDirCache {
             dirs.remove(dir);
         } else if let Some(kept) = dirs.get_mut(dir) {
             let now = self.now();
-            if kept.entries != entries {
-                kept.missing.clear();
-            }
+            kept.settles = true;
             kept.modified = settled.time();
             kept.checked = now;
             kept.read = now;
@@ -480,37 +479,25 @@ impl HostDirCache {
         Ok(entries)
     }
 
-    /// Whether the name `upper` (uppercased) was looked up in the kept
-    /// folder `dir` and not found in a read less than `TRUST` ago, with no
-    /// change by the guest since.
-    pub(super) fn known_missing(&self, dir: &Path, upper: &str) -> bool {
+    /// Whether a name the kept folder `dir`'s entries lack is missing
+    /// without reading the folder again: they were read less than `TRUST`
+    /// ago, with no change by the guest since, and the guest isn't about
+    /// to create a file (`creating`).
+    pub(super) fn known_missing(&self, dir: &Path) -> bool {
         self.dirs.borrow().get(dir).is_some_and(|kept| {
-            kept.changes == self.changes.get()
+            kept.settles
+                && kept.changes == self.changes.get()
                 && self.since(kept.read) < Self::TRUST
-                && kept.missing.iter().any(|name| name == upper)
         })
     }
 
-    /// The name `upper` (uppercased) isn't among the entries of the kept
-    /// folder `dir`, which were just read.
-    pub(super) fn note_missing(&self, dir: &Path, upper: &str) {
-        if let Some(kept) = self.dirs.borrow_mut().get_mut(dir)
-            && !kept.missing.iter().any(|name| name == upper)
-        {
-            if kept.missing.len() >= Self::MAX_MISSING {
-                kept.missing.pop_front();
-            }
-            kept.missing.push_back(upper.to_string());
-        }
-    }
-
-    /// The guest is about to create a file: the names noted missing are
-    /// looked for again, so that a file another program made since isn't
-    /// made a second time beside it (in another case, on a host that
-    /// tells cases apart).
+    /// The guest is about to create a file: a name the kept entries lack
+    /// is looked for in a fresh read, so that a file another program made
+    /// since isn't made a second time beside it (in another case, on a
+    /// host that tells cases apart).
     pub(super) fn creating(&self) {
         for kept in self.dirs.borrow_mut().values_mut() {
-            kept.missing.clear();
+            kept.settles = false;
         }
     }
 
@@ -575,14 +562,14 @@ impl HostDirCache {
             checked: now,
             read: now,
             entries: entries.clone(),
-            missing: VecDeque::new(),
+            settles: true,
         };
         dirs.insert(dir.to_path_buf(), kept);
         Ok((entries, false))
     }
 
     /// Moves the test clock on by `TRUST`: the next look at each folder
-    /// checks its time again, and a name noted missing is looked for again.
+    /// checks its time again, and a name a read lacked is looked for again.
     #[cfg(test)]
     pub(super) fn expire(&self) {
         self.clock.set(Some(self.now() + Self::TRUST));
