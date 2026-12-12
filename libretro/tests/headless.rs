@@ -412,13 +412,22 @@ fn picture_hash() -> u64 {
     hasher.finish()
 }
 
+fn with_ram<T>(read: impl FnOnce(&[u8]) -> T) -> T {
+    let size = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    let data = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
+    assert!(!data.is_null(), "the core must still expose system RAM");
+    let ram = unsafe { std::slice::from_raw_parts(data, size) };
+    read(ram)
+}
+
+fn bios_ticks() -> u32 {
+    with_ram(|ram| u32::from_le_bytes(ram[0x46c..0x470].try_into().unwrap()))
+}
+
 fn memory_hash() -> u64 {
     use std::hash::{Hash, Hasher};
-    let data = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
-    let size = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
-    let ram = unsafe { std::slice::from_raw_parts(data, size) };
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    ram.hash(&mut hasher);
+    with_ram(|ram| ram.hash(&mut hasher));
     hasher.finish()
 }
 
@@ -522,13 +531,17 @@ fn save_states_come_back_as_they_were() {
     let size = retro_serialize_size();
     assert!(size > 16 << 20, "the memory is in it");
     let mut state = vec![0u8; size];
+    let saved_ticks = bios_ticks();
     assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
     run(30);
     let after = memory_hash();
+    assert_ne!(bios_ticks(), saved_ticks, "the BIOS clock must advance");
     assert!(unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) });
+    assert_eq!(bios_ticks(), saved_ticks, "rewind the clock");
     run(30);
     assert_eq!(memory_hash(), after, "the same 30 frames again");
     assert!(!unsafe { retro_unserialize([0u8; 64].as_ptr() as *const c_void, 64) });
+    assert_eq!(memory_hash(), after, "bad input changed RAM");
     stop();
 }
 

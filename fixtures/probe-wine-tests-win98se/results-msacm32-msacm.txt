@@ -1,0 +1,4 @@
+msacm: 432 tests executed (0 marked as todo, 0 failures), 0 skipped.
+
+runfix: exit 0
+done

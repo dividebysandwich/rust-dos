@@ -16,6 +16,7 @@ pub mod codec;
 pub mod compress;
 pub mod indeo3;
 pub mod indeo4;
+pub mod indeo5;
 pub mod mciwnd;
 pub mod msvfw32;
 pub mod msvideo1;

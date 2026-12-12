@@ -295,12 +295,39 @@ class Scenes(unittest.TestCase):
             self.assertTrue(t.folders(None, "/s", "/l", "/o")["live"].endswith("/l"))
             with self.assertRaisesRegex(t.Stop, "differ"):
                 t.folders("/w", live="/w/out")
+            for first, second in [("scenes", "live"), ("scenes", "out"), ("live", "out")]:
+                with self.subTest(first=first, second=second):
+                    paths = {first: "same", second: "temp/../same"}
+                    with self.assertRaisesRegex(t.Stop, "differ"):
+                        t.folders("work", **paths)
         with mock.patch.dict(t.os.environ, {"RUST_DOS_TIMING_DIR": "/e",
                                             "RUST_DOS_TIMING_LIVE": "/v"}, clear=True):
             got = t.folders()
             self.assertTrue(got["scenes"].endswith("/e/scenes"))
             self.assertTrue(got["live"].endswith("/v"))
             self.assertTrue(t.folders(live="/x")["live"].endswith("/x"))  # an option wins
+
+    def test_each_folder_option_overrides_only_its_own_environment_setting(self):
+        root = pathlib.Path.cwd()
+        env = {
+            "RUST_DOS_TIMING_DIR": "work",
+            "RUST_DOS_TIMING_SCENES": "plans",
+            "RUST_DOS_TIMING_LIVE": "live",
+            "RUST_DOS_TIMING_OUT": "results",
+        }
+        expected = {
+            "scenes": (root / "plans").as_posix(),
+            "live": (root / "live").as_posix(),
+            "out": (root / "results").as_posix(),
+        }
+        with mock.patch.dict(t.os.environ, env, clear=True):
+            self.assertEqual(t.folders(), expected)
+            for name in expected:
+                with self.subTest(name=name):
+                    self.assertEqual(
+                        t.folders(**{name: "chosen"}),
+                        {**expected, name: (root / "chosen").as_posix()},
+                    )
 
 
 class Replies(unittest.TestCase):

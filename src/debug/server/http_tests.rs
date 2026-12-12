@@ -974,11 +974,30 @@ fn every_memory_format_has_the_state_seq_and_json_has_the_hex_put_takes() {
     // What it read goes back as it is.
     let again = http(rig.addr, "PUT", "/api/memory", &[("If-State-Seq", &seq)], Some(&json!({"addr": "0200:0000", "hex": body["hex"]})));
     assert_eq!(again.status, 200, "{}", again.body);
+    // The same bytes must survive each representation, including
+    // the nonprinting second byte and the address on the text dump.
+    let revision = again.json()["state_seq"].as_u64().unwrap();
+    let revision_header = revision.to_string();
     for format in ["hex", "base64", "raw", "json"] {
         let r = rig.get(&format!("/api/memory?addr=0200:0000&len=2&format={}", format));
-        assert!(r.header("x-debug-state-seq").is_some(), "{}", format);
-        if format == "base64" {
-            assert_eq!(r.json()["state_seq"].as_u64().map(|s| s.to_string()).as_deref(), r.header("x-debug-state-seq"));
+        assert_eq!(r.status, 200, "{format}, {}", r.body);
+        assert_eq!(
+            r.header("x-debug-state-seq"),
+            Some(revision_header.as_str()),
+            "{format}"
+        );
+        match format {
+            "hex" => assert_eq!(
+                r.body.split_whitespace().collect::<Vec<_>>(),
+                ["0200:0000", "41", "1F", "A."]
+            ),
+            "base64" => assert_eq!(r.json()["base64"], "QR8="),
+            "raw" => assert_eq!(r.body.as_bytes(), b"A\x1F"),
+            "json" => assert_eq!(r.json()["hex"], "41 1F"),
+            _ => unreachable!(),
+        }
+        if matches!(format, "base64" | "json") {
+            assert_eq!(r.json()["state_seq"], revision, "{format}");
         }
     }
     let unknown = rig.get("/api/memory?addr=0&len=2&format=yaml");
