@@ -1,0 +1,16 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Buckmasters Deer Hunting/Buckmasters Deer Hunting.exe": "8c091a81d60ddc3aa174ee303cc23958",
+   "Program Files/Buckmasters Deer Hunting/Home/STE3Client.dll": "6a467aec2de0c3a7c303c4aa70014c72",
+   "Program Files/Buckmasters Deer Hunting/Home/STE3Game.dll": "abbe5a3c5bc8c2c40c83cb62af70f0ea",
+   "Program Files/Buckmasters Deer Hunting/Home/default.cfg": "46dca2147252fcd01fcb6510c6ef9f51",
+   "Program Files/Buckmasters Deer Hunting/Home/dh3data.ssc": "720544bc39dc3d093639a6c4dc0098a7",
+   "Program Files/Buckmasters Deer Hunting/Home/Hunter.cfg": null
+  },
+  "disc": {
+   ".": "5c565a1443b95cbfea907191d78d92ee",
+   "BDH_CD2.BIN": "1d1d19c33069dd9ad75e90b69db0fe21"
+  }
+ }
+}
