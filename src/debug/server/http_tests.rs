@@ -977,15 +977,15 @@ fn every_memory_format_has_the_state_seq_and_json_has_the_hex_put_takes() {
     // The same bytes must survive each representation, including
     // the nonprinting second byte and the address on the text dump.
     let revision = again.json()["state_seq"].as_u64().unwrap();
+    let revision_header = revision.to_string();
     for format in ["hex", "base64", "raw", "json"] {
         let r = rig.get(&format!("/api/memory?addr=0200:0000&len=2&format={}", format));
         assert_eq!(r.status, 200, "{format}, {}", r.body);
-        let current = r
-            .header("x-debug-state-seq")
-            .unwrap()
-            .parse::<u64>()
-            .unwrap();
-        assert_eq!(current, revision, "{format}");
+        assert_eq!(
+            r.header("x-debug-state-seq"),
+            Some(revision_header.as_str()),
+            "{format}"
+        );
         match format {
             "hex" => assert_eq!(
                 r.body.split_whitespace().collect::<Vec<_>>(),
@@ -997,7 +997,7 @@ fn every_memory_format_has_the_state_seq_and_json_has_the_hex_put_takes() {
             _ => unreachable!(),
         }
         if matches!(format, "base64" | "json") {
-            assert_eq!(r.json()["state_seq"], current, "{format}");
+            assert_eq!(r.json()["state_seq"], revision, "{format}");
         }
     }
     let unknown = rig.get("/api/memory?addr=0&len=2&format=yaml");
