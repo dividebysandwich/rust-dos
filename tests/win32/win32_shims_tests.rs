@@ -165,17 +165,23 @@ fn other_programs_get_windows_98_s_global_flags() {
 const WS_CAPTION: u32 = 0x00C0_0000;
 const WS_EX_CLIENTEDGE: u32 = 0x0000_0200;
 const GWL_STYLE: i32 = -16;
+const GWL_EXSTYLE: i32 = -20;
+const WS_VISIBLE: u32 = 0x1000_0000;
+
+/// Buckmasters' SetWindowLong: its style, 14000120h, has no caption.
+const BUCKMASTERS: &[(i32, u32)] = &[(GWL_STYLE, 0x1400_0120)];
 
 /// The functions the frame program imports from USER32, in order.
 const USER_NAMES: &[&str] = &["CreateWindowExA", "SetWindowLongA", "ClientToScreen"];
 
 /// A program that does what Buckmasters Deer Hunting does to its window:
-/// it makes a 640x480 window with a caption and WS_EX_CLIENTEDGE, sets
-/// its style to Buckmasters' 14000120h, which has no caption, and asks
-/// for nothing else. It ends with the client area's origin on the
-/// screen, x * 32 + y. On Windows 98 the caption's frame stays (5, 24);
-/// with the frame recomputed only the edge is left (2, 2), 42h.
-fn frame_program(size: usize) -> Vec<u8> {
+/// it makes a 640x480 window with a caption and WS_EX_CLIENTEDGE, makes
+/// the SetWindowLong calls `calls` (index, value), Buckmasters' setting
+/// its style to one with no caption, and asks for nothing else. It ends
+/// with the client area's origin on the screen, x * 32 + y. On Windows
+/// 98 the caption's frame stays (5, 24); with the frame recomputed for
+/// Buckmasters' style only the edge is left (2, 2), 42h.
+fn frame_program(size: usize, calls: &[(i32, u32)]) -> Vec<u8> {
     let mut b = Builder::exe(BASE);
     b.subsystem(pe::SUBSYSTEM_GUI);
     let imports: Vec<Imp> = USER_NAMES.iter().map(|n| Imp::Name(n)).collect();
@@ -202,10 +208,12 @@ fn frame_program(size: usize) -> Vec<u8> {
     a.push(WS_EX_CLIENTEDGE).unwrap();
     a.call(f("CreateWindowExA")).unwrap();
     a.mov(esi, eax).unwrap();
-    a.push(0x1400_0120).unwrap();
-    a.push(GWL_STYLE).unwrap();
-    a.push(esi).unwrap();
-    a.call(f("SetWindowLongA")).unwrap();
+    for &(index, value) in calls {
+        a.push(value).unwrap();
+        a.push(index).unwrap();
+        a.push(esi).unwrap();
+        a.call(f("SetWindowLongA")).unwrap();
+    }
     a.push(point).unwrap();
     a.push(esi).unwrap();
     a.call(f("ClientToScreen")).unwrap();
@@ -247,7 +255,7 @@ fn framed() -> Vec<(&'static str, &'static str, usize)> {
 #[test]
 fn a_style_change_recomputes_the_frame_with_the_shim() {
     for (fix, program, size) in framed() {
-        let (code, lines) = run_file(&format!("frame_{fix}"), program, frame_program(size), true);
+        let (code, lines) = run_file(&format!("frame_{fix}"), program, frame_program(size, BUCKMASTERS), true);
         assert_eq!(code, 2 * 32 + 2, "{program}");
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains(fix), "{lines:?}");
@@ -263,11 +271,28 @@ fn other_programs_keep_the_old_frame() {
             (format!("frame_{fix}_name"), "OTHER.EXE", size, true),
         ];
         for (test, name, size, fixes) in runs {
-            let (code, lines) = run_file(&test, name, frame_program(size), fixes);
+            let (code, lines) = run_file(&test, name, frame_program(size, BUCKMASTERS), fixes);
             // The caption's frame stays, as on Windows 98 SE
             // (fixtures/probe-ddraw-fullscreen-frame).
             assert_eq!(code, 5 * 32 + 24, "{test}");
             assert!(lines.is_empty(), "{test}: {lines:?}");
         }
+    }
+}
+
+/// The shim recomputes the frame only when a style bit it depends on
+/// changes. The program first takes WS_EX_CLIENTEDGE away, which
+/// SetWindowLong doesn't follow with a new frame, so the frame of the
+/// caption and the edge stays (5, 24). It then sets a style that keeps
+/// the caption and adds WS_VISIBLE alone: no frame bit changes, so the
+/// frame stays as it was. A recomputed one would have no edge (3, 22).
+#[test]
+fn a_style_change_that_keeps_the_frame_bits_keeps_the_frame() {
+    let calls = [(GWL_EXSTYLE, 0), (GWL_STYLE, WS_CAPTION | WS_VISIBLE)];
+    for (fix, program, size) in framed() {
+        let test = format!("frame_{fix}_same_bits");
+        let (code, lines) = run_file(&test, program, frame_program(size, &calls), true);
+        assert_eq!(code, 5 * 32 + 24, "{program}");
+        assert_eq!(lines.len(), 1, "{lines:?}");
     }
 }
