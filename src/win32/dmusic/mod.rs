@@ -196,7 +196,7 @@ static DMUSIC_APIS: &[Api] = &[
     method("Port_Activate", 2, core::port_activate),
     method("Port_SetChannelPriority", 4, s_ok),
     method("Port_GetChannelPriority", 4, core::get_channel_priority),
-    method("Port_SetDirectSound", 3, s_ok),
+    method("Port_SetDirectSound", 3, core::port_set_direct_sound),
     method("Port_GetFormat", 4, core::port_get_format),
     method("Buffer_Flush", 1, core::buffer_flush),
     method("Buffer_TotalTime", 2, core::buffer_total_time),

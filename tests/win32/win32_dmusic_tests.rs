@@ -1080,8 +1080,12 @@ fn a_port_starts_inactive_and_directmusic_activates_its_ports() {
     // IDirectMusicPort::Activate). Final Fantasy VIII plays no music
     // when the first gets S_FALSE. IDirectMusic::Activate activates or
     // deactivates the ports made from it (DirectX SDK,
-    // IDirectMusic::Activate), which the port's Activate then finds.
+    // IDirectMusic::Activate), which the port's Activate then finds. An
+    // active port's DirectSound can't change (IDirectMusicPort8::
+    // SetDirectSound).
     const DM_ACTIVATE: i32 = 36;
+    const PORT_SET_DIRECT_SOUND: i32 = 72;
+    const DMUS_E_ALREADY_ACTIVATED: u32 = 0x8878_113A;
     const DM_SET_DIRECT_SOUND: i32 = 44;
     const PORT_ACTIVATE: i32 = 60;
     let exe = program(IMPORTS, &data(), |a, l| {
@@ -1093,7 +1097,10 @@ fn a_port_starts_inactive_and_directmusic_activates_its_ports() {
         // GUID_NULL at 0x600: the synthesizer.
         let args = [Ptr(0x600), Ptr(PARAMS), Ptr(PORT), Imm(0)];
         method(a, l, fail, 4, (MUSIC, DM_CREATE_PORT), &args, S_OK)?;
+        method(a, l, fail, 11, (PORT, PORT_SET_DIRECT_SOUND), &[Imm(0), Imm(0)], S_OK)?;
         method(a, l, fail, 5, (PORT, PORT_ACTIVATE), &[Imm(1)], S_OK)?;
+        let args = [Imm(0), Imm(0)];
+        method(a, l, fail, 12, (PORT, PORT_SET_DIRECT_SOUND), &args, DMUS_E_ALREADY_ACTIVATED)?;
         method(a, l, fail, 6, (PORT, PORT_ACTIVATE), &[Imm(1)], S_FALSE)?;
         method(a, l, fail, 7, (MUSIC, DM_ACTIVATE), &[Imm(0)], S_OK)?;
         method(a, l, fail, 8, (PORT, PORT_ACTIVATE), &[Imm(0)], S_FALSE)?;

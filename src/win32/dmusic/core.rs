@@ -22,8 +22,10 @@ pub const DMUS_E_DSOUND_NOT_SET: u32 = dmus_e(0x139);
 pub const DMUS_E_BUFFER_EMPTY: u32 = dmus_e(0x135);
 pub const DMUS_E_BUFFER_FULL: u32 = dmus_e(0x136);
 pub const DMUS_E_PORT_NOT_CAPTURE: u32 = dmus_e(0x137);
-/// DMUS_S_PARAMS_CHANGED: a port was made with other parameters.
-const DMUS_S_PARAMS_CHANGED: u32 = 0x0878_1102;
+/// The port is active, so its DirectSound can't change.
+const DMUS_E_ALREADY_ACTIVATED: u32 = dmus_e(0x13A);
+/// The synthesizer isn't active.
+const DMUS_E_SYNTHINACTIVE: u32 = dmus_e(0x13D);
 
 /// An IDirectMusic: whether it has DirectSound, its ports.
 #[derive(Clone, Debug, Default)]
@@ -269,8 +271,10 @@ const KSDATAFORMAT_SUBTYPE_DIRECTMUSIC: Guid = Guid::new(
 
 /// Make a port of the kind `synth`: its id. A port that
 /// IDirectMusic::CreatePort makes starts inactive, and the program
-/// activates it (DirectX SDK, IDirectMusicPort::Activate); the default
-/// port that IDirectMusicPerformance::AddPort(NULL) makes is active.
+/// activates it (DirectX SDK, IDirectMusic8::CreatePort, Remarks). The
+/// default port that IDirectMusicPerformance::AddPort(NULL) makes is
+/// active: the program gets no pointer to it to activate it with, and
+/// AddPort's Remarks ask for an Activate only of a port it passes.
 pub fn new_port(cpu: &mut Cpu, synth: bool, groups: u32, active: bool) -> u32 {
     // Its events are sent by the process's multimedia thread.
     crate::win32::winmm::callback::ensure_thread(cpu);
@@ -341,8 +345,10 @@ pub fn create_port(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let port = new_port(cpu, synth, groups, false);
     let hr = give_new(cpu, port, &IID_IDIRECTMUSIC_PORT, out);
+    // S_FALSE: made, with some parameters changed (DirectX SDK,
+    // IDirectMusic8::CreatePort, Return Values).
     if hr == S_OK && changed {
-        return Some(DMUS_S_PARAMS_CHANGED);
+        return Some(S_FALSE);
     }
     Some(hr)
 }
@@ -427,6 +433,27 @@ pub fn music_activate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
+/// IDirectMusicPort::SetDirectSound(this, dsound, buffer): taken, unless
+/// the port is active (DirectX SDK, IDirectMusicPort8::SetDirectSound).
+pub fn port_set_direct_sound(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(id) = port_id(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if port_mut(cpu, id)?.active {
+        return Some(DMUS_E_ALREADY_ACTIVATED);
+    }
+    Some(S_OK)
+}
+
+/// The ports that aren't active, which make no sound.
+pub fn inactive_ports(s: &super::State) -> Vec<u32> {
+    s.objects
+        .iter()
+        .filter(|o| matches!(&o.kind, Kind::Port { p } if !p.active))
+        .map(|o| o.id)
+        .collect()
+}
+
 /// IDirectMusic::GetDefaultPort(this, guid): the synthesizer.
 pub fn get_default_port(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if this_of(cpu, args[0], MUSIC).is_none() {
@@ -493,11 +520,16 @@ fn event_size(cb: u32) -> u32 {
 }
 
 /// IDirectMusicPort::PlayBuffer(this, buffer): its events are sent at
-/// their times.
+/// their times. An inactive port fails with DMUS_E_SYNTHINACTIVE (the
+/// driver kit's IDirectMusicSynth::PlayBuffer, which the synthesizer's
+/// port calls).
 pub fn play_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(port) = port_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
+    if port_mut(cpu, port).is_some_and(|p| !p.active) {
+        return Some(DMUS_E_SYNTHINACTIVE);
+    }
     let Some((_, b)) = buf(cpu, args[1]) else {
         return Some(E_POINTER);
     };
@@ -610,8 +642,9 @@ pub fn get_channel_groups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// IDirectMusicPort::Activate(this, active): S_FALSE when it already is
-/// or isn't. A new port is inactive, so a program's first Activate(TRUE)
+/// IDirectMusicPort::Activate(this, active): S_OK (DirectX SDK,
+/// IDirectMusicPort8::Activate), and S_FALSE when it already is or
+/// isn't. A new port is inactive, so a program's first Activate(TRUE)
 /// gets S_OK, which Final Fantasy VIII needs to play its music.
 pub fn port_activate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = port_id(cpu, args[0]) else {
@@ -634,8 +667,8 @@ pub const DMUS_E_UNKNOWN_PROPERTY: u32 = dmus_e(0x122);
 /// DMUS_EFFECT_REVERB: the synthesizer's reverb, which is on at first.
 const DMUS_EFFECT_REVERB: u32 = 1;
 
-/// DMUS_E_SYNTHINACTIVE: the synthesizer isn't active.
-const DMUS_E_SYNTHINACTIVE: u32 = dmus_e(0x131);
+/// DMUS_E_SYNTHNOTCONFIGURED: the synthesizer isn't set up.
+const DMUS_E_SYNTHNOTCONFIGURED: u32 = dmus_e(0x131);
 
 /// A property of the synthesizer's port: whether it can be read and
 /// written (KSPROPERTY_TYPE_GET, _SET), its size, and whether a read
@@ -715,8 +748,8 @@ fn port_value(cpu: &mut Cpu, id: u32, set: &Guid) -> Option<u32> {
 ///   them for later reads; the reverb's parameters, the volume and the
 ///   write period are taken and change nothing the synthesizer plays.
 /// - The write latency fails to be read or written with
-///   DMUS_E_SYNTHINACTIVE, as on the probe's machine, where the port
-///   couldn't be activated.
+///   DMUS_E_SYNTHNOTCONFIGURED, as on the probe's machine, where the
+///   port couldn't be activated.
 /// - A property the port doesn't read or write fails with
 ///   DMUS_E_GET_UNSUPPORTED or DMUS_E_SET_UNSUPPORTED, one it doesn't
 ///   know with DMUS_E_UNKNOWN_PROPERTY, and no flags with E_INVALIDARG.
@@ -762,7 +795,7 @@ pub fn ks_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         if set == GUID_DMUS_PROP_WRITE_LATENCY {
             set_returned(cpu, data_size);
-            return Some(DMUS_E_SYNTHINACTIVE);
+            return Some(DMUS_E_SYNTHNOTCONFIGURED);
         }
         let value = port_value(cpu, id, &set)?;
         let length = data_size.min(4);
@@ -777,7 +810,7 @@ pub fn ks_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(DMUS_E_SET_UNSUPPORTED);
         }
         if set == GUID_DMUS_PROP_WRITE_LATENCY {
-            return Some(DMUS_E_SYNTHINACTIVE);
+            return Some(DMUS_E_SYNTHNOTCONFIGURED);
         }
         if data == 0 || data_size != prop.size {
             return Some(E_INVALIDARG);

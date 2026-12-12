@@ -376,8 +376,9 @@ fn data_bytes(status: u8) -> usize {
 
 /// A sequence track ("seqt"): its events ("evtl", DMUS_IO_SEQ_ITEM) and
 /// curves ("curl", DMUS_IO_CURVE_ITEM). "seqt" is a plain chunk whose
-/// data is those two chunks, as the DirectX 8 SDK's "Sequence Track
-/// Form" has it, so they are read from its data.
+/// data is those two chunks, though only RIFF and LIST chunks have
+/// subchunks elsewhere (DirectX SDK, "Sequence Track Chunk"), so they
+/// are read from its data.
 fn seq_track(seqt: &Chunk) -> Vec<Timed> {
     let mut out = Vec::new();
     let sub = |id: &[u8; 4]| riff::Chunks::new(seqt.data).find(|c| &c.id == id);
@@ -423,28 +424,26 @@ const CURVE_CC: u8 = 4;
 const CURVE_MAT: u8 = 5;
 const CURVE_PAT: u8 = 6;
 const SHAPE_INSTANT: u8 = 1;
-/// DMUS_CURVE_RESET: the reset value is sent after the curve.
-const CURVE_RESET: u8 = 1;
 
 /// A curve (DMUS_IO_CURVE_ITEM) as the messages of its steps: the value
-/// goes from its start to its end in steps of a sixteenth of a beat.
+/// goes from its start to its end in steps of a sixteenth of a beat, and
+/// stays there. Its reset value (DMUS_CURVE_RESET) is set only by a flush
+/// or an invalidation within the reset duration (DirectX SDK,
+/// DMUS_IO_CURVE_ITEM), which the performance doesn't do (#4089).
 fn curve(i: &[u8], out: &mut Vec<Timed>) {
-    let (Some(start), Some(duration), Some(reset_after), Some(pchannel)) =
-        (i32_at(i, 0), i32_at(i, 4), i32_at(i, 8), u32_at(i, 12))
+    let (Some(start), Some(duration), Some(pchannel)) =
+        (i32_at(i, 0), i32_at(i, 4), u32_at(i, 12))
     else {
         return;
     };
-    let (Some(offset), Some(from), Some(to), Some(reset)) =
-        (u16_at(i, 16), u16_at(i, 18), u16_at(i, 20), u16_at(i, 22))
+    let (Some(offset), Some(from), Some(to)) = (u16_at(i, 16), u16_at(i, 18), u16_at(i, 20))
     else {
         return;
     };
-    let (Some(&kind), Some(&shape), Some(&cc), Some(&flags)) =
-        (i.get(24), i.get(25), i.get(26), i.get(27))
-    else {
+    let (Some(&kind), Some(&shape), Some(&cc)) = (i.get(24), i.get(25), i.get(26)) else {
         return;
     };
-    let (from, to, reset) = (from as i16 as i32, to as i16 as i32, reset as i16 as i32);
+    let (from, to) = (from as i16 as i32, to as i16 as i32);
     let message = |v: i32| -> Option<Vec<u8>> {
         Some(match kind {
             CURVE_PB => {
@@ -481,10 +480,6 @@ fn curve(i: &[u8], out: &mut Vec<Timed>) {
             let at = i64::from(duration) * i64::from(s) / i64::from(steps);
             push(start.saturating_add(at as i32), v);
         }
-    }
-    if flags & CURVE_RESET != 0 {
-        let end = start.saturating_add(duration);
-        push(end.saturating_add(reset_after.max(0)), reset);
     }
 }
 
@@ -1119,8 +1114,8 @@ mod tests {
 
     #[test]
     fn a_curves_times_saturate() {
-        // A curve near the end of music time, as long as it can be, with
-        // a reset as late: its steps and the reset stay at the end.
+        // A curve near the end of music time, as long as it can be: its
+        // steps stay at the end, and its reset flag sends nothing.
         let mut item = Vec::new();
         for v in [i32::MAX - 10, i32::MAX, i32::MAX, 3] {
             item.extend(v.to_le_bytes());
@@ -1128,10 +1123,10 @@ mod tests {
         for v in [0i16, 0, 127, 0] {
             item.extend(v.to_le_bytes());
         }
-        item.extend([CURVE_CC, 0, 7, CURVE_RESET]);
+        item.extend([CURVE_CC, 0, 7, 1]);
         let mut out = Vec::new();
         curve(&item, &mut out);
-        assert_eq!(out.len(), 66);
+        assert_eq!(out.len(), 65);
         assert_eq!(out[0].mt, i32::MAX - 10);
         assert!(out[1..].iter().all(|t| t.mt == i32::MAX));
     }
