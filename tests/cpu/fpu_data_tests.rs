@@ -9,6 +9,18 @@ fn assert_top_f64(cpu: &Cpu, expected: f64) {
     assert!((val - expected).abs() < 0.0001, "Expected {}, got {}", expected, val);
 }
 
+#[track_caller]
+fn assert_single_push(cpu: &Cpu) {
+    assert_eq!(cpu.fpu_top, 7);
+    assert_ne!(cpu.fpu_tags[7], FPU_TAG_EMPTY);
+}
+
+#[track_caller]
+fn assert_popped(cpu: &Cpu) {
+    assert_eq!(cpu.fpu_top, 0);
+    assert_eq!(cpu.fpu_tags, [FPU_TAG_EMPTY; 8]);
+}
+
 #[test]
 fn test_fld_fstp_float32() {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -21,6 +33,7 @@ fn test_fld_fstp_float32() {
     // FLD DWORD PTR [1000] (D9 06 00 10)
     run_cpu_code(&mut cpu, &[0xD9, 0x06, 0x00, 0x10]);
 
+    assert_single_push(&cpu);
     assert_eq!(cpu.fpu_get(0).get_f64(), f64::from(val_f32));
     assert_eq!(cpu.fpu_get(0).get(), 0x4005_F6E9_7900_0000_0000);
 
@@ -31,8 +44,7 @@ fn test_fld_fstp_float32() {
     let read_back = f32::from_bits(cpu.bus.read_32(addr + 4));
     assert_eq!(read_back, val_f32);
     
-    // Stack should be empty after POP
-    assert_eq!(cpu.fpu_tags[cpu.fpu_get_phys_index(0)], FPU_TAG_EMPTY);
+    assert_popped(&cpu);
 }
 
 #[test]
@@ -47,6 +59,7 @@ fn test_fld_fstp_float64() {
     // FLD QWORD PTR [1000] (DD 06 00 10)
     run_cpu_code(&mut cpu, &[0xDD, 0x06, 0x00, 0x10]);
 
+    assert_single_push(&cpu);
     // The double has 53 significant bits. Its eleven new low bits
     // must be zero, unlike the extra precision of FLDPI.
     assert_eq!(cpu.fpu_get(0).get(), 0x4000_C90F_DAA2_2168_C000);
@@ -58,6 +71,7 @@ fn test_fld_fstp_float64() {
     // Verify
     let read_back = f64::from_bits(cpu.bus.read_64(addr + 8));
     assert_eq!(read_back, val_f64);
+    assert_popped(&cpu);
 }
 
 #[test]
@@ -73,6 +87,7 @@ fn test_fld_fstp_float80() {
     // FLD TBYTE PTR [1000] (DB 2E 00 10)
     run_cpu_code(&mut cpu, &[0xDB, 0x2E, 0x00, 0x10]);
 
+    assert_single_push(&cpu);
     assert_eq!(cpu.fpu_get(0).get_f64(), 1.0);
     // FADD ST(0), ST(0) doubles the value and raises the exponent.
     run_cpu_code(&mut cpu, &[0xD8, 0xC0]);
@@ -84,7 +99,7 @@ fn test_fld_fstp_float80() {
 
     assert_eq!(cpu.bus.read_64(0x1010), 0x8000_0000_0000_0000);
     assert_eq!(cpu.bus.read_16(0x1018), 0x4000);
-    assert_eq!(cpu.fpu_tags[cpu.fpu_get_phys_index(0)], FPU_TAG_EMPTY);
+    assert_popped(&cpu);
 }
 
 #[test]
@@ -367,6 +382,7 @@ fn fbld_keeps_the_last_digit_of_the_largest_negative_packed_magnitude() {
 
     // DF 26 00 10: FBLD TBYTE PTR [1000]
     run_cpu_code(&mut cpu, &[0xDF, 0x26, 0x00, 0x10]);
+    assert_single_push(&cpu);
     // The magnitude is one below 10^18. With exponent 59, that
     // difference is 16 in the 64-bit significand.
     assert_eq!(cpu.fpu_get(0).get(), 0xC03A_DE0B_6B3A_763F_FFF0);
@@ -376,7 +392,7 @@ fn fbld_keeps_the_last_digit_of_the_largest_negative_packed_magnitude() {
     for (i, b) in bcd.iter().enumerate() {
         assert_eq!(cpu.bus.read_8(addr + 0x10 + i), *b, "byte {}", i);
     }
-    assert_eq!(cpu.fpu_tags[cpu.fpu_get_phys_index(0)], FPU_TAG_EMPTY);
+    assert_popped(&cpu);
 }
 
 /// FLD TBYTE of (sign << 15 | exponent, significand), then `store`, an
