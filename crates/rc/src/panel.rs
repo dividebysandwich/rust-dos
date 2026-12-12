@@ -845,7 +845,7 @@ mod tests {
         assert_eq!(thousands(81920000), "81,920,000");
         assert_eq!(
             size_text(&item("X", true, 0, 0), 9),
-            crate::cp437::bytes("►SUB-DIR◄")
+            b"\x10SUB-DIR\x11"
         );
     }
 
