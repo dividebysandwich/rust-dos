@@ -628,6 +628,11 @@ fn xbrz_overlays_preserve_native_input_and_filtered_background() {
             .flatten()
             .copied()
             .collect();
+        assert_eq!(
+            expected.len(),
+            top_first.len(),
+            "{overlay}, {manual}, {mono:?}"
+        );
         let differences: Vec<_> = top_first
             .iter()
             .zip(&expected)
@@ -907,6 +912,12 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
             screen.xbrz_uploaded_revision = Some(u32::MAX);
         }
         let actual = screen.capture(&frame, &base, mono, size, false).unwrap();
+        assert_eq!(screen.texture_size, (24, 16), "source at step {step}");
+        assert_eq!(
+            screen.xbrz_frame.source.rgba.len(),
+            24 * 16 * 4,
+            "step {step}"
+        );
         assert_eq!(
             texture(&screen)
                 .iter()
@@ -916,6 +927,19 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
             "source at step {step}"
         );
         let expected = reference_capture(&mut screen, &frame, &base, mono, size);
+        for capture in [&actual, &expected] {
+            assert!(capture.width > 0 && capture.height > 0, "step {step}");
+            assert_eq!(
+                capture.rgba.len(),
+                (capture.width * capture.height * 4) as usize,
+                "step {step}, size {size:?}"
+            );
+        }
+        assert_eq!(
+            (actual.width, actual.height),
+            (expected.width, expected.height),
+            "step {step}, size {size:?}"
+        );
         assert_eq!(
             actual
                 .rgba
