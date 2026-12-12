@@ -1474,12 +1474,24 @@ fn mouse_mark(cpu: &Cpu) -> (i32, i32, u8, i16, i16) {
     (m.x, m.y, m.buttons, m.mickey_x, m.mickey_y)
 }
 
+/// Take the mouse's mark again after a state was loaded. The mark isn't
+/// in the state, and the one the CPU had is the machine's from before,
+/// which would end at once a HLT that the state was saved in.
+pub(crate) fn mark_halt_mouse(cpu: &mut Cpu) {
+    cpu.halt_mouse = mouse_mark(cpu);
+}
+
 /// Whether the mouse moved or a button changed since the CPU halted, with
-/// the built-in driver installed. A real mouse driver unmasks its mouse's
-/// IRQ, which then ends a HLT; the built-in driver raises none, so the
-/// change itself ends it.
+/// the built-in driver installed and interrupts on. A real mouse driver
+/// unmasks its mouse's IRQ, which then ends a HLT; the built-in driver
+/// raises none, so the change itself ends it. With interrupts off the IRQ
+/// wouldn't end it either. A booted system has none of the built-in
+/// driver (`bios::boot_ivt`), and its own driver's IRQ ends its HLTs.
 fn mouse_moved(cpu: &Cpu) -> bool {
-    cpu.bus.mouse.installed && mouse_mark(cpu) != cpu.halt_mouse
+    cpu.bus.mouse.installed
+        && cpu.bus.boot.is_none()
+        && cpu.get_cpu_flag(CpuFlags::IF)
+        && mouse_mark(cpu) != cpu.halt_mouse
 }
 
 /// Where the instruction at `eip` (linear address `lin_ip`) is, when it

@@ -78,7 +78,7 @@ crate::state_fields!(Cpu {
     // The host's: the lines typed at the prompt stay the user's, and the
     // counts and logs are the debugger's.
     shell_history, shell_completion, null_interrupts, interrupts_taken,
-    // Taken again at the next HLT.
+    // Taken again at the next HLT, and after a load (`machine::load`).
     halt_mouse,
     // Found again from the shell's buffer (cmdline::LineEditor::recover).
     line_editor, shell_settings,

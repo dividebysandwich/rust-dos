@@ -256,14 +256,21 @@ pub fn queue_keystroke(bus: &mut Bus, key: u16) -> bool {
 }
 
 /// `queue_keystroke` for a keystroke the host typed while the machine
-/// runs: it stands for a key that came with IRQ 1, which ends a HLT the
-/// CPU waits in. A program that waits for keys with STI; HLT (the shell's
-/// PAUSE and CHOICE, EDIT) sees it at once rather than at the next timer
-/// tick.
+/// runs: it stands for a key that came with IRQ 1. With interrupts on and
+/// IRQ 1 unmasked, that IRQ ends a HLT the CPU waits in, so a program that
+/// waits for keys with STI; HLT (the shell's PAUSE and CHOICE, EDIT) sees
+/// it at once rather than at the next timer tick, and it counts as an
+/// interrupt taken (`Cpu::interrupts_taken`). With interrupts off, or
+/// IRQ 1 masked, the HLT goes on, as the processor's does (Intel SDM
+/// Vol. 2A, HLT).
 pub fn queue_typed_keystroke(cpu: &mut crate::cpu::Cpu, key: u16) -> bool {
     let queued = queue_keystroke(&mut cpu.bus, key);
-    if queued && cpu.state == crate::cpu::CpuState::Halted {
-        cpu.state = crate::cpu::CpuState::Running;
+    let irq = cpu.get_cpu_flag(crate::cpu::CpuFlags::IF) && cpu.bus.pic.master.imr & 0x02 == 0;
+    if queued && irq {
+        cpu.interrupts_taken += 1;
+        if cpu.state == crate::cpu::CpuState::Halted {
+            cpu.state = crate::cpu::CpuState::Running;
+        }
     }
     queued
 }
