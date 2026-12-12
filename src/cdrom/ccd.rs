@@ -195,8 +195,12 @@ pub fn parse(text: &str, image: &str) -> Result<CueSheet, String> {
         };
         let entry = entries.iter().find(|e| e.point == t.number as i64);
         let index1 = match entry.and_then(|e| e.plba) {
-            Some(plba) => u32::try_from(plba)
-                .map_err(|_| format!("track {} starts at sector {}", t.number, plba))?,
+            Some(plba) => u32::try_from(plba).map_err(|_| {
+                format!(
+                    "track {} starts at sector {}, which isn't on a disc",
+                    t.number, plba
+                )
+            })?,
             None => t
                 .index1
                 .ok_or_else(|| format!("track {} has no INDEX 1", t.number))?,
