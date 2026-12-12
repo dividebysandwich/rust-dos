@@ -135,6 +135,8 @@ fn shld_and_shrd() {
 #[test]
 fn pushad_stores_full_dwords_and_popad_skips_the_saved_sp() {
     let mut cpu = cpu();
+    // The stack uses SP for addresses, but PUSHAD saves all of ESP.
+    cpu.set_esp(0x0001_8000);
     cpu.set_eax(0x1234_5678);
     cpu.set_ecx(0x2345_6789);
     cpu.set_edx(0x3456_789A);
@@ -143,12 +145,12 @@ fn pushad_stores_full_dwords_and_popad_skips_the_saved_sp() {
     cpu.set_esi(0x6789_ABCD);
     cpu.set_edi(0x789A_BCDE);
     run_cpu_code(&mut cpu, &[0x66, 0x60]);
-    assert_eq!(cpu.sp(), 0x7FE0);
+    assert_eq!(cpu.esp(), 0x0001_7FE0);
     let frame = [
         0x789A_BCDE,
         0x6789_ABCD,
         0x5678_9ABC,
-        0x8000,
+        0x0001_8000,
         0x4567_89AB,
         0x3456_789A,
         0x2345_6789,
@@ -172,7 +174,7 @@ fn pushad_stores_full_dwords_and_popad_skips_the_saved_sp() {
     assert_eq!(cpu.ecx(), 0x2345_6789);
     assert_eq!(cpu.edx(), 0x3456_789A);
     assert_eq!(cpu.ebx(), 0x4567_89AB);
-    assert_eq!(cpu.sp(), 0x8000);
+    assert_eq!(cpu.esp(), 0x0001_8000);
     assert_eq!(cpu.ebp(), 0x5678_9ABC);
     assert_eq!(cpu.esi(), 0x6789_ABCD);
     assert_eq!(cpu.edi(), 0x789A_BCDE);
