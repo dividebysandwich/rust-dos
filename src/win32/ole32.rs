@@ -320,6 +320,12 @@ static APIS: &[Api] = &[
         3,
         compobj::co_lock_object_external,
     ),
+    stdcall(
+        "OleRegGetMiscStatus",
+        205,
+        3,
+        compobj::ole_reg_get_misc_status,
+    ),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,

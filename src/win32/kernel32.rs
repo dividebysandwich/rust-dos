@@ -38,6 +38,7 @@ mod vxd;
 pub(super) use vxd::call_returned as vxd_call_returned;
 
 pub(super) use locale::enum_returned;
+pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_text};
 pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
@@ -1609,6 +1610,12 @@ pub fn compare_string_wide(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// or lstrcmpiA's with `ignore_case`.
 pub fn compare_units(ignore_case: bool, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
     let flags = if ignore_case { sort::NORM_IGNORECASE } else { 0 };
+    sort::compare(flags, a, b)
+}
+
+/// CompareStringA's comparison of two Unicode strings with `flags`
+/// (NORM_IGNORECASE and the others it takes), for OLEAUT32's VarBstrCmp.
+pub fn sort_compare(flags: u32, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
     sort::compare(flags, a, b)
 }
 

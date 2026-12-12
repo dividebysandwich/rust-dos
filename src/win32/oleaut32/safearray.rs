@@ -722,6 +722,13 @@ pub fn copy_variant(cpu: &mut Cpu, to: u32, from: u32, calls: &mut Calls) -> boo
         cpu.bus.guest_write_32(to + 8, copy);
         return p == 0 || copy != 0;
     }
+    // A NULL BSTR's copy is an empty BSTR, as VariantCopy makes it on
+    // Windows 98 SE (Wine's vartest.c, fixtures/probe-vartest-win98).
+    if vt == VT_BSTR && cpu.bus.guest_read_32(from + 8) == 0 {
+        let s = super::alloc(cpu, 0, 0);
+        cpu.bus.guest_write_32(to + 8, s);
+        return s != 0;
+    }
     if matches!(vt, VT_BSTR | VT_DISPATCH | VT_UNKNOWN) {
         return copy_element(cpu, Ty::of(vt), to + 8, from + 8, calls);
     }
@@ -1586,10 +1593,25 @@ pub fn variant_copy_ind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         return copy_record(cpu, dest, p, info);
     }
-    let value = match deref(cpu, vt & !VT_BYREF, p) {
+    let mut value = match deref(cpu, vt & !VT_BYREF, p) {
         Ok(v) => v,
         Err(e) => return Some(e),
     };
+    // A VARIANT that a VT_BYREF|VT_VARIANT points to is dereferenced in
+    // turn where it is VT_BYREF itself, unless it points to yet another
+    // VARIANT, which is E_INVALIDARG: so Windows 98 SE copies them
+    // (Wine's vartest.c, fixtures/probe-vartest-win98).
+    let inner = u16::from_le_bytes([value[0], value[1]]);
+    if vt == VT_BYREF | VT_VARIANT && inner & VT_BYREF != 0 && inner != VT_BYREF | VT_RECORD {
+        if inner == VT_BYREF | VT_VARIANT {
+            return Some(E_INVALIDARG);
+        }
+        let q = u32::from_le_bytes(value[8..12].try_into().unwrap());
+        value = match deref(cpu, inner & !VT_BYREF, q) {
+            Ok(v) => v,
+            Err(e) => return Some(e),
+        };
+    }
     if u16::from_le_bytes([value[0], value[1]]) == VT_RECORD {
         // A VARIANT of a record that a VT_BYREF|VT_VARIANT points to is
         // copied as VariantCopy copies it.
