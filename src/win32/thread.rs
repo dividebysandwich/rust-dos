@@ -267,10 +267,10 @@ pub(super) fn charge(cpu: &mut Cpu) {
 }
 
 /// `charge` at a switch of an idle skip's passes (`idle::thread_switched`):
-/// at the clock's microseconds and instruction count `now`, to the thread
-/// `tid`, which gave the processor to another there. The skip replays the
-/// switches of its passes in their order, so each thread gets what it
-/// would have had if the passes had run.
+/// at `now`, the clock's microseconds and `Cpu::executed` there, to the
+/// thread `tid`, which gave the processor to another there. The skip
+/// replays the switches of its passes in their order, so each thread gets
+/// what it would have had if the passes had run.
 pub(crate) fn charge_switch(win32: &mut Win32, now: (u64, u64), tid: u32) {
     if !win32.active() {
         return;
@@ -323,23 +323,27 @@ pub(crate) fn rotation(win32: &Win32) -> Rotation {
         .processes
         .iter()
         .flat_map(|process| {
-            process.threads.iter().enumerate().map(move |(t, thread)| RotationThread {
-                current: process.current == Some(t),
-                id: thread.id,
-                ctx: thread.ctx,
-                fpu: thread.fpu.clone(),
-                sse: thread.sse,
-                dr: thread.dr,
-                suspended: thread.suspended,
-                priority: thread.priority,
-                exit_code: thread.exit_code,
-                wait: thread
-                    .wait
-                    .as_ref()
-                    .map(|w| (w.objects.clone(), w.deadline, w.section, w.all)),
-                calls: thread.calls.len(),
-                apcs: thread.apcs.len(),
-            })
+            process
+                .threads
+                .iter()
+                .enumerate()
+                .map(move |(t, thread)| RotationThread {
+                    current: process.current == Some(t),
+                    id: thread.id,
+                    ctx: thread.ctx,
+                    fpu: thread.fpu.clone(),
+                    sse: thread.sse,
+                    dr: thread.dr,
+                    suspended: thread.suspended,
+                    priority: thread.priority,
+                    exit_code: thread.exit_code,
+                    wait: thread
+                        .wait
+                        .as_ref()
+                        .map(|w| (w.objects.clone(), w.deadline, w.section, w.all)),
+                    calls: thread.calls.len(),
+                    apcs: thread.apcs.len(),
+                })
         })
         .collect();
     Rotation {

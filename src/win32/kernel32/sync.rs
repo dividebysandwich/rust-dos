@@ -314,20 +314,23 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
 /// returns WAIT_TIMEOUT: it changed nothing, not even the last error, and
 /// the program polls them in a loop. For an idle proof (`idle::pure_call`)
 /// the call is the same in every pass until one of them is signaled, and
-/// nothing in a proof's passes can do that:
+/// nothing outside the passes the proof compares can do that:
 ///
 /// - another thread runs only after a switch, which comes at a timer
 ///   event or an interrupt, where a proof ends and up to which the passes
 ///   it proved are skipped, or at a call of the running thread that blocks
-///   or yields, which isn't one an idle proof follows;
+///   or yields. Of those calls, an idle proof follows only a Sleep(0) that
+///   gives the processor to another thread of the process
+///   (`idle::thread_switched`), whose run is then part of the passes;
 /// - what the system signals of its own (a sound buffer's notification, a
 ///   multimedia timer's event, input) it signals at those events and
 ///   interrupts too;
-/// - the running thread changes objects only through calls; those an
-///   idle proof follows (a wait that ends at once, a SetEvent or
-///   ReleaseMutex that ends no other thread's wait) leave every object
-///   at each visit of the loop's head as the first pass found it
-///   (`idle::changes_object`), so the poll finds the same in every pass;
+/// - the threads that run in the passes change objects only through
+///   calls; those an idle proof follows (a wait that ends at once, a
+///   SetEvent or ReleaseMutex that ends no other thread's wait) leave
+///   every object at each visit of the loop's head as the first pass
+///   found it (`idle::changes_object`), so the poll finds the same in
+///   every pass;
 /// - a mutex the running thread holds is signaled for it, and a wait for
 ///   it doesn't come here.
 ///

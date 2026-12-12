@@ -1801,6 +1801,9 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if std::mem::take(&mut cpu.bus.observe.peeked) {
         crate::idle::message_peeked(cpu, trap.0, trap.1);
     }
+    if std::mem::take(&mut cpu.bus.observe.yielded) {
+        crate::idle::yield_polled(cpu, trap.0, trap.1);
+    }
     if std::mem::take(&mut cpu.bus.observe.polled) {
         crate::idle::service_polled(cpu, trap.0, trap.1);
     }
