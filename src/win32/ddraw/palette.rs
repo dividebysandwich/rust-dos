@@ -22,7 +22,7 @@ const DDPCAPS_ALLOW256: u32 = 0x40;
 const DDPCAPS_VSYNC: u32 = 0x80;
 const DDPCAPS_1BIT: u32 = 0x100;
 const DDPCAPS_2BIT: u32 = 0x200;
-const DDPCAPS_ALPHA: u32 = 0x400;
+pub const DDPCAPS_ALPHA: u32 = 0x400;
 
 /// The W32 section's version that saves a palette's GDI palette
 /// (`Palette::gdi`). An older state's palettes load without, and map

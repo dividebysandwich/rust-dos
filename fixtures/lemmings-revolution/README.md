@@ -5,7 +5,7 @@ by its own setup (the full install, `C:\Program Files\Take 2\Lemmings
 Revolution`) as C:, overlaid per run. Built-in Windows 98 SE, Voodoo3,
 Pentium II, 128 MB (`voodoo3.conf`). The autoexec starts the game.
 
-    python fixtures/run.py fixtures/lemmings-revolution/continue.plan.json \
+    python fixtures/run.py fixtures/lemmings-revolution/<plan> \
         --setup voodoo3 --exe <build>/rust-dos.exe --work <work dir> \
         --name <name> --arg "game=<game>/installed" \
         --arg "disc=<game>/remote/Lemmings - Revolution.cue"
@@ -21,3 +21,12 @@ Pentium II, 128 MB (`voodoo3.conf`). The autoexec starts the game.
     hardly be read (#4051).
   - #4056 at c77c42f47: "Continue?" is bright red. The frames before
     the click are the same as main's.
+- `level.plan.json` (deterministic, 150000 cycles): the same start, then
+  at 146 s the pointer goes up to Yes and clicks it, and at 160 s, on
+  the level map, it goes to the first level and clicks it. The level
+  starts at about 170 s, and from 175 s to 250 s the stops show the
+  lemmings walking out onto the ledge.
+  - main e97125e01: each lemming is drawn inside a dark grey rectangle
+    (#4074).
+  - #4074's fix: the lemmings stand on the ledge with nothing round
+    them. The frames before 175 s are the same as main's.
