@@ -169,7 +169,7 @@ fn the_end_of_a_render_interrupts_when_unmasked() {
 }
 
 #[test]
-fn state_round_trips() {
+fn restoring_the_card_recovers_dithered_rgb565_and_the_last_texture_word() {
     let mut bus = bus();
     w(&mut bus, regs::PACKMODE, 0x12);
     bus.write_32(TEXTURES + 0x3F_FFFC, 0xCAFE_F00D);
@@ -180,7 +180,11 @@ fn state_round_trips() {
     let mut reader = rust_dos::savestate::Reader::new(&bytes);
     rust_dos::savestate::State::load(other.powervr.as_mut().unwrap(), &mut reader).unwrap();
     assert_eq!(r(&other, regs::PACKMODE), 0x12);
+    let output = other.powervr.as_ref().unwrap().output();
+    assert_eq!(output.format, rust_dos::powervr::PixelFormat::Rgb565);
+    assert!(output.dither);
     assert_eq!(other.read_32(TEXTURES + 0x3F_FFFC), 0xCAFE_F00D);
+    assert_eq!(other.read_16(TEXTURES + 0x3F_FFFE), 0xCAFE);
 }
 
 /// Render a snapshot `RUST_DOS_POWERVR_TRACE` took (`render-N.regs`,
@@ -523,12 +527,17 @@ fn a_pcx2_reads_fixed_point_planes_when_ieeefp_is_off() {
 }
 
 #[test]
-fn a_pcx1_state_does_not_load_into_a_pcx2() {
+fn refusing_a_pcx1_state_leaves_the_pcx2_registers_and_textures_intact() {
     let bus1 = bus_with(Chip::Pcx1);
     let mut w2 = rust_dos::savestate::Writer::new();
     rust_dos::savestate::State::save(bus1.powervr.as_ref().unwrap(), &mut w2);
     let mut other = bus();
+    w(&mut other, regs::PACKMODE, 0x12);
+    other.write_32(TEXTURES + 0x100, 0x4433_2211);
     let mut reader = rust_dos::savestate::Reader::new(&w2.buf);
     let card = other.powervr.as_mut().unwrap();
-    assert!(rust_dos::savestate::State::load(card, &mut reader).is_err());
+    let error = rust_dos::savestate::State::load(card, &mut reader).unwrap_err();
+    assert!(matches!(error, rust_dos::savestate::StateError::Mismatch(_)));
+    assert_eq!(r(&other, regs::PACKMODE), 0x12);
+    assert_eq!(other.read_32(TEXTURES + 0x100), 0x4433_2211);
 }
