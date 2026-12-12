@@ -23,7 +23,7 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 given an empty menu with SetMenu keeps its whole client height, also
 after SetWindowPos with SWP_FRAMECHANGED, and WM_NCHITTEST at its top is
 HTCLIENT. AppendMenuA and DrawMenuBar make the client area SM_CYMENU
-(19) pixels shorter, with HTMENU at the top; DeleteMenu of the item and
+shorter, with HTMENU at the top; DeleteMenu of the item and
 DrawMenuBar give the room back. Without DrawMenuBar the frame stays as
 it was: an item appended to the empty menu leaves the client area whole
 and its top HTCLIENT, and with the last item deleted the client area

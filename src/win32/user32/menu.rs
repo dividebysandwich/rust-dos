@@ -1231,8 +1231,8 @@ fn item_at(state: &State, h: u32, x: i32, y: i32) -> Option<u32> {
 /// Whether WM_NCCALCSIZE gives `hwnd` room for a menu bar: a window
 /// that isn't a child, whose menu has an item. A menu with none takes no
 /// room, as on Windows 98 SE, where SetMenu of an empty menu leaves the
-/// client area as it was, AppendMenu and DrawMenuBar then make it 19
-/// pixels shorter, and DeleteMenu of the item and DrawMenuBar give the
+/// client area as it was, AppendMenu and DrawMenuBar then make it
+/// SM_CYMENU shorter, and DeleteMenu of the item and DrawMenuBar give the
 /// room back (fixtures/probe-empty-menu-bar). Demise's Visual Basic 6
 /// main window has such a menu.
 pub fn shows_bar(state: &State, hwnd: u32) -> bool {
