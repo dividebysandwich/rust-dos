@@ -137,6 +137,25 @@ fn read(cpu: &mut Cpu, at: u32, depth: u32) -> Result<Val, u32> {
     })
 }
 
+/// The value of the VARIANT at `at`, for the built-in DLLs whose methods
+/// take one (MSXML's): Err with the HRESULT for a type that isn't one.
+pub(crate) fn value(cpu: &mut Cpu, at: u32) -> Result<Val, u32> {
+    read(cpu, at, 0)
+}
+
+/// `v` as text, as VariantChangeType makes a BSTR of it.
+pub(crate) fn text(v: &Val) -> Result<String, u32> {
+    match change(v, VT_BSTR, 0)? {
+        Out::Str(units) => Ok(String::from_utf16_lossy(&units)),
+        _ => Err(DISP_E_TYPEMISMATCH),
+    }
+}
+
+/// The text of the BSTR `s`, empty for NULL.
+pub(crate) fn bstr_text(cpu: &mut Cpu, s: u32) -> String {
+    String::from_utf16_lossy(&bstr_units(cpu, s))
+}
+
 /// The characters of the BSTR `s`.
 fn bstr_units(cpu: &mut Cpu, s: u32) -> Vec<u16> {
     if s == 0 {

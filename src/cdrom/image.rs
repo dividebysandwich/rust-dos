@@ -3520,6 +3520,54 @@ mod tests {
         );
     }
 
+    /// A CloneCD image whose `[TRACK]` sections took their index points
+    /// from a misplaced Q, as a dump of Demise: Rise of the Ku'tan's disc
+    /// did: here track 1's INDEX 1 is in track 2's pregap. Taken as the
+    /// start, it would put track 2's pregap before track 1 starts, and
+    /// the disc's sector 0 that far into the image. The tracks start
+    /// where the table of contents says.
+    #[test]
+    fn clonecd_tracks_start_where_the_table_of_contents_says() {
+        let dir = scratch("clonecd-toc");
+        let mut img: Vec<u8> = (0..200)
+            .flat_map(|lba| crate::cdrom::mode1_sector(lba, lba as u8))
+            .collect();
+        img.extend(sectors(100, 7));
+        fs::write(dir.join("game.img"), &img).unwrap();
+        let ccd = "[CloneCD]\r\nVersion=3\r\n[Disc]\r\nTocEntries=3\r\nSessions=1\r\n\
+            DataTracksScrambled=0\r\n\
+            [Entry 0]\r\nSession=1\r\nPoint=0xa2\r\nControl=0x00\r\nPLBA=300\r\n\
+            [Entry 1]\r\nSession=1\r\nPoint=0x01\r\nControl=0x04\r\nPLBA=0\r\n\
+            [Entry 2]\r\nSession=1\r\nPoint=0x02\r\nControl=0x00\r\nPLBA=220\r\n\
+            [TRACK 1]\r\nMODE=1\r\nINDEX 1=210\r\n\
+            [TRACK 2]\r\nMODE=0\r\nINDEX 0=200\r\nINDEX 1=280\r\n";
+        fs::write(dir.join("game.ccd"), ccd).unwrap();
+
+        let image = CdImage::open(&dir.join("game.ccd")).unwrap();
+        let tracks: Vec<_> = image
+            .tracks()
+            .iter()
+            .map(|t| (t.number, t.mode, t.pregap_start, t.start, t.end))
+            .collect();
+        assert_eq!(
+            tracks,
+            [
+                (1, TrackMode::Mode1_2352, 0, 0, 200),
+                (2, TrackMode::Audio, 200, 220, 300)
+            ]
+        );
+        assert_eq!(image.data_track().unwrap().number, 1);
+        let mut buf = [0u8; DATA_SECTOR];
+        image.read_data(16, &mut buf).unwrap();
+        assert!(
+            buf.iter().all(|&b| b == 16),
+            "the volume descriptor's sector"
+        );
+        let mut raw = [0u8; RAW_SECTOR];
+        image.read_raw(250, &mut raw).unwrap();
+        assert!(raw.iter().all(|&b| b == 7), "audio of track 2");
+    }
+
     /// Raw sector `lba` of an Alcohol data file: a Mode 1 sector whose
     /// data is all `lba` where `data`, else 2352 bytes of `lba`, and 96
     /// bytes of interleaved subchannel holding `q` as Q if `sub`.

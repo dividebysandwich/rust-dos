@@ -197,7 +197,15 @@ class Run(Tools):
         self.incomplete("the locks are still on", locks_stay=True)
 
     def test_locks_on_at_the_end_stop_the_run(self):
-        self.incomplete("is on at the end", locks_at_end=0x20)
+        for bit in (0x20, 0x40):
+            with self.case(bit=bit):
+                self.incomplete("is on at the end", locks_at_end=bit)
+
+    def test_caps_lock_stuck_after_two_presses_stops_the_run(self):
+        caps = {"type": "key", "key": "capslock"}
+        self.plan["stops"][0]["input"] = [caps]
+        self.plan["stops"][1]["input"].append(caps)
+        self.incomplete("is on at the end", sticky_locks=True)
 
     def test_clicks_settle_as_the_plan_says(self):
         click = {"type": "mouse", "action": "click", "x": 1, "y": 2, "button": "right"}
@@ -243,22 +251,8 @@ class Run(Tools):
         self.plan["stops"][1]["input"].append({"type": "key", "scancode": 58, "extended": True})
         self.complete()
 
-    def test_a_lock_left_on_by_the_plan_stops_the_run(self):
-        # The fake toggles the bit on each press, as the emulator does.
-        # A plan that the check let through with one press would end
-        # with Caps Lock on.
-        self.plan["stops"][0]["input"] = [{"type": "key", "key": "capslock"}]
-        with mock.patch.object(self.run, "check_plan"):
-            self.incomplete("is on at the end")
-
     def test_a_run_needs_the_startup_pause(self):
-        def started(server, plan, *rest):
-            with mock.patch.object(server, "wait", return_value={"reason": "request"}):
-                return play(server, plan, *rest)
-
-        play = self.run.play
-        with mock.patch.object(self.run, "play", started):
-            self.incomplete("there was no startup pause")
+        self.incomplete("there was no startup pause", reason={"0": "request"})
 
     def test_a_live_run_is_refused(self):
         for cycles in ("auto", "max", True, 0):
@@ -344,21 +338,12 @@ class Run(Tools):
             self.run.Server(child, "", float("inf")).left()
 
     def test_odd_replies_stop_the_run(self):
-        ask = self.run.Server.ask
-        for path, value, why in (
-            ("/api/status", {"icount": "5"}, "the status has no time"),
-            ("/api/memory?addr=phys:417&len=1&format=json", {"hex": "6"}, "can't be read"),
+        for fault, why in (
+            ({"bad_icount": True}, "the status has no time"),
+            ({"lock_hex": "6"}, "can't be read"),
         ):
-
-            def odd(server, method, asked, *rest, path=path, value=value, **keys):
-                reply = ask(server, method, asked, *rest, **keys)
-                if method == "GET" and asked == path:
-                    reply.update(value)
-                return reply
-
-            with self.subTest(path=path), mock.patch.object(self.run.Server, "ask", odd):
-                self.incomplete(why)
-                os.rename(self.root / "work" / "a", self.root / f"old-{len(value)}-{why[:3]}")
+            with self.case(fault=fault):
+                self.incomplete(why, **fault)
 
     def test_a_failed_request_says_what_ended_the_run(self):
         server = self.run.Server(None, "", 0)
@@ -1268,13 +1253,7 @@ class Run(Tools):
         self.assertIn("incomplete: full", text)
 
     def test_an_odd_reply_to_quit_still_ends_the_emulator(self):
-        ask = self.run.Server.ask
-
-        def odd(server, method, path, *rest, **keys):
-            return [] if path.endswith("/quit") else ask(server, method, path, *rest, **keys)
-
-        with mock.patch.object(self.run.Server, "ask", odd):
-            self.incomplete("didn't quit when asked")
+        self.incomplete("didn't quit when asked", bad_quit=True)
 
     def test_a_files_json_with_mistakes_is_refused(self):
         game = self.files["args"]["game"]
@@ -1808,30 +1787,17 @@ class Breakpoint(Tools):
         self.incomplete("stopped at 00501000", base="00500000")
 
     def test_a_breakpoint_that_is_not_reached_is_removed(self):
-        removed = mock.Mock()
-        ask = self.run.Server.ask
-
-        def asked(server, method, *rest, **keys):
-            if method == "DELETE":
-                removed(*rest)
-            return ask(server, method, *rest, **keys)
-
-        with mock.patch.object(self.run.Server, "ask", asked):
-            self.incomplete("stopped for 'time'", not_hit=True)
-        removed.assert_called_once_with("/api/breakpoints?addr=lin:00401000")
+        log = self.root / "requests.txt"
+        self.incomplete("stopped for 'time'", not_hit=True, requests=str(log))
+        requests = log.read_text("utf-8").splitlines()
+        deleted = [line.split()[1] for line in requests if line.startswith("DELETE ")]
+        self.assertEqual(deleted, ["/api/breakpoints?addr=lin:00401000"])
 
     def test_a_breakpoint_that_stays_stops_the_run(self):
         self.incomplete("is still there", stays=True)
 
     def test_another_breakpoint_stops_the_run(self):
-        ask = self.run.Server.ask
-
-        def asked(server, method, path, *rest, **keys):
-            reply = ask(server, method, path, *rest, **keys)
-            return {"breakpoints": ["00500"]} if path == "/api/breakpoints" else reply
-
-        with mock.patch.object(self.run.Server, "ask", asked):
-            self.incomplete("there is another breakpoint")
+        self.incomplete("there is another breakpoint", other_breakpoint=True)
 
     def test_a_breakpoint_has_a_host_time_limit(self):
         self.plan["stops"] = [{**self.plan["stops"][1]}, {"ms": 3000}]
@@ -2228,15 +2194,23 @@ class Compare(Tools):
                 self.assertEqual(self.call(self.compare, args)[0], 20)
 
     def test_the_table(self):
-        self.complete()
+        import xxhash
+
+        self.complete(blue_at={"3": 4}, flips_at={"2": 8, "3": 9})
         code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
         self.assertEqual(code, 0, text)
-        rows = text.splitlines()
-        picture = self.compare.hash_bytes(b"1x1\n" + bytes([1, 2, 3, 255]))
-        named = self.compare.hash_bytes(b'[["/api/status", "activity.flips", 7]]')
-        self.assertEqual(rows[2], f"| 1000 | 1000000000 | 100000000 | `{picture}` | `{named}` |")
-        self.assertEqual(rows[3], f"| 2000 | 2000000000 | 200000000 | none | `{named}` |")
-        self.assertEqual(len(rows), 5)
+        first = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x03\xff")
+        last = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x04\xff")
+        a = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 7]]')
+        b = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 8]]')
+        c = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 9]]')
+        self.assertEqual(text.splitlines(), [
+            "| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |",
+            "|---|---|---|---|---|",
+            f"| 1000 | 1000000000 | 100000000 | `{first}` | `{a}` |",
+            f"| 2000 | 2000000000 | 200000000 | none | `{b}` |",
+            f"| 3000 | 3000000000 | 300000000 | `{last}` | `{c}` |",
+        ])
 
     def test_a_run_without_a_named_answer_has_no_table(self):
         self.plan["setups"]["gl"]["answers"] = {"/api/status": ["activity.nothing"]}

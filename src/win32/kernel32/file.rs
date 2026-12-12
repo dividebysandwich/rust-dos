@@ -46,6 +46,7 @@ const ERROR_NEGATIVE_SEEK: u32 = 131;
 const ERROR_BAD_NETPATH: u32 = 53;
 const ERROR_IO_INCOMPLETE: u32 = 996;
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_GEN_FAILURE: u32 = 31;
 const STATUS_PENDING: u32 = 0x103;
 
@@ -295,19 +296,30 @@ pub(crate) fn loaded_module(cpu: &mut Cpu, name: &str) -> bool {
 /// CreateFileA(name, access, share, security, disposition, flags,
 /// template): a handle of the file or device, or INVALID_HANDLE_VALUE.
 /// The last error is ERROR_ALREADY_EXISTS when CREATE_ALWAYS or
-/// OPEN_ALWAYS found the file there. Windows 95 does no overlapped I/O
+/// OPEN_ALWAYS found the file there. OPEN_EXISTING leaves it as it was,
+/// and an empty name gives ERROR_BAD_PATHNAME, as on Windows 98 SE
+/// (`fixtures/probe-shlwapi-url`). Windows 95 does no overlapped I/O
 /// on files; FILE_FLAG_OVERLAPPED is taken and does nothing.
 pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[name, access, share, _, disposition, flags, _] = args else {
-        unreachable!()
-    };
-    if name == 0 {
+    if args[0] == 0 {
         set_error(cpu, super::ERROR_PATH_NOT_FOUND);
         return Some(INVALID_HANDLE_VALUE);
     }
-    let name = string_at(cpu, name)?;
+    let name = string_at(cpu, args[0])?;
+    create_file_named(cpu, &name, args)
+}
+
+/// CreateFileA of the file `name`, with the other arguments of `args`.
+pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
+    let &[_, access, share, _, disposition, flags, _] = args else {
+        unreachable!()
+    };
+    if name.is_empty() {
+        set_error(cpu, ERROR_BAD_PATHNAME);
+        return Some(INVALID_HANDLE_VALUE);
+    }
     // A VxD's name opens it whatever the other arguments say.
-    match super::device::open(cpu, &name, disposition, flags) {
+    match super::device::open(cpu, name, disposition, flags) {
         Some(crate::win32::vxdldr::Opened::Done(vxd)) => {
             return Some(vxd.unwrap_or_else(|code| {
                 set_error(cpu, code);
@@ -325,22 +337,24 @@ pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(INVALID_HANDLE_VALUE);
     }
-    match open_file(cpu, &name, access, share, disposition) {
+    match open_file(cpu, name, access, share, disposition) {
         Ok((sft, existed)) => {
             if !existed && flags & FILE_ATTRIBUTE_READONLY != 0 {
-                let name = path::dos_path(&name);
+                let name = path::dos_path(name);
                 let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
             }
             let handle = new_file(cpu, sft, access, share);
             let reported = matches!(disposition, CREATE_ALWAYS | OPEN_ALWAYS);
-            set_error(
-                cpu,
-                if existed && reported {
-                    ERROR_ALREADY_EXISTS
-                } else {
-                    0
-                },
-            );
+            if disposition != OPEN_EXISTING {
+                set_error(
+                    cpu,
+                    if existed && reported {
+                        ERROR_ALREADY_EXISTS
+                    } else {
+                        0
+                    },
+                );
+            }
             Some(handle)
         }
         Err(code) => {

@@ -257,7 +257,8 @@ pub(crate) fn read_file_at(
 /// to the files it opened, which have no handle (0FFFFh).
 pub(crate) fn write_open_file(cpu: &mut Cpu, handle: u16, sft: u16, data: &[u8]) -> Result<u16, u8> {
     let count = data.len();
-    if let Some(n) = cpu.bus.disk.handle_device(sft).and_then(|d| d.com_port())
+    let device = cpu.bus.disk.handle_device(sft);
+    if let Some(n) = device.and_then(CharDevice::com_port)
         && cpu.bus.serial.ports[n].is_some()
     {
         // A serial port: out through its UART.
@@ -265,13 +266,13 @@ pub(crate) fn write_open_file(cpu: &mut Cpu, handle: u16, sft: u16, data: &[u8])
             cpu.bus.serial_send(n, byte);
         }
         Ok(count as u16)
-    } else if cpu.bus.disk.handle_device(sft) == Some(CharDevice::Prn) {
+    } else if device == Some(CharDevice::Prn) {
         // The printer, or nowhere without one.
         for &byte in data {
             cpu.bus.printer_put(byte);
         }
         Ok(count as u16)
-    } else if cpu.bus.disk.handle_device(sft) == Some(CharDevice::Con) {
+    } else if device == Some(CharDevice::Con) {
         // STDOUT/STDERR, or CON opened by name
         for &byte in data {
             if byte == 0x07 {
@@ -1780,13 +1781,14 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             if !cpu.bus.guest_probe(buf_addr, count, true) {
                 return;
             }
-            if cpu.bus.disk.handle_device(sft) == Some(CharDevice::Con) {
+            let device = cpu.bus.disk.handle_device(sft);
+            if device == Some(CharDevice::Con) {
                 let buffer = (cpu.ds(), cpu.dx());
                 let Some(taken) = read_console(cpu, count, buffer) else { return };
                 cpu.bus.guest_write_bytes(buf_addr, &taken);
                 cpu.set_ax(taken.len() as u16);
                 cpu.set_cpu_flag(CpuFlags::CF, false);
-            } else if let Some(n) = cpu.bus.disk.handle_device(sft).and_then(|d| d.com_port())
+            } else if let Some(n) = device.and_then(CharDevice::com_port)
                 && cpu.bus.serial.ports[n].is_some()
             {
                 // A serial port: what came through its UART.

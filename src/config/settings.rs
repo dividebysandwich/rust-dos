@@ -1,8 +1,8 @@
 //! The settings in effect, and every setting as the file writes it.
 
 use super::{
-    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Section,
-    SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
+    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
+    Section, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::diskio::DiskSettings;
@@ -114,6 +114,8 @@ pub struct Settings {
     /// Where the built-in Windows reads the outlines of Arial, Times New
     /// Roman and Courier New from.
     pub win32_fonts: Win32Fonts,
+    /// How the built-in Windows' Indeo 3 codec dithers to 8 bits.
+    pub win32_indeo3_dither: Indeo3Dither,
     /// Which calls of its functions the log gets a line for.
     pub win32_trace: Win32Trace,
     /// The compatibility shims every program it starts gets: a set of
@@ -248,6 +250,7 @@ impl Default for Settings {
             win32_desktop: DesktopSize::Vga,
             win32_locale: Win32Locale::EnUs,
             win32_fonts: Win32Fonts::Auto,
+            win32_indeo3_dither: Indeo3Dither::Codec,
             win32_trace: Win32Trace::Collapsed,
             win32_shims: crate::win32::shims::Shims::NONE,
             dos_high: true,
@@ -424,6 +427,9 @@ impl Settings {
             win32_desktop: config.win32_desktop.unwrap_or(default.win32_desktop),
             win32_locale: config.win32_locale.unwrap_or(default.win32_locale),
             win32_fonts: config.win32_fonts.clone().unwrap_or(default.win32_fonts),
+            win32_indeo3_dither: config
+                .win32_indeo3_dither
+                .unwrap_or(default.win32_indeo3_dither),
             win32_trace: config.win32_trace.unwrap_or(default.win32_trace),
             win32_shims: config.win32_shims.unwrap_or(default.win32_shims),
             dos_high: config.dos_high.unwrap_or(default.dos_high),
@@ -691,6 +697,11 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "win32_desktop", Some(settings.win32_desktop.name().to_string())),
         (Emulator, "win32_locale", Some(settings.win32_locale.name().to_string())),
         (Emulator, "win32_fonts", Some(settings.win32_fonts.name(home))),
+        (
+            Emulator,
+            "win32_indeo3_dither",
+            Some(settings.win32_indeo3_dither.name().to_string()),
+        ),
         (Emulator, "win32_trace", Some(settings.win32_trace.name().to_string())),
         (
             Emulator,

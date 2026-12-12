@@ -20,7 +20,7 @@ use crate::fat::FatType;
 
 /// Error AX values.
 const NOT_READY: u16 = 0x8002;
-const BAD_REQUEST: u16 = 0x0207;
+pub const BAD_REQUEST: u16 = 0x0207;
 const WRITE_PROTECTED: u16 = 0x0300;
 
 pub fn handle(cpu: &mut Cpu, write: bool) {

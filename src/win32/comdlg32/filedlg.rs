@@ -425,9 +425,10 @@ pub fn list(cpu: &mut Cpu, dir: &str, patterns: &str) -> Vec<(String, bool)> {
     out
 }
 
-/// The drives there are, 0 for A:.
+/// The drives a Windows program sees, 0 for A:
+/// (`windows_drive_kind`).
 pub fn drives(cpu: &mut Cpu) -> Vec<u8> {
-    (0..26u8).filter(|&d| cpu.bus.disk.is_mounted(d)).collect()
+    kernel32::drives(cpu).collect()
 }
 
 /// A file name's extension, after its dot, or "".

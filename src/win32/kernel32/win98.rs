@@ -42,20 +42,30 @@ pub(super) fn interlocked_exchange_add(cpu: &mut Cpu, args: &[u32]) -> Option<u3
 
 /// GetDiskFreeSpaceExA(dir, free_to_caller, total, free): in bytes, of
 /// the drive of a directory (the current one with NULL), as 64-bit
-/// numbers; each pointer may be NULL.
+/// numbers; each pointer may be NULL. A folder on one of rust-dos's own
+/// drives held in memory is on no drive a Windows program sees
+/// (`windows_drive_kind`), as for GetDiskFreeSpaceA.
 pub(super) fn get_disk_free_space_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let drive = if args[0] == 0 {
         cpu.bus.disk.get_current_drive()
     } else {
         let dir = string_at(cpu, args[0])?;
         let full = full_path(cpu, &dos_path(&dir));
-        if !cpu.bus.disk.is_directory(trim_slash(&full)) {
+        let drive = full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A');
+        if !cpu.bus.disk.is_directory(trim_slash(&full))
+            || cpu.bus.disk.windows_drive_kind(drive).is_none()
+        {
             set_error(cpu, ERROR_PATH_NOT_FOUND);
             return Some(FALSE);
         }
-        full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A')
+        drive
     };
-    let Ok((sectors, free, bytes, total)) = cpu.bus.disk.windows_free_space(drive + 1) else {
+    let space = cpu
+        .bus
+        .disk
+        .windows_drive_kind(drive)
+        .and_then(|_| cpu.bus.disk.windows_free_space(drive + 1).ok());
+    let Some((sectors, free, bytes, total)) = space else {
         set_error(cpu, ERROR_INVALID_DRIVE);
         return Some(FALSE);
     };

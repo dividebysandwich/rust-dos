@@ -897,11 +897,15 @@ mod tests {
         let start = crate::deterministic::default_start();
         let run = || {
             let _mode = crate::deterministic::Deterministic::new(start);
-            let mut bytes = [0; 16];
-            fill_machine_random(&mut bytes);
-            bytes
+            let mut first = [0; 16];
+            let mut second = [0; 16];
+            fill_machine_random(&mut first);
+            fill_machine_random(&mut second);
+            (first, second)
         };
-        assert_eq!(run(), run());
+        let sequence = run();
+        assert_ne!(sequence.0, sequence.1);
+        assert_eq!(run(), sequence);
     }
 
     #[test]

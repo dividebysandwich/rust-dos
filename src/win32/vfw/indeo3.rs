@@ -46,6 +46,10 @@
 //! are all a multiple of 4 high and fill bottom-up DIBs, so it can't
 //! tell that from a start at the bottom row, or at the corner of a
 //! larger DIB that ICM_DECOMPRESSEX puts the frame in.
+//!
+//! With `win32_indeo3_dither = smooth`, a setting of rust-dos's own, the
+//! picture goes to the same colours by error diffusion in place of the
+//! DLL's dither (`smooth_indexes`).
 
 /// The first of the codec's own colours.
 pub const FIRST: usize = 10;
@@ -203,9 +207,192 @@ pub fn indexes(
     out
 }
 
+/// The colour of the codec's index `index` (at `FIRST` or later) as blue,
+/// green and red.
+fn bgr_of(index: usize) -> [i32; 3] {
+    let c = COLOURS[index - FIRST];
+    [(c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF].map(|c| c as i32)
+}
+
+/// The bits of each channel that pick a cell of `nearest`'s table.
+const CELL_BITS: u32 = 6;
+
+/// The nearest of the codec's colours to `bgr` (blue, green and red),
+/// as an index of its palette. It is looked up in a table of the colour
+/// cube's cells, `CELL_BITS` bits a channel, with the colour nearest to
+/// each cell's centre (the first of those as near). Each cell is filled
+/// the first time a pixel falls in it: filling all 262144 at once would
+/// measure 62 million distances inside the first frame's ICDecompress.
+/// 0, which is no colour of the codec's, marks a cell not filled yet. A
+/// cell's colour depends only on the cell, so the result doesn't depend
+/// on which cells were filled before.
+fn nearest(bgr: [i32; 3]) -> u8 {
+    use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+    const CELLS: usize = 1 << (3 * CELL_BITS);
+    static TABLE: [AtomicU8; CELLS] = [const { AtomicU8::new(0) }; CELLS];
+    let [b, g, r] = bgr.map(|c| (c.clamp(0, 255) >> (8 - CELL_BITS)) as usize);
+    let cell = (b << (2 * CELL_BITS)) | (g << CELL_BITS) | r;
+    match TABLE[cell].load(Relaxed) {
+        0 => {
+            let half = 1 << (7 - CELL_BITS);
+            let centre = [b, g, r].map(|c| ((c as i32) << (8 - CELL_BITS)) + half);
+            let distance = |i: usize| {
+                let c = bgr_of(i);
+                (0..3).map(|k| (c[k] - centre[k]).pow(2)).sum::<i32>()
+            };
+            let best = (FIRST..FIRST + COLOURS.len()).min_by_key(|&i| distance(i));
+            let index = best.unwrap_or(FIRST) as u8;
+            TABLE[cell].store(index, Relaxed);
+            index
+        }
+        index => index,
+    }
+}
+
+/// What the smooth dither keeps of the last picture it put in 8 bits,
+/// so that the pixels whose colour stays keep their index
+/// (`smooth_indexes`).
+#[derive(Debug, Default)]
+pub struct Smooth {
+    /// The output's width, height and zoom.
+    size: (usize, usize, usize),
+    /// The source picture's colours, blue, green and red, by pixel.
+    source: Vec<[u8; 3]>,
+    /// The indexes written, by output pixel from the top.
+    indexes: Vec<u8>,
+}
+
+/// A YVU9 picture of `width` by `height` in 8 bits at `zoom` (1 or 2)
+/// times its size, as indexes of the codec's own palette from the top,
+/// by error diffusion (`win32_indeo3_dither = smooth`) in place of the
+/// codec's ordered dither (`indexes`).
+///
+/// Each output pixel takes the nearest of the palette's colours to its
+/// own plus the error carried to it, and passes its error on to the
+/// pixels after it by Floyd and Steinberg's weights, along rows that go
+/// left and right in turn. Averaged over 4 by 4 pixels, A Fork in the
+/// Tale's films come out about half as far from their colours as with
+/// the codec's dither. A pixel whose source colour is that of the last
+/// picture (`last`) keeps the last picture's index, and passes its own
+/// error on: without that, the pattern in the still parts of a film
+/// changes from frame to frame.
+pub fn smooth_indexes(
+    (luma, u, v): (&[u8], &[u8], &[u8]),
+    (width, height): (usize, usize),
+    chroma_width: usize,
+    zoom: usize,
+    last: &mut Smooth,
+) -> Vec<u8> {
+    let z = zoom.max(1);
+    let (w, h) = (z * width, z * height);
+    let source: Vec<[u8; 3]> = (0..width * height)
+        .map(|i| {
+            let (x, y) = (i % width, i / width);
+            let block = (y / 4) * chroma_width + x / 4;
+            let (cu, cv) = (u.get(block).copied(), v.get(block).copied());
+            super::codec::bgr(luma[i], cu.unwrap_or(128), cv.unwrap_or(128))
+        })
+        .collect();
+    let keep = last.size == (w, h, z) && last.source.len() == source.len();
+    let mut out = vec![0u8; w * h];
+    // The error carried to this row and to the next, in sixteenths, by
+    // output column, with a column of room on each side.
+    let mut here = vec![[0i32; 3]; w + 2];
+    let mut next = vec![[0i32; 3]; w + 2];
+    for oy in 0..h {
+        let forward = oy % 2 == 0;
+        for step in 0..w {
+            let ox = if forward { step } else { w - 1 - step };
+            let s = (oy / z) * width + ox / z;
+            let c: [i32; 3] = std::array::from_fn(|k| {
+                (i32::from(source[s][k]) + here[ox + 1][k] / 16).clamp(0, 255)
+            });
+            let index = if keep && last.source[s] == source[s] {
+                last.indexes[oy * w + ox]
+            } else {
+                nearest(c)
+            };
+            out[oy * w + ox] = index;
+            let colour = bgr_of(usize::from(index));
+            let (ahead, behind) = if forward { (ox + 2, ox) } else { (ox, ox + 2) };
+            for k in 0..3 {
+                let error = c[k] - colour[k];
+                here[ahead][k] += 7 * error;
+                next[behind][k] += 3 * error;
+                next[ox + 1][k] += 5 * error;
+                next[ahead][k] += error;
+            }
+        }
+        std::mem::swap(&mut here, &mut next);
+        next.fill([0; 3]);
+    }
+    *last = Smooth {
+        size: (w, h, z),
+        source,
+        indexes: out.clone(),
+    };
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each of the palette's colours finds itself, or one within a
+    /// cell's width of it in each channel.
+    #[test]
+    fn the_nearest_of_a_palette_colour_is_close() {
+        let cell = 1 << (8 - CELL_BITS);
+        for i in FIRST..FIRST + COLOURS.len() {
+            let c = bgr_of(i);
+            let n = bgr_of(usize::from(nearest(c)));
+            let d: i32 = (0..3).map(|k| (n[k] - c[k]).pow(2)).sum();
+            assert!(d <= 3 * cell * cell, "index {i}: {n:?} for {c:?}");
+        }
+    }
+
+    /// A flat colour between the palette's comes out as a mix of them
+    /// whose average is the colour.
+    #[test]
+    fn smooth_dither_averages_to_the_source_colour() {
+        let (luma, u, v) = ([136u8; 64 * 64], [140u8; 256], [120u8; 256]);
+        let mut last = Smooth::default();
+        let out = smooth_indexes((&luma, &u, &v), (64, 64), 16, 1, &mut last);
+        let want = super::super::codec::bgr(136, 140, 120).map(i32::from);
+        let mut sum = [0i64; 3];
+        for &i in &out {
+            let c = bgr_of(usize::from(i));
+            (0..3).for_each(|k| sum[k] += i64::from(c[k]));
+        }
+        for k in 0..3 {
+            let mean = sum[k] as f64 / out.len() as f64;
+            assert!(
+                (mean - f64::from(want[k])).abs() < 1.0,
+                "{k}: {mean} vs {want:?}"
+            );
+        }
+        assert!(out.iter().any(|&i| i != out[0]), "no dither");
+    }
+
+    /// The pixels whose colour stays keep their index from the last
+    /// picture, and the result depends on nothing but the two pictures.
+    #[test]
+    fn smooth_dither_keeps_still_pixels() {
+        let mut luma = [100u8; 32 * 32];
+        let (u, v) = ([140u8; 64], [120u8; 64]);
+        let mut last = Smooth::default();
+        let first = smooth_indexes((&luma, &u, &v), (32, 32), 8, 2, &mut last);
+        luma[..32].fill(200);
+        let second = smooth_indexes((&luma, &u, &v), (32, 32), 8, 2, &mut last);
+        // At twice the size, output rows 2 to 63 come from the source
+        // rows that didn't change.
+        assert_eq!(first[2 * 64..], second[2 * 64..]);
+        assert_ne!(first[..2 * 64], second[..2 * 64]);
+        let mut again = Smooth::default();
+        smooth_indexes((&[100u8; 32 * 32], &u, &v), (32, 32), 8, 2, &mut again);
+        let repeat = smooth_indexes((&luma, &u, &v), (32, 32), 8, 2, &mut again);
+        assert_eq!(repeat, second);
+    }
 
     /// A grey picture of 4 by 4: every pixel is the second set's grey
     /// (point 8), at the level the luma threshold of its place gives.

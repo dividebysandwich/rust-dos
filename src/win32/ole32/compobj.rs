@@ -29,6 +29,7 @@ use crate::win32::com::{
 };
 use crate::win32::kernel32;
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
+use crate::win32::stubs;
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::{current_pid, current_tid};
 
@@ -799,7 +800,8 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
     // Windows 98 SE gives REGDB_E_CLASSNOTREG for StdPicture so
     // (fixtures/probe-std-objects).
     if context & CLSCTX_INPROC_SERVER != 0
-        && let Some((index, _)) = com::find_class(clsid)
+        && let Some((index, class)) = com::find_class(clsid)
+        && !served_elsewhere(cpu, clsid, class)
     {
         return Some(Source::Builtin(index));
     }
@@ -818,6 +820,30 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
         }
     }
     None
+}
+
+/// Whether the registry names another DLL than its built-in one as the
+/// in-process server of `class`, which is then made by that DLL, as
+/// Windows makes every class. Only the classes `com::yields_to_registry`
+/// gives go this way: the others are the built-in DLL's whatever a setup
+/// registered (docs/builtin-windows.md, "Runtimes a setup offers").
+///
+/// Such a class is the registry's too while its DLL isn't a built-in one
+/// (`loader::builtin_for`): MSXML.DLL under Windows 95, where a setup's
+/// own MSXML.DLL serves it, as on main, or else nothing does.
+fn served_elsewhere(cpu: &mut Cpu, clsid: &Guid, class: &com::Class) -> bool {
+    if !com::yields_to_registry(class) {
+        return false;
+    }
+    if crate::win32::loader::builtin_for(&cpu.bus, class.dll).is_none() {
+        return true;
+    }
+    let path = format!("CLSID\\{}\\InprocServer32", clsid);
+    let Some(server) = class_value(cpu, &path) else {
+        return false;
+    };
+    let file = server.trim().trim_matches('"').rsplit(['\\', '/']).next().unwrap_or_default();
+    !file.is_empty() && stubs::find_dll(file) != stubs::find_dll(class.dll)
 }
 
 // The task that gets a class object from a registered object or a DLL,

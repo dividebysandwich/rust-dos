@@ -29,6 +29,30 @@
      "activity.flips"
     ]
    }
+  },
+  "dynamic": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "dynrec.blocks",
+     "dynrec.instructions",
+     "dynrec.native",
+     "dynrec.code_bytes",
+     "dynrec.executed",
+     "dynrec.exits"
+    ]
+   }
   }
  },
  "stops": [

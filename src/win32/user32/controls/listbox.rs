@@ -1509,7 +1509,8 @@ type Listing = (Vec<Vec<u8>>, Vec<Vec<u8>>);
 /// What LB_DIR adds for the DDL_ attributes `attrib` and the file spec
 /// `spec` (Wine's LISTBOX_Directory): the files and folders `spec`
 /// matches, a folder as "[name]", in the order the search finds them,
-/// and then each drive there is as "[-c-]" if `attrib` has DDL_DRIVES.
+/// and then each drive a Windows program sees (`kernel32::drives`) as
+/// "[-c-]" if `attrib` has DDL_DRIVES.
 /// The search is FindFirstFileA's for `spec`. Names are long ones, as
 /// they are on disk, or with `short` (a 16-bit program's list, Wine's
 /// LB_DIR16) 8.3 ones in small letters, as Windows 3.1 lists them.
@@ -1555,8 +1556,7 @@ fn directory(cpu: &Cpu, attrib: u32, spec: Option<&[u8]>, short: bool) -> Option
         }
     }
     let drives = if attrib & DDL_DRIVES != 0 {
-        (0..26u8)
-            .filter(|&d| cpu.bus.disk.is_mounted(d))
+        crate::win32::kernel32::drives(cpu)
             .map(|d| vec![b'[', b'-', b'a' + d, b'-', b']'])
             .collect()
     } else {
