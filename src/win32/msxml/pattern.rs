@@ -3,10 +3,10 @@
 //! XPath; this is the part of it that games use: paths of element names,
 //! `*`, `.`, `..`, `@name`, `text()`, `/` and `//` from the document or
 //! the node, and filters of an index (from 0) or of an attribute or a
-//! child, alone or compared with a string. Names match with case, as on
-//! Windows 98 SE (fixtures/probe-msxml-dom). A pattern that uses
-//! anything else fails, as one Windows can't read does, with a log line
-//! that names it.
+//! child, alone or compared with a string or a number. Names match with
+//! case, as on Windows 98 SE (fixtures/probe-msxml-dom). A pattern that
+//! uses anything else fails, as one Windows can't read does, with a log
+//! line that names it.
 
 use super::dom::{ATTRIBUTE, CDATA, ELEMENT, ROOT, TEXT, Tree};
 
@@ -26,8 +26,19 @@ enum Test {
 enum Filter {
     Index(usize),
     /// A child element or an attribute (`@` first) that is there, or
-    /// whose text is the string.
-    Has(Test, Option<(bool, String)>),
+    /// whose text equals the value (`=`) or doesn't (`!=`).
+    Has(Test, Option<(bool, Value)>),
+}
+
+/// What a filter compares a node's text with.
+#[derive(Clone, Debug, PartialEq)]
+enum Value {
+    /// A quoted string, which the text matches as it is.
+    Text(String),
+    /// A number written without quotes, which the text matches as a
+    /// number: `2` matches "2", "2.0" and "02", and nothing matches a
+    /// text that isn't a number.
+    Number(f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +101,23 @@ impl Reader<'_> {
         Some(rest[..len].to_string())
     }
 
+    /// A quoted string, or a number such as `2`, `-1` or `2.5`.
+    fn value(&mut self) -> Option<Value> {
+        self.skip_spaces();
+        if let Some(text) = self.literal() {
+            return Some(Value::Text(text));
+        }
+        let rest = self.rest();
+        let sign = usize::from(rest.starts_with('-'));
+        let len = sign
+            + rest[sign..]
+                .find(|c: char| !c.is_ascii_digit() && c != '.')
+                .unwrap_or(rest.len() - sign);
+        let number = rest[..len].parse().ok()?;
+        self.at += len;
+        Some(Value::Number(number))
+    }
+
     fn literal(&mut self) -> Option<String> {
         self.skip_spaces();
         let quote = self
@@ -142,9 +170,9 @@ impl Reader<'_> {
                 return None;
             }
             let compare = if self.eat("!=") {
-                Some((false, self.literal()?))
+                Some((false, self.value()?))
             } else if self.eat("=") {
-                Some((true, self.literal()?))
+                Some((true, self.value()?))
             } else {
                 None
             };
@@ -238,9 +266,14 @@ fn passes(tree: &Tree, node: usize, filter: &Filter, preserve: bool) -> bool {
     take(tree, node, test, &mut found);
     match compare {
         None => !found.is_empty(),
-        Some((equal, value)) => found
-            .iter()
-            .any(|&f| (tree.text(f, preserve) == *value) == *equal),
+        Some((equal, value)) => found.iter().any(|&f| {
+            let text = tree.text(f, preserve);
+            let same = match value {
+                Value::Text(value) => text == *value,
+                Value::Number(value) => text.trim().parse::<f64>().is_ok_and(|n| n == *value),
+            };
+            same == *equal
+        }),
     }
 }
 
