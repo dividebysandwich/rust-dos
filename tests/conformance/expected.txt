@@ -108,6 +108,14 @@ d3d8/visual: failed visual.c:1279
 d3d8/visual: skipped visual.c:1631
 d3d8/volume: volume: 1 tests executed (0 marked as todo, 0 failures), 1 skipped.
 d3d8/volume: skipped volume.c:146
+d3dxof/d3dxof: ended: D3DXOF.EXE ended: page fault (exception 0Eh, error 5, address 00000000)
+d3dxof/d3dxof: failed d3dxof.c:251
+d3dxof/d3dxof: failed d3dxof.c:254
+d3dxof/d3dxof: failed d3dxof.c:277
+d3dxof/d3dxof: failed d3dxof.c:283
+d3dxof/d3dxof: failed d3dxof.c:324
+d3dxof/d3dxof: failed d3dxof.c:329
+d3dxof/d3dxof: exit code 255
 ddraw/d3d: d3d: 764 tests executed (0 marked as todo, 0 failures), 2 skipped.
 ddraw/d3d: skipped d3d.c:377
 ddraw/d3d: skipped d3d.c:2078

@@ -1,0 +1,242 @@
+/* D3DXOF probe (C2): which bits of IDirectXFile::CreateEnumObject's load
+ * options Windows 98 SE's D3DXOF reads. Each source (a file, a resource
+ * of this program, memory, an IStream, URLs) is opened with its own
+ * option, with the bits above the low 4 set, and with other sources' bits
+ * added; then resource names and types that can't be read, and URLs of
+ * several forms. A windowed program with no window, no C runtime; its log
+ * is C:\XOPTS\XOPTS.TXT, flushed after each line, ending with "done". */
+#define COBJMACROS
+#include <windows.h>
+#include <initguid.h>
+#include <dxfile.h>
+#include <stdarg.h>
+#include <objbase.h>
+
+static HANDLE out;
+
+void *memset(void *d, int c, unsigned n)
+{
+    char *p = d;
+    while (n--)
+        *p++ = (char)c;
+    return d;
+}
+
+static void say(const char *text, ...)
+{
+    char line[512];
+    va_list args;
+    DWORD n;
+
+    va_start(args, text);
+    n = wvsprintfA(line, text, args);
+    va_end(args);
+    line[n++] = '\r';
+    line[n++] = '\n';
+    WriteFile(out, line, n, &n, NULL);
+    FlushFileBuffers(out);
+}
+
+static void memcpy_(void *d, const void *s, unsigned n)
+{
+    char *p = d;
+    const char *q = s;
+    while (n--)
+        *p++ = *q++;
+}
+
+/* Logs Windows' version and d3dxof.dll's file version. */
+static void versions(void)
+{
+    OSVERSIONINFOA v;
+    char path[MAX_PATH];
+    BYTE info[4096];
+    VS_FIXEDFILEINFO *fixed;
+    UINT size;
+    DWORD handle;
+
+    v.dwOSVersionInfoSize = sizeof v;
+    GetVersionExA(&v);
+    say("Windows %lu.%lu build %lu", v.dwMajorVersion, v.dwMinorVersion,
+        v.dwBuildNumber & 0xFFFF);
+    GetSystemDirectoryA(path, sizeof path);
+    lstrcatA(path, "\\d3dxof.dll");
+    if (GetFileVersionInfoSizeA(path, &handle) <= sizeof info
+        && GetFileVersionInfoA(path, 0, sizeof info, info)
+        && VerQueryValueA(info, "\\", (void **)&fixed, &size))
+        say("d3dxof.dll %lu.%lu.%lu.%lu", HIWORD(fixed->dwFileVersionMS),
+            LOWORD(fixed->dwFileVersionMS), HIWORD(fixed->dwFileVersionLS),
+            LOWORD(fixed->dwFileVersionLS));
+    else
+        say("d3dxof.dll: no version");
+    {
+        HKEY key;
+        char value[64];
+        DWORD size = sizeof value;
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software\\Microsoft\\DirectX", 0, KEY_READ, &key)
+            == ERROR_SUCCESS) {
+            if (RegQueryValueExA(key, "Version", NULL, NULL, (BYTE *)value, &size)
+                == ERROR_SUCCESS)
+                say("DirectX %s", value);
+            RegCloseKey(key);
+        }
+    }
+}
+
+static char templates[] = "xof 0302txt 0064\n"
+                          "template ProbeLeaf {\n"
+                          "<5B3F7C2E-1D44-4A8B-9E21-6C0D3A5F8B11>\n"
+                          "DWORD value;\n"
+                          "}\n";
+static char model[] = "xof 0302txt 0064\nProbeLeaf FromMemory { 3; }\n";
+
+/* Opens the source with the options and reads its first object's name. */
+static void open_with(IDirectXFile *x, const char *what, void *source, DWORD options)
+{
+    IDirectXFileEnumObject *e = (IDirectXFileEnumObject *)1;
+    IDirectXFileData *data = NULL;
+    char name[64];
+    DWORD size = sizeof name;
+    HRESULT hr;
+
+    hr = IDirectXFile_CreateEnumObject(x, source, options, &e);
+    if (FAILED(hr)) {
+        say("  %s, options %08lX: %08lX, enumerator %s", what, options, hr,
+            e == NULL ? "NULL" : e == (void *)1 ? "untouched" : "set");
+        return;
+    }
+    hr = IDirectXFileEnumObject_GetNextDataObject(e, &data);
+    name[0] = 0;
+    if (SUCCEEDED(hr) && data) {
+        IDirectXFileData_GetName(data, name, &size);
+        IDirectXFileData_Release(data);
+    }
+    say("  %s, options %08lX: 0, first object %08lX \"%s\"", what, options, hr, name);
+    IDirectXFileEnumObject_Release(e);
+}
+
+void start(void)
+{
+    HRESULT(WINAPI * create)(IDirectXFile **);
+    IDirectXFile *x = NULL;
+    DXFILELOADMEMORY memory;
+    DXFILELOADRESOURCE resource;
+    HMODULE dll;
+    HANDLE f;
+    DWORD n;
+    static char file_text[] = "xof 0302txt 0064\nProbeLeaf FromFile { 3; }\n";
+    static const DWORD high = 0xFFFFFFF0;
+
+    CreateDirectoryA("C:\\XOPTS", NULL);
+    out = CreateFileA("C:\\XOPTS\\XOPTS.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL,
+                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (out == INVALID_HANDLE_VALUE)
+        ExitProcess(1);
+    f = CreateFileA("C:\\XOPTS\\PROBE.X", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                    FILE_ATTRIBUTE_NORMAL, NULL);
+    WriteFile(f, file_text, sizeof file_text - 1, &n, NULL);
+    CloseHandle(f);
+
+    versions();
+    CoInitialize(NULL);
+    dll = LoadLibraryA("d3dxof.dll");
+    create = dll ? (void *)GetProcAddress(dll, "DirectXFileCreate") : NULL;
+    if (!create || FAILED(create(&x)) || !x) {
+        say("no DirectXFileCreate");
+        goto end;
+    }
+    say("RegisterTemplates: %08lX",
+        IDirectXFile_RegisterTemplates(x, templates, sizeof templates - 1));
+
+    memory.lpMemory = model;
+    memory.dSize = sizeof model - 1;
+    resource.hModule = GetModuleHandleA(NULL);
+    resource.lpName = MAKEINTRESOURCEA(300);
+    resource.lpType = (LPCSTR)RT_RCDATA;
+
+    say("From a file (C:\\XOPTS\\PROBE.X):");
+    open_with(x, "file", "C:\\XOPTS\\PROBE.X", DXFILELOAD_FROMFILE);
+    open_with(x, "file", "C:\\XOPTS\\PROBE.X", high | DXFILELOAD_FROMFILE);
+    open_with(x, "file", "C:\\XOPTS\\PROBE.X", 0x10);
+    say("From a resource of this program (RCDATA 300):");
+    open_with(x, "resource", &resource, DXFILELOAD_FROMRESOURCE);
+    open_with(x, "resource", &resource, high | DXFILELOAD_FROMRESOURCE);
+    open_with(x, "resource", &resource, 0x10 | DXFILELOAD_FROMRESOURCE);
+    open_with(x, "resource", &resource, DXFILELOAD_FROMRESOURCE | DXFILELOAD_FROMMEMORY);
+    say("From memory:");
+    open_with(x, "memory", &memory, DXFILELOAD_FROMMEMORY);
+    open_with(x, "memory", &memory, high | DXFILELOAD_FROMMEMORY);
+    open_with(x, "memory", &memory, 0x10 | DXFILELOAD_FROMMEMORY);
+    open_with(x, "memory", &memory, DXFILELOAD_FROMMEMORY | DXFILELOAD_FROMRESOURCE);
+    open_with(x, "memory", &memory, DXFILELOAD_FROMMEMORY | DXFILELOAD_FROMSTREAM);
+    open_with(x, "memory", &memory, 0x7);
+    open_with(x, "resource", &resource, 0x5);
+    open_with(x, "resource", &resource, 0x7);
+    open_with(x, "memory", &memory, 0x5);
+    {
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, sizeof model - 1);
+        IStream *stream = NULL;
+        static const DWORD stream_options[] = {4, 0xFFFFFFF4, 0x14, 0xC, 0x5, 0x6};
+        int i;
+        memcpy_(GlobalLock(h), model, sizeof model - 1);
+        GlobalUnlock(h);
+        say("From a stream (CreateStreamOnHGlobal), and memory with the URL's bit:");
+        if (FAILED(CreateStreamOnHGlobal(h, FALSE, &stream)) || !stream) {
+            say("  no stream");
+        } else {
+            for (i = 0; i < 6; i++) {
+                LARGE_INTEGER zero = {{0, 0}};
+                IStream_Seek(stream, zero, STREAM_SEEK_SET, NULL);
+                open_with(x, "stream", stream, stream_options[i]);
+            }
+            IStream_Release(stream);
+        }
+    }
+    open_with(x, "memory", &memory, 0xA);
+    open_with(x, "memory", &memory, 0xE);
+    open_with(x, "resource", &resource, 0x9);
+    say("The resource's bit with the URL's and others:");
+    open_with(x, "resource", &resource, 0xB);
+    open_with(x, "resource", &resource, 0xD);
+    open_with(x, "resource", &resource, 0xF);
+    open_with(x, "memory", &memory, 0xB);
+    open_with(x, "memory", &memory, 0xD);
+    open_with(x, "memory", &memory, 0xF);
+    say("A resource name that can't be read, and one that isn't there:");
+    {
+        /* Reserved and not committed, so reading it faults. */
+        DXFILELOADRESOURCE bad = resource;
+        bad.lpName = VirtualAlloc(NULL, 0x10000, MEM_RESERVE, PAGE_NOACCESS);
+        say("  reserved name pointer readable: %s",
+            !bad.lpName ? "none reserved" : IsBadReadPtr(bad.lpName, 1) ? "no" : "yes");
+        open_with(x, "resource, reserved name pointer", &bad, DXFILELOAD_FROMRESOURCE);
+        bad.lpType = bad.lpName;
+        bad.lpName = MAKEINTRESOURCEA(300);
+        open_with(x, "resource, reserved type pointer", &bad, DXFILELOAD_FROMRESOURCE);
+        bad.lpType = (LPCSTR)RT_RCDATA;
+        bad.lpName = "NOPE";
+        open_with(x, "resource, name \"NOPE\"", &bad, DXFILELOAD_FROMRESOURCE);
+    }
+    say("URLs of the file C:\\XOPTS\\PROBE.X:");
+    {
+        static const char *urls[] = {"file:///C:/XOPTS/PROBE.X", "file://C:\\XOPTS\\PROBE.X",
+                                     "C:\\XOPTS\\PROBE.X"};
+        static const DWORD url_options[] = {8, 0x18, 0xFFFFFFF8};
+        int i, j;
+        for (i = 0; i < 3; i++)
+            for (j = 0; j < 3; j++)
+                open_with(x, urls[i], (void *)urls[i], url_options[j]);
+        open_with(x, "file:///C:/XOPTS/NONE.X", "file:///C:/XOPTS/NONE.X", 8);
+        open_with(x, "C:\\XOPTS\\NONE.X", "C:\\XOPTS\\NONE.X", 8);
+        open_with(x, "FILE:///C:/XOPTS/PROBE.X", "FILE:///C:/XOPTS/PROBE.X", 8);
+        open_with(x, "file:///C:/XOPTS/PROBE%2EX", "file:///C:/XOPTS/PROBE%2EX", 8);
+        open_with(x, "file:C:\\XOPTS\\PROBE.X", "file:C:\\XOPTS\\PROBE.X", 8);
+        open_with(x, "\\XOPTS\\PROBE.X", "\\XOPTS\\PROBE.X", 8);
+        open_with(x, "http://127.0.0.1/PROBE.X", "http://127.0.0.1/PROBE.X", 8);
+    }
+    IDirectXFile_Release(x);
+end:
+    say("done");
+    CloseHandle(out);
+    ExitProcess(0);
+}

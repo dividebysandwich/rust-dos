@@ -1,0 +1,7 @@
+Windows 98 SE, system folder: sha1 21bfca28342ed378f59bd6f208ae8b117c078243, version 4.6.2.436, linked 1999-04-23 16:37:49 UTC, base 7E520000, file alignment 1000
+Windows 98 SE with DirectX 9.0c, system folder: sha1 21bfca28342ed378f59bd6f208ae8b117c078243, version 4.6.2.436, linked 1999-04-23 16:37:49 UTC, base 7E520000, file alignment 1000
+DirectX 8.0a, directx.cab: sha1 0cd6979e8bef0b9f6f72f022f325ad9896126bc0, version 4.6.2.436, linked 1999-01-08 10:13:34 UTC, base 5C500000, file alignment 200
+DirectX 9.0c October 2006, directx.cab: sha1 b696108e159b41d29603a5057f638f4167bb8297, version 4.6.2.436, linked 1999-01-08 10:13:34 UTC, base 5C500000, file alignment 200
+Windows 98 SE with DirectX 9.0c, system folder against Windows 98 SE, system folder: same sections True, same relocations True, bytes that differ: .text 0, .data 0, .rsrc 0
+DirectX 8.0a, directx.cab against Windows 98 SE, system folder: same sections True, same relocations True, bytes that differ: .text 0, .data 0, .rsrc 0
+DirectX 9.0c October 2006, directx.cab against Windows 98 SE, system folder: same sections True, same relocations True, bytes that differ: .text 0, .data 0, .rsrc 0
