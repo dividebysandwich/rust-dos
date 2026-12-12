@@ -27,6 +27,7 @@ pub const NDR_INVOKE: u32 = 13;
 pub const RELEASE: u32 = 14;
 pub const RUN_OBJECT: u32 = 15;
 pub const LOCK: u32 = 16;
+pub const CALL_LIST: u32 = 17;
 
 /// Start the task with `vars` (the function first) and `scratch` bytes of
 /// scratch space.
@@ -54,8 +55,39 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         RELEASE => super::rpc::release_step(cpu, t),
         RUN_OBJECT => super::run::step(cpu, t, value),
         LOCK => super::compobj::lock_step(cpu, t, value),
+        CALL_LIST => call_list_step(t),
         _ => Next::Done(crate::win32::com::E_INVALIDARG),
     }
+}
+
+/// Make the calls listed from variable 3 on, one after another, then
+/// return variable 1. Each call is its count of arguments, the function
+/// and the arguments (the first is `this` for a method); variable 2 is
+/// where the next one starts.
+fn call_list_step(t: &mut Task) -> Next {
+    let i = t.var(2) as usize;
+    let n = t.var(i) as usize;
+    if i + 1 + n >= t.vars.len() || n == 0 {
+        return Next::Done(t.var(1));
+    }
+    let target = t.var(i + 1);
+    let args = t.vars[i + 2..i + 2 + n].to_vec();
+    t.set(2, (i + 2 + n) as u32);
+    Next::call(target, &args, t.step.wrapping_add(1).max(1))
+}
+
+/// Make each call of `calls` (the function, then its arguments, `this`
+/// first for a method), then return `hr`.
+pub fn call_list(cpu: &mut Cpu, hr: u32, calls: &[Vec<u32>]) -> Option<u32> {
+    if calls.is_empty() {
+        return Some(hr);
+    }
+    let mut vars = vec![CALL_LIST, hr, 3];
+    for call in calls {
+        vars.push(call.len() as u32 - 1);
+        vars.extend_from_slice(call);
+    }
+    start(cpu, vars, 0)
 }
 
 /// Call the methods at variables 2 on, each with the interface after it,

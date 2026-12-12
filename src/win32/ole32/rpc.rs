@@ -1247,7 +1247,8 @@ fn get_array(cpu: &mut Cpu, r: &mut Reader, side: &mut Side) -> u32 {
     }
     let vt = r.u16();
     let element = r.u32();
-    let dims = r.u32().min(64);
+    // As many as put_array writes: a descriptor has up to 65535.
+    let dims = r.u32().min(0xFFFF);
     let bounds: Vec<(u32, i32)> = (0..dims).map(|_| (r.u32(), r.u32() as i32)).collect();
     let Some(a) = safearray::create(cpu, vt, element, &bounds) else {
         // Memory is out: the elements are read all the same, so that

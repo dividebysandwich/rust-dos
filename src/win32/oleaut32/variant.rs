@@ -105,8 +105,8 @@ fn read(cpu: &mut Cpu, at: u32, depth: u32) -> Result<Val, u32> {
             let place = if vt & VT_BYREF != 0 { place } else { at };
             return decimal::read(cpu, place).map(Val::Dec);
         }
-        // Records and the like.
-        36 => return Err(DISP_E_TYPEMISMATCH),
+        // Records, and VT_VARIANT alone, which is no value.
+        36 | VT_VARIANT => return Err(DISP_E_TYPEMISMATCH),
         _ => return Err(DISP_E_BADVARTYPE),
     };
     let b = if size > 0 {
@@ -470,7 +470,26 @@ pub(super) fn change_from(cpu: &mut Cpu, src: u32, vt: u16, flags: u32) -> Resul
 
 /// Put `out` in the VARIANT at `dest`, after clearing what it held: the
 /// calls to make, AddRef of the new interface and Release of the old.
-fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<Vec<(u32, u32)>, u32> {
+const VT_CLSID: u16 = 72;
+
+/// Whether `vt` is a type a VARIANT can have, as VariantClear and
+/// VariantCopy check it: a base type below VT_VOID other than 15 and
+/// the 64-bit integers, which OLEAUT32 2.40 doesn't have, or VT_RECORD
+/// or VT_CLSID, which VT_ARRAY or VT_BYREF may modify unless it is
+/// VT_EMPTY or VT_NULL; never with VT_VECTOR or VT_RESERVED. So Windows
+/// 98 SE checks (fixtures/probe-safearray-records).
+pub(super) fn valid_type(vt: u16) -> bool {
+    let base = vt & 0xFFF;
+    let extra = vt & 0xF000;
+    if extra & (0x1000 | 0x8000) != 0 {
+        return false;
+    }
+    let known =
+        base < VT_VOID && !matches!(base, 15 | VT_I8 | VT_UI8) || base == 36 || base == VT_CLSID;
+    known && !(extra & (VT_BYREF | VT_ARRAY) != 0 && base <= 1)
+}
+
+pub(super) fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<super::safearray::Calls, u32> {
     let mut calls = Vec::new();
     let mut dec = None;
     let (vt, value) = match out {
@@ -491,7 +510,7 @@ fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<Vec<(u32, u32)>, u32> {
         }
         Out::Iface(vt, p) => {
             if let Some(m) = crate::win32::ole32::method(cpu, p, 1) {
-                calls.push((m, p));
+                calls.push(vec![m, p]);
             }
             (vt, p as u64)
         }
@@ -503,9 +522,13 @@ fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<Vec<(u32, u32)>, u32> {
             VT_BSTR => super::free(cpu, old),
             VT_DISPATCH | VT_UNKNOWN => {
                 if let Some(m) = crate::win32::ole32::method(cpu, old, 2) {
-                    calls.push((m, old));
+                    calls.push(vec![m, old]);
                 }
             }
+            // The record is let go of as VariantClear lets go of it, as
+            // Microsoft's VariantCopy page (Remarks) says the destination
+            // is freed first.
+            36 => super::safearray::clear_variant(cpu, dest, &mut calls),
             _ => {}
         }
     }
@@ -540,9 +563,37 @@ pub(super) fn change_type(cpu: &mut Cpu, dest: u32, src: u32, flags: u32, vt: u1
     if !cpu.bus.guest_probe(dest, 16, true) || !cpu.bus.guest_probe(src, 16, false) {
         return Some(E_INVALIDARG);
     }
+    let given = cpu.bus.guest_read_16(src);
+    if !valid_type(given) || !valid_type(vt) {
+        return Some(DISP_E_BADVARTYPE);
+    }
+    // VT_CLSID is a type a VARIANT can have, but nothing changes to or
+    // from it.
+    if given & 0xFFF == VT_CLSID || vt & 0xFFF == VT_CLSID {
+        return Some(DISP_E_BADVARTYPE);
+    }
+    // Nothing changes to a VT_BYREF type or to VT_VARIANT.
+    if vt & VT_BYREF != 0 || vt == VT_VARIANT {
+        return Some(DISP_E_TYPEMISMATCH);
+    }
+    // An array in a VARIANT that a VT_BYREF|VT_VARIANT points to counts
+    // as the value.
+    let inner = if given == VT_BYREF | VT_VARIANT {
+        let p = cpu.bus.guest_read_32(src + 8);
+        if cpu.bus.guest_probe(p, 2, false) {
+            cpu.bus.guest_read_16(p)
+        } else {
+            0
+        }
+    } else {
+        given
+    };
+    if (inner | vt) & VT_ARRAY != 0 {
+        return super::safearray::change_array(cpu, dest, src, vt);
+    }
     let result = change_from(cpu, src, vt, flags).and_then(|out| store(cpu, dest, out));
     match result {
-        Ok(calls) => crate::win32::ole32::call_all(cpu, S_OK, &calls),
+        Ok(calls) => crate::win32::ole32::call_list(cpu, S_OK, &calls),
         Err(e) => Some(e),
     }
 }
@@ -555,10 +606,35 @@ pub fn variant_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(dest, 16, true) || !cpu.bus.guest_probe(src, 16, false) {
         return Some(E_INVALIDARG);
     }
+    // VT_CLSID is a type a VARIANT can have, but not one it copies.
+    let given = cpu.bus.guest_read_16(src);
+    if !valid_type(given) || given & 0xFFF == VT_CLSID {
+        return Some(DISP_E_BADVARTYPE);
+    }
     if dest == src {
         return Some(S_OK);
     }
     let vt = cpu.bus.guest_read_16(src);
+    if vt & !VT_BYREF == 36 {
+        // A record has its IRecordInfo beside the pointer to it.
+        let (record, info) = (
+            cpu.bus.guest_read_32(src + 8),
+            cpu.bus.guest_read_32(src + 12),
+        );
+        if record != 0 && info == 0 {
+            return Some(E_INVALIDARG);
+        }
+        if vt == 36 {
+            return super::safearray::copy_record(cpu, dest, record, info);
+        }
+        // A VT_BYREF one is copied as it is, with no AddRef.
+        let mut releases = Vec::new();
+        super::safearray::clear_variant(cpu, dest, &mut releases);
+        let mut b = [0u8; 16];
+        cpu.bus.guest_read_bytes(src, &mut b);
+        cpu.bus.guest_write_bytes(dest, &b);
+        return crate::win32::ole32::call_list(cpu, S_OK, &releases);
+    }
     let out = if vt & VT_BYREF != 0 {
         Out::Bits(vt, cpu.bus.guest_read_32(src + 8) as u64)
     } else if vt & VT_ARRAY != 0 {
@@ -569,7 +645,7 @@ pub fn variant_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let copied = super::safearray::copy_variant(cpu, dest, src, &mut calls);
         calls.extend(releases);
         let result = if copied { S_OK } else { crate::win32::com::E_OUTOFMEMORY };
-        return crate::win32::ole32::call_all(cpu, result, &calls);
+        return crate::win32::ole32::call_list(cpu, result, &calls);
     } else {
         match read(cpu, src, 0) {
             Ok(Val::Str(units)) => {
@@ -583,11 +659,13 @@ pub fn variant_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Ok(Val::Iface(vt, p)) => Out::Iface(vt, p),
             Ok(Val::Dec(d)) => Out::Dec(d),
             Ok(_) => Out::Bits(vt, bits(cpu, src + 8, 8).unwrap_or(0)),
+            // VT_VARIANT alone isn't a value, but Windows 98 SE copies it.
+            Err(_) if vt == VT_VARIANT => Out::Bits(vt, bits(cpu, src + 8, 8).unwrap_or(0)),
             Err(e) => return Some(e),
         }
     };
     match store(cpu, dest, out) {
-        Ok(calls) => crate::win32::ole32::call_all(cpu, S_OK, &calls),
+        Ok(calls) => crate::win32::ole32::call_list(cpu, S_OK, &calls),
         Err(e) => Some(e),
     }
 }

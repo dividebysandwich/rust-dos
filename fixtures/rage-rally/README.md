@@ -96,3 +96,39 @@ has that runner. The XXH3-128 of its `run.py` is
 | 66000 | 66000000010 | 1475197040 | `3be62b31e9dff14dae95cd6ab1fd3a09` | `a3b7a13b665d3de18b2189ff5623f388` |
 | 68000 | 68000000010 | 1551894615 | `aa65a76ce1f33ee4516e90422be8ae66` | `800e6104d4f3ba6b6fccca80e7627e6b` |
 | 70000 | 70000000003 | 1639569974 | `8ff89ba15eaff527ca6e82dce13ce566` | `4c20c26b1678091faa44fa1bc440d577` |
+
+## Scene: setup
+
+    python fixtures/run.py fixtures/rage-rally/setup.plan.json \
+        --setup setup --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE
+
+- **What it runs:** the disc's InstallShield 7 `SETUP.EXE`, from
+  `[autoexec]` (`setup.conf`), on the built-in Windows 98 SE with an
+  empty C: (overlay) and `win32_trace=all`. `--arg empty=DIR` is an
+  empty folder; `setup.files.json` checks that it has no `WINDOWS`.
+  `--arg disc=FILE` is the disc image, D:. Enter is pressed at 30, 40,
+  50 and 60 s.
+- **What it reaches:** the language choice at 20 s, the Windows
+  Installer set-up and its Restart prompt by 50 s, the wizard's Welcome
+  page at 60 s and Choose Destination Location at 90 and 120 s. Its
+  script engine calls OLEAUT32's VARIANT and SafeArray functions about
+  7300 times: VariantClear, VariantCopy, VariantChangeType,
+  VariantCopyInd, SafeArrayCreate, Get and PutElement, Copy, Redim and
+  Destroy.
+- **Limits:** the input is at fixed times, with no waits.
+
+### Results
+
+Builds: main at 71cf60b05, and #3995 at 3d0c1d6b9 and a0ed2682b, one
+run each, from power-on. All three gave this table.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 20000 | 20000000010 | 87481 | `13a0243fdc0bac50b65477185aebc21b` | `f20ac0da0552b70824f33a7cccf3a95a` |
+| 30000 | 30000000010 | 110573 | `13a0243fdc0bac50b65477185aebc21b` | `f20ac0da0552b70824f33a7cccf3a95a` |
+| 40000 | 40000000003 | 1496176641 | `6304fabfc6b4bfdf8e9df058a05675c5` | `f20ac0da0552b70824f33a7cccf3a95a` |
+| 50000 | 50000000010 | 2149802109 | `67b32448d30381c4f0817035639c97b3` | `f20ac0da0552b70824f33a7cccf3a95a` |
+| 60000 | 60000000010 | 2217102685 | `e66576557cb65b9906c5ab8d4cffab35` | `f20ac0da0552b70824f33a7cccf3a95a` |
+| 90000 | 90000000010 | 2219164404 | `18917f2506a7b5c74a7cf70cd8582020` | `f20ac0da0552b70824f33a7cccf3a95a` |
+| 120000 | 120000000010 | 2219287684 | `18917f2506a7b5c74a7cf70cd8582020` | `f20ac0da0552b70824f33a7cccf3a95a` |
