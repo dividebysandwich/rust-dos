@@ -2194,14 +2194,17 @@ class Compare(Tools):
                 self.assertEqual(self.call(self.compare, args)[0], 20)
 
     def test_the_table(self):
+        import xxhash
+
         self.complete()
         code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
         self.assertEqual(code, 0, text)
         rows = text.splitlines()
-        picture = self.compare.hash_bytes(b"1x1\n" + bytes([1, 2, 3, 255]))
-        named = self.compare.hash_bytes(b'[["/api/status", "activity.flips", 7]]')
+        picture = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x03\xff")
+        named = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 7]]')
         self.assertEqual(rows[2], f"| 1000 | 1000000000 | 100000000 | `{picture}` | `{named}` |")
         self.assertEqual(rows[3], f"| 2000 | 2000000000 | 200000000 | none | `{named}` |")
+        self.assertEqual(rows[4], f"| 3000 | 3000000000 | 300000000 | `{picture}` | `{named}` |")
         self.assertEqual(len(rows), 5)
 
     def test_a_run_without_a_named_answer_has_no_table(self):
