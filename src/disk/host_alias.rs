@@ -67,8 +67,8 @@ struct Folder {
     /// aliases with a "~" that DOSBox's rule gives them
     /// (`dosbox_short_names`), which programs installed before host
     /// folders took Windows' rule may name them by. They are numbered
-    /// once, as DOSBox's cache numbers them, so an entry made later doesn't
-    /// move the numbers of the others. None in a folder a save state kept,
+    /// once, so an entry made later doesn't move the numbers of the
+    /// others, which those programs were given before it was made. None in a folder a save state kept,
     /// as the run doesn't know the names it had before.
     dosbox: Option<HashMap<String, String>>,
 }

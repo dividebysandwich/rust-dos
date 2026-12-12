@@ -287,17 +287,20 @@ pub(crate) fn host_private(name: &str) -> bool {
 /// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~1.CUE, and
 /// "DemiseAnim.ocx" beside "DEMISE Internet Server.exe" is DEMISE~1.OCX,
 /// as GetShortPathNameA gives them on Windows 98 SE
-/// (fixtures/probe-host-aliases). `fat::alias` makes a FAT disk's the
-/// same way.
+/// (fixtures/probe-host-aliases). `fat::alias` numbers a FAT disk's
+/// the same way, though it turns the characters DOS doesn't allow into
+/// "_" where this drops them.
 pub fn short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
     let none = std::collections::HashSet::new();
     short_names_beside(names, &none, &none, AliasRule::Windows)
 }
 
-/// The DOS names DOSBox gives the entries of a directory, which count
-/// `~N` per start of the name whatever the extension: "Day Of The
-/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~2.CUE. rust-dos
-/// gave host folders these names before it took Windows' (`short_names`),
+/// The DOS names rust-dos gave host folders' entries before it took
+/// Windows' (`short_names`), made to match DOSBox's, which count `~N`
+/// per start of the name whatever the extension: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~2.CUE. eXoDOS's
+/// Ocean Battle starts "Ocean Battle.exe" as OCEANB~3 by this rule. So
+/// rust-dos's names and those of DOSBox's configurations,
 /// so DOSBox's configurations, and programs installed on a host folder
 /// before then, may name files by them: a lookup that finds no entry by
 /// Windows' names tries these next (`Dos::host_entry_named`), and

@@ -2,10 +2,11 @@
 
 What VFAT on Windows 98 SE names a file whose long name needs an 8.3
 alias, which rust-dos gives the entries of host folders
-(`disk::short_names`). `alias.c` makes the files of four folders, one
-after another in the order rust-dos numbers a host folder's names (its
-sorted order, names that start with a dot last), and writes what
-GetShortPathNameA says each one's alias is.
+(`disk::short_names`). `alias.c` makes the files of four folders and
+writes what GetShortPathNameA says each one's alias is. rust-dos numbers
+a host folder's names in their sorted order, so names that share a
+start and an extension are made in that order. Only files are made, and
+no number goes past 2.
 
 `build.sh` builds `ALIAS.EXE`. Run from the repository's root:
 
@@ -33,6 +34,6 @@ counts per start of the name and extension together:
   ABCDEF~2.TXT.
 - ".gitignore" is GITIGN~1 beside "gitignore old.txt" (GITIGN~1.TXT).
 
-DOSBox, and rust-dos before it took this rule, count `~N` per start of
-the name whatever the extension, which gives DAYOFT~2.CUE and
-DEMISE~2.OCX for these.
+rust-dos before it took this rule counted `~N` per start of the name
+whatever the extension, as it took DOSBox to, which gives DAYOFT~2.CUE
+and DEMISE~2.OCX for these.

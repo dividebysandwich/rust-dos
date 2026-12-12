@@ -1,8 +1,8 @@
 /* What Windows 98 SE names files whose long names need an alias: each
  * folder's files are made in the order given, and GetShortPathNameA
  * says each one's alias. rust-dos numbers a host folder's names in
- * their sorted order, so each list here is sorted as it sorts them
- * (names that start with a dot last). */
+ * their sorted order; names that share a start and an extension are
+ * made here in that order. */
 #include <windows.h>
 #include <stdarg.h>
 

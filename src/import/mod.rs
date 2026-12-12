@@ -144,8 +144,8 @@ pub fn host_path(base: &Path, rel: &str) -> PathBuf {
             continue;
         }
         // A DOS name with a "~" is the entry DOSBox's rule gives it
-        // (`disk::dosbox_short_names`), as DOSBox showed the folder to
-        // the configuration's commands. Any other name the folder doesn't
+        // (`disk::dosbox_short_names`), rust-dos's former names, made to
+        // match those DOSBox gave the configuration's commands. Any other name the folder doesn't
         // list, as Windows' short names (`GAME~1.INS`), stays as written.
         let entries = crate::hostfs::read_dir(&out).unwrap_or_default();
         let found = entries.iter().find(|entry| entry.name == part).or_else(|| {
