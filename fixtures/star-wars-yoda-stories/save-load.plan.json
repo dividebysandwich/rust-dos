@@ -1,0 +1,191 @@
+{
+ "cycles": 100000,
+ "start_time": "1997-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "9d84a6db94055d72a6693fb6",
+     "label": "arrival",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 1000,
+    "limit_ms": 71000
+   },
+   "shot": "arrival",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 285,
+     "y": 215
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 5000,
+    "limit_ms": 75000
+   },
+   "shot": "before-save",
+   "input": [
+    {
+     "type": "key",
+     "key": "s",
+     "mods": [
+      "ctrl"
+     ]
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 7000,
+    "limit_ms": 77000
+   },
+   "shot": "save-dialog",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 9000,
+    "limit_ms": 79000
+   },
+   "shot": "saved",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 14000,
+    "limit_ms": 84000
+   },
+   "shot": "moved",
+   "input": [
+    {
+     "type": "key",
+     "key": "l",
+     "mods": [
+      "ctrl"
+     ]
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 16000,
+    "limit_ms": 86000
+   },
+   "shot": "discard-question",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 18000,
+    "limit_ms": 88000
+   },
+   "shot": "open-dialog",
+   "input": [
+    {
+     "type": "type",
+     "text": "savegame.wld"
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 21000,
+    "limit_ms": 91000
+   },
+   "shot": "loaded"
+  }
+ ]
+}
