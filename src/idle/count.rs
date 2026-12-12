@@ -400,10 +400,9 @@ pub(super) struct ClockRead {
 pub(super) enum Source {
     /// The milliseconds of GetTickCount and timeGetTime.
     Millis,
-    /// The milliseconds of the machine's clock, which timeGetTime gives
-    /// a Win16 task with the shim `Win31Ticks`
-    /// (`idle::machine_tick_count`).
-    MachineMillis,
+    /// The milliseconds of Windows 3.1's timeGetTime, which a Win16 task
+    /// with the shim `Win31Ticks` reads (`idle::win31_mm_tick_count`).
+    Win31MmMillis,
     /// The milliseconds of Windows 3.1's GetTickCount, which move on once
     /// a tick of the PC's timer (`idle::win31_tick_count`).
     Win31Millis,
@@ -418,7 +417,7 @@ impl Source {
         let micros = cpu.bus.clock.micros_at(icount);
         match self {
             Source::Millis => super::windows_millis(micros) as u64,
-            Source::MachineMillis => (micros / 1000) as u32 as u64,
+            Source::Win31MmMillis => super::win31_mm_millis(micros) as u64,
             Source::Win31Millis => super::win31_millis(micros) as u32 as u64,
             Source::Performance => super::performance_ticks(micros),
         }

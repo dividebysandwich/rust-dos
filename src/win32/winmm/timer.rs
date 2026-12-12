@@ -97,11 +97,10 @@ fn timers(cpu: &mut Cpu) -> &mut Timers {
 /// timeGetTime: the milliseconds since Windows started, by the emulated
 /// clock. It reads the clock as GetTickCount does, so an idle proof
 /// follows it (`idle::tick_count`). A Win16 task with the shim
-/// `Win31Ticks` gets the machine's milliseconds since power-on
-/// (`idle::machine_tick_count`), as are its GetTickCount's.
+/// `Win31Ticks` gets Windows 3.1's (`idle::win31_mm_tick_count`).
 pub fn time_get_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if win31_ticks(cpu) {
-        return Some(crate::idle::machine_tick_count(cpu));
+        return Some(crate::idle::win31_mm_tick_count(cpu));
     }
     Some(crate::idle::tick_count(cpu))
 }
@@ -126,7 +125,7 @@ pub fn time_get_system_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return None;
         }
         let ms = if win31_ticks(cpu) {
-            (cpu.bus.clock.now_micros() / 1000) as u32
+            crate::idle::win31_mm_millis(cpu.bus.clock.now_micros())
         } else {
             now_ms(cpu)
         };

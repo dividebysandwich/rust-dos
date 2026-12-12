@@ -1479,18 +1479,32 @@ pub fn tick_count(cpu: &mut Cpu) -> u32 {
     ms
 }
 
-/// `tick_count` counted from the machine's power-on, which timeGetTime
-/// and TOOLHELP's TimerCount give a Win16 task with the shim
-/// `Win31Ticks`, as its GetTickCount (`win31_tick_count`) counts from
-/// there too. No probe shows where Windows 3.1's clocks stand when its
-/// first program starts (#4006), so they keep the count they had before
-/// the Windows clocks moved to a boot's time.
-pub fn machine_tick_count(cpu: &mut Cpu) -> u32 {
+/// How far Windows 3.1's timeGetTime and TOOLHELP's TimerCount are ahead
+/// of its GetTickCount, in milliseconds: on Windows for Workgroups 3.11,
+/// timeGetTime read 4390 to 4398 ms more than GetTickCount just after
+/// GetTickCount moved on, in two runs, and TimerCount read what
+/// timeGetTime did (fixtures/probe-win16-ticks/).
+const WIN31_MM_AHEAD_MS: u64 = 4390;
+
+/// The milliseconds of Windows 3.1's timeGetTime at `micros` microseconds
+/// of the machine's clock: `WIN31_MM_AHEAD_MS` ahead of the count its
+/// GetTickCount (`win31_millis`) keeps from the machine's power-on, and
+/// moving on every millisecond.
+pub fn win31_mm_millis(micros: u64) -> u32 {
+    (micros / 1000 + WIN31_MM_AHEAD_MS) as u32
+}
+
+/// `tick_count` as Windows 3.1's timeGetTime gives it
+/// (`win31_mm_millis`), for a Win16 task with the shim `Win31Ticks`: its
+/// timeGetTime and TOOLHELP's TimerCount. Where its clocks stand when
+/// its first program starts waits for a probe (#4006): its GetTickCount
+/// counts from the machine's power-on.
+pub fn win31_mm_tick_count(cpu: &mut Cpu) -> u32 {
     let micros = cpu.bus.clock.now_micros();
-    let ms = (micros / 1000) as u32;
+    let ms = win31_mm_millis(micros);
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
-        clock_service(cpu, count::Source::MachineMillis, ms as u64, next, None);
+        clock_service(cpu, count::Source::Win31MmMillis, ms as u64, next, None);
     }
     ms
 }

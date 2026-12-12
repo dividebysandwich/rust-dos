@@ -1019,7 +1019,10 @@ the times of messages, DirectShow's system clock and DirectMusic's
 master clock on one count, and the performance counter 2 ms behind it.
 `QueryPerformanceFrequency` gives 1193180, as on Windows 98 SE, while the
 counter counts the PIT's 1.193182 MHz. Win16 tasks with the shim
-`Win31Ticks` keep Windows 3.1's clocks from the machine's power-on.
+`Win31Ticks` get Windows 3.1's clocks: GetTickCount from the machine's
+power-on in steps of a timer tick, and timeGetTime and TOOLHELP's
+TimerCount 4.39 seconds ahead of it, as on Windows for Workgroups 3.11
+(fixtures/probe-win16-ticks/).
 
 ## Wine's DLLs as guest code
 

@@ -239,14 +239,14 @@ fn timer_count_moves_on_every_millisecond_with_the_win31_shims() {
     assert_eq!(step, 1, "{log}");
 }
 
-/// With the shims, timeGetTime counts from where GetTickCount does, the
-/// machine's power-on, as no probe shows where Windows 3.1's clocks stand
-/// when its first program runs (#4006): timeGetTime, read just after
-/// GetTickCount, is at most a tick ahead of it (exit 0x2A, else 1). A
-/// timeGetTime that counts from Windows 98 SE's boot, as without the
-/// shims, would read some 13.6 s more.
+/// With the shims, timeGetTime is 4390 ms ahead of GetTickCount, as on
+/// Windows for Workgroups 3.11, where it read 4390 to 4398 ms more just
+/// after GetTickCount moved on (fixtures/probe-win16-ticks/): read just
+/// after GetTickCount, it is 4390 ms ahead to that plus a tick (exit
+/// 0x2A, else 1). A timeGetTime on GetTickCount's count, as main had,
+/// is under a tick ahead, and one from Windows 98 SE's boot some 13.6 s.
 #[test]
-fn time_get_time_counts_from_get_tick_count_s_start_with_the_win31_shims() {
+fn time_get_time_is_4390_ms_ahead_of_get_tick_count_with_the_win31_shims() {
     let (user, tick) = GET_TICK_COUNT;
     let (mm, time) = TIME_GET_TIME;
     let mut code = Code::new();
@@ -254,6 +254,7 @@ fn time_get_time_counts_from_get_tick_count_s_start_with_the_win31_shims() {
     code.emit(&[0x89, 0xC6]); // mov si,ax
     code.call(mm, time);
     code.emit(&[0x29, 0xF0]); // sub ax,si
+    code.emit(&[0x2D, 0x26, 0x11]); // sub ax,4390
     code.emit(&[0x83, 0xF8, 60]); // cmp ax,60
     code.emit(&[0xB0, 0x01]); // mov al,1
     code.emit(&[0x73, 0x02]); // jae over
