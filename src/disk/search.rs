@@ -933,6 +933,20 @@ impl DiskController {
             std::io::ErrorKind::NotFound => 0x03,
             _ => 0x05,
         })?;
+        // A search for one name with a "~" that no entry's alias is finds
+        // the entry DOSBox's rule gives that alias, as a path does
+        // (`host_entry_named`), listed by the alias it has.
+        let old_alias;
+        let pattern = if !pattern.contains(['*', '?'])
+            && pattern.contains('~')
+            && !entries.iter().any(|(_, dos)| Self::matches_pattern(dos, pattern))
+            && let Some((_, dos)) = self.host_entry_named(&host_dir, &entries, pattern)
+        {
+            old_alias = dos;
+            old_alias.as_str()
+        } else {
+            pattern
+        };
         // Files the guest changed through a handle still open, with the
         // time that handle gives (`written_times`): seldom any.
         let written = self.written_times();
