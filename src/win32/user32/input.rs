@@ -4327,6 +4327,32 @@ mod tests {
         assert_eq!(user(&mut cpu).input.cursor, (w / 2 + 10, h / 2 + 5));
     }
 
+    #[test]
+    fn input_state_reports_a_key_once_with_a_move_pending() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        message::tests::process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let state = user(&mut cpu);
+        let hwnd = state
+            .new_window(window::Window {
+                tid,
+                ..window::Window::default()
+            })
+            .expect("a window");
+        state.desktop = true;
+        state.input.capture = hwnd;
+        state.input.foreground = tid;
+        state.activation_mut(tid).focus = hwnd;
+        cpu.bus.mouse.move_by(10.0, 0.0);
+        keybd_event(&mut cpu, &[b'A' as u32, 30, 0, 0]);
+        assert_eq!(message::get_input_state(&mut cpu, &[]), Some(1));
+        assert_eq!(message::get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(
+            message::get_queue_status(&mut cpu, &[message::QS_INPUT]),
+            Some((QS_MOUSEMOVE | QS_KEY) << 16)
+        );
+    }
+
     /// A grey arrow held down is one WM_KEYDOWN, extended, and stays
     /// down: its keystroke doesn't make another key go down and up.
     #[test]

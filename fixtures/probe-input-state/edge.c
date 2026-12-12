@@ -1,0 +1,107 @@
+#include <windows.h>
+#include <stdio.h>
+static int blocked;
+static LRESULT CALLBACK reject(int code, WPARAM wp, LPARAM lp)
+{
+    if (code >= 0) {
+        ++blocked;
+        return 1;
+    }
+    return CallNextHookEx(NULL, code, wp, lp);
+}
+static void drain(void)
+{
+    MSG msg;
+    while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
+        DispatchMessage(&msg);
+}
+static void press(void)
+{
+    keybd_event('A', 30, 0, 0);
+    Sleep(70);
+}
+static void reset(void)
+{
+    keybd_event('A', 30, KEYEVENTF_KEYUP, 0);
+    Sleep(70);
+    drain();
+    GetQueueStatus(QS_ALLINPUT);
+}
+static void sample(FILE *out, const char *name)
+{
+    int first = !!GetInputState();
+    DWORD mask = GetQueueStatus(QS_KEY | QS_MOUSE);
+    fprintf(out, "%s input=%d queue=%08lx\n", name, first, mask);
+}
+int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
+{
+    FILE *out = fopen("C:\\EDGE.TXT", "w");
+    HWND w;
+    MSG m;
+    HHOOK hook;
+    int seen;
+    Sleep(16000);
+    w = CreateWindow("STATIC", "Input", WS_VISIBLE | WS_POPUP,
+        0, 0, 500, 400, NULL, NULL, inst, NULL);
+    SetForegroundWindow(w);
+    SetFocus(w);
+    SetCursorPos(100, 100);
+    Sleep(500);
+    drain();
+    mouse_event(MOUSEEVENTF_MOVE, 10, 0, 0, 0);
+    Sleep(70);
+    sample(out, "move");
+    drain();
+    press();
+    PostMessage(w, WM_APP, 0, 0);
+    seen = PeekMessage(&m, NULL, WM_APP, WM_APP, PM_REMOVE);
+    fprintf(out, "posted=%d\n", !!seen);
+    sample(out, "posted");
+    reset();
+    press();
+    seen = PeekMessage(&m, NULL, WM_APP, WM_APP, PM_REMOVE);
+    fprintf(out, "miss=%d\n", !!seen);
+    sample(out, "miss");
+    reset();
+    press();
+    seen = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_NOREMOVE);
+    fprintf(out, "peek=%d\n", !!seen);
+    sample(out, "peek");
+    reset();
+    press();
+    seen = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE);
+    fprintf(out, "removed=%d\n", !!seen);
+    sample(out, "removed");
+    seen = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE);
+    fprintf(out, "again=%d\n", !!seen);
+    sample(out, "again");
+    reset();
+    hook = SetWindowsHookEx(WH_KEYBOARD, reject, NULL, GetCurrentThreadId());
+    press();
+    seen = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE);
+    fprintf(out, "hooked=%d seen=%d blocked=%d\n", !!hook, !!seen, blocked);
+    UnhookWindowsHookEx(hook);
+    sample(out, "hook");
+    reset();
+    press();
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    Sleep(70);
+    seen = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE);
+    fprintf(out, "key=%d\n", !!seen);
+    sample(out, "button");
+    seen = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE);
+    fprintf(out, "second key=%d\n", !!seen);
+    sample(out, "remaining");
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    reset();
+    press();
+    DestroyWindow(w);
+    sample(out, "destroy");
+    seen = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE);
+    fprintf(out, "after destroy=%d\n", !!seen);
+    sample(out, "after");
+    reset();
+    fprintf(out, "done\n");
+    fclose(out);
+    return 0;
+}
