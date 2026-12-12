@@ -1484,8 +1484,10 @@ pub(crate) fn mark_halt_mouse(cpu: &mut Cpu) {
 /// Whether the mouse moved or a button changed since the CPU halted, with
 /// the built-in driver installed and interrupts on. A real mouse driver
 /// unmasks its mouse's IRQ, which then ends a HLT; the built-in driver
-/// raises none, so the change itself ends it. With interrupts off the IRQ
-/// wouldn't end it either. A booted system has none of the built-in
+/// raises none, so the change itself ends it, standing in for a driver
+/// that unmasked its IRQ: the PICs' masks, which DOS leaves on IRQ 12,
+/// don't hold it back (#4025 for a source). With interrupts off the IRQ
+/// wouldn't end it either; a move made then is forgotten (#4031). A booted system has none of the built-in
 /// driver (`bios::boot_ivt`), and its own driver's IRQ ends its HLTs.
 fn mouse_moved(cpu: &Cpu) -> bool {
     cpu.bus.mouse.installed
