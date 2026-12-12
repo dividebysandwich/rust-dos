@@ -942,8 +942,10 @@ fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
         return E_FAIL;
     }
     let header = at + 14;
-    let rle_without_size =
-        gdi32::bitmap::read_info(cpu, header, 0, 0).is_some_and(|info| info.rle_without_size());
+    // A BITMAPINFOHEADER that runs past the end of the file has no
+    // biSizeImage in the block to set: the write would land past it.
+    let rle_without_size = data.len() >= 14 + 40
+        && gdi32::bitmap::read_info(cpu, header, 0, 0).is_some_and(|i| i.rle_without_size());
     // biSizeImage: a BITMAPINFOHEADER's, as only it has RLE codes. The
     // block is the stream's copy, which the object keeps as it was read,
     // so the 0 goes back after.
