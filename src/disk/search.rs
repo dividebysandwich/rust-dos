@@ -363,8 +363,8 @@ impl DiskController {
         if !hostfs::is_dir(&parent_path) {
             return Err(0x03);
         }
-        // A name a recent read lacked is looked for again (`creating`).
-        self.host_dirs.creating();
+        // A name a recent read lacked is looked for again (`look_again`).
+        self.host_dirs.look_again();
         // Case-insensitive: MKDIR "Foo" should collide with existing "FOO".
         if let Some(existing) = self.find_existing_child(&parent_path, leaf) {
             let full = parent_path.join(existing);

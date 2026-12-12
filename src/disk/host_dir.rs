@@ -51,7 +51,7 @@ type Entries = Rc<[(String, String)]>;
 /// statted or opened on the host either (`DiskController::locate_found`):
 /// Sub Culture's open asked the host five times about the missing file,
 /// and now asks once (whether its folder is a folder). A name the guest
-/// is about to create is looked for again (`creating`), so that a file
+/// is about to create is looked for again (`look_again`), so that a file
 /// another program made in the meantime is the one the guest gets.
 ///
 /// The listings of the last few searches are kept the same way, for
@@ -240,8 +240,8 @@ pub(super) struct HostDir {
     entries: Rc<[(String, String)]>,
     /// Whether a name `entries` lack counts as missing until `TRUST` after
     /// `read` (`known_missing`): not once the guest is about to create a
-    /// file (`creating`).
-    settles: bool,
+    /// file (`look_again`).
+    misses_hold: bool,
 }
 
 impl HostDirCache {
@@ -470,7 +470,7 @@ impl HostDirCache {
             dirs.remove(dir);
         } else if let Some(kept) = dirs.get_mut(dir) {
             let now = self.now();
-            kept.settles = true;
+            kept.misses_hold = true;
             kept.modified = settled.time();
             kept.checked = now;
             kept.read = now;
@@ -482,10 +482,10 @@ impl HostDirCache {
     /// Whether a name the kept folder `dir`'s entries lack is missing
     /// without reading the folder again: they were read less than `TRUST`
     /// ago, with no change by the guest since, and the guest isn't about
-    /// to create a file (`creating`).
+    /// to create a file (`look_again`).
     pub(super) fn known_missing(&self, dir: &Path) -> bool {
         self.dirs.borrow().get(dir).is_some_and(|kept| {
-            kept.settles
+            kept.misses_hold
                 && kept.changes == self.changes.get()
                 && self.since(kept.read) < Self::TRUST
         })
@@ -496,9 +496,9 @@ impl HostDirCache {
     /// read, so that a file another program made since isn't made a
     /// second time beside it (in another case, on a host that tells cases
     /// apart), and a program copied in just before starts.
-    pub(super) fn creating(&self) {
+    pub(super) fn look_again(&self) {
         for kept in self.dirs.borrow_mut().values_mut() {
-            kept.settles = false;
+            kept.misses_hold = false;
         }
     }
 
@@ -563,7 +563,7 @@ impl HostDirCache {
             checked: now,
             read: now,
             entries: entries.clone(),
-            settles: true,
+            misses_hold: true,
         };
         dirs.insert(dir.to_path_buf(), kept);
         Ok((entries, false))

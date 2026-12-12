@@ -313,7 +313,7 @@ impl DiskController {
     /// counts as there, and the call doesn't make it anew, and a program
     /// copied into the folder just before its name is typed starts.
     pub fn look_again(&self) {
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
     }
 
     /// INT 21h, AH=3Ch: Create File. Opens read/write, creating the file
@@ -333,7 +333,7 @@ impl DiskController {
         let normalized = filename.replace('/', "\\");
         let (drive, _) = self.split_drive(&normalized).ok_or(0x03)?;
         self.check_writable(drive)?;
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // A system directory is there already; a system file is made a
         // file of the drive's (`open_or_create`).
         if self.is_system_dir(filename) {
@@ -422,7 +422,7 @@ impl DiskController {
         if ends_in_separator(filename) {
             return Err(0x03);
         }
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // A folder (a root among them) is no file to make, as to 3Ch:
         // access denied (05h), where a file there is file exists (50h).
         if self.device(filename).is_none() && self.is_directory(filename) {
@@ -455,7 +455,7 @@ impl DiskController {
         if ends_in_separator(dos_path) {
             return Err(0x03);
         }
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // Before the file is replaced: a FAT image's entry may move.
         self.settle_named(dos_path);
         // A system file written becomes a file of the drive's, which
@@ -674,7 +674,7 @@ impl DiskController {
         // finds the source there as it finds any other file, and fails,
         // as it does on a disk image. It cuts the name to 8.3, and a file
         // of that name is the destination too (`cut_name_taken`).
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         let existing = self.find_existing_child(&parent, leaf);
         let recased = self.long_call && existing.as_ref().is_some_and(|e| parent.join(e) == source);
         let itself = recased || self.file_id(to) == source_id;

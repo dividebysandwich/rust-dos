@@ -172,14 +172,14 @@ pub(crate) fn open_file(
         }
         return Ok((sft, true));
     }
+    if matches!(disposition, CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS) {
+        disk.look_again();
+    }
     if disk.is_directory(&name) {
         return Err(ERROR_ACCESS_DENIED);
     }
     if path::has_wildcards(&name) {
         return Err(path::ERROR_INVALID_NAME);
-    }
-    if matches!(disposition, CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS) {
-        disk.look_again();
     }
     let exists = disk.is_file(&name);
     if exists && sharing_violation(cpu, &name, access, share) {

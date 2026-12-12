@@ -602,6 +602,10 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     if is_root(full) {
         return Err(ERROR_ACCESS_DENIED);
     }
+    // A folder another program made since a read that lacked it is there
+    // (`look_again`), and the call fails with ERROR_ALREADY_EXISTS.
+    // `create_directory` looks again too, but answers access denied.
+    disk.look_again();
     if disk.exists(full) {
         return Err(ERROR_ALREADY_EXISTS);
     }
@@ -855,6 +859,10 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     if open_sharing(cpu, from).is_some() || super::loaded_module(cpu, from) {
         return Err(ERROR_ACCESS_DENIED);
     }
+    // A file another program made under the new name since a read that
+    // lacked it is there (`look_again`), so `name_taken` finds it and the
+    // move fails with ERROR_ALREADY_EXISTS, from another drive too.
+    cpu.bus.disk.look_again();
     let disk = &mut cpu.bus.disk;
     // So does another of the file's own names: Windows 98 renames "Third
     // file.txt" to its alias "THIRDF~1.TXT" (`rename_file`).
