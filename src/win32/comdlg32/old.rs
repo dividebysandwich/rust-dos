@@ -618,7 +618,13 @@ fn ok(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
                 return;
             }
         } else if extension(&base).is_empty() && !d.def_ext.is_empty() {
-            path = format!("{}.{}", path, d.def_ext);
+            // Windows 98 SE keeps a Win32 program's `bare` when bare.wld
+            // isn't there but `bare` is, in Open and Save alike, and adds
+            // only lpstrDefExt, never the file type's
+            // (fixtures/probe-file-dialog-defext). A Win16 program's
+            // dialog wasn't probed, and keeps adding it.
+            let fallback = !win16_caller(cpu, d);
+            path = add_ext(cpu, &path, &d.def_ext, fallback);
         }
         if d.flags & OFN_FILEMUSTEXIST != 0 && !d.save && !exists(cpu, &path) {
             let msg = format!(
@@ -668,7 +674,7 @@ fn finish(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
     } else {
         d.path.clone()
     };
-    if !write_result(cpu, d, &path) {
+    if !write_result(cpu, d, &path, !win16_caller(cpu, d)) {
         set_extended_error(cpu, FNERR_BUFFERTOOSMALL);
         o.user(cpu, "EndDialog", &[d.hwnd, 0]);
         return;

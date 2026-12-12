@@ -1,0 +1,120 @@
+version C0000A04
+E1 open wld must-exist savegame: flags 0008180C typed savegame
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E2 open wld Yoda's flags and hook, savegame: flags 00081826 typed savegame
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E3 open wld must-exist both: flags 0008180C typed both
+  returned 1 error 0 file "C:\DEFEXT\D\both.wld" offset 12 extension 17 extdiff 0
+E4 open wld must-exist bare: flags 0008180C typed bare
+  returned 1 error 0 file "C:\DEFEXT\D\bare" offset 12 extension 0 extdiff 1
+E5 open wld must-exist missing: flags 0008180C typed missing
+  box "Open": missing/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E6 open wld savegame: flags 0008080C typed savegame
+  returned 1 error 0 file "C:\DEFEXT\D\savegame.wld" offset 12 extension 21 extdiff 0
+E7 open wld missing: flags 0008080C typed missing
+  returned 1 error 0 file "C:\DEFEXT\D\missing" offset 12 extension 0 extdiff 1
+E8 open wld bare: flags 0008080C typed bare
+  returned 1 error 0 file "C:\DEFEXT\D\bare" offset 12 extension 0 extdiff 1
+E9 open NULL must-exist savegame: flags 0008180C typed savegame
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E10 open NULL savegame: flags 0008080C typed savegame
+  returned 1 error 0 file "C:\DEFEXT\D\savegame.wld" offset 12 extension 21 extdiff 0
+E11 open NULL missing: flags 0008080C typed missing
+  returned 1 error 0 file "C:\DEFEXT\D\missing" offset 12 extension 0 extdiff 0
+E12 open empty must-exist savegame: flags 0008180C typed savegame
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E13 open empty missing: flags 0008080C typed missing
+  returned 1 error 0 file "C:\DEFEXT\D\missing" offset 12 extension 0 extdiff 0
+E14 open wld must-exist, *.txt filter, savegame: flags 0008180C typed savegame
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E15 open wld must-exist, *.txt filter, notes: flags 0008180C typed notes
+  box "Open": notes/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E16 open wld, *.txt filter, notes: flags 0008080C typed notes
+  returned 1 error 0 file "C:\DEFEXT\D\notes.txt" offset 12 extension 18 extdiff 1
+E17 multi wld must-exist savegame other: flags 00081A0C typed "savegame" "other"
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E18 multi wld must-exist both bare: flags 00081A0C typed "both" "bare"
+  returned 1 error 0 file "C:\DEFEXT\D|both|bare" offset 12 extension 0 extdiff 0
+E19 multi wld savegame missing: flags 00080A0C typed "savegame" "missing"
+  returned 1 error 0 file "C:\DEFEXT\D|savegame|missing" offset 12 extension 0 extdiff 0
+E20 multi NULL must-exist savegame other: flags 00081A0C typed "savegame" "other"
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E21 multi wld must-exist missing other: flags 00081A0C typed "missing" "other"
+  box "Open": missing/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E22 open wld, *.* filter, missing: flags 0008080C typed missing
+  returned 1 error 0 file "C:\DEFEXT\D\missing" offset 12 extension 0 extdiff 1
+E23 open empty, *.* filter, missing: flags 0008080C typed missing
+  returned 1 error 0 file "C:\DEFEXT\D\missing" offset 12 extension 0 extdiff 0
+E24 multi empty must-exist savegame other: flags 00081A0C typed "savegame" "other"
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+E25 multi wld, *.txt filter, notes: flags 00080A0C typed "notes" "x"
+  returned 1 error 0 file "C:\DEFEXT\D|notes|x" offset 12 extension 0 extdiff 0
+S1 save wld overwrite-prompt savegame: flags 0008080E typed savegame
+  box "Save As": C:\DEFEXT\D\savegame.wld already exists./Do you want to replace it?
+  returned 1 error 0 file "C:\DEFEXT\D\savegame.wld" offset 12 extension 21 extdiff 0
+S2 save wld newsave: flags 0008080C typed newsave
+  returned 1 error 0 file "C:\DEFEXT\D\newsave.wld" offset 12 extension 20 extdiff 0
+S3 save NULL newsave: flags 0008080C typed newsave
+  returned 1 error 0 file "C:\DEFEXT\D\newsave.wld" offset 12 extension 20 extdiff 0
+S4 save empty newsave: flags 0008080C typed newsave
+  returned 1 error 0 file "C:\DEFEXT\D\newsave.wld" offset 12 extension 20 extdiff 0
+S5 save wld, *.txt filter, newsave: flags 0008080C typed newsave
+  returned 1 error 0 file "C:\DEFEXT\D\newsave.txt" offset 12 extension 20 extdiff 1
+S6 save NULL savegame: flags 0008080C typed savegame
+  returned 1 error 0 file "C:\DEFEXT\D\savegame.wld" offset 12 extension 21 extdiff 0
+S7 save wld must-exist missing: flags 0008180C typed missing
+  returned 1 error 0 file "C:\DEFEXT\D\missing.wld" offset 12 extension 20 extdiff 0
+S8 save wld bare: flags 0008080C typed bare
+  returned 1 error 0 file "C:\DEFEXT\D\bare.wld" offset 12 extension 17 extdiff 0
+S9 save wld overwrite-prompt bare: flags 0008080E typed bare
+  returned 1 error 0 file "C:\DEFEXT\D\bare.wld" offset 12 extension 17 extdiff 0
+O1 old open wld must-exist savegame: flags 0000182C typed savegame
+  returned 1 error 0 file "C:\DEFEXT\D\savegame.wld" offset 12 extension 21 extdiff 0
+O2 old open wld must-exist both: flags 0000182C typed both
+  returned 1 error 0 file "C:\DEFEXT\D\both.wld" offset 12 extension 17 extdiff 0
+O3 old open wld must-exist bare: flags 0000182C typed bare
+  box "Open": bare.wld/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+O4 old open wld must-exist missing: flags 0000182C typed missing
+  box "Open": missing.wld/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+O5 old open NULL must-exist savegame: flags 0000182C typed savegame
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+O6 old open NULL savegame: flags 0000082C typed savegame
+  returned 1 error 0 file "C:\DEFEXT\D\savegame" offset 12 extension 0 extdiff 0
+O7 old open empty must-exist savegame: flags 0000182C typed savegame
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+O8 old open wld must-exist, *.txt filter, notes: flags 0000182C typed notes
+  box "Open": notes.wld/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+O9 old save wld newsave: flags 0000082C typed newsave
+  returned 1 error 0 file "C:\DEFEXT\D\newsave.wld" offset 12 extension 20 extdiff 0
+O10 old save NULL newsave: flags 0000082C typed newsave
+  returned 1 error 0 file "C:\DEFEXT\D\newsave" offset 12 extension 0 extdiff 0
+O11 old save wld overwrite-prompt savegame: flags 0000082E typed savegame
+  box "Save As": C:\DEFEXT\D\savegame.wld already exists./Do you want to replace it?
+  returned 1 error 0 file "C:\DEFEXT\D\savegame.wld" offset 12 extension 21 extdiff 0
+O12 old open wld bare: flags 0000082C typed bare
+  returned 1 error 0 file "C:\DEFEXT\D\bare.wld" offset 12 extension 17 extdiff 0
+O13 old open empty missing: flags 0000082C typed missing
+  returned 1 error 0 file "C:\DEFEXT\D\missing" offset 12 extension 0 extdiff 0
+O14 old open wld missing: flags 0000082C typed missing
+  returned 1 error 0 file "C:\DEFEXT\D\missing.wld" offset 12 extension 20 extdiff 0
+O15 old save wld bare: flags 0000082C typed bare
+  returned 1 error 0 file "C:\DEFEXT\D\bare.wld" offset 12 extension 17 extdiff 0
+O16 old save empty newsave: flags 0000082C typed newsave
+  returned 1 error 0 file "C:\DEFEXT\D\newsave" offset 12 extension 0 extdiff 0
+done

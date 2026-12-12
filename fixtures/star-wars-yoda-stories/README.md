@@ -67,21 +67,20 @@ end elsewhere: look at the pictures.
   `savegame.wld` ("saved"). Up for 4 s walks Luke into another zone
   ("moved"). Ctrl+L, Load World, asks whether to discard the current
   world ("discard-question"), Enter answers Yes, and the Open dialog
-  lists `savegame.wld` ("open-dialog"). The plan types `savegame.wld`
-  over the selected `*.wld` and presses Enter, and the game is back in
-  the zone it saved, with Luke where he was ("loaded").
+  lists `savegame.wld` ("open-dialog"). The plan types `savegame`, the
+  name Save World offered, over the selected `*.wld` and presses Enter.
+  The dialog adds the game's default extension `wld` (`lpstrDefExt`)
+  before it checks that the file is there, as Windows 98 SE's does
+  (fixtures/probe-file-dialog-defext), and the game is back in the zone
+  it saved, with Luke where he was ("loaded").
 - **What it reaches:** COMDLG32's Explorer-style dialogs,
   `GetSaveFileNameA` and `GetOpenFileNameA` once each, a message box,
   and the world file written to the overlay and read back.
-- **Limits:** the name typed in the Open dialog has its extension. The game
-  asks for the default extension `wld` (`lpstrDefExt`) with
-  `OFN_FILEMUSTEXIST`, and Microsoft's documentation of OPENFILENAMEA
-  (`lpstrDefExt`) says that the dialog adds that extension to a name typed
-  without one. Main's Explorer-style dialog checks that the file exists
-  before it adds the extension (`open` in `src/win32/comdlg32/explorer.rs`),
-  so `savegame` alone gets "File not found" there (#3951). "loaded" and
-  "saved" differ in the mouse pointer's place and in a few single pixels
-  scattered over the view.
+- **Limits:** "loaded" and "saved" differ in the mouse pointer's place and
+  in a few single pixels scattered over the view. A build before #3951's
+  fix checked that the file was there before it added the extension, so
+  `savegame` got "File not found", and "loaded" shows that message over
+  the zone Luke walked to.
 
 ## Results
 

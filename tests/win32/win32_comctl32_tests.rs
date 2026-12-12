@@ -62,6 +62,11 @@ const EM_GETSEL: u32 = 0x00B0;
 /// keeps the number of WM_COMMAND messages it got, and the last one's
 /// wParam and lParam.
 const RECORD: u32 = 0x1A00;
+/// Where `Arg::Once` counts its calls, and keeps the text of the message
+/// box it found, BOX_SIZE bytes.
+const TICKS: u32 = 0x1A40;
+const BOX_TEXT: u32 = 0x1A80;
+const BOX_SIZE: u32 = 0x80;
 const WM_COMMAND: u32 = 0x0111;
 /// The file dialog's file type box, and the message a hook gets first.
 const CMB1: u32 = 0x0470;
@@ -193,6 +198,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetKeyNameTextA",
         ],
     ),
+    ("USER32.DLL", &["GetDlgItemTextA"]),
 ];
 
 /// The import slot of `name`.
@@ -248,6 +254,12 @@ enum Arg {
     Arrow,
     /// As `Drive`, with only the focus on the folder list (LBN_SETFOCUS).
     Look,
+    /// The program's timer procedure that presses OK in the active window
+    /// the first time, then keeps the text of the active window's item
+    /// 0xFFFF (a message box's) at BOX_TEXT, and presses Cancel in it
+    /// each time after: a file dialog that shows an error ends with
+    /// Cancel once the box is closed.
+    Once,
     /// The program's window procedure that counts the WM_COMMAND messages
     /// it gets and keeps the last one's wParam and lParam at RECORD, and
     /// passes every message on to DefWindowProcA.
@@ -439,6 +451,41 @@ fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
     a.assemble(at as u64).unwrap()
 }
 
+/// The timer procedure of `Arg::Once`, at `at`.
+fn timer_once(l: &Layout, at: u32) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut later = a.create_label();
+    let mut cancel = a.create_label();
+    let mut post = a.create_label();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetActiveWindow")).unwrap();
+    a.mov(ebx, eax).unwrap();
+    a.inc(dword_ptr(l.at(TICKS))).unwrap();
+    a.cmp(dword_ptr(l.at(TICKS)), 1).unwrap();
+    a.jne(later).unwrap();
+    a.mov(eax, 1u32).unwrap();
+    a.jmp(post).unwrap();
+    a.set_label(&mut later).unwrap();
+    a.cmp(dword_ptr(l.at(TICKS)), 2).unwrap();
+    a.jne(cancel).unwrap();
+    a.push(BOX_SIZE as i32).unwrap();
+    a.push(l.at(BOX_TEXT) as i32).unwrap();
+    a.push(0xFFFF).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItemTextA")).unwrap();
+    a.set_label(&mut cancel).unwrap();
+    a.mov(eax, 2u32).unwrap();
+    a.set_label(&mut post).unwrap();
+    a.push(0).unwrap();
+    a.push(eax).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "PostMessageA")).unwrap();
+    a.pop(ebx).unwrap();
+    a.ret_1(16).unwrap();
+    a.assemble(at as u64).unwrap()
+}
+
 /// A program making `calls`, with `data` (DATA_SIZE bytes) and where its
 /// data is.
 fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
@@ -523,6 +570,8 @@ fn program_with(
     code.extend(timer_pick(&l, arrow, 1, 0, Some(0x0186), true, true));
     let look = ok + code.len() as u32;
     code.extend(timer_pick(&l, look, LST2, 4, None, false, false));
+    let once = ok + code.len() as u32;
+    code.extend(timer_once(&l, once));
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -541,6 +590,7 @@ fn program_with(
                 Arg::Enter => a.push(enter as i32).unwrap(),
                 Arg::Arrow => a.push(arrow as i32).unwrap(),
                 Arg::Look => a.push(look as i32).unwrap(),
+                Arg::Once => a.push(once as i32).unwrap(),
                 Arg::Mem(o) => a.push(dword_ptr(l.at(o))).unwrap(),
             }
         }
@@ -1545,6 +1595,425 @@ fn the_old_style_open_dialog_gives_the_file_chosen() {
     let (ok, path, _, _) = open_dialog("open_old", OFN_ALLOWMULTISELECT);
     assert_eq!(ok, 1);
     assert_eq!(path.to_ascii_uppercase(), r"C:\T.EXE");
+}
+const OFN_OVERWRITEPROMPT: u32 = 0x0002;
+const OFN_EXTENSIONDIFFERENT: u32 = 0x0400;
+const OFN_PATHMUSTEXIST: u32 = 0x0800;
+const OFN_FILEMUSTEXIST: u32 = 0x1000;
+
+/// A file dialog of fixtures/probe-file-dialog-defext's cases: Save or
+/// Open, its flags besides OFN_HIDEREADONLY and OFN_NOCHANGEDIR,
+/// lpstrDefExt (None for NULL) and nFilterIndex, of the filters "*.wld",
+/// "*.txt" and "*.*".
+struct Dialog {
+    save: bool,
+    flags: u32,
+    def_ext: Option<&'static str>,
+    filter: u32,
+}
+
+/// What a dialog gave: what it returned, lpstrFile up to its two 0
+/// bytes with each 0 between as '|', nFileOffset, nFileExtension,
+/// OFN_EXTENSIONDIFFERENT, and the first line of the message box it
+/// showed, if it showed one.
+#[derive(Debug, PartialEq)]
+struct Typed {
+    ok: u32,
+    file: String,
+    offset: u32,
+    ext: u32,
+    ext_different: bool,
+    message: String,
+}
+
+fn typed(ok: u32, file: &str, offset: u32, ext: u32, ext_different: bool) -> Typed {
+    let message = String::new();
+    let file = file.to_string();
+    Typed {
+        ok,
+        file,
+        offset,
+        ext,
+        ext_different,
+        message,
+    }
+}
+
+/// The dialog ended with Cancel after a message box whose first line is
+/// `line`; lpstrFile then holds `file`, nFileOffset `offset`.
+fn refused(line: &str, file: &str, offset: u32) -> Typed {
+    Typed {
+        message: line.to_string(),
+        ..typed(0, file, offset, 0, false)
+    }
+}
+
+/// Run `dialog` in C:\D, which holds savegame.wld, other.wld, both,
+/// both.wld, bare and notes.txt, with `name` in the File name box (as
+/// lpstrFile gives it) and OK pressed, then Cancel while a message box
+/// or the dialog is still there (`Arg::Once`).
+fn type_name(test: &str, dialog: &Dialog, name: &str) -> Typed {
+    use Arg::*;
+    let ofn = FREE;
+    let file = FREE + 0x100;
+    let filter = FREE + 0x220;
+    let def_ext = FREE + 0x280;
+    let dir = FREE + 0x290;
+    let mut d = data();
+    put32(&mut d, ofn, 76);
+    put(&mut d, file, name.as_bytes());
+    put32(&mut d, ofn + 24, dialog.filter);
+    put32(&mut d, ofn + 32, 260);
+    put32(&mut d, ofn + 52, dialog.flags | 0x0C);
+    put(&mut d, filter, b"Worlds\0*.wld\0Text\0*.txt\0All\0*.*\0\0");
+    put(&mut d, dir, b"C:\\D\0");
+    if let Some(ext) = dialog.def_ext {
+        put(&mut d, def_ext, ext.as_bytes());
+    }
+    let api = if dialog.save {
+        "GetSaveFileNameA"
+    } else {
+        "GetOpenFileNameA"
+    };
+    let calls = [
+        // lpfnHook, which only the code knows.
+        call("InterlockedExchange", &[At(ofn + 68), Hook]),
+        call("SetTimer", &[I(0), I(0), I(100), Once]),
+        call(api, &[At(ofn)]),
+        call("CommDlgExtendedError", &[]),
+    ];
+    // The pointers: the data is where it is in every program.
+    let (_, at) = program(&d, &calls);
+    put32(&mut d, ofn + 12, at + filter);
+    put32(&mut d, ofn + 28, at + file);
+    put32(&mut d, ofn + 44, at + dir);
+    if dialog.def_ext.is_some() {
+        put32(&mut d, ofn + 60, at + def_ext);
+    }
+    let (exe, at) = program(&d, &calls);
+    let cpu = machine(test, exe);
+    let folder = drive_c(test).join("D");
+    fs::create_dir_all(&folder).unwrap();
+    for f in [
+        "savegame.wld",
+        "other.wld",
+        "both",
+        "both.wld",
+        "bare",
+        "notes.txt",
+    ] {
+        fs::write(folder.join(f), b"x").unwrap();
+    }
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[3], 0, "{test}: CommDlgExtendedError");
+    let mut bytes = Vec::new();
+    for i in 0..260 {
+        let b = cpu.bus.read_8(physical(&cpu, at + file + i));
+        let next = cpu.bus.read_8(physical(&cpu, at + file + i + 1));
+        if b == 0 && (i == 0 || next == 0) {
+            break;
+        }
+        bytes.push(if b == 0 { b'|' } else { b });
+    }
+    let words = peek(&cpu, at + ofn + 56);
+    let message = peek_str(&cpu, at + BOX_TEXT);
+    Typed {
+        ok: r[2],
+        file: String::from_utf8_lossy(&bytes).into_owned(),
+        offset: words & 0xFFFF,
+        ext: words >> 16,
+        ext_different: peek(&cpu, at + ofn + 52) & OFN_EXTENSIONDIFFERENT != 0,
+        message: message.lines().next().unwrap_or("").to_string(),
+    }
+}
+
+/// Run each case: a name, the dialog, what was typed and what Windows
+/// 98 SE gave (fixtures/probe-file-dialog-defext's results).
+fn check_typed(cases: &[(&str, Dialog, &str, Typed)]) {
+    for (test, dialog, name, want) in cases {
+        assert_eq!(&type_name(test, dialog, name), want, "{test}");
+    }
+}
+
+fn explorer(save: bool, flags: u32, def_ext: Option<&'static str>, filter: u32) -> Dialog {
+    let flags = flags | OFN_EXPLORER;
+    Dialog {
+        save,
+        flags,
+        def_ext,
+        filter,
+    }
+}
+
+fn old(save: bool, flags: u32, def_ext: Option<&'static str>, filter: u32) -> Dialog {
+    let flags = flags | OFN_ENABLEHOOK;
+    Dialog {
+        save,
+        flags,
+        def_ext,
+        filter,
+    }
+}
+
+const MUST: u32 = OFN_FILEMUSTEXIST;
+const WLD: Option<&str> = Some("wld");
+const EMPTY: Option<&str> = Some("");
+
+/// Yoda Stories' Load World (#3951): its Open dialog asks for "wld"
+/// with OFN_FILEMUSTEXIST, and `savegame` typed opens savegame.wld. The
+/// Explorer-style Open dialog adds the extension before it checks that
+/// the file is there, takes the file type's over lpstrDefExt, and keeps
+/// a name without one when only that is there.
+#[test]
+fn the_explorer_style_open_dialog_adds_the_extension_before_its_check() {
+    // Yoda Stories' flags, with its hook.
+    let yoda = OFN_ENABLEHOOK | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | MUST;
+    let found = |name: &str, ext| typed(1, &format!(r"C:\D\{name}"), 5, ext, false);
+    check_typed(&[
+        (
+            "defext_yoda",
+            explorer(false, yoda, WLD, 1),
+            "savegame",
+            found("savegame.wld", 14),
+        ),
+        (
+            "defext_both",
+            explorer(false, MUST, WLD, 1),
+            "both",
+            found("both.wld", 10),
+        ),
+        (
+            "defext_bare",
+            explorer(false, MUST, WLD, 1),
+            "bare",
+            found("bare", 0),
+        ),
+        (
+            "defext_missing",
+            explorer(false, MUST, WLD, 1),
+            "missing",
+            refused("missing.wld", "", 0),
+        ),
+        (
+            "defext_new",
+            explorer(false, 0, WLD, 1),
+            "missing",
+            found("missing.wld", 13),
+        ),
+        (
+            "defext_type",
+            explorer(false, MUST, WLD, 2),
+            "notes",
+            typed(1, r"C:\D\notes.txt", 5, 11, true),
+        ),
+        (
+            "defext_type_missing",
+            explorer(false, MUST, WLD, 2),
+            "savegame",
+            refused("savegame.txt", "", 0),
+        ),
+        (
+            "defext_all",
+            explorer(false, 0, WLD, 3),
+            "missing",
+            found("missing.wld", 13),
+        ),
+    ]);
+}
+
+/// With lpstrDefExt NULL the Explorer-style dialogs add no extension; an
+/// empty one takes the file type's.
+#[test]
+fn the_explorer_style_dialogs_add_none_for_a_null_default_extension() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "defext_null_must",
+            explorer(false, MUST, None, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "defext_null",
+            explorer(false, 0, None, 1),
+            "savegame",
+            file("savegame", 0, false),
+        ),
+        (
+            "defext_null_save",
+            explorer(true, 0, None, 1),
+            "newsave",
+            file("newsave", 0, false),
+        ),
+        (
+            "defext_empty",
+            explorer(false, MUST, EMPTY, 1),
+            "savegame",
+            file("savegame.wld", 14, true),
+        ),
+        (
+            "defext_empty_all",
+            explorer(false, 0, EMPTY, 3),
+            "missing",
+            file("missing", 0, false),
+        ),
+        (
+            "defext_empty_save",
+            explorer(true, 0, EMPTY, 1),
+            "newsave",
+            file("newsave.wld", 13, true),
+        ),
+    ]);
+}
+
+/// The Explorer-style Save dialog adds the extension whether or not the
+/// file is there.
+#[test]
+fn the_explorer_style_save_dialog_adds_the_extension() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "defext_save",
+            explorer(true, 0, WLD, 1),
+            "newsave",
+            file("newsave.wld", 13, false),
+        ),
+        (
+            "defext_save_bare",
+            explorer(true, 0, WLD, 1),
+            "bare",
+            file("bare.wld", 10, false),
+        ),
+        (
+            "defext_save_type",
+            explorer(true, 0, WLD, 2),
+            "newsave",
+            file("newsave.txt", 13, true),
+        ),
+    ]);
+}
+
+/// Each of several names takes the extension, and the message names a
+/// missing one as typed. The folder and nFileOffset are written first.
+#[test]
+fn the_explorer_style_dialog_adds_the_extension_to_several_names() {
+    let multi = OFN_ALLOWMULTISELECT;
+    let list = |files: &str| typed(1, &format!(r"C:\D|{files}"), 5, 0, false);
+    check_typed(&[
+        (
+            "defext_multi",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""savegame" "other""#,
+            list("savegame.wld|other.wld"),
+        ),
+        (
+            "defext_multi_bare",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""both" "bare""#,
+            list("both.wld|bare"),
+        ),
+        (
+            "defext_multi_new",
+            explorer(false, multi, WLD, 1),
+            r#""savegame" "missing""#,
+            list("savegame.wld|missing.wld"),
+        ),
+        (
+            "defext_multi_type",
+            explorer(false, multi, WLD, 2),
+            r#""notes" "x""#,
+            list("notes.txt|x.txt"),
+        ),
+        (
+            "defext_multi_null",
+            explorer(false, multi | MUST, None, 1),
+            r#""savegame" "other""#,
+            refused("savegame", r"C:\D", 5),
+        ),
+        (
+            "defext_multi_missing",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""missing" "other""#,
+            refused("missing", r"C:\D", 5),
+        ),
+    ]);
+}
+
+/// The old-style dialog adds only lpstrDefExt, before its check, keeps a
+/// name without an extension when only that is there, in Save too, and
+/// gives such a name an nFileExtension at its end.
+#[test]
+fn the_old_style_dialog_adds_the_default_extension_before_its_check() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "old_defext",
+            old(false, MUST, WLD, 1),
+            "savegame",
+            file("savegame.wld", 14, false),
+        ),
+        (
+            "old_defext_bare",
+            old(false, MUST, WLD, 1),
+            "bare",
+            file("bare", 9, true),
+        ),
+        (
+            "old_defext_new",
+            old(false, 0, WLD, 1),
+            "missing",
+            file("missing.wld", 13, false),
+        ),
+        (
+            "old_defext_missing",
+            old(false, MUST, WLD, 1),
+            "missing",
+            refused("missing.wld", "", 0),
+        ),
+        (
+            "old_defext_type",
+            old(false, MUST, WLD, 2),
+            "notes",
+            refused("notes.wld", "", 0),
+        ),
+        (
+            "old_defext_null",
+            old(false, MUST, None, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "old_defext_null_new",
+            old(false, 0, None, 1),
+            "savegame",
+            file("savegame", 13, false),
+        ),
+        (
+            "old_defext_empty",
+            old(false, MUST, EMPTY, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "old_defext_save",
+            old(true, 0, WLD, 1),
+            "newsave",
+            file("newsave.wld", 13, false),
+        ),
+        (
+            "old_defext_save_bare",
+            old(true, 0, WLD, 1),
+            "bare",
+            file("bare", 9, true),
+        ),
+        (
+            "old_defext_save_empty",
+            old(true, 0, EMPTY, 1),
+            "newsave",
+            file("newsave", 12, false),
+        ),
+    ]);
 }
 
 /// The old-style dialog's folder list shows the folders from the drive's
