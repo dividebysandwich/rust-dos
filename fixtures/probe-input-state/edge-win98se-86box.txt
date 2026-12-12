@@ -39,4 +39,10 @@ peek mixed input=1 queue=00050000
 destroy input=1 queue=00010000
 after destroy=0
 after input=0 queue=00000000
+click first key=1
+click first input=1 queue=00000000
+wait for fresh key=258
+wait for queued key=0
+wait for retained key=0
+click through popup=1
 done
