@@ -6,9 +6,12 @@
 //! The holder lives in guest memory: after the interface's header, its
 //! references, the number of its slots and the address of their array,
 //! each slot a sink or 0. A sink's cookie is its slot's place plus one.
-//! What the methods return follows Microsoft's IOleAdviseHolder pages;
-//! the cookie numbering and the growth of the array follow Wine's
-//! ole32/oleobj.c (LGPL 2.1 or later), a lead only:
+//! The results, cookies and references that
+//! `tests/conformance/wine/ole32/advhold.c` checks are as Windows 98 SE
+//! gives them (`fixtures/probe-advise-holder-win98`). What a null
+//! argument returns, which free slot is reused first and the order of
+//! the Send calls have no probe yet (#4070). The slot array and its
+//! growth follow Wine's ole32/oleobj.c (LGPL 2.1 or later), a lead only:
 //!
 //! Copyright 1999 Noel Borthwick
 
