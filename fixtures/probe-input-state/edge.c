@@ -37,7 +37,7 @@ static void sample(FILE *out, const char *name)
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     FILE *out = fopen("C:\\EDGE.TXT", "w");
-    HWND w;
+    HWND w, below;
     MSG m;
     HHOOK hook;
     int seen;
@@ -167,6 +167,46 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     fprintf(out, "after destroy=%d\n", !!seen);
     sample(out, "after");
     reset();
+    w = CreateWindow("STATIC", "Input", WS_VISIBLE | WS_POPUP,
+        0, 0, 500, 400, NULL, NULL, inst, NULL);
+    SetForegroundWindow(w);
+    SetFocus(w);
+    SetCursorPos(100, 100);
+    Sleep(200);
+    drain();
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    Sleep(70);
+    press();
+    seen = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE);
+    fprintf(out, "click first key=%d\n", !!seen);
+    sample(out, "click first");
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    reset();
+    press();
+    GetInputState();
+    fprintf(out, "wait for fresh key=%lu\n",
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 0, QS_KEY));
+    fprintf(out, "wait for queued key=%lu\n",
+        MsgWaitForMultipleObjectsEx(0, NULL, 0, QS_KEY, MWMO_INPUTAVAILABLE));
+    DestroyWindow(w);
+    fprintf(out, "wait for retained key=%lu\n",
+        MsgWaitForMultipleObjectsEx(0, NULL, 0, QS_KEY, MWMO_INPUTAVAILABLE));
+    reset();
+    below = CreateWindow("STATIC", "Below", WS_VISIBLE | WS_POPUP | SS_NOTIFY,
+        0, 0, 500, 400, NULL, NULL, inst, NULL);
+    w = CreateWindow("STATIC", "Above", WS_VISIBLE | WS_POPUP,
+        0, 0, 500, 400, NULL, NULL, inst, NULL);
+    SetForegroundWindow(w);
+    SetFocus(w);
+    SetCursorPos(100, 100);
+    Sleep(200);
+    drain();
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    Sleep(70);
+    seen = PeekMessage(&m, NULL, WM_LBUTTONDOWN, WM_LBUTTONDOWN, PM_REMOVE);
+    fprintf(out, "click through popup=%d\n", seen && m.hwnd == below);
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    drain();
     fprintf(out, "done\n");
     fclose(out);
     return 0;

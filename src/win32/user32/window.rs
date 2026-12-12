@@ -3885,7 +3885,11 @@ pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
 /// theirs, as `window_at` finds it, or None if none of them is there.
 fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
     let w = state.window(parent)?;
-    for &child in &w.children {
+    child_at_in(state, &w.children, x, y)
+}
+
+fn child_at_in(state: &State, children: &[u32], x: i32, y: i32) -> Option<u32> {
+    for &child in children {
         let Some(c) = state.window(child) else {
             continue;
         };
@@ -3913,6 +3917,29 @@ fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
         return Some(child);
     }
     None
+}
+
+/// Find the mouse target behind a transparent top-level control. A
+/// window of another thread ends the search in this thread's queue.
+pub(super) fn behind_transparent(
+    state: &State,
+    mut hwnd: u32,
+    tid: u32,
+    x: i32,
+    y: i32,
+) -> Option<u32> {
+    let siblings = &state.window(DESKTOP)?.children;
+    loop {
+        let at = siblings.iter().position(|&w| w == hwnd)?;
+        hwnd = child_at_in(state, &siblings[at + 1..], x, y)?;
+        let w = state.window(hwnd)?;
+        if w.tid != tid || w.style & WS_DISABLED != 0 {
+            return None;
+        }
+        if !super::controls::builtin_hit_transparent(state, hwnd) {
+            return Some(hwnd);
+        }
+    }
 }
 
 /// WindowFromPoint(x, y).

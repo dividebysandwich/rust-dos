@@ -73,6 +73,13 @@ pub fn hit_transparent(state: &State, hwnd: u32) -> bool {
     }
 }
 
+/// Whether USER can resolve the hit without calling a subclass.
+pub(super) fn builtin_hit_transparent(state: &State, hwnd: u32) -> bool {
+    class::of(state, hwnd).is_some_and(|c| {
+        c.system && state.window(hwnd).is_some_and(|w| w.proc == c.proc)
+    }) && hit_transparent(state, hwnd)
+}
+
 /// The kind `start` was given, for the module's steps.
 pub fn kind(t: &Task) -> u32 {
     t.var(0) & 0xFF
