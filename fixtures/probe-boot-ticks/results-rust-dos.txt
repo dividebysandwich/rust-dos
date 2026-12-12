@@ -1,0 +1,51 @@
+Windows 4.10 build 2222 platform 1
+GetTickCount 13583
+timeGetTime 13583
+timeGetSystemTime 13583 (type 1)
+QueryPerformanceCounter 13584 ms (rate 1193180)
+round 0: GetTickCount 13587 timeGetTime 13587 QueryPerformanceCounter 13585.706 ms
+round 1: GetTickCount 13602 timeGetTime 13602 QueryPerformanceCounter 13600.928 ms
+round 2: GetTickCount 13618 timeGetTime 13618 QueryPerformanceCounter 13616.151 ms
+round 3: GetTickCount 13633 timeGetTime 13633 QueryPerformanceCounter 13631.373 ms
+round 4: GetTickCount 13648 timeGetTime 13648 QueryPerformanceCounter 13646.600 ms
+round 5: GetTickCount 13663 timeGetTime 13663 QueryPerformanceCounter 13661.823 ms
+round 6: GetTickCount 13679 timeGetTime 13679 QueryPerformanceCounter 13677.044 ms
+round 7: GetTickCount 13694 timeGetTime 13694 QueryPerformanceCounter 13692.258 ms
+round 8: GetTickCount 13709 timeGetTime 13709 QueryPerformanceCounter 13707.480 ms
+round 9: GetTickCount 13724 timeGetTime 13724 QueryPerformanceCounter 13722.701 ms
+round 10: GetTickCount 13739 timeGetTime 13739 QueryPerformanceCounter 13737.923 ms
+round 11: GetTickCount 13755 timeGetTime 13755 QueryPerformanceCounter 13753.173 ms
+round 12: GetTickCount 13770 timeGetTime 13770 QueryPerformanceCounter 13768.419 ms
+round 13: GetTickCount 13785 timeGetTime 13785 QueryPerformanceCounter 13783.669 ms
+round 14: GetTickCount 13800 timeGetTime 13800 QueryPerformanceCounter 13798.918 ms
+round 15: GetTickCount 13816 timeGetTime 13816 QueryPerformanceCounter 13814.166 ms
+round 16: GetTickCount 13831 timeGetTime 13831 QueryPerformanceCounter 13829.415 ms
+round 17: GetTickCount 13846 timeGetTime 13846 QueryPerformanceCounter 13844.664 ms
+round 18: GetTickCount 13861 timeGetTime 13861 QueryPerformanceCounter 13859.913 ms
+round 19: GetTickCount 13877 timeGetTime 13877 QueryPerformanceCounter 13875.162 ms
+posted message time 13892, GetMessageTime 13892, GetTickCount 13892, pt isn't GetCursorPos
+first WM_PAINT time 13894, GetMessageTime 13892, GetTickCount 13894, pt 110,210, GetMessagePos 0,0
+WM_PAINT time 13927, GetMessageTime 13892, GetTickCount 13927, pt 120,220, GetMessagePos 0,0
+WM_PAINT by GetMessage time 13960, GetMessageTime 13892, GetTickCount 13960, pt 130,230, GetMessagePos 0,0
+WM_TIMER time 14013, GetMessageTime 14013, GetTickCount 14013, pt 140,240, GetMessagePos 140,240
+WM_TIMER with a TimerProc time 14066, GetMessageTime 14066, GetTickCount 14066, pt 150,250, GetMessagePos 150,250
+TimerProc calls 1, time 14069, GetTickCount in it 14069
+posted message time 14070, GetMessageTime 14070, GetTickCount 14071, pt 150,250, GetMessagePos 150,250
+WM_QUIT time 14103, GetMessageTime 14070, GetTickCount 14103, pt 170,270, GetMessagePos 150,250
+posted message time 14106, GetMessageTime 14106, GetTickCount 14106, pt 170,270, GetMessagePos 170,270
+WM_QUIT by GetMessage time 14139, GetMessageTime 14106, GetTickCount 14139, pt 190,290, GetMessagePos 170,270
+CoInitialize 00000000
+system clock 00000000
+system clock GetTime 00000000 14143 ms, timeGetTime before 14143
+system clock GetTime 00000000 14152 ms, timeGetTime before 14152
+system clock GetTime 00000000 14161 ms, timeGetTime before 14161
+system clock GetTime 00000000 14169 ms, timeGetTime before 14169
+system clock GetTime 00000000 14178 ms, timeGetTime before 14178
+DirectMusic 00000000
+GetMasterClock 00000000
+master clock GetTime 00000000 14188 ms, timeGetTime before 14188
+master clock GetTime 00000000 14197 ms, timeGetTime before 14197
+master clock GetTime 00000000 14205 ms, timeGetTime before 14205
+master clock GetTime 00000000 14214 ms, timeGetTime before 14214
+master clock GetTime 00000000 14223 ms, timeGetTime before 14223
+done

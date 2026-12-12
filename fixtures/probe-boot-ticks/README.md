@@ -72,8 +72,10 @@ and the same with `MSGPEEK.EXE` and `MSGTM16.EXE` and their logs.
 - `results-msgpeek-win98se-86box.txt`: `msgpeek.c`.
 - `results-msgtm16-win98se-86box.txt`: `msgtm16.c`.
 - `results-rust-dos.txt`: `uptime.c` on rust-dos's built-in Windows 98
-  SE with #3989's change, by the same command with `--rust-dos` and
-  `--no-86box`.
+  SE with #3989's change, at commit 884ebaa7b, by the same command with
+  `--rust-dos` and `--no-86box`. It departs from Windows at the first
+  posted message, whose place is 0,0 where Windows gives the cursor's
+  320,240 (#4041).
 
 The times differ from boot to boot. The cursor's places are the ones
 the programs set, and 320,240, where Windows puts the cursor at start.
