@@ -1599,6 +1599,151 @@ fn cd_directories_show_their_records() {
     assert_eq!((plain[1].dos_time, plain[1].dos_date), (MEMORY_TIME, MEMORY_DATE));
 }
 
+/// Names for Tab: on a disc whose primary names lost their extensions,
+/// each file goes by its Joliet name where that is an 8.3 name an
+/// ordinary DOS open finds it by, and by its DOS name where only that
+/// fits what was typed. So does a file whose primary name has a '_'
+/// for a character ISO 9660 doesn't allow there, as a disc that is
+/// otherwise ordinary can have: Tab gives its Joliet name "WIN-95.EXE"
+/// for WIN_95.EXE. DIR keeps the primary names.
+#[test]
+fn completion_lists_the_joliet_names_dos_opens() {
+    let mut disk = DiskController::new(scratch("mangled_joliet"));
+    let disc = crate::cdrom::iso9660::mangled_joliet_disc();
+    disk.mount_memory_image(3, "MANGLED.ISO", disc.into(), cdrom())
+        .unwrap();
+    let names = |spec: &str, attr: u16| -> Vec<String> {
+        let mut names: Vec<String> = disk
+            .list_directory_by_open_names(spec, attr)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.filename)
+            .filter(|n| n != "." && n != "..")
+            .collect();
+        names.sort();
+        names
+    };
+    // INSTALL_'s Joliet name TAKEN.TXT opens TAKEN.TXT, another file,
+    // and "nsenglishres.dll" isn't 8.3: both keep their DOS names.
+    assert_eq!(
+        names("D:\\*.*", 0x16),
+        [
+            "DATA",
+            "INSTALL_",
+            "NSENGLIS.DLL",
+            "README.TXT",
+            "ROLAND.INI",
+            "SETUP.EXE",
+            "TAKEN.TXT",
+            "WIN-95.EXE"
+        ]
+    );
+    assert_eq!(
+        names("D:\\*.*", 0x06),
+        [
+            "INSTALL_",
+            "NSENGLIS.DLL",
+            "README.TXT",
+            "ROLAND.INI",
+            "SETUP.EXE",
+            "TAKEN.TXT",
+            "WIN-95.EXE"
+        ]
+    );
+    assert_eq!(names("D:\\SE*.*", 0x16), ["SETUP.EXE"]);
+    assert_eq!(names("D:\\SETUP.E*", 0x16), ["SETUP.EXE"]);
+    assert_eq!(names("D:\\DATA\\G*.*", 0x16), ["GAME.EXE"]);
+    assert_eq!(names("D:\\DATA_1\\*.*", 0x16), ["GAME.EXE"]);
+    // The DOS name, where only it fits.
+    assert_eq!(names("D:\\SETUP_*.*", 0x16), ["SETUP_44"]);
+    assert_eq!(names("D:\\README3*.*", 0x16), ["README34"]);
+    assert_eq!(names("D:\\WIN*.*", 0x16), ["WIN-95.EXE"]);
+    assert_eq!(names("D:\\WIN_*.*", 0x16), ["WIN_95.EXE"]);
+    // Each name offered opens the file it stands for.
+    let h = disk.open_file("D:\\SETUP.EXE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [30; 4]);
+    let h = disk.open_file("D:\\DATA\\GAME.EXE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [36; 4]);
+    let h = disk.open_file("D:\\TAKEN.TXT", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [34; 4]);
+    let h = disk.open_file("D:\\WIN-95.EXE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [37; 4]);
+    // DIR and FindFirst keep the primary names.
+    let mut listed: Vec<String> = disk
+        .list_directory("D:\\*.*", 0x16)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.filename)
+        .collect();
+    listed.sort();
+    assert_eq!(
+        listed,
+        [
+            "DATA_1",
+            "INSTALL_",
+            "NSENGLIS.DLL",
+            "README34",
+            "ROLAND.INI",
+            "SETUP_44",
+            "TAKEN.TXT",
+            "WIN_95.EXE"
+        ]
+    );
+}
+
+/// A UDF bridge disc's 8.3 names are offered as a Joliet disc's are:
+/// an ordinary open finds LONGNAME.DOC by its UDF name "B&W.DOC".
+#[test]
+fn completion_lists_a_udf_discs_8_3_names() {
+    let mut disk = DiskController::new(scratch("completion_udf"));
+    let disc = crate::cdrom::iso9660::udf_bridge_disc(1);
+    disk.mount_memory_image(3, "UDF.ISO", disc.into(), cdrom())
+        .unwrap();
+    let names = |spec: &str| -> Vec<String> {
+        let entries = disk.list_directory_by_open_names(spec, 0x16).unwrap();
+        entries.into_iter().map(|e| e.filename).collect()
+    };
+    assert_eq!(names("D:\\B*.*"), ["B&W.DOC"]);
+    assert_eq!(names("D:\\LONG*.*"), ["LONGNAME.DOC"]);
+    let h = disk.open_file("D:\\B&W.DOC", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [35; 4]);
+}
+
+/// On discs with no entry an ordinary open finds by an 8.3 long name
+/// other than its DOS name (ISO 9660 without Joliet, whose opens don't
+/// take long names, and a Joliet disc whose primary names are whole),
+/// completion lists what DIR lists.
+#[test]
+fn completion_lists_dir_names_on_other_discs() {
+    for (name, disc) in [
+        ("PRIMARY.ISO", crate::cdrom::iso9660::primary_iso_disc()),
+        ("JOLIET.ISO", crate::cdrom::iso9660::joliet_disc()),
+    ] {
+        let mut disk = DiskController::new(scratch("completion_other_discs"));
+        disk.mount_memory_image(3, name, disc.into(), cdrom())
+            .unwrap();
+        for spec in [
+            "D:\\*.*",
+            "D:\\N*.*",
+            "D:\\PROGRAM_\\*.*",
+            "D:\\INSTALLD\\*.*",
+        ] {
+            let listed = |by_open: bool| -> Option<Vec<String>> {
+                let entries = if by_open {
+                    disk.list_directory_by_open_names(spec, 0x16)
+                } else {
+                    disk.list_directory(spec, 0x16)
+                };
+                let mut names: Vec<String> =
+                    entries.ok()?.into_iter().map(|e| e.filename).collect();
+                names.sort();
+                Some(names)
+            };
+            assert_eq!(listed(true), listed(false), "{name} {spec}");
+        }
+    }
+}
+
 #[test]
 fn a_joliet_cd_has_long_names() {
     let mut disk = DiskController::new(scratch("joliet"));

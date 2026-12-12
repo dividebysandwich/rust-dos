@@ -777,6 +777,64 @@ impl DiskController {
         self.with_system_entries(search_spec, search_attr, listed)
     }
 
+    /// `list_directory`, with each entry of a disc held in memory by the
+    /// name an ordinary DOS open finds it by that fits the search: its
+    /// long name where that is an 8.3 name, such as a remastered disc's
+    /// Joliet "SETUP.EXE" for the primary tree's SETUP_44, else its DOS
+    /// name. Tab completion offers these, so that it finds the programs
+    /// such a disc has. DIR and FindFirst keep the DOS names, as MSCDEX
+    /// gives them.
+    pub fn list_directory_by_open_names(
+        &self,
+        search_spec: &str,
+        search_attr: u16,
+    ) -> Result<Vec<DosDirEntry>, u8> {
+        let mut entries = self.list_directory(search_spec, search_attr)?;
+        let normalized = search_spec.replace('/', "\\");
+        let Some((drive_num, rest)) = self.split_drive(&normalized) else {
+            return Ok(entries);
+        };
+        let Some(drive) = self.drive(drive_num) else {
+            return Ok(entries);
+        };
+        let Some(files) = drive.tree() else {
+            return Ok(entries);
+        };
+        if !self.opens_long_names(drive) {
+            return Ok(entries);
+        }
+        let (dir_str, pattern) = Self::dir_and_pattern(rest);
+        let dir = self.memory_path(drive, dir_str);
+        // (DOS name, the long name it is opened by), for the entries an
+        // open finds by their long name where that is a whole 8.3 name
+        // that fits the search, not one cut to fit.
+        let opened: HashMap<String, String> = files
+            .found_by_long_name(&dir)
+            .into_iter()
+            .filter_map(|(dos, long)| {
+                let name = fat::canonical_name(&long)?;
+                let whole = name.is_ascii() && name == long.to_ascii_uppercase();
+                (whole && Self::matches_pattern(&name, pattern)).then_some((dos, name))
+            })
+            .collect();
+        if opened.is_empty() {
+            return Ok(entries);
+        }
+        // The whole directory, as the entries offered by their long names
+        // may not fit the search by their DOS names.
+        let prefix = &normalized[..normalized.len() - pattern.len()];
+        let whole = self.list_directory(&format!("{}*.*", prefix), search_attr)?;
+        entries.retain(|e| !opened.contains_key(&e.filename));
+        for mut entry in whole {
+            let Some(name) = opened.get(&entry.filename) else {
+                continue;
+            };
+            entry.filename = name.clone();
+            entries.push(entry);
+        }
+        Ok(entries)
+    }
+
     /// `list_directory`, where the caller wants only the entries `wanted`
     /// takes and drops the others itself. On a host drive the others are
     /// left out before the stat each entry listed costs, and a search for

@@ -106,7 +106,7 @@ impl DiskController {
     pub(super) fn memory_path(&self, drive: &Drive, rest: &str) -> String {
         let components = self.logical_components(drive, rest);
         match drive.tree() {
-            Some(files) if !self.long_call && drive.cd_long_names() == Some(LongNames::Primary) => {
+            Some(files) if !self.opens_long_names(drive) => {
                 // A primary ISO name is visible to Windows and to DOS
                 // long-name calls, not to an ordinary DOS open. That
                 // open may name a different entry once cut to 8.3. On a
@@ -119,6 +119,13 @@ impl DiskController {
             Some(files) => files.resolve_cut(&refs(&components), !self.long_call),
             None => components.join("\\").to_ascii_uppercase(),
         }
+    }
+
+    /// Whether a call finds an entry of `drive`'s tree by its long name
+    /// (`memory_path`): any call but an ordinary DOS one on an ISO 9660
+    /// disc without Joliet or UDF names.
+    pub(super) fn opens_long_names(&self, drive: &Drive) -> bool {
+        self.long_call || drive.cd_long_names() != Some(LongNames::Primary)
     }
 
     /// Resolves a DOS path (e.g., "GAMES\DOOM.EXE", "..\FILE.TXT" or
