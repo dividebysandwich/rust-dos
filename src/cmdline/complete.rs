@@ -136,7 +136,7 @@ fn is_program(name: &str) -> bool {
 /// alone. Their words complete to those names (`listed_files`): a CD's
 /// Joliet name that an open finds, such as "SETUP.EXE" for SETUP_44,
 /// would get "File not found" from them.
-const SEARCHING: &[&str] = &["COPY", "DIR", "LS", "REN", "RENAME"];
+const SEARCHING: &[&str] = &["COPY", "DEL", "DIR", "ERASE", "LS", "REN", "RENAME"];
 
 /// The files and directories beginning with `name` (which may have a
 /// path), the programs (.BAT, .COM, .EXE) first, then the others, each in
@@ -234,9 +234,9 @@ mod tests {
         assert_eq!(candidates(&cpu, b"type d:rea").1, ["README.TXT"]);
         assert_eq!(candidates(&cpu, b"data\\").1, ["GAME.EXE"]);
         assert_eq!(candidates(&cpu, b"cd da").1, ["DATA"]);
-        // COPY, DIR, LS and REN search for the names they are given,
+        // COPY, DEL, DIR, LS and REN search for the names they are given,
         // which finds only the DOS names: "SETUP.EXE" isn't found there.
-        for command in ["copy", "dir", "ls", "ren", "rename"] {
+        for command in ["copy", "del", "dir", "erase", "ls", "ren", "rename"] {
             let typed = format!("{command} setu");
             assert_eq!(
                 candidates(&cpu, typed.as_bytes()).1,
