@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Rust-DOS
-GenericName=DOS Emulator
-Comment=Run DOS programs and games on an emulated x86 PC
+GenericName=DOS and Windows Emulator
+Comment=Run DOS and Windows 3.x/9x programs and games on an emulated x86 PC
 Exec=rust-dos %F
 Icon=rust-dos
 Terminal=false
 Categories=Game;Emulator;
-Keywords=DOS;MS-DOS;x86;PC;emulator;retro;
+Keywords=DOS;MS-DOS;Windows;x86;PC;emulator;retro;
 StartupWMClass=rust-dos
 MimeType=inode/directory;application/zip;application/x-7z-compressed;application/x-cd-image;application/x-iso9660-image;application/x-cue;application/x-raw-disk-image;application/x-msdos-program;application/x-ms-dos-executable;application/x-bat;
