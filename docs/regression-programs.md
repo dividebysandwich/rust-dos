@@ -765,6 +765,7 @@ Doesn't reach:
 | | No One Lives Forever GOTY, `fixtures/no-one-lives-forever/game-start.plan.json`, 200000 (#3730) | DMUSIC's port and IKsControl: the Waves reverb and the effects (4 bytes) | `[W32]` `DMUSIC.Ks_Property` | yes |
 | ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma` (#2178) | Windows 98 SE's seven stock codecs listed before it | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes |
 | | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#2954) | the built-in drivers: `acmDriverEnum` and `acmDriverDetailsA` of all three at start, then, once the film ends at 60 s, 69 streams on the MS ADPCM codec's handle and 207 `acmStreamConvert` calls by 90 s (2ec1064b) | `[W32]` `acmDriverOpen`, `acmStreamConvert`; the audio peaks from 70 s on | yes |
+| | Enemy Nations `fixtures/enemy-nations/start.plan.json`, 200000 (#3985) | the built-in drivers' standard formats: `acmFormatTagDetailsA` for the largest, `acmFormatEnumA` with WFORMATTAG, NCHANNELS, NSAMPLESPERSEC and WBITSPERSAMPLE for MS ADPCM (4 calls), and 2 `acmStreamOpen` from what it finds (f851e187d, 9a0139733) | `[W32]` `acmFormatEnumA`, `acmStreamOpen`; the audio peaks | yes |
 
 Doesn't reach:
 
@@ -773,6 +774,8 @@ Doesn't reach:
 - acmFormatTagDetails and acmFormatEnum: Demolition Racer's
   `select-car-race` plan calls neither, and Test Drive 4 and Oni don't
   import them. Only Enemy Nations is known to call them (#2772).
+- acmFormatEnum with ACM_FORMATENUMF_CONVERT or ACM_FORMATENUMF_SUGGEST:
+  no program is known to ask for them; Enemy Nations doesn't (#3985).
 
 ## Video playback
 
@@ -1137,6 +1140,7 @@ totals.
 | Silent Hunter II (US CD) | [README](../fixtures/silent-hunter-ii/README.md) | [`sea.plan.json`](../fixtures/silent-hunter-ii/sea.plan.json) | [`software.conf`](../fixtures/silent-hunter-ii/software.conf), [`opengl.conf`](../fixtures/silent-hunter-ii/opengl.conf) | [`files.json`](../fixtures/silent-hunter-ii/files.json) |
 | The Elder Scrolls Adventures: Redguard (1998) | [README](../fixtures/elder-scrolls-redguard/README.md) | [`ship-fight.plan.json`](../fixtures/elder-scrolls-redguard/ship-fight.plan.json) | [`game.conf`](../fixtures/elder-scrolls-redguard/game.conf) | [`files.json`](../fixtures/elder-scrolls-redguard/files.json) |
 | Enemy Infestation (CD) | [README](../fixtures/enemy-infestation/README.md) | [`prologue-credits.plan.json`](../fixtures/enemy-infestation/prologue-credits.plan.json), [`setup.plan.json`](../fixtures/enemy-infestation/setup.plan.json) | [`voodoo3-game.conf`](../fixtures/enemy-infestation/voodoo3-game.conf), [`voodoo3.conf`](../fixtures/enemy-infestation/voodoo3.conf) | [`files.json`](../fixtures/enemy-infestation/files.json), [`prologue-credits.files.json`](../fixtures/enemy-infestation/prologue-credits.files.json) |
+| Enemy Nations (CD, installed) | [README](../fixtures/enemy-nations/README.md) | [`start.plan.json`](../fixtures/enemy-nations/start.plan.json) | [`toadforce.conf`](../fixtures/enemy-nations/toadforce.conf) | [`files.json`](../fixtures/enemy-nations/files.json) |
 | Formula 1 (USA CD) | [README](../fixtures/formula-1/README.md) | [`title-menu.plan.json`](../fixtures/formula-1/title-menu.plan.json) | [`voodoo3.conf`](../fixtures/formula-1/voodoo3.conf) | [`files.json`](../fixtures/formula-1/files.json) |
 | Spearhead (European CD) | [README](../fixtures/spearhead/README.md) | [`mission-editor.plan.json`](../fixtures/spearhead/mission-editor.plan.json) | [`voodoo3.conf`](../fixtures/spearhead/voodoo3.conf) | [`files.json`](../fixtures/spearhead/files.json) |
 | G-Police v1.18 (CD) | [README](../fixtures/g-police/README.md) | [`mission1.plan.json`](../fixtures/g-police/mission1.plan.json) | [`voodoo3.conf`](../fixtures/g-police/voodoo3.conf) | [`files.json`](../fixtures/g-police/files.json) |
