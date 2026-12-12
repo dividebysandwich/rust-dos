@@ -101,14 +101,29 @@ impl Stream {
         self.block_align().unwrap_or_else(|| self.field(44))
     }
 
+    /// The dwSampleSize that AVIStreamInfo gives: `sample_size`, except
+    /// for an audio stream with no chunks, whose format's nBlockAlign
+    /// Windows 98 SE gives whatever its header has (Wine's avifil32
+    /// `api.c`, test_ash1_corruption and test_ash1_corruption2, on
+    /// Windows 98 SE in 86Box: `fixtures/probe-wine-tests-win98se`). How
+    /// it reads such a stream, which has no data, wasn't tried, so its
+    /// reads still go by `sample_size`.
+    pub fn info_sample_size(&self) -> u32 {
+        let align = self.format.get(12..14).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32);
+        match align {
+            Some(align) if self.kind() == AUDIO && self.chunks.is_empty() && align != 0 => align,
+            _ => self.sample_size(),
+        }
+    }
+
     /// The format's block align (nBlockAlign), if this is an audio stream
     /// whose samples are such blocks, whatever its header's dwSampleSize
     /// and dwLength are. Windows 11's AVIFIL32 gives that sample size for
     /// the audio streams tried there, and Windows 98's for the five in
     /// `fixtures/probe-avi-read-win98`, where every chunk holds a block.
     ///
-    /// Here, each chunk must hold a block, which a stream with no chunks
-    /// does. Only the last of several may be shorter, if it isn't empty. Other streams but video ones
+    /// Here, each chunk must hold a block. Only the last of several may
+    /// be shorter, if it isn't empty. Other streams but video ones
     /// (`sample_size`) are read by their header's dwSampleSize and
     /// dwLength, deliberately unlike Windows 11. It gave no data where
     /// every chunk was smaller than a block, and none at the first sample
@@ -125,13 +140,7 @@ impl Stream {
         if align == 0 {
             return None;
         }
-        // A stream with no chunks reads by blocks too: Windows 98 SE gives
-        // nBlockAlign as such a stream's dwSampleSize, whatever its header
-        // has (Wine's avifil32 api.c, test_ash1_corruption and
-        // test_ash1_corruption2, on Windows 98 SE in 86Box).
-        let Some((last, others)) = self.chunks.split_last() else {
-            return Some(align);
-        };
+        let (last, others) = self.chunks.split_last()?;
         let last_fits = last.size >= align || (last.size > 0 && !others.is_empty());
         let fits = last_fits && others.iter().all(|c| c.size >= align);
         fits.then_some(align)
@@ -621,16 +630,16 @@ mod tests {
             assert_eq!(s.sample_size(), 4, "{sizes:?}");
             assert_eq!((s.field(44), s.length()), (1, 5), "{sizes:?}");
         }
-        // No chunk: by blocks, as Windows 98 SE gives nBlockAlign as the
-        // sample size of a stream with none, whatever its header has.
+        // AVIStreamInfo gives a stream with no chunks its block align.
         let s = stream(&[]);
-        assert_eq!(s.block_align(), Some(4));
-        assert_eq!(s.sample_size(), 4);
-        assert_eq!(s.locate(0), None);
-        // Read by their header: one small chunk and no other, a small one
-        // that isn't the last, and an empty one anywhere.
+        assert_eq!(s.info_sample_size(), 4);
+        assert_eq!(s.sample_size(), 1);
+        assert_eq!(stream(&[3]).info_sample_size(), 1);
+        // Read by their header: one small chunk and no other, no chunk,
+        // a small one that isn't the last, and an empty one anywhere.
         for sizes in [
             &[3][..],
+            &[],
             &[3, 3],
             &[3, 12],
             &[12, 3, 12],

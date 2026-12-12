@@ -1,16 +1,20 @@
 Windows 4.10 build 2222, MSACM 04030000
-acmDriverDetailsA, the first driver as the good handle and 1 as the bad one:
-  acmDriverDetailsA(bad, NULL, 0): 11
-  acmDriverDetailsA(bad, NULL, 1): 11
-  acmDriverDetailsA(good, NULL, 1): 11
-  acmDriverDetailsA(bad, cbStruct 0, 0): 11
-  acmDriverDetailsA(bad, cbStruct 0, 1): 11
-  acmDriverDetailsA(good, cbStruct 0, 1): 11
-  acmDriverDetailsA(bad, a whole structure, 1): 5
-  acmDriverDetailsA(good, a whole structure, 0): 11
-  acmDriverDetailsA(good, a whole structure, 0): 0
-  acmDriverDetailsA(bad, a whole structure, 0): 5
-  acmDriverDetailsA(NULL, a whole structure, 0): 5
+acmDriverDetailsA and W, the first driver as the good handle and 1 as the bad one:
+  acmDriverDetails(bad, NULL, flags 0): A 11, W 5
+  acmDriverDetails(bad, NULL, flags 1): A 11, W 5
+  acmDriverDetails(good, NULL, flags 1): A 11, W 11
+  acmDriverDetails(bad, cbStruct 0, flags 0): A 11, W 5
+  acmDriverDetails(bad, cbStruct 0, flags 1): A 11, W 5
+  acmDriverDetails(good, cbStruct 0, flags 1): A 11, W 11
+  acmDriverDetails(bad, cbStruct 920, flags 1): A 5, W 5
+  acmDriverDetails(good, cbStruct 3, flags 0): A 11, W 11
+  acmDriverDetails(bad, cbStruct 3, flags 0): A 11, W 5
+  acmDriverDetails(good, cbStruct 3, flags 1): A 11, W 11
+  acmDriverDetails(good, cbStruct 4, flags 0): A 0, W 0
+  acmDriverDetails(bad, cbStruct 4, flags 0): A 5, W 5
+  acmDriverDetails(good, cbStruct 4, flags 1): A 10, W 10
+  acmDriverDetails(good, cbStruct 920, flags 1): A 10, W 10
+  acmDriverDetails(NULL, cbStruct 920, flags 0): A 5, W 5
 acmFormatEnumA, any format (WAVE_FORMAT_UNKNOWN, flags 0):
   no driver: largest format 50
     no driver, room 50: 0, 119 formats

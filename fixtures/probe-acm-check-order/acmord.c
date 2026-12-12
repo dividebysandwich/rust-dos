@@ -1,5 +1,5 @@
 /* ACM probe (C2, Wine's msacm32 msacm.c): the order in which Windows 98
- * SE's acmDriverDetailsA checks its handle, its structure and its flags,
+ * SE's acmDriverDetailsA and W check its handle, its structure and its flags,
  * and how much room for the format acmFormatEnumA wants with a driver
  * opened and with none. A windowed program with no window, no C runtime.
  * Its log is C:\ACMORD\ACMORD.TXT, flushed after each line, ending with
@@ -54,13 +54,20 @@ static BOOL CALLBACK count_format(HACMDRIVERID id, LPACMFORMATDETAILSA fd, DWORD
 static void details(const char *what, HACMDRIVERID id, BOOL pointer, DWORD cb, DWORD flags)
 {
     ACMDRIVERDETAILSA dd;
-    MMRESULT r;
+    ACMDRIVERDETAILSW dw;
+    MMRESULT a, w;
 
     memset(&dd, 0, sizeof dd);
+    memset(&dw, 0, sizeof dw);
     dd.cbStruct = cb;
-    r = acmDriverDetailsA(id, pointer ? &dd : NULL, flags);
-    say("  acmDriverDetailsA(%s, %s, %lu): %lu", what,
-        pointer ? (cb ? "a whole structure" : "cbStruct 0") : "NULL", flags, r);
+    dw.cbStruct = cb;
+    a = acmDriverDetailsA(id, pointer ? &dd : NULL, flags);
+    w = acmDriverDetailsW(id, pointer ? &dw : NULL, flags);
+    if (pointer)
+        say("  acmDriverDetails(%s, cbStruct %lu, flags %lu): A %lu, W %lu", what, cb, flags,
+            a, w);
+    else
+        say("  acmDriverDetails(%s, NULL, flags %lu): A %lu, W %lu", what, flags, a, w);
 }
 
 static void enum_with(const char *what, HACMDRIVER had, DWORD room)
@@ -124,7 +131,7 @@ void start(void)
         v.dwBuildNumber & 0xFFFF, acmGetVersion());
 
     acmDriverEnum(first_driver, 0, 0);
-    say("acmDriverDetailsA, the first driver as the good handle and 1 as the bad one:");
+    say("acmDriverDetailsA and W, the first driver as the good handle and 1 as the bad one:");
     details("bad", (HACMDRIVERID)1, FALSE, 0, 0);
     details("bad", (HACMDRIVERID)1, FALSE, 0, 1);
     details("good", first_id, FALSE, 0, 1);
@@ -133,8 +140,12 @@ void start(void)
     details("good", first_id, TRUE, 0, 1);
     details("bad", (HACMDRIVERID)1, TRUE, sizeof(ACMDRIVERDETAILSA), 1);
     details("good", first_id, TRUE, 3, 0);
+    details("bad", (HACMDRIVERID)1, TRUE, 3, 0);
+    details("good", first_id, TRUE, 3, 1);
     details("good", first_id, TRUE, 4, 0);
     details("bad", (HACMDRIVERID)1, TRUE, 4, 0);
+    details("good", first_id, TRUE, 4, 1);
+    details("good", first_id, TRUE, sizeof(ACMDRIVERDETAILSA), 1);
     details("NULL", NULL, TRUE, sizeof(ACMDRIVERDETAILSA), 0);
 
     acmMetrics(NULL, ACM_METRIC_MAX_SIZE_FORMAT, &max);

@@ -608,21 +608,28 @@ pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// says of itself, as much as the program's structure holds. A driver
 /// built in says it without being opened.
 ///
-/// Windows 98 SE checks the structure first, then the handle, then the
-/// flags (`fixtures/probe-acm-check-order`).
+/// Windows 98 SE's acmDriverDetailsW checks the handle, then the
+/// structure, then the flags. Its acmDriverDetailsA checks the
+/// structure before the handle, as it reads the program's ANSI one
+/// before it asks the W function (`fixtures/probe-acm-check-order`).
 pub(super) fn driver_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let &[handle, details, flags] = args else {
         unreachable!()
     };
-    if !allows(cpu, details, 4, true) {
-        return Some(MMSYSERR_INVALPARAM);
-    }
-    let size = cpu.bus.guest_read_32(details);
-    if size < 4 || !allows(cpu, details, size, true) {
+    let structure_fits = |cpu: &mut Cpu| {
+        allows(cpu, details, 4, true) && {
+            let size = cpu.bus.guest_read_32(details);
+            size >= 4 && allows(cpu, details, size, true)
+        }
+    };
+    if !wide && !structure_fits(cpu) {
         return Some(MMSYSERR_INVALPARAM);
     }
     if !is_id(cpu, handle) {
         return Some(MMSYSERR_INVALHANDLE);
+    }
+    if wide && !structure_fits(cpu) {
+        return Some(MMSYSERR_INVALPARAM);
     }
     if flags != 0 {
         return Some(MMSYSERR_INVALFLAG);

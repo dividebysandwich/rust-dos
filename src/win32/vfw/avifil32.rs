@@ -1055,7 +1055,7 @@ fn stream_info(cpu: &mut Cpu, slot: usize, n: usize, wide: bool) -> Vec<u8> {
     let largest = s.chunks.iter().map(|c| c.size).max().unwrap_or(0);
     put(&mut info, 40, largest);
     put(&mut info, 44, field(40));
-    put(&mut info, 48, s.sample_size());
+    put(&mut info, 48, s.info_sample_size());
     // rcFrame, from the header's 16-bit one, or the frame's size.
     let short = |at: usize| i16::from_le_bytes([h[at], h[at + 1]]) as i32;
     let mut rect = [short(48), short(50), short(52), short(54)];

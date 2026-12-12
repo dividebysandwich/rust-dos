@@ -11,10 +11,11 @@ on Windows 98 SE in 86Box:
   of the driver), gave MMSYSERR_INVALPARAM where the test wants
   MMSYSERR_NOERROR.
 
-This probe asks Windows 98 SE's MSACM32 (`acmGetVersion` 4.3) about
-both. `acmord.c` calls `acmDriverDetailsA` with a bad handle (1) and the
-first driver `acmDriverEnum` lists, with no structure, one whose
-`cbStruct` is 0, 3 or 4 and a whole one, and flags 0 or 1. It then calls
+This probe asks Windows 98 SE's MSACM32 (`acmGetVersion` 4.03) about
+both. `acmord.c` calls `acmDriverDetailsA` and `acmDriverDetailsW` with a
+bad handle (1 or NULL) and the first driver `acmDriverEnum` lists, with
+no structure, one whose `cbStruct` is 0, 3 or 4 and a whole one, and
+flags 0 or 1. It then calls
 `acmFormatEnumA` for any format (WAVE_FORMAT_UNKNOWN, flags 0) with no
 driver and with each driver opened, with as much room for the format as
 `acmMetrics` gives as the largest, a byte less and a byte more, and logs
@@ -39,16 +40,22 @@ rust-dos-lock shared --name guest-probe-acmord -- \
     --out fixtures/probe-acm-check-order/results-win98se-86box.txt
 ```
 
-On rust-dos, the conformance test `msacm32/msacm.c` passes the same
-checks (its `expected.txt`).
+On rust-dos, the conformance test `msacm32/msacm.c` passes all 174 of
+its checks (`tests/conformance/expected.txt`): 43 for each of the three
+drivers built in, where Windows 98 SE had nine.
 
 ## Results
 
 **acmDriverDetailsA checks the structure, then the handle, then the
-flags.** No structure, or a `cbStruct` under 4, gives
-MMSYSERR_INVALPARAM (11) with a bad handle or flags as well; a `cbStruct`
-of 4 is enough. A whole structure with a bad handle (1 or NULL) gives
-MMSYSERR_INVALHANDLE (5), with bad flags as well.
+flags; acmDriverDetailsW checks the handle, then the structure, then
+the flags.** No structure, or a `cbStruct` under 4 (0 or 3 here),
+gives MMSYSERR_INVALPARAM (11) from the A function with a bad handle or
+bad flags as well; the W function gives MMSYSERR_INVALHANDLE (5) for a
+bad handle first. A `cbStruct` of 4 is enough for both. A structure
+with a bad handle (1 or NULL) gives MMSYSERR_INVALHANDLE from both,
+with bad flags as well, and the good handle with a structure and bad
+flags gives MMSYSERR_INVALFLAG (10). The A function behaves as if it
+checked the program's ANSI structure and then called the W function.
 
 **acmFormatEnumA wants room for the largest format of the driver it
 lists.** With a driver opened, room for that driver's largest format,
