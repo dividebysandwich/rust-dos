@@ -33,6 +33,9 @@
 //! the drive returned a misplaced Q can give a track an INDEX 1 that the
 //! table of contents contradicts, even one in another track. Those
 //! sections give a track's INDEX 1 only where its entry has no `PLBA`.
+//! The table of contents doesn't give the pregaps, so a track's INDEX 0
+//! still comes from its section, where the same misplaced Q can put it
+//! late (#3962).
 
 use super::cue::{CueFile, CueSheet, CueTrack, FileFormat, TrackMode, is_catalog};
 
@@ -41,7 +44,8 @@ struct TocEntry {
     session: i64,
     point: i64,
     control: i64,
-    /// Where the track starts, as a sector of the disc.
+    /// The point's address as a sector of the disc: where the track
+    /// starts for a point of 1 to 99, the lead-out's start for A2h.
     plba: Option<i64>,
 }
 
