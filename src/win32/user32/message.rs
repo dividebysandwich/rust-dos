@@ -3750,6 +3750,51 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn peeking_a_key_leaves_the_button_fresh() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let tid = captured(&mut cpu);
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed |= QS_KEY;
+        cpu.bus.mouse.button_down(0);
+        let args = [0x10000, 0, WM_KEYDOWN, WM_KEYDOWN, 0];
+        assert_eq!(peek_message(&mut cpu, &args), Some(TRUE));
+        assert_eq!(
+            user(&mut cpu).queue_mut(tid).changed & QS_INPUT,
+            QS_MOUSEBUTTON
+        );
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(1));
+        assert_eq!(get_queue_status(&mut cpu, &[QS_KEY]), Some(QS_KEY << 16));
+    }
+
+    #[test]
+    fn a_key_rejected_by_a_hook_is_no_longer_fresh() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let args = [WH_KEYBOARD, 0x10000, 0, 1];
+        let hook = super::super::hook::set_windows_hook_ex(&mut cpu, &args);
+        assert_ne!(hook, Some(0));
+        let q = user(&mut cpu).queue_mut(1);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed |= QS_KEY;
+        let mut t = Task::default();
+        t.set(GET_FLAGS, PM_REMOVE);
+        let Next::Call { step, .. } = get_step(&mut cpu, &mut t, 0) else {
+            panic!("expected a keyboard hook");
+        };
+        t.step = step;
+        assert!(matches!(get_step(&mut cpu, &mut t, 1), Next::Done(FALSE)));
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(get_queue_status(&mut cpu, &[QS_KEY]), Some(0));
+    }
+
+    #[test]
     fn peeking_a_posted_message_leaves_button_input_fresh() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let tid = captured(&mut cpu);
