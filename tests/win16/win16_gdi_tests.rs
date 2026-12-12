@@ -630,63 +630,59 @@ fn printing_program() -> Vec<u8> {
     program(&code, CODE)
 }
 
+/// The Win16 runner drops the machine and joins the printer thread
+/// before returning. Check each whole sheet, in any file order.
+fn printed_squares(test: &str, program: Vec<u8>) -> Vec<Option<usize>> {
+    let mut dir = std::path::PathBuf::new();
+    let (exit, log) = run_with(test, program, |cpu, folder| {
+        dir = configure_printer(cpu, folder, true);
+    });
+    assert_eq!(exit, 1, "{log}");
+    let mut squares = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "png") {
+            continue;
+        }
+        let file = std::fs::File::open(&path).unwrap();
+        let decoder = png::Decoder::new(std::io::BufReader::new(file));
+        let mut reader = decoder.read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        assert_eq!((info.width, info.height), (1700, 2200), "{path:?}");
+        assert_eq!(info.color_type, png::ColorType::Grayscale, "{path:?}");
+        assert_eq!(info.bit_depth, png::BitDepth::Eight, "{path:?}");
+
+        // At 200 dpi the quarter-inch margin adds 50 pixels to each
+        // origin. PatBlt draws a 100 by 100 square or leaves a blank
+        // sheet when the program makes no drawing calls.
+        let left = pixels.iter().position(|&p| p == 0).map(|i| i % 1700);
+        let mut marked = [255; 1700];
+        if let Some(x) = left {
+            assert!(matches!(x, 50 | 250), "{path:?} first black pixel at x={x}");
+            marked[x..x + 100].fill(0);
+        }
+        let white = [255; 1700];
+        for (y, row) in pixels.as_chunks::<1700>().0.iter().enumerate() {
+            let expected = if (50..150).contains(&y) {
+                &marked
+            } else {
+                &white
+            };
+            assert!(row == expected, "{path:?} unexpected pixels in row {y}");
+        }
+        squares.push(left);
+    }
+    squares.sort_unstable();
+    squares
+}
+
 #[test]
 fn a_win16_program_prints_on_the_printer() {
-    let prints = std::cell::RefCell::new(std::path::PathBuf::new());
-    let (exit, log) = run_with("print16", printing_program(), |cpu, folder| {
-        let dir = folder.join("prints");
-        let _ = std::fs::remove_dir_all(&dir);
-        let settings = rust_dos::printer::PrinterSettings {
-            output: rust_dos::printer::PrinterOutput::Png,
-            dpi: 200,
-            paper: rust_dos::printer::Paper::Letter,
-            docpath: dir.clone(),
-            ..Default::default()
-        };
-        cpu.bus.configure_printer(&settings, folder);
-        *prints.borrow_mut() = dir;
-    });
-    assert_eq!(exit, 1, "{}", log);
-    // The pages come out as pictures, once the printer has written them:
-    // gray ones, black and white only.
-    let dir = prints.into_inner();
-    let start = std::time::Instant::now();
-    let pages = loop {
-        let files: Vec<_> = std::fs::read_dir(&dir)
-            .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
-            .unwrap_or_default();
-        let decoded: Vec<_> = files
-            .iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "png"))
-            .filter_map(|p| {
-                let file = std::fs::File::open(p).ok()?;
-                let decoder = png::Decoder::new(std::io::BufReader::new(file));
-                let mut reader = decoder.read_info().ok()?;
-                let mut buf = vec![0; reader.output_buffer_size()?];
-                let info = reader.next_frame(&mut buf).ok()?;
-                Some((info.width, info.height, info.color_type, buf))
-            })
-            .collect();
-        if decoded.len() >= 4 {
-            assert_eq!(decoded.len(), 4, "pages in {}", dir.display());
-            break decoded;
-        }
-        assert!(start.elapsed().as_secs() < 30, "{} pages in {}", decoded.len(), dir.display());
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    };
-    let at = |x: usize, y: usize| y * 1700 + x;
-    for page in &pages {
-        assert_eq!((page.0, page.1, page.2), (1700, 2200, png::ColorType::Grayscale));
-        // The printable area starts a quarter of an inch in.
-        assert_eq!(page.3[at(10, 10)], 255);
-    }
-    let kinds: Vec<(bool, bool)> = pages
-        .iter()
-        .map(|p| (p.3[at(60, 60)] == 0, p.3[at(260, 60)] == 0))
-        .collect();
-    for (kind, n) in [((true, false), 1), ((false, true), 1), ((false, false), 2)] {
-        assert_eq!(kinds.iter().filter(|&&k| k == kind).count(), n, "{:?}", kinds);
-    }
+    assert_eq!(
+        printed_squares("print16", printing_program()),
+        [None, None, Some(50), Some(250)]
+    );
 }
 
 /// COMMDLG's ordinals, KERNEL's GlobalLock, and PrintDlg's flags.
@@ -809,32 +805,10 @@ fn configure_printer(
 /// and its DC, which prints.
 #[test]
 fn print_dlg_gives_a_win16_program_the_printer() {
-    let prints = std::cell::RefCell::new(std::path::PathBuf::new());
-    let (exit, log) = run_with("print_dlg16", print_dlg_program(), |cpu, folder| {
-        *prints.borrow_mut() = configure_printer(cpu, folder, true);
-    });
-    assert_eq!(exit, 1, "{}", log);
-    let dir = prints.into_inner();
-    let start = std::time::Instant::now();
-    loop {
-        let pngs = std::fs::read_dir(&dir)
-            .map(|d| {
-                d.filter_map(|e| e.ok())
-                    .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
-                    .count()
-            })
-            .unwrap_or(0);
-        if pngs == 1 {
-            break;
-        }
-        assert!(
-            start.elapsed().as_secs() < 30,
-            "{} pages in {}",
-            pngs,
-            dir.display()
-        );
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    assert_eq!(
+        printed_squares("print_dlg16", print_dlg_program()),
+        [Some(50)]
+    );
 }
 
 /// With no printer, COMMDLG's PrintDlg fails, and CommDlgExtendedError

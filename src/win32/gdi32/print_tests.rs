@@ -164,32 +164,21 @@ fn the_screen_does_not_print() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The PNG pictures in `dir`, once `n` of them are there, decoded: their
-/// width, height and RGB pixels.
-fn pictures(dir: &Path, n: usize) -> Vec<(u32, u32, Vec<u8>)> {
-    let start = std::time::Instant::now();
-    loop {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-            .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
-            .unwrap_or_default();
-        files.retain(|p| p.extension().is_some_and(|e| e == "png"));
-        let decoded: Vec<_> = files.iter().filter_map(|p| decode(p)).collect();
-        if decoded.len() >= n {
-            assert_eq!(decoded.len(), n, "pages in {}", dir.display());
-            return decoded;
+/// Wait for the worker to finish all queued pages before counting
+/// them. An incomplete PNG is then a failure, even for an extra page.
+fn pictures(cpu: &mut Cpu, dir: &Path, n: usize) -> Vec<(u32, u32, Vec<u8>)> {
+    cpu.bus.print_sync();
+    let mut pages = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "png") {
+            pages.push(decode(&path).unwrap_or_else(|| panic!("invalid page {path:?}")));
         }
-        assert!(
-            start.elapsed() < std::time::Duration::from_secs(30),
-            "{} of {} pages in {}",
-            decoded.len(),
-            n,
-            dir.display()
-        );
-        std::thread::sleep(std::time::Duration::from_millis(50));
     }
+    assert_eq!(pages.len(), n, "pages in {}", dir.display());
+    pages
 }
 
-/// The PNG picture at `path` as RGB, or None while it isn't whole.
 fn decode(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
     let file = std::fs::File::open(path).ok()?;
     let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
@@ -248,7 +237,7 @@ fn a_document_prints_its_pages() {
     assert!(call(&mut cpu, "EndDoc", &[hdc]) as i32 > 0);
     call(&mut cpu, "DeleteDC", &[hdc]);
 
-    let pages = pictures(&dir, 2);
+    let pages = pictures(&mut cpu, &dir, 2);
     for page in &pages {
         assert_eq!(
             (page.0, page.1),
@@ -278,6 +267,7 @@ fn a_document_prints_its_pages() {
 fn an_aborted_document_takes_no_more_pages() {
     let dir = crate::test_dir::path("gdi-print-abort");
     let mut cpu = machine(&dir, PrinterOutput::Png);
+    std::fs::create_dir_all(&dir).unwrap();
     let hdc = create(&mut cpu, PRINTER, false);
     // StartPage before StartDoc fails.
     assert_eq!(call(&mut cpu, "StartPage", &[hdc]), SP_ERROR);
@@ -291,6 +281,7 @@ fn an_aborted_document_takes_no_more_pages() {
     assert_eq!(call(&mut cpu, "EndPage", &[hdc]), SP_ERROR);
     assert_eq!(call(&mut cpu, "EndDoc", &[hdc]), SP_ERROR);
     call(&mut cpu, "DeleteDC", &[hdc]);
+    pictures(&mut cpu, &dir, 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -361,7 +352,7 @@ fn a_printer_answers_the_printing_escapes() {
     assert!(call(&mut cpu, "EndDoc", &[hdc]) as i32 > 0);
     call(&mut cpu, "DeleteDC", &[hdc]);
 
-    let pages = pictures(&dir, 1);
+    let pages = pictures(&mut cpu, &dir, 1);
     assert!(black(&pages[0], 60, 60) && white(&pages[0], 260, 60));
     let _ = std::fs::remove_dir_all(&dir);
 }
