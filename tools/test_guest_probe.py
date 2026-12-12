@@ -107,11 +107,29 @@ class FatVolumes(Images):
     def round_trip(self, kind, partitioned):
         image = self.path()
         make_image(image, kind, partitioned)
-        payload = bytes(range(256)) * 9  # 2304 bytes, five clusters
+        # Shift each 256-byte ramp by one so all five clusters differ.
+        payload = bytes((i + i // 256) % 256 for i in range(2304))
         with fat_image.Volume(image, write=True) as v:
             self.assertEqual(v.kind, kind)
             v.write_file("C:\\PROBE\\SUB\\LOG.TXT", payload, WHEN)
             v.write_file("\\ROOT.BIN", b"x", WHEN)
+        # Check the on-disk entry without using Volume's offsets.
+        # The floppy root follows sector 0 and two nine-sector FATs.
+        # The partitions start at 63, with 1 + 2*80 or 32 + 2*560
+        # sectors before the root. FAT32 keeps it in cluster 2.
+        root, data = {12: (19, 33), 16: (224, 226), 32: (1215, 1215)}[kind]
+        with image.open("rb") as f:
+            f.seek(root * 512 + 32)  # second entry, after PROBE
+            entry = f.read(32)
+            self.assertEqual(entry[:12], b"ROOT    BIN\x20")
+            # Last write at noon on 5 May 1999, size one byte.
+            self.assertEqual(entry[22:26], b"\x00\x60\xa5\x26")
+            self.assertEqual(entry[28:32], b"\x01\x00\x00\x00")
+            cluster = int.from_bytes(entry[26:28], "little")
+            if kind == 32:
+                cluster |= int.from_bytes(entry[20:22], "little") << 16
+            f.seek((data + cluster - 2) * 512)
+            self.assertEqual(f.read(1), b"x")
         with fat_image.Volume(image) as v:
             self.assertEqual(v.read_file("probe/sub/log.txt"), payload)
             self.assertEqual(v.read_file("ROOT.BIN"), b"x")
@@ -160,6 +178,9 @@ class FatVolumes(Images):
             self.assertFalse(v.delete("gone.txt"))
             self.assertEqual(sum(1 for n in range(2, v.clusters + 2) if v.get(n)), 0)
             self.assertEqual(v.entries(), [])
+        with image.open("rb") as f:
+            f.seek(224 * 512)  # first FAT16 root slot
+            self.assertEqual(f.read(1), b"\xe5")
 
     def test_an_empty_file_has_no_clusters(self):
         image = self.path()
@@ -177,7 +198,9 @@ class FatVolumes(Images):
                 v.write_file(f"DIR\\F{i}.TXT", str(i).encode(), WHEN)
             folder = v.lookup("DIR").cluster
             self.assertEqual(len(v.chain(folder)), 3)
-            self.assertEqual(v.read_file("DIR\\F39.TXT"), b"39")
+            for i in range(40):
+                with self.subTest(file=i):
+                    self.assertEqual(v.read_file(f"DIR\\F{i}.TXT"), str(i).encode())
             self.assertEqual(len(v.entries(folder)), 42)
 
     def test_the_fixed_root_folder_fills_up(self):
@@ -188,6 +211,8 @@ class FatVolumes(Images):
                 v.write_file(f"F{i}", b"", WHEN)
             with self.assertRaises(fat_image.FatError):
                 v.write_file("ONEMORE", b"", WHEN)
+        with fat_image.Volume(image) as v:
+            self.assertCountEqual([e.name for e in v.entries()], [f"F{i}" for i in range(32)])
 
     def test_fat12_entries_pack_three_nibbles(self):
         image = self.path()

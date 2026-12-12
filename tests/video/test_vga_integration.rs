@@ -1,75 +1,66 @@
-use rust_dos::cpu::Cpu;
+use rust_dos::cpu::{Cpu, CpuState};
+use rust_dos::memfs::MemFs;
+use rust_dos::video::{self, Frame, VideoMode};
 use std::path::PathBuf;
-use std::time::Instant;
 
-#[ignore]
 #[test]
-fn test_vga_initialization() {
-    let root_path = PathBuf::from(".");
-    let mut cpu = Cpu::new(root_path);
+fn a_dos_executable_enters_mode_13h_and_writes_the_last_pixel() {
+    // A one-page MZ executable with a two-paragraph header, no
+    // relocations and a stack at offset 100h in the code segment.
+    let code = [
+        0xB8, 0x13, 0x00, // MOV AX,0013h
+        0xCD, 0x10, // INT 10h
+        0xB8, 0x00, 0xA0, // MOV AX,A000h
+        0x8E, 0xC0, // MOV ES,AX
+        0x26, 0xC6, 0x06, 0xFF, 0xF9, 0x2A, // MOV BYTE PTR ES:[F9FFh],2Ah
+        0xEB, 0xFE, // JMP $
+    ];
+    let mut exe = vec![0; 32];
+    exe[..2].copy_from_slice(b"MZ");
+    exe[2..4].copy_from_slice(&(32 + code.len() as u16).to_le_bytes());
+    exe[4] = 1;
+    exe[8] = 2;
+    exe[10] = 0x10;
+    exe[12..14].copy_from_slice(&u16::MAX.to_le_bytes());
+    exe[16..18].copy_from_slice(&0x100u16.to_le_bytes());
+    exe.extend_from_slice(&code);
 
-    let loaded = cpu.load_executable("TEST13.EXE", None) || cpu.load_executable("test13.exe", None);
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    let mut files = MemFs::new();
+    files.insert("TEST13.EXE", exe);
+    cpu.bus.disk.mount_memory(24, files, "VIDEO").unwrap();
+    assert!(cpu.load_executable("Y:\\TEST13.EXE", None));
+    assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25);
 
-    if !loaded {
-        println!("TEST13.EXE not found in current directory. Skipping integration test.");
-        return;
-    }
-
-    let start = Instant::now();
-    let max_duration = std::time::Duration::from_secs(4); // Give it 4 seconds
-
-    let mut instructions = 0;
-
-    // Initial State Check
-    assert_eq!(cpu.bus.video_mode, rust_dos::video::VideoMode::Text80x25);
-
-    loop {
-        if start.elapsed() > max_duration {
-            break;
-        }
-
+    // Allow the interrupt to pass through the BIOS and return to the
+    // guest. The budget counts CPU steps, independent of host speed.
+    let last = 0xA0000 + 320 * 200 - 1;
+    for step in 1..=1000 {
         cpu.step();
-        instructions += 1;
-
-        // Stop if CPU halts
-        if cpu.state != rust_dos::cpu::CpuState::Running {
-            panic!(
-                "CPU Stopped running prematurely after {} instructions. State: {:?}",
-                instructions, cpu.state
-            );
-        }
-
-        // Success Fast-Exit: If we switch to Mode 13h, we are good!
-        if cpu.bus.video_mode == rust_dos::video::VideoMode::Graphics320x200 {
-            println!(
-                "Success! Switch to Mode 13h detected after {} instructions.",
-                instructions
-            );
+        assert_eq!(cpu.state, CpuState::Running, "guest stopped at step {step}");
+        if cpu.bus.video_mode == VideoMode::Graphics320x200 && cpu.bus.read_8(last) == 0x2A {
+            assert_eq!(cpu.bus.read_8(last - 1), 0);
+            let mut frame = Frame::new(640, 400);
+            video::render_screen(&mut frame, &cpu.bus);
+            // DAC entry 2Ah is (63, 31, 0) in six-bit channels.
+            let (r, g, b) = (252, 124, 0);
+            for y in [398, 399] {
+                let at = (y * 640 + 637) * 4;
+                assert_eq!(&frame.rgba[at..at + 4], &[0, 0, 0, 255], "row {y}");
+                assert_eq!(
+                    &frame.rgba[at + 4..at + 12],
+                    &[r, g, b, 255, r, g, b, 255],
+                    "row {y}"
+                );
+            }
             return;
         }
     }
-
-    if cpu.bus.video_mode != rust_dos::video::VideoMode::Graphics320x200 {
-        println!("Test Failed to Switch Mode. Dumping Text Screen Content:");
-        // Dump 80x25 text buffer
-        for row in 0..25 {
-            let mut line = String::new();
-            for col in 0..80 {
-                let offset = (row * 80 + col) * 2;
-                // vram_text stores Char, Attribute pairs.
-                if offset < cpu.bus.vga.vram_text.len() {
-                    let char_code = cpu.bus.vga.vram_text[offset];
-                    let c = if (32..=126).contains(&char_code) { char_code as char } else { '.' };
-                    line.push(c);
-                }
-            }
-            println!("{}", line);
-        }
-    }
-
-    assert_eq!(
+    panic!(
+        "guest at {:04X}:{:04X}, mode {:?}, last pixel {:02X}",
+        cpu.cs(),
+        cpu.ip(),
         cpu.bus.video_mode,
-        rust_dos::video::VideoMode::Graphics320x200,
-        "Failed to switch to VGA Mode 13h within timeout!"
+        cpu.bus.read_8(last)
     );
 }

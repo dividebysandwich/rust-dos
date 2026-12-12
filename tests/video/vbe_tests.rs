@@ -298,11 +298,21 @@ fn word_and_dword_writes_into_the_bank_window_are_their_bytes() {
             }
         }
         let (p, q) = (&whole.bus.vbe.vram, &bytes.bus.vbe.vram);
+        assert_eq!(p.len(), q.len(), "host_xor {host_xor}");
         let differs = p.iter().zip(q.iter()).position(|(x, y)| x != y);
         assert_eq!(differs, None, "host_xor {host_xor}: first differing byte");
         let rows = |cpu: &Cpu| (cpu.bus.vga.dirty_y_min, cpu.bus.vga.dirty_y_max);
         assert_eq!(rows(&whole), rows(&bytes), "host_xor {host_xor}");
-        assert_eq!(whole.bus.vbe.vram[0x20010 ^ host_xor], 0x55);
+        assert_eq!(p[0x20010 ^ host_xor], 0x55, "host_xor {host_xor}");
+        // The unaligned dword at A3001h spans two four-byte groups.
+        // Swapping the two words of each group leaves holes between
+        // the bytes, which a linear four-byte store would overwrite.
+        let expected = if host_xor == 0 {
+            [0, 4, 3, 2, 1, 0, 0, 0]
+        } else {
+            [3, 2, 0, 4, 0, 0, 1, 0]
+        };
+        assert_eq!(p[0x23000..0x23008], expected, "host_xor {host_xor}");
     }
 }
 
