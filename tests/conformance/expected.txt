@@ -326,6 +326,11 @@ ole32/hglobalstream: hglobalstream: 93 tests executed (0 marked as todo, 0 failu
 ole32/propvariant: propvariant: 245 tests executed (0 marked as todo, 0 failures), 53 skipped.
 ole32/propvariant: skipped propvariant.c:167 (x52)
 ole32/propvariant: skipped propvariant.c:174
+oleaut32/safearray: safearray: 10966 tests executed (0 marked as todo, 50 failures), 0 skipped.
+oleaut32/safearray: failed safearray.c:757 (x3)
+oleaut32/safearray: failed safearray.c:765 (x3)
+oleaut32/safearray: failed safearray.c:862 (x22)
+oleaut32/safearray: failed safearray.c:868 (x22)
 shell32/progman_dde: progman_dde: 97 tests executed (0 marked as todo, 0 failures), 1 skipped.
 shell32/progman_dde: skipped progman_dde.c:119
 shell32/shelllink: shelllink: 276 tests executed (0 marked as todo, 0 failures), 3 skipped.

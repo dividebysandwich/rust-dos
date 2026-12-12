@@ -3978,6 +3978,34 @@ RegisterActiveObject
 RevokeActiveObject
 GetActiveObject
 DllGetClassObject
+SafeArrayAllocDescriptorEx
+SafeArrayCreateEx
+SafeArrayCopyData
+SafeArrayGetIID
+SafeArraySetIID
+SafeArrayGetRecordInfo
+SafeArraySetRecordInfo
+GetRecordInfoFromTypeInfo
+GetRecordInfoFromGuids
+IRecordInfo_QueryInterface
+IRecordInfo_AddRef
+IRecordInfo_Release
+IRecordInfo_RecordInit
+IRecordInfo_RecordClear
+IRecordInfo_RecordCopy
+IRecordInfo_GetGuid
+IRecordInfo_GetName
+IRecordInfo_GetSize
+IRecordInfo_GetTypeInfo
+IRecordInfo_GetField
+IRecordInfo_GetFieldNoCopy
+IRecordInfo_PutField
+IRecordInfo_PutFieldNoCopy
+IRecordInfo_GetFieldNames
+IRecordInfo_IsMatchingType
+IRecordInfo_RecordCreate
+IRecordInfo_RecordCreateCopy
+IRecordInfo_RecordDestroy
 
 DLL ADVPACK.DLL
 IsNTAdmin

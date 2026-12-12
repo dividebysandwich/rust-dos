@@ -659,6 +659,179 @@ fn func_names(f: &Func) -> Vec<Option<String>> {
         .collect()
 }
 
+// Records, for IRecordInfo (record.rs).
+
+/// What a field of a record holds, as IRecordInfo copies and clears it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum FieldKind {
+    /// So many bytes, copied as they are.
+    Bytes(u32),
+    Bstr,
+    /// A VT_DISPATCH or VT_UNKNOWN pointer.
+    Iface,
+    Variant,
+    /// A SAFEARRAY pointer.
+    Array,
+    Record(Box<Layout>),
+}
+
+/// A field of a record: its name, place, VARTYPE and what it holds.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Field {
+    pub name: String,
+    pub offset: u32,
+    pub vt: u16,
+    pub kind: FieldKind,
+}
+
+/// A record type as IRecordInfo shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Layout {
+    pub guid: Guid,
+    pub name: String,
+    pub size: u32,
+    pub fields: Vec<Field>,
+}
+
+/// How deep records may nest in each other: a malformed library can
+/// make a record a field of itself.
+const MAX_RECORD_DEPTH: u32 = 16;
+
+/// The record type of the built-in ITypeInfo `this`, or the record type
+/// it is an alias of: E_INVALIDARG when it isn't one of OLEAUT32's or
+/// isn't a record (TKIND_RECORD).
+pub(crate) fn record_layout(cpu: &mut Cpu, this: u32) -> Result<Layout, u32> {
+    let (_, ctx) = this_info(cpu, this).ok_or(E_INVALIDARG)?;
+    // An alias of a record type stands for the record, as
+    // GetRecordInfoFromTypeInfo takes it.
+    let m = model(cpu, ctx.lib);
+    let t = &m.infos[ctx.index as usize];
+    if t.kind == TKIND_ALIAS
+        && let Some(TypeDesc::User(href)) = &t.alias
+    {
+        let (lib, index, _) = resolve_in(cpu, ctx.lib, ctx.index, *href)?;
+        let result = layout_of(cpu, lib, index, 1);
+        release_lib(cpu, lib);
+        return result;
+    }
+    layout_of(cpu, ctx.lib, ctx.index, 0)
+}
+
+fn layout_of(cpu: &mut Cpu, lib: u32, index: u32, depth: u32) -> Result<Layout, u32> {
+    let m = model(cpu, lib);
+    let t = &m.infos[index as usize];
+    if t.kind != TKIND_RECORD || depth > MAX_RECORD_DEPTH {
+        return Err(E_INVALIDARG);
+    }
+    let mut fields = Vec::new();
+    for v in &t.vars {
+        let VarValue::Offset(offset) = v.value else {
+            continue;
+        };
+        let (vt, kind) = field_kind(cpu, lib, index, &v.ty, depth)?;
+        fields.push(Field {
+            name: v.name.clone().unwrap_or_default(),
+            offset,
+            vt,
+            kind,
+        });
+    }
+    Ok(Layout {
+        guid: t.guid,
+        name: t.name.clone().unwrap_or_default(),
+        size: t.size,
+        fields,
+    })
+}
+
+/// The VARTYPE and kind of a field of the type `ty` in the type at
+/// `index` of `lib`.
+fn field_kind(
+    cpu: &mut Cpu,
+    lib: u32,
+    index: u32,
+    ty: &TypeDesc,
+    depth: u32,
+) -> Result<(u16, FieldKind), u32> {
+    // Aliases deepen it too, so an alias of itself in a malformed library
+    // ends here.
+    if depth > MAX_RECORD_DEPTH {
+        return Err(E_INVALIDARG);
+    }
+    Ok(match ty {
+        TypeDesc::Base(VT_BSTR) => (VT_BSTR, FieldKind::Bstr),
+        TypeDesc::Base(vt @ (VT_DISPATCH | VT_UNKNOWN)) => (*vt, FieldKind::Iface),
+        TypeDesc::Base(VT_VARIANT) => (VT_VARIANT, FieldKind::Variant),
+        TypeDesc::Base(vt) => (*vt, FieldKind::Bytes(base_size(*vt))),
+        TypeDesc::Ptr(_) => (VT_PTR, FieldKind::Bytes(4)),
+        // A VARIANT of the field is an array of the element type. Of a
+        // record only its VARTYPE counts, not its layout: an array of
+        // records carries its own IRecordInfo, and a record may hold an
+        // array of its own type.
+        TypeDesc::SafeArray(elem) => {
+            let vt = match &**elem {
+                TypeDesc::User(href) if is_record(cpu, lib, index, *href) => 36,
+                _ => field_kind(cpu, lib, index, elem, depth)?.0,
+            };
+            (0x2000 | vt, FieldKind::Array)
+        }
+        TypeDesc::CArray(elem, bounds) => {
+            let count = bounds.iter().map(|&(n, _)| n).product::<u32>();
+            let (_, k) = field_kind(cpu, lib, index, elem, depth)?;
+            let size = match k {
+                FieldKind::Bytes(n) => n,
+                FieldKind::Record(l) => l.size,
+                FieldKind::Variant => 16,
+                _ => 4,
+            };
+            (VT_CARRAY, FieldKind::Bytes(size.saturating_mul(count)))
+        }
+        TypeDesc::User(href) => {
+            let (other, i, _) = resolve_in(cpu, lib, index, *href)?;
+            let m = model(cpu, other);
+            let t = m.infos[i as usize].clone();
+            let result = match t.kind {
+                TKIND_RECORD => layout_of(cpu, other, i, depth + 1)
+                    .map(|l| (36, FieldKind::Record(Box::new(l)))),
+                TKIND_ALIAS => match &t.alias {
+                    Some(alias) => field_kind(cpu, other, i, alias, depth + 1),
+                    None => Err(E_INVALIDARG),
+                },
+                TKIND_ENUM => Ok((VT_I4, FieldKind::Bytes(4))),
+                TKIND_DISPATCH => Ok((VT_DISPATCH, FieldKind::Iface)),
+                TKIND_INTERFACE => Ok((VT_UNKNOWN, FieldKind::Iface)),
+                _ => Ok((VT_USERDEFINED, FieldKind::Bytes(t.size))),
+            };
+            release_lib(cpu, other);
+            result?
+        }
+    })
+}
+
+/// Whether the HREFTYPE `href` of the type at `index` of `lib` refers
+/// to a record type (TKIND_RECORD).
+fn is_record(cpu: &mut Cpu, lib: u32, index: u32, href: u32) -> bool {
+    let Ok((other, i, _)) = resolve_in(cpu, lib, index, href) else {
+        return false;
+    };
+    let record = model(cpu, other).infos[i as usize].kind == TKIND_RECORD;
+    release_lib(cpu, other);
+    record
+}
+
+/// The size of a value of the base type `vt` in a record.
+fn base_size(vt: u16) -> u32 {
+    match vt {
+        VT_I1 | VT_UI1 => 1,
+        VT_I2 | VT_UI2 | VT_BOOL => 2,
+        // VT_R8, VT_CY, VT_DATE, VT_I8, VT_UI8.
+        5..=7 | 20 | 21 => 8,
+        // VT_DECIMAL.
+        14 => 16,
+        _ => 4,
+    }
+}
+
 // The objects.
 
 /// The library object of the ITypeLib `this`.
