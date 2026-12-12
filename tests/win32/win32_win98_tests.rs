@@ -350,12 +350,16 @@ fn system_metric(index: i32) -> Vec<u8> {
 
 #[test]
 fn an_overlapped_frame_adds_the_caption_only_at_the_top() {
-    assert_eq!(run(Win95, "cxframe", system_metric(32)).0, 4);
-    assert_eq!(run(Win95, "cycaption", system_metric(4)).0, 19);
-
-    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &["AdjustWindowRect"])];
-    let exe = program(imports, &[0; 16], |a, l| {
+    let names: &[&str] = &["AdjustWindowRect", "GetSystemMetrics"];
+    let exe = program(&[("USER32.DLL", names)], &[0; 16], |a, l| {
         let fail = a.create_label();
+        a.push(32)?; // SM_CXFRAME
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 6, 4)?;
+        a.push(4)?; // SM_CYCAPTION
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 7, 19)?;
+
         // A 320 by 200 client at the origin, no menu.
         a.mov(dword_ptr(l.at(8)), 320)?;
         a.mov(dword_ptr(l.at(12)), 200)?;
