@@ -1265,6 +1265,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
     let win32 = &mut cpu.bus.win32;
     let running = current(win32);
     let mut timed_out = Vec::new();
+    let mut reschedule = false;
     for p in 0..win32.processes.len() {
         for t in 0..win32.processes[p].threads.len() {
             let thread = &win32.processes[p].threads[t];
@@ -1279,6 +1280,16 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
             let result = try_wake(&mut win32.objects, tid, &wait, queue)
                 .or_else(|| {
                     wait.deadline.filter(|&d| now >= d)?;
+                    if wait.queue.as_ref().is_some_and(|q| q.wake_result.is_some()) {
+                        // WaitMessage has no timeout. A timer may have
+                        // been canceled or moved since it blocked.
+                        let due = super::user32::message::next_unseen_timer(&win32.user, tid);
+                        if let Some(wait) = &mut win32.processes[p].threads[t].wait {
+                            wait.deadline = due;
+                        }
+                        reschedule = true;
+                        return None;
+                    }
                     timed_out.push((p, t));
                     Some(wait.timeout_result)
                 });
@@ -1286,6 +1297,9 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                 end_wait(win32, (p, t), result);
             }
         }
+    }
+    if reschedule {
+        schedule_waits(&mut cpu.bus);
     }
     timed_out
 }

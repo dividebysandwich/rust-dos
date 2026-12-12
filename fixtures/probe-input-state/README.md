@@ -118,3 +118,34 @@ corresponding `*-win98se-86box.txt`.
 - The masks probe checks fresh and already-read posted, paint and
   timer status, a cross-thread sent message, and repeated WaitMessage
   calls with fresh input that has yet to be acknowledged.
+
+## Repeat evidence pass
+
+Build the Win32 sources with the same Open Watcom command as the
+previous probes. Use `wcl -q -bt=windows -l=windows -fe=tim16.exe
+tim16.c` for the Win16 program. Install one executable at
+`C:\PROBE.EXE` and use the same run and log arguments as above.
+
+- `timwake.c` compares a normal window timer with a cross-thread
+  cancellation or replacement during WaitMessage. It reads the
+  clock immediately around the wait and records whether the later
+  post or a timer was available after the return. `tim16.c` checks
+  an ordinary timer wake through Win16 USER.WaitMessage.
+- `repeat.c` measures entry-time queue precedence and partial
+  WAITALL timeouts, paint and timer freshness, and accepting keyboard
+  and mouse hooks with another input class pending.
+- `details.c` checks a second newly dirty window, a focus change after
+  destroying the key's old target, and a peeked timer that remains a
+  posted message after KillTimer. The ordinary abandoned-object wait
+  and the live original key target are controls for inherited behavior.
+- `systimer.c` uses hover tracking to exercise the same timer
+  materialization through WM_SYSTIMER.
+- `routes2.c` enters filtered scans with unread buttons, measures
+  reverse client-area conversion on peeks and removals, and logs
+  both callbacks when the first custom replacement passes the hit.
+
+The native captures are paired with the sources. The ordinary
+abandoned-mutex result, key targeting while the old window stays
+alive, and direct system timer export availability in the control
+probes describe differences already present on base. The timer
+materialization comparison for WM_SYSTIMER uses the hover probe.

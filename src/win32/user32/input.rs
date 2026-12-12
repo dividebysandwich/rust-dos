@@ -944,6 +944,15 @@ fn button_event(cpu: &mut Cpu, b: usize, down: bool) {
 
 /// The MK_ flags of the buttons and keys as the devices have them.
 pub(super) fn mk_flags(input: &Input) -> u32 {
+    mouse_flags(|vk| input.async_down(vk))
+}
+
+/// The MK_ flags before removing another mouse message from the queue.
+pub(super) fn queued_mouse_flags(input: &Input) -> u32 {
+    mouse_flags(|vk| input.key(vk) & 0x80 != 0)
+}
+
+fn mouse_flags(down: impl Fn(usize) -> bool) -> u32 {
     let mut flags = 0;
     for (vk, mk) in [
         (VK_LBUTTON, MK_LBUTTON),
@@ -952,7 +961,7 @@ pub(super) fn mk_flags(input: &Input) -> u32 {
         (VK_SHIFT, MK_SHIFT),
         (VK_CONTROL, MK_CONTROL),
     ] {
-        if input.async_down(vk) {
+        if down(vk) {
             flags |= mk;
         }
     }

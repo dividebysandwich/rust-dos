@@ -695,14 +695,19 @@ fn redraw_in(
     // resize leaves previously recorded damage pending.
     let damages_screen =
         flags & RDW_INVALIDATE != 0 && part.overlaps(&state.screen_client(DESKTOP));
+    // QS_PAINT becomes fresh when the thread goes from no pending
+    // paint to pending paint (probe-input-state/details.c).
+    let another_pending = (damages_screen || flags & RDW_INTERNALPAINT != 0)
+        && !needs_paint(w)
+        && super::message::paint_window(state, w.tid, 0).is_some();
     if damages_screen {
         stale_bits_under(state, hwnd, &part);
     }
     if let Some(w) = state.window_mut(hwnd) {
+        let already_pending = needs_paint(w);
         if flags & RDW_INVALIDATE != 0 {
             if damages_screen {
                 w.update = w.update.or(&local);
-                w.paint &= !PAINT_SEEN;
                 if flags & RDW_ERASE != 0 {
                     w.paint |= PAINT_ERASE;
                 }
@@ -731,9 +736,15 @@ fn redraw_in(
         // (fixtures/probe-redraw-internal-paint).
         if flags & RDW_INTERNALPAINT != 0 {
             w.paint |= PAINT_INTERNAL;
-            w.paint &= !PAINT_SEEN;
         } else if flags & RDW_NOINTERNALPAINT != 0 {
             w.paint &= !PAINT_INTERNAL;
+        }
+        if !already_pending && needs_paint(w) {
+            if another_pending {
+                w.paint |= PAINT_SEEN;
+            } else {
+                w.paint &= !PAINT_SEEN;
+            }
         }
     }
     let to_children = flags & RDW_NOCHILDREN == 0

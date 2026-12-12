@@ -508,6 +508,16 @@ fn next_timer(state: &super::State, tid: u32) -> Option<u64> {
         .min()
 }
 
+/// When WaitMessage should check again for an unread timer.
+pub(crate) fn next_unseen_timer(state: &State, tid: u32) -> Option<u64> {
+    state
+        .timers
+        .iter()
+        .filter(|t| t.tid == tid && !*t.seen)
+        .map(|t| t.due)
+        .min()
+}
+
 /// The first window of `tid` (under `hwnd`, if it isn't 0) that needs
 /// painting: parents before their children, the top of the z-order
 /// first. A WS_EX_TRANSPARENT window waits for the siblings beneath it
@@ -1449,6 +1459,10 @@ const GET_TESTED: usize = 17;
 const GET_TESTED_AT: usize = 24;
 const GET_RETARGETED: usize = 25;
 const WAITS: u32 = 0x8000_0000;
+/// A client mouse message resolved from a non-client hit during a peek.
+/// The input queue keeps its removal flags and marks it so later
+/// non-removing peeks continue to return the queue's current flags.
+const PREVIEW_MOUSE_FLAGS: u32 = 0x8000_0000;
 
 /// GetMessageA(msg, hwnd, min, max).
 pub fn get_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1595,12 +1609,7 @@ pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if wait_ready(&cpu.bus.win32, tid, &wait, now) {
         return Some(TRUE);
     }
-    let deadline = user(cpu)
-        .timers
-        .iter()
-        .filter(|t| t.tid == tid && !*t.seen)
-        .map(|t| t.due)
-        .min();
+    let deadline = next_unseen_timer(user(cpu), tid);
     thread::block(
         cpu,
         Wait {
@@ -1655,6 +1664,10 @@ fn transparent_target(state: &State, m: &Msg) -> bool {
 /// A filtered GetMessage can wake for a mouse message whose definitive
 /// client or non-client ID depends on the replacement window's reply.
 fn input_may_match(state: &State, tid: u32, f: &Filter, m: &Msg) -> bool {
+    if awaiting_key_focus(m) {
+        return surviving_key_focus(state, tid)
+            .is_some_and(|hwnd| f.wants_window(state, hwnd) && f.wants_message(m.message));
+    }
     if *f == Filter::default() || !transparent_target(state, m) {
         return f.wants(state, m);
     }
@@ -1668,6 +1681,19 @@ fn input_may_match(state: &State, tid: u32, f: &Filter, m: &Msg) -> bool {
         return false;
     }
     f.wants_window(state, hwnd) && wants_input_message(f, m.message, true)
+}
+
+// A raw key whose original window was destroyed still belongs to the
+// thread's input queue. It gets its new HWND when the thread reads it.
+const DEFERRED_KEY_HWND: u32 = u32::MAX;
+
+fn awaiting_key_focus(m: &Msg) -> bool {
+    m.hwnd == DEFERRED_KEY_HWND && qs_of(m.message) == QS_KEY
+}
+
+fn surviving_key_focus(state: &State, tid: u32) -> Option<u32> {
+    let focus = state.activation(state.input.foreground).focus;
+    state.window(focus).filter(|w| w.tid == tid).map(|_| focus)
 }
 
 fn wants_input_message(f: &Filter, message: u32, retargeted: bool) -> bool {
@@ -1704,6 +1730,18 @@ fn take_queued_input(
         return None;
     }
     while let Some(m) = state.queues[queue].input.get(i) {
+        let key_focus = if awaiting_key_focus(m) {
+            let Some(hwnd) = surviving_key_focus(state, tid) else {
+                let q = &mut state.queues[queue];
+                q.input.remove(i);
+                q.input_removed(WM_KEYDOWN);
+                q.changed &= !(QS_KEY & mask);
+                continue;
+            };
+            Some(hwnd)
+        } else {
+            None
+        };
         let target = if transparent_target(state, m) {
             let behind = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y);
             let disabled = behind
@@ -1733,7 +1771,7 @@ fn take_queued_input(
             i += 1;
             continue;
         }
-        if !f.wants_window(state, candidate.hwnd) {
+        if !f.wants_window(state, key_focus.unwrap_or(candidate.hwnd)) {
             state.queues[queue].changed &= !class;
             i += 1;
             continue;
@@ -1742,6 +1780,9 @@ fn take_queued_input(
         let retargeted = target.is_some();
         if let Some(target) = target {
             q.input[i] = target;
+        }
+        if let Some(hwnd) = key_focus {
+            q.input[i].hwnd = hwnd;
         }
         let m = if remove {
             q.input.remove(i).unwrap()
@@ -1818,7 +1859,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         // so: "The system sends an internal WM_PAINT message only once."
         if let Some(w) = state.window_mut(hwnd) {
             w.paint |= super::paint::PAINT_SEEN;
-            if remove && w.update.is_empty() {
+            if w.update.is_empty() {
                 w.paint &= !super::paint::PAINT_INTERNAL;
             }
         }
@@ -1838,17 +1879,12 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         .timers
         .iter()
         .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
-    if remove {
-        let elapse = state.timers[i].elapse;
-        let due = timer_due(cpu, tid, now, elapse);
-        let t = &mut user(cpu).timers[i];
-        t.due = due;
-        *t.seen = false;
-    } else {
-        *user(cpu).timers[i].seen = true;
-    }
+    let elapse = state.timers[i].elapse;
+    let due = timer_due(cpu, tid, now, elapse);
     let state = user(cpu);
-    let t = &state.timers[i];
+    let t = &mut state.timers[i];
+    t.due = due;
+    *t.seen = false;
     let (x, y) = state.input.cursor;
     let m = Msg {
         hwnd: t.hwnd,
@@ -1860,6 +1896,11 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         y,
         ..Msg::default()
     };
+    if !remove {
+        // A non-removing peek materializes the timer as an already-read
+        // post. It can still be removed after KillTimer.
+        state.queue_mut(tid).posted.push_back(m.clone());
+    }
     Some((m, Taken::Queued))
 }
 
@@ -2207,14 +2248,45 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next>
     let m = Msg::from_words(&w);
     let pid = super::current_pid(cpu);
     let state = user(cpu);
-    let tested = super::input::hit_tested(state, &m, hit);
+    let remove = t.var(GET_REMOVE) != 0;
+    let retargeted = t.var(GET_RETARGETED) != 0;
+    if retargeted && hit == super::input::HTTRANSPARENT {
+        if let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y)
+            && state
+                .window(hwnd)
+                .is_some_and(|w| w.style & super::window::WS_DISABLED == 0)
+        {
+            let next = super::input::retarget_mouse(state, m.clone(), hwnd);
+            if !remove
+                && let Some(queued) = state.queue_mut(tid).input.iter_mut().find(|x| **x == m)
+            {
+                *queued = next.clone();
+            }
+            for (k, word) in next.words().into_iter().enumerate() {
+                t.set(GET_TESTED + k, word);
+            }
+            let lp = super::make_long(m.x, m.y);
+            return Some(super::window::send(cpu, hwnd, WM_NCHITTEST, 0, lp, 8));
+        }
+        if remove {
+            state.queue_mut(tid).input_removed(m.message);
+        } else {
+            drop_input(cpu, tid, &m);
+        }
+        t.step = 0;
+        return None;
+    }
+    let mut tested = super::input::hit_tested(state, &m, hit);
+    if !remove && retargeted && m.message < WM_MOUSEMOVE && tested.message >= WM_MOUSEMOVE {
+        tested.wparam |= PREVIEW_MOUSE_FLAGS;
+    }
     let f = Filter {
         hwnd: t.var(GET_HWND),
         min: t.var(GET_MIN),
         max: t.var(GET_MAX),
     };
     let wanted = f.wants(state, &tested);
-    if t.var(GET_REMOVE) == 0 {
+    if !remove {
         let q = state.queue_mut(tid);
         if let Some(queued) = q.input.iter_mut().find(|x| **x == m) {
             *queued = tested.clone();
@@ -2230,22 +2302,37 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next>
         t.step = 0;
         return None;
     }
+    let visible = mouse_message_for_delivery(state, &tested, remove);
     let at = t.var(GET_TESTED_AT) as usize;
-    let retargeted = t.var(GET_RETARGETED) != 0;
     let next = deliver(
         cpu,
         t,
         tid,
-        &tested,
+        &visible,
         Taken::Input(ScannedInput { at, retargeted }),
     );
-    if t.var(GET_REMOVE) != 0 && t.var(GET_RETARGETED) != 0 && qs_of(tested.message) == QS_MOUSEMOVE
-    {
+    if remove && retargeted && qs_of(tested.message) == QS_MOUSEMOVE {
         // After reading a move through a transparent popup, Windows
         // still reports a movement change (probe-input-state/queues.c).
         user(cpu).queue_mut(tid).changed |= QS_MOUSEMOVE;
     }
     next
+}
+
+fn mouse_message_for_delivery(state: &State, m: &Msg, remove: bool) -> Msg {
+    let mut visible = m.clone();
+    if mouse_preview(m) {
+        visible.wparam = if remove {
+            m.wparam & !PREVIEW_MOUSE_FLAGS
+        } else {
+            super::input::queued_mouse_flags(&state.input)
+        };
+    }
+    visible
+}
+
+fn mouse_preview(m: &Msg) -> bool {
+    (WM_MOUSEMOVE..=WM_MOUSEMOVE + 9).contains(&m.message) && m.wparam & PREVIEW_MOUSE_FLAGS != 0
 }
 
 /// The thread took the devices' message `m` out of its queue: the key
@@ -2297,8 +2384,20 @@ fn input_hook(cpu: &mut Cpu, t: &mut Task, m: &Msg) -> Option<(u32, u32, u32)> {
 /// thread `tid`'s queue, where a peek left it.
 fn drop_input(cpu: &mut Cpu, tid: u32, m: &Msg) {
     let state = user(cpu);
-    let q = state.queue_mut(tid);
-    if let Some(i) = q.input.iter().position(|x| x == m) {
+    let index = state.queue(tid).and_then(|q| {
+        q.input.iter().position(|queued| {
+            if !mouse_preview(queued) {
+                return queued == m;
+            }
+            // A hook can read input itself and change the queue's
+            // button state while it is looking at this preview.
+            let mut original = queued.clone();
+            original.wparam = m.wparam;
+            original == *m
+        })
+    });
+    if let Some(i) = index {
+        let q = state.queue_mut(tid);
         q.input.remove(i);
         q.input_removed(m.message);
         super::input::message_taken(state, m);
@@ -2748,6 +2847,11 @@ fn msg_wait(
         retained: Since(flags & MWMO_INPUTAVAILABLE != 0),
         ..QueueWait::default()
     };
+    // Windows 98 can return ready input even when a handle is invalid.
+    // Once blocked, WAITALL also needs the handles (probe-input-state).
+    if wait_ready(&cpu.bus.win32, tid, &wait, now) {
+        return Some(count);
+    }
     let mut objects = Vec::new();
     for i in 0..count {
         let handle = cpu.bus.guest_read_32(handles + 4 * i);
@@ -2766,11 +2870,6 @@ fn msg_wait(
         timeout_result: thread::WAIT_TIMEOUT,
         ..Wait::default()
     };
-    // Windows 98 checks for pending input before waiting on any handles.
-    // Once blocked, WAITALL also needs the handles (probe-input-state).
-    if wait_ready(&cpu.bus.win32, tid, &wait, now) {
-        return Some(count);
-    }
     if !all && let Some(result) = thread::wait_now(cpu, &w) {
         return Some(result);
     }
@@ -3135,7 +3234,7 @@ pub fn kill_window_timers(cpu: &mut Cpu, hwnd: u32) {
             }
             let class = qs_of(m.message);
             if focus != hwnd && focus_tid == Some(q.tid) && class == QS_KEY {
-                m.hwnd = focus;
+                m.hwnd = DEFERRED_KEY_HWND;
                 return true;
             }
             *q.retained_input |= class;
