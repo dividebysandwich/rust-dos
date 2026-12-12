@@ -349,45 +349,54 @@ test('shader switching cannot reuse composed pixels as the xBRZ base', () => {
   assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 3);
 });
 
-test('showPicture uploads the current frame when switching shaders', () => {
-  let renders = 0;
+test('switching to xBRZ uploads the refreshed frame and its damage immediately', () => {
+  const memory = new WebAssembly.Memory({ initial: 1 });
   let selected;
-  let draws = 0;
-  const show = load('showPicture', {
-    screenGl: { select: (...args) => { selected = args; }, xbrz: () => true, render: () => renders++ },
-    machine: {
-      screen_width: () => 4, screen_height: () => 4,
-      shader_width: () => 2, shader_height: () => 2,
-      refresh_picture() {},
-      shader: () => 'xbrz', filter: () => 'sharp', mono: () => false,
-      shader_curvature: () => [0, 0], shader_glow: () => 0, aspect: () => '4:3',
-    },
-    shownLook: null, shownAspect: '4:3', layout() {}, draw: () => draws++,
-  });
-  show();
-  assert.equal(selected[0], 'xbrz');
-  assert.equal(renders, 0);
-  assert.equal(draws, 1);
-});
-
-
-test('immediate xBRZ switch refreshes the picture before reading its dimensions', () => {
   let prepared = false;
-  const events = [];
-  const show = load('showPicture', {
-    screenGl: { select() {}, xbrz: () => true },
+  const uploads = [];
+  let layouts = 0;
+  const page = {
+    wasm: { memory },
+    screenGl: {
+      select(name) { selected = name; },
+      xbrz: () => selected === 'xbrz',
+      upload(...args) { uploads.push(args); return true; },
+      render() { assert.fail('rendered before layout'); },
+    },
     machine: {
-      refresh_picture() { prepared = true; events.push('prepare'); },
-      screen_width: () => 4, screen_height: () => 4,
-      shader_width: () => prepared ? 3 : 2, shader_height: () => 2,
+      screen_width: () => 6, screen_height: () => 4,
+      shader_width: () => prepared ? 3 : 0, shader_height: () => prepared ? 2 : 0,
+      shader_pixels: () => 64, shader_revision: () => 7,
+      shader_damage: () => 128, shader_damage_count: () => 1,
+      shader_overlay_visible: () => true, shader_overlay_pixels: () => 256,
+      shader_overlay_revision: () => 9,
+      shader_overlay_top: () => 1, shader_overlay_bottom: () => 3,
+      refresh_picture() {
+        assert.equal(prepared, false, 'refreshed twice');
+        memory.grow(1);
+        new Uint8Array(memory.buffer, 64, 24).fill(42);
+        new Uint32Array(memory.buffer, 128, 4).set([1, 0, 2, 1]);
+        new Uint8Array(memory.buffer, 256, 96).fill(33);
+        prepared = true;
+      },
       shader: () => 'xbrz', filter: () => 'sharp', mono: () => false,
       shader_curvature: () => [0, 0], shader_glow: () => 0, aspect: () => '4:3',
     },
-    shownLook: null, shownAspect: '4:3', layout() {},
-    draw() { events.push('draw'); assert.equal(prepared, true); },
-  });
+    shownLook: null, shownAspect: '4:3', layout() { layouts++; },
+  };
+  page.draw = load('draw', page);
+  const show = load('showPicture', page);
   show();
-  assert.deepEqual(events, ['prepare', 'draw']);
+  assert.equal(selected, 'xbrz');
+  assert.equal(uploads.length, 1);
+  const [pixels, width, height, overlay, revision, damage] = uploads[0];
+  assert.deepEqual([width, height, revision], [3, 2, 7]);
+  assert.deepEqual([...pixels], Array(24).fill(42));
+  assert.deepEqual([...damage], [1, 0, 2, 1]);
+  assert.deepEqual([overlay.width, overlay.height, overlay.revision], [6, 4, 9]);
+  assert.deepEqual([...overlay.rows], [1, 3]);
+  assert.deepEqual([...overlay.pixels], Array(96).fill(33));
+  assert.equal(layouts, 1);
 });
 
 
