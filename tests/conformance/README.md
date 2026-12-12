@@ -435,9 +435,10 @@ The results that aren't clean, and why:
 - oleaut32 `safearray.c:757`, `765`, `862` and `868`: the test wants
   arrays of VT_R8 and VT_DECIMAL refused when OLEAUT32 has no
   VarR8FromI1 or VarDecAdd, which it reads as an older OLEAUT32.
-  Windows 98 SE's has both functions and makes such arrays. The
-  built-in one makes them too, but doesn't have the two functions yet
-  (#3964).
+  Windows 98 SE's has both functions and makes such arrays: the file
+  passes there with no failures (`fixtures/probe-safearray-win98`).
+  The built-in one makes them too, but doesn't have the two functions
+  yet (#3964).
 - shell32 `shlfileop.c:336`: SHGetFileInfoA with SHGFI_SYSICONINDEX
   should give the system image list, and there is none (COMCTL32's
   image lists aren't SHELL32's), so it gives 0. `220`, `348` and

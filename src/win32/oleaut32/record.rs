@@ -5,18 +5,21 @@
 //! Basic 6's runtime for its user-defined types.
 //!
 //! A record's fields are as the library lays them out: what a field
-//! holds is let go of by RecordClear (a BSTR freed, an interface
-//! released, a VARIANT cleared, a SAFEARRAY destroyed, a record inside
-//! it cleared in turn) and copied by RecordCopy, which clears the target
-//! first; other fields are copied byte for byte. GetField and PutField
-//! take a field by its name as a VARIANT of its type.
+//! holds is let go of by RecordClear (a BSTR freed, an interface or a
+//! pointer to one released, a VARIANT cleared, a SAFEARRAY destroyed, a
+//! record inside it cleared in turn, a C array element by element) and
+//! copied by RecordCopy, which clears the target first; other fields
+//! are copied byte for byte. GetField and PutField take a field by its
+//! name as a VARIANT of its type.
 //!
 //! The object keeps its ITypeInfo, with a reference, as the id of its
 //! interface, and its count of references in the interface's block: it
 //! has no state of its own to save.
 //!
-//! What the methods do follows Wine's oleaut32/recinfo.c (LGPL 2.1 or
-//! later):
+//! What the methods do was checked against Windows 98 SE's OLEAUT32
+//! 2.40 by the probe in fixtures/probe-safearray-records, whose results
+//! are there. Their shape follows Wine's oleaut32/recinfo.c (LGPL 2.1
+//! or later):
 //!
 //! Copyright 2005 Jacek Caban
 
@@ -28,15 +31,17 @@ use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, Guid, 
 
 pub const IID_IRECORDINFO: Guid = Guid::new(0x0000_002F, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
-const DISP_E_TYPEMISMATCH: u32 = 0x8002_0005;
-const DISP_E_UNKNOWNNAME: u32 = 0x8002_0006;
 const DISP_E_BADVARTYPE: u32 = 0x8002_0008;
-/// PutField's flag for a value to put in place of the field's.
+const TYPE_E_FIELDNOTFOUND: u32 = 0x8002_8017;
+/// PutField's flag for a value to put in place of the field's, and the
+/// other kinds of invoking, none of which it takes with it.
 const INVOKE_PROPERTYPUT: u32 = 4;
+const INVOKE_KINDS: u32 = 0xF;
 
 const VT_BYREF: u16 = 0x4000;
 const VT_ARRAY: u16 = 0x2000;
 const VT_RECORD: u16 = 36;
+const VT_CARRAY: u16 = 28;
 const VT_VARIANT: u16 = 12;
 const VT_DECIMAL: u16 = 14;
 
@@ -55,12 +60,30 @@ fn layout(cpu: &mut Cpu, this: u32) -> Result<Layout, u32> {
     typelib::record_layout(cpu, info)
 }
 
-/// A new IRecordInfo of the record type of the built-in ITypeInfo `info`,
-/// at `out`: E_INVALIDARG for a type that isn't a record.
+/// The size of the records of the IRecordInfo `this`, if it is a
+/// built-in one.
+pub(super) fn size_of(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    layout(cpu, this).ok().map(|l| l.size)
+}
+
+/// An IRecordInfo of the record type of the built-in ITypeInfo `info`,
+/// at `out`: E_INVALIDARG for a type that isn't a record, or a record
+/// with no GUID, as Windows 98 SE refuses them. While one made of
+/// `info` lives, it is that one again, with a reference added.
 fn create(cpu: &mut Cpu, info: u32, out: u32) -> u32 {
-    if typelib::record_layout(cpu, info).is_err() {
-        com::write_out(cpu, out, 0);
-        return E_INVALIDARG;
+    match typelib::record_layout(cpu, info) {
+        Ok(l) if l.guid != com::GUID_NULL => {}
+        _ => {
+            com::write_out(cpu, out, 0);
+            return E_INVALIDARG;
+        }
+    }
+    let slot = info + typelib::RECORD_INFO_SLOT;
+    let kept = cpu.bus.guest_read_32(slot);
+    if info_of(cpu, kept) == Some(info) && cpu.bus.guest_read_32(kept + REFS) != 0 {
+        add_ref(cpu, &[kept]);
+        com::write_out(cpu, out, kept);
+        return S_OK;
     }
     let Some(this) = com::new_interface(cpu, dll_index(), vtable("IRecordInfo"), info, 4) else {
         com::write_out(cpu, out, 0);
@@ -68,6 +91,7 @@ fn create(cpu: &mut Cpu, info: u32, out: u32) -> u32 {
     };
     cpu.bus.guest_write_32(this + REFS, 1);
     typelib::info_add_ref(cpu, &[info]);
+    cpu.bus.guest_write_32(slot, this);
     com::write_out(cpu, out, this);
     S_OK
 }
@@ -154,6 +178,10 @@ pub fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let refs = cpu.bus.guest_read_32(this + REFS).saturating_sub(1);
     cpu.bus.guest_write_32(this + REFS, refs);
     if refs == 0 {
+        let slot = info + typelib::RECORD_INFO_SLOT;
+        if cpu.bus.guest_read_32(slot) == this {
+            cpu.bus.guest_write_32(slot, 0);
+        }
         typelib::info_release(cpu, &[info]);
         com::free_interface(cpu, this);
     }
@@ -164,24 +192,40 @@ pub fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the calls into the program it needs go into `calls`.
 fn clear(cpu: &mut Cpu, layout: &Layout, at: u32, calls: &mut Calls) {
     for f in &layout.fields {
-        let p = at + f.offset;
-        match &f.kind {
-            FieldKind::Bytes(_) => {}
-            FieldKind::Bstr => {
-                let s = cpu.bus.guest_read_32(p);
-                super::free_bstr(cpu, s);
-                cpu.bus.guest_write_32(p, 0);
+        clear_kind(cpu, &f.kind, f.vt, at + f.offset, calls);
+    }
+}
+
+/// What a field of the kind `kind` and the VARTYPE `vt` at `p` holds,
+/// let go of: a C array's elements one by one, as Windows 98 SE clears
+/// the BSTRs of a C array of them.
+fn clear_kind(cpu: &mut Cpu, kind: &FieldKind, vt: u16, p: u32, calls: &mut Calls) {
+    match kind {
+        FieldKind::Bytes(_) => {}
+        FieldKind::Bstr => {
+            let s = cpu.bus.guest_read_32(p);
+            super::free_bstr(cpu, s);
+            cpu.bus.guest_write_32(p, 0);
+        }
+        FieldKind::Iface => {
+            let i = cpu.bus.guest_read_32(p);
+            if let Some(m) = crate::win32::ole32::method(cpu, i, 2) {
+                calls.push(vec![m, i]);
             }
-            FieldKind::Iface => {
-                let i = cpu.bus.guest_read_32(p);
-                if let Some(m) = crate::win32::ole32::method(cpu, i, 2) {
-                    calls.push(vec![m, i]);
-                }
-                cpu.bus.guest_write_32(p, 0);
+            cpu.bus.guest_write_32(p, 0);
+        }
+        FieldKind::Variant => safearray::clear_variant(cpu, p, calls),
+        FieldKind::Array => safearray::clear_value(cpu, vt, p, calls),
+        FieldKind::Record(inner) => clear(cpu, inner, p, calls),
+        FieldKind::CArray {
+            elem,
+            vt,
+            count,
+            size,
+        } => {
+            for i in 0..*count {
+                clear_kind(cpu, elem, *vt, p + i * size, calls);
             }
-            FieldKind::Variant => safearray::clear_variant(cpu, p, calls),
-            FieldKind::Array => safearray::clear_value(cpu, f.vt, p, calls),
-            FieldKind::Record(inner) => clear(cpu, inner, p, calls),
         }
     }
 }
@@ -196,26 +240,46 @@ fn copy(cpu: &mut Cpu, layout: &Layout, from: u32, to: u32, calls: &mut Calls) -
     let mut ok = true;
     for f in &layout.fields {
         let (s, d) = (from + f.offset, to + f.offset);
-        match &f.kind {
-            FieldKind::Bytes(_) => {}
-            FieldKind::Bstr => {
-                let b = cpu.bus.guest_read_32(s);
-                let c = super::copy_bstr(cpu, b);
-                cpu.bus.guest_write_32(d, c);
-                ok &= b == 0 || c != 0;
-            }
-            FieldKind::Iface => {
-                let i = cpu.bus.guest_read_32(s);
-                if let Some(m) = crate::win32::ole32::method(cpu, i, 1) {
-                    calls.push(vec![m, i]);
-                }
-            }
-            FieldKind::Variant => ok &= safearray::copy_variant(cpu, d, s, calls),
-            FieldKind::Array => ok &= safearray::copy_value(cpu, f.vt, d, s, calls),
-            FieldKind::Record(inner) => ok &= copy(cpu, inner, s, d, calls),
-        }
+        ok &= copy_kind(cpu, &f.kind, f.vt, s, d, calls);
     }
     ok
+}
+
+/// What a field of the kind `kind` and the VARTYPE `vt` at `s` holds,
+/// copied to `d`, which has its bytes already: a C array's elements one
+/// by one.
+fn copy_kind(cpu: &mut Cpu, kind: &FieldKind, vt: u16, s: u32, d: u32, calls: &mut Calls) -> bool {
+    match kind {
+        FieldKind::Bytes(_) => true,
+        FieldKind::Bstr => {
+            let b = cpu.bus.guest_read_32(s);
+            let c = super::copy_bstr(cpu, b);
+            cpu.bus.guest_write_32(d, c);
+            b == 0 || c != 0
+        }
+        FieldKind::Iface => {
+            let i = cpu.bus.guest_read_32(s);
+            if let Some(m) = crate::win32::ole32::method(cpu, i, 1) {
+                calls.push(vec![m, i]);
+            }
+            true
+        }
+        FieldKind::Variant => safearray::copy_variant(cpu, d, s, calls),
+        FieldKind::Array => safearray::copy_value(cpu, vt, d, s, calls),
+        FieldKind::Record(inner) => copy(cpu, inner, s, d, calls),
+        FieldKind::CArray {
+            elem,
+            vt,
+            count,
+            size,
+        } => {
+            let mut ok = true;
+            for i in 0..*count {
+                ok &= copy_kind(cpu, elem, *vt, s + i * size, d + i * size, calls);
+            }
+            ok
+        }
+    }
 }
 
 fn run(cpu: &mut Cpu, hr: u32, calls: Calls) -> Option<u32> {
@@ -340,14 +404,16 @@ fn field(cpu: &mut Cpu, this: u32, name: u32) -> Result<(u32, u16, FieldKind), u
         .fields
         .iter()
         .find(|f| f.name.eq_ignore_ascii_case(&name))
-        .ok_or(DISP_E_UNKNOWNNAME)?;
+        .ok_or(TYPE_E_FIELDNOTFOUND)?;
     Ok((f.offset, f.vt, f.kind.clone()))
 }
 
 /// Whether a field of the type `vt` and the kind `kind` can be a
 /// VARIANT's value.
+/// Records and C arrays, which Windows 98 SE gives as VT_RECORD and
+/// VT_ARRAY VARIANTs, aren't written here (#4028).
 fn variant_field(vt: u16, kind: &FieldKind) -> bool {
-    !matches!(kind, FieldKind::Record(_)) && vt < 0x40 && vt != VT_RECORD
+    !matches!(kind, FieldKind::Record(_)) && vt < 0x40 && vt != VT_RECORD && vt != VT_CARRAY
         || matches!(kind, FieldKind::Array)
 }
 
@@ -387,7 +453,8 @@ pub fn get_field(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetFieldNoCopy(record, name, out, data): the VARIANT `out` points to
-/// the field (VT_BYREF), and so does `data`.
+/// the field (VT_BYREF). `data` is for a C array's data, and is NULL for
+/// the other fields, as on Windows 98 SE.
 pub fn get_field_no_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, at, name, out, data] = args else {
         unreachable!()
@@ -407,20 +474,21 @@ pub fn get_field_no_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_fill(out, 16, 0);
     cpu.bus.guest_write_16(out, vt | VT_BYREF);
     cpu.bus.guest_write_32(out + 8, at + offset);
-    com::write_out(cpu, data, at + offset);
+    com::write_out(cpu, data, 0);
     run(cpu, S_OK, calls)
 }
 
 /// PutField(flags, record, name, value) and PutFieldNoCopy: the field
 /// takes the VARIANT's value changed to its type, what it held let go
-/// of. INVOKE_PROPERTYPUT is the only flag taken. PutField copies a
-/// BSTR, interface or array, PutFieldNoCopy takes them as they are. An
-/// array field takes only an array of its own type.
+/// of. INVOKE_PROPERTYPUT is the only kind of invoking taken, alone:
+/// Windows 98 SE refuses it with INVOKE_PROPERTYPUTREF or INVOKE_FUNC.
+/// PutField copies a BSTR, interface or array, PutFieldNoCopy takes them
+/// as they are. An array field takes only an array of its own type.
 fn put(cpu: &mut Cpu, args: &[u32], copy: bool) -> Option<u32> {
     let &[this, flags, at, name, value] = args else {
         unreachable!()
     };
-    if flags & INVOKE_PROPERTYPUT == 0 {
+    if flags & INVOKE_KINDS != INVOKE_PROPERTYPUT {
         return Some(E_INVALIDARG);
     }
     let (offset, vt, kind) = match field(cpu, this, name) {
@@ -470,7 +538,7 @@ fn put(cpu: &mut Cpu, args: &[u32], copy: bool) -> Option<u32> {
         // VariantChangeType doesn't make. It is made before the field's
         // array goes, as that may be the same array.
         if given & !VT_BYREF != vt {
-            return Some(DISP_E_TYPEMISMATCH);
+            return Some(E_INVALIDARG);
         }
         let from = if given & VT_BYREF != 0 {
             cpu.bus.guest_read_32(value + 8)
@@ -626,8 +694,9 @@ pub fn record_destroy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(l) => l,
         Err(e) => return Some(e),
     };
+    // Windows 98 SE refuses NULL (fixtures/probe-safearray-records).
     if at == 0 {
-        return Some(S_OK);
+        return Some(E_INVALIDARG);
     }
     let mut calls = Vec::new();
     clear(cpu, &l, at, &mut calls);

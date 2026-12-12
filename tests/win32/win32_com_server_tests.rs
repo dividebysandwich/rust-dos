@@ -2094,14 +2094,16 @@ fn a_record_info_copies_and_changes_a_typelib_record() {
     // IRecordInfo, 0x4C: the size, 0x50: a record (3, 4), 0x60: a
     // record of zeros, 0x70: the VARIANT GetField fills, 0x80: "y",
     // 0x90: a VARIANT of VT_I2 -1, 0xA0: "x", 0xB0: the bounds (2 from
-    // 0), 0xB8: the array, 0xBC: its IRecordInfo.
-    let mut data = vec![0u8; 0xC0];
+    // 0), 0xB8: the array, 0xBC: its IRecordInfo, 0xC0: a VARIANT of
+    // VT_RECORD of the record, 0xD0: its copy.
+    let mut data = vec![0u8; 0xE0];
     put(&mut data, 0x00, &wide("C:\\RDTEST.TLB"));
     put(&mut data, 0x50, &[3, 0, 0, 0, 4, 0, 0, 0]);
     put(&mut data, 0x80, &wide("y"));
     put(&mut data, 0x90, &[VT_I2 as u8, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF]);
     put(&mut data, 0xA0, &wide("x"));
     put(&mut data, 0xB0, &[2, 0, 0, 0, 0, 0, 0, 0]);
+    put(&mut data, 0xC0, &[VT_RECORD as u8]);
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         (
@@ -2112,6 +2114,8 @@ fn a_record_info_copies_and_changes_a_typelib_record() {
                 "SafeArrayCreateEx",
                 "SafeArrayGetRecordInfo",
                 "SafeArrayDestroy",
+                "VariantCopy",
+                "VariantClear",
             ],
         ),
     ];
@@ -2165,6 +2169,29 @@ fn a_record_info_copies_and_changes_a_typelib_record() {
         a.push(l.var(0xB8))?;
         a.call(l.import(5))?;
         check_eax(a, 0, 7)?;
+        // VariantCopy of a VARIANT of VT_RECORD copies the record into a
+        // block of its own, and VariantClear lets the copy go. The exit
+        // code has no bits left, so each of these clears bit 7 when it
+        // fails.
+        let mut failed = a.create_label();
+        let mut done = a.create_label();
+        a.mov(l.var(0xC8), l.at(0x50))?;
+        a.mov(eax, l.var(0x48))?;
+        a.mov(l.var(0xCC), eax)?;
+        call(a, l.import(6), &[l.at(0xD0), l.at(0xC0)])?;
+        a.test(eax, eax)?;
+        a.jne(failed)?;
+        a.mov(eax, l.var(0xD8))?;
+        a.cmp(eax, l.at(0x50))?;
+        a.je(failed)?;
+        a.cmp(dword_ptr(eax + 4), 4)?;
+        a.jne(failed)?;
+        call(a, l.import(7), &[l.at(0xD0)])?;
+        a.test(eax, eax)?;
+        a.je(done)?;
+        a.set_label(&mut failed)?;
+        a.and(ebx, 0x7F)?;
+        a.set_label(&mut done)?;
         // Release the IRecordInfo SafeArrayGetRecordInfo added, and ours.
         call_method(a, l.at(0xBC), 2, &[])?;
         call_method(a, l.at(0x48), 2, &[])?;

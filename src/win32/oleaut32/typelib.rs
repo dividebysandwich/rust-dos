@@ -673,6 +673,14 @@ pub(crate) enum FieldKind {
     /// A SAFEARRAY pointer.
     Array,
     Record(Box<Layout>),
+    /// A C array of `count` elements of `size` bytes each, of the kind
+    /// and VARTYPE given.
+    CArray {
+        elem: Box<FieldKind>,
+        vt: u16,
+        count: u32,
+        size: u32,
+    },
 }
 
 /// A field of a record: its name, place, VARTYPE and what it holds.
@@ -697,25 +705,19 @@ pub(crate) struct Layout {
 /// make a record a field of itself.
 const MAX_RECORD_DEPTH: u32 = 16;
 
-/// The record type of the built-in ITypeInfo `this`, or the record type
-/// it is an alias of: E_INVALIDARG when it isn't one of OLEAUT32's or
-/// isn't a record (TKIND_RECORD).
+/// The record type of the built-in ITypeInfo `this`: E_INVALIDARG when
+/// it isn't one of OLEAUT32's or isn't a record (TKIND_RECORD). An
+/// alias of a record type isn't one: Windows 98 SE's
+/// GetRecordInfoFromTypeInfo refuses it (fixtures/probe-safearray-records).
 pub(crate) fn record_layout(cpu: &mut Cpu, this: u32) -> Result<Layout, u32> {
     let (_, ctx) = this_info(cpu, this).ok_or(E_INVALIDARG)?;
-    // An alias of a record type stands for the record, as
-    // GetRecordInfoFromTypeInfo takes it.
-    let m = model(cpu, ctx.lib);
-    let t = &m.infos[ctx.index as usize];
-    if t.kind == TKIND_ALIAS
-        && let Some(TypeDesc::User(href)) = &t.alias
-    {
-        let (lib, index, _) = resolve_in(cpu, ctx.lib, ctx.index, *href)?;
-        let result = layout_of(cpu, lib, index, 1);
-        release_lib(cpu, lib);
-        return result;
-    }
     layout_of(cpu, ctx.lib, ctx.index, 0)
 }
+
+/// Where the ITypeInfo `this` keeps the IRecordInfo that
+/// GetRecordInfoFromTypeInfo made of it, which it gives again while
+/// that one lives, as Windows 98 SE does.
+pub(crate) const RECORD_INFO_SLOT: u32 = com::HEADER;
 
 fn layout_of(cpu: &mut Cpu, lib: u32, index: u32, depth: u32) -> Result<Layout, u32> {
     let m = model(cpu, lib);
@@ -763,7 +765,15 @@ fn field_kind(
         TypeDesc::Base(vt @ (VT_DISPATCH | VT_UNKNOWN)) => (*vt, FieldKind::Iface),
         TypeDesc::Base(VT_VARIANT) => (VT_VARIANT, FieldKind::Variant),
         TypeDesc::Base(vt) => (*vt, FieldKind::Bytes(base_size(*vt))),
-        TypeDesc::Ptr(_) => (VT_PTR, FieldKind::Bytes(4)),
+        // A pointer to an interface is the interface, as RecordCopy
+        // AddRefs it and GetField gives it.
+        TypeDesc::Ptr(to) => match &**to {
+            TypeDesc::User(href) => match interface_kind(cpu, lib, index, *href) {
+                Some(vt) => (vt, FieldKind::Iface),
+                None => (VT_PTR, FieldKind::Bytes(4)),
+            },
+            _ => (VT_PTR, FieldKind::Bytes(4)),
+        },
         // A VARIANT of the field is an array of the element type. Of a
         // record only its VARTYPE counts, not its layout: an array of
         // records carries its own IRecordInfo, and a record may hold an
@@ -776,15 +786,26 @@ fn field_kind(
             (0x2000 | vt, FieldKind::Array)
         }
         TypeDesc::CArray(elem, bounds) => {
-            let count = bounds.iter().map(|&(n, _)| n).product::<u32>();
-            let (_, k) = field_kind(cpu, lib, index, elem, depth)?;
-            let size = match k {
-                FieldKind::Bytes(n) => n,
+            let count = bounds.iter().fold(1u32, |n, &(c, _)| n.saturating_mul(c));
+            let (vt, k) = field_kind(cpu, lib, index, elem, depth)?;
+            let size = match &k {
+                FieldKind::Bytes(n) => *n,
                 FieldKind::Record(l) => l.size,
                 FieldKind::Variant => 16,
+                FieldKind::CArray { size, count, .. } => size.saturating_mul(*count),
                 _ => 4,
             };
-            (VT_CARRAY, FieldKind::Bytes(size.saturating_mul(count)))
+            // Elements whose bytes are all there is are one run of bytes.
+            let kind = match k {
+                FieldKind::Bytes(_) => FieldKind::Bytes(size.saturating_mul(count)),
+                k => FieldKind::CArray {
+                    elem: Box::new(k),
+                    vt,
+                    count,
+                    size,
+                },
+            };
+            (VT_CARRAY, kind)
         }
         TypeDesc::User(href) => {
             let (other, i, _) = resolve_in(cpu, lib, index, *href)?;
@@ -806,6 +827,19 @@ fn field_kind(
             result?
         }
     })
+}
+
+/// The VARTYPE of the interface the HREFTYPE `href` of the type at
+/// `index` of `lib` refers to, or None if it isn't one.
+fn interface_kind(cpu: &mut Cpu, lib: u32, index: u32, href: u32) -> Option<u16> {
+    let (other, i, _) = resolve_in(cpu, lib, index, href).ok()?;
+    let vt = match model(cpu, other).infos[i as usize].kind {
+        TKIND_INTERFACE => Some(VT_UNKNOWN),
+        TKIND_DISPATCH => Some(VT_DISPATCH),
+        _ => None,
+    };
+    release_lib(cpu, other);
+    vt
 }
 
 /// Whether the HREFTYPE `href` of the type at `index` of `lib` refers
@@ -872,7 +906,7 @@ fn new_info(cpu: &mut Cpu, ctx: Ctx) -> Option<u32> {
         iface: 0,
     };
     let id = insert(&mut state(cpu).infos, info);
-    let Some(iface) = com::new_interface(cpu, dll_index(), vtable("ITypeInfo"), id as u32, 0)
+    let Some(iface) = com::new_interface(cpu, dll_index(), vtable("ITypeInfo"), id as u32, 4)
     else {
         let ctx = state(cpu).infos[id].take().expect("the new type").ctx;
         release_ctx(cpu, &ctx);

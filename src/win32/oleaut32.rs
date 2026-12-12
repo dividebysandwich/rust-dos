@@ -817,6 +817,15 @@ crate::state_fields!(State {
     fonts
 });
 
+/// The address of OLEAUT32's function `name`, for a task to call.
+fn address_of(name: &str) -> u32 {
+    let index = APIS
+        .iter()
+        .position(|a| a.name == name)
+        .unwrap_or_else(|| panic!("OLEAUT32 has no {}", name));
+    super::stubs::stub_address(dll_index(), index)
+}
+
 fn dll_index() -> usize {
     super::stubs::DLLS
         .iter()
@@ -866,6 +875,9 @@ pub(super) const PICTURE_SAVE: u32 = 5;
 pub(super) const DISP_CALL: u32 = 6;
 /// SafeArrayCreateEx's array of records (safearray.rs).
 pub(super) const CREATE_RECORDS: u32 = 7;
+/// VariantCopy's copy of a record of a program's IRecordInfo
+/// (safearray.rs).
+pub(super) const COPY_RECORD: u32 = 8;
 
 /// A step of a task of the font and picture objects or of DispCallFunc.
 pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -877,6 +889,7 @@ pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         PICTURE_SAVE => picture::save_step(cpu, t, value),
         DISP_CALL => dispcall::step(cpu, t, value),
         CREATE_RECORDS => safearray::create_records_step(cpu, t),
+        COPY_RECORD => safearray::copy_record_step(cpu, t),
         _ => picture::load_step(cpu, t, value),
     }
 }
