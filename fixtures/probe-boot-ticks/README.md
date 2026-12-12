@@ -37,16 +37,19 @@ are taken.
   and a place of the event differ from those of the take. The cases:
   its window's first WM_PAINT, a message it posts, a WM_PAINT after
   InvalidateRect, a WM_TIMER, a WM_PAINT it posts with PostMessage, a
-  WM_QUIT it posts with PostThreadMessage and the WM_QUIT of
-  PostQuitMessage. It posts the WM_PAINT and the WM_QUIT 100 ms after
-  the known message, so their times differ from its. It writes
-  `C:\MSGPEEK.TXT`.
+  WM_QUIT it posts with PostThreadMessage, a WM_QUIT it posts with
+  PostMessage, a WM_PAINT it posts with PostThreadMessage and the
+  WM_QUIT of PostQuitMessage. It posts each message 100 ms after the
+  known message, so their times differ from its. Last, it takes a
+  posted message, a posted WM_PAINT and a posted WM_QUIT with
+  GetMessage. It writes `C:\MSGPEEK.TXT`.
 - `msgtm16.c`, a Win16 program, does the same for its first WM_PAINT,
   a posted message, a WM_PAINT after InvalidateRect, a WM_TIMER, a
   WM_PAINT it posts with PostMessage, a WM_QUIT it posts with
   PostMessage and with PostAppMessage and the WM_QUIT of
-  PostQuitMessage, and also takes a WM_PAINT and a WM_QUIT with
-  GetMessage. It writes `C:\MSGTM16.TXT`.
+  PostQuitMessage, and also takes a WM_PAINT and a WM_QUIT of
+  PostQuitMessage, and a posted message, a posted WM_PAINT and a posted
+  WM_QUIT, with GetMessage. It writes `C:\MSGTM16.TXT`.
 
 `build.sh` builds `UPTIME.EXE`, `MSGPEEK.EXE` and `MSGTM16.EXE` with
 Open Watcom (`WATCOM` set to its folder).
@@ -107,7 +110,7 @@ the programs set, and 320,240, where Windows puts the cursor at start.
   through which they keep the last message's. That holds in the Win32
   and the Win16 program. A WM_PAINT or a WM_QUIT that a program posts,
   with PostMessage, PostThreadMessage or PostAppMessage, is followed
-  like any posted message. Before the first message both programs get
+  like any posted message, whether PeekMessage or GetMessage takes it. Before the first message both programs get
   0 and 0,0.
 - DirectShow's system clock and DirectMusic's master clock read what
   timeGetTime read just before, in each of the 5 reads of both boots.

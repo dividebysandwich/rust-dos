@@ -8,8 +8,9 @@
    a move of the cursor and 110 ms (for the posted WM_PAINT and WM_QUIT,
    110 ms, a move, the post and another move and 110 ms), peeked
    at without removing it, then taken by PeekMessage, and the WM_PAINT
-   and the WM_QUIT once more, taken by GetMessage. The log goes to
-   C:\MSGTM16.TXT. */
+   and the WM_QUIT once more, taken by GetMessage, and a posted message,
+   a posted WM_PAINT and a posted WM_QUIT taken by GetMessage. The log
+   goes to C:\MSGTM16.TXT. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -113,6 +114,19 @@ static void known(void)
     peek("known message", WM_USER, WM_USER, PM_REMOVE);
 }
 
+/* Posts message to the window 110 ms after the known message, moves the
+   cursor and waits 110 ms, then takes it by GetMessage. */
+static void posted_get(const char *what, UINT message)
+{
+    known();
+    pause(110);
+    move();
+    PostMessage(hwnd, message, 0, 0);
+    move();
+    pause(110);
+    get(what, message, message);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     WNDCLASS wc;
@@ -188,6 +202,10 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     move();
     pause(110);
     both("PostAppMessage WM_QUIT", WM_QUIT, WM_QUIT);
+
+    posted_get("posted message by GetMessage", WM_USER + 1);
+    posted_get("posted WM_PAINT by GetMessage", WM_PAINT);
+    posted_get("posted WM_QUIT by GetMessage", WM_QUIT);
 
     known();
     move();

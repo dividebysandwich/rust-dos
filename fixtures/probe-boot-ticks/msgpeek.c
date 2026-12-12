@@ -8,8 +8,10 @@
    a posted message, a WM_PAINT after InvalidateRect, a WM_TIMER that
    came due 150 ms before the take, a WM_PAINT and a WM_QUIT that it
    posts itself 100 ms after the known message, so their times differ
-   from its, and a WM_QUIT after PostQuitMessage. The log goes to
-   C:\MSGPEEK.TXT. */
+   from its, a WM_QUIT posted with PostMessage, a WM_PAINT posted with
+   PostThreadMessage and a WM_QUIT after PostQuitMessage, then a posted
+   message, a posted WM_PAINT and a posted WM_QUIT taken by GetMessage.
+   The log goes to C:\MSGPEEK.TXT. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -63,6 +65,39 @@ static int peek(const char *what, UINT first, UINT last, UINT flags)
     if (flags & PM_REMOVE && msg.message != WM_QUIT)
         DispatchMessage(&msg);
     return 1;
+}
+
+static void known(void);
+
+/* Takes the next message from first to last by GetMessage, and logs it
+   and the state. */
+static void get(const char *what, UINT first, UINT last)
+{
+    MSG msg;
+    char line[128];
+    BOOL got = GetMessage(&msg, NULL, first, last);
+
+    sprintf(line, "%s: returned %d, message %04X time %lu pt %ld,%ld", what, got,
+            msg.message, msg.time, msg.pt.x, msg.pt.y);
+    state(line);
+    if (msg.message != WM_QUIT)
+        DispatchMessage(&msg);
+}
+
+/* Posts message with post 100 ms after the known message, moves the
+   cursor and waits 100 ms, then takes it by GetMessage. */
+static void posted_get(const char *what, UINT message, int thread)
+{
+    known();
+    Sleep(100);
+    move();
+    if (thread)
+        PostThreadMessage(GetCurrentThreadId(), message, 0, 0);
+    else
+        PostMessage(hwnd, message, 0, 0);
+    Sleep(100);
+    move();
+    get(what, message, message);
 }
 
 /* Peeks at the message without removing it, then takes it. */
@@ -150,11 +185,33 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     both("posted WM_QUIT", WM_QUIT, WM_QUIT);
 
     known();
+    Sleep(100);
+    move();
+    PostMessage(hwnd, WM_QUIT, 8, 0);
+    Sleep(100);
+    move();
+    both("PostMessage WM_QUIT", WM_QUIT, WM_QUIT);
+
+    known();
+    Sleep(100);
+    move();
+    PostThreadMessage(GetCurrentThreadId(), WM_PAINT, 0, 0);
+    Sleep(100);
+    move();
+    both("PostThreadMessage WM_PAINT", WM_PAINT, WM_PAINT);
+
+    known();
     move();
     PostQuitMessage(9);
     Sleep(100);
     move();
     both("WM_QUIT", WM_QUIT, WM_QUIT);
+
+    /* Last: in a run with these before PostQuitMessage, its WM_QUIT
+       didn't come after GetMessage had returned the posted one. */
+    posted_get("posted message by GetMessage", WM_USER + 1, 1);
+    posted_get("posted WM_PAINT by GetMessage", WM_PAINT, 0);
+    posted_get("posted WM_QUIT by GetMessage", WM_QUIT, 1);
 
     DestroyWindow(hwnd);
     fprintf(out, "done\n");

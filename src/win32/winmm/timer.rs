@@ -119,7 +119,10 @@ pub fn now_ms(cpu: &Cpu) -> u32 {
 /// timeGetSystemTime(mmtime, size): the same as timeGetTime in an
 /// MMTIME, as milliseconds. Microsoft's timeGetSystemTime reference says
 /// it "works very much like the timeGetTime function" and returns "the
-/// time elapsed since Windows was started" in the MMTIME's `ms`.
+/// time elapsed since Windows was started" in the MMTIME's `ms`. A task
+/// with the shim `Win31Ticks` gets its timeGetTime's count, though no
+/// probe shows whether Windows 3.1's follows timeGetTime or GetTickCount
+/// (#4042).
 pub fn time_get_system_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[at, size] = args else { unreachable!() };
     if size >= 12 && at != 0 {
