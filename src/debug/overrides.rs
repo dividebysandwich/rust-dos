@@ -17,9 +17,9 @@ use std::collections::HashMap;
 use serde_json::{Map, Value, json};
 
 use super::journal::{Kind, OpKind};
-use super::status::{bytes_record, cs_ip, parse_regs, regs_json, set_reg};
+use super::status::{bytes_record, cs_ip, parse_regs, regs_json, set_reg, wake};
 use super::{DebugHub, PauseReason, Reply, Spot, parse_addr, parse_hex, pm};
-use crate::cpu::{ATTR_DB, Cpu, Seg};
+use crate::cpu::{ATTR_DB, Cpu, CpuState, Seg};
 use rust_dos::f80::F80;
 use rust_dos::instructions::fpu::control;
 
@@ -100,6 +100,9 @@ pub(super) struct CallFrame {
     slot: u32,
     /// ESP before the arguments were pushed, which the return gets back.
     esp: u32,
+    /// The machine stopped in a HLT, which the call ended and its return
+    /// gives back: the program goes on waiting for its interrupt.
+    halted: bool,
 }
 
 /// The state of overrides and calls back that the hub keeps.
@@ -560,6 +563,9 @@ impl DebugHub {
         }
         if let Some(f) = self.overrides.returned.take() {
             cpu.set_esp(f.esp);
+            if f.halted {
+                cpu.state = CpuState::Halted;
+            }
         }
         self.flush_stop(cpu);
     }
@@ -930,6 +936,7 @@ impl DebugHub {
                 ss: cpu.ss(),
                 slot: sp(cpu),
                 esp,
+                halted: cpu.state == CpuState::Halted,
             })
         })();
         let mut frame = match made {
@@ -941,6 +948,8 @@ impl DebugHub {
             }
         };
         self.rewatch(cpu);
+        // A halted machine runs the function at once.
+        wake(cpu);
         frame.id = self.cur.as_ref().map_or(0, |ctx| ctx.req);
         self.overrides.calls.push(frame);
         let fields = json!({

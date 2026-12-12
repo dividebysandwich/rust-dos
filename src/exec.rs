@@ -282,11 +282,18 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
             }
         }
 
-        // HLT: the processor stays halted until an interrupt (Intel SDM
-        // Vol. 2A, HLT). A timer event that raised none passes the time
-        // to the next one, and the program doesn't go on.
+        // HLT: the processor stays halted until an interrupt, a debug
+        // exception or a reset (Intel SDM Vol. 2A, HLT). A timer event
+        // that raised none passes the time to the next one, and the
+        // program doesn't go on. A reset the machine's reset button or
+        // the debugger asked for comes now: no instruction ends for
+        // `finish_instruction` to find it after.
         if cpu.state == CpuState::Halted {
-            cpu.bus.clock.skip_to_deadline();
+            if cpu.bus.reset_requested {
+                finish_instruction(cpu);
+            } else {
+                cpu.bus.clock.skip_to_deadline();
+            }
             continue;
         }
 
@@ -360,8 +367,10 @@ fn held(cpu: &mut Cpu) -> bool {
 
 impl Cpu {
     /// Execute one step: service a due timer, deliver a pending hardware
-    /// interrupt, or run one instruction or emulator service trap. The
-    /// shell's command hand-off is left to `run_batch`.
+    /// interrupt, or run one instruction or emulator service trap. A
+    /// halted CPU that takes no interrupt passes the time to the next
+    /// timer event, as `run_batch` passes it. The shell's command hand-off
+    /// is left to `run_batch`.
     pub fn step(&mut self) {
         if self.bus.clock.icount >= self.bus.clock.deadline {
             self.bus.service_timers();
@@ -374,10 +383,17 @@ impl Cpu {
         self.bus.refresh_irq();
         match self.state {
             CpuState::Running => {}
-            // HLT: only an interrupt resumes execution.
+            // HLT: only an interrupt or a reset resumes execution. Without
+            // either, the time goes on to the next timer event, which the
+            // next step services. With no event scheduled (a CPU stepped
+            // by itself, outside a batch) the time stays where it is.
             CpuState::Halted => {
-                if deliver_interrupts(self) {
+                if self.bus.reset_requested {
+                    finish_instruction(self);
+                } else if deliver_interrupts(self) {
                     self.state = CpuState::Running;
+                } else if self.bus.clock.deadline != u64::MAX {
+                    self.bus.clock.skip_to_deadline();
                 }
                 return;
             }
@@ -486,8 +502,13 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     }
 
     // Mouse event handler installed with INT 33h AX=000C, called in real
-    // mode (reflected there for a DPMI client in protected mode).
+    // mode (reflected there for a DPMI client in protected mode). A
+    // driver calls it from the mouse's interrupt, which ends a HLT, so
+    // the handler runs at once.
     let called = crate::mouse::deliver_callback(cpu);
+    if called {
+        cpu.state = CpuState::Running;
+    }
     cpu.bus.refresh_irq();
     called
 }
@@ -1407,9 +1428,12 @@ pub(crate) fn finish_instruction(cpu: &mut Cpu) {
 
 /// After an instruction that left the CPU halted or wanting the shell back.
 /// HLT: nothing runs until the next interrupt, so skip ahead to the next
-/// timer event. The CPU stays halted: only an interrupt's delivery
-/// (`deliver_pending`) sets it running, and until then `run` passes the
-/// time from one timer event to the next.
+/// timer event. The CPU stays halted until an interrupt or an exception
+/// is delivered (`Cpu::deliver_interrupt`, and a mouse handler's call in
+/// `deliver_pending`), a reset comes, or the emulator sends it elsewhere
+/// (the shell's command hand-off, the debugger's register writes and
+/// calls). Until then `run` and `Cpu::step` pass the time from one timer
+/// event to the next.
 #[cold]
 fn halt(cpu: &mut Cpu) {
     if cpu.state == CpuState::Halted && cpu.bus.clock.deadline != u64::MAX {

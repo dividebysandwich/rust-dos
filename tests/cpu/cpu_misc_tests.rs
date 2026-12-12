@@ -37,6 +37,40 @@ fn test_hlt_state() {
     assert!(matches!(cpu.state, CpuState::Halted));
 }
 
+/// A reset asked for while the CPU waits at CLI; HLT comes at once (Intel
+/// SDM Vol. 2A, HLT): the reset button restarts a machine that hung with
+/// interrupts off.
+#[test]
+fn a_reset_ends_a_hlt_with_interrupts_off() {
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    run_cpu_code(&mut cpu, &[0xFA, 0xF4]); // CLI; HLT
+    assert_eq!(cpu.state, CpuState::Halted);
+    cpu.bus.reset_requested = true;
+    cpu.step();
+    assert_eq!(cpu.state, CpuState::Running);
+    assert_eq!((cpu.cs(), cpu.ip()), (0xF000, 0xFFF0));
+}
+
+/// A HLT run with TF set takes its single-step trap, and the debug
+/// exception ends the HLT (Intel SDM Vol. 2A, HLT): the handler runs at
+/// once, though entering it cleared IF.
+#[test]
+fn the_single_step_trap_after_hlt_ends_it() {
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.set_cs(0);
+    cpu.set_ss(0);
+    cpu.set_sp(0x8000);
+    cpu.set_ip(0x100);
+    // INT 1's handler at 0000:0200.
+    cpu.bus.write_16(4, 0x0200);
+    cpu.bus.write_16(6, 0x0000);
+    cpu.set_cpu_flag(CpuFlags::TF, true);
+    run_cpu_code(&mut cpu, &[0xF4]); // HLT
+    assert_eq!(cpu.state, CpuState::Running);
+    assert_eq!((cpu.cs(), cpu.ip()), (0x0000, 0x0200));
+    assert!(!cpu.get_cpu_flag(CpuFlags::IF));
+}
+
 #[test]
 fn test_int_and_iret() {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
