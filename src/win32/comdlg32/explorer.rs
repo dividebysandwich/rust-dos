@@ -1089,8 +1089,10 @@ fn open_several(cpu: &mut Cpu, d: &mut FileDlg, names: &[String], read_only: boo
     }
     let mut chosen = Vec::with_capacity(names.len());
     for name in names {
+        // The full path drops the dots and spaces at the name's end, so
+        // its extension decides, as it does for one name in `open`.
         let typed = combine(cpu, &d.dir, name);
-        let path = match ext_to_add(d, name) {
+        let path = match ext_to_add(d, &typed) {
             Some(ext) => add_ext(cpu, &typed, &ext, !d.save),
             None => typed.clone(),
         };
@@ -1102,8 +1104,18 @@ fn open_several(cpu: &mut Cpu, d: &mut FileDlg, names: &[String], read_only: boo
             o.message_box(cpu, d.hwnd, &msg, "Open", MB_OK | MB_ICONEXCLAMATION);
             return;
         }
-        // The name as typed, with the extension added if it was.
-        chosen.push(format!("{name}{}", &path[typed.len()..]));
+        // The name as typed, or with the extension added after it once
+        // the dots and spaces the path dropped are gone: `savegame.`
+        // becomes savegame.wld. A name that is only dots and spaces
+        // keeps them, as kernel32's `dos_path` does.
+        let added = &path[typed.len()..];
+        let cut = name.trim_end_matches(['.', ' ']);
+        let stem = if added.is_empty() || cut.is_empty() || cut.ends_with(['\\', '/', ':']) {
+            name.as_str()
+        } else {
+            cut
+        };
+        chosen.push(format!("{stem}{added}"));
     }
     set_ofn_flags(cpu, d, OFN_READONLY, read_only);
     for name in &chosen {

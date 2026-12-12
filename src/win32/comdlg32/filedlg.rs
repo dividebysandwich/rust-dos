@@ -921,12 +921,15 @@ pub fn write_result(cpu: &mut Cpu, d: &FileDlg, path: &str, ext_at_end: bool) ->
     if file != 0 && cpu.bus.guest_probe(file, out.len(), true) {
         cpu.bus.guest_write_bytes(file, &out);
     }
-    let offset = name_offset(path);
+    // The offsets count the program's bytes: `path` has a char for each
+    // (`dosstr`), and one from 80h up takes two bytes of UTF-8.
+    let at = |i: usize| path[..i].chars().count();
+    let offset = at(name_offset(path));
     let ext = extension(path);
     let ext_offset = if !ext.is_empty() {
-        path.len() - ext.len()
+        at(path.len() - ext.len())
     } else if ext_at_end {
-        path.len()
+        bytes.len()
     } else {
         0
     };
