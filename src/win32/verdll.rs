@@ -548,9 +548,12 @@ fn builtin_node(
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
-        // DirectX's file format library, which its setups bring with the
-        // rest of the runtime.
-        "D3DXOF" => directx,
+        // DirectX's file format library is DirectX 6.1's, 4.06.02.0436,
+        // up to 9.0c: Windows 98 SE's copy and those in the cabinets of
+        // DirectX 8.0a and 9.0c (October 2006) are one build, and DirectX
+        // 9.0c's setup leaves Windows 98 SE's in place
+        // (fixtures/probe-d3dxof-load-options).
+        "D3DXOF" => [4, 6, 2, 436],
         // DirectX 7 leaves DirectX 6.1's D3DRM.DLL as it is: Windows 98
         // SE and a Windows 95 OSR2.5 machine with DirectX 7 both have
         // 4.06.02.0436, newer than DirectX 3's and 5's setups' own.
@@ -1452,17 +1455,19 @@ mod tests {
                 "D3D8.DLL",
                 "D3D9.DLL",
                 "DMUSIC.DLL",
-                "D3DXOF.DLL",
             ] {
                 let resource = builtin_resource(name, windows);
                 let found = query(resource.bytes(), key, true).unwrap();
                 assert_eq!(found.text.unwrap(), version, "{name} {windows:?}");
             }
             // D3DRM.DLL is DirectX 6.1's, which DirectX 3's setup, with
-            // its own 4.03.00.1096, leaves as it is.
-            let resource = builtin_resource("D3DRM.DLL", windows);
-            let found = query(resource.bytes(), key, true).unwrap();
-            assert_eq!(found.text.unwrap(), b"4.06.02.0436\0", "{windows:?}");
+            // its own 4.03.00.1096, leaves as it is. D3DXOF.DLL is DirectX
+            // 6.1's too: DirectX 8.0a and 9.0c bring the same build.
+            for name in ["D3DRM.DLL", "D3DXOF.DLL"] {
+                let resource = builtin_resource(name, windows);
+                let found = query(resource.bytes(), key, true).unwrap();
+                assert_eq!(found.text.unwrap(), b"4.06.02.0436\0", "{name} {windows:?}");
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 Windows 4.10 build 2222
 d3dxof.dll 4.6.2.436
+DirectX 4.06.03.0518
 RegisterTemplates: 00000000
 From a file (C:\XOPTS\PROBE.X):
   file, options 00000000: 0, first object 00000000 "FromFile"
@@ -30,4 +31,33 @@ From a stream (CreateStreamOnHGlobal), and memory with the URL's bit:
   memory, options 0000000A: 0, first object 00000000 "FromMemory"
   memory, options 0000000E: 0, first object 00000000 "FromMemory"
   resource, options 00000009: 0, first object 00000000 "FromResource"
+The resource's bit with the URL's and others:
+  resource, options 0000000B: 0, first object 00000000 "FromResource"
+  resource, options 0000000D: 0, first object 00000000 "FromResource"
+  resource, options 0000000F: 0, first object 00000000 "FromResource"
+  memory, options 0000000B: 8876035A, enumerator NULL
+  memory, options 0000000D: 8876035A, enumerator NULL
+  memory, options 0000000F: 8876035A, enumerator NULL
+A resource name that can't be read, and one that isn't there:
+  reserved name pointer readable: no
+  resource, reserved name pointer, options 00000001: 8876035A, enumerator NULL
+  resource, reserved type pointer, options 00000001: 8876035A, enumerator NULL
+  resource, name "NOPE", options 00000001: 8876035A, enumerator NULL
+URLs of the file C:\XOPTS\PROBE.X:
+  file:///C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X, options 00000018: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X, options FFFFFFF8: 0, first object 00000000 "FromFile"
+  file://C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://C:\XOPTS\PROBE.X, options 00000018: 0, first object 00000000 "FromFile"
+  file://C:\XOPTS\PROBE.X, options FFFFFFF8: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X, options 00000018: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X, options FFFFFFF8: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/NONE.X, options 00000008: 8876035B, enumerator NULL
+  C:\XOPTS\NONE.X, options 00000008: 8876035B, enumerator NULL
+  FILE:///C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE%2EX, options 00000008: 0, first object 00000000 "FromFile"
+  file:C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  \XOPTS\PROBE.X, options 00000008: 8876035B, enumerator NULL
+  http://127.0.0.1/PROBE.X, options 00000008: 8876035B, enumerator NULL
 done

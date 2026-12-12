@@ -1,9 +1,10 @@
 /* D3DXOF probe (C2): which bits of IDirectXFile::CreateEnumObject's load
  * options Windows 98 SE's D3DXOF reads. Each source (a file, a resource
- * of this program, memory, an IStream) is opened with its own option, with
- * the bits above the low 4 set, and with other sources' bits added. A windowed
- * program with no window, no C runtime; its log is C:\XOPTS\XOPTS.TXT,
- * flushed after each line, ending with "done". */
+ * of this program, memory, an IStream, URLs) is opened with its own
+ * option, with the bits above the low 4 set, and with other sources' bits
+ * added; then resource names and types that can't be read, and URLs of
+ * several forms. A windowed program with no window, no C runtime; its log
+ * is C:\XOPTS\XOPTS.TXT, flushed after each line, ending with "done". */
 #define COBJMACROS
 #include <windows.h>
 #include <initguid.h>
@@ -68,6 +69,18 @@ static void versions(void)
             LOWORD(fixed->dwFileVersionLS));
     else
         say("d3dxof.dll: no version");
+    {
+        HKEY key;
+        char value[64];
+        DWORD size = sizeof value;
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software\\Microsoft\\DirectX", 0, KEY_READ, &key)
+            == ERROR_SUCCESS) {
+            if (RegQueryValueExA(key, "Version", NULL, NULL, (BYTE *)value, &size)
+                == ERROR_SUCCESS)
+                say("DirectX %s", value);
+            RegCloseKey(key);
+        }
+    }
 }
 
 static char templates[] = "xof 0302txt 0064\n"
@@ -182,6 +195,45 @@ void start(void)
     open_with(x, "memory", &memory, 0xA);
     open_with(x, "memory", &memory, 0xE);
     open_with(x, "resource", &resource, 0x9);
+    say("The resource's bit with the URL's and others:");
+    open_with(x, "resource", &resource, 0xB);
+    open_with(x, "resource", &resource, 0xD);
+    open_with(x, "resource", &resource, 0xF);
+    open_with(x, "memory", &memory, 0xB);
+    open_with(x, "memory", &memory, 0xD);
+    open_with(x, "memory", &memory, 0xF);
+    say("A resource name that can't be read, and one that isn't there:");
+    {
+        /* Reserved and not committed, so reading it faults. */
+        DXFILELOADRESOURCE bad = resource;
+        bad.lpName = VirtualAlloc(NULL, 0x10000, MEM_RESERVE, PAGE_NOACCESS);
+        say("  reserved name pointer readable: %s",
+            !bad.lpName ? "none reserved" : IsBadReadPtr(bad.lpName, 1) ? "no" : "yes");
+        open_with(x, "resource, reserved name pointer", &bad, DXFILELOAD_FROMRESOURCE);
+        bad.lpType = bad.lpName;
+        bad.lpName = MAKEINTRESOURCEA(300);
+        open_with(x, "resource, reserved type pointer", &bad, DXFILELOAD_FROMRESOURCE);
+        bad.lpType = (LPCSTR)RT_RCDATA;
+        bad.lpName = "NOPE";
+        open_with(x, "resource, name \"NOPE\"", &bad, DXFILELOAD_FROMRESOURCE);
+    }
+    say("URLs of the file C:\\XOPTS\\PROBE.X:");
+    {
+        static const char *urls[] = {"file:///C:/XOPTS/PROBE.X", "file://C:\\XOPTS\\PROBE.X",
+                                     "C:\\XOPTS\\PROBE.X"};
+        static const DWORD url_options[] = {8, 0x18, 0xFFFFFFF8};
+        int i, j;
+        for (i = 0; i < 3; i++)
+            for (j = 0; j < 3; j++)
+                open_with(x, urls[i], (void *)urls[i], url_options[j]);
+        open_with(x, "file:///C:/XOPTS/NONE.X", "file:///C:/XOPTS/NONE.X", 8);
+        open_with(x, "C:\\XOPTS\\NONE.X", "C:\\XOPTS\\NONE.X", 8);
+        open_with(x, "FILE:///C:/XOPTS/PROBE.X", "FILE:///C:/XOPTS/PROBE.X", 8);
+        open_with(x, "file:///C:/XOPTS/PROBE%2EX", "file:///C:/XOPTS/PROBE%2EX", 8);
+        open_with(x, "file:C:\\XOPTS\\PROBE.X", "file:C:\\XOPTS\\PROBE.X", 8);
+        open_with(x, "\\XOPTS\\PROBE.X", "\\XOPTS\\PROBE.X", 8);
+        open_with(x, "http://127.0.0.1/PROBE.X", "http://127.0.0.1/PROBE.X", 8);
+    }
     IDirectXFile_Release(x);
 end:
     say("done");

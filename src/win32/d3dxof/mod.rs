@@ -16,8 +16,10 @@ use std::collections::BTreeMap;
 const BAD_VALUE: u32 = 0x8876_0353;
 const BAD_ALLOC: u32 = 0x8876_0356;
 const NOT_FOUND: u32 = 0x8876_0357;
+const NOT_DONE_YET: u32 = 0x8876_0358;
 const FILE_NOT_FOUND: u32 = 0x8876_0359;
 const RESOURCE_NOT_FOUND: u32 = 0x8876_035A;
+const URL_NOT_FOUND: u32 = 0x8876_035B;
 const BAD_FILE_TYPE: u32 = 0x8876_035D;
 const BAD_FILE_VERSION: u32 = 0x8876_035E;
 const BAD_FILE_FLOAT_SIZE: u32 = 0x8876_035F;
@@ -35,12 +37,13 @@ const LOAD_FROM_MEMORY: u32 = 2;
 const LOAD_FROM_STREAM: u32 = 4;
 const LOAD_FROM_URL: u32 = 8;
 
-/// The source that the load options `flags` name. Windows 98 SE's own
-/// d3dxof.dll (4.6.2.436) takes the resource's bit first,
-/// then the memory's, then the URL's, then the stream's, and reads a file
-/// when none is set, whatever the bits above the low 4 hold
-/// (`fixtures/probe-d3dxof-load-options`): 3, 5 and 7 read a resource,
-/// 6, 0xA and 0xE memory, 0xC a URL, and 0x10 or 0xFFFFFFF0 a file.
+/// The source that the load options `flags` name. The d3dxof.dll of
+/// Windows 98 SE, DirectX 8.0a and DirectX 9.0c (one build, 4.6.2.436)
+/// takes the resource's bit first, then the memory's, then the URL's,
+/// then the stream's, and reads a file when none is set, whatever the
+/// bits above the low 4 hold (`fixtures/probe-d3dxof-load-options`): 3,
+/// 5, 7, 9, 0xB, 0xD and 0xF read a resource, 6, 0xA and 0xE memory, 0xC,
+/// 0x18 and 0xFFFFFFF8 a URL, and 0x10 or 0xFFFFFFF0 a file.
 fn load_source(flags: u32) -> u32 {
     [LOAD_FROM_RESOURCE, LOAD_FROM_MEMORY, LOAD_FROM_URL, LOAD_FROM_STREAM]
         .into_iter()
@@ -484,6 +487,73 @@ fn guest_bytes(cpu: &mut Cpu, at: u32, size: u32) -> Result<Vec<u8>, u32> {
     Ok(bytes)
 }
 
+/// What a URL that CreateEnumObject is given names.
+#[derive(Debug, PartialEq)]
+enum UrlTarget {
+    /// A file on a drive, which is read.
+    Path(String),
+    /// Nothing that can be read: DXFILEERR_URLNOTFOUND.
+    NotFound,
+    /// A URL of another scheme, such as http, which isn't written.
+    Other,
+}
+
+/// What `url` names, as the real D3DXOF reads it through URLMON
+/// (`fixtures/probe-d3dxof-load-options`): a `file:` URL, in any case,
+/// with or without slashes before its drive (`file:///C:/X.X`,
+/// `file://C:\X.X`, `file:C:\X.X`) and with `%XX` escapes, and a path
+/// with a drive (`C:\X.X`) read the file. A path without a drive
+/// (`\X.X`) isn't found. Whether a plain path's `%XX` escapes are
+/// decoded wasn't probed; they are kept here.
+fn url_target(url: &[u8]) -> UrlTarget {
+    let has_drive = |s: &[u8]| s.len() >= 2 && s[0].is_ascii_alphabetic() && s[1] == b':';
+    if has_drive(url) {
+        return UrlTarget::Path(crate::dosstr::from_bytes(url));
+    }
+    let scheme_end = url.iter().position(|&c| c == b':').filter(|&end| {
+        end >= 2
+            && url[0].is_ascii_alphabetic()
+            && url[..end]
+                .iter()
+                .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(c))
+    });
+    let Some(end) = scheme_end else {
+        return UrlTarget::NotFound;
+    };
+    if !url[..end].eq_ignore_ascii_case(b"file") {
+        return UrlTarget::Other;
+    }
+    let rest = &url[end + 1..];
+    let slashes = rest.iter().take_while(|&&c| c == b'/').count();
+    let path = percent_decoded(&rest[slashes..]);
+    if has_drive(&path) {
+        UrlTarget::Path(crate::dosstr::from_bytes(&path))
+    } else {
+        UrlTarget::NotFound
+    }
+}
+
+/// `text` with each `%XX` replaced by the byte XX; a `%` without two hex
+/// digits after it stays as it is.
+fn percent_decoded(text: &[u8]) -> Vec<u8> {
+    let digit = |at: usize| text.get(at).and_then(|&c| (c as char).to_digit(16));
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        match (text[i], digit(i + 1), digit(i + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high << 4 | low) as u8);
+                i += 3;
+            }
+            (byte, ..) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
 /// The X file CreateEnumObject's `source` gives under the load option
 /// `flags` (`load_source`), or the error it returns. None when the
 /// program ends on an option that isn't written.
@@ -502,10 +572,11 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
             let module = cpu.bus.guest_read_32(source);
             let name = cpu.bus.guest_read_32(source + 4);
             let kind = cpu.bus.guest_read_32(source + 8);
+            // A name or type that points to memory that can't be read
+            // isn't found either.
             match kernel32::resource_data(cpu, module, kind, name) {
                 Some(Ok((at, size))) => guest_bytes(cpu, at, size),
-                Some(Err(_)) => Err(RESOURCE_NOT_FOUND),
-                None => Err(BAD_VALUE),
+                Some(Err(_)) | None => Err(RESOURCE_NOT_FOUND),
             }
         }
         // A DXFILELOADMEMORY: the file's address and its size.
@@ -517,18 +588,23 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
             let size = cpu.bus.guest_read_32(source + 4);
             guest_bytes(cpu, at, size)
         }
-        // Windows 98 SE's own d3dxof.dll returns DXFILEERR_NOTDONEYET
-        // for a stream (`fixtures/probe-d3dxof-load-options`), but the
-        // built-in D3DXOF reports a later DirectX's version, which
-        // wasn't probed.
-        LOAD_FROM_STREAM => {
-            let function = "IDirectXFile::CreateEnumObject from an IStream";
-            return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
-        }
-        LOAD_FROM_URL => {
-            let function = "IDirectXFile::CreateEnumObject from a URL";
-            return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
-        }
+        // The real D3DXOF doesn't read streams: it returns
+        // DXFILEERR_NOTDONEYET and leaves the stream as it was.
+        LOAD_FROM_STREAM => Err(NOT_DONE_YET),
+        LOAD_FROM_URL => match super::user32::bytes_at(cpu, source) {
+            Some(url) => match url_target(&url) {
+                UrlTarget::Path(path) => read_file(cpu, &path).map_err(|error| match error {
+                    FILE_NOT_FOUND => URL_NOT_FOUND,
+                    other => other,
+                }),
+                UrlTarget::NotFound => Err(URL_NOT_FOUND),
+                UrlTarget::Other => {
+                    let function = "IDirectXFile::CreateEnumObject from a URL that isn't a file";
+                    return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
+                }
+            },
+            None => Err(BAD_VALUE),
+        },
         _ => unreachable!(),
     })
 }
@@ -967,11 +1043,41 @@ mod tests {
             (9, LOAD_FROM_RESOURCE),
             (0xA, LOAD_FROM_MEMORY),
             (0xE, LOAD_FROM_MEMORY),
+            (0xB, LOAD_FROM_RESOURCE),
+            (0xD, LOAD_FROM_RESOURCE),
+            (0xF, LOAD_FROM_RESOURCE),
             (0xC, LOAD_FROM_URL),
+            (8, LOAD_FROM_URL),
+            (0x18, LOAD_FROM_URL),
+            (0xFFFF_FFF8, LOAD_FROM_URL),
             (4, LOAD_FROM_STREAM),
             (0xFFFF_FFF4, LOAD_FROM_STREAM),
         ] {
             assert_eq!(load_source(flags), source, "{flags:#x}");
+        }
+    }
+
+    #[test]
+    fn urls_name_files_as_on_windows_98() {
+        // fixtures/probe-d3dxof-load-options: the first six read
+        // C:\XOPTS\PROBE.X there and \XOPTS\PROBE.X finds nothing. A name
+        // with neither a drive nor a scheme, other schemes and a bad
+        // escape weren't probed.
+        let path = |p: &str| UrlTarget::Path(p.to_string());
+        for (url, target) in [
+            ("file:///C:/XOPTS/PROBE.X", path("C:/XOPTS/PROBE.X")),
+            ("file://C:\\XOPTS\\PROBE.X", path("C:\\XOPTS\\PROBE.X")),
+            ("FILE:///C:/XOPTS/PROBE.X", path("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE%2EX", path("C:/XOPTS/PROBE.X")),
+            ("file:C:\\XOPTS\\PROBE.X", path("C:\\XOPTS\\PROBE.X")),
+            ("C:\\XOPTS\\PROBE.X", path("C:\\XOPTS\\PROBE.X")),
+            ("\\XOPTS\\PROBE.X", UrlTarget::NotFound),
+            ("PROBE.X", UrlTarget::NotFound),
+            ("http://127.0.0.1/PROBE.X", UrlTarget::Other),
+            // A % without two hex digits stays.
+            ("file:///C:/A%2G%", path("C:/A%2G%")),
+        ] {
+            assert_eq!(url_target(url.as_bytes()), target, "{url}");
         }
     }
 }
