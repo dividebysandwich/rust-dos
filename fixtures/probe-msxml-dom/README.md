@@ -86,14 +86,20 @@ on main at 6e0e7a8fb, `results-rust-dos-main.txt`, and on this branch,
   gives S_FALSE and leaves its out pointer as it was. A pattern MSXML
   can't read gives E_FAIL. Names match with case.
 - **Comparing with a number.** A filter's value may be a number
-  without quotes, as in Etherlords' mission files (`player[@id=1]`).
-  `[@id=2]`, `[@id = 2]`, `[@id=2.0]` and `[@id=02]` all select the
-  node whose id is "2", `[@id!=2]` the other one, and `[@id=-1]` none.
-  The ids are "1" and "2" only, so the probe doesn't show how a text
-  such as "02" or "2.0" compares with a number. The cases came after
-  the runs of rust-dos, so its results don't have them;
-  `selects_as_windows_98_se` in `src/win32/msxml/pattern.rs` checks
-  them.
+  without quotes, as in Etherlords' mission files (`player[@id=1]`):
+  an optional `-`, digits, then `.` and digits if any. `[@id=2]`,
+  `[@id = 2]`, `[@id=2.0]`, `[@id=02]` and `[@id=2.]` all select the
+  node whose id is "2". A pattern number that starts with `+` or `.`
+  (`+2`, `.5`), `-` alone and `1.2.3` give E_FAIL. The text compared
+  with it reads as a number more loosely, between white space, with a
+  sign and an exponent: "02", " 2 ", "2.0", "+2", "2e0", "2." and a
+  tab and a newline around "2" all equal 2, and "-.5" equals -0.5. A
+  text that isn't a number, such as "x", is neither equal nor unequal:
+  `[@id!=2]` doesn't select it. `[@id=.]` and `[@id=inf]` read the
+  right side as a path (the node itself, a child named inf) and select
+  nothing here. The number cases came after the runs of rust-dos, so
+  `results-rust-dos-*.txt` don't have them; the unit tests in
+  `src/win32/msxml/pattern.rs` check them.
 - **Parse errors.** The codes, the reasons (each ending with CRLF) and
   the places (line and linepos from 1, filepos from 0, srcText the
   line) are in the log for each case. A missing top-level element and

@@ -819,6 +819,37 @@ static void load_file(const char *label, VARIANT source, int async)
     IXMLDOMDocument_Release(doc);
 }
 
+/* Texts compared with a number in a filter: which ids read as 2, -0.5
+   and 0.5, and the patterns whose numbers can't be read. Each element's
+   name tells which id it has. */
+static void numbers(void)
+{
+    IXMLDOMDocument *doc = new_doc();
+    IXMLDOMElement *r;
+    if (!doc)
+        return;
+    load_text("numbers", doc,
+              "<r><a id='02'/><b id=' 2 '/><c id='2.0'/><d id='+2'/><e id='2e0'/>"
+              "<f id='x'/><g id='2'/><h id='-.5'/><i id='.5'/><j id='2.'/>"
+              "<k id='\t2\n'/></r>");
+    r = root_of(doc);
+    if (r) {
+        IXMLDOMNode *n = (IXMLDOMNode *)r;
+        select_log("numbers", n, "*[@id=2]");
+        select_log("numbers", n, "*[@id!=2]");
+        select_log("numbers", n, "*[@id=-0.5]");
+        select_log("numbers", n, "*[@id=.5]");
+        select_log("numbers", n, "*[@id=2.]");
+        select_log("numbers", n, "*[@id=+2]");
+        select_log("numbers", n, "*[@id=1.2.3]");
+        select_log("numbers", n, "*[@id=-]");
+        select_log("numbers", n, "*[@id=.]");
+        select_log("numbers", n, "*[@id=inf]");
+        IXMLDOMElement_Release(r);
+    }
+    IXMLDOMDocument_Release(doc);
+}
+
 static void dom(void)
 {
     IXMLDOMDocument *doc = new_doc();
@@ -1125,8 +1156,10 @@ int main(void)
     prog_id("Msxml");
     registrations();
     server();
-    if (!reg3)
+    if (!reg3) {
         dom();
+        numbers();
+    }
     fprintf(out, "done\n");
     fclose(out);
     CoUninitialize();

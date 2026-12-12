@@ -1045,4 +1045,25 @@ file VT_I4 filepos: hr 00000000 0
 file VT_I4 srcText: hr 00000001 (null)
 file VT_I4 url: hr 00000000 "5"
 file: no documentElement
+numbers loadXML: hr 00000000 -1
+numbers selectNodes(*[@id=2]): hr 00000000 list length 8: "a" "b" "c" "d" "e" "g" "j" "k"
+numbers selectSingleNode(*[@id=2]): hr 00000000 "a"
+numbers selectNodes(*[@id!=2]): hr 00000000 list length 2: "h" "i"
+numbers selectSingleNode(*[@id!=2]): hr 00000000 "h"
+numbers selectNodes(*[@id=-0.5]): hr 00000000 list length 1: "h"
+numbers selectSingleNode(*[@id=-0.5]): hr 00000000 "h"
+numbers selectNodes(*[@id=.5]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=.5]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=2.]): hr 00000000 list length 8: "a" "b" "c" "d" "e" "g" "j" "k"
+numbers selectSingleNode(*[@id=2.]): hr 00000000 "a"
+numbers selectNodes(*[@id=+2]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=+2]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=1.2.3]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=1.2.3]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=-]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=-]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=.]): hr 00000000 list length 0:
+numbers selectSingleNode(*[@id=.]): hr 00000001 (untouched)
+numbers selectNodes(*[@id=inf]): hr 00000000 list length 0:
+numbers selectSingleNode(*[@id=inf]): hr 00000001 (untouched)
 done

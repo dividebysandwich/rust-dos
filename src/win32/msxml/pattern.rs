@@ -35,11 +35,10 @@ enum Filter {
 enum Value {
     /// A quoted string, which the text matches as it is.
     Text(String),
-    /// A number written without quotes, which the text matches when it
-    /// reads as the same number (`number`). On Windows 98 SE, `2`, `2.0`
-    /// and `02` all select the node whose text is "2". The probe has no
-    /// text such as "02" or "2.0", so that these match `2` follows XPath
-    /// 1.0, which compares a text with a number as a number.
+    /// A number written without quotes (`pattern_number`). A text that
+    /// reads as a number (`text_number`) is equal to it or not, and one
+    /// that doesn't is neither, so `!=` doesn't select it either, as on
+    /// Windows 98 SE (fixtures/probe-msxml-dom).
     Number(f64),
 }
 
@@ -109,7 +108,7 @@ impl Reader<'_> {
         if let Some(text) = self.literal() {
             return Some(Value::Text(text));
         }
-        let (value, len) = number(self.rest())?;
+        let (value, len) = pattern_number(self.rest())?;
         self.at += len;
         Some(Value::Number(value))
     }
@@ -215,27 +214,64 @@ impl Reader<'_> {
 }
 
 /// The number at the start of `s` and its length: an optional `-`, then
-/// digits with at most one `.` among them, as in `2`, `-1`, `2.5` or
-/// `.5`. This is XPath 1.0's grammar of a number; a pattern's numbers
-/// and the texts compared with them are both read with it, so a text
-/// such as "+2", "2e0" or "inf" isn't a number.
-fn number(s: &str) -> Option<(f64, usize)> {
+/// digits, then a `.` and more digits if there are any, as in `2`, `-1`,
+/// `2.5` or `2.`. Windows 98 SE refuses a pattern whose number starts
+/// with `+` or `.`.
+fn pattern_number(s: &str) -> Option<(f64, usize)> {
     let sign = usize::from(s.starts_with('-'));
-    let body = &s[sign..];
-    let len = body
-        .find(|c: char| !c.is_ascii_digit() && c != '.')
-        .unwrap_or(body.len());
-    let digits = &body[..len];
-    if !digits.contains(|c: char| c.is_ascii_digit()) || digits.matches('.').count() > 1 {
+    let digits = |from: usize| {
+        s[from..]
+            .find(|c: char| !c.is_ascii_digit())
+            .map_or(s.len(), |i| from + i)
+    };
+    let whole = digits(sign);
+    if whole == sign {
         return None;
     }
-    Some((s[..sign + len].parse().ok()?, sign + len))
+    let len = if s[whole..].starts_with('.') {
+        digits(whole + 1)
+    } else {
+        whole
+    };
+    Some((s[..len].parse().ok()?, len))
 }
 
-/// Whether `text`, between XML's white space, reads as `value`.
-fn is_number(text: &str, value: f64) -> bool {
+/// The number a node's text reads as, between XML's white space, as
+/// Windows 98 SE reads it: a sign, digits with a `.` among them or
+/// around them, and an exponent, so "+2", "2e0", "02", "2." and ".5"
+/// are numbers, and "x" or "inf" isn't.
+fn text_number(text: &str) -> Option<f64> {
     let text = text.trim_matches(&[' ', '\t', '\r', '\n'][..]);
-    number(text).is_some_and(|(n, len)| len == text.len() && n == value)
+    let bytes = text.as_bytes();
+    let mut at = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let digits = |at: &mut usize| {
+        let from = *at;
+        while bytes.get(*at).is_some_and(u8::is_ascii_digit) {
+            *at += 1;
+        }
+        *at - from
+    };
+    let mut mantissa = digits(&mut at);
+    if bytes.get(at) == Some(&b'.') {
+        at += 1;
+        mantissa += digits(&mut at);
+    }
+    if mantissa == 0 {
+        return None;
+    }
+    if matches!(bytes.get(at), Some(b'e' | b'E')) {
+        at += 1;
+        if matches!(bytes.get(at), Some(b'+' | b'-')) {
+            at += 1;
+        }
+        if digits(&mut at) == 0 {
+            return None;
+        }
+    }
+    if at != bytes.len() {
+        return None;
+    }
+    text.parse().ok()
 }
 
 fn parse(pattern: &str) -> Option<Path> {
@@ -289,10 +325,10 @@ fn passes(tree: &Tree, node: usize, filter: &Filter, preserve: bool) -> bool {
         Some((equal, value)) => found.iter().any(|&f| {
             let text = tree.text(f, preserve);
             let same = match value {
-                Value::Text(value) => text == *value,
-                Value::Number(value) => is_number(&text, *value),
+                Value::Text(value) => Some(text == *value),
+                Value::Number(value) => text_number(&text).map(|n| n == *value),
             };
-            same == *equal
+            same == Some(*equal)
         }),
     }
 }
@@ -430,36 +466,28 @@ mod tests {
         assert_eq!(tree.nodes[tree.attribute(second, "id").unwrap()].value, "2");
     }
 
-    /// A number in a filter matches the texts that read as it, by
-    /// XPath 1.0's grammar of a number, and a pattern with a number
-    /// that grammar doesn't take can't be read.
+    /// Texts compared with a number, and the numbers a pattern can
+    /// have, as on Windows 98 SE (fixtures/probe-msxml-dom, "numbers").
     #[test]
-    fn numbers_match_texts_that_read_as_them() {
+    fn numbers_compare_as_windows_98_se() {
         let tree = dom::parse(
-            "<r><n i='a' v='2'/><n i='b' v='02'/><n i='c' v=' 2.0 '/>\
-             <n i='d' v='+2'/><n i='e' v='2e0'/><n i='f' v='inf'/>\
-             <n i='g' v='x'/><n i='h' v='-.5'/></r>",
+            "<r><a id='02'/><b id=' 2 '/><c id='2.0'/><d id='+2'/><e id='2e0'/>\
+             <f id='x'/><g id='2'/><h id='-.5'/><i id='.5'/><j id='2.'/>\
+             <k id='\t2\n'/></r>",
             false,
             true,
         )
         .unwrap();
-        let ids = |p: &str| {
-            select(&tree, ROOT, p, false).map(|nodes| {
-                nodes
-                    .into_iter()
-                    .map(|n| tree.nodes[tree.attribute(n, "i").unwrap()].value.clone())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-        };
-        assert_eq!(ids("r/n[@v=2]").unwrap(), "a b c");
-        assert_eq!(ids("r/n[@v!=2]").unwrap(), "d e f g h");
-        assert_eq!(ids("r/n[@v=-0.5]").unwrap(), "h");
-        assert_eq!(ids("r/n[@v=.5]").unwrap(), "");
-        assert_eq!(ids("r/n[@v=1.2.3]"), None);
-        assert_eq!(ids("r/n[@v=-]"), None);
-        assert_eq!(ids("r/n[@v=.]"), None);
-        assert_eq!(ids("r/n[@v=inf]"), None);
+        let root = tree.document_element().unwrap();
+        let list = |p: &str| names(&tree, root, p).map(|v| v.join(" "));
+        assert_eq!(list("*[@id=2]").unwrap(), "a b c d e g j k");
+        assert_eq!(list("*[@id!=2]").unwrap(), "h i");
+        assert_eq!(list("*[@id=-0.5]").unwrap(), "h");
+        assert_eq!(list("*[@id=2.]").unwrap(), "a b c d e g j k");
+        assert_eq!(list("*[@id=.5]"), None);
+        assert_eq!(list("*[@id=+2]"), None);
+        assert_eq!(list("*[@id=1.2.3]"), None);
+        assert_eq!(list("*[@id=-]"), None);
     }
 
     /// Under `//`, an index counts each parent's children by themselves.
