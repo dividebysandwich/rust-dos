@@ -1,0 +1,62 @@
+GetVersion C0000A04
+cd "C:\PRB" 1: current directory "C:\PRB"
+  "A:" 2 err 1234
+  "C:" 1 err 1234
+  "c:" 1 err 1234
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 1 err 1234
+cd "C:\" 1: current directory "C:\"
+  "A:" 2 err 1234
+  "C:" 3 err 2
+  "c:" 3 err 2
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 3 err 2
+cd "D:\" 1: current directory "D:\"
+  "A:" 2 err 1234
+  "C:" 3 err 2
+  "c:" 3 err 2
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 3 err 2
+cd "D:\DXSETUP" 1: current directory "D:\DXSETUP"
+  "A:" 2 err 1234
+  "C:" 3 err 2
+  "c:" 3 err 2
+  "D:" 1 err 1234
+  "d:" 1 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 1 err 1234
+  "C:." 3 err 2
+cd "C:\WINDOWS" 1: current directory "C:\WINDOWS"
+  "A:" 2 err 1234
+  "C:" 1 err 1234
+  "c:" 1 err 1234
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 1 err 1234
+done

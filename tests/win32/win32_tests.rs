@@ -24657,8 +24657,8 @@ fn get_logical_drive_strings_lists_the_drives_roots() {
 /// (`fixtures/probe-get-drive-type-paths`). Each case sets the last error
 /// to 1234 first and sets a bit of the exit code when both the answer and
 /// the last error are right. Bit 0: "C:\" is DRIVE_FIXED with
-/// ERROR_FILE_NOT_FOUND; bit 1: "C:" is DRIVE_NO_ROOT_DIR, error
-/// untouched; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
+/// ERROR_FILE_NOT_FOUND; bit 1: "C:", with C:\ the current directory, is
+/// too; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
 /// bit 3: "" is DRIVE_NO_ROOT_DIR with ERROR_BAD_PATHNAME; bit 4:
 /// "C:\WINDOWS" is DRIVE_NO_ROOT_DIR, error untouched; bit 5: so is
 /// "?"; bit 6: "1:", a colon after a character that isn't a letter, sets
@@ -24670,7 +24670,7 @@ fn get_drive_type_answers_for_roots_alone() {
     let mut data = vec![0u8; 0x100];
     let cases: [(&[u8], u32, u32); 8] = [
         (b"C:\\", 3, 2),
-        (b"C:", 1, 1234),
+        (b"C:", 3, 2),
         (b"Z:\\", 1, 1234),
         (b"", 1, 161),
         (b"C:\\WINDOWS", 1, 1234),
@@ -24704,6 +24704,64 @@ fn get_drive_type_answers_for_roots_alone() {
     });
     let (code, text) = run("drive_type", exe);
     assert_eq!(code, 0xFF, "{:?}", text);
+}
+
+/// GetDriveTypeA on a drive letter and a colon, which names the drive's
+/// current directory, as on Windows 98 SE
+/// (`fixtures/probe-get-drive-type-letter`): with C:\SUB the current
+/// directory, "C:" and "C:." are DRIVE_NO_ROOT_DIR and leave the last
+/// error as it was (bits 0 and 1 of the exit code), and "c:\" is still
+/// DRIVE_FIXED (bit 2). Back in C:\, "c:" is DRIVE_FIXED with
+/// ERROR_FILE_NOT_FOUND (bit 3).
+#[test]
+fn get_drive_type_of_a_letter_follows_the_current_directory() {
+    let names: &[&str] = &[
+        "GetDriveTypeA",
+        "SetLastError",
+        "GetLastError",
+        "CreateDirectoryA",
+        "SetCurrentDirectoryA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x100];
+    let texts: [&[u8]; 6] = [b"C:", b"C:.", b"c:\\", b"c:", b"C:\\SUB", b"C:\\"];
+    for (i, text) in texts.iter().enumerate() {
+        data[0x20 * i..0x20 * i + text.len()].copy_from_slice(text);
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let ask = |a: &mut CodeAssembler, i: u32, answer: i32, error: i32| {
+            a.push(1234)?;
+            a.call(l.import(1))?;
+            a.push(l.at(0x20 * i) as i32)?;
+            a.call(l.import(0))?;
+            a.mov(esi, eax)?;
+            a.call(l.import(2))?;
+            a.cmp(esi, answer)?;
+            a.sete(bl)?;
+            a.cmp(eax, error)?;
+            a.sete(al)?;
+            a.and(bl, al)?;
+            a.movzx(eax, bl)?;
+            a.shl(eax, i)?;
+            a.or(edi, eax)
+        };
+        a.xor(edi, edi)?;
+        a.push(0)?;
+        a.push(l.at(0x80) as i32)?;
+        a.call(l.import(3))?;
+        a.push(l.at(0x80) as i32)?;
+        a.call(l.import(4))?;
+        ask(a, 0, 1, 1234)?;
+        ask(a, 1, 1, 1234)?;
+        ask(a, 2, 3, 2)?;
+        a.push(l.at(0xA0) as i32)?;
+        a.call(l.import(4))?;
+        ask(a, 3, 3, 2)?;
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    let (code, text) = run("drive_type_letter", exe);
+    assert_eq!(code, 0x0F, "{:?}", text);
 }
 
 /// GetVolumeInformationA on C:\, a host folder: it gives "FAT" as the
