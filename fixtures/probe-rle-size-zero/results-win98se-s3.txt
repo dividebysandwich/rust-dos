@@ -1,0 +1,20 @@
+GetVersion c0000a04
+page committed
+== biSizeImage 16, codes end at the page end
+CreateDIBitmap: made
+GetDIBits 4 rows: 00 f8 f8 07
+SetDIBitsToDevice: 4, rows 303030 606060 909090 c0c0c0
+StretchDIBits: 4, rows 303030 606060 909090 c0c0c0
+== biSizeImage 0, codes end at the page end
+CreateDIBitmap: failed
+SetDIBitsToDevice: 0, rows cef00c 606060 909090 c0c0c0
+StretchDIBits: -1, rows 111111 111111 111111 111111
+== resource 101, 1080 bytes
+LoadBitmapA ...
+LoadBitmapA: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+LoadImageA: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+LoadImageA LR_CREATEDIBSECTION: 16x4 8 bits, GetDIBits 4 rows: 01 02 03 04
+CreateDialogParamA ...
+dialog made
+STM_GETIMAGE: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+done
