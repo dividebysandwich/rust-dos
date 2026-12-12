@@ -349,6 +349,55 @@ fn system_metric(index: i32) -> Vec<u8> {
 }
 
 #[test]
+fn an_overlapped_frame_adds_the_caption_only_at_the_top() {
+    assert_eq!(run(Win95, "cxframe", system_metric(32)).0, 4);
+    assert_eq!(run(Win95, "cycaption", system_metric(4)).0, 19);
+
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &["AdjustWindowRect"])];
+    let exe = program(imports, &[0; 16], |a, l| {
+        let fail = a.create_label();
+        // A 320 by 200 client at the origin, no menu.
+        a.mov(dword_ptr(l.at(8)), 320)?;
+        a.mov(dword_ptr(l.at(12)), 200)?;
+        a.push(0)?;
+        a.push(0x00CF_0000)?; // WS_OVERLAPPEDWINDOW
+        a.push(l.data)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+        expect_dword(a, fail, 2, l.at(0), -4i32 as u32)?;
+        expect_dword(a, fail, 3, l.at(4), -23i32 as u32)?;
+        expect_dword(a, fail, 4, l.at(8), 324)?;
+        expect_dword(a, fail, 5, l.at(12), 204)?;
+        end_checks(a, fail)
+    });
+    assert_eq!(run(Win95, "frame", exe).0, 0);
+}
+
+#[test]
+fn system_brush_indices_end_after_the_info_background() {
+    let names: &[&str] = &["GetSysColor", "GetSysColorBrush"];
+    let exe = program(&[("USER32.DLL", names)], &[0], |a, l| {
+        let fail = a.create_label();
+        a.push(15)?; // COLOR_BTNFACE
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 0xC0C0C0)?;
+        a.push(24)?; // COLOR_INFOBK
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 2, 0xE1FFFF)?;
+        a.push(24)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 3)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(25)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 4, 0)?;
+        end_checks(a, fail)
+    });
+    assert_eq!(run(Win95, "colors", exe).0, 0);
+}
+
+#[test]
 fn windows_98_has_the_virtual_screen_metrics() {
     // SM_CMONITORS and SM_CXVIRTUALSCREEN (640, 80h in its low byte).
     assert_eq!(run(Win98Se, "cmonitors", system_metric(80)).0, 1);
