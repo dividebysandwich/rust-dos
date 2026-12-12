@@ -32,7 +32,21 @@ program that uses the DOM through its vtables, as the game does.
   document type with no declarations), with each case's HRESULT and
   parse error fields;
 - load of a file there, by its path and a relative one, of a file with
-  an error, of a missing file and folder, an empty name and a number.
+  an error, of a missing file and folder, an empty name and a number;
+- filters that compare with a number, a string or another node, on
+  documents made for them, each logging its elements' ids and texts
+  and what each pattern selects: texts that read as numbers or don't,
+  white space around them, numbers in the pattern, how close a number
+  has to be to be equal, which of several nodes a comparison takes,
+  and each of XSL Patterns' operators (`=`, `!=`, `<`, `<=`, `>`, `>=`
+  and `$eq$` to `$ige$`, `and`, `or`, `$and$`, `$or$`, `$not$`);
+- what OLE Automation's VarR8FromStr, VarR4FromStr,
+  VarParseNumFromStr and VariantChangeType to VT_R8 make of some of
+  those texts, and the order CompareStringA and lstrcmpA give some
+  strings.
+
+selectNodes and selectSingleNode log the name of each node they give,
+and an element's id after it.
 
 When its folder holds a file named `REG3`, the probe instead registers
 MSXML 3 (`C:\WINDOWS\SYSTEM\MSXML3.DLL`, put there for the run) with
@@ -51,7 +65,7 @@ Windows machine), the program from the `run=` line of `WIN.INI`:
 II's setup installs.
 
 The built-in Windows 98 SE of rust-dos ran it through the same script
-on main at 6e0e7a8fb, `results-rust-dos-main.txt`, and on this branch,
+on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
 `results-rust-dos-branch.txt`.
 
 ## Results
@@ -85,21 +99,47 @@ on main at 6e0e7a8fb, `results-rust-dos-main.txt`, and on this branch,
   that finds nothing gives S_OK and an empty list; selectSingleNode
   gives S_FALSE and leaves its out pointer as it was. A pattern MSXML
   can't read gives E_FAIL. Names match with case.
+- **Comparing in a filter.** A filter compares the first node its left
+  side takes (a child element, an attribute, `text()` or `.`) with a
+  quoted string, a number or another node, whose first node counts too
+  (`sets`: `*[v=3]` selects `<a><v>3</v><v>2</v></a>` and not
+  `<b><v>2</v><v>3</v></b>`). The node's text is trimmed of white
+  space, whether preserveWhiteSpace is on or off, an attribute's too;
+  the quoted string isn't (`strings`: `[@id='2']` selects id " 2 ",
+  `[@id=' 2 ']` selects nothing). With a string or a node, the texts
+  compare as CompareStringA orders them, lower case before upper case
+  and "co-op" after "coop" (`order`, `allops`, `pathorder`; the
+  CompareStringA lines give the same order). `$i..$` operators
+  compare without case. A node with nothing there compares as nothing:
+  `[@id!=2]` doesn't select an element without an id.
 - **Comparing with a number.** A filter's value may be a number
   without quotes, as in Etherlords' mission files (`player[@id=1]`):
-  an optional `-`, digits, then `.` and digits if any. `[@id=2]`,
-  `[@id = 2]`, `[@id=2.0]`, `[@id=02]` and `[@id=2.]` all select the
-  node whose id is "2". A pattern number that starts with `+` or `.`
-  (`+2`, `.5`), `-` alone and `1.2.3` give E_FAIL. The text compared
-  with it reads as a number more loosely, between white space, with a
-  sign and an exponent: "02", " 2 ", "2.0", "+2", "2e0", "2." and a
-  tab and a newline around "2" all equal 2, and "-.5" equals -0.5. A
-  text that isn't a number, such as "x", is neither equal nor unequal:
-  `[@id!=2]` doesn't select it. `[@id=.]` and `[@id=inf]` read the
-  right side as a path (the node itself, a child named inf) and select
-  nothing here. The number cases came after the runs of rust-dos, so
-  `results-rust-dos-*.txt` don't have them; the unit tests in
-  `src/win32/msxml/pattern.rs` check them.
+  an optional `-` and spaces, digits, then `.` and digits if any, then
+  an exponent if any (`e`, `E`, `d` or `D`, a sign if any, digits).
+  `2`, `- 2`, `2.`, `2e-1`, `2D1`, `1e400` (infinity) and `1e-400`
+  (0) are numbers; `+2`, `.5`, `-.5`, `-`, `1.2.3`, `--2`, `2x`, `2e`,
+  `2,0` and `0x2` make selectNodes fail with E_FAIL (`numbers`,
+  `patnum`, `precision`, `tokens`). The text it is compared with reads
+  as VarR8FromStr reads it, which the `VarR8FromStr` lines show for the
+  same texts: "02", " 2 ", "+2", "2e0", "2d0", "&H2", "$2", "(2)"
+  (-2), "2-" (-2), "1,000" (1000) and "\t2\n" are numbers, and "x",
+  "2x", "2 3", "0x2", "inf", "nan", "1.#INF", "" and a no-break space
+  before "2" aren't. A text that isn't a number compares as nothing,
+  so no operator selects it. The two are equal when the text's number
+  `t` is within a millionth of |t| of the pattern's, and otherwise
+  ordered as numbers (`margin`: 1.000001 equals 1, 1.000002 and
+  0.999999 don't, which puts the factor between 0.999999 and 1.000001
+  millionths; `precision`: 2147483649 equals 2147483648). "1e400" reads
+  as infinity, which equals every number (`texts`, `margin`).
+- **Attributes keep their white space.** getAttribute gives a tab, a
+  line end and a carriage return written in an attribute as they are,
+  where XML 1.0 (section 3.3.3) turns them into spaces (`space`).
+- **Joining comparisons.** `and`, `or`, `$and$`, `$or$` and `$not$`
+  work on Windows (`operators`, `allops`); the built-in DLL fails
+  them (#3950).
+- **OLE Automation.** VarParseNumFromStr reads "2d1" as 2 with the
+  exponent 1; VarR8FromStr and VariantChangeType to VT_R8 make
+  "1e400" infinity, where VarR4FromStr gives DISP_E_OVERFLOW.
 - **Parse errors.** The codes, the reasons (each ending with CRLF) and
   the places (line and linepos from 1, filepos from 0, srcText the
   line) are in the log for each case. A missing top-level element and
@@ -121,6 +161,8 @@ what the probe reaches, apart from these:
   with the root folder current, where Windows 98 SE had `C:\MSX`, the
   probe's folder. The branch takes the name relative to the current
   folder.
+- Filters that join comparisons (`and`, `or`, `$and$`, `$or$`,
+  `$not$`) fail with E_FAIL (#3950).
 - The registry has no keys for MSXML's other classes (the XML parser,
   the data source object, XMLHTTP and the others), which no game has
   needed.

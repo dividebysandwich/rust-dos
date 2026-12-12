@@ -260,8 +260,8 @@ good x: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00
 good x xml: hr 00000000 "<x>&lt;AB&gt;\"'</x>"
 good root selectNodes(point): hr 00000000 list length 1: "point"
 good root selectSingleNode(point): hr 00000000 "point"
-good root selectNodes(nodes/node): hr 00000000 list length 2: "node" "node"
-good root selectSingleNode(nodes/node): hr 00000000 "node"
+good root selectNodes(nodes/node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+good root selectSingleNode(nodes/node): hr 00000000 "node" id "1"
 good root selectNodes(nodes): hr 00000000 list length 1: "nodes"
 good root selectSingleNode(nodes): hr 00000000 "nodes"
 good root selectNodes(nosuch): hr 00000000 list length 0:
@@ -274,12 +274,24 @@ good root selectNodes(.//b): hr 00000000 list length 2: "b" "b"
 good root selectSingleNode(.//b): hr 00000000 "b"
 good root selectNodes(@a): hr 00000000 list length 1: "a"
 good root selectSingleNode(@a): hr 00000000 "a"
-good root selectNodes(nodes/node[@id='2']): hr 00000000 list length 1: "node"
-good root selectSingleNode(nodes/node[@id='2']): hr 00000000 "node"
-good root selectNodes(nodes/node[1]): hr 00000000 list length 1: "node"
-good root selectSingleNode(nodes/node[1]): hr 00000000 "node"
-good root selectNodes(nodes/node[0]): hr 00000000 list length 1: "node"
-good root selectSingleNode(nodes/node[0]): hr 00000000 "node"
+good root selectNodes(nodes/node[@id='2']): hr 00000000 list length 1: "node" id "2"
+good root selectSingleNode(nodes/node[@id='2']): hr 00000000 "node" id "2"
+good root selectNodes(nodes/node[@id=2]): hr 00000000 list length 1: "node" id "2"
+good root selectSingleNode(nodes/node[@id=2]): hr 00000000 "node" id "2"
+good root selectNodes(nodes/node[@id = 2]): hr 00000000 list length 1: "node" id "2"
+good root selectSingleNode(nodes/node[@id = 2]): hr 00000000 "node" id "2"
+good root selectNodes(nodes/node[@id=2.0]): hr 00000000 list length 1: "node" id "2"
+good root selectSingleNode(nodes/node[@id=2.0]): hr 00000000 "node" id "2"
+good root selectNodes(nodes/node[@id=02]): hr 00000000 list length 1: "node" id "2"
+good root selectSingleNode(nodes/node[@id=02]): hr 00000000 "node" id "2"
+good root selectNodes(nodes/node[@id!=2]): hr 00000000 list length 1: "node" id "1"
+good root selectSingleNode(nodes/node[@id!=2]): hr 00000000 "node" id "1"
+good root selectNodes(nodes/node[@id=-1]): hr 00000000 list length 0:
+good root selectSingleNode(nodes/node[@id=-1]): hr 00000001 (untouched)
+good root selectNodes(nodes/node[1]): hr 00000000 list length 1: "node" id "2"
+good root selectSingleNode(nodes/node[1]): hr 00000000 "node" id "2"
+good root selectNodes(nodes/node[0]): hr 00000000 list length 1: "node" id "1"
+good root selectSingleNode(nodes/node[0]): hr 00000000 "node" id "1"
 good root selectNodes(nodes/node/@id): hr 00000000 list length 2: "id" "id"
 good root selectSingleNode(nodes/node/@id): hr 00000000 "id"
 good root selectNodes(..): hr 00000000 list length 1: "#document"
@@ -296,14 +308,14 @@ good root selectNodes(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
 good root selectSingleNode(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
 good root selectNodes([): hr 80004005 (untouched)
 good root selectSingleNode([): hr 80004005 (untouched)
-good doc selectNodes(root/nodes/node): hr 00000000 list length 2: "node" "node"
-good doc selectSingleNode(root/nodes/node): hr 00000000 "node"
+good doc selectNodes(root/nodes/node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+good doc selectSingleNode(root/nodes/node): hr 00000000 "node" id "1"
 good doc selectNodes(root): hr 00000000 list length 1: "root"
 good doc selectSingleNode(root): hr 00000000 "root"
 good doc selectNodes(nodes): hr 00000000 list length 0:
 good doc selectSingleNode(nodes): hr 00000001 (untouched)
-good doc selectNodes(//node): hr 00000000 list length 2: "node" "node"
-good doc selectSingleNode(//node): hr 00000000 "node"
+good doc selectNodes(//node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+good doc selectSingleNode(//node): hr 00000000 "node" id "1"
 good doc getElementsByTagName("b"): hr 00000000 length 2
 good doc getElementsByTagName("*"): hr 00000000 length 10
 good doc getElementsByTagName("node"): hr 00000000 length 2
@@ -455,8 +467,8 @@ white x: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 0
 white x xml: hr 00000000 "<x>&lt;AB&gt;\"'</x>"
 white root selectNodes(point): hr 00000000 list length 1: "point"
 white root selectSingleNode(point): hr 00000000 "point"
-white root selectNodes(nodes/node): hr 00000000 list length 2: "node" "node"
-white root selectSingleNode(nodes/node): hr 00000000 "node"
+white root selectNodes(nodes/node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+white root selectSingleNode(nodes/node): hr 00000000 "node" id "1"
 white root selectNodes(nodes): hr 00000000 list length 1: "nodes"
 white root selectSingleNode(nodes): hr 00000000 "nodes"
 white root selectNodes(nosuch): hr 00000000 list length 0:
@@ -469,12 +481,24 @@ white root selectNodes(.//b): hr 00000000 list length 2: "b" "b"
 white root selectSingleNode(.//b): hr 00000000 "b"
 white root selectNodes(@a): hr 00000000 list length 1: "a"
 white root selectSingleNode(@a): hr 00000000 "a"
-white root selectNodes(nodes/node[@id='2']): hr 00000000 list length 1: "node"
-white root selectSingleNode(nodes/node[@id='2']): hr 00000000 "node"
-white root selectNodes(nodes/node[1]): hr 00000000 list length 1: "node"
-white root selectSingleNode(nodes/node[1]): hr 00000000 "node"
-white root selectNodes(nodes/node[0]): hr 00000000 list length 1: "node"
-white root selectSingleNode(nodes/node[0]): hr 00000000 "node"
+white root selectNodes(nodes/node[@id='2']): hr 00000000 list length 1: "node" id "2"
+white root selectSingleNode(nodes/node[@id='2']): hr 00000000 "node" id "2"
+white root selectNodes(nodes/node[@id=2]): hr 00000000 list length 1: "node" id "2"
+white root selectSingleNode(nodes/node[@id=2]): hr 00000000 "node" id "2"
+white root selectNodes(nodes/node[@id = 2]): hr 00000000 list length 1: "node" id "2"
+white root selectSingleNode(nodes/node[@id = 2]): hr 00000000 "node" id "2"
+white root selectNodes(nodes/node[@id=2.0]): hr 00000000 list length 1: "node" id "2"
+white root selectSingleNode(nodes/node[@id=2.0]): hr 00000000 "node" id "2"
+white root selectNodes(nodes/node[@id=02]): hr 00000000 list length 1: "node" id "2"
+white root selectSingleNode(nodes/node[@id=02]): hr 00000000 "node" id "2"
+white root selectNodes(nodes/node[@id!=2]): hr 00000000 list length 1: "node" id "1"
+white root selectSingleNode(nodes/node[@id!=2]): hr 00000000 "node" id "1"
+white root selectNodes(nodes/node[@id=-1]): hr 00000000 list length 0:
+white root selectSingleNode(nodes/node[@id=-1]): hr 00000001 (untouched)
+white root selectNodes(nodes/node[1]): hr 00000000 list length 1: "node" id "2"
+white root selectSingleNode(nodes/node[1]): hr 00000000 "node" id "2"
+white root selectNodes(nodes/node[0]): hr 00000000 list length 1: "node" id "1"
+white root selectSingleNode(nodes/node[0]): hr 00000000 "node" id "1"
 white root selectNodes(nodes/node/@id): hr 00000000 list length 2: "id" "id"
 white root selectSingleNode(nodes/node/@id): hr 00000000 "id"
 white root selectNodes(..): hr 00000000 list length 1: "#document"
@@ -491,14 +515,14 @@ white root selectNodes(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
 white root selectSingleNode(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
 white root selectNodes([): hr 80004005 (untouched)
 white root selectSingleNode([): hr 80004005 (untouched)
-white doc selectNodes(root/nodes/node): hr 00000000 list length 2: "node" "node"
-white doc selectSingleNode(root/nodes/node): hr 00000000 "node"
+white doc selectNodes(root/nodes/node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+white doc selectSingleNode(root/nodes/node): hr 00000000 "node" id "1"
 white doc selectNodes(root): hr 00000000 list length 1: "root"
 white doc selectSingleNode(root): hr 00000000 "root"
 white doc selectNodes(nodes): hr 00000000 list length 0:
 white doc selectSingleNode(nodes): hr 00000001 (untouched)
-white doc selectNodes(//node): hr 00000000 list length 2: "node" "node"
-white doc selectSingleNode(//node): hr 00000000 "node"
+white doc selectNodes(//node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+white doc selectSingleNode(//node): hr 00000000 "node" id "1"
 white doc getElementsByTagName("b"): hr 00000000 length 2
 white doc getElementsByTagName("*"): hr 00000000 length 10
 white doc getElementsByTagName("node"): hr 00000000 length 2
@@ -842,4 +866,616 @@ file VT_I4 filepos: hr 00000000 0
 file VT_I4 srcText: hr 00000001 (null)
 file VT_I4 url: hr 00000000 "5"
 file: no documentElement
+numbers loadXML: hr 00000000 -1
+numbers selectNodes(*[@id=2]): hr 00000000 list length 8: "a" id "02" "b" id " 2 " "c" id "2.0" "d" id "+2" "e" id "2e0" "g" id "2" "j" id "2." "k" id "\t2\n"
+numbers selectSingleNode(*[@id=2]): hr 00000000 "a" id "02"
+numbers selectNodes(*[@id!=2]): hr 00000000 list length 2: "h" id "-.5" "i" id ".5"
+numbers selectSingleNode(*[@id!=2]): hr 00000000 "h" id "-.5"
+numbers selectNodes(*[@id=-0.5]): hr 00000000 list length 1: "h" id "-.5"
+numbers selectSingleNode(*[@id=-0.5]): hr 00000000 "h" id "-.5"
+numbers selectNodes(*[@id=.5]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=.5]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=2.]): hr 00000000 list length 8: "a" id "02" "b" id " 2 " "c" id "2.0" "d" id "+2" "e" id "2e0" "g" id "2" "j" id "2." "k" id "\t2\n"
+numbers selectSingleNode(*[@id=2.]): hr 00000000 "a" id "02"
+numbers selectNodes(*[@id=+2]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=+2]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=1.2.3]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=1.2.3]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=-]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=-]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=.]): hr 00000000 list length 0:
+numbers selectSingleNode(*[@id=.]): hr 00000001 (untouched)
+numbers selectNodes(*[@id=inf]): hr 00000000 list length 0:
+numbers selectSingleNode(*[@id=inf]): hr 00000001 (untouched)
+-- texts, preserveWhiteSpace off
+texts loadXML: hr 00000000 -1
+texts element "a" id "2e1" text ""
+texts element "b" id "2x" text ""
+texts element "c" id "2 3" text ""
+texts element "d" id "2d0" text ""
+texts element "e" id "1,000" text ""
+texts element "f" id "(2)" text ""
+texts element "g" id "&H2" text ""
+texts element "h" id "" text ""
+texts element "i" id "inf" text ""
+texts element "j" id "1.#INF" text ""
+texts element "k" id "nan" text ""
+texts element "l" id "0.5" text ""
+texts element "m" id ".5" text ""
+texts element "n" id "-0" text ""
+texts element "o" id "0x2" text ""
+texts element "p" id "2.5e-1" text ""
+texts element "q" id " " text ""
+texts element "s" id "1e400" text ""
+texts element "t" id "2E0" text ""
+texts element "u" id "$2" text ""
+texts element "v" id "2-" text ""
+texts element "w" id "- 2" text ""
+texts element "x" id "2.5.1" text ""
+texts element "y" id "1e" text ""
+texts selectNodes(*[@id=2]): hr 00000000 list length 5: "d" id "2d0" "g" id "&H2" "s" id "1e400" "t" id "2E0" "u" id "$2"
+texts selectSingleNode(*[@id=2]): hr 00000000 "d" id "2d0"
+texts selectNodes(*[@id!=2]): hr 00000000 list length 9: "a" id "2e1" "e" id "1,000" "f" id "(2)" "l" id "0.5" "m" id ".5" "n" id "-0" "p" id "2.5e-1" "v" id "2-" "w" id "- 2"
+texts selectSingleNode(*[@id!=2]): hr 00000000 "a" id "2e1"
+texts selectNodes(*[@id=20]): hr 00000000 list length 2: "a" id "2e1" "s" id "1e400"
+texts selectSingleNode(*[@id=20]): hr 00000000 "a" id "2e1"
+texts selectNodes(*[@id=1000]): hr 00000000 list length 2: "e" id "1,000" "s" id "1e400"
+texts selectSingleNode(*[@id=1000]): hr 00000000 "e" id "1,000"
+texts selectNodes(*[@id=-2]): hr 00000000 list length 4: "f" id "(2)" "s" id "1e400" "v" id "2-" "w" id "- 2"
+texts selectSingleNode(*[@id=-2]): hr 00000000 "f" id "(2)"
+texts selectNodes(*[@id=0]): hr 00000000 list length 2: "n" id "-0" "s" id "1e400"
+texts selectSingleNode(*[@id=0]): hr 00000000 "n" id "-0"
+texts selectNodes(*[@id=0.5]): hr 00000000 list length 3: "l" id "0.5" "m" id ".5" "s" id "1e400"
+texts selectSingleNode(*[@id=0.5]): hr 00000000 "l" id "0.5"
+texts selectNodes(*[@id=0.25]): hr 00000000 list length 2: "p" id "2.5e-1" "s" id "1e400"
+texts selectSingleNode(*[@id=0.25]): hr 00000000 "p" id "2.5e-1"
+texts selectNodes(*[@id=1]): hr 00000000 list length 1: "s" id "1e400"
+texts selectSingleNode(*[@id=1]): hr 00000000 "s" id "1e400"
+texts selectNodes(*[@id=2.5]): hr 00000000 list length 1: "s" id "1e400"
+texts selectSingleNode(*[@id=2.5]): hr 00000000 "s" id "1e400"
+-- space, preserveWhiteSpace off
+space loadXML: hr 00000000 -1
+space element "a" id "\t2\n" text ""
+space element "b" id "\t2\n" text ""
+space element "c" id "\r2" text ""
+space element "d" id "\u00A02" text ""
+space element "e" id "\r\n2" text ""
+space element "f" id "2 " text ""
+space selectNodes(*[@id=2]): hr 00000000 list length 5: "a" id "\t2\n" "b" id "\t2\n" "c" id "\r2" "e" id "\r\n2" "f" id "2 "
+space selectSingleNode(*[@id=2]): hr 00000000 "a" id "\t2\n"
+space selectNodes(*[@id!=2]): hr 00000000 list length 0:
+space selectSingleNode(*[@id!=2]): hr 00000001 (untouched)
+-- child, preserveWhiteSpace off
+child loadXML: hr 00000000 -1
+child element "a" id "2" text "2"
+child element "b" id "3" text "2"
+child element "c" text "x"
+child element "d" text "23"
+child element "e" text ""
+child element "f" id "" text ""
+child element "g" id "3" text ""
+child element "h" text "2"
+child element "i" text "2"
+child element "j" text "2"
+child selectNodes(*[v=2]): hr 00000000 list length 3: "a" id "2" "b" id "3" "d"
+child selectSingleNode(*[v=2]): hr 00000000 "a" id "2"
+child selectNodes(*[v!=2]): hr 00000000 list length 0:
+child selectSingleNode(*[v!=2]): hr 00000001 (untouched)
+child selectNodes(*[v='2']): hr 00000000 list length 3: "a" id "2" "b" id "3" "d"
+child selectSingleNode(*[v='2']): hr 00000000 "a" id "2"
+child selectNodes(*[v=' 2 ']): hr 00000000 list length 0:
+child selectSingleNode(*[v=' 2 ']): hr 00000001 (untouched)
+child selectNodes(*[text()=2]): hr 00000000 list length 3: "h" "i" "j"
+child selectSingleNode(*[text()=2]): hr 00000000 "h"
+child selectNodes(*[text()!=2]): hr 00000000 list length 0:
+child selectSingleNode(*[text()!=2]): hr 00000001 (untouched)
+child selectNodes(*[.=2]): hr 00000000 list length 5: "a" id "2" "b" id "3" "h" "i" "j"
+child selectSingleNode(*[.=2]): hr 00000000 "a" id "2"
+child selectNodes(*[.='2']): hr 00000000 list length 5: "a" id "2" "b" id "3" "h" "i" "j"
+child selectSingleNode(*[.='2']): hr 00000000 "a" id "2"
+child selectNodes(*[@id!=2]): hr 00000000 list length 2: "b" id "3" "g" id "3"
+child selectSingleNode(*[@id!=2]): hr 00000000 "b" id "3"
+child selectNodes(*[@id!=3]): hr 00000000 list length 1: "a" id "2"
+child selectSingleNode(*[@id!=3]): hr 00000000 "a" id "2"
+child selectNodes(*[@id='']): hr 00000000 list length 1: "f" id ""
+child selectSingleNode(*[@id='']): hr 00000000 "f" id ""
+child selectNodes(*[@id!='x']): hr 00000000 list length 4: "a" id "2" "b" id "3" "f" id "" "g" id "3"
+child selectSingleNode(*[@id!='x']): hr 00000000 "a" id "2"
+-- child, preserveWhiteSpace on
+child loadXML: hr 00000000 -1
+child element "a" id "2" text "\t2\n"
+child element "b" id "3" text " 2 "
+child element "c" text "x"
+child element "d" text "23"
+child element "e" text ""
+child element "f" id "" text ""
+child element "g" id "3" text ""
+child element "h" text "2"
+child element "i" text " 2 "
+child element "j" text "2"
+child selectNodes(*[v=2]): hr 00000000 list length 3: "a" id "2" "b" id "3" "d"
+child selectSingleNode(*[v=2]): hr 00000000 "a" id "2"
+child selectNodes(*[v!=2]): hr 00000000 list length 0:
+child selectSingleNode(*[v!=2]): hr 00000001 (untouched)
+child selectNodes(*[v='2']): hr 00000000 list length 3: "a" id "2" "b" id "3" "d"
+child selectSingleNode(*[v='2']): hr 00000000 "a" id "2"
+child selectNodes(*[v=' 2 ']): hr 00000000 list length 0:
+child selectSingleNode(*[v=' 2 ']): hr 00000001 (untouched)
+child selectNodes(*[text()=2]): hr 00000000 list length 3: "h" "i" "j"
+child selectSingleNode(*[text()=2]): hr 00000000 "h"
+child selectNodes(*[text()!=2]): hr 00000000 list length 0:
+child selectSingleNode(*[text()!=2]): hr 00000001 (untouched)
+child selectNodes(*[.=2]): hr 00000000 list length 5: "a" id "2" "b" id "3" "h" "i" "j"
+child selectSingleNode(*[.=2]): hr 00000000 "a" id "2"
+child selectNodes(*[.='2']): hr 00000000 list length 5: "a" id "2" "b" id "3" "h" "i" "j"
+child selectSingleNode(*[.='2']): hr 00000000 "a" id "2"
+child selectNodes(*[@id!=2]): hr 00000000 list length 2: "b" id "3" "g" id "3"
+child selectSingleNode(*[@id!=2]): hr 00000000 "b" id "3"
+child selectNodes(*[@id!=3]): hr 00000000 list length 1: "a" id "2"
+child selectSingleNode(*[@id!=3]): hr 00000000 "a" id "2"
+child selectNodes(*[@id='']): hr 00000000 list length 1: "f" id ""
+child selectSingleNode(*[@id='']): hr 00000000 "f" id ""
+child selectNodes(*[@id!='x']): hr 00000000 list length 4: "a" id "2" "b" id "3" "f" id "" "g" id "3"
+child selectSingleNode(*[@id!='x']): hr 00000000 "a" id "2"
+-- paths, preserveWhiteSpace off
+paths loadXML: hr 00000000 -1
+paths element "n" id "v" text "v"
+paths element "m" id "q" text "q"
+paths element "o" id "w" text ""
+paths element "p" id "1" text ""
+paths element "s" id "z" text "yz"
+paths element "t" id "2" text "2"
+paths element "u" id "nan" text "nan"
+paths selectNodes(*[@id=inf]): hr 00000000 list length 2: "n" id "v" "t" id "2"
+paths selectSingleNode(*[@id=inf]): hr 00000000 "n" id "v"
+paths selectNodes(*[@id!=inf]): hr 00000000 list length 0:
+paths selectSingleNode(*[@id!=inf]): hr 00000001 (untouched)
+paths selectNodes(*[@id=.]): hr 00000000 list length 4: "n" id "v" "m" id "q" "t" id "2" "u" id "nan"
+paths selectSingleNode(*[@id=.]): hr 00000000 "n" id "v"
+paths selectNodes(*[@id!=.]): hr 00000000 list length 3: "o" id "w" "p" id "1" "s" id "z"
+paths selectSingleNode(*[@id!=.]): hr 00000000 "o" id "w"
+paths selectNodes(*[@id=@other]): hr 00000000 list length 1: "o" id "w"
+paths selectSingleNode(*[@id=@other]): hr 00000000 "o" id "w"
+paths selectNodes(*[@id!=@other]): hr 00000000 list length 1: "p" id "1"
+paths selectSingleNode(*[@id!=@other]): hr 00000000 "p" id "1"
+paths selectNodes(*[@id=sub]): hr 00000000 list length 0:
+paths selectSingleNode(*[@id=sub]): hr 00000001 (untouched)
+paths selectNodes(*[@id=nan]): hr 00000000 list length 1: "u" id "nan"
+paths selectSingleNode(*[@id=nan]): hr 00000000 "u" id "nan"
+paths selectNodes(*[@id=text()]): hr 00000000 list length 1: "m" id "q"
+paths selectSingleNode(*[@id=text()]): hr 00000000 "m" id "q"
+paths selectNodes(*[@id=*]): hr 00000000 list length 3: "n" id "v" "t" id "2" "u" id "nan"
+paths selectSingleNode(*[@id=*]): hr 00000000 "n" id "v"
+-- patnum, preserveWhiteSpace off
+patnum loadXML: hr 00000000 -1
+patnum element "a" id "2" text ""
+patnum element "b" id "20" text ""
+patnum element "c" id "-0.5" text ""
+patnum element "d" id "0.5" text ""
+patnum element "e" id "2147483648" text ""
+patnum element "f" id "2147483649" text ""
+patnum element "g" id "4294967298" text ""
+patnum element "h" id "9007199254740992" text ""
+patnum element "i" id "9007199254740993" text ""
+patnum element "j" id "2.5" text ""
+patnum element "k" id "0" text ""
+patnum element "l" id "1" text ""
+patnum selectNodes(*[@id=2e0]): hr 00000000 list length 1: "a" id "2"
+patnum selectSingleNode(*[@id=2e0]): hr 00000000 "a" id "2"
+patnum selectNodes(*[@id=2E1]): hr 00000000 list length 1: "b" id "20"
+patnum selectSingleNode(*[@id=2E1]): hr 00000000 "b" id "20"
+patnum selectNodes(*[@id=-.5]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=-.5]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=- 2]): hr 00000000 list length 0:
+patnum selectSingleNode(*[@id=- 2]): hr 00000001 (untouched)
+patnum selectNodes(*[@id=2x]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=2x]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=0.5]): hr 00000000 list length 1: "d" id "0.5"
+patnum selectSingleNode(*[@id=0.5]): hr 00000000 "d" id "0.5"
+patnum selectNodes(*[@id=2.50]): hr 00000000 list length 1: "j" id "2.5"
+patnum selectSingleNode(*[@id=2.50]): hr 00000000 "j" id "2.5"
+patnum selectNodes(*[@id=-0]): hr 00000000 list length 1: "k" id "0"
+patnum selectSingleNode(*[@id=-0]): hr 00000000 "k" id "0"
+patnum selectNodes(*[@id=00]): hr 00000000 list length 1: "k" id "0"
+patnum selectSingleNode(*[@id=00]): hr 00000000 "k" id "0"
+patnum selectNodes(*[@id=2 ]): hr 00000000 list length 1: "a" id "2"
+patnum selectSingleNode(*[@id=2 ]): hr 00000000 "a" id "2"
+patnum selectNodes(*[@id=2147483648]): hr 00000000 list length 2: "e" id "2147483648" "f" id "2147483649"
+patnum selectSingleNode(*[@id=2147483648]): hr 00000000 "e" id "2147483648"
+patnum selectNodes(*[@id=4294967298]): hr 00000000 list length 1: "g" id "4294967298"
+patnum selectSingleNode(*[@id=4294967298]): hr 00000000 "g" id "4294967298"
+patnum selectNodes(*[@id=9007199254740993]): hr 00000000 list length 2: "h" id "9007199254740992" "i" id "9007199254740993"
+patnum selectSingleNode(*[@id=9007199254740993]): hr 00000000 "h" id "9007199254740992"
+-- operators, preserveWhiteSpace off
+operators loadXML: hr 00000000 -1
+operators element "a" id "2" text ""
+operators element "b" id "20" text ""
+operators element "c" id "1" text ""
+operators element "d" id "3" text ""
+operators element "e" id "x" text ""
+operators selectNodes(*[@id>1]): hr 00000000 list length 3: "a" id "2" "b" id "20" "d" id "3"
+operators selectSingleNode(*[@id>1]): hr 00000000 "a" id "2"
+operators selectNodes(*[@id $gt$ 1]): hr 00000000 list length 3: "a" id "2" "b" id "20" "d" id "3"
+operators selectSingleNode(*[@id $gt$ 1]): hr 00000000 "a" id "2"
+operators selectNodes(*[@id<3]): hr 00000000 list length 2: "a" id "2" "c" id "1"
+operators selectSingleNode(*[@id<3]): hr 00000000 "a" id "2"
+operators selectNodes(*[@id $lt$ 3]): hr 00000000 list length 2: "a" id "2" "c" id "1"
+operators selectSingleNode(*[@id $lt$ 3]): hr 00000000 "a" id "2"
+operators selectNodes(*[@id>=2]): hr 00000000 list length 3: "a" id "2" "b" id "20" "d" id "3"
+operators selectSingleNode(*[@id>=2]): hr 00000000 "a" id "2"
+operators selectNodes(*[@id $ge$ 2]): hr 00000000 list length 3: "a" id "2" "b" id "20" "d" id "3"
+operators selectSingleNode(*[@id $ge$ 2]): hr 00000000 "a" id "2"
+operators selectNodes(*[@id $eq$ 2]): hr 00000000 list length 1: "a" id "2"
+operators selectSingleNode(*[@id $eq$ 2]): hr 00000000 "a" id "2"
+operators selectNodes(*[@id $ne$ 2]): hr 00000000 list length 3: "b" id "20" "c" id "1" "d" id "3"
+operators selectSingleNode(*[@id $ne$ 2]): hr 00000000 "b" id "20"
+operators selectNodes(*[@id $ieq$ '2']): hr 00000000 list length 1: "a" id "2"
+operators selectSingleNode(*[@id $ieq$ '2']): hr 00000000 "a" id "2"
+operators selectNodes(*[@id=2 $or$ @id=20]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id=2 $or$ @id=20]): hr 80004005 (untouched)
+operators selectNodes(*[@id=2 or @id=20]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id=2 or @id=20]): hr 80004005 (untouched)
+operators selectNodes(*[@id=2 $and$ @id='2']): hr 80004005 (untouched)
+operators selectSingleNode(*[@id=2 $and$ @id='2']): hr 80004005 (untouched)
+VarR8FromStr "2": hr 00000000 2
+VarR8FromStr "02": hr 00000000 2
+VarR8FromStr " 2 ": hr 00000000 2
+VarR8FromStr "+2": hr 00000000 2
+VarR8FromStr "2e0": hr 00000000 2
+VarR8FromStr "2E0": hr 00000000 2
+VarR8FromStr "2e1": hr 00000000 20
+VarR8FromStr "2d0": hr 00000000 2
+VarR8FromStr "2D1": hr 00000000 20
+VarR8FromStr "2x": hr 80020005 12345
+VarR8FromStr "2 3": hr 80020005 12345
+VarR8FromStr "1,000": hr 00000000 1000
+VarR8FromStr "(2)": hr 00000000 -2
+VarR8FromStr "&H2": hr 00000000 2
+VarR8FromStr "&O7": hr 00000000 7
+VarR8FromStr "": hr 80020005 12345
+VarR8FromStr " ": hr 80020005 12345
+VarR8FromStr "inf": hr 80020005 12345
+VarR8FromStr "1.#INF": hr 80020005 12345
+VarR8FromStr "nan": hr 80020005 12345
+VarR8FromStr "0.5": hr 00000000 0.5
+VarR8FromStr ".5": hr 00000000 0.5
+VarR8FromStr "-0": hr 00000000 0
+VarR8FromStr "0x2": hr 80020005 12345
+VarR8FromStr "2.5e-1": hr 00000000 0.25
+VarR8FromStr "1e400": hr 00000000 inf
+VarR8FromStr "$2": hr 00000000 2
+VarR8FromStr "2-": hr 00000000 -2
+VarR8FromStr "- 2": hr 00000000 -2
+VarR8FromStr "2.5.1": hr 80020005 12345
+VarR8FromStr "1e": hr 80020005 12345
+VarR8FromStr "\t2\n": hr 00000000 2
+VarR8FromStr "\r2": hr 00000000 2
+VarR8FromStr "\u00A02": hr 80020005 12345
+VarR8FromStr "2.": hr 00000000 2
+VarR8FromStr "16777217": hr 00000000 16777217
+VarR8FromStr "100000001": hr 00000000 100000001
+VarR8FromStr "1000000001": hr 00000000 1000000001
+VarR8FromStr "2147483649": hr 00000000 2147483649
+VarR8FromStr "4294967298": hr 00000000 4294967298
+VarR8FromStr "9007199254740993": hr 00000000 9007199254740992
+VarR8FromStr "1.0000001": hr 00000000 1.0000001
+VarR8FromStr "1.00000001": hr 00000000 1.0000000099999999
+VarR8FromStr "123456789012": hr 00000000 123456789012
+-- precision, preserveWhiteSpace off
+precision loadXML: hr 00000000 -1
+precision element "a" id "16777217" text ""
+precision element "b" id "100000001" text ""
+precision element "c" id "1000000001" text ""
+precision element "d" id "1.0000001" text ""
+precision element "e" id "1.00000001" text ""
+precision element "f" id "123456789012" text ""
+precision element "g" id "2147483649" text ""
+precision element "h" id "-2" text ""
+precision element "i" id "2" text ""
+precision element "j" id "5" text ""
+precision element "k" id "x" text ""
+precision selectNodes(*[@id=16777216]): hr 00000000 list length 1: "a" id "16777217"
+precision selectSingleNode(*[@id=16777216]): hr 00000000 "a" id "16777217"
+precision selectNodes(*[@id=100000000]): hr 00000000 list length 1: "b" id "100000001"
+precision selectSingleNode(*[@id=100000000]): hr 00000000 "b" id "100000001"
+precision selectNodes(*[@id=1000000000]): hr 00000000 list length 1: "c" id "1000000001"
+precision selectSingleNode(*[@id=1000000000]): hr 00000000 "c" id "1000000001"
+precision selectNodes(*[@id=1]): hr 00000000 list length 2: "d" id "1.0000001" "e" id "1.00000001"
+precision selectSingleNode(*[@id=1]): hr 00000000 "d" id "1.0000001"
+precision selectNodes(*[@id=123456789000]): hr 00000000 list length 1: "f" id "123456789012"
+precision selectSingleNode(*[@id=123456789000]): hr 00000000 "f" id "123456789012"
+precision selectNodes(*[@id=2147483648]): hr 00000000 list length 1: "g" id "2147483649"
+precision selectSingleNode(*[@id=2147483648]): hr 00000000 "g" id "2147483649"
+precision selectNodes(*[@id=1e400]): hr 00000000 list length 0:
+precision selectSingleNode(*[@id=1e400]): hr 00000001 (untouched)
+precision selectNodes(*[@id=1e308]): hr 00000000 list length 0:
+precision selectSingleNode(*[@id=1e308]): hr 00000001 (untouched)
+precision selectNodes(*[@id=- 2]): hr 00000000 list length 1: "h" id "-2"
+precision selectSingleNode(*[@id=- 2]): hr 00000000 "h" id "-2"
+precision selectNodes(*[@id=-2]): hr 00000000 list length 1: "h" id "-2"
+precision selectSingleNode(*[@id=-2]): hr 00000000 "h" id "-2"
+precision selectNodes(*[@id=2d0]): hr 00000000 list length 1: "i" id "2"
+precision selectSingleNode(*[@id=2d0]): hr 00000000 "i" id "2"
+precision selectNodes(*[@id=.5e1]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=.5e1]): hr 80004005 (untouched)
+-- sets, preserveWhiteSpace off
+sets loadXML: hr 00000000 -1
+sets element "a" id "z" text "32zy02"
+sets element "b" id "y" text "23zy"
+sets element "c" id "2" text "02"
+sets element "d" id "02" text "2"
+sets selectNodes(*[v=2]): hr 00000000 list length 1: "b" id "y"
+sets selectSingleNode(*[v=2]): hr 00000000 "b" id "y"
+sets selectNodes(*[v!=2]): hr 00000000 list length 1: "a" id "z"
+sets selectSingleNode(*[v!=2]): hr 00000000 "a" id "z"
+sets selectNodes(*[v=3]): hr 00000000 list length 1: "a" id "z"
+sets selectSingleNode(*[v=3]): hr 00000000 "a" id "z"
+sets selectNodes(*[v!=3]): hr 00000000 list length 1: "b" id "y"
+sets selectSingleNode(*[v!=3]): hr 00000000 "b" id "y"
+sets selectNodes(*[v='2']): hr 00000000 list length 1: "b" id "y"
+sets selectSingleNode(*[v='2']): hr 00000000 "b" id "y"
+sets selectNodes(*[v!='2']): hr 00000000 list length 1: "a" id "z"
+sets selectSingleNode(*[v!='2']): hr 00000000 "a" id "z"
+sets selectNodes(*[@id=sub]): hr 00000000 list length 1: "a" id "z"
+sets selectSingleNode(*[@id=sub]): hr 00000000 "a" id "z"
+sets selectNodes(*[@id!=sub]): hr 00000000 list length 1: "b" id "y"
+sets selectSingleNode(*[@id!=sub]): hr 00000000 "b" id "y"
+sets selectNodes(*[@id=inf]): hr 00000000 list length 0:
+sets selectSingleNode(*[@id=inf]): hr 00000001 (untouched)
+sets selectNodes(*[@id!=inf]): hr 00000000 list length 3: "a" id "z" "c" id "2" "d" id "02"
+sets selectSingleNode(*[@id!=inf]): hr 00000000 "a" id "z"
+-- strings, preserveWhiteSpace off
+strings loadXML: hr 00000000 -1
+strings element "a" id " 2 " text "2"
+strings element "b" id "a  b" text "a  b"
+strings element "c" id "2" text "2"
+strings element "d" text "2"
+strings element "e" id "a b" text ""
+strings selectNodes(*[@id='2']): hr 00000000 list length 2: "a" id " 2 " "c" id "2"
+strings selectSingleNode(*[@id='2']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[@id=' 2 ']): hr 00000000 list length 0:
+strings selectSingleNode(*[@id=' 2 ']): hr 00000001 (untouched)
+strings selectNodes(*[@id!='2']): hr 00000000 list length 2: "b" id "a  b" "e" id "a b"
+strings selectSingleNode(*[@id!='2']): hr 00000000 "b" id "a  b"
+strings selectNodes(*[@id='a b']): hr 00000000 list length 1: "e" id "a b"
+strings selectSingleNode(*[@id='a b']): hr 00000000 "e" id "a b"
+strings selectNodes(*[@id='a  b']): hr 00000000 list length 1: "b" id "a  b"
+strings selectSingleNode(*[@id='a  b']): hr 00000000 "b" id "a  b"
+strings selectNodes(*[v='2']): hr 00000000 list length 2: "a" id " 2 " "c" id "2"
+strings selectSingleNode(*[v='2']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[v=' 2 ']): hr 00000000 list length 0:
+strings selectSingleNode(*[v=' 2 ']): hr 00000001 (untouched)
+strings selectNodes(*[v='a b']): hr 00000000 list length 0:
+strings selectSingleNode(*[v='a b']): hr 00000001 (untouched)
+strings selectNodes(*[.='2']): hr 00000000 list length 3: "a" id " 2 " "c" id "2" "d"
+strings selectSingleNode(*[.='2']): hr 00000000 "a" id " 2 "
+-- strings, preserveWhiteSpace on
+strings loadXML: hr 00000000 -1
+strings element "a" id " 2 " text " 2 "
+strings element "b" id "a  b" text "a  b"
+strings element "c" id "2" text "2"
+strings element "d" text " 2 "
+strings element "e" id "a b" text ""
+strings selectNodes(*[@id='2']): hr 00000000 list length 2: "a" id " 2 " "c" id "2"
+strings selectSingleNode(*[@id='2']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[@id=' 2 ']): hr 00000000 list length 0:
+strings selectSingleNode(*[@id=' 2 ']): hr 00000001 (untouched)
+strings selectNodes(*[@id!='2']): hr 00000000 list length 2: "b" id "a  b" "e" id "a b"
+strings selectSingleNode(*[@id!='2']): hr 00000000 "b" id "a  b"
+strings selectNodes(*[@id='a b']): hr 00000000 list length 1: "e" id "a b"
+strings selectSingleNode(*[@id='a b']): hr 00000000 "e" id "a b"
+strings selectNodes(*[@id='a  b']): hr 00000000 list length 1: "b" id "a  b"
+strings selectSingleNode(*[@id='a  b']): hr 00000000 "b" id "a  b"
+strings selectNodes(*[v='2']): hr 00000000 list length 2: "a" id " 2 " "c" id "2"
+strings selectSingleNode(*[v='2']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[v=' 2 ']): hr 00000000 list length 0:
+strings selectSingleNode(*[v=' 2 ']): hr 00000001 (untouched)
+strings selectNodes(*[v='a b']): hr 00000000 list length 0:
+strings selectSingleNode(*[v='a b']): hr 00000001 (untouched)
+strings selectNodes(*[.='2']): hr 00000000 list length 3: "a" id " 2 " "c" id "2" "d"
+strings selectSingleNode(*[.='2']): hr 00000000 "a" id " 2 "
+-- allops, preserveWhiteSpace off
+allops loadXML: hr 00000000 -1
+allops element "a" id "2" text ""
+allops element "b" id "20" text ""
+allops element "c" id "1" text ""
+allops element "d" id "3" text ""
+allops element "e" id "x" text ""
+allops element "f" id "b" text ""
+allops element "g" id "B" text ""
+allops element "h" id "a" text ""
+allops element "i" id "c" text ""
+allops element "j" id "C" text ""
+allops selectNodes(*[@id $eq$ 2]): hr 00000000 list length 1: "a" id "2"
+allops selectSingleNode(*[@id $eq$ 2]): hr 00000000 "a" id "2"
+allops selectNodes(*[@id $ne$ 2]): hr 00000000 list length 3: "b" id "20" "c" id "1" "d" id "3"
+allops selectSingleNode(*[@id $ne$ 2]): hr 00000000 "b" id "20"
+allops selectNodes(*[@id $lt$ 3]): hr 00000000 list length 2: "a" id "2" "c" id "1"
+allops selectSingleNode(*[@id $lt$ 3]): hr 00000000 "a" id "2"
+allops selectNodes(*[@id $le$ 2]): hr 00000000 list length 2: "a" id "2" "c" id "1"
+allops selectSingleNode(*[@id $le$ 2]): hr 00000000 "a" id "2"
+allops selectNodes(*[@id $gt$ 2]): hr 00000000 list length 2: "b" id "20" "d" id "3"
+allops selectSingleNode(*[@id $gt$ 2]): hr 00000000 "b" id "20"
+allops selectNodes(*[@id $ge$ 3]): hr 00000000 list length 2: "b" id "20" "d" id "3"
+allops selectSingleNode(*[@id $ge$ 3]): hr 00000000 "b" id "20"
+allops selectNodes(*[@id < 3]): hr 00000000 list length 2: "a" id "2" "c" id "1"
+allops selectSingleNode(*[@id < 3]): hr 00000000 "a" id "2"
+allops selectNodes(*[@id <= 2]): hr 00000000 list length 2: "a" id "2" "c" id "1"
+allops selectSingleNode(*[@id <= 2]): hr 00000000 "a" id "2"
+allops selectNodes(*[@id > 2]): hr 00000000 list length 2: "b" id "20" "d" id "3"
+allops selectSingleNode(*[@id > 2]): hr 00000000 "b" id "20"
+allops selectNodes(*[@id >= 3]): hr 00000000 list length 2: "b" id "20" "d" id "3"
+allops selectSingleNode(*[@id >= 3]): hr 00000000 "b" id "20"
+allops selectNodes(*[@id $ieq$ 'b']): hr 00000000 list length 2: "f" id "b" "g" id "B"
+allops selectSingleNode(*[@id $ieq$ 'b']): hr 00000000 "f" id "b"
+allops selectNodes(*[@id $ine$ 'b']): hr 00000000 list length 8: "a" id "2" "b" id "20" "c" id "1" "d" id "3" "e" id "x" "h" id "a" "i" id "c" "j" id "C"
+allops selectSingleNode(*[@id $ine$ 'b']): hr 00000000 "a" id "2"
+allops selectNodes(*[@id $ilt$ 'b']): hr 00000000 list length 5: "a" id "2" "b" id "20" "c" id "1" "d" id "3" "h" id "a"
+allops selectSingleNode(*[@id $ilt$ 'b']): hr 00000000 "a" id "2"
+allops selectNodes(*[@id $ile$ 'b']): hr 00000000 list length 7: "a" id "2" "b" id "20" "c" id "1" "d" id "3" "f" id "b" "g" id "B" "h" id "a"
+allops selectSingleNode(*[@id $ile$ 'b']): hr 00000000 "a" id "2"
+allops selectNodes(*[@id $igt$ 'b']): hr 00000000 list length 3: "e" id "x" "i" id "c" "j" id "C"
+allops selectSingleNode(*[@id $igt$ 'b']): hr 00000000 "e" id "x"
+allops selectNodes(*[@id $ige$ 'b']): hr 00000000 list length 5: "e" id "x" "f" id "b" "g" id "B" "i" id "c" "j" id "C"
+allops selectSingleNode(*[@id $ige$ 'b']): hr 00000000 "e" id "x"
+allops selectNodes(*[@id $eq$ 'b']): hr 00000000 list length 1: "f" id "b"
+allops selectSingleNode(*[@id $eq$ 'b']): hr 00000000 "f" id "b"
+allops selectNodes(*[@id $lt$ 'b']): hr 00000000 list length 5: "a" id "2" "b" id "20" "c" id "1" "d" id "3" "h" id "a"
+allops selectSingleNode(*[@id $lt$ 'b']): hr 00000000 "a" id "2"
+allops selectNodes(*[@id > 'b']): hr 00000000 list length 4: "e" id "x" "g" id "B" "i" id "c" "j" id "C"
+allops selectSingleNode(*[@id > 'b']): hr 00000000 "e" id "x"
+allops selectNodes(*[@id >= '20']): hr 00000000 list length 8: "b" id "20" "d" id "3" "e" id "x" "f" id "b" "g" id "B" "h" id "a" "i" id "c" "j" id "C"
+allops selectSingleNode(*[@id >= '20']): hr 00000000 "b" id "20"
+allops selectNodes(*[@id < '3']): hr 00000000 list length 3: "a" id "2" "b" id "20" "c" id "1"
+allops selectSingleNode(*[@id < '3']): hr 00000000 "a" id "2"
+allops selectNodes(*[@id $ieq$ 2]): hr 00000000 list length 1: "a" id "2"
+allops selectSingleNode(*[@id $ieq$ 2]): hr 00000000 "a" id "2"
+allops selectNodes(*[@id $ilt$ 3]): hr 00000000 list length 2: "a" id "2" "c" id "1"
+allops selectSingleNode(*[@id $ilt$ 3]): hr 00000000 "a" id "2"
+allops selectNodes(*[$not$ @id=2]): hr 80004005 (untouched)
+allops selectSingleNode(*[$not$ @id=2]): hr 80004005 (untouched)
+allops selectNodes(*[@id='b' $and$ @id='B']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id='b' $and$ @id='B']): hr 80004005 (untouched)
+-- margin, preserveWhiteSpace off
+margin loadXML: hr 00000000 -1
+margin element "a" id "1.0000002" text ""
+margin element "b" id "1.0000005" text ""
+margin element "c" id "1.000001" text ""
+margin element "d" id "1.000002" text ""
+margin element "e" id "1.00001" text ""
+margin element "f" id "1.0001" text ""
+margin element "g" id "1.001" text ""
+margin element "h" id "1.01" text ""
+margin element "i" id "0.9999999" text ""
+margin element "j" id "0.999999" text ""
+margin element "k" id "1.00000001" text ""
+margin element "l" id "0.99999999" text ""
+margin element "m" id "1e400" text ""
+margin element "n" id "-1e400" text ""
+margin element "o" id "1" text ""
+margin selectNodes(*[@id=1]): hr 00000000 list length 9: "a" id "1.0000002" "b" id "1.0000005" "c" id "1.000001" "i" id "0.9999999" "k" id "1.00000001" "l" id "0.99999999" "m" id "1e400" "n" id "-1e400" "o" id "1"
+margin selectSingleNode(*[@id=1]): hr 00000000 "a" id "1.0000002"
+margin selectNodes(*[@id!=1]): hr 00000000 list length 6: "d" id "1.000002" "e" id "1.00001" "f" id "1.0001" "g" id "1.001" "h" id "1.01" "j" id "0.999999"
+margin selectSingleNode(*[@id!=1]): hr 00000000 "d" id "1.000002"
+margin selectNodes(*[@id>1]): hr 00000000 list length 5: "d" id "1.000002" "e" id "1.00001" "f" id "1.0001" "g" id "1.001" "h" id "1.01"
+margin selectSingleNode(*[@id>1]): hr 00000000 "d" id "1.000002"
+margin selectNodes(*[@id<1]): hr 00000000 list length 1: "j" id "0.999999"
+margin selectSingleNode(*[@id<1]): hr 00000000 "j" id "0.999999"
+margin selectNodes(*[@id>=1]): hr 00000000 list length 14: "a" id "1.0000002" "b" id "1.0000005" "c" id "1.000001" "d" id "1.000002" "e" id "1.00001" "f" id "1.0001" "g" id "1.001" "h" id "1.01" "i" id "0.9999999" "k" id "1.00000001" "l" id "0.99999999" "m" id "1e400" "n" id "-1e400" "o" id "1"
+margin selectSingleNode(*[@id>=1]): hr 00000000 "a" id "1.0000002"
+margin selectNodes(*[@id<=1]): hr 00000000 list length 10: "a" id "1.0000002" "b" id "1.0000005" "c" id "1.000001" "i" id "0.9999999" "j" id "0.999999" "k" id "1.00000001" "l" id "0.99999999" "m" id "1e400" "n" id "-1e400" "o" id "1"
+margin selectSingleNode(*[@id<=1]): hr 00000000 "a" id "1.0000002"
+-- tokens, preserveWhiteSpace off
+tokens loadXML: hr 00000000 -1
+tokens element "a" id "0.2" text ""
+tokens element "b" id "20" text ""
+tokens element "c" id "2" text ""
+tokens element "d" id "-2" text ""
+tokens element "e" id "1e400" text ""
+tokens element "f" id "0x2" text ""
+tokens element "g" id "0" text ""
+tokens selectNodes(*[@id=2e-1]): hr 00000000 list length 2: "a" id "0.2" "e" id "1e400"
+tokens selectSingleNode(*[@id=2e-1]): hr 00000000 "a" id "0.2"
+tokens selectNodes(*[@id=2e+1]): hr 00000000 list length 2: "b" id "20" "e" id "1e400"
+tokens selectSingleNode(*[@id=2e+1]): hr 00000000 "b" id "20"
+tokens selectNodes(*[@id=2D1]): hr 00000000 list length 2: "b" id "20" "e" id "1e400"
+tokens selectSingleNode(*[@id=2D1]): hr 00000000 "b" id "20"
+tokens selectNodes(*[@id=2e]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2e]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2-]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2-]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=--2]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=--2]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=- -2]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=- -2]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2,0]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2,0]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=1e400]): hr 00000000 list length 1: "e" id "1e400"
+tokens selectSingleNode(*[@id=1e400]): hr 00000000 "e" id "1e400"
+tokens selectNodes(*[@id=2h]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2h]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2.e1]): hr 00000000 list length 2: "b" id "20" "e" id "1e400"
+tokens selectSingleNode(*[@id=2.e1]): hr 00000000 "b" id "20"
+tokens selectNodes(*[@id=0x2]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=0x2]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=1e-400]): hr 00000000 list length 2: "e" id "1e400" "g" id "0"
+tokens selectSingleNode(*[@id=1e-400]): hr 00000000 "e" id "1e400"
+CompareStringA "co-op": coop 3 e 1 ignorecase coop 3 lstrcmpA coop 1
+CompareStringA "coop": coop 2 e 1 ignorecase coop 2 lstrcmpA coop 0
+CompareStringA "cop": coop 3 e 1 ignorecase coop 3 lstrcmpA coop 1
+CompareStringA "co op": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "Coop": coop 3 e 1 ignorecase coop 2 lstrcmpA coop 1
+CompareStringA "_a": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "a": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "-": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "1a": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "a1": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "é": coop 3 e 3 ignorecase coop 3 lstrcmpA coop 1
+CompareStringA "e": coop 3 e 2 ignorecase coop 3 lstrcmpA coop 1
+CompareStringA "f": coop 3 e 3 ignorecase coop 3 lstrcmpA coop 1
+-- order, preserveWhiteSpace off
+order loadXML: hr 00000000 -1
+order element "a" id "co-op" text ""
+order element "b" id "coop" text ""
+order element "c" id "cop" text ""
+order element "d" id "co op" text ""
+order element "e" id "Coop" text ""
+order element "f" id "_a" text ""
+order element "g" id "a" text ""
+order element "h" id "-" text ""
+order element "i" id "1a" text ""
+order element "j" id "a1" text ""
+order element "k" id "\u00E9" text ""
+order element "l" id "e" text ""
+order element "m" id "f" text ""
+order selectNodes(*[@id $lt$ 'coop']): hr 00000000 list length 6: "d" id "co op" "f" id "_a" "g" id "a" "h" id "-" "i" id "1a" "j" id "a1"
+order selectSingleNode(*[@id $lt$ 'coop']): hr 00000000 "d" id "co op"
+order selectNodes(*[@id $gt$ 'coop']): hr 00000000 list length 6: "a" id "co-op" "c" id "cop" "e" id "Coop" "k" id "\u00E9" "l" id "e" "m" id "f"
+order selectSingleNode(*[@id $gt$ 'coop']): hr 00000000 "a" id "co-op"
+order selectNodes(*[@id $eq$ 'coop']): hr 00000000 list length 1: "b" id "coop"
+order selectSingleNode(*[@id $eq$ 'coop']): hr 00000000 "b" id "coop"
+order selectNodes(*[@id $ieq$ 'COOP']): hr 00000000 list length 2: "b" id "coop" "e" id "Coop"
+order selectSingleNode(*[@id $ieq$ 'COOP']): hr 00000000 "b" id "coop"
+order selectNodes(*[@id $lt$ 'a']): hr 00000000 list length 3: "f" id "_a" "h" id "-" "i" id "1a"
+order selectSingleNode(*[@id $lt$ 'a']): hr 00000000 "f" id "_a"
+order selectNodes(*[@id $gt$ 'e']): hr 00000000 list length 2: "k" id "\u00E9" "m" id "f"
+order selectSingleNode(*[@id $gt$ 'e']): hr 00000000 "k" id "\u00E9"
+order selectNodes(*[@id $ilt$ 'f']): hr 00000000 list length 12: "a" id "co-op" "b" id "coop" "c" id "cop" "d" id "co op" "e" id "Coop" "f" id "_a" "g" id "a" "h" id "-" "i" id "1a" "j" id "a1" "k" id "\u00E9" "l" id "e"
+order selectSingleNode(*[@id $ilt$ 'f']): hr 00000000 "a" id "co-op"
+-- pathorder, preserveWhiteSpace off
+pathorder loadXML: hr 00000000 -1
+pathorder element "a" id "10" text "9"
+pathorder element "b" id "b" text "B"
+pathorder element "c" id "9" text "10"
+pathorder element "d" id "a" text "a"
+pathorder element "e" id "6" text "6"
+pathorder selectNodes(*[@id > inf]): hr 00000000 list length 1: "c" id "9"
+pathorder selectSingleNode(*[@id > inf]): hr 00000000 "c" id "9"
+pathorder selectNodes(*[@id < inf]): hr 00000000 list length 2: "a" id "10" "b" id "b"
+pathorder selectSingleNode(*[@id < inf]): hr 00000000 "a" id "10"
+pathorder selectNodes(*[@id $ge$ inf]): hr 00000000 list length 1: "c" id "9"
+pathorder selectSingleNode(*[@id $ge$ inf]): hr 00000000 "c" id "9"
+pathorder selectNodes(*[@id $ieq$ inf]): hr 00000000 list length 1: "b" id "b"
+pathorder selectSingleNode(*[@id $ieq$ inf]): hr 00000000 "b" id "b"
+pathorder selectNodes(*[@id != inf]): hr 00000000 list length 3: "a" id "10" "b" id "b" "c" id "9"
+pathorder selectSingleNode(*[@id != inf]): hr 00000000 "a" id "10"
+pathorder selectNodes(*[. > 5]): hr 00000000 list length 3: "a" id "10" "c" id "9" "e" id "6"
+pathorder selectSingleNode(*[. > 5]): hr 00000000 "a" id "10"
+pathorder selectNodes(*[. $lt$ 'b']): hr 00000000 list length 4: "a" id "10" "c" id "9" "d" id "a" "e" id "6"
+pathorder selectSingleNode(*[. $lt$ 'b']): hr 00000000 "a" id "10"
+VarParseNumFromStr "2d1": hr 00000000 cDig 1 flags 00000800 used 3 pwr10 1 digits 2
+VarR4FromStr "2d1": hr 00000000 20
+VariantChangeType R8 "2d1": hr 00000000 vt 5 20
+VarParseNumFromStr "2D1": hr 00000000 cDig 1 flags 00000800 used 3 pwr10 1 digits 2
+VarR4FromStr "2D1": hr 00000000 20
+VariantChangeType R8 "2D1": hr 00000000 vt 5 20
+VarParseNumFromStr "1e400": hr 00000000 cDig 1 flags 00000800 used 5 pwr10 400 digits 1
+VarR4FromStr "1e400": hr 8002000A 12345
+VariantChangeType R8 "1e400": hr 00000000 vt 5 inf
+VarParseNumFromStr "-1e400": hr 00000000 cDig 1 flags 00010810 used 6 pwr10 400 digits 1
+VarR4FromStr "-1e400": hr 8002000A 12345
+VariantChangeType R8 "-1e400": hr 00000000 vt 5 -inf
+VarParseNumFromStr "1e50": hr 00000000 cDig 1 flags 00000800 used 4 pwr10 50 digits 1
+VarR4FromStr "1e50": hr 8002000A 12345
+VariantChangeType R8 "1e50": hr 00000000 vt 5 1e+50
 done
