@@ -211,6 +211,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.win32.locale = new.win32_locale;
     cpu.bus.win32.shims = new.win32_shims;
     cpu.bus.win32.outlines.set(&new.win32_fonts);
+    cpu.bus.win32.indeo3_dither = new.win32_indeo3_dither;
     if new.win32_trace != old.win32_trace {
         crate::win32::trace::set_level(cpu, new.win32_trace);
     }
@@ -293,6 +294,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.win32.locale = settings.win32_locale;
     cpu.bus.win32.shims = settings.win32_shims;
     cpu.bus.win32.outlines.set(&settings.win32_fonts);
+    cpu.bus.win32.indeo3_dither = settings.win32_indeo3_dither;
     crate::win32::trace::set_level(cpu, settings.win32_trace);
     crate::win32::dll_files::sync(&mut cpu.bus);
     crate::dos_data::set_version(&mut cpu.bus, settings.dos_version);

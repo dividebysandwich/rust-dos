@@ -190,9 +190,18 @@ fn a_state_that_cant_be_loaded_leaves_the_machine_as_it_was() {
     assert_eq!(small.bus.ram().len(), 4 << 20);
     assert!(machine::save(&small) == before, "a 16 MB state cut short leaves a 4 MB machine alone");
 
-    let own = machine::save(&small);
-    assert_eq!(machine::load(&mut small, &own[..own.len() - 20]), Err(StateError::Truncated));
-    assert!(machine::save(&small) == before, "a state cut short leaves the machine alone");
+    // A failed load of the same size must undo both register and
+    // memory writes. Give the running machine newer values to lose.
+    small.set_bx(0xBEEF);
+    small.bus.write_16(0x50000, 0x1234);
+    let newer = machine::save(&small);
+    assert_eq!(
+        machine::load(&mut small, &before[..before.len() - 20]),
+        Err(StateError::Truncated)
+    );
+    assert_eq!(small.bx(), 0xBEEF);
+    assert_eq!(small.bus.read_16(0x50000), 0x1234);
+    assert!(machine::save(&small) == newer, "same-size rollback");
 }
 
 #[test]
@@ -661,6 +670,7 @@ fn rewind_goes_back_through_a_running_machine_in_small_steps() {
     cpu.pending_command = Some("DOTS".to_string());
     let mut history = History::new(usize::MAX);
     let mut states = Vec::new();
+    let mut screens = Vec::new();
     for n in 0..8 {
         for _ in 0..500 {
             run_ms(&mut cpu);
@@ -668,19 +678,33 @@ fn rewind_goes_back_through_a_running_machine_in_small_steps() {
         let state = machine::save(&cpu);
         history.push(n, state.clone());
         states.push(state);
+        screens.push(screen(&cpu));
     }
     let whole = states[0].len();
     let deltas = history.bytes() - whole;
     // A few bytes changed each half second: the steps take next to nothing.
     assert!(deltas < 7 * 1000, "7 steps take {} bytes, a state {}", deltas, whole);
+    let complete = ".".repeat(40);
+    assert!(screens[7].contains(&complete), "DOTS finished printing");
+    assert!(!screens[0].contains(&complete), "DOTS was still printing");
     for n in (0..7).rev() {
-        let (at, state) = history.step_back().unwrap();
-        assert_eq!(at, n as u64);
+        let (at, state) = history
+            .step_back()
+            .unwrap_or_else(|| panic!("missing step {n}"));
+        assert_eq!(at, n as u64, "step {n}");
         assert!(state == states[n].as_slice(), "step back to {}", n);
+        if n == 3 || n == 0 {
+            machine::load(&mut cpu, state).unwrap();
+            assert!(machine::save(&cpu) == states[n], "reload step {n}");
+            assert_eq!(screen(&cpu), screens[n], "display at step {n}");
+        }
     }
-    // A step back loads.
-    machine::load(&mut cpu, &states[3]).unwrap();
-    assert!(machine::save(&cpu) == states[3]);
+    assert!(history.step_back().is_none());
+    // Replaying the remaining seven half seconds must finish the line.
+    for _ in 0..3500 {
+        run_ms(&mut cpu);
+    }
+    assert_eq!(screen(&cpu), screens[7]);
 }
 
 /// The devices' entries in DOS's file table keep the time they were

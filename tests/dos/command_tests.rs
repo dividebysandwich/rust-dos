@@ -315,22 +315,29 @@ fn dir_wide_lists_five_names_to_a_line() {
         assert!(line.len() > 60 && line.len() <= 74, "{:?}", line);
     }
     assert_eq!(names[6].split_whitespace().count(), 3, "{:?}", names[6]);
-    let all: Vec<&str> = names.iter().flat_map(|l| l.split_whitespace()).collect();
-    assert_eq!(all.len(), 33);
-    assert!(all.contains(&"[.]") && all.contains(&"[..]") && all.contains(&"[SUB]"), "{:?}", all);
-    assert!(all.contains(&"FILE07.TXT"), "{:?}", all);
+    check_wide_names(names.iter().copied());
     assert_eq!(lines[10].trim(), "30 file(s)             30 bytes");
     assert!(lines[11].ends_with(" bytes free"), "{}", lines[11]);
     assert_eq!(lines.len(), 12);
+}
+
+fn check_wide_names<'a>(lines: impl Iterator<Item = &'a str>) {
+    let mut names: Vec<_> = lines.flat_map(str::split_whitespace).collect();
+    names.sort_unstable();
+    let mut expected: Vec<_> = (1..=30).map(|i| format!("FILE{i:02}.TXT")).collect();
+    expected.extend(["[.]", "[..]", "[SUB]"].map(String::from));
+    expected.sort_unstable();
+    assert_eq!(names, expected);
 }
 
 #[test]
 fn dir_bare_lists_the_names_alone() {
     let mut cpu = many_files("dir_bare");
     let out = run(&mut cpu, "DIR D:\\MANY\\FILE0*.TXT /B");
-    let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines.len(), 9, "{}", out);
-    assert!(lines.iter().all(|l| l.starts_with("FILE0") && l.ends_with(".TXT")), "{}", out);
+    let mut lines: Vec<_> = out.lines().collect();
+    lines.sort_unstable();
+    let expected: Vec<_> = (1..=9).map(|i| format!("FILE0{i}.TXT")).collect();
+    assert_eq!(lines, expected);
 }
 
 #[test]
@@ -367,6 +374,7 @@ fn dir_wide_pauses_by_the_text_modes_rows() {
     assert_eq!(lines.len(), 9, "{}", out);
     assert!(lines[7].starts_with("FILE"), "{}", out);
     assert_eq!(lines[8], "Press any key to continue . . .");
+    let first_page = lines[3..8].iter().copied();
 
     clear_screen(&mut cpu);
     assert!(take_key(&mut cpu, b'x' as u16));
@@ -376,6 +384,8 @@ fn dir_wide_pauses_by_the_text_modes_rows() {
     assert_eq!(lines[1], "(continuing D:\\MANY)");
     assert_eq!(lines.len(), 6, "{}", out);
     assert!(lines[4].ends_with(" bytes"), "{}", out);
+    check_wide_names(first_page.chain(lines[2..4].iter().copied()));
+    assert!(cpu.shell_wait.is_none());
 }
 
 #[test]
@@ -749,6 +759,15 @@ fn copy_copies_files_to_names_and_directories() {
     fs::write(base.join("c/A.TXT"), b"alpha").unwrap();
     fs::write(base.join("c/B.TXT"), b"beta\x1Ajunk").unwrap();
     fs::write(base.join("c/LONG.TXT"), b"a much longer file than alpha").unwrap();
+    // A freshly created destination would otherwise have almost the
+    // same timestamp even if COPY skipped setting it.
+    let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    fs::File::options()
+        .write(true)
+        .open(base.join("c/A.TXT"))
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
     let mut cpu = Cpu::new(base.join("c"));
 
     assert_eq!(run(&mut cpu, "COPY A.TXT NEW.TXT"), "        1 file(s) copied");
@@ -757,11 +776,10 @@ fn copy_copies_files_to_names_and_directories() {
     run(&mut cpu, "COPY A.TXT LONG.TXT");
     assert_eq!(fs::read(base.join("c/LONG.TXT")).unwrap(), b"alpha");
     // Into a directory, with wildcards, keeping the date and time.
-    let when = fs::metadata(base.join("c/A.TXT")).unwrap().modified().unwrap();
     assert_eq!(run(&mut cpu, "COPY *.TXT DEST"), "A.TXT\nB.TXT\nLONG.TXT\nNEW.TXT\n        4 file(s) copied");
     assert_eq!(fs::read(base.join("c/dest/B.TXT")).unwrap(), b"beta\x1Ajunk", "binary by default");
     let copied = fs::metadata(base.join("c/dest/A.TXT")).unwrap().modified().unwrap();
-    assert!(copied.duration_since(when).unwrap_or_else(|e| e.duration()).as_secs() < 3);
+    assert_eq!(copied, when);
     // A destination with wildcards takes the names.
     run(&mut cpu, "COPY DEST\\*.TXT SUB\\*.BAK");
     assert_eq!(fs::read(base.join("c/sub/A.BAK")).unwrap(), b"alpha");
@@ -769,7 +787,9 @@ fn copy_copies_files_to_names_and_directories() {
     assert_eq!(run(&mut cpu, "COPY A.TXT+B.TXT AB.TXT"), "A.TXT\nB.TXT\n        1 file(s) copied");
     assert_eq!(fs::read(base.join("c/AB.TXT")).unwrap(), b"alphabeta");
     assert_eq!(run(&mut cpu, "COPY A.TXT A.TXT"), "File cannot be copied onto itself\n        0 file(s) copied");
+    assert_eq!(fs::read(base.join("c/A.TXT")).unwrap(), b"alpha");
     assert_eq!(run(&mut cpu, "COPY NONE.TXT X.TXT"), "File not found - NONE.TXT\n        0 file(s) copied");
+    assert!(!base.join("c/X.TXT").try_exists().unwrap());
     assert_eq!(run(&mut cpu, "COPY A.TXT CON"), "alpha        1 file(s) copied");
 }
 
@@ -781,16 +801,25 @@ fn del_ren_md_rd_and_vol() {
     }
     let mut cpu = Cpu::new(base.join("c"));
     run(&mut cpu, "REN *.TXT *.BAK");
-    assert!(base.join("c/ONE.BAK").is_file() && base.join("c/TWO.BAK").is_file());
+    for stem in ["ONE", "TWO"] {
+        let old = format!("{stem}.TXT");
+        assert!(!base.join("c").join(&old).try_exists().unwrap(), "{old}");
+        let new = base.join("c").join(format!("{stem}.BAK"));
+        assert_eq!(fs::read(new).unwrap(), old.as_bytes(), "{stem}");
+    }
     assert_eq!(run(&mut cpu, "REN NONE.X Y.X"), "Duplicate file name or file not found");
     run(&mut cpu, "DEL *.BAK");
-    assert!(!base.join("c/ONE.BAK").exists() && base.join("c/KEEP.DAT").exists());
+    for name in ["ONE.BAK", "TWO.BAK"] {
+        assert!(!base.join("c").join(name).try_exists().unwrap(), "{name}");
+    }
+    assert_eq!(fs::read(base.join("c/KEEP.DAT")).unwrap(), b"KEEP.DAT");
     assert_eq!(run(&mut cpu, "ERASE *.BAK"), "File not found");
 
     run(&mut cpu, "MD GAMES");
     assert!(base.join("c/GAMES").is_dir());
     run(&mut cpu, "COPY KEEP.DAT GAMES");
     assert_eq!(run(&mut cpu, "RD GAMES"), "Invalid path, not directory,\nor directory not empty");
+    assert_eq!(fs::read(base.join("c/GAMES/KEEP.DAT")).unwrap(), b"KEEP.DAT");
     run(&mut cpu, "DEL GAMES");
     assert_eq!(run(&mut cpu, "RMDIR GAMES"), "");
     assert!(!base.join("c/GAMES").exists());
