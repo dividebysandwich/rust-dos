@@ -1,0 +1,16 @@
+GetModuleHandleA succeed
+
+LoadLibrary returns baaa0000
+filtergraph.c:50: Test failed: RenderFile returned: 40258
+filtergraph.c:78: run -> stop
+filtergraph.c:85: stop -> pause
+filtergraph.c:90: pause -> run
+filtergraph.c:95: run -> pause
+filtergraph.c:100: pause -> stop
+filtergraph.c:105: pause -> run
+filtergraph.c:109: run -> stop
+filtergraph.c:113: stop -> run
+filtergraph: 126 tests executed (0 marked as todo, 1 failure), 0 skipped.
+
+runfix: exit 1
+done

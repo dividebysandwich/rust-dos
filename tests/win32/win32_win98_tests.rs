@@ -1701,6 +1701,153 @@ fn msacm32_lists_its_codecs_formats() {
     assert_eq!(run(Win98Se, "format_enum_small", small).0, 128);
 }
 
+/// acmFormatEnum's flags that list what a source converts to, and what
+/// the drivers suggest for it.
+const ENUM_CONVERT: u32 = 0x0010_0000;
+const ENUM_SUGGEST: u32 = 0x0020_0000;
+const ENUM_TAG: u32 = 0x0001_0000;
+const ENUM_BITS: u32 = 0x0008_0000;
+
+/// A program that calls acmFormatEnumA with no driver, `flags` and an
+/// ACMFORMATDETAILSA whose pwfx, of 50 bytes, holds `source`. Its
+/// callback counts its calls and keeps the cbwfx and the rate of the
+/// last format it gets. It ends with the count, plus 64 if that cbwfx
+/// was 16 (the program's is 50), plus 128 if that rate was 32,000 Hz,
+/// or with 255 if the call failed.
+fn enums_conversions(flags: u32, source: &[u8]) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &["acmFormatEnumA"])];
+    // The ACMFORMATDETAILSA, pwfx at 0xB0, and after it the count, the
+    // last cbwfx and the last rate.
+    let mut data = vec![0u8; 0x120];
+    data[0..4].copy_from_slice(&0x98u32.to_le_bytes());
+    data[8..10].copy_from_slice(&source[0..2]);
+    data[0x14..0x18].copy_from_slice(&50u32.to_le_bytes());
+    data[0xB0..0xB0 + source.len()].copy_from_slice(source);
+    program(imports, &data, |a, l| {
+        let field = |offset: u32| dword_ptr(l.at(offset));
+        a.mov(field(0x10), l.at(0xB0) as i32)?;
+        // The callback(driver id, details, instance, support), which
+        // the call skips, its address pushed.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.inc(field(0x100))?;
+        a.mov(eax, dword_ptr(esp + 8))?;
+        a.mov(ecx, dword_ptr(eax + 0x14))?;
+        a.mov(field(0x104), ecx)?;
+        a.mov(eax, dword_ptr(eax + 0x10))?;
+        a.mov(ecx, dword_ptr(eax + 4))?;
+        a.mov(field(0x108), ecx)?;
+        a.mov(eax, 1)?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(flags as i32)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        let mut failed = a.create_label();
+        let mut not_16 = a.create_label();
+        let mut not_32000 = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        a.mov(eax, field(0x100))?;
+        a.cmp(field(0x104), 16)?;
+        a.jne(not_16)?;
+        a.or(eax, 64)?;
+        a.set_label(&mut not_16)?;
+        a.cmp(field(0x108), 32000)?;
+        a.jne(not_32000)?;
+        a.or(eax, 128)?;
+        a.set_label(&mut not_32000)?;
+        a.ret()?;
+        a.set_label(&mut failed)?;
+        a.mov(eax, 255)?;
+        a.ret()
+    })
+}
+
+/// A PCM WAVEFORMATEX of `channels`, `rate` and `bits`.
+fn pcm_source(channels: u16, rate: u32, bits: u16) -> Vec<u8> {
+    let align = channels * bits / 8;
+    let mut wfx = Vec::new();
+    wfx.extend(1u16.to_le_bytes());
+    wfx.extend(channels.to_le_bytes());
+    wfx.extend(rate.to_le_bytes());
+    wfx.extend((rate * align as u32).to_le_bytes());
+    wfx.extend(align.to_le_bytes());
+    wfx.extend(bits.to_le_bytes());
+    wfx.extend(0u16.to_le_bytes());
+    wfx
+}
+
+/// What Windows 98 SE's drivers list for these, where they are the
+/// drivers built in (`fixtures/probe-acm-enum-convert`, results of
+/// MS-PCM, Microsoft IMA ADPCM and MS-ADPCM). The built-in codecs don't
+/// encode (issue 578), so a PCM source gets the PCM converter's formats.
+#[test]
+fn msacm32_lists_what_a_format_converts_to() {
+    let pcm_8 = pcm_source(1, 11025, 8);
+    // The PCM converter's 16 standard formats, its suggestion (the
+    // source) among them; the last is 44,100 Hz.
+    let convert = enums_conversions(ENUM_CONVERT, &pcm_8);
+    assert_eq!(run(Win98Se, "format_enum_convert", convert).0, 16);
+    // Only those of 8 bits.
+    let bits = enums_conversions(ENUM_CONVERT | ENUM_BITS, &pcm_8);
+    assert_eq!(run(Win98Se, "format_enum_convert_bits", bits).0, 8);
+    // The converter suggests the source.
+    let suggest = enums_conversions(ENUM_SUGGEST, &pcm_8);
+    assert_eq!(run(Win98Se, "format_enum_suggest", suggest).0, 1);
+    // A rate no standard format has: the 16, then the suggestion of
+    // 32,000 Hz, its cbwfx its own 16 bytes.
+    let odd_rate = enums_conversions(ENUM_CONVERT, &pcm_source(1, 32000, 16));
+    assert_eq!(
+        run(Win98Se, "format_enum_convert_rate", odd_rate).0,
+        17 + 64 + 128
+    );
+    // MS ADPCM, 22,050 Hz mono: its codec decodes it to its PCM of that
+    // rate and channels in 8 and 16 bits, and suggests 16.
+    let mut ms = vec![0u8; 50];
+    for (at, value) in [
+        (0, 2u32),
+        (2, 1),
+        (12, 512),
+        (14, 4),
+        (16, 32),
+        (18, 1012),
+        (20, 7),
+    ] {
+        ms[at..at + 2].copy_from_slice(&(value as u16).to_le_bytes());
+    }
+    ms[4..8].copy_from_slice(&22050u32.to_le_bytes());
+    ms[8..12].copy_from_slice(&11155u32.to_le_bytes());
+    let coefficients: [i16; 14] = [
+        256, 0, 512, -256, 0, 0, 192, 64, 240, 0, 460, -208, 392, -232,
+    ];
+    for (i, c) in coefficients.iter().enumerate() {
+        ms[22 + 2 * i..24 + 2 * i].copy_from_slice(&c.to_le_bytes());
+    }
+    let adpcm = enums_conversions(ENUM_CONVERT, &ms);
+    assert_eq!(run(Win98Se, "format_enum_convert_adpcm", adpcm).0, 2);
+    let adpcm = enums_conversions(ENUM_SUGGEST, &ms);
+    assert_eq!(run(Win98Se, "format_enum_suggest_adpcm", adpcm).0, 1);
+    // With WFORMATTAG the formats have the source's tag, MS ADPCM, which
+    // no codec converts MS ADPCM to: nothing, and no error.
+    let tag = enums_conversions(ENUM_CONVERT | ENUM_TAG, &ms);
+    assert_eq!(run(Win98Se, "format_enum_convert_tag", tag).0, 0);
+    // The same for PCM with no driver: Windows 98 SE asks its IMA ADPCM
+    // codec, which lists the PCM it decodes to, none of it from PCM.
+    let tag = enums_conversions(ENUM_CONVERT | ENUM_TAG, &pcm_8);
+    assert_eq!(run(Win98Se, "format_enum_convert_tag_pcm", tag).0, 0);
+    // PCM whose nAvgBytesPerSec isn't its rate's bytes: the converter
+    // doesn't take it.
+    let mut no_average = pcm_8.clone();
+    no_average[8..12].copy_from_slice(&0u32.to_le_bytes());
+    let average = enums_conversions(ENUM_CONVERT, &no_average);
+    assert_eq!(run(Win98Se, "format_enum_convert_average", average).0, 0);
+}
+
 /// A program that imports DCIMAN32.DLL as ActiveMovie's QUARTZ.DLL does,
 /// and ends with a bit for each answer that is Windows' on a display
 /// driver without DCI: 1 if DCIOpenProvider gives no DC, 2 if

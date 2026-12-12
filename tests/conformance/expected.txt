@@ -14,6 +14,9 @@ advapi32/registry: skipped registry.c:1705
 advapi32/registry: skipped registry.c:1859
 advapi32/registry: skipped registry.c:1579
 advapi32/registry: skipped registry.c:1354
+avifil32/api: api: 73 tests executed (0 marked as todo, 2 failures), 0 skipped.
+avifil32/api: failed api.c:407
+avifil32/api: failed api.c:441
 comctl32/dpa: dpa: 188 tests executed (0 marked as todo, 0 failures), 3 skipped.
 comctl32/dpa: skipped dpa.c:365
 comctl32/dpa: skipped dpa.c:558
@@ -276,6 +279,7 @@ kernel32/virtual: skipped virtual.c:795
 kernel32/virtual: skipped virtual.c:952
 lz32/lzexpand_main: lzexpand_main: 112 tests executed (0 marked as todo, 0 failures), 1 skipped.
 lz32/lzexpand_main: skipped lzexpand_main.c:775
+msacm32/msacm: msacm: 174 tests executed (0 marked as todo, 0 failures), 0 skipped.
 msimg32/bitmap: bitmap: 88 tests executed (0 marked as todo, 1 failure), 1 skipped.
 msimg32/bitmap: skipped bitmap.c:319
 msimg32/bitmap: failed bitmap.c:460
@@ -312,6 +316,7 @@ msvcrt/string: skipped string.c:1128
 msvcrt/string: skipped string.c:1201
 msvcrt/time: time: 29 tests executed (0 marked as todo, 0 failures), 1 skipped.
 msvcrt/time: skipped time.c:66
+msvfw32/msvfw: msvfw: 12 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/compobj: compobj: 125 tests executed (0 marked as todo, 1 failure), 6 skipped.
 ole32/compobj: skipped compobj.c:278
 ole32/compobj: skipped compobj.c:356
