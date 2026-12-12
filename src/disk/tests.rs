@@ -1602,7 +1602,10 @@ fn cd_directories_show_their_records() {
 /// Names for Tab: on a disc whose primary names lost their extensions,
 /// each file goes by its Joliet name where that is an 8.3 name an
 /// ordinary DOS open finds it by, and by its DOS name where only that
-/// fits what was typed. DIR keeps the primary names.
+/// fits what was typed. So does a file whose primary name has a '_'
+/// for a character ISO 9660 doesn't allow there, as a disc that is
+/// otherwise ordinary can have: Tab gives its Joliet name "WIN-95.EXE"
+/// for WIN_95.EXE. DIR keeps the primary names.
 #[test]
 fn completion_lists_the_joliet_names_dos_opens() {
     let mut disk = DiskController::new(scratch("mangled_joliet"));
@@ -1631,7 +1634,8 @@ fn completion_lists_the_joliet_names_dos_opens() {
             "README.TXT",
             "ROLAND.INI",
             "SETUP.EXE",
-            "TAKEN.TXT"
+            "TAKEN.TXT",
+            "WIN-95.EXE"
         ]
     );
     assert_eq!(
@@ -1642,7 +1646,8 @@ fn completion_lists_the_joliet_names_dos_opens() {
             "README.TXT",
             "ROLAND.INI",
             "SETUP.EXE",
-            "TAKEN.TXT"
+            "TAKEN.TXT",
+            "WIN-95.EXE"
         ]
     );
     assert_eq!(names("D:\\SE*.*", 0x16), ["SETUP.EXE"]);
@@ -1652,6 +1657,8 @@ fn completion_lists_the_joliet_names_dos_opens() {
     // The DOS name, where only it fits.
     assert_eq!(names("D:\\SETUP_*.*", 0x16), ["SETUP_44"]);
     assert_eq!(names("D:\\README3*.*", 0x16), ["README34"]);
+    assert_eq!(names("D:\\WIN*.*", 0x16), ["WIN-95.EXE"]);
+    assert_eq!(names("D:\\WIN_*.*", 0x16), ["WIN_95.EXE"]);
     // Each name offered opens the file it stands for.
     let h = disk.open_file("D:\\SETUP.EXE", 0, PSP).unwrap();
     assert_eq!(disk.read_file(h, 8).unwrap(), [30; 4]);
@@ -1659,6 +1666,8 @@ fn completion_lists_the_joliet_names_dos_opens() {
     assert_eq!(disk.read_file(h, 8).unwrap(), [36; 4]);
     let h = disk.open_file("D:\\TAKEN.TXT", 0, PSP).unwrap();
     assert_eq!(disk.read_file(h, 8).unwrap(), [34; 4]);
+    let h = disk.open_file("D:\\WIN-95.EXE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [37; 4]);
     // DIR and FindFirst keep the primary names.
     let mut listed: Vec<String> = disk
         .list_directory("D:\\*.*", 0x16)
@@ -1676,7 +1685,8 @@ fn completion_lists_the_joliet_names_dos_opens() {
             "README34",
             "ROLAND.INI",
             "SETUP_44",
-            "TAKEN.TXT"
+            "TAKEN.TXT",
+            "WIN_95.EXE"
         ]
     );
 }

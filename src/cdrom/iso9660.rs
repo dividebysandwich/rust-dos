@@ -829,11 +829,12 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
 /// A Joliet disc whose primary tree has the names a remastered disc
 /// can have, without the extensions the files had, as on a "Madness of
 /// Roland" image (SETUP_44 for SETUP.EXE). The primary tree has
-/// SETUP_44, README34, ROLAND.INI, NSENGLIS.DLL, TAKEN.TXT, INSTALL_
-/// and DATA_1\GAME_01; Joliet has the same files as "SETUP.EXE",
-/// "ReadMe.txt", "ROLAND.INI", "nsenglishres.dll", "Taken Before.txt",
-/// "TAKEN.TXT" (INSTALL_'s data, so another file's DOS name) and
-/// "Data\GAME.EXE".
+/// SETUP_44, README34, ROLAND.INI, NSENGLIS.DLL, TAKEN.TXT, INSTALL_,
+/// WIN_95.EXE and DATA_1\GAME_01; Joliet has the same files as
+/// "SETUP.EXE", "ReadMe.txt", "ROLAND.INI", "nsenglishres.dll", "Taken
+/// Before.txt", "TAKEN.TXT" (INSTALL_'s data, so another file's DOS
+/// name), "Win-95.exe" (a '-', which ISO 9660's primary names don't
+/// allow, made '_' there) and "Data\GAME.EXE".
 #[cfg(test)]
 pub(crate) fn mangled_joliet_disc() -> Vec<u8> {
     let file = |id: Vec<u8>, lba, size| (id, lba, size, false);
@@ -851,6 +852,7 @@ pub(crate) fn mangled_joliet_disc() -> Vec<u8> {
                 file(primary("ROLAND.INI;1"), 32, 4),
                 file(primary("SETUP_44;1"), 30, 4),
                 file(primary("TAKEN.TXT;1"), 34, 4),
+                file(primary("WIN_95.EXE;1"), 37, 4),
             ],
         ),
         (21, 20, vec![file(primary("GAME_01;1"), 36, 4)]),
@@ -865,12 +867,13 @@ pub(crate) fn mangled_joliet_disc() -> Vec<u8> {
                 file(ucs2("SETUP.EXE;1"), 30, 4),
                 file(ucs2("TAKEN.TXT;1"), 35, 4),
                 file(ucs2("Taken Before.txt;1"), 34, 4),
+                file(ucs2("Win-95.exe;1"), 37, 4),
             ],
         ),
         (23, 22, vec![file(ucs2("GAME.EXE;1"), 36, 4)]),
     ];
     let mut disc = test_iso_image(40, &dirs, true);
-    for lba in 30..37 {
+    for lba in 30..38 {
         let at = lba * DATA_SECTOR;
         disc[at..at + 4].fill(lba as u8);
     }
