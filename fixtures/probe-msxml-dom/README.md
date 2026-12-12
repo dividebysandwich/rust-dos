@@ -73,7 +73,7 @@ II's setup installs.
 
 The built-in Windows 98 SE of rust-dos ran the same program through
 the same script on main at bc83f6175, `results-rust-dos-main.txt`, and
-on this branch at 18df226ae, `results-rust-dos-branch.txt`.
+on this branch at 4d34529b9, `results-rust-dos-branch.txt`.
 
 ## Results
 
@@ -241,6 +241,8 @@ what the probe reaches, apart from these:
   another compare as equal: the built-in code page 1252 has no best
   fit for them, so each becomes `?` (#3982). `[@id='2']` doesn't
   select the id of a no-break space and "2" (#3987).
+- In `depth`, the patterns of 128 parentheses or more fail with E_FAIL,
+  rust-dos's own limit (#4007).
 - The registry has no keys for MSXML's other classes (the XML parser,
   the data source object, XMLHTTP and the others), which no game has
   needed.
