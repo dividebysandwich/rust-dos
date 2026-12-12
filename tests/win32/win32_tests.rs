@@ -12255,6 +12255,24 @@ fn a_gate_to_selector_28h_runs_level_0_code() {
     assert_eq!(code, 1, "{}", text);
 }
 
+/// An INT 3 at level 0, with no debugger loaded, goes on with the next
+/// instruction on Windows 98 SE (fixtures/probe-ring0-int3). Airline
+/// Tycoon's VXFLAT.VXD runs one each time a program calls its
+/// DeviceIoControl. The code after the INT puts CR0 in EBX, so the
+/// program ends with 1; ending the program at the INT gives FFh.
+#[test]
+fn an_int_3_at_level_0_goes_on_as_on_windows_98() {
+    let (code, text) = run_through_gate_28h(
+        "int3_level0",
+        &[
+            0xCC, // int 3
+            0x0F, 0x20, 0xC3, // mov ebx, cr0
+            0xCF, // iretd
+        ],
+    );
+    assert_eq!(code, 1, "{}", text);
+}
+
 /// A VxD service call at level 0, INT 20h and the service's dword, as
 /// SafeDisc 2.30's level 0 code makes one, of a service the built-in
 /// Windows doesn't have: there being no VxDs, the program ends, naming
