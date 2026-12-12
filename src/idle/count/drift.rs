@@ -115,6 +115,10 @@ impl Drift {
                     state[s] = None;
                     tags[s] = Tag::Fixed;
                 }
+                Run::Move { dst, src } => {
+                    state[dst] = state[src];
+                    tags[dst] = tags[src];
+                }
                 Run::Clock {
                     slot,
                     size,

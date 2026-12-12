@@ -500,6 +500,9 @@ pub struct Observe {
     /// finds what the loop waits for (`found_at`).
     found_at: Option<u64>,
     turn_at: Option<u64>,
+    /// The service running switched threads while a pass is recorded
+    /// (`count::switched`), which `count::after_service` takes.
+    switched: bool,
     /// The switches between threads since the base that the proof followed
     /// (`thread_switched`): the instructions from the base to each, those
     /// executed, and the thread that gave the processor away there.
@@ -589,6 +592,7 @@ impl Default for Observe {
             holds_until: None,
             found_at: None,
             turn_at: None,
+            switched: false,
             switches: Vec::new(),
             rotation: None,
             stats: IdleStats::default(),
@@ -1453,18 +1457,18 @@ fn periods_as_before(cpu: &Cpu) -> bool {
         .is_none_or(|p| p.as_slice() == crate::win32::winmm::timer::periods(cpu))
 }
 
-/// Sleep(0) of the running thread `from` gave the processor to another
-/// thread of its process (`thread::yield_turn`). That place is polled
+/// Sleep(0) of the running thread `from` gave the processor to thread
+/// `to` of its process (`thread::yield_turn`). That place is polled
 /// (`yield_polled`): threads that all wait in Sleep(0) loops hand the
 /// processor round. A proof follows the switch as a service that changed
 /// nothing but RAM and registers and started a turn (`turn_started`), and
 /// notes it from the base on: the visit that proves the loop must find
-/// the threads as at the base (`rotation_as_before`), and a skip charges
-/// each thread its share of the passes (`thread::charge_switch`). A pass
-/// `Phase::Count` records, whose counts the switch would take into
-/// another thread's registers, and a time proof, which doesn't look at
-/// the services, end at it.
-pub fn thread_switched(cpu: &mut Cpu, from: u32) {
+/// the threads as at the base but for counts in their saved registers
+/// (`threads_since_base`), a pass `Phase::Count` records moves the counts
+/// with the registers (`count::switched`), and a skip charges each thread
+/// its share of the passes (`thread::charge_switch`). A time proof, which
+/// doesn't look at the services, ends at it.
+pub fn thread_switched(cpu: &mut Cpu, from: u32, to: u32) {
     cpu.bus.observe.yielded = true;
     if !*cpu.bus.observe.on {
         return;
@@ -1472,14 +1476,16 @@ pub fn thread_switched(cpu: &mut Cpu, from: u32) {
     let (now, executed) = (cpu.bus.clock.icount, cpu.executed);
     let o = &mut cpu.bus.observe;
     match &o.phase {
-        Phase::Count { .. } | Phase::Time(_) => return o.opaque_because("switch"),
-        Phase::Verify { base, .. } => {
+        Phase::Time(_) => return o.opaque_because("switch"),
+        Phase::Verify { base, .. } | Phase::Count { base, .. } => {
             let at = (now - base.icount, executed - base.executed, from);
             o.switches.push(at);
         }
         _ => {}
     }
+    count::switched(cpu, from, to);
     pure_call(cpu, None);
+    reads_arguments(cpu);
     turn_started(cpu);
 }
 
@@ -1492,14 +1498,19 @@ fn rebase_threads(cpu: &mut Cpu) {
     o.switches.clear();
 }
 
-/// Where the passes since the base switched threads, the threads are as
-/// they were there: each one's saved state and wait, and which runs.
-fn rotation_as_before(cpu: &Cpu) -> bool {
+/// Where the passes since the base switched threads, the bytes of the
+/// threads' saved registers that differ from the base's, with the threads
+/// otherwise as they were there (each one's saved state and wait, and
+/// which runs); None where they aren't. With no switch, none.
+fn threads_since_base(cpu: &Cpu) -> Option<Vec<count::Cell>> {
     let o = &cpu.bus.observe;
-    o.switches.is_empty()
-        || o.rotation
-            .as_ref()
-            .is_some_and(|r| **r == crate::win32::thread::rotation(&cpu.bus.win32))
+    if o.switches.is_empty() {
+        return Some(Vec::new());
+    }
+    let now = crate::win32::thread::rotation(&cpu.bus.win32);
+    let base = o.rotation.as_ref()?;
+    base.same_but_registers(&now)
+        .then(|| count::ctx_differences(base, &now))
 }
 
 /// The service `pure_call` follows started the running thread's turn
@@ -2030,6 +2041,7 @@ fn visit(cpu: &mut Cpu, now: u64) {
                 until,
                 rounds: 0,
             };
+            rebase_threads(cpu);
         }
         Step::Remember => {
             if let Phase::Learn { visits, .. } = &mut o.phase {
@@ -2092,8 +2104,11 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
         return;
     }
     // Passes that switch threads come round once every thread is as it
-    // was at the base, which may take more than one round.
-    same &= rotation_as_before(cpu);
+    // was at the base, which may take more than one round. Where only the
+    // registers of the threads' saved contexts differ, as when a thread
+    // that waits for its turn counts its passes in one, they may be counts.
+    let threads = threads_since_base(cpu);
+    same &= threads.as_ref().is_some_and(Vec::is_empty);
     if !same || loose != 0 {
         // Not the base's state yet: the blocks written since it are
         // compared again at the next visits. Where only a few bytes differ
@@ -2109,8 +2124,9 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
             })
             .take(COUNTER_BYTES + 1)
             .collect();
-        // Counts don't follow a switch (`thread_switched`).
-        if counters.len() <= COUNTER_BYTES && cpu.bus.observe.switches.is_empty() {
+        if counters.len() <= COUNTER_BYTES
+            && let Some(saved) = threads
+        {
             let blocks: Vec<usize> = copies.iter().map(|(k, _)| *k).collect();
             let copies = copy_blocks(ram, blocks);
             let o = &mut cpu.bus.observe;
@@ -2120,6 +2136,7 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
                 .iter()
                 .map(|&a| a as count::Cell)
                 .chain(count::register_cells(loose))
+                .chain(saved)
                 .collect();
             let pass = count::Pass::new(seeds);
             o.phase = Phase::Count {
@@ -2131,6 +2148,7 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
                 until,
                 rounds: 0,
             };
+            rebase_threads(cpu);
             return;
         }
         cpu.bus.observe.chunks.extend(chunks);

@@ -3831,6 +3831,9 @@ enum RoundCount {
     /// as it ends. The counts are then in the saved contexts of the
     /// threads that wait for their turn, which RAM doesn't show.
     Register,
+    /// As `Register`, and those threads also end once their count comes
+    /// to the number given, before the flag is set.
+    RegisterUpTo(u32),
 }
 
 /// A program whose main thread sleeps 30 ms while `threads` threads of
@@ -3849,6 +3852,7 @@ fn sleep_zero_round(threads: u32, count: RoundCount) -> Vec<u8> {
         let mut spin = a.create_label();
         let mut make = a.create_label();
         let mut wait = a.create_label();
+        let mut done = a.create_label();
         a.call(over)?;
         // A thread, with its number as its parameter: Sleep(0) (and count)
         // until the flag is set.
@@ -3859,17 +3863,22 @@ fn sleep_zero_round(threads: u32, count: RoundCount) -> Vec<u8> {
         match count {
             RoundCount::Not => {}
             RoundCount::Memory => a.inc(dword_ptr(ebx * 4 + l.at(4)))?,
-            RoundCount::Register => {
+            RoundCount::Register | RoundCount::RegisterUpTo(_) => {
                 let mut counted = a.create_label();
                 a.test(ebx, ebx)?;
                 a.jz(counted)?;
                 a.inc(esi)?;
+                if let RoundCount::RegisterUpTo(most) = count {
+                    a.cmp(esi, most)?;
+                    a.jae(done)?;
+                }
                 a.set_label(&mut counted)?;
             }
         }
         a.cmp(dword_ptr(l.data), 0)?;
         a.je(spin)?;
-        if count == RoundCount::Register {
+        a.set_label(&mut done)?;
+        if count != RoundCount::Not {
             a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
         }
         a.xor(eax, eax)?;
@@ -3964,27 +3973,38 @@ fn sleep_zero_loops_of_threads_that_hand_the_processor_round_are_skipped() {
 }
 
 /// The same threads, each counting its passes in memory: the rounds
-/// differ in the counts, which a proof doesn't follow across a switch,
-/// and every count and thread time comes out as when all passes run.
+/// differ in the counts, which the passes skipped move on as they would
+/// have (`idle::count`), and every count and thread time comes out as
+/// when all passes run.
 #[test]
-fn sleep_zero_loops_of_threads_that_count_come_out_the_same() {
-    idle_lockstep_times(
-        "sleep_zero_round_count",
-        sleep_zero_round(3, RoundCount::Memory),
-    );
+fn sleep_zero_loops_of_threads_that_count_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Memory);
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_count", image);
+    assert!(stats.skipped > 300_000, "{stats:?}");
 }
 
 /// The same threads, all but the first counting their passes in a
-/// register. The first thread's visits of the Sleep call come round with
-/// RAM as it was, and only the counts in the saved contexts of the other
-/// two tell the rounds apart (`thread::Rotation`): no round is skipped,
-/// and the counts the threads store as they end come out as when all
-/// passes run.
+/// register, as Star Trek: Generations' threads do. At the first
+/// thread's visits of the Sleep call, the counts are in the saved contexts
+/// of the other two, which the proof follows across the switches: the
+/// passes are skipped, and the counts the threads store as they end come
+/// out as when all passes run.
 #[test]
-fn sleep_zero_loops_of_threads_that_count_in_registers_come_out_the_same() {
+fn sleep_zero_loops_of_threads_that_count_in_registers_are_skipped() {
     let image = sleep_zero_round(3, RoundCount::Register);
     let (stats, _) = idle_lockstep_times("sleep_zero_round_registers", image);
-    assert_eq!(stats.skipped, 0, "{stats:?}");
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// The same, with the counting threads ending once their counts come to
+/// 2000, partway through the main thread's Sleep: the passes skipped stop
+/// at the pass whose comparison of the count sets other flags, and the
+/// first thread goes on alone.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_to_a_bound_end_on_time() {
+    let image = sleep_zero_round(3, RoundCount::RegisterUpTo(2000));
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_bound", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
 /// The exit code of a program that makes a thread suspended, sets its

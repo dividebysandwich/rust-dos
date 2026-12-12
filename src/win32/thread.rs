@@ -317,6 +317,53 @@ struct RotationThread {
     apcs: usize,
 }
 
+impl Rotation {
+    /// Whether `other` is the same but for the general registers of the
+    /// threads' saved contexts, which may hold counts (`idle::count`).
+    pub(crate) fn same_but_registers(&self, other: &Rotation) -> bool {
+        let blank = |r: &Rotation| Rotation {
+            running: r.running,
+            preempted: r.preempted.clone(),
+            threads: r
+                .threads
+                .iter()
+                .map(|t| RotationThread {
+                    ctx: Context { gpr: [0; 8], ..t.ctx },
+                    fpu: t.fpu.clone(),
+                    wait: t.wait.clone(),
+                    ..*t
+                })
+                .collect(),
+        };
+        blank(self) == blank(other)
+    }
+
+    /// The general registers of thread `tid`'s saved context.
+    pub(crate) fn registers(&self, tid: u32) -> Option<[u32; 8]> {
+        self.threads.iter().find(|t| t.id == tid).map(|t| t.ctx.gpr)
+    }
+
+    /// The threads and their saved contexts' general registers.
+    pub(crate) fn all_registers(&self) -> impl Iterator<Item = (u32, [u32; 8])> + '_ {
+        self.threads.iter().map(|t| (t.id, t.ctx.gpr))
+    }
+}
+
+/// The general registers of thread `tid`'s saved context, which it gets
+/// back when it next runs.
+pub(crate) fn saved_registers(win32: &Win32, tid: u32) -> Option<[u32; 8]> {
+    let (p, t) = find(win32, tid)?;
+    Some(win32.processes[p].threads[t].ctx.gpr)
+}
+
+/// Set general register `index` of thread `tid`'s saved context to
+/// `value`.
+pub(crate) fn set_saved_register(win32: &mut Win32, tid: u32, index: usize, value: u32) {
+    if let Some((p, t)) = find(win32, tid) {
+        win32.processes[p].threads[t].ctx.gpr[index] = value;
+    }
+}
+
 /// The state of the threads that `Rotation` compares.
 pub(crate) fn rotation(win32: &Win32) -> Rotation {
     let threads = win32
@@ -623,8 +670,9 @@ pub fn reschedule(cpu: &mut Cpu) {
 /// and the passes of that round are a busy-wait loop like one thread's,
 /// as Star Trek: Generations' three threads wait for a film's next frame
 /// (#3939). The proof compares what the switches keep outside RAM
-/// (`Rotation`), and a skip charges each thread its share of the passes
-/// skipped (`charge_switch`). A switch to another process's thread, or
+/// (`Rotation`), counts the threads keep in their registers included,
+/// and a skip charges each thread its share of the passes skipped
+/// (`charge_switch`). A switch to another process's thread, or
 /// to or from a Win16 task, which loads more than the thread's context,
 /// ends the proof.
 pub fn yield_turn(cpu: &mut Cpu) -> bool {
@@ -655,7 +703,7 @@ pub fn yield_turn(cpu: &mut Cpu) -> bool {
             save(cpu, Context::of(cpu));
             enter(cpu, at);
             if follows {
-                crate::idle::thread_switched(cpu, from);
+                crate::idle::thread_switched(cpu, from, to);
             }
             true
         }
