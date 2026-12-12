@@ -197,7 +197,9 @@ class Run(Tools):
         self.incomplete("the locks are still on", locks_stay=True)
 
     def test_locks_on_at_the_end_stop_the_run(self):
-        self.incomplete("is on at the end", locks_at_end=0x20)
+        for bit in (0x20, 0x40):
+            with self.case(bit=bit):
+                self.incomplete("is on at the end", locks_at_end=bit)
 
     def test_clicks_settle_as_the_plan_says(self):
         click = {"type": "mouse", "action": "click", "x": 1, "y": 2, "button": "right"}
@@ -243,22 +245,8 @@ class Run(Tools):
         self.plan["stops"][1]["input"].append({"type": "key", "scancode": 58, "extended": True})
         self.complete()
 
-    def test_a_lock_left_on_by_the_plan_stops_the_run(self):
-        # The fake toggles the bit on each press, as the emulator does.
-        # A plan that the check let through with one press would end
-        # with Caps Lock on.
-        self.plan["stops"][0]["input"] = [{"type": "key", "key": "capslock"}]
-        with mock.patch.object(self.run, "check_plan"):
-            self.incomplete("is on at the end")
-
     def test_a_run_needs_the_startup_pause(self):
-        def started(server, plan, *rest):
-            with mock.patch.object(server, "wait", return_value={"reason": "request"}):
-                return play(server, plan, *rest)
-
-        play = self.run.play
-        with mock.patch.object(self.run, "play", started):
-            self.incomplete("there was no startup pause")
+        self.incomplete("there was no startup pause", reason={"0": "request"})
 
     def test_a_live_run_is_refused(self):
         for cycles in ("auto", "max", True, 0):

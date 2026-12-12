@@ -42,6 +42,31 @@ and set `LIB` in the same command as the build, since a new shell may
 not have it: `LIB='C:\SDL3-3.4.20\lib\x64' cargo test` in Git Bash. The
 tests need `SDL3.dll`, from the same folder, on `PATH`.
 
+## Writing tests that catch regressions
+
+- Name the failure the test would catch. For a bug, reproduce it on the
+  old code when possible. Check that the test fails for the right reason.
+- Prefer an integration test through the interface a caller uses. Mount
+  the drives, run the guest code or give the tool a plan, then check what
+  the caller sees. Use a focused unit test when it makes a boundary case
+  easier to reach or a failure easier to diagnose.
+- Use real components where possible. At a boundary that needs a stand-in,
+  prefer a small stub that supplies inputs or errors. Use a mock to check
+  calls or their order only when the interaction itself matters to the
+  caller, as with a device protocol.
+- Get the expected result independently, from a small worked example, a
+  specification or a probe. Don't copy the algorithm into the test, check
+  what a helper just set up, or assert a constant or a length the type
+  fixes. Check what those values do when used. For a round trip, check
+  one side independently too if both sides could make the same mistake.
+- Make the result repeatable. Control time, seeds and files. Include a
+  case that distinguishes success from a no-op, and check what remains
+  unchanged after a failure when that matters.
+- Look for coverage before adding a test. Keep cases that catch different
+  failures, even if they look alike. Before removing a test, trace each
+  distinct check to a surviving case or move it into the replacement.
+  Give cases in a loop enough context to identify the failing input.
+
 ## Checking a change: build what you touched, CI runs the rest
 
 Each of the seven folders in `tests/` with a `main.rs` is a test program

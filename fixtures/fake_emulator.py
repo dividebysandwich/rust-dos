@@ -290,6 +290,7 @@ def main(faults, args):
     end.daemon = True
     end.start()
     Fake.faults = json.loads(faults)
+    Fake.reason = Fake.faults.get("reason", {}).get("0", "startup")
     Fake.args = args
     if "run_file" in Fake.faults:
         pathlib.Path(Fake.faults["run_file"]).write_text("changed by the run", encoding="utf-8")
