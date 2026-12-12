@@ -32,12 +32,12 @@ from 1997-12-01 12:00:00. Its `[autoexec]` ends in the game's folder.
 
 ### Results
 
-Builds: main at 6e0e7a8fb and the branch of #3771's fix. One run each,
+Builds: main at 793ce5405 and the branch of #3771's fix. One run each,
 from power-on.
 
 - Main logs 1070 Cinepak frames cut short ("cut short" in the log), and
-  at 44 s the lower part of the frame is left black. 18 of the 19 stops
-  differ from the branch's.
+  at 44 s the lower part of the frame is left black. The pictures of 14
+  of the 19 stops differ from the branch's, each of them in the films.
 - The branch logs none, and draws whole frames at every stop.
 - At 88 s both show the top strip of one shot over the next shot below,
   at a cut between two shots. Stops every 250 ms from 86 to 92 s, on the
