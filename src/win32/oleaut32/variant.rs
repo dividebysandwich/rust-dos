@@ -181,9 +181,8 @@ pub(crate) enum Num {
 /// VarParseNumFromStr's parser with all its features (NUMPRS_STD), as
 /// Microsoft's page on VarParseNumFromStr says VarI2FromStr reads it.
 /// DISP_E_OVERFLOW for what that parser or VarNumFromParseNum says is
-/// too big (too many hexadecimal digits, an exponent out of range, a
-/// hexadecimal number past 32 bits), else DISP_E_TYPEMISMATCH if it
-/// isn't a number.
+/// too big (too many hexadecimal digits, a hexadecimal number past 32
+/// bits), else DISP_E_TYPEMISMATCH if it isn't a number.
 fn parse_number(units: &[u16]) -> Result<Num, u32> {
     use super::numparse;
     let p = numparse::parse(units, numparse::NUMPRS_STD, 30).map_err(numparse::parse_error)?;
@@ -335,16 +334,6 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         return Err(DISP_E_TYPEMISMATCH);
     }
     let int = |min: i128, max: i128| -> Result<u64, u32> {
-        if let (Val::Str(s), VT_BOOL) = (v, vt) {
-            let t = String::from_utf16_lossy(s);
-            let t = t.trim();
-            if t.eq_ignore_ascii_case("true") {
-                return Ok(VARIANT_TRUE);
-            }
-            if t.eq_ignore_ascii_case("false") {
-                return Ok(0);
-            }
-        }
         // A DECIMAL rounds by all its digits, which a double doesn't
         // hold: 2.50000000000000000001 is 3.
         if let Val::Dec(d) = v {
@@ -368,13 +357,21 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         VT_UI8 => bits(int(0, u64::MAX as i128)?),
         VT_BOOL => {
             let b = match v {
-                // Windows 98 SE gives "1e400", past every integer, as
-                // true (fixtures/probe-msxml-dom, "VariantChangeType
-                // VT_BOOL").
-                Val::Str(s) => match int(i128::MIN, i128::MAX) {
-                    Err(DISP_E_OVERFLOW) => r8_from_str(s)? != 0.0,
-                    i => i? != 0,
-                },
+                // A number that isn't "True" or "False" is read as a
+                // double: on Windows 98 SE, "0.4" and "1e400" are true
+                // and "1e-400" false (fixtures/probe-msxml-dom,
+                // "VariantChangeType VT_BOOL").
+                Val::Str(s) => {
+                    let t = String::from_utf16_lossy(s);
+                    let t = t.trim();
+                    if t.eq_ignore_ascii_case("true") {
+                        true
+                    } else if t.eq_ignore_ascii_case("false") {
+                        false
+                    } else {
+                        r8_from_str(s)? != 0.0
+                    }
+                }
                 _ => match number(v)? {
                     Num::Int(i) => i != 0,
                     Num::Real(f) => f != 0.0,
@@ -389,11 +386,13 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
             }
             bits((f as f32).to_bits() as u64)
         }
-        VT_R8 => bits(match v {
-            Val::Str(s) => r8_from_str(s)?,
-            _ => real(number(v)?),
-        }
-        .to_bits()),
+        VT_R8 => bits(
+            match v {
+                Val::Str(s) => r8_from_str(s)?,
+                _ => real(number(v)?),
+            }
+            .to_bits(),
+        ),
         VT_DATE => bits(real(number(v)?).to_bits()),
         VT_CY => {
             let c = match (v, number(v)?) {
@@ -1175,10 +1174,10 @@ mod tests {
         assert_eq!(int("12abc"), Err(DISP_E_TYPEMISMATCH));
         assert_eq!(int(""), Err(DISP_E_TYPEMISMATCH));
         // What the parser or VarNumFromParseNum finds too big is an
-        // overflow: a hexadecimal number past 32 bits, an exponent out
-        // of range, a number past a double's range.
+        // overflow: a hexadecimal number past 32 bits, a number past the
+        // type's range. An exponent past an i32 isn't read at all.
         assert_eq!(int("&H100000000"), Err(DISP_E_OVERFLOW));
-        assert_eq!(int("1e99999999999"), Err(DISP_E_OVERFLOW));
+        assert_eq!(int("1e99999999999"), Err(DISP_E_TYPEMISMATCH));
         let r8 = |s: &str| match change(&Val::Str(s.encode_utf16().collect()), VT_R8, 0) {
             Ok(Out::Bits(_, b)) => Ok(f64::from_bits(b)),
             Ok(_) => Err(0),
@@ -1207,6 +1206,14 @@ mod tests {
             Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))
         ));
         assert!(matches!(boolean("0"), Ok(Out::Bits(VT_BOOL, 0))));
+        for t in ["0.4", "0.5", "-0.4", "1.5", "-1e400", "2d-1"] {
+            assert!(
+                matches!(boolean(t), Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))),
+                "{t}"
+            );
+        }
+        assert!(matches!(boolean("1e-400"), Ok(Out::Bits(VT_BOOL, 0))));
+        assert_eq!(boolean("1e99999999999").err(), Some(DISP_E_TYPEMISMATCH));
         let dec = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_DECIMAL, 0).err();
         assert_eq!(dec("&H100000000"), Some(DISP_E_OVERFLOW));
         assert_eq!(dec("x"), Some(DISP_E_TYPEMISMATCH));

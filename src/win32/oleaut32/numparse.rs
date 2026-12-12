@@ -79,8 +79,8 @@ fn digit_value(c: u16, shift: u32) -> Option<u8> {
 /// (NUMPRS_*) allows, at most `room` digits kept. Err with the HRESULT
 /// and what was read: DISP_E_TYPEMISMATCH with nothing for no number,
 /// or with everything for a "(" that isn't closed; DISP_E_OVERFLOW for
-/// more hexadecimal or octal digits than `room`, or an exponent out of
-/// range (whose characters aren't counted in `used`).
+/// more hexadecimal or octal digits than `room`. An exponent past an
+/// i32 isn't read, and its characters aren't counted in `used`.
 pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Parsed)> {
     let at = |i: usize| units.get(i).copied().unwrap_or(0);
     let mut p = Parsed::default();
@@ -201,13 +201,14 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
                     j += 1;
                 }
                 let e = if negative { -e } else { e };
-                match i32::try_from(p.pwr10 as i64 + e) {
-                    Ok(v) => {
-                        p.pwr10 = v;
-                        p.out_flags |= NUMPRS_EXPONENT;
-                        i = j;
-                    }
-                    Err(_) => overflow = true,
+                // An exponent past an i32 isn't read: "1e99999999999"
+                // stops after the "1", which NUMPRS_USE_ALL makes
+                // DISP_E_TYPEMISMATCH (fixtures/probe-msxml-dom,
+                // "VarParseNumFromStr").
+                if let Ok(v) = i32::try_from(p.pwr10 as i64 + e) {
+                    p.pwr10 = v;
+                    p.out_flags |= NUMPRS_EXPONENT;
+                    i = j;
                 }
             }
         }
@@ -460,9 +461,9 @@ fn to_f64(m: u128, pwr10: i32) -> f64 {
 /// The number `p` describes, of the first type `vt_bits` (VTBIT_*)
 /// allows, in this order: the smallest integer type that holds it
 /// exactly; VT_R4 where it is within its range, then VT_R8, infinity
-/// past its range; VT_CY
-/// and VT_DECIMAL where it fits, rounded to their decimals; then the
-/// smallest integer type that holds it rounded half to even.
+/// past its range; VT_CY and VT_DECIMAL where it fits, rounded to their
+/// decimals; then the smallest integer type that holds it rounded half
+/// to even.
 /// DISP_E_OVERFLOW when none of them holds it. Precision lost to a
 /// real type isn't an error (Microsoft's page on VarNumFromParseNum).
 pub fn value(p: &Parsed, vt_bits: u32) -> Result<Number, u32> {
@@ -557,8 +558,8 @@ pub fn real(p: &Parsed) -> Result<f64, u32> {
 
 /// `parse`'s error as the Var<type>FromStr functions and
 /// VariantChangeType give it: DISP_E_OVERFLOW stays, as it is what
-/// VarParseNumFromStr returns for too many hexadecimal or octal digits
-/// or an exponent out of range, and the rest is DISP_E_TYPEMISMATCH.
+/// VarParseNumFromStr returns for too many hexadecimal or octal digits,
+/// and the rest is DISP_E_TYPEMISMATCH.
 pub fn parse_error((hr, _): (u32, Parsed)) -> u32 {
     if hr == DISP_E_OVERFLOW {
         DISP_E_OVERFLOW
@@ -688,11 +689,12 @@ mod tests {
         assert_eq!((open.1, open.3), (vec![4, 2], 3));
         let closed = parsed("(42)", NUMPRS_STD);
         assert_eq!(closed, (S_OK, vec![4, 2], NUMPRS_PARENS | NUMPRS_NEG, 4, 0));
-        // An exponent too big: the digits, but not the exponent.
-        let (hr, p) = parse(&units("1e99999999999"), NUMPRS_STD & !NUMPRS_USE_ALL, 30)
-            .err()
-            .unwrap();
-        assert_eq!((hr, p.digits, p.used), (DISP_E_OVERFLOW, vec![1], 1));
+        // An exponent too big: the digits, but not the exponent, as on
+        // Windows 98 SE (fixtures/probe-msxml-dom).
+        let p = parse(&units("1e99999999999"), NUMPRS_STD & !NUMPRS_USE_ALL, 30).unwrap();
+        assert_eq!((p.digits, p.used, p.out_flags), (vec![1], 1, 0));
+        let hr = parsed("1e2147483648", NUMPRS_STD).0;
+        assert_eq!(hr, DISP_E_TYPEMISMATCH);
     }
 
     #[test]
