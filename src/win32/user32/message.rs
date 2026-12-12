@@ -377,10 +377,10 @@ pub struct QueueWait {
     pub reply: u32,
 }
 
-/// The milliseconds of the clock, as GetTickCount and message times
-/// count them.
+/// The milliseconds since Windows started, as GetTickCount and message
+/// times count them (`idle::windows_millis`).
 pub fn now_ms(cpu: &Cpu) -> u32 {
-    (cpu.bus.clock.now_micros() / 1000) as u32
+    crate::idle::windows_millis(cpu.bus.clock.now_micros())
 }
 
 /// Whether the queue of `tid` has what `wait` waits for, at the time
@@ -1282,7 +1282,7 @@ pub(in crate::win32) fn queue_window_notification(state: &mut State, mut msg: Ms
 }
 
 /// The time and cursor position a message posted now has.
-pub(super) fn stamp(cpu: &Cpu, mut msg: Msg) -> Msg {
+pub(in crate::win32) fn stamp(cpu: &Cpu, mut msg: Msg) -> Msg {
     msg.time = now_ms(cpu);
     let (x, y) = cpu.bus.win32.user.input.cursor;
     msg.x = x;
@@ -1616,7 +1616,7 @@ fn take_message(
         let m = Msg {
             message: WM_QUIT,
             wparam: code,
-            time: (now / 1000) as u32,
+            time: crate::idle::windows_millis(now),
             ..Msg::default()
         };
         return Some((m, None));
@@ -1657,7 +1657,7 @@ fn take_message(
         let m = Msg {
             hwnd,
             message: WM_PAINT,
-            time: (now / 1000) as u32,
+            time: crate::idle::windows_millis(now),
             x,
             y,
             ..Msg::default()
@@ -1682,7 +1682,7 @@ fn take_message(
         message: if t.system { WM_SYSTIMER } else { WM_TIMER },
         wparam: t.id,
         lparam: t.proc,
-        time: (now / 1000) as u32,
+        time: crate::idle::windows_millis(now),
         x,
         y,
         ..Msg::default()

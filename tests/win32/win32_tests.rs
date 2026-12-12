@@ -2425,6 +2425,127 @@ fn a_wait_on_the_clock_is_skipped_exactly() {
     }
 }
 
+/// What GetTickCount gave the first program that Windows 98 SE started
+/// after booting, on the probe machine (fixtures/probe-boot-ticks/).
+const WIN98SE_UPTIME_MS: i32 = 13_580;
+
+/// Windows' clocks count from when Windows started, which on a real PC is
+/// a boot's time before any program can run (#3989). Airline Tycoon
+/// crashed with them counting from the machine's power-on: it skips
+/// drawing its status bar only while the count is over 5 seconds.
+/// A program started at once reads at least the probe's count from
+/// GetTickCount (exit 1), the same count from timeGetTime (2) and in the
+/// time of a message it posts itself (3 and 4), as GetMessageTime gives it
+/// (5), and the count still moves on with the machine: 50 to 59 ms after a
+/// Sleep(50) (6). QueryPerformanceFrequency gives the probe's 1193180 (7),
+/// and QueryPerformanceCounter, by that rate, is on the same count: from
+/// 1 ms under GetTickCount's reading to 2 ms over it, which the rounding
+/// and the time between the reads allow (8).
+#[test]
+fn windows_clocks_start_after_a_boot_s_time() {
+    let user: &[&str] = &["PeekMessageA", "PostThreadMessageA", "GetMessageTime"];
+    let kernel: &[&str] = &[
+        "GetTickCount",
+        "GetCurrentThreadId",
+        "Sleep",
+        "QueryPerformanceCounter",
+        "QueryPerformanceFrequency",
+    ];
+    let winmm: &[&str] = &["timeGetTime"];
+    let imports: &[(&str, &[&str])] = &[
+        ("USER32.DLL", user),
+        ("KERNEL32.DLL", kernel),
+        ("WINMM.DLL", winmm),
+    ];
+    const WM_USER: i32 = 0x400;
+    const PM_REMOVE: i32 = 1;
+    // The MSG at 0: its time at 16. The performance counter at 32, its
+    // rate at 40.
+    let image = program(BASE, false, imports, &[0; 48], |a, l| {
+        let f = |name: &str| {
+            let names = user.iter().chain(kernel).chain(winmm);
+            l.import(names.clone().position(|n| *n == name).unwrap())
+        };
+        let mut fail = a.create_label();
+        a.call(f("GetTickCount"))?;
+        a.mov(ebx, eax)?;
+        a.mov(esi, 1)?;
+        a.cmp(ebx, WIN98SE_UPTIME_MS)?;
+        a.jb(fail)?;
+        a.call(f("timeGetTime"))?;
+        a.mov(esi, 2)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 2)?;
+        a.jae(fail)?;
+        a.push(l.data + 40)?;
+        a.call(f("QueryPerformanceFrequency"))?;
+        a.mov(esi, 7)?;
+        a.cmp(dword_ptr(l.data + 40), 1_193_180)?;
+        a.jne(fail)?;
+        a.cmp(dword_ptr(l.data + 44), 0)?;
+        a.jne(fail)?;
+        // The counter's milliseconds, from its low half, which holds the
+        // count for nearly an hour: its ticks times 1000, by the rate.
+        a.push(l.data + 32)?;
+        a.call(f("QueryPerformanceCounter"))?;
+        a.mov(esi, 8)?;
+        a.mov(eax, dword_ptr(l.data + 32))?;
+        a.mov(ecx, 1000)?;
+        a.mul(ecx)?;
+        a.div(dword_ptr(l.data + 40))?;
+        // GetTickCount's less 1 to its plus 2: 0 to 3.
+        a.sub(eax, ebx)?;
+        a.inc(eax)?;
+        a.cmp(eax, 4)?;
+        a.jae(fail)?;
+        // A PeekMessageA (PM_NOREMOVE) makes the thread's queue, and the
+        // second takes the message the thread posted itself.
+        for (filter, remove) in [(0, 0), (WM_USER, PM_REMOVE)] {
+            if filter != 0 {
+                a.call(f("GetCurrentThreadId"))?;
+                a.push(0)?;
+                a.push(0)?;
+                a.push(WM_USER)?;
+                a.push(eax)?;
+                a.call(f("PostThreadMessageA"))?;
+            }
+            a.push(remove)?;
+            a.push(filter)?;
+            a.push(filter)?;
+            a.push(0)?;
+            a.push(l.data)?;
+            a.call(f("PeekMessageA"))?;
+        }
+        a.mov(esi, 3)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(esi, 4)?;
+        a.mov(eax, dword_ptr(l.data + 16))?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 2)?;
+        a.jae(fail)?;
+        a.call(f("GetMessageTime"))?;
+        a.mov(esi, 5)?;
+        a.cmp(eax, dword_ptr(l.data + 16))?;
+        a.jne(fail)?;
+        a.push(50)?;
+        a.call(f("Sleep"))?;
+        a.call(f("GetTickCount"))?;
+        a.mov(esi, 6)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(fail)?;
+        a.cmp(eax, 60)?;
+        a.jae(fail)?;
+        a.mov(esi, 0x2A)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, esi)?;
+        a.ret()
+    });
+    let (code, out) = run("windows_clocks_start", image);
+    assert_eq!(code, 0x2A, "{out}");
+}
+
 /// An idle loop that waits for a deadline as Tribal Rage's MFC loop does
 /// (#1339): it counts its passes in RAM, reads GetTickCount and compares
 /// how long it has waited with its deadline. The compare's flags reach
@@ -15857,10 +15978,10 @@ fn a_program_formats_text_and_enumerates_locales() {
             a.and(al, cl)?;
             a.shl(al, 3)?;
             a.or(bl, al)?;
-            // The PIT's rate.
+            // Windows 98 SE's rate, 1193180 (fixtures/probe-boot-ticks/).
             a.push(l.at(0x50) as i32)?;
             a.call(f("QueryPerformanceFrequency"))?;
-            a.cmp(dword_ptr(l.at(0x50)), 1_193_182)?;
+            a.cmp(dword_ptr(l.at(0x50)), 1_193_180)?;
             a.sete(al)?;
             a.shl(al, 4)?;
             a.or(bl, al)?;

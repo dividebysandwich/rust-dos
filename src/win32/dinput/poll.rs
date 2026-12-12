@@ -31,8 +31,10 @@ pub struct MouseSeen {
     pub buttons: u8,
 }
 
+/// The milliseconds since Windows started, as GetTickCount counts them
+/// (`idle::windows_millis`), which the devices' data carry.
 fn now_ms(cpu: &Cpu) -> u32 {
-    (cpu.bus.clock.now_micros() / 1000) as u32
+    crate::idle::windows_millis(cpu.bus.clock.now_micros())
 }
 
 /// Set the events of the devices whose state changed, by their objects,

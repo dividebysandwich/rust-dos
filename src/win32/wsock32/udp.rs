@@ -12,7 +12,7 @@
 
 use super::{SOCKET_ERROR, WSAEFAULT, WSAEINVAL, WSAENOBUFS, WSAENOTSOCK, set_error};
 use crate::cpu::Cpu;
-use crate::win32::user32::message::{Msg, queue_window_notification};
+use crate::win32::user32::message::{Msg, now_ms, queue_window_notification};
 use std::collections::{BTreeMap, VecDeque};
 use std::net::{Ipv4Addr, SocketAddrV4};
 
@@ -1204,7 +1204,9 @@ pub(in crate::win32) fn poll(cpu: &mut Cpu) {
             sockets(cpu).deliver(d.from, d.to, kind, own, &d.data);
         }
     }
-    let time = (cpu.bus.clock.now_micros() / 1000) as u32;
+    // The notifications' time, on GetTickCount's count as every
+    // message's is.
+    let time = now_ms(cpu);
     let sockets = &mut cpu.bus.win32.winsock_sockets.0;
     for (&id, socket) in &mut sockets.list {
         let select = &mut socket.select;
