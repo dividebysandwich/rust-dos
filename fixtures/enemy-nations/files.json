@@ -1,0 +1,13 @@
+{
+ "args": {
+  "installed": {
+   "Windward Studios/Enemy Nations/ENations.exe": "55890b614f95f9ec0319e972bafabdba",
+   "Windward Studios/Enemy Nations/mss32.dll": "9944b9ddae2380f1438e6b35ab5e22f4",
+   "REGISTRY.REG": "23c539ddd59b55382b346650a2cc7824"
+  },
+  "disc": {
+   ".": "84ecbb740afa10bd0c0ed5231458eb9e",
+   "Enemy Nations.bin": "3869616e8a1282a4aab759bcbc3f4917"
+  }
+ }
+}
