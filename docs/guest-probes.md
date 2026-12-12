@@ -212,13 +212,17 @@ rust-dos-lock shared --name guest-probe-<name> -- \
   its built-in DOS for `--kind dos`. `--no-86box` runs rust-dos alone.
 - `--cd IMAGE` puts a disc (an ISO, a CUE sheet or an Alcohol 120%
   `.mds`) in an IDE CD-ROM drive of both machines, D: unless
-  `--cd-letter` says otherwise. The run links or copies the image into
-  the work folder under plain names first (`disc.cue`, `track01.bin`
-  and on), with a CUE sheet's FILE lines rewritten, so neither 86Box
-  nor rust-dos has to quote a name with an apostrophe or spaces. In
-  86Box a batch file on `WIN.INI`'s `load=` line (before the probe's
-  line in `AUTOEXEC.BAT` for DOS) lists the drive's root into
-  `GPCD\CD.TXT` on the boot drive. If that list has no file or folder
+  `--cd-letter` says otherwise. The run links or copies a CUE sheet's
+  tracks into the work folder under plain names first (`disc.cue`,
+  `track01.bin` and on, and the `.sub` or `.subcode` files beside
+  them), with the FILE lines rewritten, so no FILE line has to quote a
+  name with an apostrophe or spaces. Another image is used where it
+  is. In 86Box the batch file `GPCD\CHECK.BAT` on the boot drive lists
+  the drive's root into `GPCD\CD.TXT`. Windows starts it from
+  `WIN.INI`'s `load=` line, in a DOS window that runs beside the probe,
+  so a probe of the drive's state or of the open windows can meet it;
+  DOS calls it from `AUTOEXEC.BAT` before the probe's line. If the list
+  isn't that of a CD (DIR gives "0 bytes free") with a file or folder
   in it (Windows 98 SE lists an image it can't read as an empty root),
   the run counts as failed and leaves `--out` as it was, so a probe of
   a CD call never reports what a machine without the disc answered. A

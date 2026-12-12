@@ -35,12 +35,13 @@ drive, and rust-dos runs the same line on its built-in DOS, or on its
 built-in Windows for --kind windows, at the same time. The script then
 prints how its log differs from 86Box's.
 
---cd puts a disc in an IDE CD-ROM drive of both machines. The image is
-linked or copied into the work folder under plain names first, with a
-CUE sheet's FILE lines rewritten to match. In 86Box, a batch file that
-the system starts before the probe lists the drive's root (--cd-letter)
-into a file on the boot drive, and a run in which it didn't counts as
-failed: the guest couldn't read the disc.
+--cd puts a disc in an IDE CD-ROM drive of both machines. A CUE sheet's
+tracks are linked or copied into the work folder under plain names
+first, with its FILE lines rewritten to match; another image is used
+where it is. In 86Box, a batch file that the system starts before the
+probe lists the drive's root (--cd-letter) into a file on the boot
+drive, and a run in which it didn't list a CD with something on it
+counts as failed: the guest couldn't read the disc.
 
 86Box opens a window for its machine. Nothing is typed into it.
 86Box doesn't take the run lock, so run the script under
@@ -53,6 +54,7 @@ import difflib
 import functools
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -256,30 +258,48 @@ class CdError(Exception):
     pass
 
 
+# A CUE sheet is read as Latin-1 text of its bytes, which keeps every
+# byte as it is; this is a UTF-8 byte order mark read that way.
+UTF8_BOM = "\xef\xbb\xbf"
+
+
+def cue_lines(text):
+    """A CUE sheet's lines, split at CR LF, LF or CR alone. str.splitlines
+    also splits at 85h, an ellipsis in Windows-1252, and at other
+    control characters a title can hold."""
+    lines = re.split(r"\r\n|\n|\r", text)
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
 def cue_file_name(line):
     """The file name of a CUE sheet's FILE line, quoted or not, or None
     for another line. Returns (name, what follows it)."""
-    s = line.strip()
-    if s[:5].upper() != "FILE " and s.upper() != "FILE":
+    words = re.split(r"[ \t]+", line.strip(), maxsplit=1)
+    if words[0].upper() != "FILE":
         return None
-    rest = s[4:].lstrip()
+    rest = words[1] if len(words) > 1 else ""
     if rest.startswith('"'):
         end = rest.find('"', 1)
         if end < 0:
-            raise CdError(f"a FILE line without its closing quote: {s}")
+            raise CdError(f"a FILE line without its closing quote: {line.strip()}")
         return rest[1:end], rest[end + 1:].strip()
-    name, _, kind = rest.partition(" ")
-    return name, kind.strip()
+    name, *kind = re.split(r"[ \t]+", rest, maxsplit=1)
+    return name, "".join(kind).strip()
 
 
 def rewrite_cue(text):
     """A CUE sheet's text with each FILE line's file renamed to a plain
     name, track01.bin, track02.bin and so on, keeping each file's
-    extension and its type. Returns the new text and a list of (old
-    name, new name) in the order of the FILE lines."""
+    extension and its type, and without a UTF-8 byte order mark. Returns
+    the new text and a list of (old name, new name) in the order of the
+    FILE lines."""
+    if text.startswith(UTF8_BOM):
+        text = text[len(UTF8_BOM):]
     newline = "\r\n" if "\r\n" in text else "\n"
     out, names = [], []
-    for line in text.splitlines():
+    for line in cue_lines(text):
         found = cue_file_name(line)
         if found is None:
             out.append(line)
@@ -304,35 +324,101 @@ def link_or_copy(src, dst):
         shutil.copyfile(src, dst)
 
 
+def host_names(name):
+    """The ways to read a CUE sheet's file name, held as Latin-1 text of
+    its bytes: as UTF-8, which rust-dos reads, then as Windows-1252 and
+    Latin-1, which rippers on Windows write."""
+    raw = name.encode("latin-1")
+    names = []
+    for codec in ("utf-8", "cp1252", "latin-1"):
+        try:
+            text = raw.decode(codec)
+        except UnicodeDecodeError:
+            continue
+        if text not in names:
+            names.append(text)
+    return names
+
+
+def find_in(folder, name, is_dir=False):
+    """`name` in `folder`, as written or in any case, a folder if
+    `is_dir` and a file if not, or None."""
+    def kind(p):
+        return p.is_dir() if is_dir else p.is_file()
+
+    path = folder / name
+    if kind(path):
+        return path
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        return None
+    return next((p for p in entries if p.name.lower() == name.lower() and kind(p)), None)
+
+
+def cue_track(folder, name):
+    """The file that a CUE sheet in `folder` names `name`, found as
+    rust-dos finds it (find_file in src/cdrom/image.rs): by its relative
+    path below the sheet's folder, else by its file name beside the
+    sheet, each part as written or in any case. An absolute path, or one
+    that climbs out of the folder with "..", counts by its file name
+    alone, as it is the ripping machine's. None if it isn't there."""
+    for text in host_names(name):
+        parts = [p for p in re.split(r"[\\/]", text) if p]
+        if not parts:
+            continue
+        relative = not text.startswith(("\\", "/")) and ":" not in text and ".." not in parts
+        if relative and len(parts) > 1:
+            below = folder
+            for part in parts[:-1]:
+                below = below and find_in(below, part, is_dir=True)
+            found = below and find_in(below, parts[-1])
+            if found:
+                return found
+        found = find_in(folder, parts[-1])
+        if found:
+            return found
+    return None
+
+
+# The subchannel files rust-dos reads beside an image (sub_file_paths
+# in src/cdrom/image.rs): the image's name, or a track file's, with one
+# of these extensions.
+SUBCHANNEL_EXTENSIONS = ("sub", "subcode")
+
+
 def stage_cd(image, folder):
-    """Put the disc `image` into `folder` under plain names that no
-    configuration has to quote: disc.cue and its tracks as
-    track01.bin and on for a CUE sheet, with its FILE lines rewritten;
-    disc.mds and disc.mdf for an Alcohol 120% image; disc and the
-    image's extension for any other. Returns the path to give 86Box."""
+    """The path of the disc `image` to give both machines. A CUE sheet
+    goes into `folder` under plain names that no FILE line has to quote:
+    disc.cue, with its tracks as track01.bin and on and its FILE lines
+    rewritten, and the subchannel files beside it under the matching
+    names. Another image (an ISO, an Alcohol 120% .mds, a CHD) is used
+    where it is: no name in it needs rewriting, 86Box's configuration
+    takes a path as it is, and rust-dos's [drives] line quotes it, while
+    a copy would cost the disc's size on another drive and leave behind
+    the files that a descriptor names."""
     image = pathlib.Path(image)
     if not image.is_file():
         raise CdError(f"no CD image {image}")
+    if image.suffix.lower() != ".cue":
+        return image.resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    suffix = image.suffix.lower()
-    if suffix == ".cue":
-        text, names = rewrite_cue(image.read_text(encoding="latin-1"))
-        for old, new in names:
-            src = image.parent / old.replace("\\", "/")
-            if not src.is_file():
-                raise CdError(f"{image.name} names {old}, which isn't beside it")
-            link_or_copy(src, folder / new)
-        out = folder / "disc.cue"
-        out.write_text(text, encoding="latin-1", newline="")
-        return out
-    if suffix == ".mds":
-        data = [p for p in image.parent.iterdir()
-                if p.stem.lower() == image.stem.lower() and p.suffix.lower() == ".mdf"]
-        if not data:
-            raise CdError(f"no .mdf beside {image.name}")
-        link_or_copy(data[0], folder / "disc.mdf")
-    out = folder / f"disc{suffix}"
-    link_or_copy(image, out)
+    text, names = rewrite_cue(image.read_bytes().decode("latin-1"))
+    stems = [(image.stem, "disc")]
+    for old, new in names:
+        src = cue_track(image.parent, old)
+        if src is None:
+            raise CdError(f"{image.name} names {host_names(old)[0]}, which isn't beside it")
+        link_or_copy(src, folder / new)
+        stems.append((src.stem, pathlib.PurePath(new).stem))
+    for old, new in stems:
+        for extension in SUBCHANNEL_EXTENSIONS:
+            src = find_in(image.parent, f"{old}.{extension}")
+            dst = folder / f"{new}.{extension}"
+            if src is not None and not dst.exists():
+                link_or_copy(src, dst)
+    out = folder / "disc.cue"
+    out.write_bytes(text.encode("latin-1"))
     return out
 
 
@@ -352,15 +438,20 @@ def cd_check_lines(boot, letter):
 
 
 def cd_readable(data, letter):
-    """Whether the check's file shows the guest listing the CD's root
-    with something in it: DIR's "Directory of D:\\" line and a count of
-    files or folders above 0: Windows 98 SE lists an image of zeros as
-    an empty root. None while the file isn't complete."""
+    """Whether the check's file shows the guest listing a CD's root with
+    something in it: DIR's "Directory of D:\\" line, a count of files or
+    folders above 0 (Windows 98 SE lists an image of zeros as an empty
+    root), and "0 bytes free", which DIR gives for a CD-ROM drive and not
+    for a hard disk's volume at that letter. None while the file isn't
+    complete."""
     if data is None or not has_line(data, "done"):
         return None
     lines = [line.strip().lower() for line in data.splitlines()]
     want = f"directory of {letter}:\\".lower().encode()
     if not any(want in line for line in lines):
+        return False
+    free = [line.split() for line in lines if line.endswith(b"bytes free")]
+    if not any(len(words) >= 3 and words[-3] == b"0" for words in free):
         return False
     counts = [line.split()[0].replace(b",", b"") for line in lines
               if b"file(s)" in line or b"dir(s)" in line]
@@ -418,10 +509,12 @@ def to_lf(data):
 
 def install(volume, kind, puts, deletes, run, log, windows_dir, cd_letter=None, boot="C"):
     """Write the probe's files, delete the old log, and make the system
-    start `run`. With `cd_letter`, also make it list that drive's root
-    into CD_CHECK_LIST on the `boot` drive: on Windows from a batch file
-    on WIN.INI's load= line, which starts before run=, on DOS from
-    AUTOEXEC.BAT before `run`. Returns a line that says what start line
+    start `run`. With `cd_letter`, also write CD_CHECK_BATCH, which
+    lists that drive's root into CD_CHECK_LIST on the `boot` drive, and
+    make the system start it: Windows from WIN.INI's load= line, which
+    starts before run=, DOS with a CALL in AUTOEXEC.BAT before `run`.
+    Writing the batch file makes its folder, which DIR's redirection
+    into CD_CHECK_LIST needs. Returns a line that says what start line
     it replaced."""
     for path in deletes:
         volume.delete(path)
@@ -429,15 +522,16 @@ def install(volume, kind, puts, deletes, run, log, windows_dir, cd_letter=None, 
         volume.write_file(guest, host.read_bytes())
     volume.delete(log)
     volume.delete(CD_CHECK_LIST)
-    check = cd_check_lines(boot, cd_letter) if cd_letter else []
+    start = []
+    if cd_letter:
+        batch = "".join(line + "\r\n" for line in cd_check_lines(boot, cd_letter))
+        volume.write_file(CD_CHECK_BATCH, batch.encode("latin-1"))
+        start = [f"{boot}:{CD_CHECK_BATCH}"]
     if kind == "windows":
         ini = windows_dir.rstrip("\\/") + "\\WIN.INI"
         text = volume.read_file(ini).decode("latin-1")
         text, old = set_ini_value(text, "windows", "run", run)
-        if check:
-            batch = "".join(line + "\r\n" for line in check)
-            volume.write_file(CD_CHECK_BATCH, batch.encode("latin-1"))
-            load = f"{boot}:{CD_CHECK_BATCH}"
+        for load in start:
             text, old_load = set_ini_value(text, "windows", "load", load)
             if old_load:
                 text, _ = set_ini_value(text, "windows", "load", f"{load} {old_load}")
@@ -447,7 +541,7 @@ def install(volume, kind, puts, deletes, run, log, windows_dir, cd_letter=None, 
         text = volume.read_file("\\AUTOEXEC.BAT").decode("latin-1")
     except fat_image.FatError:
         text = ""
-    for line in check + [run]:
+    for line in [f"CALL {path}" for path in start] + [run]:
         text = append_line(text, line)
     volume.write_file("\\AUTOEXEC.BAT", text.encode("latin-1"))
     return None
@@ -656,8 +750,8 @@ def parse(argv=None):
     setup.add_argument("--floppy", type=pathlib.Path, help="a floppy image for drive A:")
     p.add_argument("--cd", type=pathlib.Path,
                    help="a CD image (ISO, CUE sheet or Alcohol 120%% .mds) for an IDE CD-ROM "
-                        "drive; a probe run copies it under plain names and checks that the "
-                        "guest reads it")
+                        "drive; a probe run copies a CUE sheet's tracks under plain names, "
+                        "and checks in 86Box that the guest reads the disc")
     p.add_argument("--cd-letter", default="D", type=str.upper,
                    help="the CD drive's letter in the guest, for the check [%(default)s]")
     a = p.parse_args(argv)
@@ -827,10 +921,11 @@ def main(argv=None):
             readable = cd_readable(check(), a.cd_letter) or readable
             if not readable:
                 runs[0].complete = False
-                print(f"== 86Box: the guest listed no file or folder on {a.cd_letter}:\\ "
-                      f"({CD_CHECK_LIST[1:]}), so it can't read the disc of --cd {a.cd}; "
-                      f"the run counts as failed, and its log isn't written to --out",
-                      file=sys.stderr)
+                said = ("never finished its list" if readable is None else
+                        "listed no CD with a file or folder in it")
+                print(f"== 86Box: at {a.cd_letter}:\\ the guest {said} ({CD_CHECK_LIST[1:]}), "
+                      f"so it can't read the disc of --cd {a.cd}; the run counts as failed, "
+                      f"and its log isn't written to --out", file=sys.stderr)
         ok = report(runs, a)
     finally:
         # Leave no emulator running after an error or Ctrl+C.

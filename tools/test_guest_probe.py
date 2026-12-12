@@ -531,14 +531,49 @@ class Cd(Images):
         with self.assertRaisesRegex(guest_probe.CdError, "gone.bin"):
             guest_probe.stage_cd(cue, cue.parent.parent / "cd")
 
-    def test_an_iso_and_an_mds_keep_their_extensions(self):
-        iso = self.disc("Some Game.ISO", {"Some Game.ISO": b"iso",
-                                          "Some Game.mds": b"mds", "Some Game.MDF": b"mdf"})
-        out = guest_probe.stage_cd(iso, iso.parent.parent / "cd1")
-        self.assertEqual((out.name, out.read_bytes()), ("disc.iso", b"iso"))
-        out = guest_probe.stage_cd(iso.parent / "Some Game.mds", iso.parent.parent / "cd2")
-        self.assertEqual((out.name, out.read_bytes()), ("disc.mds", b"mds"))
-        self.assertEqual((out.parent / "disc.mdf").read_bytes(), b"mdf")
+    def test_a_byte_order_mark_and_tabs_still_find_the_file_lines(self):
+        new, names = guest_probe.rewrite_cue('\xef\xbb\xbfFILE\t"a b.bin"\tBINARY\n'
+                                             "FILE\tc.bin\tBINARY\n")
+        self.assertEqual(names, [("a b.bin", "track01.bin"), ("c.bin", "track02.bin")])
+        self.assertEqual(new, 'FILE "track01.bin" BINARY\nFILE "track02.bin" BINARY\n')
+
+    def test_only_line_ends_split_a_cue(self):
+        # 85h is an ellipsis in Windows-1252, and 0Ch a form feed.
+        text = 'REM COMMENT "Part\x85 one\x0c"\rFILE "x.bin" BINARY\r'
+        new, _ = guest_probe.rewrite_cue(text)
+        self.assertEqual(new, 'REM COMMENT "Part\x85 one\x0c"\nFILE "track01.bin" BINARY\n')
+
+    def test_tracks_are_found_as_rust_dos_finds_them(self):
+        cue = self.disc("Disc.cue", {
+            "Disc.cue": 'FILE "C:\\Rips\\Caf\u00e9\\TRACK 1.BIN" BINARY\n'
+                        'FILE "audio\\Track 2.bin" BINARY\n'
+                        'FILE "Track 3.bin" BINARY\n'.encode("utf-8"),
+            "track 1.bin": b"one",
+            "Track 2.bin": b"two",
+            "Track 3.bin": b"three",
+        })
+        (cue.parent / "AUDIO").mkdir()
+        (cue.parent / "AUDIO" / "Track 2.bin").write_bytes(b"below")
+        (cue.parent / "Disc.SUB").write_bytes(b"sub")
+        (cue.parent / "Track 3.subcode").write_bytes(b"subcode")
+        out = guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+        files = {p.name: p.read_bytes() for p in out.parent.iterdir() if p.name != "disc.cue"}
+        self.assertEqual(files, {"track01.bin": b"one", "track02.bin": b"below",
+                                 "track03.bin": b"three", "disc.sub": b"sub",
+                                 "track03.subcode": b"subcode"})
+
+    def test_a_cue_in_windows_1252_finds_its_track(self):
+        cue = self.disc("d.cue", {"d.cue": b'FILE "Cabela\x92s.bin" BINARY\n',
+                                  "Cabela\u2019s.bin": b"data"})
+        out = guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+        self.assertEqual((out.parent / "track01.bin").read_bytes(), b"data")
+
+    def test_an_image_other_than_a_cue_is_used_where_it_is(self):
+        iso = self.disc("Some Game.ISO", {"Some Game.ISO": b"iso", "Some Game.mds": b"mds"})
+        for image in (iso, iso.parent / "Some Game.mds"):
+            self.assertEqual(guest_probe.stage_cd(image, iso.parent.parent / "cd"),
+                             image.resolve())
+        self.assertFalse((iso.parent.parent / "cd").exists())
 
     def test_the_machine_gets_the_cd_drive(self):
         s = guest_probe.machine("windows", "D:/x/disk.img", "disk", 4064, cd="D:/x/cd/disc.cue")
@@ -564,8 +599,13 @@ class Cd(Images):
                  b"                                0 bytes free\r\ndone\r\n")
         self.assertFalse(guest_probe.cd_readable(empty, "D"))
         # MS-DOS's DIR has a file(s) line and no dir(s) line.
-        dos = b" Directory of D:\\\r\n\r\nSETUP    <DIR>\r\n        1 file(s)  0 bytes\r\ndone\r\n"
+        dos = (b" Directory of D:\\\r\n\r\nSETUP    <DIR>\r\n        1 file(s)  0 bytes\r\n"
+               b"                    0 bytes free\r\ndone\r\n")
         self.assertTrue(guest_probe.cd_readable(dos, "D"))
+        # A hard disk's volume at the letter has room left on it.
+        disk = listed.replace(b"  0 bytes free", b"  1,048,576 bytes free")
+        self.assertFalse(guest_probe.cd_readable(disk, "D"))
+        self.assertFalse(guest_probe.cd_readable(listed.replace(b" 0 bytes free", b""), "D"))
 
     def test_install_on_windows_starts_the_check_from_load(self):
         image = self.path()
@@ -589,8 +629,10 @@ class Cd(Images):
             guest_probe.install(v, "dos", [], [], "A:\\P.COM > A:\\R.TXT", "A:\\R.TXT",
                                 "C:\\WINDOWS", "D", "A")
             self.assertEqual(v.read_file("AUTOEXEC.BAT"),
-                             b"DIR D:\\ > A:\\GPCD\\CD.TXT\r\nECHO done >> A:\\GPCD\\CD.TXT\r\n"
-                             b"A:\\P.COM > A:\\R.TXT\r\n")
+                             b"CALL A:\\GPCD\\CHECK.BAT\r\nA:\\P.COM > A:\\R.TXT\r\n")
+            # The batch file makes the folder that its redirection needs.
+            self.assertEqual(v.read_file("GPCD\\CHECK.BAT"),
+                             b"DIR D:\\ > A:\\GPCD\\CD.TXT\r\nECHO done >> A:\\GPCD\\CD.TXT\r\n")
 
     def test_without_a_cd_install_adds_no_check(self):
         image = self.path()
