@@ -24,7 +24,23 @@ static void put(const char *fmt, ...)
 
 static const char *const paths[] = {
     "A:", "C:", "c:", "D:", "d:", "E:", "Z:", "C:\\", "D:\\", "D:.", "C:.",
+    ".", ".\\", "..", "C:..", "C:.\\", "C:./", "C:\\.", "C:\\PRB\\..", "D:..",
 };
+
+/* GetFullPathNameA of the drives' bare letters: the current directory
+   Windows keeps for each. */
+static void full(void)
+{
+    static const char *const letters[] = {"C:", "D:"};
+    char out[MAX_PATH];
+    char *part;
+    unsigned i;
+    for (i = 0; i < 2; i++) {
+        out[0] = 0;
+        GetFullPathNameA(letters[i], sizeof out, out, &part);
+        put("  GetFullPathNameA(\"%s\") \"%s\"\r\n", letters[i], out);
+    }
+}
 
 static void ask(const char *dir)
 {
@@ -34,6 +50,7 @@ static void ask(const char *dir)
     BOOL ok = SetCurrentDirectoryA(dir);
     GetCurrentDirectoryA(sizeof cur, cur);
     put("cd \"%s\" %d: current directory \"%s\"\r\n", dir, ok, cur);
+    full();
     for (i = 0; i < sizeof paths / sizeof paths[0]; i++) {
         SetLastError(1234);
         r = GetDriveTypeA(paths[i]);
@@ -51,6 +68,9 @@ void start(void)
     ask("D:\\");
     ask("D:\\DXSETUP");
     ask("C:\\WINDOWS");
+    /* The CD's drive in a folder, then C: current again in its root. */
+    ask("D:\\DXSETUP");
+    ask("C:\\");
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);

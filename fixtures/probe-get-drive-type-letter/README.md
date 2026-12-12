@@ -7,11 +7,13 @@ DRIVE_NO_ROOT_DIR for every such string, so both programs looped for
 ever.
 
 `gdtlet.c` is a Windows program. It calls GetDriveTypeA on "A:", "C:",
-"c:", "D:", "d:", "E:", "Z:", "C:\", "D:\", "D:." and "C:.", with the
-current directory set to C:\PRB, C:\, D:\, a folder of the CD
-(D:\DXSETUP) and C:\WINDOWS in turn. It sets the last error to 1234
-before each call, and logs the string, the answer and the last error.
-`build.cmd` builds it.
+"c:", "D:", "d:", "E:", "Z:", "C:\", "D:\", "D:." and "C:.", and on the
+relative forms ".", ".\", "..", "C:..", "C:.\", "C:./", "C:\.",
+"C:\PRB\.." and "D:..", with the current directory set to C:\PRB, C:\,
+D:\, a folder of the CD (D:\DXSETUP), C:\WINDOWS, D:\DXSETUP again and
+C:\ in turn. It sets the last error to 1234 before each call, and logs
+the string, the answer and the last error, and what GetFullPathNameA
+makes of "C:" and "D:" at each step. `build.cmd` builds it.
 
 ## The run
 
@@ -41,9 +43,18 @@ The machine has a floppy drive (A:), its hard disk (C:) and the CD drive
   directory is a folder (C:\PRB, C:\WINDOWS, D:\DXSETUP), the current
   drive's "X:" and "X:." are DRIVE_NO_ROOT_DIR (1), the last error
   untouched.
-- **Only the current drive's folder counts.** With C:\PRB or C:\WINDOWS
-  current, "D:" is DRIVE_CDROM; with D:\DXSETUP current, "C:" is
-  DRIVE_FIXED. After D:\DXSETUP and then C:\WINDOWS, "D:" is DRIVE_CDROM
-  again.
+- **The path is resolved first, as GetFullPathNameA resolves it, and
+  names a root when nothing is left after the drive.** From C:\PRB,
+  "C:..", "..", "C:\." and "C:\PRB\.." are DRIVE_FIXED with
+  ERROR_FILE_NOT_FOUND, and ".", ".\", "C:.\" and "C:./" are
+  DRIVE_NO_ROOT_DIR; from C:\ all of them are DRIVE_FIXED; from D:\ the
+  relative ones without a drive (".", ".\", "..") are DRIVE_CDROM, and
+  from D:\DXSETUP "." is DRIVE_NO_ROOT_DIR and ".." DRIVE_CDROM. "D:.."
+  is DRIVE_CDROM from everywhere.
+- **A drive other than the current one counts from its root.** A Win32
+  process on Windows 98 keeps one current directory: with D:\DXSETUP
+  current, GetFullPathNameA("C:") is "C:\" and "C:" is DRIVE_FIXED;
+  with C:\PRB or C:\WINDOWS current, GetFullPathNameA("D:") is "D:\",
+  also right after D:\DXSETUP, and "D:" is DRIVE_CDROM.
 - **Case doesn't matter:** "c:" and "d:" answer as "C:" and "D:".
 - **Drives that aren't there** ("E:", "Z:") are DRIVE_NO_ROOT_DIR.

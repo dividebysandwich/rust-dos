@@ -65,37 +65,28 @@ fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
 /// GetDriveTypeA: the kind of the drive whose root directory `args[0]`
 /// names, as Windows 98 SE answers it
 /// (`fixtures/probe-get-drive-type-paths` and
-/// `fixtures/probe-get-drive-type-letter`). "C:\" or "C:/" name a drive's
-/// root, and NULL, "\" and "/" the current drive's. "C:" and "C:." name
-/// the drive's current directory: the root, unless the drive is the
-/// current one and its current directory is a folder, which is
-/// DRIVE_NO_ROOT_DIR. Final Fantasy VIII looks for its CD by asking about
-/// "c:", "d:" and on, from its own folder on C:. A folder or a file, even
-/// one that is there, are DRIVE_NO_ROOT_DIR, as are drives that aren't
-/// there and rust-dos's own drives held in memory
-/// (`windows_drive_kind`). An empty string, and a colon after a
-/// character that isn't a letter ("1:\", "?:\", "1:"), set
-/// ERROR_BAD_PATHNAME; other strings that name no root, such as "?",
-/// "1" or "/WINDOWS", leave the last error as it was. The root of a hard
-/// disk sets ERROR_FILE_NOT_FOUND, though it answers DRIVE_FIXED.
+/// `fixtures/probe-get-drive-type-letter`). The path is resolved as
+/// GetFullPathNameA resolves it, and names a root when that leaves no
+/// folder: "C:\", "C:/", "\" and NULL, but also "C:\PRB\..", or "C:",
+/// "C:." and "." while the current directory is a root. A drive other
+/// than the current one counts from its root, as a Win32 process on
+/// Windows 98 keeps one current directory. Final Fantasy VIII looks for
+/// its CD by asking about "c:", "d:" and on, from its own folder on C:. A
+/// folder or a file, even one that is there, are DRIVE_NO_ROOT_DIR, as
+/// are a doubled separator ("C:\\"), drives that aren't there and
+/// rust-dos's own drives held in memory (`windows_drive_kind`). An empty
+/// string, and a colon after a character that isn't a letter ("1:\",
+/// "?:\", "1:"), set ERROR_BAD_PATHNAME; other strings that name no
+/// root, such as "?", "1" or "/WINDOWS", leave the last error as it was.
+/// The root of a hard disk sets ERROR_FILE_NOT_FOUND, though it answers
+/// DRIVE_FIXED.
 pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let drive = if args[0] == 0 {
         cpu.bus.disk.get_current_drive()
     } else {
         let path = string_at(cpu, args[0])?;
-        match path.as_bytes() {
-            [b'\\' | b'/'] => cpu.bus.disk.get_current_drive(),
-            [letter, b':', b'\\' | b'/'] if letter.is_ascii_alphabetic() => {
-                letter.to_ascii_uppercase() - b'A'
-            }
-            [letter, b':'] | [letter, b':', b'.'] if letter.is_ascii_alphabetic() => {
-                let drive = letter.to_ascii_uppercase() - b'A';
-                let disk = &cpu.bus.disk;
-                if drive == disk.get_current_drive() && !disk.get_current_directory().is_empty() {
-                    return Some(DRIVE_NO_ROOT_DIR);
-                }
-                drive
-            }
+        let current = cpu.bus.disk.get_current_drive();
+        let (drive, rest) = match path.as_bytes() {
             [] => {
                 set_error(cpu, ERROR_BAD_PATHNAME);
                 return Some(DRIVE_NO_ROOT_DIR);
@@ -104,8 +95,13 @@ pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 set_error(cpu, ERROR_BAD_PATHNAME);
                 return Some(DRIVE_NO_ROOT_DIR);
             }
-            _ => return Some(DRIVE_NO_ROOT_DIR),
+            [letter, b':', ..] => (letter.to_ascii_uppercase() - b'A', &path[2..]),
+            _ => (current, path.as_str()),
+        };
+        if !names_root(cpu, drive == current, rest) {
+            return Some(DRIVE_NO_ROOT_DIR);
         }
+        drive
     };
     Some(match cpu.bus.disk.windows_drive_kind(drive) {
         // A drive that isn't there, or one of rust-dos's own drives held
@@ -118,6 +114,41 @@ pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         Some(DriveKind::CdRom) => DRIVE_CDROM,
     })
+}
+
+/// Whether `rest`, a path after its drive, resolves to the drive's root
+/// as GetFullPathNameA resolves it: from the root if it starts with a
+/// separator, else from the current directory if the drive is the
+/// `current` one, else from the root. "." stays, ".." goes up and stops
+/// at the root, one separator may end it, and an empty name between two
+/// separators names no root.
+fn names_root(cpu: &Cpu, current: bool, rest: &str) -> bool {
+    let sep = |c: char| c == '\\' || c == '/';
+    let mut depth = 0usize;
+    let rest = match rest.strip_prefix(sep) {
+        Some(rest) if rest.starts_with(sep) => return false,
+        Some(rest) => rest,
+        None => {
+            if current {
+                let dir = cpu.bus.disk.get_current_directory();
+                depth = dir.split('\\').filter(|d| !d.is_empty()).count();
+            }
+            rest
+        }
+    };
+    let rest = rest.strip_suffix(sep).unwrap_or(rest);
+    if rest.is_empty() {
+        return depth == 0;
+    }
+    for name in rest.split(sep) {
+        match name {
+            "" => return false,
+            "." => {}
+            ".." => depth = depth.saturating_sub(1),
+            _ => depth += 1,
+        }
+    }
+    depth == 0
 }
 
 /// The free space of the root directory `args[0]` names: sectors per

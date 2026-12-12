@@ -24706,13 +24706,14 @@ fn get_drive_type_answers_for_roots_alone() {
     assert_eq!(code, 0xFF, "{:?}", text);
 }
 
-/// GetDriveTypeA on a drive letter and a colon, which names the drive's
-/// current directory, as on Windows 98 SE
-/// (`fixtures/probe-get-drive-type-letter`): with C:\SUB the current
-/// directory, "C:" and "C:." are DRIVE_NO_ROOT_DIR and leave the last
-/// error as it was (bits 0 and 1 of the exit code), and "c:\" is still
-/// DRIVE_FIXED (bit 2). Back in C:\, "c:" is DRIVE_FIXED with
-/// ERROR_FILE_NOT_FOUND (bit 3).
+/// GetDriveTypeA on paths that resolve against the current directory, as
+/// on Windows 98 SE (`fixtures/probe-get-drive-type-letter`): with C:\SUB
+/// the current directory, "C:" and "C:." are DRIVE_NO_ROOT_DIR and leave
+/// the last error as it was (bits 0 and 1 of the exit code), "c:\" is
+/// still DRIVE_FIXED (bit 2), "C:.." and "C:\SUB\.." are DRIVE_FIXED with
+/// ERROR_FILE_NOT_FOUND (bits 6 and 8), and "." and "C:\\" are
+/// DRIVE_NO_ROOT_DIR (bits 7 and 9). Back in C:\, "c:" and "C:.\" are
+/// DRIVE_FIXED with ERROR_FILE_NOT_FOUND (bits 3 and 10).
 #[test]
 fn get_drive_type_of_a_letter_follows_the_current_directory() {
     let names: &[&str] = &[
@@ -24723,8 +24724,20 @@ fn get_drive_type_of_a_letter_follows_the_current_directory() {
         "SetCurrentDirectoryA",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
-    let mut data = vec![0u8; 0x100];
-    let texts: [&[u8]; 6] = [b"C:", b"C:.", b"c:\\", b"c:", b"C:\\SUB", b"C:\\"];
+    let mut data = vec![0u8; 0x200];
+    let texts: [&[u8]; 11] = [
+        b"C:",
+        b"C:.",
+        b"c:\\",
+        b"c:",
+        b"C:\\SUB",
+        b"C:\\",
+        b"C:..",
+        b".",
+        b"C:\\SUB\\..",
+        b"C:\\\\",
+        b"C:.\\",
+    ];
     for (i, text) in texts.iter().enumerate() {
         data[0x20 * i..0x20 * i + text.len()].copy_from_slice(text);
     }
@@ -24754,14 +24767,19 @@ fn get_drive_type_of_a_letter_follows_the_current_directory() {
         ask(a, 0, 1, 1234)?;
         ask(a, 1, 1, 1234)?;
         ask(a, 2, 3, 2)?;
+        ask(a, 6, 3, 2)?;
+        ask(a, 7, 1, 1234)?;
+        ask(a, 8, 3, 2)?;
+        ask(a, 9, 1, 1234)?;
         a.push(l.at(0xA0) as i32)?;
         a.call(l.import(4))?;
         ask(a, 3, 3, 2)?;
+        ask(a, 10, 3, 2)?;
         a.mov(eax, edi)?;
         a.ret()
     });
     let (code, text) = run("drive_type_letter", exe);
-    assert_eq!(code, 0x0F, "{:?}", text);
+    assert_eq!(code, 0x7CF, "{:?}", text);
 }
 
 /// GetVolumeInformationA on C:\, a host folder: it gives "FAT" as the
