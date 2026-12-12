@@ -39,4 +39,4 @@ The scene uses `s3.conf`: the built-in Windows 98 SE, the S3 card,
 | Build | What the scene showed |
 |---|---|
 | main at d9a4b5337 | The DOS prompt from 5 s on: `AT.EXE` ended at its first paint. |
-| #4003 at 884ebaa7b | The opening film at every stop, 5 s to 60 s, with `AT.EXE` running in 640x480. |
+| #4003 at 6640bc7f5 | The opening film at every stop, 5 s to 60 s, with `AT.EXE` running in 640x480. |
