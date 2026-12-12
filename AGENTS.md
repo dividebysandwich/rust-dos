@@ -437,13 +437,13 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   timed. Then time the program it is for, alone, on a quiet machine,
   main against the branch on the same machine and scene: a first pair of
   `tools/timing.py` (`run --first-pair`) that has to show the branch
-  ahead, then a `series` of the same scene. Report its verdicts before
-  timing anything else. Only a clear win for it, as that section defines
-  it, goes on to timing the programs in its "Regression check", each
-  with a `check` unless "Timing runs" asks for a series; otherwise the
-  change is reworked for that program first. A regression program that
-  stays slower is explained or fixed before the pull request leaves
-  draft.
+  ahead, then a `series` of the same scene, which a gain of 20 % or more
+  may stop early. Report its verdicts before timing anything else. Only
+  a clear win for it, as that section defines it, goes on to timing the
+  programs in its "Regression check", each with a full `check` unless
+  "Timing runs" asks for a series; otherwise the change is reworked for
+  that program first. A regression program that stays slower is
+  explained or fixed before the pull request leaves draft.
 - **A change not made for speed**, such as a fix, needs the evidence in
   step 4 of the lifecycle. It is timed too if it changes
   performance-sensitive code: code that runs for each instruction,
