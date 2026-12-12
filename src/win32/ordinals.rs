@@ -76,6 +76,7 @@ static LISTS: &[(&str, &str)] = &[
     ("MSIMG32.DLL", include_str!("ordinals/msimg32_dll.txt")),
     ("MSVCRT.DLL", include_str!("ordinals/msvcrt_dll.txt")),
     ("MSVFW32.DLL", include_str!("ordinals/msvfw32_dll.txt")),
+    ("MSXML.DLL", include_str!("ordinals/msxml_dll.txt")),
     ("NETAPI32.DLL", include_str!("ordinals/netapi32_dll.txt")),
     ("NTDLL.DLL", include_str!("ordinals/ntdll_dll.txt")),
     ("OLE32.DLL", include_str!("ordinals/ole32_dll.txt")),

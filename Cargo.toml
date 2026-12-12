@@ -115,6 +115,9 @@ oxideav-core = "=0.1.42"
 cfb = "0.16"
 # The CLSIDs of compound files' storages, as cfb takes them.
 uuid = "1"
+# An XML tokenizer, which MSXML.DLL's DOM builds its documents from
+# (src/win32/msxml/dom.rs). It has no dependencies of its own.
+xmlparser = "0.13"
 # The sound cards, each a crate of its own (crates/).
 rust-dos-opl = { path = "crates/opl" }
 rust-dos-tandy = { path = "crates/tandy" }

@@ -43,6 +43,7 @@ mod win32_keyboard_tests;
 mod win32_loaded_file_tests;
 mod win32_local_atom_tests;
 mod win32_locale_tests;
+mod win32_msxml_tests;
 mod win32_ole_menu_tests;
 mod win32_ole_run_tests;
 mod win32_oleaut32_tests;

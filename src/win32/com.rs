@@ -188,7 +188,18 @@ pub static CLASSES: &[&[Class]] = &[
     super::dpnet::CLASSES,
     super::dxdiagn::CLASSES,
     super::oleaut32::CLASSES,
+    super::msxml::CLASSES,
 ];
+
+/// Whether a DLL that a setup registers as the server of `class` makes its
+/// objects in place of the built-in one: MSXML's classes, whose
+/// registrations MSXML 3 takes over (Etherlords II's setup registers its
+/// MSXML3.DLL as the server of Microsoft.XMLDOM's class), as it does on
+/// Windows. While the registry names the built-in DLL, or nothing, the
+/// built-in class makes them.
+pub fn yields_to_registry(class: &Class) -> bool {
+    class.dll == super::msxml::DLL.name
+}
 
 /// The class with CLSID `clsid`, and its place in the list of all.
 pub fn find_class(clsid: &Guid) -> Option<(usize, &'static Class)> {
