@@ -96,9 +96,19 @@ fn timers(cpu: &mut Cpu) -> &mut Timers {
 
 /// timeGetTime: the milliseconds since Windows started, by the emulated
 /// clock. It reads the clock as GetTickCount does, so an idle proof
-/// follows it (`idle::tick_count`).
+/// follows it (`idle::tick_count`). A Win16 task with the shim
+/// `Win31Ticks` gets the machine's milliseconds since power-on
+/// (`idle::machine_tick_count`), as are its GetTickCount's.
 pub fn time_get_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if win31_ticks(cpu) {
+        return Some(crate::idle::machine_tick_count(cpu));
+    }
     Some(crate::idle::tick_count(cpu))
+}
+
+/// Whether the running task is a Win16 one with the shim `Win31Ticks`.
+fn win31_ticks(cpu: &Cpu) -> bool {
+    crate::win16::has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks)
 }
 
 /// The milliseconds since Windows started, as GetTickCount counts them
@@ -107,15 +117,19 @@ pub fn now_ms(cpu: &Cpu) -> u32 {
     crate::idle::windows_millis(cpu.bus.clock.now_micros())
 }
 
-/// timeGetSystemTime(mmtime, size): the same in an MMTIME, as
-/// milliseconds.
+/// timeGetSystemTime(mmtime, size): the same as timeGetTime in an
+/// MMTIME, as milliseconds.
 pub fn time_get_system_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[at, size] = args else { unreachable!() };
     if size >= 12 && at != 0 {
         if !cpu.bus.guest_probe(at, 8, true) {
             return None;
         }
-        let ms = now_ms(cpu);
+        let ms = if win31_ticks(cpu) {
+            (cpu.bus.clock.now_micros() / 1000) as u32
+        } else {
+            now_ms(cpu)
+        };
         cpu.bus.guest_write_32(at, TIME_MS);
         cpu.bus.guest_write_32(at + 4, ms);
     }

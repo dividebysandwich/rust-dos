@@ -1442,14 +1442,15 @@ pub fn turn_started(cpu: &mut Cpu) {
     }
 }
 
-/// How long Windows 98 SE has been running when the first program it
-/// starts after booting runs, in milliseconds: what GetTickCount gave
-/// that program on the probe machine (fixtures/probe-boot-ticks/). The
-/// built-in Windows has no boot to wait for, so its clocks would start
-/// at the machine's power-on. On a real PC a program starts only after
-/// Windows has booted, seconds later, and some go wrong with the few
-/// milliseconds power-on gives: Airline Tycoon draws its status bar
-/// before it has loaded it while the count is under 5 seconds (#3989).
+/// How long Windows 98 SE has been running when the first program it starts
+/// after booting runs, in milliseconds: what GetTickCount gave that program
+/// in the first run of fixtures/probe-boot-ticks/, where three boots of the
+/// probe machine gave 13.2 to 13.6 seconds. The built-in Windows has no
+/// boot to wait for, so its clocks would start at the machine's power-on.
+/// On a real PC a program starts only after Windows has booted, seconds
+/// later, and some go wrong with the few milliseconds power-on gives:
+/// Airline Tycoon draws its status bar before it has loaded it while the
+/// count is under 5 seconds (#3989).
 pub const WINDOWS_UPTIME_MS: u64 = 13_580;
 
 /// The milliseconds since Windows started at `micros` microseconds of
@@ -1474,6 +1475,22 @@ pub fn tick_count(cpu: &mut Cpu) -> u32 {
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
         clock_service(cpu, count::Source::Millis, ms as u64, next, None);
+    }
+    ms
+}
+
+/// `tick_count` counted from the machine's power-on, which timeGetTime
+/// and TOOLHELP's TimerCount give a Win16 task with the shim
+/// `Win31Ticks`, as its GetTickCount (`win31_tick_count`) counts from
+/// there too. No probe shows where Windows 3.1's clocks stand when its
+/// first program starts (#4006), so they keep the count they had before
+/// the Windows clocks moved to a boot's time.
+pub fn machine_tick_count(cpu: &mut Cpu) -> u32 {
+    let micros = cpu.bus.clock.now_micros();
+    let ms = (micros / 1000) as u32;
+    if *cpu.bus.observe.on {
+        let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
+        clock_service(cpu, count::Source::MachineMillis, ms as u64, next, None);
     }
     ms
 }
@@ -1562,16 +1579,22 @@ pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
 /// The rate QueryPerformanceFrequency gives for the built-in Windows'
 /// performance counter: 1193180, as Windows 98 SE gave the probe of
 /// fixtures/probe-boot-ticks/. The counter counts the PIT's ticks, at
-/// `PIT_RATE` (`performance_ticks`), as Windows 98's VTD reads them, so
-/// it runs 2 ticks a second faster than the rate says, as on Windows.
+/// `PIT_RATE` (`performance_ticks`), the rate it had before it gave
+/// 1193180. No probe has measured the counter's rate closely enough to
+/// tell the two apart (2 ticks a second).
 pub const PERFORMANCE_FREQUENCY: u64 = 1_193_180;
+
+/// How far the performance counter is behind GetTickCount's count, in
+/// microseconds. In fixtures/probe-boot-ticks/, Windows 98 SE's counter
+/// read 1.0 to 2.0 ms less than GetTickCount and timeGetTime, read just
+/// before it, in each of 20 rounds on two boots.
+const PERFORMANCE_BEHIND_MICROS: u64 = 2000;
 
 /// The performance counter at `micros` microseconds of the machine's
 /// clock: the PIT's ticks since Windows started, as GetTickCount counts
-/// from then (`windows_millis`). Windows 98 SE gave the probe of
-/// fixtures/probe-boot-ticks/ 13618 ms of it.
+/// from then (`windows_millis`), less `PERFORMANCE_BEHIND_MICROS`.
 fn performance_ticks(micros: u64) -> u64 {
-    let since_start = micros + WINDOWS_UPTIME_MS * 1000;
+    let since_start = micros + WINDOWS_UPTIME_MS * 1000 - PERFORMANCE_BEHIND_MICROS;
     (since_start as u128 * PIT_RATE as u128 / 1_000_000) as u64
 }
 
