@@ -1025,6 +1025,76 @@ fn release_dc_lets_go_of_the_dc_whatever_handle_it_is_given() {
     assert_eq!(r[8..], [DDERR_NODC, 0, 0, 0, 0]);
 }
 
+/// SetPixelV of white, red, green and blue through GetDC's DC of a 4x1
+/// system memory texture of 16 bits with the masks `rgba` (DDPF_RGB,
+/// with DDPF_ALPHAPIXELS when there is an alpha mask), then the four
+/// pixels as the surface holds them, read through Lock.
+fn get_dc_pixels(rgba: [u32; 4]) -> [u16; 4] {
+    let mut d = data();
+    desc(
+        &mut d,
+        DESC,
+        DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT,
+        DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY,
+        4,
+        1,
+        0,
+    );
+    let pf = DESC + 0x48;
+    put32(&mut d, pf, 32);
+    put32(&mut d, pf + 4, if rgba[3] != 0 { 0x41 } else { 0x40 });
+    put32(&mut d, pf + 12, 16);
+    for (i, m) in rgba.iter().enumerate() {
+        put32(&mut d, pf + 16 + 4 * i as u32, *m);
+    }
+    put32(&mut d, LOCKED, 108);
+    let dlls = [USER32, DDRAW, ("GDI32.DLL", &["SetPixelV"][..])];
+    let (program, data) = program(&dlls, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        c.com(a, l, OFFSCREEN, S_GET_DC, &[Arg::At(SURFACE_DC)])?;
+        for (x, color) in [0xFF_FFFF, 0xFF, 0xFF00, 0xFF_0000].into_iter().enumerate() {
+            let set = [Arg::Val(SURFACE_DC), Arg::I(x as u32), Arg::I(0), Arg::I(color)];
+            c.api(a, l, 3, &set)?;
+        }
+        c.com(a, l, OFFSCREEN, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?;
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+        c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+        a.mov(esi, dword_ptr(l.at(LOCKED + 0x24)))?;
+        a.mov(eax, dword_ptr(esi))?;
+        a.mov(dword_ptr(l.at(PIXELS)), eax)?;
+        a.mov(eax, dword_ptr(esi + 4))?;
+        a.mov(dword_ptr(l.at(PIXELS + 4)), eax)?;
+        c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("get_dc_pixels", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 12);
+    // DirectDrawCreate to GetDC, the four SetPixelV, then ReleaseDC,
+    // Lock and Unlock.
+    assert_eq!(r[1..12], [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0]);
+    let (a, b) = (peek(&cpu, data + PIXELS), peek(&cpu, data + PIXELS + 4));
+    [a as u16, (a >> 16) as u16, b as u16, (b >> 16) as u16]
+}
+
+#[test]
+fn gdi_draws_5_5_5_on_a_16_bit_surface_that_is_not_5_6_5() {
+    // Windows 98 SE's GDI draws an A4R4G4B4 or A1R5G5B5 surface's DC as
+    // 5-5-5, whatever the surface's masks
+    // (fixtures/probe-getdc-16-bit). Lemmings Revolution fills its
+    // A4R4G4B4 textures through GetDC and converts them from 5-5-5.
+    let x555 = [0x7FFF, 0x7C00, 0x03E0, 0x001F];
+    assert_eq!(get_dc_pixels([0x0F00, 0x00F0, 0x000F, 0xF000]), x555);
+    assert_eq!(get_dc_pixels([0x7C00, 0x03E0, 0x001F, 0x8000]), x555);
+    let rgb565 = [0xFFFF, 0xF800, 0x07E0, 0x001F];
+    assert_eq!(get_dc_pixels([0xF800, 0x07E0, 0x001F, 0]), rgb565);
+}
+
 /// Full screen with a back buffer made on its own (DDSCAPS_BACKBUFFER
 /// with a size) and attached to a plain primary surface, as Glover makes
 /// its flip chain: a pixel written to the back buffer and a flip of the

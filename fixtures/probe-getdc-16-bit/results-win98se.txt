@@ -1,0 +1,62 @@
+GetVersion c0000a04
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+R5G6B5 OFFSCREENPLAIN: CreateSurface 00000000
+  GetDC 00000000
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+R5G6B5 TEXTURE: CreateSurface 00000000
+  GetDC 00000000
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+X1R5G5B5 OFFSCREENPLAIN: CreateSurface 00000000
+  GetDC 00000000
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X1R5G5B5 TEXTURE: CreateSurface 00000000
+  GetDC 00000000
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 OFFSCREENPLAIN: CreateSurface 00000000
+  GetDC 00000000
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 TEXTURE: CreateSurface 00000000
+  GetDC 00000000
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 OFFSCREENPLAIN: CreateSurface 88760091
+A4R4G4B4 TEXTURE: CreateSurface 00000000
+  GetDC 00000000
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X4R4G4B4 OFFSCREENPLAIN: CreateSurface 88760091
+X4R4G4B4 TEXTURE: CreateSurface 88760091
