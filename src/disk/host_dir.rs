@@ -491,10 +491,11 @@ impl HostDirCache {
         })
     }
 
-    /// The guest is about to create a file: a name the kept entries lack
-    /// is looked for in a fresh read, so that a file another program made
-    /// since isn't made a second time beside it (in another case, on a
-    /// host that tells cases apart).
+    /// The guest is about to create a file, or the shell to look for a
+    /// program: a name the kept entries lack is looked for in a fresh
+    /// read, so that a file another program made since isn't made a
+    /// second time beside it (in another case, on a host that tells cases
+    /// apart), and a program copied in just before starts.
     pub(super) fn creating(&self) {
         for kept in self.dirs.borrow_mut().values_mut() {
             kept.settles = false;

@@ -2230,7 +2230,7 @@ fn many_names_a_folder_lacks_read_it_once() {
 /// with its bytes, and MKDIR fails.
 #[test]
 fn a_create_looks_again_for_a_name_a_recent_read_lacked() {
-    let root = scratch("host_dir_cache_about_to_create");
+    let root = scratch("host_dir_cache_look_again");
     fs::write(root.join("GAME.EXE"), b"x").unwrap();
     age(&root);
     let mut disk = DiskController::new(root.clone());
@@ -2240,7 +2240,7 @@ fn a_create_looks_again_for_a_name_a_recent_read_lacked() {
     fs::create_dir(root.join("SAVES")).unwrap();
     age(&root);
     assert!(!disk.is_file(r"C:\SAVE.DAT"));
-    disk.about_to_create();
+    disk.look_again();
     assert!(disk.is_file(r"C:\SAVE.DAT"));
     let handle = disk.open_file(r"C:\SAVE.DAT", 2, PSP).unwrap();
     assert_eq!(disk.read_file(handle, 16).unwrap(), b"old");

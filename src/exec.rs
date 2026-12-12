@@ -904,6 +904,7 @@ pub fn bad_command(cpu: &mut Cpu) {
 
 /// `run_program`, and with `call` a batch file on top of the one running.
 fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Option<Started> {
+    cpu.bus.disk.look_again();
     let path = find_program(cpu, command)?;
     if path.to_ascii_uppercase().ends_with(".BAT") {
         return cpu.start_batch_file(&path, command, args, call).then_some(Started::Batch);

@@ -307,10 +307,12 @@ impl DiskController {
 
     /// Before a call that makes a file or folder unless one is there looks
     /// for it (CreateFile's dispositions that create, INT 21h AH=6Ch,
-    /// CopyFile): a name that a read of its folder less than `TRUST` ago
-    /// lacked is looked for on the host again, so a file another program
-    /// made since counts as there, and the call doesn't make it anew.
-    pub fn about_to_create(&self) {
+    /// CopyFile), and before the shell looks for a program to start: a
+    /// name that a read of its folder less than `TRUST` ago lacked is
+    /// looked for on the host again. So a file another program made since
+    /// counts as there, and the call doesn't make it anew, and a program
+    /// copied into the folder just before its name is typed starts.
+    pub fn look_again(&self) {
         self.host_dirs.creating();
     }
 
