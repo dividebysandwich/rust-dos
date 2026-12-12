@@ -8,8 +8,9 @@
  * decompresses it three times to 24 bits, each with a decompressor of
  * its own: with biSizeImage a quarter of the frame's length, with 0,
  * and with the frame's length. For each it logs ICDecompress's answer
- * and a checksum of the picture, which is filled with 55h before. Writes C:\CVID\LOG.TXT, and the frame it compressed
- * to C:\CVID\FRAME.BIN.
+ * and a checksum of the picture, which is filled with 55h before.
+ * Writes C:\CVID\LOG.TXT, and the frame it compressed to
+ * C:\CVID\FRAME.BIN.
  */
 #include <windows.h>
 #include <vfw.h>

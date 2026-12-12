@@ -1968,15 +1968,18 @@ fn readable(cpu: &Cpu, at: u32, len: u32) -> u32 {
 
 /// Read the rest of the frame at `data`, of which `frame` has the start,
 /// to `own`, the length its own header gives (`Codec::own_length`), when
-/// that is longer, as far as the memory there can be read.
+/// that is longer, as far as the memory there can be read. Only the
+/// bytes after those `frame` already holds are read.
 fn read_to_own_length(cpu: &mut Cpu, own: Option<usize>, data: u32, frame: &mut Vec<u8>) {
     let Some(own) = own.filter(|&n| n > frame.len()) else {
         return;
     };
-    let more = readable(cpu, data, own as u32) as usize;
-    if more > frame.len() {
-        frame.resize(more, 0);
-        cpu.bus.guest_read_bytes(data, frame);
+    let read = frame.len();
+    let rest = data.wrapping_add(read as u32);
+    let more = readable(cpu, rest, (own - read) as u32) as usize;
+    if more > 0 {
+        frame.resize(read + more, 0);
+        cpu.bus.guest_read_bytes(rest, &mut frame[read..]);
     }
 }
 
