@@ -1440,6 +1440,176 @@ static void filters7(void)
     numbers8();
 }
 
+/* A path on the right under "//" whose first node in document order
+ * isn't the shallowest, longer paths beside a constant on the left,
+ * left paths of "./", "../" and ".//" steps, and a finite margin. */
+static const char *const path4_patterns[] = {
+    "*[@id=.//t]", "*[2=s/t]", "*[1=s/t]", "*[./v=3]", "*[.//t='z']", "*[../q=7]",
+    "*[1000000=@id]", "*[@id=1000000]", NULL};
+
+static char deep100[220], deep128[280], deep129[280], deep200[420], deep1000[2020],
+    nest40[420];
+static const char *depth_patterns[] = {deep100, deep128, deep129, deep200, deep1000, nest40,
+                                       NULL};
+
+static void deep_parens(char *p, int n)
+{
+    int i;
+    *p++ = '*';
+    *p++ = '[';
+    for (i = 0; i < n; i++)
+        *p++ = '(';
+    strcpy(p, "@id");
+    p += 3;
+    for (i = 0; i < n; i++)
+        *p++ = ')';
+    strcpy(p, "]");
+}
+
+static void bytes4(const char *label, const char *t, HRESULT hr, float f)
+{
+    const unsigned char *p = (const unsigned char *)&f;
+    int i;
+    fprintf(out, "%s \"%s\": hr %08lX bytes", label, t, hr);
+    for (i = 3; i >= 0; i--)
+        fprintf(out, " %02X", p[i]);
+    fputc('\n', out);
+}
+
+static const char *const exp_texts[] = {"12e2147483647", "1.5e-2147483648", "1e2147483647",
+                                        "0e99999999999", "1.0e-2147483648", "1e-99999999999",
+                                        "0.1e-2147483648", "10e2147483647", "&H123x", NULL};
+static const char *const zero4_texts[] = {"-0", "-1e-400", "(0)", "0-", NULL};
+static const char *const bool3_texts[] = {"#FALSE#", "#false#", "#true#", "TRUE", "FALSE",
+                                          NULL};
+
+static void numbers10(void)
+{
+    const char *const *t;
+    BSTR b;
+    VARIANT src, dst;
+    HRESULT hr;
+    for (t = exp_texts; *t; t++) {
+        double d = 12345.0;
+        parse_flags(*t, NUMPRS_STD & ~NUMPRS_USE_ALL);
+        parse_flags(*t, NUMPRS_STD);
+        b = B(*t);
+        hr = VarR8FromStr(b, 0x409, 0, &d);
+        bytes8("VarR8FromStr", *t, hr, d);
+        SysFreeString(b);
+    }
+    {
+        /* Too many hexadecimal digits for the room, then a stray letter. */
+        BSTR h = B("&H123456x");
+        NUMPARSE np;
+        BYTE dig[2];
+        memset(&np, 0, sizeof(np));
+        np.cDig = 2;
+        np.dwInFlags = NUMPRS_STD;
+        hr = VarParseNumFromStr(h, 0x409, 0, &np, dig);
+        fprintf(out, "VarParseNumFromStr \"&H123456x\" cDig 2 in %08lX: hr %08lX flags %08lX used %d\n",
+                (ULONG)NUMPRS_STD, hr, np.dwOutFlags, np.cchUsed);
+        SysFreeString(h);
+        h = B("&H1234567890ABCDEF1234567890ABCDEx");
+        {
+            LONG l = 12345;
+            hr = VarI4FromStr(h, 0x409, 0, &l);
+            fprintf(out, "VarI4FromStr \"&H1234567890ABCDEF1234567890ABCDEx\": hr %08lX\n", hr);
+        }
+        SysFreeString(h);
+    }
+    for (t = zero4_texts; *t; t++) {
+        float f = 12345.0f;
+        double d = 12345.0;
+        b = B(*t);
+        hr = VarR4FromStr(b, 0x409, 0, &f);
+        bytes4("VarR4FromStr", *t, hr, f);
+        hr = VarR8FromStr(b, 0x409, 0, &d);
+        bytes8("VarR8FromStr", *t, hr, d);
+        VariantInit(&src);
+        V_VT(&src) = VT_BSTR;
+        V_BSTR(&src) = b;
+        VariantInit(&dst);
+        hr = VariantChangeType(&dst, &src, 0, VT_R4);
+        bytes4("VariantChangeType R4", *t, hr, V_VT(&dst) == VT_R4 ? V_R4(&dst) : 0.0f);
+        SysFreeString(b);
+    }
+    for (t = bool3_texts; *t; t++) {
+        b = B(*t);
+        VariantInit(&src);
+        V_VT(&src) = VT_BSTR;
+        V_BSTR(&src) = b;
+        VariantInit(&dst);
+        hr = VariantChangeType(&dst, &src, 0, VT_BOOL);
+        fprintf(out, "VariantChangeType VT_BOOL \"%s\": hr %08lX vt %u %d\n", *t, hr, V_VT(&dst),
+                V_VT(&dst) == VT_BOOL ? V_BOOL(&dst) : 0);
+        SysFreeString(b);
+    }
+}
+
+static void filters8(void)
+{
+    int i;
+    char *p;
+    deep_parens(deep100, 100);
+    deep_parens(deep128, 128);
+    deep_parens(deep129, 129);
+    deep_parens(deep200, 200);
+    deep_parens(deep1000, 1000);
+    /* Filters nested 40 deep: *[s[s[...[s]...]]]. */
+    p = nest40;
+    *p++ = '*';
+    for (i = 0; i < 40; i++) {
+        *p++ = '[';
+        *p++ = 's';
+    }
+    for (i = 0; i < 40; i++)
+        *p++ = ']';
+    *p = 0;
+    filter_doc("paths4", 0,
+               "<r><x id='1'><u><t>1</t></u><t>2</t></x>"
+               "<c><s><t>1</t><t>2</t></s></c>"
+               "<d><s><t>1</t></s><s><t>2</t></s></d>"
+               "<b><v>2</v><v>3</v></b>"
+               "<e><s><t>y</t><t>z</t></s></e>"
+               "<g id='999999'/><h id='1000001'/></r>",
+               path4_patterns);
+    filter_doc("depth", 0, "<r><x id='5'><s><s/></s></x><y id='3'/></r>",
+               (const char *const *)depth_patterns);
+    numbers10();
+}
+
+/* Where an exponent stops being read. */
+static const char *const exp2_texts[] = {
+    "1e2147483646", "1e2147483640", "1e2147483639", "1e2147483638", "1e999999999",
+    "1e214748364", "1e214748365", "1e2000000000", "1e-2147483647", "1e-2147483640",
+    "1e-2147483639", "1e-999999999", "1e-214748365", "1.5e-214748364", "0.1e2147483639",
+    "10e2147483638", "1e0000000000002", NULL};
+
+static void numbers11(void)
+{
+    const char *const *t;
+    const char *const hex[] = {"&H123456", "&H123456x", NULL};
+    for (t = exp2_texts; *t; t++)
+        parse_flags(*t, NUMPRS_STD & ~NUMPRS_USE_ALL);
+    for (t = hex; *t; t++) {
+        BSTR h = B(*t);
+        NUMPARSE np;
+        BYTE dig[2];
+        ULONG f;
+        for (f = 0; f < 2; f++) {
+            HRESULT hr;
+            memset(&np, 0, sizeof(np));
+            np.cDig = 2;
+            np.dwInFlags = f ? NUMPRS_STD : (NUMPRS_STD & ~NUMPRS_USE_ALL);
+            hr = VarParseNumFromStr(h, 0x409, 0, &np, dig);
+            fprintf(out, "VarParseNumFromStr \"%s\" cDig 2 in %08lX: hr %08lX cDig %d flags %08lX used %d pwr10 %d\n",
+                    *t, np.dwInFlags, hr, np.cDig, np.dwOutFlags, np.cchUsed, np.nPwr10);
+        }
+        SysFreeString(h);
+    }
+}
+
 static void dom(void)
 {
     IXMLDOMDocument *doc = new_doc();
@@ -1756,6 +1926,8 @@ int main(void)
         filters5();
         filters6();
         filters7();
+        filters8();
+        numbers11();
     }
     fprintf(out, "done\n");
     fclose(out);

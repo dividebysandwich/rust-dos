@@ -41,8 +41,8 @@ enum Filter {
 enum Condition {
     /// A relative path that takes a node (`[@v]`, `[s/t]`, `[.]`).
     Has(Vec<Step>),
-    /// A comparison of the nodes a relative path takes with a value. The
-    /// path's last step ends with an index of 0 (`as_operand`).
+    /// A comparison of the nodes a relative path takes with a value. A
+    /// path of one step ends with an index of 0 (`as_operand`).
     Compare(Vec<Step>, Compare),
     Not(Box<Condition>),
     /// Conditions joined by `and`, two or more.
@@ -136,8 +136,9 @@ struct Reader<'a> {
 
 /// The most groups and filters a filter may nest, so that a pattern of
 /// thousands of `(` can't exhaust the stack: past it the pattern fails,
-/// as one this can't read does. This is rust-dos's own limit; Windows 98
-/// SE reads 64 parentheses (fixtures/probe-msxml-dom, "shapes3").
+/// as one this can't read does. This is rust-dos's own limit: Windows 98
+/// SE reads 1000 parentheses and 40 nested filters
+/// (fixtures/probe-msxml-dom, "shapes3" and "depth"; #4007).
 const MAX_DEPTH: usize = 128;
 
 impl Reader<'_> {
@@ -199,8 +200,8 @@ impl Reader<'_> {
         Some(None)
     }
 
-    /// What a comparison takes on its right: a constant or a node
-    /// (`operand`).
+    /// What a comparison takes on its right: a constant or a path, of
+    /// which the first node counts (`Eval::meets`).
     fn value(&mut self) -> Option<Value> {
         match self.constant()? {
             Some(value) => Some(value),
@@ -294,14 +295,15 @@ impl Reader<'_> {
 
     /// A comparison, or a path alone that has to take a node. A constant
     /// may stand on the left of any operator, and is then compared with
-    /// the node's text: `[2<@id]` selects id 3, and `[1=@id]` doesn't
-    /// select id "1e400" where `[@id=1]` does ("shapes", "shapes2",
-    /// "margin2").
+    /// the first node the path takes, as a path on the right is:
+    /// `[2<@id]` selects id 3, `[1=@id]` doesn't select id "1e400" where
+    /// `[@id=1]` does, and `[2=s/t]` doesn't select `<c><s><t>1</t>
+    /// <t>2</t></s></c>` ("shapes", "shapes2", "margin2", "paths4").
     fn comparison(&mut self) -> Option<Condition> {
         if let Some(value) = self.constant()? {
             let (op, ignore_case) = self.operator()?;
             return Some(Condition::Compare(
-                as_operand(self.steps(false)?),
+                self.steps(false)?,
                 Compare {
                     op,
                     ignore_case,
@@ -432,14 +434,21 @@ impl Reader<'_> {
     }
 }
 
-/// `steps` as the left side of a comparison. One step takes only its
-/// first node, so `*[v=3]` doesn't select `<b><v>2</v><v>3</v></b>`;
-/// a longer path takes every node, and the comparison holds if it holds
-/// for one, so `*[s/t='z']` selects `<c><s><t>y</t><t>z</t></s></c>`
-/// (fixtures/probe-msxml-dom, "sets", "paths2" and "paths3"). On the
-/// right, only the first node of any path counts (`Eval::meets`).
+/// `steps` as the left side of a comparison. One child step, with or
+/// without `.` steps around it, takes only its first node, so `*[v=3]`
+/// and `*[./v=3]` don't select `<b><v>2</v><v>3</v></b>`; a longer path
+/// or a `//` step takes every node, and the comparison holds if it holds
+/// for one, so `*[s/t='z']` and `*[.//t='z']` select
+/// `<c><s><t>y</t><t>z</t></s></c>` (fixtures/probe-msxml-dom, "sets",
+/// "paths2", "paths3" and "paths4"). On the right, only the first node
+/// of a path counts (`Eval::meets`).
 fn as_operand(mut steps: Vec<Step>) -> Vec<Step> {
-    if let [step] = steps.as_mut_slice() {
+    let mut real = steps
+        .iter_mut()
+        .filter(|s| s.test != Test::Itself || s.descendants);
+    if let (Some(step), None) = (real.next(), real.next())
+        && !step.descendants
+    {
         step.filters.push(Filter::Index(0));
     }
     steps
@@ -508,15 +517,16 @@ fn text_number(text: &str) -> Option<f64> {
 
 /// How the left side's number `t` compares with the right side's `p`:
 /// the text's with the pattern's, or the pattern's with the text's where
-/// the pattern's stands on the left. They are equal when `t` is within a
-/// millionth of `t` of `p`, so 1.000001 equals 1 and 0.999999 doesn't,
+/// the pattern's stands on the left. They are equal when `t` is less
+/// than a millionth of `t` from `p`, so 1.000001 equals 1 and 0.999999
+/// doesn't, and with `t` 1000000, neither 999999 nor 1000001 does,
 /// and an infinite `t` equals every number. A difference that isn't a
 /// number (infinity less infinity) counts as within. Windows 98 SE's
 /// results show all of this (fixtures/probe-msxml-dom, "margin",
-/// "margin2", "precision", "texts" and "tokens").
+/// "margin2", "paths4", "precision", "texts" and "tokens").
 fn compare_numbers(t: f64, p: f64) -> Ordering {
     let (gap, margin) = ((t - p).abs(), 1e-6 * t.abs());
-    if gap.is_nan() || margin.is_nan() || gap <= margin {
+    if gap.is_nan() || margin.is_nan() || gap == 0.0 || gap < margin || margin.is_infinite() {
         Ordering::Equal
     } else if t < p {
         Ordering::Less
@@ -591,9 +601,35 @@ struct Eval<'a> {
     tree: &'a Tree,
     preserve: bool,
     page: CodePage,
+    /// Each node's place in document order, made when first needed.
+    places: std::cell::OnceCell<Vec<usize>>,
 }
 
 impl Eval<'_> {
+    /// `n`'s place in document order: the order of a walk of the whole
+    /// tree. A node out of it, such as one made and not put in, comes
+    /// first; an attribute comes right after its element.
+    fn place(&self, n: usize) -> usize {
+        let places = self.places.get_or_init(|| {
+            let mut order = Vec::new();
+            subtree(self.tree, ROOT, &mut order);
+            let mut place = vec![0; self.tree.nodes.len()];
+            for (i, &n) in order.iter().enumerate() {
+                place[n] = i + 1;
+            }
+            place
+        });
+        match places[n] {
+            0 => self.tree.nodes[n].parent.map_or(0, |owner| places[owner]),
+            at => at,
+        }
+    }
+
+    /// The first of `nodes` in document order.
+    fn first(&self, nodes: Vec<usize>) -> Option<usize> {
+        nodes.into_iter().min_by_key(|&n| self.place(n))
+    }
+
     /// The nodes `steps` take from the nodes `from`, each once. Each
     /// step's filters apply in the order written to what one node gave,
     /// as XSL Patterns' index counts among siblings: under `//`, each
@@ -677,18 +713,24 @@ impl Eval<'_> {
             }
             Condition::Compare(path, compare) => (path, compare),
         };
-        // On the right, only a path's first node counts, the first in
-        // the order `walk` takes them, which for child steps is document
-        // order ("paths3": `*[@id=s/t]` and `*[@id=.//t]` compare with the
-        // first t only). With none, the comparison is unknown.
+        // On the right, only a path's first node in document order
+        // counts ("paths3", "paths4": `*[@id=s/t]` and `*[@id=.//t]`
+        // compare with the first t only). With none, the comparison is
+        // unknown.
         let other = match &compare.value {
-            Value::Node(other) => Some(self.text_of(*self.walk(vec![node], other).first()?)),
+            Value::Node(other) => Some(self.text_of(self.first(self.walk(vec![node], other))?)),
             _ => None,
         };
         // True if one of the left side's nodes meets it, false if none
         // does but one is in order; unknown with no node or no number.
+        // A path after a constant is on the right, and so gives its
+        // first node.
+        let mut nodes = self.walk(vec![node], path);
+        if compare.value_first {
+            nodes = self.first(nodes).into_iter().collect();
+        }
         let mut result = None;
-        for n in self.walk(vec![node], path) {
+        for n in nodes {
             let text = self.text_of(n);
             let ordered = |a: &str, b: &str| {
                 let (a, b) = if compare.value_first { (b, a) } else { (a, b) };
@@ -737,33 +779,13 @@ pub fn select(
         tree,
         preserve,
         page,
+        places: std::cell::OnceCell::new(),
     };
-    let current = eval.walk(vec![from], &path.steps);
-    if current.len() < 2 {
-        return Some(current);
+    let mut current = eval.walk(vec![from], &path.steps);
+    if current.len() > 1 {
+        current.sort_by_cached_key(|&n| eval.place(n));
     }
-    // Document order: the order of a walk of the whole tree. A node out
-    // of it, such as one made and not put in, keeps its place among the
-    // others out of it, first; an attribute comes right after its
-    // element.
-    let mut order = Vec::new();
-    subtree(tree, ROOT, &mut order);
-    let mut place = vec![0; tree.nodes.len()];
-    for (i, &n) in order.iter().enumerate() {
-        place[n] = i + 1;
-    }
-    let mut placed: Vec<(usize, usize)> = current
-        .into_iter()
-        .map(|n| {
-            let at = match place[n] {
-                0 => tree.nodes[n].parent.map_or(0, |owner| place[owner]),
-                at => at,
-            };
-            (at, n)
-        })
-        .collect();
-    placed.sort_by_key(|&(at, _)| at);
-    Some(placed.into_iter().map(|(_, n)| n).collect())
+    Some(current)
 }
 
 #[cfg(test)]
@@ -1321,9 +1343,11 @@ mod tests {
         );
     }
 
-    /// Paths of two steps with two nodes under one, constants on the left
-    /// with the margin taken from them, and deep parentheses
-    /// (fixtures/probe-msxml-dom, "paths3", "margin2" and "shapes3").
+    /// Paths of two steps with two nodes under one, paths after a
+    /// constant and with `.` and `//` steps, constants on the left with
+    /// the margin taken from them, and deep parentheses
+    /// (fixtures/probe-msxml-dom, "paths3", "paths4", "margin2" and
+    /// "shapes3").
     #[test]
     fn left_and_right_sides_as_windows_98_se() {
         let paths3 = "<r><c id='z'><s><t>y</t><t>z</t></s></c>\
@@ -1359,6 +1383,24 @@ mod tests {
                 ("*[1 $gt$ @id]", Some("b")),
                 ("*[1 $ge$ @id]", Some("b c f")),
                 ("*['b' $ilt$ @id]", Some("")),
+            ],
+        );
+        let paths4 = "<r><x id='1'><u><t>1</t></u><t>2</t></x>\
+            <c><s><t>1</t><t>2</t></s></c><d><s><t>1</t></s><s><t>2</t></s></d>\
+            <b><v>2</v><v>3</v></b><e><s><t>y</t><t>z</t></s></e>\
+            <g id='999999'/><h id='1000001'/></r>";
+        check(
+            paths4,
+            false,
+            &[
+                ("*[@id=.//t]", Some("x")),
+                ("*[2=s/t]", Some("")),
+                ("*[1=s/t]", Some("c d")),
+                ("*[./v=3]", Some("")),
+                ("*[.//t='z']", Some("e")),
+                ("*[../q=7]", Some("")),
+                ("*[1000000=@id]", Some("")),
+                ("*[@id=1000000]", Some("h")),
             ],
         );
         let deep = |n: usize| format!("*[{}@id{}]", "(".repeat(n), ")".repeat(n));

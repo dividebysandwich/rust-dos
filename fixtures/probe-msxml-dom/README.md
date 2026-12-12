@@ -34,23 +34,23 @@ program that uses the DOM through its vtables, as the game does.
 - load of a file there, by its path and a relative one, of a file with
   an error, of a missing file and folder, an empty name and a number;
 - filters that compare with a number, a string or another node, on
-  documents made for them, each logging its elements' ids and texts
-  and what each pattern selects: texts that read as numbers or don't,
-  white space around them, numbers in the pattern, how close a number
-  has to be to be equal, which of several nodes a comparison takes,
-  strings that CompareString finds equal, each of XSL Patterns'
-  operators (`=`, `!=`, `<`, `<=`, `>`, `>=` and `$eq$` to `$ige$`),
-  comparisons joined by `and`, `or`, `$and$`, `$or$`, `$not$` and
-  `not()` with and without parentheses, other shapes (a constant on
-  the left, paths with filters and `//`, `node()` and `..`), an index
-  and a condition in both orders, constants on the left with the
-  margin, deep parentheses, and strings with combining marks and
-  letters outside code page 1252;
-- what OLE Automation's VarR8FromStr, VarR4FromStr,
-  VarParseNumFromStr, VarNumFromParseNum and VariantChangeType to VT_R8
-  and VT_BOOL make of some of those texts and of fractions and long
-  exponents, and the order CompareStringA and lstrcmpA give some
-  strings.
+  documents made for them, each logging its elements' ids and texts and
+  what each pattern selects: texts that read as numbers or don't, white
+  space around them, numbers in the pattern, how close a number has to
+  be to be equal, which of several nodes a comparison takes, strings
+  that CompareString finds equal, each of XSL Patterns' operators (`=`,
+  `!=`, `<`, `<=`, `>`, `>=` and `$eq$` to `$ige$`), comparisons joined
+  by `and`, `or`, `$and$`, `$or$`, `$not$` and `not()` with and without
+  parentheses, other shapes (a constant on the left, paths with filters
+  and `//`, `node()` and `..`), an index and a condition in both orders,
+  constants on the left with the margin, paths after a constant and with
+  `.` and `//` steps, deep parentheses and filters, and strings with
+  combining marks and letters outside code page 1252;
+- what OLE Automation's VarR8FromStr, VarR4FromStr, VarParseNumFromStr,
+  VarNumFromParseNum and VariantChangeType to VT_R8, VT_R4 and VT_BOOL
+  make of some of those texts, of fractions, negative zeros, subnormals
+  and long exponents, and of hexadecimal digits past the room, and the
+  order CompareStringA and lstrcmpA give some strings.
 
 selectNodes and selectSingleNode log the name of each node they give,
 and an element's id after it.
@@ -109,16 +109,21 @@ on this branch at 18df226ae, `results-rust-dos-branch.txt`.
 - **Comparing in a filter.** A filter compares what a relative path
   takes with a quoted string, a number or what another path takes. The
   path's steps are those of a pattern, with filters and `//` (`s/t`,
-  `s[0]`, `.//t`, `node()`, `.`, `..`, `text()`, `@id`). On the left, a
-  path of one step takes only its first node (`sets`: `*[v=3]` selects
-  `<a><v>3</v><v>2</v></a>` and not `<b><v>2</v><v>3</v></b>`), and a
-  longer one every node, the comparison holding if it holds for one
-  (`paths3`: `*[s/t='z']` selects `<c><s><t>y</t><t>z</t></s></c>`). On
-  the right, only the first node of any path counts (`paths3`:
-  `*[@id=s/t]` doesn't select id "z" there; `paths`, `paths2`, `shapes`,
+  `s[0]`, `.//t`, `node()`, `.`, `..`, `text()`, `@id`). On the left,
+  one child step, with or without a `.` step, takes only its first node
+  (`sets`, `paths4`: `*[v=3]` and `*[./v=3]` don't select
+  `<b><v>2</v><v>3</v></b>`), and a longer path or a `//` step every
+  node, the comparison holding if it holds for one (`paths3`, `paths4`:
+  `*[s/t='z']` and `*[.//t='z']` select
+  `<c><s><t>y</t><t>z</t></s></c>`). On the right, only a path's first
+  node in document order counts (`paths3`: `*[@id=s/t]` doesn't select
+  id "z" there; `paths4`: `*[@id=.//t]` selects `<x
+  id='1'><u><t>1</t></u><t>2</t></x>`; `paths`, `paths2`, `shapes`,
   `shapes2`, `parent`). A string or a number may stand on the left of
-  any operator, and is then compared with the node's text (`shapes2`,
-  `margin2`: `[2<@id]` selects id "3"); a number there takes the margin
+  any operator, and is then compared with the first node of the path
+  after it, as one on the right is (`shapes2`, `margin2`: `[2<@id]`
+  selects id "3"; `paths4`: `[2=s/t]` doesn't select
+  `<c><s><t>1</t><t>2</t></s></c>`); a number there takes the margin
   below from itself, so `[1=@id]` doesn't select "1e400" where `[@id=1]`
   does. The node's text is trimmed of spaces, tabs and line ends,
   whether preserveWhiteSpace is on or off, an attribute's too, on the
@@ -157,10 +162,12 @@ on this branch at 18df226ae, `results-rust-dos-branch.txt`.
   "\t2\n" are numbers, and "x", "2x", "2 3", "0x2", "inf", "nan",
   "1.#INF", "" and a no-break space before "2" aren't. A text that isn't
   a number compares as nothing, so no operator selects it. The two are
-  equal when the text's number `t` is within a millionth of |t| of the
-  pattern's, and otherwise ordered as numbers (`margin`: 1.000001 equals
-  1, 1.000002 and 0.999999 don't, which puts the factor between 0.999999
-  and 1.000001 millionths; `precision`: 2147483649 equals 2147483648).
+  equal when the text's number `t` is less than a millionth of |t| from
+  the pattern's, and otherwise ordered as numbers (`margin`: 1.000001
+  equals 1, 1.000002 and 0.999999 don't, which puts the factor between
+  0.999999 and 1.000001 millionths; `paths4`: `[@id=1000000]` selects
+  1000001 and not 999999, and `[1000000=@id]` neither, which makes the
+  margin's bound exclusive; `precision`: 2147483649 equals 2147483648).
   "1e400" reads as infinity, which equals every number (`texts`,
   `margin`).
 - **Attributes keep their white space.** getAttribute keeps a tab and
@@ -170,8 +177,9 @@ on this branch at 18df226ae, `results-rust-dos-branch.txt`.
   characters, where section 2.11 makes them one line end. Written as
   character references (`a`, `c`), they are kept, as section 3.3.3
   says.
-- **Nesting.** 64 parentheses are read (`shapes3`). rust-dos fails a
-  filter nested past 128 groups and filters, its own limit.
+- **Nesting.** 64 and 1000 parentheses are read, and 40 nested filters
+  (`shapes3`, `depth`). rust-dos fails a filter nested past 128 groups
+  and filters, its own limit (#4007).
 - **Joining comparisons.** `and`, `or`, `$and$`, `$or$`, `$not$` and
   `not()` join conditions, `and` binding closer than `or`, and
   parentheses group (`operators`, `allops`, `join`). The logic has
@@ -189,18 +197,25 @@ on this branch at 18df226ae, `results-rust-dos-branch.txt`.
   infinity, where VarR4FromStr gives DISP_E_OVERFLOW. VarNumFromParseNum
   gives "1e400" as VT_R8 infinity when VTBIT_R8 is allowed, alone or
   with VTBIT_R4, VTBIT_I4 or VTBIT_DECIMAL, and DISP_E_OVERFLOW for
-  VTBIT_R4 alone. VarR8FromStr and VariantChangeType to VT_R8 give -0
-  for "-0", "-0.0" and "-1e-400" (the bytes lines), and "1e-310",
-  "1e-320" and "4.9e-324" read as the nearest subnormal double.
-  VariantChangeType to VT_BOOL takes "True", "false" and "#TRUE#", but
-  not " TRUE " or a no-break space before "True", and reads anything
-  else as a double: "0.4", "0.5", "-0.4", "1.5", "2d-1", "1e-320" and
-  "1e400" are true, "1e-400" false. An exponent that takes the power of
-  ten past an i32, counted after trailing zeros move into it
-  ("1e99999999999", "1e2147483648", "1e-99999999999", "0.1e-2147483648",
-  "10e2147483647"), isn't read: VarParseNumFromStr stops before it and
-  gives DISP_E_OVERFLOW, or DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL, and
-  VarR8FromStr and VariantChangeType give DISP_E_TYPEMISMATCH.
+  VTBIT_R4 alone. VarR8FromStr, VarR4FromStr and VariantChangeType to
+  VT_R8 and VT_R4 give -0 for "-0", "-0.0", "-1e-400", "(0)" and "0-"
+  (the bytes lines), and "1e-310", "1e-320" and "4.9e-324" read as the
+  nearest subnormal double. VariantChangeType to VT_BOOL takes "True",
+  "false", "TRUE", "FALSE", "#TRUE#" and "#FALSE#", but not "#true#",
+  "#false#", " TRUE " or a no-break space before "True", and reads
+  anything else as a double: "0.4", "0.5", "-0.4", "1.5", "2d-1",
+  "1e-320" and "1e400" are true, "1e-400" false. An exponent of
+  999999999 or less is read ("1e999999999", "1e-999999999",
+  "1.5e-214748364"), and one of 2000000000 or more isn't, whatever the
+  power of ten before it ("1e99999999999", "1e2000000000",
+  "1e2147483638", "1e-2147483639", "1.0e-2147483648", "10e2147483647"):
+  VarParseNumFromStr stops before it and gives DISP_E_OVERFLOW, or
+  DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL, and VarR8FromStr and
+  VariantChangeType give DISP_E_TYPEMISMATCH. Where between the two it
+  starts isn't probed; rust-dos takes 10^9 (#4008). Hexadecimal digits
+  past the room aren't read either: "&H123456" with room for two digits
+  stops after "&H12", with DISP_E_OVERFLOW, or DISP_E_TYPEMISMATCH with
+  NUMPRS_USE_ALL.
 - **Parse errors.** The codes, the reasons (each ending with CRLF) and
   the places (line and linepos from 1, filepos from 0, srcText the
   line) are in the log for each case. A missing top-level element and
