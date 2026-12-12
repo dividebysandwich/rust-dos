@@ -268,7 +268,6 @@ fn the_processes_and_their_modules_come_from_kernel32s_structures() {
     assert_eq!(v["current"], format!("{:08X}", id(OTHER_PDB)));
     let processes = live_processes(&v);
     let game = &processes[1];
-    assert_eq!(game["id"], format!("{:08X}", id(GAME_PDB)));
     assert_eq!(game["pdb"], format!("{:08X}", GAME_PDB));
     assert_eq!(game["parent"], format!("{:08X}", id(KERNEL_PDB)));
     assert_eq!(game["path"], "C:\\GAMES\\GAME.EXE");

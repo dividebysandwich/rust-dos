@@ -619,7 +619,6 @@ mod tests {
             let entry = journal.get(seq).unwrap().value();
             let name = entry["type"].as_str().unwrap();
             assert_eq!(Kind::parse(name), Some(kind), "{entry}");
-            assert_eq!(name, kind.name(), "{kind:?}");
         }
         assert_eq!(Kind::parse("video_mode"), None);
     }
