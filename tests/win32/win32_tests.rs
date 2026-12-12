@@ -28933,6 +28933,136 @@ fn icdecompress_decodes_cinepak_frames_to_16_bits() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
+/// ICDecompress reads a Cinepak frame to the length in its own header,
+/// whatever the input format's biSizeImage says, as Windows 98 SE's
+/// iccvid.dll does (fixtures/probe-cinepak-size-image). Star Trek:
+/// Generations passes one biSizeImage for all of a film's frames,
+/// smaller than its key frames (#3771). Here biSizeImage is 8, which
+/// would cut the frame's header short.
+#[test]
+fn icdecompress_reads_a_cinepak_frame_past_a_smaller_size_image() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICLocate", "ICDecompress", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const OUT: usize = 0x100;
+    const FRAME: usize = 0x200;
+    const BITS: usize = 0x300;
+    let mut data = bitmap_info(8, 4, 24, b"cvid");
+    data[20..24].copy_from_slice(&8u32.to_le_bytes());
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(8, 4, 16, &[0; 4]));
+    data.resize(FRAME, 0);
+    let books = cinepak_part(0x26, &[], &[200; 4]);
+    data.extend(cinepak_frame(0, &[books, cinepak_part(0x32, &[], &[0, 0])]));
+    data.resize(BITS, 0);
+    data.extend_from_slice(&[0xCC; 64]);
+    // RGB555 of grey 200.
+    const GREY_200: u32 = 0x6739_6739;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let vidc = i32::from_le_bytes(*b"vidc");
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, 0, at(0), at(OUT), 2])?;
+        a.call(f("ICLocate"))?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.setnz(bl)?;
+        push_args(a, &[0, 0, at(0), at(FRAME), at(OUT), at(BITS)])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("ICDecompress"))?;
+        a.add(esp, 24)?;
+        a.cmp(eax, 0)?;
+        bit_if_equal(a, 1)?;
+        // Both blocks are grey 200: two of the left block's pixels in
+        // the DIB's first row in memory, and two of the right block's
+        // in its last.
+        let pixels = |y: u32, x: u32| dword_ptr(l.at(BITS as u32 + 16 * y + 2 * x));
+        a.cmp(pixels(0, 0), GREY_200 as i32)?;
+        bit_if_equal(a, 2)?;
+        a.cmp(pixels(3, 4), GREY_200 as i32)?;
+        bit_if_equal(a, 3)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icdecompress_cvid_size_image", &[("T.EXE", program)]);
+    assert_eq!(code, 0x0F, "the checks that failed: {:04b}", !code & 0x0F);
+}
+
+/// DrawDibDraw reads a Cinepak frame to the length in its own header too,
+/// past a biSizeImage of 8, as DrawDib on Windows 98 SE hands the frame
+/// to iccvid.dll (fixtures/probe-cinepak-size-image). The frame is drawn
+/// at its own size into a 24-bit DIB section: grey 200 in the first
+/// pixels of its first row in memory and the last of its last.
+#[test]
+fn draw_dib_reads_a_cinepak_frame_past_a_smaller_size_image() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["DrawDibOpen", "DrawDibDraw", "DrawDibClose"];
+    let gdi32: &[&str] = &["CreateCompatibleDC", "CreateDIBSection", "SelectObject"];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", kernel32),
+        ("MSVFW32.DLL", msvfw32),
+        ("GDI32.DLL", gdi32),
+    ];
+    let names: Vec<&str> = imports.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+    const OUT: usize = 0x100;
+    const FRAME: usize = 0x200;
+    const PIXELS: usize = 0x300;
+    let mut data = bitmap_info(8, 4, 24, b"cvid");
+    data[20..24].copy_from_slice(&8u32.to_le_bytes());
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(8, 4, 24, &[0; 4]));
+    data.resize(FRAME, 0);
+    let books = cinepak_part(0x26, &[], &[200; 4]);
+    data.extend(cinepak_frame(0, &[books, cinepak_part(0x32, &[], &[0, 0])]));
+    data.resize(PIXELS + 4, 0);
+    // Four bytes of grey 200 in BGR.
+    const GREY_200: u32 = 0xC8C8_C8C8;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        a.xor(ebx, ebx)?;
+        a.push(0)?;
+        a.call(f("CreateCompatibleDC"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[0, at(OUT), 0, at(PIXELS), 0, 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("CreateDIBSection"))?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("SelectObject"))?;
+        a.call(f("DrawDibOpen"))?;
+        a.mov(edi, eax)?;
+        // hdd, hdc, the destination at the source's size, the format and
+        // the frame, the whole source, no flags.
+        push_args(a, &[0, 0, 0, 0, -1, -1, at(0), at(FRAME), 0, 0, -1, -1, 0])?;
+        a.mov(dword_ptr(esp), edi)?;
+        a.mov(dword_ptr(esp + 4), esi)?;
+        a.call(f("DrawDibDraw"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 0)?;
+        // Rows of 8 pixels of 3 bytes.
+        a.mov(eax, dword_ptr(l.at(PIXELS as u32)))?;
+        a.cmp(dword_ptr(eax), GREY_200 as i32)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(eax + 3 * 24 + 20), GREY_200 as i32)?;
+        bit_if_equal(a, 2)?;
+        a.push(edi)?;
+        a.call(f("DrawDibClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("draw_dib_cvid_size_image", &[("T.EXE", program)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+}
+
 /// ICDecompress decodes Cinepak to an 8-bit DIB in the colours of its
 /// table: each pixel is the index of the nearest colour. The table here
 /// has black, grey 90 and grey 200, so the key frame's grey 200 is index
@@ -29104,6 +29234,114 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
         a.int3()
     });
     let code = run_family("icm_get_palette", &[("T.EXE", program)]);
+    assert_eq!(code, 0, "the first check that failed");
+}
+
+/// ICM_DECOMPRESS_GET_PALETTE of Indeo 5, which Civilization II: Test of
+/// Time sends before its films (#3942), gives the codec's palette as
+/// Windows 98 SE's ir50_32.dll does for an output of 8 bits and one of 24,
+/// over a biClrImportant and a colour table of CCh bytes
+/// (fixtures/probe-indeo5-8-bit): biClrUsed 256, biClrImportant 0, the
+/// static colours at 0 to 9 and 246 to 255, the codec's 224 colours at 10
+/// to 233 with PC_NOCOLLAPSE (4), the first (0, 47, 0), and 12 more at 234
+/// to 245 without it. ICM_DECOMPRESS_SET_PALETTE takes it back. For an
+/// input that isn't Indeo 5, GET_PALETTE answers ICERR_OK and leaves the
+/// output's header as it was, as the DLL does. The program ends with the
+/// number of the first check that failed, or 0.
+#[test]
+fn icm_decompress_get_palette_gives_indeo_5s() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const OUT: usize = 0x100;
+    const OUT_24: usize = 0x600;
+    let mut data = bitmap_info(320, 240, 24, b"IV50");
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(320, 240, 8, &[0; 4]));
+    data[OUT + 36..OUT + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    data.resize(OUT_24, 0);
+    data.extend(bitmap_info(320, 240, 24, &[0; 4]));
+    data[OUT_24 + 36..OUT_24 + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    // An uncompressed 24-bit input, and an 8-bit output for it.
+    const RGB_IN: usize = 0xB00;
+    const RGB_OUT: usize = 0xC00;
+    data.resize(RGB_IN, 0);
+    data.extend(bitmap_info(320, 240, 24, &[0; 4]));
+    data.resize(RGB_OUT, 0);
+    data.extend(bitmap_info(320, 240, 8, &[0; 4]));
+    data[RGB_OUT + 36..RGB_OUT + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    const ICM_DECOMPRESS_SET_PALETTE: i32 = 0x401D;
+    const ICM_DECOMPRESS_GET_PALETTE: i32 = 0x401E;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let vidc = i32::from_le_bytes(*b"vidc");
+        let send = |a: &mut CodeAssembler, msg: i32, dw1: i32, dw2: i32| {
+            push_args(a, &[0, msg, dw1, dw2])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))
+        };
+        // The number of the first check that failed, in ebx.
+        let check = |a: &mut CodeAssembler, n: i32| {
+            let mut held = a.create_label();
+            a.je(held)?;
+            a.test(ebx, ebx)?;
+            a.jnz(held)?;
+            a.mov(ebx, n)?;
+            a.set_label(&mut held)?;
+            a.nop()
+        };
+        let field = |out: usize, at: usize| dword_ptr(l.at((out + at) as u32));
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, i32::from_le_bytes(*b"iv50"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.setz(al)?;
+        a.cmp(al, 0)?;
+        check(a, 1)?;
+        for (n, out) in [(2, OUT), (10, OUT_24)] {
+            send(a, ICM_DECOMPRESS_GET_PALETTE, at(0), at(out))?;
+            a.cmp(eax, 0)?;
+            check(a, n)?;
+            a.cmp(field(out, 32), 256)?;
+            check(a, n + 1)?;
+            a.cmp(field(out, 36), 0)?;
+            check(a, n + 2)?;
+            a.cmp(field(out, 40), 0)?;
+            check(a, n + 3)?;
+            a.cmp(field(out, 40 + 4 * 10), 0x0400_2F00)?;
+            check(a, n + 4)?;
+            // The last colour it writes, (255, 174, 255), and the first
+            // of the 12 after it, (95, 191, 191).
+            a.cmp(field(out, 40 + 4 * 233), 0x04FF_AEFF)?;
+            check(a, n + 5)?;
+            a.cmp(field(out, 40 + 4 * 234), 0x005F_BFBF)?;
+            check(a, n + 6)?;
+            a.cmp(field(out, 40 + 4 * 255), 0x00FF_FFFF)?;
+            check(a, n + 7)?;
+        }
+        send(a, ICM_DECOMPRESS_SET_PALETTE, at(OUT), 0)?;
+        a.cmp(eax, 0)?;
+        check(a, 18)?;
+        send(a, ICM_DECOMPRESS_GET_PALETTE, at(RGB_IN), at(RGB_OUT))?;
+        a.cmp(eax, 0)?;
+        check(a, 19)?;
+        a.cmp(field(RGB_OUT, 36), 0xCCCC_CCCCu32 as i32)?;
+        check(a, 20)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_get_palette_iv50", &[("T.EXE", program)]);
     assert_eq!(code, 0, "the first check that failed");
 }
 

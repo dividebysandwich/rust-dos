@@ -50,15 +50,15 @@ fn win32_is_auto_true_or_false() {
     let warning = "invalid win32 'sometimes' (auto, true or false)";
     assert!(bad.warnings.iter().any(|w| w.contains(warning)), "{:?}", bad.warnings);
     let pairs = [
-        (Win32Mode::Auto, Win32Mode::Off),
-        (Win32Mode::On, Win32Mode::Off),
-        (Win32Mode::Off, Win32Mode::On),
+        (Win32Mode::Auto, Win32Mode::Off, "win32=auto"),
+        (Win32Mode::On, Win32Mode::Off, "win32=true"),
+        (Win32Mode::Off, Win32Mode::On, "win32=false"),
     ];
-    for (mode, other) in pairs {
+    for (mode, other, line) in pairs {
         let settings = Settings { win32: mode, ..Settings::default() };
         let baseline = Settings { win32: other, ..Settings::default() };
         let text = update_text("", &baseline, &settings, &[], None);
-        assert!(text.contains(&format!("win32={}", mode.name())), "{text}");
+        assert!(text.lines().any(|s| s == line), "missing {line} in {text}");
         assert_eq!(Settings::from_config(&read(&text)).win32, mode, "{text}");
     }
 }
@@ -71,11 +71,16 @@ fn renderer_of(text: &str) -> (Renderer, Vec<String>) {
 
 #[test]
 fn renderer_is_auto_opengl_or_software() {
-    for renderer in Renderer::ALL {
-        let (got, warnings) = renderer_of(&format!("[emulator]\nrenderer={}\n", renderer.name()));
-        assert_eq!(got, renderer);
-        assert!(warnings.is_empty(), "{warnings:?}");
-    }
+    check_choices(
+        "emulator",
+        "renderer",
+        &[
+            ("opengl", Renderer::OpenGl),
+            ("software", Renderer::Software),
+            ("auto", Renderer::Auto),
+        ],
+        |s| s.renderer,
+    );
     assert_eq!(renderer_of("[emulator]\nrenderer= OpenGL \n").0, Renderer::OpenGl);
     for value in ["", "gl", "on", "vulkan"] {
         let (got, warnings) = renderer_of(&format!("[emulator]\nrenderer={value}\n"));
@@ -1205,6 +1210,171 @@ fn composite_settings() {
     assert_eq!(Settings::from_config(&config).composite, CompositeSettings::default());
 }
 
+/// Start with a non-default so even the default has to be written
+/// when it comes around. Compare both directions with the spelling
+/// a user puts in the file.
+fn check_choices<T: std::fmt::Debug + PartialEq>(
+    section: &str,
+    key: &str,
+    choices: &[(&str, T)],
+    value: impl Fn(&Settings) -> T,
+) {
+    let mut before = Settings::default();
+    for (name, expected) in choices {
+        let line = format!("{key}={name}");
+        let text = format!("[{section}]\n{line}\n");
+        let config = parse(&text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{line}: {:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert_eq!(&value(&settings), expected, "{line}");
+        let saved = update_text("", &before, &settings, &[], None);
+        assert!(
+            saved.lines().any(|s| s == line),
+            "missing {line} in {saved}"
+        );
+        let reread = parse(&saved, Path::new("."), None);
+        assert!(reread.warnings.is_empty(), "{saved}: {:?}", reread.warnings);
+        assert_eq!(&value(&Settings::from_config(&reread)), expected, "{saved}");
+        before = settings;
+    }
+}
+
+#[test]
+fn picture_and_startup_choices_keep_their_configuration_names() {
+    use crate::post::PostMode;
+
+    check_choices(
+        "emulator",
+        "shader",
+        &[
+            ("scanlines", Shader::Scanlines),
+            ("aperture", Shader::Aperture),
+            ("crt", Shader::Crt),
+            ("xbrz", Shader::Xbrz),
+            ("none", Shader::None),
+        ],
+        |s| s.shader,
+    );
+    check_choices(
+        "emulator",
+        "monochrome",
+        &[
+            ("white", Monochrome::White),
+            ("amber", Monochrome::Amber),
+            ("green", Monochrome::Green),
+            ("off", Monochrome::Off),
+        ],
+        |s| s.monochrome,
+    );
+    check_choices(
+        "emulator",
+        "post",
+        &[
+            ("quick", PostMode::Quick),
+            ("full", PostMode::Full),
+            ("off", PostMode::Off),
+        ],
+        |s| s.post,
+    );
+}
+
+#[test]
+fn joystick_and_parallel_port_choices_keep_their_configuration_names() {
+    check_choices(
+        "joystick",
+        "joysticktype",
+        &[
+            ("4axis", JoystickType::FourAxis),
+            ("2axis", JoystickType::TwoAxis),
+            ("mouse", JoystickType::Mouse),
+            ("none", JoystickType::None),
+            ("auto", JoystickType::Auto),
+        ],
+        |s| s.joystick.kind,
+    );
+    check_choices(
+        "sound",
+        "lpt_dac",
+        &[
+            ("disney", LptDacType::Disney),
+            ("covox", LptDacType::Covox),
+            ("none", LptDacType::None),
+        ],
+        |s| s.sound.lpt_dac,
+    );
+}
+
+#[test]
+fn mixer_effects_keep_their_configuration_names() {
+    check_choices(
+        "mixer",
+        "reverb",
+        &[
+            ("tiny", ReverbPreset::Tiny),
+            ("small", ReverbPreset::Small),
+            ("medium", ReverbPreset::Medium),
+            ("large", ReverbPreset::Large),
+            ("huge", ReverbPreset::Huge),
+            ("off", ReverbPreset::Off),
+        ],
+        |s| s.mixer.reverb,
+    );
+    check_choices(
+        "mixer",
+        "chorus",
+        &[
+            ("light", ChorusPreset::Light),
+            ("normal", ChorusPreset::Normal),
+            ("strong", ChorusPreset::Strong),
+            ("off", ChorusPreset::Off),
+        ],
+        |s| s.mixer.chorus,
+    );
+    check_choices(
+        "mixer",
+        "sb_filter",
+        &[("off", SbFilter::Off), ("auto", SbFilter::Auto)],
+        |s| s.mixer.sb_filter,
+    );
+}
+
+#[test]
+fn mixer_keys_control_distinct_channels() {
+    let text = "[mixer]\nmaster=1\nspeaker=2\nsb=3\nfm=4\ngus=5\nmidi=6\ncdaudio=7\n\
+                disknoise=8\nlptdac=9\ntandy=10\nawe32=11\nmonitor=12\nmodem=13\n\
+                windows=14\nadlibgold=15\ncms=16\n";
+    let config = parse(text, Path::new("."), None);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    let settings = Settings::from_config(&config);
+    let saved = update_text("", &Settings::default(), &settings, &[], None);
+    for line in text.lines() {
+        assert!(
+            saved.lines().any(|s| s == line),
+            "missing {line} in {saved}"
+        );
+    }
+    for (channel, level) in [
+        (Channel::Master, 1),
+        (Channel::Speaker, 2),
+        (Channel::Sb, 3),
+        (Channel::Fm, 4),
+        (Channel::Gus, 5),
+        (Channel::Midi, 6),
+        (Channel::CdAudio, 7),
+        (Channel::DiskNoise, 8),
+        (Channel::LptDac, 9),
+        (Channel::Tandy, 10),
+        (Channel::Awe, 11),
+        (Channel::Monitor, 12),
+        (Channel::Modem, 13),
+        (Channel::Windows, 14),
+        (Channel::AdlibGold, 15),
+        (Channel::Cms, 16),
+    ] {
+        assert_eq!(settings.mixer.level(channel), level, "{channel:?}");
+    }
+}
+
 #[test]
 fn mixer_settings() {
     let text = "[mixer]\nmaster=80\nFM = 150%\ncdaudio=0\nsb=300\nbass=10\n";
@@ -1294,15 +1464,16 @@ fn audio_buffer_parses_and_saves() {
 #[test]
 fn gl_api_parses_and_saves() {
     assert_eq!(Settings::default().gl_api, GlApi::Auto);
-    for api in GlApi::ALL {
-        let text = format!("[emulator]\ngl_api={}\n", api.name());
-        let config = parse(&text, Path::new("."), None);
-        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
-        let settings = Settings::from_config(&config);
-        assert_eq!(settings.gl_api, api);
-        let saved = update_text("", &Settings::default(), &settings, &[], None);
-        assert_eq!(Settings::from_config(&parse(&saved, Path::new("."), None)).gl_api, api);
-    }
+    check_choices(
+        "emulator",
+        "gl_api",
+        &[
+            ("desktop", GlApi::Desktop),
+            ("es", GlApi::Es),
+            ("auto", GlApi::Auto),
+        ],
+        |s| s.gl_api,
+    );
     let config = parse("[emulator]\ngl_api=vulkan\n", Path::new("."), None);
     assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
     assert!(config.warnings[0].contains("auto, desktop or es"), "{:?}", config.warnings);
@@ -1437,6 +1608,7 @@ fn changed_settings() -> Settings {
         win32_desktop: DesktopSize::Svga,
         win32_locale: Win32Locale::RuRu,
         win32_fonts: Win32Fonts::Liberation,
+        win32_indeo3_dither: crate::config::Indeo3Dither::Smooth,
         win32_trace: Win32Trace::Off,
         win32_shims: crate::win32::shims::win32s::WIN32S,
         dos_high: false,
@@ -1632,6 +1804,31 @@ fn voodoo_dither_parsing_and_default() {
     let config = parse("[emulator]\nvoodoo_dither=sometimes\n", Path::new("."), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(Settings::from_config(&config).voodoo.dither);
+}
+
+#[test]
+fn win32_indeo3_dither_parsing_and_default() {
+    use crate::config::Indeo3Dither;
+    assert_eq!(Settings::default().win32_indeo3_dither, Indeo3Dither::Codec);
+    for (value, expected) in [
+        ("codec", Indeo3Dither::Codec),
+        ("Smooth", Indeo3Dither::Smooth),
+    ] {
+        let text = format!("[emulator]\nwin32_indeo3_dither={value}\n");
+        let config = parse(&text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(Settings::from_config(&config).win32_indeo3_dither, expected);
+    }
+    let config = parse(
+        "[emulator]\nwin32_indeo3_dither=dither\n",
+        Path::new("."),
+        None,
+    );
+    assert_eq!(config.warnings.len(), 1);
+    assert_eq!(
+        Settings::from_config(&config).win32_indeo3_dither,
+        Indeo3Dither::Codec
+    );
 }
 
 #[test]
@@ -1890,12 +2087,17 @@ fn the_desktop_depth_is_read() {
 
 #[test]
 fn the_desktop_size_is_read() {
-    for size in DesktopSize::ALL {
-        let text = format!("[emulator]\nwin32_desktop={}\n", size.name());
+    for (name, size) in [
+        ("640x480", DesktopSize::Vga),
+        ("800x600", DesktopSize::Svga),
+        ("1024x768", DesktopSize::Xga),
+    ] {
+        let text = format!("[emulator]\nwin32_desktop={name}\n");
         let config = parse(&text, Path::new("/cfg"), None);
-        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
-        assert_eq!(Settings::from_config(&config).win32_desktop, size);
-        assert_eq!(DesktopSize::parse(&size.name().to_uppercase()), Some(size));
+        assert!(config.warnings.is_empty(), "{name}: {:?}", config.warnings);
+        assert_eq!(Settings::from_config(&config).win32_desktop, size, "{name}");
+        assert_eq!(size.name(), name);
+        assert_eq!(DesktopSize::parse(&name.to_uppercase()), Some(size), "{name}");
     }
     let config = parse("[emulator]\n", Path::new("/cfg"), None);
     assert_eq!(Settings::from_config(&config).win32_desktop, DesktopSize::Vga);

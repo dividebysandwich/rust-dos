@@ -82,6 +82,11 @@ fn default_timer_fires_at_18_2_hz() {
     let mut bus = bus_at(1000);
     let edges = run_timer(&mut bus, 10_000_000); // ten emulated seconds
     assert_eq!(edges.len(), 182);
+    // At one instruction per microsecond, 65536 ticks at 1193182 Hz
+    // take 54925.401 us. Round up at each deadline, without adding
+    // the rounding error to the next period.
+    assert_eq!(edges[0], 54_926);
+    assert_eq!(edges[181], 9_996_424);
 }
 
 #[test]
@@ -92,10 +97,12 @@ fn reprogrammed_timer_fires_at_the_new_rate() {
     let edges = run_timer(&mut bus, 1_000_000);
     assert_eq!(edges.len(), 150);
 
-    // Evenly spaced: 7950 ticks is 6663 instructions at this speed.
-    for pair in edges.windows(2) {
+    // 7950 ticks take 6662.856 us. The 150th edge is at 999428.419 us.
+    assert_eq!(edges[0], 6_663);
+    assert_eq!(edges[149], 999_429);
+    for (i, pair) in edges.windows(2).enumerate() {
         let gap = pair[1] - pair[0];
-        assert!((6662..=6664).contains(&gap), "gap {}", gap);
+        assert!((6662..=6663).contains(&gap), "gap {i}: {gap}");
     }
 }
 
@@ -104,26 +111,28 @@ fn count_written_while_counting_applies_at_the_next_reload() {
     let mut bus = bus_at(1000);
     program_pit0(&mut bus, 0x34, 10_000);
     let first = run_timer(&mut bus, 9_000); // IRQ at 10000 ticks = 8381 instructions
-    assert_eq!(first.len(), 1);
+    assert_eq!(first, [8_381]);
 
     // Mode 2 without a new control word: the running period finishes first.
     bus.io_write(0x40, (20_000u16 & 0xFF) as u8);
     bus.io_write(0x40, (20_000u16 >> 8) as u8);
     let edges = run_timer(&mut bus, 40_000);
-    let at = |ticks: u64| bus.clock.icount_at(ticks);
-    assert_eq!(edges, vec![at(20_000), at(40_000)]);
+    // The next two edges are at 20000 and 40000 ticks from the start.
+    assert_eq!(edges, [16_762, 33_524]);
 }
 
 #[test]
 fn mode_0_fires_once_per_count() {
     let mut bus = bus_at(1000);
     program_pit0(&mut bus, 0x30, 1000); // mode 0, interrupt on terminal count
-    assert_eq!(run_timer(&mut bus, 100_000).len(), 1);
+    assert_eq!(run_timer(&mut bus, 100_000), [839]);
 
     // Writing a new count re-arms it.
     bus.io_write(0x40, (1000u16 & 0xFF) as u8);
     bus.io_write(0x40, (1000u16 >> 8) as u8);
-    assert_eq!(run_timer(&mut bus, 100_000).len(), 1);
+    // At 100000 us the clock has completed 119318 ticks. Another
+    // 1000 ticks put the next edge at 100837.927 us.
+    assert_eq!(run_timer(&mut bus, 100_000), [100_838]);
 }
 
 #[test]
@@ -135,11 +144,11 @@ fn mode_0_count_runs_on_through_zero() {
     // next interrupt a whole period late.
     let mut bus = bus_at(1000);
     program_pit0(&mut bus, 0x30, 1000);
-    assert_eq!(run_timer(&mut bus, 1000).len(), 1); // at 1000 ticks = 839 instructions
+    assert_eq!(run_timer(&mut bus, 1000), [839]);
     bus.io_write(0x43, 0x00);
-    let elapsed = bus.clock.now_ticks() - 1000;
     let count = bus.io_read(0x40) as u16 | (bus.io_read(0x40) as u16) << 8;
-    assert_eq!(count, 0u16.wrapping_sub(elapsed as u16));
+    // At 1000 us, 1193 ticks have elapsed, 193 past zero.
+    assert_eq!(count, 0xFF3F);
 }
 
 #[test]
@@ -199,6 +208,12 @@ fn control_word_stops_the_timer_until_a_count_is_written() {
     let mut bus = bus_at(1000);
     bus.io_write(0x43, 0x34);
     assert!(run_timer(&mut bus, 1_000_000).is_empty());
+    // The low byte alone must not start counting. Complete a count
+    // of 1000 ticks (03E8h) at the two-second mark.
+    bus.io_write(0x40, 0xE8);
+    assert!(run_timer(&mut bus, 1_000_000).is_empty());
+    bus.io_write(0x40, 0x03);
+    assert_eq!(run_timer(&mut bus, 1_000), [2_000_839]);
 }
 
 #[test]
@@ -224,19 +239,26 @@ fn a_control_word_stops_the_count_where_it_got_to() {
 fn mode_3_counts_down_by_two_twice_a_period() {
     let mut bus = bus_at(1000);
     program_pit0(&mut bus, 0x36, 1000);
-    let start = bus.clock.now_ticks();
-    for wait in [100, 400, 700] {
-        bus.clock.icount += wait;
+    let mut edges = Vec::new();
+    // Two port reads take two instructions between samples. At
+    // 100, 502 and 1204 us the PIT has advanced 119, 598 and 1436
+    // ticks. Each half-period starts at 1000 and loses two per tick.
+    for (wait, expected) in [(100, 762), (400, 804), (700, 128)] {
+        edges.extend(run_timer(&mut bus, wait));
         bus.io_write(0x43, 0x00); // latch channel 0
-        let elapsed = bus.clock.now_ticks() - start;
         let count = bus.io_read(0x40) as u16 | (bus.io_read(0x40) as u16) << 8;
-        assert_eq!(count as u64, 1000 - 2 * elapsed % 1000, "after {} ticks", elapsed);
+        assert_eq!(count, expected, "after waiting {wait} instructions");
     }
-    // Still one IRQ 0 a period: 1000 ticks is 838 instructions at this speed.
-    let edges = run_timer(&mut bus, 100_000);
-    for pair in edges.windows(2) {
+    // The first edge falls during the last wait. With six port reads
+    // and another 100 ms the run covers 101206 us, or 120 periods
+    // plus part of the next one.
+    assert_eq!(edges, [839]);
+    edges.extend(run_timer(&mut bus, 100_000));
+    assert_eq!(edges.len(), 120);
+    assert_eq!(edges[119], 100_572);
+    for (i, pair) in edges.windows(2).enumerate() {
         let gap = pair[1] - pair[0];
-        assert!((838..=839).contains(&gap), "gap {}", gap);
+        assert!((838..=839).contains(&gap), "gap {i}: {gap}");
     }
 }
 

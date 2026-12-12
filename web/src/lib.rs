@@ -1828,6 +1828,21 @@ fn cp437(c: char) -> Option<u8> {
 mod tests {
     use super::*;
 
+    fn assert_picture(actual: &Frame, expected: &Frame, label: &str) {
+        let shape = |f: &Frame| (f.width, f.height, f.rgba.len());
+        assert_eq!(
+            shape(actual),
+            shape(expected),
+            "{label} (width, height, bytes)"
+        );
+        let difference = actual
+            .rgba
+            .iter()
+            .zip(&expected.rgba)
+            .position(|(a, b)| a != b);
+        assert_eq!(difference, None, "{label} first differing byte");
+    }
+
     #[test]
     fn persistent_composition_matches_full_after_dirty_rows_and_mode_changes() {
         let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
@@ -1863,15 +1878,7 @@ mod tests {
             m.ui.draw(&mut expected);
             m.ui.draw_overlay(&mut expected);
             m.osd.draw(&mut expected);
-            assert_eq!(
-                m.screen
-                    .rgba
-                    .iter()
-                    .zip(&expected.rgba)
-                    .position(|(a, b)| a != b),
-                None,
-                "step {step}"
-            );
+            assert_picture(&m.screen, &expected, &format!("step {step} screen"));
             if m.shown_shader() == Shader::Xbrz {
                 let mut reference = shader::XbrzFrame::default();
                 reference.prepare(
@@ -1880,19 +1887,25 @@ mod tests {
                     m.settings.monochrome,
                     0..m.screen.height as usize,
                 );
-                for (actual, expected) in [
-                    (&m.xbrz_frame.source.rgba, &reference.source.rgba),
-                    (&m.xbrz_frame.overlay.rgba, &reference.overlay.rgba),
-                ] {
-                    assert_eq!(actual.iter().zip(expected).position(|(a, b)| a != b), None);
-                }
+                assert_picture(
+                    &m.xbrz_frame.source,
+                    &reference.source,
+                    &format!("step {step} source"),
+                );
+                assert_picture(
+                    &m.xbrz_frame.overlay,
+                    &reference.overlay,
+                    &format!("step {step} overlay"),
+                );
                 assert_eq!(
                     m.shader_damage_count() as usize,
-                    m.xbrz_frame.source_damage().rects().len()
+                    m.xbrz_frame.source_damage().rects().len(),
+                    "step {step}"
                 );
                 assert_eq!(
                     m.shader_damage(),
-                    m.xbrz_frame.source_damage().rects().as_ptr().cast()
+                    m.xbrz_frame.source_damage().rects().as_ptr().cast(),
+                    "step {step}"
                 );
             }
         }
@@ -1938,14 +1951,7 @@ mod tests {
             0..m.screen.height as usize,
         );
         assert_ne!(expected.overlay.rgba, previous);
-        let first_difference = m
-            .xbrz_frame
-            .overlay
-            .rgba
-            .iter()
-            .zip(&expected.overlay.rgba)
-            .position(|(a, b)| a != b);
-        assert_eq!(first_difference, None);
+        assert_picture(&m.xbrz_frame.overlay, &expected.overlay, "resumed overlay");
         assert_eq!(m.shader_revision(), revision);
     }
 

@@ -1094,16 +1094,6 @@ mod tests {
         assert_eq!(cpu.bus.win32.depth, DesktopDepth::Palette);
     }
 
-    #[test]
-    fn overlapped_frame_is_windows_95s() {
-        // AdjustWindowRect of WS_OVERLAPPEDWINDOW: 4 around, 19 more on
-        // top for the caption.
-        assert_eq!(metric(32), 4);
-        assert_eq!(metric(4), 19);
-        assert_eq!(COLORS.len(), 25);
-        assert_eq!(COLORS[COLOR_BTNFACE as usize], 0xC0C0C0);
-    }
-
     fn brush_of(cpu: &mut Cpu, handle: u32) -> Brush {
         match gdi32::gdi(cpu).get(handle).map(|o| &o.kind) {
             Some(Kind::Brush { brush }) => brush.clone(),

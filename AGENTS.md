@@ -42,6 +42,31 @@ and set `LIB` in the same command as the build, since a new shell may
 not have it: `LIB='C:\SDL3-3.4.20\lib\x64' cargo test` in Git Bash. The
 tests need `SDL3.dll`, from the same folder, on `PATH`.
 
+## Writing tests that catch regressions
+
+- Name the failure the test would catch. For a bug, reproduce it on the
+  old code when possible. Check that the test fails for the right reason.
+- Prefer an integration test through the interface a caller uses. Mount
+  the drives, run the guest code or give the tool a plan, then check what
+  the caller sees. Use a focused unit test when it makes a boundary case
+  easier to reach or a failure easier to diagnose.
+- Use real components where possible. At a boundary that needs a stand-in,
+  prefer a small stub that supplies inputs or errors. Use a mock to check
+  calls or their order only when the interaction itself matters to the
+  caller, as with a device protocol.
+- Get the expected result independently, from a small worked example, a
+  specification or a probe. Don't copy the algorithm into the test, check
+  what a helper just set up, or assert a constant or a length the type
+  fixes. Check what those values do when used. For a round trip, check
+  one side independently too if both sides could make the same mistake.
+- Make the result repeatable. Control time, seeds and files. Include a
+  case that distinguishes success from a no-op, and check what remains
+  unchanged after a failure when that matters.
+- Look for coverage before adding a test. Keep cases that catch different
+  failures, even if they look alike. Before removing a test, trace each
+  distinct check to a surviving case or move it into the replacement.
+  Give cases in a loop enough context to identify the failing input.
+
 ## Checking a change: build what you touched, CI runs the rest
 
 Each of the seven folders in `tests/` with a `main.rs` is a test program
@@ -124,7 +149,7 @@ Steps, in this order:
 2. Review it, with the fixes applied, by running this against it:
 
    ```
-   /code-review high --fix Make judgement calls based on long-term quality and robust architecture rather than small scope or simplicity, do not postpone decisions to later unless there is no clearly better option (in which case create a GitHub issue to address this later), explain judgement calls made in comments to the reviewed PR. Commit and push review fixes to the PR branch. Treat claims in the PR description as unverified: check each one against the code, and report any the code doesn't support.
+   /code-review xhigh --fix Make judgement calls based on long-term quality and robust architecture rather than small scope or simplicity, do not postpone decisions to later unless there is no clearly better option (in which case create a GitHub issue to address this later), explain judgement calls made in comments to the reviewed PR. Commit and push review fixes to the PR branch. Treat claims in the PR description as unverified: check each one against the code, and report any the code doesn't support.
    ```
 
    The review runs in a fresh agent, not in the context that wrote the
@@ -141,6 +166,13 @@ Steps, in this order:
    real, or the specification or real Windows behaviour it contradicts.
    Disagreeing isn't evidence. List each rejected finding and its
    evidence in the comment that explains the review's judgement calls.
+
+   A change to what the emulated BIOS, DOS, Windows or hardware does for
+   a program also gets an evidence pass, in another fresh agent, after
+   the review's fixes and before step 3: it checks that the evidence
+   settles each claim about the real system and that the code does what
+   it shows. **Read "The evidence pass" in `docs/real-behaviour.md`** for
+   its prompt and what to do with what it finds.
 
    A change to what the emulated system does for a program fixes the
    confirmed findings about the calls it changes, and about those that
@@ -183,6 +215,10 @@ Steps, in this order:
    "Checks in proportion to the change" (below) says how much checking
    that takes, and when the description needs a "Regression check"
    section.
+
+   A change that step 2's evidence pass covers goes ready only once the
+   pass has run on its last code change and each of its findings is
+   settled, as `docs/real-behaviour.md` says.
 
    Before it is marked ready, check that it still merges with main. Fetch
    both and run `git merge-tree --write-tree origin/main origin/<branch>`:

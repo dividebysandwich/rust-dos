@@ -44,6 +44,39 @@ fn names(cpu: &Cpu, spec: &str, attr: u16) -> Vec<String> {
     cpu.bus.disk.list_directory(spec, attr).unwrap().into_iter().map(|e| e.filename).collect()
 }
 
+#[test]
+fn the_boot_cd_follows_the_disc_and_keeps_its_drive_when_both_have_one() {
+    const E: u8 = 4;
+    let (mut cpu, dir) = machine("boot_cd_selection");
+    let disk = &mut cpu.bus.disk;
+    assert_eq!(disk.cd_to_show(None), None);
+    for (drive, name) in [(E, "second"), (D, "first")] {
+        let folder = dir.join(name);
+        fs::create_dir_all(&folder).unwrap();
+        let opts = MountOptions {
+            kind: DriveKind::CdRom,
+            ..Default::default()
+        };
+        disk.mount(drive, &folder, opts, false).unwrap();
+    }
+
+    // Before the folders become discs, keep the current drive or
+    // choose the first by letter, even though E was mounted first.
+    assert_eq!(disk.cd_to_show(None), Some(D));
+    assert_eq!(disk.cd_to_show(Some(E)), Some(E));
+    disk.make_boot_cd(E).unwrap();
+    assert_eq!(disk.cd_to_show(None), Some(E));
+    assert_eq!(disk.cd_to_show(Some(D)), Some(E));
+    disk.make_boot_cd(D).unwrap();
+    assert_eq!(disk.cd_to_show(Some(E)), Some(E));
+    assert_eq!(disk.cd_to_show(None), Some(D));
+
+    disk.drop_boot_cds();
+    assert_eq!(disk.cd_to_show(Some(E)), Some(E));
+    disk.unmount(E).unwrap();
+    assert_eq!(disk.cd_to_show(Some(E)), Some(D));
+}
+
 /// Mount checks shared by every kind of image.
 fn check_files(cpu: &mut Cpu, big: &[u8]) {
     let info = cpu.bus.disk.drive_info(D).unwrap();
