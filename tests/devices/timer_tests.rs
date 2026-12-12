@@ -240,17 +240,21 @@ fn mode_3_counts_down_by_two_twice_a_period() {
     let mut bus = bus_at(1000);
     program_pit0(&mut bus, 0x36, 1000);
     let start = bus.clock.now_ticks();
+    let mut edges = Vec::new();
     for wait in [100, 400, 700] {
-        bus.clock.icount += wait;
+        edges.extend(run_timer(&mut bus, wait));
         bus.io_write(0x43, 0x00); // latch channel 0
         let elapsed = bus.clock.now_ticks() - start;
         let count = bus.io_read(0x40) as u16 | (bus.io_read(0x40) as u16) << 8;
         assert_eq!(count as u64, 1000 - 2 * elapsed % 1000, "after {} ticks", elapsed);
     }
-    // The counter must still interrupt once a period after latching.
-    // Require two edges before checking the gaps.
-    let edges = run_timer(&mut bus, 100_000);
-    assert!(edges.len() >= 2, "too few IRQs: {edges:?}");
+    // The first edge falls during the last wait. With six port reads
+    // and another 100 ms the run covers 101206 us, or 120 periods
+    // plus part of the next one.
+    assert_eq!(edges, [839]);
+    edges.extend(run_timer(&mut bus, 100_000));
+    assert_eq!(edges.len(), 120);
+    assert_eq!(edges[119], 100_572);
     for (i, pair) in edges.windows(2).enumerate() {
         let gap = pair[1] - pair[0];
         assert!((838..=839).contains(&gap), "gap {i}: {gap}");
