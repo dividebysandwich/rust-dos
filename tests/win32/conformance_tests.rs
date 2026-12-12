@@ -234,6 +234,7 @@ fn results(output: &str, exit: Option<u8>) -> Vec<String> {
 /// are data in MinGW's libdxguid and libuuid.
 const LIBS: &[&str] = &[
     "-lddraw",
+    "-ld3dxof",
     "-ldsound",
     "-ldinput",
     "-lwinmm",
