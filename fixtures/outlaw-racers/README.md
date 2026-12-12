@@ -175,8 +175,8 @@ Build: main at dbd336288. One run, from power-on.
 
 ### Results
 
-Builds: main at 71cf60b05 and #3995 at 3d0c1d6b9, one run each, from
-power-on. Both gave this table.
+Builds: main at 71cf60b05, and #3995 at 3d0c1d6b9 and a0ed2682b, one
+run each, from power-on. All three gave this table.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
