@@ -1025,13 +1025,14 @@ fn release_dc_lets_go_of_the_dc_whatever_handle_it_is_given() {
     assert_eq!(r[8..], [DDERR_NODC, 0, 0, 0, 0]);
 }
 
-/// GetDC's DC of a 4x1 system memory texture of 16 bits with the masks
-/// `rgba` (DDPF_RGB, with DDPF_ALPHAPIXELS when there is an alpha
-/// mask): the compression and bit fields that GetObject gives for the
-/// DIB section the DC has selected, and, after SetPixelV of white, red,
-/// green and blue there, the four pixels as the surface holds them,
-/// read through Lock.
-fn get_dc_pixels(rgba: [u32; 4]) -> (u32, [u32; 3], [u16; 4]) {
+/// GetDC's DC of a 4x1 system memory surface with the caps `caps`
+/// (DDSCAPS_TEXTURE or DDSCAPS_OFFSCREENPLAIN), `bits` bits a pixel and
+/// the masks `rgba` (DDPF_RGB, with DDPF_ALPHAPIXELS when there is an
+/// alpha mask): the compression and bit fields that GetObject gives for
+/// the DIB section the DC has selected, and, after SetPixelV of white,
+/// red, green and blue there, the surface's first 8 bytes as four
+/// 16-bit words, read through Lock.
+fn get_dc_pixels(caps: u32, bits: u32, rgba: [u32; 4]) -> (u32, [u32; 3], [u16; 4]) {
     // The DIBSECTION, where other tests keep palette entries.
     const SECTION: u32 = ENTRIES;
     const SET_PIXEL_V: usize = 3;
@@ -1043,7 +1044,7 @@ fn get_dc_pixels(rgba: [u32; 4]) -> (u32, [u32; 3], [u16; 4]) {
         &mut d,
         DESC,
         DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT,
-        DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY,
+        caps | DDSCAPS_SYSTEMMEMORY,
         4,
         1,
         0,
@@ -1051,7 +1052,7 @@ fn get_dc_pixels(rgba: [u32; 4]) -> (u32, [u32; 3], [u16; 4]) {
     let pf = DESC + 0x48;
     put32(&mut d, pf, 32);
     put32(&mut d, pf + 4, if rgba[3] != 0 { 0x41 } else { 0x40 });
-    put32(&mut d, pf + 12, 16);
+    put32(&mut d, pf + 12, bits);
     for (i, m) in rgba.iter().enumerate() {
         put32(&mut d, pf + 16 + 4 * i as u32, *m);
     }
@@ -1086,7 +1087,9 @@ fn get_dc_pixels(rgba: [u32; 4]) -> (u32, [u32; 3], [u16; 4]) {
         c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
         finish(a, l)
     });
-    let mut cpu = machine("get_dc_pixels", program);
+    // A folder of its own for each surface, as tests run at once.
+    let name = format!("get_dc_pixels_{caps:X}_{bits}_{:X}_{:X}", rgba[0], rgba[3]);
+    let mut cpu = machine(&name, program);
     run_until_done(&mut cpu, data);
     let r = results(&mut cpu, data, 14);
     // DirectDrawCreate to GetDC, then the DC's bitmap (r[5]) and the 84
@@ -1104,18 +1107,42 @@ fn get_dc_pixels(rgba: [u32; 4]) -> (u32, [u32; 3], [u16; 4]) {
 
 #[test]
 fn gdi_draws_5_5_5_on_a_16_bit_surface_that_is_not_5_6_5() {
-    // Windows 98 SE gives the DC of an A4R4G4B4 or A1R5G5B5 surface a
-    // BI_RGB DIB section, whose bit fields GetObject gives as 0, and
-    // GDI draws on it as 5-5-5, whatever the surface's masks. A 5-6-5
-    // surface's is BI_BITFIELDS with its masks
-    // (fixtures/probe-getdc-16-bit). Lemmings Revolution fills its
-    // A4R4G4B4 textures through GetDC and converts them from 5-5-5.
+    // Windows 98 SE gives the DC of a 16-bit surface in system memory
+    // that isn't 5-6-5 a BI_RGB DIB section, whose bit fields GetObject
+    // gives as 0, and GDI draws on it as 5-5-5, whatever the surface's
+    // masks. A 5-6-5 surface's is BI_BITFIELDS with its masks. Windows
+    // makes no A4R4G4B4 plain surface, and B5G6R5 and A8R3G3B2 ones
+    // only as textures (fixtures/probe-getdc-16-bit). Lemmings
+    // Revolution fills its A4R4G4B4 textures through GetDC and converts
+    // them from 5-5-5.
+    const TEXTURE: u32 = DDSCAPS_TEXTURE;
+    const PLAIN: u32 = DDSCAPS_OFFSCREENPLAIN;
     let x555 = (0, [0; 3], [0x7FFF, 0x7C00, 0x03E0, 0x001F]);
-    assert_eq!(get_dc_pixels([0x0F00, 0x00F0, 0x000F, 0xF000]), x555);
-    assert_eq!(get_dc_pixels([0x7C00, 0x03E0, 0x001F, 0x8000]), x555);
-    let masks = [0xF800, 0x07E0, 0x001F];
-    let rgb565 = (3, masks, [0xFFFF, 0xF800, 0x07E0, 0x001F]);
-    assert_eq!(get_dc_pixels([0xF800, 0x07E0, 0x001F, 0]), rgb565);
+    let a4r4g4b4 = [0x0F00, 0x00F0, 0x000F, 0xF000];
+    let a1r5g5b5 = [0x7C00, 0x03E0, 0x001F, 0x8000];
+    let x1r5g5b5 = [0x7C00, 0x03E0, 0x001F, 0];
+    let b5g6r5 = [0x001F, 0x07E0, 0xF800, 0];
+    let a8r3g3b2 = [0x00E0, 0x001C, 0x0003, 0xFF00];
+    for rgba in [a4r4g4b4, a1r5g5b5, x1r5g5b5, b5g6r5, a8r3g3b2] {
+        assert_eq!(get_dc_pixels(TEXTURE, 16, rgba), x555, "texture {rgba:04X?}");
+    }
+    for rgba in [a1r5g5b5, x1r5g5b5] {
+        assert_eq!(get_dc_pixels(PLAIN, 16, rgba), x555, "plain {rgba:04X?}");
+    }
+    let r5g6b5 = [0xF800, 0x07E0, 0x001F, 0];
+    let rgb565 = (3, [0xF800, 0x07E0, 0x001F], [0xFFFF, 0xF800, 0x07E0, 0x001F]);
+    assert_eq!(get_dc_pixels(TEXTURE, 16, r5g6b5), rgb565);
+    assert_eq!(get_dc_pixels(PLAIN, 16, r5g6b5), rgb565);
+}
+
+#[test]
+fn a_32_bit_surfaces_dc_has_a_bi_rgb_section_with_no_bit_fields() {
+    // Windows 98 SE gives a 32-bit surface's DC a BI_RGB DIB section,
+    // whose bit fields GetObject gives as 0 (fixtures/probe-getdc-16-bit).
+    // The first two pixels, white and red, as 16-bit words.
+    let rgba = [0xFF_0000, 0xFF00, 0xFF, 0];
+    let x8r8g8b8 = (0, [0; 3], [0xFFFF, 0x00FF, 0x0000, 0x00FF]);
+    assert_eq!(get_dc_pixels(DDSCAPS_OFFSCREENPLAIN, 32, rgba), x8r8g8b8);
 }
 
 /// Full screen with a back buffer made on its own (DDSCAPS_BACKBUFFER

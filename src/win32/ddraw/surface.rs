@@ -2822,18 +2822,18 @@ pub fn get_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         Vec::new()
     };
-    // Windows 98 SE's GDI draws a 16-bit surface as 5-6-5 only when it
-    // is one, and as 5-5-5 otherwise, whatever its masks: GDI writes
-    // white into an A4R4G4B4 texture as 7FFF, and its DIB section is
-    // BI_RGB, whose bit fields GetObject gives as 0
-    // (fixtures/probe-getdc-16-bit). Lemmings Revolution fills its
-    // A4R4G4B4 textures through GetDC and converts them from 5-5-5
-    // itself.
+    // On Windows 98 SE, the DC of a 16-bit surface has a BI_BITFIELDS
+    // DIB section with the 5-6-5 masks when the surface is 5-6-5, and a
+    // BI_RGB one, which GDI draws as 5-5-5, for any other masks: GDI
+    // writes white into an A4R4G4B4 texture as 7FFF. 24 and 32-bit
+    // surfaces get BI_RGB sections too, and GetObject gives a BI_RGB
+    // section's bit fields as 0 (fixtures/probe-getdc-16-bit).
+    // Lemmings Revolution fills its A4R4G4B4 textures through GetDC and
+    // converts them from 5-5-5 itself.
     let rgb565 = (s.format.r, s.format.g, s.format.b) == (0xF800, 0x07E0, 0x001F);
     let (compression, masks) = match bpp {
         16 if rgb565 => (BI_BITFIELDS, [0xF800, 0x07E0, 0x001F]),
-        16 => (0, [0; 3]),
-        _ => (0, [s.format.r, s.format.g, s.format.b]),
+        _ => (0, [0; 3]),
     };
     let mut header = vec![0u8; 40];
     let words = [
