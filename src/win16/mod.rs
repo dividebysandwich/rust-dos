@@ -422,10 +422,13 @@ pub fn thread_has_task_shim(
 /// milliseconds at that time of the machine's clock
 /// (`idle::win31_millis`) for a task with the shim `Win31Ticks`, so that
 /// a message's time and GetMessageTime never run ahead of the
-/// GetTickCount it reads (win32/shims/win31.rs), and `ms` for others.
+/// GetTickCount it reads (win32/shims/win31.rs), and `ms` for others. A
+/// time before Windows started, such as the 0 GetMessageTime gives before
+/// the first message, is the start of Windows 3.1's count, where going
+/// back past 0 would make it some four billion milliseconds.
 pub fn task_time(cpu: &Cpu, ms: u32) -> u32 {
     if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
-        let machine = ms.wrapping_sub(crate::idle::WINDOWS_UPTIME_MS as u32);
+        let machine = ms.saturating_sub(crate::idle::WINDOWS_UPTIME_MS as u32);
         crate::idle::win31_millis(machine as u64 * 1000) as u32
     } else {
         ms
