@@ -1625,7 +1625,7 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     // texture's has the palette's colors, and a keyed copy the color key.
     let mut variant = key.to_vec();
     if paletted {
-        variant.extend(super::voodoo::palette(cpu, id));
+        variant.extend(super::super::texture::palette_argb(cpu, id));
     }
     let variant = hash_words(&variant);
     let clock = hal(cpu).clock;
@@ -1779,7 +1779,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
         // The top level alone: the levels below it halve another size.
         levels.truncate(1);
     }
-    let pal = super::voodoo::palette(cpu, id);
+    let pal = super::super::texture::palette_argb(cpu, id);
     let mut images = Vec::new();
     for (n, level) in levels.iter().enumerate() {
         for &face in level {

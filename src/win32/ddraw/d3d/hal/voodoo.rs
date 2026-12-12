@@ -46,6 +46,7 @@ use super::super::device::{
 };
 use super::super::pipeline::{self, Rasterizer, ScreenVertex, Setup};
 use super::super::shadow::Unplaced;
+use super::super::texture::{has_alpha, palette_argb};
 use crate::cpu::Cpu;
 use crate::win32::glide::api::{self, TexInfo, TmuVertex, Vertex};
 use crate::win32::glide::hw;
@@ -510,8 +511,7 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         && matches!(d.state(RS_TEXTUREMAPBLEND), 2 | 6)
         && d.stage(0, TSS_ALPHAOP) == TOP_SELECTARG1
         && d.stage(0, TSS_ALPHAARG1) & 0xF == TA_TEXTURE;
-    let diffuse_alpha =
-        legacy && first.is_some_and(|id| !super::super::texture::has_alpha(cpu, id));
+    let diffuse_alpha = legacy && first.is_some_and(|id| !has_alpha(cpu, id));
     // The alpha test, and the keyed texels it leaves out: the program's
     // test, unless it passes every alpha (ALWAYS, GREATEREQUAL 0,
     // LESSEQUAL 255). A test that passes alpha 0 and not every alpha
@@ -1021,7 +1021,7 @@ fn load(
     let (start, info, keyed) = match in_place(cpu, id, key) {
         Some(p) => {
             if p.info.format == api::TEXFMT_P_8 {
-                let pal = palette(cpu, id);
+                let pal = palette_argb(cpu, id);
                 let hash = hash_words(&pal);
                 if hal(cpu).palettes[tmu as usize] != hash {
                     api::tex_download_palette(cpu, tmu, &pal, 0, 255);
@@ -1084,7 +1084,7 @@ fn load(
         clamp(d.stage(stage, TSS_ADDRESSV)),
     );
     if info.format == api::TEXFMT_P_8 {
-        let pal = palette(cpu, id);
+        let pal = palette_argb(cpu, id);
         let hash = hash_words(&pal);
         if hal(cpu).palettes[tmu as usize] != hash {
             api::tex_download_palette(cpu, tmu, &pal, 0, 255);
@@ -1145,7 +1145,7 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
     // has some is sampled from a converted copy (`cached`). Only a
     // palette made with DDPCAPS_ALPHA can have some, so the entries of
     // any other aren't read at each draw.
-    if paletted && super::super::texture::has_alpha(cpu, id) && translucent(&palette(cpu, id)) {
+    if paletted && has_alpha(cpu, id) && translucent(&palette_argb(cpu, id)) {
         return None;
     }
     let bpp = f.bits / 8;
@@ -1186,7 +1186,7 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
     let key = keyed.then(|| {
         if paletted {
-            palette(cpu, id)[(key_low & 0xFF) as usize] & 0xFF_FFFF
+            palette_argb(cpu, id)[(key_low & 0xFF) as usize] & 0xFF_FFFF
         } else {
             expanded(key_low, &f)
         }
@@ -1234,24 +1234,6 @@ fn hash_words(words: &[u32]) -> u32 {
     h | 1
 }
 
-/// The surface `id`'s palette as ARGB, or opaque black. The alpha is
-/// each entry's fourth byte in a palette made with DDPCAPS_ALPHA, which
-/// the description's D3DPTEXTURECAPS_ALPHAPALETTE offers, and 255 in
-/// any other (`software::argb_entries`).
-pub(super) fn palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
-    let pal = state(cpu).surface(id).map_or(0, |s| s.palette);
-    let Some((_, pid)) = (pal != 0)
-        .then(|| super::super::super::this(cpu, pal))
-        .flatten()
-    else {
-        return [0xFF00_0000; 256];
-    };
-    match state(cpu).object(pid).and_then(|o| o.palette.as_ref()) {
-        Some(p) => super::software::argb_entries(p.caps, &p.entries),
-        None => [0xFF00_0000; 256],
-    }
-}
-
 /// Whether a palette has an entry that isn't opaque.
 fn translucent(pal: &[u32; 256]) -> bool {
     pal.iter().any(|&c| c >> 24 != 0xFF)
@@ -1267,7 +1249,7 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool, tmu: u32) -> Option<Cached> {
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
     let paletted = flags & DDPF_PALETTEINDEXED8 != 0;
     let variant = if paletted {
-        hash_words(&palette(cpu, id)) ^ keyed as u32
+        hash_words(&palette_argb(cpu, id)) ^ keyed as u32
     } else {
         keyed as u32
     };
@@ -1647,7 +1629,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     };
     let small_lod = (large_lod + levels.len() as u32 - 1).min(api::LOD_1);
     let levels = &levels[..(small_lod - large_lod + 1) as usize];
-    let pal = palette(cpu, id);
+    let pal = palette_argb(cpu, id);
     let format = texture_format(&s, keyed, &pal);
     let mut data = Vec::new();
     for (n, &level) in levels.iter().enumerate() {
@@ -2264,7 +2246,7 @@ mod tests {
         let mut entries = vec![0u8; 1024];
         entries[4..8].copy_from_slice(&[0xFF, 0, 0, 0xFF]);
         entries[8..12].copy_from_slice(&[0, 0xFF, 0, 0x80]);
-        let pal = super::super::software::argb_entries(0x404, &entries);
+        let pal = super::super::super::texture::argb_entries(0x404, &entries);
         assert_eq!(argb(0, &s, &pal) >> 24, 0);
         assert_eq!(argb(1, &s, &pal), 0xFFFF_0000);
         assert_eq!(texture_format(&s, false, &pal), api::TEXFMT_ARGB_4444);
@@ -2276,7 +2258,7 @@ mod tests {
         encode(&mut data, api::TEXFMT_ARGB_1555, 1, &s, &binary, false);
         assert_eq!(data, [0x00, 0x00, 0x00, 0xFC]);
         // Without DDPCAPS_ALPHA the fourth bytes are flags, not alpha.
-        let opaque = super::super::software::argb_entries(0x4, &entries);
+        let opaque = super::super::super::texture::argb_entries(0x4, &entries);
         assert_eq!(texture_format(&s, false, &opaque), api::TEXFMT_RGB_565);
         assert_eq!(argb(0, &s, &opaque), 0xFF00_0000);
     }
