@@ -165,19 +165,19 @@ issue.
 
 ## The evidence pass
 
-A pull request that changes what the emulated DOS or Windows does for a
-program (a call's result, what it leaves in registers and memory, its
-side effects, what a system DLL exports) gets an evidence pass after
-its review's fixes and before the game check (AGENTS.md's lifecycle,
-steps 2 and 3), so that the game check runs on a build with the pass's
-fixes. BIOS and hardware changes don't need one. A fresh agent runs
-this, given the same things as the reviewer and nothing more. It works
-in the pull request's worktree, or for outside code from a checkout of
-main that reads the worktree's files by their paths, as
+A pull request that changes what the emulated BIOS, DOS, Windows or
+hardware does for a program (a call's result, what it leaves in
+registers and memory, a device register's value or its timing, its side
+effects, what a system DLL exports) gets an evidence pass after its
+review's fixes and before the game check (AGENTS.md's lifecycle, steps 2
+and 3), so that the game check runs on a build with the pass's fixes. A
+fresh agent runs this, given the same things as the reviewer and nothing
+more. It works in the pull request's worktree, or for outside code from
+a checkout of main that reads the worktree's files by their paths, as
 [outside-code.md](outside-code.md) says:
 
 ```
-/code-review xhigh Evidence pass: this pull request changes what the emulated DOS or Windows does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, on the system version the program needs, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither); (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
+/code-review xhigh Evidence pass: this pull request changes what the emulated BIOS, DOS, Windows or hardware does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns and a chip's or card's datasheet or technical reference counts for its registers, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, for a DOS or Windows call on the system version the program needs, for a BIOS call on the BIOSes that tools/bios_probe.py runs (and where they differ, the description says which one the emulator follows, and the code follows it throughout), for hardware on the card or chip the emulator models, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither); (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
 ```
 
 The author checks each finding against the files, as with the review's,

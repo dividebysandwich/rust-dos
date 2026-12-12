@@ -142,12 +142,12 @@ Steps, in this order:
    Disagreeing isn't evidence. List each rejected finding and its
    evidence in the comment that explains the review's judgement calls.
 
-   A change to what the emulated DOS or Windows does for a program also
-   gets an evidence pass, in another fresh agent, after the review's
-   fixes and before step 3: it checks that the evidence settles each
-   claim about the real system and that the code does what it shows.
-   **Read "The evidence pass" in `docs/real-behaviour.md`** for its
-   prompt and what to do with what it finds.
+   A change to what the emulated BIOS, DOS, Windows or hardware does for
+   a program also gets an evidence pass, in another fresh agent, after
+   the review's fixes and before step 3: it checks that the evidence
+   settles each claim about the real system and that the code does what
+   it shows. **Read "The evidence pass" in `docs/real-behaviour.md`** for
+   its prompt and what to do with what it finds.
 
    A change to what the emulated system does for a program fixes the
    confirmed findings about the calls it changes, and about those that
@@ -190,6 +190,10 @@ Steps, in this order:
    "Checks in proportion to the change" (below) says how much checking
    that takes, and when the description needs a "Regression check"
    section.
+
+   A change that step 2's evidence pass covers goes ready only once the
+   pass has run on its last code change and each of its findings is
+   settled, as `docs/real-behaviour.md` says.
 
    Before it is marked ready, check that it still merges with main. Fetch
    both and run `git merge-tree --write-tree origin/main origin/<branch>`:

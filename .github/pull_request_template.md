@@ -87,7 +87,7 @@ Review:
 
 - [ ] **Review run:** a fresh session or another person, not the context that wrote the change, reviewed all of it (the `/code-review` command in `AGENTS.md`'s lifecycle, or its equal).
 - [ ] **Review addressed:** each finding was checked against the code. Confirmed ones are fixed and pushed, or have an issue. A comment here explains the judgement calls, and gives the evidence for each rejected finding.
-- [ ] **Evidence pass:** if this changes what the emulated DOS or Windows does for a program, another fresh session ran the evidence pass in `docs/real-behaviour.md` after the review's fixes and before the validation, and each of its findings is settled as that section says.
+- [ ] **Evidence pass:** if this changes what the emulated BIOS, DOS, Windows or hardware does for a program, another fresh session ran the evidence pass in `docs/real-behaviour.md` after the review's fixes and before the validation, and each of its findings is settled as that section says.
 
 Ready:
 

@@ -453,8 +453,8 @@ paragraphs after this list say. For each one:
    before the review: if validation leads to more changes, push them,
    and run the review again on what changed.
 
-   A fix that changes what the emulated DOS or Windows does for a
-   program also gets the evidence pass in `docs/real-behaviour.md`
+   A fix that changes what the emulated BIOS, DOS, Windows or hardware
+   does for a program also gets the evidence pass in `docs/real-behaviour.md`
    after the review's fixes are pushed, from another fresh subagent
    given the same things as the reviewer. Settle its findings as that
    section says, and push, before step 7.
