@@ -216,7 +216,9 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
             p.digits.push(0);
             p.pwr10 = 0;
         } else {
-            while p.digits.len() > 1 && p.digits.last() == Some(&0) {
+            // An exponent near an i32's end leaves no room to drop zeros
+            // into: "10e2147483647" keeps its two digits.
+            while p.digits.len() > 1 && p.digits.last() == Some(&0) && p.pwr10 < i32::MAX {
                 p.digits.pop();
                 p.pwr10 += 1;
             }
@@ -548,12 +550,14 @@ pub fn number(p: &Parsed) -> Result<super::variant::Num, u32> {
 
 /// The number `p` describes as the nearest double, ±infinity past a
 /// double's range, as VarR8FromStr and VariantChangeType to VT_R8 give
-/// "1e400" on Windows 98 SE (fixtures/probe-msxml-dom). DISP_E_OVERFLOW
-/// for a hexadecimal or octal number past 32 bits (`exact`).
+/// "1e400" on Windows 98 SE (fixtures/probe-msxml-dom). A zero is +0
+/// whatever its sign, as `number` gives "-0" (the probe prints
+/// VarR8FromStr "-0" as 0). DISP_E_OVERFLOW for a hexadecimal or octal
+/// number past 32 bits (`exact`).
 pub fn real(p: &Parsed) -> Result<f64, u32> {
     let (negative, m, pwr10) = exact(p)?;
     let f = to_f64(m, pwr10);
-    Ok(if negative { -f } else { f })
+    Ok(if negative && m != 0 { -f } else { f })
 }
 
 /// `parse`'s error as the Var<type>FromStr functions and
@@ -695,6 +699,12 @@ mod tests {
         assert_eq!((p.digits, p.used, p.out_flags), (vec![1], 1, 0));
         let hr = parsed("1e2147483648", NUMPRS_STD).0;
         assert_eq!(hr, DISP_E_TYPEMISMATCH);
+        // An exponent at an i32's end leaves the zeros in place instead
+        // of overflowing the power of ten.
+        assert_eq!(
+            parsed("10e2147483647", NUMPRS_STD),
+            (S_OK, vec![1, 0], NUMPRS_EXPONENT, 13, i32::MAX)
+        );
     }
 
     #[test]

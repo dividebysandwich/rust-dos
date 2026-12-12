@@ -1195,6 +1195,8 @@ mod tests {
         // Windows prints this one 1.0000000099999999: the nearest double.
         assert_eq!(r8("1.00000001"), Ok(1.00000001));
         assert_eq!(r8("9007199254740993"), Ok(9007199254740992.0));
+        // "-0" is +0, as main gave it and the probe prints it.
+        assert_eq!(r8("-0").map(f64::to_bits), Ok(0));
         let r4 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R4, 0).err();
         assert_eq!(r4("1e400"), Some(DISP_E_OVERFLOW));
         assert_eq!(r4("1e50"), Some(DISP_E_OVERFLOW));

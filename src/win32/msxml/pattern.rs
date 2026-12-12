@@ -42,7 +42,7 @@ enum Condition {
     /// A relative path that takes a node (`[@v]`, `[s/t]`, `[.]`).
     Has(Vec<Step>),
     /// A comparison of the nodes a relative path takes with a value. The
-    /// path's last step ends with an index of 0 (`Reader::operand`).
+    /// path's last step ends with an index of 0 (`as_operand`).
     Compare(Vec<Step>, Compare),
     Not(Box<Condition>),
     /// Conditions joined by `and`, two or more.
@@ -158,7 +158,9 @@ impl Reader<'_> {
 
     fn name(&mut self) -> Option<String> {
         self.skip_spaces();
-        let rest = self.text[self.at..].to_string();
+        // A slice, not a copy: a long chain of terms reads many names.
+        let text = self.text;
+        let rest = &text[self.at..];
         if rest.starts_with('*') {
             self.at += 1;
             return Some("*".to_string());
@@ -204,16 +206,9 @@ impl Reader<'_> {
 
     /// A relative path a comparison takes its nodes from, on either side:
     /// steps with their filters, joined by `/` or `//`, such as `v`,
-    /// `@id`, `s/t`, `s[0]` or `.//t`. Its last step gets an index of 0,
-    /// as Windows 98 SE compares only the first node a step takes from
-    /// each node before it (fixtures/probe-msxml-dom, "sets", "paths2",
-    /// "shapes" and "shapes2"): `*[v=3]` doesn't select
-    /// `<b><v>2</v><v>3</v></b>`, and `*[s/t='z']` selects
-    /// `<c><s><t>y</t></s><s><t>z</t></s></c>`.
+    /// `@id`, `s/t`, `s[0]` or `.//t` (`as_operand`).
     fn operand(&mut self) -> Option<Vec<Step>> {
-        let mut steps = self.steps(false)?;
-        steps.last_mut()?.filters.push(Filter::Index(0));
-        Some(steps)
+        Some(as_operand(self.steps(false)?))
     }
 
     fn operator(&mut self) -> Option<(Op, bool)> {
@@ -322,21 +317,19 @@ impl Reader<'_> {
                 },
             ));
         }
-        let start = self.at;
-        let path = self.operand()?;
+        // The path is read once: reading it again for a path alone would
+        // read each filter in it twice, and nested filters 2^depth times.
+        let path = self.steps(false)?;
         match self.operator() {
             Some((op, ignore_case)) => Some(Condition::Compare(
-                path,
+                as_operand(path),
                 Compare {
                     op,
                     ignore_case,
                     value: self.value()?,
                 },
             )),
-            None => {
-                self.at = start;
-                Some(Condition::Has(self.steps(false)?))
-            }
+            None => Some(Condition::Has(path)),
         }
     }
 
@@ -447,14 +440,27 @@ impl Reader<'_> {
     }
 }
 
+/// `steps` as the operand of a comparison: its last step gets an index
+/// of 0, as Windows 98 SE compares only the first node a step takes from
+/// each node before it (fixtures/probe-msxml-dom, "sets", "paths2",
+/// "shapes" and "shapes2"): `*[v=3]` doesn't select
+/// `<b><v>2</v><v>3</v></b>`, and `*[s/t='z']` selects
+/// `<c><s><t>y</t></s><s><t>z</t></s></c>`.
+fn as_operand(mut steps: Vec<Step>) -> Vec<Step> {
+    if let Some(last) = steps.last_mut() {
+        last.filters.push(Filter::Index(0));
+    }
+    steps
+}
+
 /// The number at the start of `s` and its length, as Windows 98 SE
 /// reads one in a pattern (fixtures/probe-msxml-dom, "numbers", "patnum",
 /// "precision", "tokens" and "shapes"): an optional `-` followed by
 /// spaces or tabs if any, digits, then a `.` and digits if any, then an
 /// exponent if any: `e`, `E`, `d` or `D`, a sign if any, and digits.
-/// `2`, `- 2`, `2.`, `2.5e-1` and `2D1` are
-/// numbers; `+2`, `.5`, `--2`, `0x2` and `2,0` aren't, and nor is the
-/// rest of `2x` or `2e`, so a filter with one fails.
+/// `2`, `- 2`, `2.`, `2.5e-1` and `2D1` are numbers; `+2`, `.5`, `--2`,
+/// `0x2` and `2,0` aren't, and nor is the rest of `2x` or `2e`, so a
+/// filter with one fails.
 fn pattern_number(s: &str) -> Option<(f64, usize)> {
     let bytes = s.as_bytes();
     let digits = |from: usize| {
@@ -605,7 +611,17 @@ impl Eval<'_> {
         let mut current = from;
         for step in steps {
             let mut next = Vec::new();
-            let mut seen = vec![false; tree.nodes.len()];
+            // The nodes a step takes from one node are all different, so
+            // only more than one node needs `seen`. A condition walks
+            // from each node it tests, and a table of the whole document
+            // for each would make a filter over a large document take
+            // time in its size squared.
+            let single = current.len() <= 1 && !step.descendants;
+            let mut seen = if single {
+                Vec::new()
+            } else {
+                vec![false; tree.nodes.len()]
+            };
             for &node in &current {
                 let mut from = Vec::new();
                 if step.descendants {
@@ -626,7 +642,7 @@ impl Eval<'_> {
                         };
                     }
                     for k in kept {
-                        if !std::mem::replace(&mut seen[k], true) {
+                        if single || !std::mem::replace(&mut seen[k], true) {
                             next.push(k);
                         }
                     }
@@ -1331,6 +1347,10 @@ mod tests {
         assert_eq!(names(&tree, root, &filters), None);
         let long = format!("*[@v{}]", " and @v".repeat(10_000));
         assert_eq!(names(&tree, root, &long).unwrap(), ["a"]);
+        // Each filter is read once: reading a path alone a second time
+        // would read these nested ones 2^30 times.
+        let nested = format!("*{}{}", "[a".repeat(30), "]".repeat(30));
+        assert_eq!(names(&tree, root, &nested), Some(Vec::new()));
     }
 
     /// Under `//`, an index counts each parent's children by themselves.
