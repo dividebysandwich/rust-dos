@@ -918,7 +918,8 @@ fn registered(cpu: &mut Cpu, ext: &str) -> bool {
 /// lpstrDefExt where that has a wildcard. None where lpstrDefExt is
 /// NULL: an empty one still takes the file type's. With lpstrDefExt
 /// "wld", `new.game` becomes new.game.wld, `new.txt` and `new.wld` stay
-/// (fixtures/probe-file-dialog-defext, on Windows 98 SE).
+/// (fixtures/probe-file-dialog-defext, on Windows 95 and 98 SE, each
+/// with its own registered extensions).
 fn ext_to_add(cpu: &mut Cpu, d: &FileDlg, name: &str) -> Option<String> {
     let def = d.default_ext()?;
     let typed = extension(name);

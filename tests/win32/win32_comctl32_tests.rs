@@ -1670,7 +1670,12 @@ fn refused(line: &str, file: &str, offset: u32) -> Typed {
 /// both.wld, bare and notes.txt, with `name` typed in the File name box
 /// and OK pressed, then Cancel while a message box or the dialog is
 /// still there (`Arg::Once`), as the probe does.
-fn type_name(test: &str, dialog: &Dialog, name: &str) -> Typed {
+fn type_name(
+    test: &str,
+    dialog: &Dialog,
+    name: &str,
+    version: rust_dos::config::WindowsVersion,
+) -> Typed {
     use Arg::*;
     let ofn = FREE;
     let file = FREE + 0x100;
@@ -1710,8 +1715,7 @@ fn type_name(test: &str, dialog: &Dialog, name: &str) -> Typed {
         put32(&mut d, ofn + 60, at + def_ext);
     }
     let (exe, at) = program(&d, &calls);
-    // Windows 98 SE, whose registry has the extensions the probe found.
-    let cpu = machine_on(test, exe, rust_dos::config::WindowsVersion::Win98Se);
+    let cpu = machine_on(test, exe, version);
     let folder = drive_c(test).join("D");
     fs::create_dir_all(&folder).unwrap();
     for f in [
@@ -1751,8 +1755,20 @@ fn type_name(test: &str, dialog: &Dialog, name: &str) -> Typed {
 /// Run each case: a name, the dialog, what was typed and what Windows
 /// 98 SE gave (fixtures/probe-file-dialog-defext's results).
 fn check_typed(cases: &[(&str, Dialog, &str, Typed)]) {
+    check_typed_on(cases, &[rust_dos::config::WindowsVersion::Win98Se]);
+}
+
+/// The same on each of `versions`, which gave the same, each with the
+/// extensions its registry has.
+fn check_typed_on(
+    cases: &[(&str, Dialog, &str, Typed)],
+    versions: &[rust_dos::config::WindowsVersion],
+) {
     for (test, dialog, name, want) in cases {
-        assert_eq!(&type_name(test, dialog, name), want, "{test}");
+        for &version in versions {
+            let test = format!("{test}_{}", version.name());
+            assert_eq!(&type_name(&test, dialog, name, version), want, "{test}");
+        }
     }
 }
 
@@ -1960,6 +1976,63 @@ fn the_explorer_style_dialog_adds_the_extension_to_several_names() {
     ]);
 }
 
+/// A typed extension stays where it is lpstrDefExt or the registry has
+/// a type for it, on Windows 95 OSR2.5 and Windows 98 SE alike, each
+/// with its own registered extensions (fixtures/probe-file-dialog-defext,
+/// cases N5, N61, N65, N70 and N74 to N77, the same on both).
+#[test]
+fn the_explorer_dialogs_keep_a_registered_extension_on_95_and_98_se() {
+    use rust_dos::config::WindowsVersion::{Win95, Win98Se};
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed_on(
+        &[
+            (
+                "registered_unregistered",
+                explorer(false, 0, WLD, 1),
+                "new.game",
+                file("new.game.wld", 14, false),
+            ),
+            (
+                "registered_txt",
+                explorer(false, 0, WLD, 1),
+                "new.txt",
+                file("new.txt", 9, true),
+            ),
+            (
+                "registered_typed_default",
+                explorer(false, 0, WLD, 2),
+                "new.wld",
+                file("new.wld", 9, false),
+            ),
+            (
+                "registered_old_unregistered",
+                old(false, 0, WLD, 1),
+                "new.game",
+                file("new.game", 9, true),
+            ),
+            (
+                "registered_bmp",
+                explorer(false, 0, Some("txt"), 3),
+                "picture.bmp",
+                file("picture.bmp", 13, true),
+            ),
+            (
+                "registered_ini",
+                explorer(false, 0, Some("txt"), 3),
+                "config.ini",
+                file("config.ini", 12, true),
+            ),
+            (
+                "registered_wav_save",
+                explorer(true, 0, Some("txt"), 3),
+                "sound.wav",
+                file("sound.wav", 11, true),
+            ),
+        ],
+        &[Win95, Win98Se],
+    );
+}
+
 /// A typed extension, quotes and OFN_NOVALIDATE, as Windows 98 SE
 /// treats them (fixtures/probe-file-dialog-defext, cases N).
 #[test]
@@ -2039,13 +2112,6 @@ fn the_file_dialogs_follow_a_typed_extension_quotes_and_no_validation() {
             explorer(false, multi | MUST, WLD, 1),
             r#""other" "missing""#,
             refused("missing", r"C:\D|other.wld", 5),
-        ),
-        // An extension a fresh Windows 98 SE registers stays.
-        (
-            "defext_registered_bmp",
-            explorer(false, 0, Some("txt"), 3),
-            "picture.bmp",
-            file("picture.bmp", 13, true),
         ),
         // Quoted names where several may be chosen: the extension under
         // OFN_NOVALIDATE too, the folder's check, OFN_CREATEPROMPT as

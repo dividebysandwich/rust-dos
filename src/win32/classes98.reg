@@ -2,10 +2,13 @@ REGEDIT4
 
 ; The extensions that HKEY_CLASSES_ROOT has a key for on a fresh
 ; Windows 98 SE, with the type each names, as fixtures/
-; probe-file-dialog-defext lists them ("class" lines). The file dialogs
-; keep a typed extension that has a key here. Only the extension keys
-; are here: the types they name, and so what ShellExecute would run,
-; aren't, apart from those in the seed of registry.rs.
+; probe-file-dialog-defext lists them ("class" lines). The built-in
+; Windows 98 gets them too (#4049). The file dialogs keep a typed
+; extension that has a key here. Only the extension keys are here: the
+; types they name (ProgIDs such as Paint.Picture, with their names,
+; DefaultIcon and verbs) aren't, apart from those in the seed of
+; registry.rs, so a program that opens one gets ERROR_FILE_NOT_FOUND
+; where Windows has it (#4048).
 
 [HKEY_LOCAL_MACHINE\Software\Classes\.ins]
 @="x-internet-signup"

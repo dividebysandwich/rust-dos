@@ -1,4 +1,4 @@
-# The default extension in Windows 98 SE's file dialogs
+# The default extension in Windows 98 SE's and 95's file dialogs
 
 This probe is for #3951. Star Wars: Yoda Stories' Load World calls
 `GetOpenFileNameA` with the Explorer-style dialog, `lpstrDefExt` "wld"
@@ -46,7 +46,10 @@ has a key for, with the key's default value (`class` lines): 189 on
 the Windows 98 SE image, a plain installation made as
 [guest-probes.md](../../docs/guest-probes.md) says, with no program
 installed after it. `src/win32/classes98.reg` gives the built-in
-Windows 98 these keys.
+Windows 98 and 98 SE these keys, and `src/win32/classes95.reg` gives
+the built-in Windows 95 the 149 of a fresh Windows 95 OSR2.5 (see "The
+runs"). Neither has the types the keys name (#4048), and Windows 98's
+first edition has no list of its own yet (#4049).
 
 The cases are named by dialog: E for the Explorer-style Open dialog, S
 for its Save dialog, O for the old-style dialog (a hook without
@@ -80,6 +83,15 @@ rust-dos-lock shared --name guest-probe-defext -- \
 ```
 
 Nothing in the log changes from run to run.
+
+Windows 95 OSR2.5 (GetVersion C0000004) ran it the same way, with
+`--windows-version 95` for rust-dos's side, from an installed image of
+the same machine with a Voodoo 3 (`--set
+Video.gfxcard=voodoo3_3k_pci`): `results-win95-86box.txt`, and
+`results-rust-dos-main-win95.txt` and `results-rust-dos-branch-win95.txt`
+for rust-dos. The image had programs installed after Windows, but its
+registry has the same 149 extension keys as the copy that setup saved
+at the end of its first boot (SYSTEM.1ST), so none of them added one.
 
 ## What Windows 98 SE does
 
@@ -199,3 +211,19 @@ registry has keys for two extensions, `.txt` and `.hlp`:
 
 With #3951's change, `results-rust-dos-branch.txt` is the same as
 `results-win98se-86box.txt`, line for line.
+
+## Windows 95
+
+82 of the 136 cases give the same on Windows 95 OSR2.5 as on Windows 98
+SE, the typed extensions with a registered type among them (N74 to
+N77). In the other 54, Windows 95 has other message texts, gives
+nFileExtension the offset of the 0 after a name without an extension
+in the Explorer-style dialogs too, cuts ".wld" to `..wl` (N56, N58),
+answers the old-style `nofolder\missing` with "Drive n: does not exist"
+(N12), and lowercases lpstrFile after some failures (N32 to N36).
+
+The built-in COMDLG32 behaves as 98 SE's for every version (#4055).
+Its built-in Windows 95 has the 149 extension keys of Windows 95
+(`src/win32/classes95.reg`, the same `class` lines in the same order).
+On main 101 cases differ from Windows 95, and with #3951's change the
+54 where Windows 95 differs from 98 SE.
