@@ -1,6 +1,6 @@
 [package]
 name = "rust-dos"
-description = "An x86 DOS emulator written in Rust"
+description = "An x86 DOS and Windows emulator written in Rust"
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
