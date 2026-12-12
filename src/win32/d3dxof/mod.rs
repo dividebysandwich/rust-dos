@@ -43,12 +43,18 @@ const LOAD_FROM_URL: u32 = 8;
 /// then the stream's, and reads a file when none is set, whatever the
 /// bits above the low 4 hold (`fixtures/probe-d3dxof-load-options`): 3,
 /// 5, 7, 9, 0xB, 0xD and 0xF read a resource, 6, 0xA and 0xE memory, 0xC,
-/// 0x18 and 0xFFFFFFF8 a URL, and 0x10 or 0xFFFFFFF0 a file.
+/// 0x18, 0x1C, 0xFFFFFFF8 and 0xFFFFFFFC a URL, and 0x10 or 0xFFFFFFF0 a
+/// file.
 fn load_source(flags: u32) -> u32 {
-    [LOAD_FROM_RESOURCE, LOAD_FROM_MEMORY, LOAD_FROM_URL, LOAD_FROM_STREAM]
-        .into_iter()
-        .find(|&bit| flags & bit != 0)
-        .unwrap_or(LOAD_FROM_FILE)
+    [
+        LOAD_FROM_RESOURCE,
+        LOAD_FROM_MEMORY,
+        LOAD_FROM_URL,
+        LOAD_FROM_STREAM,
+    ]
+    .into_iter()
+    .find(|&bit| flags & bit != 0)
+    .unwrap_or(LOAD_FROM_FILE)
 }
 
 const FILE: usize = 0;
@@ -492,22 +498,24 @@ fn guest_bytes(cpu: &mut Cpu, at: u32, size: u32) -> Result<Vec<u8>, u32> {
 /// DXFILEERR_URLNOTFOUND (`fixtures/probe-d3dxof-load-options`, run with
 /// COM started and without):
 ///
-/// - a path with a drive (`C:\X.X`, or `C:X.X` in the drive's current
-///   folder) reads the file, with `%XX` escapes decoded and a `?query`
-///   left out;
+/// - a path that starts with a drive (`C:\X.X`, or `C:X.X` in the
+///   drive's current folder) reads the file;
 /// - so does a `file:` URL, in any case, with any number of slashes
 ///   before its drive (`file:///C:/X.X`, `file:C:\X.X`), or a
-///   `localhost` host after no slashes or two (`file:localhost/C:/X.X`,
-///   `file://localhost/C:/X.X`), where `|` after the drive letter is
-///   taken as `:` (`file:///C|/X.X`);
+///   `localhost` host, followed by `/` or `\`, after no slashes, two or
+///   four (`file:localhost/C:/X.X`, `file://localhost\C:\X.X`), where
+///   `|` after the drive letter is taken as `:` (`file:///C|/X.X`,
+///   `file://C|/X.X`) and the drive may be escaped (`file:///C%3A/X.X`);
+/// - in both, `%XX` escapes are decoded (`B%41.X` is `BA.X`), a `%`
+///   without two hex digits stays (`A%G2B.X`, `T%`), and the name ends at
+///   a `?` or a NUL, escaped or not (`X.X?x=1`, `X.X%3Fx`, `X.X%00x`); a
+///   `#` stays part of the name;
 /// - a name without a drive (`X.X`, `\X.X`, `\\SERVER\SHARE\X.X`,
-///   `C|\X.X`, `localhost/C:/X.X`), `file:///localhost/C:/X.X`, and a
-///   URL of any other scheme (http, https, ftp, gopher, res and about
-///   were tried) aren't found, on the probe's machine, which has no
-///   network, as the emulated PC has none (wininet.rs).
-///
-/// A `#` and a `%` without two hex digits after it stay part of the
-/// name.
+///   `C|\X.X`, `C%3A\X.X`, `localhost/C:/X.X`), `localhost` after one or
+///   three slashes, and a URL of any other scheme (http, https, ftp,
+///   gopher, res and about were tried) aren't found, on the probe's
+///   machine, which has no network, as the emulated PC has none
+///   (wininet.rs).
 fn url_file(url: &[u8]) -> Option<String> {
     let has_drive = |s: &[u8]| s.len() >= 2 && s[0].is_ascii_alphabetic() && s[1] == b':';
     let scheme_end = url.iter().position(|&c| c == b':').filter(|&end| {
@@ -517,27 +525,29 @@ fn url_file(url: &[u8]) -> Option<String> {
                 .iter()
                 .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(c))
     });
-    let is_file_url = match scheme_end {
-        Some(end) if url[..end].eq_ignore_ascii_case(b"file") => true,
+    let mut path = match scheme_end {
+        Some(end) if url[..end].eq_ignore_ascii_case(b"file") => {
+            let rest = &url[end + 1..];
+            let slashes = rest.iter().take_while(|&&c| c == b'/').count();
+            let mut rest = &rest[slashes..];
+            let host = rest.get(..10).filter(|host| {
+                host[..9].eq_ignore_ascii_case(b"localhost") && b"/\\".contains(&host[9])
+            });
+            if host.is_some() && matches!(slashes, 0 | 2 | 4) {
+                rest = &rest[10..];
+            }
+            let mut path = percent_decoded(rest);
+            if path.len() >= 2 && path[1] == b'|' {
+                path[1] = b':';
+            }
+            path
+        }
         Some(_) => return None,
-        None => false,
+        None if has_drive(url) => percent_decoded(url),
+        None => return None,
     };
-    let mut rest = url;
-    if let Some(end) = scheme_end {
-        rest = &url[end + 1..];
-        let slashes = rest.iter().take_while(|&&c| c == b'/').count();
-        let after = &rest[slashes..];
-        rest = match after.get(..10) {
-            Some(host) if slashes <= 2 && host.eq_ignore_ascii_case(b"localhost/") => &after[10..],
-            _ => after,
-        };
-    }
-    if let Some(query) = rest.iter().position(|&c| c == b'?') {
-        rest = &rest[..query];
-    }
-    let mut path = percent_decoded(rest);
-    if is_file_url && path.len() >= 2 && path[1] == b'|' {
-        path[1] = b':';
+    if let Some(end) = path.iter().position(|&c| c == b'?' || c == 0) {
+        path.truncate(end);
     }
     has_drive(&path).then(|| crate::dosstr::from_bytes(&path))
 }
@@ -1074,6 +1084,8 @@ mod tests {
             (0xD, LOAD_FROM_RESOURCE),
             (0xF, LOAD_FROM_RESOURCE),
             (0xC, LOAD_FROM_URL),
+            (0x1C, LOAD_FROM_URL),
+            (0xFFFF_FFFC, LOAD_FROM_URL),
             (8, LOAD_FROM_URL),
             (0x18, LOAD_FROM_URL),
             (0xFFFF_FFF8, LOAD_FROM_URL),
@@ -1099,7 +1111,10 @@ mod tests {
             ("file:C:\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
             ("file:/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
             ("file:////C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
-            ("file://localhost/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            (
+                "file://localhost/C:/XOPTS/PROBE.X",
+                file("C:/XOPTS/PROBE.X"),
+            ),
             ("file:///C|/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
             ("file:///C:/XOPTS/PROBE.X?x=1", file("C:/XOPTS/PROBE.X")),
             ("file:///C:/XOPTS/PROBE.X#x", file("C:/XOPTS/PROBE.X#x")),
@@ -1117,8 +1132,41 @@ mod tests {
             ("file:C:PROBE.X", file("C:PROBE.X")),
             ("file:localhost/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
             ("file:///localhost/C:/XOPTS/PROBE.X", None),
-            ("file://LOCALHOST/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            (
+                "file://LOCALHOST/C:/XOPTS/PROBE.X",
+                file("C:/XOPTS/PROBE.X"),
+            ),
             ("localhost/C:/XOPTS/PROBE.X", None),
+            ("file:/localhost/C:/XOPTS/PROBE.X", None),
+            (
+                "file:////localhost/C:/XOPTS/PROBE.X",
+                file("C:/XOPTS/PROBE.X"),
+            ),
+            (
+                "file://localhost\\C:\\XOPTS\\PROBE.X",
+                file("C:\\XOPTS\\PROBE.X"),
+            ),
+            ("file:C|\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("file:/C|/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file://C|/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            (
+                "file://localhost/C|/XOPTS/PROBE.X",
+                file("C:/XOPTS/PROBE.X"),
+            ),
+            ("file:///C%7C/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("C%3A\\XOPTS\\PROBE.X", None),
+            ("file:///C%3A/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:%5CXOPTS%5CPROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("file:///C:/XOPTS/PROBE.X%00x", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE.X%3Fx", file("C:/XOPTS/PROBE.X")),
+            ("C:\\XOPTS\\PROBE.X%3Fx", file("C:\\XOPTS\\PROBE.X")),
+            ("C:\\XOPTS\\A%G2B.X", file("C:\\XOPTS\\A%G2B.X")),
+            ("file:///C:/XOPTS/A%G2B.X", file("C:/XOPTS/A%G2B.X")),
+            // BA.X isn't there, so neither is found.
+            ("C:\\XOPTS\\B%41.X", file("C:\\XOPTS\\BA.X")),
+            ("file:///C:/XOPTS/B%41.X", file("C:/XOPTS/BA.X")),
+            ("C:\\XOPTS\\T%", file("C:\\XOPTS\\T%")),
+            ("file:///C:/XOPTS/T%4", file("C:/XOPTS/T%4")),
             ("res://XOPTS.EXE/#10/#300", None),
             ("about:blank", None),
             ("\\XOPTS\\PROBE.X", None),

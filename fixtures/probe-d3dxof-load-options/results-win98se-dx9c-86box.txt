@@ -107,6 +107,34 @@ Names with # and %, plain paths and localhost:
   res://XOPTS.EXE/#10/#300, options 00000008: 8876035B, enumerator NULL
   res://C:\XOPTS\XOPTS.EXE/#10/#300, options 00000008: 8876035B, enumerator NULL
   about:blank, options 00000008: 8876035B, enumerator NULL
+localhost, | and escapes:
+  C:\XOPTS\A%G2B.X written: yes
+  C:\XOPTS\B%41.X written: yes
+  C:\XOPTS\T% written: yes
+  C:\XOPTS\T%4 written: yes
+  C:\XOPTS\BA.X there: no
+  file:/localhost/C:/XOPTS/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  file:////localhost/C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://localhost\C:\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:C|\XOPTS\PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:/C|/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://C|/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file://localhost/C|/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C%7C/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  C%3A\XOPTS\PROBE.X, options 00000008: 8876035B, enumerator NULL
+  file:///C%3A/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:%5CXOPTS%5CPROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X%00x, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X%3Fx, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X%3Fx, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\A%G2B.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/A%G2B.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\B%41.X, options 00000008: 8876035B, enumerator NULL
+  file:///C:/XOPTS/B%41.X, options 00000008: 8876035B, enumerator NULL
+  C:\XOPTS\T%, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/T%, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\T%4, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/T%4, options 00000008: 0, first object 00000000 "FromFile"
 A URL with the stream's bit:
   file:///C:/XOPTS/PROBE.X, options 0000000C: 0, first object 00000000 "FromFile"
   file:///C:/XOPTS/PROBE.X, options 0000001C: 0, first object 00000000 "FromFile"

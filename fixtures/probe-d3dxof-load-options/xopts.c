@@ -409,6 +409,47 @@ void start(void)
         for (i = 0; i < (int)(sizeof urls / sizeof urls[0]); i++)
             open_with(x, urls[i], (void *)urls[i], 8);
     }
+    say("localhost, | and escapes:");
+    {
+        static const char *names[] = {"C:\\XOPTS\\A%G2B.X", "C:\\XOPTS\\B%41.X",
+                                      "C:\\XOPTS\\T%", "C:\\XOPTS\\T%4"};
+        static const char *urls[] = {
+            "file:/localhost/C:/XOPTS/PROBE.X",
+            "file:////localhost/C:/XOPTS/PROBE.X",
+            "file://localhost\\C:\\XOPTS\\PROBE.X",
+            "file:C|\\XOPTS\\PROBE.X",
+            "file:/C|/XOPTS/PROBE.X",
+            "file://C|/XOPTS/PROBE.X",
+            "file://localhost/C|/XOPTS/PROBE.X",
+            "file:///C%7C/XOPTS/PROBE.X",
+            "C%3A\\XOPTS\\PROBE.X",
+            "file:///C%3A/XOPTS/PROBE.X",
+            "file:///C:%5CXOPTS%5CPROBE.X",
+            "file:///C:/XOPTS/PROBE.X%00x",
+            "file:///C:/XOPTS/PROBE.X%3Fx",
+            "C:\\XOPTS\\PROBE.X%3Fx",
+            "C:\\XOPTS\\A%G2B.X",
+            "file:///C:/XOPTS/A%G2B.X",
+            "C:\\XOPTS\\B%41.X",
+            "file:///C:/XOPTS/B%41.X",
+            "C:\\XOPTS\\T%",
+            "file:///C:/XOPTS/T%",
+            "C:\\XOPTS\\T%4",
+            "file:///C:/XOPTS/T%4",
+        };
+        int i;
+        for (i = 0; i < 4; i++) {
+            f = CreateFileA(names[i], GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, NULL);
+            say("  %s written: %s", names[i], f == INVALID_HANDLE_VALUE ? "no" : "yes");
+            WriteFile(f, file_text, sizeof file_text - 1, &n, NULL);
+            CloseHandle(f);
+        }
+        say("  C:\\XOPTS\\BA.X there: %s",
+            GetFileAttributesA("C:\\XOPTS\\BA.X") == 0xFFFFFFFF ? "no" : "yes");
+        for (i = 0; i < (int)(sizeof urls / sizeof urls[0]); i++)
+            open_with(x, urls[i], (void *)urls[i], 8);
+    }
     say("A URL with the stream's bit:");
     open_with(x, "file:///C:/XOPTS/PROBE.X", "file:///C:/XOPTS/PROBE.X", 0xC);
     open_with(x, "file:///C:/XOPTS/PROBE.X", "file:///C:/XOPTS/PROBE.X", 0x1C);

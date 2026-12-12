@@ -138,6 +138,24 @@ path and the http URL give the same before the program calls
 CoInitialize. A `file:` URL given with 0xC, 0x1C or 0xFFFFFFFC is read
 as a URL.
 
+More forms, from the last section of the logs:
+
+- `localhost` followed by `/` or `\` is a host after no slashes, two or
+  four (`file:localhost/C:/…`, `file://localhost\C:\…`,
+  `file:////localhost/C:/…` read the file), and not after one or three
+  (`file:/localhost/C:/…` and `file:///localhost/C:/…` give
+  DXFILEERR_URLNOTFOUND).
+- In a `file:` URL, `|` after the drive letter is taken as `:` after
+  any number of slashes, after `localhost/`, and escaped as `%7C`
+  (`file:C|\…`, `file:/C|/…`, `file://C|/…`, `file:///C%7C/…`). The
+  drive may be escaped there (`file:///C%3A/…`), but a plain path
+  `C%3A\XOPTS\PROBE.X` isn't found.
+- Escapes are decoded in both: `B%41.X` isn't found (`BA.X` isn't
+  there), `%5C` is a `\`, and the name ends at an escaped NUL or `?`
+  (`PROBE.X%00x`, `PROBE.X%3Fx` read `PROBE.X`). A `%` without two hex
+  digits after it stays (`A%G2B.X`, `T%` and `T%4`, which the probe
+  writes, are read).
+
 The enumerator is NULL after each failure. After each call with an
 IStream, the stream's position is still 0 and it has one reference, as
 before the call.
