@@ -1770,9 +1770,10 @@ fn host_folder_entries_are_kept_until_the_folder_changes() {
     assert!(disk.is_file(r"C:\DATA\RGN001.GFF"));
     assert!(disk.host_dirs.dirs.borrow().contains_key(&data), "an old folder is kept");
 
-    // Another program adds a file: a name the kept entries lack is looked
-    // for in a fresh read, which takes the folder's time again.
+    // Another program adds a file, and the folder's time moves: the time
+    // is checked again after `TRUST`, and the folder read again with it.
     fs::write(data.join("Long Name.txt"), b"x").unwrap();
+    disk.host_dirs.expire();
     assert!(disk.is_file(r"C:\DATA\LONGNA~1.TXT"));
 
     // The folder changed within the last two seconds: kept for `TRUST`
@@ -2344,17 +2345,16 @@ fn a_name_polled_in_a_recent_folder_reads_it_once() {
     disk.close_file(handle);
     assert!(disk.is_file(wanted));
 
-    // So does a name no lookup missed, that another program made.
-    fs::write(waves.join("Other Name.wav"), b"x").unwrap();
-    assert!(disk.is_file(r"C:\WAVES\OTHERN~1.WAV"));
-
-    // A name looked up in vain shows within `TRUST`, as in a folder whose
-    // time is old.
+    // Another program's files show within `TRUST`, whether a lookup
+    // missed their names or not, as in a folder whose time is old.
     assert!(!disk.is_file(r"C:\WAVES\38C.WAV"));
     fs::write(waves.join("38C.WAV"), b"x").unwrap();
-    assert!(!disk.is_file(r"C:\WAVES\38C.WAV"));
+    fs::write(waves.join("39C.WAV"), b"x").unwrap();
+    fs::write(waves.join("Other Name.wav"), b"x").unwrap();
+    assert!(!disk.is_file(r"C:\WAVES\38C.WAV") && !disk.is_file(r"C:\WAVES\39C.WAV"));
     disk.host_dirs.expire();
-    assert!(disk.is_file(r"C:\WAVES\38C.WAV"));
+    assert!(disk.is_file(r"C:\WAVES\38C.WAV") && disk.is_file(r"C:\WAVES\39C.WAV"));
+    assert!(disk.is_file(r"C:\WAVES\OTHERN~1.WAV"));
 }
 
 /// The free space of a folder drive drops as a file is written (Sierra's
@@ -2437,14 +2437,11 @@ fn a_search_for_one_name_looks_it_up_as_a_path_does() {
             keep: &keep,
             name: Some(name),
         };
+        // "." and ".." aren't listed, as `keep` doesn't take them.
         let listed = disk
             .list_directory_where(r"C:\WAVES\*.*", 0x16, &wanted)
             .unwrap();
-        listed
-            .into_iter()
-            .filter(|e| e.filename != "." && e.filename != "..")
-            .map(|e| e.filename)
-            .collect()
+        listed.into_iter().map(|e| e.filename).collect()
     };
     assert_eq!(find("long name.WAV"), ["LONGNA~1.WAV"]);
     assert_eq!(find("LONGNA~1.WAV"), ["LONGNA~1.WAV"]);
@@ -2460,8 +2457,11 @@ fn a_search_for_one_name_looks_it_up_as_a_path_does() {
         "the folder isn't read again"
     );
 
-    // A name no search missed, that another program made, shows at once.
+    // A file another program made shows within `TRUST`, whether a search
+    // missed its name or not.
     fs::write(waves.join("Added Later.wav"), b"x").unwrap();
+    assert!(find("Added Later.wav").is_empty());
+    disk.host_dirs.expire();
     assert_eq!(find("Added Later.wav"), ["ADDEDL~1.WAV"]);
 }
 

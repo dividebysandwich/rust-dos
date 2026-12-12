@@ -898,9 +898,14 @@ impl DiskController {
         }
         let is_host_root = drive.host_root() == Some(host_dir.as_path());
         let media_ro = !drive.writable();
+        let keep = |long: &str, dos: &str| wanted.is_none_or(|w| (w.keep)(long, dos));
 
+        // "." and ".." go where the caller takes them, as the folder's
+        // entries do, so that a search that finds nothing lists nothing
+        // (`find_entries` then reads no long names).
         if !is_host_root {
-            valid_entries.extend(Self::dot_entries(pattern, search_attr, [(0, 0); 2]));
+            let dots = Self::dot_entries(pattern, search_attr, [(0, 0); 2]);
+            valid_entries.extend(dots.filter(|dot| keep(&dot.filename, &dot.filename)));
         }
 
         // The folder may have changed without its time moving
@@ -908,7 +913,6 @@ impl DiskController {
         // stats every match anyway, so the read adds little. A search for
         // one name looks it up as a path does: the folder is read again
         // when nothing kept has it, unless a recent read hadn't it either.
-        let keep = |long: &str, dos: &str| wanted.is_none_or(|w| (w.keep)(long, dos));
         let listed = if wanted.is_some_and(|w| w.name.is_some()) {
             let find = |entries: &[(String, String)]| {
                 entries.iter().any(|(l, d)| keep(l, d)).then_some(())

@@ -447,9 +447,9 @@ impl HostDirCache {
     /// The entries of `dir` from `read`, kept in place of the ones kept:
     /// what was kept lacked a name the guest looked for. The folder's time
     /// is taken again first: a folder changed within `RECENT` is kept for
-    /// `TRUST` from now. The missing names noted stay noted if the entries
-    /// came out the same. A folder that can't be read is no longer kept,
-    /// and the read's error is returned.
+    /// `TRUST` from now, and a name the new entries lack counts as missing
+    /// until then (`known_missing`). A folder that can't be read is no
+    /// longer kept, and the read's error is returned.
     pub(super) fn reread(
         &self,
         dir: &Path,
