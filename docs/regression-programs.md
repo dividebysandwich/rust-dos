@@ -734,6 +734,7 @@ Doesn't reach:
 
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
+| Audio catch-up | Dark Sun II and Desert Strike `intro.plan.json`, 30000, and Prehistorik 2 `level1-start-det10000.plan.json`, 10000 | S3 setups, SB16 with a GUS configured in Desert Strike and disabled in the other two | `fixtures/probe-audio-clock` counts PIT clock reads and hashes mixed samples | yes |
 | Sound Blaster, OPL, GUS, General MIDI (DOS) | The game suite | SB 2.0, SB Pro 2, SB16, Gravis Ultrasound, General MIDI, the PC speaker and the Disney Sound Source, with blessed sound hashes | `/api/status` `audio.peak`; a capture compared between builds; `/api/profile` zones `sb.dma`, `gus.advance`, `audio.synth` | yes |
 | | The Ultimate Doom (`ultdoom-game-*.conf`; the title on an SB16, E1M1 on a GUS) | one game on SB16 with OPL and General MIDI, GUS, SB Pro 2, SB 2.0, AdLib, PC speaker | as above | yes |
 | | Prehistorik 2 `title-music-start.plan.json` (#424, #1732) | SB DMA: the title music's first block at 2967.7 ms | as above | yes |
