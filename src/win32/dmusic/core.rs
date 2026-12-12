@@ -407,6 +407,26 @@ pub fn set_master_clock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
+/// IDirectMusic::Activate(this, active): the output ports made from it
+/// are activated or deactivated (DirectX SDK, IDirectMusic::Activate),
+/// so a port's own Activate then finds it in that state. A port doesn't
+/// record which IDirectMusic made it, so these are all the ports of its
+/// process: the same ones while the process has one IDirectMusic.
+pub fn music_activate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(id) = this_of(cpu, args[0], MUSIC) else {
+        return Some(E_INVALIDARG);
+    };
+    let want = args[1] != 0;
+    let s = state(cpu);
+    let pid = s.get(id)?.pid;
+    for o in s.objects.iter_mut().filter(|o| o.pid == pid) {
+        if let Kind::Port { p } = &mut o.kind {
+            p.active = want;
+        }
+    }
+    Some(S_OK)
+}
+
 /// IDirectMusic::GetDefaultPort(this, guid): the synthesizer.
 pub fn get_default_port(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if this_of(cpu, args[0], MUSIC).is_none() {

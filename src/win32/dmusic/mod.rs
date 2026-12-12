@@ -177,7 +177,7 @@ static DMUSIC_APIS: &[Api] = &[
     method("Music_EnumMasterClock", 3, core::enum_master_clock),
     method("Music_GetMasterClock", 3, core::get_master_clock),
     method("Music_SetMasterClock", 2, core::set_master_clock),
-    method("Music_Activate", 2, s_ok),
+    method("Music_Activate", 2, core::music_activate),
     method("Music_GetDefaultPort", 2, core::get_default_port),
     method("Music_SetDirectSound", 3, core::set_direct_sound),
     method("Music_SetExternalMasterClock", 2, e_notimpl),

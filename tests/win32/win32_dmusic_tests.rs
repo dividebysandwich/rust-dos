@@ -1071,3 +1071,36 @@ fn the_synthesizer_port_has_its_properties_through_ikscontrol() {
     let mut cpu = machine("ks_control", exe, &[]);
     assert_eq!(run(&mut cpu, |_| {}), 0);
 }
+
+#[test]
+fn a_port_starts_inactive_and_directmusic_activates_its_ports() {
+    // A port that CreatePort makes starts inactive, so the program's
+    // first Activate(TRUE) gets S_OK and a second one S_FALSE
+    // (fixtures/probe-dmusic-port-kscontrol; DirectX SDK,
+    // IDirectMusicPort::Activate). Final Fantasy VIII plays no music
+    // when the first gets S_FALSE. IDirectMusic::Activate activates or
+    // deactivates the ports made from it (DirectX SDK,
+    // IDirectMusic::Activate), which the port's Activate then finds.
+    const DM_ACTIVATE: i32 = 36;
+    const DM_SET_DIRECT_SOUND: i32 = 44;
+    const PORT_ACTIVATE: i32 = 60;
+    let exe = program(IMPORTS, &data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_DM), Imm(0), Imm(1), Ptr(G_IID_DM), Ptr(MUSIC)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        method(a, l, fail, 3, (MUSIC, DM_SET_DIRECT_SOUND), &[Imm(0), Imm(0)], S_OK)?;
+        // GUID_NULL at 0x600: the synthesizer.
+        let args = [Ptr(0x600), Ptr(PARAMS), Ptr(PORT), Imm(0)];
+        method(a, l, fail, 4, (MUSIC, DM_CREATE_PORT), &args, S_OK)?;
+        method(a, l, fail, 5, (PORT, PORT_ACTIVATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 6, (PORT, PORT_ACTIVATE), &[Imm(1)], S_FALSE)?;
+        method(a, l, fail, 7, (MUSIC, DM_ACTIVATE), &[Imm(0)], S_OK)?;
+        method(a, l, fail, 8, (PORT, PORT_ACTIVATE), &[Imm(0)], S_FALSE)?;
+        method(a, l, fail, 9, (MUSIC, DM_ACTIVATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 10, (PORT, PORT_ACTIVATE), &[Imm(1)], S_FALSE)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("port_activate", exe, &[]);
+    assert_eq!(run(&mut cpu, |_| {}), 0);
+}

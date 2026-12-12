@@ -472,16 +472,19 @@ fn curve(i: &[u8], out: &mut Vec<Timed>) {
             });
         }
     };
+    // The times saturate, as a file's times can be anything.
     if steps == 0 {
         push(start, to);
     } else {
         for s in 0..=steps {
             let v = from + (to - from) * s / steps;
-            push(start + duration * s / steps, v);
+            let at = i64::from(duration) * i64::from(s) / i64::from(steps);
+            push(start.saturating_add(at as i32), v);
         }
     }
     if flags & CURVE_RESET != 0 {
-        push(start + duration + reset_after.max(0), reset);
+        let end = start.saturating_add(duration);
+        push(end.saturating_add(reset_after.max(0)), reset);
     }
 }
 
@@ -1112,5 +1115,24 @@ mod tests {
         curve(&item, &mut out);
         assert_eq!(out.len(), 17);
         assert!(matches!(&out[16].ev, Ev::Midi { pchannel: 3, bytes } if *bytes == [0xB0, 7, 127]));
+    }
+
+    #[test]
+    fn a_curves_times_saturate() {
+        // A curve near the end of music time, as long as it can be, with
+        // a reset as late: its steps and the reset stay at the end.
+        let mut item = Vec::new();
+        for v in [i32::MAX - 10, i32::MAX, i32::MAX, 3] {
+            item.extend(v.to_le_bytes());
+        }
+        for v in [0i16, 0, 127, 0] {
+            item.extend(v.to_le_bytes());
+        }
+        item.extend([CURVE_CC, 0, 7, CURVE_RESET]);
+        let mut out = Vec::new();
+        curve(&item, &mut out);
+        assert_eq!(out.len(), 66);
+        assert_eq!(out[0].mt, i32::MAX - 10);
+        assert!(out[1..].iter().all(|t| t.mt == i32::MAX));
     }
 }
