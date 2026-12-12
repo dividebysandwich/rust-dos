@@ -2343,6 +2343,16 @@ OleCreateMenuDescriptor
 OleDestroyMenuDescriptor
 CoLockObjectExternal
 OleRegGetMiscStatus
+CreateOleAdviseHolder
+IOleAdviseHolder_QueryInterface
+IOleAdviseHolder_AddRef
+IOleAdviseHolder_Release
+IOleAdviseHolder_Advise
+IOleAdviseHolder_Unadvise
+IOleAdviseHolder_EnumAdvise
+IOleAdviseHolder_SendOnRename
+IOleAdviseHolder_SendOnSave
+IOleAdviseHolder_SendOnClose
 
 DLL DDRAW.DLL
 DllCanUnloadNow

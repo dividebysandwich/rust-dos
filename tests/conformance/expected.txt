@@ -325,6 +325,7 @@ msvcrt/string: skipped string.c:1201
 msvcrt/time: time: 29 tests executed (0 marked as todo, 0 failures), 1 skipped.
 msvcrt/time: skipped time.c:66
 msvfw32/msvfw: msvfw: 12 tests executed (0 marked as todo, 0 failures), 0 skipped.
+ole32/advhold: advhold: 57 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/compobj: compobj: 125 tests executed (0 marked as todo, 1 failure), 6 skipped.
 ole32/compobj: skipped compobj.c:278
 ole32/compobj: skipped compobj.c:356
