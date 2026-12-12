@@ -101,6 +101,11 @@ changes listed below:
   dithered at 16 bits, and its failures. Wine's `dib.c` is left out: it
   compares hashes of what is drawn into formats Windows 98 doesn't
   have.
+- `d3dxof/`: `d3dxof.c` from `dlls/d3dxof/tests/`, which reads DirectX
+  files from memory, text ones and ones compressed with MSZIP, and
+  checks which file types RegisterTemplates and CreateEnumObject take.
+  Its `test_dump` needs `templates.txt` and `objects.txt`, which aren't
+  there, so it does nothing.
 - `msacm32/`: `msacm.c` from `dlls/msacm32/tests/`, which asks each ACM
   driver for its details, formats and format tags.
 - `avifil32/`: `api.c` from `dlls/avifil32/tests/`, which reads the
@@ -413,6 +418,13 @@ The results that aren't clean, and why:
   argument comes to 0x10AE10 where the test wants 0x14AD14 within 3.
   `949` skips as there are no P8 textures, and `1262` skips the
   texture operations the card's combine units don't do.
+
+- d3dxof `d3dxof.c:251`, `254`, `277`, `283`, `324` and `329`: the
+  built-in D3DXOF doesn't read files compressed with MSZIP (`tzip`
+  and `bzip`), which Windows 98 SE's does
+  (`fixtures/probe-wine-tests-win98se`; #3993). After `329` the test
+  uses the enumerator it didn't get and faults, so its later tests
+  don't run.
 
 - avifil32 `api.c:407` and `441`: AVIStreamInfo of a PCM stream with
   no chunks gives the header's dwSampleSize, where Windows 98 SE gives
