@@ -18,6 +18,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{Rect, Region};
+use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
 
 pub const WS_OVERLAPPED: u32 = 0x0000_0000;
@@ -3046,6 +3047,16 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 super::paint::tree_changed(cpu);
                 send(cpu, hwnd, WM_STYLECHANGED, which, ss, 2)
+            }
+            // Windows 98 keeps the old frame until a SetWindowPos with
+            // SWP_FRAMECHANGED or a new size. A program given the shim
+            // gets that SetWindowPos here (`Shim::FrameFollowsStyle`).
+            2 if t.var(2) as i32 == GWL_STYLE
+                && crate::win32::process(cpu).shims.has(Shim::FrameFollowsStyle) =>
+            {
+                let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+                let args = [t.var(1), 0, 0, 0, 0, 0, flags | SWP_FRAMECHANGED];
+                Next::call(address_of(cpu, "SetWindowPos"), &args, 3)
             }
             _ => Next::Done(t.var(3)),
         },
