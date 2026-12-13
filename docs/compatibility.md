@@ -589,6 +589,14 @@ opcode, `win32_version=98se` when a message names the version, more
 `memsize` when it runs out. `win32_depth` and `win32_desktop` are in
 [`[emulator]`](../CONFIGURATION.md#emulator).
 
+Under Windows 98 and 98 SE these games draw a 640x480 screen, which the
+800x600 desktop shows inside a black border; `win32_desktop=640x480`
+makes them fill the screen: Autobahn Raser II, Civilization II: Test of
+Time, CyberStorm 2: Corporate Wars, Great Adventures by Fisher-Price:
+Pirate Ship, The Magic School Bus Explores the Human Body, the Ocean and
+the Solar System, Schoolhouse Rock! America Rock, and Smart Steps 1st
+to 4th Grade.
+
 * **Adrenix** (the European CD, version 1.04): the CD image on D:, and
   an empty folder as C:. The first start runs the CD's InstallShield
   setup: the Full install into `C:\Program Files\Adrenix`, without
