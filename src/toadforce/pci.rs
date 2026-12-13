@@ -1,6 +1,7 @@
 //! The card's PCI configuration space (chapter 2 of
-//! `docs/toadforce-spec.md`): one function with a type 00h header and
-//! three memory BARs.
+//! `docs/toadforce-spec.md`): one function with a type 00h header, three
+//! memory BARs, and an AGP capability, which says that the card takes
+//! 1x, 2x and 4x transfers and Fast Writes.
 
 use super::regs::{REGISTERS_SIZE, RING_SIZE};
 
@@ -25,6 +26,26 @@ pub const IRQ: u8 = 11;
 const COMMAND_IO: u16 = 1 << 0;
 const COMMAND_MEMORY: u16 = 1 << 1;
 
+/// The status register's CAP_LIST bit: the configuration space has a
+/// list of capabilities, which starts at the offset in 34h (AGP
+/// Interface Specification, Revision 2.0, 6.1.6 and 6.1.7, p. 248).
+const STATUS_CAP_LIST: u16 = 1 << 4;
+/// Where the list's one item, the AGP capability, is.
+pub const AGP_CAPABILITY: u8 = 0x44;
+/// The AGP capability's identifier register (6.1.8, p. 248): ID 02h,
+/// no next item, and the specification's revision, 2.0, in bits 23:16.
+const AGP_IDENTIFIER: u32 = 0x0020_0002;
+/// The AGP status register (6.1.9, p. 249): RATE 1x, 2x and 4x (bits
+/// 2:0) and Fast Writes (FW, bit 4), with no sideband addressing and no
+/// addresses over 4 GB. RQ (bits 31:24) says 32 requests, a nominal
+/// depth: the card makes no AGP requests, as rust-dos models no AGP
+/// target.
+const AGP_STATUS: u32 = 0x1F00_0017;
+/// The AGP command register's bits the card keeps (6.1.10, p. 250):
+/// RQ_DEPTH, AGP_ENABLE, FW_Enable and DATA_RATE. SBA_ENABLE and 4G
+/// read as 0, as the card supports neither.
+const AGP_COMMAND_BITS: u32 = 0xFF00_0117;
+
 /// One of the card's windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bar {
@@ -41,13 +62,17 @@ pub struct Config {
     /// The BARs' sizes: the registers', card memory's and the ring's.
     sizes: [u32; 3],
     pub interrupt_line: u8,
+    /// The AGP command register, which the system writes to set the
+    /// card's transfers up; 0 at reset. Nothing in the emulator reads it.
+    agp_command: u32,
 }
 
 crate::state_fields!(Config {
     command,
     bars,
     sizes,
-    interrupt_line
+    interrupt_line,
+    agp_command
 });
 
 impl Config {
@@ -60,6 +85,7 @@ impl Config {
             bars: [INITIAL_REGISTERS, INITIAL_MEMORY, INITIAL_RING],
             sizes: [REGISTERS_SIZE, memory, RING_SIZE],
             interrupt_line: IRQ,
+            agp_command: 0,
         }
     }
 
@@ -82,7 +108,7 @@ impl Config {
     fn dword(&self, reg: u8) -> u32 {
         match reg {
             0x00 => (DEVICE_ID as u32) << 16 | VENDOR_ID as u32,
-            0x04 => self.command as u32,
+            0x04 => (STATUS_CAP_LIST as u32) << 16 | self.command as u32,
             // A VGA-compatible display controller, revision 0.
             0x08 => 0x0300_0000,
             0x10 => self.bars[0],
@@ -90,8 +116,12 @@ impl Config {
             0x14 => self.bars[1] | 0x08,
             0x18 => self.bars[2],
             0x2C => (SUBSYSTEM_ID as u32) << 16 | SUBSYSTEM_VENDOR_ID as u32,
+            0x34 => AGP_CAPABILITY as u32,
             // INTA#.
             0x3C => 0x0100 | self.interrupt_line as u32,
+            0x44 => AGP_IDENTIFIER,
+            0x48 => AGP_STATUS,
+            0x4C => self.agp_command,
             _ => 0,
         }
     }
@@ -124,6 +154,12 @@ impl Config {
                 self.interrupt_line = value;
                 true
             }
+            0x4C..=0x4F => {
+                let shift = 8 * (reg & 3) as u32;
+                let written = self.agp_command & !(0xFF << shift) | (value as u32) << shift;
+                self.agp_command = written & AGP_COMMAND_BITS;
+                false
+            }
             _ => false,
         }
     }
@@ -147,7 +183,7 @@ mod tests {
     fn the_header_is_the_cards() {
         let c = Config::new(64 << 20);
         assert_eq!(read32(&c, 0x00), 0x7F01_1234);
-        assert_eq!(read32(&c, 0x04), 0x0000_0003);
+        assert_eq!(read32(&c, 0x04), 0x0010_0003);
         assert_eq!(read32(&c, 0x08), 0x0300_0000);
         assert_eq!(read32(&c, 0x10), INITIAL_REGISTERS);
         assert_eq!(read32(&c, 0x14), INITIAL_MEMORY | 0x08);
@@ -155,11 +191,12 @@ mod tests {
         assert_eq!(read32(&c, 0x1C), 0);
         assert_eq!(read32(&c, 0x2C), 0x5446_1234);
         assert_eq!(read32(&c, 0x30), 0);
+        assert_eq!(read32(&c, 0x34), 0x44);
         assert_eq!(read32(&c, 0x3C), 0x0000_010B);
         // No expansion ROM to size or place, no fourth BAR, and the
         // read-only fields stay what they are.
         let mut c = c;
-        for reg in [0x00, 0x08, 0x1C, 0x2C, 0x30, 0x34] {
+        for reg in [0x00, 0x08, 0x1C, 0x2C, 0x30, 0x34, 0x44, 0x48] {
             let before = read32(&c, reg);
             write32(&mut c, reg, u32::MAX);
             assert_eq!(read32(&c, reg), before, "{reg:02X}h");
@@ -167,6 +204,28 @@ mod tests {
         // The interrupt pin isn't the system's to write.
         write32(&mut c, 0x3C, 0xFFFF_FF05);
         assert_eq!(read32(&c, 0x3C), 0x0000_0105);
+    }
+
+    #[test]
+    fn the_agp_capability_says_4x_and_fast_writes() {
+        let mut c = Config::new(64 << 20);
+        // The status register's CAP_LIST bit, and the list's one item.
+        assert_eq!(read32(&c, 0x04) >> 16 & 0x10, 0x10);
+        assert_eq!(read32(&c, 0x34), AGP_CAPABILITY as u32);
+        let cap = AGP_CAPABILITY;
+        // ID 02h, no next item, revision 2.0.
+        assert_eq!(read32(&c, cap), 0x0020_0002);
+        // RATE 1x, 2x and 4x, FW, no SBA, no 4G, RQ 32.
+        assert_eq!(read32(&c, cap + 4), 0x1F00_0017);
+        // The command register is 0 at reset, keeps its fields, and
+        // drops what the card doesn't support: SBA_ENABLE and 4G.
+        assert_eq!(read32(&c, cap + 8), 0);
+        write32(&mut c, cap + 8, 0x1F00_0314);
+        assert_eq!(read32(&c, cap + 8), 0x1F00_0114);
+        write32(&mut c, cap + 8, u32::MAX);
+        assert_eq!(read32(&c, cap + 8), 0xFF00_0117);
+        // Writing the command register moves no window.
+        assert!(!c.write(cap + 8, 0));
     }
 
     #[test]
