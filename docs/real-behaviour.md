@@ -258,8 +258,9 @@ points to them:
 - the rust-dos build it ran on, by commit, and for a local build traced
   to its checkout (AGENTS.md, "Several agents on one machine"), the
   system's version, whether its installation was fresh, and the
-  configuration that boots it, such as `win32=false` and
-  `game_fixes=false` with the image and the run's own overlay.
+  configuration that boots it: the `os=` line or the `IMGMOUNT` and
+  `BOOT` commands with the image and the run's own overlay, and
+  `game_fixes=false`.
 
 Where the result does rest on rust-dos, or 86Box or a real PC gives
 another answer, the probe in rust-dos doesn't count, and the claim
