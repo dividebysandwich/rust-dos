@@ -1312,6 +1312,35 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
     counter.triangles
 }
 
+/// The vtables of the built-in DLL with the most of them, by address,
+/// for the instruction-count benchmark of the lookup each COM call
+/// makes (`com::interface_of`, `benches/icount.rs`).
+#[doc(hidden)]
+pub struct ComLookupBench {
+    dll: usize,
+    addresses: Vec<u32>,
+}
+
+/// A `ComLookupBench` of every vtable of the DLL with the most.
+#[doc(hidden)]
+pub fn com_lookup_bench() -> ComLookupBench {
+    let dll = (0..stubs::DLLS.len())
+        .max_by_key(|&d| stubs::DLLS[d].vtables.len())
+        .expect("built-in DLLs");
+    let addresses = (0..stubs::DLLS[dll].vtables.len())
+        .map(|v| stubs::vtable_address(dll, v))
+        .collect();
+    ComLookupBench { dll, addresses }
+}
+
+/// Look each of `b`'s vtables up by its address, as a COM call does.
+/// Gives the sum of their places in the DLL's list.
+#[doc(hidden)]
+pub fn com_lookup_bench_run(b: &ComLookupBench) -> usize {
+    let found = b.addresses.iter().map(|&a| com::vtable_index(b.dll, a));
+    found.map(|i| i.expect("a vtable")).sum()
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)
