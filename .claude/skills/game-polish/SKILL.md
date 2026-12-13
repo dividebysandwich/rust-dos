@@ -437,10 +437,10 @@ paragraphs after this list say. For each one:
    "Outside code needs approval for each commit" in `AGENTS.md`, not
    your explanation of the change or why you think it is right. It
    runs, in the worktree, the code review skill (`/code-review`) with
-   the prompt in step 2 of `AGENTS.md`'s pull request lifecycle, which
-   treats the description's claims as unverified and checks each
-   against the code. For outside code it works from a checkout of main
-   instead, and reads and edits the worktree's files by their paths.
+   the prompt in "The review" in `docs/pull-requests.md`, which treats
+   the description's claims as unverified and checks each against the
+   code. For outside code it works from a checkout of main instead, and
+   reads and edits the worktree's files by their paths.
 
    Then check each finding yourself, as `AGENTS.md` asks: keep the fixes
    of those a test, a trace or a read of the code path confirms, and
