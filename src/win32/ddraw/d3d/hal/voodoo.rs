@@ -99,14 +99,18 @@ pub struct Hal {
     /// The 16-bit shadows of 24- and 32-bit render targets and depth
     /// buffers (`shadow.rs`).
     pub shadows: Vec<super::super::shadow::Shadow>,
-    /// The `Undrawn` reasons logged so far, one bit each, and
-    /// `GRADED_LOGGED`.
+    /// The `Undrawn` reasons logged so far, one bit each,
+    /// `GRADED_LOGGED` and `AFTER_LOGGED`.
     pub logged: u32,
 }
 
 /// The bit of `Hal::logged` for the first keyed copy that keeps alpha
 /// between clear and opaque.
 const GRADED_LOGGED: u32 = 1 << 31;
+
+/// The bit of `Hal::logged` for the first draw whose color combine unit
+/// does a stage after the textured ones (`fbi_combine`).
+const AFTER_LOGGED: u32 = 1 << 30;
 
 crate::state_fields!(Hal {
     pid,
@@ -806,7 +810,7 @@ fn fbi_combine(
     // Stage 0's operation and arguments, or stage `after`'s where stage
     // 0 only selects its texture. That stage's current argument is what
     // the texture units hand on, the texture to `pick`.
-    let stage_or_after = |op: u32, args: [u32; 2]| -> (u32, u32, u32) {
+    let stage_or_after = |op: u32, args: [u32; 2]| -> (u32, u32, u32, bool) {
         let (op0, a1, a2) = (d.stage(0, op), d.stage(0, args[0]), d.stage(0, args[1]));
         let selected = match op0 {
             TOP_SELECTARG1 => Some(a1),
@@ -824,18 +828,27 @@ fn fbi_combine(
                     }
                 };
                 let (b1, b2) = (d.stage(n, args[0]), d.stage(n, args[1]));
-                (d.stage(n, op), current(b1), current(b2))
+                (d.stage(n, op), current(b1), current(b2), true)
             }
-            _ => (op0, a1, a2),
+            _ => (op0, a1, a2, false),
         }
     };
-    let (op, a1, a2) = stage_or_after(TSS_COLOROP, [TSS_COLORARG1, TSS_COLORARG2]);
-    let (alpha_op, aa1, aa2) = if diffuse_alpha {
+    let (op, a1, a2, color_after) =
+        stage_or_after(TSS_COLOROP, [TSS_COLORARG1, TSS_COLORARG2]);
+    let (alpha_op, aa1, aa2, alpha_after) = if diffuse_alpha {
         let (aa1, aa2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
-        (TOP_SELECTARG2, aa1, aa2)
+        (TOP_SELECTARG2, aa1, aa2, false)
     } else {
         stage_or_after(TSS_ALPHAOP, [TSS_ALPHAARG1, TSS_ALPHAARG2])
     };
+    if (color_after || alpha_after) && hal(cpu).logged & AFTER_LOGGED == 0 {
+        hal(cpu).logged |= AFTER_LOGGED;
+        let n = after.unwrap_or(0);
+        cpu.bus.log_string(&format!(
+            "[W32] DDRAW: Direct3D HAL: stage {n}, after the textured ones, drawn by the \
+             color combine unit"
+        ));
+    }
     if [a1, a2, aa1, aa2].into_iter().any(arg_is_factor) {
         api::constant_color_value(cpu, d.state(RS_TEXTUREFACTOR));
     }
