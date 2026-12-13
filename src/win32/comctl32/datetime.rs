@@ -19,8 +19,10 @@
 //!   No DTN_DATETIMECHANGE goes to the parent.
 //! - DTM_GETRANGE returns GDTR_MIN with 14 September 1752 until
 //!   DTM_SETRANGE sets a range. DTM_SETRANGE moves a date outside the
-//!   new range to the end it passed, taking that end's year, month, day
-//!   of the week and day, and keeping its own time.
+//!   new range to the end it passed, taking that end's year, month and
+//!   day and keeping its own time, and tells the parent nothing. The day
+//!   of the week is worked out: the probe's came back right, but its
+//!   range's end held the same one.
 //! - DTM_SETMCCOLOR returns the colour it replaces, and -1 for an index
 //!   past MCSC_TRAILINGTEXT. The calendar's colours start as the
 //!   window's, its text's, the active caption's and gray text's.
@@ -35,9 +37,11 @@
 //!   digits type it; a date outside the range moves to the end it
 //!   passed, and the parent gets DTN_DATETIMECHANGE for every such key,
 //!   even when the date stays the same.
-//! - F4 sends the parent DTN_DROPDOWN and drops a calendar, a popup
-//!   owned by the control's parent, 4 pixels in from the control's left
-//!   and over its bottom edge, and runs a message loop until it closes:
+//! - F4 drops a calendar, a popup owned by the control's parent, 4
+//!   pixels in from the control's left and over its bottom edge, sends
+//!   the parent DTN_DROPDOWN once DTM_GETMONTHCAL gives the calendar
+//!   (Microsoft's DTM_GETMONTHCAL reference: the control makes it for
+//!   DTN_DROPDOWN), and runs a message loop until it closes:
 //!   SendMessage of F4 returns only then. The focus stays on the
 //!   control, which hands the keys to the calendar: the arrows move its
 //!   selection, Return takes it (DTN_DATETIMECHANGE, then DTN_CLOSEUP)
@@ -91,6 +95,8 @@ pub const DTS_UPDOWN: u32 = 0x0001;
 pub const DTS_SHOWNONE: u32 = 0x0002;
 pub const DTS_LONGDATEFORMAT: u32 = 0x0004;
 pub const DTS_TIMEFORMAT: u32 = 0x0009;
+/// COMCTL32 5.80's short date with a four-digit year.
+pub const DTS_SHORTDATECENTURYFORMAT: u32 = 0x000C;
 pub const DTS_RIGHTALIGN: u32 = 0x0020;
 
 const DTN_DATETIMECHANGE: u32 = (-759i32) as u32;
@@ -110,7 +116,6 @@ const VK_UP: u32 = 0x26;
 const VK_RIGHT: u32 = 0x27;
 const VK_DOWN: u32 = 0x28;
 const VK_F4: u32 = 0x73;
-const VK_ESCAPE: u32 = 0x1B;
 
 const DFC_SCROLL: u32 = 3;
 const DFC_BUTTON: u32 = 4;
@@ -163,6 +168,9 @@ pub struct DateTime {
     pub field: u32,
     /// Digits typed into the field so far.
     pub typed: u32,
+    /// The date the digits typed so far made, before the range moved it:
+    /// the next digit goes on from this.
+    pub entry: Time,
     pub focused: bool,
     /// The calendar while it is down.
     pub calendar: u32,
@@ -180,6 +188,7 @@ crate::state_fields!(DateTime {
     font,
     field,
     typed,
+    entry,
     focused,
     calendar
 });
@@ -348,8 +357,14 @@ pub fn names(cpu: &Cpu) -> Names {
 }
 
 /// The picture of a style: the locale's short date, long date or time.
+/// DTS_SHORTDATECENTURYFORMAT, which has DTS_LONGDATEFORMAT's bit, is
+/// the short date with a four-digit year (Microsoft's "Date and Time
+/// Picker Control Styles").
 fn style_format(cpu: &Cpu, style: u32) -> Vec<u8> {
     let i = crate::win32::nls::current(cpu).info;
+    if style & DTS_SHORTDATECENTURYFORMAT == DTS_SHORTDATECENTURYFORMAT {
+        return with_century(i.short_date.as_bytes());
+    }
     let picture = if style & DTS_TIMEFORMAT == DTS_TIMEFORMAT {
         i.time_format
     } else if style & DTS_LONGDATEFORMAT != 0 {
@@ -358,6 +373,29 @@ fn style_format(cpu: &Cpu, style: u32) -> Vec<u8> {
         i.short_date
     };
     picture.as_bytes().to_vec()
+}
+
+/// The picture `format` with its one- and two-digit years made four
+/// digits; quoted text stays as it is.
+fn with_century(format: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut quoted = false;
+    let mut i = 0;
+    while i < format.len() {
+        let c = format[i];
+        if c == b'y' && !quoted {
+            let run = format[i..].iter().take_while(|&&b| b == b'y').count();
+            out.extend(std::iter::repeat_n(b'y', run.max(4)));
+            i += run;
+            continue;
+        }
+        if c == b'\'' {
+            quoted = !quoted;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
 }
 
 fn number(v: u32, digits: u8) -> Vec<u8> {
@@ -446,8 +484,9 @@ pub fn step(c: u8, t: &Time, delta: i32) -> Time {
 
 /// `t` with the digit `digit` typed into the field `c`, `typed` digits
 /// having gone before it: the value so far times ten plus the digit, or
-/// the digit alone once that is too big. None for a field that takes
-/// no digits.
+/// the digit alone once that is too big. `t` is the date those digits
+/// made (`DateTime::entry`), not the one the range moved it to. None for
+/// a field that takes no digits.
 pub fn type_digit(c: u8, n: u8, t: &Time, typed: u32, digit: u16) -> Option<Time> {
     let mut t = *t;
     let (index, lo, hi): (usize, u16, u16) = match c {
@@ -462,12 +501,13 @@ pub fn type_digit(c: u8, n: u8, t: &Time, typed: u32, digit: u16) -> Option<Time
     };
     if c == b'y' {
         let width = if n <= 2 { 2 } else { 4 };
-        let shown = if n <= 2 { t[YEAR] % 100 } else { t[YEAR] };
+        let shown = u32::from(if n <= 2 { t[YEAR] % 100 } else { t[YEAR] });
         let v = if typed == 0 {
-            digit
+            u32::from(digit)
         } else {
-            (shown * 10 + digit) % 10u16.pow(width)
+            (shown * 10 + u32::from(digit)) % 10u32.pow(width)
         };
+        let v = v as u16;
         t[YEAR] = if n <= 2 { t[YEAR] - t[YEAR] % 100 + v } else { v };
     } else {
         let current = if c == b'h' {
@@ -664,15 +704,20 @@ const T_CLOSED: u16 = 2;
 const T_LOOP: u16 = 3;
 const T_GOT: u16 = 4;
 
-/// The drop-down's MSG in its script's scratch space.
-const S_MSG: u32 = 0;
+/// The drop-down's continuations get, in this order, the offsets in its
+/// script's scratch space of the loop's MSG and of the NMHDRs of
+/// DTN_DROPDOWN and DTN_CLOSEUP, which `drop_down` wrote there.
+const AT_MSG: usize = 0;
+const AT_DROPDOWN: usize = 1;
+const AT_CLOSEUP: usize = 2;
 
 pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
     let hwnd = c.hwnd;
     match id {
         DRAW if c.last != 0 => draw(cpu, hwnd, c.last),
-        // CreateWindowEx made the calendar: keep it, and give it the
-        // date, the range, the colours and the font.
+        // CreateWindowEx made the calendar: keep it, give it the date,
+        // the range, the colours and the font, show it, and tell the
+        // parent, whose DTN_DROPDOWN handler gets it from DTM_GETMONTHCAL.
         T_CALENDAR => {
             let cal = c.last;
             let Some(mut d) = get(cpu, hwnd) else {
@@ -682,10 +727,12 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
             put(cpu, hwnd, d.clone());
             if cal != 0 {
                 super::monthcal::setup_from_picker(cpu, cal, hwnd, &d);
-                return vec![Op::Call {
+                let mut ops = vec![Op::Call {
                     target: user32::address_of(cpu, "ShowWindow"),
                     args: vec![Arg::V(cal), Arg::V(SW_SHOWNA)],
                 }];
+                ops.extend(notify_op(cpu, hwnd, c.word(AT_DROPDOWN)));
+                return ops;
             }
         }
         T_CLOSED => {
@@ -694,11 +741,28 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
                 put(cpu, hwnd, d);
             }
         }
-        T_LOOP => return run_loop(cpu, hwnd),
+        T_LOOP => return run_loop(cpu, c),
         T_GOT => return got_message(cpu, c),
         _ => {}
     }
     Vec::new()
+}
+
+/// WM_NOTIFY to the parent with the NMHDR at `at` in the script's
+/// scratch space; none without a parent.
+fn notify_op(cpu: &mut Cpu, hwnd: u32, at: u32) -> Option<Op> {
+    let parent = super::parent(cpu, hwnd);
+    if parent == 0 {
+        return None;
+    }
+    let id = super::id_of(cpu, hwnd);
+    Some(super::header::send_op(cpu, parent, WM_NOTIFY, Arg::V(id), Arg::S(at)))
+}
+
+/// Run `s`, which returns 0 unless one of its steps returns first.
+fn run_script(cpu: &mut Cpu, mut s: Script) -> Option<u32> {
+    s.ret(0);
+    script::run(cpu, DATETIME, s)
 }
 
 /// Send the parent DTN_DATETIMECHANGE with the date the control has now.
@@ -747,11 +811,18 @@ fn fields(parts: &[Part]) -> Vec<u32> {
         .collect()
 }
 
-/// Make the change `new` to the date, repaint, and tell the parent.
 /// An edit made `new`: moved into the range (to the date of the end it
 /// passed), kept, repainted, and told to the parent, even when the date
-/// is the same, as Windows 98 SE tells it for each key.
-fn change(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, new: Time, commit: bool) -> Option<u32> {
+/// is the same, as Windows 98 SE tells it for each key. The steps go on
+/// `s`, after those already there.
+fn change(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    mut d: DateTime,
+    new: Time,
+    commit: bool,
+    mut s: Script,
+) -> Option<u32> {
     let mut range = d.range;
     let mut min = d.min;
     if range & GDTR_MIN == 0 || date_key(&min) < date_key(&EARLIEST) {
@@ -763,31 +834,30 @@ fn change(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, new: Time, commit: bool) ->
     d.time = new;
     put(cpu, hwnd, d.clone());
     invalidate(cpu, hwnd, true);
-    let mut s = Script::new(hwnd);
     if commit {
         notify_change(cpu, &mut s, hwnd, &committed);
     }
     notify_change(cpu, &mut s, hwnd, &d);
-    s.ret(0);
-    script::run(cpu, DATETIME, s)
+    run_script(cpu, s)
 }
 
-/// Drop the calendar down: tell the parent, make it just below the
-/// control, owned by the control's parent, and give it the control's
-/// date; then run a message loop until it closes, as Windows 98 SE's
+/// Drop the calendar down: make it just below the control, owned by the
+/// control's parent, give it the control's date, show it and tell the
+/// parent; then run a message loop until it closes, as Windows 98 SE's
 /// does: F4 or the click returns only then. The keys still go to the
-/// control, which has the focus and hands them to the calendar.
-fn drop_down(cpu: &mut Cpu, hwnd: u32, d: &DateTime) -> Option<u32> {
+/// control, which has the focus and hands them to the calendar. The
+/// steps go on `s`, after those already there.
+fn drop_down(cpu: &mut Cpu, hwnd: u32, d: &DateTime, mut s: Script) -> Option<u32> {
     if d.calendar != 0 || super::style(cpu, hwnd) & (WS_DISABLED | DTS_UPDOWN) != 0 {
-        return Some(0);
+        return run_script(cpu, s);
     }
     let parent = super::parent(cpu, hwnd);
-    let mut s = Script::new(hwnd);
+    let id = super::id_of(cpu, hwnd);
     let msg = s.alloc(28);
-    debug_assert_eq!(msg, S_MSG);
-    if parent != 0 {
-        super::notify(cpu, &mut s, hwnd, parent, DTN_DROPDOWN, &[]);
-    }
+    let dropdown = s.data(&[hwnd, id, DTN_DROPDOWN]);
+    let closeup = s.data(&[hwnd, id, DTN_CLOSEUP]);
+    // In the order of AT_MSG, AT_DROPDOWN and AT_CLOSEUP.
+    let at = [msg, dropdown, closeup];
     let (w, h) = super::monthcal::min_size(cpu, d.mc_font);
     let rect = user32::user(cpu).screen_rect(hwnd);
     // Windows 98 SE put it 4 pixels in from the control's left and one
@@ -822,71 +892,90 @@ fn drop_down(cpu: &mut Cpu, hwnd: u32, d: &DateTime) -> Option<u32> {
             Arg::V(0),
         ],
     )
-    .then(T_CALENDAR, &[])
-    .then(T_LOOP, &[]);
-    s.ret(0);
-    script::run(cpu, DATETIME, s)
+    .then(T_CALENDAR, &at)
+    .then(T_LOOP, &at);
+    run_script(cpu, s)
 }
 
-/// The drop-down's loop: the next message while the calendar is down.
-fn run_loop(cpu: &mut Cpu, hwnd: u32) -> Vec<Op> {
-    let cal = get(cpu, hwnd).map_or(0, |d| d.calendar);
-    if cal == 0 || !user32::user(cpu).is_window(cal) {
+/// The drop-down's loop: the next message while the calendar is down. A
+/// calendar the program destroyed ends the drop-down as Escape does.
+fn run_loop(cpu: &mut Cpu, c: &Ctx) -> Vec<Op> {
+    let cal = get(cpu, c.hwnd).map_or(0, |d| d.calendar);
+    if cal == 0 {
         return Vec::new();
+    }
+    if !user32::user(cpu).is_window(cal) {
+        return close_ops(cpu, c, cal);
     }
     vec![
         Op::Call {
             target: user32::address_of(cpu, "GetMessageA"),
-            args: vec![Arg::S(S_MSG), Arg::V(0), Arg::V(0), Arg::V(0)],
+            args: vec![Arg::S(c.word(AT_MSG)), Arg::V(0), Arg::V(0), Arg::V(0)],
         },
         Op::Then {
             id: T_GOT,
-            data: Vec::new(),
+            data: c.data.clone(),
         },
     ]
 }
 
 /// A message came in the drop-down's loop: WM_QUIT goes back in the
 /// queue and closes the calendar; a click outside it closes it and goes
-/// no further; others are dispatched. Closing is Escape sent to the
-/// control, which closes the calendar as the key does.
+/// no further; others are dispatched.
 fn got_message(cpu: &mut Cpu, c: &Ctx) -> Vec<Op> {
     let hwnd = c.hwnd;
     let cal = get(cpu, hwnd).map_or(0, |d| d.calendar);
-    let at = c.scratch + S_MSG;
+    let msg = c.word(AT_MSG);
+    let at = c.scratch + msg;
     let w = read_words(cpu, at, 2);
-    let (target, msg) = (w[0], w[1]);
-    let escape = |cpu: &Cpu| {
-        vec![
-            super::header::send_op(cpu, hwnd, WM_KEYDOWN, Arg::V(VK_ESCAPE), Arg::V(1)),
-            Op::Then {
-                id: T_LOOP,
-                data: Vec::new(),
-            },
-        ]
-    };
+    let (target, message) = (w[0], w[1]);
     if c.last == 0 || c.last == u32::MAX {
         if c.last == 0 {
             let code = cpu.bus.guest_read_32(at + 8);
             user32::message::post_quit_message(cpu, &[code]);
         }
-        return escape(cpu);
+        return close_ops(cpu, c, cal);
     }
-    let click = matches!(msg, 0x0201 | 0x0204 | 0x0207 | 0x00A1 | 0x00A4 | 0x00A7);
+    let click = matches!(message, 0x0201 | 0x0204 | 0x0207 | 0x00A1 | 0x00A4 | 0x00A7);
     if click && target != cal {
-        return escape(cpu);
+        return close_ops(cpu, c, cal);
     }
     let mut ops = Vec::new();
     for name in ["TranslateMessage", "DispatchMessageA"] {
         ops.push(Op::Call {
             target: user32::address_of(cpu, name),
-            args: vec![Arg::S(S_MSG)],
+            args: vec![Arg::S(msg)],
         });
     }
     ops.push(Op::Then {
         id: T_LOOP,
+        data: c.data.clone(),
+    });
+    ops
+}
+
+/// The steps that close the drop-down calendar `cal` without a date, as
+/// Escape does: it goes, and the parent hears DTN_CLOSEUP. They don't go
+/// through the control's window procedure, which the program may have
+/// subclassed: a key sent there would reach the program's handlers (a
+/// Delphi form's OnKeyDown with KeyPreview), which could also keep it
+/// from the control and leave the calendar down.
+fn close_ops(cpu: &mut Cpu, c: &Ctx, cal: u32) -> Vec<Op> {
+    if cal == 0 {
+        return Vec::new();
+    }
+    let mut ops = Vec::new();
+    if user32::user(cpu).is_window(cal) {
+        ops.push(Op::Call {
+            target: user32::address_of(cpu, "DestroyWindow"),
+            args: vec![Arg::V(cal)],
+        });
+    }
+    ops.push(Op::Then {
+        id: T_CLOSED,
         data: Vec::new(),
     });
+    ops.extend(notify_op(cpu, c.hwnd, c.word(AT_CLOSEUP)));
     ops
 }
 
@@ -938,7 +1027,8 @@ pub fn close_up(
     script::run(cpu, DATETIME, s)
 }
 
-fn key_down(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, vk: u32) -> Option<u32> {
+/// A key, its steps going on `s` after those already there.
+fn key_down(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, vk: u32, mut s: Script) -> Option<u32> {
     if d.calendar != 0 {
         return super::monthcal::key(cpu, d.calendar, vk);
     }
@@ -950,7 +1040,7 @@ fn key_down(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, vk: u32) -> Option<u32> {
     let fields = fields(&parts);
     let at = fields.iter().position(|&f| f == d.field);
     match vk {
-        VK_F4 => return drop_down(cpu, hwnd, &d),
+        VK_F4 => return drop_down(cpu, hwnd, &d, s),
         VK_LEFT | VK_RIGHT => {
             // No field is selected until an arrow selects one; they go
             // round from the last to the first (Windows 98 SE).
@@ -969,23 +1059,20 @@ fn key_down(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, vk: u32) -> Option<u32> {
                 invalidate(cpu, hwnd, true);
             }
             if commit {
-                let mut s = Script::new(hwnd);
                 notify_change(cpu, &mut s, hwnd, &d);
-                s.ret(0);
-                return script::run(cpu, DATETIME, s);
             }
-            return Some(0);
+            return run_script(cpu, s);
         }
         _ => {}
     }
     let Some(i) = at else {
-        return Some(0);
+        return run_script(cpu, s);
     };
     let Part::Field(c, _) = parts[fields[i] as usize] else {
-        return Some(0);
+        return run_script(cpu, s);
     };
     if d.none {
-        return Some(0);
+        return run_script(cpu, s);
     }
     let delta = match vk {
         VK_UP => 1,
@@ -1001,17 +1088,17 @@ fn key_down(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, vk: u32) -> Option<u32> {
                 b's' => t[SECOND] = if end { 59 } else { 0 },
                 // The range's ends: the date moves to them.
                 b'y' => t[YEAR] = if end { 9999 } else { 1 },
-                _ => return Some(0),
+                _ => return run_script(cpu, s),
             }
             t[DAY] = t[DAY].min(days_in_month(t[YEAR], t[MONTH]));
             d.typed = 0;
-            return change(cpu, hwnd, d, with_weekday(t), commit);
+            return change(cpu, hwnd, d, with_weekday(t), commit, s);
         }
-        _ => return Some(0),
+        _ => return run_script(cpu, s),
     };
     d.typed = 0;
     let t = step(c, &d.time, delta);
-    change(cpu, hwnd, d, t, commit)
+    change(cpu, hwnd, d, t, commit, s)
 }
 
 fn char_typed(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, ch: u32) -> Option<u32> {
@@ -1022,14 +1109,19 @@ fn char_typed(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, ch: u32) -> Option<u32>
     let Some(Part::Field(c, n)) = parts.get(d.field as usize).cloned() else {
         return Some(0);
     };
-    let Some(t) = type_digit(c, n, &d.time, d.typed, (ch - b'0' as u32) as u16) else {
+    // The digits go on from the date they made, not from the one the
+    // range moved it to: a four-digit year's first digits make a year
+    // before the earliest, which the range moves to 1752.
+    let base = if d.typed == 0 { d.time } else { d.entry };
+    let Some(t) = type_digit(c, n, &base, d.typed, (ch - b'0' as u32) as u16) else {
         return Some(0);
     };
+    d.entry = t;
     d.typed += 1;
     if d.typed >= field_digits(c, n) {
         d.typed = 0;
     }
-    change(cpu, hwnd, d, t, false)
+    change(cpu, hwnd, d, t, false, Script::new(hwnd))
 }
 
 /// A click: on the check box it sets or clears the date, on the button
@@ -1041,6 +1133,10 @@ fn click(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, x: i32, y: i32) -> Option<u3
         return Some(0);
     }
     let l = layout(cpu, hwnd);
+    // The control takes the focus first. What the click does goes on the
+    // same script, after SetFocus: a second script started here would
+    // run before the first one's calls, so a drop-down's loop would run
+    // with the focus still elsewhere and take it only once it closed.
     let mut s = Script::new(hwnd);
     if !d.focused {
         s.user(cpu, "SetFocus", &[hwnd]);
@@ -1055,20 +1151,15 @@ fn click(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, x: i32, y: i32) -> Option<u3
         put(cpu, hwnd, d.clone());
         invalidate(cpu, hwnd, true);
         notify_change(cpu, &mut s, hwnd, &d);
-        s.ret(0);
-        return script::run(cpu, DATETIME, s);
+        return run_script(cpu, s);
     }
     let b = l.button;
     if x >= b.left && x < b.right {
-        s.ret(0);
-        script::run(cpu, DATETIME, s);
         if style & DTS_UPDOWN != 0 {
             let vk = if y < b.top + b.height() / 2 { VK_UP } else { VK_DOWN };
-            let d = get(cpu, hwnd)?;
-            return key_down(cpu, hwnd, d, vk);
+            return key_down(cpu, hwnd, d, vk, s);
         }
-        let d = get(cpu, hwnd)?;
-        return drop_down(cpu, hwnd, &d);
+        return drop_down(cpu, hwnd, &d, s);
     }
     let parts = parse(&picture(cpu, hwnd, &d));
     let texts = part_texts(&names(cpu), &parts, &d.time);
@@ -1096,8 +1187,7 @@ fn click(cpu: &mut Cpu, hwnd: u32, mut d: DateTime, x: i32, y: i32) -> Option<u3
         put(cpu, hwnd, d);
         invalidate(cpu, hwnd, false);
     }
-    s.ret(0);
-    script::run(cpu, DATETIME, s)
+    run_script(cpu, s)
 }
 
 /// The date and time picker's window procedure.
@@ -1231,8 +1321,8 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             Some(0)
         }
-        WM_KEYDOWN => key_down(cpu, hwnd, d, wp & 0xFF),
-        WM_SYSKEYDOWN if wp & 0xFF == VK_DOWN => drop_down(cpu, hwnd, &d),
+        WM_KEYDOWN => key_down(cpu, hwnd, d, wp & 0xFF, Script::new(hwnd)),
+        WM_SYSKEYDOWN if wp & 0xFF == VK_DOWN => drop_down(cpu, hwnd, &d, Script::new(hwnd)),
         WM_CHAR => char_typed(cpu, hwnd, d, wp & 0xFF),
         WM_LBUTTONDOWN => click(cpu, hwnd, d, lp as i16 as i32, (lp >> 16) as i16 as i32),
         WM_SETFOCUS | WM_KILLFOCUS => {
@@ -1439,5 +1529,25 @@ mod tests {
         assert_eq!(y[YEAR], 2009);
         let y = type_digit(b'y', 2, &y, 1, 8).unwrap();
         assert_eq!(y[YEAR], 2098);
+    }
+
+    /// A four-digit year's digits go on from the years they made, which
+    /// are before the earliest until the last one.
+    #[test]
+    fn typing_a_four_digit_year() {
+        let mut t = with_weekday([2000, 7, 0, 19, 0, 0, 0, 0]);
+        for (typed, digit) in [2, 0, 0, 1].into_iter().enumerate() {
+            t = type_digit(b'y', 4, &t, typed as u32, digit).unwrap();
+        }
+        assert_eq!(t, with_weekday([2001, 7, 0, 19, 0, 0, 0, 0]));
+    }
+
+    /// DTS_SHORTDATECENTURYFORMAT's picture: the short date's year in four
+    /// digits, quoted text as it is.
+    #[test]
+    fn century_pictures() {
+        assert_eq!(with_century(b"M/d/yy"), b"M/d/yyyy");
+        assert_eq!(with_century(b"dd.MM.yyyy"), b"dd.MM.yyyy");
+        assert_eq!(with_century(b"'yy' y"), b"'yy' yyyy");
     }
 }

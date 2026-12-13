@@ -68,17 +68,21 @@ with are the machines' clocks when they ran.
 What Windows 98 SE's COMCTL32 5.80 did, which the built-in picker now
 does:
 
-- The picker is 182 by 17 inside its client edge, uses the GUI font,
-  and answers WM_GETDLGCODE with 0x81. WM_SETTEXT gives -1.
+- The picker is 182 by 17 inside its client edge and answers
+  WM_GETDLGCODE with 0x81. WM_SETTEXT gives -1.
 - DTM_SETSYSTEMTIME gives 0 for a date that doesn't exist (29 February
   1999, month 13, hour 24), for GDT_NONE without DTS_SHOWNONE and for
   an unknown flag, and leaves the date. It gives 1 for year 1600, but
   keeps the date: the earliest it takes is 14 September 1752. A date
   outside a range set by DTM_SETRANGE also gives 1 and isn't kept.
 - With no range set, DTM_GETRANGE gives GDTR_MIN and 1752-09-14.
-  DTM_SETRANGE moves the date into the new range and tells the parent.
+  DTM_SETRANGE moves the date into the new range and sends the parent
+  nothing.
 - Days of the week before 1753 are the Julian calendar's: 1752-09-14
-  comes back as a Monday. A date the range moves gets its own weekday.
+  comes back as a Monday. The date DTM_SETRANGE moved, 2000-12-31, came
+  back as a Sunday, which is right, but the range's end the probe gave
+  held 0 (Sunday) too, so the log doesn't show whether Windows works it
+  out or takes the end's. The built-in picker works it out.
 - No field is selected until Left or Right selects one, and Up does
   nothing until then. Each key that changes the date sends
   DTN_DATETIMECHANGE; typed digits of a year are clamped to the range.
