@@ -5992,3 +5992,128 @@ fn the_rgb_device_biases_depth() {
     assert_rgb(&p, 16, 30, [255, 0, 0], 0);
     assert_rgb(&p, 48, 30, [0, 255, 0], 0);
 }
+
+const TA_CURRENT: u32 = 1;
+const TSS_COLORARG1: u32 = 2;
+const TSS_COLORARG2: u32 = 3;
+
+/// A quad over the whole target of transformed vertices with two sets of
+/// texture coordinates (XYZRHW, DIFFUSE, TEX2) and the diffuse color
+/// `diffuse`: each set at one point of the texture if given, or spread
+/// over it from left to right and top to bottom.
+fn two_set_quad(first: Option<[f32; 2]>, second: Option<[f32; 2]>, diffuse: u32) -> Vec<u32> {
+    let corner = |x: f32, y: f32, u: f32, v: f32| {
+        let set = |at: Option<[f32; 2]>| at.unwrap_or([u, v]);
+        // A small 1/w, as Unreal's far geometry has.
+        let mut words = bits(&[x, y, 0.5, 0.0002]);
+        words.push(diffuse);
+        words.extend(bits(&set(first)));
+        words.extend(bits(&set(second)));
+        words
+    };
+    let (a, b) = (corner(0.0, 0.0, 0.0, 0.0), corner(64.0, 0.0, 1.0, 0.0));
+    let (c, d) = (corner(0.0, 64.0, 0.0, 1.0), corner(64.0, 64.0, 1.0, 1.0));
+    [a, b.clone(), c.clone(), b, d, c].concat()
+}
+
+/// SetTextureStageState of a stage past 0 (Direct3D 7).
+fn stage_state(stage: u32, state: u32, value: u32) -> Step {
+    Step::Call(DEV7_SET_TEXTURE_STAGE_STATE, vec![stage, state, value], vec![])
+}
+
+/// The texture of the stage tests: white on its left half, black on its
+/// right.
+fn halves() -> [u16; 64] {
+    std::array::from_fn(|i| if i % 8 < 4 { 0xFFFF } else { 0 })
+}
+
+/// A scene on the Voodoo3's HAL of the halves texture and `steps`.
+fn halves_scene(steps: Vec<Step>) -> Scene {
+    Scene {
+        api: Api::D3D7,
+        card: None,
+        clear: 0xFF00_00FF,
+        zbuffer: None,
+        texture: Some(halves()),
+        texture_alpha: false,
+        texture_system: false,
+        steps,
+    }
+}
+
+#[test]
+fn a_second_stage_modulates_the_first_by_its_own_texture_and_coordinates() {
+    // Unreal's lightmapped walls: stage 0 selects its texture, and stage
+    // 1 multiplies that by its own, at coordinate set 1. With one set at
+    // a white texel and the other across the texture, the quad is white
+    // on the left and black on the right, whichever stage spans it. With
+    // stage 1 at a black texel, all of it is black.
+    let white = Some([0.25, 0.5]);
+    let black = Some([0.75, 0.5]);
+    let fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | 0x200;
+    #[rustfmt::skip]
+    let cases = [
+        ("span_second", white, None, [[255; 3], [0; 3]]),
+        ("span_first", None, white, [[255; 3], [0; 3]]),
+        ("black_second", None, black, [[0; 3], [0; 3]]),
+    ];
+    for (name, first, second, [left, right]) in cases {
+        let scene = halves_scene(vec![
+            Step::Texture(1),
+            Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+            Step::Stage(TSS_ALPHAOP, TOP_SELECTARG1),
+            stage_state(1, TSS_COLOROP, TOP_MODULATE),
+            stage_state(1, TSS_ALPHAOP, TOP_SELECTARG2),
+            stage_state(1, TSS_TEXCOORDINDEX, 1),
+            Step::World(fvf, two_set_quad(first, second, WHITE), 6),
+        ]);
+        let p = draw_scene(&format!("two_stages_{name}"), &scene);
+        for y in [8, 32, 56] {
+            assert_rgb(&p, 12, y, left, 8);
+            assert_rgb(&p, 52, y, right, 8);
+        }
+    }
+}
+
+#[test]
+fn a_stage_after_the_textured_ones_modulates_by_the_diffuse_color() {
+    // Deus Ex's Direct3D renderer (#4159): the texture and lightmap of
+    // stages 0 and 1, then MODULATE(CURRENT, DIFFUSE) on stage 2 by a
+    // dark diffuse color. The same after one texture, on stage 1. The
+    // quad's left half is the diffuse color, its right black.
+    let fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | 0x200;
+    let diffuse = 0xFF40_6080;
+    let by_diffuse = |stage: u32| {
+        vec![
+            stage_state(stage, TSS_COLOROP, TOP_MODULATE),
+            stage_state(stage, TSS_COLORARG1, TA_CURRENT),
+            stage_state(stage, TSS_COLORARG2, TA_DIFFUSE),
+            stage_state(stage, TSS_ALPHAOP, TOP_MODULATE),
+            stage_state(stage, TSS_ALPHAARG1, TA_CURRENT),
+            stage_state(stage, TSS_ALPHAARG2, TA_DIFFUSE),
+        ]
+    };
+    let mut two = vec![
+        Step::Texture(1),
+        Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+        Step::Stage(TSS_ALPHAOP, TOP_SELECTARG1),
+        stage_state(1, TSS_COLOROP, TOP_MODULATE),
+        stage_state(1, TSS_ALPHAOP, TOP_SELECTARG2),
+        stage_state(1, TSS_TEXCOORDINDEX, 1),
+    ];
+    two.extend(by_diffuse(2));
+    two.push(Step::World(fvf, two_set_quad(Some([0.25, 0.5]), None, diffuse), 6));
+    let mut one = vec![
+        Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+        Step::Stage(TSS_ALPHAOP, TOP_SELECTARG1),
+    ];
+    one.extend(by_diffuse(1));
+    one.push(Step::World(fvf, two_set_quad(None, None, diffuse), 6));
+    for (name, steps) in [("two", two), ("one", one)] {
+        let p = draw_scene(&format!("after_stages_{name}"), &halves_scene(steps));
+        for y in [8, 32, 56] {
+            assert_rgb(&p, 12, y, [0x40, 0x60, 0x80], 8);
+            assert_rgb(&p, 52, y, [0, 0, 0], 8);
+        }
+    }
+}

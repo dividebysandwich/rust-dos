@@ -40,7 +40,7 @@ use super::super::super::surface::{self, DDPF_PALETTEINDEXED8, KEY_SRC_BLT, MEM_
 use super::super::super::{Format, current_pid, display, state, voodoo};
 use super::super::device::{
     Device, RS_FOGENABLE, RS_FOGTABLEMODE, RS_SPECULARENABLE, RS_TEXTUREFACTOR, RS_TEXTUREMAPBLEND,
-    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_TEXTURE, TA_TFACTOR, TOP_ADD, TOP_BLENDCURRENTALPHA,
+    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_CURRENT, TA_TEXTURE, TA_TFACTOR, TOP_ADD, TOP_BLENDCURRENTALPHA,
     TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE, TOP_SELECTARG1,
     TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2,
     TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER, TSS_MINFILTER,
@@ -551,7 +551,14 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     // A keyed copy whose texels keep their alpha, under a test that
     // leaves out alpha 0: the key's, or the program's.
     let graded = keyed && graded && !(program_test && passes_zero);
-    fbi_combine(cpu, d, textured, diffuse_alpha, keyed, graded, tested);
+    // The first stage after the ones the texture units draw, when it
+    // takes no texture of its own: Unreal's renderer (Deus Ex) scales
+    // the texture and lightmap of stages 0 and 1 by the diffuse color
+    // on stage 2 (#4159).
+    let next = if loaded[1] { 2 } else { 1 };
+    let after = (textured && d.stage(next, TSS_COLOROP) != TOP_DISABLE && !uses_texture(next))
+        .then_some(next);
+    fbi_combine(cpu, d, textured, after, diffuse_alpha, keyed, graded, tested);
     if d.state(RS_SPECULARENABLE) != 0 {
         card.specular = if textured {
             Specular::Pass {
@@ -691,7 +698,11 @@ fn tmu_function(op: u32, d: &Device, stage: u32, alpha: bool) -> (u32, u32) {
 
 /// The color and alpha combine units for stage 0's operations: the
 /// texture units' result is the texture, the iterated color the diffuse
-/// color. `diffuse_alpha` makes stage 0's alpha the diffuse one.
+/// color. Where stage 0's color or alpha only selects its texture, which
+/// the texture units hand on as it is, the unit does stage `after`'s
+/// operation instead: the first stage after the textured ones, which
+/// takes no texture, with its current argument the texture units'
+/// result. `diffuse_alpha` makes stage 0's alpha the diffuse one.
 /// `keyed`: the texture is a keyed copy, whose keyed texels have alpha 0
 /// and the others their alpha's top bit (1 for a texture without
 /// alpha), and the alpha test leaves out what comes to 0.
@@ -699,10 +710,12 @@ fn tmu_function(op: u32, d: &Device, stage: u32, alpha: bool) -> (u32, u32) {
 /// and the alpha test, the key's or the program's, leaves out alpha 0.
 /// `alpha_tested`: the alpha test can leave pixels out, for the keyed
 /// texels or the program's test.
+#[allow(clippy::too_many_arguments)]
 fn fbi_combine(
     cpu: &mut Cpu,
     d: &Device,
     textured: bool,
+    after: Option<u32>,
     diffuse_alpha: bool,
     keyed: bool,
     graded: bool,
@@ -790,17 +803,43 @@ fn fbi_combine(
             _ => (scale, COMBINE_FACTOR_LOCAL, local_of(rest), other_tex),
         }
     };
-    let (a1, a2) = (d.stage(0, TSS_COLORARG1), d.stage(0, TSS_COLORARG2));
-    let alpha_op = if diffuse_alpha {
-        TOP_SELECTARG2
-    } else {
-        d.stage(0, TSS_ALPHAOP)
+    // Stage 0's operation and arguments, or stage `after`'s where stage
+    // 0 only selects its texture. That stage's current argument is what
+    // the texture units hand on, the texture to `pick`.
+    let stage_or_after = |op: u32, args: [u32; 2]| -> (u32, u32, u32) {
+        let (op0, a1, a2) = (d.stage(0, op), d.stage(0, args[0]), d.stage(0, args[1]));
+        let selected = match op0 {
+            TOP_SELECTARG1 => Some(a1),
+            TOP_SELECTARG2 => Some(a2),
+            _ => None,
+        };
+        let only_texture = selected.is_some_and(|arg| arg == TA_TEXTURE);
+        match after {
+            Some(n) if only_texture && d.stage(n, op) != TOP_DISABLE => {
+                let current = |arg: u32| {
+                    if arg & 0xF == TA_CURRENT {
+                        arg & !0xF | TA_TEXTURE
+                    } else {
+                        arg
+                    }
+                };
+                let (b1, b2) = (d.stage(n, args[0]), d.stage(n, args[1]));
+                (d.stage(n, op), current(b1), current(b2))
+            }
+            _ => (op0, a1, a2),
+        }
     };
-    let (aa1, aa2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
+    let (op, a1, a2) = stage_or_after(TSS_COLOROP, [TSS_COLORARG1, TSS_COLORARG2]);
+    let (alpha_op, aa1, aa2) = if diffuse_alpha {
+        let (aa1, aa2) = (d.stage(0, TSS_ALPHAARG1), d.stage(0, TSS_ALPHAARG2));
+        (TOP_SELECTARG2, aa1, aa2)
+    } else {
+        stage_or_after(TSS_ALPHAOP, [TSS_ALPHAARG1, TSS_ALPHAARG2])
+    };
     if [a1, a2, aa1, aa2].into_iter().any(arg_is_factor) {
         api::constant_color_value(cpu, d.state(RS_TEXTUREFACTOR));
     }
-    let color = pick(d.stage(0, TSS_COLOROP), a1, a2);
+    let color = pick(op, a1, a2);
     let (f, factor, local, other) = pick(alpha_op, aa1, aa2);
     // The alpha unit's factor is alpha already.
     let factor = match factor {
