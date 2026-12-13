@@ -36,12 +36,8 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   says `run-lock: waiting for ...` on stderr, so a script that polls
   `/api/status` should watch stderr too. `rust-dos-lock status` lists
   the runs holding it with their debug servers.
-- **Build mode:** use a release build for a game check, a comparison or
-  a timing. A dev build runs other code (debug assertions, overflow
-  checks) and falls behind guest time in many scenes, which changes
-  timing-sensitive behaviour. "Choosing a build profile" below says when
-  a dev build is worth it, and what to do when one can't keep up:
-  `--deterministic` hides some bugs, so it isn't always the answer.
+- **Build mode:** use a release build. "Choosing a build profile" below
+  says when a dev build is allowed instead.
 - **No window:** `SDL_VIDEO_DRIVER=dummy` needs no window, and without a
   window `audio_output=auto` plays on the null output unless
   `SDL_AUDIO_DRIVER` names a driver. Nothing reaches the speakers, the
@@ -109,58 +105,64 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
 
 ### Choosing a build profile
 
-Use the cheapest check that can answer the question. Clippy also checks
-compilation, so use `cargo check` for compile errors while iterating
-when you aren't already running Clippy. When a test has to run
-locally, target the relevant case. This workspace's test profile
-optimizes at level 1 and keeps debug assertions and overflow checks.
+**Use release.** Build with `cargo build --release` and run
+`$CARGO_TARGET_DIR/release/rust-dos`. The game check (step 3 in
+AGENTS.md), comparisons and timings always use release.
 
-The lifecycle's game check (step 3 in AGENTS.md), a comparison and a
-timing always run the `--release` program, against a build of main in
-the same profile. The choice here is only for reproducing a problem and
-iterating on a fix before that check. Reuse a current binary that
-already has your edit when there is one. Otherwise pick the profile
-from what follows, once, at the start. Never build or replay a second
-profile just to decide.
+While you reproduce a bug and iterate on a fix, you may use dev
+(`cargo build --bin rust-dos`) instead, but only if all five answers
+below are yes. Decide once, at the start. Never build or run both
+profiles to compare them.
 
-**Release is the default.** Take dev (`cargo build --bin rust-dos`)
-only when all of these hold, or when you need its full debug symbols
-for a debugger:
+1. **Is the dev cache warm?** You already built rust-dos in dev in this
+   slot during this task. `cargo test` and `cargo clippy` don't count:
+   they build other things. A first dev build compiles every dependency
+   and takes 3 to 11 minutes.
+2. **Are several rebuilds ahead?** A dev rebuild saves minutes only
+   after a warm cache, so one or two rebuilds don't pay.
+3. **Can dev keep up with this program?** Yes for a protected-mode DOS
+   program (it runs on the recompiler) and for a real-mode program at
+   low fixed cycles, about 10,000. No for built-in Windows, for software
+   3dfx or ToadForce drawing, and for a real-mode program at high
+   cycles. Also yes if the repro runs with `--deterministic` and shows
+   the bug there (see below).
+4. **Does the bug avoid code that dev runs differently?** Dev panics on
+   integer overflow where release wraps, runs `debug_assert!`, and takes
+   the other branch of `cfg!(debug_assertions)`, such as `CHECK_KEPT` in
+   `src/win32/ddraw/d3d/hal/toadforce.rs`.
+5. **Does the slot's drive have 20 GB free?** A dev build takes about
+   8.6 GB, against 1.4 GB for release.
 
-- **The dev cache is warm:** the slot's `debug/` directory holds a dev
-  build of rust-dos from earlier in this task. `cargo test` and Clippy
-  don't warm it: tests build in the test profile and Clippy builds no
-  binaries, and profiles don't share compiled crates
-  (`docs/cargo-targets.md`). The first dev build in a slot is a clean
-  build of every dependency, 3 to 11 minutes in the study below.
-- **Several rebuilds are ahead,** so dev's shorter rebuilds can add up.
-- **The repro keeps up in dev:** its time goes to work that dev runs
-  close to release's speed (the next table). A repro that runs under
-  `--deterministic` and shows the bug there needn't: a slow run stays in
-  step and costs only wall time (below).
-- **The path you chase runs the same in dev** (below).
-- **The slot's drive has room** for a dev build (below).
+You may also use dev when you need a debugger with full symbols.
 
-What makes dev fall behind is how much of the emulator's own Rust code
-runs for each guest second, not whether the program is DOS or Windows.
-`core=auto` runs a program on the recompiler from its first switch to
-protected mode, and in big real mode, and other real-mode programs on
-the interpreter (CONFIGURATION.md, `core`; `docs/dynrec.md`). The
-interpreter is Rust code that runs for each instruction. The recompiler
-runs the host code it generated, which dev doesn't slow down, though the
-translation, the instructions it hands back to the interpreter and the
-devices are still Rust code: DOS Quake below took 1.49x the CPU in dev.
+**If you use dev:**
 
-| Where the repro spends its time | Dev |
-| --- | --- |
-| A protected-mode program on the recompiler | can keep up |
-| A real-mode program on the interpreter at low fixed cycles | can keep up |
-| The interpreter at high fixed cycles | falls behind |
-| Built-in Windows (`win32=true`) | falls behind |
-| Software 3dfx or ToadForce drawing, which `--deterministic` uses | falls behind |
+- Run `$CARGO_TARGET_DIR/debug/rust-dos`. The examples in this file and
+  the game-polish skill use the `release` path, which still holds an
+  older build without your edit.
+- Check that it keeps up. Start it with a fixed `--cycles`, and read
+  `activity.emulated_ns` from `/api/status` twice, at least five wall
+  seconds apart, while the program runs (not while it loads). If the
+  emulated time is less than 0.95 of the wall time, dev falls behind.
+  Don't check under `cycles=auto`: `auto` slows the guest down to match
+  the host, so the ratio looks fine even when dev is too slow.
+- If it falls behind, switch to release and stay there. A run that falls
+  behind gives the program other timing, so a sound or timer bug can
+  hide and a broken fix can look like it works.
+- A panic that only dev shows is a real bug. File an issue for it, then
+  go on with release.
+- Leave `debug/` in place when you finish: the test and Clippy builds
+  live there too.
 
-The study behind these rows ran on one host (Core i7-13700HX) at commit
-48f7931f9, with desktop defaults, over 12 guest seconds per scene:
+**`--deterministic`** keeps a slow run in step, but it changes what
+runs: the Voodoo cards and the ToadForce draw in software, `cycles` is
+fixed, and input arrives only while the machine is paused
+("Deterministic comparisons" in `docs/comparing-builds.md`). Use it only
+when the bug shows under it. Never use it for a bug in OpenGL drawing,
+in `cycles=auto` pacing or in the timing of live input.
+
+**Where these rules come from.** A study on one host (Core i7-13700HX,
+commit 48f7931f9, `-j 4`) ran four scenes for 12 guest seconds:
 
 | Scene | Fixed cycles | Dev wall time / release | Dev CPU time / release |
 | --- | ---: | ---: | ---: |
@@ -169,69 +171,16 @@ The study behind these rows ran on one host (Core i7-13700HX) at commit
 | Wages of War menu, built-in Windows 98 SE | 100,000 | 2.68x | 7.88x |
 | G-Police mission 1, built-in Windows, software Voodoo3 | 200,000 | 4.13x | 12.33x |
 
-Prehistorik 2 kept up only because 10,000 cycles leaves the host idle
-most of the time: at 7x the CPU, a higher setting falls behind. The
-study built with `-j 4`. Clean builds took 196 to 665 s in dev and 256
-to 667 s in release, in two passes, as cargo's timing reports give them. After a one-line change to the
-library, with both caches warm, dev rebuilt in 70 s and release in
-230 s, so a warm dev rebuild saves about 160 s. The jobs also cap the
-threads rustc gives a crate's code (`docs/cargo-targets.md`), so with
-more jobs release's rebuild, most of which is optimizing, can take far
-less, and dev saves less. A replay that runs 2.7x as long in dev gives
-the saving back once the release replays between two rebuilds add up to
-about 95 s. Use these figures as the estimate. A wall time you note in
-your own work is an estimate too, taken in the shared hold of the run
-lock: never quote one as a timing.
-
-**Dev runs other code.** It keeps overflow checks, so arithmetic that
-release wraps panics, and its `debug_assert!`s run. Code behind
-`cfg!(debug_assertions)` takes another path: the ToadForce HAL
-(`CHECK_KEPT` in `src/win32/ddraw/d3d/hal/toadforce.rs`) binds the
-target again on every draw and checks it, where release keeps the bind.
-Use release for a bug in such a path, and for a crash that a dev panic
-stops short of. A dev-only panic is a bug worth an issue, but it isn't
-the one you came for.
-
-**Dev takes disk.** The study's slot held 8.6 GB in `debug/` against
-1.4 GB in `release/`. Use release when the slot's drive has less than
-about 20 GB free, the room a new slot needs (`docs/cargo-targets.md`).
-Leave `debug/` in place when the task ends: `cargo test` and Clippy
-keep their builds there too, and deleting it makes the slot's next task
-compile all their dependencies again.
-
-**The dev program is `$CARGO_TARGET_DIR/debug/rust-dos`** (`.exe` on
-Windows). The examples in this file and the game-polish skill launch
-`target/release/rust-dos`. Change that path for a dev run, or you run
-the release program from before your edit, which a slot that ever built
-release still holds.
-
-**Check that a dev run keeps up.** At a fixed `--cycles`, sample
-`activity.emulated_ns` in `/api/status` twice, five or more wall seconds
-apart, while the program runs rather than loads. Emulated nanoseconds
-over wall nanoseconds below about 0.95 means it falls behind. Under
-`cycles=auto` the ratio stays near 1 even then, as `auto` lowers the
-speed until the host keeps up: read `frame.cpu_use` in `/api/stats`
-instead, where near 100 while the program runs means the host, not the
-program, sets the speed, and the run falls behind. `auto` also runs a
-protected-mode program at max on purpose while it computes or keeps
-the system busy (`auto_busy_os`), and release shows near 100 then too:
-for such a program, make the check at a fixed `--cycles`. A run without
-`--deterministic` that falls behind is another run: `cycles=auto`
-settles lower, the guest sees other timing, a sound or timer bug may
-not show, and a fix can look like it worked when it didn't. Switch to
-release once and stay there, unless the bug shows under
-`--deterministic` (next paragraph).
-
-`--deterministic` with a fixed `--cycles` keeps a slow run in step, but
-it changes what runs: the Voodoo cards and the ToadForce draw in
-software, `cycles` is the fixed number and not what `auto` chose, input
-lands only while the machine is paused, and the clock starts at
-`--start-time` ("Deterministic comparisons" in
-`docs/comparing-builds.md`). Use it on dev only for a bug that shows
-under it, such as one that a plan of `fixtures/run.py` replays, and if
-the bug doesn't show there, switch to release without it. For a bug in
-OpenGL drawing, in `cycles=auto` pacing or in the timing of live input,
-use release without it.
+Dev is slow where the emulator's own Rust code does the work: the
+interpreter, built-in Windows and software drawing. The recompiler's
+generated code runs as fast in dev, which is why Quake kept up.
+Prehistorik 2 kept up only because 10,000 cycles leaves the host mostly
+idle. Clean builds took 196 to 665 s in dev and 256 to 667 s in release.
+After a one-line change, dev rebuilt in 70 s and release in 230 s. That
+160 s saving shrinks with more jobs, and a replay that runs 2.7x as long
+in dev uses it up after about 95 s of release replay time. Wall times
+like these are estimates for this choice, not timings: never quote them
+as evidence.
 
 All examples below use `H=localhost:8086` and `J='-H content-type:application/json'`.
 
