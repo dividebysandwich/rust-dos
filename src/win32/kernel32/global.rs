@@ -329,6 +329,7 @@ pub(crate) fn lock_count(cpu: &Cpu, handle: u32) -> Option<u64> {
 fn lock_changes(cpu: &mut Cpu, handle: u32) {
     crate::idle::changes_held(cpu, crate::idle::Held::Moveable(handle));
     crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
 }
 
 /// GlobalLock(handle) and LocalLock: the block's address, a moveable
@@ -337,6 +338,7 @@ pub(super) fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     if !is_moveable(handle) {
         crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
         return Some(handle);
     }
     lock_changes(cpu, handle);
@@ -358,6 +360,7 @@ pub(super) fn global_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     if !is_moveable(handle) {
         crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
         return Some(FALSE);
     }
     lock_changes(cpu, handle);

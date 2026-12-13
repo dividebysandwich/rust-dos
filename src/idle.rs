@@ -1482,8 +1482,9 @@ fn held_value(cpu: &Cpu, key: Held) -> Option<u64> {
 }
 
 /// The built-in Windows' service running is about to change `key`. What
-/// it held before the first such change in the proof is kept, and every
-/// later visit of the head has to find it so (`held_as_before`): the
+/// it held before the first such change in the proof is kept, as it is
+/// again at each new base (`rebase_threads`), and the visits of the head
+/// that may prove the loop have to find it so (`held_as_before`): the
 /// service may then say it changed nothing but RAM and registers
 /// (`pure_call`), as for kernel objects (`changes_object`). GeoSafari's
 /// Director 5 projector takes a DC of the cache with GetDCEx, sets its
@@ -1556,9 +1557,17 @@ pub fn thread_switched(cpu: &mut Cpu, from: u32, to: u32) {
 /// switches between them (`thread_switched`), and none followed yet.
 fn rebase_threads(cpu: &mut Cpu) {
     let rotation = crate::win32::thread::rotation(&cpu.bus.win32);
+    let held: Vec<(Held, Option<u64>)> = cpu
+        .bus
+        .observe
+        .held
+        .iter()
+        .map(|&(key, _)| (key, held_value(cpu, key)))
+        .collect();
     let o = &mut cpu.bus.observe;
     o.rotation = Some(Box::new(rotation));
     o.switches.clear();
+    o.held = held;
 }
 
 /// Where the passes since the base switched threads, the bytes of the
@@ -2149,9 +2158,6 @@ fn visit(cpu: &mut Cpu, now: u64) {
     if !periods_as_before(cpu) {
         return cpu.bus.observe.fail("periods");
     }
-    if !held_as_before(cpu) {
-        return cpu.bus.observe.fail("held");
-    }
     let mut key = cpu.idle_key();
     if cpu.bus.observe.tainted {
         key.regs.gpr[0] &= !0xFF;
@@ -2181,6 +2187,22 @@ fn visit(cpu: &mut Cpu, now: u64) {
         Phase::Count { base, loose, .. } if same_but(&base.key, &visit.key, *loose) => Step::Count,
         Phase::Verify { .. } | Phase::Count { .. } => return,
     };
+    // The state outside RAM that the services changed comes round with the
+    // registers and RAM, at the visits that may prove the loop: a loop
+    // whose passes take turns, as GeoSafari's Director 5 projector draws
+    // two sprites in turn through one DC of the cache, which keeps the
+    // window it was last taken for, finds it otherwise between them.
+    if matches!(step, Step::Compare | Step::Count) && !held_as_before(cpu) {
+        // TEMP diagnostic (#4173): which held state differs.
+        for &(k, v) in &cpu.bus.observe.held {
+            let now = held_value(cpu, k);
+            if now != v {
+                eprintln!("[IDLEHELD] {k:?} was {v:?} now {now:?} at {}", cpu.bus.clock.icount);
+            }
+        }
+        return cpu.bus.observe.fail("held");
+    }
+    let o = &mut cpu.bus.observe;
     match step {
         Step::Start => {
             o.stats.starts += 1;

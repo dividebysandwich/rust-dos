@@ -143,7 +143,7 @@ impl Drift {
                     let mask = crate::cpu::alu::size_mask(size);
                     let [d, s, h] = [dst, src, hi].map(|o| read_operand(&state, o, size));
                     let (reads_dst, reads_src) = match op {
-                        CountOp::Mov => (false, true),
+                        CountOp::Mov | CountOp::Lea => (false, true),
                         CountOp::Inc | CountOp::Dec | CountOp::Neg | CountOp::Not => (true, false),
                         _ => (true, true),
                     };
@@ -172,7 +172,7 @@ impl Drift {
                     let twice = dst.0.is_some() && dst == src && sd == ss;
                     let moved = sd | ss | sh != 0;
                     let after_step = match op {
-                        CountOp::Mov => ss,
+                        CountOp::Mov | CountOp::Lea => ss,
                         CountOp::Inc | CountOp::Dec => sd,
                         CountOp::Add | CountOp::Adc => sd.wrapping_add(ss),
                         CountOp::Sub | CountOp::Sbb | CountOp::Cmp => sd.wrapping_sub(ss),

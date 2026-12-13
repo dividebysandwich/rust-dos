@@ -2771,6 +2771,51 @@ fn an_idle_loop_that_waits_for_a_deadline_by_get_tick_count_is_skipped_to_it() {
     assert!(stats.skipped / stats.proofs > 4 * ms, "{stats:?}");
 }
 
+/// The same wait, with the time worked out by LEA in every pass, as
+/// GeoSafari's Director 5 projector works out its next deadline from
+/// timeGetTime (#4173): LEA adds a constant to the time it read, and the
+/// passes skipped still run up to the deadline.
+#[test]
+fn an_idle_loop_that_works_out_its_wait_by_lea_is_skipped_to_the_deadline() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetTickCount"])];
+    let image = program(BASE, false, imports, &[0; 8], |a, l| {
+        let mut spin = a.create_label();
+        a.call(l.import(0))?;
+        a.mov(ebx, eax)?;
+        a.set_label(&mut spin)?;
+        a.inc(dword_ptr(l.data))?;
+        a.call(l.import(0))?;
+        a.lea(ecx, dword_ptr(eax - 200))?;
+        a.cmp(ecx, ebx)?;
+        a.jl(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let start = |name: &str, core: CoreMode, skip: bool| {
+        let mut cpu = machine(name, image.clone());
+        cpu.core = core;
+        cpu.bus.observe.enabled = skip;
+        cpu
+    };
+    rust_dos::hosttime::fix(
+        chrono::NaiveDate::from_ymd_opt(2026, 9, 25)
+            .unwrap()
+            .and_hms_opt(14, 3, 5),
+    );
+    let mut plain = start("lea_deadline_plain", CoreMode::Normal, false);
+    let mut skipping = start("lea_deadline_skipping", CoreMode::Dynamic, true);
+    let run = dyndiff::lockstep(&mut plain, &mut skipping, 60, 1_000_000, |_, _| {});
+    if let Err(e) = run {
+        panic!("{e}\n  {:?}", skipping.bus.observe.stats);
+    }
+    assert_eq!(plain.errorlevel, 0x2A, "the wait ended");
+    let stats = &skipping.bus.observe.stats;
+    assert_eq!(skipping.errorlevel, 0x2A, "{stats:?}");
+    let ms = skipping.bus.clock.cycles_per_ms() as u64;
+    assert!(stats.proofs >= 1 && stats.skipped > 100 * ms, "{stats:?}");
+    assert!(stats.skipped / stats.proofs > 4 * ms, "{stats:?}");
+}
+
 /// Run a loop that waits 200 ms by GetTickCount and in every pass calls
 /// the functions of `pass` with the object `create` made (and a timeout
 /// of 0 where it says so), on a machine that skips passes and one that

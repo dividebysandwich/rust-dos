@@ -1892,7 +1892,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
             && let Some(why) = cpu.bus.observe.failed_why()
         {
             diag_why(0x8000_0000 | id);
-            eprintln!("[IDLEFAIL] {} {}", why, crate::win32::stubs::function_name(id).unwrap_or_default());
+            eprintln!("[IDLEFAIL] {} {} at {}", why, crate::win32::stubs::function_name(id).unwrap_or_default(), cpu.bus.clock.icount);
         }
     }
     cpu.bus.disk_io.clear();

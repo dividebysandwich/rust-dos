@@ -16,6 +16,9 @@
 //! it:
 //!
 //! - MOV, PUSH and POP copy them, between registers and RAM;
+//! - LEA adds a constant to one, from the base register of its address
+//!   (or its index, scaled by 1), as a loop that reads the clock works
+//!   out the time it waits for (GeoSafari's Director 5 projector, #4173);
 //! - INC, DEC, ADD and SUB move them on, by a constant or by a value the
 //!   counts don't reach;
 //! - CMP and TEST compare them with such a value, and set flags;
@@ -242,6 +245,8 @@ pub(super) fn set_cell(cpu: &mut Cpu, cell: Cell, value: u8) {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum CountOp {
     Mov,
+    /// LEA: `src` plus the constant in `hi`, which no step changes.
+    Lea,
     Inc,
     Dec,
     Add,
@@ -275,6 +280,7 @@ impl CountOp {
         let value = |(r, f): (u32, u32)| Some((Some(r), None, f));
         match self {
             CountOp::Mov => Some((Some(src), None, 0)),
+            CountOp::Lea => Some((Some(src.wrapping_add(hi) & m), None, 0)),
             CountOp::Inc => {
                 let (r, f) = alu::add(size, dst, 1, false);
                 Some((Some(r), None, f & !alu::CF))
@@ -327,7 +333,7 @@ impl CountOp {
     fn sets(self) -> u32 {
         use crate::cpu::alu::{ARITH, CF, OF};
         match self {
-            CountOp::Mov | CountOp::Not | CountOp::Extend => 0,
+            CountOp::Mov | CountOp::Lea | CountOp::Not | CountOp::Extend => 0,
             CountOp::Inc | CountOp::Dec => ARITH & !CF,
             CountOp::Mul => CF | OF,
             _ => ARITH,
@@ -335,7 +341,7 @@ impl CountOp {
     }
 
     fn reads_dst(self) -> bool {
-        !matches!(self, CountOp::Mov | CountOp::Extend)
+        !matches!(self, CountOp::Mov | CountOp::Lea | CountOp::Extend)
     }
 
     fn writes_dst(self) -> bool {
@@ -693,6 +699,9 @@ fn operation(cpu: &Cpu, instr: &Instruction) -> Option<Operation> {
         return None;
     }
     let mnemonic = instr.mnemonic();
+    if mnemonic == Mnemonic::Lea {
+        return lea(cpu, instr);
+    }
     let op = match (mnemonic, instr.op_count()) {
         (Mnemonic::Mov | Mnemonic::Push | Mnemonic::Pop, _) => CountOp::Mov,
         (Mnemonic::Inc, 1) => CountOp::Inc,
@@ -782,6 +791,44 @@ fn operation(cpu: &Cpu, instr: &Instruction) -> Option<Operation> {
         src,
         hi: None,
         carry,
+    })
+}
+
+/// LEA with a 32-bit address into a 32-bit or 16-bit register: the
+/// address's base register (or, with no base, its index scaled by 1) as
+/// `src`, and the rest of the address, which holds no count, as the
+/// constant in `hi`. The destination takes the sum's low bytes. Where the
+/// other register of the address holds a count too, `record` finds it read
+/// and not followed, and the proof ends there.
+fn lea(cpu: &Cpu, instr: &Instruction) -> Option<Operation> {
+    let size = size_of(instr, 0)?;
+    if instr.op1_kind() != OpKind::Memory
+        || !matches!(size, 2 | 4)
+        || !instr.memory_base().is_gpr32() && !instr.memory_index().is_gpr32()
+    {
+        return None;
+    }
+    let (base, index) = (instr.memory_base(), instr.memory_index());
+    let (from, other, scale) = if base != Register::None {
+        (base, index, instr.memory_index_scale())
+    } else if instr.memory_index_scale() == 1 {
+        (index, Register::None, 0)
+    } else {
+        return None;
+    };
+    let (cell, _) = reg_cells(from)?;
+    let other = match other {
+        Register::None => 0,
+        r => cpu.reg(r) as u32,
+    };
+    let offset = instr.memory_displacement32().wrapping_add(other.wrapping_mul(scale));
+    Some(Operation {
+        op: CountOp::Lea,
+        size,
+        dst: place(cpu, instr, 0, size, true)?,
+        src: Place::Reg(cell),
+        hi: Some(Place::Imm(offset)),
+        carry: false,
     })
 }
 
