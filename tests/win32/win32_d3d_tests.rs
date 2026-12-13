@@ -5995,6 +5995,7 @@ fn the_rgb_device_biases_depth() {
 
 const TA_CURRENT: u32 = 1;
 const TA_SPECULAR: u32 = 4;
+const D3DFVF_SPECULAR: u32 = 0x80;
 const TSS_COLORARG1: u32 = 2;
 const TSS_COLORARG2: u32 = 3;
 
@@ -6126,11 +6127,17 @@ fn a_stage_after_the_textured_ones_blends_by_the_current_alpha_in_argument_order
     // alpha, whose black half is clear, blends by the texture's alpha:
     // the white half stays, and the clear one takes the diffuse color.
     // BLENDDIFFUSEALPHA(DIFFUSE, CURRENT) takes the diffuse color by its
-    // alpha, which is opaque, all over. ADD(CURRENT, SPECULAR) of
-    // vertices without a specular color adds black: the texture stays.
-    // ADD(CURRENT, CURRENT) doubles the texture's white and black, which
-    // stay as they are.
-    let fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | 0x200;
+    // alpha, which is opaque, all over. ADD(CURRENT, SPECULAR) adds the
+    // vertices' black specular color: the texture stays. ADD(CURRENT,
+    // CURRENT) doubles the texture's white and black, which stay as they
+    // are.
+    let fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | 0x200;
+    // The vertices of `two_set_quad`, nine words each, with a black
+    // specular color after the diffuse one.
+    let quad: Vec<u32> = two_set_quad(None, None, 0xFF40_6080)
+        .chunks(9)
+        .flat_map(|v| [&v[..5], &[0][..], &v[5..]].concat())
+        .collect();
     let color = [0x40, 0x60, 0x80];
     #[rustfmt::skip]
     let cases = [
@@ -6148,7 +6155,7 @@ fn a_stage_after_the_textured_ones_blends_by_the_current_alpha_in_argument_order
             stage_state(1, TSS_COLORARG2, arg2),
             stage_state(1, TSS_ALPHAOP, TOP_SELECTARG1),
             stage_state(1, TSS_ALPHAARG1, TA_CURRENT),
-            Step::World(fvf, two_set_quad(None, None, 0xFF40_6080), 6),
+            Step::World(fvf, quad.clone(), 6),
         ];
         let scene = Scene {
             texture_alpha: alpha,
