@@ -3420,10 +3420,17 @@ fn keyed_texels_with_alpha_below_half_are_drawn_on_a_voodoo3() {
     let cases = [
         (vec![], [255, 255, 255], None),
         (blend(), [119, 119, 255], left_out),
-        ([blend(), diffuse()].concat(), [128, 128, 255], None),
+        (
+            [blend(), diffuse()].into_iter().flatten().collect(),
+            [128, 128, 255],
+            None,
+        ),
         (greater_0(), [255, 255, 255], left_out),
         (
-            [greater_0(), blend(), diffuse()].concat(),
+            [greater_0(), blend(), diffuse()]
+                .into_iter()
+                .flatten()
+                .collect(),
             [128, 128, 255],
             None,
         ),
