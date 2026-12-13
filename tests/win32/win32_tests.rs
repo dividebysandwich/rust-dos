@@ -6568,24 +6568,26 @@ fn a_dos_program_starts_after_its_caller_goes_on() {
 }
 
 /// A parent that starts the DOS program `line` with CreateProcessA and
-/// polls it without blocking until it ends: with GetExitCodeProcess and
-/// Sleep(0), or with `zero_waits`, WaitForSingleObject with a timeout of
-/// 0. It ends with the program's exit code.
-fn dos_child_poller(line: &str, zero_waits: bool) -> Vec<u8> {
+/// polls it without blocking (`how`) until it ends, then ends with the
+/// program's exit code.
+fn dos_child_poller(line: &str, how: Poll) -> Vec<u8> {
     let names: &[&str] = &[
         "CreateProcessA",
         "WaitForSingleObject",
         "GetExitCodeProcess",
         "Sleep",
         "ExitProcess",
+        "GetFileAttributesA",
     ];
-    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let user: &[&str] = &["PeekMessageA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("USER32.DLL", user)];
     // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at 0x90,
-    // the exit code at 0xA0.
+    // the exit code at 0xA0, a MSG at 0xB0, the marker's name at 0xD0.
     let mut data = line.as_bytes().to_vec();
     assert!(data.len() < 0x40);
-    data.resize(0xB0, 0);
+    data.resize(0xD0, 0);
     data[0x40] = 68;
+    data.extend_from_slice(b"C:\\MARK.TXT\0");
     program(BASE, false, imports, &data, |a, l| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
         let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
@@ -6594,23 +6596,39 @@ fn dos_child_poller(line: &str, zero_waits: bool) -> Vec<u8> {
         let mut again = a.create_label();
         let mut ended = a.create_label();
         a.set_label(&mut again)?;
-        if zero_waits {
-            a.push(0)?;
-            a.push(dword_ptr(l.at(0x90)))?;
-            a.call(f("WaitForSingleObject"))?;
-            a.test(eax, eax)?;
-            a.je(ended)?;
-        } else {
-            a.push(l.at(0xA0) as i32)?;
-            a.push(dword_ptr(l.at(0x90)))?;
-            a.call(f("GetExitCodeProcess"))?;
-            a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
-            a.jne(ended)?;
-            a.push(0)?;
-            a.call(f("Sleep"))?;
+        match how {
+            Poll::ZeroWaits => {
+                a.push(0)?;
+                a.push(dword_ptr(l.at(0x90)))?;
+                a.call(f("WaitForSingleObject"))?;
+                a.test(eax, eax)?;
+                a.je(ended)?;
+            }
+            Poll::ExitCode => {
+                a.push(l.at(0xA0) as i32)?;
+                a.push(dword_ptr(l.at(0x90)))?;
+                a.call(f("GetExitCodeProcess"))?;
+                a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
+                a.jne(ended)?;
+                a.push(0)?;
+                a.call(f("Sleep"))?;
+            }
+            Poll::Messages => {
+                // PeekMessage with PM_REMOVE until the program's file
+                // is there, never looking at the process.
+                push_args(a, &[l.at(0xB0) as i32, 0, 0, 0, 1])?;
+                a.call(l.import(names.len()))?;
+                a.push(l.at(0xD0) as i32)?;
+                a.call(f("GetFileAttributesA"))?;
+                a.cmp(eax, -1)?;
+                a.jne(ended)?;
+            }
         }
         a.jmp(again)?;
         a.set_label(&mut ended)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
         a.push(l.at(0xA0) as i32)?;
         a.push(dword_ptr(l.at(0x90)))?;
         a.call(f("GetExitCodeProcess"))?;
@@ -6620,14 +6638,31 @@ fn dos_child_poller(line: &str, zero_waits: bool) -> Vec<u8> {
     })
 }
 
+/// How `dos_child_poller` looks for its DOS program's end.
+#[derive(Clone, Copy, Debug)]
+enum Poll {
+    /// GetExitCodeProcess and Sleep(0).
+    ExitCode,
+    /// WaitForSingleObject with a timeout of 0.
+    ZeroWaits,
+    /// PeekMessage, until the program's file is there.
+    Messages,
+}
+
 /// A parent that polls its DOS program without ever blocking sees it
-/// end, as on Windows 98 SE, where the program runs beside it: a
-/// GetExitCodeProcess that says STILL_ACTIVE, or a wait for it that
-/// times out at once, lets it start when the next service returns.
+/// end, as on Windows 98 SE, where the program runs beside it
+/// (fixtures/probe-dos-child-suspended, `dospoll.c`): a
+/// GetExitCodeProcess that says STILL_ACTIVE, a wait for it that times
+/// out at once, or a PeekMessage that finds the queue empty lets it
+/// start when the next service returns.
 #[test]
 fn a_dos_program_polled_without_blocking_runs_and_ends() {
-    for (test, zero_waits) in [("dos_child_polled", false), ("dos_child_zero_waits", true)] {
-        let parent = dos_child_poller("C:\\MARK.COM Z", zero_waits);
+    for (test, how) in [
+        ("dos_child_polled", Poll::ExitCode),
+        ("dos_child_zero_waits", Poll::ZeroWaits),
+        ("dos_child_peeked", Poll::Messages),
+    ] {
+        let parent = dos_child_poller("C:\\MARK.COM Z", how);
         let base = scratch(test, &[]);
         fs::write(base.join("T.EXE"), parent).unwrap();
         fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();

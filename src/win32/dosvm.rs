@@ -41,19 +41,24 @@
 //! start, once the other Windows threads wait too. A thread that looks at
 //! whether it has ended, with GetExitCodeProcess or GetExitCodeThread
 //! (STILL_ACTIVE) or a wait of any length for its process or thread, lets
-//! it start when the next service returns (`polled`), so a loop that polls
-//! it without blocking sees it end. That is as close to running beside it
-//! as one first megabyte allows. Once it starts, it runs to its end while
-//! the Windows programs wait, so a program that watches it as it runs (a
-//! loop that sleeps and looks for a file the DOS program writes) sees all
-//! of its work at once, where Windows 98 lets the two take turns. A
-//! program that waits for its work without looking at its process or
-//! thread and without letting every thread block (a loop that never
-//! sleeps, or sleeps with Sleep(0), which only yields, and looks for a
-//! file) waits for ever. If the session's last process ends first, DOS
-//! runs the program after the session (`session_ending`): Crimson Skies'
-//! setup starts a batch file that deletes the setup's own program, in a
-//! loop that ends once the setup has ended and its file isn't in use.
+//! it start when the next service returns (`polled`), and so does a
+//! PeekMessage that finds the thread's queue empty (`queue_empty`). So the
+//! first look right after CreateProcessA finds it running, and a loop that
+//! polls it without blocking, with GetExitCodeProcess and Sleep(0), waits
+//! that time out at once or PeekMessage, sees it end, as on Windows 98 SE
+//! (`dospoll.c` in the probe's folder). That is as close to running beside
+//! it as one first megabyte allows. Once it starts, it runs to its end
+//! while the Windows programs wait, so a program that watches it as it
+//! runs (a loop that sleeps and looks for a file the DOS program writes)
+//! sees all of its work at once, where Windows 98 lets the two take turns.
+//! A program that waits for its work without looking at its process or
+//! thread, without letting every thread block and without peeking at its
+//! messages (a loop of Sleep(0), which only yields, that looks for a file)
+//! waits for ever. If the session's last process ends first, DOS runs the
+//! program after the session (`session_ending`), with the limits in
+//! #4169: Crimson Skies' setup starts a batch file that deletes the
+//! setup's own program, in a loop that ends once the setup has ended and
+//! its file isn't in use.
 //!
 //! A Win16 task's DOS program starts when the service that started it
 //! returns, and the task goes on after it has ended, having been told
@@ -646,6 +651,20 @@ pub fn polled(cpu: &mut Cpu, objects: &[u32]) {
     *dosvm.polled = true;
 }
 
+/// A PeekMessage found the thread's queue empty. A program that runs
+/// its own loop of PeekMessage never blocks, and on Windows 98 its DOS
+/// program runs beside it (fixtures/probe-dos-child-suspended, case J).
+/// Here the first DOS program that waits starts when the next service
+/// returns, as after a poll (`polled`). Whether one waits.
+pub fn queue_empty(cpu: &mut Cpu) -> bool {
+    let dosvm = &mut cpu.bus.win32.dosvm;
+    if dosvm.waiting.is_empty() {
+        return false;
+    }
+    *dosvm.polled = true;
+    true
+}
+
 /// A service returned after a thread polled a DOS program that waits
 /// (`polled`): the first that waits starts now, in the context of the
 /// thread whose service returned.
@@ -684,10 +703,11 @@ pub fn start_waiting(cpu: &mut Cpu) -> bool {
 
 /// The session's last process ended with DOS programs still waiting to
 /// start: DOS runs them, in order, once the session has ended, as the
-/// command lines they were given, each in its folder. Windows 98 has
-/// run them beside the program that started them, which has ended,
-/// and the DOS prompt comes back to the folders it had. Their process
-/// objects go with the session's.
+/// command lines they were given, each in its folder, and the DOS
+/// prompt comes back to the folders it had. Their process objects go
+/// with the session's. On Windows 98 they would have run beside the
+/// program that started them, inside the session; no probe has shown
+/// what 98 SE does with one whose creator ends first (#4169).
 pub fn session_ending(cpu: &mut Cpu) {
     let waiting = std::mem::take(&mut *cpu.bus.win32.dosvm.waiting);
     *cpu.bus.win32.dosvm.polled = false;

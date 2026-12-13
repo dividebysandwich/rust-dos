@@ -1457,12 +1457,16 @@ pub fn peek_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else if result.is_some() {
         crate::idle::message_found(cpu);
     }
+    // An empty queue is also where a DOS program that waits may start
+    // (`dosvm::queue_empty`).
+    let dos = result == Some(FALSE) && crate::win32::dosvm::queue_empty(cpu);
     // Found nothing and changed nothing: an idle proof goes through it,
     // up to when the thread's next timer is due. It read no RAM but its
     // arguments: the queue it looked in is the system's, and the message
     // is written only where one is found.
     if let Some(before) = before
         && result == Some(FALSE)
+        && !dos
         && quiet(cpu).is_some_and(|after| after == before)
     {
         let tid = current_tid(cpu);

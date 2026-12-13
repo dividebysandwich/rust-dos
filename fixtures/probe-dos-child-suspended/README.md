@@ -72,17 +72,51 @@ asks for its exit code: each file appears about 1977 ms after
   program starts at once all the same. In case A, which goes through
   COMMAND.COM, the exit code is 103h (STILL_ACTIVE) and a wait times
   out while it runs.
-- `ResumeThread` of the DOS program's thread gives FFFFFFFFh. The error
-  code it leaves (2) is the one an earlier call left: the probe calls
-  `DeleteFileA` on files that aren't there.
+- `ResumeThread` of the DOS program's thread gives FFFFFFFFh. It logs
+  error 2, which may be left by the probe's earlier `DeleteFileA` calls
+  on files that aren't there; the probe doesn't settle which (#4218).
 - The process's handle is signaled when the program ends, and its exit
-  code is the program's, 0.
-- In case B the second file appears 26 ms after the first. The timer
-  ticks of a DOS machine that hasn't had the processor for a while
-  come at once when it gets it. In case A it doesn't appear within the
-  3 s the probe polls before `ResumeThread`, and it is there after. The
-  probe doesn't depend on their pace.
+  code is 0, which is also DSPW's own (#4218).
+- In case B the second file appears 26 ms after the first. In case A it
+  doesn't appear within the 3 s the probe polls before `ResumeThread`,
+  and it is there after. The probe doesn't show whether the program was
+  held until then or only slow (#4218).
 
 On main, `CreateProcessA` returns only once the DOS program has ended,
 after about 2 s, with both files there, and the exit code is 0 before
 the wait. `ResumeThread` gives FFFFFFFFh there too.
+
+## Polling: `dospoll.c`
+
+`dospoll.c` (DOSPOLL.EXE, built by `build.cmd` too) starts `DSPW.COM`
+five times with `CreateProcessA` and looks at it as a program that
+never blocks would:
+
+| Case | Flags | What it does after `CreateProcessA` |
+|------|-------|-------------------------------------|
+| G | 20h | GetExitCodeProcess and a wait of 0 ms at once |
+| H | 2Ch | the same |
+| I | 20h | a loop of GetExitCodeProcess and Sleep(0) |
+| J | 20h | a loop of WaitForSingleObject with a timeout of 0 |
+| K | 20h | a loop of PeekMessage with PM_REMOVE |
+
+Each loop runs until it sees the program end (I, J) or its second file
+(K), for up to 10 s, and logs when each file appears and after how many
+passes. The log is `C:\DSP\POLL.TXT`. It ran as `DOSSUSP.EXE` did,
+with `--put` of `dospoll.exe` and `dspw.com`, `--run
+'C:\DSP\DOSPOLL.EXE'` and `--log 'C:\DSP\POLL.TXT'`; the logs are
+`results-poll-win98se-86box.txt`, `results-poll-rust-dos-main.txt`
+(main at 0bc4c0cf2) and `results-poll-rust-dos-branch.txt` (this
+branch).
+
+On Windows 98 SE:
+
+- Right after `CreateProcessA`, in cases G and H, the exit code is
+  103h (STILL_ACTIVE), a wait of 0 ms times out (102h), and the first
+  file isn't there.
+- Each loop sees the program run beside it: the first file appears 113
+  to 448 ms after the start and the second about 2 s after it, and the
+  loops in I and J see the program end. None of them blocks.
+
+On main, `CreateProcessA` returns once the program has ended, so every
+loop finds both files and the end on its first pass.
