@@ -2376,6 +2376,30 @@ fn finish(
     if let Some(until) = by_service {
         limit = until;
     }
+    {
+        // TEMP diagnostic: what bounds the skips.
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static N: AtomicU64 = AtomicU64::new(0);
+        let n = N.fetch_add(1, Ordering::Relaxed);
+        if n % 32 == 0 {
+            let src = if by_service.is_some() {
+                "service"
+            } else if cpu.bus.observe.clock_read.is_some_and(|c| c == limit) {
+                "clock"
+            } else if limit == cpu.bus.clock.deadline {
+                "deadline"
+            } else {
+                "port"
+            };
+            eprintln!(
+                "[IDLELIMIT] {} room {} period {} calls {}",
+                src,
+                limit.saturating_sub(visit.icount),
+                period,
+                calls
+            );
+        }
+    }
     // The passes the counters let run the same. Where there was room for
     // one and none does, as when a compare of a counter that a jump reads
     // comes out otherwise in the next pass, the loop is no closer to a
