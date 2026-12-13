@@ -174,6 +174,26 @@ charges the CPU's writes to card memory at AGP's clock
 does: rust-dos has no host bridge, and so none of the PCI-to-PCI bridge
 behind which a real AGP card sits (#4132).
 
+The writes that reach the linear frame buffer write-combined go as AGP
+4x Fast Writes: three clocks of 66 MHz for each 32 bytes, an address
+clock and two clocks of 16 bytes, whatever the width of the accesses
+that filled the burst. That is 5.625 ns a dword, against the Voodoo3's
+15 ns, so a 1600x1200 frame in 32-bit colour takes 10.8 ms to write
+against 28.8 ms. AGP 2.0, 3.5.3.4 (p. 79), moves 16 bytes a clock in 4x
+mode; 3.5.3.5 (pp. 83 and 85) has the core logic pass the CPU's writes
+to the card at 4x, after an address clock; and 4.1.1 (p. 155) gives 4x
+mode's peak of up to 1066 MB/s. The rate is that peak, not a measured
+sustained one. The card takes Fast Writes only with a Pentium III or a
+later `cpu`, since they came with the Pentium III's chipsets (the 440BX
+has none), and only while a program of the built-in Windows runs: a
+real PC needs a display driver that maps the frame buffer
+write-combining through the MTRRs, which rust-dos doesn't model
+(#4116), so the emulator takes its own Windows, whose driver is
+rust-dos's, as the sign. A DOS program, a Windows booted from a disk
+image, which has no driver for the card, and an older `cpu` keep the
+Voodoo3's charge of one clock a dword, as do writes to a VESA mode's
+window at A0000h, which is uncached, and all reads.
+
 The vendor ID is 1234h, which Bochs' and QEMU's VGA uses (as
 1234h:1111h), and the device ID is 7F01h. The subsystem vendor ID is
 1234h and the subsystem ID 5446h ("TF"). Windows matches a driver on
