@@ -34,6 +34,13 @@ fades, through `SetDeviceGammaRamp`, DirectDraw's gamma control and
 Direct3D 8's `SetGammaRamp`, and without the register those showed
 nothing.
 
+The card has also become an AGP card (chapter 2): the status register's
+CAP_LIST bit, which read as 0, now reads as 1, and the capability list
+it announces is at offsets that were reserved. A driver that never
+looks for capabilities sees the same card. The card copies the GeForce4
+MX 440, an AGP 4x card with Fast Writes, and the emulator charges the
+CPU's writes to card memory by that bus.
+
 Two frozen rules were amended to say what the card does, where making
 it do what the text said would have cost the emulator time and no
 program or driver written for the card depends on the difference:
@@ -151,7 +158,7 @@ One function with a type 00h header.
 | 00h | vendor ID | 1234h |
 | 02h | device ID | 7F01h |
 | 04h | command | bit 0 I/O space, bit 1 memory space, both writable; 0003h at power-on |
-| 06h | status | 0000h (no capability list) |
+| 06h | status | 0010h: CAP_LIST, a capability list at 34h |
 | 08h | revision | 00h |
 | 09h | class | 03h, 00h, 00h: VGA-compatible display controller |
 | 10h | BAR 0 | memory, 32-bit, 64 KB: registers |
@@ -160,8 +167,12 @@ One function with a type 00h header.
 | 2Ch | subsystem vendor ID | 1234h |
 | 2Eh | subsystem ID | 5446h |
 | 30h | expansion ROM | 0, not writable |
+| 34h | capabilities pointer | 44h |
 | 3Ch | interrupt line | writable; 11 at power-on |
 | 3Dh | interrupt pin | 01h (INTA#) |
+| 44h | AGP capability identifier | 00200002h: ID 02h, no next item, revision 2.0 |
+| 48h | AGP status | 1F000017h: RQ 32, Fast Writes, 1x, 2x and 4x |
+| 4Ch | AGP command | writable: RQ_DEPTH (bits 31:24), AGP_ENABLE (8), FW_Enable (4) and DATA_RATE (2:0); the other bits read as 0; 0 at power-on |
 
 The other bits of the command register read as 0. The three BARs
 decode while bit 1 is set. A BAR whose base is 0 decodes nothing, and
@@ -191,6 +202,14 @@ a guest sizes it.
 
 The interrupt line register is the guest's to write. The card requests
 IRQ 0 to 15 as it says, and none while it holds a larger value.
+
+The capability is laid out as the AGP Interface Specification,
+Revision 2.0, has it (6.1.6 to 6.1.10, pp. 248 to 250). The card makes
+no AGP requests and has no sideband addressing or addresses over 4 GB,
+and the RQ depth is nominal. What the command register holds changes
+nothing the card does. The card sits on bus 0 with the system's other
+PCI devices, where a real AGP card is behind the host's PCI-to-PCI
+bridge on a bus of its own: the emulator has no such bridge (#4132).
 
 The vendor and device IDs aren't registered to this card. A driver that
 finds them reads `ID` and goes on only when it holds 44414F54h.
