@@ -4369,6 +4369,68 @@ mod tests {
         assert_eq!(user(&mut cpu).input.cursor, (w / 2 + 10, h / 2 + 5));
     }
 
+    /// A process whose second thread, 2, has a window `gone` with a key
+    /// `message` for it queued, and the focus of its queue on another
+    /// window, `focus`, while thread 1 has the foreground. Then `gone`
+    /// goes, which keeps the key for the focus, and thread 2 runs.
+    fn a_key_for_a_window_that_goes(cpu: &mut Cpu, message: u32) -> u32 {
+        message::tests::process_with_threads(cpu, &[1, 2]);
+        let state = user(cpu);
+        let window = |tid| window::Window {
+            tid,
+            ..window::Window::default()
+        };
+        assert_eq!(state.new_window(window(0)), Some(DESKTOP));
+        let front = state.new_window(window(1)).expect("a window");
+        let gone = state.new_window(window(2)).expect("a window");
+        let focus = state.new_window(window(2)).expect("a window");
+        state.desktop = true;
+        state.input.foreground = 1;
+        state.activation_mut(1).focus = front;
+        state.activation_mut(2).focus = focus;
+        state.queue_mut(2).input.push_back(Msg {
+            hwnd: gone,
+            message,
+            wparam: b'A' as u32,
+            ..Msg::default()
+        });
+        message::kill_window_timers(cpu, gone);
+        cpu.bus.win32.processes[0].current = Some(1);
+        focus
+    }
+
+    /// A key queued for a window that is destroyed goes to the focus of
+    /// its own thread's queue, also when another thread has the
+    /// foreground, as on Windows 98 SE (probe-input-state/queues.c,
+    /// "after destroy"). The key used to look for the foreground queue's
+    /// focus, and a thread in the background lost it.
+    #[test]
+    fn a_key_for_a_destroyed_window_goes_to_its_threads_focus() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let focus = a_key_for_a_window_that_goes(&mut cpu, WM_KEYDOWN);
+        let args = [0x10000, 0, 0, 0, 1];
+        assert_eq!(message::peek_message(&mut cpu, &args), Some(TRUE));
+        assert_eq!(cpu.bus.guest_read_32(0x10000), focus);
+        assert_eq!(cpu.bus.guest_read_32(0x10004), WM_KEYDOWN);
+    }
+
+    /// A key thrown away, as one for a destroyed window is once its
+    /// thread has no focus left, moves the key state as one a peek drops
+    /// does: a lost WM_KEYUP doesn't leave GetKeyState with the key held
+    /// down for good.
+    #[test]
+    fn a_key_up_thrown_away_lets_the_key_go() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        a_key_for_a_window_that_goes(&mut cpu, WM_KEYUP);
+        let state = user(&mut cpu);
+        state.activation_mut(2).focus = 0;
+        state.input.set_key(b'A' as usize, true);
+        let args = [0x10000, 0, 0, 0, 1];
+        assert_eq!(message::peek_message(&mut cpu, &args), Some(FALSE));
+        assert!(user(&mut cpu).queue(2).is_some_and(|q| q.input.is_empty()));
+        assert_eq!(user(&mut cpu).input.key(b'A' as usize) & 0x80, 0);
+    }
+
     #[test]
     fn input_state_reports_a_key_once_with_a_move_pending() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));

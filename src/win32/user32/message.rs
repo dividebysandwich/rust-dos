@@ -281,6 +281,15 @@ pub struct Callback {
 pub struct Queue {
     /// Input classes still reported by GetQueueStatus after removal.
     pub retained_input: Since<INPUT_STATUS_SAVED, u32>,
+    /// QS_PAINT's change bit: the thread went from no window to paint to
+    /// some since GetQueueStatus, GetInputState or a look for WM_PAINT
+    /// last made its paints old. One bit for the queue, as Windows keeps
+    /// it, so painting or validating one window leaves the others as new
+    /// as they were (`sync_paint`).
+    pub paint_changed: Since<INPUT_STATUS_SAVED, bool>,
+    /// Whether the thread had a window to paint when `paint_changed` was
+    /// last brought up to date.
+    pub paint_pending: Since<INPUT_STATUS_SAVED, bool>,
     pub tid: u32,
     pub posted: VecDeque<Msg>,
     /// Keyboard and mouse messages for the thread's windows.
@@ -449,11 +458,19 @@ pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: 
     {
         return true;
     }
+    // A key waiting for the focus goes to the focus of the thread's own
+    // input queue, as `take_queued_input` gives it.
+    let key_queue = if q.input.iter().any(awaiting_key_focus) {
+        let pid = thread::find(win32, tid).map_or(0, |(p, _)| win32.processes[p].id);
+        state.queue_key(pid, tid)
+    } else {
+        0
+    };
     if !*wait.new_only
         && mask & QS_INPUT != 0
-        && q.input
-            .iter()
-            .any(|m| mask & qs_of(m.message) != 0 && input_may_match(state, tid, f, m))
+        && q.input.iter().any(|m| {
+            mask & qs_of(m.message) != 0 && input_may_match(state, tid, key_queue, f, m)
+        })
     {
         return true;
     }
@@ -466,7 +483,8 @@ pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: 
     }
     if mask & QS_PAINT != 0
         && f.wants_message(WM_PAINT)
-        && pending_paint(state, tid, f.hwnd, *wait.new_only).is_some()
+        && (!*wait.new_only || *q.paint_changed || !*q.paint_pending)
+        && paint_window(state, tid, f.hwnd).is_some()
     {
         return true;
     }
@@ -525,10 +543,6 @@ pub(crate) fn next_unseen_timer(state: &State, tid: u32) -> Option<u64> {
 /// `hwnd` names it: its siblings are then outside the filter. (Wine looks from the desktop
 /// and, when the window it finds isn't under the filter, gives none.)
 pub fn paint_window(state: &super::State, tid: u32, hwnd: u32) -> Option<u32> {
-    pending_paint(state, tid, hwnd, false)
-}
-
-fn pending_paint(state: &State, tid: u32, hwnd: u32, fresh: bool) -> Option<u32> {
     let root = if hwnd == 0 || hwnd == 0xFFFF_FFFF {
         DESKTOP
     } else {
@@ -540,7 +554,6 @@ fn pending_paint(state: &State, tid: u32, hwnd: u32, fresh: bool) -> Option<u32>
             && state.window(h).is_some_and(|w| {
                 w.tid == tid
                     && w.style & super::window::WS_VISIBLE != 0
-                    && (!fresh || w.paint & super::paint::PAINT_SEEN == 0)
                     && super::paint::needs_paint(w)
             })
             && state.is_visible(h)
@@ -1663,9 +1676,9 @@ fn transparent_target(state: &State, m: &Msg) -> bool {
 
 /// A filtered GetMessage can wake for a mouse message whose definitive
 /// client or non-client ID depends on the replacement window's reply.
-fn input_may_match(state: &State, tid: u32, f: &Filter, m: &Msg) -> bool {
+fn input_may_match(state: &State, tid: u32, key_queue: u32, f: &Filter, m: &Msg) -> bool {
     if awaiting_key_focus(m) {
-        return surviving_key_focus(state, tid)
+        return surviving_key_focus(state, tid, key_queue)
             .is_some_and(|hwnd| f.wants_window(state, hwnd) && f.wants_message(m.message));
     }
     if *f == Filter::default() || !transparent_target(state, m) {
@@ -1691,8 +1704,12 @@ fn awaiting_key_focus(m: &Msg) -> bool {
     m.hwnd == DEFERRED_KEY_HWND && qs_of(m.message) == QS_KEY
 }
 
-fn surviving_key_focus(state: &State, tid: u32) -> Option<u32> {
-    let focus = state.activation(state.input.foreground).focus;
+/// The window of the thread `tid` that has the focus of its input queue
+/// `queue`, which takes a key whose window was destroyed. This is the
+/// same focus `kill_window_timers` asked for when it kept the key: the
+/// thread needn't be the foreground one.
+fn surviving_key_focus(state: &State, tid: u32, queue: u32) -> Option<u32> {
+    let focus = state.activation(queue).focus;
     state.window(focus).filter(|w| w.tid == tid).map(|_| focus)
 }
 
@@ -1718,9 +1735,18 @@ fn take_queued_input(
     // even when looking for keys. Without a matching status bit Windows
     // skips the search. Capture keeps the mouse in this queue.
     let queue = state.queues.iter().position(|q| q.tid == tid)?;
+    let key_queue = state.queue_key(pid, tid);
     let q = &mut state.queues[queue];
     let mut i = 0;
     let mask = input_filter_mask(f);
+    // Looking makes the input the filter covers old, found or not: on
+    // Windows 98 SE a peek that skips a key for another window leaves its
+    // class out of GetQueueStatus's low word (probe-input-state/queues.c,
+    // "after wrong window"), and MsgWaitForMultipleObjects waits only for
+    // input that came after the thread last checked the queue. So a
+    // change bit with no message behind it (`hit_answered`) lasts until
+    // the next look, and a message loop doesn't wake for it again.
+    q.changed &= !mask;
     let scanning =
         *q.retained_input & mask != 0 || q.input.iter().any(|m| qs_of(m.message) & mask != 0);
     if scanning && q.input.is_empty() {
@@ -1731,11 +1757,11 @@ fn take_queued_input(
     }
     while let Some(m) = state.queues[queue].input.get(i) {
         let key_focus = if awaiting_key_focus(m) {
-            let Some(hwnd) = surviving_key_focus(state, tid) else {
+            let Some(hwnd) = surviving_key_focus(state, tid, key_queue) else {
                 let q = &mut state.queues[queue];
-                q.input.remove(i);
-                q.input_removed(WM_KEYDOWN);
-                q.changed &= !(QS_KEY & mask);
+                let dropped = q.input.remove(i).unwrap();
+                q.input_removed(dropped.message);
+                super::input::message_taken(state, &dropped);
                 continue;
             };
             Some(hwnd)
@@ -1751,12 +1777,14 @@ fn take_queued_input(
                 let q = &mut state.queues[queue];
                 let dropped = q.input.remove(i).unwrap();
                 let class = qs_of(dropped.message);
-                q.changed &= !(class & mask);
                 if disabled {
                     // A scan drops the click but another scan clears
                     // its retained status (probe-input-state).
                     *q.retained_input |= class;
                 }
+                // The key state follows a button thrown away, as it
+                // does one `drop_input` throws away.
+                super::input::message_taken(state, &dropped);
                 continue;
             };
             Some(super::input::retarget_mouse(state, m.clone(), hwnd))
@@ -1858,7 +1886,6 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         // again and again. Microsoft's documentation of WM_PAINT says
         // so: "The system sends an internal WM_PAINT message only once."
         if let Some(w) = state.window_mut(hwnd) {
-            w.paint |= super::paint::PAINT_SEEN;
             if w.update.is_empty() {
                 w.paint &= !super::paint::PAINT_INTERNAL;
             }
@@ -2270,6 +2297,7 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next>
         }
         if remove {
             state.queue_mut(tid).input_removed(m.message);
+            super::input::message_taken(state, &m);
         } else {
             drop_input(cpu, tid, &m);
         }
@@ -2719,17 +2747,37 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some((have & mask) << 16 | changed)
 }
 
+/// Bring the thread `tid`'s QS_PAINT change bit up to date: it is set
+/// when the thread goes from no window to paint to some, and cleared when
+/// none is left, as Windows 98 SE sets and clears QS_PAINT's bits with
+/// the queue's count of windows to paint. Invalidating a second window
+/// while one waits doesn't make paint new again
+/// (probe-input-state/details.c, "new dirty window"). Every change to the
+/// update regions calls this before and after (`paint::redraw_tree`);
+/// a window that comes to need painting otherwise, as one that shows
+/// with its region, counts as new until this next runs, since
+/// `paint_pending` didn't know of it.
+pub(super) fn sync_paint(state: &mut State, tid: u32) {
+    let pending = paint_window(state, tid, 0).is_some();
+    let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) else {
+        return;
+    };
+    if pending && !*q.paint_pending {
+        *q.paint_changed = true;
+    }
+    if !pending {
+        *q.paint_changed = false;
+    }
+    *q.paint_pending = pending;
+}
+
 /// Make the thread's pending paints (QS_PAINT in `classes`) and due
 /// timers (QS_TIMER) old, so a wait for new messages doesn't count them.
 fn mark_seen(state: &mut State, tid: u32, now: u64, classes: u32) {
     if classes & QS_PAINT != 0 {
-        for w in state
-            .windows
-            .iter_mut()
-            .flatten()
-            .filter(|w| w.tid == tid && super::paint::needs_paint(w))
-        {
-            w.paint |= super::paint::PAINT_SEEN;
+        sync_paint(state, tid);
+        if let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) {
+            *q.paint_changed = false;
         }
     }
     if classes & QS_TIMER != 0 {
@@ -3334,6 +3382,8 @@ pub const INPUT_STATUS_SAVED: u16 = 180;
 
 crate::state_fields!(Queue {
     retained_input,
+    paint_changed,
+    paint_pending,
     tid,
     posted,
     input,
@@ -4412,5 +4462,106 @@ pub(crate) mod tests {
             ),
             Some(1)
         );
+    }
+
+    /// A look at the queue makes the input classes its filter covers old,
+    /// whether it finds a message or not, as MsgWaitForMultipleObjects
+    /// waits only for input that came after the thread last checked the
+    /// queue. `hit_answered` leaves QS_MOUSEMOVE's change bit with no move
+    /// queued after a move read through a transparent popup, as Windows 98
+    /// SE does (probe-input-state/queues.c, "client move"). Kept until a
+    /// message turned up, it made a loop of MsgWaitForMultipleObjects and
+    /// PeekMessage spin without ever waiting.
+    #[test]
+    fn an_empty_peek_makes_what_it_covers_old() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        user(&mut cpu).queue_mut(1).changed = QS_MOUSEMOVE;
+        let wait = |cpu: &mut Cpu| msg_wait_for_multiple_objects(cpu, &[0, 0, 0, 0, QS_ALLINPUT]);
+        let keys = [0x10000, 0, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE];
+        assert_eq!(peek_message(&mut cpu, &keys), Some(FALSE));
+        assert_eq!(wait(&mut cpu), Some(0), "a peek for keys leaves the move new");
+        let all = [0x10000, 0, 0, 0, PM_REMOVE];
+        assert_eq!(peek_message(&mut cpu, &all), Some(FALSE));
+        assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT));
+    }
+
+    /// An APC that comes to an alertable WAITALL message wait while its
+    /// queue is ready leaves it waiting, so that a ready object can win
+    /// first. Once the queue isn't ready, the next wake ends the wait for
+    /// the APC with WAIT_IO_COMPLETION, as nothing else would: an
+    /// INFINITE wait kept its APC queued for good.
+    #[test]
+    fn an_alertable_message_waitall_runs_its_apc_once_the_queue_is_not_ready() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 2]);
+        let event = Kind::Event {
+            manual: false,
+            signaled: false,
+        };
+        let event = object::create(&mut cpu, event, None);
+        let id = object::resolve(&mut cpu, event).expect("an event");
+        let msg = Msg {
+            message: WM_USER,
+            ..Msg::default()
+        };
+        post(&mut cpu, 2, msg);
+        let past_trap = 0x1000;
+        let waiter = &mut cpu.bus.win32.processes[0].threads[1];
+        waiter.ctx.eip = past_trap;
+        waiter.wait = Some(Wait {
+            objects: vec![id],
+            all: true,
+            queue: Some(QueueWait {
+                mask: QS_POSTMESSAGE,
+                ..QueueWait::default()
+            }),
+            alertable: Since(past_trap),
+            ..Wait::default()
+        });
+        thread::queue_apc(&mut cpu.bus.win32, (0, 1), 0x2000, 0, 0);
+        let waiter = &cpu.bus.win32.processes[0].threads[1];
+        assert!(waiter.wait.is_some(), "the queue is ready");
+        user(&mut cpu).queue_mut(2).posted.clear();
+        thread::wake(&mut cpu);
+        let waiter = &cpu.bus.win32.processes[0].threads[1];
+        assert!(waiter.wait.is_none(), "the APC ends the wait");
+        let result = waiter.ctx.gpr[crate::win32::EAX];
+        assert_eq!(result, thread::WAIT_IO_COMPLETION);
+    }
+
+    /// A timed alertable wait with an APC queued, whose context
+    /// SetThreadContext replaced, ends at its deadline with
+    /// WAIT_IO_COMPLETION and goes on where its context says. It isn't
+    /// called again to run the APC, so the thread's next alertable
+    /// MsgWaitForMultipleObjectsEx looks at its input first and returns
+    /// for the key, as Windows 98 SE does
+    /// (probe-input-state/waits.c, "alertable APC with input").
+    #[test]
+    fn a_moved_alertable_wait_leaves_the_next_wait_to_its_input() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 2]);
+        let waiter = &mut cpu.bus.win32.processes[0].threads[1];
+        waiter.ctx.eip = 0x3000;
+        waiter.apcs.push((0x2000, 0));
+        waiter.wait = Some(Wait {
+            deadline: Some(0),
+            alertable: Since(0x1000),
+            ..Wait::default()
+        });
+        thread::wake(&mut cpu);
+        let waiter = &cpu.bus.win32.processes[0].threads[1];
+        assert!(waiter.wait.is_none(), "the deadline ends the wait");
+        assert_eq!(waiter.ctx.gpr[crate::win32::EAX], thread::WAIT_IO_COMPLETION);
+        assert_eq!(waiter.ctx.eip, 0x3000);
+        cpu.bus.win32.processes[0].current = Some(1);
+        let q = user(&mut cpu).queue_mut(2);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        let args = [0, 0, 0, QS_KEY, MWMO_ALERTABLE];
+        assert_eq!(msg_wait_for_multiple_objects_ex(&mut cpu, &args), Some(0));
     }
 }

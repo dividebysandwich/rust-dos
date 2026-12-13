@@ -1311,10 +1311,13 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
             let queue = queue_result(win32, tid, &wait, now);
             let result = try_wake(&mut win32.objects, tid, &wait, queue)
                 .or_else(|| {
+                    // An alertable message WAITALL that didn't end runs
+                    // its APC now. `queue_apc` left it waiting only so a
+                    // ready object could win first: once the queue isn't
+                    // ready, nothing else would end it for the APC.
                     if wait.all
                         && wait.queue.is_some()
                         && !wait.objects.is_empty()
-                        && queue.is_some()
                         && *wait.alertable != 0
                         && pending_apc
                     {
@@ -1340,10 +1343,13 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                     if *wait.alertable != 0 && pending_apc {
                         let past_trap = *wait.alertable;
                         let thread = &mut win32.processes[p].threads[t];
+                        // A thread that SetThreadContext moved goes on
+                        // where its context says, and its next alertable
+                        // wait looks at its input first.
                         if thread.ctx.eip == past_trap {
                             thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+                            thread.apc_reentry = Since(true);
                         }
-                        thread.apc_reentry = Since(true);
                         Some(WAIT_IO_COMPLETION)
                     } else {
                         timed_out.push((p, t));
