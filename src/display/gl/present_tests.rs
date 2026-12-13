@@ -1193,7 +1193,7 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         };
         let composed = screen
             .cards
-            .composite(&over, &base, Some(&picture(None)));
+            .composite(&over, &base, Some(&picture(None)), 0..16);
         let (texture, size, scale) = composed.expect("a picture");
         assert_eq!((size, scale), ((16, 16), 1));
         let read = |texture: glow::Texture| {
@@ -1229,7 +1229,7 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         ramp[255] = 0x80_C040;
         let composed = screen
             .cards
-            .composite(&over, &base, Some(&picture(Some(ramp))));
+            .composite(&over, &base, Some(&picture(Some(ramp))), 0..16);
         let pixel = read(composed.expect("a picture").0);
         assert_eq!(pixel(8, 1), [0x01, 0xC0, 0x03], "{format:?}");
         assert_eq!(pixel(8, 12), [0x80, 0x02, 0x03], "{format:?}");

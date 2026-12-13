@@ -2102,7 +2102,8 @@ impl ToadForceGl {
     /// differ from `base` (a cursor, messages): a texture of 8 bits a
     /// channel with the picture's first row first, and its size. The
     /// picture goes through the card's gamma `ramp`, if it has one,
-    /// and what is drawn over it doesn't. None without a copy of the
+    /// and what is drawn over it doesn't. Only the rows in `candidates`
+    /// are compared (`overlay::band`). None without a copy of the
     /// surface.
     pub fn composite(
         &mut self,
@@ -2110,6 +2111,7 @@ impl ToadForceGl {
         ramp: Option<&[u32; 256]>,
         screen: &Frame,
         base: &Frame,
+        candidates: std::ops::Range<usize>,
     ) -> Option<(glow::Texture, (u32, u32))> {
         let copy = self
             .copies
@@ -2125,7 +2127,7 @@ impl ToadForceGl {
         let (w, h) = (size.0 as i32, size.1 as i32);
         // The rows where something is drawn over the machine's picture,
         // and their pixels: opaque where the two differ.
-        let over = overlay::band(screen, base, size, &mut self.over);
+        let over = overlay::band(screen, base, size, candidates, &mut self.over);
         self.presents += 1;
         let gl = Rc::clone(&self.gl);
         // The window draws the picture and swaps its buffers next, which

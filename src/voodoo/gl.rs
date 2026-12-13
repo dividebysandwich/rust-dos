@@ -27,6 +27,7 @@ use super::mirror::{
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::ops::Range;
 use std::rc::Rc;
 
 const TRIANGLE_VERT: &str = include_str!("gl/triangle.vert");
@@ -2129,11 +2130,18 @@ impl VoodooGl {
     }
 
     /// The picture the card shows, with `screen`'s pixels over it where
-    /// they differ from `base` (the settings window, messages): a texture
-    /// and its size, or None if the card shows nothing.
-    pub fn composite(&mut self, gl: &glow::Context, screen: &Frame, base: &Frame) -> Option<(glow::Texture, (u32, u32))> {
+    /// they differ from `base` (the settings window, messages) in the
+    /// rows of `over` (`overlay::band`): a texture and its size, or None
+    /// if the card shows nothing.
+    pub fn composite(
+        &mut self,
+        gl: &glow::Context,
+        screen: &Frame,
+        base: &Frame,
+        over: Range<usize>,
+    ) -> Option<(glow::Texture, (u32, u32))> {
         if self.scanout.is_some() {
-            return self.compose(gl, screen, base);
+            return self.compose(gl, screen, base, over);
         }
         let (w, h) = self.scaled();
         let front = self.targets.get(&self.front?)?;
@@ -2176,6 +2184,7 @@ impl VoodooGl {
                 gl,
                 screen,
                 base,
+                over,
                 self.staging_texture,
                 (self.width, self.height),
             );
@@ -2237,11 +2246,12 @@ impl VoodooGl {
         gl: &glow::Context,
         screen: &Frame,
         base: &Frame,
+        candidates: Range<usize>,
         texture: glow::Texture,
         size: (u32, u32),
     ) {
         let mut over = self.over.borrow_mut();
-        let Some((first, rows)) = overlay::band(screen, base, size, &mut over) else {
+        let Some((first, rows)) = overlay::band(screen, base, size, candidates, &mut over) else {
             return;
         };
         let (w, h) = (size.0 as f32, size.1 as f32);
@@ -2277,6 +2287,7 @@ impl VoodooGl {
         gl: &glow::Context,
         screen: &Frame,
         base: &Frame,
+        over: Range<usize>,
     ) -> Option<(glow::Texture, (u32, u32))> {
         let scaled = self.scaled();
         let s = self.scanout.as_deref()?;
@@ -2434,7 +2445,7 @@ impl VoodooGl {
             gl.bind_vertex_array(Some(self.quad_vao));
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
             let screen_texture = banshee.screen.as_ref()?.0;
-            self.draw_over(gl, screen, base, screen_texture, (w, h));
+            self.draw_over(gl, screen, base, over, screen_texture, (w, h));
             restore(gl);
             Some((composite.color, size))
         }
