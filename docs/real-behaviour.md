@@ -28,7 +28,9 @@ These count as evidence of what the real system does, best first:
 2. A probe on an emulated real PC that runs the real BIOS ROM and the
    real DOS or Windows, in 86Box. The code that answers the call is then
    the real system's. This is the one to use: the sections below say
-   how.
+   how. The real DOS or Windows booted inside rust-dos counts only as an
+   exception, justified in the pull request ("Real systems booted in
+   rust-dos").
 3. The vendor's documentation, cited by document and section, such as
    IBM's VGA technical reference or Microsoft's API reference. Ralf
    Brown's Interrupt List counts as documentation for what a call takes
@@ -144,6 +146,67 @@ same probe on rust-dos at once and print where the two differ.
 the installed image once, how to write a probe and how to run it.
 `fixtures/probe-child-popup/` is an example.
 
+## Real systems booted in rust-dos
+
+A probe can also run on the real DOS or Windows booted inside rust-dos,
+from an image with the system installed, and driven through the debug
+server. The answer to the probed call then comes from the real system's
+own code, while rust-dos's CPU, memory, BIOS and devices run under it.
+Use it only as an exception to 86Box, and only when every condition
+below holds. The pull request justifies each such probe, and the
+evidence pass reports one that isn't justified, or whose justification
+doesn't hold, as evidence that doesn't settle its claim.
+
+It is acceptable when both of these hold:
+
+1. **86Box can't do it, or not in reasonable time.** One of:
+   - the 86Box run was tried and stops where an agent can't go on
+     without input to the host's desktop, such as Windows' new-hardware
+     dialogs, a setup that waits for a click, or a mouse capture;
+   - the probe drives a program step by step, with keys and clicks at
+     chosen points (a dialog, a control, a game's own screens), which
+     the debug server can send and `tools/guest_probe.py` can't;
+   - the probe needs what only rust-dos's machine offers, such as the
+     ToadForce, a host folder as a drive, or a disc image format 86Box
+     doesn't mount;
+   - the probe needs a program installed that would take hours to set
+     up in 86Box, where rust-dos's copy is already there.
+2. **The answer can't come from rust-dos.** The probed result is
+   computed by the real system's code from the probe's inputs, and no
+   part of rust-dos that the change, or a rust-dos bug, could affect
+   decides it. So it isn't acceptable when the result rests on:
+   - the CPU: instruction results, flags, x87, faults and exceptions,
+     and their delivery to the system;
+   - paging and page protection, such as what happens on a write to a
+     read-only page;
+   - timing: timers, interrupts, the order of events between threads or
+     devices, delays and rates;
+   - a device's model: its registers, its memory, what it draws or
+     plays, its errors;
+   - the BIOS, which in rust-dos is rust-dos's own: a BIOS call is
+     always probed with `tools/bios_probe.py`;
+   - the code that the change itself modifies, so that the probe would
+     check the emulator against itself.
+
+   A probe of what a system DLL returns, what a dialog or control does
+   with given input, what it writes to the registry or the disk, or the
+   order of the messages it sends, usually passes. A probe of
+   `VirtualProtect` on a page the probe then writes, or of how long a
+   call blocks, doesn't.
+
+The pull request's description gives, for each such probe, under the
+probe's output:
+
+- which reason in 1 applies, and for the first, what was tried in 86Box
+  and where it stopped;
+- why 2 holds: the parts of rust-dos the result passes through, and why
+  none of them can change it;
+- the rust-dos build it ran on, by commit, the system's version, and
+  the configuration that boots it, such as `win32=false` with the image.
+
+Where the result does rest on rust-dos, or 86Box gives a different
+answer, 86Box wins, and the claim needs its probe there.
+
 ## Where it goes
 
 The probe's source and its output go in the pull request, where
@@ -177,7 +240,7 @@ a checkout of main that reads the worktree's files by their paths, as
 [outside-code.md](outside-code.md) says:
 
 ```
-/code-review xhigh Evidence pass: this pull request changes what the emulated BIOS, DOS, Windows or hardware does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns and a chip's or card's datasheet or technical reference counts for its registers, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, for a DOS or Windows call on the system version the program needs, for a BIOS call on the BIOSes that tools/bios_probe.py runs (and where they differ, the description says which one the emulator follows, and the code follows it throughout), for hardware on the card or chip the emulator models, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither); (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
+/code-review xhigh Evidence pass: this pull request changes what the emulated BIOS, DOS, Windows or hardware does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns and a chip's or card's datasheet or technical reference counts for its registers, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, for a DOS or Windows call on the system version the program needs, for a BIOS call on the BIOSes that tools/bios_probe.py runs (and where they differ, the description says which one the emulator follows, and the code follows it throughout), for hardware on the card or chip the emulator models, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither), and a probe run on a real system booted inside rust-dos settles its claim only when the description justifies it under "Real systems booted in rust-dos" there and both of its conditions hold, otherwise it is evidence that doesn't settle the claim; (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
 ```
 
 The author checks each finding against the files, as with the review's,
