@@ -16105,6 +16105,129 @@ fn load_image_unpacks_an_rle8_bitmap_into_a_dib_section() {
     assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
 }
 
+/// LoadBitmapA and LoadImageA load an RLE8 bitmap resource whose
+/// biSizeImage is 0, as Windows 98 SE's do (fixtures/probe-rle-size-zero),
+/// though GDI itself draws no codes of no size. The built-in reads the
+/// codes to the end of the resource. Deus Ex's splash screen is such a
+/// bitmap, shown by a static control that loads it with LoadBitmap.
+#[test]
+fn bitmaps_load_rle8_codes_of_no_size() {
+    let names: &[&str] = &["LoadBitmapA", "LoadImageA", "GetObjectA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..2]), ("GDI32.DLL", &names[2..])];
+    const RT_BITMAP: u16 = 2;
+    const LR_CREATEDIBSECTION: u32 = 0x2000;
+    const OBJECT: u32 = 0x100;
+    // The bitmap of load_image_unpacks_an_rle8_bitmap_into_a_dib_section,
+    // with biSizeImage 0.
+    let mut dib = Vec::new();
+    for w in [40u32, 4, 2, 1 | 8 << 16, 1, 0, 0, 0, 2, 0] {
+        dib.extend_from_slice(&w.to_le_bytes());
+    }
+    dib.extend_from_slice(&[0; 8]);
+    dib.extend_from_slice(&[2, 5, 2, 7, 0, 0, 4, 9, 0, 1]);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        // LoadBitmapA: a bitmap 4 wide (BITMAP.bmWidth).
+        call_with(a, l.import(0), &[Arg::I(BASE), Arg::I(3)])?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 0)?;
+        let out = l.at(OBJECT) as u32;
+        call_with(a, l.import(2), &[Arg::Esi, Arg::I(24), Arg::I(out)])?;
+        a.cmp(dword_ptr(l.at(OBJECT + 4)), 4)?;
+        check(a, false, 1)?;
+        // LoadImageA with LR_CREATEDIBSECTION: the codes unpacked.
+        let image = [Arg::I(BASE), Arg::I(3), Arg::I(0), Arg::I(0), Arg::I(0)];
+        let flags = [Arg::I(LR_CREATEDIBSECTION)];
+        call_with(a, l.import(1), &[&image[..], &flags[..]].concat())?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 2)?;
+        call_with(a, l.import(2), &[Arg::Esi, Arg::I(84), Arg::I(out)])?;
+        a.mov(esi, dword_ptr(l.at(OBJECT + 20)))?;
+        let mut no_bits = a.create_label();
+        a.test(esi, esi)?;
+        a.jz(no_bits)?;
+        a.cmp(dword_ptr(esi), 0x0707_0505)?;
+        check(a, false, 3)?;
+        a.cmp(dword_ptr(esi + 4), 0x0909_0909)?;
+        check(a, false, 4)?;
+        a.set_label(&mut no_bits)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &[0; 0x200],
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let (code, text) = run_files("load_rle8_no_size", &[("T.EXE", exe)]);
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
+}
+
+/// CreateMappedBitmap, which also loads a toolbar's bitmap, draws an
+/// RLE8 bitmap resource whose biSizeImage is 0, reading its codes to
+/// the end of the resource as LoadBitmapA does, though StretchDIBits
+/// draws no codes of no size. On Windows 98 SE the display driver
+/// decides: the Voodoo3's draws them, the S3 Trio64's doesn't
+/// (fixtures/probe-rle-size-zero).
+#[test]
+fn create_mapped_bitmap_draws_rle8_codes_of_no_size() {
+    let names: &[&str] = &[
+        "CreateMappedBitmap",
+        "CreateCompatibleDC",
+        "SelectObject",
+        "GetPixel",
+    ];
+    let imports: &[(&str, &[&str])] = &[("COMCTL32.DLL", &names[..1]), ("GDI32.DLL", &names[1..])];
+    const RT_BITMAP: u16 = 2;
+    // 4 by 2 white pixels, of a black and white table.
+    let mut dib = Vec::new();
+    for w in [40u32, 4, 2, 1 | 8 << 16, 1, 0, 0, 0, 2, 0] {
+        dib.extend_from_slice(&w.to_le_bytes());
+    }
+    dib.extend_from_slice(&[0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0]);
+    dib.extend_from_slice(&[4, 1, 0, 0, 4, 1, 0, 1]);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        // An empty color map, so white stays white.
+        let args = [Arg::I(BASE), Arg::I(3), Arg::I(0), Arg::I(BASE), Arg::I(0)];
+        call_with(a, l.import(0), &args)?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 0)?;
+        call_with(a, l.import(1), &[Arg::I(0)])?;
+        a.mov(edi, eax)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(l.import(2))?;
+        // The top left and the bottom right pixels.
+        for (bit, (x, y)) in [(1, (0, 0)), (2, (3, 1))] {
+            a.push(y)?;
+            a.push(x)?;
+            a.push(edi)?;
+            a.call(l.import(3))?;
+            a.cmp(eax, 0xFF_FFFF)?;
+            check(a, false, bit)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &[0; 0x200],
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let (code, text) = run_files("mapped_rle8_no_size", &[("T.EXE", exe)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
+}
+
 /// LoadImageA's LR_LOADTRANSPARENT and LR_LOADMAP3DCOLORS change the
 /// color table of the bitmap it makes, as LoadImage's documentation has
 /// it: the first pixel's entry becomes COLOR_WINDOW, or COLOR_3DFACE
