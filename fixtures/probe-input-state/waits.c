@@ -1,7 +1,14 @@
 #include <windows.h>
 #include <stdio.h>
 
-enum { KEY, POST, EVENT_FIRST, KEY_FIRST, KEY_AND_EVENT };
+enum {
+    KEY,
+    POST,
+    EVENT_FIRST,
+    KEY_FIRST,
+    KEY_AND_EVENT,
+    APC_POST_AND_EVENT
+};
 static HWND window;
 static HANDLE event;
 static HANDLE main_thread;
@@ -44,6 +51,12 @@ static DWORD WINAPI producer(LPVOID arg)
     int kind = (int)arg;
     Sleep(200);
     arrival = GetTickCount();
+    if (kind == APC_POST_AND_EVENT) {
+        PostMessage(window, WM_APP, 0, 0);
+        QueueUserAPC(apc_proc, main_thread, 0x6789);
+        SetEvent(event);
+        return 0;
+    }
     if (kind == EVENT_FIRST) {
         SetEvent(event);
         Sleep(180);
@@ -398,6 +411,39 @@ static void apc_blocked_case(void)
         "argument=%lu\n", result, error, apc_calls, apc_argument);
 }
 
+static void apc_blocked_message_and_event_case(void)
+{
+    HANDLE worker;
+    MSG m;
+    DWORD result, state, status, calls, argument, follow, error = 0, id;
+    checkpoint("alertable posted message, event and APC while blocked");
+    reset();
+    apc_calls = apc_argument = 0;
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
+        GetCurrentProcess(), &main_thread, THREAD_SET_CONTEXT, FALSE, 0))
+        error = GetLastError();
+    worker = error ? NULL : CreateThread(NULL, 65536, producer,
+        (LPVOID)APC_POST_AND_EVENT, 0, &id);
+    result = worker ? MsgWaitForMultipleObjectsEx(1, &event, 1000,
+        QS_POSTMESSAGE, MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE)
+        : WAIT_FAILED;
+    state = WaitForSingleObject(event, 0);
+    calls = apc_calls;
+    argument = apc_argument;
+    status = GetQueueStatus(QS_POSTMESSAGE);
+    PeekMessage(&m, window, WM_APP, WM_APP, PM_REMOVE);
+    if (worker) {
+        WaitForSingleObject(worker, INFINITE);
+        CloseHandle(worker);
+        CloseHandle(main_thread);
+    }
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+    fprintf(out, "alertable posted message, event and APC while blocked "
+        "result=%lu event=%lu calls=%lu argument=%lu status=%08lx "
+        "follow=%lu follow-calls=%lu error=%lu\n", result, state,
+        calls, argument, status, follow, apc_calls, error);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     WNDCLASS cls;
@@ -474,6 +520,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     apc_queue_case("alertable timer and APC", READY_TIMER);
     apc_sent_case();
     apc_blocked_case();
+    apc_blocked_message_and_event_case();
     apc_ready_without_apc_case();
     apc_input_without_event_case();
     apc_ready_case();

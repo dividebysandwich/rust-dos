@@ -68,6 +68,10 @@ If the same wait blocks before a worker supplies key input and signals the
 event, it returns the object index and consumes the event. An invalid
 handle with ready input still returns the input index, including with
 MWMO_ALERTABLE.
+If an alertable WAITALL | INPUTAVAILABLE wait blocks before a worker posts
+a message, queues an APC and signals the event, it returns the object
+index and consumes the event. The APC remains queued until the next
+alertable wait.
 WaitMessage then waits for a new timer message while the already read
 key stays queued.
 
@@ -130,7 +134,8 @@ corresponding `*-win98se-86box.txt`.
   a signaled event, both WAITALL flag combinations, both legacy wait
   modes, and an invalid handle.
   Alertable cases check APC precedence over ready events, ready input
-  with and without a queued APC, and an APC arriving during a blocked wait.
+  with and without a queued APC, and APCs arriving during blocked waits
+  with an event alone and with posted input plus an event.
 - For WaitMessage the worker's arrival precedes the fallback timer.
   Fresh keyboard and posted changes are still visible after return.
   The timer-only case checks that a timer due after entry wakes the
