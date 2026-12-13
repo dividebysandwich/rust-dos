@@ -1,0 +1,445 @@
+GetVersion C0000A04
+COMCTL32 4.70.1158
+InitCommonControlsEx(ICC_DATE_CLASSES) = 1
+== create short date (Delphi's default), style 00000000
+  handle ok
+  client 182 x 17, style 50010000 exstyle 00000200
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:10.880 dow 0
+  text "12/13/26" length 8
+DTM_GETMCCOLOR(0) = 00FFFFFF
+DTM_GETMCCOLOR(1) = 00000000
+DTM_GETMCCOLOR(2) = 00800000
+DTM_GETMCCOLOR(3) = 00FFFFFF
+DTM_GETMCCOLOR(4) = 00FFFFFF
+DTM_GETMCCOLOR(5) = 00808080
+DTM_SETMCCOLOR(0, FFFFFF) = 00FFFFFF
+DTM_SETMCCOLOR(1, 0) = 00000000
+DTM_SETMCCOLOR(2, 800000) = 00800000
+DTM_SETMCCOLOR(2, 800000) again = 00800000
+DTM_SETMCCOLOR(6, 123456) = FFFFFFFF
+DTM_GETMONTHCAL = null
+DTM_GETMCFONT = null
+DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 00:00:00.000 dow 3
+  text "11/15/00" length 8
+DTM_SETSYSTEMTIME(0, 2000-11-15 13:45:30.500) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 13:45:30.500 dow 3
+  text "11/15/00" length 8
+DTM_SETSYSTEMTIME(0, 1999-02-29 00:00:00.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 13:45:30.500 dow 3
+  text "11/15/00" length 8
+DTM_SETSYSTEMTIME(0, 2000-13-01 00:00:00.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 13:45:30.500 dow 3
+  text "11/15/00" length 8
+DTM_SETSYSTEMTIME(0, 1600-01-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 13:45:30.500 dow 3
+  text "11/15/00" length 8
+DTM_SETSYSTEMTIME(0, 1752-09-14 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-09-14 00:00:00.000 dow 1
+  text "9/14/52" length 7
+DTM_SETSYSTEMTIME(0, 9999-12-31 23:59:59.999) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 9999-12-31 23:59:59.999 dow 5
+  text "12/31/99" length 8
+DTM_SETSYSTEMTIME(0, 2000-01-01 24:00:00.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 9999-12-31 23:59:59.999 dow 5
+  text "12/31/99" length 8
+DTM_SETSYSTEMTIME(1, 0000-00-00 00:00:00.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 9999-12-31 23:59:59.999 dow 5
+  text "12/31/99" length 8
+DTM_SETSYSTEMTIME(5, 2000-01-01 00:00:00.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 9999-12-31 23:59:59.999 dow 5
+  text "12/31/99" length 8
+DTM_GETRANGE = 1, min 1752-09-14 00:00:00.000 dow 0 max 0000-00-00 00:00:00.000 dow 0
+DTM_SETRANGE(2000-01-01, 2000-12-31) = 1
+DTM_GETRANGE = 3, min 2000-01-01 00:00:00.000 dow 0 max 2000-12-31 00:00:00.000 dow 0
+  DTM_GETSYSTEMTIME = 0, 2000-12-31 23:59:59.999 dow 0
+DTM_SETSYSTEMTIME(0, 1999-06-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-12-31 23:59:59.999 dow 0
+  text "12/31/00" length 8
+DTM_SETSYSTEMTIME(0, 2001-06-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-12-31 23:59:59.999 dow 0
+  text "12/31/00" length 8
+DTM_SETSYSTEMTIME(0, 2000-06-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-01 00:00:00.000 dow 4
+  text "6/1/00" length 6
+DTM_SETFORMAT(yyyy'/'MM'/'dd) = 1
+  text "2000/06/01" length 10
+DTM_SETFORMAT(NULL) = 1
+  text "6/1/00" length 6
+WM_SETTEXT(a) = -1
+  text "6/1/00" length 6
+WM_GETDLGCODE = 81
+    parent: WM_NOTIFY id 100 code -7
+F4, round 0
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2000-06-01 00:00:00.000 dow 4
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  posting Escape
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2000-06-01 00:00:00.000 dow 4
+  text "6/1/00" length 6
+F4, round 1
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2000-06-01 00:00:00.000 dow 4
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  posting Right, Return
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-02 00:00:00.000 dow 5
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
+F4, round 2
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2000-06-02 00:00:00.000 dow 5
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  MCM_HITTEST: day 20 at 56,92, = 00020001
+  posting a click there
+    parent: WM_NOTIFY id 100 code -8
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
+DTM_SETSYSTEMTIME(0, 2000-06-02 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
+    parent: WM_NOTIFY id 100 code -7
+F4, round 3
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2000-06-02 00:00:00.000 dow 5
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  MCM_HITTEST: day 20 at 56,92, = 00020001
+  clicking there with the mouse
+    parent: WM_NOTIFY id 100 code -8
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-20 00:00:00.000 dow 2
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-20 00:00:00.000 dow 2
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2000-06-20 00:00:00.000 dow 2
+  text "6/20/00" length 7
+    parent: WM_NOTIFY id 100 code -7
+Up, sent:
+  DTM_GETSYSTEMTIME = 0, 2000-06-20 00:00:00.000 dow 2
+Up, posted:
+  DTM_GETSYSTEMTIME = 0, 2000-06-20 00:00:00.000 dow 2
+Right, Up:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-07-20 00:00:00.000 dow 4
+  DTM_GETSYSTEMTIME = 0, 2000-07-20 00:00:00.000 dow 4
+Right, Down:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-07-19 00:00:00.000 dow 3
+  DTM_GETSYSTEMTIME = 0, 2000-07-19 00:00:00.000 dow 3
+Left, Left, 1, 2:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-12-31 00:00:00.000 dow 0
+  DTM_GETSYSTEMTIME = 0, 2000-12-31 00:00:00.000 dow 0
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-12-31 00:00:00.000 dow 0
+  DTM_GETSYSTEMTIME = 0, 2000-12-31 00:00:00.000 dow 0
+  text "12/31/2000" length 10
+Home, End, Page Up:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-12-31 00:00:00.000 dow 0
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-01-01 00:00:00.000 dow 6
+  DTM_GETSYSTEMTIME = 0, 2000-01-01 00:00:00.000 dow 6
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-12-31 00:00:00.000 dow 0
+  DTM_GETSYSTEMTIME = 0, 2000-12-31 00:00:00.000 dow 0
+  DTM_GETSYSTEMTIME = 0, 2000-12-31 00:00:00.000 dow 0
+    parent: WM_PARENTNOTIFY 0002
+    parent: WM_NOTIFY id 100 code -8
+== create show none, style 00000002
+  handle ok
+  client 182 x 17, style 50010002 exstyle 00000200
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:16.351 dow 0
+  text "12/13/26" length 8
+DTM_SETSYSTEMTIME(1, 0000-00-00 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 1, 0000-00-00 00:00:00.000 dow 0
+  text "12/13/26" length 8
+DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 00:00:00.000 dow 3
+  text "11/15/00" length 8
+    parent: WM_PARENTNOTIFY 0002
+== create long date, style 00000004
+  handle ok
+  client 182 x 17, style 50010004 exstyle 00000200
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:16.751 dow 0
+  text "Sunday, December 13, 2026" length 25
+DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 00:00:00.000 dow 3
+  text "Wednesday, November 15, 2000" length 28
+    parent: WM_PARENTNOTIFY 0002
+== create time, style 00000009
+  handle ok
+  client 182 x 17, style 50010009 exstyle 00000200
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:17.051 dow 0
+  text "9:52:17 AM" length 10
+DTM_SETSYSTEMTIME(0, 2000-11-15 13:45:30.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 13:45:30.000 dow 3
+  text "1:45:30 PM" length 10
+    parent: WM_PARENTNOTIFY 0002
+== create up-down, style 00000001
+  handle ok
+  client 182 x 17, style 50010001 exstyle 00000200
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:17.351 dow 0
+  text "12/13/26" length 8
+DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-11-15 00:00:00.000 dow 3
+  text "11/15/00" length 8
+== part 2
+    parent: WM_PARENTNOTIFY 0002
+== create short date, style 00000000
+  handle ok
+  client 182 x 17, style 50010000 exstyle 00000200
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:17.651 dow 0
+  text "12/13/26" length 8
+DTM_SETMCCOLOR(0, 112233) = 00FFFFFF
+DTM_SETMCCOLOR(0, 445566) = 00112233
+DTM_GETMCCOLOR(0) = 00445566
+DTM_SETMCFONT(the GUI font) = 0
+DTM_GETMCFONT = the GUI font
+DTM_SETFORMATW(yyyy'-'MM'-'dd) = 1
+  text "2026-12-13" length 10
+DTM_SETFORMATW(NULL) = 1
+  text "12/13/26" length 8
+DTM_SETSYSTEMTIME(0, 2000-02-29 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-02-29 00:00:00.000 dow 2
+  text "2/29/00" length 7
+DTM_SETSYSTEMTIME(0, 2000-03-01 00:00:00.1000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-02-29 00:00:00.000 dow 2
+  text "2/29/00" length 7
+DTM_SETSYSTEMTIME(0, 2000-03-01 00:60:00.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-02-29 00:00:00.000 dow 2
+  text "2/29/00" length 7
+DTM_SETSYSTEMTIME(0, 2000-03-01 00:00:60.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-02-29 00:00:00.000 dow 2
+  text "2/29/00" length 7
+DTM_SETSYSTEMTIME(0, 1752-09-13 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-02-29 00:00:00.000 dow 2
+  text "2/29/00" length 7
+DTM_SETSYSTEMTIME(0, 1752-12-31 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-12-31 00:00:00.000 dow 0
+  text "12/31/52" length 8
+DTM_SETSYSTEMTIME(0, 1753-01-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1753-01-01 00:00:00.000 dow 1
+  text "1/1/53" length 6
+DTM_SETSYSTEMTIME(0, 2009-10-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2009-10-01 00:00:00.000 dow 4
+  text "10/1/09" length 7
+DTM_SETRANGE(GDTR_MIN, 1600-01-01) = 1
+DTM_GETRANGE = 1, min 1600-01-01 00:00:00.000 dow 0 max 0000-00-00 00:00:00.000 dow 0
+DTM_SETSYSTEMTIME(0, 1700-01-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1700-01-01 00:00:00.000 dow 1
+  text "1/1/00" length 6
+DTM_SETSYSTEMTIME(0, 1600-03-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1600-03-01 00:00:00.000 dow 6
+  text "//" length 2
+DTM_SETSYSTEMTIME(0, 1700-02-29 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1700-02-29 00:00:00.000 dow 4
+  text "//" length 2
+DTM_SETSYSTEMTIME(0, 1700-03-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1700-03-01 00:00:00.000 dow 5
+  text "3/1/00" length 6
+DTM_SETSYSTEMTIME(0, 1752-09-02 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-09-02 00:00:00.000 dow 3
+  text "9/2/52" length 6
+DTM_SETSYSTEMTIME(0, 1752-09-13 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-09-13 00:00:00.000 dow 0
+  text "9/13/52" length 7
+DTM_SETSYSTEMTIME(0, 1752-09-15 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-09-15 00:00:00.000 dow 2
+  text "9/15/52" length 7
+DTM_SETSYSTEMTIME(0, 1752-09-19 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-09-19 00:00:00.000 dow 6
+  text "9/19/52" length 7
+DTM_SETSYSTEMTIME(0, 1752-09-20 00:00:00.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-09-19 00:00:00.000 dow 6
+  text "9/19/52" length 7
+DTM_SETSYSTEMTIME(0, 1752-09-30 00:00:00.000) = 0 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-09-19 00:00:00.000 dow 6
+  text "9/19/52" length 7
+DTM_SETSYSTEMTIME(0, 1752-10-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-10-01 00:00:00.000 dow 0
+  text "10/1/52" length 7
+DTM_SETSYSTEMTIME(0, 1752-11-30 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-11-30 00:00:00.000 dow 4
+  text "11/30/52" length 8
+DTM_SETSYSTEMTIME(0, 1752-12-01 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-12-01 00:00:00.000 dow 5
+  text "12/1/52" length 7
+DTM_SETRANGE(GDTR_MAX, 2030-01-01) = 1
+DTM_GETRANGE = 2, min 0000-00-00 00:00:00.000 dow 0 max 2030-01-01 00:00:00.000 dow 0
+DTM_SETSYSTEMTIME(0, 2000-06-01 13:45:30.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-01 13:45:30.000 dow 4
+  text "6/1/00" length 6
+DTM_SETRANGE(2001-03-04 dow 6 08:00, 2001-12-31) = 1
+  DTM_GETSYSTEMTIME = 0, 2001-03-04 13:45:30.000 dow 0
+  text "3/4/01" length 6
+    parent: WM_PARENTNOTIFY 0002
+== create short date, for keys, style 00000000
+  handle ok
+  client 182 x 17, style 50010000 exstyle 00000200
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:20.151 dow 0
+  text "12/13/26" length 8
+DTM_SETSYSTEMTIME(0, 2000-06-15 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-15 00:00:00.000 dow 4
+  text "6/15/00" length 7
+    parent: WM_NOTIFY id 100 code -7
+Left, Up:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2001-06-15 00:00:00.000 dow 5
+  DTM_GETSYSTEMTIME = 0, 2001-06-15 00:00:00.000 dow 5
+Right, Up:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2001-07-15 00:00:00.000 dow 0
+  DTM_GETSYSTEMTIME = 0, 2001-07-15 00:00:00.000 dow 0
+Home:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2001-01-15 00:00:00.000 dow 1
+  DTM_GETSYSTEMTIME = 0, 2001-01-15 00:00:00.000 dow 1
+End:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2001-12-15 00:00:00.000 dow 6
+  DTM_GETSYSTEMTIME = 0, 2001-12-15 00:00:00.000 dow 6
+Right, End:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2001-12-31 00:00:00.000 dow 1
+  DTM_GETSYSTEMTIME = 0, 2001-12-31 00:00:00.000 dow 1
+Right, Home:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 1752-09-14 00:00:00.000 dow 1
+  DTM_GETSYSTEMTIME = 0, 1752-09-14 00:00:00.000 dow 1
+End:
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 9999-09-14 00:00:00.000 dow 2
+  DTM_GETSYSTEMTIME = 0, 9999-09-14 00:00:00.000 dow 2
+  text "9/14/9999" length 9
+Down on the year at 1752:
+DTM_SETSYSTEMTIME(0, 1752-09-14 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 1752-09-14 00:00:00.000 dow 1
+  text "9/14/1752" length 9
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 1752-09-14 00:00:00.000 dow 1
+  DTM_GETSYSTEMTIME = 0, 1752-09-14 00:00:00.000 dow 1
+DTM_SETSYSTEMTIME(0, 2000-06-02 13:45:30.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 13:45:30.000 dow 5
+  text "6/2/2000" length 8
+F4, round 0
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2000-06-02 13:45:30.000 dow 5
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  posting Escape
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 13:45:30.000 dow 5
+  text "6/2/00" length 6
+DTM_SETSYSTEMTIME(0, 2000-06-02 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
+F4, round 4
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2000-06-02 00:00:00.000 dow 5
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  MCM_HITTEST: day 20 at 56,92, = 00020001
+  cursor on the day; posting a click on the day
+    parent: WM_NOTIFY id 100 code -8
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-20 00:00:00.000 dow 2
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-20 00:00:00.000 dow 2
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  focus another
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2000-06-20 00:00:00.000 dow 2
+  text "6/20/00" length 7
+DTM_SETSYSTEMTIME(0, 2000-06-02 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
+    parent: WM_NOTIFY id 100 code -7
+F4, round 5
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2000-06-02 00:00:00.000 dow 5
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  MCM_HITTEST: day 20 at 56,92, = 00020001
+  cursor off the calendar; posting a click on the day
+    parent: WM_NOTIFY id 100 code -8
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  focus another
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
+DTM_SETSYSTEMTIME(0, 2000-06-02 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
+    parent: WM_NOTIFY id 100 code -7
+F4, round 7
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2000-06-02 00:00:00.000 dow 5
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  MCM_HITTEST: day 20 at 56,92, = 00020001
+  clicking there with the mouse
+    parent: WM_NOTIFY id 100 code -8
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-20 00:00:00.000 dow 2
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-20 00:00:00.000 dow 2
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  focus another
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2000-06-20 00:00:00.000 dow 2
+  text "6/20/00" length 7
+    parent: WM_PARENTNOTIFY 0001
+    parent: WM_PARENTNOTIFY 0002
+== create short date on a panel, style 00000000
+  handle ok
+  client 182 x 17, style 50010000 exstyle 00000200
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:24.849 dow 0
+  text "12/13/26" length 8
+    parent: WM_NOTIFY id 100 code -7
+F4, round 0
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2026-12-13 09:52:24.849 dow 0
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  posting Escape
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 1 times
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:24.849 dow 0
+  text "12/13/26" length 8
+F4, round 6
+    parent: WM_NOTIFY id 100 code -754
+  timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
+  MCM_GETCURSEL = 1, 2026-12-13 09:52:24.849 dow 0
+  MCM_GETCOLOR(2) = 00800000
+  calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
+  GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
+  leaving it down
+  timer 2: still down
+  timer 3: still down; destroying it
+  DestroyWindow = 1 err 1234, IsWindow 0
+    parent: WM_NOTIFY id 100 code -753
+F4 came back, the timer had run 3 times
+  focus the picker
+  DTM_GETMONTHCAL = null
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 09:52:24.849 dow 0
+  text "12/13/26" length 8
+    parent: WM_NOTIFY id 100 code -8
+done

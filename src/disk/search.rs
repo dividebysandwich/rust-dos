@@ -363,6 +363,8 @@ impl DiskController {
         if !hostfs::is_dir(&parent_path) {
             return Err(0x03);
         }
+        // A name a recent read lacked is looked for again (`look_again`).
+        self.host_dirs.look_again();
         // Case-insensitive: MKDIR "Foo" should collide with existing "FOO".
         if let Some(existing) = self.find_existing_child(&parent_path, leaf) {
             let full = parent_path.join(existing);
@@ -967,9 +969,14 @@ impl DiskController {
         }
         let is_host_root = drive.host_root() == Some(host_dir.as_path());
         let media_ro = !drive.writable();
+        let keep = |long: &str, dos: &str| wanted.is_none_or(|w| (w.keep)(long, dos));
 
+        // "." and ".." go where the caller takes them, as the folder's
+        // entries do, so that a search that finds nothing lists nothing
+        // (`find_entries` then reads no long names).
         if !is_host_root {
-            valid_entries.extend(Self::dot_entries(pattern, search_attr, [(0, 0); 2]));
+            let dots = Self::dot_entries(pattern, search_attr, [(0, 0); 2]);
+            valid_entries.extend(dots.filter(|dot| keep(&dot.filename, &dot.filename)));
         }
 
         // The folder may have changed without its time moving
@@ -977,12 +984,11 @@ impl DiskController {
         // stats every match anyway, so the read adds little. A search for
         // one name looks it up as a path does: the folder is read again
         // when nothing kept has it, unless a recent read hadn't it either.
-        let keep = |long: &str, dos: &str| wanted.is_none_or(|w| (w.keep)(long, dos));
-        let listed = if let Some(name) = wanted.and_then(|w| w.name) {
+        let listed = if wanted.is_some_and(|w| w.name.is_some()) {
             let find = |entries: &[(String, String)]| {
                 entries.iter().any(|(l, d)| keep(l, d)).then_some(())
             };
-            self.find_host_where(&host_dir, name, find).map(|(entries, _)| entries)
+            self.find_host_where(&host_dir, find).map(|(entries, _)| entries)
         } else if pattern.contains(['*', '?']) {
             match self.host_entries(&host_dir) {
                 Ok((_, true)) => {

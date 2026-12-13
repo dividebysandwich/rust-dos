@@ -1147,3 +1147,23 @@ fn a_stretched_rle_dib_leaves_the_pixels_it_skips() {
         [top.clone(), top, bottom.clone(), bottom]
     );
 }
+
+/// RLE codes with biSizeImage 0 give no size for the codes, and Windows
+/// 98 SE draws none of them: SetDIBitsToDevice returns 0, StretchDIBits
+/// GDI_ERROR, and CreateDIBitmap with CBM_INIT makes no bitmap
+/// (fixtures/probe-rle-size-zero). Deus Ex's splash screen has such
+/// codes, which the built-in LoadBitmap reads to the end of the
+/// resource.
+#[test]
+fn rle_codes_of_no_size_draw_nothing() {
+    let (mut cpu, mem, info, bits) = rle_case();
+    cpu.bus.guest_write_32(info + 20, 0);
+    let args = [mem, 10, 20, 4, 2, 0, 0, 0, 2, bits, info, 0];
+    assert_eq!(bitmap::set_di_bits_to_device(&mut cpu, &args), Some(0));
+    let args = [mem, 10, 20, 8, 4, 0, 0, 4, 2, bits, info, 0, SRCCOPY];
+    assert_eq!(bitmap::stretch_di_bits(&mut cpu, &args), Some(GDI_ERROR));
+    assert_eq!(section_rows(&mut cpu, 10, 20..24, 8), vec![vec![5; 8]; 4]);
+    const CBM_INIT: u32 = 4;
+    let args = [mem, info, CBM_INIT, bits, info, 0];
+    assert_eq!(bitmap::create_di_bitmap(&mut cpu, &args), Some(0));
+}

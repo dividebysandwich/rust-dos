@@ -190,12 +190,23 @@ impl Perf {
         self.anchor = (mt, rt, tempo.max(0.001));
     }
 
-    /// The MIDI channel the performance channel `pchannel` plays on.
-    fn channel(&self, pchannel: u32) -> Option<u8> {
+    /// The MIDI channel the performance channel `pchannel` plays on, or
+    /// None if its port is one of `silent`, the inactive ones.
+    fn channel(&self, pchannel: u32, silent: &[u32]) -> Option<u8> {
         self.assigned
             .iter()
             .find(|a| a.pchannel == pchannel)
+            .filter(|a| !silent.contains(&a.port))
             .map(|a| a.channel as u8)
+    }
+
+    /// Whether the performance channel `pchannel` plays on one of the
+    /// ports `silent`, the inactive ones.
+    fn silenced(&self, pchannel: u32, silent: &[u32]) -> bool {
+        self.assigned
+            .iter()
+            .find(|a| a.pchannel == pchannel)
+            .is_some_and(|a| silent.contains(&a.port))
     }
 
     fn wants(&self, g: &Guid) -> bool {
@@ -421,12 +432,20 @@ fn send(cpu: &mut Cpu, channel: Option<u8>, bytes: &[u8]) {
 /// Play the event `e` at the music time `mt`; `tempo` if its tempo
 /// counts.
 fn play(cpu: &mut Cpu, perf: u32, mt: i64, e: &Ev, tempo: bool) {
+    // A port that isn't active makes no sound, though the performance
+    // goes on playing (DirectX SDK, IDirectMusicAudioPath8::Activate).
+    let silent = core::inactive_ports(state(cpu));
     let Some(p) = perf_mut(cpu, perf) else {
         return;
     };
     match e {
         Ev::Midi { pchannel, bytes } => {
-            let c = p.channel(*pchannel);
+            // A system exclusive message goes to its channel's port too,
+            // and `send` doesn't look at the channel for one.
+            if p.silenced(*pchannel, &silent) {
+                return;
+            }
+            let c = p.channel(*pchannel, &silent);
             send(cpu, c, bytes);
         }
         Ev::Note {
@@ -435,7 +454,7 @@ fn play(cpu: &mut Cpu, perf: u32, mt: i64, e: &Ev, tempo: bool) {
             velocity,
             duration,
         } => {
-            let Some(c) = p.channel(*pchannel) else {
+            let Some(c) = p.channel(*pchannel, &silent) else {
                 return;
             };
             let off = (mt + *duration as i64, c, *note);
@@ -455,7 +474,7 @@ fn play(cpu: &mut Cpu, perf: u32, mt: i64, e: &Ev, tempo: bool) {
         }
         Ev::Band { inst } => {
             let p = p.clone();
-            for msg in core::band_messages(inst, |pc| p.channel(pc)) {
+            for msg in core::band_messages(inst, |pc| p.channel(pc, &silent)) {
                 winmm::midi::send(cpu, &msg);
             }
         }
@@ -1427,7 +1446,7 @@ pub fn add_port(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if perf_mut(cpu, perf)?.default_port != 0 {
             return Some(S_OK);
         }
-        let port = core::new_port(cpu, true, 1);
+        let port = core::new_port(cpu, true, 1, true);
         let p = perf_mut(cpu, perf)?;
         p.ports.push(port);
         p.default_port = port;

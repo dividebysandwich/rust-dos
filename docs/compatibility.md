@@ -589,6 +589,14 @@ opcode, `win32_version=98se` when a message names the version, more
 `memsize` when it runs out. `win32_depth` and `win32_desktop` are in
 [`[emulator]`](../CONFIGURATION.md#emulator).
 
+Under Windows 98 and 98 SE these games draw a 640x480 screen, which the
+800x600 desktop shows inside a black border; `win32_desktop=640x480`
+makes them fill the screen: Autobahn Raser II, Civilization II: Test of
+Time, CyberStorm 2: Corporate Wars, Great Adventures by Fisher-Price:
+Pirate Ship, The Magic School Bus Explores the Human Body, the Ocean and
+the Solar System, Schoolhouse Rock! America Rock, and Smart Steps 1st
+to 4th Grade.
+
 * **Adrenix** (the European CD, version 1.04): the CD image on D:, and
   an empty folder as C:. The first start runs the CD's InstallShield
   setup: the Full install into `C:\Program Files\Adrenix`, without
@@ -1179,7 +1187,7 @@ opcode, `win32_version=98se` when a message names the version, more
   loader takes only 16 bits a pixel: on a deeper desktop, such as the 32
   bits of the [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes
   after the intro. The menu's window is 640x480, which with its frame
-  doesn't fit the default 640x480 desktop. The disc image goes on D:, and C:
+  doesn't fit a 640x480 desktop. The disc image goes on D:, and C:
   is an empty folder before the first start. Pick Install on the disc's menu
   and keep the Typical install into its default folder, which `game=` below
   names, then pick Quit on the disc's menu: the profile goes on and starts

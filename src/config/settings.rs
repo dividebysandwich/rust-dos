@@ -107,8 +107,9 @@ pub struct Settings {
     pub win32_version: WindowsVersion,
     /// The depth of the built-in Windows' desktop.
     pub win32_depth: DesktopDepth,
-    /// The size of the built-in Windows' desktop.
-    pub win32_desktop: DesktopSize,
+    /// The size of the built-in Windows' desktop, if `win32_desktop`
+    /// sets it: else the version's (`win32_desktop()`).
+    pub win32_desktop: Option<DesktopSize>,
     /// The built-in Windows' system locale.
     pub win32_locale: Win32Locale,
     /// Where the built-in Windows reads the outlines of Arial, Times New
@@ -247,7 +248,7 @@ impl Default for Settings {
             win32_dlls_replace: Vec::new(),
             win32_version: WindowsVersion::Win95,
             win32_depth: DesktopDepth::Adapter,
-            win32_desktop: DesktopSize::Vga,
+            win32_desktop: None,
             win32_locale: Win32Locale::EnUs,
             win32_fonts: Win32Fonts::Auto,
             win32_indeo3_dither: Indeo3Dither::Codec,
@@ -424,7 +425,7 @@ impl Settings {
                 .unwrap_or(default.win32_dlls_replace),
             win32_version: config.win32_version.unwrap_or(default.win32_version),
             win32_depth: config.win32_depth.unwrap_or(default.win32_depth),
-            win32_desktop: config.win32_desktop.unwrap_or(default.win32_desktop),
+            win32_desktop: config.win32_desktop.or(default.win32_desktop),
             win32_locale: config.win32_locale.unwrap_or(default.win32_locale),
             win32_fonts: config.win32_fonts.clone().unwrap_or(default.win32_fonts),
             win32_indeo3_dither: config
@@ -487,6 +488,13 @@ impl Settings {
     /// of the display adapter.
     pub fn cpu_model(&self) -> CpuModel {
         self.cpu.unwrap_or_else(|| default_cpu(self.machine))
+    }
+
+    /// The size of the built-in Windows' desktop: `win32_desktop` where it
+    /// is set, else the version's (`DesktopSize::for_version`).
+    pub fn win32_desktop(&self) -> DesktopSize {
+        self.win32_desktop
+            .unwrap_or(DesktopSize::for_version(self.win32_version))
     }
 
     /// Whether `cpu` sets a model the display adapter's games don't run on:
@@ -694,7 +702,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "win32_setup_list", yes_no(settings.win32_setup_list)),
         (Emulator, "win32_version", Some(settings.win32_version.name().to_string())),
         (Emulator, "win32_depth", Some(settings.win32_depth.name().to_string())),
-        (Emulator, "win32_desktop", Some(settings.win32_desktop.name().to_string())),
+        (Emulator, "win32_desktop", settings.win32_desktop.map(|d| d.name().to_string())),
         (Emulator, "win32_locale", Some(settings.win32_locale.name().to_string())),
         (Emulator, "win32_fonts", Some(settings.win32_fonts.name(home))),
         (

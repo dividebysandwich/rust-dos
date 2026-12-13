@@ -51,6 +51,8 @@ pub(super) const CLSID_STDPICTURE: Guid = Guid::new(
 );
 
 const E_UNEXPECTED: u32 = 0x8000_FFFF;
+/// The file isn't a picture OLEAUT32 can load.
+const CTL_E_INVALIDPICTURE: u32 = 0x800A_01E1;
 const DISP_E_UNKNOWNNAME: u32 = super::typelib::DISP_E_UNKNOWNNAME;
 const DISP_E_TYPEMISMATCH: u32 = super::variant::DISP_E_TYPEMISMATCH;
 
@@ -958,7 +960,10 @@ fn bitmap_of(cpu: &mut Cpu, w: u32, h: u32, bgra: &[u8]) -> Option<u32> {
 }
 
 /// A BMP file, at `at` in the program's memory: its DIB as a bitmap of
-/// the display's.
+/// the display's. RLE codes with biSizeImage 0 aren't a picture:
+/// Windows 98 SE's OLEAUT32 fails such a file with
+/// CTL_E_INVALIDPICTURE, though LoadImage's LR_LOADFROMFILE loads it
+/// (fixtures/probe-rle-size-zero).
 fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     if data.len() < 14 + 12 {
         return E_FAIL;
@@ -967,7 +972,13 @@ fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     if bits as usize > data.len() {
         return E_FAIL;
     }
-    let bitmap = display_bitmap(cpu, at + 14, at + bits);
+    let header = at + 14;
+    // Only a BITMAPINFOHEADER has RLE codes.
+    let info = data.len() >= 14 + 40;
+    if info && gdi32::bitmap::read_info(cpu, header, 0, 0).is_some_and(|i| i.rle_without_size()) {
+        return CTL_E_INVALIDPICTURE;
+    }
+    let bitmap = display_bitmap(cpu, header, at + bits);
     if bitmap == 0 {
         return E_FAIL;
     }

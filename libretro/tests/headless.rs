@@ -724,9 +724,10 @@ fn changed_options_reach_the_machine() {
 fn a_profile_s_windows_settings_reach_the_machine() {
     let dir = scratch("profile-win32");
     fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
-    // Settings of the built-in Windows that differ from the defaults.
+    // Settings of the built-in Windows that differ from the defaults. The
+    // desktop is 1024x768, since 98 SE alone would make it 800x600.
     let profile = "[game]\nname=Marker\nwindows=builtin\n\n[emulator]\nwin32_version=98se\n\
-        win32_depth=16\nwin32_desktop=800x600\n\n[drives]\nC=\".\"\n\n[autoexec]\nC:\nMARKER\n";
+        win32_depth=16\nwin32_desktop=1024x768\n\n[drives]\nC=\".\"\n\n[autoexec]\nC:\nMARKER\n";
     fs::write(dir.join("Marker.conf"), profile).unwrap();
     start(&dir, &[]);
     assert!(load(None));
@@ -738,7 +739,7 @@ fn a_profile_s_windows_settings_reach_the_machine() {
     run(120);
     assert_eq!(map_word(0x320), Some(0xBEEF), "the game runs");
     let setup = win32_setup().unwrap();
-    assert_eq!(setup, "Win98Se HighColor Svga", "the defaults are {defaults}");
+    assert_eq!(setup, "Win98Se HighColor Xga", "the defaults are {defaults}");
     assert_ne!(setup, defaults);
     stop();
 }
