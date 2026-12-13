@@ -33,7 +33,8 @@
 //! color key, drawn with D3DRENDERSTATE_COLORKEYENABLE, is copied with
 //! the keyed texels' alpha 0, and the alpha test leaves them out: as
 //! 1555, or as 4444 when its alpha has steps between clear and opaque,
-//! which the other texels keep, at least one step above 0.
+//! which the other texels keep. A clear one keeps alpha 0 and is left
+//! out too, and any other has at least one step above 0.
 
 use super::super::super::surface::{self, DDPF_PALETTEINDEXED8, KEY_SRC_BLT, MEM_CARD, Surface};
 use super::super::super::{Format, current_pid, display, state, voodoo};
@@ -538,9 +539,18 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         api::alpha_test_function(cpu, api::CMP_ALWAYS);
     }
     let tested = keyed || (d.state(RS_ALPHATESTENABLE) != 0 && !passes_all);
-    // A keyed copy whose texels keep their alpha, under the test that
-    // leaves out only the keyed texels.
-    let graded = keyed && graded && !program_test;
+    // Whether the program's test passes alpha 0, which the keyed texels
+    // have.
+    let passes_zero = match func.clamp(1, 8) {
+        1 | 5 => false,
+        2 => reference > 0,
+        3 | 7 => reference == 0,
+        6 => reference != 0,
+        _ => true,
+    };
+    // A keyed copy whose texels keep their alpha, under a test that
+    // leaves out alpha 0: the key's, or the program's.
+    let graded = keyed && graded && !(program_test && passes_zero);
     fbi_combine(cpu, d, textured, diffuse_alpha, keyed, graded, tested);
     if d.state(RS_SPECULARENABLE) != 0 {
         card.specular = if textured {
@@ -685,9 +695,8 @@ fn tmu_function(op: u32, d: &Device, stage: u32, alpha: bool) -> (u32, u32) {
 /// `keyed`: the texture is a keyed copy, whose keyed texels have alpha 0
 /// and the others their alpha's top bit (1 for a texture without
 /// alpha), and the alpha test leaves out what comes to 0.
-/// `graded`: the keyed copy's other texels keep their alpha, at least
-/// one step above 0, and the alpha test is the one for the keyed
-/// texels alone.
+/// `graded`: the keyed copy's other texels keep their alpha (`encode`),
+/// and the alpha test, the key's or the program's, leaves out alpha 0.
 /// `alpha_tested`: the alpha test can leave pixels out, for the keyed
 /// texels or the program's test.
 fn fbi_combine(
@@ -811,13 +820,14 @@ fn fbi_combine(
     // stage's alpha sees the texture's instead.
     //
     // A graded copy's texels keep their alpha, so a factor scaled by it
-    // would be wrong for them. Its test leaves out only the keyed
-    // texels, whose alpha the unit's result then needn't be 0: a stage
-    // whose other alpha is the texture's keeps its function, and one
-    // whose alpha leaves the texture out takes the alpha above as the
-    // local one, with the texture's as the other for the test. Under the
-    // program's test a graded copy takes the factor too, so the stage's
-    // alpha comes out scaled by the texture's there.
+    // would be wrong for them. Its test leaves out alpha 0, and with it
+    // the keyed texels, whose alpha the unit's result then needn't be 0:
+    // a stage whose other alpha is the texture's keeps its function, and
+    // one whose alpha leaves the texture out takes the alpha above as
+    // the local one, with the texture's as the other for the test. Under
+    // a program's test that passes alpha 0 a graded copy takes the
+    // factor, so the keyed texels come out with alpha 0 and the stage's
+    // alpha comes out scaled by the texture's.
     let scales_texture =
         f == api::COMBINE_FUNCTION_SCALE_OTHER && other == api::COMBINE_OTHER_TEXTURE;
     let (f, factor, local, other) = if graded && other != api::COMBINE_OTHER_TEXTURE {
@@ -1779,8 +1789,10 @@ pub(super) fn argb(raw: u32, s: &Surface, pal: &[u32; 256]) -> u32 {
 /// Put a texel in `format` at the end of `data`. `key` is None for a
 /// copy without the color key, and for a keyed copy whether the texel
 /// is keyed. A keyed texel's alpha is 0. In a 4-4-4-4 keyed copy the
-/// others keep their alpha, at least one step above 0, so that the
-/// alpha test that leaves the keyed texels out keeps them.
+/// others keep their alpha. A clear one stays 0, so that the alpha test
+/// leaves it out, as a program's test or blend by its alpha does in
+/// Direct3D. Any other has at least one step above 0, so that the test
+/// keeps it.
 fn encode(
     data: &mut Vec<u8>,
     format: u32,
@@ -1807,6 +1819,7 @@ fn encode(
                 let alpha = match key {
                     None => a >> 4,
                     Some(true) => 0,
+                    Some(false) if a == 0 => 0,
                     Some(false) => (a >> 4).max(1),
                 };
                 alpha << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4
@@ -2355,19 +2368,22 @@ mod tests {
             ..Surface::default()
         };
         // Entry 0, the key, black; entry 1 white with alpha 0x7F; entry
-        // 2 black and clear.
+        // 2 black and clear, which stays clear; entry 3 white with alpha
+        // 0x0F, which keeps one step.
         let mut entries = vec![0u8; 1024];
         entries[4..8].copy_from_slice(&[0xFF, 0xFF, 0xFF, 0x7F]);
+        entries[12..16].copy_from_slice(&[0xFF, 0xFF, 0xFF, 0x0F]);
         let pal = super::super::super::texture::argb_entries(0x404, &entries);
         assert_eq!(texture_format(&s, true, &pal), api::TEXFMT_ARGB_4444);
         let mut data = Vec::new();
         encode(&mut data, api::TEXFMT_ARGB_4444, 0, &s, &pal, Some(true));
-        encode(&mut data, api::TEXFMT_ARGB_4444, 1, &s, &pal, Some(false));
-        encode(&mut data, api::TEXFMT_ARGB_4444, 2, &s, &pal, Some(false));
-        assert_eq!(data, [0x00, 0x00, 0xFF, 0x7F, 0x00, 0x10]);
+        for raw in 1..4 {
+            encode(&mut data, api::TEXFMT_ARGB_4444, raw, &s, &pal, Some(false));
+        }
+        assert_eq!(data, [0x00, 0x00, 0xFF, 0x7F, 0x00, 0x00, 0xFF, 0x1F]);
         // Clear or opaque entries alone stay 1-5-5-5, as before.
         let mut binary = pal;
-        binary[1] = 0xFFFF_FFFF;
+        (binary[1], binary[3]) = (0xFFFF_FFFF, 0xFFFF_FFFF);
         assert_eq!(texture_format(&s, true, &binary), api::TEXFMT_ARGB_1555);
         let opaque = super::super::super::texture::argb_entries(0x4, &entries);
         assert_eq!(texture_format(&s, true, &opaque), api::TEXFMT_ARGB_1555);
