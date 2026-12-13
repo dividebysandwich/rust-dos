@@ -29,29 +29,49 @@ itself and quits.
 `DDCOOP.EXE` was built with Open Watcom 2.0 beta (the build of
 2026-10-01). With the compiler's folder in `WATCOM`, `build.sh` builds
 it in the current folder. The program that ran has the XXH3-128
-`52bded347f2627f2b7ec00fed644f96f`.
+`09e5812bf22e3c8a2f32826fa156d8ee`. It first closes Windows 98's
+Welcome window, which a first start opens and which could take the
+activation in the middle of a case, then goes through the cases with
+IDirectDraw, IDirectDraw2, IDirectDraw4 and IDirectDraw7 in turn. Without
+IDirectDraw7, each of its cases logs the QueryInterface error.
 
-## The run
+## The runs
 
-Windows 98 SE (GetVersion C0000A04, a clean install with DirectX 6.1)
-booted from a copy of its disk image in rust-dos (main 47f8ccfa9,
-`svga_s3`, `pentium_ii`, 128 MB), with the desktop at 640x480. The
-program ran from the Start menu's Run, from a hard disk made from a
-host folder. Its log is `results-win98se.txt`, with CRLF turned into
-LF. The results come from Windows' own DDRAW.DLL and USER.
+Windows 98 SE (GetVersion C0000A04) in 86Box 6.0 on the standard
+machine of `tools/guest_probe.py` (an AX6BC board, a Pentium II at
+350 MHz, 128 MB, an S3 ViRGE), with the desktop at 640x480, twice:
+
+- `results-win98se-86box.txt`: the installed system as it is, with its
+  own DirectX 6.1, which has no IDirectDraw7.
+- `results-win98se-dx8a-86box.txt`: the same system with DirectX 8.0a
+  installed.
+
+Both ran as
+
+    python tools/guest_probe.py --kind windows --image IMAGE \
+        --put DDCOOP.EXE='C:\PRB\DDCOOP.EXE' --run 'C:\PRB\DDCOOP.EXE' \
+        --log 'C:\PRB\DDCOOP.TXT' --done done --out LOG
+
+The handles, the procedure's address, the brush and DDRAW's base
+change between runs.
 
 ## Results
 
-The three interfaces give the same results.
+The interfaces give the same results on each system. DirectX 8.0a gives
+the same results as DirectX 6.1 but for one set of flags:
+DDSCL_SETFOCUSWINDOW with DDSCL_NOWINDOWCHANGES (84h), which DirectX
+6.1 fails with DDERR_INVALIDPARAMS and DirectX 8.0a takes. The built-in
+Windows reports DirectX 9.0c and follows DirectX 8.0a.
 
 - **DDSCL_SETFOCUSWINDOW** goes alone (80h), or with
   DDSCL_CREATEDEVICEWINDOW, DDSCL_EXCLUSIVE and DDSCL_FULLSCREEN
   (291h), and then also with DDSCL_NOWINDOWCHANGES,
   DDSCL_MULTITHREADED, DDSCL_FPUSETUP, DDSCL_ALLOWMODEX,
   DDSCL_ALLOWREBOOT or DDSCL_NORMAL. Every other set fails with
-  DDERR_INVALIDPARAMS (80070057): with DDSCL_NOWINDOWCHANGES alone,
-  with exclusive mode but no device window, with a device window but
-  not exclusive full-screen mode, and with DDSCL_SETDEVICEWINDOW.
+  DDERR_INVALIDPARAMS (80070057): with DDSCL_NOWINDOWCHANGES alone on
+  DirectX 6.1, with exclusive mode but no device window, with a device
+  window but not exclusive full-screen mode, and with
+  DDSCL_SETDEVICEWINDOW.
 - **291h with a NULL window** fails with DDERR_NOHWND (88760239).
 - **After exclusive mode**, DDSCL_SETFOCUSWINDOW, alone or in 291h,
   fails with DDERR_HWNDALREADYSET (8876023B), and so does 291h a

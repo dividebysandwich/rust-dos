@@ -63,6 +63,26 @@ static BOOL CALLBACK log_window(HWND w, LPARAM lp)
     return TRUE;
 }
 
+/* Windows 98's first start opens its Welcome window, which can take
+   the activation in the middle of a case: close it first. */
+static void close_welcome(void)
+{
+    HWND w;
+    int i;
+    for (i = 0; i < 100; i++) {
+        w = FindWindowA("WL98CLASS", NULL);
+        if (w != NULL)
+            break;
+        Sleep(100);
+    }
+    fprintf(out, "Welcome window %s\n", w != NULL ? "closed" : "not open");
+    if (w != NULL) {
+        PostMessageA(w, WM_CLOSE, 0, 0);
+        for (i = 0; i < 100 && IsWindow(w); i++)
+            Sleep(100);
+    }
+}
+
 static void pump(void)
 {
     MSG msg;
@@ -238,6 +258,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     if (!out)
         return 1;
     fprintf(out, "GetVersion %08lX\n", (unsigned long)GetVersion());
+    close_welcome();
     wc.lpfnWndProc = proc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
@@ -250,6 +271,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     cases("DD1", NULL);
     cases("DD2", &iid_dd2);
     cases("DD4", &iid_dd4);
+    cases("DD7", &iid_dd7);
     fprintf(out, "done\n");
     fclose(out);
     DestroyWindow(main_wnd);

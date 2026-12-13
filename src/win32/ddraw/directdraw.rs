@@ -195,7 +195,7 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
     let device = made_device_window(cpu, id);
     subclass(cpu, id, 0);
     if let Some(device) = device {
-        user32::window::free_window(cpu, device);
+        free_device_window(cpu, device);
     }
     display::object_gone(cpu, id);
     voodoo::object_gone(cpu, id);
@@ -223,14 +223,17 @@ pub fn compact(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SetCooperativeLevel(this, hwnd, flags).
 ///
-/// What Windows 98 SE's DirectDraw takes and returns here, the same
-/// through IDirectDraw, 2 and 4, is from `fixtures/probe-ddraw-coop-level`
-/// (#4172):
+/// What Windows 98 SE's DirectDraw takes and returns here is from
+/// `fixtures/probe-ddraw-coop-level` (#4172), with DirectX 8.0a, whose
+/// results are the same through IDirectDraw, 2, 4 and 7. The built-in
+/// Windows reports DirectX 9.0c, so it follows DirectX 8.0a where
+/// DirectX 6.1, Windows 98 SE's own, differs:
 ///
-/// - DDSCL_SETFOCUSWINDOW goes alone, or with DDSCL_CREATEDEVICEWINDOW,
-///   DDSCL_EXCLUSIVE and DDSCL_FULLSCREEN, and then with any other flag
-///   but DDSCL_SETDEVICEWINDOW. With any other set of flags, the
-///   NOWINDOWCHANGES alone included, it fails with DDERR_INVALIDPARAMS.
+/// - DDSCL_SETFOCUSWINDOW goes alone or with DDSCL_NOWINDOWCHANGES
+///   (DirectX 6.1 fails the second with DDERR_INVALIDPARAMS), or with
+///   DDSCL_CREATEDEVICEWINDOW, DDSCL_EXCLUSIVE and DDSCL_FULLSCREEN,
+///   and then with any other flag but DDSCL_SETDEVICEWINDOW. With any
+///   other set of flags it fails with DDERR_INVALIDPARAMS.
 /// - With DDSCL_CREATEDEVICEWINDOW, `hwnd` is the focus window with
 ///   DDSCL_SETFOCUSWINDOW (DDERR_NOHWND for none), and otherwise has to
 ///   be NULL (DDERR_INVALIDPARAMS), the focus window set by an earlier
@@ -251,7 +254,7 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let create = flags & DDSCL_CREATEDEVICEWINDOW != 0;
     if flags & DDSCL_SETFOCUSWINDOW != 0 {
         let with_device = DDSCL_CREATEDEVICEWINDOW | DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
-        let alone = flags == DDSCL_SETFOCUSWINDOW;
+        let alone = flags & !DDSCL_NOWINDOWCHANGES == DDSCL_SETFOCUSWINDOW;
         if !alone && (flags & with_device != with_device || flags & DDSCL_SETDEVICEWINDOW != 0) {
             return Some(DDERR_INVALIDPARAMS);
         }
@@ -402,7 +405,13 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn record_level(cpu: &mut Cpu, id: u32, flags: u32, hwnd: u32, v1: bool) {
     let exclusive = flags & DDSCL_EXCLUSIVE != 0;
     let device = made_device_window(cpu, id).filter(|&w| w != hwnd);
-    subclass(cpu, id, if exclusive { hwnd } else { 0 });
+    // With a device window that DirectDraw made, its procedure goes in
+    // front of the focus window's (`activation_window`).
+    let watched = match ddraw(cpu, id) {
+        Some(d) if flags & DDSCL_CREATEDEVICEWINDOW != 0 => d.focus,
+        _ => hwnd,
+    };
+    subclass(cpu, id, if exclusive { watched } else { 0 });
     if let Some(d) = ddraw(cpu, id) {
         d.level = flags;
         d.hwnd = hwnd;
@@ -414,7 +423,36 @@ fn record_level(cpu: &mut Cpu, id: u32, flags: u32, hwnd: u32, v1: bool) {
         }
     }
     if let Some(device) = device {
-        user32::window::free_window(cpu, device);
+        free_device_window(cpu, device);
+    }
+}
+
+/// The device window `device` that DirectDraw made goes. Windows 98 SE's
+/// DirectDraw destroys it, and DestroyWindow activates its owner, the
+/// focus window, if it was the active window: a click activates it, as
+/// its procedure answers WM_MOUSEACTIVATE with MA_ACTIVATE
+/// (`fixtures/probe-ddraw-device-window`). It is freed here without
+/// messages, as its procedure hands every message to DefWindowProcA and
+/// the object, which goes in Release too, has no task to call
+/// DestroyWindow from; the
+/// owner is activated as DestroyWindow's ActivateOtherWindow would, when
+/// its thread next looks for messages.
+fn free_device_window(cpu: &mut Cpu, device: u32) {
+    user32::input::pass_activation_on(cpu, device);
+    user32::window::free_window(cpu, device);
+}
+
+/// The window whose procedure DirectDraw's goes in front of in exclusive
+/// mode, and whose activation it follows (`app_activation`): the focus
+/// window when DirectDraw made the level's device window, as Windows 98
+/// SE's DirectDraw replaces the focus window's procedure then and the
+/// device window's is its class's (`fixtures/probe-ddraw-device-window`);
+/// otherwise the level's window.
+fn activation_window(d: &DirectDraw) -> u32 {
+    if d.level & DDSCL_CREATEDEVICEWINDOW != 0 {
+        d.focus
+    } else {
+        d.hwnd
     }
 }
 
@@ -580,8 +618,10 @@ fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.bus.guest_write_bytes(t.scratch, &name);
             let (w, h) = user32::sysparams::screen_size(cpu);
             let focus = ddraw(cpu, id).map_or(0, |d| d.focus);
+            // With DDSCL_NOWINDOWCHANGES it isn't topmost.
+            let changes = t.var(DEVICE_FLAGS) & DDSCL_NOWINDOWCHANGES == 0;
             let args = [
-                WS_EX_TOPMOST,
+                if changes { WS_EX_TOPMOST } else { 0 },
                 t.scratch,
                 t.scratch,
                 WS_POPUP | WS_CLIPSIBLINGS,
@@ -665,8 +705,17 @@ const APP_LP: usize = 7;
 /// With DDSCL_NOWINDOWCHANGES the window stays where it is: the flag
 /// keeps DirectDraw from minimizing or restoring the window on
 /// activation (DirectX 7's SetCooperativeLevel).
+///
+/// With a device window that DirectDraw made, the window here is the
+/// focus window (`activation_window`). Losing the activation, the focus
+/// window is minimized and the device window hidden; once the focus
+/// window is restored and active again, the device window is shown, and
+/// the focus window keeps the place the program gave it
+/// (`fixtures/probe-ddraw-device-window`).
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
-    use user32::window::{HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
+    use user32::window::{
+        HWND_TOPMOST, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    };
     const SW_SHOWMINNOACTIVE: u32 = 7;
     let hwnd = t.var(1);
     let id = t.var(APP_ID);
@@ -706,7 +755,13 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
-        (1, WINDOW_DEACTIVATE) => deliver(cpu, t, 2),
+        (1, WINDOW_DEACTIVATE) => match made_device_window(cpu, id) {
+            Some(device) => {
+                Next::call(user32::address_of(cpu, "ShowWindow"), &[device, SW_HIDE], 4)
+            }
+            None => deliver(cpu, t, 2),
+        },
+        (4, WINDOW_DEACTIVATE) => deliver(cpu, t, 2),
         (0, WINDOW_REACTIVATE) => {
             cpu.bus.log_string(&format!(
                 "[DDRAW] Window {hwnd:08X} of exclusive mode is active again"
@@ -714,6 +769,13 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             show_primary_palette(cpu, id);
             if !moves {
                 return deliver(cpu, t, 3);
+            }
+            // With a device window that DirectDraw made, the focus window
+            // stays where the program put it, and the device window,
+            // hidden as the activation left, is shown again.
+            if let Some(device) = made_device_window(cpu, id) {
+                let args = [device, SW_SHOWNA];
+                return Next::call(user32::address_of(cpu, "ShowWindow"), &args, 2);
             }
             let (w, h) = user32::sysparams::screen_size(cpu);
             let flags = SWP_NOZORDER | SWP_NOACTIVATE;
@@ -820,7 +882,7 @@ fn subclass(cpu: &mut Cpu, id: u32, window: u32) {
     let Some(d) = ddraw(cpu, id) else {
         return;
     };
-    let (old, original) = (d.hwnd, d.proc);
+    let (old, original) = (activation_window(d), d.proc);
     if original != 0 {
         if old == window {
             return;
@@ -902,7 +964,7 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .iter()
         .flatten()
         .filter_map(|o| o.ddraw.as_ref())
-        .find(|d| d.proc != 0 && d.hwnd == hwnd)
+        .find(|d| d.proc != 0 && activation_window(d) == hwnd)
         .map(|d| d.proc)
         .or_else(|| {
             let chained = &state(cpu).chained;
@@ -942,7 +1004,7 @@ fn app_activation(cpu: &mut Cpu, target: u32, args: &[u32]) -> Option<Option<u32
     let id = state(cpu).display.exclusive;
     let d = ddraw(cpu, id)?;
     let full = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
-    if d.card || d.hwnd != hwnd || d.level & full != full {
+    if d.card || activation_window(d) != hwnd || d.level & full != full {
         return None;
     }
     let deactivated = *d.deactivated;

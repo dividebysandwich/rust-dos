@@ -6473,7 +6473,6 @@ const C_GET_WINDOW_LONG: usize = 5;
 const C_GET_WINDOW_RECT: usize = 6;
 const C_DIRECT_DRAW_CREATE: usize = 7;
 const DEVICE_CLASS: u32 = 0x340;
-const DDSCL_NOWINDOWCHANGES: u32 = 0x4;
 const DDSCL_SETFOCUSWINDOW: u32 = 0x80;
 const DDSCL_SETDEVICEWINDOW: u32 = 0x100;
 const DDSCL_CREATEDEVICEWINDOW: u32 = 0x200;
@@ -6514,15 +6513,14 @@ fn coop_level_program() -> (Vec<u8>, u32) {
         let hwnd = Arg::Val(HWND);
         let null = Arg::I(0);
         // 2 to 7: what fails.
-        let focus_unchanged = DDSCL_SETFOCUSWINDOW | DDSCL_NOWINDOWCHANGES;
-        level(a, &mut c, hwnd, focus_unchanged)?;
+        level(a, &mut c, hwnd, DDSCL_SETFOCUSWINDOW | DDSCL_NORMAL)?;
         level(a, &mut c, hwnd, DDSCL_SETFOCUSWINDOW | full)?;
         level(a, &mut c, hwnd, DDSCL_CREATEDEVICEWINDOW | full)?;
         level(a, &mut c, null, DDSCL_CREATEDEVICEWINDOW | full)?;
         level(a, &mut c, null, with_device)?;
         level(a, &mut c, hwnd, with_device | DDSCL_SETDEVICEWINDOW)?;
         // 8: the device window made.
-        level(a, &mut c, hwnd, with_device | DDSCL_NOWINDOWCHANGES)?;
+        level(a, &mut c, hwnd, with_device)?;
         let find = [Arg::At(DEVICE_CLASS), Arg::At(DEVICE_CLASS)];
         // 9 to 15: the device window, its owner and styles, and the
         // foreground and active windows.
@@ -6573,7 +6571,7 @@ fn create_device_window_makes_an_owned_topmost_window() {
     let hwnd = r[0];
     assert_ne!(hwnd, 0, "CreateWindowExA");
     assert_eq!(r[1], 0, "DirectDrawCreate");
-    assert_eq!(r[2], DDERR_INVALIDPARAMS, "focus with NOWINDOWCHANGES");
+    assert_eq!(r[2], DDERR_INVALIDPARAMS, "focus with DDSCL_NORMAL");
     assert_eq!(r[3], DDERR_INVALIDPARAMS, "focus in exclusive mode");
     assert_eq!(r[4], DDERR_INVALIDPARAMS, "a device window for a window");
     assert_eq!(r[5], DDERR_NOFOCUSWINDOW, "a device window, no focus");
