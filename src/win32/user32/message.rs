@@ -1885,10 +1885,10 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         // window procedure that paints without BeginPaint doesn't get it
         // again and again. Microsoft's documentation of WM_PAINT says
         // so: "The system sends an internal WM_PAINT message only once."
-        if let Some(w) = state.window_mut(hwnd) {
-            if w.update.is_empty() {
-                w.paint &= !super::paint::PAINT_INTERNAL;
-            }
+        if let Some(w) = state.window_mut(hwnd)
+            && w.update.is_empty()
+        {
+            w.paint &= !super::paint::PAINT_INTERNAL;
         }
         let (x, y) = state.input.cursor;
         let m = Msg {
