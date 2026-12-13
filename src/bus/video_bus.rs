@@ -57,55 +57,67 @@ impl CardBus {
 }
 
 /// A card's time per access, in its bus's clocks: a byte, a word and a
-/// dword written, and read (86Box's `video_timings_t`), and how many
-/// writes the bus moves in one of its clocks.
+/// dword written, and read (86Box's `video_timings_t`), and whether the
+/// card takes write-combined writes as AGP 4x Fast Writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timings {
     pub bus: CardBus,
     pub write: [u8; 3],
     pub read: [u8; 3],
-    /// Writes to the linear frame buffer (`Path::Packed`) a clock: 1, or
-    /// 4 for AGP 4x Fast Writes, which move four transfers of a dword in
-    /// each 66 MHz clock. `Path::Vga`'s and `Path::Window`'s writes take
-    /// one clock each.
-    pub packed_writes_per_clock: u8,
+    /// Whether writes to the linear frame buffer (`Path::Packed`) that
+    /// reach the card write-combined go as AGP 4x Fast Writes:
+    /// `FAST_WRITE_CLOCKS` for each `FAST_WRITE_DWORDS`, in place of
+    /// `write`'s clocks for each access (`VideoCost::refresh`).
+    pub fast_writes: bool,
 }
+
+/// A write-combined burst of AGP 4x Fast Writes: a P6's 32-byte
+/// write-combining buffer, 8 dwords, in one address clock and two clocks
+/// of 16 bytes (AGP 2.0, 3.5.3.4, p. 79, and 3.5.3.5, p. 85), 5.625 ns a
+/// dword.
+const FAST_WRITE_CLOCKS: u64 = 3;
+const FAST_WRITE_DWORDS: u64 = 8;
 
 const fn timings(bus: CardBus, write: [u8; 3], read: [u8; 3]) -> Timings {
     Timings {
         bus,
         write,
         read,
-        packed_writes_per_clock: 1,
+        fast_writes: false,
     }
 }
 
 /// The ToadForce's: it is modelled on the GeForce4 MX that it reports by
 /// default (`toadforce_identity` changes only names and IDs), which takes
-/// the CPU's writes to its linear frame buffer as AGP 4x Fast Writes, four
-/// transfers in each 66 MHz clock, 3.75 ns a dword. That rate assumes the
-/// writes reach the card in bursts, as they do from a frame buffer mapped
-/// write-combining, which rust-dos doesn't model (#4116). Intel's
-/// Accelerated Graphics Port Interface Specification, Revision 2.0 (May
-/// 1998), added both: 3.5.3.4, "4x Data Transfers", moves 16 bytes in a
-/// clock, four pieces of 4 bytes; 3.5.3.5, "Fast Write Transfers", has
-/// the core logic pass the CPU's data to the card directly, not through
-/// main memory, at 2x and 4x too; and 4.1.1 gives 4x mode peak bandwidths
-/// of up to 1066 MB/s. NVIDIA's technical brief "AGP 4X With Fast Writes"
-/// (1999) gives its GeForce cards Fast Writes, and the GeForce4 MX's
-/// boards list AGP 4x with Fast Writes (EVGA's e-GeForce4 MX). This is
-/// the peak rate of that mode, not a measured sustained one.
+/// the CPU's writes to its linear frame buffer as AGP 4x Fast Writes.
+/// Intel's Accelerated Graphics Port Interface Specification, Revision
+/// 2.0 (May 1998): 3.5.3.4, "4x Data Transfers" (p. 79), moves 16 bytes
+/// in a 66 MHz clock, four pieces of 4 bytes; 3.5.3.5, "Fast Write
+/// Transfers" (p. 83), has the core logic pass the CPU's data to the card
+/// directly, not through main memory, at 4x too (p. 85), each transaction
+/// after an address clock; and 4.1.1 (p. 155) gives 4x mode peak
+/// bandwidths of up to 1066 MB/s. NVIDIA's technical brief "AGP 4X With
+/// Fast Writes" (1999) gives the GeForce 256 Fast Writes, and GeForce4 MX
+/// boards list AGP 4x with Fast Writes. A 32-byte write-combined burst
+/// takes three clocks (`FAST_WRITE_CLOCKS`), 5.625 ns a dword, against
+/// the Voodoo3's 15 ns: the peak of that mode, not a measured sustained
+/// rate.
 ///
-/// Writes to the A0000 window, in the planar modes (`Path::Vga`) and a
-/// VESA mode's bank (`Path::Window`), keep the Voodoo3's charge: that
-/// window is uncached on a real PC, so each write is a bus transaction of
-/// its own, which Fast Writes' 16 bytes a clock don't speed up. A DOS
-/// program that writes a VESA linear frame buffer that the BIOS left
-/// uncached gets the 4x rate too, which flatters it a little: rust-dos
-/// doesn't model the MTRRs that choose (#4116). Reads take the Voodoo3's
-/// (`timing_banshee_agp`), which no source here replaces.
+/// Only write-combined writes come in such bursts, so the rate needs a
+/// processor with write-combining, the P6's (Pentium Pro and later; the
+/// gate is in `Timings::of`), and a frame buffer that its MTRRs map
+/// write-combining, as a Windows display driver does. rust-dos models no
+/// MTRRs (#4116), so it takes a running program of the built-in Windows
+/// as the sign (`VideoCost::refresh`). Elsewhere, a DOS program and a
+/// Windows booted in the machine included, each write is a transaction of
+/// its own, an address clock and a data clock (3.5.3.5.3.1.2, Figure
+/// 3-50, p. 100), which Fast Writes don't speed up: those keep the
+/// Voodoo3's charge, as do the A0000 window, in the planar modes
+/// (`Path::Vga`) and a VESA mode's bank (`Path::Window`), which is
+/// uncached, and reads (`timing_banshee_agp`), which no source here
+/// replaces.
 const TOADFORCE: Timings = Timings {
-    packed_writes_per_clock: 4,
+    fast_writes: true,
     ..timings(CardBus::Agp, [2, 2, 1], [20, 20, 21])
 };
 
@@ -139,7 +151,11 @@ impl Timings {
             Adapter::Et4000 => timings(Isa, [3, 3, 6], [5, 5, 10]),
             // `timing_banshee_agp` and `timing_banshee` (PCI).
             Adapter::Voodoo3 => timings(Agp, [2, 2, 1], [20, 20, 21]),
-            Adapter::ToadForce => TOADFORCE,
+            // Write-combining came with the P6 (`TOADFORCE`).
+            Adapter::ToadForce => Timings {
+                fast_writes: model >= CpuModel::PentiumPro,
+                ..TOADFORCE
+            },
             Adapter::Banshee => timings(Pci, [2, 2, 1], [20, 20, 21]),
             // `timing_mach64_pci`.
             Adapter::AtiRage | Adapter::AtiRage2 => timings(Pci, [2, 2, 1], [20, 20, 21]),
@@ -161,8 +177,8 @@ pub enum Path {
     /// The linear frame buffer and a Banshee's memory.
     Packed,
     /// A VESA mode's window at A0000h: packed memory at its width, as
-    /// `Packed`, but uncached on a real PC, so `packed_writes_per_clock`
-    /// doesn't speed its writes up.
+    /// `Packed`, but uncached on a real PC, so Fast Writes
+    /// (`Timings::fast_writes`) don't speed its writes up.
     Window,
 }
 
@@ -196,14 +212,19 @@ pub struct VideoCost {
     timings: Option<Timings>,
     /// The speed `fp` is for.
     cycles_per_ms: u32,
+    /// Whether `fp` is for a linear frame buffer mapped write-combining:
+    /// while a program of the built-in Windows runs (`TOADFORCE`).
+    write_combined: bool,
     /// What reads cost that isn't charged yet, as `fp`.
     pub(crate) reads: std::cell::Cell<u64>,
 }
 
 impl VideoCost {
-    /// Work `fp` out for `cycles_per_ms` instructions a millisecond.
-    fn refresh(&mut self, cycles_per_ms: u32) {
+    /// Work `fp` out for `cycles_per_ms` instructions a millisecond, with
+    /// the linear frame buffer mapped write-combining or not.
+    fn refresh(&mut self, cycles_per_ms: u32, write_combined: bool) {
         self.cycles_per_ms = cycles_per_ms;
+        self.write_combined = write_combined;
         let Some(t) = self.timings else {
             self.fp = [0; 18];
             return;
@@ -212,18 +233,20 @@ impl VideoCost {
             clocks * t.bus.clock_ps() * cycles_per_ms as u64 * 65536 / 1_000_000_000 / per_clock
         };
         for (write, clocks) in [(true, t.write), (false, t.read)] {
-            // Fast Writes speed up only the linear frame buffer's writes.
-            let packed_per_clock = if write {
-                t.packed_writes_per_clock.max(1) as u64
+            // Fast Writes speed up only the linear frame buffer's writes,
+            // in bursts, with bytes and words at the table's ratio to a
+            // dword.
+            let (packed_clocks, packed_per) = if write && t.fast_writes && write_combined {
+                (FAST_WRITE_CLOCKS, FAST_WRITE_DWORDS)
             } else {
-                1
+                (1, 1)
             };
             // The VGA's memory logic: a byte at a time.
             let byte = per_ps(clocks[0] as u64, 1);
             for (i, size) in [1, 2, 4].into_iter().enumerate() {
                 self.fp[slot(Path::Vga, write, size)] = byte * size as u64;
                 self.fp[slot(Path::Packed, write, size)] =
-                    per_ps(clocks[i] as u64, packed_per_clock);
+                    per_ps(clocks[i] as u64 * packed_clocks, packed_per);
                 self.fp[slot(Path::Window, write, size)] = per_ps(clocks[i] as u64, 1);
             }
         }
@@ -249,7 +272,8 @@ impl Bus {
     /// of `timings`' card from now on (None: none).
     pub fn set_video_timings(&mut self, timings: Option<Timings>) {
         self.video_cost.timings = timings;
-        self.video_cost.refresh(self.clock.cycles_per_ms());
+        let (speed, write_combined) = (self.clock.cycles_per_ms(), self.win32.active());
+        self.video_cost.refresh(speed, write_combined);
     }
 
     /// Charge the bus time of the card installed (`vga.adapter`) on the
@@ -258,12 +282,16 @@ impl Bus {
         self.set_video_timings(Timings::of(*self.vga.adapter, model));
     }
 
-    /// Work the charges out again where the speed changed.
+    /// Work the charges out again where the speed changed, or a program
+    /// of the built-in Windows started or the last one ended.
     #[inline]
     pub(crate) fn refresh_video_cost(&mut self) {
         let speed = self.clock.cycles_per_ms();
-        if self.video_cost.cycles_per_ms != speed {
-            self.video_cost.refresh(speed);
+        let write_combined = self.win32.active();
+        if self.video_cost.cycles_per_ms != speed
+            || self.video_cost.write_combined != write_combined
+        {
+            self.video_cost.refresh(speed, write_combined);
         }
     }
 
@@ -422,43 +450,78 @@ mod tests {
     }
 
     #[test]
-    fn the_toadforce_takes_frame_buffer_writes_at_agp_4x_fast_writes() {
+    fn the_toadforce_takes_write_combined_frame_buffer_writes_at_agp_4x_fast_writes() {
         // A 1600x1200 frame at 32 bits, 1,920,000 dwords, written to the
-        // linear frame buffer at 3.75 ns a dword: 7.2 ms, a quarter of
-        // the Voodoo3's one 66 MHz clock.
+        // linear frame buffer in 32-byte bursts of three 66 MHz clocks,
+        // 5.625 ns a dword: 10.8 ms, against the Voodoo3's 28.8 ms.
         let cycles = 100_000;
-        let ms = |adapter, path, size, count| {
+        let bus_with = |adapter, model, windows: bool| {
             let mut bus = Bus::new(std::path::PathBuf::from("."));
             bus.set_cycles_per_ms(cycles);
-            bus.set_video_timings(Timings::of(adapter, CpuModel::PentiumIII));
+            if windows {
+                bus.win32.processes.push(Default::default());
+            }
+            bus.set_video_timings(Timings::of(adapter, model));
+            bus
+        };
+        let ms = |adapter, model, windows, path, size, count| {
+            let mut bus = bus_with(adapter, model, windows);
             let before = bus.clock.icount;
             bus.charge_video_writes(path, size, count);
             (bus.clock.icount - before) as f64 / cycles as f64
         };
-        let packed = ms(Adapter::ToadForce, Path::Packed, 4, 1_920_000);
-        assert!((packed - 7.2).abs() < 0.01, "{packed} ms");
-        let voodoo = ms(Adapter::Voodoo3, Path::Packed, 4, 1_920_000);
+        use CpuModel::{PentiumIII, PentiumMmx, PentiumPro};
+        let frame =
+            |adapter, model, windows| ms(adapter, model, windows, Path::Packed, 4, 1_920_000);
+        for model in [PentiumPro, PentiumIII] {
+            let packed = frame(Adapter::ToadForce, model, true);
+            assert!((packed - 10.8).abs() < 0.01, "{model:?}: {packed} ms");
+        }
+        let voodoo = frame(Adapter::Voodoo3, PentiumIII, true);
         assert!((voodoo - 28.8).abs() < 0.01, "{voodoo} ms");
+        // With no program of the built-in Windows running (a DOS program,
+        // or a Windows booted in the machine), or a processor before the
+        // P6, writes aren't write-combined and cost what they cost on the
+        // Voodoo3.
+        assert_eq!(frame(Adapter::ToadForce, PentiumIII, false), voodoo);
+        assert_eq!(frame(Adapter::ToadForce, PentiumMmx, true), voodoo);
+        // The charge follows the programs: the first one's start makes
+        // writes cheaper at the next refresh, and the last one's end puts
+        // them back.
+        let mut bus = bus_with(Adapter::ToadForce, PentiumIII, false);
+        let charge = |bus: &mut Bus| {
+            bus.refresh_video_cost();
+            let before = bus.clock.icount;
+            bus.charge_video_writes(Path::Packed, 4, 1_920_000);
+            (bus.clock.icount - before) as f64 / cycles as f64
+        };
+        assert!((charge(&mut bus) - 28.8).abs() < 0.01);
+        bus.win32.processes.push(Default::default());
+        assert!((charge(&mut bus) - 10.8).abs() < 0.01);
+        bus.win32.processes.clear();
+        assert!((charge(&mut bus) - 28.8).abs() < 0.01);
         // The A0000 window, in the planar modes and a VESA mode's bank,
         // keeps the Voodoo3's charge, a write at a time, as do reads.
         for path in [Path::Vga, Path::Window] {
             for size in [1, 2, 4] {
                 assert_eq!(
-                    ms(Adapter::ToadForce, path, size, 64_000),
-                    ms(Adapter::Voodoo3, path, size, 64_000)
+                    ms(Adapter::ToadForce, PentiumIII, true, path, size, 64_000),
+                    ms(Adapter::Voodoo3, PentiumIII, true, path, size, 64_000)
                 );
             }
         }
-        let window = ms(Adapter::ToadForce, Path::Window, 4, 16_384);
+        let window = ms(
+            Adapter::ToadForce,
+            PentiumIII,
+            true,
+            Path::Window,
+            4,
+            16_384,
+        );
         assert!((window - 0.245_76).abs() < 0.001, "{window} ms");
         // Reads cost what they cost on the Voodoo3, on every path.
-        let fp = |adapter| {
-            let mut bus = Bus::new(std::path::PathBuf::from("."));
-            bus.set_cycles_per_ms(cycles);
-            bus.set_video_timings(Timings::of(adapter, CpuModel::PentiumIII));
-            bus.video_cost.fp
-        };
-        let (toadforce, voodoo) = (fp(Adapter::ToadForce), fp(Adapter::Voodoo3));
+        let toadforce = bus_with(Adapter::ToadForce, PentiumIII, true).video_cost.fp;
+        let voodoo = bus_with(Adapter::Voodoo3, PentiumIII, true).video_cost.fp;
         for path in [Path::Vga, Path::Packed, Path::Window] {
             for size in [1, 2, 4] {
                 let read = slot(path, false, size);
