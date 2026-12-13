@@ -65,6 +65,22 @@ start alertable APC during wait
 alertable APC during wait result=192 error=0 calls=1 argument=22136
 start alertable posted message, event and APC while blocked
 alertable posted message, event and APC while blocked result=0 event=258 calls=0 argument=0 status=00080008 follow=192 follow-calls=1 error=0
+start alertable mouse, event and APC while blocked
+alertable mouse, event and APC while blocked result=0 event=258 calls=0 argument=0 status=00040004 follow=192 follow-calls=1 error=0
+start alertable paint, event and APC while blocked
+alertable paint, event and APC while blocked result=0 event=258 calls=0 argument=0 status=00200020 follow=192 follow-calls=1 error=0
+start alertable timer, event and APC while blocked
+alertable timer, event and APC while blocked result=192 event=0 calls=1 argument=26514 status=00000000 follow=258 follow-calls=1 error=0
+start alertable due timer, event and APC while blocked
+alertable due timer, event and APC while blocked result=0 event=258 calls=0 argument=0 status=00100010 follow=192 follow-calls=1 error=0
+start alertable due timer and APC without an event while blocked
+alertable due timer and APC without an event while blocked result=192 event=258 calls=1 argument=26516 status=00100010 follow=258 follow-calls=1 error=0
+start alertable posted message and APC without an event
+alertable posted message and APC without an event result=192 before-timeout=1 event=258 calls=1 argument=26515 status=00080008 follow=258 follow-calls=1 error=0
+start alertable sent message, event and APC while blocked
+alertable sent message, event and APC while blocked result=0 event=258 calls=0 sent=0 status=00400040 follow=192 follow-calls=1 argument=28673 error=0
+start alertable sent message and APC without an event
+alertable sent message and APC without an event result=192 event=258 calls=1 sent=0 status=00400040 follow=258 follow-calls=1 argument=28674 error=0
 start alertable input and event without APC
 alertable input and event without APC result=1 event=0 key=00010001
 start alertable input and APC without event

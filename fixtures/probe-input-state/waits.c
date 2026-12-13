@@ -7,7 +7,13 @@ enum {
     EVENT_FIRST,
     KEY_FIRST,
     KEY_AND_EVENT,
-    APC_POST_AND_EVENT
+    APC_POST_AND_EVENT,
+    APC_MOUSE_AND_EVENT,
+    APC_PAINT_AND_EVENT,
+    APC_TIMER_AND_EVENT,
+    APC_POST_NO_EVENT,
+    APC_TIMER_DUE_AND_EVENT,
+    APC_TIMER_DUE_NO_EVENT
 };
 static HWND window;
 static HANDLE event;
@@ -55,6 +61,37 @@ static DWORD WINAPI producer(LPVOID arg)
         PostMessage(window, WM_APP, 0, 0);
         QueueUserAPC(apc_proc, main_thread, 0x6789);
         SetEvent(event);
+        return 0;
+    }
+    if (kind == APC_POST_NO_EVENT) {
+        PostMessage(window, WM_APP, 0, 0);
+        QueueUserAPC(apc_proc, main_thread, 0x6793);
+        return 0;
+    }
+    if (kind == APC_MOUSE_AND_EVENT) {
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+        QueueUserAPC(apc_proc, main_thread, 0x6790);
+        SetEvent(event);
+        return 0;
+    }
+    if (kind == APC_PAINT_AND_EVENT) {
+        InvalidateRect(window, NULL, TRUE);
+        QueueUserAPC(apc_proc, main_thread, 0x6791);
+        SetEvent(event);
+        return 0;
+    }
+    if (kind == APC_TIMER_AND_EVENT) {
+        SetTimer(window, 0x987, 1, NULL);
+        QueueUserAPC(apc_proc, main_thread, 0x6792);
+        SetEvent(event);
+        return 0;
+    }
+    if (kind == APC_TIMER_DUE_AND_EVENT || kind == APC_TIMER_DUE_NO_EVENT) {
+        SetTimer(window, 0x988, 20, NULL);
+        Sleep(100);
+        QueueUserAPC(apc_proc, main_thread, 0x6794);
+        if (kind == APC_TIMER_DUE_AND_EVENT)
+            SetEvent(event);
         return 0;
     }
     if (kind == EVENT_FIRST) {
@@ -363,6 +400,29 @@ static DWORD WINAPI sender(LPVOID arg)
     return 0;
 }
 
+static DWORD WINAPI blocked_sender(LPVOID arg)
+{
+    Sleep(200);
+    sender_ready = 1;
+    SendMessage(window, WM_APP + 1, 0, 0);
+    return 0;
+}
+
+static DWORD WINAPI late_apc_and_event(LPVOID arg)
+{
+    Sleep(400);
+    QueueUserAPC(apc_proc, main_thread, 0x7001);
+    SetEvent(event);
+    return 0;
+}
+
+static DWORD WINAPI late_apc_without_event(LPVOID arg)
+{
+    Sleep(400);
+    QueueUserAPC(apc_proc, main_thread, 0x7002);
+    return 0;
+}
+
 static void apc_sent_case(void)
 {
     HANDLE worker;
@@ -444,6 +504,197 @@ static void apc_blocked_message_and_event_case(void)
         calls, argument, status, follow, apc_calls, error);
 }
 
+static void apc_blocked_queue_and_event_case(const char *name, int kind,
+    DWORD mask)
+{
+    HANDLE worker;
+    MSG m;
+    DWORD result, state, status, calls, argument, follow, error = 0, id;
+    checkpoint(name);
+    reset();
+    apc_calls = apc_argument = 0;
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
+        GetCurrentProcess(), &main_thread, THREAD_SET_CONTEXT, FALSE, 0))
+        error = GetLastError();
+    worker = error ? NULL : CreateThread(NULL, 65536, producer,
+        (LPVOID)kind, 0, &id);
+    result = worker ? MsgWaitForMultipleObjectsEx(1, &event, 1000, mask,
+        MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) : WAIT_FAILED;
+    state = WaitForSingleObject(event, 0);
+    calls = apc_calls;
+    argument = apc_argument;
+    status = GetQueueStatus(mask);
+    if (kind == APC_POST_AND_EVENT)
+        PeekMessage(&m, window, WM_APP, WM_APP, PM_REMOVE);
+    else if (kind == APC_PAINT_AND_EVENT) {
+        if (PeekMessage(&m, window, WM_PAINT, WM_PAINT, PM_REMOVE))
+            DispatchMessage(&m);
+    } else if (kind == APC_TIMER_AND_EVENT) {
+        PeekMessage(&m, NULL, WM_TIMER, WM_TIMER, PM_REMOVE);
+        KillTimer(window, 0x987);
+    } else {
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+        drain();
+    }
+    if (worker) {
+        WaitForSingleObject(worker, INFINITE);
+        CloseHandle(worker);
+        CloseHandle(main_thread);
+    }
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+    fprintf(out, "%s result=%lu event=%lu calls=%lu argument=%lu "
+        "status=%08lx follow=%lu follow-calls=%lu error=%lu\n", name,
+        result, state, calls, argument, status, follow, apc_calls, error);
+}
+
+static void apc_blocked_due_timer_case(const char *name, int kind)
+{
+    HANDLE worker;
+    MSG m;
+    DWORD result, state, status, calls, argument, follow, error = 0, id;
+    checkpoint(name);
+    reset();
+    apc_calls = apc_argument = 0;
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
+        GetCurrentProcess(), &main_thread, THREAD_SET_CONTEXT, FALSE, 0))
+        error = GetLastError();
+    worker = error ? NULL : CreateThread(NULL, 65536, producer,
+        (LPVOID)kind, 0, &id);
+    result = worker ? MsgWaitForMultipleObjectsEx(1, &event, 1000, QS_TIMER,
+        MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) : WAIT_FAILED;
+    state = WaitForSingleObject(event, 0);
+    calls = apc_calls;
+    argument = apc_argument;
+    status = GetQueueStatus(QS_TIMER);
+    PeekMessage(&m, NULL, WM_TIMER, WM_TIMER, PM_REMOVE);
+    KillTimer(window, 0x988);
+    if (worker) {
+        WaitForSingleObject(worker, INFINITE);
+        CloseHandle(worker);
+        CloseHandle(main_thread);
+    }
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+    fprintf(out, "%s result=%lu event=%lu calls=%lu argument=%lu "
+        "status=%08lx follow=%lu follow-calls=%lu error=%lu\n", name,
+        result, state, calls, argument, status, follow, apc_calls, error);
+}
+
+static void apc_blocked_message_timeout_case(void)
+{
+    HANDLE worker;
+    MSG m;
+    DWORD result, state, status, calls, argument, follow, entered, elapsed;
+    DWORD error = 0, id;
+    checkpoint("alertable posted message and APC without an event");
+    reset();
+    apc_calls = apc_argument = 0;
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
+        GetCurrentProcess(), &main_thread, THREAD_SET_CONTEXT, FALSE, 0))
+        error = GetLastError();
+    worker = error ? NULL : CreateThread(NULL, 65536, producer,
+        (LPVOID)APC_POST_NO_EVENT, 0, &id);
+    entered = GetTickCount();
+    result = worker ? MsgWaitForMultipleObjectsEx(1, &event, 500,
+        QS_POSTMESSAGE,
+        MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) : WAIT_FAILED;
+    elapsed = GetTickCount() - entered;
+    state = WaitForSingleObject(event, 0);
+    calls = apc_calls;
+    argument = apc_argument;
+    status = GetQueueStatus(QS_POSTMESSAGE);
+    PeekMessage(&m, window, WM_APP, WM_APP, PM_REMOVE);
+    if (worker) {
+        WaitForSingleObject(worker, INFINITE);
+        CloseHandle(worker);
+        CloseHandle(main_thread);
+    }
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+    fprintf(out, "alertable posted message and APC without an event "
+        "result=%lu before-timeout=%d event=%lu calls=%lu argument=%lu status=%08lx "
+        "follow=%lu follow-calls=%lu error=%lu\n", result, elapsed < 450,
+        state, calls, argument, status, follow, apc_calls, error);
+}
+
+static void apc_blocked_sent_message_and_event_case(void)
+{
+    HANDLE sender_thread, apc_thread;
+    MSG m;
+    DWORD result, state, status, calls, sent, follow, error = 0;
+    DWORD first_id, second_id;
+    checkpoint("alertable sent message, event and APC while blocked");
+    reset();
+    sent_calls = sender_ready = apc_calls = apc_argument = 0;
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
+        GetCurrentProcess(), &main_thread, THREAD_SET_CONTEXT, FALSE, 0))
+        error = GetLastError();
+    sender_thread = error ? NULL : CreateThread(NULL, 65536, blocked_sender,
+        NULL, 0, &first_id);
+    apc_thread = sender_thread ? CreateThread(NULL, 65536,
+        late_apc_and_event, NULL, 0, &second_id) : NULL;
+    result = apc_thread ? MsgWaitForMultipleObjectsEx(1, &event, 1000,
+        QS_SENDMESSAGE,
+        MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) : WAIT_FAILED;
+    state = WaitForSingleObject(event, 0);
+    calls = apc_calls;
+    sent = sent_calls;
+    status = GetQueueStatus(QS_SENDMESSAGE);
+    PeekMessage(&m, NULL, 0, 0, PM_NOREMOVE);
+    if (sender_thread) {
+        WaitForSingleObject(sender_thread, INFINITE);
+        CloseHandle(sender_thread);
+    }
+    if (apc_thread) {
+        WaitForSingleObject(apc_thread, INFINITE);
+        CloseHandle(apc_thread);
+        CloseHandle(main_thread);
+    }
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+    fprintf(out, "alertable sent message, event and APC while blocked "
+        "result=%lu event=%lu calls=%lu sent=%lu status=%08lx "
+        "follow=%lu follow-calls=%lu argument=%lu error=%lu\n", result,
+        state, calls, sent, status, follow, apc_calls, apc_argument, error);
+}
+
+static void apc_blocked_sent_message_without_event_case(void)
+{
+    HANDLE sender_thread, apc_thread;
+    MSG m;
+    DWORD result, state, status, calls, sent, follow, error = 0;
+    DWORD first_id, second_id;
+    checkpoint("alertable sent message and APC without an event");
+    reset();
+    sent_calls = sender_ready = apc_calls = apc_argument = 0;
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
+        GetCurrentProcess(), &main_thread, THREAD_SET_CONTEXT, FALSE, 0))
+        error = GetLastError();
+    sender_thread = error ? NULL : CreateThread(NULL, 65536, blocked_sender,
+        NULL, 0, &first_id);
+    apc_thread = sender_thread ? CreateThread(NULL, 65536,
+        late_apc_without_event, NULL, 0, &second_id) : NULL;
+    result = apc_thread ? MsgWaitForMultipleObjectsEx(1, &event, 1000,
+        QS_SENDMESSAGE,
+        MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) : WAIT_FAILED;
+    state = WaitForSingleObject(event, 0);
+    calls = apc_calls;
+    sent = sent_calls;
+    status = GetQueueStatus(QS_SENDMESSAGE);
+    PeekMessage(&m, NULL, 0, 0, PM_NOREMOVE);
+    if (sender_thread) {
+        WaitForSingleObject(sender_thread, INFINITE);
+        CloseHandle(sender_thread);
+    }
+    if (apc_thread) {
+        WaitForSingleObject(apc_thread, INFINITE);
+        CloseHandle(apc_thread);
+        CloseHandle(main_thread);
+    }
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+    fprintf(out, "alertable sent message and APC without an event "
+        "result=%lu event=%lu calls=%lu sent=%lu status=%08lx "
+        "follow=%lu follow-calls=%lu argument=%lu error=%lu\n", result,
+        state, calls, sent, status, follow, apc_calls, apc_argument, error);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     WNDCLASS cls;
@@ -521,6 +772,24 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     apc_sent_case();
     apc_blocked_case();
     apc_blocked_message_and_event_case();
+    apc_blocked_queue_and_event_case(
+        "alertable mouse, event and APC while blocked", APC_MOUSE_AND_EVENT,
+        QS_MOUSEBUTTON);
+    apc_blocked_queue_and_event_case(
+        "alertable paint, event and APC while blocked", APC_PAINT_AND_EVENT,
+        QS_PAINT);
+    apc_blocked_queue_and_event_case(
+        "alertable timer, event and APC while blocked", APC_TIMER_AND_EVENT,
+        QS_TIMER);
+    apc_blocked_due_timer_case(
+        "alertable due timer, event and APC while blocked",
+        APC_TIMER_DUE_AND_EVENT);
+    apc_blocked_due_timer_case(
+        "alertable due timer and APC without an event while blocked",
+        APC_TIMER_DUE_NO_EVENT);
+    apc_blocked_message_timeout_case();
+    apc_blocked_sent_message_and_event_case();
+    apc_blocked_sent_message_without_event_case();
     apc_ready_without_apc_case();
     apc_input_without_event_case();
     apc_ready_case();

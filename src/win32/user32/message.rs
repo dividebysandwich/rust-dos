@@ -2837,9 +2837,15 @@ fn msg_wait(
     mask: u32,
     flags: u32,
 ) -> Option<u32> {
+    let alertable = flags & MWMO_ALERTABLE != 0;
+    if alertable
+        && thread::take_apc_reentry(cpu)
+        && crate::win32::kernel32::run_apcs(cpu)
+    {
+        return None;
+    }
     super::input::poll(cpu);
     input_idle(cpu);
-    let alertable = flags & MWMO_ALERTABLE != 0;
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();
     let all = flags & MWMO_WAITALL != 0;

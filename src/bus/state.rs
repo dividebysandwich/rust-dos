@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 182;
-/// The W32 versions this rust-dos loads: 136 to 178 and its own (138's
+const WIN32_VERSION: u16 = 183;
+/// The W32 versions this rust-dos loads: 136 to 178, 182 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -78,15 +78,15 @@ const WIN32_VERSION: u16 = 182;
 /// `comdlg32::filedlg::CALLER_SAVED`, 174's no XML documents,
 /// `msxml::SAVED`, 175's no file dialog default extension,
 /// `comdlg32::filedlg::DEF_EXT_SAVED`, 176's no time since Windows
-/// started, `idle::UPTIME_SAVED`, and 178's pre-merge input and wait
-/// layout. Version 182 is the current layout; the input and wait fields
-/// keep version 178 so states saved at that layout still load.
+/// started, `idle::UPTIME_SAVED`, 178's pre-merge input and wait layout,
+/// and 182's pre-APC-reentry layout. Version 183 is the current layout;
+/// input and wait fields keep version 178 so those states load.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 44] = [
+const WIN32_LOADS: [u16; 45] = [
     136,
     137,
     138,
@@ -130,6 +130,7 @@ const WIN32_LOADS: [u16; 44] = [
     176,
     177,
     178,
+    182,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1463,7 +1464,8 @@ mod tests {
         (176, 0x422E_00AF_3AB9_4FD7), // file dialog default extension
         (177, 0x130F_58FA_8FE1_B123), // Windows uptime
         (178, 0xD26C_1439_1FB3_0857), // pre-merge input layout
-        (182, 0x51B3_5892_F49F_0C8C), // current merged input and wait layout
+        (182, 0x51B3_5892_F49F_0C8C), // merged input and wait layout
+        (183, 0x72D1_6574_DA44_F966), // alertable APC re-entry state
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

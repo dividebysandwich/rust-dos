@@ -440,6 +440,7 @@ pub(super) fn sleep(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the others as each returns (`apc_returned`), and then returns
 /// WAIT_IO_COMPLETION. Whether it has any.
 pub(crate) fn run_apcs(cpu: &mut Cpu) -> bool {
+    crate::win32::thread::take_apc_reentry(cpu);
     let resume = call::here(cpu);
     next_apc(cpu, resume)
 }

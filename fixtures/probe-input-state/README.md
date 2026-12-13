@@ -71,7 +71,15 @@ MWMO_ALERTABLE.
 If an alertable WAITALL | INPUTAVAILABLE wait blocks before a worker posts
 a message, queues an APC and signals the event, it returns the object
 index and consumes the event. The APC remains queued until the next
-alertable wait.
+alertable wait. The same ordering holds when mouse, paint or sent input
+is already ready when the APC arrives. If the worker starts a timer that
+is not yet due, the APC ends the wait first; the worker's later SetEvent
+remains signaled for the probe's WaitForSingleObject to observe. When the
+timer is already due and the event is signaled, the event wins and the APC
+waits for the next alertable call. With a posted message, due timer or
+sent message ready but no event signal, the APC ends the wait before
+timeout and the event stays unsignaled. The sent message remains pending
+until PeekMessage delivers it.
 WaitMessage then waits for a new timer message while the already read
 key stays queued.
 
@@ -135,7 +143,8 @@ corresponding `*-win98se-86box.txt`.
   modes, and an invalid handle.
   Alertable cases check APC precedence over ready events, ready input
   with and without a queued APC, and APCs arriving during blocked waits
-  with an event alone and with posted input plus an event.
+  with an event alone and with posted, mouse, paint, timer or sent input,
+  including the no-event APC case.
 - For WaitMessage the worker's arrival precedes the fallback timer.
   Fresh keyboard and posted changes are still visible after return.
   The timer-only case checks that a timer due after entry wakes the
