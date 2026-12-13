@@ -341,12 +341,16 @@ fn windows_temp() -> String {
 /// gives a program TMP and TEMP naming C:\WINDOWS\TEMP, PROMPT=$p$g,
 /// winbootdir and windir naming C:\WINDOWS, those two in lowercase, and
 /// PATH and COMSPEC (the probe in fixtures/probe-win98-environment). Of
-/// these the built-in DOS sets PATH and COMSPEC, which stay as it set
-/// them, since its COMMAND.COM is the one on Z:, and none of the others.
-/// Each of those that isn't there under any case of its name is added,
-/// after DOS's own variables. No probe has shown which of them
-/// AUTOEXEC.BAT can change: one that DOS has under another case, such as
-/// WINDIR, is kept, and no second one is added.
+/// these the built-in DOS sets PATH and COMSPEC, and none of the others.
+/// COMSPEC stays as DOS set it, since its COMMAND.COM is the one on Z:.
+/// PATH stays too: the built-in DOS always sets one, as a PATH line in
+/// AUTOEXEC.BAT would, and whether Windows keeps such a line isn't
+/// probed (#4192). Each of the others that isn't there under any case of
+/// its name is added, after DOS's own variables: Windows 98 SE puts them
+/// first, but programs look a variable up by its name, not its place. No
+/// probe has shown which of them AUTOEXEC.BAT can change: one that DOS
+/// has under another case, such as WINDIR, is kept, and no second one is
+/// added.
 ///
 /// Without TMP and TEMP a program that asks for the temporary folder gets
 /// the current one, the read-only CD when a setup starts from there:
