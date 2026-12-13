@@ -34,6 +34,29 @@
      "voodoo_renderer"
     ]
    }
+  },
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.flips",
+     "activity.frames_drawn",
+     "icount",
+     "program"
+    ],
+    "/api/win32/ddraw": [
+     "copies.made",
+     "copies.bytes",
+     "copies.palettes",
+     "binds.all"
+    ]
+   }
   }
  },
  "stops": [
