@@ -12,7 +12,10 @@ Macromedia Director 5 projector. `files.json` has the XXH3-128 of
   writes `GEOBYTES.ANM` and `N_NK001.ANM` beside them. `files.json`
   checks that the first two are empty and the other two aren't there: a
   copy with players saved lists them on New Names, and the wait for that
-  screen isn't met. The run works on a copy of it.
+  screen isn't met. It also checks that C: has no `WINDOWS\QTW.INI`,
+  `XOBGLU16.DLL` or `XOBGLU32.DLL`, which the game writes when it first
+  starts: the results below come from a copy that had never been
+  started. The run works on a copy of it.
 - `--arg disc=FILE` is the CD's `.iso`, which is D:.
 
 ## Scene: question
