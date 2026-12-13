@@ -107,8 +107,8 @@ const fn timings(bus: CardBus, write: [u8; 3], read: [u8; 3]) -> Timings {
 /// Fast Writes" (1999) gives the GeForce 256 Fast Writes, and GeForce4 MX
 /// boards list AGP 4x with Fast Writes. A 32-byte write-combined burst
 /// takes three clocks (`FAST_WRITE_CLOCKS`), 5.625 ns a dword, against
-/// the Voodoo3's 15 ns: the peak of that mode, not a measured sustained
-/// rate.
+/// the Voodoo3's 15 ns: with the address clock, two thirds of that
+/// mode's peak (about 711 MB/s), not a measured sustained rate.
 ///
 /// Only write-combined writes come in such bursts, and only a board with
 /// Fast Writes takes them as such. The rate needs a Pentium III, the
