@@ -173,7 +173,9 @@ the caller's stack and return with ESP and EBP moved, leaving the
 registers and stack as Windows' ten do. It has been code since the DLL
 had it, so no state holds a trap for it, and its Rust function is
 `stubs::never_a_trap`, which ends the program as a call of an unknown
-function does.
+function does. `_chkesp`, which code built with `/GZ` calls after each
+call through a pointer, is code for the same reason as `_ftol`, and
+because it has to return with the flags it was given.
 
 Code that needs the DLL's variables is `Conv::CodeVars`: its `Fixup`s
 name the places in the code that hold a variable's address, which the

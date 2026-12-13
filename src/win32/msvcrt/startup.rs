@@ -1153,6 +1153,22 @@ pub const EH_PROLOG: &[u8] = &[
     0xC3, //                                     ret
 ];
 
+/// _chkesp(): what code built with Visual C++'s /GZ calls after a call
+/// through a pointer, with the flags of `cmp esi, esp`. Windows 98 SE's
+/// MSVCRT.DLL (6.00.8397, ordinal 176) returns at once when ZF is set,
+/// the stack pointer back as it was, and changes no register or flag.
+/// When ZF is clear, it pushes EAX, EDX, EBX, ESI and EDI and runs INT 3,
+/// which raises EXCEPTION_BREAKPOINT in the program; a handler that
+/// goes on returns to the caller. This does the same, without the
+/// pushes. It returns with the flags it was given, so it is x86 code
+/// (`Conv::Code`).
+pub const CHKESP: &[u8] = &[
+    0x75, 0x01, // jnz the INT 3
+    0xC3, //       ret
+    0xCC, //       int3
+    0xC3, //       ret
+];
+
 pub(super) const CXX_EXCEPTION: u32 = 0xE06D_7363;
 pub(super) const CXX_MAGIC: u32 = 0x1993_0520;
 /// FuncInfo's magic numbers: MSVC 6's and the two later ones, which add

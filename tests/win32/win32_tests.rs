@@ -17642,6 +17642,80 @@ fn a_program_catches_its_cxx_exceptions() {
     assert_eq!(code, 0);
 }
 
+/// MSVCRT's `_chkesp`, as code built with Visual C++'s /GZ calls it
+/// after a call through a pointer, with the flags of `cmp esi, esp`.
+/// A bit each in the exit code:
+/// 1  with ZF set, EAX, EBX, ECX, EDX, ESI, EDI, EBP and ESP kept
+/// 2  with ZF set, ZF still set after it
+/// 4  with ZF clear, EXCEPTION_BREAKPOINT, which the unhandled exception
+///    filter takes before the code after the call runs
+#[test]
+fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["SetUnhandledExceptionFilter", "ExitProcess"]),
+        ("MSVCRT.dll", &["_chkesp"]),
+    ];
+    const KEPT: [(AsmRegister32, u32); 7] = [
+        (eax, 0xA0A0_A0A0),
+        (ebx, 0xB0B0_B0B0),
+        (ecx, 0xC0C0_C0C0),
+        (edx, 0xD0D0_D0D0),
+        (esi, 0x5151_5151),
+        (edi, 0xD1D1_D1D1),
+        (ebp, 0xE0E0_E0E0),
+    ];
+    let program = program(BASE, false, imports, &[0; 8], |a, l| {
+        let (bits, saved_esp) = (l.at(0), l.at(4));
+        let mut over_filter = a.create_label();
+        // The filter, whose address the CALL over it pushes as
+        // SetUnhandledExceptionFilter's argument.
+        a.call(over_filter)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(ecx, dword_ptr(eax))?;
+        a.mov(ebx, dword_ptr(bits))?;
+        a.cmp(dword_ptr(ecx), 0x8000_0003u32 as i32)?;
+        bit_if_equal(a, 2)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()?;
+        a.set_label(&mut over_filter)?;
+        a.call(l.import(0))?;
+        // ZF set: it returns with the registers and flags as they were.
+        a.push(ebp)?;
+        a.mov(dword_ptr(saved_esp), esp)?;
+        for (register, value) in KEPT {
+            a.mov(register, value)?;
+        }
+        a.cmp(esi, esi)?;
+        a.call(l.import(2))?;
+        a.pushfd()?;
+        let mut changed = a.create_label();
+        for (register, value) in KEPT {
+            a.cmp(register, value as i32)?;
+            a.jne(changed)?;
+        }
+        a.lea(eax, dword_ptr(esp + 4))?;
+        a.cmp(eax, dword_ptr(saved_esp))?;
+        a.jne(changed)?;
+        a.or(dword_ptr(bits), 1)?;
+        a.set_label(&mut changed)?;
+        let mut not_zero = a.create_label();
+        a.popfd()?;
+        a.jne(not_zero)?;
+        a.or(dword_ptr(bits), 2)?;
+        a.set_label(&mut not_zero)?;
+        a.pop(ebp)?;
+        // ZF clear: the breakpoint, and the filter ends the program.
+        a.test(esp, esp)?;
+        a.call(l.import(2))?;
+        a.push(dword_ptr(bits))?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let (code, text) = run("chkesp", program);
+    assert_eq!(code, 7, "the checks that failed: {:03b} {}", !code & 7, text);
+}
+
 /// A program whose functions make their frames with MSVCRT's
 /// `_EH_prolog`, as Visual C++ 6 builds them. It prints in hex the bits
 /// of what held:

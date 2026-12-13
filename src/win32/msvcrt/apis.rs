@@ -580,6 +580,13 @@ pub static APIS: &[Api] = &[
         conv: Conv::Code(startup::EH_PROLOG),
         handler: stubs::never_a_trap,
     },
+    Api {
+        name: "_chkesp",
+        ordinal: 176,
+        args: 0,
+        conv: Conv::Code(startup::CHKESP),
+        handler: stubs::never_a_trap,
+    },
     // The C++ classes and run-time type information (cxx.rs).
     thiscall("?name@type_info@@QBEPBDXZ", 41, 0, cxx::type_info_name),
     thiscall(
