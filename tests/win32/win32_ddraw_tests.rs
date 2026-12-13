@@ -6473,7 +6473,6 @@ const C_GET_WINDOW_LONG: usize = 5;
 const C_GET_WINDOW_RECT: usize = 6;
 const C_DIRECT_DRAW_CREATE: usize = 7;
 const DEVICE_CLASS: u32 = 0x340;
-const DD_RELEASE: u32 = 2;
 const DDSCL_NOWINDOWCHANGES: u32 = 0x4;
 const DDSCL_SETFOCUSWINDOW: u32 = 0x80;
 const DDSCL_SETDEVICEWINDOW: u32 = 0x100;
@@ -6509,7 +6508,7 @@ fn coop_level_program() -> (Vec<u8>, u32) {
         c.api(a, l, C_DIRECT_DRAW_CREATE, &dd)?;
         let full = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
         let with_device = DDSCL_SETFOCUSWINDOW | DDSCL_CREATEDEVICEWINDOW | full;
-        let mut level = |a: &mut CodeAssembler, c: &mut Calls, hwnd: Arg, flags: u32| {
+        let level = |a: &mut CodeAssembler, c: &mut Calls, hwnd: Arg, flags: u32| {
             c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[hwnd, Arg::I(flags)])
         };
         let hwnd = Arg::Val(HWND);
