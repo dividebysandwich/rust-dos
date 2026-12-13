@@ -573,6 +573,9 @@ fn builtin_node(
         // Windows 98 SE's, from Internet Explorer 5.
         "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" => [5, 0, 2614, 3500],
         "MSACM32" | "DCIMAN32" if windows.is_98() => [4, 3, 0, 1998],
+        // Its two ADPCM codecs (msacm32/codec_files.rs), as Windows 98
+        // SE has them in its system directory.
+        "MSADP32" | "IMAADP32" if windows.is_98() => [4, 3, 0, 1998],
         // The 16-bit AVIFILE.DLL and MSVIDEO.DLL (win16/vfw.rs).
         "AVIFILE" | "MSVIDEO" if windows.is_98() => [4, 3, 0, 1998],
         "IMM32" | "NTDLL" if windows.is_98() => [4, 10, 0, 1998],
@@ -686,6 +689,15 @@ pub(super) fn builtin_program_version(name: &str, windows: WindowsVersion) -> Ve
         VOS_NT_WINDOWS32,
         (VFT_APP, 0),
     ))
+}
+
+/// The version resource of the ACM codec file `name` (MSADP32.ACM) that
+/// the system directory shows (msacm32/codec_files.rs): an installable
+/// driver of VOS_DOS_WINDOWS32, VFT_DRV with VFT2_DRV_INSTALLABLE, as
+/// Windows 98 SE's codecs are.
+pub(super) fn acm_codec_version(name: &str, windows: WindowsVersion) -> Vec<u8> {
+    let base = name.split('.').next().unwrap_or(name);
+    write_unicode(&builtin_node(name, base, windows, VOS_DOS_WINDOWS32, (VFT_DRV, 8)))
 }
 
 /// The version resource of DirectX's 32-bit file `name` (D3DIM.DLL,

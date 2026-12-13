@@ -36,9 +36,11 @@
 //! (user32/winhelp/program.rs), which a shortcut runs to open a help
 //! file, and RUNDLL32.EXE (rundll32.rs), which a shortcut runs to call a
 //! function of a DLL. The system directory has REGSVR32.EXE
-//! (regsvr32.rs), which setups run to register a DLL, and the files of
+//! (regsvr32.rs), which setups run to register a DLL, the files of
 //! DirectX whose work the built-in DLLs do (directx_files.rs), which
-//! DirectX's setups compare with theirs.
+//! DirectX's setups compare with theirs, and the two ADPCM codecs built
+//! into MSACM32 (msacm32/codec_files.rs), which Crimson Skies' setup
+//! looks for.
 //!
 //! C:\WINDOWS\FONTS shows too: every Windows has it, and setups copy
 //! their fonts into it without making it. From the start of a program,
@@ -126,6 +128,11 @@ pub fn sync(bus: &mut Bus) {
         }));
         files.extend(
             super::directx_files::files(version)
+                .into_iter()
+                .map(|(name, file)| (name, file.into())),
+        );
+        files.extend(
+            super::msacm32::codec_files::files(version)
                 .into_iter()
                 .map(|(name, file)| (name, file.into())),
         );
