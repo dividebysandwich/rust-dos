@@ -12,8 +12,11 @@ Windows 98 SE.
 
 `files.json` checks the program the scene starts.
 
-The scene uses `voodoo3.conf`: the built-in Windows 98 SE, the Voodoo3
-card, `pentium_iii`, 128 MB. 150000 cycles, from 2000-06-23 12:00:00.
+The scene uses `voodoo3.conf`: the built-in Windows 98 SE at a 640x480
+desktop (`win32_desktop`), the Voodoo3 card, `pentium_iii`, 128 MB.
+150000 cycles, from 2000-06-23 12:00:00. The plan clicks the
+first-time dialogs at the places they have on a 640x480 desktop, where
+the scene was recorded; 98 SE's own 800x600 puts them elsewhere.
 
 ## Scene: menu
 
