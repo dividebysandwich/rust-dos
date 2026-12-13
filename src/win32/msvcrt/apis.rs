@@ -580,13 +580,6 @@ pub static APIS: &[Api] = &[
         conv: Conv::Code(startup::EH_PROLOG),
         handler: stubs::never_a_trap,
     },
-    Api {
-        name: "_chkesp",
-        ordinal: 176,
-        args: 0,
-        conv: Conv::Code(startup::CHKESP),
-        handler: stubs::never_a_trap,
-    },
     // The C++ classes and run-time type information (cxx.rs).
     thiscall("?name@type_info@@QBEPBDXZ", 41, 0, cxx::type_info_name),
     thiscall(
@@ -757,4 +750,12 @@ pub static APIS: &[Api] = &[
     thiscall("iostream: doallocate", 0, 0, iostream::buf_doallocate),
     // Drives: _getdiskfree (io.rs).
     cdecl("_getdiskfree", 252, 2, io::getdiskfree),
+    // The stack check of code built with /GZ (startup.rs).
+    Api {
+        name: "_chkesp",
+        ordinal: 176,
+        args: 0,
+        conv: Conv::Code(startup::CHKESP),
+        handler: stubs::never_a_trap,
+    },
 ];
