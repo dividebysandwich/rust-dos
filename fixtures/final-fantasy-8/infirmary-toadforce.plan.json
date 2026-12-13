@@ -1,0 +1,143 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-09-09 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.flips",
+     "activity.frames_drawn",
+     "icount",
+     "program"
+    ],
+    "/api/win32/ddraw": [
+     "copies.made",
+     "copies.bytes",
+     "copies.palettes",
+     "binds.all"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "48427140ffd0103104c2b8d1",
+     "label": "title",
+     "timeout_ms": 600000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "title",
+    "ms": 2000,
+    "limit_ms": 650000
+   },
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "x"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004A1AA2",
+     "code": "68 68 AB D2 01",
+     "label": "menu",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 2000,
+    "limit_ms": 700000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 3000,
+    "limit_ms": 710000
+   },
+   "shot": "new-game",
+   "input": [
+    {
+     "type": "key",
+     "key": "x"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 102000,
+    "limit_ms": 900000
+   },
+   "shot": "opening"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 207000,
+    "limit_ms": 1100000
+   },
+   "shot": "infirmary"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 222000,
+    "limit_ms": 1120000
+   },
+   "shot": "choice"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 252000,
+    "limit_ms": 1150000
+   },
+   "shot": "choice-30s"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 282000,
+    "limit_ms": 1180000
+   },
+   "shot": "choice-60s"
+  }
+ ]
+}

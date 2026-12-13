@@ -2461,7 +2461,11 @@ card from the program's memory (`direct`, with their vertices in
 vertices to transform that the card doesn't transform itself, execute
 buffers, or screen vertices the direct path declines (lines, points,
 wireframe, flat shading, a clip status the program reads, a vertex
-outside the guard band). `gl_draws` counts OpenGL's draws on a
+outside the guard band). `copies` counts the copies of textures the
+HAL made (`made`, with their `bytes`) and the palettes it wrote for
+palettized textures it samples in place (`palettes`): copies that go
+on rising in a scene that loads nothing are textures made again each
+frame. `gl_draws` counts OpenGL's draws on a
 ToadForce by where they were transformed and lit: `card` (and their
 vertices in `card_vertices`), `refused` (batches the HAL turned down
 at the flush, which weren't drawn) and the processor's by reason
