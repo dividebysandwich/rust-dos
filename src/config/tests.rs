@@ -1605,7 +1605,7 @@ fn changed_settings() -> Settings {
         win32_dlls_replace: Vec::new(),
         win32_version: WindowsVersion::Win98Se,
         win32_depth: DesktopDepth::Palette,
-        win32_desktop: DesktopSize::Svga,
+        win32_desktop: Some(DesktopSize::Svga),
         win32_locale: Win32Locale::RuRu,
         win32_fonts: Win32Fonts::Liberation,
         win32_indeo3_dither: crate::config::Indeo3Dither::Smooth,
@@ -1988,13 +1988,15 @@ fn saving_all_fills_in_every_setting() {
         // Sound Canvas, LAN password, RetroAchievements account,
         // printer paths and programs, Win32 DLL folder or game fixes left
         // out of its own, and no memsize or cpu, which stay the defaults
-        // for the display adapter and the CPU.)
+        // for the display adapter and the CPU, or win32_desktop, which
+        // stays the Windows version's.)
         // (Nor the hotkeys' actions, which follow the profile.)
         let action = section == Section::Hotkeys && key != "profile";
         let wanted = !action && !matches!(
             key,
             "memsize" | "cpu" | "ultradir" | "awe32rom" | "mt32roms" | "mt32lib" | "sc55roms" | "midiport" | "password" | "username" | "token"
                 | "verite_rom"
+                | "win32_desktop"
                 | "win32_dlls"
                 | "win32_dlls_replace"
                 | "game_fixes_off"
@@ -2095,12 +2097,28 @@ fn the_desktop_size_is_read() {
         let text = format!("[emulator]\nwin32_desktop={name}\n");
         let config = parse(&text, Path::new("/cfg"), None);
         assert!(config.warnings.is_empty(), "{name}: {:?}", config.warnings);
-        assert_eq!(Settings::from_config(&config).win32_desktop, size, "{name}");
+        assert_eq!(Settings::from_config(&config).win32_desktop(), size, "{name}");
         assert_eq!(size.name(), name);
         assert_eq!(DesktopSize::parse(&name.to_uppercase()), Some(size), "{name}");
     }
+    // Without the setting the desktop is the version's: 640x480 for
+    // Windows 95, the default version, 800x600 for 98 and 98 SE.
     let config = parse("[emulator]\n", Path::new("/cfg"), None);
-    assert_eq!(Settings::from_config(&config).win32_desktop, DesktopSize::Vga);
+    assert_eq!(Settings::from_config(&config).win32_desktop, None);
+    assert_eq!(Settings::from_config(&config).win32_desktop(), DesktopSize::Vga);
+    for (version, size) in [
+        ("95", DesktopSize::Vga),
+        ("98", DesktopSize::Svga),
+        ("98se", DesktopSize::Svga),
+    ] {
+        let text = format!("[emulator]\nwin32_version={version}\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        assert_eq!(Settings::from_config(&config).win32_desktop(), size, "{version}");
+        let text = format!("[emulator]\nwin32_version={version}\nwin32_desktop=1024x768\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        let settings = Settings::from_config(&config);
+        assert_eq!(settings.win32_desktop(), DesktopSize::Xga, "{version}");
+    }
     let config = parse("[emulator]\nwin32_desktop=1280x1024\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
 }

@@ -1,0 +1,31 @@
+GetVersion c0000a04
+alloc: VirtualProtect(00750000, 40, 4) = 4, old 4, error 0
+alloc: VirtualProtect(00750000, 40, 2) = 4, old 4, error 0
+alloc: VirtualProtect(00750000, 40, 40) = 2, old 2, error 0
+alloc: VirtualProtect(00750000, 40, 20) = 4, old 4, error 0
+alloc: VirtualProtect(00750000, 40, 1) = 2, old 2, error 0
+alloc: VirtualProtect(00750000, 2000, 4) = 1, old 1, error 0
+alloc: VirtualProtect(00750010, 10, 40) = 4, old 4, error 0
+code: VirtualProtect(00401000, 40, 40) = 2, old 2, error 0
+code: VirtualProtect(00401000, 40, 4) = 4, old 4, error 0
+code: VirtualProtect(00401000, 40, 20) = 4, old 4, error 0
+header: VirtualProtect(00400000, 40, 4) = 2, old 2, error 0
+header: VirtualProtect(00400000, 40, 2) = 4, old 4, error 0
+alloc: VirtualProtect(00750000, 40, 10) = 4, old 4, error 0
+alloc: VirtualProtect(00750000, 40, 8) = 0, old deadbeef, error 87
+alloc: VirtualProtect(00750000, 40, 80) = 0, old deadbeef, error 87
+alloc: VirtualProtect(00750000, 40, 104) = 0, old deadbeef, error 87
+alloc: VirtualProtect(00750000, 40, 204) = 2, old 2, error 0
+alloc: VirtualProtect(00750000, 40, 40) = 4, old 4, error 0
+alloc: VirtualQuery(00750000) = 28, base 00750000, alloc 00750000, alloc prot 4, size 3000, state 1000, prot 4, type 20000
+alloc: VirtualProtect(00750000, 40, 20) = 4, old 4, error 0
+alloc: VirtualQuery(00750000) = 28, base 00750000, alloc 00750000, alloc prot 4, size 1000, state 1000, prot 2, type 20000
+alloc: VirtualProtect(00750000, 40, 4) = 2, old 2, error 0
+alloc: VirtualQuery(00750000) = 28, base 00750000, alloc 00750000, alloc prot 4, size 3000, state 1000, prot 4, type 20000
+code: VirtualQuery(00401000) = 28, base 00401000, alloc 00400000, alloc prot 1, size 1000, state 1000, prot 2, type 20000
+code: VirtualProtect(00401000, 40, 40) = 2, old 2, error 0
+code: VirtualQuery(00401000) = 28, base 00401000, alloc 00400000, alloc prot 1, size 2000, state 1000, prot 4, type 20000
+header: VirtualQuery(00400000) = 28, base 00400000, alloc 00400000, alloc prot 1, size 1000, state 1000, prot 2, type 20000
+bad: VirtualProtect(7fff0000, 40, 4) = 0, old deadbeef, error 87
+badflag: VirtualProtect(00750000, 40, 12345) = 0, old deadbeef, error 87
+done

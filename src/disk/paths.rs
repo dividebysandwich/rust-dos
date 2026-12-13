@@ -106,7 +106,7 @@ impl DiskController {
     pub(super) fn memory_path(&self, drive: &Drive, rest: &str) -> String {
         let components = self.logical_components(drive, rest);
         match drive.tree() {
-            Some(files) if !self.long_call && drive.cd_long_names() == Some(LongNames::Primary) => {
+            Some(files) if !self.opens_long_names(drive) => {
                 // A primary ISO name is visible to Windows and to DOS
                 // long-name calls, not to an ordinary DOS open. That
                 // open may name a different entry once cut to 8.3. On a
@@ -119,6 +119,13 @@ impl DiskController {
             Some(files) => files.resolve_cut(&refs(&components), !self.long_call),
             None => components.join("\\").to_ascii_uppercase(),
         }
+    }
+
+    /// Whether a call finds an entry of `drive`'s tree by its long name
+    /// (`memory_path`): any call but an ordinary DOS one on an ISO 9660
+    /// disc without Joliet or UDF names.
+    pub(super) fn opens_long_names(&self, drive: &Drive) -> bool {
+        self.long_call || drive.cd_long_names() != Some(LongNames::Primary)
     }
 
     /// Resolves a DOS path (e.g., "GAMES\DOOM.EXE", "..\FILE.TXT" or
@@ -182,7 +189,7 @@ impl DiskController {
             // entry of the whole name comes first, as DOS's calls make a
             // long name as asked (`new_entry_name`). Both are looked for
             // in the same entries, so that a miss reads the folder again
-            // once and notes one name missing (`find_host_where`).
+            // once at most (`find_host_where`).
             let find = |entries: &[(String, String)]| {
                 self.host_entry_named(&full_path, entries, part).or_else(|| {
                     let cut = self.cut_name(part)?;
@@ -190,7 +197,7 @@ impl DiskController {
                 })
             };
             let (entries, found) = self
-                .find_host_where(&full_path, part, find)
+                .find_host_where(&full_path, find)
                 .unwrap_or_else(|_| (Rc::from([]), None));
             if found.is_none() && Self::host_alias_hidden(&full_path, part, &entries) {
                 return None;
@@ -672,7 +679,7 @@ impl DiskController {
         dir: &Path,
         name: &str,
     ) -> std::io::Result<(HostEntries, Option<(String, String)>)> {
-        self.find_host_where(dir, name, |entries| self.host_entry_named(dir, entries, name))
+        self.find_host_where(dir, |entries| self.host_entry_named(dir, entries, name))
     }
 
     /// The entry of the host folder `dir`'s `entries` named `name`: by its
@@ -734,32 +741,24 @@ impl DiskController {
     }
 
     /// The entries of the host folder `dir`, and what `find` finds among
-    /// them when it looks for the name `name`: in the kept entries, then in
-    /// a fresh read, unless a recent read lacked `name` too
-    /// (`HostDirCache`). The error where the host can't list the folder.
+    /// them: in the kept entries, then in a fresh read, unless a read less
+    /// than `TRUST` ago lacked it too (`HostDirCache`). The error where the
+    /// host can't list the folder.
     pub(super) fn find_host_where<T>(
         &self,
         dir: &Path,
-        name: &str,
         find: impl Fn(&[(String, String)]) -> Option<T>,
     ) -> std::io::Result<(HostEntries, Option<T>)> {
-        let upper = name.to_ascii_uppercase();
-        let (mut entries, kept) = self.host_entries(dir)?;
+        let (entries, kept) = self.host_entries(dir)?;
         if let Some(found) = find(&entries) {
             return Ok((entries, Some(found)));
         }
-        if kept {
-            if self.host_dirs.known_missing(dir, &upper) {
-                return Ok((entries, None));
-            }
-            entries = self.host_dirs.reread(dir, || self.read_host_entries(dir))?;
-            if let Some(found) = find(&entries) {
-                return Ok((entries, Some(found)));
-            }
+        if !kept || self.host_dirs.known_missing(dir) {
+            return Ok((entries, None));
         }
-        // The entries were just read.
-        self.host_dirs.note_missing(dir, &upper);
-        Ok((entries, None))
+        let entries = self.host_dirs.reread(dir, || self.read_host_entries(dir))?;
+        let found = find(&entries);
+        Ok((entries, found))
     }
 
     // ========================================================================

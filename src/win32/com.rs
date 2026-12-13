@@ -175,7 +175,9 @@ pub struct Class {
     pub create: fn(&mut Cpu, &Guid, u32) -> u32,
 }
 
-/// The classes of the built-in DLLs.
+/// The classes of the built-in DLLs. A class factory keeps its class's
+/// place in this list (ole32.rs), also in saved states, so new classes
+/// go in a list of their own at its end.
 pub static CLASSES: &[&[Class]] = &[
     super::dinput::CLASSES,
     super::ddraw::CLASSES,
@@ -189,6 +191,7 @@ pub static CLASSES: &[&[Class]] = &[
     super::dxdiagn::CLASSES,
     super::oleaut32::CLASSES,
     super::msxml::CLASSES,
+    super::shell32::URL_CLASSES,
 ];
 
 /// Whether a DLL that a setup registers as the server of `class` makes its

@@ -3030,6 +3030,23 @@ fn idle_lockstep_with(
     image: Vec<u8>,
     setup: impl Fn(&mut Cpu),
 ) -> rust_dos::idle::IdleStats {
+    let mut paged = false;
+    let (_, skipping) = idle_lockstep_each(test, image, setup, |cpu| {
+        paged |= cpu.cr0 & rust_dos::cpu::CR0_PG != 0;
+    });
+    assert!(paged, "the program ran with paging on");
+    skipping.bus.observe.stats
+}
+
+/// `idle_lockstep_with`, calling `each` on both machines before every
+/// batch. The machine that runs every pass and the one that skips, once
+/// the program has ended on both.
+fn idle_lockstep_each(
+    test: &str,
+    image: Vec<u8>,
+    setup: impl Fn(&mut Cpu),
+    mut each: impl FnMut(&mut Cpu),
+) -> (Box<Cpu>, Box<Cpu>) {
     let start = |name: &str, core: CoreMode, skip: bool| {
         let mut cpu = machine(name, image.clone());
         setup(&mut cpu);
@@ -3044,21 +3061,19 @@ fn idle_lockstep_with(
     );
     let mut plain = start(&format!("{test}_plain"), CoreMode::Normal, false);
     let mut skipping = start(&format!("{test}_skipping"), CoreMode::Dynamic, true);
-    let mut paged = false;
     let run = dyndiff::lockstep(&mut plain, &mut skipping, 300, 10_000, |_, cpu| {
-        paged |= cpu.cr0 & rust_dos::cpu::CR0_PG != 0;
+        each(cpu);
     });
     if let Err(e) = run {
         panic!("{e}\n  {:?}", skipping.bus.observe.stats);
     }
-    assert!(paged, "the program ran with paging on");
     assert_eq!(plain.errorlevel, 0x2A, "the wait ended");
     assert_eq!(
         skipping.errorlevel, 0x2A,
         "{:?}",
         skipping.bus.observe.stats
     );
-    skipping.bus.observe.stats
+    (plain, skipping)
 }
 
 /// Wait for both edges of vertical retrace through DirectDraw, keeping a
@@ -4098,6 +4113,247 @@ fn a_sleep_zero_loop_waits_for_a_thread_of_a_lower_priority() {
     });
     let stats = idle_lockstep("sleep_zero_lower", image);
     assert!(stats.skipped > 0, "{stats:?}");
+}
+
+/// Where the threads of `sleep_zero_round` count their passes.
+#[derive(Clone, Copy, PartialEq)]
+enum RoundCount {
+    /// They don't.
+    Not,
+    /// Each in memory, at 4 + 4 * its number.
+    Memory,
+    /// All but the first in ESI, which each stores at 4 + 4 * its number
+    /// as it ends. The counts are then in the saved contexts of the
+    /// threads that wait for their turn, which RAM doesn't show.
+    Register,
+    /// As `Register`, and those threads also end once their count comes
+    /// to the number given, before the flag is set.
+    RegisterUpTo(u32),
+}
+
+/// A program whose main thread sleeps 30 ms while `threads` threads of
+/// its priority wait for a flag in Sleep(0) loops, then sets the flag and
+/// waits for them to end. The threads count their passes as `count`
+/// says. Each Sleep(0) gives the processor to the next waiting thread, so
+/// the threads hand it round, as Star Trek: Generations' three threads
+/// wait for a film's next frame (#3939).
+fn sleep_zero_round(threads: u32, count: RoundCount) -> Vec<u8> {
+    sleep_zero_round_of(threads, |a, l, sleep| {
+        let mut spin = a.create_label();
+        let mut done = a.create_label();
+        // Sleep(0) (and count) until the flag is set.
+        a.mov(ebx, dword_ptr(esp + 4))?;
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        match count {
+            RoundCount::Not => {}
+            RoundCount::Memory => a.inc(dword_ptr(ebx * 4 + l.at(4)))?,
+            RoundCount::Register | RoundCount::RegisterUpTo(_) => {
+                let mut counted = a.create_label();
+                a.test(ebx, ebx)?;
+                a.jz(counted)?;
+                a.inc(esi)?;
+                if let RoundCount::RegisterUpTo(most) = count {
+                    a.cmp(esi, most)?;
+                    a.jae(done)?;
+                }
+                a.set_label(&mut counted)?;
+            }
+        }
+        a.cmp(dword_ptr(l.data), 0)?;
+        a.je(spin)?;
+        a.set_label(&mut done)?;
+        if count != RoundCount::Not {
+            a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
+        }
+        a.xor(eax, eax)?;
+        a.ret_1(4)
+    })
+}
+
+/// A program whose main thread sleeps 30 ms while `threads` threads of
+/// its priority run the code `thread` assembles, then sets the flag at 0
+/// and waits for them to end. `thread` gets the import address table slot
+/// of Sleep, and its code takes the thread's number as its parameter and
+/// ends with a RET 4. The counts are from 4, the threads' handles from 32.
+fn sleep_zero_round_of(
+    threads: u32,
+    thread: impl FnOnce(&mut CodeAssembler, &Layout, AsmMemoryOperand) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let names: &[&str] = &["CreateThread", "Sleep", "WaitForSingleObject"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(BASE, false, imports, &[0; 64], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        let mut make = a.create_label();
+        let mut wait = a.create_label();
+        a.call(over)?;
+        thread(a, l, f("Sleep"))?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.xor(esi, esi)?;
+        a.set_label(&mut make)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(esi * 4 + l.at(32)), eax)?;
+        a.inc(esi)?;
+        a.cmp(esi, threads)?;
+        a.jb(make)?;
+        a.push(30)?;
+        a.call(f("Sleep"))?;
+        a.mov(dword_ptr(l.data), 1)?;
+        a.xor(esi, esi)?;
+        a.set_label(&mut wait)?;
+        a.push(-1)?;
+        a.push(dword_ptr(esi * 4 + l.at(32)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.inc(esi)?;
+        a.cmp(esi, threads)?;
+        a.jb(wait)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    })
+}
+
+/// Each thread's id, emulated microseconds and instructions
+/// (`thread_times`).
+type ThreadTimes = Vec<(u32, u64, u64)>;
+
+/// `idle_lockstep` of `image`, reading each thread's emulated time and
+/// instructions (`thread_times`) on both machines before every batch:
+/// the machine that skips must charge each thread what it has when every
+/// pass runs, which `lockstep` doesn't compare. What the skipping machine
+/// skipped, and the reads, which are the same on both machines.
+fn idle_lockstep_times(
+    test: &str,
+    image: Vec<u8>,
+) -> (rust_dos::idle::IdleStats, Vec<ThreadTimes>) {
+    // The reads of each machine, by whether it skips.
+    let mut reads: [Vec<ThreadTimes>; 2] = Default::default();
+    let (_, skipping) = idle_lockstep_each(
+        test,
+        image,
+        |_| {},
+        |cpu| {
+            let times = rust_dos::win32::thread_times(cpu);
+            reads[cpu.bus.observe.enabled as usize].push(times);
+        },
+    );
+    let stats = skipping.bus.observe.stats;
+    let [run_all, skipped] = reads;
+    assert_eq!(run_all.len(), skipped.len());
+    for (n, (a, b)) in run_all.iter().zip(&skipped).enumerate() {
+        assert_eq!(a, b, "the threads' times before batch {n}\n  {stats:?}");
+    }
+    (stats, run_all)
+}
+
+/// Three threads that wait for a flag in Sleep(0) loops while the main
+/// thread sleeps hand the processor round, each Sleep(0) to the next, as
+/// Star Trek: Generations' threads do while it plays a film (#3939). A
+/// round of their passes changes nothing but whose turn it is, so rounds
+/// are skipped up to the end of the main thread's Sleep, with each thread
+/// charged the time and instructions it has when they all run. Where each
+/// switch ended the proof, nothing was skipped.
+#[test]
+fn sleep_zero_loops_of_threads_that_hand_the_processor_round_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Not);
+    let (stats, reads) = idle_lockstep_times("sleep_zero_round", image);
+    assert!(stats.proofs > 0, "{stats:?}");
+    // Much of the main thread's 30 ms is skipped, a slice at a time.
+    assert!(stats.skipped > 300_000, "{stats:?}");
+    // The three waiting threads shared those 30 ms: each had more than a
+    // quarter of them.
+    let last = reads
+        .iter()
+        .rev()
+        .find(|r| r.len() >= 4)
+        .expect("the threads ran");
+    let shares = last.iter().filter(|t| t.0 != 0 && t.1 > 7_500).count();
+    assert!(shares >= 3, "{last:?}");
+}
+
+/// The same threads, each counting its passes in memory: the rounds
+/// differ in the counts, which the passes skipped move on as they would
+/// have (`idle::count`), and every count and thread time comes out as
+/// when all passes run.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Memory);
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_count", image);
+    assert!(stats.skipped > 300_000, "{stats:?}");
+}
+
+/// The same threads, all but the first counting their passes in a
+/// register, as Star Trek: Generations' threads do. At the first
+/// thread's visits of the Sleep call, the counts are in the saved contexts
+/// of the other two, which the proof follows across the switches: the
+/// passes are skipped, and the counts the threads store as they end come
+/// out as when all passes run. The model works out how far the counts go
+/// from a few passes (`count::drift`), as it does for counts that stay
+/// in one register, where running each pass skipped would take hundreds.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_in_registers_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Register);
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_registers", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+    assert!(stats.modelled < 20 * stats.proofs, "{stats:?}");
+}
+
+/// The same, with the counting threads ending once their counts come to
+/// 2000, partway through the main thread's Sleep: the passes skipped stop
+/// at the pass whose comparison of the count sets other flags, and the
+/// first thread goes on alone.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_to_a_bound_end_on_time() {
+    let image = sleep_zero_round(3, RoundCount::RegisterUpTo(2000));
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_bound", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// Two threads of `sleep_zero_round_of` that hand the processor round and
+/// change no flags after their Sleep(0) calls. The first reads the flag
+/// with JECXZ, so it goes on with the flags TEST left it as it started
+/// (ZF set). The second adds 100h to a count in ESI right before each
+/// Sleep(0), and the switch keeps the flags the ADD left (ZF clear) in
+/// its saved context. Each thread's flags go with it: a skip that took
+/// the second thread's flags for the first's would leave the first with
+/// ZF clear.
+#[test]
+fn sleep_zero_loops_of_threads_keep_their_own_flags() {
+    let image = sleep_zero_round_of(2, |a, l, sleep| {
+        let mut first = a.create_label();
+        let mut second = a.create_label();
+        let mut done = a.create_label();
+        a.xor(esi, esi)?;
+        a.mov(ebx, dword_ptr(esp + 4))?;
+        a.test(ebx, ebx)?;
+        a.jnz(second)?;
+        a.set_label(&mut first)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        a.mov(ecx, dword_ptr(l.data))?;
+        a.jecxz(first)?;
+        a.jmp(done)?;
+        a.set_label(&mut second)?;
+        a.add(esi, 0x100)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        a.mov(ecx, dword_ptr(l.data))?;
+        a.jecxz(second)?;
+        a.set_label(&mut done)?;
+        a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)
+    });
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_flags", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
 /// The exit code of a program that makes a thread suspended, sets its
@@ -8524,6 +8780,189 @@ fn a_program_reserves_commits_and_protects_memory() {
         !code & 0x7F,
         text
     );
+}
+
+/// VirtualProtect returns the first page's old protection, as Windows 98
+/// SE does, and Windows 98 SE's pages have no execute permission of their
+/// own: PAGE_EXECUTE_READWRITE reads back as PAGE_READWRITE and
+/// PAGE_EXECUTE_READ as PAGE_READONLY, from VirtualProtect and
+/// VirtualQuery. PAGE_WRITECOPY is refused (fixtures/probe-virtual-protect).
+#[test]
+fn virtual_protect_returns_the_old_protection_as_windows_98_keeps_it() {
+    const MEM_COMMIT: i32 = 0x1000;
+    const PAGE_READONLY: i32 = 2;
+    const PAGE_READWRITE: i32 = 4;
+    const PAGE_WRITECOPY: i32 = 8;
+    const PAGE_EXECUTE_READ: i32 = 0x20;
+    const PAGE_EXECUTE_READWRITE: i32 = 0x40;
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "VirtualProtect"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, text) = run(
+        "virtual_protect_98",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let info = l.at(0x40) as i32;
+            let old = l.at(0x80) as i32;
+            a.xor(ebx, ebx)?;
+            push_args(a, &[0, 0x1000, MEM_COMMIT, PAGE_READWRITE])?;
+            a.call(f("VirtualAlloc"))?;
+            a.mov(esi, eax)?;
+            // To PAGE_EXECUTE_READWRITE: returns the old PAGE_READWRITE.
+            push_args(a, &[0x40, PAGE_EXECUTE_READWRITE, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 0)?;
+            // VirtualQuery says PAGE_READWRITE for it.
+            push_args(a, &[info, 28])?;
+            a.push(esi)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(eax, dword_ptr(info as u64 + 20))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 1)?;
+            // To PAGE_EXECUTE_READ: the old PAGE_EXECUTE_READWRITE reads
+            // back as PAGE_READWRITE, and VirtualQuery says PAGE_READONLY.
+            push_args(a, &[0x40, PAGE_EXECUTE_READ, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 6)?;
+            push_args(a, &[info, 28])?;
+            a.push(esi)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(eax, dword_ptr(info as u64 + 20))?;
+            a.cmp(eax, PAGE_READONLY)?;
+            bit_if_equal(a, 7)?;
+            // Back: the old one is PAGE_READONLY, in EAX and in *old.
+            push_args(a, &[0x40, PAGE_READWRITE, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READONLY)?;
+            bit_if_equal(a, 2)?;
+            a.cmp(dword_ptr(old as u64), PAGE_READONLY)?;
+            bit_if_equal(a, 3)?;
+            // PAGE_WRITECOPY is refused.
+            push_args(a, &[0x40, PAGE_WRITECOPY, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.test(eax, eax)?;
+            bit_if_equal(a, 4)?;
+            // Two pages committed with PAGE_EXECUTE_READWRITE, the second
+            // protected PAGE_READWRITE: both say PAGE_READWRITE, so
+            // VirtualQuery gives them as one run of two pages.
+            push_args(a, &[0, 0x2000, MEM_COMMIT, PAGE_EXECUTE_READWRITE])?;
+            a.call(f("VirtualAlloc"))?;
+            a.mov(edi, eax)?;
+            push_args(a, &[0x10, PAGE_READWRITE, old])?;
+            a.lea(eax, dword_ptr(edi + 0x1000))?;
+            a.push(eax)?;
+            a.call(f("VirtualProtect"))?;
+            push_args(a, &[info, 28])?;
+            a.push(edi)?;
+            a.call(f("VirtualQuery"))?;
+            a.cmp(dword_ptr(info as u64 + 12), 0x2000)?;
+            bit_if_equal(a, 5)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b} {}", !code, text);
+}
+
+/// VirtualQuery gives the program's image as Windows 98 SE does: private
+/// memory reserved with PAGE_NOACCESS, its pages after SizeOfImage up to
+/// the next 64 KB reserved in it (fixtures/probe-virtual-protect). A bit
+/// each in the exit code.
+#[test]
+fn virtual_query_gives_the_image_as_windows_98_does() {
+    const MEM_RESERVE: i32 = 0x2000;
+    const MEM_PRIVATE: i32 = 0x2_0000;
+    const PAGE_NOACCESS: i32 = 1;
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["VirtualQuery"])];
+    let (code, text) = run(
+        "virtual_query_image",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let info = l.at(0x40) as i32;
+            a.xor(ebx, ebx)?;
+            // The header's page, committed.
+            push_args(a, &[BASE as i32, info, 28])?;
+            a.call(l.import(0))?;
+            a.cmp(dword_ptr(info as u64 + 4), BASE as i32)?;
+            bit_if_equal(a, 0)?;
+            a.cmp(dword_ptr(info as u64 + 8), PAGE_NOACCESS)?;
+            bit_if_equal(a, 1)?;
+            a.cmp(dword_ptr(info as u64 + 24), MEM_PRIVATE)?;
+            bit_if_equal(a, 2)?;
+            // The last page of the 64 KB, past SizeOfImage: reserved.
+            push_args(a, &[BASE as i32 + 0xF000, info, 28])?;
+            a.call(l.import(0))?;
+            a.cmp(dword_ptr(info as u64 + 16), MEM_RESERVE)?;
+            bit_if_equal(a, 3)?;
+            a.cmp(dword_ptr(info as u64 + 8), PAGE_NOACCESS)?;
+            bit_if_equal(a, 4)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b} {}", !code & 0x1F, text);
+}
+
+/// VirtualAlloc takes protections as Windows 98 SE does
+/// (fixtures/probe-virtual-protect): PAGE_WRITECOPY and
+/// PAGE_EXECUTE_WRITECOPY are refused with ERROR_INVALID_PARAMETER, and
+/// memory reserved and committed PAGE_EXECUTE_READWRITE or
+/// PAGE_EXECUTE_READ gives PAGE_READWRITE or PAGE_READONLY as its
+/// AllocationProtect and Protect. A bit each in the exit code.
+#[test]
+fn virtual_alloc_keeps_protections_as_windows_98_does() {
+    const MEM_COMMIT_RESERVE: i32 = 0x3000;
+    const MEM_RESERVE: i32 = 0x2000;
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "GetLastError", "SetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, text) = run(
+        "virtual_alloc_98",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let info = l.at(0x40) as i32;
+            a.xor(ebx, ebx)?;
+            // The copy-on-write protections are refused, committed or
+            // reserved, with error 87.
+            for (bit, (kind, protect)) in
+                [(MEM_COMMIT_RESERVE, 0x08), (MEM_RESERVE, 0x80)].into_iter().enumerate()
+            {
+                let mut skip = a.create_label();
+                push_args(a, &[0])?;
+                a.call(f("SetLastError"))?;
+                push_args(a, &[0, 0x2000, kind, protect])?;
+                a.call(f("VirtualAlloc"))?;
+                a.test(eax, eax)?;
+                a.jnz(skip)?;
+                a.call(f("GetLastError"))?;
+                a.cmp(eax, 87)?;
+                bit_if_equal(a, bit as u32)?;
+                a.set_label(&mut skip)?;
+                a.nop()?;
+            }
+            // PAGE_EXECUTE_READWRITE and PAGE_EXECUTE_READ: the
+            // allocation's protection and the page's, both without
+            // execute.
+            for (bit, (protect, kept)) in [(0x40, 4), (0x20, 2)].into_iter().enumerate() {
+                let bit = 2 + 2 * bit as u32;
+                push_args(a, &[0, 0x2000, MEM_COMMIT_RESERVE, protect])?;
+                a.call(f("VirtualAlloc"))?;
+                push_args(a, &[info, 28])?;
+                a.push(eax)?;
+                a.call(f("VirtualQuery"))?;
+                a.cmp(dword_ptr(info as u64 + 8), kept)?;
+                bit_if_equal(a, bit)?;
+                a.cmp(dword_ptr(info as u64 + 20), kept)?;
+                bit_if_equal(a, bit + 1)?;
+            }
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b} {}", !code & 0x3F, text);
 }
 
 /// A program builder at `BASE` whose stack reserve and commit sizes are

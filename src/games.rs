@@ -2217,7 +2217,10 @@ mod tests {
         let prepared = prepare(&id, &Settings::default(), &made, &games, None).unwrap();
         assert_eq!(prepared.settings.win32, config::Win32Mode::On);
         assert_eq!(prepared.settings.win32_depth, Settings::from_config(&there).win32_depth);
-        assert_eq!(prepared.settings.win32_desktop, Settings::from_config(&there).win32_desktop);
+        assert_eq!(
+            prepared.settings.win32_desktop(),
+            Settings::from_config(&there).win32_desktop()
+        );
         // Its registry file came with it.
         assert!(prepared.registry.as_deref().is_some_and(|r| r.contains("Software\\Ace")));
         // A profile without a name gets its file's, which the import

@@ -130,13 +130,14 @@ and not fixed: that doc closes such a pull request unless it has
 another reason to be kept.
 
 What the real machine does too isn't a finding: check with a probe on
-real Windows or on 86Box when you're unsure, as `AGENTS.md` says. A
-finding the game shows isn't left for later with a `low-priority`
-label: the game is the program that shows it, so it is fixed in this
-session, or queued with what the fix needs if it can't be finished. A
-line in `trouble.log` that nothing a player sees, hears or does depends
-on isn't one the game shows: it waits with `low-priority`, as in
-`game-polish`.
+real Windows or on 86Box when you're unsure, as `AGENTS.md` says, and
+on Windows booted in rust-dos only where `docs/real-behaviour.md`
+("Real systems booted in rust-dos") allows that. A finding the game
+shows isn't left for later with a `low-priority` label: the game is the
+program that shows it, so it is fixed in this session, or queued with
+what the fix needs if it can't be finished. A line in `trouble.log`
+that nothing a player sees, hears or does depends on isn't one the game
+shows: it waits with `low-priority`, as in `game-polish`.
 
 Each fix is its own pull request, carried through `AGENTS.md`'s whole
 lifecycle (review, validation in the game against main, a regression
