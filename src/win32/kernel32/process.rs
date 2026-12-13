@@ -277,8 +277,9 @@ fn spawn_in(
     };
     cpu.charge_program_read(&path, read as u32);
     if dosvm::is_program(&path, &file) {
-        // A DOS program runs in a DOS machine (dosvm.rs), once the
-        // caller's call has returned.
+        // A DOS program runs in a DOS machine (dosvm.rs): a Win16 task's
+        // once the caller's call has returned, a Win32 program's once no
+        // Windows thread can run.
         let spawned = dosvm::spawn(cpu, &path, arguments, &environment, directory)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));

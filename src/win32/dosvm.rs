@@ -35,19 +35,20 @@
 //! the screen gets the desktop back, and the Windows programs go on.
 //!
 //! A Win32 program's DOS program starts when no Windows thread can run
-//! (`start_waiting`, from the idle loop), and the program that started
-//! it goes on until then: a wait for the DOS program, a Sleep, an empty
-//! message queue or the end of the program's last thread lets it start.
-//! That is as close to running beside it as one first megabyte allows.
-//! Once it starts, it runs to its end while the Windows programs wait,
-//! so a program that watches it as it runs (a loop that sleeps and
-//! looks for a file the DOS program writes) sees all of its work at
-//! once, where Windows 98 lets the two take turns. A program that waits
-//! for it without letting a thread block (a loop that never sleeps)
-//! waits for ever. If the session's last process ends first, DOS runs
-//! the program after the session (`session_ending`): Crimson Skies'
-//! setup starts a batch file that deletes the setup's own program, in a
-//! loop that ends once the setup has ended and its file isn't in use.
+//! (`start_waiting`, from the idle loop), and the program that started it
+//! goes on until then: a wait for the DOS program, a Sleep of 1 ms or more,
+//! an empty message queue or the end of the program's last thread lets it
+//! start, once the other Windows threads wait too. That is as close to
+//! running beside it as one first megabyte allows. Once it starts, it runs
+//! to its end while the Windows programs wait, so a program that watches it
+//! as it runs (a loop that sleeps and looks for a file the DOS program
+//! writes) sees all of its work at once, where Windows 98 lets the two take
+//! turns. A program that waits for it without letting a thread block (a
+//! loop that never sleeps, or sleeps with Sleep(0), which only yields)
+//! waits for ever. If the session's last process ends first, DOS runs the
+//! program after the session (`session_ending`): Crimson Skies' setup
+//! starts a batch file that deletes the setup's own program, in a loop that
+//! ends once the setup has ended and its file isn't in use.
 //!
 //! A Win16 task's DOS program starts when the service that started it
 //! returns, and the task goes on after it has ended, having been told
@@ -63,16 +64,16 @@
 //!
 //! The rest of a virtual machine waits for later (#4165): the Windows
 //! programs taking turns with the DOS program, a window for it, and a
-//! first megabyte of its own. They need a second copy of the first megabyte and of
-//! DOS's state, switched with the processor's context, as the VMM does.
-//! The parts the DOS program can leave behind are put back here, as
-//! they were before it started (on Windows 98 the DOS machine has its
-//! own): the vector table, DOS's current drive and directories, its
-//! memory strategy and upper memory link, the PICs' masks, the timer's
-//! rate, the mouse driver's event handler, and the FPU and SSE
-//! registers of the thread that started it (`Machine`). Its memory and
-//! files are freed by DOS when it ends, and the screen is the desktop
-//! again, in its mode, with the mouse's range over it.
+//! first megabyte of its own. They need a second copy of the first
+//! megabyte and of DOS's state, switched with the processor's context,
+//! as the VMM does. The parts the DOS program can leave behind are put
+//! back here, as they were before it started (on Windows 98 the DOS
+//! machine has its own): the vector table, DOS's current drive and
+//! directories, its memory strategy and upper memory link, the PICs'
+//! masks, the timer's rate, the mouse driver's event handler, and the
+//! FPU and SSE registers the Windows programs had in them (`Machine`).
+//! Its memory and files are freed by DOS when it ends, and the screen
+//! is the desktop again, in its mode, with the mouse's range over it.
 
 use super::directories::{self, Directories};
 use super::realmode::{self, Frame, Kind};
@@ -408,9 +409,10 @@ pub struct Spawned {
 
 /// Start the DOS program at `path` with the command line's `arguments`
 /// (what follows the program's name, from the blank before them) and
-/// `environment`, in the folder `directory` or else the current one: it
-/// runs when the service that started it returns (`start_pending`). A
-/// PIF starts the program it names, with its settings (`open_pif`). Its
+/// `environment`, in the folder `directory` or else the current one: a
+/// Win16 task's runs when the service that started it returns, a Win32
+/// program's once no Windows thread can run (`start_pending`). A PIF
+/// starts the program it names, with its settings (`open_pif`). Its
 /// process's and thread's objects, which the session holds; or the
 /// error: ERROR_NOT_ENOUGH_MEMORY when there is no conventional memory
 /// for what EXEC is given.

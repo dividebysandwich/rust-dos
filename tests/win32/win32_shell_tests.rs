@@ -1707,16 +1707,17 @@ fn a_help_window_takes_the_screen_from_exclusive_mode() {
     }
 }
 
-/// ShellExecuteA of a DOS program with a working folder (lpDirectory,
-/// which is what a shell link's working folder becomes): Windows 98
-/// starts the program in that folder. The built-in Windows starts the
-/// DOS program once no Windows thread can run, here after T.EXE has
-/// ended, when ShellExecuteA has long changed back to its caller's
-/// folder, so the folder has to go with the program. The second case is a PIF with no working folder of its
-/// own, as the ones Z (1996)'s setup makes, which names its program
-/// without a folder or an extension: it starts in the link's folder.
-/// The program writes MARK.TXT in its current folder with its command
-/// tail (`win16::dos_folder_marker`).
+/// ShellExecuteA of a DOS program with a working folder (lpDirectory, which
+/// is what a shell link's working folder becomes): Windows 98 starts the
+/// program in that folder. The built-in Windows starts the DOS program once
+/// no Windows thread can run, or, as here, from the shell after the session
+/// when the session's last program (T.EXE) ends first, when ShellExecuteA
+/// has long changed back to its caller's folder, so the folder has to go
+/// with the program. The second case is a PIF with no working folder of its
+/// own, as the ones Z (1996)'s setup makes, which names its program without
+/// a folder or an extension: it starts in the link's folder. The program
+/// writes MARK.TXT in its current folder with its command tail
+/// (`win16::dos_folder_marker`).
 #[test]
 fn shellexecute_starts_a_dos_program_in_its_working_folder() {
     let cases: [(&str, &str, &str, &str, &str); 2] = [

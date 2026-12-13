@@ -62,8 +62,9 @@ The logs are `results-win98se-86box.txt` and `results-rust-dos-main.txt`
 
 - In every case `CreateProcessA` returns before the DOS program has
   run: neither file is there, and the caller's polling sees the first
-  appear about 100 ms later and the second about 2 s after that. The
-  caller goes on running while the DOS program runs.
+  appear 93 to 425 ms later. In cases C to F the second appears about
+  2 s after the first. The caller goes on running while the DOS
+  program runs.
 - CREATE_SUSPENDED doesn't hold a DOS program. In cases A, B and C the
   program starts at once all the same. In case A, which goes through
   COMMAND.COM, the exit code is 103h (STILL_ACTIVE) and a wait times
@@ -73,10 +74,11 @@ The logs are `results-win98se-86box.txt` and `results-rust-dos-main.txt`
   `DeleteFileA` on files that aren't there.
 - The process's handle is signaled when the program ends, and its exit
   code is the program's, 0.
-- In cases B and C the second file appears sooner than 2 s after the
-  first. The timer ticks of a DOS machine that hasn't had the processor
-  for a while come at once when it gets it. The probe doesn't depend on
-  their pace.
+- In case B the second file appears 26 ms after the first. The timer
+  ticks of a DOS machine that hasn't had the processor for a while
+  come at once when it gets it. In case A it doesn't appear within the
+  3 s the probe polls before `ResumeThread`, and it is there after. The
+  probe doesn't depend on their pace.
 
 On main, `CreateProcessA` returns only once the DOS program has ended,
 after about 2 s, with both files there, and the exit code is 0 before
