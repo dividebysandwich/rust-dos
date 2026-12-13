@@ -129,7 +129,7 @@ fn run_machine(
     board: Option<Board>,
     files: &[(&str, &[u8])],
     program: Vec<u8>,
-) -> (Cpu, Vec<String>) {
+) -> (Box<Cpu>, Vec<String>) {
     let mut all = files.to_vec();
     all.push(("T.EXE", &program));
     let mut cpu = Cpu::new(scratch(test, &all));
