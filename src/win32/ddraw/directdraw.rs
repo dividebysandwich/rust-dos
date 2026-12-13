@@ -232,8 +232,11 @@ pub fn compact(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// - DDSCL_SETFOCUSWINDOW goes alone or with DDSCL_NOWINDOWCHANGES
 ///   (DirectX 6.1 fails the second with DDERR_INVALIDPARAMS), or with
 ///   DDSCL_CREATEDEVICEWINDOW, DDSCL_EXCLUSIVE and DDSCL_FULLSCREEN,
-///   and then with any other flag but DDSCL_SETDEVICEWINDOW. With any
-///   other set of flags it fails with DDERR_INVALIDPARAMS.
+///   and then also with DDSCL_NOWINDOWCHANGES, DDSCL_MULTITHREADED,
+///   DDSCL_FPUSETUP, DDSCL_ALLOWMODEX, DDSCL_ALLOWREBOOT or DDSCL_NORMAL;
+///   the other sets tried fail with DDERR_INVALIDPARAMS. The code takes
+///   any flag added but DDSCL_SETDEVICEWINDOW; the sets no probe tried
+///   are in #4216.
 /// - With DDSCL_CREATEDEVICEWINDOW, `hwnd` is the focus window with
 ///   DDSCL_SETFOCUSWINDOW (DDERR_NOHWND for none), and otherwise has to
 ///   be NULL (DDERR_INVALIDPARAMS), the focus window set by an earlier
@@ -656,7 +659,8 @@ fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if value == 0 {
                 // The level stays the one the object had: exclusive mode,
                 // which SetCooperativeLevel took before it started this
-                // task, goes back unless that level had it.
+                // task, goes back unless that level had it. What Windows
+                // returns and keeps here hasn't been probed (#4216).
                 let had = ddraw(cpu, id).is_some_and(|d| d.level & DDSCL_EXCLUSIVE != 0);
                 if !had {
                     display::leave_exclusive(cpu, id, false);

@@ -67,11 +67,11 @@ Windows reports DirectX 9.0c and follows DirectX 8.0a.
   DDSCL_CREATEDEVICEWINDOW, DDSCL_EXCLUSIVE and DDSCL_FULLSCREEN
   (291h), and then also with DDSCL_NOWINDOWCHANGES,
   DDSCL_MULTITHREADED, DDSCL_FPUSETUP, DDSCL_ALLOWMODEX,
-  DDSCL_ALLOWREBOOT or DDSCL_NORMAL. Every other set fails with
-  DDERR_INVALIDPARAMS (80070057): with DDSCL_NOWINDOWCHANGES alone on
-  DirectX 6.1, with exclusive mode but no device window, with a device
-  window but not exclusive full-screen mode, and with
-  DDSCL_SETDEVICEWINDOW.
+  DDSCL_ALLOWREBOOT or DDSCL_NORMAL. The other sets the probe tried
+  fail with DDERR_INVALIDPARAMS (80070057): with DDSCL_NOWINDOWCHANGES
+  alone on DirectX 6.1, with exclusive mode but no device window, with
+  a device window but not exclusive full-screen mode, and with
+  DDSCL_SETDEVICEWINDOW. Sets the probe didn't try are in #4216.
 - **291h with a NULL window** fails with DDERR_NOHWND (88760239).
 - **After exclusive mode**, DDSCL_SETFOCUSWINDOW, alone or in 291h,
   fails with DDERR_HWNDALREADYSET (8876023B), and so does 291h a
