@@ -47,6 +47,26 @@ pub(super) fn valid_protection(protect: u32) -> bool {
     (protect & 0xFF).count_ones() == 1 && protect & !(0xFF | PAGE_NOCACHE) == 0
 }
 
+const PAGE_READONLY: u32 = 0x02;
+const PAGE_WRITECOPY: u32 = 0x08;
+const PAGE_EXECUTE: u32 = 0x10;
+const PAGE_EXECUTE_READ: u32 = 0x20;
+const PAGE_EXECUTE_READWRITE: u32 = 0x40;
+const PAGE_EXECUTE_WRITECOPY: u32 = 0x80;
+
+/// The protection Windows 98 SE keeps for a page protected or committed
+/// with `protect`, which VirtualProtect and VirtualQuery give back. Its
+/// pages have no execute permission of their own: PAGE_EXECUTE and
+/// PAGE_EXECUTE_READ read back as PAGE_READONLY, PAGE_EXECUTE_READWRITE
+/// as PAGE_READWRITE (fixtures/probe-virtual-protect).
+fn kept_protection(protect: u32) -> u32 {
+    match protect & 0xFF {
+        PAGE_EXECUTE | PAGE_EXECUTE_READ => PAGE_READONLY,
+        PAGE_EXECUTE_READWRITE => PAGE_READWRITE,
+        other => other,
+    }
+}
+
 /// The pages from `at` to `at + len` (rounded out to whole pages), as
 /// (first, end); None when that wraps past 4 GB.
 fn page_range(at: u32, len: u32) -> Option<(u32, u32)> {
@@ -267,7 +287,10 @@ fn protect(cpu: &mut Cpu, index: usize, at: u32, size: u32, protect: u32, old: u
             .collect();
         states?.first().copied()
     });
-    if !valid_protection(protect) || old == 0 {
+    // Windows 98 SE's VirtualProtect refuses the copy-on-write
+    // protections with ERROR_INVALID_PARAMETER.
+    let copy = matches!(protect & 0xFF, PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY);
+    if !valid_protection(protect) || copy || old == 0 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
@@ -275,6 +298,7 @@ fn protect(cpu: &mut Cpu, index: usize, at: u32, size: u32, protect: u32, old: u
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     };
+    let previous = kept_protection(previous);
     cpu.bus.guest_write_32(old, previous);
     if cpu.bus.guest_faulted() {
         return None;
@@ -287,13 +311,15 @@ fn protect(cpu: &mut Cpu, index: usize, at: u32, size: u32, protect: u32, old: u
         // which it has again when it is read again (`mapping::evict`).
         mapping::fault_in_process(cpu, index, page);
         with_process_at(cpu, index, |p, bus| {
-            p.memory.set_protection(bus, page, protect & 0xFF)
+            p.memory.set_protection(bus, page, kept_protection(protect))
         });
     }
     if index == cpu.bus.win32.running {
         flush(cpu, first, end);
     }
-    Some(TRUE)
+    // Windows 98 SE returns the first page's old protection, which is
+    // never 0, where the documentation promises only a nonzero value.
+    Some(previous)
 }
 
 /// VirtualProtect(address, size, protect, old).
@@ -356,7 +382,7 @@ fn query(process: &Process, bus: &Bus, at: u32) -> [u32; 7] {
         (kind, protect) => (protect, kind),
     };
     let (state, protect) = match first {
-        Some(protect) => (MEM_COMMIT, protect),
+        Some(protect) => (MEM_COMMIT, kept_protection(protect)),
         None => (MEM_RESERVE, PAGE_NOACCESS),
     };
     [

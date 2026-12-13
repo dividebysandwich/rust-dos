@@ -1,0 +1,47 @@
+# VirtualProtect's result and the protections Windows 98 SE keeps
+
+This probe was for Devastation, whose start-up calls VirtualProtect
+many times (#2696). A comparison of its calls on the built-in Windows
+and on Windows 98 SE booted in rust-dos showed Windows 98 SE's
+VirtualProtect returning 4 where the built-in returned 1.
+
+`vprot.c` commits three pages with VirtualAlloc and calls
+VirtualProtect on them, on its own code and on its image's header
+with each protection in turn: PAGE_READWRITE, PAGE_READONLY,
+PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_READ, PAGE_NOACCESS,
+PAGE_EXECUTE, PAGE_WRITECOPY, PAGE_EXECUTE_WRITECOPY, PAGE_READWRITE
+with PAGE_GUARD and with PAGE_NOCACHE, an address that isn't the
+program's and a value that isn't a protection. For each it logs what
+VirtualProtect returns, what it writes to `*lpflOldProtect` (set to
+DEADBEEF before the call) and GetLastError. Between some of them it
+logs VirtualQuery's MEMORY_BASIC_INFORMATION. It writes
+`C:\VPROT\VPROT.TXT` after each call and shuts Windows down at the end.
+
+Build it with MinGW (WSL's was used):
+
+```sh
+i686-w64-mingw32-gcc -march=i386 -Wall -Wextra -Werror -Os -nostdlib \
+    -Wl,--entry,_entry -Wl,--subsystem,windows vprot.c -o VPROT.EXE \
+    -lkernel32 -luser32
+```
+
+## The run
+
+`results-win98se-s3.txt`: Windows 98 SE (GetVersion C0000A04),
+installed on a disk image and booted inside rust-dos on a Pentium II
+with 128 MB and an S3 Trio64, ran the probe from the `run=` line of its
+WIN.INI. The log was read from the disk image after the run, with CRLF
+turned into LF.
+
+## Results
+
+- VirtualProtect returns the old protection of the first page, the
+  value it writes to `*lpflOldProtect`, where the documentation
+  promises only a nonzero value.
+- The pages keep no execute permission: after PAGE_EXECUTE or
+  PAGE_EXECUTE_READ the old protection and VirtualQuery's `Protect`
+  say PAGE_READONLY (2), after PAGE_EXECUTE_READWRITE PAGE_READWRITE
+  (4). PAGE_NOCACHE is dropped.
+- PAGE_WRITECOPY, PAGE_EXECUTE_WRITECOPY and PAGE_GUARD are refused
+  with ERROR_INVALID_PARAMETER (87), as are an address outside the
+  program's memory and a value that isn't a protection.

@@ -8526,6 +8526,70 @@ fn a_program_reserves_commits_and_protects_memory() {
     );
 }
 
+/// VirtualProtect returns the first page's old protection, as Windows 98
+/// SE does, and Windows 98 SE's pages have no execute permission of their
+/// own: PAGE_EXECUTE_READWRITE reads back as PAGE_READWRITE and
+/// PAGE_EXECUTE_READ as PAGE_READONLY, from VirtualProtect and
+/// VirtualQuery. PAGE_WRITECOPY is refused (fixtures/probe-virtual-protect).
+/// Devastation's copy protection protects its code this way.
+#[test]
+fn virtual_protect_returns_the_old_protection_as_windows_98_keeps_it() {
+    const MEM_COMMIT: i32 = 0x1000;
+    const PAGE_READONLY: i32 = 2;
+    const PAGE_READWRITE: i32 = 4;
+    const PAGE_WRITECOPY: i32 = 8;
+    const PAGE_EXECUTE_READ: i32 = 0x20;
+    const PAGE_EXECUTE_READWRITE: i32 = 0x40;
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "VirtualProtect"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, text) = run(
+        "virtual_protect_98",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let info = l.at(0x40) as i32;
+            let old = l.at(0x80) as i32;
+            a.xor(ebx, ebx)?;
+            push_args(a, &[0, 0x1000, MEM_COMMIT, PAGE_READWRITE])?;
+            a.call(f("VirtualAlloc"))?;
+            a.mov(esi, eax)?;
+            // To PAGE_EXECUTE_READWRITE: returns the old PAGE_READWRITE.
+            push_args(a, &[0x40, PAGE_EXECUTE_READWRITE, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 0)?;
+            // VirtualQuery says PAGE_READWRITE for it.
+            push_args(a, &[info, 28])?;
+            a.push(esi)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(eax, dword_ptr(info as u64 + 20))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 1)?;
+            // To PAGE_EXECUTE_READ, then back: the old one is
+            // PAGE_READONLY, in EAX and in *old.
+            push_args(a, &[0x40, PAGE_EXECUTE_READ, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            push_args(a, &[0x40, PAGE_READWRITE, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READONLY)?;
+            bit_if_equal(a, 2)?;
+            a.cmp(dword_ptr(old as u64), PAGE_READONLY)?;
+            bit_if_equal(a, 3)?;
+            // PAGE_WRITECOPY is refused.
+            push_args(a, &[0x40, PAGE_WRITECOPY, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.test(eax, eax)?;
+            bit_if_equal(a, 4)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b} {}", !code & 0x1F, text);
+}
+
 /// A program builder at `BASE` whose stack reserve and commit sizes are
 /// `reserve` and `commit`.
 fn with_stack(reserve: u32, commit: u32) -> Builder {
