@@ -131,9 +131,16 @@ pub fn sync(bus: &mut Bus) {
                 .into_iter()
                 .map(|(name, file)| (name, file.into())),
         );
+        // The codec files stand for the built-in MSACM32's codecs. With
+        // the `win32_dlls` folder's MSACM32 in its place, or a codec of
+        // that name in the folder, a file shown here would be what
+        // OpenDriver loads in place of the folder's (`load_module`
+        // looks on the disks first), and it has no DriverProc.
+        let builtin_acm = loader::builtin_for(bus, super::msacm32::DLL.name).is_some();
         files.extend(
             super::msacm32::codec_files::files(version)
                 .into_iter()
+                .filter(|(name, _)| builtin_acm && loader::guest_file(bus, name).is_none())
                 .map(|(name, file)| (name, file.into())),
         );
     }

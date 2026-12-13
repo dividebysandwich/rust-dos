@@ -14,6 +14,11 @@
 //! and the codecs built in answer without a DLL. Windows 98 SE's other
 //! codecs (GSM 6.10, CCITT G.711, the others) have no decoder here, so
 //! their files aren't shown.
+//!
+//! The two aren't shown either while the `win32_dlls` folder's MSACM32
+//! replaces the built-in one, or the folder has a codec of their name:
+//! the loader looks on the disks before the folder, so a file shown here
+//! would be what OpenDriver loads in place of the folder's codec.
 
 use crate::win32::verdll;
 use crate::win32::version::WindowsVersion;
