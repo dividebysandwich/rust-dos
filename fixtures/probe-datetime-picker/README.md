@@ -27,11 +27,13 @@ the picker, and in it a picker (WS_CHILD | WS_VISIBLE | WS_TABSTOP, id
   and inside the range;
 - DTM_SETFORMAT with a picture and with NULL, WM_SETTEXT and
   WM_GETDLGCODE;
-- three drop-downs by F4, with a timer that looks at the calendar while
+- four drop-downs by F4, with a timer that looks at the calendar while
   it is down (its class, MCM_GETCURSEL, MCM_GETCOLOR, its place, size,
   styles, parent and owner, and the focus, capture and active window)
-  and then posts Escape; Right and Return; or a click on a day, found
-  with MCM_HITTEST;
+  and then posts Escape; posts Right and Return; posts WM_LBUTTONDOWN
+  and WM_LBUTTONUP on day 20, found with MCM_HITTEST; or clicks day 20
+  with the mouse (SetCursorPos and mouse_event), which goes through
+  Windows' mouse input and hit testing as a player's click does;
 - keys posted as the keyboard sends them (Up, Left, Right, Down, digits,
   Home, End, Page Up), with the date after each;
 - a picker with DTS_SHOWNONE given GDT_NONE, and pickers with the long
@@ -60,3 +62,40 @@ rust-dos-lock shared --name guest-probe-dtprb -- \
 `results-win98se-86box.txt` is Windows 98 SE's log and
 `results-rust-dos-branch.txt` the branch's. The dates the pickers start
 with are the machines' clocks when they ran.
+
+## Results
+
+What Windows 98 SE's COMCTL32 5.80 did, which the built-in picker now
+does:
+
+- The picker is 182 by 17 inside its client edge, uses the GUI font,
+  and answers WM_GETDLGCODE with 0x81. WM_SETTEXT gives -1.
+- DTM_SETSYSTEMTIME gives 0 for a date that doesn't exist (29 February
+  1999, month 13, hour 24), for GDT_NONE without DTS_SHOWNONE and for
+  an unknown flag, and leaves the date. It gives 1 for year 1600, but
+  keeps the date: the earliest it takes is 14 September 1752. A date
+  outside a range set by DTM_SETRANGE also gives 1 and isn't kept.
+- With no range set, DTM_GETRANGE gives GDTR_MIN and 1752-09-14.
+  DTM_SETRANGE moves the date into the new range and tells the parent.
+- Days of the week before 1753 are the Julian calendar's: 1752-09-14
+  comes back as a Monday. A date the range moves gets its own weekday.
+- No field is selected until Left or Right selects one, and Up does
+  nothing until then. Each key that changes the date sends
+  DTN_DATETIMECHANGE; typed digits of a year are clamped to the range.
+- F4 drops a modal SysMonthCal32 popup, 190 by 153, 4 pixels in from
+  the picker's left and 1 up from its bottom, owned by the dialog. The
+  focus stays on the picker and the dialog stays active. Escape sends
+  DTN_CLOSEUP. Right and Return pick the next day: DTN_DATETIMECHANGE,
+  then DTN_CLOSEUP.
+- A mouse click on a day takes the focus to the calendar (NM_KILLFOCUS),
+  sends DTN_DATETIMECHANGE twice and then DTN_CLOSEUP. The picker gets
+  the focus back only when the program gives it.
+
+The logs differ in three places. The built-in COMCTL32 reports version
+4.70, as it did before this change. The clocks differ. And a click
+posted to the calendar (WM_LBUTTONDOWN and WM_LBUTTONUP with
+PostMessage) closes Windows 98 SE's calendar with DTN_CLOSEUP and no
+date, where the built-in one picks the day as a mouse click does. A
+player's click is the mouse's, which picks the day on both, so the
+posted case is left as it is; with the day already picked, the mouse
+click that follows changes nothing on the branch.
