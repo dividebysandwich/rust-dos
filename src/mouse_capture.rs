@@ -129,14 +129,15 @@ impl AutoCapture {
     }
 
     /// Whether the program steers with the mouse's motion now
-    /// (`MouseState::moves_by_motion`), looked at once a frame. A program
-    /// that starts steering again arms the capture, which its menu or a
-    /// loading screen let go: where the host's pointer is means nothing
-    /// to it, and uncaptured, its motion would end at the edge of the
-    /// screen, where the pointer stops (No One Lives Forever's mouse look,
-    /// #4106). On the full screen the pointer can't leave the window to
-    /// arm it. A program still steering when the player let the mouse go
-    /// (Ctrl+Alt) stays let go.
+    /// (`MouseState::moves_by_motion`), looked at once a frame before the
+    /// window's events, so that `released` keeps what the program does at
+    /// the release. A program that starts steering again arms the
+    /// capture, which its menu or a loading screen let go: where the
+    /// host's pointer is means nothing to it, and uncaptured, its motion
+    /// would end at the edge of the screen, where the pointer stops (No
+    /// One Lives Forever's mouse look, #4106). On the full screen the
+    /// pointer can't leave the window to arm it. A program still steering
+    /// when the player let the mouse go (Ctrl+Alt) stays let go.
     pub fn steering(&mut self, on: bool) {
         if on && !self.steering {
             self.armed = true;
