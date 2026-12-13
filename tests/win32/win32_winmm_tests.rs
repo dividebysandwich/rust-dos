@@ -3477,16 +3477,19 @@ fn mci_waveaudio_plays_ms_adpcm_and_counts_the_files_bytes() {
 
 /// WINMM keeps the break key itself and doesn't pass MCI_BREAK to the
 /// driver (Wine's MCI_Break), so MCIWAVE's device takes it too. Encarta
-/// 97 sends it after every open. The clip is 1102 bytes at 11025 bytes a
-/// second, 99 milliseconds.
+/// 97 sends it after every open, and Gunman Chronicles sets a key with
+/// "on" at every start (#4207); "off" takes it away. The clip is 1102
+/// bytes at 11025 bytes a second, 99 milliseconds.
 #[test]
 fn mci_break_works_for_every_device() {
     let open = "open SND.PAK+CLIP.WAV type waveaudio alias c";
-    for core in CORES {
-        let files = [("T.EXE", mci_procedure_program(&short_wav(), open, "break c", "99"))];
-        let mut cpu = machine("mci_break", core, &files, |_| {});
-        run_to_exit(&mut cpu, 20_000, |_| {});
-        assert_eq!(cpu.errorlevel, 0x03, "{core:?}: {:?}", printed(&cpu));
+    for command in ["break c", "break c on 27", "break c off"] {
+        for core in CORES {
+            let files = [("T.EXE", mci_procedure_program(&short_wav(), open, command, "99"))];
+            let mut cpu = machine("mci_break", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            assert_eq!(cpu.errorlevel, 0x03, "{command} {core:?}: {:?}", printed(&cpu));
+        }
     }
 }
 
