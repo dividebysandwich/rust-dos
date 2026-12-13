@@ -37,8 +37,10 @@ pub fn case(name: &str) -> (Frame, Frame, Vec<u8>) {
     (screen, base, Vec::new())
 }
 
-/// The band of `case`'s frames, as a card finds it for each picture.
+/// The band of `case`'s frames, as a card finds it for each picture,
+/// among all the rows: those the display passes it while a message or
+/// the settings window shows.
 pub fn band(case: &mut (Frame, Frame, Vec<u8>)) -> Option<(u32, u32)> {
     let (screen, base, pixels) = case;
-    rust_dos::render::overlay::band(screen, base, (WIDTH, HEIGHT), pixels)
+    rust_dos::render::overlay::band(screen, base, (WIDTH, HEIGHT), 0..HEIGHT as usize, pixels)
 }

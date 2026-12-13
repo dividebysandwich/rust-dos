@@ -150,8 +150,8 @@ pub fn gl_names(cpu: &Cpu) -> Option<(&'static str, String)> {
         .description
         .strip_prefix("NVIDIA ")
         .unwrap_or(preset.description);
-    // The ToadForce is on the PCI bus.
-    let mut renderer = format!("{chip}/PCI");
+    // The ToadForce is an AGP card.
+    let mut renderer = format!("{chip}/AGP");
     if cpu.model.has_sse() {
         renderer.push_str("/SSE");
     }

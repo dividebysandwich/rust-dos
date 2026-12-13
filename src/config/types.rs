@@ -364,8 +364,10 @@ impl Win32Fonts {
 }
 
 /// The size of the built-in Windows' desktop (`win32_desktop`), as the
-/// Display Properties of Windows set it: 640x480 (the default), 800x600
-/// or 1024x768.
+/// Display Properties of Windows set it: 640x480, 800x600 or 1024x768.
+/// Without the setting it is the version's (`for_version`). `Default`
+/// is 640x480, the desktop of a save state from before the size was
+/// saved.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum DesktopSize {
     #[default]
@@ -376,6 +378,16 @@ pub enum DesktopSize {
 
 impl DesktopSize {
     pub const ALL: [Self; 3] = [Self::Vga, Self::Svga, Self::Xga];
+
+    /// The desktop of `version` when `win32_desktop` isn't set: 640x480
+    /// for Windows 95, 800x600 for Windows 98 and 98 SE, whose games
+    /// more often ask for 800x600.
+    pub const fn for_version(version: WindowsVersion) -> Self {
+        match version {
+            WindowsVersion::Win95 => Self::Vga,
+            WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
+        }
+    }
 
     /// "640x480", "800x600" or "1024x768".
     pub fn parse(s: &str) -> Option<Self> {

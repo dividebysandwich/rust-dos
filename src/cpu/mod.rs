@@ -2209,6 +2209,8 @@ impl Cpu {
     /// programs with all of memory, or for EXEC, into the block allocated
     /// for it at PSP segment `segment`.
     pub fn load_executable(&mut self, filename: &str, segment: Option<u16>) -> bool {
+        // From the shell or the host: the file may be new (`look_again`).
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
@@ -2225,6 +2227,7 @@ impl Cpu {
     /// LOADHIGH: load a program from the shell into the largest free upper
     /// memory block, if it fits there, else as `load_executable` does.
     pub fn load_executable_high(&mut self, filename: &str) -> bool {
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
