@@ -64,7 +64,9 @@ alertable sent message and APC result=0 calls-after=0 sent=1 follow=192 calls-fi
 start alertable APC during wait
 alertable APC during wait result=192 error=0 calls=1 argument=22136
 start alertable posted message, event and APC while blocked
-alertable posted message, event and APC while blocked result=0 event=258 calls=0 argument=0 status=00080008 follow=192 follow-calls=1 error=0
+alertable posted message, event and APC while blocked result=0 event=258 event-after-worker=258 calls=0 argument=0 status=00080008 follow=192 follow-calls=1 error=0
+start alertable posted message, APC, delayed event while blocked
+alertable posted message, APC, delayed event while blocked result=192 event=258 event-after-worker=0 calls=1 argument=26517 status=00080008 follow=258 follow-calls=1 error=0
 start alertable mouse, event and APC while blocked
 alertable mouse, event and APC while blocked result=0 event=258 calls=0 argument=0 status=00040004 follow=192 follow-calls=1 error=0
 start alertable paint, event and APC while blocked

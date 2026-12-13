@@ -72,14 +72,17 @@ If an alertable WAITALL | INPUTAVAILABLE wait blocks before a worker posts
 a message, queues an APC and signals the event, it returns the object
 index and consumes the event. The APC remains queued until the next
 alertable wait. The same ordering holds when mouse, paint or sent input
-is already ready when the APC arrives. If the worker starts a timer that
-is not yet due, the APC ends the wait first; the worker's later SetEvent
-remains signaled for the probe's WaitForSingleObject to observe. When the
-timer is already due and the event is signaled, the event wins and the APC
-waits for the next alertable call. With a posted message, due timer or
-sent message ready but no event signal, the APC ends the wait before
-timeout and the event stays unsignaled. The sent message remains pending
-until PeekMessage delivers it.
+is already ready when the APC arrives. If the worker delays its event
+signal after posting a message and queuing an APC, Windows returns
+WAIT_IO_COMPLETION before the signal, runs the APC and leaves the later
+event available. If the worker starts a timer that is not yet due, the
+APC also ends the wait first; the worker's later SetEvent remains
+signaled for the probe's WaitForSingleObject to observe. When the timer
+is already due and the event is signaled before the wait resumes, the
+event wins and the APC waits for the next alertable call. With a posted
+message, due timer or sent message ready but no event signal, the APC
+ends the wait before timeout and the event stays unsignaled. The sent
+message remains pending until PeekMessage delivers it.
 WaitMessage then waits for a new timer message while the already read
 key stays queued.
 

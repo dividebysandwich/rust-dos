@@ -3871,8 +3871,18 @@ fn msg_wait_alertable_waitall_defers_blocked_apc_until_ready() {
         a.push(dword_ptr(l.at(APC_ADDRESS)))?;
         a.call(f("QueueUserAPC"))?;
         a.mov(eax, dword_ptr(l.at(NO_EVENT)))?;
-        a.test(eax, eax)?;
-        a.jne(skip_event)?;
+        let mut delayed_event = a.create_label();
+        let mut signal_event = a.create_label();
+        a.cmp(eax, 2)?;
+        a.je(delayed_event)?;
+        a.jmp(signal_event)?;
+        a.set_label(&mut delayed_event)?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        a.set_label(&mut signal_event)?;
+        a.mov(eax, dword_ptr(l.at(NO_EVENT)))?;
+        a.cmp(eax, 1)?;
+        a.je(skip_event)?;
         a.push(dword_ptr(l.at(EVENT)))?;
         a.call(f("SetEvent"))?;
         a.set_label(&mut skip_event)?;
@@ -3964,6 +3974,46 @@ fn msg_wait_alertable_waitall_defers_blocked_apc_until_ready() {
         a.push(dword_ptr(l.at(THREAD)))?;
         a.call(f("WaitForSingleObject"))?;
         expect_eax(a, fail, 14, 0)?;
+
+        // If the worker doesn't signal until after the APC wakes the wait,
+        // WAIT_IO_COMPLETION wins and the later event remains signaled.
+        a.mov(dword_ptr(l.at(NO_EVENT)), 2)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(dword_ptr(l.at(WORKER_START)))?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_POSTMESSAGE as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 15, 0xC0)?;
+        expect_dword(a, fail, 16, l.at(APC_COUNT), 3)?;
+        expect_dword(a, fail, 17, l.at(APC_PARAM), 0x6789)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 18, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 19, 1)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 20, 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 21, 0)?;
         end_checks(a, fail)
     });
     let (code, text) = run(Win98Se, "msg_wait_alertable_waitall_apc", exe);
