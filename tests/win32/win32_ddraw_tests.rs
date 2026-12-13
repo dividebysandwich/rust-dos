@@ -958,9 +958,10 @@ fn flip_status_says_a_locked_chain_cant_flip() {
     assert_eq!(r[7..], [DDERR_SURFACEBUSY, 0, 0, 0]);
 }
 
-/// Windows 98 SE rounds the rows of a surface DirectDraw lays out up to
-/// 8 bytes (fixtures/probe-ddraw-sysmem-pitch): a 350-pixel row of 16
-/// bits has a pitch of 704, and a 3-pixel row of 8 bits one of 8.
+/// Windows 98 SE rounds the rows of a system-memory offscreen surface
+/// up to 8 bytes (fixtures/probe-ddraw-sysmem-pitch). The surfaces here
+/// take the desktop's depth, where 3 pixels' rows tell 8 from 4 at
+/// every depth and 350 pixels' at 8, 16 and 24 bits.
 #[test]
 fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
     for width in [3, 350] {

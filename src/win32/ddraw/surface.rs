@@ -929,13 +929,14 @@ const PITCH_ALIGN: u32 = 4;
 const CHOSEN_PITCH_ALIGN: u32 = 8;
 
 /// What the rows of a texture in a 3dfx card's memory are rounded up to:
-/// 3dfx's driver lays textures out there with rows without padding. On
-/// a Banshee or Voodoo3 that is the only layout the card samples in
-/// place (`in_place` in `d3d/hal/voodoo.rs`), and 8 would pad the levels
-/// 4 texels wide at 8 bits and 2 wide at 16, and take them, and a
-/// mipmap's smaller levels, off the card. On the 3dfx device, the
-/// texture memory its textures take (`voodoo::texture_memory`) is their
-/// size, which padding would make larger than the card's.
+/// 4, as before `CHOSEN_PITCH_ALIGN`. What 3dfx's driver gives there
+/// hasn't been probed. The built-in Banshee and Voodoo3 HAL samples a
+/// texture in place only when its rows have no padding (`in_place` in
+/// `d3d/hal/voodoo.rs`), and 8 would pad the levels 4 texels wide at 8
+/// bits and 2 wide at 16, and take them, and a mipmap's smaller levels,
+/// off the card. On the 3dfx device, a texture takes `pitch * height` of
+/// the card's texture memory (`voodoo::texture_memory`), which padding
+/// would make fill up sooner than on main.
 const THREEDFX_TEXTURE_PITCH_ALIGN: u32 = 4;
 
 /// The most bytes of pixels a surface can have in the program's memory
