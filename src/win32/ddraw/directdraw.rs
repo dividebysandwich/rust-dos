@@ -602,6 +602,13 @@ fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         DEVICE_MADE => {
             if value == 0 {
+                // The level stays the one the object had: exclusive mode,
+                // which SetCooperativeLevel took before it started this
+                // task, goes back unless that level had it.
+                let had = ddraw(cpu, id).is_some_and(|d| d.level & DDSCL_EXCLUSIVE != 0);
+                if !had {
+                    display::leave_exclusive(cpu, id, false);
+                }
                 return Next::Done(com::E_OUTOFMEMORY);
             }
             t.vars[DEVICE_HWND] = value;
