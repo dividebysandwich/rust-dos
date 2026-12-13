@@ -764,8 +764,9 @@ shims) and what each fix needs.
   patch tool, or an upload of any of them. The R2 patches bucket holds
   the publishers' own patches, not ours.
 - The fix's evidence is the bug shown on the real system, or on an
-  emulator that matches it there, a test that runs the fix, and footage
-  of the game playing with it.
+  emulator that matches it there (a system booted in rust-dos only as
+  `docs/real-behaviour.md` allows), a test that runs the fix, and
+  footage of the game playing with it.
 - A README, a compatibility note or an almanac entry that tells players
   how to avoid the bug doesn't replace the fix. Make the fix, and let
   the note say what it does.

@@ -177,14 +177,15 @@ It is acceptable when both of these hold:
      probe sends them itself, with `keybd_event`, `mouse_event` or the
      control's own messages, to a program that reads Windows' input
      queue, and then runs in 86Box;
-   - the program needs a device that only rust-dos's machine has to
-     reach the probed call, and the answer doesn't come from that
-     device. The ToadForce isn't one: a booted Windows has no driver
-     for it and uses it as a plain VGA, and DOS gets its VESA modes
-     from rust-dos's own BIOS. Nor is a host folder, whose files go
-     onto 86Box's image with `guest_probe.py --put`, or a disc image
-     that 86Box mounts once it is converted to a CUE sheet without
-     losing what the program reads;
+   - the program needs something that only rust-dos's machine has to
+     reach the probed call, and the answer doesn't come from it. The
+     ToadForce isn't such a thing: a booted Windows has no driver for it
+     and uses it as a plain VGA, and DOS gets its VESA modes from
+     rust-dos's own BIOS. A host folder is one only where its files
+     can't reach 86Box's image: `guest_probe.py --put` writes them with
+     8.3 names, and a CD image made from the folder keeps their long
+     names. A disc image is one only where no conversion to a CUE sheet,
+     which 86Box mounts, keeps what the program reads;
    - the probe needs a program installed that would take hours to set
      up in 86Box, where rust-dos has it installed on a real system's
      image, and that image was tried in 86Box first and stopped as the
@@ -216,13 +217,18 @@ It is acceptable when both of these hold:
    - the code that the change itself modifies, so that the probe would
      check the emulator against itself.
 
-   The probe writes the values it got to a file on the booted system's
-   disk, read from the image after the run, as the probes of
-   [guest-probes.md](guest-probes.md) do. A picture of the screen rests
-   on the display's model, so it doesn't count. A log that rust-dos
-   writes, such as one of a device's registers, rests on rust-dos's
-   code, and the description names it among the parts the result
-   passes through.
+   Each run boots the installed image with an overlay folder of its own
+   (`-overlay DIR`), as each run of [guest-probes.md](guest-probes.md)
+   boots a copy. Without one, every run that mounts the image takes up
+   the same delta file beside it ("Disk images" in
+   [CONFIGURATION.md](../CONFIGURATION.md#disk-images)), with what
+   earlier runs, other agents' included, wrote to the disk. The probe
+   writes the values it got to a file on the booted system's disk, read
+   from that disk after the run, as the probes of guest-probes.md do. A
+   picture of the screen rests on the display's model, so it doesn't
+   count. A log that rust-dos writes, such as one of a device's
+   registers, rests on rust-dos's code, and the description names it
+   among the parts the result passes through.
 
    A probe of what a system DLL returns, what it writes to the registry
    or into a file, or the messages it sends within one call, usually
@@ -232,13 +238,15 @@ It is acceptable when both of these hold:
    call blocks, of a file's time or a disk's free space, or of a double
    click, doesn't.
 
-The probe's log goes in its folder as `results-<system>-booted.txt`,
-such as `results-win98se-booted.txt`, apart from 86Box's log and from
-`results-rust-dos.txt`, which `tools/guest_probe.py` writes from
-rust-dos's built-in Windows or DOS and which isn't evidence. The
-probe's README gives the following, so that a later pull request that
-cites the probe has them too, and the pull request's description gives
-them under the probe's output or points to the README:
+The probe's log goes beside its source, where
+[test-resources.md](test-resources.md) says, named for the booted
+system, such as `results-win98se-booted.txt`. That keeps it apart from
+86Box's log and from the log of rust-dos's built-in Windows or DOS
+(`results-rust-dos.txt` in guest-probes.md), which isn't evidence. The
+probe's README, or the notes beside it in `tests/`, give the following,
+so that a later pull request that cites the probe has them too, and the
+pull request's description gives them under the probe's output or
+points to them:
 
 - which reason in 1 applies, and for the first and the last, what was
   tried in 86Box and where it stopped;
@@ -247,16 +255,26 @@ them under the probe's output or points to the README:
 - how the run shows that the booted system answered and not rust-dos's
   built-in Windows or DOS: a result in the log that the built-in one
   gives otherwise on main, as in `fixtures/probe-getdc-16-bit/`;
-- the rust-dos build it ran on, by commit and traced to its checkout
-  (AGENTS.md, "Several agents on one machine"), the system's version,
-  and the configuration that boots it, such as `win32=false` and
-  `game_fixes=false` with the image.
+- the rust-dos build it ran on, by commit, and for a local build traced
+  to its checkout (AGENTS.md, "Several agents on one machine"), the
+  system's version, whether its installation was fresh, and the
+  configuration that boots it, such as `win32=false` and
+  `game_fixes=false` with the image and the run's own overlay.
 
 Where the result does rest on rust-dos, or 86Box or a real PC gives
 another answer, the probe in rust-dos doesn't count, and the claim
 needs a probe on a real PC or in 86Box, or documentation ("Sources of
 evidence"). Where none of these can be had, the claim has no source,
 and "The evidence pass" below says what becomes of it.
+
+These conditions hold wherever a run on the system booted in rust-dos
+stands for the real system, also where no evidence pass checks it: a
+polish session's check that the real system does the same as the
+emulator, and a game fix's showing that a real PC has the bug
+(AGENTS.md, "Game fixes"). A game's picture, sound, crash or speed on
+the booted system rests on rust-dos's CPU, devices and timing, so the
+same glitch there shows only that it doesn't come from the built-in
+Windows or DOS, not that a real PC has it.
 
 ## Where it goes
 
