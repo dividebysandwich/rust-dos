@@ -1986,8 +1986,7 @@ counts what the OpenGL renderer costs and misses:
   `overlay_rows` (the rows of those frames given to compare with the
   machine's picture for what is drawn over it, of which the
   comparison stops at the first and last that differ), the shader
-  `programs`
-  compiled and `failed_programs`,
+  `programs` compiled and `failed_programs`,
   `program_lookups` (program keys made and looked up: one for each
   state the card lowers, unless it is declined for another reason
   than `program failed`, and one more for each run that tests depth
