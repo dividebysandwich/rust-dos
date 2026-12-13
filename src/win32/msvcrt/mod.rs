@@ -245,6 +245,9 @@ const S_NEW_HANDLER: u32 = 0x40;
 /// LC_CTYPE's locale (0 "C", 1 the system's), which the multibyte and
 /// wide characters convert by, whatever the other categories are.
 const S_CTYPE: u32 = 0x44;
+/// The process's unhandled exception filter before `init` put the
+/// runtime's in its place, which the runtime's calls.
+const S_PREV_FILTER: u32 = 0x48;
 const S_SIGNALS: u32 = 0x80;
 /// The locale's names and `lconv`, and the texts it points to
 /// (`startup.rs`).
@@ -637,6 +640,7 @@ static CONTS: &[call::Then] = &[
     startup::cxx_returned,
     cxx::undname_allocated,
     startup::longjmp_unwound,
+    startup::previous_filter_returned,
 ];
 
 const C_INITTERM: u32 = 0;
@@ -652,6 +656,7 @@ const C_SPAWNED: u32 = 9;
 const C_CXX: u32 = 10;
 const C_UNDNAME: u32 = 11;
 const C_LONGJMP: u32 = 12;
+const C_PREV_FILTER: u32 = 13;
 
 /// Call the program's function at `target` with `args`; when it returns,
 /// `CONTS[cont]` runs with the call, whose data is `data` after the
@@ -785,11 +790,15 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
     let created = Heap::create(&mut process.memory, bus, PAGE, 0)?;
     let heap = created.base;
     process.heaps.push(created);
-    if process.exception_filter == 0 {
-        process.exception_filter = startup::cxx_unhandled_filter_address();
-    }
+    // MSVCRT.DLL's entry point puts its filter in place of the process's,
+    // whatever was there, and keeps that one, which its filter calls
+    // (fixtures/probe-msvcrt-filter).
+    let own = startup::cxx_unhandled_filter_address();
+    let previous = std::mem::replace(&mut process.exception_filter, own);
+    let previous = if previous == own { 0 } else { previous };
     let mut w = Writer { bus, process, heap };
     w.u32(state_at(S_HEAP), heap)?;
+    w.u32(state_at(S_PREV_FILTER), previous)?;
     // The standard streams: stdin reads, stdout and stderr write.
     for (i, flag) in [stdio::IOREAD, stdio::IOWRT, stdio::IOWRT]
         .into_iter()
@@ -956,7 +965,8 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
 /// `init` set goes too, as MSVCRT.DLL's detach restores the one before it.
 fn term(bus: &mut Bus, process: &mut super::Process) {
     if process.exception_filter == startup::cxx_unhandled_filter_address() {
-        process.exception_filter = 0;
+        let previous = process.memory.read_32(bus, state_at(S_PREV_FILTER));
+        process.exception_filter = previous.unwrap_or(0);
     }
     let handle = process.memory.read_32(bus, state_at(S_HEAP));
     if let Some(i) = process.heaps.iter().position(|h| Some(h.base) == handle) {

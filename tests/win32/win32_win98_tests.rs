@@ -3671,3 +3671,50 @@ fn a_directory_in_a_buffer_the_program_cant_reach_fails_the_call() {
     let (code, text) = run(Win98Se, "directory_buffer", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
+
+/// A program that sets its own unhandled exception filter, loads
+/// MSVCRT.DLL, and ends with 1 if its filter is still in place after
+/// that. Otherwise it puts back the one in place and writes to address
+/// 0; its filter ends the process with 42.
+fn filter_under_msvcrt() -> Vec<u8> {
+    let names: &[&str] = &["SetUnhandledExceptionFilter", "LoadLibraryA", "ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(imports, b"MSVCRT.DLL\0\0", |a, l| {
+        let mut filter = a.create_label();
+        let mut over = a.create_label();
+        let mut kept = a.create_label();
+        // The address of a jump to the filter, in EDI.
+        a.call(over)?;
+        a.jmp(filter)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.je(kept)?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        a.mov(dword_ptr(0), 0)?;
+        a.set_label(&mut kept)?;
+        a.mov(eax, 1)?;
+        a.ret()?;
+        a.set_label(&mut filter)?;
+        a.push(42)?;
+        a.call(l.import(2))?;
+        a.ret_1(4)
+    })
+}
+
+/// MSVCRT.DLL's entry point puts its unhandled exception filter in place
+/// of the program's, and for an exception that isn't C++'s its filter
+/// calls the program's, as Windows 98 SE's MSVCRT.DLL does
+/// (fixtures/probe-msvcrt-filter).
+#[test]
+fn msvcrt_takes_the_filter_and_calls_the_one_before() {
+    let (code, text) = run(Win98Se, "msvcrt_filter", filter_under_msvcrt());
+    assert_eq!(code, 42, "{text}");
+}

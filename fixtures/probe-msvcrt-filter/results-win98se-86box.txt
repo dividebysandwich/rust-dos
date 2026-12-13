@@ -1,0 +1,6 @@
+GetVersion c0000a04
+MSVCRT before: 00000000; filter before mine: 00000000; mine 004010a5
+LoadLibrary(MSVCRT.DLL) = 78000000; filter after it: 7800b322
+faulting
+program's filter called: code c0000005
+done
