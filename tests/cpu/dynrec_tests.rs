@@ -6906,8 +6906,7 @@ fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
 /// stored bytes are compared. `FPU_SUM_ROUNDS` sets the rounds of 32768
 /// pairs for each control word: 1 by default (65536 pairs, each kind of
 /// built operand hundreds of times or more), and 32 (two million pairs) in
-/// the FPU sums workflow, which runs on changes to the recompiler and the
-/// FPU's code (.github/workflows/fpu-sums.yml).
+/// the Linux jobs' "Run tests" step of .github/workflows/rust.yml.
 #[test]
 fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
     let rounds: u64 = std::env::var("FPU_SUM_ROUNDS")
