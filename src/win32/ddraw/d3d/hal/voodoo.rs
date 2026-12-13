@@ -1167,7 +1167,7 @@ fn download_palette(cpu: &mut Cpu, id: u32, tmu: u32, format: u32, keys: Option<
         key_by_alpha(&mut pal, low, high);
     }
     // The two formats' entries differ in the same registers.
-    let hash = hash_words(&pal) ^ (format == api::TEXFMT_P_8_6666) as u32 * 0x6666_0000;
+    let hash = hash_words(&pal) ^ ((format == api::TEXFMT_P_8_6666) as u32 * 0x6666_0000);
     if hal(cpu).palettes[tmu as usize] != hash {
         if format == api::TEXFMT_P_8 {
             api::tex_download_palette(cpu, tmu, &pal, 0, 255);
