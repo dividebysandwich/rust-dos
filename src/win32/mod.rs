@@ -1681,12 +1681,7 @@ fn start(cpu: &mut Cpu) {
 fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
     // Every program but a console one has an input idle event
     // (`create_process_from`).
-    let gui = cpu
-        .bus
-        .win32
-        .processes
-        .iter()
-        .any(|p| p.id == pid && p.idle_event.is_some());
+    let gui = cpu.bus.win32.processes.iter().any(|p| p.id == pid && p.idle_event.is_some());
     if !gui {
         return;
     }
