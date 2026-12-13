@@ -102,10 +102,12 @@ it locally only when you can't use CI.
   runs `cargo test --lib stub_tables` before the push. New ones go at
   their table's end, and the test's bless records them in
   `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
-- Build locally only what CI can't give. For a game check, choose the
-  profile as described below. Take a test build only for a test that
-  has to run before the push (a probe, a test CI doesn't run, a failure
-  to debug).
+- Build locally only what CI can't give: the `--release` program that a
+  game check, a comparison or a timing runs, and a test build only for a
+  test that has to run before the push (a probe, a test CI doesn't run,
+  a failure to debug). A repro or an iteration before the game check
+  can take another profile ("Choosing a build profile for a repro",
+  below).
 - Run tests without `--release`, unless they, their docs or their CI job
   use it, as the conformance tests' do.
 - The tests that cover what you changed can run in CI instead of
@@ -125,7 +127,7 @@ it locally only when you can't use CI.
   then is left to whoever merges the pull request, who fixes a red run
   first. A pull request can be marked ready before its runs end.
 
-### Choosing a build profile for local validation
+### Choosing a build profile for a repro
 
 Use the cheapest check that can answer the question. Clippy also checks
 compilation, so use `cargo check` for compile errors while iterating
@@ -133,15 +135,23 @@ when you aren't already running Clippy. When a test has to run
 locally, target the relevant case. This workspace's test profile
 optimizes at level 1 and keeps debug assertions and overflow checks.
 
-Use `--release` to measure an emulator change, for comparisons used as
-PR evidence, and for game checks where timing or release behavior
-matters. For a quick local repro, reuse a suitable current binary when
-it can get you to the checkpoint soonest. When you need a rebuild,
-start with dev (`cargo build --bin rust-dos`) for a short, familiar DOS
-repro if its cache is warm and you expect it to keep up with guest time.
-Use dev when you need its full debug symbols. Start with release for
-an unfamiliar replay or when dev is likely to fall behind enough to
-eat the build saving.
+The lifecycle's game check (step 3), a comparison and a timing always
+run the `--release` program, against a build of main in the same
+profile. The choice here is only for reproducing a problem and
+iterating on a fix before that check. For a quick local repro, reuse a
+suitable current binary when it can get you to the checkpoint soonest.
+When you need a rebuild, start with dev (`cargo build --bin rust-dos`)
+for a short, familiar DOS repro if its cache is warm and you expect it
+to keep up with guest time. Use dev when you need its full debug
+symbols. Start with release for an unfamiliar replay or when dev is
+likely to fall behind enough to eat the build saving.
+
+A dev run that falls behind guest time costs more than wall time.
+Without `--deterministic` it is a different run: `cycles=auto` settles
+lower and the guest sees other timing, so a sound or timer bug may not
+show, and a fix can look like it worked when it didn't. Run a dev repro
+that can't keep up with `--deterministic` and a fixed `--cycles`, or
+use release.
 
 Pick one profile for a one-off check. For repeated work, use times
 from normal iterations with a comparable edit, cache and replay.
@@ -161,7 +171,11 @@ per profile is enough for that decision:
 3. Add build time and the wall time of all replays per rebuild. For
    example, if dev saves 90 s at build time and adds 30 s per replay,
    dev wins for one or two replays. Three tie, and release wins for
-   more. Follow the run-lock rules below for timing measurements.
+   more.
+
+These wall times are estimates for choosing a profile, not timing
+measurements. Take them in the usual shared hold of the run lock, never
+exclusive, on a busy machine too, and never quote them as evidence.
 
 On one Windows host, two DOS scenes kept up in dev despite using more
 host CPU, and two Windows game scenes fell behind. Clean-build savings

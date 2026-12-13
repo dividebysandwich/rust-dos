@@ -36,8 +36,12 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   says `run-lock: waiting for ...` on stderr, so a script that polls
   `/api/status` should watch stderr too. `rust-dos-lock status` lists
   the runs holding it with their debug servers.
-- **Build mode:** use a release build. A debug build runs about 5x slower,
-  which changes timing-sensitive behaviour.
+- **Build mode:** use a release build for a game check, a comparison or
+  a timing. A debug build runs about 5x slower. Where it falls behind
+  guest time without `--deterministic`, that changes timing-sensitive
+  behaviour, so a repro on a debug build that can't keep up takes
+  `--deterministic` with a fixed `--cycles`. "Choosing a build profile
+  for a repro" in AGENTS.md says when a debug build is worth it.
 - **No window:** `SDL_VIDEO_DRIVER=dummy` needs no window, and without a
   window `audio_output=auto` plays on the null output unless
   `SDL_AUDIO_DRIVER` names a driver. Nothing reaches the speakers, the
