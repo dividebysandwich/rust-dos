@@ -2424,8 +2424,27 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
         q.last_time = m.time;
         q.last_pos = (m.x, m.y);
     }
-    // A posted message leaves pending input fresh (probe-input-state).
-    q.changed &= QS_INPUT;
+    // Finding a message makes every queued class that the filter covers
+    // old, whichever message it was: an unfiltered PM_NOREMOVE peek that
+    // returns a posted message leaves a key, a mouse move or a paint
+    // behind it unchanged for MsgWaitForMultipleObjects, and one filtered
+    // to the posted message's range leaves the key changed
+    // (probe-input-state, peekwait.c and edge.c).
+    let f = Filter {
+        hwnd: t.var(GET_HWND),
+        min: t.var(GET_MIN),
+        max: t.var(GET_MAX),
+    };
+    q.changed &= QS_INPUT & !input_filter_mask(f);
+    let mut old = 0;
+    if f.wants_message(WM_PAINT) {
+        old |= QS_PAINT;
+    }
+    if f.wants_message(WM_TIMER) {
+        old |= QS_TIMER;
+    }
+    let now = cpu.bus.clock.now_micros();
+    mark_seen(user(cpu), tid, now, old);
     let result = if flags & WAITS != 0 {
         (m.message != WM_QUIT) as u32
     } else {
@@ -2692,7 +2711,18 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     let state = user(cpu);
-    if have & QS_PAINT != 0 {
+    mark_seen(state, tid, now, have & (QS_PAINT | QS_TIMER));
+    let q = state.queue_mut(tid);
+    have |= *q.retained_input;
+    changed |= q.changed & mask;
+    q.changed &= !mask;
+    Some((have & mask) << 16 | changed)
+}
+
+/// Make the thread's pending paints (QS_PAINT in `classes`) and due
+/// timers (QS_TIMER) old, so a wait for new messages doesn't count them.
+fn mark_seen(state: &mut State, tid: u32, now: u64, classes: u32) {
+    if classes & QS_PAINT != 0 {
         for w in state
             .windows
             .iter_mut()
@@ -2702,7 +2732,7 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             w.paint |= super::paint::PAINT_SEEN;
         }
     }
-    if have & QS_TIMER != 0 {
+    if classes & QS_TIMER != 0 {
         for t in state
             .timers
             .iter_mut()
@@ -2711,22 +2741,22 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             *t.seen = true;
         }
     }
-    let q = state.queue_mut(tid);
-    have |= *q.retained_input;
-    changed |= q.changed & mask;
-    q.changed &= !mask;
-    Some((have & mask) << 16 | changed)
 }
 
 /// Windows 98 SE reports unread key or button changes together, leaving
 /// the messages queued (fixtures/probe-input-state). NFL Football checks
-/// this in a loop that never removes mouse moves.
+/// this in a loop that never removes mouse moves. The call makes all
+/// that is queued old for MsgWaitForMultipleObjects and WaitMessage,
+/// posted messages and paints included, but not a due timer
+/// (fixtures/probe-input-state/peekwait.c).
 pub fn get_input_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     super::input::poll(cpu);
     let tid = current_tid(cpu);
-    let q = user(cpu).queue_mut(tid);
-    let changed = q.changed;
-    q.changed &= !QS_INPUT;
+    let now = cpu.bus.clock.now_micros();
+    let state = user(cpu);
+    mark_seen(state, tid, now, QS_PAINT);
+    let q = state.queue_mut(tid);
+    let changed = std::mem::take(&mut q.changed);
     Some((changed & (QS_KEY | QS_MOUSEBUTTON) != 0) as u32)
 }
 

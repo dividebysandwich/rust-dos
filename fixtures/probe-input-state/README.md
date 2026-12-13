@@ -186,3 +186,33 @@ abandoned-mutex result, key targeting while the old window stays
 alive, and direct system timer export availability in the control
 probes describe differences already present on base. The timer
 materialization comparison for WM_SYSTIMER uses the hover probe.
+
+## A peek and the next MsgWaitForMultipleObjects
+
+`peekwait.c` queues a key, a pending paint or a mouse move, posts a
+message behind it and peeks with PM_NOREMOVE, which returns the posted
+message first. It then calls MsgWaitForMultipleObjects for any input
+on an event that a second thread signals 300 ms later, and records
+whether the wait returned the input index at once or the event.
+
+```
+wcl386 -q -bt=nt -l=nt_win -fe=peekwait.exe peekwait.c
+```
+
+```
+python tools/guest_probe.py --kind windows --image W98SE.img \
+  --put 'fixtures/probe-input-state/peekwait.exe=C:\PRB\PRB.EXE' \
+  --run 'C:\PRB\PRB.EXE' --log 'C:\PROBE.TXT' --done done
+```
+
+Compare with peekwait-win98se-86box.txt. An unfiltered peek makes the
+key, the paint and the move behind the posted message old: the wait
+returns the event, and GetInputState called right after the peek
+returns FALSE. A peek filtered to the posted message's range leaves the
+key new for both. A peek of the key range returns the key and makes it
+old. Rage Rally's setup waits for INSTMSIA.EXE in this pattern, with an
+unfiltered PM_NOREMOVE peek after each wait.
+
+The last cases call GetInputState with nothing peeked. It makes a key,
+a posted message and a pending paint old for the wait, whatever it
+returns, and leaves a due timer new.
