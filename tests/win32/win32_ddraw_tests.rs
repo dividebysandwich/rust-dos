@@ -958,6 +958,46 @@ fn flip_status_says_a_locked_chain_cant_flip() {
     assert_eq!(r[7..], [DDERR_SURFACEBUSY, 0, 0, 0]);
 }
 
+/// Windows 98 SE rounds the rows of a surface DirectDraw lays out up to
+/// 8 bytes (fixtures/probe-ddraw-sysmem-pitch): a 350-pixel row of 16
+/// bits has a pitch of 704, and a 3-pixel row of 8 bits one of 8.
+#[test]
+fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
+    for width in [3, 350] {
+        let mut d = data();
+        desc(
+            &mut d,
+            DESC,
+            DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT,
+            DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+            width,
+            4,
+            0,
+        );
+        put32(&mut d, LOCKED, 108);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            start(a, l, &mut c, (0, 0, 320, 200))?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+            c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+            finish(a, l)
+        });
+        let mut cpu = machine(&format!("sysmem_pitch_{width}"), program);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4]);
+        // DDSURFACEDESC: lPitch at 10h, the format's dwRGBBitCount at 54h.
+        let bits = peek(&cpu, data + LOCKED + 0x54);
+        let pitch = peek(&cpu, data + LOCKED + 0x10);
+        let row = (width * bits).div_ceil(8);
+        assert_eq!(pitch, row.next_multiple_of(8), "{width} pixels of {bits} bits");
+    }
+}
+
 const DDERR_NODC: u32 = 0x8876_024A;
 
 #[test]

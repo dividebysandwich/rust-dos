@@ -916,7 +916,15 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
 
 // CreateSurface.
 
+/// What a pitch the program gives has to be a multiple of.
 const PITCH_ALIGN: u32 = 4;
+
+/// What the pitch DirectDraw chooses is a multiple of: Windows 98 SE
+/// rounds a surface's rows up to 8 bytes, in system memory and in video
+/// memory, at every depth (`fixtures/probe-ddraw-sysmem-pitch`).
+/// Cabela's Big Game Hunter 4 copies a sprite surface into a buffer
+/// whose rows it takes to be that long.
+const CHOSEN_PITCH_ALIGN: u32 = 8;
 
 /// The most bytes of pixels a surface can have in the program's memory
 /// (`SetSurfaceDesc`, and CreateSurface with `DDSD_LPSURFACE`).
@@ -983,9 +991,9 @@ fn given_memory(
     Ok((desc.surface, pitch))
 }
 
-/// The pitch of `width` pixels of `bits` bits.
+/// The pitch DirectDraw chooses for `width` pixels of `bits` bits.
 fn pitch_of(width: u32, bits: u32) -> u32 {
-    (width * bits).div_ceil(8).next_multiple_of(PITCH_ALIGN)
+    (width * bits).div_ceil(8).next_multiple_of(CHOSEN_PITCH_ALIGN)
 }
 
 /// The DXT format of a compressed pixel format.
