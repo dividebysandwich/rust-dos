@@ -61,9 +61,9 @@
 //! writes is there for them, and starts in the current directories of
 //! the program that started it (directories.rs).
 //!
-//! The rest of a virtual machine waits for later: the Windows programs
-//! taking turns with the DOS program, a window for it, and a first megabyte
-//! of its own. They need a second copy of the first megabyte and of
+//! The rest of a virtual machine waits for later (#4165): the Windows
+//! programs taking turns with the DOS program, a window for it, and a
+//! first megabyte of its own. They need a second copy of the first megabyte and of
 //! DOS's state, switched with the processor's context, as the VMM does.
 //! The parts the DOS program can leave behind are put back here, as
 //! they were before it started (on Windows 98 the DOS machine has its
