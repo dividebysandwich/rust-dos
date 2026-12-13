@@ -637,6 +637,10 @@ pub struct ToadForceGl {
     writes: u64,
     /// The frames the window showed from a copy (`composite`).
     presents: u64,
+    /// The rows of those frames given to compare with the machine's
+    /// picture for what is drawn over it (`overlay::band`, which stops
+    /// at the first and the last that differ).
+    overlay_rows: u64,
     /// The framebuffers made for `framebuffers`, each asked once
     /// whether it is complete (`attach`).
     framebuffers_made: u64,
@@ -757,6 +761,7 @@ impl ToadForceGl {
                 blits: 0,
                 writes: 0,
                 presents: 0,
+                overlay_rows: 0,
                 broken: false,
                 notes: RefCell::default(),
             }
@@ -2102,7 +2107,8 @@ impl ToadForceGl {
     /// differ from `base` (a cursor, messages): a texture of 8 bits a
     /// channel with the picture's first row first, and its size. The
     /// picture goes through the card's gamma `ramp`, if it has one,
-    /// and what is drawn over it doesn't. None without a copy of the
+    /// and what is drawn over it doesn't. Only the rows in `candidates`
+    /// are compared (`overlay::band`). None without a copy of the
     /// surface.
     pub fn composite(
         &mut self,
@@ -2110,6 +2116,7 @@ impl ToadForceGl {
         ramp: Option<&[u32; 256]>,
         screen: &Frame,
         base: &Frame,
+        candidates: std::ops::Range<usize>,
     ) -> Option<(glow::Texture, (u32, u32))> {
         let copy = self
             .copies
@@ -2125,7 +2132,9 @@ impl ToadForceGl {
         let (w, h) = (size.0 as i32, size.1 as i32);
         // The rows where something is drawn over the machine's picture,
         // and their pixels: opaque where the two differ.
-        let over = overlay::band(screen, base, size, &mut self.over);
+        let compared = candidates.end.min(size.1 as usize).saturating_sub(candidates.start);
+        self.overlay_rows += compared as u64;
+        let over = overlay::band(screen, base, size, candidates, &mut self.over);
         self.presents += 1;
         let gl = Rc::clone(&self.gl);
         // The window draws the picture and swaps its buffers next, which
@@ -2572,6 +2581,7 @@ impl Host for ToadForceGl {
             "blits": self.blits,
             "writes": self.writes,
             "presents": self.presents,
+            "overlay_rows": self.overlay_rows,
             "framebuffers_made": self.framebuffers_made,
             "flushes": self.flushes,
             "framebuffers": self.framebuffers.len(),
