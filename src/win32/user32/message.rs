@@ -2518,6 +2518,8 @@ fn msg_wait(
             }
         }
     }
+    // A DOS program waited for starts when the next service returns.
+    crate::win32::dosvm::polled(cpu, &objects);
     let mut w = Wait {
         objects,
         all,

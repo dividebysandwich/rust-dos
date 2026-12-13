@@ -38,17 +38,22 @@
 //! (`start_waiting`, from the idle loop), and the program that started it
 //! goes on until then: a wait for the DOS program, a Sleep of 1 ms or more,
 //! an empty message queue or the end of the program's last thread lets it
-//! start, once the other Windows threads wait too. That is as close to
-//! running beside it as one first megabyte allows. Once it starts, it runs
-//! to its end while the Windows programs wait, so a program that watches it
-//! as it runs (a loop that sleeps and looks for a file the DOS program
-//! writes) sees all of its work at once, where Windows 98 lets the two take
-//! turns. A program that waits for it without letting a thread block (a
-//! loop that never sleeps, or sleeps with Sleep(0), which only yields)
-//! waits for ever. If the session's last process ends first, DOS runs the
-//! program after the session (`session_ending`): Crimson Skies' setup
-//! starts a batch file that deletes the setup's own program, in a loop that
-//! ends once the setup has ended and its file isn't in use.
+//! start, once the other Windows threads wait too. A thread that looks at
+//! whether it has ended, with GetExitCodeProcess or GetExitCodeThread
+//! (STILL_ACTIVE) or a wait of any length for its process or thread, lets
+//! it start when the next service returns (`polled`), so a loop that polls
+//! it without blocking sees it end. That is as close to running beside it
+//! as one first megabyte allows. Once it starts, it runs to its end while
+//! the Windows programs wait, so a program that watches it as it runs (a
+//! loop that sleeps and looks for a file the DOS program writes) sees all
+//! of its work at once, where Windows 98 lets the two take turns. A
+//! program that waits for its work without looking at its process or
+//! thread and without letting every thread block (a loop that never
+//! sleeps, or sleeps with Sleep(0), which only yields, and looks for a
+//! file) waits for ever. If the session's last process ends first, DOS
+//! runs the program after the session (`session_ending`): Crimson Skies'
+//! setup starts a batch file that deletes the setup's own program, in a
+//! loop that ends once the setup has ended and its file isn't in use.
 //!
 //! A Win16 task's DOS program starts when the service that started it
 //! returns, and the task goes on after it has ended, having been told
@@ -222,11 +227,14 @@ pub const DOSVM_WAITING: u16 = 180;
 
 /// The DOS program waiting for the service that started it to return,
 /// those that wait for no Windows thread to be able to run, in the order
-/// they were started, and the one running.
+/// they were started, and the one running. `polled`: a Windows thread
+/// has looked at whether a waiting one has ended (`polled`), so the first
+/// waiting one starts when the next service returns.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pending: Option<Session>,
     waiting: crate::savestate::Since<DOSVM_WAITING, Vec<Session>>,
+    polled: crate::savestate::Since<DOSVM_WAITING, bool>,
     running: Option<Session>,
 }
 
@@ -592,6 +600,7 @@ pub fn starts_now(cpu: &Cpu) -> bool {
 /// goes on after it ends.
 pub fn start_pending(cpu: &mut Cpu) {
     if cpu.bus.win32.dosvm.pending.is_none() {
+        start_polled(cpu);
         return;
     }
     // Real-mode code the system called for the program runs or waits:
@@ -613,6 +622,42 @@ pub fn start_pending(cpu: &mut Cpu) {
     start(cpu, session);
 }
 
+/// A Windows thread looks at whether a process or thread among `objects`
+/// has ended: GetExitCodeProcess or GetExitCodeThread, which say
+/// STILL_ACTIVE for a DOS program that waits, or a wait for it of any
+/// length. On Windows 98 the DOS program runs beside the thread, so a
+/// thread that polls it (a loop of GetExitCodeProcess and Sleep(0), or of
+/// waits that time out at once) sees it end. Here the program it names
+/// moves to the head of those that wait, and starts when the next
+/// service returns (`start_polled`), whichever thread made it, which
+/// goes on once the program has ended. So the first poll says it runs,
+/// as on Windows 98, and a later one finds it ended.
+pub fn polled(cpu: &mut Cpu, objects: &[u32]) {
+    let dosvm = &mut cpu.bus.win32.dosvm;
+    let Some(at) = dosvm
+        .waiting
+        .iter()
+        .position(|s| objects.contains(&s.process) || objects.contains(&s.thread))
+    else {
+        return;
+    };
+    let session = dosvm.waiting.remove(at);
+    dosvm.waiting.insert(0, session);
+    *dosvm.polled = true;
+}
+
+/// A service returned after a thread polled a DOS program that waits
+/// (`polled`): the first that waits starts now, in the context of the
+/// thread whose service returned.
+fn start_polled(cpu: &mut Cpu) {
+    if !*cpu.bus.win32.dosvm.polled {
+        return;
+    }
+    if start_waiting(cpu) {
+        *cpu.bus.win32.dosvm.polled = false;
+    }
+}
+
 /// No Windows thread can run: the first DOS program that waits starts,
 /// in the context of the idle loop, which goes on once it ends. Whether
 /// one did.
@@ -628,6 +673,9 @@ pub fn start_waiting(cpu: &mut Cpu) -> bool {
         return false;
     }
     let session = cpu.bus.win32.dosvm.waiting.remove(0);
+    if cpu.bus.win32.dosvm.waiting.is_empty() {
+        *cpu.bus.win32.dosvm.polled = false;
+    }
     // DOS's memory is reached by its physical address, as when the
     // program starts after the service that started it.
     super::dos(cpu, |cpu| start(cpu, session));
@@ -642,6 +690,7 @@ pub fn start_waiting(cpu: &mut Cpu) -> bool {
 /// objects go with the session's.
 pub fn session_ending(cpu: &mut Cpu) {
     let waiting = std::mem::take(&mut *cpu.bus.win32.dosvm.waiting);
+    *cpu.bus.win32.dosvm.polled = false;
     if waiting.is_empty() {
         return;
     }
@@ -865,5 +914,6 @@ crate::state_fields!(Machine {
 crate::state_fields!(State {
     pending,
     waiting,
+    polled,
     running
 });

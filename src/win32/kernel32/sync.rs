@@ -274,6 +274,8 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
         }
     }
     let objects = &ids[..handles.len()];
+    // A DOS program waited for starts when the next service returns.
+    crate::win32::dosvm::polled(cpu, objects);
     if alertable && run_apcs(cpu) {
         return None;
     }

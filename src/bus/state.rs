@@ -1469,7 +1469,7 @@ mod tests {
         (177, 0x130F_58FA_8FE1_B123), // the time Windows had run at the clock's start
         (178, 0xCF87_2191_AC1E_8E61), // Internet shortcuts (SHELL32)
         (179, 0xFA4F_45D1_80F0_BFB4), // date and time pickers and month calendars
-        (180, 0x935F_1068_E43D_95C3), // DOS programs waiting for the Windows programs to block
+        (180, 0xDE49_3FA5_E7B4_11A9), // DOS programs waiting for the Windows programs to block
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

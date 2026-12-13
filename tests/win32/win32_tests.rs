@@ -6567,6 +6567,81 @@ fn a_dos_program_starts_after_its_caller_goes_on() {
     }
 }
 
+/// A parent that starts the DOS program `line` with CreateProcessA and
+/// polls it without blocking until it ends: with GetExitCodeProcess and
+/// Sleep(0), or with `zero_waits`, WaitForSingleObject with a timeout of
+/// 0. It ends with the program's exit code.
+fn dos_child_poller(line: &str, zero_waits: bool) -> Vec<u8> {
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at 0x90,
+    // the exit code at 0xA0.
+    let mut data = line.as_bytes().to_vec();
+    assert!(data.len() < 0x40);
+    data.resize(0xB0, 0);
+    data[0x40] = 68;
+    program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        push_args(a, &[0, line, 0, 0, 0, 0, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        let mut again = a.create_label();
+        let mut ended = a.create_label();
+        a.set_label(&mut again)?;
+        if zero_waits {
+            a.push(0)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.test(eax, eax)?;
+            a.je(ended)?;
+        } else {
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
+            a.jne(ended)?;
+            a.push(0)?;
+            a.call(f("Sleep"))?;
+        }
+        a.jmp(again)?;
+        a.set_label(&mut ended)?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A parent that polls its DOS program without ever blocking sees it
+/// end, as on Windows 98 SE, where the program runs beside it: a
+/// GetExitCodeProcess that says STILL_ACTIVE, or a wait for it that
+/// times out at once, lets it start when the next service returns.
+#[test]
+fn a_dos_program_polled_without_blocking_runs_and_ends() {
+    for (test, zero_waits) in [("dos_child_polled", false), ("dos_child_zero_waits", true)] {
+        let parent = dos_child_poller("C:\\MARK.COM Z", zero_waits);
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 200), "{test}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 5, "{test}");
+        assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" Z", "{test}");
+    }
+}
+
 /// A DOS program the session's last process started and didn't wait for
 /// runs once the session has ended, in the folder it was given: Crimson
 /// Skies' setup starts a batch file that deletes the setup's program,

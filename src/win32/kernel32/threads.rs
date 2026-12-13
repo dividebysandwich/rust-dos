@@ -260,6 +260,12 @@ fn get_exit_code(cpu: &mut Cpu, args: &[u32], process: bool) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
+    // A DOS program still to start starts when the next service returns.
+    if code.is_none()
+        && let Some(id) = object::resolve(cpu, args[0])
+    {
+        crate::win32::dosvm::polled(cpu, &[id]);
+    }
     Some(TRUE)
 }
 
