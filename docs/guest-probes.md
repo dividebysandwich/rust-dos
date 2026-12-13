@@ -257,5 +257,5 @@ changed), the command line without your machine's paths, and what the
 results show, with the values that change between runs, such as
 handles, named as such. The log of a run on real Windows booted in
 rust-dos, where [real-behaviour.md](real-behaviour.md) allows one, goes
-in the same folder as `results-<system>-booted.txt`, and the README
-gives what that document asks for.
+in the same folder, named as that document says, such as
+`results-win98se-booted.txt`, and the README gives what it asks for.

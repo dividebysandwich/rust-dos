@@ -32,7 +32,9 @@ These count as evidence of what the real system does, best first:
    the real system's. This is the one to use: the sections below say
    how. Real Windows booted inside rust-dos counts too, for what
    Windows' own code computes, as an exception that the pull request
-   justifies ("Real systems booted in rust-dos").
+   justifies ("Real systems booted in rust-dos"). Where 86Box, a real
+   PC or the documentation gives another answer, the run in rust-dos
+   doesn't count, and the question goes to 86Box or a real PC.
 3. The vendor's documentation, cited by document and section, such as
    IBM's VGA technical reference or Microsoft's API reference. Ralf
    Brown's Interrupt List counts as documentation for what a call takes
@@ -236,8 +238,9 @@ needs 86Box, a real PC or documentation ("Sources of evidence"):
   debug server or the window;
 - the BIOS, which in rust-dos is rust-dos's own, and the real-mode DOS under
   Windows, which uses it: what a Windows program gets by calling DOS itself
-  (`Int21Dispatch`, `DOS3Call`, INT 21h in a DOS box), and what DOS and the
-  BIOS laid out in the first megabyte;
+  (`Int21Dispatch`, `DOS3Call`, INT 21h in a DOS box), what Windows 3.x's
+  file calls get, as they go through DOS, and what DOS and the BIOS laid
+  out in the first megabyte;
 - disks and discs that rust-dos makes from a host folder or reads from a
   disc image (free space, layout, labels, serial numbers, CD-ROM calls), and
   the size and geometry it gives a disk image. Files on the installed
@@ -256,19 +259,23 @@ When unsure whether a result rests on one of these, it does: use 86Box.
   `-inplace`, so no earlier run's writes are on the disk, and with
   `game_fixes=false`.
 - The probe writes the values it got to a file on the booted disk, read back
-  after the run: from the copy with `tools/fat_image.py`, or from the
-  overlay by mounting the image with it at rust-dos's own DOS prompt and
-  copying the file out. The log then passes through rust-dos's reading of
-  the disk, which decides none of its values, and its closing line shows
-  that it came back whole. A screenshot doesn't count.
+  after the run: from the copy of a raw image (not a VHD) with
+  `tools/fat_image.py`, or from the overlay by mounting the image with it
+  at rust-dos's own DOS prompt and copying the file out. The log then
+  passes through rust-dos's reading of the disk, which decides none of its
+  values, and its closing line shows that it came back whole. A screenshot
+  doesn't count.
 - The run's rust-dos log (`--log FILE`) shows that real Windows answered:
   its `[BOOT] Booting from drive` line names the drive that holds the image.
   A result that the built-in Windows gives differently on main shows it too.
   `GetVersionEx` doesn't, as the built-in Windows gives Windows 98 SE's
   version and service pack string.
-- The log goes beside the probe's source as
-  `results-<system>-booted.txt`, apart from 86Box's log and from the
-  built-in Windows' `results-rust-dos.txt`, which isn't evidence.
+- The log goes beside the probe's source. In a probe's own folder it is
+  `results-<system>-booted.txt`, with `-<machine>` added before `.txt`
+  for each of several booted machines. Beside a probe in `tests/` it
+  takes the name its test reads, and the notes say the run was booted.
+  It stays apart from 86Box's log and from the built-in Windows'
+  `results-rust-dos.txt`, which isn't evidence.
 
 ### What the pull request says
 
@@ -327,7 +334,7 @@ a checkout of main that reads the worktree's files by their paths, as
 [outside-code.md](outside-code.md) says:
 
 ```
-/code-review xhigh Evidence pass: this pull request changes what the emulated BIOS, DOS, Windows or hardware does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns and a chip's or card's datasheet or technical reference counts for its registers, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, for a DOS or Windows call on the system version the program needs, for a BIOS call on the BIOSes that tools/bios_probe.py runs (and where they differ, the description says which one the emulator follows, and the code follows it throughout), for hardware on the card or chip the emulator models, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither), and a probe run on a real system booted inside rust-dos settles its claim only when the description, or the probe's README that it points to, justifies it under "Real systems booted in rust-dos" there and the claim is one of the kinds that section allows and rests on nothing it excludes, otherwise it is evidence that doesn't settle the claim; (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
+/code-review xhigh Evidence pass: this pull request changes what the emulated BIOS, DOS, Windows or hardware does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns and a chip's or card's datasheet or technical reference counts for its registers, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, for a DOS or Windows call on the system version the program needs, for a BIOS call on the BIOSes that tools/bios_probe.py runs (and where they differ, the description says which one the emulator follows, and the code follows it throughout), for hardware on the card or chip the emulator models, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither), and a probe run on a real system booted inside rust-dos settles its claim only when the description, or the probe's README or the notes beside it in tests/ that it points to, justifies it under "Real systems booted in rust-dos" there, the run was made and its log kept as that section says, the claim is one of the kinds that section allows and rests on nothing it excludes, and no run in 86Box or on a real PC, and no documentation, gives another answer, otherwise it is evidence that doesn't settle the claim; (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
 ```
 
 The author checks each finding against the files, as with the review's,
