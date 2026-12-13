@@ -1,0 +1,300 @@
+GetVersion C0000A04
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 focus+create+excl: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 focus+create+excl twice: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  again 291=8876023B
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  EXCL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 focus+create+excl mode: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  SetDisplayMode(800,600,16)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-800,600 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  RestoreDisplayMode=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 focus+create+excl release: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released in exclusive mode
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 focus+create+excl+nowindowchanges: then 295(hwnd)=00000000
+DD1 focus+create+excl+multithreaded: then 691(hwnd)=00000000
+DD1 focus+create+excl+fpusetup: then A91(hwnd)=00000000
+DD1 focus+create+excl+modex: then 2D1(hwnd)=00000000
+DD1 focus+create+excl+reboot: then 293(hwnd)=00000000
+DD1 focus+create+excl+device: then 391(hwnd)=80070057
+DD1 focus+create+excl+normal: then 299(hwnd)=00000000
+DD1 focus+create+fullscreen: then 281(hwnd)=80070057
+DD1 focus+create+exclusiveonly: then 290(hwnd)=80070057
+DD1 focus;create+excl+nowindowchanges+NULL: first 080(hwnd)=00000000 then 215(NULL)=00000000
+DD1 focus;create+normal+NULL: first 080(hwnd)=00000000 then 208(NULL)=80070057
+DD1 focus+create+excl+NULL: then 291(NULL)=88760239
+DD1 focus+excl: then 091(hwnd)=80070057
+DD1 focus+create: then 280(hwnd)=80070057
+DD1 focus+create+normal: then 288(hwnd)=80070057
+DD1 focus+normal: then 088(hwnd)=80070057
+DD1 focus+nowindowchanges: then 084(hwnd)=80070057
+DD1 focus+multithreaded: then 480(hwnd)=80070057
+DD1 focus+fpusetup: then 880(hwnd)=80070057
+DD1 focus+device: then 180(hwnd)=80070057
+DD1 focus+device+excl: then 191(hwnd)=80070057
+DD1 create+excl: then 211(hwnd)=80070057
+DD1 create+excl+NULL: then 211(NULL)=8876025A
+DD1 create+normal: then 208(hwnd)=80070057
+DD1 focus;create+excl: first 080(hwnd)=00000000 then 211(hwnd)=80070057
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 focus;create+excl+NULL: first 080(hwnd)=00000000 then 211(NULL)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 focus;device+excl: first 080(hwnd)=00000000 then 111(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 focus;excl: first 080(hwnd)=00000000 then 011(hwnd)=00000000
+DD1 focus;focus+create+excl: first 080(hwnd)=00000000 then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD1 excl;focus+create+excl: first 011(hwnd)=00000000 then 291(hwnd)=8876023B
+DD1 excl;focus: first 011(hwnd)=00000000 then 080(hwnd)=8876023B
+DD2 focus+create+excl: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD2 focus+create+excl twice: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  again 291=8876023B
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  EXCL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD2 focus+create+excl mode: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  SetDisplayMode(800,600,16)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-800,600 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  RestoreDisplayMode=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD2 focus+create+excl release: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released in exclusive mode
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD2 focus+create+excl+nowindowchanges: then 295(hwnd)=00000000
+DD2 focus+create+excl+multithreaded: then 691(hwnd)=00000000
+DD2 focus+create+excl+fpusetup: then A91(hwnd)=00000000
+DD2 focus+create+excl+modex: then 2D1(hwnd)=00000000
+DD2 focus+create+excl+reboot: then 293(hwnd)=00000000
+DD2 focus+create+excl+device: then 391(hwnd)=80070057
+DD2 focus+create+excl+normal: then 299(hwnd)=00000000
+DD2 focus+create+fullscreen: then 281(hwnd)=80070057
+DD2 focus+create+exclusiveonly: then 290(hwnd)=80070057
+DD2 focus;create+excl+nowindowchanges+NULL: first 080(hwnd)=00000000 then 215(NULL)=00000000
+DD2 focus;create+normal+NULL: first 080(hwnd)=00000000 then 208(NULL)=80070057
+DD2 focus+create+excl+NULL: then 291(NULL)=88760239
+DD2 focus+excl: then 091(hwnd)=80070057
+DD2 focus+create: then 280(hwnd)=80070057
+DD2 focus+create+normal: then 288(hwnd)=80070057
+DD2 focus+normal: then 088(hwnd)=80070057
+DD2 focus+nowindowchanges: then 084(hwnd)=80070057
+DD2 focus+multithreaded: then 480(hwnd)=80070057
+DD2 focus+fpusetup: then 880(hwnd)=80070057
+DD2 focus+device: then 180(hwnd)=80070057
+DD2 focus+device+excl: then 191(hwnd)=80070057
+DD2 create+excl: then 211(hwnd)=80070057
+DD2 create+excl+NULL: then 211(NULL)=8876025A
+DD2 create+normal: then 208(hwnd)=80070057
+DD2 focus;create+excl: first 080(hwnd)=00000000 then 211(hwnd)=80070057
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD2 focus;create+excl+NULL: first 080(hwnd)=00000000 then 211(NULL)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD2 focus;device+excl: first 080(hwnd)=00000000 then 111(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD2 focus;excl: first 080(hwnd)=00000000 then 011(hwnd)=00000000
+DD2 focus;focus+create+excl: first 080(hwnd)=00000000 then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD2 excl;focus+create+excl: first 011(hwnd)=00000000 then 291(hwnd)=8876023B
+DD2 excl;focus: first 011(hwnd)=00000000 then 080(hwnd)=8876023B
+DD4 focus+create+excl: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD4 focus+create+excl twice: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  again 291=8876023B
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  EXCL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD4 focus+create+excl mode: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  SetDisplayMode(800,600,16)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-800,600 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  RestoreDisplayMode=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD4 focus+create+excl release: then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released in exclusive mode
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD4 focus+create+excl+nowindowchanges: then 295(hwnd)=00000000
+DD4 focus+create+excl+multithreaded: then 691(hwnd)=00000000
+DD4 focus+create+excl+fpusetup: then A91(hwnd)=00000000
+DD4 focus+create+excl+modex: then 2D1(hwnd)=00000000
+DD4 focus+create+excl+reboot: then 293(hwnd)=00000000
+DD4 focus+create+excl+device: then 391(hwnd)=80070057
+DD4 focus+create+excl+normal: then 299(hwnd)=00000000
+DD4 focus+create+fullscreen: then 281(hwnd)=80070057
+DD4 focus+create+exclusiveonly: then 290(hwnd)=80070057
+DD4 focus;create+excl+nowindowchanges+NULL: first 080(hwnd)=00000000 then 215(NULL)=00000000
+DD4 focus;create+normal+NULL: first 080(hwnd)=00000000 then 208(NULL)=80070057
+DD4 focus+create+excl+NULL: then 291(NULL)=88760239
+DD4 focus+excl: then 091(hwnd)=80070057
+DD4 focus+create: then 280(hwnd)=80070057
+DD4 focus+create+normal: then 288(hwnd)=80070057
+DD4 focus+normal: then 088(hwnd)=80070057
+DD4 focus+nowindowchanges: then 084(hwnd)=80070057
+DD4 focus+multithreaded: then 480(hwnd)=80070057
+DD4 focus+fpusetup: then 880(hwnd)=80070057
+DD4 focus+device: then 180(hwnd)=80070057
+DD4 focus+device+excl: then 191(hwnd)=80070057
+DD4 create+excl: then 211(hwnd)=80070057
+DD4 create+excl+NULL: then 211(NULL)=8876025A
+DD4 create+normal: then 208(hwnd)=80070057
+DD4 focus;create+excl: first 080(hwnd)=00000000 then 211(hwnd)=80070057
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD4 focus;create+excl+NULL: first 080(hwnd)=00000000 then 211(NULL)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD4 focus;device+excl: first 080(hwnd)=00000000 then 111(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-640,480 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD4 focus;excl: first 080(hwnd)=00000000 then 011(hwnd)=00000000
+DD4 focus;focus+create+excl: first 080(hwnd)=00000000 then 291(hwnd)=00000000
+    window other class "DirectDrawDeviceWnd" title "DirectDrawDeviceWnd" rect 0,0-640,480 style 94000000 ex 00000008 visible 1 owner MAIN same-thread 1
+      class style 00000008 brush 0000073E (black 0000073E) extra 0/4 cursor none icon none proc BAAB87FB (DefWindowProcA BFF55BCD, DDRAW BAAA0000) instance BAAA0000 enabled 1 active 0 focus 0
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  NORMAL(hwnd)=00000000
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+  released
+    window MAIN (foreground) class "ddcoop" title "ddcoop" rect 0,0-320,240 style 94000000 ex 00000000 visible 1 owner none same-thread 1
+DD4 excl;focus+create+excl: first 011(hwnd)=00000000 then 291(hwnd)=8876023B
+DD4 excl;focus: first 011(hwnd)=00000000 then 080(hwnd)=8876023B
+done

@@ -8,8 +8,9 @@ use super::com::{self, CLASS_E_NOAGGREGATION, Guid};
 use super::{
     DD_OK, DDERR_ALREADYINITIALIZED, DDERR_EXCLUSIVEMODEALREADYSET, DDERR_HWNDALREADYSET,
     DDERR_INVALIDDIRECTDRAWGUID, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOEXCLUSIVEMODE,
-    DDERR_NOTINITIALIZED, DDERR_UNSUPPORTED, DDERR_VERTICALBLANKINPROGRESS, DDERR_WRONGMODE,
-    IID_DD7, Object, V_DD1, V_DD7, display, state, surface, voodoo,
+    DDERR_NOFOCUSWINDOW, DDERR_NOHWND, DDERR_NOTINITIALIZED, DDERR_UNSUPPORTED,
+    DDERR_VERTICALBLANKINPROGRESS, DDERR_WRONGMODE, IID_DD7, Object, V_DD1, V_DD7, display, state,
+    surface, voodoo,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -191,7 +192,11 @@ pub fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The DirectDraw object `id` goes: the display it had is given back,
 /// and what it made is left without it. Its surfaces lose their memory.
 pub fn destroyed(cpu: &mut Cpu, id: u32) {
+    let device = made_device_window(cpu, id);
     subclass(cpu, id, 0);
+    if let Some(device) = device {
+        user32::window::free_window(cpu, device);
+    }
     display::object_gone(cpu, id);
     voodoo::object_gone(cpu, id);
     let made = state(cpu).ids(|o| o.owner == id);
@@ -217,6 +222,22 @@ pub fn compact(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // The cooperative level and the display mode.
 
 /// SetCooperativeLevel(this, hwnd, flags).
+///
+/// What Windows 98 SE's DirectDraw takes and returns here, the same
+/// through IDirectDraw, 2 and 4, is from `fixtures/probe-ddraw-coop-level`
+/// (#4172):
+///
+/// - DDSCL_SETFOCUSWINDOW goes alone, or with DDSCL_CREATEDEVICEWINDOW,
+///   DDSCL_EXCLUSIVE and DDSCL_FULLSCREEN, and then with any other flag
+///   but DDSCL_SETDEVICEWINDOW. With any other set of flags, the
+///   NOWINDOWCHANGES alone included, it fails with DDERR_INVALIDPARAMS.
+/// - With DDSCL_CREATEDEVICEWINDOW, `hwnd` is the focus window with
+///   DDSCL_SETFOCUSWINDOW (DDERR_NOHWND for none), and otherwise has to
+///   be NULL (DDERR_INVALIDPARAMS), the focus window set by an earlier
+///   call (DDERR_NOFOCUSWINDOW for none). Without exclusive full-screen
+///   mode it fails with DDERR_INVALIDPARAMS.
+/// - DDSCL_SETFOCUSWINDOW while the object is in exclusive mode fails
+///   with DDERR_HWNDALREADYSET.
 pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, hwnd, flags] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -226,9 +247,15 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let exclusive = exclusive_of(cpu, card);
     let v1 = vtable == V_DD1;
     let window = |cpu: &mut Cpu, hwnd: u32| cpu.bus.win32.user.is_window(hwnd);
+    let create = flags & DDSCL_CREATEDEVICEWINDOW != 0;
     if flags & DDSCL_SETFOCUSWINDOW != 0 {
-        if flags & !(DDSCL_SETFOCUSWINDOW | DDSCL_NOWINDOWCHANGES) != 0 {
+        let with_device = DDSCL_CREATEDEVICEWINDOW | DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
+        let alone = flags == DDSCL_SETFOCUSWINDOW;
+        if !alone && (flags & with_device != with_device || flags & DDSCL_SETDEVICEWINDOW != 0) {
             return Some(DDERR_INVALIDPARAMS);
+        }
+        if !alone && hwnd == 0 {
+            return Some(DDERR_NOHWND);
         }
         if exclusive == id {
             return Some(DDERR_HWNDALREADYSET);
@@ -240,8 +267,26 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             d.focus = hwnd;
             d.level_v1 |= v1;
         }
-        return Some(DD_OK);
+        if alone {
+            return Some(DD_OK);
+        }
+    } else if create {
+        if flags & DDSCL_EXCLUSIVE == 0 || hwnd != 0 {
+            return Some(DDERR_INVALIDPARAMS);
+        }
+        let focus = ddraw(cpu, id).map_or(0, |d| d.focus);
+        if !window(cpu, focus) {
+            return Some(DDERR_NOFOCUSWINDOW);
+        }
     }
+    // The window the level is for: with DDSCL_CREATEDEVICEWINDOW,
+    // DirectDraw's device window, which is made below once the level is
+    // known to be good; until then the focus window stands for it.
+    let hwnd = if create {
+        ddraw(cpu, id).map_or(0, |d| d.focus)
+    } else {
+        hwnd
+    };
     // Windows sets exclusive mode for DDSCL_FULLSCREEN, DDSCL_EXCLUSIVE
     // and DDSCL_NORMAL together, and normal mode for DDSCL_FULLSCREEN
     // with DDSCL_NORMAL. DDSCL_EXCLUSIVE without DDSCL_FULLSCREEN fails,
@@ -298,17 +343,22 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let left = !card && exclusive == id && flags & DDSCL_EXCLUSIVE == 0;
     let old = ddraw(cpu, id).map_or(0, |d| d.hwnd);
     let exclusive = flags & DDSCL_EXCLUSIVE != 0;
-    subclass(cpu, id, if exclusive { hwnd } else { 0 });
-    if let Some(d) = ddraw(cpu, id) {
-        d.level = flags;
-        d.hwnd = hwnd;
-        d.level_v1 |= v1;
-        // A window that gave up the screen (`app_step`) has nothing to
-        // come back to out of exclusive mode.
-        if !exclusive {
-            *d.deactivated = false;
+    // DDSCL_CREATEDEVICEWINDOW on the display: the level's window is a
+    // device window that DirectDraw makes (`WINDOW_CREATE`), or the one
+    // the object made before. Windows moves, shows and activates
+    // nothing else for it: the focus window keeps its place and the
+    // activation. A 3dfx card's object doesn't change its windows, so
+    // its level is for the focus window.
+    if create && !card {
+        if let Some(device) = made_device_window(cpu, id) {
+            record_level(cpu, id, flags, device, v1);
+            return Some(DD_OK);
         }
+        let vars = vec![WINDOW_CREATE, id, flags, v1 as u32, 0];
+        let scratch = DEVICE_CLASS.len() as u32 + 1;
+        return task::start(cpu, task::DD_ACTIVATE, vars, scratch);
     }
+    record_level(cpu, id, flags, hwnd, v1);
     // The window of exclusive mode covers the screen and, while it is the
     // foreground window, is shown and topmost, as after a mode change
     // (`cover_screen`); then it becomes the active one, and gets the
@@ -340,6 +390,86 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(DD_OK)
 }
 
+/// Record the level `flags` that the object `id` set through an
+/// interface of IDirectDraw if `v1`, with `hwnd` its window: DirectDraw's
+/// procedure goes in front of the window's in exclusive mode, and a
+/// device window the object made for its last level goes when the new
+/// level is for another window.
+fn record_level(cpu: &mut Cpu, id: u32, flags: u32, hwnd: u32, v1: bool) {
+    let exclusive = flags & DDSCL_EXCLUSIVE != 0;
+    let device = made_device_window(cpu, id).filter(|&w| w != hwnd);
+    subclass(cpu, id, if exclusive { hwnd } else { 0 });
+    if let Some(d) = ddraw(cpu, id) {
+        d.level = flags;
+        d.hwnd = hwnd;
+        d.level_v1 |= v1;
+        // A window that gave up the screen (`app_step`) has nothing to
+        // come back to out of exclusive mode.
+        if !exclusive {
+            *d.deactivated = false;
+        }
+    }
+    if let Some(device) = device {
+        user32::window::free_window(cpu, device);
+    }
+}
+
+/// The class and the title of the device window that
+/// DDSCL_CREATEDEVICEWINDOW makes.
+const DEVICE_CLASS: &str = "DirectDrawDeviceWnd";
+
+/// The device window the object `id` made for its level
+/// (DDSCL_CREATEDEVICEWINDOW), if it has one.
+fn made_device_window(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let d = ddraw(cpu, id)?;
+    let (level, hwnd) = (d.level, d.hwnd);
+    if level & DDSCL_CREATEDEVICEWINDOW == 0 {
+        return None;
+    }
+    let user = &cpu.bus.win32.user;
+    let w = user.window(hwnd)?;
+    let class = user.classes.get(w.class as usize)?.as_ref()?;
+    let ours = class.instance == super::DLL.base && class.name.eq_ignore_ascii_case(DEVICE_CLASS);
+    ours.then_some(hwnd)
+}
+
+/// Register the device window's class for the running process, if it
+/// hasn't been. On Windows 98 SE it is DDRAW's (its instance and its
+/// procedure), with CS_DBLCLKS, 4 extra bytes for each window, the black
+/// brush and no cursor or icon (`fixtures/probe-ddraw-coop-level`).
+fn register_device_class(cpu: &mut Cpu) {
+    use user32::class::{self, CS_DBLCLKS, Class};
+    user32::init(cpu);
+    let pid = user32::current_pid(cpu);
+    let registered = user32::user(cpu).classes.iter().flatten().any(|c| {
+        !c.system
+            && c.pid == pid
+            && c.instance == super::DLL.base
+            && c.name.eq_ignore_ascii_case(DEVICE_CLASS)
+    });
+    if registered {
+        return;
+    }
+    let black = crate::win32::gdi32::get_stock_object(cpu, &[crate::win32::gdi32::BLACK_BRUSH]);
+    let state = user32::user(cpu);
+    let atom = class::atom(state, DEVICE_CLASS);
+    let made = Some(Class {
+        atom,
+        name: DEVICE_CLASS.to_string(),
+        style: CS_DBLCLKS,
+        proc: window_proc_address(),
+        wnd_extra: 4,
+        instance: super::DLL.base,
+        background: black.unwrap_or(0),
+        pid,
+        ..Class::default()
+    });
+    match state.classes.iter().position(|c| c.is_none()) {
+        Some(i) => state.classes[i] = made,
+        None => state.classes.push(made),
+    }
+}
+
 /// What DirectDraw's window task does to the window of exclusive mode.
 const WINDOW_ACTIVATE: u32 = 0;
 const WINDOW_FULLSCREEN: u32 = 1;
@@ -350,12 +480,18 @@ const WINDOW_DEVICE: u32 = 4;
 /// program's, or has it back (`app_step`).
 const WINDOW_DEACTIVATE: u32 = 5;
 const WINDOW_REACTIVATE: u32 = 6;
+/// SetCooperativeLevel with DDSCL_CREATEDEVICEWINDOW makes the device
+/// window (`device_step`).
+const WINDOW_CREATE: u32 = 7;
 /// The step of `WINDOW_EXCLUSIVE` after SetActiveWindow.
 const ACTIVATED: u16 = 20;
 /// The step of `WINDOW_DEVICE` after SetForegroundWindow.
 const FOCUSED: u16 = 21;
 /// The step after the WM_DISPLAYCHANGE of `NOTICE` went out.
 const NOTIFIED: u16 = 22;
+/// The steps of `WINDOW_CREATE` after CreateWindowExA and ShowWindow.
+const DEVICE_MADE: u16 = 23;
+const DEVICE_SHOWN: u16 = 24;
 
 /// DirectDraw's task on the window of exclusive mode, which returns
 /// DD_OK: SetCooperativeLevel makes it the active one
@@ -406,7 +542,76 @@ pub fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             None => Next::Done(DD_OK),
         },
         (_, WINDOW_DEACTIVATE | WINDOW_REACTIVATE) => app_step(cpu, t, value),
+        (_, WINDOW_CREATE) => device_step(cpu, t, value),
         _ => window_step(cpu, t, value),
+    }
+}
+
+/// The variables of `WINDOW_CREATE` after the kind: the DirectDraw
+/// object, the level's flags, whether it was set through IDirectDraw,
+/// and the device window once it is made.
+const DEVICE_ID: usize = 1;
+const DEVICE_FLAGS: usize = 2;
+const DEVICE_V1: usize = 3;
+const DEVICE_HWND: usize = 4;
+
+/// SetCooperativeLevel's device window (DDSCL_CREATEDEVICEWINDOW), which
+/// returns DD_OK. On Windows 98 SE it is a window of the thread that
+/// called, of the class `DEVICE_CLASS` with the same title, a popup
+/// (WS_POPUP, WS_VISIBLE and WS_CLIPSIBLINGS) and topmost, that covers
+/// the screen and is owned by the focus window, which stays the
+/// foreground and active window; the device window doesn't get the
+/// activation or the focus (`fixtures/probe-ddraw-coop-level`). So it is
+/// made hidden and shown with SW_SHOWNA. It follows the mode as the
+/// window of exclusive mode does, and goes when the object leaves the
+/// level (`record_level`) or goes itself (`destroyed`).
+fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    use user32::window::{SW_SHOWNA, WS_CLIPSIBLINGS, WS_EX_TOPMOST, WS_POPUP};
+    let id = t.var(DEVICE_ID);
+    match t.step {
+        0 => {
+            register_device_class(cpu);
+            let mut name = DEVICE_CLASS.as_bytes().to_vec();
+            name.push(0);
+            cpu.bus.guest_write_bytes(t.scratch, &name);
+            let (w, h) = user32::sysparams::screen_size(cpu);
+            let focus = ddraw(cpu, id).map_or(0, |d| d.focus);
+            let args = [
+                WS_EX_TOPMOST,
+                t.scratch,
+                t.scratch,
+                WS_POPUP | WS_CLIPSIBLINGS,
+                0,
+                0,
+                w as u32,
+                h as u32,
+                focus,
+                0,
+                super::DLL.base,
+                0,
+            ];
+            Next::call(
+                user32::address_of(cpu, "CreateWindowExA"),
+                &args,
+                DEVICE_MADE,
+            )
+        }
+        DEVICE_MADE => {
+            if value == 0 {
+                return Next::Done(com::E_OUTOFMEMORY);
+            }
+            t.vars[DEVICE_HWND] = value;
+            Next::call(
+                user32::address_of(cpu, "ShowWindow"),
+                &[value, SW_SHOWNA],
+                DEVICE_SHOWN,
+            )
+        }
+        _ => {
+            let (flags, v1) = (t.var(DEVICE_FLAGS), t.var(DEVICE_V1) != 0);
+            record_level(cpu, id, flags, t.var(DEVICE_HWND), v1);
+            Next::Done(DD_OK)
+        }
     }
 }
 
