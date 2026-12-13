@@ -111,16 +111,17 @@ AGENTS.md), comparisons and timings always use release.
 
 While you reproduce a bug and iterate on a fix, you may use dev
 (`cargo build --bin rust-dos`) instead, but only if all four answers
-below are yes. Decide once, at the start. Never build or run both
-profiles to compare them.
+below are yes. Ask them at the start, and again after your third
+release rebuild for the same bug. Never build or run both profiles to
+compare them.
 
-1. **Will dev's rebuilds pay for themselves?** Each dev rebuild saves
-   about 2.5 minutes over release. The first dev build in a slot costs
-   extra: it compiles every dependency, 3 to 11 minutes. `cargo test`
-   and `cargo clippy` don't save you that first build: they build other
-   things. So answer yes if the slot's `debug/` already holds a dev
-   build of rust-dos and you expect two or more rebuilds, or if it
-   holds none and you expect five or more.
+1. **Is dev cheap to build?** Yes if you already ran
+   `cargo build --bin rust-dos` in this slot during this task: the
+   dependencies are compiled. Yes also once you have rebuilt release
+   three times for the same bug: more rebuilds are likely, and they
+   repay the first dev build, which compiles every dependency (3 to 11
+   minutes). Otherwise no. Don't go by the files in `debug/`: `cargo
+   test` puts a test build of `rust-dos` there too.
 2. **Can dev keep up with this program?** Yes for a protected-mode DOS
    program (it runs on the recompiler) and for a real-mode program at
    low fixed cycles, about 10,000. No for built-in Windows, for software
@@ -138,9 +139,10 @@ You may also use dev when you need a debugger with full symbols.
 
 **If you use dev:**
 
-- Run `$CARGO_TARGET_DIR/debug/rust-dos`. The examples in this file and
-  the game-polish skill use the `release` path, which still holds an
-  older build without your edit.
+- Run `$CARGO_TARGET_DIR/debug/rust-dos` right after
+  `cargo build --bin rust-dos`: `cargo test` writes a test build to the
+  same path. The examples in this file and the game-polish skill use the
+  `release` path, which still holds an older build without your edit.
 - Check that it keeps up. Start it with a fixed `--cycles`, and read
   `activity.emulated_ns` from `/api/status` twice, at least five wall
   seconds apart, while the program runs (not while it loads). If the
