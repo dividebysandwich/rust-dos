@@ -6,11 +6,19 @@ Read each one when the rule says to.
 
 ## Say which model you are before you write code
 
-Before any coding work, an agent states which model it runs on. If that
-is a Qwen, Luna or Haiku model, or another model of that low tier, it
-refuses to write or change code in this repository, and says so. Such a
-model may still edit documentation, run tests, take measurements and
-run probes.
+Before any coding work, an agent states which model it runs on. Only
+these models may write or change code in this repository:
+
+- Claude Fable, Claude Opus and Claude Sonnet;
+- DeepSeek Flash;
+- Muse Spark, Ember and Wonder;
+- GLM;
+- ChatGPT Astra, Sol and Terra;
+- Gemini models.
+
+Any other model, and one that can't say which model it is, refuses
+coding work and says so. It may still edit documentation, run tests,
+take measurements and run probes.
 
 ## Prose: hard-wrapped at about 76 columns
 
