@@ -32,11 +32,13 @@
 //! palette, which the DAC (or the card's lookup table) holds, with
 //! `win32_depth=16` 16 bits a pixel (5-6-5) on all, and with `24` or
 //! `32` that depth where the adapter has it, else the adapter's True
-//! Color depth (`true_color`). Its own size is 640x480, or the one of
-//! `DESKTOP_SIZES` the `win32_desktop` setting names, as Display
-//! Properties set it on Windows. ChangeDisplaySettings can make it one
-//! of the adapter's other modes (`modes_at_sizes`) until it gives the
-//! desktop's own mode back or the process that set it ends.
+//! Color depth (`true_color`). Its own size is the one of `DESKTOP_SIZES`
+//! the `win32_desktop` setting names, as Display Properties set it on
+//! Windows, or without the setting the version's: 640x480 under Windows
+//! 95, 800x600 under 98 and 98 SE (`DesktopSize::for_version`).
+//! ChangeDisplaySettings can make it one of the adapter's other modes
+//! (`modes_at_sizes`) until it gives the desktop's own mode back or the
+//! process that set it ends.
 
 use crate::config::DesktopSize;
 use crate::cpu::Cpu;

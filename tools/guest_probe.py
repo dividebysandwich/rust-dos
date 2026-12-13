@@ -132,11 +132,14 @@ def award_cmos(base_kb=640):
 NVR = {"ax6bc.nvr": award_cmos()}
 
 # What rust-dos runs the probe on for each kind: the built-in Windows
-# 98 SE on an S3 card with a Pentium II, or the built-in DOS.
+# 98 SE on an S3 card with a Pentium II, or the built-in DOS. The desktop
+# is 640x480, as on the Windows 98 SE image in 86Box the probes so far
+# ran on, where the built-in 98 SE would start at 800x600.
 RUST_DOS_EMULATOR = {
     "windows": {
         "win32": "true",
         "win32_version": "98se",
+        "win32_desktop": "640x480",
         "machine": "svga_s3",
         "cpu": "pentium_ii",
         "memsize": "64",
