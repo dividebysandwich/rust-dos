@@ -667,16 +667,18 @@ impl GlScreen {
     /// Show the card's picture (`CardsGl::composite`): the ToadForce's
     /// `toadforce`, from the host renderer's copy, or else the 3dfx
     /// card's, with what `screen` has over `base` (the settings window,
-    /// messages) on it, letterboxed at `display` proportions. False if
-    /// there is none to show.
+    /// messages) in the rows of `over` on it, letterboxed at `display`
+    /// proportions. False if there is none to show.
     pub fn present_card(
         &mut self,
         screen: &Frame,
         base: &Frame,
         toadforce: Option<&ToadForcePicture>,
+        over: std::ops::Range<usize>,
         display: (u32, u32),
     ) -> bool {
-        let Some((texture, size, scale)) = self.cards.composite(screen, base, toadforce) else {
+        let Some((texture, size, scale)) = self.cards.composite(screen, base, toadforce, over)
+        else {
             return false;
         };
         self.xbrz_frame.invalidate();

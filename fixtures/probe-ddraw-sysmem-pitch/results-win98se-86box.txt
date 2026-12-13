@@ -1,0 +1,312 @@
+GetVersion C0000A04
+DirectX 4.06.03.0518, desktop 8 bits
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+system  8 bits width   1: pitch 8 (row 1 bytes), address mod 8 = 0
+system  8 bits width   2: pitch 8 (row 2 bytes), address mod 8 = 0
+system  8 bits width   3: pitch 8 (row 3 bytes), address mod 8 = 0
+system  8 bits width   4: pitch 8 (row 4 bytes), address mod 8 = 0
+system  8 bits width   5: pitch 8 (row 5 bytes), address mod 8 = 0
+system  8 bits width   6: pitch 8 (row 6 bytes), address mod 8 = 0
+system  8 bits width   7: pitch 8 (row 7 bytes), address mod 8 = 0
+system  8 bits width   9: pitch 16 (row 9 bytes), address mod 8 = 0
+system  8 bits width  10: pitch 16 (row 10 bytes), address mod 8 = 0
+system  8 bits width  13: pitch 16 (row 13 bytes), address mod 8 = 0
+system  8 bits width  65: pitch 72 (row 65 bytes), address mod 8 = 0
+system  8 bits width  71: pitch 72 (row 71 bytes), address mod 8 = 0
+system  8 bits width  74: pitch 80 (row 74 bytes), address mod 8 = 0
+system  8 bits width  90: pitch 96 (row 90 bytes), address mod 8 = 0
+system  8 bits width  98: pitch 104 (row 98 bytes), address mod 8 = 0
+system  8 bits width 350: pitch 352 (row 350 bytes), address mod 8 = 0
+system 16 bits width   1: pitch 8 (row 2 bytes), address mod 8 = 0
+system 16 bits width   2: pitch 8 (row 4 bytes), address mod 8 = 0
+system 16 bits width   3: pitch 8 (row 6 bytes), address mod 8 = 0
+system 16 bits width   4: pitch 8 (row 8 bytes), address mod 8 = 0
+system 16 bits width   5: pitch 16 (row 10 bytes), address mod 8 = 0
+system 16 bits width   6: pitch 16 (row 12 bytes), address mod 8 = 0
+system 16 bits width   7: pitch 16 (row 14 bytes), address mod 8 = 0
+system 16 bits width   9: pitch 24 (row 18 bytes), address mod 8 = 0
+system 16 bits width  10: pitch 24 (row 20 bytes), address mod 8 = 0
+system 16 bits width  13: pitch 32 (row 26 bytes), address mod 8 = 0
+system 16 bits width  65: pitch 136 (row 130 bytes), address mod 8 = 0
+system 16 bits width  71: pitch 144 (row 142 bytes), address mod 8 = 0
+system 16 bits width  74: pitch 152 (row 148 bytes), address mod 8 = 0
+system 16 bits width  90: pitch 184 (row 180 bytes), address mod 8 = 0
+system 16 bits width  98: pitch 200 (row 196 bytes), address mod 8 = 0
+system 16 bits width 350: pitch 704 (row 700 bytes), address mod 8 = 0
+system 24 bits width   1: pitch 8 (row 3 bytes), address mod 8 = 0
+system 24 bits width   2: pitch 8 (row 6 bytes), address mod 8 = 0
+system 24 bits width   3: pitch 16 (row 9 bytes), address mod 8 = 0
+system 24 bits width   4: pitch 16 (row 12 bytes), address mod 8 = 0
+system 24 bits width   5: pitch 16 (row 15 bytes), address mod 8 = 0
+system 24 bits width   6: pitch 24 (row 18 bytes), address mod 8 = 0
+system 24 bits width   7: pitch 24 (row 21 bytes), address mod 8 = 0
+system 24 bits width   9: pitch 32 (row 27 bytes), address mod 8 = 0
+system 24 bits width  10: pitch 32 (row 30 bytes), address mod 8 = 0
+system 24 bits width  13: pitch 40 (row 39 bytes), address mod 8 = 0
+system 24 bits width  65: pitch 200 (row 195 bytes), address mod 8 = 0
+system 24 bits width  71: pitch 216 (row 213 bytes), address mod 8 = 0
+system 24 bits width  74: pitch 224 (row 222 bytes), address mod 8 = 0
+system 24 bits width  90: pitch 272 (row 270 bytes), address mod 8 = 0
+system 24 bits width  98: pitch 296 (row 294 bytes), address mod 8 = 0
+system 24 bits width 350: pitch 1056 (row 1050 bytes), address mod 8 = 0
+system 32 bits width   1: pitch 8 (row 4 bytes), address mod 8 = 0
+system 32 bits width   2: pitch 8 (row 8 bytes), address mod 8 = 0
+system 32 bits width   3: pitch 16 (row 12 bytes), address mod 8 = 0
+system 32 bits width   4: pitch 16 (row 16 bytes), address mod 8 = 0
+system 32 bits width   5: pitch 24 (row 20 bytes), address mod 8 = 0
+system 32 bits width   6: pitch 24 (row 24 bytes), address mod 8 = 0
+system 32 bits width   7: pitch 32 (row 28 bytes), address mod 8 = 0
+system 32 bits width   9: pitch 40 (row 36 bytes), address mod 8 = 0
+system 32 bits width  10: pitch 40 (row 40 bytes), address mod 8 = 0
+system 32 bits width  13: pitch 56 (row 52 bytes), address mod 8 = 0
+system 32 bits width  65: pitch 264 (row 260 bytes), address mod 8 = 0
+system 32 bits width  71: pitch 288 (row 284 bytes), address mod 8 = 0
+system 32 bits width  74: pitch 296 (row 296 bytes), address mod 8 = 0
+system 32 bits width  90: pitch 360 (row 360 bytes), address mod 8 = 0
+system 32 bits width  98: pitch 392 (row 392 bytes), address mod 8 = 0
+system 32 bits width 350: pitch 1400 (row 1400 bytes), address mod 8 = 0
+video   8 bits width   1: pitch 8 (row 1 bytes), address mod 8 = 0
+video   8 bits width   2: pitch 8 (row 2 bytes), address mod 8 = 0
+video   8 bits width   3: pitch 8 (row 3 bytes), address mod 8 = 0
+video   8 bits width   4: pitch 8 (row 4 bytes), address mod 8 = 0
+video   8 bits width   5: pitch 8 (row 5 bytes), address mod 8 = 0
+video   8 bits width   6: pitch 8 (row 6 bytes), address mod 8 = 0
+video   8 bits width   7: pitch 8 (row 7 bytes), address mod 8 = 0
+video   8 bits width   9: pitch 16 (row 9 bytes), address mod 8 = 0
+video   8 bits width  10: pitch 16 (row 10 bytes), address mod 8 = 0
+video   8 bits width  13: pitch 16 (row 13 bytes), address mod 8 = 0
+video   8 bits width  65: pitch 72 (row 65 bytes), address mod 8 = 0
+video   8 bits width  71: pitch 72 (row 71 bytes), address mod 8 = 0
+video   8 bits width  74: pitch 80 (row 74 bytes), address mod 8 = 0
+video   8 bits width  90: pitch 96 (row 90 bytes), address mod 8 = 0
+video   8 bits width  98: pitch 104 (row 98 bytes), address mod 8 = 0
+video   8 bits width 350: pitch 352 (row 350 bytes), address mod 8 = 0
+video  16 bits width   1: CreateSurface 88760091
+video  16 bits width   2: CreateSurface 88760091
+video  16 bits width   3: CreateSurface 88760091
+video  16 bits width   4: CreateSurface 88760091
+video  16 bits width   5: CreateSurface 88760091
+video  16 bits width   6: CreateSurface 88760091
+video  16 bits width   7: CreateSurface 88760091
+video  16 bits width   9: CreateSurface 88760091
+video  16 bits width  10: CreateSurface 88760091
+video  16 bits width  13: CreateSurface 88760091
+video  16 bits width  65: CreateSurface 88760091
+video  16 bits width  71: CreateSurface 88760091
+video  16 bits width  74: CreateSurface 88760091
+video  16 bits width  90: CreateSurface 88760091
+video  16 bits width  98: CreateSurface 88760091
+video  16 bits width 350: CreateSurface 88760091
+video  24 bits width   1: CreateSurface 88760091
+video  24 bits width   2: CreateSurface 88760091
+video  24 bits width   3: CreateSurface 88760091
+video  24 bits width   4: CreateSurface 88760091
+video  24 bits width   5: CreateSurface 88760091
+video  24 bits width   6: CreateSurface 88760091
+video  24 bits width   7: CreateSurface 88760091
+video  24 bits width   9: CreateSurface 88760091
+video  24 bits width  10: CreateSurface 88760091
+video  24 bits width  13: CreateSurface 88760091
+video  24 bits width  65: CreateSurface 88760091
+video  24 bits width  71: CreateSurface 88760091
+video  24 bits width  74: CreateSurface 88760091
+video  24 bits width  90: CreateSurface 88760091
+video  24 bits width  98: CreateSurface 88760091
+video  24 bits width 350: CreateSurface 88760091
+video  32 bits width   1: CreateSurface 88760091
+video  32 bits width   2: CreateSurface 88760091
+video  32 bits width   3: CreateSurface 88760091
+video  32 bits width   4: CreateSurface 88760091
+video  32 bits width   5: CreateSurface 88760091
+video  32 bits width   6: CreateSurface 88760091
+video  32 bits width   7: CreateSurface 88760091
+video  32 bits width   9: CreateSurface 88760091
+video  32 bits width  10: CreateSurface 88760091
+video  32 bits width  13: CreateSurface 88760091
+video  32 bits width  65: CreateSurface 88760091
+video  32 bits width  71: CreateSurface 88760091
+video  32 bits width  74: CreateSurface 88760091
+video  32 bits width  90: CreateSurface 88760091
+video  32 bits width  98: CreateSurface 88760091
+video  32 bits width 350: CreateSurface 88760091
+texture system  8 bits width   1: pitch 8 (row 1 bytes), address mod 8 = 0
+texture system  8 bits width   2: pitch 8 (row 2 bytes), address mod 8 = 0
+texture system  8 bits width   3: pitch 8 (row 3 bytes), address mod 8 = 0
+texture system  8 bits width   4: pitch 8 (row 4 bytes), address mod 8 = 0
+texture system  8 bits width   5: pitch 8 (row 5 bytes), address mod 8 = 0
+texture system  8 bits width   6: pitch 8 (row 6 bytes), address mod 8 = 0
+texture system  8 bits width   7: pitch 8 (row 7 bytes), address mod 8 = 0
+texture system  8 bits width   9: pitch 16 (row 9 bytes), address mod 8 = 0
+texture system  8 bits width  10: pitch 16 (row 10 bytes), address mod 8 = 0
+texture system  8 bits width  13: pitch 16 (row 13 bytes), address mod 8 = 0
+texture system  8 bits width  65: pitch 72 (row 65 bytes), address mod 8 = 0
+texture system  8 bits width  71: pitch 72 (row 71 bytes), address mod 8 = 0
+texture system  8 bits width  74: pitch 80 (row 74 bytes), address mod 8 = 0
+texture system  8 bits width  90: pitch 96 (row 90 bytes), address mod 8 = 0
+texture system  8 bits width  98: pitch 104 (row 98 bytes), address mod 8 = 0
+texture system  8 bits width 350: pitch 352 (row 350 bytes), address mod 8 = 0
+texture system 16 bits width   1: pitch 8 (row 2 bytes), address mod 8 = 0
+texture system 16 bits width   2: pitch 8 (row 4 bytes), address mod 8 = 0
+texture system 16 bits width   3: pitch 8 (row 6 bytes), address mod 8 = 0
+texture system 16 bits width   4: pitch 8 (row 8 bytes), address mod 8 = 0
+texture system 16 bits width   5: pitch 16 (row 10 bytes), address mod 8 = 0
+texture system 16 bits width   6: pitch 16 (row 12 bytes), address mod 8 = 0
+texture system 16 bits width   7: pitch 16 (row 14 bytes), address mod 8 = 0
+texture system 16 bits width   9: pitch 24 (row 18 bytes), address mod 8 = 0
+texture system 16 bits width  10: pitch 24 (row 20 bytes), address mod 8 = 0
+texture system 16 bits width  13: pitch 32 (row 26 bytes), address mod 8 = 0
+texture system 16 bits width  65: pitch 136 (row 130 bytes), address mod 8 = 0
+texture system 16 bits width  71: pitch 144 (row 142 bytes), address mod 8 = 0
+texture system 16 bits width  74: pitch 152 (row 148 bytes), address mod 8 = 0
+texture system 16 bits width  90: pitch 184 (row 180 bytes), address mod 8 = 0
+texture system 16 bits width  98: pitch 200 (row 196 bytes), address mod 8 = 0
+texture system 16 bits width 350: pitch 704 (row 700 bytes), address mod 8 = 0
+texture system 24 bits width   1: pitch 8 (row 3 bytes), address mod 8 = 0
+texture system 24 bits width   2: pitch 8 (row 6 bytes), address mod 8 = 0
+texture system 24 bits width   3: pitch 16 (row 9 bytes), address mod 8 = 0
+texture system 24 bits width   4: pitch 16 (row 12 bytes), address mod 8 = 0
+texture system 24 bits width   5: pitch 16 (row 15 bytes), address mod 8 = 0
+texture system 24 bits width   6: pitch 24 (row 18 bytes), address mod 8 = 0
+texture system 24 bits width   7: pitch 24 (row 21 bytes), address mod 8 = 0
+texture system 24 bits width   9: pitch 32 (row 27 bytes), address mod 8 = 0
+texture system 24 bits width  10: pitch 32 (row 30 bytes), address mod 8 = 0
+texture system 24 bits width  13: pitch 40 (row 39 bytes), address mod 8 = 0
+texture system 24 bits width  65: pitch 200 (row 195 bytes), address mod 8 = 0
+texture system 24 bits width  71: pitch 216 (row 213 bytes), address mod 8 = 0
+texture system 24 bits width  74: pitch 224 (row 222 bytes), address mod 8 = 0
+texture system 24 bits width  90: pitch 272 (row 270 bytes), address mod 8 = 0
+texture system 24 bits width  98: pitch 296 (row 294 bytes), address mod 8 = 0
+texture system 24 bits width 350: pitch 1056 (row 1050 bytes), address mod 8 = 0
+texture system 32 bits width   1: pitch 8 (row 4 bytes), address mod 8 = 0
+texture system 32 bits width   2: pitch 8 (row 8 bytes), address mod 8 = 0
+texture system 32 bits width   3: pitch 16 (row 12 bytes), address mod 8 = 0
+texture system 32 bits width   4: pitch 16 (row 16 bytes), address mod 8 = 0
+texture system 32 bits width   5: pitch 24 (row 20 bytes), address mod 8 = 0
+texture system 32 bits width   6: pitch 24 (row 24 bytes), address mod 8 = 0
+texture system 32 bits width   7: pitch 32 (row 28 bytes), address mod 8 = 0
+texture system 32 bits width   9: pitch 40 (row 36 bytes), address mod 8 = 0
+texture system 32 bits width  10: pitch 40 (row 40 bytes), address mod 8 = 0
+texture system 32 bits width  13: pitch 56 (row 52 bytes), address mod 8 = 0
+texture system 32 bits width  65: pitch 264 (row 260 bytes), address mod 8 = 0
+texture system 32 bits width  71: pitch 288 (row 284 bytes), address mod 8 = 0
+texture system 32 bits width  74: pitch 296 (row 296 bytes), address mod 8 = 0
+texture system 32 bits width  90: pitch 360 (row 360 bytes), address mod 8 = 0
+texture system 32 bits width  98: pitch 392 (row 392 bytes), address mod 8 = 0
+texture system 32 bits width 350: pitch 1400 (row 1400 bytes), address mod 8 = 0
+texture video   8 bits width   1: CreateSurface 8876014A
+texture video   8 bits width   2: CreateSurface 8876014A
+texture video   8 bits width   3: CreateSurface 8876014A
+texture video   8 bits width   4: CreateSurface 8876014A
+texture video   8 bits width   5: CreateSurface 8876014A
+texture video   8 bits width   6: CreateSurface 8876014A
+texture video   8 bits width   7: CreateSurface 8876014A
+texture video   8 bits width   9: CreateSurface 8876014A
+texture video   8 bits width  10: CreateSurface 8876014A
+texture video   8 bits width  13: CreateSurface 8876014A
+texture video   8 bits width  65: CreateSurface 8876014A
+texture video   8 bits width  71: CreateSurface 8876014A
+texture video   8 bits width  74: CreateSurface 8876014A
+texture video   8 bits width  90: CreateSurface 8876014A
+texture video   8 bits width  98: CreateSurface 8876014A
+texture video   8 bits width 350: CreateSurface 8876014A
+texture video  16 bits width   1: CreateSurface 8876014A
+texture video  16 bits width   2: CreateSurface 8876014A
+texture video  16 bits width   3: CreateSurface 8876014A
+texture video  16 bits width   4: CreateSurface 8876014A
+texture video  16 bits width   5: CreateSurface 8876014A
+texture video  16 bits width   6: CreateSurface 8876014A
+texture video  16 bits width   7: CreateSurface 8876014A
+texture video  16 bits width   9: CreateSurface 8876014A
+texture video  16 bits width  10: CreateSurface 8876014A
+texture video  16 bits width  13: CreateSurface 8876014A
+texture video  16 bits width  65: CreateSurface 8876014A
+texture video  16 bits width  71: CreateSurface 8876014A
+texture video  16 bits width  74: CreateSurface 8876014A
+texture video  16 bits width  90: CreateSurface 8876014A
+texture video  16 bits width  98: CreateSurface 8876014A
+texture video  16 bits width 350: CreateSurface 8876014A
+texture video  24 bits width   1: CreateSurface 8876014A
+texture video  24 bits width   2: CreateSurface 8876014A
+texture video  24 bits width   3: CreateSurface 8876014A
+texture video  24 bits width   4: CreateSurface 8876014A
+texture video  24 bits width   5: CreateSurface 8876014A
+texture video  24 bits width   6: CreateSurface 8876014A
+texture video  24 bits width   7: CreateSurface 8876014A
+texture video  24 bits width   9: CreateSurface 8876014A
+texture video  24 bits width  10: CreateSurface 8876014A
+texture video  24 bits width  13: CreateSurface 8876014A
+texture video  24 bits width  65: CreateSurface 8876014A
+texture video  24 bits width  71: CreateSurface 8876014A
+texture video  24 bits width  74: CreateSurface 8876014A
+texture video  24 bits width  90: CreateSurface 8876014A
+texture video  24 bits width  98: CreateSurface 8876014A
+texture video  24 bits width 350: CreateSurface 8876014A
+texture video  32 bits width   1: CreateSurface 8876014A
+texture video  32 bits width   2: CreateSurface 8876014A
+texture video  32 bits width   3: CreateSurface 8876014A
+texture video  32 bits width   4: CreateSurface 8876014A
+texture video  32 bits width   5: CreateSurface 8876014A
+texture video  32 bits width   6: CreateSurface 8876014A
+texture video  32 bits width   7: CreateSurface 8876014A
+texture video  32 bits width   9: CreateSurface 8876014A
+texture video  32 bits width  10: CreateSurface 8876014A
+texture video  32 bits width  13: CreateSurface 8876014A
+texture video  32 bits width  65: CreateSurface 8876014A
+texture video  32 bits width  71: CreateSurface 8876014A
+texture video  32 bits width  74: CreateSurface 8876014A
+texture video  32 bits width  90: CreateSurface 8876014A
+texture video  32 bits width  98: CreateSurface 8876014A
+texture video  32 bits width 350: CreateSurface 8876014A
+system mipmap 16 bits width   1: CreateSurface 80070057
+video  mipmap 16 bits width   1: CreateSurface 80070057
+system mipmap 16 bits width   2: CreateSurface 80070057
+video  mipmap 16 bits width   2: CreateSurface 80070057
+system mipmap 16 bits width   3: CreateSurface 80070057
+video  mipmap 16 bits width   3: CreateSurface 80070057
+system mipmap 16 bits width   4: 
+  level 0 width   4: pitch 8 (row 8 bytes), address mod 8 = 0
+  level 1 width   2: pitch 8 (row 4 bytes), address mod 8 = 0
+  level 2 width   1: pitch 8 (row 2 bytes), address mod 8 = 0
+video  mipmap 16 bits width   4: CreateSurface 8876014A
+system mipmap 16 bits width   5: CreateSurface 80070057
+video  mipmap 16 bits width   5: CreateSurface 80070057
+system mipmap 16 bits width   6: CreateSurface 80070057
+video  mipmap 16 bits width   6: CreateSurface 80070057
+system mipmap 16 bits width   7: CreateSurface 80070057
+video  mipmap 16 bits width   7: CreateSurface 80070057
+system mipmap 16 bits width   9: CreateSurface 80070057
+video  mipmap 16 bits width   9: CreateSurface 80070057
+system mipmap 16 bits width  10: CreateSurface 80070057
+video  mipmap 16 bits width  10: CreateSurface 80070057
+system mipmap 16 bits width  13: CreateSurface 80070057
+video  mipmap 16 bits width  13: CreateSurface 80070057
+system mipmap 16 bits width  65: CreateSurface 80070057
+video  mipmap 16 bits width  65: CreateSurface 80070057
+system mipmap 16 bits width  71: CreateSurface 80070057
+video  mipmap 16 bits width  71: CreateSurface 80070057
+system mipmap 16 bits width  74: CreateSurface 80070057
+video  mipmap 16 bits width  74: CreateSurface 80070057
+system mipmap 16 bits width  90: CreateSurface 80070057
+video  mipmap 16 bits width  90: CreateSurface 80070057
+system mipmap 16 bits width  98: CreateSurface 80070057
+video  mipmap 16 bits width  98: CreateSurface 80070057
+system mipmap 16 bits width 350: CreateSurface 80070057
+video  mipmap 16 bits width 350: CreateSurface 80070057
+zbuffer 16 bits width   1: CreateSurface 88760154
+zbuffer 16 bits width   2: CreateSurface 88760154
+zbuffer 16 bits width   3: CreateSurface 88760154
+zbuffer 16 bits width   4: CreateSurface 88760154
+zbuffer 16 bits width   5: CreateSurface 88760154
+zbuffer 16 bits width   6: CreateSurface 88760154
+zbuffer 16 bits width   7: CreateSurface 88760154
+zbuffer 16 bits width   9: CreateSurface 88760154
+zbuffer 16 bits width  10: CreateSurface 88760154
+zbuffer 16 bits width  13: CreateSurface 88760154
+zbuffer 16 bits width  65: CreateSurface 88760154
+zbuffer 16 bits width  71: CreateSurface 88760154
+zbuffer 16 bits width  74: CreateSurface 88760154
+zbuffer 16 bits width  90: CreateSurface 88760154
+zbuffer 16 bits width  98: CreateSurface 88760154
+zbuffer 16 bits width 350: CreateSurface 88760154
+done

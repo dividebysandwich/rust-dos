@@ -844,13 +844,15 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
         if passed[fd] {
             continue;
         }
-        let flags = io::FOPEN
-            | io::FTEXT
-            | if io::is_device(w.bus, w.process, handle) {
-                io::FDEV
-            } else {
-                0
-            };
+        // A standard handle the process doesn't have (a GUI program's) is
+        // INVALID_HANDLE_VALUE, open as a device, as Windows 98 SE's
+        // MSVCRT.DLL has it (fixtures/probe-gui-std-handles), so a write
+        // to it fails with EBADF.
+        let (handle, device) = match handle {
+            0 => (u32::MAX, true),
+            h => (h, io::is_device(w.bus, w.process, h)),
+        };
+        let flags = io::FOPEN | io::FTEXT | if device { io::FDEV } else { 0 };
         let entry = w.fd_entry(fd as u32)?;
         w.u32(entry, handle)?;
         w.bytes(entry + 4, &[flags as u8])?;

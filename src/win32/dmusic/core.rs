@@ -22,8 +22,10 @@ pub const DMUS_E_DSOUND_NOT_SET: u32 = dmus_e(0x139);
 pub const DMUS_E_BUFFER_EMPTY: u32 = dmus_e(0x135);
 pub const DMUS_E_BUFFER_FULL: u32 = dmus_e(0x136);
 pub const DMUS_E_PORT_NOT_CAPTURE: u32 = dmus_e(0x137);
-/// DMUS_S_PARAMS_CHANGED: a port was made with other parameters.
-const DMUS_S_PARAMS_CHANGED: u32 = 0x0878_1102;
+/// The port is active, so its DirectSound can't change.
+const DMUS_E_ALREADY_ACTIVATED: u32 = dmus_e(0x13A);
+/// The synthesizer isn't active.
+const DMUS_E_SYNTHINACTIVE: u32 = dmus_e(0x13D);
 
 /// An IDirectMusic: whether it has DirectSound, its ports.
 #[derive(Clone, Debug, Default)]
@@ -283,8 +285,13 @@ const KSDATAFORMAT_SUBTYPE_DIRECTMUSIC: Guid = Guid::new(
     [0xB7, 0x74, 0x00, 0x60, 0x08, 0x33, 0x16, 0xC1],
 );
 
-/// Make a port of the kind `synth`: its id.
-pub fn new_port(cpu: &mut Cpu, synth: bool, groups: u32) -> u32 {
+/// Make a port of the kind `synth`: its id. A port that
+/// IDirectMusic::CreatePort makes starts inactive, and the program
+/// activates it (DirectX SDK, IDirectMusic8::CreatePort, Remarks). The
+/// default port that IDirectMusicPerformance::AddPort(NULL) makes is
+/// active: the program gets no pointer to it to activate it with, and
+/// AddPort's Remarks ask for an Activate only of a port it passes.
+pub fn new_port(cpu: &mut Cpu, synth: bool, groups: u32, active: bool) -> u32 {
     // Its events are sent by the process's multimedia thread.
     crate::win32::winmm::callback::ensure_thread(cpu);
     add(
@@ -293,7 +300,7 @@ pub fn new_port(cpu: &mut Cpu, synth: bool, groups: u32) -> u32 {
             p: Port {
                 synth,
                 groups,
-                active: true,
+                active,
                 queue: Vec::new(),
                 effects: Since(None),
             },
@@ -352,10 +359,12 @@ pub fn create_port(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if valid & 1 != 0 && !synth {
         changed = true;
     }
-    let port = new_port(cpu, synth, groups);
+    let port = new_port(cpu, synth, groups, false);
     let hr = give_new(cpu, port, &IID_IDIRECTMUSIC_PORT, out);
+    // S_FALSE: made, with some parameters changed (DirectX SDK,
+    // IDirectMusic8::CreatePort, Return Values).
     if hr == S_OK && changed {
-        return Some(DMUS_S_PARAMS_CHANGED);
+        return Some(S_FALSE);
     }
     Some(hr)
 }
@@ -418,6 +427,47 @@ pub fn set_master_clock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(_) => E_INVALIDARG,
         None => E_POINTER,
     })
+}
+
+/// IDirectMusic::Activate(this, active): the output ports made from it
+/// are activated or deactivated (DirectX SDK, IDirectMusic::Activate),
+/// so a port's own Activate then finds it in that state. A port doesn't
+/// record which IDirectMusic made it, so these are all the ports of its
+/// process: the same ones while the process has one IDirectMusic.
+pub fn music_activate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(id) = this_of(cpu, args[0], MUSIC) else {
+        return Some(E_INVALIDARG);
+    };
+    let want = args[1] != 0;
+    let s = state(cpu);
+    let pid = s.get(id)?.pid;
+    for o in s.objects.iter_mut().filter(|o| o.pid == pid) {
+        if let Kind::Port { p } = &mut o.kind {
+            p.active = want;
+        }
+    }
+    Some(S_OK)
+}
+
+/// IDirectMusicPort::SetDirectSound(this, dsound, buffer): taken, unless
+/// the port is active (DirectX SDK, IDirectMusicPort8::SetDirectSound).
+pub fn port_set_direct_sound(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(id) = port_id(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if port_mut(cpu, id)?.active {
+        return Some(DMUS_E_ALREADY_ACTIVATED);
+    }
+    Some(S_OK)
+}
+
+/// The ports that aren't active, which make no sound.
+pub fn inactive_ports(s: &super::State) -> Vec<u32> {
+    s.objects
+        .iter()
+        .filter(|o| matches!(&o.kind, Kind::Port { p } if !p.active))
+        .map(|o| o.id)
+        .collect()
 }
 
 /// IDirectMusic::GetDefaultPort(this, guid): the synthesizer.
@@ -486,7 +536,11 @@ fn event_size(cb: u32) -> u32 {
 }
 
 /// IDirectMusicPort::PlayBuffer(this, buffer): its events are sent at
-/// their times.
+/// their times. An inactive port fails with DMUS_E_SYNTHINACTIVE, as
+/// the probe in fixtures/probe-dmusic-port-activate shows. That answer
+/// comes from the synthesizer (the driver kit's
+/// IDirectMusicSynth::PlayBuffer), which is given the buffer's bytes, so
+/// the buffer is checked first.
 pub fn play_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(port) = port_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
@@ -494,6 +548,9 @@ pub fn play_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, b)) = buf(cpu, args[1]) else {
         return Some(E_POINTER);
     };
+    if port_mut(cpu, port).is_some_and(|p| !p.active) {
+        return Some(DMUS_E_SYNTHINACTIVE);
+    }
     let list = events(cpu, &b);
     if let Some(p) = port_mut(cpu, port) {
         for (rt, _, bytes) in list {
@@ -603,8 +660,14 @@ pub fn get_channel_groups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// IDirectMusicPort::Activate(this, active): S_FALSE when it already is
-/// or isn't.
+/// IDirectMusicPort::Activate(this, active): S_OK (DirectX SDK,
+/// IDirectMusicPort8::Activate), and S_FALSE when it already is or
+/// isn't. A new port is inactive, so a program's first Activate(TRUE)
+/// gets S_OK, which Final Fantasy VIII needs to play its music. The
+/// probe in fixtures/probe-dmusic-port-activate shows S_FALSE for an
+/// inactive port's Activate(FALSE). S_FALSE for an active port's
+/// Activate(TRUE) rests on no evidence yet (#4091): the driver kit's
+/// IDirectMusicSynth::Activate gives DMUS_E_SYNTHACTIVE there.
 pub fn port_activate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = port_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
@@ -626,8 +689,8 @@ pub const DMUS_E_UNKNOWN_PROPERTY: u32 = dmus_e(0x122);
 /// DMUS_EFFECT_REVERB: the synthesizer's reverb, which is on at first.
 const DMUS_EFFECT_REVERB: u32 = 1;
 
-/// DMUS_E_SYNTHINACTIVE: the synthesizer isn't active.
-const DMUS_E_SYNTHINACTIVE: u32 = dmus_e(0x131);
+/// DMUS_E_SYNTHNOTCONFIGURED: the synthesizer isn't set up.
+const DMUS_E_SYNTHNOTCONFIGURED: u32 = dmus_e(0x131);
 
 /// A property of the synthesizer's port: whether it can be read and
 /// written (KSPROPERTY_TYPE_GET, _SET), its size, and whether a read
@@ -707,8 +770,8 @@ fn port_value(cpu: &mut Cpu, id: u32, set: &Guid) -> Option<u32> {
 ///   them for later reads; the reverb's parameters, the volume and the
 ///   write period are taken and change nothing the synthesizer plays.
 /// - The write latency fails to be read or written with
-///   DMUS_E_SYNTHINACTIVE, as on the probe's machine, where the port
-///   couldn't be activated.
+///   DMUS_E_SYNTHNOTCONFIGURED, as on the probe's machine, where the
+///   port couldn't be activated.
 /// - A property the port doesn't read or write fails with
 ///   DMUS_E_GET_UNSUPPORTED or DMUS_E_SET_UNSUPPORTED, one it doesn't
 ///   know with DMUS_E_UNKNOWN_PROPERTY, and no flags with E_INVALIDARG.
@@ -754,7 +817,7 @@ pub fn ks_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         if set == GUID_DMUS_PROP_WRITE_LATENCY {
             set_returned(cpu, data_size);
-            return Some(DMUS_E_SYNTHINACTIVE);
+            return Some(DMUS_E_SYNTHNOTCONFIGURED);
         }
         let value = port_value(cpu, id, &set)?;
         let length = data_size.min(4);
@@ -769,7 +832,7 @@ pub fn ks_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(DMUS_E_SET_UNSUPPORTED);
         }
         if set == GUID_DMUS_PROP_WRITE_LATENCY {
-            return Some(DMUS_E_SYNTHINACTIVE);
+            return Some(DMUS_E_SYNTHNOTCONFIGURED);
         }
         if data == 0 || data_size != prop.size {
             return Some(E_INVALIDARG);
@@ -1146,7 +1209,10 @@ pub fn music_has_dsound(cpu: &mut Cpu, id: u32) {
     }
 }
 
-/// Send what the ports of the process `pid` have due at `rt`.
+/// Send what the ports of the process `pid` have due at `rt`. What a port
+/// queued before it was deactivated goes unplayed, as a port that isn't
+/// active makes no sound (DirectX SDK, IDirectMusicAudioPath8::Activate,
+/// Remarks).
 pub fn poll_ports(cpu: &mut Cpu, pid: u32, rt: i64) {
     let ids: Vec<u32> = state(cpu)
         .objects
@@ -1157,8 +1223,9 @@ pub fn poll_ports(cpu: &mut Cpu, pid: u32, rt: i64) {
     for id in ids {
         let due: Vec<Vec<u8>> = match port_mut(cpu, id) {
             Some(p) => {
+                let active = p.active;
                 let n = p.queue.partition_point(|e| e.0 <= rt);
-                p.queue.drain(..n).map(|e| e.1).collect()
+                p.queue.drain(..n).map(|e| e.1).filter(|_| active).collect()
             }
             None => continue,
         };

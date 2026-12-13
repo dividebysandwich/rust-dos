@@ -178,6 +178,13 @@ record one before using it. Omikron's is
 | | Giants `beach-inland.plan.json`, voodoo3 setup (#3037) | 949,895 FLDPI, 32,066 FYL2X and 4,353 FLDLG2 by its last stop (d2ce3984d) | as above | yes |
 | | MageSlayer `demos.plan.json` (#3037) | 4,502 FYL2X and 4,123 FLDPI by its last stop (d2ce3984d) | as above | yes |
 | | Enemy Infestation `prologue-credits.plan.json` (#3037) | doesn't reach them: none of the six in its fallbacks | as above | yes |
+| Recompiler: x87 sums (FADD, FSUB, FSUBR) in blocks translated under a control word that rounds to nearest at 24 or 53 bits, inline on x86-64 (`Gen::fpu_sum`) | Redguard `ship-fight.plan.json`, 300000 (#4118) | the heaviest: 12.4 million inline sums a second from 80 to 110 s, 0.39 million through the routine | a probe build's `dynrec.calls` `sum_inline` and `sum_routine` (#4118 says how to make it) | yes |
+| | Giants `beach-inland.plan.json`, `toadforce` setup, 150000 (#4118) | 1.71 billion inline and 21 million through the routine by 284 s; 10.8 million inline a second from 266 to 276 s | as above | yes |
+| | Soldier of Fortune II `opening-cutscenes.plan.json`, 150000 (#4118) | 2.30 billion inline and 1.14 million through the routine by 420 s; 8.8 million inline a second from 330 to 370 s | as above | yes |
+| | No One Lives Forever `first-scene.plan.json`, 200000 (#4118) | `d3d.ren` at control word 003F: 274 million inline, 5.4 million through the routine and 14 thousand at other control words from 305 to 325 s | as above, and `sum_other` | yes |
+| | Age of Empires II `aoc-menu.plan.json`, `voodoo3` setup, 150000 (#4118) | 139 million inline while it loads (40 to 90 s); in the menu, blocks run under another control word than the one they were translated under, which sends the sum to the routine: 581 thousand such sums and 6.2 million at 64 bits by 200 s | as above, with `sum_cw` and `sum_other` | yes |
+| | Project IGI `m1-play-tf.plan.json`, 150000 (#4118) | light: 716 thousand inline against 1.15 billion at 64 bits, which keep the routine, by 190 s | as above, and `sum_other` | yes |
+| | DOS Quake `timedemo.plan.json`, 100000 (#4118) | doesn't reach it: its 88 million sums by 110 s all run at 64 bits | `sum_other` | yes |
 | MMX, SSE, 3DNow! | Nocturne `volume1-hq` (#2346) | the MMX lighting loops at 0x464CF0 and 0x465002 | `/api/profile`'s hottest guest places, `dynrec.calls.fallback_top` | yes |
 | | Delta Force, `cpu=pentium_ii` (#847) | MMX shifts; no plan yet | as above | yes |
 | Translated code's writes to a frame buffer | Nocturne `volume1-hq`, ToadForce with surfaces ahead on the OpenGL host (#2346) | the lighting pass's `movq` stores into the locked back buffer: 121 million device calls in 20 s on main | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` and `video` | GL env for the surfaces ahead |
@@ -378,6 +385,7 @@ the built-in DLLs.
 | | Stratosphere, the build mode and flying | the most draw calls traced: 8.2 million (Direct3D 2 and execute buffers), table fog on all. `fixtures/stratosphere/flying.plan.json` (150000) sets the game's 3D Driver to Primary 3D, the HAL; with its default, Software, `video.voodoo.triangles` stays 0. The plan: 4,178,603 triangles to `menu`+95 s (3ce399dde) | as above | yes |
 | | Beetle Crazy Cup `urock-race.plan.json` | 6,226,418 triangles to 90 s; palettized (P8) textures, as in MageSlayer; ZFUNC GREATER | as above | yes |
 | | Lemmings Revolution `level.plan.json` (setup `voodoo3`, 150000) | the only program known to draw P8 textures with a DDPCAPS_ALPHA palette: its sprite sheets, under D3DTBLEND_MODULATE and an alpha test GREATER 239 (#4074). Beetle Crazy Cup's P8 palettes have no alpha: its race draws the same on main and with #4074's fix | `[W32]` `DDRAW.IDirectDraw_CreatePalette` with flags 404h; `--trace-3d` `SetTexture(0,P8)` | yes |
+| | Final Fantasy VIII, built-in 98 SE, `svga_voodoo3`, `cycles=auto`: the title screen and the infirmary's dialog choice (#4138); no plan yet | the only program known to draw a keyed texture whose alpha has steps between clear and opaque: its hand cursor, P8 with a DDPCAPS_ALPHA palette of alpha 0x7F, under COLORKEYENABLE. Lemmings Revolution's level, Shipwreckers!' harbour, MageSlayer's demos, Beetle Crazy Cup's race, G-Police's mission 1 and Outlaw Racers' rain race make no such copy (#4139) | `[W32] DDRAW: Direct3D HAL: surface N, keyed, with alpha between clear and opaque, copied as 4444` | no plan |
 | | Stratosphere `flying.plan.json` (setup `voodoo3`, 150000) | the legacy TEXTUREMAPBLEND MODULATE and MODULATEALPHA, with SRCALPHA blends under MODULATEALPHA, through IDirect3DDevice and Device2: its MODULATE draws reach the HALs' choice of the texture's or the vertex's alpha with RGB textures, and draw the same with #4074's fix (#4077) | `--trace-3d` `TEXTUREMAPBLEND` | yes |
 | | MageSlayer `fixtures/mageslayer/demos.plan.json`, 200000 | execute buffers (Direct3D 1): 42,928 `Execute` calls to 76 s, and 1,195,478 triangles (42aaf952); every texture surface is P8 (`/api/win32/ddraw`). Alpha test and blending only in a `--trace-3d` file of a play session. Its README has the calls to count | as above | yes |
 | | Star Wars: X-Wing Alliance `fixtures/x-wing-alliance/cargo-approach.plan.json`, 150000 (#3583) | Direct3D 1 execute buffers in the hardware cockpit, 1,710,339 triangles from 85 to 115 s (`538efeea8`) | `[W32]` `IDirect3DDevice_Execute`; `/api/status` `video.voodoo.triangles` | yes |
@@ -493,6 +501,7 @@ Doesn't reach:
 | | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
 | | Myth: The Fallen Lords 1.5 on the ToadForce, `fixtures/myth-the-fallen-lords/crows-bridge.plan.json` | Crow's Bridge from power-on: 472,027 transformed draws and 1,008 presents in the 40 s from 110 s after the campaign map (585597ae); arrays: 769,773 `glDrawArrays` calls in the run against about 2,500 `glBegin`/`glVertex`/`glEnd` (the log's collapsed counts), `glTexSubImage2D` uploads | as above; the counts here are `video.toadforce.commands.draws` and `activity.presents` | GL env |
 | | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
+| The ToadForce's identity: GL_RENDERER (`gl_names`) and the PCI configuration space | GLQuake 0.95 `fixtures/glquake/timedemo.plan.json`, 100000, and Oni `fixtures/oni/training.plan.json`, 200000, setup `toadforce` (#4134) | each reads GL_RENDERER once at startup, and GLQuake prints it in its console; no program found reads the configuration space, which the unit tests cover | `[W32]` `OPENGL32.glGetString(00001F01)` | yes |
 
 Doesn't reach:
 
@@ -505,6 +514,9 @@ Doesn't reach:
   and fight in the warehouse.
 - OPENGL32: Myth II 1.8.5's `willow-creek-play` makes no draws through
   it (#2374).
+- GL_RENDERER (#4134): MDK2's `demo` has no `glGetString` call in its
+  `[W32]` log, and No One Lives Forever's `menu-1600` draws through
+  Direct3D 7.
 
 ## DirectDraw and Direct3D
 
@@ -591,6 +603,8 @@ Doesn't reach:
 | | Galapagos `fixtures/galapagos/menu-open.plan.json`, setup `svga`, 150000 (#3864) | a DS_CONTROL dialog with no controls: its WM_INITDIALOG's wParam is 0 on both builds, identical runs | a probe build's line at the DS_CONTROL case | yes |
 | USER32's cursor display count (`ShowCursor`) | Worms 2, `fixtures/worms-2/match-return.plan.json`, 60000 (#3443) | the match process hides the cursor twice and exits back to the separate front end | `[W32]` two `ShowCursor(FALSE)` calls, the match process's exit, and the front-end cursor at 101 s | yes |
 | | Demolition Racer, `fixtures/demolition-racer/race-a68d9c59.plan.json`, 60000 (#3443) | its properties dialog raises and lowers the count, then the game hides the cursor for the race | `[W32]` three `ShowCursor` calls, returning 1, 0 and -1 | yes |
+| RLE bitmap resources whose biSizeImage is 0 (`LoadBitmap`, a dialog's `SS_BITMAP` control) | Deus Ex (GOG, unwrapped), `fixtures/deus-ex/menu.plan.json`, setup `voodoo3`, 150000 (#4096) | its configuration dialogs and splash show RLE8 resources with biSizeImage 0 | the dialogs' banner and the run past them to the menu | yes |
+| | Airline Tycoon's `DINSTALL.EXE`, from the installed game folder, `s3.conf` with `DINSTALL.EXE` in `[autoexec]`, 150000 (#4096) | its only bitmap, resource 114 (90 by 176, RLE8, biSizeImage 0), shows in its dialog | the dialog's picture | yes |
 | Resources | Stratosphere's CD setup (InstallShield 5), The Art of Magic's CD setup (`FindResourceExA` for language 0009h), Stratosphere installed to its menu; 150000, `svga_voodoo3` (#2160) | | `[W32]` counts of `FindResourceA`, `LoadStringA`, `LoadBitmapA` | yes |
 | The desktop's depth (`win32_depth`) | Leadfoot `d3d-race` to 73.7 s, Memphis Math's `INSTALL.EXE`, Max Payne windowed (`-window`) (#2318) | | `/api/status` `video` mode | yes |
 | The desktop's display modes (`EnumDisplaySettings`, `ChangeDisplaySettings`) on a ToadForce | American McGee's Alice, `ALICE.EXE +map garden1` at 640x480, ToadForce OpenGL, `cycles=auto` (#3233) | sets its fullscreen mode with `ChangeDisplaySettingsA(..., CDS_FULLSCREEN)` after reading the current one | `[W32]` `EnumDisplaySettingsA(0, -1, ...)` and `ChangeDisplaySettingsA` (1 each) | no |
@@ -837,6 +851,7 @@ Doesn't reach:
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
 | Where a Win32 process's command line and database are (`loader.rs`): every Win32 program | Shogo: Mobile Armor Division, its `briefing` scene (no plan in the repository yet), 150000 (#3750) | `GetCommandLineA` and fs:[30h], and the private reservations after the block, which move with it | `[W32]` `GetCommandLineA` | yes |
+| A process's standard handles (GetStdHandle, GetStartupInfoA, the C runtime's descriptors 0 to 2) and what CreateProcess passes a child | No One Lives Forever `fixtures/no-one-lives-forever-goty/menu-1600.plan.json`, setup `toadforce`, 200000 (#4111) | its GUI launcher, `NOLF.EXE`, started by DOS, starts the GUI `LITHTECH.EXE` with CreateProcessA and no STARTF_USESTDHANDLES; both and their DLLs ask for the three handles (126 calls) | `[W32]` `KERNEL32.GetStdHandle` | yes |
 | DirectInput | Beetle Crazy Cup `urock-race` (#2273) | 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` | `[W32]` DirectInput calls | yes |
 | | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
 | | Shipwreckers! `fixtures/shipwreckers/harbour.plan.json`, 150000 | buffered input: two devices with `DIPROP_BUFFERSIZE`, read with 2,116 `GetDeviceData` calls to `menu`+30 s; the plan's keys drive the menus and the ship (a228473d) | as above | yes |
@@ -925,6 +940,9 @@ Doesn't reach:
 | | The Sims 2 `fixtures/the-sims-2/lot.plan.json`, `software`, 300000 (#3404) | heavy: one GetDiskFreeSpaceExA as the lot loads counts the whole overlay C:, 255 host folders and 2,371 files statted without #3404 | `/api/stats` `free_space` (`folders`, `stats`) | yes |
 | | Beetle Crazy Cup `urock-race`, 150000 (#3404) | an overlay C: counted before 20 s: 17 host folders, 66 files statted without #3404 | as above | yes |
 | | Stratosphere `fixtures/stratosphere/setup.plan.json`, 150000 (#3404) | InstallShield 5 counts an overlay C: twice, 31 host folders, 36 files statted without #3404 | as above | yes |
+| The host-folder cache (`HostDirCache`): misses and `look_again` before a create | Polaris SnoCross `fixtures/polaris-snocross/race.plan.json`, `voodoo3`, 80000 (#4045) | heavy: each race load and quit tries thousands of texture names its folders lack, 16,758 FindFirstFileA calls on one quit; 274,941 stats and 14,318 listings by 90 s on main | `/api/stats` `host_files` (`stats`, `listings`) | yes |
+| | Beetle Crazy Cup `urock-race`, `game`, 150000 (#4045) | Win32 file calls and writes into the overlay: 9,810 stats and 172 listings by 150 s on main | as above | yes |
+| | Stratosphere `fixtures/stratosphere/setup.plan.json`, `setup` (#4045) | InstallShield 5 makes files and folders in `C:\WINDOWS\TEMP` and checks them, which `look_again` covers: 12,139 stats and 229 listings by 68 s on main | as above | yes |
 | DOS file handle device selection | Dark Sun II and Desert Strike `intro.plan.json`, 30000, and Prehistorik 2 `level1-start-det10000.plan.json`, 10000 | S3 setups, INT 21h AH=3Fh in all three and the write helper in Dark Sun II | `fixtures/probe-dos-devices` | yes |
 | | Wages of War `fixtures/wages-of-war/setup.plan.json`, `voodoo3`, 100000 | Windows setup calls the same write helper | as above | yes |
 | Reads from a CD-ROM drive (`cd_speed`): file reads, program loads, the Win16 DLL search | The Vampire's Coffin `fixtures/the-vampires-coffin/opening.plan.json` (Win16 Director projector, `VAMPIRE\VAMPIRE.EXE` on the disc), 50000 (#3725) | the program the work is for: the opening waits for the drive at `cd_speed=2x` (2.65 s from the logo to the hexagon, 0.85 s at `max`) | `[W16]` `Loaded` lines of its DLLs from D: | yes |

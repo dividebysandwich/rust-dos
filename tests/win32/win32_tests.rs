@@ -8782,6 +8782,189 @@ fn a_program_reserves_commits_and_protects_memory() {
     );
 }
 
+/// VirtualProtect returns the first page's old protection, as Windows 98
+/// SE does, and Windows 98 SE's pages have no execute permission of their
+/// own: PAGE_EXECUTE_READWRITE reads back as PAGE_READWRITE and
+/// PAGE_EXECUTE_READ as PAGE_READONLY, from VirtualProtect and
+/// VirtualQuery. PAGE_WRITECOPY is refused (fixtures/probe-virtual-protect).
+#[test]
+fn virtual_protect_returns_the_old_protection_as_windows_98_keeps_it() {
+    const MEM_COMMIT: i32 = 0x1000;
+    const PAGE_READONLY: i32 = 2;
+    const PAGE_READWRITE: i32 = 4;
+    const PAGE_WRITECOPY: i32 = 8;
+    const PAGE_EXECUTE_READ: i32 = 0x20;
+    const PAGE_EXECUTE_READWRITE: i32 = 0x40;
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "VirtualProtect"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, text) = run(
+        "virtual_protect_98",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let info = l.at(0x40) as i32;
+            let old = l.at(0x80) as i32;
+            a.xor(ebx, ebx)?;
+            push_args(a, &[0, 0x1000, MEM_COMMIT, PAGE_READWRITE])?;
+            a.call(f("VirtualAlloc"))?;
+            a.mov(esi, eax)?;
+            // To PAGE_EXECUTE_READWRITE: returns the old PAGE_READWRITE.
+            push_args(a, &[0x40, PAGE_EXECUTE_READWRITE, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 0)?;
+            // VirtualQuery says PAGE_READWRITE for it.
+            push_args(a, &[info, 28])?;
+            a.push(esi)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(eax, dword_ptr(info as u64 + 20))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 1)?;
+            // To PAGE_EXECUTE_READ: the old PAGE_EXECUTE_READWRITE reads
+            // back as PAGE_READWRITE, and VirtualQuery says PAGE_READONLY.
+            push_args(a, &[0x40, PAGE_EXECUTE_READ, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 6)?;
+            push_args(a, &[info, 28])?;
+            a.push(esi)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(eax, dword_ptr(info as u64 + 20))?;
+            a.cmp(eax, PAGE_READONLY)?;
+            bit_if_equal(a, 7)?;
+            // Back: the old one is PAGE_READONLY, in EAX and in *old.
+            push_args(a, &[0x40, PAGE_READWRITE, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READONLY)?;
+            bit_if_equal(a, 2)?;
+            a.cmp(dword_ptr(old as u64), PAGE_READONLY)?;
+            bit_if_equal(a, 3)?;
+            // PAGE_WRITECOPY is refused.
+            push_args(a, &[0x40, PAGE_WRITECOPY, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.test(eax, eax)?;
+            bit_if_equal(a, 4)?;
+            // Two pages committed with PAGE_EXECUTE_READWRITE, the second
+            // protected PAGE_READWRITE: both say PAGE_READWRITE, so
+            // VirtualQuery gives them as one run of two pages.
+            push_args(a, &[0, 0x2000, MEM_COMMIT, PAGE_EXECUTE_READWRITE])?;
+            a.call(f("VirtualAlloc"))?;
+            a.mov(edi, eax)?;
+            push_args(a, &[0x10, PAGE_READWRITE, old])?;
+            a.lea(eax, dword_ptr(edi + 0x1000))?;
+            a.push(eax)?;
+            a.call(f("VirtualProtect"))?;
+            push_args(a, &[info, 28])?;
+            a.push(edi)?;
+            a.call(f("VirtualQuery"))?;
+            a.cmp(dword_ptr(info as u64 + 12), 0x2000)?;
+            bit_if_equal(a, 5)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b} {}", !code, text);
+}
+
+/// VirtualQuery gives the program's image as Windows 98 SE does: private
+/// memory reserved with PAGE_NOACCESS, its pages after SizeOfImage up to
+/// the next 64 KB reserved in it (fixtures/probe-virtual-protect). A bit
+/// each in the exit code.
+#[test]
+fn virtual_query_gives_the_image_as_windows_98_does() {
+    const MEM_RESERVE: i32 = 0x2000;
+    const MEM_PRIVATE: i32 = 0x2_0000;
+    const PAGE_NOACCESS: i32 = 1;
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["VirtualQuery"])];
+    let (code, text) = run(
+        "virtual_query_image",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let info = l.at(0x40) as i32;
+            a.xor(ebx, ebx)?;
+            // The header's page, committed.
+            push_args(a, &[BASE as i32, info, 28])?;
+            a.call(l.import(0))?;
+            a.cmp(dword_ptr(info as u64 + 4), BASE as i32)?;
+            bit_if_equal(a, 0)?;
+            a.cmp(dword_ptr(info as u64 + 8), PAGE_NOACCESS)?;
+            bit_if_equal(a, 1)?;
+            a.cmp(dword_ptr(info as u64 + 24), MEM_PRIVATE)?;
+            bit_if_equal(a, 2)?;
+            // The last page of the 64 KB, past SizeOfImage: reserved.
+            push_args(a, &[BASE as i32 + 0xF000, info, 28])?;
+            a.call(l.import(0))?;
+            a.cmp(dword_ptr(info as u64 + 16), MEM_RESERVE)?;
+            bit_if_equal(a, 3)?;
+            a.cmp(dword_ptr(info as u64 + 8), PAGE_NOACCESS)?;
+            bit_if_equal(a, 4)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b} {}", !code & 0x1F, text);
+}
+
+/// VirtualAlloc takes protections as Windows 98 SE does
+/// (fixtures/probe-virtual-protect): PAGE_WRITECOPY and
+/// PAGE_EXECUTE_WRITECOPY are refused with ERROR_INVALID_PARAMETER, and
+/// memory reserved and committed PAGE_EXECUTE_READWRITE or
+/// PAGE_EXECUTE_READ gives PAGE_READWRITE or PAGE_READONLY as its
+/// AllocationProtect and Protect. A bit each in the exit code.
+#[test]
+fn virtual_alloc_keeps_protections_as_windows_98_does() {
+    const MEM_COMMIT_RESERVE: i32 = 0x3000;
+    const MEM_RESERVE: i32 = 0x2000;
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "GetLastError", "SetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, text) = run(
+        "virtual_alloc_98",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let info = l.at(0x40) as i32;
+            a.xor(ebx, ebx)?;
+            // The copy-on-write protections are refused, committed or
+            // reserved, with error 87.
+            for (bit, (kind, protect)) in
+                [(MEM_COMMIT_RESERVE, 0x08), (MEM_RESERVE, 0x80)].into_iter().enumerate()
+            {
+                let mut skip = a.create_label();
+                push_args(a, &[0])?;
+                a.call(f("SetLastError"))?;
+                push_args(a, &[0, 0x2000, kind, protect])?;
+                a.call(f("VirtualAlloc"))?;
+                a.test(eax, eax)?;
+                a.jnz(skip)?;
+                a.call(f("GetLastError"))?;
+                a.cmp(eax, 87)?;
+                bit_if_equal(a, bit as u32)?;
+                a.set_label(&mut skip)?;
+                a.nop()?;
+            }
+            // PAGE_EXECUTE_READWRITE and PAGE_EXECUTE_READ: the
+            // allocation's protection and the page's, both without
+            // execute.
+            for (bit, (protect, kept)) in [(0x40, 4), (0x20, 2)].into_iter().enumerate() {
+                let bit = 2 + 2 * bit as u32;
+                push_args(a, &[0, 0x2000, MEM_COMMIT_RESERVE, protect])?;
+                a.call(f("VirtualAlloc"))?;
+                push_args(a, &[info, 28])?;
+                a.push(eax)?;
+                a.call(f("VirtualQuery"))?;
+                a.cmp(dword_ptr(info as u64 + 8), kept)?;
+                bit_if_equal(a, bit)?;
+                a.cmp(dword_ptr(info as u64 + 20), kept)?;
+                bit_if_equal(a, bit + 1)?;
+            }
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b} {}", !code & 0x3F, text);
+}
+
 /// A program builder at `BASE` whose stack reserve and commit sizes are
 /// `reserve` and `commit`.
 fn with_stack(reserve: u32, commit: u32) -> Builder {
@@ -15920,6 +16103,129 @@ fn load_image_unpacks_an_rle8_bitmap_into_a_dib_section() {
     );
     let (code, text) = run_files("load_image_rle8", &[("T.EXE", exe)]);
     assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
+}
+
+/// LoadBitmapA and LoadImageA load an RLE8 bitmap resource whose
+/// biSizeImage is 0, as Windows 98 SE's do (fixtures/probe-rle-size-zero),
+/// though GDI itself draws no codes of no size. The built-in reads the
+/// codes to the end of the resource. Deus Ex's splash screen is such a
+/// bitmap, shown by a static control that loads it with LoadBitmap.
+#[test]
+fn bitmaps_load_rle8_codes_of_no_size() {
+    let names: &[&str] = &["LoadBitmapA", "LoadImageA", "GetObjectA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..2]), ("GDI32.DLL", &names[2..])];
+    const RT_BITMAP: u16 = 2;
+    const LR_CREATEDIBSECTION: u32 = 0x2000;
+    const OBJECT: u32 = 0x100;
+    // The bitmap of load_image_unpacks_an_rle8_bitmap_into_a_dib_section,
+    // with biSizeImage 0.
+    let mut dib = Vec::new();
+    for w in [40u32, 4, 2, 1 | 8 << 16, 1, 0, 0, 0, 2, 0] {
+        dib.extend_from_slice(&w.to_le_bytes());
+    }
+    dib.extend_from_slice(&[0; 8]);
+    dib.extend_from_slice(&[2, 5, 2, 7, 0, 0, 4, 9, 0, 1]);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        // LoadBitmapA: a bitmap 4 wide (BITMAP.bmWidth).
+        call_with(a, l.import(0), &[Arg::I(BASE), Arg::I(3)])?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 0)?;
+        let out = l.at(OBJECT) as u32;
+        call_with(a, l.import(2), &[Arg::Esi, Arg::I(24), Arg::I(out)])?;
+        a.cmp(dword_ptr(l.at(OBJECT + 4)), 4)?;
+        check(a, false, 1)?;
+        // LoadImageA with LR_CREATEDIBSECTION: the codes unpacked.
+        let image = [Arg::I(BASE), Arg::I(3), Arg::I(0), Arg::I(0), Arg::I(0)];
+        let flags = [Arg::I(LR_CREATEDIBSECTION)];
+        call_with(a, l.import(1), &[&image[..], &flags[..]].concat())?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 2)?;
+        call_with(a, l.import(2), &[Arg::Esi, Arg::I(84), Arg::I(out)])?;
+        a.mov(esi, dword_ptr(l.at(OBJECT + 20)))?;
+        let mut no_bits = a.create_label();
+        a.test(esi, esi)?;
+        a.jz(no_bits)?;
+        a.cmp(dword_ptr(esi), 0x0707_0505)?;
+        check(a, false, 3)?;
+        a.cmp(dword_ptr(esi + 4), 0x0909_0909)?;
+        check(a, false, 4)?;
+        a.set_label(&mut no_bits)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &[0; 0x200],
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let (code, text) = run_files("load_rle8_no_size", &[("T.EXE", exe)]);
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
+}
+
+/// CreateMappedBitmap, which also loads a toolbar's bitmap, draws an
+/// RLE8 bitmap resource whose biSizeImage is 0, reading its codes to
+/// the end of the resource as LoadBitmapA does, though StretchDIBits
+/// draws no codes of no size. On Windows 98 SE the display driver
+/// decides: the Voodoo3's draws them, the S3 Trio64's doesn't
+/// (fixtures/probe-rle-size-zero).
+#[test]
+fn create_mapped_bitmap_draws_rle8_codes_of_no_size() {
+    let names: &[&str] = &[
+        "CreateMappedBitmap",
+        "CreateCompatibleDC",
+        "SelectObject",
+        "GetPixel",
+    ];
+    let imports: &[(&str, &[&str])] = &[("COMCTL32.DLL", &names[..1]), ("GDI32.DLL", &names[1..])];
+    const RT_BITMAP: u16 = 2;
+    // 4 by 2 white pixels, of a black and white table.
+    let mut dib = Vec::new();
+    for w in [40u32, 4, 2, 1 | 8 << 16, 1, 0, 0, 0, 2, 0] {
+        dib.extend_from_slice(&w.to_le_bytes());
+    }
+    dib.extend_from_slice(&[0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0]);
+    dib.extend_from_slice(&[4, 1, 0, 0, 4, 1, 0, 1]);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        // An empty color map, so white stays white.
+        let args = [Arg::I(BASE), Arg::I(3), Arg::I(0), Arg::I(BASE), Arg::I(0)];
+        call_with(a, l.import(0), &args)?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 0)?;
+        call_with(a, l.import(1), &[Arg::I(0)])?;
+        a.mov(edi, eax)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(l.import(2))?;
+        // The top left and the bottom right pixels.
+        for (bit, (x, y)) in [(1, (0, 0)), (2, (3, 1))] {
+            a.push(y)?;
+            a.push(x)?;
+            a.push(edi)?;
+            a.call(l.import(3))?;
+            a.cmp(eax, 0xFF_FFFF)?;
+            check(a, false, bit)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &[0; 0x200],
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let (code, text) = run_files("mapped_rle8_no_size", &[("T.EXE", exe)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
 }
 
 /// LoadImageA's LR_LOADTRANSPARENT and LR_LOADMAP3DCOLORS change the
@@ -33593,3 +33899,299 @@ fn a_win32_program_for_windows_3_gets_edit_colors_for_a_read_only_edit() {
     assert_eq!(code, 1, "an edit that takes input: {out}");
 }
 
+/// A GUI program started from DOS has no standard handles: GetStdHandle
+/// gives INVALID_HANDLE_VALUE for each and leaves the last error as it
+/// was, MSVCRT.DLL's write to descriptor 1 fails with EBADF, and
+/// SetStdHandle with NULL fails with ERROR_INVALID_HANDLE, as on Windows
+/// 98 SE (fixtures/probe-gui-std-handles). Ends with a bit for each check
+/// that passed.
+#[test]
+fn a_gui_program_has_no_standard_handles() {
+    let kernel: &[&str] = &["GetStdHandle", "GetLastError", "SetLastError", "SetStdHandle"];
+    let crt: &[&str] = &["_write", "_errno"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel), ("MSVCRT.DLL", crt)];
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, b"x\0\0\0", |a, l| {
+        a.push(ebx)?;
+        a.xor(ebx, ebx)?;
+        for (i, which) in [-10, -11, -12].into_iter().enumerate() {
+            let mut skip = a.create_label();
+            a.push(0)?;
+            a.call(l.import(2))?;
+            a.push(which)?;
+            a.call(l.import(0))?;
+            a.cmp(eax, -1)?;
+            a.jne(skip)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            a.jne(skip)?;
+            a.or(ebx, 1 << i)?;
+            a.set_label(&mut skip)?;
+            a.nop()?;
+        }
+        let mut skip = a.create_label();
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(1)?;
+        a.call(l.import(4))?;
+        a.add(esp, 12)?;
+        a.cmp(eax, -1)?;
+        a.jne(skip)?;
+        a.call(l.import(5))?;
+        a.cmp(dword_ptr(eax), 9)?;
+        a.jne(skip)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut skip)?;
+        let mut skip = a.create_label();
+        a.push(0)?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, 6)?;
+        a.jne(skip)?;
+        a.or(ebx, 0x10)?;
+        a.set_label(&mut skip)?;
+        a.mov(eax, ebx)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    let (code, text) = run("gui_std_handles", image);
+    assert_eq!(code, 0x1F, "{text}");
+}
+
+/// How a GUI parent starts its child (`gui_parent_of`).
+#[derive(Clone, Copy, PartialEq)]
+enum GuiParent {
+    /// Without standard handles to give.
+    Plain,
+    /// After AllocConsole, without STARTF_USESTDHANDLES.
+    WithConsole,
+    /// With STARTF_USESTDHANDLES and handles that aren't open: NULL,
+    /// INVALID_HANDLE_VALUE and 1234h.
+    BadHandles,
+}
+
+/// A GUI program that starts `child` with CreateProcessA as `how` says,
+/// waits for it and ends with its exit code.
+fn gui_parent_of(child: &str, how: GuiParent) -> Vec<u8> {
+    let kernel32 = [
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "ExitProcess",
+        "AllocConsole",
+    ];
+    // The exit code at 0xA0.
+    let mut data = child_data(&[(0, child)]);
+    if how == GuiParent::BadHandles {
+        // STARTUPINFO's dwFlags and hStdInput, hStdOutput, hStdError.
+        data[0x40 + 44..][..4].copy_from_slice(&0x100u32.to_le_bytes());
+        data[0x40 + 60..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        data[0x40 + 64..][..4].copy_from_slice(&0x1234u32.to_le_bytes());
+    }
+    win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &data, |a, l, f| {
+        if how == GuiParent::WithConsole {
+            a.call(f("AllocConsole"))?;
+        }
+        create_child(a, l, f, 0)?;
+        a.push(INFINITE)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A GUI program that CreateProcessA starts without STARTF_USESTDHANDLES
+/// has no standard handles, whether its parent has none or made a
+/// console, and none for handles that aren't open given with the flag,
+/// as on Windows 98 SE (the probe's `child`, `after-alloc` and `flag-bad`
+/// runs in fixtures/probe-gui-std-handles).
+#[test]
+fn a_gui_program_started_by_a_gui_program_has_no_standard_handles() {
+    for (how, test) in [
+        (GuiParent::Plain, "gui_child_std_handles"),
+        (GuiParent::WithConsole, "gui_child_of_console_std_handles"),
+        (GuiParent::BadHandles, "gui_child_bad_std_handles"),
+    ] {
+        let code = gui_child_without_handles(how, test);
+        assert_eq!(code, 7, "{test}: the checks that failed: {:03b}", !code & 7);
+    }
+}
+
+/// Run a GUI child of a GUI parent that starts it as `how` says: its
+/// exit code has a bit for each standard handle that GetStdHandle gave as
+/// INVALID_HANDLE_VALUE.
+fn gui_child_without_handles(how: GuiParent, test: &str) -> u8 {
+    let kernel32 = ["GetStdHandle", "ExitProcess"];
+    let child = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &[0; 4], |a, _, f| {
+        a.xor(ebx, ebx)?;
+        for (bit, which) in [-10, -11, -12].into_iter().enumerate() {
+            a.push(which)?;
+            a.call(f("GetStdHandle"))?;
+            a.cmp(eax, -1)?;
+            bit_if(a, eq, bit as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let files = [("T.EXE", gui_parent_of("G.EXE", how)), ("G.EXE", child)];
+    run_family(test, &files)
+}
+
+/// A console program that a GUI program without standard handles starts
+/// has the console's, DOS's, as on Windows a console program whose parent
+/// has no console gets a new one: what it writes to standard output
+/// reaches the screen. Its exit code is WriteFile's result.
+#[test]
+fn a_console_program_started_by_a_gui_program_has_the_console() {
+    let kernel32 = ["GetStdHandle", "WriteFile", "ExitProcess"];
+    // The text at 0, the count WriteFile writes at 4.
+    let data = b"x\0\0\0\0\0\0\0";
+    let child = win_program(pe::SUBSYSTEM_CONSOLE, &kernel32, &[], data, |a, l, f| {
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(f("GetStdHandle"))?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(eax)?;
+        a.call(f("WriteFile"))?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let files = [("T.EXE", gui_parent_of("C.EXE", GuiParent::Plain)), ("C.EXE", child)];
+    let mut cpu = Cpu::new(scratch("gui_parent_console_child", &files));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1, "{}", printed(&cpu));
+    assert!(printed(&cpu).contains('x'), "{}", printed(&cpu));
+}
+
+/// A GUI program that DOS runs with its output sent to a file has that
+/// file for its standard output, and no standard input or error, as on
+/// Windows 98 SE (the probe's `redir` run in
+/// fixtures/probe-gui-std-handles). Its exit code has a bit for each
+/// check that passed, and what it writes is in the file.
+#[test]
+fn a_gui_program_with_its_output_sent_to_a_file_has_that_file() {
+    let kernel32 = ["GetStdHandle", "WriteFile", "ExitProcess"];
+    // The text at 0, the count WriteFile writes at 4.
+    let data = b"x\0\0\0\0\0\0\0";
+    let image = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], data, |a, l, f| {
+        a.xor(ebx, ebx)?;
+        for (bit, which) in [(0, -10), (2, -12)] {
+            a.push(which)?;
+            a.call(f("GetStdHandle"))?;
+            a.cmp(eax, -1)?;
+            bit_if(a, eq, bit)?;
+        }
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(f("GetStdHandle"))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        bit_if(a, ne, 1)?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(esi)?;
+        a.call(f("WriteFile"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let dir = scratch("gui_redirected_output", &[("T.EXE", image)]);
+    let mut cpu = Cpu::new(dir.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    cpu.queue_batch_lines(["@T.EXE > OUT.TXT"]);
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xF, "the checks that failed: {:04b}", !cpu.errorlevel & 0xF);
+    assert_eq!(std::fs::read(dir.join("OUT.TXT")).unwrap(), b"x");
+}
+
+/// AllocConsole gives a GUI program that has no standard handles the
+/// console's, DOS's, as Windows 98 SE gives it those of the console it
+/// makes (the probe's `alloc` run in fixtures/probe-gui-std-handles): a
+/// write to standard output then reaches the screen. A second
+/// AllocConsole fails with ERROR_INVALID_FUNCTION, as the process has a
+/// console, and GetStartupInfoA's hStdOutput stays what the parent gave,
+/// 0. After FreeConsole the process has no standard output, and
+/// AllocConsole makes a console again. Ends with a bit for each check that
+/// passed.
+#[test]
+fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
+    let kernel: &[&str] = &[
+        "AllocConsole",
+        "GetStdHandle",
+        "WriteFile",
+        "GetStartupInfoA",
+        "GetLastError",
+        "FreeConsole",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel)];
+    // The text at 0, the count WriteFile writes at 4, GetStartupInfoA's
+    // STARTUPINFO at 8.
+    let mut data = b"x\0\0\0\0\0\0\0".to_vec();
+    data.resize(8 + 68, 0xFF);
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.xor(ebx, ebx)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 0)?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        bit_if(a, ne, 1)?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 2)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 3)?;
+        a.call(l.import(4))?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 5)?;
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(3))?;
+        a.cmp(dword_ptr(l.at(8 + 60)), 0)?;
+        bit_if(a, eq, 4)?;
+        a.call(l.import(5))?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, -1)?;
+        bit_if(a, eq, 6)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 7)?;
+        a.mov(eax, ebx)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    let (code, text) = run("gui_alloc_console", image);
+    assert_eq!(code, 0xFF, "{text}");
+    assert!(text.contains('x'), "{text}");
+}

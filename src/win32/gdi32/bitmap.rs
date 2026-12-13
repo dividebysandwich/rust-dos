@@ -6,7 +6,7 @@ use super::draw::{self, Source};
 use super::surface::{self, Surface, Target};
 use super::{
     Bitmap, Dib, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, ERROR_NOT_ENOUGH_MEMORY, FALSE,
-    Kind, Pattern, TRUE, add, gdi, init, set_error,
+    GDI_ERROR, Kind, Pattern, TRUE, add, gdi, init, set_error,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -62,6 +62,18 @@ impl DibInfo {
     pub fn bits_size(&self) -> u32 {
         let size = self.stride().saturating_mul(self.abs_height() as usize);
         size.min(MAX_BITS + 1) as u32
+    }
+
+    /// RLE8 or RLE4 codes with biSizeImage 0, which give no size for
+    /// the codes. Windows 98 SE's GDI takes none, however much memory
+    /// follows them: CreateDIBitmap with CBM_INIT and
+    /// CreateDIBPatternBrushPt fail, SetDIBits and SetDIBitsToDevice
+    /// return 0 and StretchDIBits GDI_ERROR, each changing nothing
+    /// (fixtures/probe-rle-size-zero). Its LoadBitmap and LoadImage
+    /// load one from a resource or, with LR_LOADFROMFILE, a file; here
+    /// they take the codes' size from the end of either.
+    pub fn rle_without_size(&self) -> bool {
+        (self.compression == BI_RLE8 || self.compression == BI_RLE4) && self.image_size == 0
     }
 }
 
@@ -564,6 +576,10 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         None
     };
+    if flags & CBM_INIT != 0 && bits != 0 && info.as_ref().is_some_and(DibInfo::rle_without_size)
+    {
+        return Some(0);
+    }
     let mono = hdc == 0 || info.as_ref().is_some_and(black_and_white);
     let handle = if width == 0 || height == 0 {
         default_bitmap(cpu)
@@ -950,7 +966,8 @@ fn set_bits(
 /// The scan lines `start` to `start + lines` of the DIB at `bits`
 /// (decoded from RLE) as a surface whose rows run top down: for a
 /// top-down DIB its row 0 is scan line `start`, for a bottom-up one the
-/// last scan line read. None if its memory isn't there.
+/// last scan line read. None if its memory isn't there, or for RLE codes
+/// of no size (`DibInfo::rle_without_size`).
 pub fn read_dib(
     cpu: &mut Cpu,
     info: &DibInfo,
@@ -976,6 +993,9 @@ pub fn read_dib_drawn(
 ) -> Option<(Surface, Option<Vec<bool>>)> {
     let height = info.abs_height();
     let lines = (lines as i32).min(height - start as i32).max(0);
+    if info.rle_without_size() {
+        return None;
+    }
     let mut s = Surface::memory(info.width, lines, info.bpp, info.colors.clone(), info.masks);
     s.pal_indices = info.pal_indices.clone();
     if info.compression == BI_RLE8 || info.compression == BI_RLE4 {
@@ -1026,14 +1046,10 @@ fn read_rle(cpu: &mut Cpu, info: &DibInfo, bits: u32) -> Vec<u8> {
     decode_rle(&read_rle_codes(cpu, info, bits), info)
 }
 
-/// The RLE8 or RLE4 DIB `info`'s codes at `bits`: biSizeImage bytes, or
-/// as many as the plain rows take if it is 0.
+/// The RLE8 or RLE4 DIB `info`'s codes at `bits`: biSizeImage bytes,
+/// none if it is 0.
 fn read_rle_codes(cpu: &mut Cpu, info: &DibInfo, bits: u32) -> Vec<u8> {
-    let size = if info.image_size != 0 {
-        info.image_size.min(MAX_BITS as u32)
-    } else {
-        info.bits_size()
-    };
+    let size = info.image_size.min(MAX_BITS as u32);
     let mut data = vec![0u8; size as usize];
     cpu.bus.guest_read_bytes(bits, &mut data);
     data
@@ -1225,6 +1241,9 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     };
+    if info.rle_without_size() {
+        return Some(GDI_ERROR);
+    }
     let height = info.abs_height();
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
     let (x1, y1) = dc.to_device(xd as i32 + wd as i32, yd as i32 + hd as i32);

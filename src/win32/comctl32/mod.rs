@@ -19,6 +19,7 @@
 //! Windows 95's and 98's answers.
 
 pub mod animate;
+pub mod datetime;
 pub mod dpa;
 pub mod gfx;
 pub mod header;
@@ -26,6 +27,7 @@ pub mod hotkey;
 pub mod imagelist;
 pub mod listview;
 pub mod misc;
+pub mod monthcal;
 pub mod mru;
 pub mod progress;
 pub mod propsheet;
@@ -259,6 +261,8 @@ static APIS: &[Api] = &[
     stdcall("_TrackMouseEvent", 90, 1, user32::track::track_mouse_event),
     stdcall("AnimateWndProc", 0, 4, animate::proc_),
     stdcall("HotkeyWndProc", 0, 4, hotkey::proc_),
+    stdcall("DateTimeWndProc", 0, 4, datetime::proc_),
+    stdcall("MonthCalWndProc", 0, 4, monthcal::proc_),
 ];
 
 /// COMCTL32's place in `stubs::DLLS`.
@@ -321,6 +325,8 @@ pub const MRU: Module = 14;
 pub const FILEDLG: Module = 15;
 pub const ANIMATE: Module = 16;
 pub const HOTKEY: Module = 17;
+pub const DATETIME: Module = 18;
+pub const MONTHCAL: Module = 19;
 
 /// The continuation that paints: the module's `draw`, with the DC
 /// BeginPaint gave.
@@ -346,6 +352,8 @@ pub fn dispatch_then(cpu: &mut Cpu, module: u32, id: u16, c: &mut Ctx) -> Vec<Op
         FILEDLG => super::comdlg32::filedlg::then(cpu, id, c),
         ANIMATE => animate::then(cpu, id, c),
         HOTKEY => hotkey::then(cpu, id, c),
+        DATETIME => datetime::then(cpu, id, c),
+        MONTHCAL => monthcal::then(cpu, id, c),
         _ => Vec::new(),
     }
 }
@@ -379,12 +387,17 @@ pub struct State {
     pub mru: mru::State,
     pub animate: crate::savestate::Since<ANIMATE_SAVED, BTreeMap<u32, animate::Animate>>,
     pub hotkey: crate::savestate::Since<HOTKEY_SAVED, BTreeMap<u32, hotkey::Hotkey>>,
+    pub datetime: crate::savestate::Since<DATETIME_SAVED, BTreeMap<u32, datetime::DateTime>>,
+    pub monthcal: crate::savestate::Since<DATETIME_SAVED, BTreeMap<u32, monthcal::MonthCal>>,
 }
 
 /// The W32 version that saves the animation controls.
 pub const ANIMATE_SAVED: u16 = 146;
 /// The W32 version that saves the hot key controls.
 pub const HOTKEY_SAVED: u16 = 170;
+/// The W32 version that saves the date and time pickers and the month
+/// calendars.
+pub const DATETIME_SAVED: u16 = 179;
 
 crate::state_fields!(State {
     progress,
@@ -404,6 +417,8 @@ crate::state_fields!(State {
     mru,
     animate,
     hotkey,
+    datetime,
+    monthcal,
 });
 
 /// COMCTL32's state.
@@ -498,6 +513,8 @@ const CLASSES: &[(&str, u32, &str, u32, u32, u32)] = &[
     // Windows 98 SE's class has no cursor and 24 extra bytes
     // (fixtures/probe-hotkey-control).
     ("msctls_hotkey32", 0, "HotkeyWndProc", 24, 0, 0),
+    ("SysDateTimePick32", 0, "DateTimeWndProc", 4, 32512, 0),
+    ("SysMonthCal32", 0, "MonthCalWndProc", 4, 32512, 0),
 ];
 
 /// The classes Windows 95's COMCTL32 has that the built-in one doesn't

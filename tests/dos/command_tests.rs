@@ -2,6 +2,7 @@ use rust_dos::command::{CommandDispatcher, DirSwitches, parse_dir_args, split_co
 use rust_dos::cpu::Cpu;
 use rust_dos::shell::{ShellWait, feed_wait, take_key};
 use rust_dos::disk::{DriveKind, MountOptions};
+use rust_dos::diskimage::DiskImage;
 use std::fs;
 use std::path::PathBuf;
 
@@ -284,6 +285,51 @@ fn dir_switches_follow_the_path_or_each_other() {
     let (switches, path) = parse_dir_args("/p *.EXE /W /-p /b /o:n /a");
     assert_eq!(path, "*.EXE");
     assert_eq!(switches, DirSwitches { wide: true, pause: false, bare: true });
+}
+
+#[test]
+fn dir_takes_a_quoted_path() {
+    // Windows 98 SE's COMMAND.COM lists `DIR "C:\PRB\N\Square Soft, Inc"`
+    // (a probe in 86Box), and a switch may follow the closing quote.
+    let (switches, path) = parse_dir_args("\"C:\\Program Files\\Square Soft, Inc\"/B");
+    assert_eq!(path, "C:\\Program Files\\Square Soft, Inc");
+    assert!(switches.bare);
+    let (switches, path) = parse_dir_args("/w C:\\\"Program Files\"\\GAME");
+    assert_eq!(path, "C:\\Program Files\\GAME");
+    assert!(switches.wide);
+
+    let base = scratch("dir_quoted", &["c", "d/Square Soft, Inc/Game Dir"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.bus
+        .mount_drive(3, &base.join("d"), MountOptions::default(), false)
+        .unwrap();
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\"");
+    assert!(out.contains("GAMEDI~1     <DIR>"), "{}", out);
+    assert!(!out.contains("File not found"), "{}", out);
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\" /B");
+    assert_eq!(out.trim(), "GAMEDI~1", "{}", out);
+}
+
+#[test]
+fn dir_takes_a_quoted_long_path_on_a_disk_image() {
+    // DOS's 8.3 names can't find "Square Soft, Inc" on a FAT disk, where
+    // the probe in fixtures/probe-host-aliases listed it: DIR looks again
+    // by long names, as CD does.
+    let base = scratch("dir_quoted_image", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    let image = DiskImage::blank_hard_disk("long.img", 8 << 20, None).unwrap();
+    cpu.bus.mount_disk_image(3, image, MountOptions::default()).unwrap();
+    for folder in [r"D:\Square Soft, Inc", r"D:\Square Soft, Inc\Game Dir"] {
+        cpu.bus.disk.long_name_call(|disk| disk.create_directory(folder)).unwrap();
+    }
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\"");
+    assert!(out.contains("GAMEDI~1     <DIR>"), "{}", out);
+    assert!(!out.contains("File not found"), "{}", out);
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\" /B");
+    assert_eq!(out.trim(), "GAMEDI~1", "{}", out);
+    // A pattern that matches nothing there still finds nothing.
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\\*.EXE\"");
+    assert!(out.ends_with("File not found"), "{}", out);
 }
 
 /// D: with MANY, which holds SUB and 30 files.

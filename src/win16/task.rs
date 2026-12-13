@@ -117,7 +117,7 @@ fn make_process(cpu: &mut Cpu, environment: Vec<String>) -> Result<(), String> {
         &process_image(),
         environment,
         Vec::new(),
-        None,
+        [None; 3],
         Vec::new(),
         true,
         true,
