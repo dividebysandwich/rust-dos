@@ -126,8 +126,8 @@ compare them.
    program (it runs on the recompiler) and for a real-mode program at
    low fixed cycles, about 10,000. No for built-in Windows, for software
    3dfx or ToadForce drawing, and for a real-mode program at high
-   cycles. Also yes if the repro runs with `--deterministic` and shows
-   the bug there (see below).
+   cycles. This holds with `--deterministic` too: a slow run there
+   still shows the bug, but every replay takes as many times longer.
 3. **Does the bug avoid code that dev runs differently?** Dev panics on
    integer overflow where release wraps, runs `debug_assert!`, and takes
    the other branch of `cfg!(debug_assertions)`, such as `CHECK_KEPT` in
