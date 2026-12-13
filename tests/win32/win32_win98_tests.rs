@@ -3671,3 +3671,50 @@ fn a_directory_in_a_buffer_the_program_cant_reach_fails_the_call() {
     let (code, text) = run(Win98Se, "directory_buffer", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
+
+/// A program that loads QUARTZ.DLL and frees it again, and ends with a
+/// bit for each time MSVCRT.DLL is in the process: before (1), while
+/// QUARTZ.DLL is loaded (2), after (4).
+fn msvcrt_with_quartz() -> Vec<u8> {
+    let names: &[&str] = &["LoadLibraryA", "GetModuleHandleA", "FreeLibrary"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"QUARTZ.DLL\0\0MSVCRT.DLL\0".to_vec();
+    data.resize(32, 0);
+    program(imports, &data, |a, l| {
+        let (quartz, msvcrt) = (l.at(0) as i32, l.at(12) as i32);
+        let here = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.push(msvcrt)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            a.jz(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        a.push(ebx)?;
+        a.xor(ebx, ebx)?;
+        here(a, 1)?;
+        a.push(quartz)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        here(a, 2)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        here(a, 4)?;
+        a.mov(eax, ebx)?;
+        a.pop(ebx)?;
+        a.ret()
+    })
+}
+
+/// Windows 98 SE's QUARTZ.DLL (DirectX 9.0c's) imports MSVCRT.DLL, so
+/// loading it loads MSVCRT.DLL, and freeing it frees MSVCRT.DLL again;
+/// the built-in QUARTZ.DLL does the same (`system_imports`). Windows
+/// 95's imports haven't been read yet (#4102), so there it loads
+/// nothing more.
+#[test]
+fn quartz_brings_msvcrt_under_windows_98() {
+    assert_eq!(run(Win98Se, "quartz_msvcrt", msvcrt_with_quartz()).0, 2);
+    assert_eq!(run(Win95, "quartz_msvcrt", msvcrt_with_quartz()).0, 0);
+}
