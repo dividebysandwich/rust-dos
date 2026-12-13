@@ -2014,6 +2014,10 @@ pub(crate) fn create_process_from(
             objects.hold(id);
             process.handles.add(id)
         }),
+        // A GUI program that wasn't given handles has none, as on Windows
+        // 98 SE, started from the shell or from a DOS box alike
+        // (fixtures/probe-gui-std-handles): GetStdHandle fails for it.
+        None if !console && !win16 => [0; 3],
         None => [0, 1, 2].map(|handle| {
             let id = objects.add(object::Kind::Dos { handle }, None);
             process.handles.add(id)

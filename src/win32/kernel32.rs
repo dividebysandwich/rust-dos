@@ -1784,10 +1784,19 @@ fn exit_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// STD_INPUT_HANDLE, STD_OUTPUT_HANDLE and STD_ERROR_HANDLE (-10, -11
-/// and -12): handles of DOS's handles 0, 1 and 2.
+/// and -12): handles of DOS's handles 0, 1 and 2, or those the parent or
+/// SetStdHandle gave. A GUI program has none unless it was given them,
+/// and gets INVALID_HANDLE_VALUE and ERROR_INVALID_HANDLE, as on Windows
+/// 98 SE (fixtures/probe-gui-std-handles).
 fn get_std_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match args[0] as i32 {
-        n @ -12..=-10 => Some(super::process(cpu).std[(-10 - n) as usize]),
+        n @ -12..=-10 => match super::process(cpu).std[(-10 - n) as usize] {
+            0 => {
+                set_error(cpu, ERROR_INVALID_HANDLE);
+                Some(INVALID_HANDLE_VALUE)
+            }
+            handle => Some(handle),
+        },
         _ => {
             set_error(cpu, ERROR_INVALID_HANDLE);
             Some(INVALID_HANDLE_VALUE)
