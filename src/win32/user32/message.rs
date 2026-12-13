@@ -1745,7 +1745,8 @@ fn take_queued_input(
     // "after wrong window"), and MsgWaitForMultipleObjects waits only for
     // input that came after the thread last checked the queue. So a
     // change bit with no message behind it (`hit_answered`) lasts until
-    // the next look, and a message loop doesn't wake for it again.
+    // the next look, and a message loop doesn't wake for it again. A move
+    // for another window that the search passes over is new again (below).
     q.changed &= !mask;
     let scanning =
         *q.retained_input & mask != 0 || q.input.iter().any(|m| qs_of(m.message) & mask != 0);
@@ -1800,7 +1801,18 @@ fn take_queued_input(
             continue;
         }
         if !f.wants_window(state, key_focus.unwrap_or(candidate.hwnd)) {
-            state.queues[queue].changed &= !class;
+            // On Windows 98 SE a look that passes over a key or a button
+            // for another window makes it old, but one that passes over
+            // a mouse move makes the move new again, even after
+            // GetQueueStatus made it old (probe-input-state/queues.c,
+            // "after wrong window", and hwndpeek.c). Wine's user32 win.c
+            // peeks for one window and then waits for new input to drain
+            // the queue: it relies on the move waking that wait.
+            if class == QS_MOUSEMOVE {
+                state.queues[queue].changed |= QS_MOUSEMOVE;
+            } else {
+                state.queues[queue].changed &= !class;
+            }
             i += 1;
             continue;
         }
@@ -4484,6 +4496,53 @@ pub(crate) mod tests {
         let all = [0x10000, 0, 0, 0, PM_REMOVE];
         assert_eq!(peek_message(&mut cpu, &all), Some(FALSE));
         assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT));
+    }
+
+    /// A peek for window B that passes over a mouse move for window A
+    /// makes the move new for MsgWaitForMultipleObjects, even when it was
+    /// old, and one that passes over a key for A makes the key old, as on
+    /// Windows 98 SE (probe-input-state/hwndpeek.c and queues.c). Wine's
+    /// user32 win.c drains a move left from such peeks only once a wait
+    /// for new input wakes for it.
+    #[test]
+    fn a_peek_for_another_window_makes_a_move_new_and_a_key_old() {
+        use super::super::window::Window;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+        let window = || Window {
+            tid,
+            style: super::super::window::WS_VISIBLE,
+            ..Window::default()
+        };
+        let a = state.new_window(window()).expect("window A");
+        let b = state.new_window(window()).expect("window B");
+        let q = state.queue_mut(tid);
+        q.input.push_back(Msg {
+            hwnd: a,
+            message: WM_MOUSEMOVE,
+            ..Msg::default()
+        });
+        q.changed = 0;
+        let wait = |cpu: &mut Cpu| msg_wait_for_multiple_objects(cpu, &[0, 0, 0, 0, QS_ALLINPUT]);
+        assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT), "the move is old");
+        let peek_b = [0x10000, b, 0, 0, PM_REMOVE];
+        assert_eq!(peek_message(&mut cpu, &peek_b), Some(FALSE));
+        assert_eq!(user(&mut cpu).queue(tid).unwrap().input.len(), 1);
+        assert_eq!(wait(&mut cpu), Some(0), "passing over the move makes it new");
+
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.clear();
+        q.input.push_back(Msg {
+            hwnd: a,
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        assert_eq!(peek_message(&mut cpu, &peek_b), Some(FALSE));
+        assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT), "the key is old");
     }
 
     /// An APC that comes to an alertable WAITALL message wait while its

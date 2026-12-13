@@ -216,3 +216,30 @@ unfiltered PM_NOREMOVE peek after each wait.
 The last cases call GetInputState with nothing peeked. It makes a key,
 a posted message and a pending paint old for the wait, whatever it
 returns, and leaves a due timer new.
+
+## A peek for another window and the next MsgWaitForMultipleObjects
+
+`hwndpeek.c` has two popups of one thread, A under the cursor and B
+beside it. It gives A a pending paint, a mouse move or a right button
+click, peeks with PM_REMOVE filtered to B, and then waits as
+`peekwait.c` does. Wine's user32 win.c peeks for one window in this
+way, and drains the queue only when a wait for new input wakes.
+
+```
+wcl386 -q -bt=nt -l=nt_win -fe=hwndpeek.exe hwndpeek.c
+```
+
+```
+python tools/guest_probe.py --kind windows --image W98SE.img \
+  --put 'fixtures/probe-input-state/hwndpeek.exe=C:\PRB\PRB.EXE' \
+  --run 'C:\PRB\PRB.EXE' --log 'C:\PROBE.TXT' --done done
+```
+
+Compare with hwndpeek-win98se-86box.txt. The peek for B makes A's
+paint and A's button old, whether it finds a message of B's or not, and
+painting more of A afterwards doesn't make the paint new. It makes A's
+mouse move new, even a move that GetQueueStatus made old: the wait
+returns the input index at once, and the low word of GetQueueStatus
+shows the move. A peek for A filtered to WM_APP leaves the paint new and
+the move old. In the "seen" cases GetQueueStatus reads the status
+before the peek, and `before` is what it returned.
