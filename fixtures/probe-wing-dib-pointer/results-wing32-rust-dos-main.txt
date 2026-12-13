@@ -1,0 +1,11 @@
+GetVersion C0000A04
+WING32.DLL loaded
+bitmap 37 x -11: WinGCreateBitmap a handle, bits given
+  WinGGetDIBPointer: the bits
+  biSize 40, biWidth 37, biHeight -11, biPlanes 1, biBitCount 8, biCompression 0
+  biSizeImage 440, biXPelsPerMeter 0, biYPelsPerMeter 0, biClrUsed 256, biClrImportant 0
+  bytes written past the header: up to 0
+a plain bitmap: null, bytes written: up to 0
+  biSize 3435973836, biWidth -858993460, biHeight -858993460, biPlanes 52428, biBitCount 52428, biCompression 3435973836
+  biSizeImage 3435973836, biXPelsPerMeter -858993460, biYPelsPerMeter -858993460, biClrUsed 3435973836, biClrImportant 3435973836
+done

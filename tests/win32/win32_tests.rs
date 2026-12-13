@@ -31561,7 +31561,7 @@ fn call_pushing(
 /// WinG's WING32.DLL, which 32-bit games of 1995 import and their setups
 /// installed: WinGRecommendDIBFormat gives an 8-bit bottom-up format;
 /// WinGCreateBitmap makes a DIB section of a BITMAPINFO and writes its
-/// bits' address, which WinGGetDIBPointer gives with the header;
+/// bits' address, which WinGGetDIBPointer gives with WinG's header;
 /// WinGBitBlt and WinGStretchBlt copy between two WinG DCs; the colour
 /// table functions read and write the selected bitmap's table; and the
 /// halftone palette and brush are made. The program ends with the
@@ -31633,6 +31633,11 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
         a.jne(wrong)?;
         expect(a, header + 4, 4)?;
         expect(a, header + 8, -4)?;
+        // WinG gives the rows' bytes and a full colour table's size, and
+        // writes one colour entry of 0 after the header.
+        expect(a, header + 20, 16)?;
+        expect(a, header + 32, 256)?;
+        expect(a, header + 40, 0)?;
         // Index 1 in the first row of the first bitmap, copied to the
         // second's first row, then stretched to its rows 1 and 2.
         a.mov(eax, dword_ptr(l.at(bits1)))?;

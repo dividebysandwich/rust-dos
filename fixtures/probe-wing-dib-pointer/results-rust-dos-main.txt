@@ -1,0 +1,35 @@
+GetVersion 05005F03
+WinGCreateDC: a DC
+bitmap 37 x -11: WinGCreateBitmap a handle, bits given
+  WinGGetDIBPointer: the bits
+  biSize 3435973836, biWidth -858993460, biHeight -858993460, biPlanes 52428, biBitCount 52428, biCompression 3435973836
+  biSizeImage 3435973836, biXPelsPerMeter -858993460, biYPelsPerMeter -858993460, biClrUsed 3435973836, biClrImportant 3435973836
+  bytes written past the header: up to 0
+  color 0: CC CC CC CC
+  color 1: CC CC CC CC
+  color 255: CC CC CC CC
+  with a null pHeader: the bits
+bitmap 21 x 5: WinGCreateBitmap a handle, bits given
+  WinGGetDIBPointer: the bits
+  biSize 3435973836, biWidth -858993460, biHeight -858993460, biPlanes 52428, biBitCount 52428, biCompression 3435973836
+  biSizeImage 3435973836, biXPelsPerMeter -858993460, biYPelsPerMeter -858993460, biClrUsed 3435973836, biClrImportant 3435973836
+  bytes written past the header: up to 0
+  color 0: CC CC CC CC
+  color 1: CC CC CC CC
+  color 255: CC CC CC CC
+  with a null pHeader: the bits
+a plain bitmap: null, bytes written: up to 0
+  biSize 3435973836, biWidth -858993460, biHeight -858993460, biPlanes 52428, biBitCount 52428, biSizeImage 3435973836, biClrUsed 3435973836
+WinGGetDIBColorTable(2, 4): 4
+  entry 2: 57 FD 02 00
+  entry 3: 56 FC 03 00
+  entry 4: 51 FB 04 00
+  entry 5: 50 FA 05 00
+WinGSetDIBColorTable(2, 2): 2
+WinGGetDIBColorTable(2, 4): 4
+  entry 2: 33 22 11 00
+  entry 3: 33 22 11 00
+  entry 4: 51 FB 04 00
+  entry 5: 50 FA 05 00
+after the set, pHeader's entry 2: CC CC CC CC
+done

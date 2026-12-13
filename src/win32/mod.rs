@@ -111,7 +111,7 @@ mod vmm;
 mod vmmheap;
 mod vxdldr;
 pub(crate) mod vfw;
-mod wing32;
+pub(crate) mod wing32;
 mod wininet;
 pub(crate) mod winmm;
 mod winspool;

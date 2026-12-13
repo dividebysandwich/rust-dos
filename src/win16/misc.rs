@@ -2726,18 +2726,31 @@ fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, out: u32, size: u32, bits16: u32
     bitmap
 }
 
+/// WinGGetDIBPointer(bitmap, header): the 16:16 pointer to a WinG
+/// bitmap's bits, and its BITMAPINFOHEADER at `header` unless that is
+/// null (`wing32::dib_header`). WinG's WING.DLL on Windows 98 SE writes
+/// the 40 bytes of the header alone, and 40 zero bytes, returning null,
+/// for a bitmap that isn't a WinG bitmap
+/// (fixtures/probe-wing-dib-pointer). Programs work out the length of
+/// the rows from it: Eyewitness Virtual Reality Dinosaur Hunter (#4160).
 fn wing_get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let bitmap = args[0];
-    Some(
-        cpu.bus
-            .win32
-            .win16
-            .wing_bitmaps
-            .iter()
-            .rev()
-            .find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF)
-            .map_or(0, |b| b.1),
-    )
+    let (bitmap, header) = (args[0], args[1]);
+    let found = cpu
+        .bus
+        .win32
+        .win16
+        .wing_bitmaps
+        .iter()
+        .rev()
+        .find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF)
+        .copied();
+    if header != 0 {
+        let bytes = found
+            .and_then(|(handle, _)| crate::win32::wing32::dib_header(cpu, handle))
+            .unwrap_or([0; 40]);
+        super::poke(cpu, header, &bytes);
+    }
+    Some(found.map_or(0, |b| b.1))
 }
 
 fn wing_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

@@ -57,6 +57,8 @@ static APIS: &[Api] = &[
 const SRCCOPY: u32 = 0x00CC_0020;
 const COLORONCOLOR: u32 = 3;
 const BITMAPINFOHEADER_SIZE: u32 = 40;
+/// A BITMAPINFO with one color entry.
+const BITMAPINFO_SIZE: usize = 44;
 
 /// WinGCreateDC(): a memory DC compatible with the screen.
 fn create_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -105,24 +107,58 @@ fn create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// WinGGetDIBPointer(bitmap, info): the address of a WinG bitmap's bits,
-/// with its BITMAPINFOHEADER copied to `info` when that isn't null; 0
-/// for a handle that isn't a DIB section.
+/// with its BITMAPINFO written at `info` when that isn't null: the
+/// header (`dib_header`) and one color entry of 0, 44 bytes, as WinG's
+/// WING32.DLL writes them on Windows 98 SE. For a handle that isn't a
+/// DIB section, 0, and 44 zero bytes at `info`
+/// (fixtures/probe-wing-dib-pointer).
 fn get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, info) = (args[0], args[1]);
     gdi32::init(cpu);
-    let Some(dib) = gdi32::gdi(cpu).bitmap(handle).and_then(|b| b.dib.clone()) else {
-        return Some(0);
-    };
+    let header = dib_header(cpu, handle);
     if info != 0 {
-        let header = &dib.header[..dib.header.len().min(BITMAPINFOHEADER_SIZE as usize)];
-        for (i, &byte) in header.iter().enumerate() {
+        let mut bytes = [0u8; BITMAPINFO_SIZE];
+        if let Some(header) = header {
+            bytes[..header.len()].copy_from_slice(&header);
+        }
+        for (i, &byte) in bytes.iter().enumerate() {
             cpu.bus.guest_write_8(info + i as u32, byte);
         }
         if cpu.bus.guest_faulted() {
             return None;
         }
     }
-    Some(dib.bits)
+    if header.is_none() {
+        return Some(0);
+    }
+    gdi32::gdi(cpu).bitmap(handle).and_then(|b| b.dib.as_ref()).map(|d| d.bits)
+}
+
+/// The BITMAPINFOHEADER WinG gives for the DIB section `bitmap`, or None
+/// if it isn't one. WinG on Windows 98 SE, its 16-bit WING.DLL and its
+/// WING32.DLL alike, gives biSize 40; the width, height, planes, bit
+/// count and compression the bitmap was made with; biSizeImage the
+/// bytes of its rows, each a multiple of 4 long; a resolution of 0;
+/// biClrUsed the size of the color table, 256 for 8 bits, even for a
+/// bitmap made with 0 there; and biClrImportant 0
+/// (fixtures/probe-wing-dib-pointer).
+pub fn dib_header(cpu: &mut Cpu, bitmap: u32) -> Option<[u8; 40]> {
+    let dib = gdi32::gdi(cpu).bitmap(bitmap)?.dib.as_ref()?;
+    let mut h = [0u8; BITMAPINFOHEADER_SIZE as usize];
+    let made = dib.header.len().min(h.len());
+    h[..made].copy_from_slice(&dib.header[..made]);
+    let at = |i: usize| [h[i], h[i + 1], h[i + 2], h[i + 3]];
+    let width = i32::from_le_bytes(at(4));
+    let height = i32::from_le_bytes(at(8));
+    let bpp = u16::from_le_bytes([h[14], h[15]]) as u32;
+    let size = (width.unsigned_abs() * bpp).div_ceil(32) * 4 * height.unsigned_abs();
+    let colors: u32 = if (1..=8).contains(&bpp) { 1 << bpp } else { 0 };
+    h[0..4].copy_from_slice(&BITMAPINFOHEADER_SIZE.to_le_bytes());
+    h[20..24].copy_from_slice(&size.to_le_bytes());
+    h[24..32].fill(0);
+    h[32..36].copy_from_slice(&colors.to_le_bytes());
+    h[36..40].fill(0);
+    Some(h)
 }
 
 /// WinGCreateHalftonePalette(): a palette of the halftone colours,
