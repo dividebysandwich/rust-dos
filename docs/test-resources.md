@@ -505,7 +505,7 @@ stops with the program instead of breaking it:
 - **Start each wait in the input of the step before it.** A wait starts
   looking when its input is sent. One started at a later fixed stop
   misses an event that came before that stop. The NBA Live 2000 plan
-  broke that way when a merge brought its title forward by 20 s.
+  broke that way when a merge brought its title forward.
 - **Wait for a screen that stays.** Wait for the menu that a player
   clicks on, which stays until they click, and not for a title or a
   logo that shows for a moment and goes by itself.
