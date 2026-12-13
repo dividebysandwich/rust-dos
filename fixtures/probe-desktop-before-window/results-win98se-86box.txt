@@ -1,0 +1,6 @@
+version C0000A04
+sleeping 60000 ms with no window
+slept
+screen 640x480, 8 bits; pixel 320,240 FFFFFF, desktop colour 808000, same 0
+window made 1, visible 1
+done

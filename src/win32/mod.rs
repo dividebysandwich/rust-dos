@@ -1642,6 +1642,7 @@ fn start(cpu: &mut Cpu) {
                 }
                 cpu.bus.set_a20(true);
                 thread::reschedule(cpu);
+                show_desktop_for(cpu, pid);
                 return;
             }
             Err(message) if command => {
@@ -1668,6 +1669,32 @@ fn start(cpu: &mut Cpu) {
             }
         }
     }
+}
+
+/// Put the desktop on the screen as the program `pid` starts, if it is a
+/// program for the GUI subsystem. On Windows 98 the desktop is on the
+/// screen whatever runs, and a program that works for a while before it
+/// shows its first window leaves it there meanwhile: Etherlords II
+/// builds its maps' caches for a minute on its first start (#4117).
+/// Without this the DOS prompt it was started from stayed on the screen
+/// until then. A console program keeps the prompt, which is its window.
+fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
+    // Every program but a console one has an input idle event
+    // (`create_process_from`).
+    let gui = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .any(|p| p.id == pid && p.idle_event.is_some());
+    if !gui {
+        return;
+    }
+    // The desktop's painting reaches the programs' memory through their
+    // page tables, as after a DOS program (`dosvm::ended`).
+    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    user32::paint::ensure_desktop(cpu);
+    cpu.bus.guest_paging = None;
 }
 
 /// The command line `program` starts with: its own, or the PSP's, which

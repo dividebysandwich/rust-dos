@@ -746,6 +746,40 @@ fn the_status_names_the_cards_desktop_not_the_vgas_mode() {
     );
 }
 
+/// A program for `subsystem` that makes no window and calls nothing: it
+/// sets DONE to 1 and spins, as a game does while it builds its data
+/// before its first window.
+fn windowless_program(subsystem: u16) -> (Vec<u8>, u32) {
+    let (mut image, data) = program(&[], &data(), |a, l| finish(a, l, 1));
+    // The optional header's Subsystem, after the PE signature that
+    // e_lfanew points to (4 bytes) and the file header (20 bytes):
+    // `Builder::exe` makes a console program.
+    let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+    let at = pe_offset + 24 + 68;
+    assert_eq!(image[at..at + 2], pe::SUBSYSTEM_CONSOLE.to_le_bytes());
+    image[at..at + 2].copy_from_slice(&subsystem.to_le_bytes());
+    (image, data)
+}
+
+/// The desktop is on the screen while a program for the GUI subsystem
+/// runs, before it has made a window, as on Windows 98 (#4117:
+/// Etherlords II builds its maps for a minute before its first window,
+/// and the DOS prompt stayed on the screen). A console program keeps the
+/// prompt.
+#[test]
+fn a_gui_program_without_a_window_has_the_desktop_on_the_screen() {
+    for (subsystem, shown) in [
+        (pe::SUBSYSTEM_GUI, ("banshee", "Banshee 640x480x16")),
+        (pe::SUBSYSTEM_CONSOLE, ("vga", "Text80x25Color")),
+    ] {
+        let (program, data) = windowless_program(subsystem);
+        let mut cpu = machine(&format!("windowless_{subsystem}"), program);
+        run_until(&mut cpu, data, 1);
+        let scanout = cpu.bus.scanout();
+        assert_eq!((scanout.device, scanout.name.as_str()), shown, "{subsystem}");
+    }
+}
+
 /// Other modes: 320x200 at 8 bits with a palette, then 800x600 at 32.
 fn modes_program() -> (Vec<u8>, u32) {
     let mut d = data();
