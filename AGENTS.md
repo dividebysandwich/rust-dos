@@ -524,7 +524,8 @@ which tests.
 - Build locally only what CI can't give: the `--release` program that a
   game check, a comparison or a timing runs, and a test build only for a
   test that has to run before the push (a probe, a test CI doesn't run,
-  a failure to debug).
+  a failure to debug). A repro before the game check can take another
+  profile ("Choosing a build profile" in `docs/llm-debugging.md`).
 - Run tests without `--release`, unless they, their docs or their CI job
   use it, as the conformance tests' do.
 - **Read `docs/writing-tests.md` before you add, change or run a

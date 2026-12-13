@@ -36,8 +36,12 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   says `run-lock: waiting for ...` on stderr, so a script that polls
   `/api/status` should watch stderr too. `rust-dos-lock status` lists
   the runs holding it with their debug servers.
-- **Build mode:** use a release build. A debug build runs about 5x slower,
-  which changes timing-sensitive behaviour.
+- **Build mode:** use a release build for a game check, a comparison or
+  a timing. A debug build runs about 5x slower. Where it falls behind
+  guest time without `--deterministic`, that changes timing-sensitive
+  behaviour, so a repro on a debug build that can't keep up takes
+  `--deterministic` with a fixed `--cycles`. "Choosing a build profile"
+  below says when a debug build is worth it.
 - **No window:** `SDL_VIDEO_DRIVER=dummy` needs no window, and without a
   window `audio_output=auto` plays on the null output unless
   `SDL_AUDIO_DRIVER` names a driver. Nothing reaches the speakers, the
@@ -102,6 +106,61 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   a panic's message and place, or on Windows an exception's code and
   module. A run with `--hidden` or the debug server shows no dialog for
   it, so nothing waits for a click.
+
+### Choosing a build profile
+
+Use the cheapest check that can answer the question. Clippy also checks
+compilation, so use `cargo check` for compile errors while iterating
+when you aren't already running Clippy. When a test has to run
+locally, target the relevant case. This workspace's test profile
+optimizes at level 1 and keeps debug assertions and overflow checks.
+
+The lifecycle's game check (step 3 in AGENTS.md), a comparison and a
+timing always run the `--release` program, against a build of main in
+the same profile. The choice here is only for reproducing a problem and
+iterating on a fix before that check. For a quick local repro, reuse a
+suitable current binary when it can get you to the checkpoint soonest.
+When you need a rebuild, start with dev (`cargo build --bin rust-dos`)
+for a short, familiar DOS repro if its cache is warm and you expect it
+to keep up with guest time. Use dev when you need its full debug
+symbols. Start with release for an unfamiliar replay or when dev is
+likely to fall behind enough to eat the build saving.
+
+A dev run that falls behind guest time costs more than wall time.
+Without `--deterministic` it is a different run: `cycles=auto` settles
+lower and the guest sees other timing, so a sound or timer bug may not
+show, and a fix can look like it worked when it didn't. Run a dev repro
+that can't keep up with `--deterministic` and a fixed `--cycles`, or
+use release.
+
+Pick one profile for a one-off check. For repeated work, use times
+from normal iterations with a comparable edit, cache and replay.
+Try the other profile only when the likely savings over the remaining
+iterations outweigh an extra build and replay. One typical iteration
+per profile is enough for that decision:
+
+1. Time the normal locked build from the Cargo command to a usable
+   binary. Build the same representative edit with each profile and
+   keep each profile's usual cache. Count zero for this check if the
+   binary already contains the edit. Use normal rebuild times for later
+   edits that need another build.
+2. Time the replay from launch to the same checkpoint with the same
+   settings and input. Include boot and loading. If the repro can use
+   equivalent checkpoints made by each build, count checkpoint
+   preparation when a fresh one is needed.
+3. Add build time and the wall time of all replays per rebuild. For
+   example, if dev saves 90 s at build time and adds 30 s per replay,
+   dev wins for one or two replays. Three tie, and release wins for
+   more.
+
+These wall times are estimates for choosing a profile, not timing
+measurements. Take them in the usual shared hold of the run lock, never
+exclusive, on a busy machine too, and never quote them as evidence.
+
+On one Windows host, two DOS scenes kept up in dev despite using more
+host CPU, and two Windows game scenes fell behind. Clean-build savings
+varied widely. Use the actual wall time of the repro for this choice,
+with CPU use as a guide to how much headroom the build has.
 
 All examples below use `H=localhost:8086` and `J='-H content-type:application/json'`.
 
