@@ -127,7 +127,9 @@ pub struct Session {
     desktop: bool,
     /// DOS's current PSP before it started.
     psp: u16,
-    /// DOS's current drive and directories before it started.
+    /// Until it starts, those of the program that started it, which it
+    /// starts with (`spawn`); then DOS's current drive and directories
+    /// before it started, which DOS gets back when it ends.
     directories: Directories,
     /// The rest of the machine before it started.
     machine: Machine,
@@ -520,6 +522,9 @@ pub fn spawn(
         bus.guest_write_bytes(base + PATH as u32, &name);
         bus.guest_write_bytes(base + ENVIRONMENT as u32, &env);
     });
+    // The caller's directories are DOS's now, but may not be when the
+    // program starts (`start_waiting`).
+    let creator = Directories::now(cpu);
     let win32 = &mut cpu.bus.win32;
     let (pid, tid) = (win32.new_id(), win32.new_id());
     let objects = &mut win32.objects;
@@ -542,6 +547,7 @@ pub fn spawn(
         process,
         thread,
         block,
+        directories: creator,
         directory: crate::savestate::Since(start.directory.clone()),
         dpmi_kb: crate::savestate::Since(start.dpmi_kb as u32),
         ..Session::default()
@@ -613,11 +619,16 @@ pub fn start_waiting(cpu: &mut Cpu) -> bool {
     if dosvm.waiting.is_empty() || dosvm.running.is_some() || dosvm.pending.is_some() {
         return false;
     }
-    if !cpu.pm() || realmode::waiting(cpu) {
+    // The idle loop's trap runs again after a page fault that the
+    // threads' work took in it (`wake`), and the registers go back to
+    // the trap's: a program started now would be lost with them.
+    if !cpu.pm() || realmode::waiting(cpu) || cpu.bus.guest_faulted() {
         return false;
     }
     let session = cpu.bus.win32.dosvm.waiting.remove(0);
-    start(cpu, session);
+    // DOS's memory is reached by its physical address, as when the
+    // program starts after the service that started it.
+    super::dos(cpu, |cpu| start(cpu, session));
     true
 }
 
@@ -706,7 +717,14 @@ fn start(cpu: &mut Cpu, mut session: Session) {
         super::user32::paint::leave_desktop(cpu);
     }
     session.psp = cpu.current_psp;
-    session.directories = Directories::now(cpu);
+    // The program starts with the directories of the program that
+    // started it (`spawn`). From the idle loop, DOS may have those of
+    // another program, whose thread ran last. A session from a state
+    // saved before they were kept has none.
+    let creator = std::mem::replace(&mut session.directories, Directories::now(cpu));
+    if creator != Directories::default() {
+        directories::put_back(cpu, creator);
+    }
     // The program starts in its folder, and the one before is put back
     // when it ends (`ended`), as on Windows 98 the DOS machine has
     // current folders of its own.
