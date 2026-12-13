@@ -102,14 +102,18 @@ pub struct Hal {
     /// The 16-bit shadows of 24- and 32-bit render targets and depth
     /// buffers (`shadow.rs`).
     pub shadows: Vec<super::super::shadow::Shadow>,
-    /// The `Undrawn` reasons logged so far, one bit each, and
-    /// `GRADED_LOGGED`.
+    /// The `Undrawn` reasons logged so far, one bit each,
+    /// `GRADED_LOGGED` and `PALETTE_KEYED_LOGGED`.
     pub logged: u32,
 }
 
 /// The bit of `Hal::logged` for the first keyed copy that keeps alpha
 /// between clear and opaque.
 const GRADED_LOGGED: u32 = 1 << 31;
+
+/// The bit of `Hal::logged` for the first keyed texture sampled in
+/// place through the 6-6-6-6 palette, keyed by that palette's alpha.
+const PALETTE_KEYED_LOGGED: u32 = 1 << 30;
 
 crate::state_fields!(Hal {
     pid,
@@ -1080,6 +1084,13 @@ fn load(
                 api::chromakey_value(cpu, color);
                 api::chromakey_mode(cpu, api::CHROMAKEY_ENABLE);
             }
+            if p.palette_keys.is_some() && hal(cpu).logged & PALETTE_KEYED_LOGGED == 0 {
+                hal(cpu).logged |= PALETTE_KEYED_LOGGED;
+                cpu.bus.log_string(&format!(
+                    "[W32] DDRAW: Direct3D HAL: surface {id}, keyed, sampled in place \
+                     through the 6-6-6-6 palette, keyed by its alpha"
+                ));
+            }
             palette_keys = p.palette_keys;
             (p.start, p.info, p.palette_keys.is_some())
         }
@@ -1151,14 +1162,12 @@ fn download_palette(cpu: &mut Cpu, id: u32, tmu: u32, format: u32, keys: Option<
         return;
     }
     let mut pal = palette_argb(cpu, id);
-    let mut tag = (format == api::TEXFMT_P_8_6666) as u32 * 0x6666_0000;
+    // The keyed entries' alpha is in the words the hash covers.
     if let Some((low, high)) = keys {
         key_by_alpha(&mut pal, low, high);
-        // Another range gives other entries' alpha.
-        tag ^= (low << 8 | high).wrapping_mul(0x9E37_79B9);
     }
     // The two formats' entries differ in the same registers.
-    let hash = hash_words(&pal) ^ tag;
+    let hash = hash_words(&pal) ^ (format == api::TEXFMT_P_8_6666) as u32 * 0x6666_0000;
     if hal(cpu).palettes[tmu as usize] != hash {
         if format == api::TEXFMT_P_8 {
             api::tex_download_palette(cpu, tmu, &pal, 0, 255);
@@ -1302,7 +1311,9 @@ fn in_place_format(f: &Format, alpha_palette: bool) -> Option<u32> {
 /// palette gives, while Direct3D keys a palettized texture by its index,
 /// and entries that differ only in alpha or below the top 6 bits of each
 /// channel look alike there. The alpha test leaves out the texels of the
-/// clear entries, as it does a keyed copy's.
+/// clear entries, as it does a keyed copy's. The range is the key's
+/// values as they are, as `image` and Blt compare them: a key above
+/// 0xFF keys no entry.
 fn in_place_key(
     keyed: bool,
     alpha_palette: bool,
@@ -1312,7 +1323,7 @@ fn in_place_key(
     if !keyed {
         (None, None)
     } else if alpha_palette {
-        (None, Some((low & 0xFF, high.max(low).min(0xFF))))
+        (None, Some((low, high.max(low))))
     } else {
         (Some(color()), None)
     }
@@ -2432,8 +2443,20 @@ mod tests {
         // Keyed by the palette's alpha, with no chroma key; the key's
         // color isn't looked at.
         let color = || panic!("no chroma key");
-        assert_eq!(in_place_key(true, true, (0, 0), color), (None, Some((0, 0))));
-        assert_eq!(in_place_key(true, true, (3, 1), color), (None, Some((3, 3))));
+        assert_eq!(
+            in_place_key(true, true, (0, 0), color),
+            (None, Some((0, 0)))
+        );
+        assert_eq!(
+            in_place_key(true, true, (3, 1), color),
+            (None, Some((3, 3)))
+        );
+        // A key above 0xFF stays as it is, so that it keys no entry, as
+        // it keys no texel of a copy.
+        assert_eq!(
+            in_place_key(true, true, (0x105, 0x105), color),
+            (None, Some((0x105, 0x105)))
+        );
         assert_eq!(in_place_key(false, true, (0, 0), color), (None, None));
         // Without alpha, the chroma key.
         let key = in_place_key(true, false, (0, 0), || 0x12_34_56);
@@ -2458,6 +2481,10 @@ mod tests {
         assert_eq!((alpha(2), alpha(3)), (0, 1));
         assert_eq!((alpha(4), alpha(5)), (0x1F, 0x3F));
         assert_eq!(pal[4] & 0xFF_FFFF, 0x12_3456);
+        // A key above 0xFF keys none of them.
+        let mut pal = [0x7F00_0000; 256];
+        key_by_alpha(&mut pal, 0x105, 0x105);
+        assert!(pal.iter().all(|&c| c == 0x7F00_0000));
     }
 
     /// A keyed copy of a texture whose palette has alpha between clear
