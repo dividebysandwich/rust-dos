@@ -172,6 +172,9 @@ pub(crate) fn open_file(
         }
         return Ok((sft, true));
     }
+    if matches!(disposition, CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS) {
+        disk.look_again();
+    }
     if disk.is_directory(&name) {
         return Err(ERROR_ACCESS_DENIED);
     }

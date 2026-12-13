@@ -846,6 +846,11 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
         None => {}
     }
     let mut data = Vec::new();
+    // A file another program made since a read that lacked it keeps what
+    // it has (`look_again`).
+    if *append {
+        cpu.bus.disk.look_again();
+    }
     if *append && let Some(file) = cpu.bus.disk.file_data(path) {
         data.extend(file.read().map(|b| b.to_vec()).unwrap_or_default());
         if data.last() == Some(&0x1A) {
@@ -862,6 +867,11 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
 /// made if it isn't there. A device (NUL, CON) is left alone.
 fn create_output(bus: &mut Bus, path: &str, append: bool) {
     let is_device = crate::disk::char_device(path).is_some();
+    // A file another program made since a read that lacked it is there,
+    // and >> leaves it as it is (`look_again`).
+    if append {
+        bus.disk.look_again();
+    }
     if !is_device && (!append || !bus.disk.exists(path)) {
         let _ = bus.disk.write_whole_file(path, &[], None);
     }
@@ -950,6 +960,7 @@ pub fn bad_command(cpu: &mut Cpu) {
 
 /// `run_program`, and with `call` a batch file on top of the one running.
 fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Option<Started> {
+    cpu.bus.disk.look_again();
     let path = find_program(cpu, command)?;
     if path.to_ascii_uppercase().ends_with(".BAT") {
         return cpu.start_batch_file(&path, command, args, call).then_some(Started::Batch);

@@ -561,6 +561,9 @@ pub(crate) fn update_profile(
     if super::path::open_sharing(cpu, &path).is_some_and(|s| s & both != both) {
         return false;
     }
+    // A file another program made since a read that lacked it is read,
+    // and keeps its keys (`look_again`).
+    cpu.bus.disk.look_again();
     let mut sections = parse(&read_file(cpu, &path).unwrap_or_default());
     let i = section_index(&mut sections, section);
     let text = |b: &[u8]| crate::dosstr::from_bytes(b);
@@ -706,6 +709,8 @@ fn store(
         set_error(cpu, ERROR_SHARING_VIOLATION);
         return Some(FALSE);
     }
+    // As in `update_profile`.
+    cpu.bus.disk.look_again();
     let text = read_file(cpu, &path);
     if matches!(text, Err(ERROR_PATH_NOT_FOUND)) {
         // The whole-file writer makes missing directories on FAT
