@@ -336,29 +336,30 @@ fn windows_temp() -> String {
     format!("{}\\TEMP", super::loader::WINDOWS_DIR)
 }
 
-/// DOS's environment `environment` as Windows 98 has it when it starts a
-/// program. Windows 98 SE's IO.SYS sets TMP and TEMP to C:\WINDOWS\TEMP,
-/// and winbootdir and windir to C:\WINDOWS, in lowercase, before
-/// AUTOEXEC.BAT runs, which can change them (the probe in
-/// fixtures/probe-win98-environment). The built-in DOS sets none of them,
-/// so each one that isn't there is added, whatever the case of the name
-/// it is there with.
+/// DOS's environment `environment` as Windows 98 SE has it when it starts
+/// a program. With an empty AUTOEXEC.BAT and CONFIG.SYS, Windows 98 SE
+/// gives a program TMP and TEMP naming C:\WINDOWS\TEMP, PROMPT=$p$g,
+/// winbootdir and windir naming C:\WINDOWS, those two in lowercase, and
+/// PATH and COMSPEC (the probe in fixtures/probe-win98-environment). Of
+/// these the built-in DOS sets PATH and COMSPEC, which stay as it set
+/// them, since its COMMAND.COM is the one on Z:, and none of the others.
+/// Each of those that isn't there under any case of its name is added,
+/// after DOS's own variables. No probe has shown which of them
+/// AUTOEXEC.BAT can change: one that DOS has under another case, such as
+/// WINDIR, is kept, and no second one is added.
 ///
 /// Without TMP and TEMP a program that asks for the temporary folder gets
 /// the current one, the read-only CD when a setup starts from there:
 /// Silent Hill 2's InstallShield 6 setup can't make its log file and stops
 /// with 0x8003001D. Without windir, FIFA 2001's setup looks for
 /// "(null)\system32\regsvr32.exe" and says it isn't found (#4189).
-///
-/// IO.SYS also sets PROMPT, PATH to the Windows folder and its COMMAND
-/// folder, and COMSPEC to the Windows folder's COMMAND.COM. Those stay as
-/// the built-in DOS set them: its COMMAND.COM is the one on Z:.
 pub(super) fn with_boot_variables(mut environment: Vec<String>) -> Vec<String> {
     let windows = super::loader::WINDOWS_DIR;
     let temp = windows_temp();
     let variables = [
         ("TMP", temp.as_str()),
         ("TEMP", temp.as_str()),
+        ("PROMPT", "$p$g"),
         ("winbootdir", windows),
         ("windir", windows),
     ];
@@ -569,6 +570,7 @@ mod tests {
                 "temp=D:\\TMP",
                 "WINDIR=D:\\WIN",
                 "TMP=C:\\WINDOWS\\TEMP",
+                "PROMPT=$p$g",
                 "winbootdir=C:\\WINDOWS",
             ]
         );
@@ -577,6 +579,7 @@ mod tests {
             [
                 "TMP=C:\\WINDOWS\\TEMP",
                 "TEMP=C:\\WINDOWS\\TEMP",
+                "PROMPT=$p$g",
                 "winbootdir=C:\\WINDOWS",
                 "windir=C:\\WINDOWS",
             ]

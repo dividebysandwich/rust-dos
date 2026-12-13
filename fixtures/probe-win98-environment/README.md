@@ -26,7 +26,8 @@ What it shows:
   `TMP` and `TEMP` (C:\WINDOWS\TEMP), `PROMPT=$p$g`,
   `winbootdir=C:\WINDOWS`, `PATH=C:\WINDOWS;C:\WINDOWS\COMMAND`,
   `COMSPEC=C:\WINDOWS\COMMAND.COM` and `windir=C:\WINDOWS`, in that
-  order. These come from IO.SYS. `BLASTER` comes last.
+  order, and `BLASTER` last. It doesn't show which part of Windows sets
+  them, or which of them a line in `AUTOEXEC.BAT` can change.
 - `windir` and `winbootdir` are in lowercase in the block, and
   GetEnvironmentVariableA finds them whatever the case of the name it
   is given.
