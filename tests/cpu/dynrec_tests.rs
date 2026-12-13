@@ -6340,7 +6340,12 @@ fn fpu_square_roots_of_80_bit_values_run_as_their_handlers() {
 
 #[test]
 fn fpu_sums_of_80_bit_values_run_as_their_handlers() {
-    sums_of_80_bit_values(false);
+    // Also where the block's code has sums inline (translated to nearest
+    // at 53 and 24 bits): registers that hold more than their doubles
+    // take the routine there.
+    for hint in [0x037F, 0x027F, 0x007F] {
+        sums_of_80_bit_values(false, hint);
+    }
 }
 
 #[test]
@@ -6711,12 +6716,17 @@ const PRECISIONS: [[u32; 4]; 4] = [
 /// double and as 80 bits, the difference with a double in memory as 80
 /// bits, the reversed one with a single as a double, FSUBRP's difference
 /// plus a dword integer (FIADD) as 80 bits, and the first double less a
-/// word integer (FISUB) as a double).
-fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
+/// word integer (FISUB) as a double). The loop's block is translated
+/// under control word `hint`, which chooses the sums the recompiler's
+/// code has inline (`Env::fpu_control`), whatever the control words it
+/// then runs with.
+fn sums_at_precisions(hint: u32, controls: &[u32; 4]) -> Rig {
     let (input, output) = (DATA, DATA + 0x8000);
     let n = NARROW_DOUBLES.len() as u32;
     let count = n * n * controls.len() as u32;
+    let hint_at = DATA + 0x7FF0;
     let (mut a, mut b) = twins(|rig| {
+        rig.write16(hint_at, hint as u16);
         for k in 0..count {
             let at = input + 24 * k;
             let pair = [
@@ -6732,9 +6742,15 @@ fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
         rig.load(CODE, &asm32(CODE, |a| {
             let mut again = a.create_label();
             a.fninit()?;
+            a.fldcw(word_ptr(hint_at))?;
             a.mov(esi, input)?;
             a.mov(edi, output)?;
             a.mov(ecx, count)?;
+            // The jump ends the block: the loop is a block of its own,
+            // translated as the jump enters it, under `hint`. Without it
+            // the first block runs the first pass, and the loop's block is
+            // translated after that pass's FLDCW, under `controls[0]`.
+            a.jmp(again)?;
             a.set_label(&mut again)?;
             a.fldcw(word_ptr(esi + 16))?;
             a.fld(qword_ptr(esi + 8))?;
@@ -6768,11 +6784,18 @@ fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
 
 #[test]
 fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
-    // The other roundings, which the cores compare and nothing more.
-    for controls in &PRECISIONS[1..] {
-        sums_at_precisions(controls);
+    // The other roundings, which the cores compare and nothing more. The
+    // loop is translated under each control word that has its sums
+    // inline in the recompiler's code (to nearest at 53 and 24 bits) and
+    // under one that has none, and runs under all of them: the code
+    // checks the control word on each sum.
+    for hint in [0x027F, 0x007F, 0x037F] {
+        for controls in &PRECISIONS[1..] {
+            sums_at_precisions(hint, controls);
+        }
+        sums_at_precisions(hint, &PRECISIONS[0]);
     }
-    let b = sums_at_precisions(&PRECISIONS[0]);
+    let b = sums_at_precisions(0x007F, &PRECISIONS[0]);
     let n = NARROW_DOUBLES.len();
     // The sum of NARROW_DOUBLES[i] and NARROW_DOUBLES[j] as a double,
     // with PRECISIONS[0][p].
@@ -6795,9 +6818,372 @@ fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
     // bits of exponent, where a single's denormals would round up.
     let (min_single, minus_tiny) = (13, 16);
     assert_eq!(sum(min_single, minus_tiny, 1), 2f64.powi(-126) - 2f64.powi(-150));
+    // Sums whose doubles have 24 bits, which the recompiler's code stores
+    // as they are: beyond a single's range, and in its denormals' range,
+    // both kept with the 80 bits' exponent; and zeros, with their signs.
+    let (minus_one, zero, minus_zero, max_single) = (4, 7, 8, 12);
+    assert_eq!(sum(max_single, max_single, 1), 2f64.powi(129) - 2f64.powi(105));
+    assert_eq!(sum(minus_tiny, minus_tiny, 1), -2f64.powi(-149));
+    assert_eq!(sum(one, minus_one, 1).to_bits(), 0);
+    assert_eq!(sum(zero, minus_zero, 1).to_bits(), 0);
+    assert_eq!(sum(minus_zero, minus_zero, 1).to_bits(), 0x8000_0000_0000_0000);
     // At 64 bits the sum keeps what a double hasn't, and stores as the
     // double it rounds to.
     assert_eq!(sum(one, more, 2), 1.0 + 2f64.powi(-24));
+}
+
+#[test]
+fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
+    // A block translated under a control word whose sums the recompiler
+    // has inline (to nearest at 53 or 24 bits): a sum of empty registers,
+    // control words changed in the block to round down and to 64 bits,
+    // a register with 80 bits that its double doesn't hold, and the
+    // control word put back. Each result is stored as 80 bits (FST has no
+    // 80-bit form: FLD ST(0) and FSTP store a copy).
+    let (input, output) = (DATA, DATA + 0x100);
+    for hint in [0x027Fu16, 0x007F] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.write16(input, hint);
+            rig.write16(input + 2, hint | 0x400);
+            rig.write16(input + 4, 0x037F);
+            // 1 + 2^-52 and 0.1.
+            rig.write32(input + 8, 1);
+            rig.write32(input + 12, 0x3FF0_0000);
+            rig.write32(input + 16, 0x9999_999A);
+            rig.write32(input + 20, 0x3FB9_9999);
+            let top = CODE + 0x40;
+            rig.load(CODE, &asm32(CODE, |a| {
+                a.fninit()?;
+                a.fldcw(word_ptr(input))?;
+                a.jmp(top as u64)
+            }));
+            rig.load(top, &asm32(top, |a| {
+                a.fadd_2(st0, st1)?;
+                a.fstp(tword_ptr(output))?;
+                a.fninit()?;
+                a.fldcw(word_ptr(input))?;
+                a.fld(qword_ptr(input + 8))?;
+                a.fld(qword_ptr(input + 16))?;
+                a.fadd_2(st0, st1)?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x10))?;
+                a.fldcw(word_ptr(input + 2))?;
+                a.fadd_2(st0, st1)?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x20))?;
+                // About 2.1 plus 1 + 2^-52: 54 bits, which the 80 bits keep
+                // and the double doesn't. (A difference here would fit in
+                // a double, which the routine stores alone.)
+                a.fldcw(word_ptr(input + 4))?;
+                a.fadd_2(st0, st1)?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x30))?;
+                a.fldcw(word_ptr(input))?;
+                a.fadd_2(st0, st1)?;
+                a.fsubr(qword_ptr(input + 8))?;
+                a.faddp(st1, st0)?;
+                a.fstp(tword_ptr(output + 0x40))?;
+                a.fld(tword_ptr(output + 0x30))?;
+                a.fadd(qword_ptr(input + 16))?;
+                a.fstp(tword_ptr(output + 0x50))?;
+                a.hlt()
+            }));
+        });
+        // (The lockstep compares the results in memory.)
+        run_both(&mut a, &mut b);
+        // The sum at 64 bits has bits below a double's 53.
+        assert_ne!(b.read32(output + 0x30) & 0x7FF, 0, "hint {hint:04X}");
+    }
+}
+
+/// The sums the recompiler's code has inline (translated to nearest at 24
+/// and 53 bits, `Gen::fpu_sum`) against the interpreter's exact handlers,
+/// on random operands and on operands built at the edges of that code's
+/// tests. Each pair is added and subtracted in ten forms (registers with
+/// ST(0) or ST(1) as the destination, FSUBP, and a double, a single and a
+/// dword integer from memory), and each result is stored as 80 bits, with
+/// the status word of the pair. Each machine runs on its own, and then the
+/// stored bytes are compared. `FPU_SUM_ROUNDS` sets the rounds of 32768
+/// pairs for each control word (32 by default: two million pairs).
+#[test]
+fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
+    let rounds: u64 = std::env::var("FPU_SUM_ROUNDS")
+        .map_or(32, |r| r.parse().expect("FPU_SUM_ROUNDS is a number"));
+    assert!(rounds > 0, "FPU_SUM_ROUNDS is 0");
+    const PAIRS: u32 = 32768;
+    const IN: u32 = 24;
+    const OUT: u32 = 112;
+    // Above the first megabyte, in plain RAM: below it the buffers would
+    // reach the video memory and the ROMs.
+    let (control, input, output) = (0x10_0000, 0x11_0000, 0x20_0000);
+    for hint in [0x027Fu16, 0x007F] {
+        for round in 0..rounds {
+            let mut rng = SplitMix(0x4118_0000 ^ u64::from(hint) << 32 ^ round);
+            let operands: Vec<(u64, u64, u32, u32)> =
+                (0..PAIRS).map(|_| sum_operands(&mut rng)).collect();
+            let (mut a, mut b) = twins(|rig| {
+                rig.write16(control, hint);
+                let bytes: Vec<u8> = operands
+                    .iter()
+                    .flat_map(|&(x, y, single, int)| {
+                        [x.to_le_bytes(), y.to_le_bytes()]
+                            .concat()
+                            .into_iter()
+                            .chain(single.to_le_bytes())
+                            .chain(int.to_le_bytes())
+                    })
+                    .collect();
+                rig.load(input, &bytes);
+                rig.load(
+                    CODE,
+                    &asm32(CODE, |a| {
+                        let mut again = a.create_label();
+                        a.fninit()?;
+                        a.fldcw(word_ptr(control))?;
+                        a.mov(esi, input)?;
+                        a.mov(edi, output)?;
+                        a.mov(ecx, PAIRS)?;
+                        // The jump ends the block: the loop's block is
+                        // translated under `hint`.
+                        a.jmp(again)?;
+                        a.set_label(&mut again)?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fadd_2(st0, st1)?;
+                        a.fstp(tword_ptr(edi))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fsub_2(st0, st1)?;
+                        a.fstp(tword_ptr(edi + 10))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fsubr_2(st0, st1)?;
+                        a.fstp(tword_ptr(edi + 20))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fadd_2(st1, st0)?;
+                        a.fstp(st0)?;
+                        a.fstp(tword_ptr(edi + 30))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fld(qword_ptr(esi + 8))?;
+                        a.fsubp(st1, st0)?;
+                        a.fstp(tword_ptr(edi + 40))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fadd(qword_ptr(esi + 8))?;
+                        a.fstp(tword_ptr(edi + 50))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fsub(qword_ptr(esi + 8))?;
+                        a.fstp(tword_ptr(edi + 60))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fsubr(qword_ptr(esi + 8))?;
+                        a.fstp(tword_ptr(edi + 70))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fadd(dword_ptr(esi + 16))?;
+                        a.fstp(tword_ptr(edi + 80))?;
+                        a.fld(qword_ptr(esi))?;
+                        a.fisub(dword_ptr(esi + 20))?;
+                        a.fstp(tword_ptr(edi + 90))?;
+                        a.fnstsw(word_ptr(edi + 100))?;
+                        a.fnclex()?;
+                        a.add(esi, IN)?;
+                        a.add(edi, OUT)?;
+                        a.dec(ecx)?;
+                        a.jnz(again)?;
+                        a.hlt()
+                    }),
+                );
+            });
+            for rig in [&mut a, &mut b] {
+                for _ in 0..1000 {
+                    if halted(&rig.cpu) {
+                        break;
+                    }
+                    dyndiff::batch(&mut rig.cpu, 1_000_000, true);
+                }
+                assert!(halted(&rig.cpu), "no HLT: EIP {:08X}", rig.cpu.eip());
+            }
+            // The loop ran as translated code. No count separates the
+            // inline sums from the trampoline's routine (and the handlers'
+            // count is mostly the 80-bit stores, three calls each), so
+            // breaking the inline code is how to see that this test
+            // reaches it.
+            if AVAILABLE {
+                let translated = b.cpu.dynrec.counts().executed;
+                assert!(
+                    translated > b.cpu.executed * 9 / 10,
+                    "{} of {}",
+                    translated,
+                    b.cpu.executed
+                );
+            }
+            let (p, q) = (a.cpu.bus.ram(), b.cpu.bus.ram());
+            let mut wrong = Vec::new();
+            for (k, &(x, y, single, int)) in operands.iter().enumerate() {
+                let at = (output + OUT * k as u32) as usize;
+                for form in 0..11 {
+                    let (from, len) = (at + 10 * form, if form == 10 { 2 } else { 10 });
+                    if p[from..from + len] != q[from..from + len] && wrong.len() < 10 {
+                        wrong.push(format!(
+                            "control {hint:04X} round {round} pair {k} form {form}: {:016X} {:016X} \
+                             single {:08X} int {:08X}: handlers {:02X?}, recompiler {:02X?}",
+                            x, y, single, int, &p[from..from + len], &q[from..from + len]
+                        ));
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        }
+    }
+}
+
+/// SplitMix64: a seeded generator, so a failure repeats.
+struct SplitMix(u64);
+
+impl SplitMix {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// Two doubles, a single and a dword integer for
+/// `fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands`:
+/// random ones, and pairs whose sums sit where the inline code decides
+/// (at a single's rounding halfway point and next to it, at a double's,
+/// at the ends of the normal range, zeros, cancellation, and the values
+/// that aren't normal doubles).
+fn sum_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
+    const SIGN: u64 = 1 << 63;
+    const MAN: u64 = (1 << 52) - 1;
+    let sign = |rng: &mut SplitMix| if rng.below(2) == 1 { SIGN } else { 0 };
+    // A normal double with a random significand, its exponent within
+    // `spread` of 2^0.
+    let near = |rng: &mut SplitMix, spread: u64| {
+        sign(rng) | (1023 + rng.below(2 * spread + 1) - spread) << 52 | rng.next() & MAN
+    };
+    let (x, y) = match rng.below(10) {
+        // Random, of any size the sum can mix.
+        0 | 1 => (near(rng, 64), near(rng, 64)),
+        // Close in size: carries, and borrows that cancel bits.
+        2 => {
+            let x = near(rng, 8);
+            let y = (x ^ SIGN ^ rng.below(2) << 63) ^ (rng.next() & ((1 << rng.below(53)) - 1));
+            (x, y)
+        }
+        // A sum s whose low 29 significand bits sit at, or next to, the
+        // halfway point between two 24-bit values, split into x + y with
+        // no rounding; and with a piece below s's last bit added, so that
+        // the double sum is s but the exact sum is not.
+        3 | 4 => {
+            const LOW: [u64; 10] = [
+                0x1000_0000,
+                0x0FFF_FFFF,
+                0x1000_0001,
+                0,
+                0x1FFF_FFFF,
+                1,
+                0x0800_0000,
+                0x1800_0000,
+                0x0FFF_FFFE,
+                0x1000_0002,
+            ];
+            let s = near(rng, 120) & !0x1FFF_FFFF | LOW[rng.below(10) as usize];
+            let high = s & !((1 << 40) - 1);
+            let mut low = f64::from_bits(s) - f64::from_bits(high);
+            if rng.below(2) == 1 && low != 0.0 {
+                // At most a quarter of s's last bit, and no smaller than
+                // the last bit low can hold: low's top bit is `top` bits
+                // above s's last, and a double holds 52 more below it.
+                let top = 63 - (s & ((1 << 40) - 1)).leading_zeros() as i32;
+                let ulp = f64::from_bits(s & !MAN & !SIGN) * 2f64.powi(-52);
+                let piece = ulp
+                    * 2f64.powi(-2 - rng.below(51 - top as u64) as i32)
+                    * if rng.below(2) == 1 { -1.0 } else { 1.0 };
+                assert_eq!((low + piece) - low, piece);
+                low += piece;
+            }
+            if rng.below(2) == 1 {
+                (high, low.to_bits())
+            } else {
+                (low.to_bits(), high)
+            }
+        }
+        // A double's tie: x and half its last bit, or close to half.
+        5 => {
+            let x = near(rng, 120);
+            let half = f64::from_bits(x & !MAN & !SIGN) * 2f64.powi(-53);
+            let nudge =
+                [1.0, 1.0 + 2f64.powi(-20), 1.0 - 2f64.powi(-20), 3.0][rng.below(4) as usize];
+            (
+                x,
+                (half * nudge * if rng.below(2) == 1 { -1.0 } else { 1.0 }).to_bits(),
+            )
+        }
+        // The ends of the normal range: sums that become subnormal, and
+        // sums that overflow a double, or a 24-bit significand rounded up.
+        6 => {
+            let x = sign(rng) | (1 + rng.below(3)) << 52 | rng.next() & MAN;
+            let y = (x ^ SIGN) + rng.below(1 << 30) - (1 << 29);
+            let big = sign(rng) | 0x7FE << 52 | (MAN & !0x1FFF_FFFF) | rng.next() & 0x1FFF_FFFF;
+            match rng.below(4) {
+                0 => (x, y),
+                1 => (x, near(rng, 1) & MAN | x & SIGN | 1 << 52),
+                2 => (big, big),
+                _ => (
+                    big,
+                    (big & SIGN) | (0x7FE - 30 - rng.below(4)) << 52 | rng.next() & MAN,
+                ),
+            }
+        }
+        // Zeros with both signs, and a value less itself.
+        7 => {
+            let x = near(rng, 20);
+            let zeros = [0, SIGN];
+            match rng.below(4) {
+                0 => (zeros[rng.below(2) as usize], zeros[rng.below(2) as usize]),
+                1 => (x, x ^ SIGN),
+                2 => (x, x),
+                _ => (zeros[rng.below(2) as usize], x),
+            }
+        }
+        // Values that aren't normal doubles: subnormals, infinities and
+        // NaNs, with each other and with normal ones.
+        8 => {
+            let odd = |rng: &mut SplitMix| match rng.below(4) {
+                0 => sign(rng) | rng.next() & MAN,
+                1 => sign(rng) | 0x7FF << 52,
+                2 => sign(rng) | 0x7FF8 << 48 | rng.next() & ((1 << 51) - 1),
+                _ => sign(rng) | 0x7FF << 52 | (1 + (rng.next() & ((1 << 51) - 1))),
+            };
+            let x = odd(rng);
+            (
+                x,
+                if rng.below(2) == 1 {
+                    odd(rng)
+                } else {
+                    near(rng, 4)
+                },
+            )
+        }
+        // Doubles that already have 24 bits.
+        _ => (near(rng, 30) & !0x1FFF_FFFF, near(rng, 30) & !0x1FFF_FFFF),
+    };
+    let single = match rng.below(4) {
+        0 => (f64::from_bits(y) as f32).to_bits(),
+        1 => rng.next() as u32,
+        2 => (f64::from_bits(x) as f32).to_bits() ^ 0x8000_0000,
+        _ => (rng.next() as u32 & 0x807F_FFFF) | (127 + rng.below(30) as u32 - 15) << 23,
+    };
+    let int = match rng.below(3) {
+        0 => rng.next() as u32,
+        1 => f64::from_bits(x) as i32 as u32,
+        _ => rng.below(64) as u32,
+    };
+    (x, y, single, int)
 }
 
 #[test]
@@ -6855,8 +7241,8 @@ fn fpu_sums_leave_formats_a_387_does_not_take_to_the_80_bits_on_both_cores() {
 fn fpu_sums_in_fast_mode_are_the_doubles_on_both_cores() {
     // The same sums come out otherwise (1 and a bit a double hasn't, ...),
     // and the cores agree on them.
-    let exact = sums_of_80_bit_values(false);
-    let fast = sums_of_80_bit_values(true);
+    let exact = sums_of_80_bit_values(false, 0x037F);
+    let fast = sums_of_80_bit_values(true, 0x037F);
     let n = EXTENDED.len() * EXTENDED.len() * 60;
     let out = |rig: &Rig| (0..n as u32).map(|i| rig.cpu.bus.read_8((DATA + 0x8000 + i) as usize)).collect::<Vec<_>>();
     assert_ne!(out(&exact), out(&fast));
@@ -6901,12 +7287,13 @@ fn fpu_sums_in_fast_mode_run_without_the_handlers() {
 
 /// Every pair of `EXTENDED` added and subtracted both ways, in registers
 /// and with a double, the results stored as they are; in fast mode with
-/// `fast`. The recompiler's machine.
-fn sums_of_80_bit_values(fast: bool) -> Rig {
+/// `fast`, under FPU control word `control`. The recompiler's machine.
+fn sums_of_80_bit_values(fast: bool, control: u16) -> Rig {
     let (input, output) = (DATA, DATA + 0x8000);
     let n = EXTENDED.len() as u32;
     let (mut a, mut b) = twins(|rig| {
         rig.cpu.set_fpu_fast(fast);
+        rig.write16(DATA + 0x7F10, control);
         for k in 0..n * n {
             let at = input + 32 * k;
             for (o, (se, man)) in [(0, EXTENDED[(k % n) as usize]), (16, EXTENDED[(k / n) as usize])] {
@@ -6920,6 +7307,7 @@ fn sums_of_80_bit_values(fast: bool) -> Rig {
         rig.load(CODE, &asm32(CODE, |a| {
             let mut again = a.create_label();
             a.fninit()?;
+            a.fldcw(word_ptr(DATA + 0x7F10))?;
             a.mov(esi, input)?;
             a.mov(edi, output)?;
             a.mov(ecx, n * n)?;

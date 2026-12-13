@@ -339,21 +339,24 @@ impl CardsGl {
     /// the ToadForce's `toadforce` (`toadforce_picture`), or else the
     /// 3dfx card's that `run_voodoo` drew, each with `screen`'s pixels
     /// over it where they differ from `base` (the settings window,
-    /// messages). None if there is none to show.
+    /// messages), compared in the rows of `over` alone
+    /// (`overlay::band`). None if there is none to show.
     pub fn composite(
         &mut self,
         screen: &Frame,
         base: &Frame,
         toadforce: Option<&ToadForcePicture>,
+        over: std::ops::Range<usize>,
     ) -> Option<(glow::Texture, (u32, u32), u32)> {
         if let Some(picture) = toadforce {
+            let ramp = picture.ramp.as_ref();
             let (texture, size) =
-                self.toadforce.composite(&picture.surface, picture.ramp.as_ref(), screen, base)?;
+                self.toadforce.composite(&picture.surface, ramp, screen, base, over)?;
             return Some((texture, size, 1));
         }
         let mut voodoo = self.voodoo.borrow_mut();
         let voodoo = voodoo.as_mut()?;
-        let (texture, size) = voodoo.composite(&self.gl, screen, base)?;
+        let (texture, size) = voodoo.composite(&self.gl, screen, base, over)?;
         Some((texture, size, voodoo.scale()))
     }
 

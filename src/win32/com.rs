@@ -149,9 +149,14 @@ pub fn interface_of(cpu: &mut Cpu, dll: usize, this: u32) -> Option<(usize, u32)
     }
     crate::idle::reads_also(cpu, this, 8);
     let vtable = cpu.bus.guest_read_32(this);
-    let index =
-        (0..stubs::DLLS[dll].vtables.len()).find(|&i| stubs::vtable_address(dll, i) == vtable)?;
+    let index = vtable_index(dll, vtable)?;
     Some((index, cpu.bus.guest_read_32(this + 4)))
+}
+
+/// The place in the DLL `dll`'s list of its vtable at `address`, if
+/// one of its vtables is there.
+pub(crate) fn vtable_index(dll: usize, address: u32) -> Option<usize> {
+    stubs::vtable_at(dll, address)
 }
 
 /// Store `value` at the pointer `out` the program passed; false if it
@@ -175,7 +180,9 @@ pub struct Class {
     pub create: fn(&mut Cpu, &Guid, u32) -> u32,
 }
 
-/// The classes of the built-in DLLs.
+/// The classes of the built-in DLLs. A class factory keeps its class's
+/// place in this list (ole32.rs), also in saved states, so new classes
+/// go in a list of their own at its end.
 pub static CLASSES: &[&[Class]] = &[
     super::dinput::CLASSES,
     super::ddraw::CLASSES,
@@ -189,6 +196,7 @@ pub static CLASSES: &[&[Class]] = &[
     super::dxdiagn::CLASSES,
     super::oleaut32::CLASSES,
     super::msxml::CLASSES,
+    super::shell32::URL_CLASSES,
 ];
 
 /// Whether a DLL that a setup registers as the server of `class` makes its

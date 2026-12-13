@@ -259,18 +259,39 @@ pub struct DirSwitches {
 /// current directory). A switch may follow the path or another switch
 /// without a space (DIR\GAMES/W/P), and /-W, /-P and /-B turn theirs off
 /// again, as in MS-DOS 6.22. The switches it doesn't know are left out.
-pub fn parse_dir_args(args: &str) -> (DirSwitches, &str) {
+/// Text in double quotes is part of the path, spaces and slashes
+/// included, and the quotes are left out: Windows 98's COMMAND.COM lists
+/// `DIR "C:\Program Files"`, as it runs a quoted program's name.
+pub fn parse_dir_args(args: &str) -> (DirSwitches, String) {
     let mut switches = DirSwitches::default();
-    let mut path = "";
-    for token in args.split_whitespace() {
-        let mut parts = token.split('/');
-        if let Some(first) = parts.next().filter(|p| !p.is_empty() && path.is_empty()) {
-            path = first;
+    let mut path: Option<String> = None;
+    // Each word, split at spaces and tabs outside quotes, then at each
+    // slash outside quotes: the path, then its switches.
+    let mut words = Vec::new();
+    let mut word = vec![String::new()];
+    let mut quoted = false;
+    for c in args.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ' ' | '\t' if !quoted => {
+                words.push(std::mem::replace(&mut word, vec![String::new()]));
+            }
+            '/' if !quoted => word.push(String::new()),
+            _ => word.last_mut().expect("a word has a part").push(c),
+        }
+    }
+    words.push(word);
+    for word in words {
+        let mut parts = word.into_iter();
+        if let Some(first) = parts.next().filter(|p| !p.is_empty())
+            && path.is_none()
+        {
+            path = Some(first);
         }
         for switch in parts {
             let (on, name) = match switch.strip_prefix('-') {
                 Some(name) => (false, name),
-                None => (true, switch),
+                None => (true, switch.as_str()),
             };
             match name.to_ascii_uppercase().as_str() {
                 "W" => switches.wide = on,
@@ -280,7 +301,7 @@ pub fn parse_dir_args(args: &str) -> (DirSwitches, &str) {
             }
         }
     }
-    (switches, path)
+    (switches, path.unwrap_or_default())
 }
 
 /// Columns DIR /W prints a name in, and names to a line.
@@ -292,10 +313,33 @@ impl ShellCommand for DirCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         // DIR [d:][path][pattern] [/W] [/P] [/B]
         let (switches, arg) = parse_dir_args(args);
-        let Some((drive, spec)) = search_spec(cpu, arg) else {
+        let Some((drive, mut spec)) = search_spec(cpu, &arg) else {
             print_string(cpu, "Invalid drive specification\r\n");
             return;
         };
+        // Directories + hidden + system
+        let mut listed = cpu.bus.disk.list_directory(&spec, 0x16);
+        let missed = match &listed {
+            Ok(entries) => entries.is_empty(),
+            Err(error) => *error != 0x05,
+        };
+        if missed {
+            // A path that DOS's 8.3 names don't find, by its long names:
+            // on a disk image they can't find "Square Soft, Inc", which
+            // Windows 98 SE's COMMAND.COM lists on its FAT disk
+            // (fixtures/probe-host-aliases). CD and IF EXIST look again
+            // by long names too.
+            let was = cpu.bus.disk.set_long_name_call(true);
+            if let Some((_, long_spec)) = search_spec(cpu, &arg) {
+                let again = cpu.bus.disk.list_directory(&long_spec, 0x16);
+                if again.as_ref().is_ok_and(|entries| !entries.is_empty()) {
+                    spec = long_spec;
+                    listed = again;
+                }
+            }
+            cpu.bus.disk.set_long_name_call(was);
+        }
+        cpu.bus.log_listing_notes();
         let letter = drive_letter(drive);
 
         let mut lines = Vec::new();
@@ -313,9 +357,6 @@ impl ShellCommand for DirCommand {
         // /B leaves out the directory it continues in.
         let continuing = (!switches.bare).then_some(directory);
 
-        // Directories + hidden + system
-        let listed = cpu.bus.disk.list_directory(&spec, 0x16);
-        cpu.bus.log_listing_notes();
         let entries = match listed {
             Ok(entries) if !entries.is_empty() => entries,
             failed => {
