@@ -15,20 +15,45 @@
 //! window, as its PIF (or _DEFAULT.PIF) says, and when it ends its
 //! machine goes, with whatever it left in memory.
 //!
+//! On Windows 98 SE the DOS program runs beside the program that started
+//! it, which goes on at once: CreateProcessA returns before the DOS
+//! program has run, its exit code is STILL_ACTIVE until it ends, and
+//! the caller can watch for what it writes as it runs. CREATE_SUSPENDED
+//! holds no DOS program: it starts at once all the same, and
+//! ResumeThread of its thread fails, giving FFFFFFFFh
+//! (fixtures/probe-dos-child-suspended).
+//!
 //! The built-in Windows runs in one DOS process of the built-in DOS (the
 //! one DOS started the first Windows program in), whose real mode it
 //! still has: the real-mode code it calls for its programs (realmode.rs)
 //! runs there. A DOS program starts there too, as that process's child:
-//! when the service that started it returns, the system calls DOS's
-//! EXEC in real mode, with the caller's context kept in a real-mode frame
-//! (`Kind::Exec`), and the Windows programs wait while the DOS program
-//! runs, full screen. When it ends, DOS goes back to the code that called
-//! EXEC, which returns to the system (`ended`): the process and thread
-//! objects get its exit code, the screen gets the desktop back, and the
-//! caller goes on after its call, having been told that the program
-//! started. So a program that waits for the one it started
-//! (WaitForSingleObject, GetExitCodeProcess, GetModuleUsage, a loop
-//! looking for a file the program writes) finds it ended.
+//! the system calls DOS's EXEC in real mode, with the context it goes
+//! on in kept in a real-mode frame (`Kind::Exec`), and the Windows
+//! programs wait while the DOS program runs, full screen. When it ends,
+//! DOS goes back to the code that called EXEC, which returns to the
+//! system (`ended`): the process and thread objects get its exit code,
+//! the screen gets the desktop back, and the Windows programs go on.
+//!
+//! A Win32 program's DOS program starts when no Windows thread can run
+//! (`start_waiting`, from the idle loop), and the program that started
+//! it goes on until then: a wait for the DOS program, a Sleep, an empty
+//! message queue or the end of the program's last thread lets it start.
+//! That is as close to running beside it as one first megabyte allows.
+//! Once it starts, it runs to its end while the Windows programs wait,
+//! so a program that watches it as it runs (a loop that sleeps and
+//! looks for a file the DOS program writes) sees all of its work at
+//! once, where Windows 98 lets the two take turns. A program that waits
+//! for it without letting a thread block (a loop that never sleeps)
+//! waits for ever. If the session's last process ends first, DOS runs
+//! the program after the session (`session_ending`): Crimson Skies'
+//! setup starts a batch file that deletes the setup's own program, in a
+//! loop that ends once the setup has ended and its file isn't in use.
+//!
+//! A Win16 task's DOS program starts when the service that started it
+//! returns, and the task goes on after it has ended, having been told
+//! that the program started. So a task that waits for the one it
+//! started (GetModuleUsage, a loop looking for a file the program
+//! writes) finds it ended.
 //!
 //! That is what a full-screen DOS box does on Windows 98, but for the
 //! Windows programs, which go on running there behind it. It shares
@@ -37,7 +62,7 @@
 //! the program that started it (directories.rs).
 //!
 //! The rest of a virtual machine waits for later: the Windows programs
-//! running beside the DOS program, a window for it, and a first megabyte
+//! taking turns with the DOS program, a window for it, and a first megabyte
 //! of its own. They need a second copy of the first megabyte and of
 //! DOS's state, switched with the processor's context, as the VMM does.
 //! The parts the DOS program can leave behind are put back here, as
@@ -188,11 +213,17 @@ impl Machine {
     }
 }
 
+/// The W32 section's version that added the DOS programs that wait for
+/// the Windows programs to block (`State::waiting`).
+pub const DOSVM_WAITING: u16 = 180;
+
 /// The DOS program waiting for the service that started it to return,
-/// and the one running.
+/// those that wait for no Windows thread to be able to run, in the order
+/// they were started, and the one running.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pending: Option<Session>,
+    waiting: crate::savestate::Since<DOSVM_WAITING, Vec<Session>>,
     running: Option<Session>,
 }
 
@@ -201,8 +232,8 @@ impl State {
     /// A state in which a DOS program runs, with nothing to go back to.
     pub fn test_running() -> State {
         State {
-            pending: None,
             running: Some(Session::default()),
+            ..State::default()
         }
     }
 }
@@ -537,16 +568,20 @@ pub(crate) fn shrink_dos_process(cpu: &mut Cpu) {
     let _ = crate::mcb::resize(&mut cpu.bus, psp, keep);
 }
 
-/// Whether a DOS program the service started waits to run
-/// (`start_pending`).
-pub fn is_pending(cpu: &Cpu) -> bool {
-    cpu.bus.win32.dosvm.pending.is_some()
+/// Whether a DOS program the service started is to run as the service
+/// returns (`start_pending`): one a Win16 task started.
+pub fn starts_now(cpu: &Cpu) -> bool {
+    cpu.bus.win32.dosvm.pending.is_some() && crate::win16::current_task(cpu).is_some()
 }
 
 /// The service that started a DOS program returned (or the program's
-/// code it called is about to go on): the program starts, and the
-/// caller goes on after it ends. Called once the service is done, when
-/// nothing of it can be undone for a page fault.
+/// code it called is about to go on). Called once the service is done,
+/// when nothing of it can be undone for a page fault.
+///
+/// A Win32 program's DOS program waits until no Windows thread can run
+/// (`start_waiting`), or until the session ends (`session_ending`), and
+/// the caller goes on at once. A Win16 task's starts now, and the task
+/// goes on after it ends.
 pub fn start_pending(cpu: &mut Cpu) {
     if cpu.bus.win32.dosvm.pending.is_none() {
         return;
@@ -556,9 +591,105 @@ pub fn start_pending(cpu: &mut Cpu) {
     if !cpu.pm() || realmode::waiting(cpu) {
         return;
     }
-    let Some(mut session) = cpu.bus.win32.dosvm.pending.take() else {
+    let Some(session) = cpu.bus.win32.dosvm.pending.take() else {
         return;
     };
+    if crate::win16::current_task(cpu).is_none() {
+        cpu.bus.log_string(&format!(
+            "[W32] {} waits until no Windows thread can run",
+            session.path
+        ));
+        cpu.bus.win32.dosvm.waiting.push(session);
+        return;
+    }
+    start(cpu, session);
+}
+
+/// No Windows thread can run: the first DOS program that waits starts,
+/// in the context of the idle loop, which goes on once it ends. Whether
+/// one did.
+pub fn start_waiting(cpu: &mut Cpu) -> bool {
+    let dosvm = &mut cpu.bus.win32.dosvm;
+    if dosvm.waiting.is_empty() || dosvm.running.is_some() || dosvm.pending.is_some() {
+        return false;
+    }
+    if !cpu.pm() || realmode::waiting(cpu) {
+        return false;
+    }
+    let session = cpu.bus.win32.dosvm.waiting.remove(0);
+    start(cpu, session);
+    true
+}
+
+/// The session's last process ended with DOS programs still waiting to
+/// start: DOS runs them, in order, once the session has ended, as the
+/// command lines they were given, each in its folder. Windows 98 has
+/// run them beside the program that started them, which has ended,
+/// and the DOS prompt comes back to the folders it had. Their process
+/// objects go with the session's.
+pub fn session_ending(cpu: &mut Cpu) {
+    let waiting = std::mem::take(&mut *cpu.bus.win32.dosvm.waiting);
+    if waiting.is_empty() {
+        return;
+    }
+    let (drive, dirs) = cpu.bus.disk.current_directories();
+    let letter = |drive: u8| (b'A' + drive) as char;
+    let mut lines = Vec::new();
+    for session in waiting {
+        let base = (session.block as u32) << 4;
+        let (name, tail) = super::dos(cpu, |cpu| {
+            let mut name = vec![0u8; MAX_PATH];
+            cpu.bus.guest_read_bytes(base + PATH as u32, &mut name);
+            let mut tail = vec![0u8; MAX_TAIL + 1];
+            cpu.bus.guest_read_bytes(base + TAIL as u32, &mut tail);
+            let _ = crate::mcb::free(&mut cpu.bus, session.block);
+            (name, tail)
+        });
+        let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(name.len())];
+        let tail = &tail[1..=(tail[0] as usize).min(MAX_TAIL)];
+        let line = format!(
+            "@{}{}",
+            crate::dosstr::from_bytes(name),
+            crate::dosstr::from_bytes(tail)
+        );
+        let folder = session.directory.as_bytes();
+        let into = match folder {
+            [d, b':', rest @ ..] if d.is_ascii_alphabetic() => {
+                Some((d.to_ascii_uppercase(), crate::dosstr::from_bytes(rest)))
+            }
+            _ => None,
+        };
+        cpu.bus.log_string(&format!(
+            "[W32] {} starts as the session ends: DOS runs it",
+            session.path
+        ));
+        match into {
+            Some((d, rest)) => {
+                let short = super::kernel32::path::short_path(cpu, &session.directory);
+                let rest = short.get(2..).map_or(rest, str::to_string);
+                let rest = if rest.is_empty() { "\\".to_string() } else { rest };
+                // The drive's own folder, which CD changes, comes back
+                // after the program, and then the drive DOS was on.
+                let own = dirs
+                    .iter()
+                    .find(|(i, _)| letter(*i) as u8 == d)
+                    .map_or(String::new(), |(_, dir)| dir.clone());
+                lines.push(format!("@{}:", d as char));
+                lines.push(format!("@CD {}", rest));
+                lines.push(line);
+                lines.push(format!("@CD \\{}", own));
+                lines.push(format!("@{}:", letter(drive)));
+            }
+            None => lines.push(line),
+        }
+    }
+    cpu.batch.push_lines(&lines);
+}
+
+/// Start the DOS program `session` from the system's service or idle
+/// loop now running: the caller's context is kept, and it goes on when
+/// the program ends (`ended`).
+fn start(cpu: &mut Cpu, mut session: Session) {
     let ctx = Context::of(cpu);
     let mut vectors = vec![0u8; VECTORS];
     super::dos(cpu, |cpu| cpu.bus.guest_read_bytes(0, &mut vectors));
@@ -708,4 +839,8 @@ crate::state_fields!(Machine {
     mouse,
     memory,
 });
-crate::state_fields!(State { pending, running });
+crate::state_fields!(State {
+    pending,
+    waiting,
+    running
+});
