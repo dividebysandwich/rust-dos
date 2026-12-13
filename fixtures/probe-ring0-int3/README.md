@@ -43,6 +43,6 @@ as in VXFLAT.VXD, raises the same vector 3. The IDT's base in the log
 is an address, which can change from one machine or run to the next.
 
 `results-rust-dos-main.txt` is the same program on rust-dos's built-in
-Windows at main fe05e6189: it ended at the first INT 3, with "exception
+Windows at main fe05e6189: it ended at the first INT 3 (its log stops there), with "exception
 03h in the system". `results-rust-dos-branch.txt` is the same on this
 change, which goes on as Windows 98 SE does.
