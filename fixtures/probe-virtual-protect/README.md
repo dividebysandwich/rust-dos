@@ -25,13 +25,25 @@ i686-w64-mingw32-gcc -march=i386 -Wall -Wextra -Werror -Os -nostdlib \
     -lkernel32 -luser32
 ```
 
-## The run
+## The runs
 
-`results-win98se-s3.txt`: Windows 98 SE (GetVersion C0000A04),
-installed on a disk image and booted inside rust-dos on a Pentium II
-with 128 MB and an S3 Trio64, ran the probe from the `run=` line of its
-WIN.INI. The log was read from the disk image after the run, with CRLF
-turned into LF.
+Windows 98 SE (GetVersion C0000A04) ran the probe twice, from the
+`run=` line of its WIN.INI, and both logs are the same:
+
+- `results-win98se-86box.txt`: in 86Box, on `tools/guest_probe.py`'s
+  standard machine (an AOpen AX6BC with a Pentium II at 350 MHz),
+  started with
+
+  ```sh
+  python tools/guest_probe.py --kind windows --image w98se.img \
+      --put 'VPROT.EXE=C:\VPROT\VPROT.EXE' --run 'C:\VPROT\VPROT.EXE' \
+      --log 'C:\VPROT\VPROT.TXT' --done done \
+      --out fixtures/probe-virtual-protect/results-win98se-86box.txt
+  ```
+
+- `results-win98se-s3.txt`: installed on a disk image and booted inside
+  rust-dos on a Pentium II with 128 MB and an S3 Trio64. The log was
+  read from the disk image after the run, with CRLF turned into LF.
 
 ## Results
 
