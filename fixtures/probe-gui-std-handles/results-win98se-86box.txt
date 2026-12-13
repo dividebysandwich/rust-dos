@@ -4,8 +4,8 @@ shell: flags 1, hStdInput 00000000, hStdOutput 00000000, hStdError 00000000
   GetStdHandle(-12) = ffffffff, error 6, GetFileType 0
   MSVCRT 78000000
   fd 0: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
-  fd 1: _get_osfhandle ffffffff, osfhnd 00000000, osfile 00
-  fd 2: _get_osfhandle ffffffff, osfhnd 00000000, osfile 00
+  fd 1: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
+  fd 2: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
   _write(1) = -1, errno 9
 dos box: flags 401, hStdInput 00000000, hStdOutput 000011a2, hStdError 00000000
   GetStdHandle(-10) = ffffffff, error 6, GetFileType 0
@@ -13,7 +13,7 @@ dos box: flags 401, hStdInput 00000000, hStdOutput 000011a2, hStdError 00000000
   GetStdHandle(-12) = ffffffff, error 6, GetFileType 0
   MSVCRT 78000000
   fd 0: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
-  fd 1: _get_osfhandle ffffffff, osfhnd 00000000, osfile 00
-  fd 2: _get_osfhandle ffffffff, osfhnd 00000000, osfile 00
+  fd 1: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
+  fd 2: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
   _write(1) = -1, errno 9
 done
