@@ -8661,7 +8661,7 @@ fn virtual_query_gives_the_image_as_windows_98_does() {
 fn virtual_alloc_keeps_protections_as_windows_98_does() {
     const MEM_COMMIT_RESERVE: i32 = 0x3000;
     const MEM_RESERVE: i32 = 0x2000;
-    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "GetLastError"];
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "GetLastError", "SetLastError"];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     let (code, text) = run(
         "virtual_alloc_98",
@@ -8675,6 +8675,8 @@ fn virtual_alloc_keeps_protections_as_windows_98_does() {
                 [(MEM_COMMIT_RESERVE, 0x08), (MEM_RESERVE, 0x80)].into_iter().enumerate()
             {
                 let mut skip = a.create_label();
+                push_args(a, &[0])?;
+                a.call(f("SetLastError"))?;
                 push_args(a, &[0, 0x2000, kind, protect])?;
                 a.call(f("VirtualAlloc"))?;
                 a.test(eax, eax)?;

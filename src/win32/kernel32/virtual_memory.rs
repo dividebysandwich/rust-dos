@@ -53,12 +53,17 @@ pub(super) fn valid_protection(protect: u32) -> bool {
     (protect & 0xFF).count_ones() == 1 && protect & !(0xFF | PAGE_NOCACHE) == 0 && !copy
 }
 
-/// The protection Windows 98 SE keeps for pages protected, committed or
-/// reserved with `protect`, which VirtualProtect and VirtualQuery give
-/// back, AllocationProtect included. Its pages have no execute
-/// permission of their own: PAGE_EXECUTE and PAGE_EXECUTE_READ read back
-/// as PAGE_READONLY, PAGE_EXECUTE_READWRITE as PAGE_READWRITE, and
-/// PAGE_NOCACHE is dropped (fixtures/probe-virtual-protect).
+/// The protection Windows 98 SE keeps for pages protected with
+/// `protect`, or allocated with it by VirtualAlloc, which VirtualProtect
+/// and VirtualQuery give back, AllocationProtect included. Its pages
+/// have no execute permission of their own: PAGE_EXECUTE and
+/// PAGE_EXECUTE_READ read back as PAGE_READONLY, PAGE_EXECUTE_READWRITE
+/// as PAGE_READWRITE (fixtures/probe-virtual-protect). PAGE_NOCACHE is
+/// dropped, which the probe shows for VirtualProtect. The probe doesn't
+/// show VirtualAlloc's MEM_COMMIT of pages already reserved, with an
+/// execute protection, or of a SEC_RESERVE mapping's view, which take
+/// the same value here. VirtualProtect and VirtualAlloc store this
+/// value, so no page holds an execute protection.
 fn kept_protection(protect: u32) -> u32 {
     match protect & 0xFF {
         PAGE_EXECUTE | PAGE_EXECUTE_READ => PAGE_READONLY,
@@ -295,7 +300,6 @@ fn protect(cpu: &mut Cpu, index: usize, at: u32, size: u32, protect: u32, old: u
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     };
-    let previous = kept_protection(previous);
     cpu.bus.guest_write_32(old, previous);
     if cpu.bus.guest_faulted() {
         return None;
@@ -362,13 +366,9 @@ fn query(process: &Process, bus: &Bus, at: u32) -> [u32; 7] {
             .map_or(arena_end, |start| start.min(arena_end));
         return [page, 0, 0, end - page, MEM_FREE, PAGE_NOACCESS, 0];
     };
-    // The run ends where the protection Windows 98 SE reports changes:
-    // pages of a mapping's view committed with an execute protection
-    // keep it, and read back as `kept_protection` gives it.
     let state = |page: u32| {
         protection(memory.entry(bus, page).unwrap_or(0))
             .or_else(|| mapping::unread_protection(bus, process, page))
-            .map(kept_protection)
     };
     let first = state(page);
     let mut end = page + PAGE;

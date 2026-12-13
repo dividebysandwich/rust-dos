@@ -76,9 +76,10 @@ writes `C:\VALLOC\VALLOC.TXT`, is built as `vprot.c` is, and ran in
   PAGE_EXECUTE_READ the old protection and VirtualQuery's `Protect`
   say PAGE_READONLY (2), after PAGE_EXECUTE_READWRITE PAGE_READWRITE
   (4). PAGE_NOCACHE is dropped. VirtualAlloc does the same with them:
-  memory reserved or committed with PAGE_EXECUTE or PAGE_EXECUTE_READ
-  gives 2 as its `AllocationProtect` and `Protect`, with
-  PAGE_EXECUTE_READWRITE 4 (valloc).
+  memory committed with PAGE_EXECUTE or PAGE_EXECUTE_READ gives 2 as its
+  `AllocationProtect` and `Protect`, and memory reserved with them 2 as
+  its `AllocationProtect`, with PAGE_EXECUTE_READWRITE 4 (valloc). After
+  VirtualProtect with PAGE_EXECUTE, VirtualQuery says 2.
 - PAGE_WRITECOPY, PAGE_EXECUTE_WRITECOPY and PAGE_GUARD are refused
   with ERROR_INVALID_PARAMETER (87), as are an address outside the
   program's memory and a value that isn't a protection. VirtualAlloc
