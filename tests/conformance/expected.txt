@@ -203,7 +203,7 @@ kernel32/environ: skipped environ.c:387
 kernel32/environ: skipped environ.c:468
 kernel32/fiber: fiber: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/fiber: skipped fiber.c:190
-kernel32/file: file: 489802 tests executed (0 marked as todo, 0 failures), 14 skipped.
+kernel32/file: file: 489803 tests executed (0 marked as todo, 0 failures), 14 skipped.
 kernel32/file: skipped file.c:757
 kernel32/file: skipped file.c:926 (x2)
 kernel32/file: skipped file.c:924
@@ -325,6 +325,7 @@ msvcrt/string: skipped string.c:1201
 msvcrt/time: time: 29 tests executed (0 marked as todo, 0 failures), 1 skipped.
 msvcrt/time: skipped time.c:66
 msvfw32/msvfw: msvfw: 12 tests executed (0 marked as todo, 0 failures), 0 skipped.
+ole32/advhold: advhold: 57 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/compobj: compobj: 125 tests executed (0 marked as todo, 1 failure), 6 skipped.
 ole32/compobj: skipped compobj.c:278
 ole32/compobj: skipped compobj.c:356
@@ -336,14 +337,47 @@ ole32/compobj: skipped compobj.c:1328
 ole32/dragdrop: dragdrop: 16 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/dropreg: dropreg: 60 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/hglobalstream: hglobalstream: 93 tests executed (0 marked as todo, 0 failures), 0 skipped.
+ole32/miscstat: miscstat: 33 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/propvariant: propvariant: 245 tests executed (0 marked as todo, 0 failures), 53 skipped.
 ole32/propvariant: skipped propvariant.c:167 (x52)
 ole32/propvariant: skipped propvariant.c:174
-oleaut32/safearray: safearray: 10966 tests executed (0 marked as todo, 50 failures), 0 skipped.
-oleaut32/safearray: failed safearray.c:757 (x3)
-oleaut32/safearray: failed safearray.c:765 (x3)
-oleaut32/safearray: failed safearray.c:862 (x22)
-oleaut32/safearray: failed safearray.c:868 (x22)
+oleaut32/fontdisp: fontdisp: 58 tests executed (0 marked as todo, 0 failures), 0 skipped.
+oleaut32/safearray: safearray: 10966 tests executed (0 marked as todo, 22 failures), 0 skipped.
+oleaut32/safearray: failed safearray.c:862 (x11)
+oleaut32/safearray: failed safearray.c:868 (x11)
+oleaut32/varformat: varformat: 529 tests executed (0 marked as todo, 0 failures), 1 skipped.
+oleaut32/varformat: skipped varformat.c:492
+oleaut32/vartest: vartest: 1025074 tests executed (0 marked as todo, 29 failures), 1 skipped.
+oleaut32/vartest: skipped vartest.c:128
+oleaut32/vartest: failed vartest.c:1106
+oleaut32/vartest: failed vartest.c:1107
+oleaut32/vartest: failed vartest.c:1353
+oleaut32/vartest: failed vartest.c:1490
+oleaut32/vartest: failed vartest.c:1494
+oleaut32/vartest: failed vartest.c:1498
+oleaut32/vartest: failed vartest.c:1517
+oleaut32/vartest: failed vartest.c:1521
+oleaut32/vartest: failed vartest.c:1525
+oleaut32/vartest: failed vartest.c:1644
+oleaut32/vartest: failed vartest.c:1655
+oleaut32/vartest: failed vartest.c:1656
+oleaut32/vartest: failed vartest.c:1657
+oleaut32/vartest: failed vartest.c:1658
+oleaut32/vartest: failed vartest.c:1659
+oleaut32/vartest: failed vartest.c:1660
+oleaut32/vartest: failed vartest.c:1661
+oleaut32/vartest: failed vartest.c:1662
+oleaut32/vartest: failed vartest.c:1663
+oleaut32/vartest: failed vartest.c:1664
+oleaut32/vartest: failed vartest.c:1665
+oleaut32/vartest: failed vartest.c:1666
+oleaut32/vartest: failed vartest.c:1667
+oleaut32/vartest: failed vartest.c:1668
+oleaut32/vartest: failed vartest.c:1669
+oleaut32/vartest: failed vartest.c:1671
+oleaut32/vartest: failed vartest.c:1672
+oleaut32/vartest: failed vartest.c:1673
+oleaut32/vartest: failed vartest.c:1674
 quartz/avisplitter: avisplitter: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
 quartz/avisplitter: skipped avisplitter.c:466
 quartz/dsoundrender: dsoundrender: 0 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -395,6 +429,7 @@ user32/input: skipped input.c:1529
 user32/input: skipped input.c:1597
 user32/listbox: listbox: 534 tests executed (0 marked as todo, 4 failures), 0 skipped.
 user32/listbox: failed listbox.c:257 (x4)
+user32/menubar: menubar: 20 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -415,7 +450,7 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 13462 tests executed (0 marked as todo, 314 failures), 6 skipped.
+user32/msg: msg: 13441 tests executed (0 marked as todo, 313 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: skipped msg.c:12177
 user32/msg: failed msg.c:10734 (x28)
@@ -505,7 +540,7 @@ user32/msg: failed msg.c:3826
 user32/msg: failed msg.c:3828
 user32/msg: failed msg.c:3843
 user32/msg: failed msg.c:3871 (x13)
-user32/msg: failed msg.c:3874 (x7)
+user32/msg: failed msg.c:3874 (x6)
 user32/msg: failed msg.c:3882
 user32/msg: failed msg.c:5455
 user32/msg: failed msg.c:5475 (x2)

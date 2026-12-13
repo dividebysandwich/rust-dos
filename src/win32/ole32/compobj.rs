@@ -407,6 +407,61 @@ fn wide_at(cpu: &mut Cpu, at: u32) -> String {
     text
 }
 
+/// OleRegGetMiscStatus(clsid, aspect, out): the OLEMISC bits the
+/// registry gives the class for the aspect, from
+/// HKEY_CLASSES_ROOT\CLSID\{clsid}\MiscStatus, its subkey named by the
+/// aspect in decimal taking the place of its own value. Windows 98 SE
+/// reads each value as strtol reads text in base 10 (leading spaces, a
+/// sign, the digits up to the first other character, clamped to a
+/// LONG), so a value that is no number, or none, is 0. The class not
+/// registered is REGDB_E_CLASSNOTREG; a class with no MiscStatus key
+/// has 0 (fixtures/probe-ole-misc-status).
+pub fn ole_reg_get_misc_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[clsid, aspect, out] = args else {
+        unreachable!()
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(E_INVALIDARG);
+    }
+    let Some(clsid) = Guid::read(cpu, clsid) else {
+        return Some(E_INVALIDARG);
+    };
+    let class = format!("CLSID\\{}", clsid);
+    if !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &class) {
+        return Some(REGDB_E_CLASSNOTREG);
+    }
+    let misc = format!("{class}\\MiscStatus");
+    if !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &misc) {
+        return Some(S_OK);
+    }
+    let for_aspect = format!("{misc}\\{aspect}");
+    let key = if registry::key_exists(cpu, HKEY_CLASSES_ROOT, &for_aspect) {
+        for_aspect
+    } else {
+        misc
+    };
+    let text = class_value(cpu, &key).unwrap_or_default();
+    com::write_out(cpu, out, strtol(&text) as u32);
+    Some(S_OK)
+}
+
+/// The number at the start of `text` as C's strtol reads it in base 10,
+/// clamped to an i32.
+fn strtol(text: &str) -> i32 {
+    let t = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
+    let (negative, digits) = match t.as_bytes().first() {
+        Some(b'-') => (true, &t[1..]),
+        Some(b'+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let mut n: i64 = 0;
+    for d in digits.bytes().take_while(u8::is_ascii_digit) {
+        n = (n * 10 + (d - b'0') as i64).min(1 << 32);
+    }
+    let n = if negative { -n } else { n };
+    n.clamp(i32::MIN as i64, i32::MAX as i64) as i32
+}
+
 /// The ProgID's CLSID, as HKEY_CLASSES_ROOT\<ProgID>\CLSID names it.
 pub fn prog_id_class(cpu: &mut Cpu, prog_id: &str) -> Option<Guid> {
     Guid::parse(&class_value(cpu, &format!("{}\\CLSID", prog_id))?)

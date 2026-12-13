@@ -67,29 +67,32 @@ end elsewhere: look at the pictures.
   `savegame.wld` ("saved"). Up for 4 s walks Luke into another zone
   ("moved"). Ctrl+L, Load World, asks whether to discard the current
   world ("discard-question"), Enter answers Yes, and the Open dialog
-  lists `savegame.wld` ("open-dialog"). The plan types `savegame.wld`
-  over the selected `*.wld` and presses Enter, and the game is back in
-  the zone it saved, with Luke where he was ("loaded").
+  lists `savegame.wld` ("open-dialog"). The plan types `savegame`, the
+  name Save World offered, over the selected `*.wld` and presses Enter.
+  The dialog adds the game's default extension `wld` (`lpstrDefExt`)
+  before it checks that the file is there, as Windows 98 SE's does
+  (fixtures/probe-file-dialog-defext), and the game is back in the zone
+  it saved, with Luke where he was ("loaded").
 - **What it reaches:** COMDLG32's Explorer-style dialogs,
   `GetSaveFileNameA` and `GetOpenFileNameA` once each, a message box,
   and the world file written to the overlay and read back.
-- **Limits:** the name typed in the Open dialog has its extension. The game
-  asks for the default extension `wld` (`lpstrDefExt`) with
-  `OFN_FILEMUSTEXIST`, and Microsoft's documentation of OPENFILENAMEA
-  (`lpstrDefExt`) says that the dialog adds that extension to a name typed
-  without one. Main's Explorer-style dialog checks that the file exists
-  before it adds the extension (`open` in `src/win32/comdlg32/explorer.rs`),
-  so `savegame` alone gets "File not found" there (#3951). "loaded" and
-  "saved" differ in the mouse pointer's place and in a few single pixels
-  scattered over the view.
+- **Limits:** "loaded" and "saved" differ in the mouse pointer's place and
+  in a few single pixels scattered over the view. A build before #3951's
+  fix checked that the file was there before it added the extension, so
+  `savegame` got "File not found", and "loaded" shows that message in
+  front of the Open dialog.
 
 ## Results
 
-Build: main at 27ed7004c (XXH3-128 of the program
-`4b06cac7e911c9734bacf956c789c63f`), with the runner at bc83f6175. Each
-plan ran twice on that build, and `compare.py --repeat` found the runs
-identical: the same pictures, answers, audio peaks, instruction counts
-and the wait met at the same time.
+dagobah: main at 27ed7004c (XXH3-128 of the program
+`4b06cac7e911c9734bacf956c789c63f`), with the runner at bc83f6175.
+save-load: #4030's branch at b1eca21c2 (XXH3-128 of the program
+`8345aac842dd82463f99ed64c79a1551`), with its runner. Each plan ran
+twice on its build, and `compare.py --repeat` found the runs identical:
+the same pictures, answers, audio peaks, instruction counts and the
+wait met at the same time. On main at aca3a546e, save-load gives the
+same results up to "loaded", where the Open dialog shows "File not
+found".
 
 The wait "arrival", the same in both scenes:
 
@@ -119,4 +122,4 @@ save-load:
 | arrival+14000 | 19470000010 | 422515607 | `00e919254bf4b146c60905b5febbc94f` | `73414dd572783d7b27aab84d77e2436e` | 32512 |
 | arrival+16000 | 21470000010 | 422638903 | `c8c016a3b60822e92b81c0fe9094bb0d` | `1db1abf3d5af6cd5a445ed0ff0991ed8` | 3802 |
 | arrival+18000 | 23470000010 | 422858574 | `69838e7d4586c9d86a69e6e5f9aa6f5c` | `a690b3ea92916ad3e0363bb928ae19cc` | 3604 |
-| arrival+21000 | 26470000010 | 502225470 | `93fffd4837ca90dd33634344baf3bce4` | `b60fc0b6649f91e39d8e970e69e9534a` | 32064 |
+| arrival+21000 | 26470000010 | 502238768 | `009c25818e6fed35ca98b6b20ab03ce1` | `28eea9606e972887cb8a67ffb23da470` | 31511 |

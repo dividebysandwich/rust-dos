@@ -1900,7 +1900,7 @@ fn default_exception(cpu: &mut Cpu, exception: u8, error: u32, mut ctx: Context)
         13 if error == 0 && instruction_byte(cpu, &ctx) == Some(0xF4) => {
             ctx.eip = ctx.eip.wrapping_add(1);
             resume(cpu, &ctx);
-            cpu.state = CpuState::Halted;
+            crate::exec::trapped_hlt(cpu);
         }
         _ => {
             let message = format!(

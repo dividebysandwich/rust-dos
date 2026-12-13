@@ -415,8 +415,13 @@ fn spawn_windows(
     })?;
     // The program Explorer, a game's launcher or its autorun started is
     // the one the settings window asks the almanac about, as one started
-    // from the DOS prompt is (exec.rs's `load_program`).
-    cpu.almanac.last_program = Some(path);
+    // from the DOS prompt is (exec.rs's `load_program`). The built-in
+    // Windows's own programs (dll_files.rs), such as the Explorer or the
+    // Notepad a setup starts as it ends, leave the program before them:
+    // the almanac knows nothing of them.
+    if !cpu.bus.disk.is_system_entry(&path) {
+        cpu.almanac.last_program = Some(path);
+    }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
     Ok(handles(cpu, created.process, created.thread))

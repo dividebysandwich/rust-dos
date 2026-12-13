@@ -289,7 +289,9 @@ pub(super) fn get_full_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The 8.3 name of the entry `name` of the directory `dir` (a full
-/// path): its own on drives that have no long names.
+/// path): its own on drives that have no long names. The alias DOSBox's
+/// rule gave an entry gives the alias it has
+/// (`DiskController::old_alias_entry`).
 fn short_name(cpu: &Cpu, dir: &str, name: &str) -> String {
     let names = cpu.bus.disk.long_names(dir).unwrap_or_default();
     let upper = name.to_ascii_uppercase();
@@ -297,7 +299,9 @@ fn short_name(cpu: &Cpu, dir: &str, name: &str) -> String {
         .iter()
         .find(|(long, _)| long.eq_ignore_ascii_case(name))
         .or_else(|| names.iter().find(|(_, short)| *short == upper))
-        .map_or(upper, |(_, short)| short.clone())
+        .cloned()
+        .or_else(|| cpu.bus.disk.old_alias_entry(dir, name))
+        .map_or(upper, |(_, short)| short)
 }
 
 /// The path `path` with each name its 8.3 one, as GetShortPathNameA makes
@@ -1018,6 +1022,16 @@ pub(crate) fn find_entries(cpu: &Cpu, dir: &str, pattern: &str) -> Result<Vec<Fi
         _ => 2,
     };
     entries.sort_by_key(dots);
+    // A name with a "~" that no entry has may be the alias DOSBox's rule
+    // gave one (`DiskController::old_alias_entry`): the search finds that
+    // entry, as CreateFileA does, by the alias it has.
+    if entries.is_empty()
+        && !has_wildcards(pattern)
+        && let Some((_, short)) = disk.old_alias_entry(dir, pattern)
+        && !short.eq_ignore_ascii_case(pattern)
+    {
+        return find_entries(cpu, dir, &short);
+    }
     Ok(entries)
 }
 

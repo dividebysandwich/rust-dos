@@ -1,0 +1,94 @@
+GetVersion C0000A04
+CoInitialize 00000000
+CoCreateInstance(InternetShortcut, IUniformResourceLocatorA) 00000000
+  GetURL after nothing 00000001 pointer 00000000
+QueryInterface(IUnknown) 00000000, an interface
+QueryInterface(IUniformResourceLocatorW) 00000000, an interface
+QueryInterface(IShellLinkA) 00000000, an interface
+QueryInterface(IPersistFile) 00000000, an interface
+QueryInterface(IPersist) 00000000, an interface
+QueryInterface(IPersistStream) 00000000, an interface
+QueryInterface(IDispatch) 80004002, null
+SetURL("http://www.example.com/a b", 0) 00000000
+  GetURL after it 00000000 "http://www.example.com/a b"
+SetURL("www.example.com", 0) 80041001
+  GetURL after it 00000000 "http://www.example.com/a b"
+SetURL("www.example.com", 1) 00000000
+  GetURL after it 00000000 "http://www.example.com/"
+SetURL("ftp.example.com", 1) 00000000
+  GetURL after it 00000000 "ftp://ftp.example.com/"
+SetURL("example.com", 1) 80041001
+  GetURL after it 00000000 "ftp://ftp.example.com/"
+SetURL("example.com", 2) 80041001
+  GetURL after it 00000000 "ftp://ftp.example.com/"
+SetURL("example.com", 3) 00000000
+  GetURL after it 00000000 "http://example.com/"
+SetURL("mailto:a@example.com", 0) 00000000
+  GetURL after it 00000000 "mailto:a@example.com"
+SetURL("C:\WINDOWS", 0) 00000000
+  GetURL after it 00000000 "file:///C:/WINDOWS"
+SetURL("", 0) 00000000
+  GetURL after it 00000000 "file:///C:/PRB"
+SetURL("(null)", 0) 00000000
+  GetURL after it 00000001 pointer 00000000
+SetURL("http://www.squaresoft.com/", 0) 00000000
+  GetURL after it 00000000 "http://www.squaresoft.com/"
+IShellLinkA::GetPath 00000000 "http://www.squaresoft.com/"
+GetClassID 00000000 {FBF23B40-E3F0-101B-8488-...}
+IsDirty 00000000
+GetCurFile before a save 00000001 pointer 00510C04
+Save(C:\PRB\SAVED.URL, TRUE) 00000000
+  C:\PRB\SAVED.URL: 81 bytes: 5B 49 6E 74 65 72 6E 65 74 53 68 6F 72 74 63 75 74 5D 0D 0A 55 52 4C 3D 68 74 74 70 3A 2F 2F 77 77 77 2E 73 71 75 61 72 65 73 6F 66 74 2E 63 6F 6D 2F 0D 0A 4D 6F 64 69 66 69 65 64 3D 43 30 33 35 38 43 36 30 42 38 38 41 44 44 30 31 30 31 0D 0A
+IsDirty after 00000001
+GetCurFile 00000000 "C:\PRB\SAVED.URL"
+Save(NULL, TRUE) 00000000
+Save(C:\PRB\NOREM.URL, FALSE) 00000000
+  C:\PRB\NOREM.URL: 49 bytes: 5B 49 6E 74 65 72 6E 65 74 53 68 6F 72 74 63 75 74 5D 0D 0A 4D 6F 64 69 66 69 65 64 3D 43 30 33 35 38 43 36 30 42 38 38 41 44 44 30 31 30 31 0D 0A
+Save(C:\PRB\NODIR\X.URL, TRUE) 00000000
+Load(C:\PRB\HAND.URL) 00000000
+  GetURL after Load 00000000 "http://www.squaresoft.com/"
+Load(C:\PRB\NONE.URL) 00000000
+  GetURL after a failed Load 00000000 "http://www.squaresoft.com/"
+Release 0
+new: IsDirty 00000001
+new: GetCurFile 00000001 "*.url"
+new: Load(C:\PRB\NONE.URL) 00000000
+  GetURL after Load of a missing file 00000001 pointer 00000000
+new: Load(C:\PRB\HAND.URL) 00000000
+  GetURL after Load 00000001 pointer 00000000
+new: IsDirty after Load 00000001
+new: GetCurFile after Load 00000000 "C:\PRB\HAND.URL"
+new: IShellLinkA::SetPath 00000000
+  GetURL after SetPath 00000000 "http://c.example/"
+SetURL("www.example.com/x", 1) 00000000
+  GetURL after it 00000000 "http://www.example.com/x"
+SetURL("http://www.example.com", 0) 00000000
+  GetURL after it 00000000 "http://www.example.com/"
+new: Save(C:\PRB\HAND.URL, TRUE) 00000000
+  C:\PRB\HAND.URL: 116 bytes: 5B 44 45 46 41 55 4C 54 5D 0D 0A 42 41 53 45 55 52 4C 3D 68 74 74 70 3A 2F 2F 61 2E 65 78 61 6D 70 6C 65 2F 0D 0A 5B 49 6E 74 65 72 6E 65 74 53 68 6F 72 74 63 75 74 5D 0D 0A 55 52 4C 3D 68 74 74 70 3A 2F 2F 77 77 77 2E 65 78 61 6D 70 6C 65 2E 63 6F 6D 2F 0D 0A 4D 6F 64 69 66 69 65 64 3D 43 30 39 38 32 42 36 33 42 38 38 41 44 44 30 31 30 36 0D 0A
+new: Release 0
+SetURL("http://example.com?id=1", 0) 00000000
+  GetURL after it 00000000 "http://example.com/?id=1"
+SetURL("http://example.com#top", 0) 00000000
+  GetURL after it 00000000 "http://example.com/#top"
+SetURL("mailto:a@example.com?body=see http://x.example", 0) 00000000
+  GetURL after it 00000000 "mailto:a@example.com?body=see http://x.example"
+SetURL("\\server\share\f.htm", 0) 00000000
+  GetURL after it 00000000 "file://server/share/f.htm"
+third: SetPath(NULL) 00000000
+  GetURL after SetPath(NULL) 00000001 pointer 00000000
+third: GetPath with find data 00000000 "http://d.example/" attributes 00000000 size 0 name "" byte0 00
+third: SetWorkingDirectory 00000000
+third: SetHotkey 00000000
+third: SetShowCmd 00000000
+third: SetIconLocation 00000000
+third: Save(C:\PRB\THIRD.URL, TRUE) 00000000
+  C:\PRB\THIRD.URL: 175 bytes: 5B 49 6E 74 65 72 6E 65 74 53 68 6F 72 74 63 75 74 5D 0D 0A 55 52 4C 3D 68 74 74 70 3A 2F 2F 64 2E 65 78 61 6D 70 6C 65 2F 0D 0A 57 6F 72 6B 69 6E 67 44 69 72 65 63 74 6F 72 79 3D 43 3A 5C 57 49 4E 44 4F 57 53 0D 0A 48 6F 74 6B 65 79 3D 31 36 30 31 0D 0A 53 68 6F 77 43 6F 6D 6D 61 6E 64 3D 33 0D 0A 49 63 6F 6E 49 6E 64 65 78 3D 32 0D 0A 49 63 6F 6E 46 69 6C 65 3D 43 3A 5C 57 49 4E 44 4F 57 53 5C 4E 4F 54 45 50 41 44 2E 45 58 45 0D 0A 4D 6F 64 69 66 69 65 64 3D 30 30 42 30 43 44 36 34 42 38 38 41 44 44 30 31 30 31 0D 0A
+SetURL("http://e.example/", 0) 00000000
+  GetURL after it 00000000 "http://e.example/"
+third: IsDirty 00000000
+third: Save(NULL, FALSE) 00000000
+third: IsDirty after 00000001
+  C:\PRB\THIRD.URL: 175 bytes: 5B 49 6E 74 65 72 6E 65 74 53 68 6F 72 74 63 75 74 5D 0D 0A 55 52 4C 3D 68 74 74 70 3A 2F 2F 65 2E 65 78 61 6D 70 6C 65 2F 0D 0A 57 6F 72 6B 69 6E 67 44 69 72 65 63 74 6F 72 79 3D 43 3A 5C 57 49 4E 44 4F 57 53 0D 0A 48 6F 74 6B 65 79 3D 31 36 30 31 0D 0A 53 68 6F 77 43 6F 6D 6D 61 6E 64 3D 33 0D 0A 49 63 6F 6E 49 6E 64 65 78 3D 32 0D 0A 49 63 6F 6E 46 69 6C 65 3D 43 3A 5C 57 49 4E 44 4F 57 53 5C 4E 4F 54 45 50 41 44 2E 45 58 45 0D 0A 4D 6F 64 69 66 69 65 64 3D 41 30 44 46 39 32 36 36 42 38 38 41 44 44 30 31 39 37 0D 0A
+third: Release 0
+done

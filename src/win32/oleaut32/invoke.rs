@@ -804,7 +804,7 @@ pub fn disp_get_param(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // The result is taken as empty: callers pass a VARIANT of their
     // stack.
     cpu.bus.guest_fill(result, 16, 0);
-    let hr = variant::change_type(cpu, result, src, 0, vt as u16);
+    let hr = variant::change_type(cpu, result, src, 0x400, 0, vt as u16, (argerr, place));
     if hr == Some(DISP_E_TYPEMISMATCH) && argerr != 0 && cpu.bus.guest_probe(argerr, 4, true) {
         cpu.bus.guest_write_32(argerr, place);
     }

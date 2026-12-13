@@ -56,7 +56,10 @@ A program's folder holds:
   before that. Each `[autoexec]` line takes emulated time, `CLS`
   included, so adding or removing one can change a scene's later
   results. Compare results only between runs with the same `[autoexec]`,
-  and after a change to it, make the expected results again.
+  and after a change to it, make the expected results again. A scene on
+  the built-in Windows sets `win32_desktop` to the size it was recorded
+  at, since the desktop's default depends on `win32_version`: those
+  recorded before 98 and 98 SE started at 800x600 set `640x480`.
 - `<scene>.plan.json`: the input from power-on, for a `--deterministic` run
   with a fixed `--cycles` and `--start-time`. Its stops are at fixed
   emulated times, at breakpoints, or a time after a wait for the machine

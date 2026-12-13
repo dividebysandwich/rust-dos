@@ -340,6 +340,9 @@ fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
         "OLE32.DLL" => Some((177, 9)),
         // Through Instrument_SetPatch, before IKsControl's methods.
         "DMUSIC.DLL" => Some((63, 9)),
+        // Through DisplayDialogProc, before the Internet shortcut's
+        // IUniformResourceLocator methods.
+        "SHELL32.DLL" => Some((106, 4)),
         _ => None,
     }
 }
@@ -921,6 +924,11 @@ mod tests {
         for (i, offset) in vtables.into_iter().enumerate() {
             assert_eq!(vtable_address(d, i), base + offset);
         }
+        // IOleAdviseHolder's vtable, the first after the appended stubs.
+        // A state saved in Demise's town holds an advise holder that
+        // points at it, so it stays here: a function appended to OLE32
+        // would move it, and needs a layout that puts new stubs after it.
+        assert_eq!(vtable_address(d, 9), base + 0x17b0);
 
         let image = image(d, super::super::version::WindowsVersion::Win98Se);
         let exports = image.exports().unwrap().unwrap();

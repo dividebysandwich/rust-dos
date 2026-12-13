@@ -1199,7 +1199,7 @@ fn more_shows_a_screenful_at_a_time() {
     assert_eq!(rows[24], "-- More --");
     assert!(cpu.shell_wait.is_some());
 
-    cpu.bus.keyboard_buffer.push_back(0x3920);
+    rust_dos::keyboard::queue_typed_keystroke(&mut cpu, 0x3920);
     run_batch_files(&mut cpu);
     let text = screen(&cpu);
     assert!(

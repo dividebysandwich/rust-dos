@@ -50,15 +50,16 @@
 //! **Where loops come from.** A head is armed at the service trap where the
 //! BIOS keyboard's status call found no key, the built-in Windows's clock
 //! was read, its PeekMessage found no message or its Sleep(0) found no
-//! other thread to run many times (`poll_at`), after many reads of the
-//! VGA's status or latches of the PIT's count with no other port between
-//! them, and where two timer events in a row found the CPU at the same
-//! instruction with the same flags and registers but for one (a loop, whose
-//! register may be a time read that the event between moved on). A head
-//! whose passes were skipped is armed again at the next event, as its loop
-//! usually goes on after it, and whenever an event finds the CPU there
-//! later, as a game comes back to its frame limiter every frame. Failed
-//! proofs at a head make the next tries at it rarer.
+//! other thread to run or gave the processor to another thread of its
+//! process many times (`poll_at`), after many reads of the VGA's status or
+//! latches of the PIT's count with no other port between them, and where
+//! two timer events in a row found the CPU at the same instruction with the
+//! same flags and registers but for one (a loop, whose register may be a
+//! time read that the event between moved on). A head whose passes were
+//! skipped is armed again at the next event, as its loop usually goes on
+//! after it, and whenever an event finds the CPU there later, as a game
+//! comes back to its frame limiter every frame. Failed proofs at a head
+//! make the next tries at it rarer.
 
 mod count;
 mod time;
@@ -358,6 +359,9 @@ pub struct Observe {
     pub polled: bool,
     /// Set by a PeekMessage of the built-in Windows that found nothing.
     pub peeked: bool,
+    /// Set by a Sleep(0) of the built-in Windows that gave the processor
+    /// to another thread of its process (`thread_switched`).
+    pub yielded: bool,
     /// Set by an access the proof can't follow, to what it was.
     failed: Cell<Option<&'static str>>,
     /// The blocks written since the last look.
@@ -496,6 +500,17 @@ pub struct Observe {
     /// finds what the loop waits for (`found_at`).
     found_at: Option<u64>,
     turn_at: Option<u64>,
+    /// The service running switched threads while a pass is recorded
+    /// (`count::switched`), which `count::after_service` takes.
+    switched: bool,
+    /// The switches between threads since the base that the proof followed
+    /// (`thread_switched`): the instructions from the base to each, those
+    /// executed, and the thread that gave the processor away there.
+    switches: Vec<(u64, u64, u32)>,
+    /// The threads' state at the base, which the visit that proves the
+    /// loop must find again where the passes switch threads
+    /// (`thread::Rotation`).
+    rotation: Option<Box<crate::win32::thread::Rotation>>,
     pub stats: IdleStats,
     /// Since when the execution loop has been watching (one instruction
     /// at a time on the interpreter), with the clock's run count then
@@ -524,6 +539,7 @@ impl Default for Observe {
             enabled: default_enabled(),
             polled: false,
             peeked: false,
+            yielded: false,
             failed: Cell::new(None),
             chunks: Vec::new(),
             objects: Vec::new(),
@@ -576,6 +592,9 @@ impl Default for Observe {
             holds_until: None,
             found_at: None,
             turn_at: None,
+            switched: false,
+            switches: Vec::new(),
+            rotation: None,
             stats: IdleStats::default(),
             watch_since: None,
             watched: (std::time::Duration::ZERO, 0, std::time::Duration::ZERO),
@@ -891,6 +910,8 @@ impl Observe {
         self.holds_until = None;
         self.found_at = None;
         self.turn_at = None;
+        self.switches.clear();
+        self.rotation = None;
     }
 
     /// From a new base on, the ports and the clock read count from there,
@@ -1164,6 +1185,7 @@ pub fn before_service(cpu: &mut Cpu) {
     cpu.bus.observe.pure = false;
     cpu.bus.observe.wait_over = false;
     cpu.bus.observe.arguments = false;
+    cpu.bus.observe.switched = false;
     if matches!(cpu.bus.observe.phase, Phase::Count { .. }) {
         let ss = cpu.seg_cache(crate::cpu::Seg::SS);
         let flat = ss.attr & crate::cpu::ATTR_DB != 0;
@@ -1381,11 +1403,14 @@ pub fn nested<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
 /// as it found it, as Zanzarah's frame wait does with a mutex it takes
 /// and releases in every pass (#1240).
 ///
-/// That is all a skip has to keep of the object. No other thread runs
-/// during a proof's passes or the passes skipped, which end by the next
-/// timer event, so no other thread sees the object meanwhile; a change
-/// that ends another thread's wait isn't followed. The skip ends at a
-/// visit of the head, where the object is as it was before the passes.
+/// That is all a skip has to keep of the object. The only threads that
+/// run during a proof's passes, and the passes skipped, which end by the
+/// next timer event, are those the passes hand the processor to with
+/// Sleep(0) (`thread_switched`), whose runs are part of the passes the
+/// proof compares, and each of their visits of the head has to find the
+/// object as before too. A change that ends another thread's wait isn't
+/// followed. The skip ends at a visit of the head, where the object is as
+/// it was before the passes.
 pub fn changes_object(cpu: &mut Cpu, id: u32) {
     if !*cpu.bus.observe.on || cpu.bus.observe.objects.iter().any(|&(o, _)| o == id) {
         return;
@@ -1433,6 +1458,62 @@ fn periods_as_before(cpu: &Cpu) -> bool {
         .is_none_or(|p| p.as_slice() == crate::win32::winmm::timer::periods(cpu))
 }
 
+/// Sleep(0) of the running thread `from` gave the processor to thread
+/// `to` of its process (`thread::yield_turn`). That place is polled
+/// (`yield_polled`): threads that all wait in Sleep(0) loops hand the
+/// processor round. A proof follows the switch as a service that changed
+/// nothing but RAM and registers and started a turn (`turn_started`), and
+/// notes it from the base on: the visit that proves the loop must find
+/// the threads as at the base but for counts in their saved registers
+/// (`threads_since_base`), a pass `Phase::Count` records moves the counts
+/// with the registers (`count::switched`), and a skip charges each thread
+/// its share of the passes (`thread::charge_switch`). A time proof, which
+/// doesn't look at the services, ends at it.
+pub fn thread_switched(cpu: &mut Cpu, from: u32, to: u32) {
+    cpu.bus.observe.yielded = true;
+    if !*cpu.bus.observe.on {
+        return;
+    }
+    let (now, executed) = (cpu.bus.clock.icount, cpu.executed);
+    let o = &mut cpu.bus.observe;
+    match &o.phase {
+        Phase::Time(_) => return o.opaque_because("switch"),
+        Phase::Verify { base, .. } | Phase::Count { base, .. } => {
+            let at = (now - base.icount, executed - base.executed, from);
+            o.switches.push(at);
+        }
+        _ => {}
+    }
+    count::switched(cpu, from, to);
+    pure_call(cpu, None);
+    reads_arguments(cpu);
+    turn_started(cpu);
+}
+
+/// A new base: the threads' state there, for a proof that may follow
+/// switches between them (`thread_switched`), and none followed yet.
+fn rebase_threads(cpu: &mut Cpu) {
+    let rotation = crate::win32::thread::rotation(&cpu.bus.win32);
+    let o = &mut cpu.bus.observe;
+    o.rotation = Some(Box::new(rotation));
+    o.switches.clear();
+}
+
+/// Where the passes since the base switched threads, the bytes of the
+/// threads' saved registers that differ from the base's, with the threads
+/// otherwise as they were there (each one's saved state and wait, and
+/// which runs); None where they aren't. With no switch, none.
+fn threads_since_base(cpu: &Cpu) -> Option<Vec<count::Cell>> {
+    let o = &cpu.bus.observe;
+    if o.switches.is_empty() {
+        return Some(Vec::new());
+    }
+    let now = crate::win32::thread::rotation(&cpu.bus.win32);
+    let base = o.rotation.as_ref()?;
+    base.same_but_registers(&now)
+        .then(|| count::ctx_differences(base, &now))
+}
+
 /// The service `pure_call` follows started the running thread's turn
 /// over, now.
 pub fn turn_started(cpu: &mut Cpu) {
@@ -1442,19 +1523,111 @@ pub fn turn_started(cpu: &mut Cpu) {
     }
 }
 
-/// The milliseconds since the machine started, by its clock, as
-/// GetTickCount reads them. The service changes nothing, and what it read
-/// stays the same until the next millisecond. A pass `Phase::Count`
-/// records follows the value where the service returns it (as
-/// GetTickCount and timeGetTime do, but not a function that calls them
-/// from Rust), and the passes after it read it anew; elsewhere they hold
-/// up to the next millisecond.
+/// How long Windows 98 SE has been running when the first program it starts
+/// after booting runs, in milliseconds: what GetTickCount gave that program
+/// in the first run of fixtures/probe-boot-ticks/, where three boots of the
+/// probe machine gave 13.2 to 13.6 seconds. The built-in Windows has no
+/// boot to wait for, so its clocks would start at the machine's power-on.
+/// On a real PC a program starts only after Windows has booted, seconds
+/// later, and some go wrong with the few milliseconds power-on gives:
+/// Airline Tycoon draws its status bar before it has loaded it while the
+/// count is under 5 seconds (#3989).
+pub const WINDOWS_UPTIME_MS: u64 = 13_580;
+
+/// The W32 save-state version from which a state keeps the built-in
+/// Windows' `Uptime`.
+pub const UPTIME_SAVED: u16 = 177;
+
+/// How long Windows had run when the machine's clock started, in
+/// milliseconds, which the built-in Windows' clocks add to the machine's:
+/// `WINDOWS_UPTIME_MS` for a new machine. A state saved before
+/// `UPTIME_SAVED` loads with 0, the count its programs read before it
+/// was saved: they keep GetTickCount's values and the times they wait
+/// for in their own memory, which a jump of the clocks would put 13.58
+/// seconds behind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Uptime(pub u64);
+
+impl Default for Uptime {
+    fn default() -> Self {
+        Uptime(WINDOWS_UPTIME_MS)
+    }
+}
+
+impl crate::savestate::State for Uptime {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.0.save(w);
+    }
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        if r.version().is_some_and(|v| v < UPTIME_SAVED) {
+            self.0 = 0;
+            return Ok(());
+        }
+        self.0.load(r)
+    }
+}
+
+/// The built-in Windows' `Uptime`, in milliseconds.
+pub fn uptime_ms(cpu: &Cpu) -> u64 {
+    cpu.bus.win32.uptime.0
+}
+
+/// The milliseconds since Windows started at `micros` microseconds of
+/// the machine's clock, as GetTickCount, timeGetTime and the times of
+/// messages count them: the machine's milliseconds after the `uptime`
+/// milliseconds (`uptime_ms`) a boot took. They move on at the same
+/// whole milliseconds as the machine's clock.
+pub fn windows_millis(uptime: u64, micros: u64) -> u32 {
+    (micros / 1000 + uptime) as u32
+}
+
+/// The milliseconds since Windows started (`windows_millis`), by the
+/// machine's clock, as GetTickCount reads them. The service changes
+/// nothing, and what it read stays the same until the next millisecond. A
+/// pass `Phase::Count` records follows the value where the service
+/// returns it (as GetTickCount and timeGetTime do, but not a function
+/// that calls them from Rust), and the passes after it read it anew;
+/// elsewhere they hold up to the next millisecond.
 pub fn tick_count(cpu: &mut Cpu) -> u32 {
     let micros = cpu.bus.clock.now_micros();
-    let ms = (micros / 1000) as u32;
+    let ms = windows_millis(uptime_ms(cpu), micros);
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
         clock_service(cpu, count::Source::Millis, ms as u64, next, None);
+    }
+    ms
+}
+
+/// How far Windows 3.1's timeGetTime and TOOLHELP's TimerCount are ahead
+/// of its GetTickCount, in milliseconds: on the probe's Windows for
+/// Workgroups 3.11 machine (86Box, a 486DX2-66, enhanced mode),
+/// timeGetTime read 4390 to 4398 ms more than GetTickCount just after
+/// GetTickCount moved on, in two runs, and TimerCount read what
+/// timeGetTime did (fixtures/probe-win16-ticks/). The gap may be the time
+/// between the two clocks' starts as Windows starts, which would differ
+/// with the machine and the mode; until probes on others show that
+/// (#4006), the shim gives the probe machine's.
+const WIN31_MM_AHEAD_MS: u64 = 4390;
+
+/// The milliseconds of Windows 3.1's timeGetTime at `micros` microseconds
+/// of the machine's clock: `WIN31_MM_AHEAD_MS` ahead of the count its
+/// GetTickCount (`win31_millis`) keeps from the machine's power-on, and
+/// moving on every millisecond.
+pub fn win31_mm_millis(micros: u64) -> u32 {
+    (micros / 1000 + WIN31_MM_AHEAD_MS) as u32
+}
+
+/// `tick_count` as Windows 3.1's timeGetTime gives it
+/// (`win31_mm_millis`), for a Win16 task with the shim `Win31Ticks`: its
+/// timeGetTime and TOOLHELP's TimerCount. Where its clocks stand when
+/// its first program starts waits for a probe (#4006): its GetTickCount
+/// counts from the machine's power-on.
+pub fn win31_mm_tick_count(cpu: &mut Cpu) -> u32 {
+    let micros = cpu.bus.clock.now_micros();
+    let ms = win31_mm_millis(micros);
+    if *cpu.bus.observe.on {
+        let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
+        clock_service(cpu, count::Source::Win31MmMillis, ms as u64, next, None);
     }
     ms
 }
@@ -1540,14 +1713,31 @@ pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
     ms
 }
 
-/// The rate of the built-in Windows' performance counter
-/// (QueryPerformanceFrequency): the PIT's, as on Windows 95.
-pub const PERFORMANCE_FREQUENCY: u64 = 1_193_182;
+/// The rate QueryPerformanceFrequency gives for the built-in Windows'
+/// performance counter: 1193180, as Windows 98 SE gave the probe of
+/// fixtures/probe-boot-ticks/. The counter counts the PIT's ticks, at
+/// `PIT_RATE` (`performance_ticks`), the rate it had before it gave
+/// 1193180. No probe has measured the counter's rate closely enough to
+/// tell the two apart (2 ticks a second).
+pub const PERFORMANCE_FREQUENCY: u64 = 1_193_180;
+
+/// How far the performance counter is behind GetTickCount's count, in
+/// microseconds. In fixtures/probe-boot-ticks/, Windows 98 SE's counter
+/// read 1.0 to 2.0 ms less than GetTickCount and timeGetTime, read just
+/// before it, in each of 20 rounds on two boots.
+const PERFORMANCE_BEHIND_MICROS: u64 = 2000;
 
 /// The performance counter at `micros` microseconds of the machine's
-/// clock.
-fn performance_ticks(micros: u64) -> u64 {
-    (micros as u128 * PERFORMANCE_FREQUENCY as u128 / 1_000_000) as u64
+/// clock: the PIT's ticks since Windows started `uptime` milliseconds
+/// before the machine's clock, as GetTickCount counts from then
+/// (`windows_millis`), less `PERFORMANCE_BEHIND_MICROS`. A state saved
+/// before `UPTIME_SAVED` (`uptime` 0) keeps the count from power-on it
+/// read when it was saved, with nothing taken off, which would take its
+/// counter back.
+fn performance_ticks(uptime: u64, micros: u64) -> u64 {
+    let behind = if uptime == 0 { 0 } else { PERFORMANCE_BEHIND_MICROS };
+    let since_start = micros + uptime * 1000 - behind;
+    (since_start as u128 * PIT_RATE as u128 / 1_000_000) as u64
 }
 
 /// The machine's clock in the performance counter's ticks, as
@@ -1564,7 +1754,7 @@ fn performance_ticks(micros: u64) -> u64 {
 /// without skipping a pass or backing off.
 pub fn performance_count(cpu: &mut Cpu, into: u32) -> u64 {
     let micros = cpu.bus.clock.now_micros();
-    let ticks = performance_ticks(micros);
+    let ticks = performance_ticks(uptime_ms(cpu), micros);
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros(micros + 1);
         clock_service(cpu, count::Source::Performance, ticks, next, Some(into));
@@ -1626,6 +1816,25 @@ fn head_of(cpu: &Cpu) -> Head {
 pub fn service_polled(cpu: &mut Cpu, cs: u16, eip: u32) {
     let head = Head { cs, eip, pe: cpu.pe() };
     poll_at(cpu, head, false);
+}
+
+/// A Sleep(0) of the built-in Windows gave the processor to another
+/// thread of its process, at the service trap at `cs:eip`
+/// (`thread_switched`): threads that all wait in Sleep(0) loops hand it
+/// round, each pass a few instructions after the one before. As for the
+/// clock, switches further apart than a head stays armed are no such
+/// loop, and arm nothing: a thread that gives its turn to one that works
+/// gets the processor back only when that one's turn ends, and an arm
+/// there would run the worker one instruction at a time on the
+/// interpreter until the arm runs out, with no back-off, every few
+/// switches.
+pub fn yield_polled(cpu: &mut Cpu, cs: u16, eip: u32) {
+    let head = Head {
+        cs,
+        eip,
+        pe: cpu.pe(),
+    };
+    poll_at(cpu, head, true);
 }
 
 /// A PeekMessage of the built-in Windows found nothing, at the service
@@ -1942,6 +2151,7 @@ fn visit(cpu: &mut Cpu, now: u64) {
                 until,
                 rounds: 0,
             };
+            rebase_threads(cpu);
         }
         Step::Remember => {
             if let Phase::Learn { visits, .. } = &mut o.phase {
@@ -1962,6 +2172,7 @@ fn visit(cpu: &mut Cpu, now: u64) {
                 until,
                 loose,
             };
+            rebase_threads(cpu);
         }
         Step::Compare => compare(cpu, visit),
         Step::Count => count::count(cpu, visit),
@@ -1999,8 +2210,15 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
             **base = visit;
             *old = copies;
         }
+        rebase_threads(cpu);
         return;
     }
+    // Passes that switch threads come round once every thread is as it
+    // was at the base, which may take more than one round. Where only the
+    // registers of the threads' saved contexts differ, as when a thread
+    // that waits for its turn counts its passes in one, they may be counts.
+    let threads = threads_since_base(cpu);
+    same &= threads.as_ref().is_some_and(Vec::is_empty);
     if !same || loose != 0 {
         // Not the base's state yet: the blocks written since it are
         // compared again at the next visits. Where only a few bytes differ
@@ -2016,7 +2234,9 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
             })
             .take(COUNTER_BYTES + 1)
             .collect();
-        if counters.len() <= COUNTER_BYTES {
+        if counters.len() <= COUNTER_BYTES
+            && let Some(saved) = threads
+        {
             let blocks: Vec<usize> = copies.iter().map(|(k, _)| *k).collect();
             let copies = copy_blocks(ram, blocks);
             let o = &mut cpu.bus.observe;
@@ -2026,6 +2246,7 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
                 .iter()
                 .map(|&a| a as count::Cell)
                 .chain(count::register_cells(loose))
+                .chain(saved)
                 .collect();
             let pass = count::Pass::new(seeds);
             o.phase = Phase::Count {
@@ -2037,6 +2258,7 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
                 until,
                 rounds: 0,
             };
+            rebase_threads(cpu);
             return;
         }
         cpu.bus.observe.chunks.extend(chunks);
@@ -2111,6 +2333,7 @@ fn finish(
     let head = o.head();
     let found = o.found.take();
     let shaped = o.shaped;
+    let switches = std::mem::take(&mut o.switches);
     o.stop();
     if period > 0 && limit > visit.icount {
         let mut passes = u64::MAX;
@@ -2177,6 +2400,24 @@ fn finish(
             win32.calls = win32.calls.wrapping_add((skipped / period).wrapping_mul(calls));
             if let Some(at) = turn_at {
                 win32.slice_start = cpu.bus.clock.micros_at(at + skipped);
+            }
+            // Each switch of the passes skipped charges the thread that
+            // gave the processor away, as it would have, and the turn the
+            // last one started ends when it would have.
+            if !switches.is_empty() {
+                for pass in 0..skipped / period {
+                    for &(at, done, from) in &switches {
+                        let icount = visit.icount + pass * period + at;
+                        let micros = cpu.bus.clock.micros_at(icount);
+                        let ran = visit.executed + pass * executed + done;
+                        crate::win32::thread::charge_switch(
+                            &mut cpu.bus.win32,
+                            (micros, ran),
+                            from,
+                        );
+                    }
+                }
+                crate::win32::thread::arm_turn(cpu);
             }
             // Not where a service then finds what the loop waits for
             // (`found_at`).
@@ -2538,6 +2779,32 @@ fn skip(cpu: &mut Cpu, period: u64, executed: u64, limit: u64, most: u64) -> u64
 mod tests {
     use super::*;
     use crate::savestate::machine;
+
+    /// A new machine's Windows clocks start at the boot's 13.58 s, a
+    /// state saved with this version keeps its uptime, and one saved
+    /// before `UPTIME_SAVED`, when the clocks counted from power-on,
+    /// loads with 0, so its clocks read on from where they were.
+    #[test]
+    fn a_state_from_before_the_uptime_keeps_counting_from_power_on() {
+        use crate::savestate::{Reader, State, Writer};
+        assert_eq!(Uptime::default(), Uptime(WINDOWS_UPTIME_MS));
+        let versions = [UPTIME_SAVED - 2, UPTIME_SAVED];
+        let mut w = Writer::new();
+        w.section(b"OLD ", UPTIME_SAVED - 2, |_| {});
+        w.section(b"NEW ", UPTIME_SAVED, |w| Uptime(12_345).save(w));
+        let mut r = Reader::new(&w.buf);
+        let mut old = Uptime::default();
+        old.load(&mut r.section_of(b"OLD ", &versions).unwrap()).unwrap();
+        assert_eq!(old, Uptime(0));
+        let mut new = Uptime::default();
+        new.load(&mut r.section_of(b"NEW ", &versions).unwrap()).unwrap();
+        assert_eq!(new, Uptime(12_345));
+        // At 5 s of the machine's clock, the old state's GetTickCount and
+        // performance counter read what they read before it was saved.
+        assert_eq!(windows_millis(old.0, 5_000_000), 5_000);
+        assert_eq!(windows_millis(WINDOWS_UPTIME_MS, 5_000_000), 18_580);
+        assert_eq!(performance_ticks(old.0, 5_000_000), 5_965_910);
+    }
 
     #[test]
     fn windows_3_1_s_milliseconds_go_back_to_the_clock_and_again() {

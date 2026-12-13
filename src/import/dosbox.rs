@@ -1693,6 +1693,20 @@ mod tests {
         assert!(imported.autoexec.is_empty());
     }
 
+    /// A configuration names a file by the alias DOSBox gives it, which
+    /// counts ~N per start of the name: the cue sheet beside the image
+    /// is DAYOFT~2.CUE there. The profile names the file itself.
+    #[test]
+    fn an_image_named_by_dosbox_s_alias_is_found() {
+        let dir = scratch("dosbox_alias");
+        fs::create_dir_all(dir.join("cd")).unwrap();
+        fs::write(dir.join("cd/Day Of The Tentacle.BIN"), "").unwrap();
+        fs::write(dir.join("cd/Day Of The Tentacle.cue"), "").unwrap();
+        let conf = "[autoexec]\nmount c .\nimgmount d c:\\cd\\DAYOFT~2.CUE -t cdrom\n";
+        let imported = import(&[conf], std::slice::from_ref(&dir), "x", None);
+        assert_eq!(imported.drives[1].path, dir.join("cd").join("Day Of The Tentacle.cue"));
+    }
+
     fn get(imported: &Imported, key: &str) -> Option<String> {
         imported.settings.iter().find(|(_, k, _)| *k == key).map(|(_, _, v)| v.clone())
     }

@@ -399,10 +399,10 @@ pub(crate) fn attached(bus: &Bus, process: &mut Process, dll: usize) {
 /// state just loaded has from before an entry of `INSERTED`, or from
 /// before functions were appended to their tables: each stub of such an
 /// image traps with the id its function has now, and the image gets stubs
-/// for the functions it lacks after its code. DSOUND, OLE32 and DMUSIC
-/// keep their legacy vtables before the appended code. An image whose
-/// stubs are where no table had them fails the load, where it would call
-/// other functions than its program was bound to.
+/// for the functions it lacks after its code. DSOUND, OLE32, DMUSIC and
+/// SHELL32 keep their legacy vtables before the appended code. An image
+/// whose stubs are where no table had them fails the load, where it would
+/// call other functions than its program was bound to.
 pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
     bus.win32.older_images.clear();
     for i in 0..bus.win32.processes.len() {
@@ -430,6 +430,10 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
         }
         if dll.name == "DMUSIC.DLL" {
             let since = super::dmusic::EFFECTS_SAVED;
+            mend_appended_code(bus, process, d, w32_version, since)?;
+        }
+        if dll.name == "SHELL32.DLL" {
+            let since = super::shell32::SHORTCUT_SAVED;
             mend_appended_code(bus, process, d, w32_version, since)?;
         }
         if dll.name == "OLE32.DLL" {
@@ -485,7 +489,8 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
 /// A built-in DLL's appended stubs and vtables fit in the original code
 /// page. Leave all existing code, including guest hooks, in place. An
 /// image saved before the W32 version `since`, whose code ends where the
-/// appended code starts, gets that code written after it.
+/// appended code starts (or before it, for SHELL32), gets that code
+/// written there.
 fn mend_appended_code(
     bus: &mut Bus,
     process: &mut Process,
@@ -506,12 +511,27 @@ fn mend_appended_code(
         // A full image already exports both sets of functions.
         return Ok(());
     }
-    if free != at || at + code.len() as u32 > end {
+    let older = w32_version.is_none_or(|v| v < since);
+    // An older image can end before `at`: SHELL32's from before #3048,
+    // which appended Control_RunDLL and DisplayDialogProc, has 104 stubs,
+    // and its vtables are where those two have their stubs now. Such a
+    // state loaded before SHELL32 took a legacy layout, so it still does.
+    // Zeros fill the gap, and the image keeps its length in the states
+    // saved after it. DSOUND's and DMUSIC's shorter images fail, as on
+    // main.
+    let shorter = dll.name == "SHELL32.DLL";
+    if free > at || (free < at && !shorter) || at + code.len() as u32 > end {
         return Err(invalid());
     }
-    if w32_version.is_none_or(|v| v < since) {
-        let bytes = loader::peek(bus, &process.memory, at, code.len()).ok_or_else(invalid)?;
-        if bytes != code {
+    let gap = (at - free) as usize;
+    if older || gap > 0 {
+        let len = gap + code.len();
+        let bytes = loader::peek(bus, &process.memory, free, len).ok_or_else(invalid)?;
+        let (zeros, bytes) = bytes.split_at(gap);
+        if zeros.iter().any(|&b| b != 0) {
+            return Err(invalid());
+        }
+        if older && bytes != code.as_slice() {
             if bytes.iter().any(|&b| b != 0) {
                 return Err(invalid());
             }
@@ -522,9 +542,12 @@ fn mend_appended_code(
     Ok(())
 }
 
-/// Give a saved OLE32 image with the same vtable layout its new stubs.
-/// Leave an earlier code layout alone. A later load of a mended image
-/// has the same section size, so leave a stub's bytes if already set.
+/// Give a saved OLE32 image with the same vtable layout its new stubs,
+/// and the vtables after them. Leave an earlier code layout alone. A
+/// later load of a mended image has the same section size, so leave a
+/// stub's bytes if already set. The code is written a stub's length at
+/// a time, the last piece shorter where a vtable's length isn't a
+/// multiple of it (IOleAdviseHolder's nine methods take 36 bytes).
 fn mend_ole32_exports(bus: &mut Bus, process: &mut Process, d: usize) {
     let dll = stubs::DLLS[d];
     let (at, code) = stubs::appended_code(d).expect("OLE32's appended stubs");
@@ -534,8 +557,7 @@ fn mend_ole32_exports(bus: &mut Bus, process: &mut Process, d: usize) {
     if free != at || at + code.len() as u32 > end {
         return;
     }
-    let (new_stubs, _) = code.as_chunks::<{ stubs::STUB as usize }>();
-    for (i, stub) in new_stubs.iter().enumerate() {
+    for (i, stub) in code.chunks(stubs::STUB as usize).enumerate() {
         let at = at + i as u32 * stubs::STUB;
         let Some(bytes) = loader::peek(bus, &process.memory, at, stub.len()) else {
             return;
@@ -791,6 +813,144 @@ mod tests {
         assert_eq!(&current.data[0x1348..0x1348 + appended.len()], appended);
     }
 
+    /// A state saved before Internet shortcuts has SHELL32.DLL's image
+    /// with 106 stubs and four vtables, whose addresses its shell links
+    /// and folders hold. They stay where they were, and the
+    /// IUniformResourceLocator stubs and vtables are written after them.
+    #[test]
+    fn old_shell32_vtables_stay_in_place_and_url_locators_go_after_them() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let d = stubs::find_dll("SHELL32.DLL").unwrap();
+        let since = super::super::shell32::SHORTCUT_SAVED;
+        let dll = stubs::DLLS[d];
+        let base = dll.base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        // The image W32 175 saved: 106 stubs, then the four vtables.
+        let mut offset = 0x1000 + 106 * stubs::STUB;
+        for (i, vtable) in dll.vtables[..4].iter().enumerate() {
+            assert_eq!(stubs::vtable_address(d, i), base + offset);
+            offset += 4 * vtable.methods.len() as u32;
+        }
+        assert_eq!(at, base + offset.next_multiple_of(stubs::STUB));
+        let original_code = &current.data[0x1000..offset as usize];
+        let mut old = Builder::dll(base, "SHELL32.DLL");
+        old.section(".text", original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+        let old = PeImage::load(&old.build()).unwrap();
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process
+            .memory
+            .commit(&mut cpu.bus, base, size, USER)
+            .unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        mend_appended_code(&mut cpu.bus, &mut process, d, Some(since - 1), since).unwrap();
+        assert_eq!(
+            loader::peek(
+                &cpu.bus,
+                &process.memory,
+                base + 0x1000,
+                original_code.len()
+            )
+            .unwrap(),
+            original_code,
+        );
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            appended,
+        );
+        let start = (at - base) as usize;
+        assert_eq!(&current.data[start..start + appended.len()], appended);
+    }
+
+    /// A state saved before #3048 appended Control_RunDLL and
+    /// DisplayDialogProc (W32 141 or older) has SHELL32.DLL's image with
+    /// 104 stubs and the four vtables after them, so its code ends before
+    /// the appended code's place. It loads, as it did before SHELL32 took
+    /// a legacy layout, and gets the IUniformResourceLocator stubs and
+    /// vtables at that place.
+    #[test]
+    fn shorter_old_shell32_images_load_and_get_the_url_locators() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let d = stubs::find_dll("SHELL32.DLL").unwrap();
+        let since = super::super::shell32::SHORTCUT_SAVED;
+        let dll = stubs::DLLS[d];
+        let base = dll.base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        let stub = stubs::STUB as usize;
+        let methods: usize = dll.vtables[..4].iter().map(|v| 4 * v.methods.len()).sum();
+        let vtables = 0x1000 + 106 * stub;
+        let mut original_code = current.data[0x1000..0x1000 + 104 * stub].to_vec();
+        let old_vtables = &current.data[vtables..vtables + methods];
+        original_code.extend_from_slice(old_vtables);
+        let old_end = base + 0x1000 + original_code.len() as u32;
+        assert!(old_end < at);
+        let mut old = Builder::dll(base, "SHELL32.DLL");
+        old.section(".text", &original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+        let old = PeImage::load(&old.build()).unwrap();
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process
+            .memory
+            .commit(&mut cpu.bus, base, size, USER)
+            .unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        mend_appended_code(&mut cpu.bus, &mut process, d, Some(140), since).unwrap();
+        assert_eq!(
+            loader::peek(
+                &cpu.bus,
+                &process.memory,
+                base + 0x1000,
+                original_code.len()
+            )
+            .unwrap(),
+            original_code,
+        );
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            appended,
+        );
+        // A state saved after the load has the image as it is now, its
+        // code section as short as before, and loads too.
+        process.older_images.clear();
+        mend_appended_code(&mut cpu.bus, &mut process, d, Some(since), since).unwrap();
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            appended,
+        );
+    }
+
     #[test]
     fn restored_ole32_can_bind_menu_exports_without_moving_its_vtables() {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
@@ -826,9 +986,13 @@ mod tests {
             loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len()).unwrap(),
             original_code
         );
+        // All of the appended code: the stubs, and the vtables after them
+        // to their last method.
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        assert_eq!(at, base + 0x1740);
         assert_eq!(
-            loader::peek(&cpu.bus, &process.memory, base + 0x1740, 16).unwrap(),
-            &current.data[0x1740..0x1750]
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            &current.data[0x1740..0x1740 + appended.len()]
         );
         let create = loader::Wanted::Name("OleCreateMenuDescriptor".to_owned());
         assert_eq!(

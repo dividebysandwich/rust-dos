@@ -1,0 +1,589 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100000"
+  },
+  {
+   "ms": 135000,
+   "shot": "s135000"
+  },
+  {
+   "ms": 140000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -2000,
+     "dy": -2000
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 4,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": 4
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": 3
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "ms": 144000,
+   "shot": "continue-a"
+  },
+  {
+   "ms": 148000,
+   "shot": "continue-b"
+  }
+ ]
+}

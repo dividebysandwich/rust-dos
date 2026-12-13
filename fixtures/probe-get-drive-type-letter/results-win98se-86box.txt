@@ -1,0 +1,163 @@
+GetVersion C0000A04
+cd "C:\PRB" 1: current directory "C:\PRB"
+  GetFullPathNameA("C:") "C:\PRB\"
+  GetFullPathNameA("D:") "D:\"
+  "A:" 2 err 1234
+  "C:" 1 err 1234
+  "c:" 1 err 1234
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 1 err 1234
+  "." 1 err 1234
+  ".\" 1 err 1234
+  ".." 3 err 2
+  "C:.." 3 err 2
+  "C:.\" 1 err 1234
+  "C:./" 1 err 1234
+  "C:\." 3 err 2
+  "C:\PRB\.." 3 err 2
+  "D:.." 5 err 1234
+cd "C:\" 1: current directory "C:\"
+  GetFullPathNameA("C:") "C:\"
+  GetFullPathNameA("D:") "D:\"
+  "A:" 2 err 1234
+  "C:" 3 err 2
+  "c:" 3 err 2
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 3 err 2
+  "." 3 err 2
+  ".\" 3 err 2
+  ".." 3 err 2
+  "C:.." 3 err 2
+  "C:.\" 3 err 2
+  "C:./" 3 err 2
+  "C:\." 3 err 2
+  "C:\PRB\.." 3 err 2
+  "D:.." 5 err 1234
+cd "D:\" 1: current directory "D:\"
+  GetFullPathNameA("C:") "C:\"
+  GetFullPathNameA("D:") "D:\"
+  "A:" 2 err 1234
+  "C:" 3 err 2
+  "c:" 3 err 2
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 3 err 2
+  "." 5 err 1234
+  ".\" 5 err 1234
+  ".." 5 err 1234
+  "C:.." 3 err 2
+  "C:.\" 3 err 2
+  "C:./" 3 err 2
+  "C:\." 3 err 2
+  "C:\PRB\.." 3 err 2
+  "D:.." 5 err 1234
+cd "D:\DXSETUP" 1: current directory "D:\DXSETUP"
+  GetFullPathNameA("C:") "C:\"
+  GetFullPathNameA("D:") "D:\DXSETUP\"
+  "A:" 2 err 1234
+  "C:" 3 err 2
+  "c:" 3 err 2
+  "D:" 1 err 1234
+  "d:" 1 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 1 err 1234
+  "C:." 3 err 2
+  "." 1 err 1234
+  ".\" 1 err 1234
+  ".." 5 err 1234
+  "C:.." 3 err 2
+  "C:.\" 3 err 2
+  "C:./" 3 err 2
+  "C:\." 3 err 2
+  "C:\PRB\.." 3 err 2
+  "D:.." 5 err 1234
+cd "C:\WINDOWS" 1: current directory "C:\WINDOWS"
+  GetFullPathNameA("C:") "C:\WINDOWS\"
+  GetFullPathNameA("D:") "D:\"
+  "A:" 2 err 1234
+  "C:" 1 err 1234
+  "c:" 1 err 1234
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 1 err 1234
+  "." 1 err 1234
+  ".\" 1 err 1234
+  ".." 3 err 2
+  "C:.." 3 err 2
+  "C:.\" 1 err 1234
+  "C:./" 1 err 1234
+  "C:\." 3 err 2
+  "C:\PRB\.." 3 err 2
+  "D:.." 5 err 1234
+cd "D:\DXSETUP" 1: current directory "D:\DXSETUP"
+  GetFullPathNameA("C:") "C:\"
+  GetFullPathNameA("D:") "D:\DXSETUP\"
+  "A:" 2 err 1234
+  "C:" 3 err 2
+  "c:" 3 err 2
+  "D:" 1 err 1234
+  "d:" 1 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 1 err 1234
+  "C:." 3 err 2
+  "." 1 err 1234
+  ".\" 1 err 1234
+  ".." 5 err 1234
+  "C:.." 3 err 2
+  "C:.\" 3 err 2
+  "C:./" 3 err 2
+  "C:\." 3 err 2
+  "C:\PRB\.." 3 err 2
+  "D:.." 5 err 1234
+cd "C:\" 1: current directory "C:\"
+  GetFullPathNameA("C:") "C:\"
+  GetFullPathNameA("D:") "D:\"
+  "A:" 2 err 1234
+  "C:" 3 err 2
+  "c:" 3 err 2
+  "D:" 5 err 1234
+  "d:" 5 err 1234
+  "E:" 1 err 1234
+  "Z:" 1 err 1234
+  "C:\" 3 err 2
+  "D:\" 5 err 1234
+  "D:." 5 err 1234
+  "C:." 3 err 2
+  "." 3 err 2
+  ".\" 3 err 2
+  ".." 3 err 2
+  "C:.." 3 err 2
+  "C:.\" 3 err 2
+  "C:./" 3 err 2
+  "C:\." 3 err 2
+  "C:\PRB\.." 3 err 2
+  "D:.." 5 err 1234
+done
