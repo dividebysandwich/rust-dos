@@ -98,9 +98,14 @@ pub struct Hal {
     /// The 16-bit shadows of 24- and 32-bit render targets and depth
     /// buffers (`shadow.rs`).
     pub shadows: Vec<super::super::shadow::Shadow>,
-    /// The `Undrawn` reasons logged so far, one bit each.
+    /// The `Undrawn` reasons logged so far, one bit each, and
+    /// `GRADED_LOGGED`.
     pub logged: u32,
 }
+
+/// The bit of `Hal::logged` for the first keyed copy that keeps alpha
+/// between clear and opaque.
+const GRADED_LOGGED: u32 = 1 << 31;
 
 crate::state_fields!(Hal {
     pid,
@@ -1313,6 +1318,13 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool, tmu: u32) -> Option<Cached> {
         .textures
         .retain(|c| c.surface != id || c.tmu != unit);
     let image = image(cpu, id, keyed)?;
+    if keyed && image.info.format == api::TEXFMT_ARGB_4444 && hal(cpu).logged & GRADED_LOGGED == 0 {
+        hal(cpu).logged |= GRADED_LOGGED;
+        cpu.bus.log_string(&format!(
+            "[W32] DDRAW: Direct3D HAL: surface {id}, keyed, with alpha between clear and \
+             opaque, copied as 4444"
+        ));
+    }
     let size = (image.data.len() as u32).next_multiple_of(16);
     let start = place(cpu, unit, room, size)?;
     api::tex_download_mipmap(
