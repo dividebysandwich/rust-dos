@@ -359,6 +359,9 @@ void start(void)
     drop(0);
     drop(1);
     drop(2);
+    /* The date round 2 started with, so the mouse's click changes it
+       whatever the posted click did. */
+    set_time(GDT_VALID, 2000, 6, 2, 0, 0, 0, 0);
     drop(3);
     /* Keys, through the queue as the keyboard sends them: the field
        they change and what the parent hears. */
