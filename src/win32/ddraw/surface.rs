@@ -928,13 +928,15 @@ const PITCH_ALIGN: u32 = 4;
 /// long.
 const CHOSEN_PITCH_ALIGN: u32 = 8;
 
-/// What the rows of a texture in a Banshee's or Voodoo3's video memory
-/// are rounded up to: 3dfx's driver lays textures out there with rows
-/// without padding, which is the only layout the card samples in place
-/// (`in_place` in `d3d/hal/voodoo.rs`). 8 would pad the levels 4 texels
-/// wide at 8 bits and 2 wide at 16, and take them, and a mipmap's
-/// smaller levels, off the card.
-const BANSHEE_TEXTURE_PITCH_ALIGN: u32 = 4;
+/// What the rows of a texture in a 3dfx card's memory are rounded up to:
+/// 3dfx's driver lays textures out there with rows without padding. On
+/// a Banshee or Voodoo3 that is the only layout the card samples in
+/// place (`in_place` in `d3d/hal/voodoo.rs`), and 8 would pad the levels
+/// 4 texels wide at 8 bits and 2 wide at 16, and take them, and a
+/// mipmap's smaller levels, off the card. On the 3dfx device, the
+/// texture memory its textures take (`voodoo::texture_memory`) is their
+/// size, which padding would make larger than the card's.
+const THREEDFX_TEXTURE_PITCH_ALIGN: u32 = 4;
 
 /// The most bytes of pixels a surface can have in the program's memory
 /// (`SetSurfaceDesc`, and CreateSurface with `DDSD_LPSURFACE`).
@@ -1008,16 +1010,16 @@ fn pitch_of(width: u32, bits: u32, align: u32) -> u32 {
 }
 
 /// What DirectDraw rounds the rows of a surface with `caps` up to when it
-/// chooses the pitch: `BANSHEE_TEXTURE_PITCH_ALIGN` for a texture headed
-/// for a Banshee's or Voodoo3's video memory, else `CHOSEN_PITCH_ALIGN`.
-/// A managed texture is in system memory, and so are the 3dfx device's
-/// (`card`) surfaces other than its buffers. A texture put in system
-/// memory because video memory is full keeps the rows it was given.
+/// chooses the pitch: `THREEDFX_TEXTURE_PITCH_ALIGN` for a texture headed
+/// for the 3dfx device's (`card`) texture memory or a Banshee's or
+/// Voodoo3's video memory, else `CHOSEN_PITCH_ALIGN`. A managed texture
+/// is in system memory. A texture put in system memory because the
+/// card's memory is full keeps the rows it was given.
 fn chosen_align(cpu: &Cpu, caps: &[u32; 4], managed: bool, card: bool) -> u32 {
     let video_texture =
-        caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE && !managed && !card;
-    if video_texture && crate::win32::glide::hw::banshee(cpu) {
-        BANSHEE_TEXTURE_PITCH_ALIGN
+        caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE && !managed;
+    if video_texture && (card || crate::win32::glide::hw::banshee(cpu)) {
+        THREEDFX_TEXTURE_PITCH_ALIGN
     } else {
         CHOSEN_PITCH_ALIGN
     }
