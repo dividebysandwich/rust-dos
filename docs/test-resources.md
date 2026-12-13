@@ -520,8 +520,11 @@ stops with the program instead of breaking it:
   that recorded it and on another build of main, where one is kept,
   that is some merges away. Both have to meet every wait.
 
-A plan that stops working later is a regression to fix at once, never
-one to skip ("Test resources" in `AGENTS.md`).
+A committed plan that stops working later is how a regression shows.
+Fix it at once: find why it fails on main, fix the emulator if main
+broke the program, or the plan if it relied on wrong behaviour, and
+tell the coordinator or maintainer. Never skip a broken plan, or swap
+it for another program in a check, because it stopped working.
 
 **Input from real play:** `--record-input FILE` (llm-debugging.md,
 "Scripts from files, and recording the window's input") writes the
@@ -574,16 +577,17 @@ Ctrl+F4: add the `swap` events to the plan by hand.
 
 ## Checks that can't be deterministic
 
-These checks (the end of "Comparing what two builds draw" in AGENTS.md)
-start, where they can, from a state that the plan's deterministic run
-saved on the same build. Use a plain load, since a strict match refuses
-a state saved with `--deterministic`. It takes `"folders"` and
-`"check_files"` as well. A plain load goes through whatever differs, so
-check each entry in its `differences`. Stop at one that isn't expected,
-and if the reply has `unchecked`. Where a check can't start from a
-state, the README gives the point of the program at which each input is
-sent. In place of hashes, it says what has to hold, such as the renderer
-and a counter's range.
+These checks ("Deterministic comparisons" in
+[comparing-builds.md](comparing-builds.md)) start, where they can, from
+a state that the plan's deterministic run saved on the same build. Use
+a plain load, since a strict match refuses a state saved with
+`--deterministic`. It takes `"folders"` and `"check_files"` as well. A
+plain load goes through whatever differs, so check each entry in its
+`differences`. Stop at one that isn't expected, and if the reply has
+`unchecked`. Where a check can't start from a state, the README gives
+the point of the program at which each input is sent. In place of
+hashes, it says what has to hold, such as the renderer and a counter's
+range.
 
 ## A README's results
 

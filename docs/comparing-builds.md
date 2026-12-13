@@ -142,12 +142,11 @@ moves into the branch's run, such as a texture's placement in the card's
 memory.
 
 The Voodoo cards' OpenGL path, which no deterministic run reaches, is
-compared in the form for runs that can't be deterministic (AGENTS.md,
-end of "Comparing what two builds draw"). With `--deterministic` those
-cards draw and take their screenshots in software, and their 2D
-operations stay on the CPU, because the GPU's pixels depend on the
-host's GPU. Timing measurements can't be deterministic because they
-measure how fast the host runs the emulator.
+compared in the form for runs that can't be deterministic (above). With
+`--deterministic` those cards draw and take their screenshots in
+software, and their 2D operations stay on the CPU, because the GPU's
+pixels depend on the host's GPU. Timing measurements can't be
+deterministic because they measure how fast the host runs the emulator.
 
 ## Removing work
 
@@ -157,8 +156,8 @@ deterministically, as above, and the count of the removed work has to be
 lower on the branch. The counts are in `/api/stats`, and for a card and
 its renderer under `video` in `/api/status`. A change to the Voodoo
 cards' OpenGL path takes the form for runs that can't be deterministic
-instead (AGENTS.md, end of "Comparing what two builds draw"), and can go
-ready on that and the count in the same way.
+instead ("Deterministic comparisons"), and can go ready on that and the
+count in the same way.
 
 The lower count and that comparison are enough to mark the pull request
 ready only when the change adds no work on a hot path:
@@ -215,8 +214,8 @@ cards), each show:
 - `tools/icount.py program`, main against the branch, from power-on to
   a point in the scene of its deterministic comparison (`--until-ms`,
   with an `--input-script` for the input that gets there), on the
-  program a speed change is for, or on each program that AGENTS.md
-  would time for a refactor;
+  program a speed change is for, or on each program that "What each
+  kind of change shows" would time for a refactor;
 - for a change contained in a function or a flow, a benchmark of it in
   `benches/icount.rs`, committed before the change, so that
   `tools/icount.py --base` with that commit compares the old code with
@@ -308,7 +307,7 @@ meaningful work of its own: if it meets "Removing work", it goes ready
 on those counts, and may give a benchmark's instruction counts (below)
 with them. Otherwise the pull request says whether it is worth keeping
 for another reason. If it is, it is checked as a change not made for
-speed (AGENTS.md); if not, it is closed.
+speed ("What each kind of change shows"); if not, it is closed.
 
 A change contained in a function or a flow (a renderer's row loop, a
 block move, a group of opcodes) adds a benchmark of that code to

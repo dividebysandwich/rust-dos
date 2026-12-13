@@ -553,17 +553,17 @@ whoever runs the session.
 A finding no game or program shows isn't fixed in this session and
 isn't queued: a gap in the log that nothing a player sees, hears or
 does depends on, a case the specification or Windows has that no
-program reaches, an edge a review found by reading the code. Step 2 of
-`AGENTS.md`'s pull request lifecycle says which programs count. The
-finding's issue (from Phase 2, or from the review in step 6) says what
-the real system does and carries the `low-priority` label; list it in
-the report apart from the follow-ups. With `--no-issues`, the report
-alone lists it. It is picked up when a game shows it: that game is
-added to the issue, and the label is raised to the priority the game's
-problem calls for. Two more kinds stay out of the follow-ups, each with
-its reason in the report: the game's own behaviour, which the real PC
-shows too, and a fix that needs a decision with no clearly better
-option, which the report puts to the user.
+program reaches, an edge a review found by reading the code. "Issues
+that wait for a program" in `docs/pull-requests.md` says which programs
+count. The finding's issue (from Phase 2, or from the review in step 6)
+says what the real system does and carries the `low-priority` label;
+list it in the report apart from the follow-ups. With `--no-issues`,
+the report alone lists it. It is picked up when a game shows it: that
+game is added to the issue, and the label is raised to the priority the
+game's problem calls for. Two more kinds stay out of the follow-ups,
+each with its reason in the report: the game's own behaviour, which the
+real PC shows too, and a fix that needs a decision with no clearly
+better option, which the report puts to the user.
 
 Remove each worktree (`git worktree remove`) once its pull request is
 ready for review and nothing in it is still needed.

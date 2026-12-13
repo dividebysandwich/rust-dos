@@ -110,7 +110,8 @@ Columns:
   `renderer` in `/api/status`). The Voodoo cards' OpenGL path never
   runs in deterministic mode, and `cycles=auto` and `max` pick their
   speed from the host: those take the form for runs that can't be
-  deterministic (AGENTS.md, end of "Comparing what two builds draw").
+  deterministic ("Deterministic comparisons" in
+  [comparing-builds.md](comparing-builds.md)).
 
 Under each table, "Doesn't reach" names programs a check ran and found
 outside the code where they look like they would reach it.
@@ -1036,9 +1037,9 @@ that tier usually touches.
   are deterministic where the row's Det. column allows: a change to
   the ToadForce's OpenGL renderer is compared in GL env. A change to
   the Voodoo cards' OpenGL path or to `cycles=auto` or `max` takes the
-  form for runs that can't be deterministic, as a heavy run. AGENTS.md's
-  "Checks in proportion to the change" says which programs to time, and
-  when.
+  form for runs that can't be deterministic, as a heavy run. "What each
+  kind of change shows" in [comparing-builds.md](comparing-builds.md)
+  says which programs to time, and when.
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,

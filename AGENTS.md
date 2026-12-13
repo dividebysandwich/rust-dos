@@ -27,13 +27,13 @@ take measurements and run probes.
 
 ## Comments on issues: other people's issues need approval
 
-An agent doesn't comment on an issue opened by anyone other than the
-maintainers, dividebysandwich and kibertoad, until a maintainer has
-approved the comment's text. Write the comment, show it to the
-maintainer the agent works for, and post it only once they approve it.
-An agent working under a coordinator sends the text to the coordinator,
-which asks. Look up the issue's author with `gh issue view <n> --json
-author` before commenting.
+An agent doesn't comment on an issue or a pull request opened by anyone
+other than the maintainers, dividebysandwich and kibertoad, until a
+maintainer has approved the comment's text. Write the comment, show it
+to the maintainer the agent works for, and post it only once they
+approve it. An agent working under a coordinator sends the text to the
+coordinator, which asks. Look up the author with `gh issue view <n>
+--json author`, or `gh pr view`, before commenting.
 
 On the maintainers' own issues, and on the pull requests and issues an
 agent opens itself, agents comment without asking.
@@ -147,9 +147,9 @@ step.
   programs and settles review findings without asking at each step, and
   picks the best option where a choice is easy to change later. It asks
   one question, with the evidence and the option it recommends, when a
-  rule requires approval or the decision is someone else's, and goes on
-  with whatever doesn't depend on the answer ("Workers and
-  coordinators" in `docs/pull-requests.md`).
+  rule requires approval, someone else knows what it can't find out or
+  the decision is theirs, and goes on with whatever doesn't depend on
+  the answer ("Workers and coordinators" in `docs/pull-requests.md`).
 - **After a mistake, fix its cause.** Add a step to the process only if
   it would catch a mistake that matters, and costs less than that
   mistake. Reports give results, problems that affect them or other
@@ -183,13 +183,13 @@ for an hour ("Target slots" in `docs/cargo-targets.md`).
   a build and the runs of its tests.
 - Run the cargo commands after the touch with `-v`, keep their output,
   and check it before using a result, as "Checking cargo's output" in
-  `docs/cargo-targets.md` says: each workspace package the command
-  needs was compiled from this worktree and none was `Fresh`, and each
-  part the result rests on has its `Running` line.
-  `tools/build_origin.py` makes these two checks. If one fails, touch
-  the files and run the command again. A result whose crates can't be
-  traced to its worktree isn't evidence, whatever its exit code, hashes
-  or built-in commit say.
+  `docs/cargo-targets.md` says: in the first command's output, each
+  workspace package it needs was compiled from this worktree and none
+  was `Fresh`, and each part the result rests on has its `Running`
+  line. `tools/build_origin.py` makes these two checks. If one fails,
+  touch the files and run the command again. A result whose crates
+  can't be traced to its worktree isn't evidence, whatever its exit
+  code, hashes or built-in commit say.
 
 **Sharing the processors and memory.** Don't hold back a build the work
 needs while the run lock, the processors and the memory have room.
@@ -282,7 +282,8 @@ A pull request opens as a draft and stays one until there is evidence
 that it improves on main. Every pull request an agent opens, however
 small, must follow this lifecycle and the template in
 `.github/pull_request_template.md`. **Read `docs/pull-requests.md`
-before you open one, settle a review's findings or mark one ready.**
+before you open one, settle a review's findings, mark one ready or
+coordinate the agents that do.**
 
 - Start its description from the template's file, since `gh pr create
   --body` and `--body-file` leave the template out. Keep every heading
@@ -338,8 +339,9 @@ Steps, in this order:
      a test or a comparison with it.
 
    "Checks in proportion to the change" (below) says how much checking
-   that takes. An evidence pass has to have run on the last code
-   change, with each of its findings settled.
+   that takes. A change that gets step 2's evidence pass goes ready
+   only once the pass has run on its last code change, with each of its
+   findings settled.
 
    Before it is marked ready, check that it merges with main, with
    `git merge-tree --write-tree origin/main origin/<branch>` after a

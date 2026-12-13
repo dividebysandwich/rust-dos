@@ -5,7 +5,7 @@ the review and its findings, the checks before it is marked ready, and
 what workers and coordinators decide. "A pull request's lifecycle" in
 [AGENTS.md](../AGENTS.md) has the steps and the rules that always
 apply. Read this before you open a pull request, settle a review's
-findings or mark one ready.
+findings, mark one ready or coordinate the agents that do.
 
 ## Before it is opened
 
