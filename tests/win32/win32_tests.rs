@@ -33724,3 +33724,47 @@ fn a_console_program_started_by_a_gui_program_has_the_console() {
     assert_eq!(cpu.errorlevel, 1, "{}", printed(&cpu));
     assert!(printed(&cpu).contains('x'), "{}", printed(&cpu));
 }
+
+/// AllocConsole gives a GUI program that has no standard handles the
+/// console's, DOS's, as Windows gives it those of the console it makes
+/// (Microsoft's AllocConsole reference, Remarks): a write to standard
+/// output then reaches the screen. A second AllocConsole fails, as the
+/// process has a console. Ends with a bit for each check that passed.
+#[test]
+fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
+    let kernel: &[&str] = &["AllocConsole", "GetStdHandle", "WriteFile"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel)];
+    // The text at 0, the count WriteFile writes at 4.
+    let data = b"x\0\0\0\0\0\0\0";
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, data, |a, l| {
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.xor(ebx, ebx)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 0)?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        bit_if(a, ne, 1)?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 2)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 3)?;
+        a.mov(eax, ebx)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    let (code, text) = run("gui_alloc_console", image);
+    assert_eq!(code, 0xF, "{text}");
+    assert!(text.contains('x'), "{text}");
+}

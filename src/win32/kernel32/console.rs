@@ -7,6 +7,7 @@ use super::file::{self, GENERIC_WRITE, Open};
 use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
 use crate::cpu::Cpu;
 use crate::disk::CharDevice;
+use crate::win32::object;
 
 /// The input modes: Ctrl+C handled, a line at a time, echoed.
 const DEFAULT_INPUT_MODE: u32 = 0x07;
@@ -308,11 +309,24 @@ pub(super) fn set_console_text_attribute(cpu: &mut Cpu, args: &[u32]) -> Option<
     }
 }
 
-/// The console is there from the start: AllocConsole fails as Windows 95's
-/// does for a process that has one, and FreeConsole keeps it.
+/// AllocConsole(). A process that has no standard handles, a GUI program
+/// started without them, gets the console's, DOS's handles 0, 1 and 2, as
+/// Windows gives it those of the console it makes (Microsoft's
+/// AllocConsole reference, Remarks). One that has them has the console
+/// from the start: AllocConsole fails as Windows 95's does for a process
+/// that has one, and FreeConsole keeps it. A GUI program that was given
+/// standard handles fails here too, where Windows would make it a console.
 pub(super) fn alloc_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    set_error(cpu, super::ERROR_ACCESS_DENIED);
-    Some(FALSE)
+    if crate::win32::process(cpu).std != [0; 3] {
+        set_error(cpu, super::ERROR_ACCESS_DENIED);
+        return Some(FALSE);
+    }
+    for handle in 0..3u16 {
+        let id = object::objects(cpu).add(object::Kind::Dos { handle }, None);
+        let new = object::new_handle(cpu, id);
+        crate::win32::process(cpu).std[handle as usize] = new;
+    }
+    Some(TRUE)
 }
 
 pub(super) fn free_console(_: &mut Cpu, _: &[u32]) -> Option<u32> {
