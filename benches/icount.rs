@@ -6,7 +6,8 @@
 //! Voodoo3, a triangle's scanlines through the Voodoo software
 //! rasterizer, a skinned mesh run through a vertex shader on the
 //! processor, the 3D cards' raster threads handing out a frame's rows,
-//! and the band of rows the window draws over their picture.
+//! the band of rows the window draws over their picture, and the
+//! lookup of a COM interface's vtable.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -264,9 +265,19 @@ mod counted {
         b
     }
 
+    // Every COM interface of the built-in DLL with the most vtables
+    // looked up by its vtable's address, as each COM call does
+    // (`com::interface_of`).
+    #[library_benchmark]
+    #[bench::all(rust_dos::win32::com_lookup_bench())]
+    fn com_lookup(b: rust_dos::win32::ComLookupBench) -> rust_dos::win32::ComLookupBench {
+        black_box(rust_dos::win32::com_lookup_bench_run(&b));
+        b
+    }
+
     library_benchmark_group!(
         name = direct3d;
-        benchmarks = vertex_shader, pipeline_draw, pipeline_execute
+        benchmarks = vertex_shader, pipeline_draw, pipeline_execute, com_lookup
     );
 }
 
