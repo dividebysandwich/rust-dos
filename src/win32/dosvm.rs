@@ -658,10 +658,13 @@ pub fn session_ending(cpu: &mut Cpu) {
         });
         let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(name.len())];
         let tail = &tail[1..=(tail[0] as usize).min(MAX_TAIL)];
+        // The shell puts variables in for a line's `%`s, where EXEC
+        // passed the command tail as it was: `%%` is one `%`.
+        let literal = |text: String| text.replace('%', "%%");
         let line = format!(
             "@{}{}",
-            crate::dosstr::from_bytes(name),
-            crate::dosstr::from_bytes(tail)
+            literal(crate::dosstr::from_bytes(name)),
+            literal(crate::dosstr::from_bytes(tail))
         );
         let folder = session.directory.as_bytes();
         let into = match folder {
@@ -686,9 +689,9 @@ pub fn session_ending(cpu: &mut Cpu) {
                     .find(|(i, _)| letter(*i) as u8 == d)
                     .map_or(String::new(), |(_, dir)| dir.clone());
                 lines.push(format!("@{}:", d as char));
-                lines.push(format!("@CD {}", rest));
+                lines.push(format!("@CD {}", literal(rest)));
                 lines.push(line);
-                lines.push(format!("@CD \\{}", own));
+                lines.push(format!("@CD \\{}", literal(own)));
                 lines.push(format!("@{}:", letter(drive)));
             }
             None => lines.push(line),
