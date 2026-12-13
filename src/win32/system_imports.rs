@@ -7,9 +7,11 @@
 //! exception filter, for one) happens. The loader does the same for the
 //! built-in DLLs that stand in for them (`loader::load_builtin`).
 //!
-//! The names were read from the DLLs of a Windows 98 SE installation,
-//! with DirectX 9.0c installed from its redistributable, in import
-//! table order. A DLL that imports nothing (KERNEL32.DLL, IMM32.DLL), or
+//! The names are those the probe in `fixtures/probe-system-imports`
+//! read from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
+//! installed from its redistributable, in import table order. Delay-load
+//! imports, which Windows loads only when they are first called, are
+//! left out. A DLL that imports nothing (KERNEL32.DLL, IMM32.DLL), or
 //! that Windows 98 SE doesn't have (GLIDE2X.DLL, GLIDE3X.DLL,
 //! WING32.DLL), has no entry. Windows 95's DLLs import other sets, which
 //! haven't been read yet (#4102), so under Windows 95 the built-in DLLs
