@@ -102,10 +102,10 @@ it locally only when you can't use CI.
   runs `cargo test --lib stub_tables` before the push. New ones go at
   their table's end, and the test's bless records them in
   `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
-- Build locally only what CI can't give: the `--release` program that a
-  game check, a comparison or a timing runs, and a test build only for a
-  test that has to run before the push (a probe, a test CI doesn't run,
-  a failure to debug).
+- Build locally only what CI can't give. For a game check, choose the
+  profile as described below. Take a test build only for a test that
+  has to run before the push (a probe, a test CI doesn't run, a failure
+  to debug).
 - Run tests without `--release`, unless they, their docs or their CI job
   use it, as the conformance tests' do.
 - The tests that cover what you changed can run in CI instead of
@@ -124,6 +124,31 @@ it locally only when you can't use CI.
   report, and fix on the branch what a failed one shows. A run still going
   then is left to whoever merges the pull request, who fixes a red run
   first. A pull request can be marked ready before its runs end.
+
+### Choosing a build profile for local validation
+
+Use the cheapest check that can answer the question. Use `cargo check`
+for compile errors and a focused test if it can exercise the change.
+The default test profile already optimizes at level 1 and keeps debug
+assertions and overflow checks.
+
+Use `--release` for performance measurements, comparisons for PR
+evidence, and game checks where timing or release behavior matters.
+Start with release for an unfamiliar game replay. For a quick local
+repro, reuse a suitable binary if it already contains the change. Use
+the default dev build (`cargo build --bin rust-dos`) when you need
+its full debug symbols, or when it shortens the edit and check loop.
+
+For a repro you expect to repeat, time a representative rebuild with
+its cache in place and the replay to the same checkpoint. Count launch,
+loading and all the runs planned per rebuild. Debug saves time when
+its build saving exceeds the extra wall time of those runs. Use wall
+time for this choice. In one Windows host study, both DOS scenes kept
+up with guest time in debug, while two Windows game scenes took 2.7
+and 4.1 times as long. A warm debug rebuild saved 159 seconds on one
+edit, and the clean-build saving ranged from 2 to 166 seconds. Use
+those figures as examples, and use your own scene and cache for the
+decision.
 
 ## A pull request's lifecycle: draft until it is proven better than main
 
