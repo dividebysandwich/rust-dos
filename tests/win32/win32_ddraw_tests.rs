@@ -6447,3 +6447,153 @@ fn set_window_pos_erases_what_a_top_level_window_has_to_erase() {
     assert_eq!(r[20], 1, "the WM_PAINT waits");
     assert_eq!(paint & PAINT_ERASE, 0, "erased within SetWindowPos");
 }
+
+// SetCooperativeLevel's focus window and device window: what Windows 98
+// SE's DirectDraw takes and makes, which
+// `fixtures/probe-ddraw-coop-level` recorded there (#4172).
+
+const COOP_USER32: (&str, &[&str]) = (
+    "USER32.DLL",
+    &[
+        "CreateWindowExA",
+        "FindWindowA",
+        "GetWindow",
+        "GetForegroundWindow",
+        "GetActiveWindow",
+        "GetWindowLongA",
+        "GetWindowRect",
+    ],
+);
+const C_CREATE_WINDOW: usize = 0;
+const C_FIND_WINDOW: usize = 1;
+const C_GET_WINDOW: usize = 2;
+const C_GET_FOREGROUND_WINDOW: usize = 3;
+const C_GET_ACTIVE_WINDOW: usize = 4;
+const C_GET_WINDOW_LONG: usize = 5;
+const C_GET_WINDOW_RECT: usize = 6;
+const C_DIRECT_DRAW_CREATE: usize = 7;
+const DEVICE_CLASS: u32 = 0x340;
+const DDSCL_SETFOCUSWINDOW: u32 = 0x80;
+const DDSCL_SETDEVICEWINDOW: u32 = 0x100;
+const DDSCL_CREATEDEVICEWINDOW: u32 = 0x200;
+const GW_OWNER: u32 = 4;
+const GWL_STYLE: u32 = -16i32 as u32;
+const GWL_EXSTYLE: u32 = -20i32 as u32;
+
+/// A visible 320x240 popup and a DirectDraw object, then the calls of
+/// `coop_level`'s results, in order.
+fn coop_level_program() -> (Vec<u8>, u32) {
+    let mut data = data();
+    put(&mut data, DEVICE_CLASS, b"DirectDrawDeviceWnd\0");
+    program(&[COOP_USER32, DDRAW], &data, |a, l| {
+        let mut c = Calls { next: 0 };
+        let window = [
+            Arg::I(0),
+            Arg::At(CLASS),
+            Arg::At(CLASS),
+            Arg::I(WS_POPUP | WS_VISIBLE),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(320),
+            Arg::I(240),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(BASE),
+            Arg::I(0),
+        ];
+        c.api(a, l, C_CREATE_WINDOW, &window)?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        let dd = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, C_DIRECT_DRAW_CREATE, &dd)?;
+        let full = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
+        let with_device = DDSCL_SETFOCUSWINDOW | DDSCL_CREATEDEVICEWINDOW | full;
+        let level = |a: &mut CodeAssembler, c: &mut Calls, hwnd: Arg, flags: u32| {
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[hwnd, Arg::I(flags)])
+        };
+        let hwnd = Arg::Val(HWND);
+        let null = Arg::I(0);
+        // 2 to 7: what fails.
+        level(a, &mut c, hwnd, DDSCL_SETFOCUSWINDOW | DDSCL_NORMAL)?;
+        level(a, &mut c, hwnd, DDSCL_SETFOCUSWINDOW | full)?;
+        level(a, &mut c, hwnd, DDSCL_CREATEDEVICEWINDOW | full)?;
+        level(a, &mut c, null, DDSCL_CREATEDEVICEWINDOW | full)?;
+        level(a, &mut c, null, with_device)?;
+        level(a, &mut c, hwnd, with_device | DDSCL_SETDEVICEWINDOW)?;
+        // 8: the device window made.
+        level(a, &mut c, hwnd, with_device)?;
+        let find = [Arg::At(DEVICE_CLASS), Arg::At(DEVICE_CLASS)];
+        // 9 to 15: the device window, its owner and styles, and the
+        // foreground and active windows.
+        c.api(a, l, C_FIND_WINDOW, &find)?;
+        a.mov(dword_ptr(l.at(SOURCE)), eax)?;
+        let device = Arg::Val(SOURCE);
+        c.api(a, l, C_GET_WINDOW, &[device, Arg::I(GW_OWNER)])?;
+        c.api(a, l, C_GET_WINDOW_LONG, &[device, Arg::I(GWL_STYLE)])?;
+        c.api(a, l, C_GET_WINDOW_LONG, &[device, Arg::I(GWL_EXSTYLE)])?;
+        c.api(a, l, C_GET_WINDOW_RECT, &[device, Arg::At(RECT)])?;
+        c.api(a, l, C_GET_FOREGROUND_WINDOW, &[])?;
+        c.api(a, l, C_GET_ACTIVE_WINDOW, &[])?;
+        // 16 to 18: set again, then left, which takes the device window.
+        level(a, &mut c, hwnd, with_device)?;
+        level(a, &mut c, hwnd, DDSCL_NORMAL)?;
+        c.api(a, l, C_FIND_WINDOW, &find)?;
+        // 19 to 23: the focus window first, a device window refused with
+        // DDSCL_SETDEVICEWINDOW and then made, and it goes with the object.
+        level(a, &mut c, hwnd, DDSCL_SETFOCUSWINDOW)?;
+        let both = DDSCL_CREATEDEVICEWINDOW | DDSCL_SETDEVICEWINDOW | full;
+        level(a, &mut c, null, both)?;
+        level(a, &mut c, null, DDSCL_CREATEDEVICEWINDOW | full)?;
+        c.api(a, l, C_FIND_WINDOW, &find)?;
+        c.com(a, l, DD, DD_RELEASE, &[])?;
+        // 24.
+        c.api(a, l, C_FIND_WINDOW, &find)?;
+        finish(a, l)
+    })
+}
+
+/// On Windows 98 SE, DDSCL_SETFOCUSWINDOW goes alone or with
+/// DDSCL_CREATEDEVICEWINDOW in exclusive full-screen mode, and
+/// DDSCL_CREATEDEVICEWINDOW without it needs a NULL window and a focus
+/// window set before. The device window covers the screen, is topmost,
+/// shown and owned by the focus window, which keeps the foreground and
+/// the activation. It goes when the object leaves exclusive mode, and
+/// when the object goes in it.
+#[test]
+fn create_device_window_makes_an_owned_topmost_window() {
+    const DDERR_INVALIDPARAMS: u32 = 0x8007_0057;
+    const DDERR_HWNDALREADYSET: u32 = 0x8876_023B;
+    const DDERR_NOHWND: u32 = 0x8876_0239;
+    const DDERR_NOFOCUSWINDOW: u32 = 0x8876_025A;
+    let (program, data) = coop_level_program();
+    let mut cpu = machine("coop_level_device", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 25);
+    let hwnd = r[0];
+    assert_ne!(hwnd, 0, "CreateWindowExA");
+    assert_eq!(r[1], 0, "DirectDrawCreate");
+    assert_eq!(r[2], DDERR_INVALIDPARAMS, "focus with DDSCL_NORMAL");
+    assert_eq!(r[3], DDERR_INVALIDPARAMS, "focus in exclusive mode");
+    assert_eq!(r[4], DDERR_INVALIDPARAMS, "a device window for a window");
+    assert_eq!(r[5], DDERR_NOFOCUSWINDOW, "a device window, no focus");
+    assert_eq!(r[6], DDERR_NOHWND, "focus and a device window for NULL");
+    assert_eq!(r[7], DDERR_INVALIDPARAMS, "with DDSCL_SETDEVICEWINDOW");
+    assert_eq!(r[8], 0, "focus and a device window");
+    let device = r[9];
+    assert!(device != 0 && device != hwnd, "device window {device:X}");
+    assert_eq!(r[10], hwnd, "its owner");
+    assert_eq!(r[11], 0x9400_0000, "its style");
+    assert_eq!(r[12], WS_EX_TOPMOST, "its extended style");
+    let rect: Vec<u32> = (0..4).map(|i| peek(&cpu, data + RECT + 4 * i)).collect();
+    assert_eq!(rect, [0, 0, 640, 480], "its rectangle");
+    assert_eq!(r[14], hwnd, "the foreground window");
+    assert_eq!(r[15], hwnd, "the active window");
+    assert_eq!(r[16], DDERR_HWNDALREADYSET, "set again");
+    assert_eq!(r[17], 0, "DDSCL_NORMAL");
+    assert_eq!(r[18], 0, "the device window after DDSCL_NORMAL");
+    assert_eq!(r[19], 0, "the focus window alone");
+    assert_eq!(r[20], DDERR_INVALIDPARAMS, "for NULL with SETDEVICEWINDOW");
+    assert_eq!(r[21], 0, "a device window for NULL");
+    assert_ne!(r[22], 0, "the device window made for NULL");
+    assert_eq!(r[23], 0, "Release");
+    assert_eq!(r[24], 0, "the device window after Release");
+}

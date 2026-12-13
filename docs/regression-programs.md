@@ -110,7 +110,8 @@ Columns:
   `renderer` in `/api/status`). The Voodoo cards' OpenGL path never
   runs in deterministic mode, and `cycles=auto` and `max` pick their
   speed from the host: those take the form for runs that can't be
-  deterministic (AGENTS.md, end of "Comparing what two builds draw").
+  deterministic ("Deterministic comparisons" in
+  [comparing-builds.md](comparing-builds.md)).
 
 Under each table, "Doesn't reach" names programs a check ran and found
 outside the code where they look like they would reach it.
@@ -502,6 +503,9 @@ Doesn't reach:
 | | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
 | | Myth: The Fallen Lords 1.5 on the ToadForce, `fixtures/myth-the-fallen-lords/crows-bridge.plan.json` | Crow's Bridge from power-on: 472,027 transformed draws and 1,008 presents in the 40 s from 110 s after the campaign map (585597ae); arrays: 769,773 `glDrawArrays` calls in the run against about 2,500 `glBegin`/`glVertex`/`glEnd` (the log's collapsed counts), `glTexSubImage2D` uploads | as above; the counts here are `video.toadforce.commands.draws` and `activity.presents` | GL env |
 | | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
+| The ToadForce Direct3D HAL's palettized textures: `P8` sampled in place through a palette block (`hal::toadforce::paletted`), or copied | Final Fantasy VIII `fixtures/final-fantasy-8/infirmary-toadforce.plan.json`, setup `toadforce`, 150000 (#940) | the most copies of palettized textures: on main 363,239 copies of 95,220,531,200 bytes by `menu`+282 s, about 4,500 a second in the infirmary; keyed by one entry | `/api/win32/ddraw` `copies` (`made`, `bytes`, `palettes`) | yes |
+| | MageSlayer `demos.plan.json`, setup `toadforce`, 200000 (#940) | every texture surface is P8, 600 in video memory: 335 palettes to 76 s (390 copies on main) | as above | yes |
+| | Outlaw Racers `rain-race.plan.json`, setup `toadforce` (#940) | P8 in video memory through execute buffers: 28 palettes (28 copies on main) | as above | yes |
 | The ToadForce's identity: GL_RENDERER (`gl_names`) and the PCI configuration space | GLQuake 0.95 `fixtures/glquake/timedemo.plan.json`, 100000, and Oni `fixtures/oni/training.plan.json`, 200000, setup `toadforce` (#4134) | each reads GL_RENDERER once at startup, and GLQuake prints it in its console; no program found reads the configuration space, which the unit tests cover | `[W32]` `OPENGL32.glGetString(00001F01)` | yes |
 
 Doesn't reach:
@@ -515,6 +519,10 @@ Doesn't reach:
   and fight in the warehouse.
 - OPENGL32: Myth II 1.8.5's `willow-creek-play` makes no draws through
   it (#2374).
+- Palettized textures sampled in place (#940): Beetle Crazy Cup's
+  `urock-race` and Lemmings Revolution's `level` (setup `toadforce`)
+  have their 8-bit textures copied, not sampled in place, and
+  Shipwreckers!' `harbour` and G-Police's `mission1` have none.
 - GL_RENDERER (#4134): MDK2's `demo` has no `glGetString` call in its
   `[W32]` log, and No One Lives Forever's `menu-1600` draws through
   Direct3D 7.
@@ -726,6 +734,7 @@ Doesn't reach:
 | DOS's EXEC of a Windows program under the `win32` setting (`win32::prepare`), and the built-in Windows' files shown with it (`dll_files::sync`) | Johnny Castaway's install disk, `fixtures/johnny-castaway/setup.plan.json`, 60000 (#3781) | an InstallShield Windows 3.1 setup typed at D:'s prompt; its stub only says it needs Windows | `[W32]` "The built-in Windows starts for SETUP.EXE (win32=auto in [emulator])", or nothing with `win32=false` | yes |
 | | Lands of Lore 2, `fixtures/lands-of-lore-2/dos-setup.plan.json`, 60000 (#3781) | an NE `SETUP.EXE` whose 36 KB DOS stub is the game's DOS setup | `[W32]` "... with a DOS program of its own in front ..." under `win32=auto` | yes |
 | | Alien Legacy, `fixtures/alien-legacy/install-solar.plan.json`, and Jorune: Alien Logic, `fixtures/alien-logic/intro.plan.json` (#3781) | DOS installers and games that EXEC programs and end processes, with no `win32` line, so the default applies | none: the 32 and 11 stops draw the same with `win32=auto` and `win32=false` | yes |
+| | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#4152) | at start it walks directories, the system directory among them, with FindFirstFileA and FindNextFileA in two loops; each loop gets two more entries when the system directory shows the built-in MSACM32's two codec files | `[W32]` `KERNEL32.FindNextFileA` "more" counts at 004D9824 and 004D90D6: 2626 on the branch, 2624 on main | yes |
 
 Doesn't reach:
 
@@ -1029,9 +1038,9 @@ that tier usually touches.
   are deterministic where the row's Det. column allows: a change to
   the ToadForce's OpenGL renderer is compared in GL env. A change to
   the Voodoo cards' OpenGL path or to `cycles=auto` or `max` takes the
-  form for runs that can't be deterministic, as a heavy run. AGENTS.md's
-  "Checks in proportion to the change" says which programs to time, and
-  when.
+  form for runs that can't be deterministic, as a heavy run. "What each
+  kind of change shows" in [comparing-builds.md](comparing-builds.md)
+  says which programs to time, and when.
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,

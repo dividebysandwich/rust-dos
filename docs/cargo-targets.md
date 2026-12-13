@@ -3,9 +3,10 @@
 The reasons for the rules about target directories and `-j`, a tool
 that hands out reusable target directories, a tool that makes two of
 the checks on cargo's output, and the check to make before a build
-starts beside others. The other rules are in [AGENTS.md](../AGENTS.md),
-"Several agents on one machine". Apart from the check before a build
-starts, this page adds no rule and replaces none.
+starts beside others. The short rules are in [AGENTS.md](../AGENTS.md),
+"Several agents on one machine". This page has the checks on cargo's
+output, the rules on limits and the check before a build starts in
+full, and replaces none of AGENTS.md's rules.
 
 ## Separate and reused directories
 
@@ -99,6 +100,28 @@ runs of its tests makes cargo compile the tests again.
 
 ## Checking cargo's output
 
+Run the cargo commands after the touch with `-v`, keep their output, and
+check it before using a result:
+
+- In the first command's output, each workspace package that it needs
+  (rust-dos and those in `crates/`) has a `Compiling` or `Checking` line
+  with its path in this worktree, and none has a `Fresh` line. A `Fresh`
+  line names this worktree even when the crate is another checkout's.
+- Each part that the result rests on also has a `Running` line with its
+  `--crate-name` and source file: `src/lib.rs` for rust-dos's library
+  (with `--test` for its unit tests), `src/main.rs` for the program, a
+  test folder's `main.rs`, or a crate's own `lib.rs`. These paths start
+  at the workspace's root.
+
+Later commands for the same worktree can reuse those parts, so their
+lines are in the earlier output. Another kind of command, profile,
+target or set of features can need other parts: check its output for
+them. Before `cargo nextest run`, check the output of
+`cargo test --no-run -v` with the same build options. If a check fails,
+don't use the result: touch the files and run the command again. A
+result whose crates can't be traced to its worktree isn't evidence,
+whatever its exit code, hashes or built-in commit say.
+
 A package's `Compiling` or `Checking` line can be for a build script or a
 test program alone. That's why each part that the result rests on needs
 its own `Running` line too.
@@ -155,6 +178,24 @@ parts.** The rest of AGENTS.md's rules still apply. It can't show:
 `tools/test_build_origin.py` tests it on made-up logs.
 
 ## Sharing the processors
+
+Don't hold back a build the work needs while the run lock, the
+processors and the memory have room:
+
+- A limit set for other work, such as one build at a time or a low `-j`,
+  ends when that work does. Whoever set it checks it again when another
+  session starts or ends, and when a job has waited 15 minutes. Agents
+  tell their coordinator what waits, and it finds what holds the work
+  up. Coordinators and agents change only limits they set themselves.
+  That never changes the run lock or the rules here and in AGENTS.md.
+  Limits that a maintainer set stay until a maintainer changes them or
+  leaves the resources to the coordinator.
+- Where builds take turns to save memory, make the check in "Starting a
+  build beside others" before any build. Record every build as it says,
+  even one that starts alone. Start one beside others whenever its check
+  allows it. Pass the turn on once the build runs and is recorded. If
+  the build can't start, follow steps 6 and 7 there. Keep its target
+  directory until its tests have run and any program you need is copied.
 
 Cargo starts as many jobs as there are processors, and every agent's
 build does. rustc's memory grows with its jobs. Past AGENTS.md's limits

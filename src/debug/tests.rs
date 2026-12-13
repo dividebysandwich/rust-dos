@@ -2093,6 +2093,7 @@ fn ddraw_without_a_program_has_no_surfaces() {
             "pipeline": 0,
             "pipeline_vertices": 0,
         },
+        "copies": {"made": 0, "bytes": 0, "palettes": 0},
         "gl_draws": {
             "card": 0,
             "card_vertices": 0,

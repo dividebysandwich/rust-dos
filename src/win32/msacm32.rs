@@ -35,6 +35,7 @@
 
 pub mod adpcm;
 pub mod builtin;
+pub mod codec_files;
 pub mod drivers;
 pub mod formats;
 pub mod pcm;
