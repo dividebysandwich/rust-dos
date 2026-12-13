@@ -4,6 +4,7 @@
 //! 1x, 2x and 4x transfers and Fast Writes.
 
 use super::regs::{REGISTERS_SIZE, RING_SIZE};
+use crate::savestate::{Reader, State, Writer};
 
 pub const VENDOR_ID: u16 = 0x1234;
 pub const DEVICE_ID: u16 = 0x7F01;
@@ -67,13 +68,41 @@ pub struct Config {
     agp_command: u32,
 }
 
-crate::state_fields!(Config {
-    command,
-    bars,
-    sizes,
-    interrupt_line,
-    agp_command
-});
+/// The card's state version that first saved `agp_command`
+/// (`super::STATE_VERSION`).
+const AGP_SAVED: u16 = 6;
+
+impl State for Config {
+    fn save(&self, w: &mut Writer) {
+        let Config {
+            command,
+            bars,
+            sizes,
+            interrupt_line,
+            agp_command,
+        } = self;
+        command.save(w);
+        bars.save(w);
+        sizes.save(w);
+        interrupt_line.save(w);
+        agp_command.save(w);
+    }
+
+    fn load(&mut self, r: &mut Reader) -> crate::savestate::Result<()> {
+        self.command.load(r)?;
+        self.bars.load(r)?;
+        self.sizes.load(r)?;
+        self.interrupt_line.load(r)?;
+        // A card saved before it was an AGP card has its AGP command
+        // register as at reset, AGP off, as a BIOS leaves it: a driver
+        // that uses AGP sets it again.
+        self.agp_command = 0;
+        if r.version().is_none_or(|v| v >= AGP_SAVED) {
+            self.agp_command.load(r)?;
+        }
+        Ok(())
+    }
+}
 
 impl Config {
     /// The configuration of a card with `memory` bytes of card memory, as
@@ -226,6 +255,47 @@ mod tests {
         assert_eq!(read32(&c, cap + 8), 0xFF00_0117);
         // Writing the command register moves no window.
         assert!(!c.write(cap + 8, 0));
+    }
+
+    #[test]
+    fn a_card_saved_before_agp_loads_with_agp_off() {
+        // A version 5 card's configuration, which has no AGP command
+        // register, in a `TOAD` section of that version.
+        let mut old = Config::new(64 << 20);
+        write32(&mut old, 0x14, 0xC000_0000);
+        old.interrupt_line = 5;
+        let mut w = Writer::new();
+        w.section(b"TOAD", 5, |w| {
+            old.command.save(w);
+            old.bars.save(w);
+            old.sizes.save(w);
+            old.interrupt_line.save(w);
+        });
+        let mut loaded = Config::new(64 << 20);
+        write32(&mut loaded, 0x4C, 0x1F00_0114);
+        let mut r = Reader::new(&w.buf);
+        let mut section = r.section_of(b"TOAD", &super::super::STATE_LOADS).unwrap();
+        loaded.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        assert_eq!(read32(&loaded, 0x14), 0xC000_0008);
+        assert_eq!(loaded.interrupt_line, 5);
+        assert_eq!(read32(&loaded, 0x4C), 0);
+        // This version's saves keep the register.
+        let mut w = Writer::new();
+        w.section(b"TOAD", super::super::STATE_VERSION, |w| {
+            loaded_with(0x1F00_0114).save(w)
+        });
+        let mut r = Reader::new(&w.buf);
+        let mut section = r.section_of(b"TOAD", &super::super::STATE_LOADS).unwrap();
+        let mut again = Config::new(64 << 20);
+        again.load(&mut section).unwrap();
+        assert_eq!(read32(&again, 0x4C), 0x1F00_0114);
+    }
+
+    fn loaded_with(agp_command: u32) -> Config {
+        let mut c = Config::new(64 << 20);
+        write32(&mut c, 0x4C, agp_command);
+        c
     }
 
     #[test]

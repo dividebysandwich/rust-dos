@@ -148,8 +148,12 @@ pub struct ToadForce {
 
 /// The version of the card's saved state, which a saved state's `TOAD`
 /// section and a recording (`capture`) carry. A change to what
-/// `state_fields!` below saves takes a new one.
+/// `state_fields!` below saves takes a new one. 6 added the AGP command
+/// register (`pci::Config`).
 pub const STATE_VERSION: u16 = 6;
+/// The versions of the `TOAD` section a saved state loads from, the last
+/// the card's own: 5's card loads with its AGP command register at reset.
+pub const STATE_LOADS: [u16; 2] = [5, STATE_VERSION];
 
 /// How long a queued command waits at most, in nanoseconds of the
 /// emulated clock: well under a frame, so that a picture drawn straight
