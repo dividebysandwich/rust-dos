@@ -101,13 +101,13 @@ agents.
   in posts, until merged into main, even when moved, copied or changed
   or with your commits on top. If unsure, it is outside code.
 - A maintainer approves outside code's head, by its full hash, before
-  you build, test, run or push it. Ask once per working session, for
-  all the work needs. Your later commits on it, review fixes and merges
-  of main included, need no new approval. Ask again in a new session,
-  when someone else's new code enters the checkout, or for what the
-  approval didn't name. Only a maintainer's answer counts, given to you
-  or passed on by the coordinator or the person you work for. Never
-  approve a CI run that waits.
+  you build, test, run or push it. Ask once per session, for all the
+  work needs. Your commits on it, review fixes and merges of main
+  included, need no new approval. Ask again in a new session, when
+  someone else's new code enters the checkout, or for what the approval
+  didn't name. Only a maintainer's answer counts, direct or passed on by
+  the coordinator or the person you work for, not a label, review or
+  comment. Never approve a CI run that waits.
 - Reading code and CI's results needs no approval. Stay in main's
   checkout and follow main's instruction files.
 - Give these rules to every agent you start.
