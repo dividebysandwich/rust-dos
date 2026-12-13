@@ -1796,6 +1796,32 @@ fn host_folder_entries_are_kept_until_the_folder_changes() {
 }
 
 #[test]
+fn a_full_host_folder_cache_drops_the_folder_looked_at_longest_ago() {
+    // More folders than are kept, each looked up through DATA: DATA and
+    // the root are looked at on every lookup and stay, and the folder
+    // looked at first goes.
+    let root = scratch("host_dir_cache_full");
+    fs::create_dir(root.join("DATA")).unwrap();
+    for i in 0..80 {
+        let dir = root.join("DATA").join(format!("D{i:02}"));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("F.DAT"), b"x").unwrap();
+        age(&dir);
+    }
+    age(&root.join("DATA"));
+    age(&root);
+    let disk = DiskController::new(root.clone());
+    for i in 0..80 {
+        assert!(disk.is_file(&format!(r"C:\DATA\D{i:02}\F.DAT")));
+    }
+    let data = disk.resolve_path(r"C:\DATA").unwrap();
+    let dirs = disk.host_dirs.dirs.borrow();
+    assert!(dirs.contains_key(&data), "the folder every path goes through stays");
+    assert!(dirs.contains_key(&data.join("D79")), "the last folder looked at stays");
+    assert!(!dirs.contains_key(&data.join("D00")), "the first folder looked at goes");
+}
+
+#[test]
 fn host_folders_are_read_again_after_the_guest_changes_one() {
     let root = scratch("host_dir_cache_guest");
     fs::write(root.join("OLD.DAT"), b"x").unwrap();
