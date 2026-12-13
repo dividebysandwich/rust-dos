@@ -32,6 +32,7 @@ disc image.
   the autoexec runs `QUAKE.EXE +vid_mode 12 +timedemo demo1`.
 - What it reaches: VESA mode 101h, 640x480 at 8 bits, drawn into the
   ToadForce's linear frame buffer (`video.vbe.lfb` true) by a DOS
-  program on a P6, with no program of the built-in Windows running. The
-  ToadForce charges these writes one AGP clock each, as the Voodoo3,
-  since they aren't write-combined.
+  program on a Pentium II, with no program of the built-in Windows
+  running. The ToadForce charges these writes one AGP clock each, as
+  the Voodoo3: they aren't write-combined, and the Fast Writes rate
+  needs a Pentium III as well.
