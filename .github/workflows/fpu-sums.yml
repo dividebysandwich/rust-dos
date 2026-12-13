@@ -1,0 +1,85 @@
+name: FPU sums
+
+# The differential test of the recompiler's inline x87 sums against the
+# interpreter's handlers (tests/cpu/dynrec_tests.rs,
+# fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands)
+# at its full size: 32 rounds, 2,097,152 operand pairs. The Rust
+# workflow runs it at its default of one round, 65,536 pairs, as its
+# full size took over 75 s in the macOS and Windows jobs. This runs on
+# changes to the recompiler, to the FPU's code that the test compares
+# against, and to the test, every night, and by hand. x86-64 only: the
+# inline sums are in the x86-64 code generator.
+on:
+  # Pushes to main only: a branch with a pull request runs through
+  # `pull_request`, whose runs a newer push cancels.
+  push:
+    branches: [main]
+    paths: &paths
+      - "src/dynrec/**"
+      - "src/instructions/fpu/**"
+      - "src/f80.rs"
+      - "tests/cpu/dynrec_tests.rs"
+      - "tests/common/dyndiff/**"
+      - "tests/common/pmrig/**"
+      - ".github/workflows/fpu-sums.yml"
+      - ".github/actions/apt-install/**"
+      - ".github/actions/sdl3/**"
+      - ".github/actions/rust-toolchain/**"
+  pull_request:
+    paths: *paths
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+# A push to a pull request cancels that pull request's run still going.
+# Every other run has a group of its own (its run ID).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fpu-sums:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        uses: $/.github/actions/apt-install
+        with:
+          packages: libasound2-dev
+          update: false
+
+      - name: Build SDL3
+        uses: $/.github/actions/sdl3
+        with:
+          flavor: ubuntu-latest
+
+      - uses: $/.github/actions/rust-toolchain
+        with:
+          toolchain: stable
+      # Saved only from main, as in the Rust workflow.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
+        with:
+          key: fpu-sums
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The test profile's opt-level 1 (Cargo.toml), as the Rust
+      # workflow's Linux jobs build it.
+      - name: Build the test
+        run: cargo test --locked --test cpu --no-run
+
+      - name: Run the FPU sums at full size
+        env:
+          FPU_SUM_ROUNDS: "32"
+        run: >-
+          cargo test --locked --test cpu
+          dynrec_tests::fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands
+          -- --exact
