@@ -37,7 +37,12 @@ python tools/guest_probe.py --kind windows --image w98se-dx9c.img \
 
 - Started either way, the program has no standard handles: GetStdHandle
   returns INVALID_HANDLE_VALUE with ERROR_INVALID_HANDLE (6), and
-  STARTUPINFO's three handles are 0.
+  GetFileType of it 0 (FILE_TYPE_UNKNOWN).
+- STARTUPINFO's flags don't have STARTF_USESTDHANDLES (100h) either way.
+  Started by the shell, the flags are 1 and its three handles 0. Started
+  from the DOS box, the flags are 401h, hStdInput and hStdError are 0,
+  and hStdOutput is 11A2h, which isn't a standard handle: GetStdHandle
+  doesn't give it.
 - MSVCRT.DLL gives descriptors 0 to 2 the handle INVALID_HANDLE_VALUE,
   open as a text device (flags C1), so `_write` to descriptor 1 returns
   -1 with errno EBADF (9).
