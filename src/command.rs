@@ -313,10 +313,33 @@ impl ShellCommand for DirCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         // DIR [d:][path][pattern] [/W] [/P] [/B]
         let (switches, arg) = parse_dir_args(args);
-        let Some((drive, spec)) = search_spec(cpu, &arg) else {
+        let Some((drive, mut spec)) = search_spec(cpu, &arg) else {
             print_string(cpu, "Invalid drive specification\r\n");
             return;
         };
+        // Directories + hidden + system
+        let mut listed = cpu.bus.disk.list_directory(&spec, 0x16);
+        let missed = match &listed {
+            Ok(entries) => entries.is_empty(),
+            Err(error) => *error != 0x05,
+        };
+        if missed {
+            // A path that DOS's 8.3 names don't find, by its long names:
+            // on a disk image they can't find "Square Soft, Inc", which
+            // Windows 98 SE's COMMAND.COM lists on its FAT disk
+            // (fixtures/probe-host-aliases). CD and IF EXIST look again
+            // by long names too.
+            let was = cpu.bus.disk.set_long_name_call(true);
+            if let Some((_, long_spec)) = search_spec(cpu, &arg) {
+                let again = cpu.bus.disk.list_directory(&long_spec, 0x16);
+                if again.as_ref().is_ok_and(|entries| !entries.is_empty()) {
+                    spec = long_spec;
+                    listed = again;
+                }
+            }
+            cpu.bus.disk.set_long_name_call(was);
+        }
+        cpu.bus.log_listing_notes();
         let letter = drive_letter(drive);
 
         let mut lines = Vec::new();
@@ -334,9 +357,6 @@ impl ShellCommand for DirCommand {
         // /B leaves out the directory it continues in.
         let continuing = (!switches.bare).then_some(directory);
 
-        // Directories + hidden + system
-        let listed = cpu.bus.disk.list_directory(&spec, 0x16);
-        cpu.bus.log_listing_notes();
         let entries = match listed {
             Ok(entries) if !entries.is_empty() => entries,
             failed => {
