@@ -10,8 +10,7 @@ shared resources come first. Details go in the docs.
 
 ## Say which model you are before you write code
 
-Before any coding work, an agent states which model it runs on. Only
-these models may write or change code in this repository:
+Before coding, state your exact model. Only these models may code:
 
 - Claude Fable, Claude Opus and Claude Sonnet;
 - DeepSeek Flash;
@@ -21,9 +20,10 @@ these models may write or change code in this repository:
 - ChatGPT Astra, Sol and Terra;
 - Gemini models.
 
-Any other model, and one that can't say which model it is, refuses
-coding work and says so. It may still edit documentation, run tests,
-take measurements and run probes.
+If you know only that you are ChatGPT or lack an exact model, ask the
+human to confirm it. Wait for the exact model before coding. If the
+model is outside the list, say so and decline coding. You may still
+edit docs, run tests, take measurements and run probes.
 
 ## Comments on issues: other people's issues need approval
 
