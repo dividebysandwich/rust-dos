@@ -3384,6 +3384,81 @@ fn keyed_texels_blend_with_the_stages_alpha_on_a_voodoo2() {
 }
 
 #[test]
+fn keyed_texels_with_alpha_below_half_are_drawn_on_a_voodoo3() {
+    // A 4444 texture in system memory, which the HAL copies, keyed on
+    // black in its left half and white with alpha 7 of 15 in its right,
+    // as Final Fantasy VIII's cursor is with its palette's alpha of
+    // 0x7F, but for its last column, white and clear. Unblended, the
+    // texels that aren't keyed are drawn white. Blended by the stage's
+    // alpha, they take the texture's alpha under SELECTARG1 of the
+    // texture, and the diffuse alpha, 0x80, under SELECTARG2, with the
+    // key's alpha test or the program's GREATER 0. The keyed texels
+    // stay out each time. The clear ones stay out where Direct3D leaves
+    // them out or blends them away by their alpha of 0: under the
+    // program's test or blended by the texture's alpha.
+    let texels = std::array::from_fn(|i| match i % 8 {
+        0..=3 => 0,
+        7 => 0x0FFF,
+        _ => 0x7FFF,
+    });
+    let blend = || {
+        vec![
+            Step::State(RS_ALPHABLENDENABLE, 1),
+            Step::State(RS_SRCBLEND, 5),
+            Step::State(RS_DESTBLEND, 6),
+        ]
+    };
+    let greater_0 = || {
+        vec![
+            Step::State(RS_ALPHATESTENABLE, 1),
+            Step::State(RS_ALPHAFUNC, 5),
+            Step::State(RS_ALPHAREF, 0),
+        ]
+    };
+    let diffuse = || vec![Step::Stage(TSS_ALPHAOP, TOP_SELECTARG2)];
+    let left_out = Some([0, 0, 255]);
+    let cases = [
+        (vec![], [255, 255, 255], None),
+        (blend(), [119, 119, 255], left_out),
+        (
+            [blend(), diffuse()].into_iter().flatten().collect(),
+            [128, 128, 255],
+            None,
+        ),
+        (greater_0(), [255, 255, 255], left_out),
+        (
+            [greater_0(), blend(), diffuse()]
+                .into_iter()
+                .flatten()
+                .collect(),
+            [128, 128, 255],
+            None,
+        ),
+    ];
+    for (i, (steps, right, clear)) in cases.into_iter().enumerate() {
+        let mut all = vec![Step::Key(0), Step::State(RS_COLORKEYENABLE, 1)];
+        all.extend(steps);
+        all.push(Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x80FF_FFFF)));
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: BLUE,
+            zbuffer: None,
+            texture: Some(texels),
+            texture_alpha: true,
+            texture_system: true,
+            steps: all,
+        };
+        let p = draw_scene(&format!("v3_keyed_graded{i}"), &scene);
+        assert_rgb(&p, 16, 32, [0, 0, 255], 4);
+        assert_rgb(&p, 48, 32, right, 12);
+        if let Some(clear) = clear {
+            assert_rgb(&p, 60, 32, clear, 4);
+        }
+    }
+}
+
+#[test]
 fn the_3dfx_device_draws_on_a_voodoo_graphics() {
     card_scene("card_v1", Board::Standard);
 }
