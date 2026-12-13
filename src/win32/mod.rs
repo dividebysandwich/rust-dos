@@ -2573,8 +2573,12 @@ fn not_written_here(
     None
 }
 
-/// Say `message` on standard error (DOS's handle 2).
+/// Say `message` on standard error (DOS's handle 2), as the program it
+/// is about ends. A desktop with no window on it leaves the screen
+/// first (`paint::leave_bare_desktop`), so the message is on the text
+/// screen and stays there at the prompt after the program.
 fn say(cpu: &mut Cpu, message: &str) {
+    user32::paint::leave_bare_desktop(cpu);
     let mut bytes = crate::dosstr::to_bytes(message);
     bytes.extend_from_slice(b"\r\n");
     let _ = dos(cpu, |cpu| {
