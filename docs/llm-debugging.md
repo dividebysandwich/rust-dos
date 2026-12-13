@@ -143,9 +143,13 @@ for a debugger:
 
 What makes dev fall behind is how much of the emulator's own Rust code
 runs for each guest second, not whether the program is DOS or Windows.
-`core=auto` runs protected-mode programs on the recompiler, whose
-generated code is the same in both profiles, and real-mode programs on
-the interpreter, which is Rust code (CONFIGURATION.md, `core`).
+`core=auto` runs a program on the recompiler from its first switch to
+protected mode, and in big real mode, and other real-mode programs on
+the interpreter (CONFIGURATION.md, `core`; `docs/dynrec.md`). The
+interpreter is Rust code that runs for each instruction. The recompiler
+runs the host code it generated, which dev doesn't slow down, though the
+translation, the instructions it hands back to the interpreter and the
+devices are still Rust code: DOS Quake below took 1.49x the CPU in dev.
 
 | Where the repro spends its time | Dev |
 | --- | --- |
@@ -153,7 +157,7 @@ the interpreter, which is Rust code (CONFIGURATION.md, `core`).
 | A real-mode program on the interpreter at low fixed cycles | can keep up |
 | The interpreter at high fixed cycles | falls behind |
 | Built-in Windows (`win32=true`) | falls behind |
-| Software 3dfx or ToadForce drawing, which `--deterministic` forces | falls behind |
+| Software 3dfx or ToadForce drawing, which `--deterministic` uses | falls behind |
 
 The study behind these rows ran on one host (Core i7-13700HX) at commit
 48f7931f9, with desktop defaults, over 12 guest seconds per scene:
@@ -192,7 +196,7 @@ keep their builds there too, and deleting it makes the slot's next task
 compile all their dependencies again.
 
 **The dev program is `$CARGO_TARGET_DIR/debug/rust-dos`** (`.exe` on
-Windows). The examples in this file and the skills launch
+Windows). The examples in this file and the game-polish skill launch
 `target/release/rust-dos`. Change that path for a dev run, or you run
 the release program from before your edit, which a slot that ever built
 release still holds.
@@ -204,7 +208,10 @@ over wall nanoseconds below about 0.95 means it falls behind. Under
 `cycles=auto` the ratio stays near 1 even then, as `auto` lowers the
 speed until the host keeps up: read `frame.cpu_use` in `/api/stats`
 instead, where near 100 while the program runs means the host, not the
-program, sets the speed, and the run falls behind. A run without
+program, sets the speed, and the run falls behind. `auto` also runs a
+protected-mode program at max on purpose while it computes or keeps
+the system busy (`auto_busy_os`), and release shows near 100 then too:
+for such a program, make the check at a fixed `--cycles`. A run without
 `--deterministic` that falls behind is another run: `cycles=auto`
 settles lower, the guest sees other timing, a sound or timer bug may
 not show, and a fix can look like it worked when it didn't. Switch to
