@@ -40,11 +40,11 @@ use super::super::super::surface::{self, DDPF_PALETTEINDEXED8, KEY_SRC_BLT, MEM_
 use super::super::super::{Format, current_pid, display, state, voodoo};
 use super::super::device::{
     Device, RS_FOGENABLE, RS_FOGTABLEMODE, RS_SPECULARENABLE, RS_TEXTUREFACTOR, RS_TEXTUREMAPBLEND,
-    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_CURRENT, TA_TEXTURE, TA_TFACTOR, TOP_ADD, TOP_BLENDCURRENTALPHA,
-    TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE, TOP_SELECTARG1,
-    TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2,
-    TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER, TSS_MINFILTER,
-    TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
+    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_CURRENT, TA_DIFFUSE, TA_TEXTURE, TA_TFACTOR, TOP_ADD,
+    TOP_BLENDCURRENTALPHA, TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE,
+    TOP_SELECTARG1, TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1,
+    TSS_ALPHAARG2, TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER,
+    TSS_MINFILTER, TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
 };
 use super::super::pipeline::{self, Rasterizer, ScreenVertex, Setup};
 use super::super::shadow::Unplaced;
@@ -704,8 +704,8 @@ fn tmu_function(op: u32, d: &Device, stage: u32, alpha: bool) -> (u32, u32) {
 /// texture units' result is the texture, the iterated color the diffuse
 /// color. Where stage 0's color or alpha only selects its texture, which
 /// the texture units hand on as it is, the unit does stage `after`'s
-/// operation instead: the first stage after the textured ones, which
-/// takes no texture, with its current argument the texture units'
+/// operation instead where it can: the first stage after the textured ones,
+/// which takes no texture, with its current argument the texture units'
 /// result. `diffuse_alpha` makes stage 0's alpha the diffuse one.
 /// `keyed`: the texture is a keyed copy, whose keyed texels have alpha 0
 /// and the others their alpha's top bit (1 for a texture without
@@ -773,8 +773,13 @@ fn fbi_combine(
             // The diffuse color, which is the current one here too.
             return (scale, COMBINE_FACTOR_ONE, it, other_it);
         }
-        // The argument that isn't the texture is the local color.
-        let rest = if arg_is_texture(a1) { a2 } else { a1 };
+        // The argument that isn't the texture is the local color. A blend
+        // takes its first argument by the alpha and its second by one less
+        // it, so with the texture second it takes the texture by one less
+        // the alpha.
+        let texture_first = arg_is_texture(a1);
+        let rest = if texture_first { a2 } else { a1 };
+        let by = |alpha: u32, one_minus: u32| if texture_first { alpha } else { one_minus };
         match op {
             TOP_ADD => (
                 COMBINE_FUNCTION_SCALE_OTHER_ADD_LOCAL,
@@ -793,13 +798,19 @@ fn fbi_combine(
             // color is the diffuse one on stage 0.
             TOP_BLENDDIFFUSEALPHA | TOP_BLENDCURRENTALPHA => (
                 COMBINE_FUNCTION_SCALE_OTHER_MINUS_LOCAL_ADD_LOCAL,
-                COMBINE_FACTOR_LOCAL_ALPHA,
+                by(
+                    COMBINE_FACTOR_LOCAL_ALPHA,
+                    COMBINE_FACTOR_ONE_MINUS_LOCAL_ALPHA,
+                ),
                 local_of(rest),
                 other_tex,
             ),
             TOP_BLENDTEXTUREALPHA => (
                 COMBINE_FUNCTION_SCALE_OTHER_MINUS_LOCAL_ADD_LOCAL,
-                COMBINE_FACTOR_TEXTURE_ALPHA,
+                by(
+                    COMBINE_FACTOR_TEXTURE_ALPHA,
+                    COMBINE_FACTOR_ONE_MINUS_TEXTURE_ALPHA,
+                ),
                 local_of(rest),
                 other_tex,
             ),
@@ -807,31 +818,61 @@ fn fbi_combine(
             _ => (scale, COMBINE_FACTOR_LOCAL, local_of(rest), other_tex),
         }
     };
-    // Stage 0's operation and arguments, or stage `after`'s where stage
-    // 0 only selects its texture. That stage's current argument is what
-    // the texture units hand on, the texture to `pick`.
-    let stage_or_after = |op: u32, args: [u32; 2]| -> (u32, u32, u32, bool) {
-        let (op0, a1, a2) = (d.stage(0, op), d.stage(0, args[0]), d.stage(0, args[1]));
-        let selected = match op0 {
-            TOP_SELECTARG1 => Some(a1),
-            TOP_SELECTARG2 => Some(a2),
-            _ => None,
+    // Whether stage 0's operation `op` only selects its texture, which the
+    // texture units hand on as it is.
+    let only_texture = |op: u32, args: [u32; 2]| {
+        let arg = match d.stage(0, op) {
+            TOP_SELECTARG1 => args[0],
+            TOP_SELECTARG2 => args[1],
+            _ => return false,
         };
-        let only_texture = selected.is_some_and(|arg| arg == TA_TEXTURE);
-        match after {
-            Some(n) if only_texture && d.stage(n, op) != TOP_DISABLE => {
-                let current = |arg: u32| {
-                    if arg & 0xF == TA_CURRENT {
-                        arg & !0xF | TA_TEXTURE
-                    } else {
-                        arg
-                    }
-                };
-                let (b1, b2) = (d.stage(n, args[0]), d.stage(n, args[1]));
-                (d.stage(n, op), current(b1), current(b2), true)
-            }
-            _ => (op0, a1, a2, false),
+        d.stage(0, arg) == TA_TEXTURE
+    };
+    // The current alpha of stage `after`, which its BLENDCURRENTALPHA
+    // blends by, is the texture units' alpha when stage 0's alpha only
+    // selects the texture.
+    let alpha_is_texture =
+        !diffuse_alpha && only_texture(TSS_ALPHAOP, [TSS_ALPHAARG1, TSS_ALPHAARG2]);
+    // Stage 0's operation and arguments, or stage `after`'s where stage 0
+    // only selects its texture and the unit can do what that stage does:
+    // its arguments are the current one, the diffuse color and the texture
+    // factor, without modifiers; it doesn't blend by a texture's alpha,
+    // which would be its own texture's; and its SUBTRACT takes the current
+    // one first, as the unit has the texture only as its other color. That
+    // stage's current argument is what the texture units hand on, the
+    // texture to `pick`.
+    let stage_or_after = |op: u32, args: [u32; 2]| -> (u32, u32, u32, bool) {
+        let stage0 = (
+            d.stage(0, op),
+            d.stage(0, args[0]),
+            d.stage(0, args[1]),
+            false,
+        );
+        let Some(n) = after.filter(|_| only_texture(op, args)) else {
+            return stage0;
+        };
+        let (op_n, b1, b2) = (d.stage(n, op), d.stage(n, args[0]), d.stage(n, args[1]));
+        let used = match op_n {
+            TOP_SELECTARG1 => [b1, b1],
+            TOP_SELECTARG2 => [b2, b2],
+            _ => [b1, b2],
+        };
+        let less_current = op_n == TOP_SUBTRACT && b1 != TA_CURRENT && b2 == TA_CURRENT;
+        let drawn = op_n != TOP_DISABLE
+            && op_n != TOP_BLENDTEXTUREALPHA
+            && !less_current
+            && used
+                .iter()
+                .all(|&arg| matches!(arg, TA_CURRENT | TA_DIFFUSE | TA_TFACTOR));
+        if !drawn {
+            return stage0;
         }
+        let op_n = match op_n {
+            TOP_BLENDCURRENTALPHA if alpha_is_texture => TOP_BLENDTEXTUREALPHA,
+            op_n => op_n,
+        };
+        let current = |arg: u32| if arg == TA_CURRENT { TA_TEXTURE } else { arg };
+        (op_n, current(b1), current(b2), true)
     };
     let (op, a1, a2, color_after) =
         stage_or_after(TSS_COLOROP, [TSS_COLORARG1, TSS_COLORARG2]);
@@ -920,20 +961,27 @@ fn fbi_combine(
     } else {
         (f, factor, local, other)
     };
-    // BLENDDIFFUSEALPHA and BLENDCURRENTALPHA blend the color by the
-    // color unit's local alpha, which is the alpha unit's local one: it
-    // has to be the diffuse alpha, not the texture factor's (#492). When
-    // the alpha unit's other alpha is the diffuse one, the color unit
+    // BLENDDIFFUSEALPHA and BLENDCURRENTALPHA blend the color by the color
+    // unit's local alpha, or one less it, which is the alpha unit's local
+    // one: it has to be the diffuse alpha, not the texture factor's (#492).
+    // When the alpha unit's other alpha is the diffuse one, the color unit
     // blends by its other alpha, which is that one, and the alpha unit
-    // stays as it is. Otherwise the alpha unit takes the iterated alpha
-    // as its local one where it can (`iterated_local`), which changes
-    // its other alpha, and so not under an alpha test, which compares
-    // that one.
+    // stays as it is. Otherwise the alpha unit takes the iterated alpha as
+    // its local one where it can (`iterated_local`), which changes its
+    // other alpha, and so not under an alpha test, which compares that one.
     let (cf, mut cfactor, clocal, cother) = color;
     let mut alpha = (f, factor, local, other);
-    if cfactor == api::COMBINE_FACTOR_LOCAL_ALPHA && local == api::COMBINE_LOCAL_CONSTANT {
+    let by_local_alpha = matches!(
+        cfactor,
+        api::COMBINE_FACTOR_LOCAL_ALPHA | api::COMBINE_FACTOR_ONE_MINUS_LOCAL_ALPHA
+    );
+    if by_local_alpha && local == api::COMBINE_LOCAL_CONSTANT {
         if other == other_it {
-            cfactor = api::COMBINE_FACTOR_OTHER_ALPHA;
+            cfactor = if cfactor == api::COMBINE_FACTOR_LOCAL_ALPHA {
+                api::COMBINE_FACTOR_OTHER_ALPHA
+            } else {
+                api::COMBINE_FACTOR_ONE_MINUS_OTHER_ALPHA
+            };
         } else if !alpha_tested {
             alpha = iterated_local(alpha).unwrap_or(alpha);
         }
@@ -983,10 +1031,11 @@ fn iterated_local(alpha: (u32, u32, u32, u32)) -> Option<(u32, u32, u32, u32)> {
 /// TextureOpCaps are 0x1EFA5F) that `fbi_combine` has a function for.
 /// MODULATE2X and 4X aren't among them, though 3dfx's driver reports
 /// MODULATE2X: the card's combine units have no doubling, and the HAL
-/// draws them as MODULATE (#488). SUBTRACT and the blends take the
-/// texture as their first argument. On stage 1 `tmu_function` draws
-/// SUBTRACT and BLENDDIFFUSEALPHA as MODULATE: the texture unit can't
-/// take its texture less the other one, and has no diffuse alpha (#491).
+/// draws them as MODULATE (#488). SUBTRACT takes the texture as its first
+/// argument: the combine units have the texture only as their other color,
+/// and can't take another color less it. On stage 1 `tmu_function` draws
+/// SUBTRACT and BLENDDIFFUSEALPHA as MODULATE: the texture unit can't take
+/// its texture less the other one, and has no diffuse alpha (#491).
 pub const OPS: [u32; 9] = [
     TOP_DISABLE,
     TOP_SELECTARG1,

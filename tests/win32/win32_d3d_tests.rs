@@ -5994,6 +5994,7 @@ fn the_rgb_device_biases_depth() {
 }
 
 const TA_CURRENT: u32 = 1;
+const TA_SPECULAR: u32 = 4;
 const TSS_COLORARG1: u32 = 2;
 const TSS_COLORARG2: u32 = 3;
 
@@ -6114,6 +6115,46 @@ fn a_stage_after_the_textured_ones_modulates_by_the_diffuse_color() {
         for y in [8, 32, 56] {
             assert_rgb(&p, 12, y, [0x40, 0x60, 0x80], 8);
             assert_rgb(&p, 52, y, [0, 0, 0], 8);
+        }
+    }
+}
+
+#[test]
+fn a_stage_after_the_textured_ones_blends_by_the_current_alpha_in_argument_order() {
+    // Stage 1 after stage 0's texture, under the opaque diffuse color
+    // 0x406080. BLENDCURRENTALPHA(CURRENT, DIFFUSE) of the texture with
+    // alpha, whose black half is clear, blends by the texture's alpha:
+    // the white half stays, and the clear one takes the diffuse color.
+    // BLENDDIFFUSEALPHA(DIFFUSE, CURRENT) takes the diffuse color by its
+    // alpha, which is opaque, all over. ADD(CURRENT, SPECULAR) of
+    // vertices without a specular color adds black: the texture stays.
+    let fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | 0x200;
+    let color = [0x40, 0x60, 0x80];
+    #[rustfmt::skip]
+    let cases = [
+        ("blend_current", true, TOP_BLENDCURRENTALPHA, [TA_CURRENT, TA_DIFFUSE], [[255; 3], color]),
+        ("blend_diffuse", false, TOP_BLENDDIFFUSEALPHA, [TA_DIFFUSE, TA_CURRENT], [color, color]),
+        ("add_specular", false, TOP_ADD, [TA_CURRENT, TA_SPECULAR], [[255; 3], [0; 3]]),
+    ];
+    for (name, alpha, op, [arg1, arg2], [left, right]) in cases {
+        let steps = vec![
+            Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+            Step::Stage(TSS_ALPHAOP, TOP_SELECTARG1),
+            stage_state(1, TSS_COLOROP, op),
+            stage_state(1, TSS_COLORARG1, arg1),
+            stage_state(1, TSS_COLORARG2, arg2),
+            stage_state(1, TSS_ALPHAOP, TOP_SELECTARG1),
+            stage_state(1, TSS_ALPHAARG1, TA_CURRENT),
+            Step::World(fvf, two_set_quad(None, None, 0xFF40_6080), 6),
+        ];
+        let scene = Scene {
+            texture_alpha: alpha,
+            ..halves_scene(steps)
+        };
+        let p = draw_scene(&format!("after_stage_{name}"), &scene);
+        for y in [8, 32, 56] {
+            assert_rgb(&p, 12, y, left, 8);
+            assert_rgb(&p, 52, y, right, 8);
         }
     }
 }
