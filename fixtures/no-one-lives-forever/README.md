@@ -28,8 +28,10 @@ file.
   at 26 s closes it. Advanced again at 29 s opens the dialog with no
   box, and Cancel at 35 s closes it. Stops every 3 s from 20 s to 38 s.
 - **Setup:** `toadforce.conf`, the `svga_toadforce` machine with 128 MB
-  and the built-in Windows 98 SE. 200000 cycles, from 2001-11-01
-  12:00:00.
+  and the built-in Windows 98 SE at a 640x480 desktop
+  (`win32_desktop`), which the plans' launcher clicks were recorded at:
+  since #4081, 98 SE starts at 800x600, where they miss and the game
+  quits. 200000 cycles, from 2001-11-01 12:00:00.
 - **What it reaches:** MessageBox over a dialog whose procedure draws
   over its picture control through GetDC on WM_PAINT, and the focus the
   dialog saves and gets back as the box closes (#3715).
@@ -60,3 +62,25 @@ file.
   `DMUSIC.QueryInterface` and `DMUSIC.Ks_Property` in the log show them.
 - **Limits:** the stops are at fixed emulated times, with no waits; the
   intro films aren't shown, and nothing is played past the menu.
+
+## Scene: first-scene
+
+    python fixtures/run.py fixtures/no-one-lives-forever/first-scene.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc1=CUE --arg disc2=CUE
+
+- **What it runs:** `NOLF.EXE` from `[autoexec]`. In the launcher the
+  plan picks 1024x768x32 under Display (20 to 29 s) and clicks Launch
+  at 31 s. Disc 2 goes in at 40 s, and High Detail in the Performance
+  Settings dialog at 60 s. Escape skips the three intro films (80 to
+  86 s), and Enter goes through the menus: Single Player, Normal, the
+  first mission, its briefing and objectives (92 to 135 s). The
+  opening cut scenes play from 170 s, Space skips their last parts
+  (240 and 290 to 296 s), and the first level is up at 299 s, with the
+  player standing in the lobby at 305 s. 27 stops.
+- **Setup:** as in launcher-dialogs, with `click_settle_ms` 50.
+- **What it reaches:** the game's x87 code at 24-bit precision, which
+  Direct3D sets for the game: the recompiler's sums of the FPU stack at
+  that precision, from the menus to the lobby. It is the scene of the
+  recompiler's x87 timings.
+- **Limits:** the stops are at fixed emulated times, with no waits.

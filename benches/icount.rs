@@ -1,13 +1,13 @@
-//! Instruction counts of hot paths, from the scenarios the Criterion
-//! benchmarks time: one slice of the guest loop on each engine, XMS and EMS
-//! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
-//! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
-//! desktop drawn, triangles drawn through the built-in Glide on a
-//! Voodoo3, a triangle's scanlines through the Voodoo software
-//! rasterizer, a skinned mesh run through a vertex shader on the
-//! processor, the 3D cards' raster threads handing out a frame's rows,
-//! the band of rows the window draws over their picture, and the
-//! lookup of a COM interface's vtable.
+//! Instruction counts of hot paths, most from the scenarios the Criterion
+//! benchmarks time: one slice of the guest loop on each engine, one of an
+//! x87 loop on the recompiler at two precisions, XMS and EMS block moves, a
+//! frame of the AWE32's 32 voices, a sprite drawn and rendered in three VGA
+//! modes, a VESA page flip rendered, the Voodoo 3's desktop drawn,
+//! triangles drawn through the built-in Glide on a Voodoo3, a triangle's
+//! scanlines through the Voodoo software rasterizer, a skinned mesh run
+//! through a vertex shader on the processor, the 3D cards' raster threads
+//! handing out a frame's rows, the band of rows the window draws over
+//! their picture, and the lookup of a COM interface's vtable.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -49,7 +49,18 @@ mod counted {
         cpu
     }
 
-    library_benchmark_group!(name = cpu; benchmarks = slice);
+    // One slice of a loop of x87 products and sums (a 3D program's
+    // transform) on the recompiler, under the control words of 24 bits
+    // and of 53 bits, both rounding to nearest.
+    #[library_benchmark]
+    #[bench::precision_24(guest::running_x87("icount_x87_24", 0x007F))]
+    #[bench::precision_53(guest::running_x87("icount_x87_53", 0x027F))]
+    fn x87_slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        guest::slice(&mut cpu);
+        cpu
+    }
+
+    library_benchmark_group!(name = cpu; benchmarks = slice, x87_slice);
 
     // XMS function 0Bh: 64 KB less a word from a block into conventional
     // memory.
