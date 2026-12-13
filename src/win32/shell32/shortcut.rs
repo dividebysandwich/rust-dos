@@ -16,13 +16,17 @@
 //!   alone lacks. Without a scheme it fails with URL_E_INVALID_SYNTAX,
 //!   unless the guess flag is set: "www." then gets "http://" and "ftp."
 //!   "ftp://", and a name without either gets "http://" if the default
-//!   flag is set too. A path names a file ("file:///C:/WINDOWS"), the
-//!   empty string the current directory, and NULL takes the URL away.
+//!   flag is set too. A path names a file ("file:///C:/WINDOWS"), and
+//!   NULL takes the URL away. The empty string gives the current
+//!   directory if the URL is a file: one, fails if it is another, and
+//!   changes nothing if there is none.
 //! - Save writes, with WritePrivateProfileString's rules, the URL if it
-//!   changed since the last save, and always `Modified`, the time as a
-//!   FILETIME's bytes in hex with their checksum (as
-//!   WritePrivateProfileStruct writes them). It answers S_OK when the
-//!   file can't be written.
+//!   changed since the last save, and always `Modified`: the time of the
+//!   last change (SetURL or one of IShellLinkA's setters, even one that
+//!   left the value as it was), 0 if none, as a FILETIME's bytes in hex
+//!   with their checksum. Every save leaves the object clean, whether it
+//!   remembers the file or not. It answers S_OK when the folder isn't
+//!   there.
 //! - Load only names the current file: the URL stays as it was, and a
 //!   file that isn't there loads too.
 //! - IShellLinkA's GetPath and SetPath read and set the URL.
@@ -65,11 +69,15 @@ const E_NOTIMPL: u32 = 0x8000_4001;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shortcut {
     pub url: Option<String>,
-    /// The URL changed since the shortcut was last saved.
+    /// Something changed since the shortcut was last saved.
     pub dirty: bool,
+    /// The URL changed since the shortcut was last saved.
+    pub url_changed: bool,
+    /// The FILETIME of the last change, 0 before one.
+    pub modified: u64,
 }
 
-crate::state_fields!(Shortcut { url, dirty });
+crate::state_fields!(Shortcut { url, dirty, url_changed, modified });
 
 /// The class's create: a new shortcut, as the interface `iid` at `out`.
 pub fn create(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
@@ -100,11 +108,8 @@ fn shortcut_id(cpu: &mut Cpu, this: u32) -> Option<usize> {
 }
 
 /// The URL SetURL makes of `given` with `flags`, or None if it can't
-/// read it. `here` is the current directory, for the empty string.
-fn canonical(given: &str, flags: u32, here: &str) -> Option<String> {
-    if given.is_empty() {
-        return Some(file_url(here));
-    }
+/// read it. The empty string isn't one: `store` reads it.
+fn canonical(given: &str, flags: u32) -> Option<String> {
     let b = given.as_bytes();
     if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
         || given.starts_with("\\\\")
@@ -195,23 +200,44 @@ pub fn set_url_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Set the shortcut `id`'s URL to what SetURL makes of `given` (None
-/// takes it away): the HRESULT.
+/// takes it away): the HRESULT. The empty string gives the current
+/// directory's file: URL when the URL is a file: one, fails when it is
+/// another, and changes nothing without one, as on Windows 98 SE
+/// (`urlsave.c` in fixtures/probe-internet-shortcut).
 fn store(cpu: &mut Cpu, id: usize, given: Option<&str>, flags: u32) -> u32 {
     let url = match given {
         None => None,
-        Some(given) => {
-            let here = files::current_directory(cpu);
-            match canonical(given, flags, &here) {
-                Some(url) => Some(url),
-                None => return URL_E_INVALID_SYNTAX,
+        Some("") => match shortcut(cpu, id).and_then(|s| s.url.clone()) {
+            None => return S_OK,
+            Some(url) if url.starts_with("file:") => {
+                Some(file_url(&files::current_directory(cpu)))
             }
-        }
+            Some(_) => return URL_E_INVALID_SYNTAX,
+        },
+        Some(given) => match canonical(given, flags) {
+            Some(url) => Some(url),
+            None => return URL_E_INVALID_SYNTAX,
+        },
     };
-    if let Some(s) = shortcut(cpu, id) {
+    changed(cpu, id);
+    if let Some(s) = shortcut(cpu, id)
+        && s.url != url
+    {
         s.url = url;
-        s.dirty = true;
+        s.url_changed = true;
     }
     S_OK
+}
+
+/// Mark the link `id`, if it is an Internet shortcut, as changed now:
+/// SetURL and IShellLinkA's setters do, even when they leave the value as
+/// it was. Its `Modified` is then the time of this change.
+pub(super) fn changed(cpu: &mut Cpu, id: usize) {
+    let now = kernel32::time::file_time_now(cpu);
+    if let Some(s) = shortcut(cpu, id) {
+        s.dirty = true;
+        s.modified = now;
+    }
 }
 
 /// GetURL(this, out): a copy of the URL in the task allocator, or NULL
@@ -295,18 +321,18 @@ pub(super) fn load(cpu: &mut Cpu, id: usize, file: String) -> Option<u32> {
 }
 
 /// IPersistFile::Save of a shortcut to `file`, which becomes its current
-/// file if `remember`.
+/// file if `remember`. Either way the shortcut is clean after it.
 pub(super) fn save(cpu: &mut Cpu, id: usize, file: String, remember: bool) -> Option<u32> {
-    let Shortcut { url, dirty } = shortcut(cpu, id)?.clone();
+    let Shortcut { url, url_changed, modified: when, .. } = shortcut(cpu, id)?.clone();
     let d = link::links(cpu)[id].as_ref()?.data.clone();
-    let modified = modified(kernel32::time::file_time_now(cpu));
+    let modified = modified(when);
     let path = files::full_path(cpu, &file);
     kernel32::update_profile(
         cpu,
         &crate::dosstr::to_bytes(&path),
         b"InternetShortcut",
         |lines| {
-            if dirty && let Some(url) = url {
+            if url_changed && let Some(url) = url {
                 set(lines, "URL", url);
             }
             // What IShellLinkA's setters gave it, in this order, each only
@@ -327,12 +353,13 @@ pub(super) fn save(cpu: &mut Cpu, id: usize, file: String, remember: bool) -> Op
             set(lines, "Modified", modified);
         },
     );
+    let link: &mut Link = link::links(cpu)[id].as_mut()?;
     if remember {
-        let link: &mut Link = link::links(cpu)[id].as_mut()?;
         link.file = Some(file);
-        if let Some(s) = link.shortcut.as_mut() {
-            s.dirty = false;
-        }
+    }
+    if let Some(s) = link.shortcut.as_mut() {
+        s.dirty = false;
+        s.url_changed = false;
     }
     Some(S_OK)
 }
@@ -347,7 +374,7 @@ fn set(lines: &mut Vec<(String, Option<String>)>, key: &str, value: String) {
 }
 
 /// The `Modified` value of the FILETIME `ticks`: its eight bytes in hex,
-/// then their sum's low byte, as WritePrivateProfileStruct writes them.
+/// then their sum's low byte, as every `Modified=` the probes saved has.
 fn modified(ticks: u64) -> String {
     let bytes = ticks.to_le_bytes();
     let sum = bytes.iter().fold(0u8, |a, &b| a.wrapping_add(b));
@@ -361,7 +388,7 @@ mod tests {
     use super::*;
 
     /// What SetURL made of each string in fixtures/probe-internet-shortcut
-    /// on Windows 98 SE, the current directory C:\PRB.
+    /// on Windows 98 SE.
     #[test]
     fn set_url_reads_urls_as_windows_98_se_does() {
         let cases: &[(&str, u32, Option<&str>)] = &[
@@ -378,7 +405,6 @@ mod tests {
             ("example.com", 3, Some("http://example.com/")),
             ("mailto:a@example.com", 0, Some("mailto:a@example.com")),
             ("C:\\WINDOWS", 0, Some("file:///C:/WINDOWS")),
-            ("", 0, Some("file:///C:/PRB")),
             ("www.example.com/x", 1, Some("http://www.example.com/x")),
             ("http://www.example.com", 0, Some("http://www.example.com/")),
             ("http://c.example/", 0, Some("http://c.example/")),
@@ -397,7 +423,7 @@ mod tests {
         ];
         for &(given, flags, want) in cases {
             assert_eq!(
-                canonical(given, flags, "C:\\PRB").as_deref(),
+                canonical(given, flags).as_deref(),
                 want,
                 "SetURL({given:?}, {flags})"
             );
@@ -410,5 +436,7 @@ mod tests {
     fn modified_is_the_filetime_bytes_and_their_sum() {
         assert_eq!(modified(0x01DD_8AB8_608C_35C0), "C0358C60B88ADD0101");
         assert_eq!(modified(0x01DD_8AB8_632B_98C0), "C0982B63B88ADD0106");
+        // A shortcut that never changed (urlsave.c's U1.URL).
+        assert_eq!(modified(0), "000000000000000000");
     }
 }

@@ -21,6 +21,16 @@ SetShowCmd and SetIconLocation before a Save, and Save(NULL, FALSE). It
 logs each HRESULT and the bytes of each file Save wrote. `build.cmd`
 builds it.
 
+`urlsave.c` asks what `Modified=` holds and when `URL=` is written. It
+logs the system time before each save and saves seconds apart: a
+changed object, the same object clean to another file and to a file it
+remembers, after SetURL of the same URL and of another one. It saves a
+changed object to a file it doesn't remember, an object that never
+changed, and one whose IShellLinkA setters were given their default
+values, then SetWorkingDirectory alone. It calls SetURL("") on a new
+object and after an http: and a file: URL, with the current directory
+logged. `build.cmd` builds it too.
+
 ## The run
 
 Windows 98 SE (GetVersion C0000A04) with its Internet Explorer 5 ran in
@@ -32,6 +42,9 @@ python tools/guest_probe.py --kind windows --image w98se.img \
     --log 'C:\PRB\URLPRB.TXT' --done done \
     --out results-win98se-86box.txt
 ```
+
+`urlsave.exe` ran the same way, as `C:\PRB\URLSAVE.EXE` with its log
+`C:\PRB\URLSAVE.TXT`: `results-urlsave-win98se-86box.txt`.
 
 ## Results
 
@@ -45,9 +58,12 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   URL it had, unless flag 1 (guess the scheme) is set: then "www.x"
   gets "http://" and "ftp.x" "ftp://"; "example.com" fails with flag 1
   or flag 2 alone and gets "http://" with both. A path becomes a file
-  URL ("C:\WINDOWS" is "file:///C:/WINDOWS"), the empty string the
-  current directory's ("file:///C:/PRB"), and NULL takes the URL away:
-  GetURL then gives S_FALSE and NULL, as it does on a new object. The
+  URL ("C:\WINDOWS" is "file:///C:/WINDOWS"), and NULL takes the URL
+  away: GetURL then gives S_FALSE and NULL, as it does on a new object.
+  The empty string gives the current directory's file URL when the URL
+  is a file: one ("file:///C:/WINDOWS" with C:\WINDOWS current), fails
+  with URL_E_INVALID_SYNTAX when it is an http: one, and answers S_OK
+  and leaves a new object without a URL (`urlsave.c`). The
   "/" goes where the host ends, before a query or a fragment
   ("http://example.com?id=1" is "http://example.com/?id=1"), and a
   "://" after another colon, as in "mailto:...?body=see http://x", adds
@@ -58,20 +74,27 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   SetWorkingDirectory, SetHotkey, SetShowCmd and SetIconLocation answer
   S_OK.
 - **GetClassID** gives CLSID_InternetShortcut. **IsDirty** is S_FALSE
-  on a new object and after a Load, S_OK after SetURL, and S_FALSE
-  after Save with remembering.
+  on a new object and after a Load, S_OK after SetURL (also of the URL
+  it has) and after SetWorkingDirectory, and S_FALSE after any Save,
+  also one to a file it doesn't remember (`urlsave.c`).
 - **GetCurFile** gives S_FALSE and "*.url" before there is a file, and
   the file after a Save that remembers it or a Load.
-- **Save** writes the section `[InternetShortcut]` with `URL=` when the
-  URL changed since the last save, and `Modified=` always: the
-  FILETIME's eight bytes in hex and their sum's low byte, as
-  WritePrivateProfileStruct writes a structure. Between them come what
-  IShellLinkA's setters gave it, in this order: `WorkingDirectory=`,
-  `Hotkey=` and `ShowCommand=` in decimal, `IconIndex=` and
-  `IconFile=`; an object whose setters weren't called writes none of
-  them. It keeps the file's other sections. Save(NULL) saves to the
-  current file and leaves the object clean, whatever its second
-  argument. It answers S_OK also when the folder isn't there.
+- **Save** writes the section `[InternetShortcut]` with `URL=` when the URL
+  changed since the last save (not after SetURL of the URL it had), and
+  `Modified=` always: the FILETIME's eight bytes in hex and their sum's low
+  byte. `Modified=` is the time of the last change, SetURL or
+  SetWorkingDirectory, even one that left the value as it was: a save
+  seconds later writes the time of the SetURL before it, and clean saves to
+  other files write the same time again. An object that never changed writes
+  0 (`urlsave.c`). Between them come what IShellLinkA's setters gave it, in
+  this order: `WorkingDirectory=`, `Hotkey=` and `ShowCommand=` in decimal,
+  `IconIndex=` and `IconFile=`; an object whose setters weren't called, or
+  were given their default values (an empty folder, hotkey 0, SW_SHOWNORMAL,
+  an empty icon file), writes none of them. In a file that is there, the
+  keys it has stay where they are and new ones go at the end. It keeps the
+  file's other sections. Save(NULL) saves to the current file and leaves the
+  object clean, whatever its second argument. It answers S_OK also when the
+  folder isn't there.
 - **Load** answers S_OK, also for a file that isn't there, and doesn't
   change the URL: it only names the current file.
 

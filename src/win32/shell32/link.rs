@@ -318,6 +318,7 @@ fn set_string(cpu: &mut Cpu, args: &[u32], field: fn(&mut LinkData) -> &mut Stri
         return Some(E_INVALIDARG);
     };
     *field(data(cpu, id)) = value;
+    super::shortcut::changed(cpu, id);
     Some(S_OK)
 }
 
@@ -368,6 +369,7 @@ pub fn set_hotkey(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     data(cpu, id).hotkey = args[1] as u16;
+    super::shortcut::changed(cpu, id);
     Some(S_OK)
 }
 
@@ -388,6 +390,7 @@ pub fn set_show_cmd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     data(cpu, id).show = args[1];
+    super::shortcut::changed(cpu, id);
     Some(S_OK)
 }
 
@@ -416,6 +419,7 @@ pub fn set_icon_location(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let d = data(cpu, id);
     d.icon = icon;
     d.icon_index = args[2];
+    super::shortcut::changed(cpu, id);
     Some(S_OK)
 }
 
@@ -551,7 +555,7 @@ pub fn get_class_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// IsDirty(this): links are saved whenever asked; an Internet shortcut
-/// is dirty once its URL changed since it was saved.
+/// is dirty after SetURL or a setter since its last save.
 pub fn is_dirty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = link_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
