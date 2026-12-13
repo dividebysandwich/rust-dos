@@ -44,14 +44,13 @@ rust-dos-lock shared --name guest-probe-chkesp -- \
     --put fixtures/probe-msvcrt-chkesp/chkesp.exe='C:\CHK\CHKESP.EXE' \
     --run 'C:\CHK\CHKESP.EXE' --log 'C:\CHK\CHK.TXT' --done done \
     --timeout 300 \
-    --out fixtures/probe-msvcrt-chkesp/results-win98se-86box.txt \
-    --rust-dos RUST_DOS_EXE \
-    --rust-dos-out fixtures/probe-msvcrt-chkesp/results-rust-dos.txt
+    --out fixtures/probe-msvcrt-chkesp/results-win98se-86box.txt
 ```
 
-The logs are `results-win98se-86box.txt` and `results-rust-dos.txt`
-(this branch), with CRLF turned into LF. On main the probe logs
-`_chkesp missing`.
+The log is `results-win98se-86box.txt`, with CRLF turned into LF. The
+test `chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt` in
+`tests/win32/win32_tests.rs` checks rust-dos against these results. A
+build of rust-dos without `_chkesp` logs `_chkesp missing`.
 
 ## Results
 
