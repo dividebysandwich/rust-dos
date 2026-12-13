@@ -1845,6 +1845,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if observed {
         crate::idle::before_service(cpu);
     }
+    let diag_failed_before = cpu.bus.observe.failed_why();
     // 16-bit modules number their functions apart: the id is another
     // function's there.
     let reads_clock = crate::win32::stubs::reads_clock(id) && !crate::win16::in_16bit_code(cpu);
@@ -1887,6 +1888,12 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
             diag_why(id);
         }
         crate::idle::after_service(cpu);
+        if diag_failed_before.is_none()
+            && let Some(why) = cpu.bus.observe.failed_why()
+        {
+            diag_why(0x8000_0000 | id);
+            eprintln!("[IDLEFAIL] {} {}", why, crate::win32::stubs::function_name(id).unwrap_or_default());
+        }
     }
     cpu.bus.disk_io.clear();
     if let Some(before) = &before
