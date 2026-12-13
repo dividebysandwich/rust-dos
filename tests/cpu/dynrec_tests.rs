@@ -6340,7 +6340,12 @@ fn fpu_square_roots_of_80_bit_values_run_as_their_handlers() {
 
 #[test]
 fn fpu_sums_of_80_bit_values_run_as_their_handlers() {
-    sums_of_80_bit_values(false);
+    // Also where the block's code has sums inline (translated to nearest
+    // at 53 and 24 bits): registers that hold more than their doubles
+    // take the routine there.
+    for hint in [0x037F, 0x027F, 0x007F] {
+        sums_of_80_bit_values(false, hint);
+    }
 }
 
 #[test]
@@ -6711,12 +6716,17 @@ const PRECISIONS: [[u32; 4]; 4] = [
 /// double and as 80 bits, the difference with a double in memory as 80
 /// bits, the reversed one with a single as a double, FSUBRP's difference
 /// plus a dword integer (FIADD) as 80 bits, and the first double less a
-/// word integer (FISUB) as a double).
-fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
+/// word integer (FISUB) as a double). The loop's block is translated
+/// under control word `hint`, which chooses the sums the recompiler's
+/// code has inline (`Env::fpu_control`), whatever the control words it
+/// then runs with.
+fn sums_at_precisions(hint: u32, controls: &[u32; 4]) -> Rig {
     let (input, output) = (DATA, DATA + 0x8000);
     let n = NARROW_DOUBLES.len() as u32;
     let count = n * n * controls.len() as u32;
+    let hint_at = DATA + 0x7FF0;
     let (mut a, mut b) = twins(|rig| {
+        rig.write16(hint_at, hint as u16);
         for k in 0..count {
             let at = input + 24 * k;
             let pair = [
@@ -6732,6 +6742,7 @@ fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
         rig.load(CODE, &asm32(CODE, |a| {
             let mut again = a.create_label();
             a.fninit()?;
+            a.fldcw(word_ptr(hint_at))?;
             a.mov(esi, input)?;
             a.mov(edi, output)?;
             a.mov(ecx, count)?;
@@ -6763,16 +6774,27 @@ fn sums_at_precisions(controls: &[u32; 4]) -> Rig {
         }));
     });
     run_both(&mut a, &mut b);
+    // The results in memory, which the lockstep doesn't compare.
+    for at in (output..output + 56 * count).step_by(4) {
+        assert_eq!(a.read32(at), b.read32(at), "at {at:X}, hint {hint:04X}");
+    }
     b
 }
 
 #[test]
 fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
-    // The other roundings, which the cores compare and nothing more.
-    for controls in &PRECISIONS[1..] {
-        sums_at_precisions(controls);
+    // The other roundings, which the cores compare and nothing more. The
+    // loop is translated under each control word that has its sums
+    // inline in the recompiler's code (to nearest at 53 and 24 bits) and
+    // under one that has none, and runs under all of them: the code
+    // checks the control word on each sum.
+    for hint in [0x027F, 0x007F, 0x037F] {
+        for controls in &PRECISIONS[1..] {
+            sums_at_precisions(hint, controls);
+        }
+        sums_at_precisions(hint, &PRECISIONS[0]);
     }
-    let b = sums_at_precisions(&PRECISIONS[0]);
+    let b = sums_at_precisions(0x007F, &PRECISIONS[0]);
     let n = NARROW_DOUBLES.len();
     // The sum of NARROW_DOUBLES[i] and NARROW_DOUBLES[j] as a double,
     // with PRECISIONS[0][p].
@@ -6798,6 +6820,63 @@ fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
     // At 64 bits the sum keeps what a double hasn't, and stores as the
     // double it rounds to.
     assert_eq!(sum(one, more, 2), 1.0 + 2f64.powi(-24));
+}
+
+#[test]
+fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
+    // A block translated under a control word whose sums the recompiler
+    // has inline (to nearest at 53 or 24 bits): a sum of empty registers,
+    // control words changed in the block to round down and to 64 bits,
+    // a register with 80 bits that its double doesn't hold, and the
+    // control word put back. Each result is stored as 80 bits.
+    let (input, output) = (DATA, DATA + 0x100);
+    for hint in [0x027Fu16, 0x007F] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.write16(input, hint);
+            rig.write16(input + 2, hint | 0x400);
+            rig.write16(input + 4, 0x037F);
+            // 1 + 2^-52 and 0.1.
+            rig.write32(input + 8, 1);
+            rig.write32(input + 12, 0x3FF0_0000);
+            rig.write32(input + 16, 0x9999_999A);
+            rig.write32(input + 20, 0x3FB9_9999);
+            let top = CODE + 0x40;
+            rig.load(CODE, &asm32(CODE, |a| {
+                a.fninit()?;
+                a.fldcw(word_ptr(input))?;
+                a.jmp(top as u64)
+            }));
+            rig.load(top, &asm32(top, |a| {
+                a.fadd_2(st0, st1)?;
+                a.fstp(tword_ptr(output))?;
+                a.fninit()?;
+                a.fldcw(word_ptr(input))?;
+                a.fld(qword_ptr(input + 8))?;
+                a.fld(qword_ptr(input + 16))?;
+                a.fadd_2(st0, st1)?;
+                a.fst(tword_ptr(output + 0x10))?;
+                a.fldcw(word_ptr(input + 2))?;
+                a.fadd_2(st0, st1)?;
+                a.fst(tword_ptr(output + 0x20))?;
+                a.fldcw(word_ptr(input + 4))?;
+                a.fsub_2(st0, st1)?;
+                a.fst(tword_ptr(output + 0x30))?;
+                a.fldcw(word_ptr(input))?;
+                a.fadd_2(st0, st1)?;
+                a.fsubr(qword_ptr(input + 8))?;
+                a.faddp(st1, st0)?;
+                a.fstp(tword_ptr(output + 0x40))?;
+                a.fld(tword_ptr(output + 0x30))?;
+                a.fadd(qword_ptr(input + 16))?;
+                a.fstp(tword_ptr(output + 0x50))?;
+                a.hlt()
+            }));
+        });
+        run_both(&mut a, &mut b);
+        for at in (output..output + 0x60).step_by(4) {
+            assert_eq!(a.read32(at), b.read32(at), "at {at:X}, hint {hint:04X}");
+        }
+    }
 }
 
 #[test]
@@ -6855,8 +6934,8 @@ fn fpu_sums_leave_formats_a_387_does_not_take_to_the_80_bits_on_both_cores() {
 fn fpu_sums_in_fast_mode_are_the_doubles_on_both_cores() {
     // The same sums come out otherwise (1 and a bit a double hasn't, ...),
     // and the cores agree on them.
-    let exact = sums_of_80_bit_values(false);
-    let fast = sums_of_80_bit_values(true);
+    let exact = sums_of_80_bit_values(false, 0x037F);
+    let fast = sums_of_80_bit_values(true, 0x037F);
     let n = EXTENDED.len() * EXTENDED.len() * 60;
     let out = |rig: &Rig| (0..n as u32).map(|i| rig.cpu.bus.read_8((DATA + 0x8000 + i) as usize)).collect::<Vec<_>>();
     assert_ne!(out(&exact), out(&fast));
@@ -6901,12 +6980,13 @@ fn fpu_sums_in_fast_mode_run_without_the_handlers() {
 
 /// Every pair of `EXTENDED` added and subtracted both ways, in registers
 /// and with a double, the results stored as they are; in fast mode with
-/// `fast`. The recompiler's machine.
-fn sums_of_80_bit_values(fast: bool) -> Rig {
+/// `fast`, under FPU control word `control`. The recompiler's machine.
+fn sums_of_80_bit_values(fast: bool, control: u16) -> Rig {
     let (input, output) = (DATA, DATA + 0x8000);
     let n = EXTENDED.len() as u32;
     let (mut a, mut b) = twins(|rig| {
         rig.cpu.set_fpu_fast(fast);
+        rig.write16(DATA + 0x7F10, control);
         for k in 0..n * n {
             let at = input + 32 * k;
             for (o, (se, man)) in [(0, EXTENDED[(k % n) as usize]), (16, EXTENDED[(k / n) as usize])] {
@@ -6920,6 +7000,7 @@ fn sums_of_80_bit_values(fast: bool) -> Rig {
         rig.load(CODE, &asm32(CODE, |a| {
             let mut again = a.create_label();
             a.fninit()?;
+            a.fldcw(word_ptr(DATA + 0x7F10))?;
             a.mov(esi, input)?;
             a.mov(edi, output)?;
             a.mov(ecx, n * n)?;
@@ -6957,6 +7038,10 @@ fn sums_of_80_bit_values(fast: bool) -> Rig {
         }));
     });
     run_both(&mut a, &mut b);
+    // The results in memory, which the lockstep doesn't compare.
+    for at in (output..output + 60 * n * n).step_by(4) {
+        assert_eq!(a.read32(at), b.read32(at), "at {at:X}, control {control:04X}");
+    }
     b
 }
 
