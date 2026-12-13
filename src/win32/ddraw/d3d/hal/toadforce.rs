@@ -224,6 +224,10 @@ pub struct Hal {
     /// batches the pipeline handed the card (`Raster::finish`) and the
     /// vertices of their commands.
     pub screen_draws: [u64; 4],
+    /// The copies made (`cached`) and their bytes, and the palettes
+    /// written for textures sampled in place (`paletted`).
+    pub copies: [u64; 2],
+    pub palettes: u64,
     /// OpenGL's draws by where they were transformed and lit
     /// (`opengl32::tnl::count_names`).
     pub gl_draws: [u64; crate::win32::opengl32::tnl::COUNTS],
@@ -235,7 +239,7 @@ crate::state_fields!(Hal {
     pid,
     textures,
     clock
-} skip { told, binds, logged, taken, screen_draws, gl_draws, scratch });
+} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch });
 
 /// What the card was told, kept so that its two parts can't come apart.
 mod told {
@@ -1711,6 +1715,9 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     }
     forget(cpu, |c| c.surface == id);
     let image = image(cpu, id, key[0] != 0)?;
+    let copies = &mut hal(cpu).copies;
+    copies[0] += 1;
+    copies[1] += image.data.len() as u64;
     let start = room(cpu, image.data.len() as u32)?;
     // The block is one no queued draw samples, so they stay queued.
     screen::write_taken(cpu, start, &image.data);
