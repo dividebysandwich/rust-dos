@@ -360,7 +360,7 @@ fn emulate(cpu: &mut Cpu, instr: &iced_x86::Instruction) -> Emulated {
             // The processor waits for an interrupt, which the monitor
             // reflects; its HLT idles the machine as real mode's does.
             Mnemonic::Hlt => {
-                cpu.state = CpuState::Halted;
+                crate::exec::trapped_hlt(cpu);
                 Emulated::Done
             }
             Mnemonic::Clts => {

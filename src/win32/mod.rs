@@ -45,6 +45,7 @@ mod dplayx;
 mod dpnet;
 mod dshow;
 mod dsound;
+mod explorer;
 pub mod gdi32;
 mod glu32;
 mod glide;

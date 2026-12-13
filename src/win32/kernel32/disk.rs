@@ -42,9 +42,10 @@ pub(super) fn get_logical_drive_strings(cpu: &mut Cpu, args: &[u32]) -> Option<u
     put_string(cpu, args[1], args[0], &list)
 }
 
-/// The drive (0 for A:) of the root directory `at` names: "C:\", "C:" or
-/// "C:/", or the current drive's with NULL, "\" or "/". Err(None) if it
-/// names no root directory, and None if a page isn't there.
+/// The drive (0 for A:) of the root directory `at` names, for
+/// SetVolumeLabelA, which no probe has asked about relative paths:
+/// "C:\", "C:" or "C:/", or the current drive's with NULL, "\" or "/".
+/// Err if it names no root directory, and None if a page isn't there.
 fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
     if at == 0 {
         return Some(Ok(cpu.bus.disk.get_current_drive()));
@@ -64,35 +65,31 @@ fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
 
 /// GetDriveTypeA: the kind of the drive whose root directory `args[0]`
 /// names, as Windows 98 SE answers it
-/// (`fixtures/probe-get-drive-type-paths`). Only "C:\" or "C:/" name a
-/// drive, and NULL, "\" and "/" the current one. "C:" alone, a folder or
-/// a file, even one that is there, are DRIVE_NO_ROOT_DIR, as are drives
-/// that aren't there and rust-dos's own drives held in memory
-/// (`windows_drive_kind`). An empty string, and a colon after a
-/// character that isn't a letter ("1:\", "?:\", "1:"), set
-/// ERROR_BAD_PATHNAME; other strings that name no root, such as "?",
-/// "1" or "/WINDOWS", leave the last error as it was. The root of a hard
-/// disk sets ERROR_FILE_NOT_FOUND, though it answers DRIVE_FIXED.
+/// (`fixtures/probe-get-drive-type-paths` and
+/// `fixtures/probe-get-drive-type-letter`). The path is resolved as
+/// GetFullPathNameA resolves it (`resolved_root`), and names a root when
+/// that leaves no folder: "C:\", "C:/", "\" and NULL, but also "C:\PRB\..",
+/// "..\.." from C:\WINDOWS\SYSTEM, or "C:", "C:." and "." while the current
+/// directory is a root. A drive other than the current one counts from its
+/// root, as if a Win32 process on Windows 98 kept one current directory.
+/// Final Fantasy VIII looks for its CD by asking about "c:", "d:" and on,
+/// from its own folder on C:. A folder or a file, even one that is there,
+/// are DRIVE_NO_ROOT_DIR, as are two separators at the start ("C:\\"),
+/// drives that aren't there and rust-dos's own drives held in memory
+/// (`windows_drive_kind`). An empty name later in the path is a level that
+/// ".." takes off (`names_root`), so "..\\" from C:\PRB is the root. An
+/// empty string, and a colon after a character that isn't a letter ("1:\",
+/// "?:\", "1:"), set ERROR_BAD_PATHNAME; other strings that name no root,
+/// such as "?", "1" or "/WINDOWS", leave the last error as it was. The root
+/// of a hard disk sets ERROR_FILE_NOT_FOUND, though it answers DRIVE_FIXED.
 pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let drive = if args[0] == 0 {
-        cpu.bus.disk.get_current_drive()
-    } else {
-        let path = string_at(cpu, args[0])?;
-        match path.as_bytes() {
-            [b'\\' | b'/'] => cpu.bus.disk.get_current_drive(),
-            [letter, b':', b'\\' | b'/'] if letter.is_ascii_alphabetic() => {
-                letter.to_ascii_uppercase() - b'A'
-            }
-            [] => {
-                set_error(cpu, ERROR_BAD_PATHNAME);
-                return Some(DRIVE_NO_ROOT_DIR);
-            }
-            [first, b':', ..] if !first.is_ascii_alphabetic() => {
-                set_error(cpu, ERROR_BAD_PATHNAME);
-                return Some(DRIVE_NO_ROOT_DIR);
-            }
-            _ => return Some(DRIVE_NO_ROOT_DIR),
+    let drive = match resolved_root(cpu, args[0])? {
+        Ok(drive) => drive,
+        Err(NoRoot::BadPathname) => {
+            set_error(cpu, ERROR_BAD_PATHNAME);
+            return Some(DRIVE_NO_ROOT_DIR);
         }
+        Err(NoRoot::Other) => return Some(DRIVE_NO_ROOT_DIR),
     };
     Some(match cpu.bus.disk.windows_drive_kind(drive) {
         // A drive that isn't there, or one of rust-dos's own drives held
@@ -107,18 +104,93 @@ pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
+/// Why a path names no root directory: an empty string or a colon after a
+/// character that isn't a letter (`BadPathname`), or anything else.
+enum NoRoot {
+    BadPathname,
+    Other,
+}
+
+/// The drive (0 for A:) of the root directory the path `at` names, as
+/// GetDriveTypeA, GetDiskFreeSpaceA and GetVolumeInformationA resolve it
+/// on Windows 98 SE (`fixtures/probe-get-drive-type-letter`), the
+/// current drive's for NULL; None if a page isn't there.
+fn resolved_root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, NoRoot>> {
+    let current = cpu.bus.disk.get_current_drive();
+    if at == 0 {
+        return Some(Ok(current));
+    }
+    let path = string_at(cpu, at)?;
+    let (drive, rest) = match path.as_bytes() {
+        [] => return Some(Err(NoRoot::BadPathname)),
+        [first, b':', ..] if !first.is_ascii_alphabetic() => {
+            return Some(Err(NoRoot::BadPathname));
+        }
+        [letter, b':', ..] => (letter.to_ascii_uppercase() - b'A', &path[2..]),
+        _ => (current, path.as_str()),
+    };
+    Some(if names_root(cpu, drive == current, rest) {
+        Ok(drive)
+    } else {
+        Err(NoRoot::Other)
+    })
+}
+
+/// Whether `rest`, a path after its drive, resolves to the drive's root as
+/// Windows 98 SE's GetFullPathNameA resolves it, which rust-dos's
+/// `full_path` doesn't follow yet (#4092): from the root if it starts with
+/// one separator, else from the current directory if the drive is the
+/// `current` one, else from the root. Two separators at its start name no
+/// root. "." stays, and ".." takes off the last name and stops at the root.
+/// An empty name between two separators is a level that names no folder:
+/// ".." takes it off, so "C:\WINDOWS\\.." is C:\WINDOWS and
+/// "C:\WINDOWS\..\\" the root. The probe asked only about an empty name
+/// just before ".." or at the end; one before a folder's name, or several
+/// in a row, is taken as a level too, unprobed.
+fn names_root(cpu: &Cpu, current: bool, rest: &str) -> bool {
+    let sep = |c: char| c == '\\' || c == '/';
+    // The levels below the root: true for a folder's name, false for an
+    // empty one.
+    let mut levels: Vec<bool> = Vec::new();
+    let rest = match rest.strip_prefix(sep) {
+        Some(rest) if rest.starts_with(sep) => return false,
+        Some(rest) => rest,
+        None => {
+            if current {
+                let dir = cpu.bus.disk.get_current_directory();
+                levels.extend(dir.split('\\').filter(|d| !d.is_empty()).map(|_| true));
+            }
+            rest
+        }
+    };
+    let rest = rest.strip_suffix(sep).unwrap_or(rest);
+    if !rest.is_empty() {
+        for name in rest.split(sep) {
+            match name {
+                "." => {}
+                ".." => {
+                    levels.pop();
+                }
+                name => levels.push(!name.is_empty()),
+            }
+        }
+    }
+    !levels.contains(&true)
+}
+
 /// The free space of the root directory `args[0]` names: sectors per
 /// cluster, bytes per sector, free and total clusters, of the drive as the
 /// built-in Windows sees it (`windows_free_space`), in larger clusters
 /// past 65535 and below 2 GB in all (`old_space`), as Windows 95 and 98
-/// give them.
+/// give them. The path names a root as for GetDriveTypeA
+/// (`resolved_root`); one that doesn't fails with ERROR_INVALID_NAME, as
+/// on Windows 98 SE (`fixtures/probe-get-drive-type-letter`). The root of
+/// a drive that isn't there fails with ERROR_INVALID_DRIVE, which no
+/// probe has checked.
 pub(super) fn get_disk_free_space(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let drive = match root(cpu, args[0])? {
-        Ok(drive) => drive,
-        Err(()) => {
-            set_error(cpu, ERROR_PATH_NOT_FOUND);
-            return Some(FALSE);
-        }
+    let Ok(drive) = resolved_root(cpu, args[0])? else {
+        set_error(cpu, ERROR_INVALID_NAME);
+        return Some(FALSE);
     };
     let Some((sectors, free, bytes, total)) = free_space(cpu, drive) else {
         set_error(cpu, ERROR_INVALID_DRIVE);
@@ -161,14 +233,17 @@ const CDFS_FLAGS: u32 = 0x4;
 /// the serial number is the disk image's, or for the other drives the
 /// one DOS and GetFileInformationByHandle give (`VOLUME_SERIAL` plus the
 /// drive). The file system is "FAT32" for a FAT32 image, as Windows 98
-/// names it, and "FAT" for the other disks.
+/// names it, and "FAT" for the other disks. The path names a root as for
+/// GetDriveTypeA (`resolved_root`); one that doesn't fails with
+/// ERROR_BAD_PATHNAME, and a hard disk's root sets ERROR_FILE_NOT_FOUND
+/// though it succeeds, as on Windows 98 SE
+/// (`fixtures/probe-get-drive-type-letter`). The root of a drive that
+/// isn't there fails with ERROR_INVALID_DRIVE, which no probe has
+/// checked.
 pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let drive = match root(cpu, args[0])? {
-        Ok(drive) => drive,
-        Err(()) => {
-            set_error(cpu, ERROR_PATH_NOT_FOUND);
-            return Some(FALSE);
-        }
+    let Ok(drive) = resolved_root(cpu, args[0])? else {
+        set_error(cpu, ERROR_BAD_PATHNAME);
+        return Some(FALSE);
     };
     let Some(kind) = cpu.bus.disk.windows_drive_kind(drive) else {
         set_error(cpu, ERROR_INVALID_DRIVE);
@@ -203,6 +278,9 @@ pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         if at != 0 {
             cpu.bus.guest_write_32(at, value);
         }
+    }
+    if kind == DriveKind::HardDisk {
+        set_error(cpu, ERROR_FILE_NOT_FOUND);
     }
     Some(TRUE)
 }

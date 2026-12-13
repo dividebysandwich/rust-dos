@@ -437,13 +437,13 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   timed. Then time the program it is for, alone, on a quiet machine,
   main against the branch on the same machine and scene: a first pair of
   `tools/timing.py` (`run --first-pair`) that has to show the branch
-  ahead, then a `series` of the same scene. Report its verdicts before
-  timing anything else. Only a clear win for it, as that section defines
-  it, goes on to timing the programs in its "Regression check", each
-  with a `check` unless "Timing runs" asks for a series; otherwise the
-  change is reworked for that program first. A regression program that
-  stays slower is explained or fixed before the pull request leaves
-  draft.
+  ahead, then a `series` of the same scene, which a gain of 20 % or more
+  may stop early. Report its verdicts before timing anything else. Only
+  a clear win for it, as that section defines it, goes on to timing the
+  programs in its "Regression check", each with a full `check` unless
+  "Timing runs" asks for a series; otherwise the change is reworked for
+  that program first. A regression program that stays slower is
+  explained or fixed before the pull request leaves draft.
 - **A change not made for speed**, such as a fix, needs the evidence in
   step 4 of the lifecycle. It is timed too if it changes
   performance-sensitive code: code that runs for each instruction,
@@ -465,9 +465,10 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   with the deterministic evidence. A change that needs timings stays a
   draft until they are taken.
 - **A question of what the real system does** is answered by a small
-  probe program on real Windows or on an emulated real PC (86Box), or
-  by documentation where `docs/real-behaviour.md` says it is enough. A
-  probe's source and output go in the pull request, where
+  probe program on real Windows or on an emulated real PC (86Box), on
+  real Windows booted in rust-dos where `docs/real-behaviour.md` allows
+  that, or by documentation where it says that is enough. A probe's
+  source and output go in the pull request, where
   `docs/test-resources.md` says.
 
 When the change is in a path that other programs share with the one the
@@ -728,6 +729,10 @@ side effects) needs evidence of what the real system does. **Read
   vendor's, or Ralf Brown's Interrupt List for what a call takes and
   returns. Another emulator's source, such as DOSBox's, and code with
   no named source show what to probe, and don't count as evidence.
+  A probe on real Windows booted inside rust-dos, which is quicker,
+  answers only what Windows' own code computes from the probe's inputs,
+  under the rules in "Real systems booted in rust-dos" there, and the
+  description justifies each one.
 - A BIOS call is probed with `tools/bios_probe.py`, which runs the probe
   on five vendors' BIOSes in 86Box and on rust-dos, with no input. Where
   the BIOSes differ, say which one the emulator follows. A DOS or
@@ -760,8 +765,9 @@ shims) and what each fix needs.
   patch tool, or an upload of any of them. The R2 patches bucket holds
   the publishers' own patches, not ours.
 - The fix's evidence is the bug shown on the real system, or on an
-  emulator that matches it there, a test that runs the fix, and footage
-  of the game playing with it.
+  emulator that matches it there (a system booted in rust-dos only as
+  `docs/real-behaviour.md` allows), a test that runs the fix, and
+  footage of the game playing with it.
 - A README, a compatibility note or an almanac entry that tells players
   how to avoid the bug doesn't replace the fix. Make the fix, and let
   the note say what it does.
