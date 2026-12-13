@@ -17653,7 +17653,9 @@ fn a_program_catches_its_cxx_exceptions() {
 /// 16  the context's EBP 4 bytes below it
 /// 32  once the filter lets the program go on, the call returns with
 ///     the registers and ESP kept
-/// 64  and with CF, PF, AF, ZF, SF and OF clear
+/// 64  and with the arithmetic flags of `test` on the context's EBP: PF
+///     from its low byte, the others clear
+/// 128 the context's arithmetic flags are those too
 #[test]
 fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
     let imports: &[(&str, &[&str])] = &[
@@ -17671,10 +17673,21 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
     ];
     // CONTEXT's Ebp and Esp, and the arithmetic flags.
     const CONTEXT_EBP: u32 = 0xB4;
+    const CONTEXT_EFLAGS: u32 = 0xC0;
     const CONTEXT_ESP: u32 = 0xC4;
     const ARITHMETIC: i32 = 0x8D5;
     let program = program(BASE, false, imports, &[0; 8], |a, l| {
         let (bits, saved_esp) = (l.at(0), l.at(4));
+        // The arithmetic flags of `test` on the context's EBP, 8 bytes
+        // below the saved ESP, in `register`.
+        let expected_flags = |a: &mut CodeAssembler, register: AsmRegister32| {
+            a.mov(register, dword_ptr(saved_esp))?;
+            a.sub(register, 8)?;
+            a.test(register, register)?;
+            a.pushfd()?;
+            a.pop(register)?;
+            a.and(register, ARITHMETIC)
+        };
         let mut over_filter = a.create_label();
         // The filter, whose address the CALL over it pushes as
         // SetUnhandledExceptionFilter's argument. It checks the
@@ -17683,7 +17696,7 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
         a.mov(eax, dword_ptr(esp + 4))?;
         a.mov(ecx, dword_ptr(eax))?;
         a.mov(edx, dword_ptr(eax + 4))?;
-        for (check, bit) in [(0, 4), (1, 8), (2, 16)] {
+        for (check, bit) in [(0, 4), (1, 8), (2, 16), (3, 128)] {
             let mut skip = a.create_label();
             match check {
                 0 => a.cmp(dword_ptr(ecx), 0x8000_0003u32 as i32)?,
@@ -17692,10 +17705,16 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
                     a.sub(eax, 28)?;
                     a.cmp(dword_ptr(edx + CONTEXT_ESP), eax)?
                 }
-                _ => {
+                2 => {
                     a.mov(eax, dword_ptr(saved_esp))?;
                     a.sub(eax, 8)?;
                     a.cmp(dword_ptr(edx + CONTEXT_EBP), eax)?
+                }
+                _ => {
+                    expected_flags(a, ecx)?;
+                    a.mov(eax, dword_ptr(edx + CONTEXT_EFLAGS))?;
+                    a.and(eax, ARITHMETIC)?;
+                    a.cmp(eax, ecx)?
                 }
             }
             a.jne(skip)?;
@@ -17743,11 +17762,14 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
         a.pop(ebp)?;
         // ZF clear: the breakpoint, the filter, then the return.
         call(a, false, 32)?;
-        let mut flags_set = a.create_label();
-        a.test(dword_ptr(esp), ARITHMETIC)?;
-        a.jne(flags_set)?;
+        let mut flags_wrong = a.create_label();
+        expected_flags(a, ecx)?;
+        a.mov(eax, dword_ptr(esp))?;
+        a.and(eax, ARITHMETIC)?;
+        a.cmp(eax, ecx)?;
+        a.jne(flags_wrong)?;
         a.or(dword_ptr(bits), 64)?;
-        a.set_label(&mut flags_set)?;
+        a.set_label(&mut flags_wrong)?;
         a.popfd()?;
         a.pop(ebp)?;
         a.push(dword_ptr(bits))?;
@@ -17755,7 +17777,7 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
         a.int3()
     });
     let (code, text) = run("chkesp", program);
-    assert_eq!(code, 127, "the checks that failed: {:07b} {}", !code & 127, text);
+    assert_eq!(code, 255, "the checks that failed: {:08b} {}", !code, text);
 }
 
 /// A program whose functions make their frames with MSVCRT's

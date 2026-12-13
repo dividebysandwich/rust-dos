@@ -5,8 +5,9 @@
    every register and CF set as a marker: with ZF set, and logs whether
    the registers, ESP and the arithmetic flags came back as they were;
    with ZF clear under an exception handler of its own that lets the
-   program go on, and logs what the handler gets (the exception, where
-   EIP is, ESP and EBP in the context) and how the call returns; and
+   program go on, at four stack positions 4 bytes apart, and logs what
+   the handler gets (the exception, where EIP is, ESP, EBP and the
+   arithmetic flags in the context) and how the call returns; and
    with ZF clear and no handler, and logs what the unhandled exception
    filter gets. Writes C:\CHK\CHK.TXT. Built without the C runtime
    (build.cmd). */
@@ -31,7 +32,7 @@ static void put(const char *fmt, ...)
 #define ARITH 0x8D5
 
 static DWORD chk, handler_at;
-static DWORD before, after, fbefore, flags, calls;
+static DWORD before, after, fbefore, flags, calls, extra;
 static DWORD regs[7];
 static const DWORD want[7] = {0xA0A0A0A0, 0xB0B0B0B0, 0xC0C0C0C0, 0xD0D0D0D0,
                               0x51515151, 0xD1D1D1D1, 0xE0E0E0E0};
@@ -62,14 +63,16 @@ static EXCEPTION_DISPOSITION __cdecl handler(EXCEPTION_RECORD *r, void *frame,
     (void)frame;
     (void)d;
     calls++;
-    put("handler %lu: exception %08lX at _chkesp+%s, EIP %s the address, "
-        "context ESP %ld from the caller's, EBP %s (%ld)\r\n",
-        calls, r->ExceptionCode,
+    put("handler %lu: ESP %02lX at the call, exception %08lX at _chkesp+%s, "
+        "EIP %s the address, context ESP %ld from the caller's, EBP %s (%ld), "
+        "context flags %03lX\r\n",
+        calls, before & 0xFF, r->ExceptionCode,
         (DWORD)r->ExceptionAddress - chk < 64 ? "small" : "far",
         c->Eip == (DWORD)r->ExceptionAddress
             ? "at"
             : (c->Eip == (DWORD)r->ExceptionAddress + 1 ? "one after" : "elsewhere from"),
-        esp, c->Ebp == 0xE0E0E0E0 ? "the caller's" : "another", ebp);
+        esp, c->Ebp == 0xE0E0E0E0 ? "the caller's" : "another", ebp,
+        c->EFlags & ARITH);
     if (calls == 2)
         c->Eip++;
     if (calls > 2) {
@@ -113,6 +116,7 @@ static void version(void)
 #define CALL_CHKESP(OP, A, B)                                                 \
     __asm pushad                                                              \
     __asm push ebp                                                            \
+    __asm sub esp, extra                                                      \
     __asm mov before, esp                                                     \
     __asm mov eax, 0A0A0A0A0h                                                 \
     __asm mov ebx, 0B0B0B0B0h                                                 \
@@ -136,6 +140,7 @@ static void version(void)
     __asm mov regs[16], esi                                                   \
     __asm mov regs[20], edi                                                   \
     __asm mov regs[24], ebp                                                   \
+    __asm add esp, extra                                                      \
     __asm pop ebp                                                             \
     __asm popad
 
@@ -165,12 +170,15 @@ void start(void)
         push dword ptr fs:[0]
         mov dword ptr fs:[0], esp
     }
-    CALL_CHKESP(test, esp, esp)
+    for (extra = 0; extra < 16; extra += 4) {
+        calls = 0;
+        CALL_CHKESP(test, esp, esp)
+        compare("ZF clear, handler goes on");
+    }
     __asm {
         pop dword ptr fs:[0]
         add esp, 4
     }
-    compare("ZF clear, handler goes on");
 
     SetUnhandledExceptionFilter(filter);
     __asm {

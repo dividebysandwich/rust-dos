@@ -1158,27 +1158,27 @@ pub const EH_PROLOG: &[u8] = &[
 /// Windows 98 SE, MSVCRT.DLL's (6.00.8397.0, ordinal 176) returns at once
 /// when ZF is set, with the registers, ESP and the arithmetic flags as
 /// they were. When ZF is clear, it raises EXCEPTION_BREAKPOINT in the
-/// program. A handler gets a context whose ESP is 24 bytes below the
-/// return address and whose EBP is 4 bytes below it, and EIP at the
-/// exception's address; if the handler lets the program go on, the call
-/// returns with the registers and ESP as they were and CF, PF, AF, ZF,
-/// SF and OF clear (fixtures/probe-msvcrt-chkesp). This does the same:
-/// a frame of EBP and five registers around an INT 3, then the flags
-/// cleared. It has to return with the flags it was given, so it is x86
-/// code (`Conv::Code`).
+/// program. A handler gets a context with EIP at the exception's
+/// address, ESP 24 bytes below the return address, EBP 4 bytes below it,
+/// and the arithmetic flags of a logic operation on that EBP: PF from
+/// its low byte, the others clear. If the handler lets the program go
+/// on, the call returns with the registers and ESP as they were and
+/// those flags (fixtures/probe-msvcrt-chkesp). This does the same: a
+/// frame of EBP and five registers around an INT 3, with the flags of
+/// `test ebp, ebp`. It runs after calls in /GZ code and raises its
+/// breakpoint in the program's own context, so it is x86 code
+/// (`Conv::Code`).
 pub const CHKESP: &[u8] = &[
-    0x75, 0x01, //                               jnz the frame
-    0xC3, //                                     ret
-    0x55, //                                     push ebp
-    0x8B, 0xEC, //                               mov ebp, esp
-    0x50, 0x51, 0x52, 0x56, 0x57, //             push eax, ecx, edx, esi, edi
-    0xCC, //                                     int3
-    0x5F, 0x5E, 0x5A, 0x59, 0x58, //             pop edi, esi, edx, ecx, eax
-    0x5D, //                                     pop ebp
-    0x9C, //                                     pushfd
-    0x81, 0x24, 0x24, 0x2A, 0xF7, 0xFF, 0xFF, // and dword [esp], ~8D5h
-    0x9D, //                                     popfd
-    0xC3, //                                     ret
+    0x75, 0x01, //                   jnz the frame
+    0xC3, //                         ret
+    0x55, //                         push ebp
+    0x8B, 0xEC, //                   mov ebp, esp
+    0x85, 0xED, //                   test ebp, ebp
+    0x50, 0x51, 0x52, 0x56, 0x57, // push eax, ecx, edx, esi, edi
+    0xCC, //                         int3
+    0x5F, 0x5E, 0x5A, 0x59, 0x58, // pop edi, esi, edx, ecx, eax
+    0x5D, //                         pop ebp
+    0xC3, //                         ret
 ];
 
 pub(super) const CXX_EXCEPTION: u32 = 0xE06D_7363;

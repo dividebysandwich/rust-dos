@@ -14,10 +14,12 @@ EDX, ESI, EDI and EBP, and CF set as a marker:
   came back as they were, and the arithmetic flags (CF, PF, AF, ZF, SF
   and OF) before and after;
 - with ZF clear (`test esp, esp`), under an exception handler of its
-  own on the FS:0 chain. The handler logs the exception, whether its
-  address is within 64 bytes of `_chkesp`, where the context's EIP is,
-  and the context's ESP and EBP as offsets from ESP before the call
-  (the return address is at -4). It lets the program go on with the
+  own on the FS:0 chain, four times, with ESP 4 bytes lower each time.
+  The handler logs ESP's low byte at the call, the exception, whether
+  its address is within 64 bytes of `_chkesp`, where the context's EIP
+  is, the context's ESP and EBP as offsets from ESP before the call
+  (the return address is at -4), and the context's arithmetic flags.
+  It lets the program go on with the
   context as it is; if it were called again, it would step over the
   breakpoint. The probe then logs the registers, ESP and the flags as
   for the first call;
@@ -60,7 +62,12 @@ build of rust-dos without `_chkesp` logs `_chkesp missing`.
 - With ZF clear it raises EXCEPTION_BREAKPOINT (80000003h) at an
   address in `_chkesp`, with EIP in the context at that address. The
   context's ESP is 24 bytes below the return address and its EBP 4
-  bytes below it. A handler that lets the program go on is called once,
-  and the call returns with every register and ESP as they were, and
-  the arithmetic flags all clear.
+  bytes below it. The context's arithmetic flags are those of a logic
+  operation on that EBP: PF set when its low byte has an even number of
+  bits set, clear otherwise, and the others clear, whatever the flags
+  were before the call. In the log, ESP's low byte at the call is F4h,
+  F0h, ECh and E8h, so EBP's is ECh, E8h, E4h and E0h, and PF is clear,
+  set, set and clear (flags 000, 004, 004, 000). A handler
+  that lets the program go on is called once, and the call returns with
+  every register and ESP as they were, and the context's flags.
 - With no handler, the unhandled exception filter gets the breakpoint.
