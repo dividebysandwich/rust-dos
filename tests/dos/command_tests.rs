@@ -286,6 +286,29 @@ fn dir_switches_follow_the_path_or_each_other() {
     assert_eq!(switches, DirSwitches { wide: true, pause: false, bare: true });
 }
 
+#[test]
+fn dir_takes_a_quoted_path() {
+    // Windows 98 SE's COMMAND.COM lists `DIR "C:\PRB\N\Square Soft, Inc"`
+    // (a probe in 86Box), and a switch may follow the closing quote.
+    let (switches, path) = parse_dir_args("\"C:\\Program Files\\Square Soft, Inc\"/B");
+    assert_eq!(path, "C:\\Program Files\\Square Soft, Inc");
+    assert!(switches.bare);
+    let (switches, path) = parse_dir_args("/w C:\\\"Program Files\"\\GAME");
+    assert_eq!(path, "C:\\Program Files\\GAME");
+    assert!(switches.wide);
+
+    let base = scratch("dir_quoted", &["c", "d/Square Soft, Inc/Game Dir"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.bus
+        .mount_drive(3, &base.join("d"), MountOptions::default(), false)
+        .unwrap();
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\"");
+    assert!(out.contains("GAMEDI~1     <DIR>"), "{}", out);
+    assert!(!out.contains("File not found"), "{}", out);
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\" /B");
+    assert_eq!(out.trim(), "GAMEDI~1", "{}", out);
+}
+
 /// D: with MANY, which holds SUB and 30 files.
 fn many_files(name: &str) -> Box<Cpu> {
     let base = scratch(name, &["c", "d/MANY/SUB"]);
