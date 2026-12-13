@@ -1,0 +1,60 @@
+{
+ "cycles": 150000,
+ "start_time": "2001-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips",
+     "activity.frames_drawn"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "s005000"
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  }
+ ]
+}

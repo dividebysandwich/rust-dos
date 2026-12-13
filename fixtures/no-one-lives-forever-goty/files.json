@@ -1,0 +1,16 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Fox/No One Lives Forever/NOLF.exe": "584a410e47b45aa0df70b6d7966f772a",
+   "Program Files/Fox/No One Lives Forever/Lithtech.exe": "c94c2be2af471b8d82fbe4f7db85a37b"
+  },
+  "disc1": {
+   ".": "36a2cbdae919c20a63d6aa2898ebd48f",
+   "The Operative - No One Lives Forever - Game of the Year Edition.bin": "be4ac07e7858406ec6e7a0dd7c342413"
+  },
+  "disc2": {
+   ".": "36a2cbdae919c20a63d6aa2898ebd48f",
+   "The Operative - No One Lives Forever - Game of the Year Edition.bin": "92fff4c08c7694d86075e92ad993b3db"
+  }
+ }
+}
