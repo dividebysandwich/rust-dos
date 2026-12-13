@@ -961,7 +961,7 @@ fn bitmap_of(cpu: &mut Cpu, w: u32, h: u32, bgra: &[u8]) -> Option<u32> {
 
 /// A BMP file, at `at` in the program's memory: its DIB as a bitmap of
 /// the display's. RLE codes with biSizeImage 0 aren't a picture:
-/// Windows 98 SE's OLEAUT32 (2.40.4275) fails such a file with
+/// Windows 98 SE's OLEAUT32 fails such a file with
 /// CTL_E_INVALIDPICTURE, though LoadImage's LR_LOADFROMFILE loads it
 /// (fixtures/probe-rle-size-zero).
 fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
