@@ -200,7 +200,11 @@ pub fn days_in_month(year: u16, month: u16) -> u16 {
     }
 }
 
-/// The day of the week, 0 for Sunday, in the Gregorian calendar.
+/// The day of the week, 0 for Sunday. Windows 98 SE's COMCTL32 counts
+/// the years before 1753 in the Julian calendar: it gave Monday for
+/// 1752-09-14, the Julian calendar's weekday for that date, where the
+/// Gregorian one is a Thursday (the probe in
+/// `fixtures/probe-datetime-picker`).
 pub fn day_of_week(year: u16, month: u16, day: u16) -> u16 {
     const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
     let mut y = year as i32;
@@ -208,7 +212,8 @@ pub fn day_of_week(year: u16, month: u16, day: u16) -> u16 {
         y -= 1;
     }
     let m = (month.clamp(1, 12) - 1) as usize;
-    ((y + y / 4 - y / 100 + y / 400 + T[m] + day as i32).rem_euclid(7)) as u16
+    let centuries = if year < 1753 { 5 } else { y / 400 - y / 100 };
+    ((y + y / 4 + centuries + T[m] + day as i32).rem_euclid(7)) as u16
 }
 
 /// Whether `t` is a time: its month, day, hours, minutes, seconds and
@@ -1353,7 +1358,8 @@ mod tests {
     #[test]
     fn weekdays() {
         assert_eq!(day_of_week(2000, 11, 15), 3);
-        assert_eq!(day_of_week(1752, 9, 14), 4 - 3);
+        // Julian, as Windows 98 SE counts it: Gregorian gives Thursday.
+        assert_eq!(day_of_week(1752, 9, 14), 1);
         assert_eq!(day_of_week(9999, 12, 31), 5);
         assert_eq!(day_of_week(2000, 6, 1), 4);
         assert_eq!(day_of_week(2009, 10, 1), 4);
