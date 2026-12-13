@@ -19,7 +19,7 @@ use super::{
     current_tid, read_words, set_error, string_at, user, write_words,
 };
 use crate::cpu::Cpu;
-use crate::savestate::{Since, SinceExcept2};
+use crate::savestate::Since;
 use crate::win32::object::{self, Kind};
 use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
@@ -280,7 +280,7 @@ pub struct Callback {
 #[derive(Clone, Debug, Default)]
 pub struct Queue {
     /// Input classes still reported by GetQueueStatus after removal.
-    pub retained_input: SinceExcept2<INPUT_STATUS_SAVED, 176, 177, u32>,
+    pub retained_input: Since<INPUT_STATUS_SAVED, u32>,
     pub tid: u32,
     pub posted: VecDeque<Msg>,
     /// Keyboard and mouse messages for the thread's windows.
@@ -346,7 +346,7 @@ pub struct Timer {
     /// A system timer (SetSystemTimer: WM_SYSTIMER).
     pub system: bool,
     /// The thread has seen this timer's pending message.
-    pub seen: SinceExcept2<TIMER_STATUS_SAVED, 176, 177, bool>,
+    pub seen: Since<TIMER_STATUS_SAVED, bool>,
 }
 
 /// A message filter: the window (and its children), and the range of
@@ -389,11 +389,11 @@ pub struct QueueWait {
     pub filter: Filter,
     pub reply: u32,
     /// Use the queue's change bits for input and posted messages.
-    new_only: SinceExcept2<WAIT_STATUS_SAVED, 176, 177, bool>,
+    new_only: Since<WAIT_STATUS_SAVED, bool>,
     /// Input status can outlive the last message of an input class.
-    retained: SinceExcept2<WAIT_STATUS_SAVED, 176, 177, bool>,
+    retained: Since<WAIT_STATUS_SAVED, bool>,
     /// What a successful WaitMessage returns when the queue wakes it.
-    pub(crate) wake_result: SinceExcept2<WAIT_STATUS_SAVED, 176, 177, Option<u32>>,
+    pub(crate) wake_result: Since<WAIT_STATUS_SAVED, Option<u32>>,
 }
 
 /// The milliseconds since Windows started, as GetTickCount and message
@@ -1602,8 +1602,8 @@ pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let now = cpu.bus.clock.now_micros();
     let wait = QueueWait {
         mask: QS_ALLINPUT,
-        new_only: SinceExcept2(true),
-        wake_result: SinceExcept2(Some(TRUE)),
+        new_only: Since(true),
+        wake_result: Since(Some(TRUE)),
         ..QueueWait::default()
     };
     if wait_ready(&cpu.bus.win32, tid, &wait, now) {
@@ -2682,7 +2682,7 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             have |= bit;
             if matches!(bit, QS_PAINT | QS_TIMER) {
                 let fresh = QueueWait {
-                    new_only: SinceExcept2(true),
+                    new_only: Since(true),
                     ..wait
                 };
                 if wait_ready(&cpu.bus.win32, tid, &fresh, now) {
@@ -2851,8 +2851,8 @@ fn msg_wait(
     let all = flags & MWMO_WAITALL != 0;
     let wait = QueueWait {
         mask,
-        new_only: SinceExcept2(flags & MWMO_INPUTAVAILABLE == 0),
-        retained: SinceExcept2(flags & MWMO_INPUTAVAILABLE != 0),
+        new_only: Since(flags & MWMO_INPUTAVAILABLE == 0),
+        retained: Since(flags & MWMO_INPUTAVAILABLE != 0),
         ..QueueWait::default()
     };
     let input_ready = wait_ready(&cpu.bus.win32, tid, &wait, now);
@@ -3150,7 +3150,7 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         due,
         proc,
         system,
-        seen: SinceExcept2(false),
+        seen: Since(false),
     };
     match state
         .timers
@@ -3190,7 +3190,7 @@ fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) 
         due,
         proc: 0,
         system,
-        seen: SinceExcept2(false),
+        seen: Since(false),
     };
     let win32 = &mut cpu.bus.win32;
     let Some(queue) = win32
@@ -3300,7 +3300,7 @@ crate::state_fields!(Callback {
     data,
     result
 });
-pub const INPUT_STATUS_SAVED: u16 = 178;
+pub const INPUT_STATUS_SAVED: u16 = 183;
 
 crate::state_fields!(Queue {
     retained_input,
@@ -3319,7 +3319,7 @@ crate::state_fields!(Queue {
     last_pos,
     activation
 });
-pub const TIMER_STATUS_SAVED: u16 = 178;
+pub const TIMER_STATUS_SAVED: u16 = 183;
 
 crate::state_fields!(Timer {
     hwnd,
@@ -3332,7 +3332,7 @@ crate::state_fields!(Timer {
     seen
 });
 crate::state_fields!(Filter { hwnd, min, max });
-pub const WAIT_STATUS_SAVED: u16 = 178;
+pub const WAIT_STATUS_SAVED: u16 = 183;
 
 crate::state_fields!(QueueWait {
     mask,
