@@ -1175,10 +1175,10 @@ fn insert_buttons(
     1
 }
 
-/// A bitmap of the screen's format with the packed DIB at `dib` in it,
-/// its colors `map` changed (CreateMappedBitmap's work): its handle,
-/// or 0.
-fn mapped_bitmap(cpu: &mut Cpu, dib: u32, map: &[(u32, u32)]) -> u32 {
+/// A bitmap of the screen's format with the packed DIB at `dib`, `len`
+/// bytes long, in it, its colors `map` changed (CreateMappedBitmap's
+/// work): its handle, or 0.
+fn mapped_bitmap(cpu: &mut Cpu, dib: u32, len: u32, map: &[(u32, u32)]) -> u32 {
     let w = read_words(cpu, dib, 10);
     if cpu.bus.guest_faulted() {
         return 0;
@@ -1209,6 +1209,15 @@ fn mapped_bitmap(cpu: &mut Cpu, dib: u32, map: &[(u32, u32)]) -> u32 {
         return 0;
     }
     write_words(cpu, info, &words);
+    // RLE codes with biSizeImage 0, which StretchDIBits refuses, run to
+    // the end of the DIB, as LoadBitmap reads them from a resource
+    // (`user32::resource::bitmap_from_dib`). On Windows 98 SE such a
+    // bitmap comes out as the display driver draws it into a bitmap of
+    // the screen's: the Voodoo3's draws the codes and the S3 Trio64's
+    // leaves it undrawn (fixtures/probe-rle-size-zero).
+    if gdi32::bitmap::read_info(cpu, info, 0, 0).is_some_and(|i| i.rle_without_size()) {
+        cpu.bus.guest_write_32(info + 20, len.saturating_sub(n));
+    }
     for c in 0..colors {
         let at = info + size + 4 * c;
         let quad = cpu.bus.guest_read_32(at);
@@ -1252,7 +1261,7 @@ fn default_map(cpu: &mut Cpu) -> Vec<(u32, u32)> {
 /// CreateMappedBitmap(inst, id, 0, map, n) from Rust.
 fn create_mapped(cpu: &mut Cpu, inst: u32, id: u32, map: &[(u32, u32)]) -> u32 {
     match kernel32::resource_data(cpu, inst, 2, id) {
-        Some(Ok((at, _))) => mapped_bitmap(cpu, at, map),
+        Some(Ok((at, len))) => mapped_bitmap(cpu, at, len, map),
         _ => 0,
     }
 }
@@ -1276,7 +1285,7 @@ fn own_bitmap(cpu: &mut Cpu, id: u32) -> u32 {
     }
     cpu.bus.guest_write_bytes(at, dib);
     let face = gfx::sys_color(cpu, gfx::COLOR_BTNFACE);
-    let hbm = mapped_bitmap(cpu, at, &[(0xC0_C0C0, face)]);
+    let hbm = mapped_bitmap(cpu, at, dib.len() as u32, &[(0xC0_C0C0, face)]);
     heap_free(cpu, heap, at);
     hbm
 }

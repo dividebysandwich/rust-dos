@@ -2061,9 +2061,10 @@ fn host_folder_entries_are_kept_until_the_folder_changes() {
     assert!(disk.is_file(r"C:\DATA\RGN001.GFF"));
     assert!(disk.host_dirs.dirs.borrow().contains_key(&data), "an old folder is kept");
 
-    // Another program adds a file: a name the kept entries lack is looked
-    // for in a fresh read, which takes the folder's time again.
+    // Another program adds a file, and the folder's time moves: the time
+    // is checked again after `TRUST`, and the folder read again with it.
     fs::write(data.join("Long Name.txt"), b"x").unwrap();
+    disk.host_dirs.expire();
     assert!(disk.is_file(r"C:\DATA\LONGNA~1.TXT"));
 
     // The folder changed within the last two seconds: kept for `TRUST`
@@ -2083,6 +2084,32 @@ fn host_folder_entries_are_kept_until_the_folder_changes() {
         reads + 1,
         "and read again after it"
     );
+}
+
+#[test]
+fn a_full_host_folder_cache_drops_the_folder_looked_at_longest_ago() {
+    // More folders than are kept, each looked up through DATA: DATA and
+    // the root are looked at on every lookup and stay, and the folder
+    // looked at first goes.
+    let root = scratch("host_dir_cache_full");
+    fs::create_dir(root.join("DATA")).unwrap();
+    for i in 0..80 {
+        let dir = root.join("DATA").join(format!("D{i:02}"));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("F.DAT"), b"x").unwrap();
+        age(&dir);
+    }
+    age(&root.join("DATA"));
+    age(&root);
+    let disk = DiskController::new(root.clone());
+    for i in 0..80 {
+        assert!(disk.is_file(&format!(r"C:\DATA\D{i:02}\F.DAT")));
+    }
+    let data = disk.resolve_path(r"C:\DATA").unwrap();
+    let dirs = disk.host_dirs.dirs.borrow();
+    assert!(dirs.contains_key(&data), "the folder every path goes through stays");
+    assert!(dirs.contains_key(&data.join("D79")), "the last folder looked at stays");
+    assert!(!dirs.contains_key(&data.join("D00")), "the first folder looked at goes");
 }
 
 #[test]
@@ -2469,9 +2496,12 @@ fn a_name_missing_from_a_kept_folder_is_looked_for_again() {
     assert!(disk.is_file(r"C:\PATCH.DAT"));
     let handle = disk.open_file(r"C:\PATCH.DAT", 0, PSP).unwrap();
     disk.close_file(handle);
-    // A name not looked for before is looked for in a fresh read at once.
+    // A name not looked for before, which the read less than `TRUST` ago
+    // lacked, is missing too, and is looked for again after that.
     fs::write(root.join("Other.dat"), b"x").unwrap();
     age(&root);
+    assert!(!disk.is_file(r"C:\OTHER.DAT"));
+    disk.host_dirs.expire();
     assert!(disk.is_file(r"C:\OTHER.DAT"));
     // A search for one name looks it up the same way.
     let list = |disk: &DiskController, spec: &str| -> Vec<String> {
@@ -2488,6 +2518,51 @@ fn a_name_missing_from_a_kept_folder_is_looked_for_again() {
     fs::write(root.join("PATCH3.DAT"), b"x").unwrap();
     age(&root);
     assert_eq!(list(&disk, r"C:\PATCH*.DAT"), ["PATCH.DAT", "PATCH2.DAT", "PATCH3.DAT"]);
+}
+
+/// Polaris SnoCross looks for thousands of texture files a folder lacks in
+/// one load, each name once or twice: the folder is read once for them
+/// all within `TRUST`, and once more after it.
+#[test]
+fn many_names_a_folder_lacks_read_it_once() {
+    let root = scratch("host_dir_cache_many_missing");
+    fs::write(root.join("GAME.EXE"), b"x").unwrap();
+    age(&root);
+    let disk = DiskController::new(root.clone());
+    assert!(disk.is_file(r"C:\GAME.EXE"));
+    disk.host_dirs.expire();
+    let reads = disk.host_dirs.reads.get();
+    for i in 0..100 {
+        assert!(!disk.is_file(&format!(r"C:\TEX{i}.IMG")));
+        assert!(disk.list_directory(&format!(r"C:\TEX{i}_S.IMG"), 0).unwrap().is_empty());
+    }
+    assert_eq!(disk.host_dirs.reads.get(), reads + 1);
+    disk.host_dirs.expire();
+    assert!(!disk.is_file(r"C:\TEX0.IMG"));
+    assert_eq!(disk.host_dirs.reads.get(), reads + 2);
+}
+
+/// A call that makes a file or folder unless one is there finds one that
+/// another program made within `TRUST` of a miss: OPEN_ALWAYS opens it,
+/// with its bytes, and MKDIR fails.
+#[test]
+fn a_create_looks_again_for_a_name_a_recent_read_lacked() {
+    let root = scratch("host_dir_cache_look_again");
+    fs::write(root.join("GAME.EXE"), b"x").unwrap();
+    age(&root);
+    let mut disk = DiskController::new(root.clone());
+    assert!(!disk.is_file(r"C:\SAVE.DAT"));
+    assert!(!disk.is_directory(r"C:\SAVES"));
+    fs::write(root.join("SAVE.DAT"), b"old").unwrap();
+    fs::create_dir(root.join("SAVES")).unwrap();
+    age(&root);
+    assert!(!disk.is_file(r"C:\SAVE.DAT"));
+    disk.look_again();
+    assert!(disk.is_file(r"C:\SAVE.DAT"));
+    let handle = disk.open_file(r"C:\SAVE.DAT", 2, PSP).unwrap();
+    assert_eq!(disk.read_file(handle, 16).unwrap(), b"old");
+    disk.close_file(handle);
+    assert_eq!(disk.create_directory(r"C:\SAVES"), Err(0x05));
 }
 
 #[test]
@@ -2610,17 +2685,16 @@ fn a_name_polled_in_a_recent_folder_reads_it_once() {
     disk.close_file(handle);
     assert!(disk.is_file(wanted));
 
-    // So does a name no lookup missed, that another program made.
-    fs::write(waves.join("Other Name.wav"), b"x").unwrap();
-    assert!(disk.is_file(r"C:\WAVES\OTHERN~1.WAV"));
-
-    // A name looked up in vain shows within `TRUST`, as in a folder whose
-    // time is old.
+    // Another program's files show within `TRUST`, whether a lookup
+    // missed their names or not, as in a folder whose time is old.
     assert!(!disk.is_file(r"C:\WAVES\38C.WAV"));
     fs::write(waves.join("38C.WAV"), b"x").unwrap();
-    assert!(!disk.is_file(r"C:\WAVES\38C.WAV"));
+    fs::write(waves.join("39C.WAV"), b"x").unwrap();
+    fs::write(waves.join("Other Name.wav"), b"x").unwrap();
+    assert!(!disk.is_file(r"C:\WAVES\38C.WAV") && !disk.is_file(r"C:\WAVES\39C.WAV"));
     disk.host_dirs.expire();
-    assert!(disk.is_file(r"C:\WAVES\38C.WAV"));
+    assert!(disk.is_file(r"C:\WAVES\38C.WAV") && disk.is_file(r"C:\WAVES\39C.WAV"));
+    assert!(disk.is_file(r"C:\WAVES\OTHERN~1.WAV"));
 }
 
 /// The free space of a folder drive drops as a file is written (Sierra's
@@ -2703,14 +2777,11 @@ fn a_search_for_one_name_looks_it_up_as_a_path_does() {
             keep: &keep,
             name: Some(name),
         };
+        // "." and ".." aren't listed, as `keep` doesn't take them.
         let listed = disk
             .list_directory_where(r"C:\WAVES\*.*", 0x16, &wanted)
             .unwrap();
-        listed
-            .into_iter()
-            .filter(|e| e.filename != "." && e.filename != "..")
-            .map(|e| e.filename)
-            .collect()
+        listed.into_iter().map(|e| e.filename).collect()
     };
     assert_eq!(find("long name.WAV"), ["LONGNA~1.WAV"]);
     assert_eq!(find("LONGNA~1.WAV"), ["LONGNA~1.WAV"]);
@@ -2726,8 +2797,11 @@ fn a_search_for_one_name_looks_it_up_as_a_path_does() {
         "the folder isn't read again"
     );
 
-    // A name no search missed, that another program made, shows at once.
+    // A file another program made shows within `TRUST`, whether a search
+    // missed its name or not.
     fs::write(waves.join("Added Later.wav"), b"x").unwrap();
+    assert!(find("Added Later.wav").is_empty());
+    disk.host_dirs.expire();
     assert_eq!(find("Added Later.wav"), ["ADDEDL~1.WAV"]);
 }
 

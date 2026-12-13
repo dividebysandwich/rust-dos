@@ -1,0 +1,100 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-06-23 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 3000,
+   "shot": "s003"
+  },
+  {
+   "ms": 6000,
+   "shot": "devices"
+  },
+  {
+   "ms": 62000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 278,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "details"
+  },
+  {
+   "ms": 92000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 278,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "ms": 98000,
+   "shot": "first-start",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 278,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "ms": 130000,
+   "shot": "intro"
+  },
+  {
+   "ms": 150000,
+   "shot": "s150"
+  },
+  {
+   "ms": 152000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 170000,
+   "shot": "menu"
+  },
+  {
+   "ms": 185000,
+   "shot": "s185"
+  }
+ ]
+}

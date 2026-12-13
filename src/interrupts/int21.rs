@@ -2866,6 +2866,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             }
             let mode = cpu.get_reg8(Register::BL);
             let action = cpu.get_dl();
+            if action & 0x0F == 2 || action >> 4 == 1 {
+                cpu.bus.disk.look_again();
+            }
             let exists = cpu.bus.disk.is_file(&filename);
             let psp = cpu.current_psp;
             // An open to write or a replace isn't for a file a Windows

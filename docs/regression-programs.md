@@ -493,6 +493,7 @@ Doesn't reach:
 | | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
 | | Myth: The Fallen Lords 1.5 on the ToadForce, `fixtures/myth-the-fallen-lords/crows-bridge.plan.json` | Crow's Bridge from power-on: 472,027 transformed draws and 1,008 presents in the 40 s from 110 s after the campaign map (585597ae); arrays: 769,773 `glDrawArrays` calls in the run against about 2,500 `glBegin`/`glVertex`/`glEnd` (the log's collapsed counts), `glTexSubImage2D` uploads | as above; the counts here are `video.toadforce.commands.draws` and `activity.presents` | GL env |
 | | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
+| The ToadForce's identity: GL_RENDERER (`gl_names`) and the PCI configuration space | GLQuake 0.95 `fixtures/glquake/timedemo.plan.json`, 100000, and Oni `fixtures/oni/training.plan.json`, 200000, setup `toadforce` (#4134) | each reads GL_RENDERER once at startup, and GLQuake prints it in its console; no program found reads the configuration space, which the unit tests cover | `[W32]` `OPENGL32.glGetString(00001F01)` | yes |
 
 Doesn't reach:
 
@@ -505,6 +506,9 @@ Doesn't reach:
   and fight in the warehouse.
 - OPENGL32: Myth II 1.8.5's `willow-creek-play` makes no draws through
   it (#2374).
+- GL_RENDERER (#4134): MDK2's `demo` has no `glGetString` call in its
+  `[W32]` log, and No One Lives Forever's `menu-1600` draws through
+  Direct3D 7.
 
 ## DirectDraw and Direct3D
 
@@ -591,6 +595,8 @@ Doesn't reach:
 | | Galapagos `fixtures/galapagos/menu-open.plan.json`, setup `svga`, 150000 (#3864) | a DS_CONTROL dialog with no controls: its WM_INITDIALOG's wParam is 0 on both builds, identical runs | a probe build's line at the DS_CONTROL case | yes |
 | USER32's cursor display count (`ShowCursor`) | Worms 2, `fixtures/worms-2/match-return.plan.json`, 60000 (#3443) | the match process hides the cursor twice and exits back to the separate front end | `[W32]` two `ShowCursor(FALSE)` calls, the match process's exit, and the front-end cursor at 101 s | yes |
 | | Demolition Racer, `fixtures/demolition-racer/race-a68d9c59.plan.json`, 60000 (#3443) | its properties dialog raises and lowers the count, then the game hides the cursor for the race | `[W32]` three `ShowCursor` calls, returning 1, 0 and -1 | yes |
+| RLE bitmap resources whose biSizeImage is 0 (`LoadBitmap`, a dialog's `SS_BITMAP` control) | Deus Ex (GOG, unwrapped), `fixtures/deus-ex/menu.plan.json`, setup `voodoo3`, 150000 (#4096) | its configuration dialogs and splash show RLE8 resources with biSizeImage 0 | the dialogs' banner and the run past them to the menu | yes |
+| | Airline Tycoon's `DINSTALL.EXE`, from the installed game folder, `s3.conf` with `DINSTALL.EXE` in `[autoexec]`, 150000 (#4096) | its only bitmap, resource 114 (90 by 176, RLE8, biSizeImage 0), shows in its dialog | the dialog's picture | yes |
 | Resources | Stratosphere's CD setup (InstallShield 5), The Art of Magic's CD setup (`FindResourceExA` for language 0009h), Stratosphere installed to its menu; 150000, `svga_voodoo3` (#2160) | | `[W32]` counts of `FindResourceA`, `LoadStringA`, `LoadBitmapA` | yes |
 | The desktop's depth (`win32_depth`) | Leadfoot `d3d-race` to 73.7 s, Memphis Math's `INSTALL.EXE`, Max Payne windowed (`-window`) (#2318) | | `/api/status` `video` mode | yes |
 | The desktop's display modes (`EnumDisplaySettings`, `ChangeDisplaySettings`) on a ToadForce | American McGee's Alice, `ALICE.EXE +map garden1` at 640x480, ToadForce OpenGL, `cycles=auto` (#3233) | sets its fullscreen mode with `ChangeDisplaySettingsA(..., CDS_FULLSCREEN)` after reading the current one | `[W32]` `EnumDisplaySettingsA(0, -1, ...)` and `ChangeDisplaySettingsA` (1 each) | no |
@@ -925,6 +931,9 @@ Doesn't reach:
 | | The Sims 2 `fixtures/the-sims-2/lot.plan.json`, `software`, 300000 (#3404) | heavy: one GetDiskFreeSpaceExA as the lot loads counts the whole overlay C:, 255 host folders and 2,371 files statted without #3404 | `/api/stats` `free_space` (`folders`, `stats`) | yes |
 | | Beetle Crazy Cup `urock-race`, 150000 (#3404) | an overlay C: counted before 20 s: 17 host folders, 66 files statted without #3404 | as above | yes |
 | | Stratosphere `fixtures/stratosphere/setup.plan.json`, 150000 (#3404) | InstallShield 5 counts an overlay C: twice, 31 host folders, 36 files statted without #3404 | as above | yes |
+| The host-folder cache (`HostDirCache`): misses and `look_again` before a create | Polaris SnoCross `fixtures/polaris-snocross/race.plan.json`, `voodoo3`, 80000 (#4045) | heavy: each race load and quit tries thousands of texture names its folders lack, 16,758 FindFirstFileA calls on one quit; 274,941 stats and 14,318 listings by 90 s on main | `/api/stats` `host_files` (`stats`, `listings`) | yes |
+| | Beetle Crazy Cup `urock-race`, `game`, 150000 (#4045) | Win32 file calls and writes into the overlay: 9,810 stats and 172 listings by 150 s on main | as above | yes |
+| | Stratosphere `fixtures/stratosphere/setup.plan.json`, `setup` (#4045) | InstallShield 5 makes files and folders in `C:\WINDOWS\TEMP` and checks them, which `look_again` covers: 12,139 stats and 229 listings by 68 s on main | as above | yes |
 | DOS file handle device selection | Dark Sun II and Desert Strike `intro.plan.json`, 30000, and Prehistorik 2 `level1-start-det10000.plan.json`, 10000 | S3 setups, INT 21h AH=3Fh in all three and the write helper in Dark Sun II | `fixtures/probe-dos-devices` | yes |
 | | Wages of War `fixtures/wages-of-war/setup.plan.json`, `voodoo3`, 100000 | Windows setup calls the same write helper | as above | yes |
 | Reads from a CD-ROM drive (`cd_speed`): file reads, program loads, the Win16 DLL search | The Vampire's Coffin `fixtures/the-vampires-coffin/opening.plan.json` (Win16 Director projector, `VAMPIRE\VAMPIRE.EXE` on the disc), 50000 (#3725) | the program the work is for: the opening waits for the drive at `cd_speed=2x` (2.65 s from the logo to the hexagon, 0.85 s at `max`) | `[W16]` `Loaded` lines of its DLLs from D: | yes |

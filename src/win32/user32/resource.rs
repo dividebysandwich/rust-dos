@@ -1012,9 +1012,7 @@ fn mapped_colors(
         return None;
     }
     let entry = if info.core { 3 } else { 4 };
-    let len = info.header_size + info.table_len * entry;
-    let mut data = vec![0u8; len as usize];
-    cpu.bus.guest_read_bytes(at, &mut data);
+    let mut data = header_and_table(cpu, at, info);
     let [window, shadow, face, light] =
         [COLOR_WINDOW, COLOR_BTNSHADOW, COLOR_BTNFACE, COLOR_3DLIGHT].map(|i| user(cpu).color(i));
     let first = if flags & LR_LOADTRANSPARENT != 0 {
@@ -1043,15 +1041,32 @@ fn mapped_colors(
     Some(data)
 }
 
+/// A copy of the DIB header at `at`, which `info` was read from, and its
+/// color table.
+fn header_and_table(cpu: &mut Cpu, at: u32, info: &bitmap::DibInfo) -> Vec<u8> {
+    let entry = if info.core { 3 } else { 4 };
+    let len = info.header_size + info.table_len * entry;
+    let mut data = vec![0u8; len as usize];
+    cpu.bus.guest_read_bytes(at, &mut data);
+    data
+}
+
 /// A bitmap from the DIB whose header and color table are at `at`: one
 /// of GDI's, or a DIB section. Its bits follow the table (a packed DIB)
 /// unless `file_bits` says where they are (a bitmap file's bfOffBits).
-/// `flags` are LoadImage's, and `size` its cx and cy: a bitmap is
-/// stretched to the width and the height that aren't 0, as Windows
-/// stretches it (Wine's BITMAP_Load does the same).
+/// The resource or the file ends at `end`. `flags` are LoadImage's, and
+/// `size` its cx and cy: a bitmap is stretched to the width and the
+/// height that aren't 0, as Windows stretches it (Wine's BITMAP_Load
+/// does the same).
+///
+/// RLE codes with biSizeImage 0, which GDI refuses, take the size from
+/// their bits to `end`: Windows 98 SE's LoadBitmap and LoadImage load
+/// such a bitmap (fixtures/probe-rle-size-zero), and Deus Ex's splash
+/// screen is one.
 fn bitmap_from_dib(
     cpu: &mut Cpu,
     at: u32,
+    end: u32,
     file_bits: Option<u32>,
     flags: u32,
     size: (i32, i32),
@@ -1065,10 +1080,19 @@ fn bitmap_from_dib(
     };
     let bits = file_bits.unwrap_or(packed);
     let dib_section = flags & LR_CREATEDIBSECTION != 0;
-    let Some(data) = mapped_colors(cpu, at, &info, bits, flags) else {
-        let h = bitmap_from_parts(cpu, at, &info, bits, dib_section)?;
-        return Some(stretched(cpu, h, size));
+    let codes_size = info.rle_without_size().then(|| end.saturating_sub(bits));
+    let mut data = match mapped_colors(cpu, at, &info, bits, flags) {
+        Some(data) => data,
+        None if codes_size.is_some() => header_and_table(cpu, at, &info),
+        None => {
+            let h = bitmap_from_parts(cpu, at, &info, bits, dib_section)?;
+            return Some(stretched(cpu, h, size));
+        }
     };
+    if let Some(codes_size) = codes_size {
+        // biSizeImage: a BITMAPINFOHEADER's, as only it has RLE codes.
+        data[20..24].copy_from_slice(&codes_size.to_le_bytes());
+    }
     // GDI reads the header and table from the program's memory. Without
     // room for the copy the load fails, so the program never gets the
     // bitmap's own colors in place of the ones it asked for.
@@ -1172,7 +1196,7 @@ pub fn load_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(h);
     }
     match kernel32::resource_data(cpu, module, RT_BITMAP, name)? {
-        Ok((at, _)) => bitmap_from_dib(cpu, at, None, 0, (0, 0)),
+        Ok((at, len)) => bitmap_from_dib(cpu, at, at.wrapping_add(len), None, 0, (0, 0)),
         Err(_) => {
             set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
             Some(0)
@@ -1402,7 +1426,7 @@ pub fn load_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     // table, as Wine's LoadImage reads it.
                     let offset = cpu.bus.guest_read_32(at + 10);
                     let bits = (offset != 0).then(|| at.wrapping_add(offset));
-                    bitmap_from_dib(cpu, at + 14, bits, flags, (cx, cy))
+                    bitmap_from_dib(cpu, at + 14, at + size, bits, flags, (cx, cy))
                 } else {
                     Some(0)
                 }
@@ -1430,7 +1454,9 @@ pub fn load_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 return Some(stretched(cpu, h, (cx, cy)));
             }
             match kernel32::resource_data(cpu, module, RT_BITMAP, name)? {
-                Ok((at, _)) => bitmap_from_dib(cpu, at, None, flags, (cx, cy)),
+                Ok((at, len)) => {
+                    bitmap_from_dib(cpu, at, at.wrapping_add(len), None, flags, (cx, cy))
+                }
                 Err(_) => {
                     set_error(cpu, ERROR_RESOURCE_NAME_NOT_FOUND);
                     Some(0)

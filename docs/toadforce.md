@@ -29,8 +29,8 @@ driver, which uses every corner of the chip.
 
 ## The card in short
 
-ToadForce is a PCI display adapter that never existed. rust-dos defines
-it: its PCI identity, registers, memory layout, command set,
+ToadForce is an AGP display adapter that never existed. rust-dos
+defines it: its PCI identity, registers, memory layout, command set,
 capabilities, and the arithmetic of its pixel pipeline. Its feature set
 is that of the cards of 2000 to 2002, taken as a union: hardware
 transform and lighting, four textures at once, DXT1 to DXT5, 32-bit
@@ -167,7 +167,12 @@ arguments of each command. It is the one to follow where the two differ.
 
 One PCI function, class 03h/00h (VGA-compatible display controller), in
 the slot the other display adapters use (`S3_DEVICE` in `src/pci.rs`,
-with `Target::ToadForce`).
+with `Target::ToadForce`). Its configuration space has an AGP
+capability that offers 1x, 2x and 4x and Fast Writes, and the emulator
+charges the CPU's writes to card memory at AGP's clock
+(`src/bus/video_bus.rs`). The card stays on bus 0, as the Voodoo3
+does: rust-dos has no host bridge, and so none of the PCI-to-PCI bridge
+behind which a real AGP card sits (#4132).
 
 The vendor ID is 1234h, which Bochs' and QEMU's VGA uses (as
 1234h:1111h), and the device ID is 7F01h. The subsystem vendor ID is
@@ -215,7 +220,7 @@ The preset changes what `src/win32/identity.rs` reports: both
 identifiers, the adapter's name that EnumDisplayDevicesA gives, the
 device's keys under `HKLM\Enum\PCI` and `Class\Display`, and OpenGL's
 GL_VENDOR and GL_RENDERER ("NVIDIA Corporation", "GeForce4 MX
-440/PCI/SSE" on a Pentium III). OpenGL's version and extensions stay the
+440/AGP/SSE" on a Pentium III). OpenGL's version and extensions stay the
 card's: none of NVIDIA's own (`NV_`) extensions is there, so a game that
 looks for them takes its generic path. A save state of a ToadForce
 records the setting, and loading the state brings it back; one saved
