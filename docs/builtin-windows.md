@@ -253,11 +253,20 @@ aren't used yet.
 
 ### Its programs with `win32=auto`
 
-With `win32=auto`, the built-in programs below, Notepad, WinHelp,
-RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a
-directory listing until the built-in Windows starts, but the DOS prompt,
-a batch file and DOS's EXEC find them by their paths, and starting one
-starts the built-in Windows.
+With `win32=auto`, the built-in programs below, Explorer, Notepad,
+WinHelp, RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't
+in a directory listing until the built-in Windows starts, but the DOS
+prompt, a batch file and DOS's EXEC find them by their paths, and
+starting one starts the built-in Windows.
+
+### Explorer
+
+`C:\WINDOWS\EXPLORER.EXE` is there, as on Windows 98 SE, for setups
+that start it as they end, on the Start menu folder they made, as
+Business Tycoon's does. It ends with exit code 1 without opening a
+window, so the setup ends without an error. On Windows 98 SE the
+Explorer a program starts also ends with exit code 1, and a window for
+the folder stays open after it.
 
 ### Notepad
 

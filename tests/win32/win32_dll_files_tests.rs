@@ -118,6 +118,18 @@ fn run_logged(
     files: &[(&str, &[u8])],
     program: Vec<u8>,
 ) -> (u8, Vec<String>) {
+    let (cpu, lines) = run_machine(test, board, files, program);
+    (cpu.errorlevel, lines)
+}
+
+/// `run_logged`, with the machine as the program left it in place of its
+/// exit code.
+fn run_machine(
+    test: &str,
+    board: Option<Board>,
+    files: &[(&str, &[u8])],
+    program: Vec<u8>,
+) -> (Box<Cpu>, Vec<String>) {
     let mut all = files.to_vec();
     all.push(("T.EXE", &program));
     let mut cpu = Cpu::new(scratch(test, &all));
@@ -138,7 +150,7 @@ fn run_logged(
             let printed = [&console.stdout[..], &console.stderr[..]].concat();
             assert!(printed.is_empty(), "{}", String::from_utf8_lossy(&printed));
             let lines = log.borrow().clone();
-            return (cpu.errorlevel, lines);
+            return (cpu, lines);
         }
     }
     let console = cpu.host_console.as_ref().unwrap();
@@ -2128,5 +2140,67 @@ fn a_relative_path_with_a_folder_is_searched_for() {
     assert_eq!(
         run("relative_path", None, files, loads_by_relative_paths()),
         31
+    );
+}
+
+/// Starts EXPLORER.EXE on a folder with ShellExecuteExA and
+/// SEE_MASK_NOCLOSEPROCESS, as Business Tycoon's Wise setup does at its
+/// end (#4072), waits for it and reads its exit code. On Windows 98 SE
+/// (fixtures/probe-explorer-exe) C:\WINDOWS\EXPLORER.EXE is there, the
+/// with attributes 0x20, the call succeeds with a process, and the
+/// process ends with exit code 1. A bit of the exit code for each.
+fn starts_explorer() -> Vec<u8> {
+    const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
+    const SW_SHOWNORMAL: u32 = 1;
+    let mut data = vec![0; 0x200];
+    put(&mut data, 0x100, b"EXPLORER.EXE\0");
+    put(&mut data, 0x120, b"C:\\WINDOWS\0");
+    put(&mut data, 0x140, b"C:\\WINDOWS\\EXPLORER.EXE\0");
+    // SHELLEXECUTEINFOA at 0: cbSize, fMask, lpFile, lpParameters,
+    // nShow; hProcess comes back at 56. The exit code goes at 0x80.
+    put(&mut data, 0, &60u32.to_le_bytes());
+    put(&mut data, 4, &SEE_MASK_NOCLOSEPROCESS.to_le_bytes());
+    put(&mut data, 28, &SW_SHOWNORMAL.to_le_bytes());
+    let kernel32: &[&str] = &["WaitForSingleObject", "GetExitCodeProcess", "GetFileAttributesA"];
+    let shell32: &[&str] = &["ShellExecuteExA"];
+    program(&[("KERNEL32.DLL", kernel32), ("SHELL32.DLL", shell32)], &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.mov(dword_ptr(l.at(16) as u64), l.at(0x100) as i32)?;
+        a.mov(dword_ptr(l.at(20) as u64), l.at(0x120) as i32)?;
+        call(a, l.import("ShellExecuteExA"), &[l.at(0)])?;
+        a.cmp(eax, 0)?;
+        check(a, true, 0)?;
+        a.mov(esi, dword_ptr(l.at(56) as u64))?;
+        a.cmp(esi, 0)?;
+        check(a, true, 1)?;
+        a.push(10_000)?;
+        a.push(esi)?;
+        a.call(l.import("WaitForSingleObject"))?;
+        a.cmp(eax, 0)?;
+        check(a, false, 2)?;
+        a.push(l.at(0x80) as i32)?;
+        a.push(esi)?;
+        a.call(l.import("GetExitCodeProcess"))?;
+        a.cmp(dword_ptr(l.at(0x80) as u64), 1)?;
+        check(a, false, 3)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0x140)])?;
+        a.cmp(eax, 0x20)?;
+        check(a, false, 4)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// The Explorer a setup starts as it ends isn't the program the settings
+/// window then asks the almanac about: it is the built-in Windows's own.
+#[test]
+fn explorer_exe_is_there_and_ends_with_exit_code_1() {
+    let (cpu, _) = run_machine("explorer-exe", None, &[], starts_explorer());
+    let exit = cpu.errorlevel;
+    assert_eq!(exit, 0x1F, "the checks that failed: {:05b}", !exit & 0x1F);
+    let last = cpu.almanac.last_program.as_deref().unwrap_or("");
+    assert!(
+        !last.to_ascii_uppercase().ends_with("\\EXPLORER.EXE"),
+        "{last}"
     );
 }
