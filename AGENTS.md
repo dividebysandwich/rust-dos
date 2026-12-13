@@ -140,18 +140,20 @@ it can get you to the checkpoint soonest. When you need a rebuild,
 start with dev (`cargo build --bin rust-dos`) for a short, familiar DOS
 repro if its cache is warm and you expect it to keep up with guest time.
 Use dev when you need its full debug symbols. Start with release for
-an unfamiliar or long replay, or switch to it if dev falls behind
-enough to eat the build saving.
+an unfamiliar replay or when dev is likely to fall behind enough to
+eat the build saving.
 
-For a repro you expect to repeat, use times from previous iterations
-if the edit, cache and replay are comparable. If the choice is close
-and will matter over several iterations, measure one typical iteration
-per profile:
+Pick one profile for a one-off check. For repeated work, use times
+from normal iterations with a comparable edit, cache and replay.
+Try the other profile only when the likely savings over the remaining
+iterations outweigh an extra build and replay. One typical iteration
+per profile is enough for that decision:
 
 1. Time the normal locked build from the Cargo command to a usable
    binary. Build the same representative edit with each profile and
-   keep each profile's usual cache. Count zero build time if a suitable
-   binary already contains the edit.
+   keep each profile's usual cache. Count zero for this check if the
+   binary already contains the edit. Use normal rebuild times for later
+   edits that need another build.
 2. Time the replay from launch to the same checkpoint with the same
    settings and input. Include boot and loading, or use equivalent
    checkpoints made by each build if the repro permits that.
