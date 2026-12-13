@@ -613,8 +613,10 @@ pub fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32) {
             let (x0, x1) = spans[i];
             let hl = Rect::new(x0, y, x1, y + height);
             gfx::fill_sys(cpu, hdc, hl, COLOR_HIGHLIGHT);
-            gfx::set_text_color(cpu, hdc, gfx::sys_color(cpu, COLOR_HIGHLIGHTTEXT));
-            gfx::set_bk_color(cpu, hdc, gfx::sys_color(cpu, COLOR_HIGHLIGHT));
+            let text_color = gfx::sys_color(cpu, COLOR_HIGHLIGHTTEXT);
+            let bk_color = gfx::sys_color(cpu, COLOR_HIGHLIGHT);
+            gfx::set_text_color(cpu, hdc, text_color);
+            gfx::set_bk_color(cpu, hdc, bk_color);
         }
         gdi32::font::draw_text(cpu, hdc, (spans[i].0, y), 0, None, text, None);
         if selected {
