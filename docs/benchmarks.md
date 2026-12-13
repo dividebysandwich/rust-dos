@@ -103,7 +103,10 @@ takes. It covers:
   them;
 - `direct3d/com_lookup`: every vtable of the built-in DLL with the
   most of them looked up by its address, as each COM call looks up
-  its interface (`com::interface_of`).
+  its interface (`com::interface_of`);
+- `direct3d/texture_levels`: a 256x256 texture's eight mipmap levels
+  walked 64 times, as the HALs walk a texture's levels for each draw
+  (`ddraw::d3d::texture::next_level`).
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit

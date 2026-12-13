@@ -1341,6 +1341,70 @@ pub fn com_lookup_bench_run(b: &ComLookupBench) -> usize {
     found.map(|i| i.expect("a vtable")).sum()
 }
 
+/// A 256x256 texture with its eight mipmap levels, linked as
+/// CreateSurface links them, for the instruction-count benchmark of
+/// the walk through a texture's levels that the HALs make for each draw
+/// (`ddraw::d3d::texture::next_level`, `benches/icount.rs`).
+#[doc(hidden)]
+pub struct TextureLevelsBench {
+    cpu: Box<Cpu>,
+    top: u32,
+}
+
+/// A `TextureLevelsBench` on a machine with `root` as its C:.
+#[doc(hidden)]
+pub fn texture_levels_bench(root: std::path::PathBuf) -> TextureLevelsBench {
+    use ddraw::surface::{DDSCAPS_COMPLEX, DDSCAPS_MIPMAP, DDSCAPS_TEXTURE, MEM_VIDEO, Surface};
+    let mut cpu = Cpu::new(root);
+    let caps = DDSCAPS_TEXTURE | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
+    let ids: Vec<u32> = (0..9)
+        .map(|level| {
+            let side = 256 >> level;
+            let surface = Surface {
+                caps: [caps, 0, 0, 0],
+                width: side,
+                height: side,
+                pitch: side * 2,
+                memory: MEM_VIDEO,
+                ..Surface::default()
+            };
+            let object = ddraw::Object {
+                surface: Some(surface),
+                ..ddraw::Object::default()
+            };
+            ddraw::add_object(&mut cpu, object)
+        })
+        .collect();
+    // CreateSurface's links: each level has the next attached, and the
+    // top level has the others as its children.
+    for (i, &id) in ids.iter().enumerate() {
+        let s = ddraw::state(&mut cpu).surface_mut(id).expect("a surface");
+        if let Some(&next) = ids.get(i + 1) {
+            s.attached.push((next, 0));
+        }
+        s.root = if i == 0 { 0 } else { ids[0] };
+        if i == 0 {
+            s.children = ids[1..].to_vec();
+        }
+    }
+    TextureLevelsBench { cpu, top: ids[0] }
+}
+
+/// Walk `b`'s texture from its top level to its last, 64 times, as 64
+/// draws with it do. Gives the number of levels found.
+#[doc(hidden)]
+pub fn texture_levels_bench_run(b: &mut TextureLevelsBench) -> u32 {
+    let mut found = 0;
+    for _ in 0..64 {
+        let mut at = b.top;
+        while let Some(next) = ddraw::d3d::texture::next_level(&mut b.cpu, at) {
+            found += 1;
+            at = next;
+        }
+    }
+    found
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)

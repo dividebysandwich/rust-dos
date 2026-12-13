@@ -22,7 +22,7 @@ mod common;
 #[cfg(target_os = "linux")]
 mod counted {
     use crate::common::{
-        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, vga, vshader,
+        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, scratch, vga, vshader,
     };
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
@@ -275,9 +275,21 @@ mod counted {
         b
     }
 
+    // A 256x256 texture's eight mipmap levels walked 64 times, as the
+    // HALs walk a texture's levels for each draw
+    // (`ddraw::d3d::texture::next_level`).
+    #[library_benchmark]
+    #[bench::levels_9(rust_dos::win32::texture_levels_bench(scratch("icount_texture_levels")))]
+    fn texture_levels(
+        mut b: rust_dos::win32::TextureLevelsBench,
+    ) -> rust_dos::win32::TextureLevelsBench {
+        assert_eq!(black_box(rust_dos::win32::texture_levels_bench_run(&mut b)), 512);
+        b
+    }
+
     library_benchmark_group!(
         name = direct3d;
-        benchmarks = vertex_shader, pipeline_draw, pipeline_execute, com_lookup
+        benchmarks = vertex_shader, pipeline_draw, pipeline_execute, com_lookup, texture_levels
     );
 }
 
