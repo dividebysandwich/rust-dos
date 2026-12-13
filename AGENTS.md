@@ -127,10 +127,11 @@ it locally only when you can't use CI.
 
 ### Choosing a build profile for local validation
 
-Use the cheapest check that can answer the question. Use `cargo check`
-for compile errors and a focused test if it can exercise the change.
-The default test profile already optimizes at level 1 and keeps debug
-assertions and overflow checks.
+Use the cheapest check that can answer the question. Clippy also checks
+compilation, so use `cargo check` for compile errors while iterating
+when you aren't already running Clippy. Run a focused test if it can
+exercise the change. This workspace's test profile optimizes at level 1
+and keeps debug assertions and overflow checks.
 
 Use `--release` for performance measurements, comparisons for PR
 evidence, and game checks where timing or release behavior matters.
@@ -143,12 +144,11 @@ For a repro you expect to repeat, time a representative rebuild with
 its cache in place and the replay to the same checkpoint. Count launch,
 loading and all the runs planned per rebuild. Debug saves time when
 its build saving exceeds the extra wall time of those runs. Use wall
-time for this choice. In one Windows host study, both DOS scenes kept
-up with guest time in debug, while two Windows game scenes took 2.7
-and 4.1 times as long. A warm debug rebuild saved 159 seconds on one
-edit, and the clean-build saving ranged from 2 to 166 seconds. Use
-those figures as examples, and use your own scene and cache for the
-decision.
+time for this choice. In one study on a Windows host, both DOS scenes
+kept up with guest time in debug despite using more CPU. Both Windows
+game scenes fell behind. The warm debug rebuild saved time, and the
+clean-build saving varied widely. Use your own scene and cache for
+the decision.
 
 ## A pull request's lifecycle: draft until it is proven better than main
 
