@@ -1462,7 +1462,7 @@ mod tests {
         (175, 0x7E81_94C8_167C_98D6), // XML documents (MSXML.DLL)
         (176, 0x422E_00AF_3AB9_4FD7), // whether a file dialog's default extension is NULL
         (177, 0x130F_58FA_8FE1_B123), // the time Windows had run at the clock's start
-        (178, 0xCD63_D6F2_2C52_1CBB), // date and time pickers and month calendars
+        (178, 0x34FB_3B3C_68BA_9F7A), // date and time pickers and month calendars
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -8,47 +8,53 @@
 //! What it answers follows Windows 98 SE's COMCTL32 (5.80), as the probe
 //! in `fixtures/probe-datetime-picker/` showed it:
 //!
-//! - It starts at the local time, valid, and DTM_GETSYSTEMTIME returns
-//!   GDT_VALID (0).
+//! - It starts at the machine's clock, valid, and DTM_GETSYSTEMTIME
+//!   returns GDT_VALID (0).
 //! - DTM_SETSYSTEMTIME with GDT_VALID returns 0 for a time that isn't
 //!   one (a month past 12, a day past the month's end, an hour past 23,
-//!   1000 ms), and 1 for a valid one, which it keeps only when the date
-//!   is in the range: the earliest is 14 September 1752 unless
-//!   DTM_SETRANGE gives another. The day of the week is worked out.
-//!   GDT_NONE returns 1 with DTS_SHOWNONE and 0 without; other flags 0.
-//!   No DTN_DATETIMECHANGE goes to the parent.
+//!   a minute or second past 59, 1000 ms), and 1 for a valid one, which
+//!   it keeps only when the date is in the range: from 14 September 1752,
+//!   or from the minimum DTM_SETRANGE gives, earlier ones included. The
+//!   day of the week is worked out, in the Julian calendar before
+//!   October 1752, whose September has 19 days, and in the Gregorian
+//!   from then. GDT_NONE returns 1 with DTS_SHOWNONE and 0 without;
+//!   other flags 0. No DTN_DATETIMECHANGE goes to the parent.
 //! - DTM_GETRANGE returns GDTR_MIN with 14 September 1752 until
 //!   DTM_SETRANGE sets a range. DTM_SETRANGE moves a date outside the
 //!   new range to the end it passed, taking that end's year, month and
-//!   day and keeping its own time, and tells the parent nothing. The day
-//!   of the week is worked out: the probe's came back right, but its
-//!   range's end held the same one.
+//!   day, keeping its own time and working out the day of the week, and
+//!   tells the parent nothing.
 //! - DTM_SETMCCOLOR returns the colour it replaces, and -1 for an index
-//!   past MCSC_TRAILINGTEXT. The calendar's colours start as the
-//!   window's, its text's, the active caption's and gray text's.
-//! - DTM_GETMONTHCAL is NULL while the calendar isn't down, and
-//!   DTM_GETMCFONT is NULL until DTM_SETMCFONT.
-//! - DTM_SETFORMAT returns 1; NULL goes back to the style's format.
+//!   past MCSC_TRAILINGTEXT (also Microsoft's DTM_SETMCCOLOR reference,
+//!   Return value). The calendar's colours start as the default scheme's
+//!   window, text, caption and gray text colours.
+//! - DTM_GETMONTHCAL is NULL while the calendar isn't down.
+//!   DTM_SETMCFONT returns 0, and DTM_GETMCFONT gives the font it set,
+//!   NULL before.
+//! - DTM_SETFORMAT and DTM_SETFORMATW return 1; NULL goes back to the
+//!   style's format.
 //! - The window's text is the date as it shows it; WM_SETTEXT returns
 //!   -1 and changes nothing. WM_GETDLGCODE asks for arrows and chars.
-//! - No field is selected until Left or Right selects one, and those go
-//!   round from the last field to the first. Up and Down step the
-//!   selected field, Home and End take it to its first or last value,
-//!   digits type it; a date outside the range moves to the end it
+//! - No field is selected until Left or Right selects one: Left the
+//!   last field, Right the first, and they go round. Up and Down step
+//!   the selected field, Home and End take it to its first or last
+//!   value, digits type it; a date outside the range moves to the end it
 //!   passed, and the parent gets DTN_DATETIMECHANGE for every such key,
 //!   even when the date stays the same.
-//! - F4 drops a calendar, a popup owned by the control's parent, 4
-//!   pixels in from the control's left and over its bottom edge, sends
-//!   the parent DTN_DROPDOWN once DTM_GETMONTHCAL gives the calendar
-//!   (Microsoft's DTN_DROPDOWN reference, Remarks: the control makes
-//!   the calendar before it sends the notification), and runs a message
-//!   loop until it closes: SendMessage of F4 returns only then. The
-//!   focus stays on the control, which hands the keys to the calendar:
-//!   the arrows move its selection, Return takes it (DTN_DATETIMECHANGE,
-//!   then DTN_CLOSEUP) and Escape closes it (DTN_CLOSEUP alone). A
-//!   calendar the program destroys also ends it with DTN_CLOSEUP
-//!   (Microsoft's DTM_GETMONTHCAL reference, Remarks: it is sent on
-//!   destruction).
+//! - F4 drops a calendar, a popup owned by the dialog, 4 pixels in from
+//!   the control's left and over its bottom edge, sends the parent
+//!   DTN_DROPDOWN once DTM_GETMONTHCAL gives the calendar (Microsoft's
+//!   DTN_DROPDOWN reference, Remarks), and runs a message loop until it
+//!   closes: SendMessage of F4 returns only then. The focus stays on the
+//!   control, which hands the keys to the calendar: the arrows move its
+//!   selection, Return takes it (DTN_DATETIMECHANGE, then DTN_CLOSEUP)
+//!   and Escape closes it (DTN_CLOSEUP alone). A click picks the day
+//!   under it when the cursor is on the calendar, and closes it with no
+//!   date when the cursor is elsewhere, whichever window the click is
+//!   for.
+//! - A calendar the program destroys leaves Windows 98 SE's loop
+//!   running: F4 never returns. Here it ends the drop-down with
+//!   DTN_CLOSEUP, as no program that works on Windows does this.
 //!
 //! The fields and keys follow Wine's datetime.c:
 //!
@@ -87,7 +93,7 @@ pub const DTM_GETMCCOLOR: u32 = 0x1007;
 pub const DTM_GETMONTHCAL: u32 = 0x1008;
 pub const DTM_SETMCFONT: u32 = 0x1009;
 pub const DTM_GETMCFONT: u32 = 0x100A;
-pub const DTM_SETFORMATW: u32 = 0x1050;
+pub const DTM_SETFORMATW: u32 = 0x1032;
 
 pub const GDT_VALID: u32 = 0;
 pub const GDT_NONE: u32 = 1;
@@ -200,11 +206,25 @@ const NO_FIELD: u32 = u32::MAX;
 
 pub fn is_leap(year: u16) -> bool {
     let y = year as u32;
-    y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400))
+    // Julian before 1753: Windows 98 SE's COMCTL32 takes 1700-02-29.
+    y.is_multiple_of(4) && (year < 1753 || !y.is_multiple_of(100) || y.is_multiple_of(400))
+}
+
+/// Whether Windows 98 SE's picker shows the date of `t`: it shows one
+/// from before 1601 or one the Gregorian calendar hasn't, such as
+/// 1600-03-01 or 1700-02-29, with empty fields ("//" for the short
+/// date), as GetDateFormat refuses it.
+fn formattable(t: &Time) -> bool {
+    let y = t[YEAR] as u32;
+    let leap = y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
+    y >= 1601 && (t[MONTH] != 2 || t[DAY] != 29 || leap)
 }
 
 pub fn days_in_month(year: u16, month: u16) -> u16 {
     match month {
+        // Windows 98 SE's COMCTL32 takes 1752-09-19 and refuses
+        // 1752-09-20 and 1752-09-30.
+        9 if year == 1752 => 19,
         2 if is_leap(year) => 29,
         2 => 28,
         4 | 6 | 9 | 11 => 30,
@@ -213,10 +233,11 @@ pub fn days_in_month(year: u16, month: u16) -> u16 {
 }
 
 /// The day of the week, 0 for Sunday. Windows 98 SE's COMCTL32 counts
-/// the years before 1753 in the Julian calendar: it gave Monday for
-/// 1752-09-14, the Julian calendar's weekday for that date, where the
-/// Gregorian one is a Thursday (the probe in
-/// `fixtures/probe-datetime-picker`).
+/// the dates before October 1752 in the Julian calendar and those from
+/// 1752-10-01 in the Gregorian, with a September 1752 of 19 days that
+/// runs on into October: it gave Monday for 1752-09-14 and Tuesday for
+/// 1752-09-15, the Julian weekdays, and Sunday for 1752-10-01, the
+/// Gregorian one (the probe in `fixtures/probe-datetime-picker`).
 pub fn day_of_week(year: u16, month: u16, day: u16) -> u16 {
     const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
     let mut y = year as i32;
@@ -224,7 +245,11 @@ pub fn day_of_week(year: u16, month: u16, day: u16) -> u16 {
         y -= 1;
     }
     let m = (month.clamp(1, 12) - 1) as usize;
-    let centuries = if year < 1753 { 5 } else { y / 400 - y / 100 };
+    let centuries = if (year, month) < (1752, 10) {
+        5
+    } else {
+        y / 400 - y / 100
+    };
     ((y + y / 4 + centuries + T[m] + day as i32).rem_euclid(7)) as u16
 }
 
@@ -252,13 +277,15 @@ pub fn date_key(t: &Time) -> (u16, u16, u16) {
     (t[YEAR], t[MONTH], t[DAY])
 }
 
-/// Whether the date of `t` is in the range: from the earliest date and
-/// `min` (with GDTR_MIN) to `max` (with GDTR_MAX).
+/// Whether the date of `t` is in the range: from `min` with GDTR_MIN,
+/// else from the earliest date, to `max` with GDTR_MAX. A minimum before
+/// the earliest date takes its place: on Windows 98 SE, after
+/// DTM_SETRANGE with GDTR_MIN and 1600-01-01, DTM_SETSYSTEMTIME keeps
+/// 1700-01-01.
 pub fn in_range(range: u32, min: &Time, max: &Time, t: &Time) -> bool {
     let d = date_key(t);
-    d >= date_key(&EARLIEST)
-        && (range & GDTR_MIN == 0 || d >= date_key(min))
-        && (range & GDTR_MAX == 0 || d <= date_key(max))
+    let floor = if range & GDTR_MIN != 0 { min } else { &EARLIEST };
+    d >= date_key(floor) && (range & GDTR_MAX == 0 || d <= date_key(max))
 }
 
 /// `t` moved into the range: the date of the end it passed, its own time.
@@ -453,6 +480,7 @@ pub fn part_texts(names: &Names, parts: &[Part], t: &Time) -> Vec<Vec<u8>> {
         .iter()
         .map(|p| match p {
             Part::Text(s) => s.clone(),
+            &Part::Field(_, _) if !formattable(t) => Vec::new(),
             &Part::Field(c, n) => field_text(names, c, n, t),
         })
         .collect()
@@ -569,13 +597,14 @@ fn picture(cpu: &mut Cpu, hwnd: u32, d: &DateTime) -> Vec<u8> {
     }
 }
 
-/// The parts as the control shows them: a two-digit year being typed
-/// shows four digits (Windows 98 SE).
+/// The parts as the control shows them: a two-digit year shows four
+/// digits while its field is selected. Windows 98 SE showed "9/14/1752"
+/// after Home on the year and "6/2/2000" after DTM_SETSYSTEMTIME with the
+/// year still selected, and two digits again once the drop-down had
+/// closed.
 fn shown(parts: Vec<Part>, d: &DateTime) -> Vec<Part> {
     let mut parts = parts;
-    if d.typed != 0
-        && let Some(p @ Part::Field(b'y', 1..=2)) = parts.get_mut(d.field as usize)
-    {
+    if let Some(p @ Part::Field(b'y', 1..=2)) = parts.get_mut(d.field as usize) {
         *p = Part::Field(b'y', 4);
     }
     parts
@@ -855,10 +884,12 @@ fn drop_down(cpu: &mut Cpu, hwnd: u32, d: &DateTime, mut s: Script) -> Option<u3
         return run_script(cpu, s);
     }
     // The calendar can change the date, so digits typed before it dropped
-    // don't go on from `entry` after it.
-    if d.typed != 0 {
+    // don't go on from `entry` after it. No field stays selected: Windows
+    // 98 SE's short date shows a two-digit year again after it.
+    if d.typed != 0 || d.field != NO_FIELD {
         let mut d = d.clone();
         d.typed = 0;
+        d.field = NO_FIELD;
         put(cpu, hwnd, d);
         invalidate(cpu, hwnd, true);
     }
@@ -947,9 +978,19 @@ fn got_message(cpu: &mut Cpu, c: &Ctx) -> Vec<Op> {
         }
         return close_ops(cpu, c, cal);
     }
+    // A click closes the calendar unless the cursor's place in the message
+    // is on it: on Windows 98 SE a click posted to the calendar with the
+    // cursor away from it closes it without a date, and one posted with
+    // the cursor on a day picks the day (the probe's rounds 4 and 5).
     let click = matches!(message, 0x0201 | 0x0204 | 0x0207 | 0x00A1 | 0x00A4 | 0x00A7);
-    if click && target != cal {
-        return close_ops(cpu, c, cal);
+    if click {
+        let pt = read_words(cpu, at + 20, 2);
+        let (x, y) = (pt[0] as i32, pt[1] as i32);
+        let r = user32::user(cpu).screen_rect(cal);
+        let on_it = x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+        if target != cal || !on_it {
+            return close_ops(cpu, c, cal);
+        }
     }
     let mut ops = Vec::new();
     for name in ["TranslateMessage", "DispatchMessageA"] {
@@ -991,10 +1032,13 @@ fn close_ops(cpu: &mut Cpu, c: &Ctx, cal: u32) -> Vec<Op> {
 }
 
 /// Close the drop-down calendar `cal`, taking the date `picked` if there
-/// is one. On Windows 98 SE a click on a day takes the focus to the
-/// calendar first, so the picker tells its parent NM_KILLFOCUS, and then
-/// DTN_DATETIMECHANGE twice, as the calendar tells it the selection
-/// changed and was made; a key gives one (`fixtures/probe-datetime-picker`).
+/// is one. On Windows 98 SE a mouse click on a day takes the focus to
+/// the calendar first, so the picker tells its parent NM_KILLFOCUS, and
+/// then DTN_DATETIMECHANGE twice; a key gives one
+/// (`fixtures/probe-datetime-picker`). A click posted with PostMessage
+/// gives the two without the focus change there, but the built-in USER32
+/// doesn't tell a posted click from the mouse's, so it moves the focus
+/// for both.
 pub fn close_up(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -1477,7 +1521,12 @@ mod tests {
         assert_eq!(show("M/d/yy", [9999, 12, 0, 31, 0, 0, 0, 0]), "12/31/99");
         assert_eq!(show("M/d/yy", [2000, 6, 0, 1, 0, 0, 0, 0]), "6/1/00");
         assert_eq!(show("yyyy'/'MM'/'dd", [2000, 6, 0, 1, 0, 0, 0, 0]), "2000/06/01");
-        // Wine's test: a quoted picture letter stays text.
+        // Empty fields for dates GetDateFormat refuses.
+        assert_eq!(show("M/d/yy", [1600, 3, 0, 1, 0, 0, 0, 0]), "//");
+        assert_eq!(show("M/d/yy", [1700, 2, 0, 29, 0, 0, 0, 0]), "//");
+        assert_eq!(show("M/d/yy", [1700, 3, 0, 1, 0, 0, 0, 0]), "3/1/00");
+        // From Wine's tests, not the probe: a quoted picture letter stays
+        // text.
         assert_eq!(show("'hh' hh", [2000, 1, 0, 1, 0, 0, 0, 0]), "hh 12");
         assert_eq!(
             show("dddd, MMMM dd, yyyy", [2000, 11, 0, 15, 0, 0, 0, 0]),
@@ -1490,8 +1539,19 @@ mod tests {
     #[test]
     fn weekdays() {
         assert_eq!(day_of_week(2000, 11, 15), 3);
-        // Julian, as Windows 98 SE counts it: Gregorian gives Thursday.
+        // Julian before October 1752, as Windows 98 SE counts it: the
+        // Gregorian calendar gives Thursday for 1752-09-14.
+        assert_eq!(day_of_week(1600, 3, 1), 6);
+        assert_eq!(day_of_week(1700, 1, 1), 1);
+        assert_eq!(day_of_week(1752, 9, 2), 3);
+        assert_eq!(day_of_week(1752, 9, 13), 0);
         assert_eq!(day_of_week(1752, 9, 14), 1);
+        assert_eq!(day_of_week(1752, 9, 15), 2);
+        // Gregorian from 1752-10-01.
+        assert_eq!(day_of_week(1752, 10, 1), 0);
+        assert_eq!(day_of_week(1752, 11, 30), 4);
+        assert_eq!(day_of_week(1752, 12, 31), 0);
+        assert_eq!(day_of_week(1753, 1, 1), 1);
         assert_eq!(day_of_week(9999, 12, 31), 5);
         assert_eq!(day_of_week(2000, 6, 1), 4);
         assert_eq!(day_of_week(2009, 10, 1), 4);
@@ -1506,16 +1566,29 @@ mod tests {
         assert!(!is_valid(&[2000, 13, 0, 1, 0, 0, 0, 0]));
         assert!(!is_valid(&[2000, 1, 0, 1, 24, 0, 0, 0]));
         assert!(!is_valid(&[2000, 1, 0, 1, 0, 0, 0, 1000]));
+        assert!(!is_valid(&[2000, 3, 0, 1, 0, 60, 0, 0]));
+        assert!(!is_valid(&[2000, 3, 0, 1, 0, 0, 60, 0]));
+        // Julian leap years before 1753; September 1752 has 19 days.
+        assert!(is_valid(&[1700, 2, 0, 29, 0, 0, 0, 0]));
+        assert!(is_valid(&[1752, 9, 0, 19, 0, 0, 0, 0]));
+        assert!(!is_valid(&[1752, 9, 0, 20, 0, 0, 0, 0]));
+        assert!(!is_valid(&[1752, 9, 0, 30, 0, 0, 0, 0]));
         // Valid, but before the earliest date: kept out of the range.
         let t = [1600, 1, 0, 1, 0, 0, 0, 0];
         assert!(is_valid(&t));
         assert!(!in_range(0, &[0; 8], &[0; 8], &t));
         assert!(in_range(0, &[0; 8], &[0; 8], &EARLIEST));
+        // A minimum before the earliest date takes its place.
+        let min = [1600, 1, 0, 1, 0, 0, 0, 0];
+        assert!(in_range(GDTR_MIN, &min, &[0; 8], &[1700, 1, 0, 1, 0, 0, 0, 0]));
+        assert!(!in_range(GDTR_MAX, &[0; 8], &[2030, 1, 0, 1, 0, 0, 0, 0], &t));
     }
 
     /// DTM_SETRANGE moves a date past the end to the end's date, keeping
     /// the time and working out the day of the week, whatever the end
-    /// holds there.
+    /// holds there: on Windows 98 SE a minimum of 2001-03-04 that said
+    /// Saturday moved 2000-06-01 13:45:30 to 2001-03-04 13:45:30, a
+    /// Sunday.
     #[test]
     fn range_clamps_the_date() {
         let min = [2000, 1, 0, 1, 0, 0, 0, 0];
@@ -1525,6 +1598,10 @@ mod tests {
         assert_eq!(clamp(both, &min, &max, t), [2000, 12, 0, 31, 23, 59, 59, 999]);
         let t = [1999, 6, 2, 1, 0, 0, 0, 0];
         assert!(!in_range(both, &min, &max, &t));
+        let min = [2001, 3, 6, 4, 8, 0, 0, 0];
+        let max = [2001, 12, 1, 31, 0, 0, 0, 0];
+        let t = [2000, 6, 4, 1, 13, 45, 30, 0];
+        assert_eq!(clamp(both, &min, &max, t), [2001, 3, 0, 4, 13, 45, 30, 0]);
         assert!(in_range(both, &min, &max, &[2000, 12, 0, 31, 23, 59, 0, 0]));
     }
 

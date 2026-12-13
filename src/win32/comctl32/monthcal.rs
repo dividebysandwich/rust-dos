@@ -116,6 +116,9 @@ pub struct MonthCal {
     pub first_day: u32,
     /// The picker that dropped it down, or 0.
     pub picker: u32,
+    /// The months a scroll button moves, from MCM_SETMONTHDELTA, or 0
+    /// while none was set.
+    pub month_delta: u32,
 }
 
 crate::state_fields!(MonthCal {
@@ -129,7 +132,8 @@ crate::state_fields!(MonthCal {
     min,
     max,
     first_day,
-    picker
+    picker,
+    month_delta
 });
 
 fn get(cpu: &mut Cpu, hwnd: u32) -> Option<MonthCal> {
@@ -544,8 +548,14 @@ pub fn click(cpu: &mut Cpu, hwnd: u32, x: i32, y: i32) -> Option<u32> {
     let m = get(cpu, hwnd)?;
     let (hit, t) = hit_test(cpu, hwnd, &m, x, y);
     match hit {
-        MCHT_TITLEBTNPREV => scroll(cpu, hwnd, m, -1),
-        MCHT_TITLEBTNNEXT => scroll(cpu, hwnd, m, 1),
+        MCHT_TITLEBTNPREV => {
+            let d = m.month_delta.max(1) as i32;
+            scroll(cpu, hwnd, m, -d)
+        }
+        MCHT_TITLEBTNNEXT => {
+            let d = m.month_delta.max(1) as i32;
+            scroll(cpu, hwnd, m, d)
+        }
         MCHT_CALENDARDATE | MCHT_CALENDARDATEPREV | MCHT_CALENDARDATENEXT => {
             pick(cpu, hwnd, m, t, true)
         }
@@ -612,12 +622,16 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(old)
         }
         MCM_GETCOLOR => Some(m.colors.get(wp as usize).copied().unwrap_or(u32::MAX)),
+        // NULL goes back to the real date (Microsoft's MCM_SETTODAY
+        // reference, Parameters).
         MCM_SETTODAY => {
-            if lp != 0 {
-                m.today = with_weekday(read_time(cpu, lp)?);
-                put(cpu, hwnd, m);
-                invalidate(cpu, hwnd, true);
-            }
+            m.today = if lp != 0 {
+                with_weekday(read_time(cpu, lp)?)
+            } else {
+                today(cpu)
+            };
+            put(cpu, hwnd, m);
+            invalidate(cpu, hwnd, true);
             Some(0)
         }
         MCM_GETTODAY => {
@@ -637,18 +651,18 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             write_time(cpu, lp + 16, &t);
             Some(hit)
         }
+        // The day is in lParam, -1 for the locale's. Both messages answer
+        // with the day in the low word and, in the high word, whether it
+        // differs from the locale's (Microsoft's MCM_SETFIRSTDAYOFWEEK and
+        // MCM_GETFIRSTDAYOFWEEK references, Return value).
         MCM_SETFIRSTDAYOFWEEK => {
-            let old = m.first_day;
-            m.first_day = if wp as i32 >= 0 && wp < 7 {
-                wp
-            } else {
-                locale_first_day(cpu)
-            };
+            let old = first_day_answer(cpu, m.first_day);
+            m.first_day = if lp < 7 { lp } else { locale_first_day(cpu) };
             put(cpu, hwnd, m);
             invalidate(cpu, hwnd, true);
             Some(old)
         }
-        MCM_GETFIRSTDAYOFWEEK => Some(m.first_day),
+        MCM_GETFIRSTDAYOFWEEK => Some(first_day_answer(cpu, m.first_day)),
         MCM_GETRANGE => {
             if lp != 0 {
                 let zero = [0u16; 8];
@@ -667,8 +681,16 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             put(cpu, hwnd, m);
             Some(1)
         }
-        MCM_GETMONTHDELTA => Some(1),
-        MCM_SETMONTHDELTA => Some(1),
+        // The scroll rate: MCM_SETMONTHDELTA gives the one set before, 0
+        // if none was, and MCM_GETMONTHDELTA gives the one set, or the
+        // months shown, 1 (Microsoft's references, Return value).
+        MCM_GETMONTHDELTA => Some(m.month_delta.max(1)),
+        MCM_SETMONTHDELTA => {
+            let old = m.month_delta;
+            m.month_delta = wp;
+            put(cpu, hwnd, m);
+            Some(old)
+        }
         WM_GETDLGCODE => Some(DLGC_WANTARROWS),
         WM_KEYDOWN => key(cpu, hwnd, wp & 0xFF),
         WM_LBUTTONDOWN => click(cpu, hwnd, lp as i16 as i32, (lp >> 16) as i16 as i32),
@@ -698,16 +720,27 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// WM_NCCREATE: today's date selected and shown, the picker's colours.
-fn nc_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let hwnd = args[0];
+/// The machine's date, with no time of day.
+fn today(cpu: &mut Cpu) -> Time {
     let at = crate::idle::nested(cpu, crate::win32::kernel32::time::now);
     let st = crate::win32::convert::system_time_of(at);
     let mut today: Time = std::array::from_fn(|i| st[i]);
     for f in &mut today[4..] {
         *f = 0;
     }
-    let today = with_weekday(today);
+    with_weekday(today)
+}
+
+/// MCM_GETFIRSTDAYOFWEEK's answer for `day`: the day, and 1 in the high
+/// word when it isn't the locale's.
+fn first_day_answer(cpu: &Cpu, day: u32) -> u32 {
+    day | u32::from(day != locale_first_day(cpu)) << 16
+}
+
+/// WM_NCCREATE: today's date selected and shown, the picker's colours.
+fn nc_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let hwnd = args[0];
+    let today = today(cpu);
     let colors = datetime::default_colors(cpu);
     let first_day = locale_first_day(cpu);
     let _ = COLOR_WINDOW;
