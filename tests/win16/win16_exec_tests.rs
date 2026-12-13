@@ -1162,10 +1162,10 @@ fn a_dlls_import_is_looked_for_in_the_tasks_directory() {
     assert_eq!(exit, 16, "{log}");
 }
 
-/// A program that loads C:\LIBS\PACKED.DLL, a DLL whose module is named
-/// PICK, then ends with the length of the path of the module that
+/// A program that loads C:\LIBS\PACKED.DLL, then ends with the
+/// length of the path of the module that
 /// GetModuleHandle(`name`) gives, or 1 for none (2 if the load failed).
-fn module_handle_of(test: &str, name: &str) -> (u8, String) {
+fn module_handle_of(test: &str, name: &str, library_name: &str) -> (u8, String) {
     let mut code = Code::new();
     let dll_at = code.here() + 2;
     code.push_far(0).call("KERNEL", LOAD_LIBRARY);
@@ -1186,7 +1186,7 @@ fn module_handle_of(test: &str, name: &str) -> (u8, String) {
     run_with(test, program(&code, CODE), |_, base| {
         let libs = base.join("LIBS");
         fs::create_dir_all(&libs).unwrap();
-        fs::write(libs.join("PACKED.DLL"), library("PICK")).unwrap();
+        fs::write(libs.join("PACKED.DLL"), library(library_name)).unwrap();
     })
 }
 
@@ -1197,7 +1197,7 @@ fn module_handle_of(test: &str, name: &str) -> (u8, String) {
 /// Windows 3.1.
 #[test]
 fn get_module_handle_finds_kernel_by_its_file_name() {
-    let (exit, log) = module_handle_of("handle_krnl386", "krnl386.exe");
+    let (exit, log) = module_handle_of("handle_krnl386", "krnl386.exe", "PICK");
     assert_eq!(exit, 29, "{log}");
 }
 
@@ -1206,10 +1206,47 @@ fn get_module_handle_finds_kernel_by_its_file_name() {
 /// module name finds too.
 #[test]
 fn get_module_handle_finds_a_dll_by_its_file_name() {
-    let (exit, log) = module_handle_of("handle_file", "C:\\ELSEWHERE\\Packed.Dll");
+    let (exit, log) = module_handle_of("handle_file", "C:\\ELSEWHERE\\Packed.Dll", "PICK");
     assert_eq!(exit, 18, "{log}");
-    let (exit, log) = module_handle_of("handle_module", "PICK.DLL");
+    let (exit, log) = module_handle_of("handle_module", "PICK.DLL", "PICK");
     assert_eq!(exit, 18, "{log}");
+}
+
+#[test]
+fn get_module_handle_prefers_a_loaded_timer() {
+    let (exit, log) = module_handle_of("handle_loaded_timer", "TIMER", "TIMER");
+    assert_eq!(exit, 18, "{log}"); // The path of PACKED.DLL.
+}
+
+/// When no TIMER module is loaded, Windows 98 SE gives the caller's CS
+/// for the bare name. QuickTime checks this before opening movies.
+#[test]
+fn get_module_handle_timer_uses_the_caller_cs() {
+    for (name, returns_cs) in [
+        ("TIMER", true),
+        ("timer", true),
+        ("TIMER.DRV", false),
+        ("TIMER.EXE", false),
+        ("C:\\WINDOWS\\SYSTEM\\TIMER", false),
+        ("C:\\WINDOWS\\SYSTEM\\TIMER.DRV", false),
+        ("TIMERX", false),
+    ] {
+        let mut code = Code::new();
+        let name_at = code.here() + 2;
+        code.push_far(0).call("KERNEL", GET_MODULE_HANDLE);
+        if returns_cs {
+            code.emit(&[0x0E, 0x5B, 0x39, 0xD8]); // push cs; pop bx; cmp ax,bx
+        } else {
+            code.emit(&[0x85, 0xC0]); // test ax,ax
+        }
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je success; mov al,2
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let here = code.here();
+        code.patch(name_at, here);
+        code.emit(name.as_bytes()).emit(&[0]);
+        let (exit, log) = run("get_module_handle_timer", program(&code, CODE));
+        assert_eq!(exit, 1, "{name}: {log}");
+    }
 }
 
 /// A DLL named `name` that imports the DLL `dll`, whose LibMain returns

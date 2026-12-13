@@ -1635,7 +1635,19 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .iter()
         .find(|m| m.name == base)
         .or_else(|| modules.iter().find(|m| module::loaded_from(m, file)));
-    Some(found.map_or(0, |m| m.handle) as u32)
+    if let Some(module) = found {
+        return Some(module.handle as u32);
+    }
+    // On Windows 98 SE, a failed lookup for TIMER yields the caller's
+    // code selector. QuickTime checks it before initializing its movie
+    // file table.
+    if name.eq_ignore_ascii_case("TIMER") {
+        let offset = u32::from(cpu.sp().wrapping_add(2));
+        let at = cpu.seg_cache(Seg::SS).base.wrapping_add(offset);
+        crate::idle::reads_also(cpu, at, 2);
+        return Some(cpu.bus.guest_read_16(at) as u32);
+    }
+    Some(0)
 }
 
 /// GetModuleUsage(module): how many times the module is loaded.
