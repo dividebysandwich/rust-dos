@@ -375,10 +375,13 @@ fn query(process: &Process, bus: &Bus, at: u32) -> [u32; 7] {
         end += PAGE;
     }
     // Windows 95's views of mappings are memory of the shared arena
-    // reserved with PAGE_NOACCESS, and it calls images private.
+    // reserved with PAGE_NOACCESS. Windows 98 SE calls the program's
+    // image private memory reserved with PAGE_NOACCESS too, the pages
+    // after SizeOfImage up to the next 64 KB included
+    // (fixtures/probe-virtual-protect). A DLL's image is taken to be
+    // the same, which the probes don't show.
     let (allocation, kind) = match (region.kind, region.protect) {
-        (MEM_MAPPED, _) => (PAGE_NOACCESS, MEM_PRIVATE),
-        (MEM_IMAGE, _) => (PAGE_READWRITE, MEM_PRIVATE),
+        (MEM_MAPPED | MEM_IMAGE, _) => (PAGE_NOACCESS, MEM_PRIVATE),
         (kind, 0) => (PAGE_READWRITE, kind),
         (kind, protect) => (protect, kind),
     };

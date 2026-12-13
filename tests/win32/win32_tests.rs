@@ -8605,6 +8605,44 @@ fn virtual_protect_returns_the_old_protection_as_windows_98_keeps_it() {
     assert_eq!(code, 0x3F, "the checks that failed: {:06b} {}", !code & 0x3F, text);
 }
 
+/// VirtualQuery gives the program's image as Windows 98 SE does: private
+/// memory reserved with PAGE_NOACCESS, its pages after SizeOfImage up to
+/// the next 64 KB reserved in it (fixtures/probe-virtual-protect). A bit
+/// each in the exit code.
+#[test]
+fn virtual_query_gives_the_image_as_windows_98_does() {
+    const MEM_RESERVE: i32 = 0x2000;
+    const MEM_PRIVATE: i32 = 0x2_0000;
+    const PAGE_NOACCESS: i32 = 1;
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["VirtualQuery"])];
+    let (code, text) = run(
+        "virtual_query_image",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let info = l.at(0x40) as i32;
+            a.xor(ebx, ebx)?;
+            // The header's page, committed.
+            push_args(a, &[BASE as i32, info, 28])?;
+            a.call(l.import(0))?;
+            a.cmp(dword_ptr(info as u64 + 4), BASE as i32)?;
+            bit_if_equal(a, 0)?;
+            a.cmp(dword_ptr(info as u64 + 8), PAGE_NOACCESS)?;
+            bit_if_equal(a, 1)?;
+            a.cmp(dword_ptr(info as u64 + 24), MEM_PRIVATE)?;
+            bit_if_equal(a, 2)?;
+            // The last page of the 64 KB, past SizeOfImage: reserved.
+            push_args(a, &[BASE as i32 + 0xF000, info, 28])?;
+            a.call(l.import(0))?;
+            a.cmp(dword_ptr(info as u64 + 16), MEM_RESERVE)?;
+            bit_if_equal(a, 3)?;
+            a.cmp(dword_ptr(info as u64 + 8), PAGE_NOACCESS)?;
+            bit_if_equal(a, 4)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b} {}", !code & 0x1F, text);
+}
+
 /// A program builder at `BASE` whose stack reserve and commit sizes are
 /// `reserve` and `commit`.
 fn with_stack(reserve: u32, commit: u32) -> Builder {

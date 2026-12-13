@@ -45,6 +45,16 @@ Windows 98 SE (GetVersion C0000A04) ran the probe twice, from the
   rust-dos on a Pentium II with 128 MB and an S3 Trio64. The log was
   read from the disk image after the run, with CRLF turned into LF.
 
+## The image's end
+
+`vqend.c` logs VirtualQuery's MEMORY_BASIC_INFORMATION and IsBadReadPtr
+for the last page of its own image and for each page after SizeOfImage,
+up to the next 64 KB boundary and the page there. It writes
+`C:\VQEND\VQEND.TXT` and shuts Windows down. It is built as `vprot.c`
+is, with `vqend.c` and `VQEND.EXE` in the command, and ran in 86Box on
+the same machine, started as `vprot.c` was with VQEND in place of VPROT:
+`results-vqend-win98se-86box.txt`.
+
 ## Results
 
 - VirtualProtect returns the old protection of the first page, the
@@ -57,3 +67,11 @@ Windows 98 SE (GetVersion C0000A04) ran the probe twice, from the
 - PAGE_WRITECOPY, PAGE_EXECUTE_WRITECOPY and PAGE_GUARD are refused
   with ERROR_INVALID_PARAMETER (87), as are an address outside the
   program's memory and a value that isn't a protection.
+- VirtualQuery's run of pages ends where the protection it reports
+  changes: after PAGE_EXECUTE_READWRITE on the first of three pages of
+  PAGE_READWRITE, the run is the three pages.
+- VirtualQuery calls the program's image private memory (MEM_PRIVATE)
+  reserved with PAGE_NOACCESS: AllocationProtect is 1 for its pages and
+  for the reserved pages after SizeOfImage, up to the next 64 KB. The
+  page at that boundary starts another allocation, which the probe
+  doesn't identify.
