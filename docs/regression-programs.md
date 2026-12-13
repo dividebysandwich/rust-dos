@@ -586,6 +586,8 @@ Doesn't reach:
 | Bitmap fonts and the System font | Castle of the Winds 1, Kye, Klotz, Jewels, Missile Attack, Mah Jongg for Windows (Win16 shareware), 20000, shots at 6 and 10 s (#2282) | | the text drawn in the System font differs only where expected | yes |
 | | Outlaw Racers' installer `SOLDSET.EXE` (#2208) | `realized_of` | as above | yes |
 | TrueType text | CyberStorm 2's preferences, then the Terrain tab (#2287, #2358) | labels in Arial: 395 label pixels change with Windows 98's fonts | the labels' pixels | yes |
+| Kerning pairs and GetFontLanguageInfo | Chemicus (2000), the Learn part's index, `win32_depth=32`, `win32_desktop=800x600` (#4176) | Director's text Xtra asks for the pairs of Arial at 256 pixels and kerns its titles with them: about 130 GetKerningPairsA calls entering the index | `[W32]` `GDI32.GetKerningPairsA` with a count other than 0 | no (a state; no plan yet) |
+| | JumpStart Around the World `fixtures/jumpstart-around-the-world/start.plan.json`, 30000 (#4176) | Director's text Xtra calls GetFontLanguageInfo three times as it starts, and no GetKerningPairsA by 90 s | `[W32]` `GDI32.GetFontLanguageInfo` | yes |
 | USER messages, painting, clipping | Max Payne's InstallShield 6 setup, welcome and licence pages (#2217) | transparent statics | a probe build's log line where the order changes; `[W32]` `WM_PAINT` | yes |
 | | The Art of Magic's InstallShield 6 setup, 100000 (#2295) | | as above | yes |
 | | Chaos Overlords 1.1 (GOG, unwrapped), the map on turn 1 (#2229) | menu tracking | as above | yes |
