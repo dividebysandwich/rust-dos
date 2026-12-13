@@ -472,9 +472,13 @@ fn scroll(cpu: &mut Cpu, hwnd: u32, mut m: MonthCal, delta: i32) -> Option<u32> 
 
 /// A key: the arrows move the selection a day or a week, Page Up and Page
 /// Down a month; for the drop-down Return picks the selection and Escape
-/// closes it.
+/// closes it. The picker hands keys here too, so a calendar that is gone
+/// returns 0 for them: None would tell the caller that a call into the
+/// program is under way.
 pub fn key(cpu: &mut Cpu, hwnd: u32, vk: u32) -> Option<u32> {
-    let m = get(cpu, hwnd)?;
+    let Some(m) = get(cpu, hwnd) else {
+        return Some(0);
+    };
     let days = match vk {
         VK_LEFT => -1,
         VK_RIGHT => 1,

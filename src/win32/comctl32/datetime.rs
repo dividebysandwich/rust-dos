@@ -40,12 +40,15 @@
 //! - F4 drops a calendar, a popup owned by the control's parent, 4
 //!   pixels in from the control's left and over its bottom edge, sends
 //!   the parent DTN_DROPDOWN once DTM_GETMONTHCAL gives the calendar
-//!   (Microsoft's DTM_GETMONTHCAL reference: the control makes it for
-//!   DTN_DROPDOWN), and runs a message loop until it closes:
-//!   SendMessage of F4 returns only then. The focus stays on the
-//!   control, which hands the keys to the calendar: the arrows move its
-//!   selection, Return takes it (DTN_DATETIMECHANGE, then DTN_CLOSEUP)
-//!   and Escape closes it (DTN_CLOSEUP alone).
+//!   (Microsoft's DTN_DROPDOWN reference, Remarks: the control makes
+//!   the calendar before it sends the notification), and runs a message
+//!   loop until it closes: SendMessage of F4 returns only then. The
+//!   focus stays on the control, which hands the keys to the calendar:
+//!   the arrows move its selection, Return takes it (DTN_DATETIMECHANGE,
+//!   then DTN_CLOSEUP) and Escape closes it (DTN_CLOSEUP alone). A
+//!   calendar the program destroys also ends it with DTN_CLOSEUP
+//!   (Microsoft's DTM_GETMONTHCAL reference, Remarks: it is sent on
+//!   destruction).
 //!
 //! The fields and keys follow Wine's datetime.c:
 //!
@@ -851,6 +854,14 @@ fn drop_down(cpu: &mut Cpu, hwnd: u32, d: &DateTime, mut s: Script) -> Option<u3
     if d.calendar != 0 || super::style(cpu, hwnd) & (WS_DISABLED | DTS_UPDOWN) != 0 {
         return run_script(cpu, s);
     }
+    // The calendar can change the date, so digits typed before it dropped
+    // don't go on from `entry` after it.
+    if d.typed != 0 {
+        let mut d = d.clone();
+        d.typed = 0;
+        put(cpu, hwnd, d);
+        invalidate(cpu, hwnd, true);
+    }
     let parent = super::parent(cpu, hwnd);
     let id = super::id_of(cpu, hwnd);
     let msg = s.alloc(28);
@@ -1268,9 +1279,15 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             invalidate(cpu, hwnd, true);
             Some(1)
         }
-        DTM_SETFORMATA => {
+        // Microsoft's DTM_SETFORMAT reference names DTM_SETFORMATW its
+        // Unicode form. Its picture is kept in the ANSI code page, as the
+        // A form gives it.
+        DTM_SETFORMATA | DTM_SETFORMATW => {
             d.format = if lp == 0 {
                 Vec::new()
+            } else if msg == DTM_SETFORMATW {
+                let units = crate::win32::kernel32::read_wide_string(cpu, lp)?;
+                crate::win32::nls::ansi(cpu).encode(&units)
             } else {
                 user32::bytes_at(cpu, lp)?
             };
@@ -1280,7 +1297,6 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             invalidate(cpu, hwnd, true);
             Some(1)
         }
-        DTM_SETFORMATW => Some(0),
         DTM_SETMCCOLOR => {
             let Some(c) = d.colors.get_mut(wp as usize) else {
                 return Some(u32::MAX);
@@ -1498,11 +1514,12 @@ mod tests {
     }
 
     /// DTM_SETRANGE moves a date past the end to the end's date, keeping
-    /// the time and taking the end's day of the week.
+    /// the time and working out the day of the week, whatever the end
+    /// holds there.
     #[test]
     fn range_clamps_the_date() {
         let min = [2000, 1, 0, 1, 0, 0, 0, 0];
-        let max = [2000, 12, 0, 31, 0, 0, 0, 0];
+        let max = [2000, 12, 3, 31, 0, 0, 0, 0];
         let t = [9999, 12, 5, 31, 23, 59, 59, 999];
         let both = GDTR_MIN | GDTR_MAX;
         assert_eq!(clamp(both, &min, &max, t), [2000, 12, 0, 31, 23, 59, 59, 999]);
