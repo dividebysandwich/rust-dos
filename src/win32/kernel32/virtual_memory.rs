@@ -364,9 +364,13 @@ fn query(process: &Process, bus: &Bus, at: u32) -> [u32; 7] {
             .map_or(arena_end, |start| start.min(arena_end));
         return [page, 0, 0, end - page, MEM_FREE, PAGE_NOACCESS, 0];
     };
+    // The run ends where the protection Windows 98 SE reports changes, so
+    // a page committed with PAGE_EXECUTE_READWRITE and one protected
+    // PAGE_READWRITE are one run, as both say PAGE_READWRITE.
     let state = |page: u32| {
         protection(memory.entry(bus, page).unwrap_or(0))
             .or_else(|| mapping::unread_protection(bus, process, page))
+            .map(kept_protection)
     };
     let first = state(page);
     let mut end = page + PAGE;
@@ -382,7 +386,7 @@ fn query(process: &Process, bus: &Bus, at: u32) -> [u32; 7] {
         (kind, protect) => (protect, kind),
     };
     let (state, protect) = match first {
-        Some(protect) => (MEM_COMMIT, kept_protection(protect)),
+        Some(protect) => (MEM_COMMIT, protect),
         None => (MEM_RESERVE, PAGE_NOACCESS),
     };
     [
