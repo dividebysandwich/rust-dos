@@ -3719,16 +3719,16 @@ fn msvcrt_with_quartz(flags: i32) -> Vec<u8> {
 /// Windows 98 SE's QUARTZ.DLL (DirectX 9.0c's) imports MSVCRT.DLL, so
 /// loading it loads MSVCRT.DLL, and freeing it frees MSVCRT.DLL again;
 /// the built-in QUARTZ.DLL does the same (`system_imports`). Loaded as
-/// data (2) or with DONT_RESOLVE_DLL_REFERENCES (1), it loads no imports,
-/// as Microsoft's LoadLibraryEx reference says of those flags. Windows
-/// 95's imports haven't been read yet (#4102), so there it loads
-/// nothing more.
+/// data (2) it loads no imports. Windows 98 SE loads them with
+/// DONT_RESOLVE_DLL_REFERENCES (1) as without it
+/// (fixtures/probe-system-imports). Windows 95's imports haven't been
+/// read yet (#4102), so there it loads nothing more.
 #[test]
 fn quartz_brings_msvcrt_under_windows_98() {
     let quartz = |version, test, flags| run(version, test, msvcrt_with_quartz(flags)).0;
     assert_eq!(quartz(Win98Se, "quartz_msvcrt", 0), 2);
     assert_eq!(quartz(Win98Se, "quartz_msvcrt_data", 2), 0);
-    assert_eq!(quartz(Win98Se, "quartz_msvcrt_unresolved", 1), 0);
+    assert_eq!(quartz(Win98Se, "quartz_msvcrt_unresolved", 1), 2);
     assert_eq!(quartz(Win95, "quartz_msvcrt", 0), 0);
 }
 

@@ -1,0 +1,63 @@
+# What Windows 98 SE's own DLLs import
+
+What `src/win32/system_imports.rs` rests on: the DLLs that Windows 98
+SE's own DLLs import, as their import tables list them, and what
+loading QUARTZ.DLL brings into a process in each way a program loads
+it.
+
+`imptab.c` reads the import table of each DLL in the system directory
+that `system_imports.rs` has a row for, plus KERNEL32.DLL and
+IMM32.DLL, from the file, and lists the DLLs it names in table order.
+It notes a DLL that also has delay-load imports, which Windows loads
+only when the DLL first calls one. It then starts itself again for
+each of these, and lists the modules (Toolhelp32) the new process
+gained:
+
+- `plain`: LoadLibraryA("QUARTZ.DLL"), then FreeLibrary, and the
+  modules still there after it;
+- `data`: LoadLibraryExA with LOAD_LIBRARY_AS_DATAFILE;
+- `noresolve`: LoadLibraryExA with DONT_RESOLVE_DLL_REFERENCES;
+- `com`: CoCreateInstance of DirectShow's filter graph;
+- `crtnoresolve`: the program sets an unhandled exception filter and
+  loads MSVCRT.DLL with DONT_RESOLVE_DLL_REFERENCES, and reads back the
+  filter in place.
+
+It appends to `C:\IMPTAB\IMPTAB.TXT` as it goes.
+
+Build it with MinGW:
+
+```sh
+i686-w64-mingw32-gcc -march=i386 -Wall -Wextra -Werror -Os -nostdlib \
+    -Wl,--entry,_entry -Wl,--subsystem,windows imptab.c -o IMPTAB.EXE \
+    -lkernel32 -luser32
+```
+
+## The run
+
+`results-win98se-86box.txt`: Windows 98 SE with DirectX 9.0c in 86Box,
+on `tools/guest_probe.py`'s standard machine:
+
+```sh
+python tools/guest_probe.py --kind windows --image w98se-dx9c.img \
+    --put 'IMPTAB.EXE=C:\IMPTAB\IMPTAB.EXE' --run 'C:\IMPTAB\IMPTAB.EXE' \
+    --log 'C:\IMPTAB\IMPTAB.TXT' --done done --settle 90 \
+    --out fixtures/probe-system-imports/results-win98se-86box.txt
+```
+
+## Results
+
+- Every row of `system_imports.rs` names the DLLs, in the order, that
+  the probe read from that DLL's import table. KERNEL32.DLL and
+  IMM32.DLL import nothing.
+- LoadLibrary("QUARTZ.DLL") brings RPCRT4.DLL, WINMM.DLL, OLEAUT32.DLL,
+  OLE32.DLL and MSVCRT.DLL, and FreeLibrary takes them all away again.
+- Loaded as data, QUARTZ.DLL brings nothing, and GetModuleHandle
+  doesn't find it: LoadLibraryExA returns 82B8E001, an address with its
+  low bit set.
+- With DONT_RESOLVE_DLL_REFERENCES, Windows 98 SE loads QUARTZ.DLL as
+  without it: the same DLLs come with it. MSVCRT.DLL loaded with the
+  flag runs its entry point, which puts MSVCRT's filter (7800B322) in
+  place of the program's.
+- CoCreateInstance of the filter graph brings QUARTZ.DLL and the same
+  imports (OLE32.DLL was there already, as the program loaded it to
+  call CoCreateInstance).

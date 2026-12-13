@@ -928,6 +928,15 @@ pub(super) fn load_module(
     flags: u32,
     importer: &str,
 ) -> Result<u32, LoadError> {
+    // Windows 98 SE loads the DLL's imports and runs its entry point with
+    // DONT_RESOLVE_DLL_REFERENCES as without it: QUARTZ.DLL brings its
+    // imports, and MSVCRT.DLL's entry point sets its filter
+    // (fixtures/probe-system-imports).
+    let flags = if super::version::shown(&l.bus.win32).is_98() {
+        flags & !DONT_RESOLVE_DLL_REFERENCES
+    } else {
+        flags
+    };
     // A relative path with a folder in it, as the mTropolis player loads
     // its plug-ins (`mPlugins\Basic.x32`, beside the program): the first
     // file it names along the search path, loaded by that full path. Its
@@ -1157,15 +1166,13 @@ pub(super) fn load_module(
 /// counterpart imports (`system_imports`), as Windows loads a DLL's
 /// imports and runs their entry points before its own: QUARTZ.DLL brings
 /// MSVCRT.DLL, whose entry point sets the unhandled exception filter. It
-/// holds a reference on each, which FreeLibrary gives back. With `flags`
-/// that load it as data or with DONT_RESOLVE_DLL_REFERENCES it gets
-/// none, as Windows loads no imports then (Microsoft's LoadLibraryEx
-/// reference, the flags' descriptions).
+/// holds a reference on each, which FreeLibrary gives back. Loaded as
+/// data (LOAD_LIBRARY_AS_DATAFILE) it gets none, as on Windows 98 SE
+/// (fixtures/probe-system-imports).
 fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
     let dll_base = stubs::DLLS[index].base;
     let there = l.process.modules.iter().any(|m| m.base == dll_base);
-    let resolve = flags & (DONT_RESOLVE_DLL_REFERENCES | LOAD_LIBRARY_AS_DATAFILE) == 0;
-    let deps = if there || !resolve {
+    let deps = if there || flags & LOAD_LIBRARY_AS_DATAFILE != 0 {
         Vec::new()
     } else {
         load_system_imports(l, index)
