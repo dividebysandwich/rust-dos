@@ -13,6 +13,7 @@ these models may write or change code in this repository:
 - DeepSeek Flash;
 - Muse Spark, Ember and Wonder;
 - GLM;
+- Kimi models;
 - ChatGPT Astra, Sol and Terra;
 - Gemini models.
 
