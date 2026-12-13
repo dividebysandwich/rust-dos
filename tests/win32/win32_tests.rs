@@ -33593,7 +33593,6 @@ fn a_win32_program_for_windows_3_gets_edit_colors_for_a_read_only_edit() {
     assert_eq!(code, 1, "an edit that takes input: {out}");
 }
 
-
 /// A GUI program started from DOS has no standard handles: GetStdHandle
 /// gives INVALID_HANDLE_VALUE and ERROR_INVALID_HANDLE for each, and
 /// MSVCRT.DLL's write to descriptor 1 fails with EBADF, as on Windows 98
