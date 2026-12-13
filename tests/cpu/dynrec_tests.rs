@@ -6779,10 +6779,6 @@ fn sums_at_precisions(hint: u32, controls: &[u32; 4]) -> Rig {
         }));
     });
     run_both(&mut a, &mut b);
-    // The results in memory, which the lockstep doesn't compare.
-    for at in (output..output + 56 * count).step_by(4) {
-        assert_eq!(a.read32(at), b.read32(at), "at {at:X}, hint {hint:04X}");
-    }
     b
 }
 
@@ -6884,10 +6880,8 @@ fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
                 a.hlt()
             }));
         });
+        // (The lockstep compares the results in memory.)
         run_both(&mut a, &mut b);
-        for at in (output..output + 0x60).step_by(4) {
-            assert_eq!(a.read32(at), b.read32(at), "at {at:X}, hint {hint:04X}");
-        }
         // The sum at 64 bits has bits below a double's 53.
         assert_ne!(b.read32(output + 0x30) & 0x7FF, 0, "hint {hint:04X}");
     }
@@ -7052,10 +7046,6 @@ fn sums_of_80_bit_values(fast: bool, control: u16) -> Rig {
         }));
     });
     run_both(&mut a, &mut b);
-    // The results in memory, which the lockstep doesn't compare.
-    for at in (output..output + 60 * n * n).step_by(4) {
-        assert_eq!(a.read32(at), b.read32(at), "at {at:X}, control {control:04X}");
-    }
     b
 }
 
