@@ -43,9 +43,11 @@ const AGP_IDENTIFIER: u32 = 0x0020_0002;
 /// target.
 const AGP_STATUS: u32 = 0x1F00_0017;
 /// The AGP command register's bits the card keeps (6.1.10, pp. 250 and
-/// 251): RQ_DEPTH, AGP_ENABLE, FW_Enable and DATA_RATE. SBA_ENABLE and
-/// 4G read as 0, as the card supports neither.
-const AGP_COMMAND_BITS: u32 = 0xFF00_0117;
+/// 251): RQ_DEPTH, SBA_ENABLE, AGP_ENABLE, 4G, FW_Enable and DATA_RATE.
+/// The register is read/write, and only its reserved fields read as 0,
+/// so SBA_ENABLE and 4G keep what is written even though the status
+/// register offers neither.
+const AGP_COMMAND_BITS: u32 = 0xFF00_0337;
 
 /// One of the card's windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,12 +229,12 @@ mod tests {
         // RATE 1x, 2x and 4x, FW, no SBA, no 4G, RQ 32.
         assert_eq!(read32(&c, cap + 4), 0x1F00_0017);
         // The command register is 0 at reset, keeps its fields, and
-        // drops what the card doesn't support: SBA_ENABLE and 4G.
+        // reads its reserved bits as 0.
         assert_eq!(read32(&c, cap + 8), 0);
         write32(&mut c, cap + 8, 0x1F00_0314);
-        assert_eq!(read32(&c, cap + 8), 0x1F00_0114);
+        assert_eq!(read32(&c, cap + 8), 0x1F00_0314);
         write32(&mut c, cap + 8, u32::MAX);
-        assert_eq!(read32(&c, cap + 8), 0xFF00_0117);
+        assert_eq!(read32(&c, cap + 8), 0xFF00_0337);
         // Writing the command register moves no window.
         assert!(!c.write(cap + 8, 0));
     }
