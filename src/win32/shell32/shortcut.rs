@@ -231,8 +231,11 @@ fn store(cpu: &mut Cpu, id: usize, given: Option<&str>, flags: u32) -> u32 {
 
 /// Mark the link `id`, if it is an Internet shortcut, as changed now:
 /// SetURL and IShellLinkA's setters do, even when they leave the value as
-/// it was. Its `Modified` is then the time of this change. A shell link
-/// is left as it was, its setters reading no clock.
+/// it was. Its `Modified` is then the time of this change. The urlsave
+/// probe shows it for SetURL and SetWorkingDirectory on Windows 98 SE;
+/// the other setters are taken to do the same until a probe shows
+/// otherwise (#4121). A shell link is left as it was, its setters
+/// reading no clock.
 pub(super) fn changed(cpu: &mut Cpu, id: usize) {
     if shortcut(cpu, id).is_none() {
         return;
