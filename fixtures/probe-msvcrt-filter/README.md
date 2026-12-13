@@ -3,10 +3,14 @@
 What Windows 98 SE's MSVCRT.DLL does with the process's unhandled
 exception filter when it loads after the program has set one. The
 built-in MSVCRT.DLL put its filter in place only when the process had
-none, so a program that set a filter and then loaded a DLL that brings
-MSVCRT.DLL (DirectX 9.0c's QUARTZ.DLL imports it) kept its own filter
-in place, where on Windows 98 SE SetUnhandledExceptionFilter returns
-MSVCRT's after that. Devastation's start-up showed this difference.
+none, so a program that set a filter and then loaded MSVCRT.DLL, by name
+or through a DLL file that imports it, kept its own filter in place,
+where on Windows 98 SE SetUnhandledExceptionFilter returns MSVCRT's
+after that. Devastation's start-up reads that filter back. On Windows 98
+SE its MSVCRT.DLL comes with the system's own DLLs (DirectX 9.0c's
+QUARTZ.DLL imports it). The built-in system DLLs load no other DLL, so
+on the built-in Windows, Devastation loads MSVCRT.DLL only with #4104,
+which makes them load the DLLs their Windows 98 SE counterparts import.
 
 `crtuef.c` sets its own filter, loads MSVCRT.DLL with LoadLibrary,
 reads the filter in place with SetUnhandledExceptionFilter(NULL), puts
