@@ -4,14 +4,1962 @@ IID_IXMLDOMNodeList {2933BF82-7B36-11D2-B20E-00C04F983E60}
 IID_IXMLDOMNamedNodeMap {2933BF83-7B36-11D2-B20E-00C04F983E60}
 IID_IXMLDOMDocumentFragment {3EFAA413-272F-11D2-836F-0000F87A7782}
 IID_IXTLRuntime {3EFAA425-272F-11D2-836F-0000F87A7782}
-CLSIDFromProgID(Microsoft.XMLDOM): hr 800401F3 {00000000-0000-0000-0000-000000000000}
-CLSIDFromProgID(Microsoft.XMLDOM.1.0): hr 800401F3 {00000000-0000-0000-0000-000000000000}
-CLSIDFromProgID(MSXML.DOMDocument): hr 800401F3 {00000000-0000-0000-0000-000000000000}
-CLSIDFromProgID(Microsoft.FreeThreadedXMLDOM): hr 800401F3 {00000000-0000-0000-0000-000000000000}
+CLSIDFromProgID(Microsoft.XMLDOM): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(Microsoft.XMLDOM.1.0): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(MSXML.DOMDocument): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(Microsoft.FreeThreadedXMLDOM): hr 00000000 {2933BF91-7B36-11D2-B20E-00C04F983E60}
 CLSIDFromProgID(Msxml2.DOMDocument): hr 800401F3 {00000000-0000-0000-0000-000000000000}
 CLSIDFromProgID(Msxml2.DOMDocument.3.0): hr 800401F3 {00000000-0000-0000-0000-000000000000}
 CLSIDFromProgID(Microsoft.XMLHTTP): hr 800401F3 {00000000-0000-0000-0000-000000000000}
 CLSIDFromProgID(Msxml): hr 800401F3 {00000000-0000-0000-0000-000000000000}
-Microsoft.XMLDOM made: hr 800401F3; MSXML.DLL not loaded, MSXML3.DLL not loaded
-CoCreateInstance: hr 80040154
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}]
+reg   "@"="XML DOM Document"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\ProgID]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLDOM"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\Version]
+reg   "@"="1.0"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}]
+reg   "@"="Free Threaded XML DOM Document"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\ProgID]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+reg   "@"="Microsoft.FreeThreadedXMLDOM"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\Version]
+reg   "@"="1.0"
+reg [Microsoft.XMLDOM]
+reg   "@"="XML DOM Document"
+reg [Microsoft.XMLDOM\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [Microsoft.XMLDOM\CurVer]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [Microsoft.XMLDOM.1.0]
+reg   "@"="XML DOM Document"
+reg [Microsoft.XMLDOM.1.0\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [MSXML.DOMDocument]
+reg   "@"="XML DOM Document"
+reg [MSXML.DOMDocument\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [MSXML.DOMDocument\CurVer]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [Microsoft.FreeThreadedXMLDOM]
+reg   "@"="Free Threaded XML DOM Document"
+reg [Microsoft.FreeThreadedXMLDOM\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+reg [Microsoft.FreeThreadedXMLDOM\CurVer]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [MSXML.FreeThreadedDOMDocument]
+reg   "@"="Free Threaded XML DOM Document"
+reg [MSXML.FreeThreadedDOMDocument\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+reg [MSXML.FreeThreadedDOMDocument\CurVer]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [Microsoft.FreeThreadedXMLDOM.1.0]
+reg   "@"="Free Threaded XML DOM Document"
+reg [Microsoft.FreeThreadedXMLDOM.1.0\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+Microsoft.XMLDOM made: hr 00000000; MSXML.DLL loaded, MSXML3.DLL not loaded
+its text of <a> x </a>: hr 00000000 "x"
+QueryInterface(IUnknown): hr 00000000 object, the same pointer
+QueryInterface(IDispatch): hr 00000000 object, the same pointer
+QueryInterface(IXMLDOMNode): hr 00000000 object, the same pointer
+QueryInterface(IXMLDOMDocument): hr 00000000 object, the same pointer
+QueryInterface(IXMLDOMDocument2): hr 80004002 NULL
+QueryInterface(IXMLDOMElement): hr 80004002 NULL
+QueryInterface(IPersistStreamInit): hr 80004002 NULL
+QueryInterface(IPersistStream): hr 80004002 NULL
+QueryInterface(IObjectSafety): hr 80004002 NULL
+QueryInterface(IXTLRuntime): hr 80004002 NULL
+GetTypeInfoCount: hr 00000000 0
+document GetIDsOfNames(nodeName): hr 00000000 2
+document GetIDsOfNames(nodeValue): hr 00000000 3
+document GetIDsOfNames(nodeType): hr 00000000 4
+document GetIDsOfNames(parentNode): hr 00000000 6
+document GetIDsOfNames(childNodes): hr 00000000 7
+document GetIDsOfNames(firstChild): hr 00000000 8
+document GetIDsOfNames(lastChild): hr 00000000 9
+document GetIDsOfNames(previousSibling): hr 00000000 10
+document GetIDsOfNames(nextSibling): hr 00000000 11
+document GetIDsOfNames(attributes): hr 00000000 12
+document GetIDsOfNames(insertBefore): hr 00000000 13
+document GetIDsOfNames(replaceChild): hr 00000000 14
+document GetIDsOfNames(removeChild): hr 00000000 15
+document GetIDsOfNames(appendChild): hr 00000000 16
+document GetIDsOfNames(hasChildNodes): hr 00000000 17
+document GetIDsOfNames(ownerDocument): hr 00000000 18
+document GetIDsOfNames(cloneNode): hr 00000000 19
+document GetIDsOfNames(nodeTypeString): hr 00000000 21
+document GetIDsOfNames(text): hr 00000000 24
+document GetIDsOfNames(specified): hr 00000000 22
+document GetIDsOfNames(definition): hr 00000000 23
+document GetIDsOfNames(nodeTypedValue): hr 00000000 25
+document GetIDsOfNames(dataType): hr 00000000 26
+document GetIDsOfNames(xml): hr 00000000 27
+document GetIDsOfNames(transformNode): hr 00000000 28
+document GetIDsOfNames(selectNodes): hr 00000000 29
+document GetIDsOfNames(selectSingleNode): hr 00000000 30
+document GetIDsOfNames(parsed): hr 00000000 31
+document GetIDsOfNames(namespaceURI): hr 00000000 32
+document GetIDsOfNames(prefix): hr 00000000 33
+document GetIDsOfNames(baseName): hr 00000000 34
+document GetIDsOfNames(transformNodeToObject): hr 00000000 35
+document GetIDsOfNames(doctype): hr 00000000 38
+document GetIDsOfNames(implementation): hr 00000000 39
+document GetIDsOfNames(documentElement): hr 00000000 40
+document GetIDsOfNames(createElement): hr 00000000 41
+document GetIDsOfNames(createDocumentFragment): hr 00000000 42
+document GetIDsOfNames(createTextNode): hr 00000000 43
+document GetIDsOfNames(createComment): hr 00000000 44
+document GetIDsOfNames(createCDATASection): hr 00000000 45
+document GetIDsOfNames(createProcessingInstruction): hr 00000000 46
+document GetIDsOfNames(createAttribute): hr 00000000 47
+document GetIDsOfNames(createEntityReference): hr 00000000 49
+document GetIDsOfNames(getElementsByTagName): hr 00000000 50
+document GetIDsOfNames(createNode): hr 00000000 54
+document GetIDsOfNames(nodeFromID): hr 00000000 56
+document GetIDsOfNames(load): hr 00000000 58
+document GetIDsOfNames(readyState): hr 00000000 -525
+document GetIDsOfNames(parseError): hr 00000000 59
+document GetIDsOfNames(url): hr 00000000 60
+document GetIDsOfNames(async): hr 00000000 61
+document GetIDsOfNames(abort): hr 00000000 62
+document GetIDsOfNames(loadXML): hr 00000000 63
+document GetIDsOfNames(save): hr 00000000 64
+document GetIDsOfNames(validateOnParse): hr 00000000 65
+document GetIDsOfNames(resolveExternals): hr 00000000 66
+document GetIDsOfNames(preserveWhiteSpace): hr 00000000 67
+document GetIDsOfNames(onreadystatechange): hr 00000000 68
+document GetIDsOfNames(ondataavailable): hr 00000000 69
+document GetIDsOfNames(ontransformnode): hr 00000000 70
+document GetIDsOfNames(NODENAME): hr 00000000 2
+document GetIDsOfNames(nosuch): hr 80020006 -1
+new async: hr 00000000 -1
+new validateOnParse: hr 00000000 -1
+new resolveExternals: hr 00000000 -1
+new preserveWhiteSpace: hr 00000000 0
+new readyState: hr 00000000 4
+new url: hr 00000001 (null)
+new xml: hr 00000000 ""
+new text: hr 00000000 ""
+new documentElement: hr 00000001 NULL
+new document: name 00000000 "#document" type 00000000 9 (document) value 00000001 vt 1  text 00000000 "" typestring 00000000 "document"
+new children: hr 00000000 object
+new children length: hr 00000000 0
+new children item(length): hr 00000001 NULL
+new children item(-1): hr 00000001 NULL
+new children nextNode: 0 nodes, then hr 00000001 NULL
+new children reset: hr 00000000
+new firstChild: hr 00000001 NULL
+new parseError: hr 00000000 object
+new parseError errorCode: hr 00000001 0
+new parseError reason: hr 00000001 (null)
+new parseError line: hr 00000001 0
+new parseError linepos: hr 00000001 0
+new parseError filepos: hr 00000001 0
+new parseError srcText: hr 00000001 (null)
+new parseError url: hr 00000001 (null)
+good loadXML: hr 00000000 -1
+good parseError: hr 00000000 object
+good parseError errorCode: hr 00000001 0
+good parseError reason: hr 00000001 (null)
+good parseError line: hr 00000001 0
+good parseError linepos: hr 00000001 0
+good parseError filepos: hr 00000001 0
+good parseError srcText: hr 00000001 (null)
+good parseError url: hr 00000001 (null)
+good readyState: hr 00000000 4
+good url: hr 00000001 (null)
+good doc: name 00000000 "#document" type 00000000 9 (document) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000    hi  there  x  <AB>\"'" typestring 00000000 "document"
+good doc children: hr 00000000 object
+good doc children length: hr 00000000 2
+good doc children[0] hr 00000000: name 00000000 "xml" type 00000000 7 (pi) value 00000000 vt 8 "version=\"1.0\"" text 00000000 "version=\"1.0\"" typestring 00000000 "processinginstruction"
+good doc children[1] hr 00000000: name 00000000 "root" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000    hi  there  x  <AB>\"'" typestring 00000000 "element"
+good doc children item(length): hr 00000001 NULL
+good doc children item(-1): hr 00000001 NULL
+good doc children nextNode: 2 nodes, then hr 00000001 NULL
+good doc children reset: hr 00000000
+good root: name 00000000 "root" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000    hi  there  x  <AB>\"'" typestring 00000000 "element"
+good root children: hr 00000000 object
+good root children length: hr 00000000 5
+good root children[0] hr 00000000: name 00000000 "point" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000" typestring 00000000 "element"
+good root children[1] hr 00000000: name 00000000 "e" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "" typestring 00000000 "element"
+good root children[2] hr 00000000: name 00000000 "t" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "hi  there  x" typestring 00000000 "element"
+good root children[3] hr 00000000: name 00000000 "nodes" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "" typestring 00000000 "element"
+good root children[4] hr 00000000: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "<AB>\"'" typestring 00000000 "element"
+good root children item(length): hr 00000001 NULL
+good root children item(-1): hr 00000001 NULL
+good root children nextNode: 5 nodes, then hr 00000001 NULL
+good root children reset: hr 00000000
+good root xml: hr 00000000 "<root a=\"1\" b=\"x &amp; y\">\r\n\t<point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>\r\n\t<e/>\r\n\t<t>  hi  <b>there</b>  x </t>\r\n\t<nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n\t<x>&lt;AB&gt;\"'</x>\r\n</root>"
+good doc xml: hr 00000000 "<?xml version=\"1.0\"?>\r\n<root a=\"1\" b=\"x &amp; y\">\r\n\t<point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>\r\n\t<e/>\r\n\t<t>  hi  <b>there</b>  x </t>\r\n\t<nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n\t<x>&lt;AB&gt;\"'</x>\r\n</root>\r\n"
+good tagName: hr 00000000 "root"
+good getAttribute(a): hr 00000000 vt 8 "1"
+good getAttribute(b): hr 00000000 vt 8 "x & y"
+good getAttribute(zz): hr 00000001 vt 1 
+good getAttributeNode(zz): hr 00000001 NULL
+good getAttributeNode(a): hr 00000000 object
+good attribute a: name 00000000 "a" type 00000000 2 (attribute) value 00000000 vt 8 "1" text 00000000 "1" typestring 00000000 "attribute"
+good attribute a name: hr 00000000 "a"
+good attribute a value: hr 00000000 vt 8 "1"
+good attribute a xml: hr 00000000 "a=\"1\""
+good attribute a parentNode: hr 00000001 NULL
+good attribute a children: hr 00000000 object
+good attribute a children length: hr 00000000 1
+good attribute a children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "1" text 00000000 "1" typestring 00000000 "text"
+good attribute a children item(length): hr 00000001 NULL
+good attribute a children item(-1): hr 00000001 NULL
+good attribute a children nextNode: 1 nodes, then hr 00000001 NULL
+good attribute a children reset: hr 00000000
+good root attributes: hr 00000000 object
+good attributes length: hr 00000000 2
+good getNamedItem(b) hr 00000000: name 00000000 "b" type 00000000 2 (attribute) value 00000000 vt 8 "x & y" text 00000000 "x & y" typestring 00000000 "attribute"
+good getNamedItem(zz): hr 00000001 NULL
+good attributes item(1) hr 00000000: name 00000000 "b" type 00000000 2 (attribute) value 00000000 vt 8 "x & y" text 00000000 "x & y" typestring 00000000 "attribute"
+good attributes item(2): hr 00000001 NULL
+good getElementsByTagName(point): hr 00000000 object
+good point: name 00000000 "point" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000" typestring 00000000 "element"
+good point children: hr 00000000 object
+good point children length: hr 00000000 1
+good point children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 " 0.000000 0.000000 0.000000 " text 00000000 "0.000000 0.000000 0.000000" typestring 00000000 "text"
+good point children item(length): hr 00000001 NULL
+good point children item(-1): hr 00000001 NULL
+good point children nextNode: 1 nodes, then hr 00000001 NULL
+good point children reset: hr 00000000
+good point xml: hr 00000000 "<point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>"
+good point hasChildNodes: hr 00000000 -1
+good point ownerDocument: hr 00000000 the document's pointer
+good point parentNode: hr 00000000 the root's pointer
+good documentElement twice: the same pointer
+good root nextSibling: hr 00000001 NULL
+good doc parentNode: hr 00000001 NULL
+good doc attributes: hr 00000001 NULL
+good e firstChild: hr 00000001 NULL
+good e text: hr 00000000 ""
+good e hasChildNodes: hr 00000001 0
+good e xml: hr 00000000 "<e/>"
+good t: name 00000000 "t" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "hi  there  x" typestring 00000000 "element"
+good t children: hr 00000000 object
+good t children length: hr 00000000 3
+good t children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "  hi  " text 00000000 "hi" typestring 00000000 "text"
+good t children[1] hr 00000000: name 00000000 "b" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "there" typestring 00000000 "element"
+good t children[2] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "  x " text 00000000 "x" typestring 00000000 "text"
+good t children item(length): hr 00000001 NULL
+good t children item(-1): hr 00000001 NULL
+good t children nextNode: 3 nodes, then hr 00000001 NULL
+good t children reset: hr 00000000
+good t xml: hr 00000000 "<t>  hi  <b>there</b>  x </t>"
+good x: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "<AB>\"'" typestring 00000000 "element"
+good x xml: hr 00000000 "<x>&lt;AB&gt;\"'</x>"
+good root selectNodes(point): hr 00000000 list length 1: "point"
+good root selectSingleNode(point): hr 00000000 "point"
+good root selectNodes(nodes/node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+good root selectSingleNode(nodes/node): hr 00000000 "node" id "1"
+good root selectNodes(nodes): hr 00000000 list length 1: "nodes"
+good root selectSingleNode(nodes): hr 00000000 "nodes"
+good root selectNodes(nosuch): hr 00000000 list length 0:
+good root selectSingleNode(nosuch): hr 00000001 (untouched)
+good root selectNodes(*): hr 00000000 list length 5: "point" "e" "t" "nodes" "x"
+good root selectSingleNode(*): hr 00000000 "point"
+good root selectNodes(//b): hr 00000000 list length 2: "b" "b"
+good root selectSingleNode(//b): hr 00000000 "b"
+good root selectNodes(.//b): hr 00000000 list length 2: "b" "b"
+good root selectSingleNode(.//b): hr 00000000 "b"
+good root selectNodes(@a): hr 00000000 list length 1: "a"
+good root selectSingleNode(@a): hr 00000000 "a"
+good root selectNodes(nodes/node[@id='2']): hr 00000000 list length 1: "node" id "2"
+good root selectSingleNode(nodes/node[@id='2']): hr 00000000 "node" id "2"
+good root selectNodes(nodes/node[@id=2]): hr 80004005 (untouched)
+good root selectSingleNode(nodes/node[@id=2]): hr 80004005 (untouched)
+good root selectNodes(nodes/node[@id = 2]): hr 80004005 (untouched)
+good root selectSingleNode(nodes/node[@id = 2]): hr 80004005 (untouched)
+good root selectNodes(nodes/node[@id=2.0]): hr 80004005 (untouched)
+good root selectSingleNode(nodes/node[@id=2.0]): hr 80004005 (untouched)
+good root selectNodes(nodes/node[@id=02]): hr 80004005 (untouched)
+good root selectSingleNode(nodes/node[@id=02]): hr 80004005 (untouched)
+good root selectNodes(nodes/node[@id!=2]): hr 80004005 (untouched)
+good root selectSingleNode(nodes/node[@id!=2]): hr 80004005 (untouched)
+good root selectNodes(nodes/node[@id=-1]): hr 80004005 (untouched)
+good root selectSingleNode(nodes/node[@id=-1]): hr 80004005 (untouched)
+good root selectNodes(nodes/node[1]): hr 00000000 list length 1: "node" id "2"
+good root selectSingleNode(nodes/node[1]): hr 00000000 "node" id "2"
+good root selectNodes(nodes/node[0]): hr 00000000 list length 1: "node" id "1"
+good root selectSingleNode(nodes/node[0]): hr 00000000 "node" id "1"
+good root selectNodes(nodes/node/@id): hr 00000000 list length 2: "id" "id"
+good root selectSingleNode(nodes/node/@id): hr 00000000 "id"
+good root selectNodes(..): hr 00000000 list length 1: "#document"
+good root selectSingleNode(..): hr 00000000 "#document"
+good root selectNodes(.): hr 00000000 list length 1: "root"
+good root selectSingleNode(.): hr 00000000 "root"
+good root selectNodes(/root/t): hr 00000000 list length 1: "t"
+good root selectSingleNode(/root/t): hr 00000000 "t"
+good root selectNodes(POINT): hr 00000000 list length 0:
+good root selectSingleNode(POINT): hr 00000001 (untouched)
+good root selectNodes(t/text()): hr 00000000 list length 2: "#text" "#text"
+good root selectSingleNode(t/text()): hr 00000000 "#text"
+good root selectNodes(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
+good root selectSingleNode(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
+good root selectNodes([): hr 80004005 (untouched)
+good root selectSingleNode([): hr 80004005 (untouched)
+good doc selectNodes(root/nodes/node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+good doc selectSingleNode(root/nodes/node): hr 00000000 "node" id "1"
+good doc selectNodes(root): hr 00000000 list length 1: "root"
+good doc selectSingleNode(root): hr 00000000 "root"
+good doc selectNodes(nodes): hr 00000000 list length 0:
+good doc selectSingleNode(nodes): hr 00000001 (untouched)
+good doc selectNodes(//node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+good doc selectSingleNode(//node): hr 00000000 "node" id "1"
+good doc getElementsByTagName("b"): hr 00000000 length 2
+good doc getElementsByTagName("*"): hr 00000000 length 10
+good doc getElementsByTagName("node"): hr 00000000 length 2
+good doc getElementsByTagName("nosuch"): hr 00000000 length 0
+good doc getElementsByTagName("B"): hr 00000000 length 0
+QueryInterface(element IXMLDOMElement): hr 00000000 object, the same pointer
+QueryInterface(element IXMLDOMNode): hr 00000000 object, the same pointer
+QueryInterface(element IDispatch): hr 00000000 object, the same pointer
+QueryInterface(element IXMLDOMText): hr 80004002 NULL
+QueryInterface(element IXMLDOMDocument): hr 80004002 NULL
+element GetIDsOfNames(tagName): hr 00000000 97
+element GetIDsOfNames(getAttribute): hr 00000000 99
+element GetIDsOfNames(setAttribute): hr 00000000 100
+element GetIDsOfNames(removeAttribute): hr 00000000 101
+element GetIDsOfNames(getAttributeNode): hr 00000000 102
+element GetIDsOfNames(setAttributeNode): hr 00000000 103
+element GetIDsOfNames(removeAttributeNode): hr 00000000 104
+element GetIDsOfNames(getElementsByTagName): hr 00000000 105
+element GetIDsOfNames(normalize): hr 00000000 106
+QueryInterface(text IXMLDOMText): hr 80004002 NULL
+QueryInterface(text IXMLDOMCharacterData): hr 80004002 NULL
+QueryInterface(text IXMLDOMElement): hr 00000000 object, the same pointer
+text GetIDsOfNames(data): hr 80020006 -1
+text GetIDsOfNames(length): hr 80020006 -1
+text GetIDsOfNames(substringData): hr 80020006 -1
+text GetIDsOfNames(appendData): hr 80020006 -1
+text GetIDsOfNames(insertData): hr 80020006 -1
+text GetIDsOfNames(deleteData): hr 80020006 -1
+text GetIDsOfNames(replaceData): hr 80020006 -1
+text GetIDsOfNames(splitText): hr 80020006 -1
+QueryInterface(map IXMLDOMNamedNodeMap): hr 00000000 object, the same pointer
+map GetIDsOfNames(getNamedItem): hr 00000000 83
+map GetIDsOfNames(setNamedItem): hr 00000000 84
+map GetIDsOfNames(removeNamedItem): hr 00000000 85
+map GetIDsOfNames(item): hr 00000000 0
+map GetIDsOfNames(length): hr 00000000 74
+map GetIDsOfNames(getQualifiedItem): hr 00000000 87
+map GetIDsOfNames(removeQualifiedItem): hr 00000000 88
+map GetIDsOfNames(nextNode): hr 00000000 89
+map GetIDsOfNames(reset): hr 00000000 90
+map GetIDsOfNames(_newEnum): hr 00000000 -4
+QueryInterface(list IXMLDOMNodeList): hr 00000000 object, the same pointer
+list GetIDsOfNames(item): hr 00000000 0
+list GetIDsOfNames(length): hr 00000000 74
+list GetIDsOfNames(nextNode): hr 00000000 76
+list GetIDsOfNames(reset): hr 00000000 77
+list GetIDsOfNames(_newEnum): hr 00000000 -4
+QueryInterface(parseError IXMLDOMParseError): hr 00000000 object, the same pointer
+parseError GetIDsOfNames(errorCode): hr 00000000 0
+parseError GetIDsOfNames(url): hr 00000000 179
+parseError GetIDsOfNames(reason): hr 00000000 180
+parseError GetIDsOfNames(srcText): hr 00000000 181
+parseError GetIDsOfNames(line): hr 00000000 182
+parseError GetIDsOfNames(linepos): hr 00000000 183
+parseError GetIDsOfNames(filepos): hr 00000000 184
+QueryInterface(attribute IXMLDOMAttribute): hr 00000000 object, the same pointer
+attribute GetIDsOfNames(name): hr 00000000 118
+attribute GetIDsOfNames(value): hr 00000000 120
+Invoke(nodeName): hr 00000000 vt 8 "root"
+Invoke(getAttribute a): hr 00000000 vt 8 "1"
+Invoke(childNodes): hr 00000000 vt 9 object
+white loadXML: hr 00000000 -1
+white doc: name 00000000 "#document" type 00000000 9 (document) value 00000001 vt 1  text 00000000 "\r\n   0.000000 0.000000 0.000000 \r\n  \r\n    hi  there  x \r\n  \r\n  <AB>\"'\r\n" typestring 00000000 "document"
+white doc children: hr 00000000 object
+white doc children length: hr 00000000 2
+white doc children[0] hr 00000000: name 00000000 "xml" type 00000000 7 (pi) value 00000000 vt 8 "version=\"1.0\"" text 00000000 "version=\"1.0\"" typestring 00000000 "processinginstruction"
+white doc children[1] hr 00000000: name 00000000 "root" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "\r\n   0.000000 0.000000 0.000000 \r\n  \r\n    hi  there  x \r\n  \r\n  <AB>\"'\r\n" typestring 00000000 "element"
+white doc children item(length): hr 00000001 NULL
+white doc children item(-1): hr 00000001 NULL
+white doc children nextNode: 2 nodes, then hr 00000001 NULL
+white doc children reset: hr 00000000
+white root: name 00000000 "root" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "\r\n   0.000000 0.000000 0.000000 \r\n  \r\n    hi  there  x \r\n  \r\n  <AB>\"'\r\n" typestring 00000000 "element"
+white root children: hr 00000000 object
+white root children length: hr 00000000 11
+white root children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[1] hr 00000000: name 00000000 "point" type 00000000 1 (element) value 00000001 vt 1  text 00000000 " 0.000000 0.000000 0.000000 " typestring 00000000 "element"
+white root children[2] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[3] hr 00000000: name 00000000 "e" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "" typestring 00000000 "element"
+white root children[4] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[5] hr 00000000: name 00000000 "t" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "  hi  there  x " typestring 00000000 "element"
+white root children[6] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[7] hr 00000000: name 00000000 "nodes" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "" typestring 00000000 "element"
+white root children[8] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[9] hr 00000000: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "<AB>\"'" typestring 00000000 "element"
+white root children[10] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n" text 00000000 "\r\n" typestring 00000000 "text"
+white root children item(length): hr 00000001 NULL
+white root children item(-1): hr 00000001 NULL
+white root children nextNode: 11 nodes, then hr 00000001 NULL
+white root children reset: hr 00000000
+white root xml: hr 00000000 "<root a=\"1\" b=\"x &amp; y\">\r\n  <point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>\r\n  <e/>\r\n  <t>  hi  <b>there</b>  x </t>\r\n  <nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n  <x>&lt;AB&gt;\"'</x>\r\n</root>"
+white doc xml: hr 00000000 "<?xml version=\"1.0\"?>\r\n<root a=\"1\" b=\"x &amp; y\">\r\n  <point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>\r\n  <e/>\r\n  <t>  hi  <b>there</b>  x </t>\r\n  <nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n  <x>&lt;AB&gt;\"'</x>\r\n</root>\r\n"
+white tagName: hr 00000000 "root"
+white getAttribute(a): hr 00000000 vt 8 "1"
+white getAttribute(b): hr 00000000 vt 8 "x & y"
+white getAttribute(zz): hr 00000001 vt 1 
+white getAttributeNode(zz): hr 00000001 NULL
+white getAttributeNode(a): hr 00000000 object
+white attribute a: name 00000000 "a" type 00000000 2 (attribute) value 00000000 vt 8 "1" text 00000000 "1" typestring 00000000 "attribute"
+white attribute a name: hr 00000000 "a"
+white attribute a value: hr 00000000 vt 8 "1"
+white attribute a xml: hr 00000000 "a=\"1\""
+white attribute a parentNode: hr 00000001 NULL
+white attribute a children: hr 00000000 object
+white attribute a children length: hr 00000000 1
+white attribute a children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "1" text 00000000 "1" typestring 00000000 "text"
+white attribute a children item(length): hr 00000001 NULL
+white attribute a children item(-1): hr 00000001 NULL
+white attribute a children nextNode: 1 nodes, then hr 00000001 NULL
+white attribute a children reset: hr 00000000
+white root attributes: hr 00000000 object
+white attributes length: hr 00000000 2
+white getNamedItem(b) hr 00000000: name 00000000 "b" type 00000000 2 (attribute) value 00000000 vt 8 "x & y" text 00000000 "x & y" typestring 00000000 "attribute"
+white getNamedItem(zz): hr 00000001 NULL
+white attributes item(1) hr 00000000: name 00000000 "b" type 00000000 2 (attribute) value 00000000 vt 8 "x & y" text 00000000 "x & y" typestring 00000000 "attribute"
+white attributes item(2): hr 00000001 NULL
+white getElementsByTagName(point): hr 00000000 object
+white point: name 00000000 "point" type 00000000 1 (element) value 00000001 vt 1  text 00000000 " 0.000000 0.000000 0.000000 " typestring 00000000 "element"
+white point children: hr 00000000 object
+white point children length: hr 00000000 1
+white point children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 " 0.000000 0.000000 0.000000 " text 00000000 " 0.000000 0.000000 0.000000 " typestring 00000000 "text"
+white point children item(length): hr 00000001 NULL
+white point children item(-1): hr 00000001 NULL
+white point children nextNode: 1 nodes, then hr 00000001 NULL
+white point children reset: hr 00000000
+white point xml: hr 00000000 "<point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>"
+white point hasChildNodes: hr 00000000 -1
+white point ownerDocument: hr 00000000 the document's pointer
+white point parentNode: hr 00000000 the root's pointer
+white documentElement twice: the same pointer
+white root nextSibling: hr 00000001 NULL
+white doc parentNode: hr 00000001 NULL
+white doc attributes: hr 00000001 NULL
+white e firstChild: hr 00000001 NULL
+white e text: hr 00000000 ""
+white e hasChildNodes: hr 00000001 0
+white e xml: hr 00000000 "<e/>"
+white t: name 00000000 "t" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "  hi  there  x " typestring 00000000 "element"
+white t children: hr 00000000 object
+white t children length: hr 00000000 3
+white t children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "  hi  " text 00000000 "  hi  " typestring 00000000 "text"
+white t children[1] hr 00000000: name 00000000 "b" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "there" typestring 00000000 "element"
+white t children[2] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "  x " text 00000000 "  x " typestring 00000000 "text"
+white t children item(length): hr 00000001 NULL
+white t children item(-1): hr 00000001 NULL
+white t children nextNode: 3 nodes, then hr 00000001 NULL
+white t children reset: hr 00000000
+white t xml: hr 00000000 "<t>  hi  <b>there</b>  x </t>"
+white x: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "<AB>\"'" typestring 00000000 "element"
+white x xml: hr 00000000 "<x>&lt;AB&gt;\"'</x>"
+white root selectNodes(point): hr 00000000 list length 1: "point"
+white root selectSingleNode(point): hr 00000000 "point"
+white root selectNodes(nodes/node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+white root selectSingleNode(nodes/node): hr 00000000 "node" id "1"
+white root selectNodes(nodes): hr 00000000 list length 1: "nodes"
+white root selectSingleNode(nodes): hr 00000000 "nodes"
+white root selectNodes(nosuch): hr 00000000 list length 0:
+white root selectSingleNode(nosuch): hr 00000001 (untouched)
+white root selectNodes(*): hr 00000000 list length 5: "point" "e" "t" "nodes" "x"
+white root selectSingleNode(*): hr 00000000 "point"
+white root selectNodes(//b): hr 00000000 list length 2: "b" "b"
+white root selectSingleNode(//b): hr 00000000 "b"
+white root selectNodes(.//b): hr 00000000 list length 2: "b" "b"
+white root selectSingleNode(.//b): hr 00000000 "b"
+white root selectNodes(@a): hr 00000000 list length 1: "a"
+white root selectSingleNode(@a): hr 00000000 "a"
+white root selectNodes(nodes/node[@id='2']): hr 00000000 list length 1: "node" id "2"
+white root selectSingleNode(nodes/node[@id='2']): hr 00000000 "node" id "2"
+white root selectNodes(nodes/node[@id=2]): hr 80004005 (untouched)
+white root selectSingleNode(nodes/node[@id=2]): hr 80004005 (untouched)
+white root selectNodes(nodes/node[@id = 2]): hr 80004005 (untouched)
+white root selectSingleNode(nodes/node[@id = 2]): hr 80004005 (untouched)
+white root selectNodes(nodes/node[@id=2.0]): hr 80004005 (untouched)
+white root selectSingleNode(nodes/node[@id=2.0]): hr 80004005 (untouched)
+white root selectNodes(nodes/node[@id=02]): hr 80004005 (untouched)
+white root selectSingleNode(nodes/node[@id=02]): hr 80004005 (untouched)
+white root selectNodes(nodes/node[@id!=2]): hr 80004005 (untouched)
+white root selectSingleNode(nodes/node[@id!=2]): hr 80004005 (untouched)
+white root selectNodes(nodes/node[@id=-1]): hr 80004005 (untouched)
+white root selectSingleNode(nodes/node[@id=-1]): hr 80004005 (untouched)
+white root selectNodes(nodes/node[1]): hr 00000000 list length 1: "node" id "2"
+white root selectSingleNode(nodes/node[1]): hr 00000000 "node" id "2"
+white root selectNodes(nodes/node[0]): hr 00000000 list length 1: "node" id "1"
+white root selectSingleNode(nodes/node[0]): hr 00000000 "node" id "1"
+white root selectNodes(nodes/node/@id): hr 00000000 list length 2: "id" "id"
+white root selectSingleNode(nodes/node/@id): hr 00000000 "id"
+white root selectNodes(..): hr 00000000 list length 1: "#document"
+white root selectSingleNode(..): hr 00000000 "#document"
+white root selectNodes(.): hr 00000000 list length 1: "root"
+white root selectSingleNode(.): hr 00000000 "root"
+white root selectNodes(/root/t): hr 00000000 list length 1: "t"
+white root selectSingleNode(/root/t): hr 00000000 "t"
+white root selectNodes(POINT): hr 00000000 list length 0:
+white root selectSingleNode(POINT): hr 00000001 (untouched)
+white root selectNodes(t/text()): hr 00000000 list length 2: "#text" "#text"
+white root selectSingleNode(t/text()): hr 00000000 "#text"
+white root selectNodes(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
+white root selectSingleNode(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
+white root selectNodes([): hr 80004005 (untouched)
+white root selectSingleNode([): hr 80004005 (untouched)
+white doc selectNodes(root/nodes/node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+white doc selectSingleNode(root/nodes/node): hr 00000000 "node" id "1"
+white doc selectNodes(root): hr 00000000 list length 1: "root"
+white doc selectSingleNode(root): hr 00000000 "root"
+white doc selectNodes(nodes): hr 00000000 list length 0:
+white doc selectSingleNode(nodes): hr 00000001 (untouched)
+white doc selectNodes(//node): hr 00000000 list length 2: "node" id "1" "node" id "2"
+white doc selectSingleNode(//node): hr 00000000 "node" id "1"
+white doc getElementsByTagName("b"): hr 00000000 length 2
+white doc getElementsByTagName("*"): hr 00000000 length 10
+white doc getElementsByTagName("node"): hr 00000000 length 2
+white doc getElementsByTagName("nosuch"): hr 00000000 length 0
+white doc getElementsByTagName("B"): hr 00000000 length 0
+createElement: hr 00000000 object
+createTextNode: hr 00000000 object
+setAttribute: hr 00000000
+appendChild text: hr 00000000 object
+appendChild b: hr 00000000 object
+appendChild a: hr 00000000 object
+built xml: hr 00000000 "<a><b k=\"v&quot;'&lt;&amp;\"> t&amp;&lt;&gt; </b></a>\r\n"
+built text: hr 00000000 "t&<>"
+save: hr 00000000
+saved file: 54 bytes: 3C 61 3E 3C 62 20 6B 3D 22 76 26 71 75 6F 74 3B 27 26 6C 74 3B 26 61 6D 70 3B 22 3E 20 74 26 61 6D 70 3B 26 6C 74 3B 26 67 74 3B 20 3C 2F 62 3E 3C 2F 61 3E 0D 0A
+-- empty: ""
+empty loadXML: hr 00000000 -1
+empty loadXML: hr 00000001 0
+empty: hr 00000000 object
+empty errorCode: hr 00000000 -1072896680
+empty reason: hr 00000000 "XML document must have a top level element.\r\n"
+empty line: hr 00000000 0
+empty linepos: hr 00000000 0
+empty filepos: hr 00000000 0
+empty srcText: hr 00000001 (null)
+empty url: hr 00000001 (null)
+empty documentElement: hr 00000001 NULL
+empty xml: hr 00000000 ""
+-- spaces: "  \r\n "
+spaces loadXML: hr 00000000 -1
+spaces loadXML: hr 00000001 0
+spaces: hr 00000000 object
+spaces errorCode: hr 00000000 -1072896680
+spaces reason: hr 00000000 "XML document must have a top level element.\r\n"
+spaces line: hr 00000000 0
+spaces linepos: hr 00000000 0
+spaces filepos: hr 00000000 0
+spaces srcText: hr 00000001 (null)
+spaces url: hr 00000001 (null)
+spaces documentElement: hr 00000001 NULL
+spaces xml: hr 00000000 ""
+-- unclosed: "<a>"
+unclosed loadXML: hr 00000000 -1
+unclosed loadXML: hr 00000001 0
+unclosed: hr 00000000 object
+unclosed errorCode: hr 00000000 -1072896685
+unclosed reason: hr 00000000 "The following tags were not closed: a.\r\n"
+unclosed line: hr 00000000 0
+unclosed linepos: hr 00000000 0
+unclosed filepos: hr 00000000 0
+unclosed srcText: hr 00000001 (null)
+unclosed url: hr 00000001 (null)
+unclosed documentElement: hr 00000001 NULL
+unclosed xml: hr 00000000 ""
+-- unclosed nested: "<a>\r\n  <b>\r\n</a>"
+unclosed nested loadXML: hr 00000000 -1
+unclosed nested loadXML: hr 00000001 0
+unclosed nested: hr 00000000 object
+unclosed nested errorCode: hr 00000000 -1072896659
+unclosed nested reason: hr 00000000 "End tag 'a' does not match the start tag 'b'.\r\n"
+unclosed nested line: hr 00000000 3
+unclosed nested linepos: hr 00000000 3
+unclosed nested filepos: hr 00000000 14
+unclosed nested srcText: hr 00000000 "</a>"
+unclosed nested url: hr 00000001 (null)
+unclosed nested documentElement: hr 00000001 NULL
+unclosed nested xml: hr 00000000 ""
+-- mismatch: "<a></b>"
+mismatch loadXML: hr 00000000 -1
+mismatch loadXML: hr 00000001 0
+mismatch: hr 00000000 object
+mismatch errorCode: hr 00000000 -1072896659
+mismatch reason: hr 00000000 "End tag 'b' does not match the start tag 'a'.\r\n"
+mismatch line: hr 00000000 1
+mismatch linepos: hr 00000000 6
+mismatch filepos: hr 00000000 5
+mismatch srcText: hr 00000000 "<a></b>"
+mismatch url: hr 00000001 (null)
+mismatch documentElement: hr 00000001 NULL
+mismatch xml: hr 00000000 ""
+-- unquoted: "<a b=1/>"
+unquoted loadXML: hr 00000000 -1
+unquoted loadXML: hr 00000001 0
+unquoted: hr 00000000 object
+unquoted errorCode: hr 00000000 -1072896766
+unquoted reason: hr 00000000 "A string literal was expected, but no opening quote character was found.\r\n"
+unquoted line: hr 00000000 1
+unquoted linepos: hr 00000000 6
+unquoted filepos: hr 00000000 5
+unquoted srcText: hr 00000000 "<a b=1/>"
+unquoted url: hr 00000001 (null)
+unquoted documentElement: hr 00000001 NULL
+unquoted xml: hr 00000000 ""
+-- entity: "<a>&foo;</a>"
+entity loadXML: hr 00000000 -1
+entity loadXML: hr 00000001 0
+entity: hr 00000000 object
+entity errorCode: hr 00000000 -1072898046
+entity reason: hr 00000000 "Reference to undefined entity 'foo'.\r\n"
+entity line: hr 00000000 1
+entity linepos: hr 00000000 5
+entity filepos: hr 00000000 4
+entity srcText: hr 00000000 "<a>&foo;</a>"
+entity url: hr 00000001 (null)
+entity documentElement: hr 00000001 NULL
+entity xml: hr 00000000 ""
+-- text only: "text"
+text only loadXML: hr 00000000 -1
+text only loadXML: hr 00000001 0
+text only: hr 00000000 object
+text only errorCode: hr 00000000 -1072896682
+text only reason: hr 00000000 "Invalid at the top level of the document.\r\n"
+text only line: hr 00000000 1
+text only linepos: hr 00000000 1
+text only filepos: hr 00000000 0
+text only srcText: hr 00000000 "text"
+text only url: hr 00000001 (null)
+text only documentElement: hr 00000001 NULL
+text only xml: hr 00000000 ""
+-- two roots: "<a/><b/>"
+two roots loadXML: hr 00000000 -1
+two roots loadXML: hr 00000001 0
+two roots: hr 00000000 object
+two roots errorCode: hr 00000000 -1072896683
+two roots reason: hr 00000000 "Only one top level element is allowed in an XML document.\r\n"
+two roots line: hr 00000000 1
+two roots linepos: hr 00000000 6
+two roots filepos: hr 00000000 5
+two roots srcText: hr 00000000 "<a/><b/>"
+two roots url: hr 00000001 (null)
+two roots documentElement: hr 00000001 NULL
+two roots xml: hr 00000000 ""
+-- duplicate attribute: "<?xml version=\"1.0\"?><a x='1' x='2'/>"
+duplicate attribute loadXML: hr 00000000 -1
+duplicate attribute loadXML: hr 00000001 0
+duplicate attribute: hr 00000000 object
+duplicate attribute errorCode: hr 00000000 -1072896684
+duplicate attribute reason: hr 00000000 "Duplicate attribute.\r\n"
+duplicate attribute line: hr 00000000 1
+duplicate attribute linepos: hr 00000000 31
+duplicate attribute filepos: hr 00000000 30
+duplicate attribute srcText: hr 00000000 "<?xml version=\"1.0\"?><a x='1' x='2'/>"
+duplicate attribute url: hr 00000001 (null)
+duplicate attribute documentElement: hr 00000001 NULL
+duplicate attribute xml: hr 00000000 ""
+-- bad name: "<a><1/></a>"
+bad name loadXML: hr 00000000 -1
+bad name loadXML: hr 00000001 0
+bad name: hr 00000000 object
+bad name errorCode: hr 00000000 -1072896764
+bad name reason: hr 00000000 "A name was started with an invalid character.\r\n"
+bad name line: hr 00000000 1
+bad name linepos: hr 00000000 5
+bad name filepos: hr 00000000 4
+bad name srcText: hr 00000000 "<a><1/></a>"
+bad name url: hr 00000001 (null)
+bad name documentElement: hr 00000001 NULL
+bad name xml: hr 00000000 ""
+-- lt in attribute: "<a x='<'/>"
+lt in attribute loadXML: hr 00000000 -1
+lt in attribute loadXML: hr 00000001 0
+lt in attribute: hr 00000000 object
+lt in attribute errorCode: hr 00000000 -1072896762
+lt in attribute reason: hr 00000000 "The character '<' cannot be used in an attribute value.\r\n"
+lt in attribute line: hr 00000000 1
+lt in attribute linepos: hr 00000000 7
+lt in attribute filepos: hr 00000000 6
+lt in attribute srcText: hr 00000000 "<a x='<'/>"
+lt in attribute url: hr 00000001 (null)
+lt in attribute documentElement: hr 00000001 NULL
+lt in attribute xml: hr 00000000 ""
+-- text after root: "<a/>x"
+text after root loadXML: hr 00000000 -1
+text after root loadXML: hr 00000001 0
+text after root: hr 00000000 object
+text after root errorCode: hr 00000000 -1072896682
+text after root reason: hr 00000000 "Invalid at the top level of the document.\r\n"
+text after root line: hr 00000000 1
+text after root linepos: hr 00000000 5
+text after root filepos: hr 00000000 4
+text after root srcText: hr 00000000 "<a/>x"
+text after root url: hr 00000001 (null)
+text after root documentElement: hr 00000001 NULL
+text after root xml: hr 00000000 ""
+-- decl late: " <?xml version=\"1.0\"?><a/>"
+decl late loadXML: hr 00000000 -1
+decl late loadXML: hr 00000000 -1
+decl late: hr 00000000 object
+decl late errorCode: hr 00000001 0
+decl late reason: hr 00000001 (null)
+decl late line: hr 00000001 0
+decl late linepos: hr 00000001 0
+decl late filepos: hr 00000001 0
+decl late srcText: hr 00000001 (null)
+decl late url: hr 00000001 (null)
+decl late documentElement: hr 00000000 object
+decl late xml: hr 00000000 "<?xml version=\"1.0\"?>\r\n<a/>\r\n"
+-- long line: "<root><first/><second/><third></fourth></root>"
+long line loadXML: hr 00000000 -1
+long line loadXML: hr 00000001 0
+long line: hr 00000000 object
+long line errorCode: hr 00000000 -1072896659
+long line reason: hr 00000000 "End tag 'fourth' does not match the start tag 'third'.\r\n"
+long line line: hr 00000000 1
+long line linepos: hr 00000000 33
+long line filepos: hr 00000000 32
+long line srcText: hr 00000000 "<root><first/><second/><third></fourth></root>"
+long line url: hr 00000001 (null)
+long line documentElement: hr 00000001 NULL
+long line xml: hr 00000000 ""
+-- comment ok: "<!-- c --><a><!--x--></a>"
+comment ok loadXML: hr 00000000 -1
+comment ok loadXML: hr 00000000 -1
+comment ok: hr 00000000 object
+comment ok errorCode: hr 00000001 0
+comment ok reason: hr 00000001 (null)
+comment ok line: hr 00000001 0
+comment ok linepos: hr 00000001 0
+comment ok filepos: hr 00000001 0
+comment ok srcText: hr 00000001 (null)
+comment ok url: hr 00000001 (null)
+comment ok documentElement: hr 00000000 object
+comment ok xml: hr 00000000 "<!-- c -->\r\n<a><!--x--></a>\r\n"
+-- cdata ok: "<a><![CDATA[<x>]]></a>"
+cdata ok loadXML: hr 00000000 -1
+cdata ok loadXML: hr 00000000 -1
+cdata ok: hr 00000000 object
+cdata ok errorCode: hr 00000001 0
+cdata ok reason: hr 00000001 (null)
+cdata ok line: hr 00000001 0
+cdata ok linepos: hr 00000001 0
+cdata ok filepos: hr 00000001 0
+cdata ok srcText: hr 00000001 (null)
+cdata ok url: hr 00000001 (null)
+cdata ok documentElement: hr 00000000 object
+cdata ok xml: hr 00000000 "<a><![CDATA[<x>]]></a>\r\n"
+-- doctype ok: "<!DOCTYPE a><a/>"
+doctype ok loadXML: hr 00000000 -1
+doctype ok loadXML: hr 00000001 0
+doctype ok: hr 00000000 object
+doctype ok errorCode: hr 00000000 -1072898035
+doctype ok reason: hr 00000000 "The element 'a' is used but not declared in the DTD/Schema.\r\n"
+doctype ok line: hr 00000000 1
+doctype ok linepos: hr 00000000 17
+doctype ok filepos: hr 00000000 16
+doctype ok srcText: hr 00000000 "<!DOCTYPE a><a/>"
+doctype ok url: hr 00000001 (null)
+doctype ok documentElement: hr 00000001 NULL
+doctype ok xml: hr 00000000 ""
+-- pi ok: "<?xml version=\"1.0\"?><?pi data?><a/>"
+pi ok loadXML: hr 00000000 -1
+pi ok loadXML: hr 00000000 -1
+pi ok: hr 00000000 object
+pi ok errorCode: hr 00000001 0
+pi ok reason: hr 00000001 (null)
+pi ok line: hr 00000001 0
+pi ok linepos: hr 00000001 0
+pi ok filepos: hr 00000001 0
+pi ok srcText: hr 00000001 (null)
+pi ok url: hr 00000001 (null)
+pi ok documentElement: hr 00000000 object
+pi ok xml: hr 00000000 "<?xml version=\"1.0\"?>\r\n<?pi data?>\r\n<a/>\r\n"
+file sync load: hr 00000000 -1, readyState 4, documentElement there
+file sync url: hr 00000000 "file:///C:/MSX/GOOD.XML"
+file sync: hr 00000000 object
+file sync errorCode: hr 00000001 0
+file sync reason: hr 00000001 (null)
+file sync line: hr 00000001 0
+file sync linepos: hr 00000001 0
+file sync filepos: hr 00000001 0
+file sync srcText: hr 00000001 (null)
+file sync url: hr 00000001 (null)
+file default async load: hr 00000000 -1, readyState 4, documentElement there
+file default async url: hr 00000000 "file:///C:/MSX/GOOD.XML"
+file default async: hr 00000000 object
+file default async errorCode: hr 00000001 0
+file default async reason: hr 00000001 (null)
+file default async line: hr 00000001 0
+file default async linepos: hr 00000001 0
+file default async filepos: hr 00000001 0
+file default async srcText: hr 00000001 (null)
+file default async url: hr 00000001 (null)
+file relative load: hr 00000001 0, readyState 4, documentElement NULL
+file relative url: hr 00000000 "file:///C:/GOOD.XML"
+file relative: hr 00000000 object
+file relative errorCode: hr 00000000 -2146697210
+file relative reason: hr 00000000 "The system cannot locate the object specified.\r\n"
+file relative line: hr 00000000 0
+file relative linepos: hr 00000000 0
+file relative filepos: hr 00000000 0
+file relative srcText: hr 00000001 (null)
+file relative url: hr 00000000 "GOOD.XML"
+file bad load: hr 00000001 0, readyState 4, documentElement NULL
+file bad url: hr 00000000 "file:///C:/MSX/BAD.XML"
+file bad: hr 00000000 object
+file bad errorCode: hr 00000000 -1072896659
+file bad reason: hr 00000000 "End tag 'a' does not match the start tag 'b'.\r\n"
+file bad line: hr 00000000 4
+file bad linepos: hr 00000000 3
+file bad filepos: hr 00000000 36
+file bad srcText: hr 00000000 "</a>"
+file bad url: hr 00000000 "file:///C:/MSX/BAD.XML"
+file missing load: hr 00000001 0, readyState 4, documentElement NULL
+file missing url: hr 00000000 "file:///C:/MSX/NOSUCH.XML"
+file missing: hr 00000000 object
+file missing errorCode: hr 00000000 -2146697210
+file missing reason: hr 00000000 "The system cannot locate the object specified.\r\n"
+file missing line: hr 00000000 0
+file missing linepos: hr 00000000 0
+file missing filepos: hr 00000000 0
+file missing srcText: hr 00000001 (null)
+file missing url: hr 00000000 "C:\\MSX\\NOSUCH.XML"
+file missing dir load: hr 00000001 0, readyState 4, documentElement NULL
+file missing dir url: hr 00000000 "file:///C:/NODIR/NOSUCH.XML"
+file missing dir: hr 00000000 object
+file missing dir errorCode: hr 00000000 -2147024893
+file missing dir reason: hr 00000000 "The system cannot find the path specified.\r\n"
+file missing dir line: hr 00000000 0
+file missing dir linepos: hr 00000000 0
+file missing dir filepos: hr 00000000 0
+file missing dir srcText: hr 00000001 (null)
+file missing dir url: hr 00000000 "C:\\NODIR\\NOSUCH.XML"
+file empty name load: hr 00000001 0, readyState 4, documentElement NULL
+file empty name url: hr 00000000 ""
+file empty name: hr 00000000 object
+file empty name errorCode: hr 00000000 -2147024809
+file empty name reason: hr 00000000 "The parameter is incorrect.\r\n"
+file empty name line: hr 00000000 0
+file empty name linepos: hr 00000000 0
+file empty name filepos: hr 00000000 0
+file empty name srcText: hr 00000001 (null)
+file empty name url: hr 00000001 (null)
+file VT_I4 load: hr 00000001 0, readyState 4, documentElement NULL
+file VT_I4 url: hr 00000000 "file:///C:/5"
+file VT_I4: hr 00000000 object
+file VT_I4 errorCode: hr 00000000 -2146697210
+file VT_I4 reason: hr 00000000 "The system cannot locate the object specified.\r\n"
+file VT_I4 line: hr 00000000 0
+file VT_I4 linepos: hr 00000000 0
+file VT_I4 filepos: hr 00000000 0
+file VT_I4 srcText: hr 00000001 (null)
+file VT_I4 url: hr 00000000 "5"
+file: no documentElement
+numbers loadXML: hr 00000000 -1
+numbers selectNodes(*[@id=2]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=2]): hr 80004005 (untouched)
+numbers selectNodes(*[@id!=2]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id!=2]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=-0.5]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=-0.5]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=.5]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=.5]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=2.]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=2.]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=+2]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=+2]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=1.2.3]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=1.2.3]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=-]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=-]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=.]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=.]): hr 80004005 (untouched)
+numbers selectNodes(*[@id=inf]): hr 80004005 (untouched)
+numbers selectSingleNode(*[@id=inf]): hr 80004005 (untouched)
+-- texts, preserveWhiteSpace off
+texts loadXML: hr 00000000 -1
+texts element "a" id "2e1" text ""
+texts element "b" id "2x" text ""
+texts element "c" id "2 3" text ""
+texts element "d" id "2d0" text ""
+texts element "e" id "1,000" text ""
+texts element "f" id "(2)" text ""
+texts element "g" id "&H2" text ""
+texts element "h" id "" text ""
+texts element "i" id "inf" text ""
+texts element "j" id "1.#INF" text ""
+texts element "k" id "nan" text ""
+texts element "l" id "0.5" text ""
+texts element "m" id ".5" text ""
+texts element "n" id "-0" text ""
+texts element "o" id "0x2" text ""
+texts element "p" id "2.5e-1" text ""
+texts element "q" id " " text ""
+texts element "s" id "1e400" text ""
+texts element "t" id "2E0" text ""
+texts element "u" id "$2" text ""
+texts element "v" id "2-" text ""
+texts element "w" id "- 2" text ""
+texts element "x" id "2.5.1" text ""
+texts element "y" id "1e" text ""
+texts selectNodes(*[@id=2]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=2]): hr 80004005 (untouched)
+texts selectNodes(*[@id!=2]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id!=2]): hr 80004005 (untouched)
+texts selectNodes(*[@id=20]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=20]): hr 80004005 (untouched)
+texts selectNodes(*[@id=1000]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=1000]): hr 80004005 (untouched)
+texts selectNodes(*[@id=-2]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=-2]): hr 80004005 (untouched)
+texts selectNodes(*[@id=0]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=0]): hr 80004005 (untouched)
+texts selectNodes(*[@id=0.5]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=0.5]): hr 80004005 (untouched)
+texts selectNodes(*[@id=0.25]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=0.25]): hr 80004005 (untouched)
+texts selectNodes(*[@id=1]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=1]): hr 80004005 (untouched)
+texts selectNodes(*[@id=2.5]): hr 80004005 (untouched)
+texts selectSingleNode(*[@id=2.5]): hr 80004005 (untouched)
+-- space, preserveWhiteSpace off
+space loadXML: hr 00000000 -1
+space element "a" id "\t2\n" text ""
+space element "b" id "\t2\n" text ""
+space element "c" id "\r2" text ""
+space element "d" id "\u00A02" text ""
+space element "e" id "\r\n2" text ""
+space element "f" id "2 " text ""
+space selectNodes(*[@id=2]): hr 80004005 (untouched)
+space selectSingleNode(*[@id=2]): hr 80004005 (untouched)
+space selectNodes(*[@id!=2]): hr 80004005 (untouched)
+space selectSingleNode(*[@id!=2]): hr 80004005 (untouched)
+-- child, preserveWhiteSpace off
+child loadXML: hr 00000000 -1
+child element "a" id "2" text "2"
+child element "b" id "3" text "2"
+child element "c" text "x"
+child element "d" text "23"
+child element "e" text ""
+child element "f" id "" text ""
+child element "g" id "3" text ""
+child element "h" text "2"
+child element "i" text "2"
+child element "j" text "2"
+child selectNodes(*[v=2]): hr 80004005 (untouched)
+child selectSingleNode(*[v=2]): hr 80004005 (untouched)
+child selectNodes(*[v!=2]): hr 80004005 (untouched)
+child selectSingleNode(*[v!=2]): hr 80004005 (untouched)
+child selectNodes(*[v='2']): hr 00000000 list length 3: "a" id "2" "b" id "3" "d"
+child selectSingleNode(*[v='2']): hr 00000000 "a" id "2"
+child selectNodes(*[v=' 2 ']): hr 00000000 list length 0:
+child selectSingleNode(*[v=' 2 ']): hr 00000001 (untouched)
+child selectNodes(*[text()=2]): hr 80004005 (untouched)
+child selectSingleNode(*[text()=2]): hr 80004005 (untouched)
+child selectNodes(*[text()!=2]): hr 80004005 (untouched)
+child selectSingleNode(*[text()!=2]): hr 80004005 (untouched)
+child selectNodes(*[.=2]): hr 80004005 (untouched)
+child selectSingleNode(*[.=2]): hr 80004005 (untouched)
+child selectNodes(*[.='2']): hr 80004005 (untouched)
+child selectSingleNode(*[.='2']): hr 80004005 (untouched)
+child selectNodes(*[@id!=2]): hr 80004005 (untouched)
+child selectSingleNode(*[@id!=2]): hr 80004005 (untouched)
+child selectNodes(*[@id!=3]): hr 80004005 (untouched)
+child selectSingleNode(*[@id!=3]): hr 80004005 (untouched)
+child selectNodes(*[@id='']): hr 00000000 list length 1: "f" id ""
+child selectSingleNode(*[@id='']): hr 00000000 "f" id ""
+child selectNodes(*[@id!='x']): hr 00000000 list length 4: "a" id "2" "b" id "3" "f" id "" "g" id "3"
+child selectSingleNode(*[@id!='x']): hr 00000000 "a" id "2"
+-- child, preserveWhiteSpace on
+child loadXML: hr 00000000 -1
+child element "a" id "2" text "\t2\n"
+child element "b" id "3" text " 2 "
+child element "c" text "x"
+child element "d" text "23"
+child element "e" text ""
+child element "f" id "" text ""
+child element "g" id "3" text ""
+child element "h" text "2"
+child element "i" text " 2 "
+child element "j" text "2"
+child selectNodes(*[v=2]): hr 80004005 (untouched)
+child selectSingleNode(*[v=2]): hr 80004005 (untouched)
+child selectNodes(*[v!=2]): hr 80004005 (untouched)
+child selectSingleNode(*[v!=2]): hr 80004005 (untouched)
+child selectNodes(*[v='2']): hr 00000000 list length 1: "d"
+child selectSingleNode(*[v='2']): hr 00000000 "d"
+child selectNodes(*[v=' 2 ']): hr 00000000 list length 1: "b" id "3"
+child selectSingleNode(*[v=' 2 ']): hr 00000000 "b" id "3"
+child selectNodes(*[text()=2]): hr 80004005 (untouched)
+child selectSingleNode(*[text()=2]): hr 80004005 (untouched)
+child selectNodes(*[text()!=2]): hr 80004005 (untouched)
+child selectSingleNode(*[text()!=2]): hr 80004005 (untouched)
+child selectNodes(*[.=2]): hr 80004005 (untouched)
+child selectSingleNode(*[.=2]): hr 80004005 (untouched)
+child selectNodes(*[.='2']): hr 80004005 (untouched)
+child selectSingleNode(*[.='2']): hr 80004005 (untouched)
+child selectNodes(*[@id!=2]): hr 80004005 (untouched)
+child selectSingleNode(*[@id!=2]): hr 80004005 (untouched)
+child selectNodes(*[@id!=3]): hr 80004005 (untouched)
+child selectSingleNode(*[@id!=3]): hr 80004005 (untouched)
+child selectNodes(*[@id='']): hr 00000000 list length 1: "f" id ""
+child selectSingleNode(*[@id='']): hr 00000000 "f" id ""
+child selectNodes(*[@id!='x']): hr 00000000 list length 4: "a" id "2" "b" id "3" "f" id "" "g" id "3"
+child selectSingleNode(*[@id!='x']): hr 00000000 "a" id "2"
+-- paths, preserveWhiteSpace off
+paths loadXML: hr 00000000 -1
+paths element "n" id "v" text "v"
+paths element "m" id "q" text "q"
+paths element "o" id "w" text ""
+paths element "p" id "1" text ""
+paths element "s" id "z" text "yz"
+paths element "t" id "2" text "2"
+paths element "u" id "nan" text "nan"
+paths selectNodes(*[@id=inf]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id=inf]): hr 80004005 (untouched)
+paths selectNodes(*[@id!=inf]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id!=inf]): hr 80004005 (untouched)
+paths selectNodes(*[@id=.]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id=.]): hr 80004005 (untouched)
+paths selectNodes(*[@id!=.]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id!=.]): hr 80004005 (untouched)
+paths selectNodes(*[@id=@other]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id=@other]): hr 80004005 (untouched)
+paths selectNodes(*[@id!=@other]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id!=@other]): hr 80004005 (untouched)
+paths selectNodes(*[@id=sub]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id=sub]): hr 80004005 (untouched)
+paths selectNodes(*[@id=nan]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id=nan]): hr 80004005 (untouched)
+paths selectNodes(*[@id=text()]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id=text()]): hr 80004005 (untouched)
+paths selectNodes(*[@id=*]): hr 80004005 (untouched)
+paths selectSingleNode(*[@id=*]): hr 80004005 (untouched)
+-- patnum, preserveWhiteSpace off
+patnum loadXML: hr 00000000 -1
+patnum element "a" id "2" text ""
+patnum element "b" id "20" text ""
+patnum element "c" id "-0.5" text ""
+patnum element "d" id "0.5" text ""
+patnum element "e" id "2147483648" text ""
+patnum element "f" id "2147483649" text ""
+patnum element "g" id "4294967298" text ""
+patnum element "h" id "9007199254740992" text ""
+patnum element "i" id "9007199254740993" text ""
+patnum element "j" id "2.5" text ""
+patnum element "k" id "0" text ""
+patnum element "l" id "1" text ""
+patnum selectNodes(*[@id=2e0]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=2e0]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=2E1]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=2E1]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=-.5]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=-.5]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=- 2]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=- 2]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=2x]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=2x]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=0.5]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=0.5]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=2.50]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=2.50]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=-0]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=-0]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=00]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=00]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=2 ]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=2 ]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=2147483648]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=2147483648]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=4294967298]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=4294967298]): hr 80004005 (untouched)
+patnum selectNodes(*[@id=9007199254740993]): hr 80004005 (untouched)
+patnum selectSingleNode(*[@id=9007199254740993]): hr 80004005 (untouched)
+-- operators, preserveWhiteSpace off
+operators loadXML: hr 00000000 -1
+operators element "a" id "2" text ""
+operators element "b" id "20" text ""
+operators element "c" id "1" text ""
+operators element "d" id "3" text ""
+operators element "e" id "x" text ""
+operators selectNodes(*[@id>1]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id>1]): hr 80004005 (untouched)
+operators selectNodes(*[@id $gt$ 1]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id $gt$ 1]): hr 80004005 (untouched)
+operators selectNodes(*[@id<3]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id<3]): hr 80004005 (untouched)
+operators selectNodes(*[@id $lt$ 3]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id $lt$ 3]): hr 80004005 (untouched)
+operators selectNodes(*[@id>=2]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id>=2]): hr 80004005 (untouched)
+operators selectNodes(*[@id $ge$ 2]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id $ge$ 2]): hr 80004005 (untouched)
+operators selectNodes(*[@id $eq$ 2]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id $eq$ 2]): hr 80004005 (untouched)
+operators selectNodes(*[@id $ne$ 2]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id $ne$ 2]): hr 80004005 (untouched)
+operators selectNodes(*[@id $ieq$ '2']): hr 80004005 (untouched)
+operators selectSingleNode(*[@id $ieq$ '2']): hr 80004005 (untouched)
+operators selectNodes(*[@id=2 $or$ @id=20]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id=2 $or$ @id=20]): hr 80004005 (untouched)
+operators selectNodes(*[@id=2 or @id=20]): hr 80004005 (untouched)
+operators selectSingleNode(*[@id=2 or @id=20]): hr 80004005 (untouched)
+operators selectNodes(*[@id=2 $and$ @id='2']): hr 80004005 (untouched)
+operators selectSingleNode(*[@id=2 $and$ @id='2']): hr 80004005 (untouched)
+VarR8FromStr "2": hr 00000000 2
+VarR8FromStr "02": hr 00000000 2
+VarR8FromStr " 2 ": hr 00000000 2
+VarR8FromStr "+2": hr 00000000 2
+VarR8FromStr "2e0": hr 00000000 2
+VarR8FromStr "2E0": hr 00000000 2
+VarR8FromStr "2e1": hr 00000000 20
+VarR8FromStr "2d0": hr 80020005 12345
+VarR8FromStr "2D1": hr 80020005 12345
+VarR8FromStr "2x": hr 80020005 12345
+VarR8FromStr "2 3": hr 80020005 12345
+VarR8FromStr "1,000": hr 00000000 1000
+VarR8FromStr "(2)": hr 00000000 -2
+VarR8FromStr "&H2": hr 00000000 2
+VarR8FromStr "&O7": hr 00000000 7
+VarR8FromStr "": hr 80020005 12345
+VarR8FromStr " ": hr 80020005 12345
+VarR8FromStr "inf": hr 80020005 12345
+VarR8FromStr "1.#INF": hr 80020005 12345
+VarR8FromStr "nan": hr 80020005 12345
+VarR8FromStr "0.5": hr 00000000 0.5
+VarR8FromStr ".5": hr 00000000 0.5
+VarR8FromStr "-0": hr 00000000 0
+VarR8FromStr "0x2": hr 80020005 12345
+VarR8FromStr "2.5e-1": hr 00000000 0.25
+VarR8FromStr "1e400": hr 8002000A 12345
+VarR8FromStr "$2": hr 00000000 2
+VarR8FromStr "2-": hr 00000000 -2
+VarR8FromStr "- 2": hr 00000000 -2
+VarR8FromStr "2.5.1": hr 80020005 12345
+VarR8FromStr "1e": hr 80020005 12345
+VarR8FromStr "\t2\n": hr 00000000 2
+VarR8FromStr "\r2": hr 00000000 2
+VarR8FromStr "\u00A02": hr 80020005 12345
+VarR8FromStr "2.": hr 00000000 2
+VarR8FromStr "16777217": hr 00000000 16777217
+VarR8FromStr "100000001": hr 00000000 100000001
+VarR8FromStr "1000000001": hr 00000000 1000000001
+VarR8FromStr "2147483649": hr 00000000 2147483649
+VarR8FromStr "4294967298": hr 00000000 4294967298
+VarR8FromStr "9007199254740993": hr 00000000 9007199254740992
+VarR8FromStr "1.0000001": hr 00000000 1.0000001
+VarR8FromStr "1.00000001": hr 00000000 1.0000000099999999
+VarR8FromStr "123456789012": hr 00000000 123456789012
+-- precision, preserveWhiteSpace off
+precision loadXML: hr 00000000 -1
+precision element "a" id "16777217" text ""
+precision element "b" id "100000001" text ""
+precision element "c" id "1000000001" text ""
+precision element "d" id "1.0000001" text ""
+precision element "e" id "1.00000001" text ""
+precision element "f" id "123456789012" text ""
+precision element "g" id "2147483649" text ""
+precision element "h" id "-2" text ""
+precision element "i" id "2" text ""
+precision element "j" id "5" text ""
+precision element "k" id "x" text ""
+precision selectNodes(*[@id=16777216]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=16777216]): hr 80004005 (untouched)
+precision selectNodes(*[@id=100000000]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=100000000]): hr 80004005 (untouched)
+precision selectNodes(*[@id=1000000000]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=1000000000]): hr 80004005 (untouched)
+precision selectNodes(*[@id=1]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=1]): hr 80004005 (untouched)
+precision selectNodes(*[@id=123456789000]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=123456789000]): hr 80004005 (untouched)
+precision selectNodes(*[@id=2147483648]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=2147483648]): hr 80004005 (untouched)
+precision selectNodes(*[@id=1e400]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=1e400]): hr 80004005 (untouched)
+precision selectNodes(*[@id=1e308]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=1e308]): hr 80004005 (untouched)
+precision selectNodes(*[@id=- 2]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=- 2]): hr 80004005 (untouched)
+precision selectNodes(*[@id=-2]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=-2]): hr 80004005 (untouched)
+precision selectNodes(*[@id=2d0]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=2d0]): hr 80004005 (untouched)
+precision selectNodes(*[@id=.5e1]): hr 80004005 (untouched)
+precision selectSingleNode(*[@id=.5e1]): hr 80004005 (untouched)
+-- sets, preserveWhiteSpace off
+sets loadXML: hr 00000000 -1
+sets element "a" id "z" text "32zy02"
+sets element "b" id "y" text "23zy"
+sets element "c" id "2" text "02"
+sets element "d" id "02" text "2"
+sets selectNodes(*[v=2]): hr 80004005 (untouched)
+sets selectSingleNode(*[v=2]): hr 80004005 (untouched)
+sets selectNodes(*[v!=2]): hr 80004005 (untouched)
+sets selectSingleNode(*[v!=2]): hr 80004005 (untouched)
+sets selectNodes(*[v=3]): hr 80004005 (untouched)
+sets selectSingleNode(*[v=3]): hr 80004005 (untouched)
+sets selectNodes(*[v!=3]): hr 80004005 (untouched)
+sets selectSingleNode(*[v!=3]): hr 80004005 (untouched)
+sets selectNodes(*[v='2']): hr 00000000 list length 2: "a" id "z" "b" id "y"
+sets selectSingleNode(*[v='2']): hr 00000000 "a" id "z"
+sets selectNodes(*[v!='2']): hr 00000000 list length 2: "a" id "z" "b" id "y"
+sets selectSingleNode(*[v!='2']): hr 00000000 "a" id "z"
+sets selectNodes(*[@id=sub]): hr 80004005 (untouched)
+sets selectSingleNode(*[@id=sub]): hr 80004005 (untouched)
+sets selectNodes(*[@id!=sub]): hr 80004005 (untouched)
+sets selectSingleNode(*[@id!=sub]): hr 80004005 (untouched)
+sets selectNodes(*[@id=inf]): hr 80004005 (untouched)
+sets selectSingleNode(*[@id=inf]): hr 80004005 (untouched)
+sets selectNodes(*[@id!=inf]): hr 80004005 (untouched)
+sets selectSingleNode(*[@id!=inf]): hr 80004005 (untouched)
+-- strings, preserveWhiteSpace off
+strings loadXML: hr 00000000 -1
+strings element "a" id " 2 " text "2"
+strings element "b" id "a  b" text "a  b"
+strings element "c" id "2" text "2"
+strings element "d" text "2"
+strings element "e" id "a b" text ""
+strings selectNodes(*[@id='2']): hr 00000000 list length 1: "c" id "2"
+strings selectSingleNode(*[@id='2']): hr 00000000 "c" id "2"
+strings selectNodes(*[@id=' 2 ']): hr 00000000 list length 1: "a" id " 2 "
+strings selectSingleNode(*[@id=' 2 ']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[@id!='2']): hr 00000000 list length 3: "a" id " 2 " "b" id "a  b" "e" id "a b"
+strings selectSingleNode(*[@id!='2']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[@id='a b']): hr 00000000 list length 1: "e" id "a b"
+strings selectSingleNode(*[@id='a b']): hr 00000000 "e" id "a b"
+strings selectNodes(*[@id='a  b']): hr 00000000 list length 1: "b" id "a  b"
+strings selectSingleNode(*[@id='a  b']): hr 00000000 "b" id "a  b"
+strings selectNodes(*[v='2']): hr 00000000 list length 2: "a" id " 2 " "c" id "2"
+strings selectSingleNode(*[v='2']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[v=' 2 ']): hr 00000000 list length 0:
+strings selectSingleNode(*[v=' 2 ']): hr 00000001 (untouched)
+strings selectNodes(*[v='a b']): hr 00000000 list length 0:
+strings selectSingleNode(*[v='a b']): hr 00000001 (untouched)
+strings selectNodes(*[.='2']): hr 80004005 (untouched)
+strings selectSingleNode(*[.='2']): hr 80004005 (untouched)
+-- strings, preserveWhiteSpace on
+strings loadXML: hr 00000000 -1
+strings element "a" id " 2 " text " 2 "
+strings element "b" id "a  b" text "a  b"
+strings element "c" id "2" text "2"
+strings element "d" text " 2 "
+strings element "e" id "a b" text ""
+strings selectNodes(*[@id='2']): hr 00000000 list length 1: "c" id "2"
+strings selectSingleNode(*[@id='2']): hr 00000000 "c" id "2"
+strings selectNodes(*[@id=' 2 ']): hr 00000000 list length 1: "a" id " 2 "
+strings selectSingleNode(*[@id=' 2 ']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[@id!='2']): hr 00000000 list length 3: "a" id " 2 " "b" id "a  b" "e" id "a b"
+strings selectSingleNode(*[@id!='2']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[@id='a b']): hr 00000000 list length 1: "e" id "a b"
+strings selectSingleNode(*[@id='a b']): hr 00000000 "e" id "a b"
+strings selectNodes(*[@id='a  b']): hr 00000000 list length 1: "b" id "a  b"
+strings selectSingleNode(*[@id='a  b']): hr 00000000 "b" id "a  b"
+strings selectNodes(*[v='2']): hr 00000000 list length 1: "c" id "2"
+strings selectSingleNode(*[v='2']): hr 00000000 "c" id "2"
+strings selectNodes(*[v=' 2 ']): hr 00000000 list length 1: "a" id " 2 "
+strings selectSingleNode(*[v=' 2 ']): hr 00000000 "a" id " 2 "
+strings selectNodes(*[v='a b']): hr 00000000 list length 0:
+strings selectSingleNode(*[v='a b']): hr 00000001 (untouched)
+strings selectNodes(*[.='2']): hr 80004005 (untouched)
+strings selectSingleNode(*[.='2']): hr 80004005 (untouched)
+-- allops, preserveWhiteSpace off
+allops loadXML: hr 00000000 -1
+allops element "a" id "2" text ""
+allops element "b" id "20" text ""
+allops element "c" id "1" text ""
+allops element "d" id "3" text ""
+allops element "e" id "x" text ""
+allops element "f" id "b" text ""
+allops element "g" id "B" text ""
+allops element "h" id "a" text ""
+allops element "i" id "c" text ""
+allops element "j" id "C" text ""
+allops selectNodes(*[@id $eq$ 2]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $eq$ 2]): hr 80004005 (untouched)
+allops selectNodes(*[@id $ne$ 2]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ne$ 2]): hr 80004005 (untouched)
+allops selectNodes(*[@id $lt$ 3]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $lt$ 3]): hr 80004005 (untouched)
+allops selectNodes(*[@id $le$ 2]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $le$ 2]): hr 80004005 (untouched)
+allops selectNodes(*[@id $gt$ 2]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $gt$ 2]): hr 80004005 (untouched)
+allops selectNodes(*[@id $ge$ 3]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ge$ 3]): hr 80004005 (untouched)
+allops selectNodes(*[@id < 3]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id < 3]): hr 80004005 (untouched)
+allops selectNodes(*[@id <= 2]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id <= 2]): hr 80004005 (untouched)
+allops selectNodes(*[@id > 2]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id > 2]): hr 80004005 (untouched)
+allops selectNodes(*[@id >= 3]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id >= 3]): hr 80004005 (untouched)
+allops selectNodes(*[@id $ieq$ 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ieq$ 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id $ine$ 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ine$ 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id $ilt$ 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ilt$ 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id $ile$ 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ile$ 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id $igt$ 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $igt$ 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id $ige$ 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ige$ 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id $eq$ 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $eq$ 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id $lt$ 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $lt$ 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id > 'b']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id > 'b']): hr 80004005 (untouched)
+allops selectNodes(*[@id >= '20']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id >= '20']): hr 80004005 (untouched)
+allops selectNodes(*[@id < '3']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id < '3']): hr 80004005 (untouched)
+allops selectNodes(*[@id $ieq$ 2]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ieq$ 2]): hr 80004005 (untouched)
+allops selectNodes(*[@id $ilt$ 3]): hr 80004005 (untouched)
+allops selectSingleNode(*[@id $ilt$ 3]): hr 80004005 (untouched)
+allops selectNodes(*[$not$ @id=2]): hr 80004005 (untouched)
+allops selectSingleNode(*[$not$ @id=2]): hr 80004005 (untouched)
+allops selectNodes(*[@id='b' $and$ @id='B']): hr 80004005 (untouched)
+allops selectSingleNode(*[@id='b' $and$ @id='B']): hr 80004005 (untouched)
+-- margin, preserveWhiteSpace off
+margin loadXML: hr 00000000 -1
+margin element "a" id "1.0000002" text ""
+margin element "b" id "1.0000005" text ""
+margin element "c" id "1.000001" text ""
+margin element "d" id "1.000002" text ""
+margin element "e" id "1.00001" text ""
+margin element "f" id "1.0001" text ""
+margin element "g" id "1.001" text ""
+margin element "h" id "1.01" text ""
+margin element "i" id "0.9999999" text ""
+margin element "j" id "0.999999" text ""
+margin element "k" id "1.00000001" text ""
+margin element "l" id "0.99999999" text ""
+margin element "m" id "1e400" text ""
+margin element "n" id "-1e400" text ""
+margin element "o" id "1" text ""
+margin selectNodes(*[@id=1]): hr 80004005 (untouched)
+margin selectSingleNode(*[@id=1]): hr 80004005 (untouched)
+margin selectNodes(*[@id!=1]): hr 80004005 (untouched)
+margin selectSingleNode(*[@id!=1]): hr 80004005 (untouched)
+margin selectNodes(*[@id>1]): hr 80004005 (untouched)
+margin selectSingleNode(*[@id>1]): hr 80004005 (untouched)
+margin selectNodes(*[@id<1]): hr 80004005 (untouched)
+margin selectSingleNode(*[@id<1]): hr 80004005 (untouched)
+margin selectNodes(*[@id>=1]): hr 80004005 (untouched)
+margin selectSingleNode(*[@id>=1]): hr 80004005 (untouched)
+margin selectNodes(*[@id<=1]): hr 80004005 (untouched)
+margin selectSingleNode(*[@id<=1]): hr 80004005 (untouched)
+-- tokens, preserveWhiteSpace off
+tokens loadXML: hr 00000000 -1
+tokens element "a" id "0.2" text ""
+tokens element "b" id "20" text ""
+tokens element "c" id "2" text ""
+tokens element "d" id "-2" text ""
+tokens element "e" id "1e400" text ""
+tokens element "f" id "0x2" text ""
+tokens element "g" id "0" text ""
+tokens selectNodes(*[@id=2e-1]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2e-1]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2e+1]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2e+1]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2D1]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2D1]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2e]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2e]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2-]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2-]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=--2]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=--2]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=- -2]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=- -2]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2,0]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2,0]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=1e400]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=1e400]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2h]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2h]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=2.e1]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=2.e1]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=0x2]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=0x2]): hr 80004005 (untouched)
+tokens selectNodes(*[@id=1e-400]): hr 80004005 (untouched)
+tokens selectSingleNode(*[@id=1e-400]): hr 80004005 (untouched)
+CompareStringA "co-op": coop 3 e 1 ignorecase coop 3 lstrcmpA coop 1
+CompareStringA "coop": coop 2 e 1 ignorecase coop 2 lstrcmpA coop 0
+CompareStringA "cop": coop 3 e 1 ignorecase coop 3 lstrcmpA coop 1
+CompareStringA "co op": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "Coop": coop 3 e 1 ignorecase coop 2 lstrcmpA coop 1
+CompareStringA "_a": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "a": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "-": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "1a": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "a1": coop 1 e 1 ignorecase coop 1 lstrcmpA coop -1
+CompareStringA "é": coop 3 e 3 ignorecase coop 3 lstrcmpA coop 1
+CompareStringA "e": coop 3 e 2 ignorecase coop 3 lstrcmpA coop 1
+CompareStringA "f": coop 3 e 3 ignorecase coop 3 lstrcmpA coop 1
+-- order, preserveWhiteSpace off
+order loadXML: hr 00000000 -1
+order element "a" id "co-op" text ""
+order element "b" id "coop" text ""
+order element "c" id "cop" text ""
+order element "d" id "co op" text ""
+order element "e" id "Coop" text ""
+order element "f" id "_a" text ""
+order element "g" id "a" text ""
+order element "h" id "-" text ""
+order element "i" id "1a" text ""
+order element "j" id "a1" text ""
+order element "k" id "\u00E9" text ""
+order element "l" id "e" text ""
+order element "m" id "f" text ""
+order selectNodes(*[@id $lt$ 'coop']): hr 80004005 (untouched)
+order selectSingleNode(*[@id $lt$ 'coop']): hr 80004005 (untouched)
+order selectNodes(*[@id $gt$ 'coop']): hr 80004005 (untouched)
+order selectSingleNode(*[@id $gt$ 'coop']): hr 80004005 (untouched)
+order selectNodes(*[@id $eq$ 'coop']): hr 80004005 (untouched)
+order selectSingleNode(*[@id $eq$ 'coop']): hr 80004005 (untouched)
+order selectNodes(*[@id $ieq$ 'COOP']): hr 80004005 (untouched)
+order selectSingleNode(*[@id $ieq$ 'COOP']): hr 80004005 (untouched)
+order selectNodes(*[@id $lt$ 'a']): hr 80004005 (untouched)
+order selectSingleNode(*[@id $lt$ 'a']): hr 80004005 (untouched)
+order selectNodes(*[@id $gt$ 'e']): hr 80004005 (untouched)
+order selectSingleNode(*[@id $gt$ 'e']): hr 80004005 (untouched)
+order selectNodes(*[@id $ilt$ 'f']): hr 80004005 (untouched)
+order selectSingleNode(*[@id $ilt$ 'f']): hr 80004005 (untouched)
+-- pathorder, preserveWhiteSpace off
+pathorder loadXML: hr 00000000 -1
+pathorder element "a" id "10" text "9"
+pathorder element "b" id "b" text "B"
+pathorder element "c" id "9" text "10"
+pathorder element "d" id "a" text "a"
+pathorder element "e" id "6" text "6"
+pathorder selectNodes(*[@id > inf]): hr 80004005 (untouched)
+pathorder selectSingleNode(*[@id > inf]): hr 80004005 (untouched)
+pathorder selectNodes(*[@id < inf]): hr 80004005 (untouched)
+pathorder selectSingleNode(*[@id < inf]): hr 80004005 (untouched)
+pathorder selectNodes(*[@id $ge$ inf]): hr 80004005 (untouched)
+pathorder selectSingleNode(*[@id $ge$ inf]): hr 80004005 (untouched)
+pathorder selectNodes(*[@id $ieq$ inf]): hr 80004005 (untouched)
+pathorder selectSingleNode(*[@id $ieq$ inf]): hr 80004005 (untouched)
+pathorder selectNodes(*[@id != inf]): hr 80004005 (untouched)
+pathorder selectSingleNode(*[@id != inf]): hr 80004005 (untouched)
+pathorder selectNodes(*[. > 5]): hr 80004005 (untouched)
+pathorder selectSingleNode(*[. > 5]): hr 80004005 (untouched)
+pathorder selectNodes(*[. $lt$ 'b']): hr 80004005 (untouched)
+pathorder selectSingleNode(*[. $lt$ 'b']): hr 80004005 (untouched)
+VarParseNumFromStr "2d1": hr 80020005 cDig 1 flags 00000000 used 1 pwr10 0 digits
+VarR4FromStr "2d1": hr 80020005 12345
+VariantChangeType R8 "2d1": hr 80020005 vt 0 0
+VarParseNumFromStr "2D1": hr 80020005 cDig 1 flags 00000000 used 1 pwr10 0 digits
+VarR4FromStr "2D1": hr 80020005 12345
+VariantChangeType R8 "2D1": hr 80020005 vt 0 0
+VarParseNumFromStr "1e400": hr 00000000 cDig 1 flags 00000800 used 5 pwr10 400 digits 1
+VarR4FromStr "1e400": hr 8002000A 12345
+VariantChangeType R8 "1e400": hr 8002000A vt 0 0
+VarParseNumFromStr "-1e400": hr 00000000 cDig 1 flags 00010810 used 6 pwr10 400 digits 1
+VarR4FromStr "-1e400": hr 8002000A 12345
+VariantChangeType R8 "-1e400": hr 8002000A vt 0 0
+VarParseNumFromStr "1e50": hr 00000000 cDig 1 flags 00000800 used 4 pwr10 50 digits 1
+VarR4FromStr "1e50": hr 8002000A 12345
+VariantChangeType R8 "1e50": hr 00000000 vt 5 1e+50
+-- equal, preserveWhiteSpace off
+equal loadXML: hr 00000000 -1
+equal element "a" id "\u00E6" text ""
+equal element "b" id "\u00C6" text ""
+equal element "c" id "\u00DF" text ""
+equal element "d" id "e\u0301" text ""
+equal element "e" id "\u00E9" text ""
+equal element "f" id "&O7" text ""
+equal element "g" id "2" text "2"
+equal element "h" id "w" text ""
+equal element "i" id "ae" text ""
+equal element "j" text ""
+equal element "k" text ""
+equal element "l" text "t"
+equal selectNodes(*[@id='ae']): hr 00000000 list length 1: "i" id "ae"
+equal selectSingleNode(*[@id='ae']): hr 00000000 "i" id "ae"
+equal selectNodes(*[@id $ieq$ 'AE']): hr 80004005 (untouched)
+equal selectSingleNode(*[@id $ieq$ 'AE']): hr 80004005 (untouched)
+equal selectNodes(*[@id='ss']): hr 00000000 list length 0:
+equal selectSingleNode(*[@id='ss']): hr 00000001 (untouched)
+equal selectNodes(*[@id='e']): hr 00000000 list length 0:
+equal selectSingleNode(*[@id='e']): hr 00000001 (untouched)
+equal selectNodes(*[@id $ieq$ 'E']): hr 80004005 (untouched)
+equal selectSingleNode(*[@id $ieq$ 'E']): hr 80004005 (untouched)
+equal selectNodes(*[@id $lt$ 'af']): hr 80004005 (untouched)
+equal selectSingleNode(*[@id $lt$ 'af']): hr 80004005 (untouched)
+equal selectNodes(*[@id=7]): hr 80004005 (untouched)
+equal selectSingleNode(*[@id=7]): hr 80004005 (untouched)
+equal selectNodes(*[@id=inf]): hr 80004005 (untouched)
+equal selectSingleNode(*[@id=inf]): hr 80004005 (untouched)
+equal selectNodes(*[@id=@other]): hr 80004005 (untouched)
+equal selectSingleNode(*[@id=@other]): hr 80004005 (untouched)
+equal selectNodes(*[.]): hr 80004005 (untouched)
+equal selectSingleNode(*[.]): hr 80004005 (untouched)
+equal selectNodes(*[text()]): hr 00000000 list length 1: "l"
+equal selectSingleNode(*[text()]): hr 00000000 "l"
+equal selectNodes(*[@id]): hr 00000000 list length 9: "a" id "\u00E6" "b" id "\u00C6" "c" id "\u00DF" "d" id "e\u0301" "e" id "\u00E9" "f" id "&O7" "g" id "2" "h" id "w" "i" id "ae"
+equal selectSingleNode(*[@id]): hr 00000000 "a" id "\u00E6"
+-- equal, preserveWhiteSpace on
+equal loadXML: hr 00000000 -1
+equal element "a" id "\u00E6" text ""
+equal element "b" id "\u00C6" text ""
+equal element "c" id "\u00DF" text ""
+equal element "d" id "e\u0301" text ""
+equal element "e" id "\u00E9" text ""
+equal element "f" id "&O7" text ""
+equal element "g" id "2" text " 2 "
+equal element "h" id "w" text ""
+equal element "i" id "ae" text ""
+equal element "j" text ""
+equal element "k" text " "
+equal element "l" text "t"
+equal selectNodes(*[@id='ae']): hr 00000000 list length 1: "i" id "ae"
+equal selectSingleNode(*[@id='ae']): hr 00000000 "i" id "ae"
+equal selectNodes(*[@id $ieq$ 'AE']): hr 80004005 (untouched)
+equal selectSingleNode(*[@id $ieq$ 'AE']): hr 80004005 (untouched)
+equal selectNodes(*[@id='ss']): hr 00000000 list length 0:
+equal selectSingleNode(*[@id='ss']): hr 00000001 (untouched)
+equal selectNodes(*[@id='e']): hr 00000000 list length 0:
+equal selectSingleNode(*[@id='e']): hr 00000001 (untouched)
+equal selectNodes(*[@id $ieq$ 'E']): hr 80004005 (untouched)
+equal selectSingleNode(*[@id $ieq$ 'E']): hr 80004005 (untouched)
+equal selectNodes(*[@id $lt$ 'af']): hr 80004005 (untouched)
+equal selectSingleNode(*[@id $lt$ 'af']): hr 80004005 (untouched)
+equal selectNodes(*[@id=7]): hr 80004005 (untouched)
+equal selectSingleNode(*[@id=7]): hr 80004005 (untouched)
+equal selectNodes(*[@id=inf]): hr 80004005 (untouched)
+equal selectSingleNode(*[@id=inf]): hr 80004005 (untouched)
+equal selectNodes(*[@id=@other]): hr 80004005 (untouched)
+equal selectSingleNode(*[@id=@other]): hr 80004005 (untouched)
+equal selectNodes(*[.]): hr 80004005 (untouched)
+equal selectSingleNode(*[.]): hr 80004005 (untouched)
+equal selectNodes(*[text()]): hr 00000000 list length 2: "k" "l"
+equal selectSingleNode(*[text()]): hr 00000000 "k"
+equal selectNodes(*[@id]): hr 00000000 list length 9: "a" id "\u00E6" "b" id "\u00C6" "c" id "\u00DF" "d" id "e\u0301" "e" id "\u00E9" "f" id "&O7" "g" id "2" "h" id "w" "i" id "ae"
+equal selectSingleNode(*[@id]): hr 00000000 "a" id "\u00E6"
+-- join, preserveWhiteSpace off
+join loadXML: hr 00000000 -1
+join element "a" id "2" text ""
+join element "b" id "20" text ""
+join element "c" id "x" text ""
+join element "d" id "3" text ""
+join element "e" text ""
+join element "f" id "2" text ""
+join selectNodes(*[@id=2 and @id=20]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=2 and @id=20]): hr 80004005 (untouched)
+join selectNodes(*[@id=2 or @id=3 and @id=20]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=2 or @id=3 and @id=20]): hr 80004005 (untouched)
+join selectNodes(*[@id=3 and @id=20 or @id=2]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=3 and @id=20 or @id=2]): hr 80004005 (untouched)
+join selectNodes(*[(@id=2 or @id=3) and @v='y']): hr 80004005 (untouched)
+join selectSingleNode(*[(@id=2 or @id=3) and @v='y']): hr 80004005 (untouched)
+join selectNodes(*[$not$ @id=2]): hr 80004005 (untouched)
+join selectSingleNode(*[$not$ @id=2]): hr 80004005 (untouched)
+join selectNodes(*[$not$ @id='2']): hr 80004005 (untouched)
+join selectSingleNode(*[$not$ @id='2']): hr 80004005 (untouched)
+join selectNodes(*[not(@id=2)]): hr 80004005 (untouched)
+join selectSingleNode(*[not(@id=2)]): hr 80004005 (untouched)
+join selectNodes(*[@id=2 or @id!=2]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=2 or @id!=2]): hr 80004005 (untouched)
+join selectNodes(*[$not$ (@id=2 or @id=20)]): hr 80004005 (untouched)
+join selectSingleNode(*[$not$ (@id=2 or @id=20)]): hr 80004005 (untouched)
+join selectNodes(*[@id $and$ @v]): hr 80004005 (untouched)
+join selectSingleNode(*[@id $and$ @v]): hr 80004005 (untouched)
+join selectNodes(*[$not$ @v]): hr 80004005 (untouched)
+join selectSingleNode(*[$not$ @v]): hr 80004005 (untouched)
+join selectNodes(*[@id=2 $or$ $not$ @v]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=2 $or$ $not$ @v]): hr 80004005 (untouched)
+join selectNodes(*[@id=2 AND @id=2]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=2 AND @id=2]): hr 80004005 (untouched)
+join selectNodes(*[@id=2 and]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=2 and]): hr 80004005 (untouched)
+join selectNodes(*[@id=20 $and$ $not$ @id=2]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=20 $and$ $not$ @id=2]): hr 80004005 (untouched)
+join selectNodes(*[@id>1 and @id<5]): hr 80004005 (untouched)
+join selectSingleNode(*[@id>1 and @id<5]): hr 80004005 (untouched)
+join selectNodes(*[$not$ $not$ @id=2]): hr 80004005 (untouched)
+join selectSingleNode(*[$not$ $not$ @id=2]): hr 80004005 (untouched)
+-- shapes, preserveWhiteSpace off
+shapes loadXML: hr 00000000 -1
+shapes element "a" id "2" text "2"
+shapes element "b" id "-2" text ""
+shapes element "c" id "3" text ""
+shapes element "d" id "1" text "2"
+shapes selectNodes(*[2=@id]): hr 80004005 (untouched)
+shapes selectSingleNode(*[2=@id]): hr 80004005 (untouched)
+shapes selectNodes(*['2'=@id]): hr 80004005 (untouched)
+shapes selectSingleNode(*['2'=@id]): hr 80004005 (untouched)
+shapes selectNodes(*[@id $EQ$ 2]): hr 80004005 (untouched)
+shapes selectSingleNode(*[@id $EQ$ 2]): hr 80004005 (untouched)
+shapes selectNodes(*[@id$gt$1]): hr 80004005 (untouched)
+shapes selectSingleNode(*[@id$gt$1]): hr 80004005 (untouched)
+shapes selectNodes(*[@id=-  2]): hr 80004005 (untouched)
+shapes selectSingleNode(*[@id=-  2]): hr 80004005 (untouched)
+shapes selectNodes(*[@id=-	2]): hr 80004005 (untouched)
+shapes selectSingleNode(*[@id=-	2]): hr 80004005 (untouched)
+shapes selectNodes(*[node()=2]): hr 80004005 (untouched)
+shapes selectSingleNode(*[node()=2]): hr 80004005 (untouched)
+shapes selectNodes(*[s/t=2]): hr 80004005 (untouched)
+shapes selectSingleNode(*[s/t=2]): hr 80004005 (untouched)
+shapes selectNodes(*[@id=s/t]): hr 80004005 (untouched)
+shapes selectSingleNode(*[@id=s/t]): hr 80004005 (untouched)
+shapes selectNodes(*[@id=..]): hr 80004005 (untouched)
+shapes selectSingleNode(*[@id=..]): hr 80004005 (untouched)
+shapes selectNodes(*[..=2]): hr 80004005 (untouched)
+shapes selectSingleNode(*[..=2]): hr 80004005 (untouched)
+shapes selectNodes(*[@id = 2 ]): hr 80004005 (untouched)
+shapes selectSingleNode(*[@id = 2 ]): hr 80004005 (untouched)
+shapes selectNodes(*[ @id=2]): hr 80004005 (untouched)
+shapes selectSingleNode(*[ @id=2]): hr 80004005 (untouched)
+VarNumFromParseNum "1e400" bits 00000020: hr 8002000A vt 85 0
+VarNumFromParseNum "1e400" bits 00000030: hr 8002000A vt 85 0
+VarNumFromParseNum "1e400" bits 00000010: hr 8002000A vt 85 0
+VarNumFromParseNum "1e400" bits 00000028: hr 8002000A vt 85 0
+VarNumFromParseNum "1e400" bits 00004020: hr 8002000A vt 85 0
+VariantChangeType VT_BOOL "1e400": hr 8002000A vt 0 0
+-- marks, preserveWhiteSpace off
+marks loadXML: hr 00000000 -1
+marks element "a" id "e\u0301" text ""
+marks element "b" id "e\u0300" text ""
+marks element "c" id "\u03B1" text ""
+marks element "d" id "\u0416\u0443\u043A" text ""
+marks element "e" id "e" text ""
+marks element "f" id "\r2" text ""
+marks element "g" id "\u00A02" text ""
+marks element "h" id "2\r" text ""
+marks selectNodes(*[@id=@other]): hr 80004005 (untouched)
+marks selectSingleNode(*[@id=@other]): hr 80004005 (untouched)
+marks selectNodes(*[@id $lt$ @other]): hr 80004005 (untouched)
+marks selectSingleNode(*[@id $lt$ @other]): hr 80004005 (untouched)
+marks selectNodes(*[@id $gt$ @other]): hr 80004005 (untouched)
+marks selectSingleNode(*[@id $gt$ @other]): hr 80004005 (untouched)
+marks selectNodes(*[@id $ieq$ @other]): hr 80004005 (untouched)
+marks selectSingleNode(*[@id $ieq$ @other]): hr 80004005 (untouched)
+marks selectNodes(*[@id='2']): hr 00000000 list length 0:
+marks selectSingleNode(*[@id='2']): hr 00000001 (untouched)
+-- parent, preserveWhiteSpace off
+parent loadXML: hr 00000000 -1
+parent element "a" id "x" text ""
+parent element "#text" text "x"
+parent selectNodes(*[@id=..]): hr 80004005 (untouched)
+parent selectSingleNode(*[@id=..]): hr 80004005 (untouched)
+parent selectNodes(*[..='x']): hr 80004005 (untouched)
+parent selectSingleNode(*[..='x']): hr 80004005 (untouched)
+parent selectNodes(*[..]): hr 80004005 (untouched)
+parent selectSingleNode(*[..]): hr 80004005 (untouched)
+-- paths2, preserveWhiteSpace off
+paths2 loadXML: hr 00000000 -1
+paths2 element "a" id "2" text "x2"
+paths2 element "b" text "2"
+paths2 element "c" id "y" text "yz"
+paths2 selectNodes(*[s/t=2]): hr 80004005 (untouched)
+paths2 selectSingleNode(*[s/t=2]): hr 80004005 (untouched)
+paths2 selectNodes(*[@id=s/t]): hr 80004005 (untouched)
+paths2 selectSingleNode(*[@id=s/t]): hr 80004005 (untouched)
+paths2 selectNodes(*[s/t='z']): hr 80004005 (untouched)
+paths2 selectSingleNode(*[s/t='z']): hr 80004005 (untouched)
+paths2 selectNodes(*[s/t!='y']): hr 80004005 (untouched)
+paths2 selectSingleNode(*[s/t!='y']): hr 80004005 (untouched)
+paths2 selectNodes(*[s/t]): hr 80004005 (untouched)
+paths2 selectSingleNode(*[s/t]): hr 80004005 (untouched)
+-- mixed, preserveWhiteSpace off
+mixed loadXML: hr 00000000 -1
+mixed element "a" id "1" text ""
+mixed element "b" id "2" text ""
+mixed element "c" id "2" text ""
+mixed selectNodes(*[0][@id=2]): hr 80004005 (untouched)
+mixed selectSingleNode(*[0][@id=2]): hr 80004005 (untouched)
+mixed selectNodes(*[@id=2][0]): hr 80004005 (untouched)
+mixed selectSingleNode(*[@id=2][0]): hr 80004005 (untouched)
+mixed selectNodes(*[@id=2][1]): hr 80004005 (untouched)
+mixed selectSingleNode(*[@id=2][1]): hr 80004005 (untouched)
+mixed selectNodes(*[1][@id=2]): hr 80004005 (untouched)
+mixed selectSingleNode(*[1][@id=2]): hr 80004005 (untouched)
+-- shapes2, preserveWhiteSpace off
+shapes2 loadXML: hr 00000000 -1
+shapes2 element "a" id "2" text "2"
+shapes2 element "b" id "3" text "3"
+shapes2 element "c" id "1" text ""
+shapes2 selectNodes(*[2<@id]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[2<@id]): hr 80004005 (untouched)
+shapes2 selectNodes(*[2!=@id]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[2!=@id]): hr 80004005 (untouched)
+shapes2 selectNodes(*[2 $eq$ @id]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[2 $eq$ @id]): hr 80004005 (untouched)
+shapes2 selectNodes(*['2' $ieq$ @id]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*['2' $ieq$ @id]): hr 80004005 (untouched)
+shapes2 selectNodes(*[node()]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[node()]): hr 80004005 (untouched)
+shapes2 selectNodes(*[@id=node()]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[@id=node()]): hr 80004005 (untouched)
+shapes2 selectNodes(*[@id=2and @v]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[@id=2and @v]): hr 80004005 (untouched)
+shapes2 selectNodes(*[$not$ not(@id=2)]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[$not$ not(@id=2)]): hr 80004005 (untouched)
+shapes2 selectNodes(*[not (@id=2)]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[not (@id=2)]): hr 80004005 (untouched)
+shapes2 selectNodes(*[@id=s[0]]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[@id=s[0]]): hr 80004005 (untouched)
+shapes2 selectNodes(*[@id=.//t]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[@id=.//t]): hr 80004005 (untouched)
+shapes2 selectNodes(*[.//t]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[.//t]): hr 80004005 (untouched)
+shapes2 selectNodes(*[2=s/t]): hr 80004005 (untouched)
+shapes2 selectSingleNode(*[2=s/t]): hr 80004005 (untouched)
+VarParseNumFromStr "0.4": hr 00000000 flags 00000100 used 3 pwr10 -1
+VarR8FromStr "0.4": hr 00000000 0.4
+VariantChangeType R8 "0.4": hr 00000000 vt 5 0.4
+VariantChangeType VT_BOOL "0.4": hr 00000000 vt 11 0
+VarParseNumFromStr "0.5": hr 00000000 flags 00000100 used 3 pwr10 -1
+VarR8FromStr "0.5": hr 00000000 0.5
+VariantChangeType R8 "0.5": hr 00000000 vt 5 0.5
+VariantChangeType VT_BOOL "0.5": hr 00000000 vt 11 0
+VarParseNumFromStr "-0.4": hr 00000000 flags 00010110 used 4 pwr10 -1
+VarR8FromStr "-0.4": hr 00000000 -0.4
+VariantChangeType R8 "-0.4": hr 00000000 vt 5 -0.4
+VariantChangeType VT_BOOL "-0.4": hr 00000000 vt 11 0
+VarParseNumFromStr "1.5": hr 00000000 flags 00000100 used 3 pwr10 -1
+VarR8FromStr "1.5": hr 00000000 1.5
+VariantChangeType R8 "1.5": hr 00000000 vt 5 1.5
+VariantChangeType VT_BOOL "1.5": hr 00000000 vt 11 -1
+VarParseNumFromStr "1e-400": hr 00000000 flags 00000800 used 6 pwr10 -400
+VarR8FromStr "1e-400": hr 00000000 0
+VariantChangeType R8 "1e-400": hr 00000000 vt 5 0
+VariantChangeType VT_BOOL "1e-400": hr 00000000 vt 11 0
+VarParseNumFromStr "-1e400": hr 00000000 flags 00010810 used 6 pwr10 400
+VarR8FromStr "-1e400": hr 8002000A 12345
+VariantChangeType R8 "-1e400": hr 8002000A vt 0 0
+VariantChangeType VT_BOOL "-1e400": hr 8002000A vt 0 0
+VarParseNumFromStr "1e99999999999": hr 8002000A flags 00000000 used 1 pwr10 0
+VarR8FromStr "1e99999999999": hr 8002000A 12345
+VariantChangeType R8 "1e99999999999": hr 8002000A vt 0 0
+VariantChangeType VT_BOOL "1e99999999999": hr 8002000A vt 0 0
+VarParseNumFromStr "1e2147483648": hr 8002000A flags 00000000 used 1 pwr10 0
+VarR8FromStr "1e2147483648": hr 8002000A 12345
+VariantChangeType R8 "1e2147483648": hr 8002000A vt 0 0
+VariantChangeType VT_BOOL "1e2147483648": hr 8002000A vt 0 0
+VarParseNumFromStr "2d-1": hr 80020005 flags 00000000 used 1 pwr10 0
+VarR8FromStr "2d-1": hr 80020005 12345
+VariantChangeType R8 "2d-1": hr 80020005 vt 0 0
+VariantChangeType VT_BOOL "2d-1": hr 80020005 vt 0 0
+VarParseNumFromStr "2d+1": hr 80020005 flags 00000000 used 1 pwr10 0
+VarR8FromStr "2d+1": hr 80020005 12345
+VariantChangeType R8 "2d+1": hr 80020005 vt 0 0
+VariantChangeType VT_BOOL "2d+1": hr 80020005 vt 0 0
+-- paths3, preserveWhiteSpace off
+paths3 loadXML: hr 00000000 -1
+paths3 element "c" id "z" text "yz"
+paths3 element "d" id "z" text "yz"
+paths3 element "e" id "y" text "yz"
+paths3 element "x" id "2" text "12"
+paths3 selectNodes(*[s/t='z']): hr 80004005 (untouched)
+paths3 selectSingleNode(*[s/t='z']): hr 80004005 (untouched)
+paths3 selectNodes(*[s/t!='y']): hr 80004005 (untouched)
+paths3 selectSingleNode(*[s/t!='y']): hr 80004005 (untouched)
+paths3 selectNodes(*[@id=.//t]): hr 80004005 (untouched)
+paths3 selectSingleNode(*[@id=.//t]): hr 80004005 (untouched)
+paths3 selectNodes(*[@id=s/t]): hr 80004005 (untouched)
+paths3 selectSingleNode(*[@id=s/t]): hr 80004005 (untouched)
+paths3 selectNodes(*[@id!=s/t]): hr 80004005 (untouched)
+paths3 selectSingleNode(*[@id!=s/t]): hr 80004005 (untouched)
+paths3 selectNodes(*[@id=s[@v='1']]): hr 80004005 (untouched)
+paths3 selectSingleNode(*[@id=s[@v='1']]): hr 80004005 (untouched)
+-- margin2, preserveWhiteSpace off
+margin2 loadXML: hr 00000000 -1
+margin2 element "a" id "1e400" text ""
+margin2 element "b" id "-1e400" text ""
+margin2 element "c" id "1.0000005" text ""
+margin2 element "d" id "b" text ""
+margin2 element "e" id "a" text ""
+margin2 element "f" id "0.9999995" text ""
+margin2 element "g" id "2" text ""
+margin2 selectNodes(*[1<@id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*[1<@id]): hr 80004005 (untouched)
+margin2 selectNodes(*[1<=@id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*[1<=@id]): hr 80004005 (untouched)
+margin2 selectNodes(*[1>=@id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*[1>=@id]): hr 80004005 (untouched)
+margin2 selectNodes(*[1>@id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*[1>@id]): hr 80004005 (untouched)
+margin2 selectNodes(*[1=@id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*[1=@id]): hr 80004005 (untouched)
+margin2 selectNodes(*[0=@id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*[0=@id]): hr 80004005 (untouched)
+margin2 selectNodes(*['b'<@id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*['b'<@id]): hr 80004005 (untouched)
+margin2 selectNodes(*['b'>@id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*['b'>@id]): hr 80004005 (untouched)
+margin2 selectNodes(*[1 $gt$ @id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*[1 $gt$ @id]): hr 80004005 (untouched)
+margin2 selectNodes(*[1 $ge$ @id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*[1 $ge$ @id]): hr 80004005 (untouched)
+margin2 selectNodes(*['b' $ilt$ @id]): hr 80004005 (untouched)
+margin2 selectSingleNode(*['b' $ilt$ @id]): hr 80004005 (untouched)
+-- shapes3, preserveWhiteSpace off
+shapes3 loadXML: hr 00000000 -1
+shapes3 element "x" id "5" text "2"
+shapes3 element "y" id "3" text ""
+shapes3 selectNodes(*[2=s/t]): hr 80004005 (untouched)
+shapes3 selectSingleNode(*[2=s/t]): hr 80004005 (untouched)
+shapes3 selectNodes(*[$not$ not (@id=2)]): hr 80004005 (untouched)
+shapes3 selectSingleNode(*[$not$ not (@id=2)]): hr 80004005 (untouched)
+shapes3 selectNodes(*[$not$ (not(@id=5))]): hr 80004005 (untouched)
+shapes3 selectSingleNode(*[$not$ (not(@id=5))]): hr 80004005 (untouched)
+shapes3 selectNodes(*[(((((((((((((((((((((((((((((((((@id)))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+shapes3 selectSingleNode(*[(((((((((((((((((((((((((((((((((@id)))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+shapes3 selectNodes(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+shapes3 selectSingleNode(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+VarR8FromStr "-0": hr 00000000 bytes 00 00 00 00 00 00 00 00
+VariantChangeType R8 "-0": hr 00000000 bytes 00 00 00 00 00 00 00 00
+VarR8FromStr "-0.0": hr 00000000 bytes 00 00 00 00 00 00 00 00
+VariantChangeType R8 "-0.0": hr 00000000 bytes 00 00 00 00 00 00 00 00
+VarR8FromStr "-1e-400": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VariantChangeType R8 "-1e-400": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VarParseNumFromStr "1e99999999999" in 00000FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarParseNumFromStr "1e2147483648" in 00000FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarParseNumFromStr "1e-99999999999" in 00001FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarParseNumFromStr "0.1e-2147483648" in 00001FFF: hr 8002000A cDig 1 flags 00000100 used 3 pwr10 -1
+VarParseNumFromStr "10e2147483647" in 00001FFF: hr 00000000 cDig 1 flags 00000800 used 13 pwr10 -2147483648
+VariantChangeType VT_I4 "1e99999999999": hr 8002000A vt 0
+VarR8FromStr "True": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
+VariantChangeType VT_BOOL "True": hr 00000000 vt 11 -1
+VarR8FromStr "false": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
+VariantChangeType VT_BOOL "false": hr 00000000 vt 11 0
+VarR8FromStr " TRUE ": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
+VariantChangeType VT_BOOL " TRUE ": hr 00000000 vt 11 -1
+VarR8FromStr "#TRUE#": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
+VariantChangeType VT_BOOL "#TRUE#": hr 80020005 vt 0 0
+VarR8FromStr " True": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
+VariantChangeType VT_BOOL " True": hr 00000000 vt 11 -1
+VarR8FromStr "1e-310": hr 00000000 bytes 00 00 12 68 8B 70 E6 2B
+VariantChangeType VT_BOOL "1e-310": hr 00000000 vt 11 0
+VarR8FromStr "1e-320": hr 00000000 bytes 00 00 00 00 00 00 07 E8
+VariantChangeType VT_BOOL "1e-320": hr 00000000 vt 11 0
+VarR8FromStr "4.9e-324": hr 00000000 bytes 00 00 00 00 00 00 00 01
+VariantChangeType VT_BOOL "4.9e-324": hr 00000000 vt 11 0
+-- paths4, preserveWhiteSpace off
+paths4 loadXML: hr 00000000 -1
+paths4 element "x" id "1" text "12"
+paths4 element "c" text "12"
+paths4 element "d" text "12"
+paths4 element "b" text "23"
+paths4 element "e" text "yz"
+paths4 element "g" id "999999" text ""
+paths4 element "h" id "1000001" text ""
+paths4 selectNodes(*[@id=.//t]): hr 80004005 (untouched)
+paths4 selectSingleNode(*[@id=.//t]): hr 80004005 (untouched)
+paths4 selectNodes(*[2=s/t]): hr 80004005 (untouched)
+paths4 selectSingleNode(*[2=s/t]): hr 80004005 (untouched)
+paths4 selectNodes(*[1=s/t]): hr 80004005 (untouched)
+paths4 selectSingleNode(*[1=s/t]): hr 80004005 (untouched)
+paths4 selectNodes(*[./v=3]): hr 80004005 (untouched)
+paths4 selectSingleNode(*[./v=3]): hr 80004005 (untouched)
+paths4 selectNodes(*[.//t='z']): hr 80004005 (untouched)
+paths4 selectSingleNode(*[.//t='z']): hr 80004005 (untouched)
+paths4 selectNodes(*[../q=7]): hr 80004005 (untouched)
+paths4 selectSingleNode(*[../q=7]): hr 80004005 (untouched)
+paths4 selectNodes(*[1000000=@id]): hr 80004005 (untouched)
+paths4 selectSingleNode(*[1000000=@id]): hr 80004005 (untouched)
+paths4 selectNodes(*[@id=1000000]): hr 80004005 (untouched)
+paths4 selectSingleNode(*[@id=1000000]): hr 80004005 (untouched)
+-- depth, preserveWhiteSpace off
+depth loadXML: hr 00000000 -1
+depth element "x" id "5" text ""
+depth element "y" id "3" text ""
+depth selectNodes(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectSingleNode(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectNodes(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectSingleNode(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectNodes(*[(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectSingleNode(*[(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectNodes(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectSingleNode(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectNodes(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectSingleNode(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 80004005 (untouched)
+depth selectNodes(*[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]): hr 80004005 (untouched)
+depth selectSingleNode(*[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s[s]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]): hr 80004005 (untouched)
+VarParseNumFromStr "12e2147483647" in 00000FFF: hr 00000000 cDig 2 flags 00000800 used 13 pwr10 2147483647
+VarParseNumFromStr "12e2147483647" in 00001FFF: hr 00000000 cDig 2 flags 00000800 used 13 pwr10 2147483647
+VarR8FromStr "12e2147483647": hr 8002000A bytes 40 C8 1C 80 00 00 00 00
+VarParseNumFromStr "1.5e-2147483648" in 00000FFF: hr 8002000A cDig 2 flags 00000100 used 3 pwr10 -1
+VarParseNumFromStr "1.5e-2147483648" in 00001FFF: hr 8002000A cDig 2 flags 00000100 used 3 pwr10 -1
+VarR8FromStr "1.5e-2147483648": hr 8002000A bytes 40 C8 1C 80 00 00 00 00
+VarParseNumFromStr "1e2147483647" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 2147483647
+VarParseNumFromStr "1e2147483647" in 00001FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 2147483647
+VarR8FromStr "1e2147483647": hr 8002000A bytes 40 C8 1C 80 00 00 00 00
+VarParseNumFromStr "0e99999999999" in 00000FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarParseNumFromStr "0e99999999999" in 00001FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarR8FromStr "0e99999999999": hr 8002000A bytes 40 C8 1C 80 00 00 00 00
+VarParseNumFromStr "1.0e-2147483648" in 00000FFF: hr 8002000A cDig 1 flags 00000100 used 3 pwr10 0
+VarParseNumFromStr "1.0e-2147483648" in 00001FFF: hr 8002000A cDig 1 flags 00000100 used 3 pwr10 0
+VarR8FromStr "1.0e-2147483648": hr 8002000A bytes 40 C8 1C 80 00 00 00 00
+VarParseNumFromStr "1e-99999999999" in 00000FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarParseNumFromStr "1e-99999999999" in 00001FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarR8FromStr "1e-99999999999": hr 8002000A bytes 40 C8 1C 80 00 00 00 00
+VarParseNumFromStr "0.1e-2147483648" in 00000FFF: hr 8002000A cDig 1 flags 00000100 used 3 pwr10 -1
+VarParseNumFromStr "0.1e-2147483648" in 00001FFF: hr 8002000A cDig 1 flags 00000100 used 3 pwr10 -1
+VarR8FromStr "0.1e-2147483648": hr 8002000A bytes 40 C8 1C 80 00 00 00 00
+VarParseNumFromStr "10e2147483647" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 13 pwr10 -2147483648
+VarParseNumFromStr "10e2147483647" in 00001FFF: hr 00000000 cDig 1 flags 00000800 used 13 pwr10 -2147483648
+VarR8FromStr "10e2147483647": hr 00000000 bytes 00 00 00 00 00 00 00 00
+VarParseNumFromStr "&H123x" in 00000FFF: hr 00000000 cDig 3 flags 00000040 used 5 pwr10 0
+VarParseNumFromStr "&H123x" in 00001FFF: hr 80020005 cDig 3 flags 00000040 used 5 pwr10 0
+VarR8FromStr "&H123x": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
+VarParseNumFromStr "&H123456x" cDig 2 in 00001FFF: hr 8002000A flags 00000040 used 8
+VarI4FromStr "&H1234567890ABCDEF1234567890ABCDEx": hr 8002000A
+VarR4FromStr "-0": hr 00000000 bytes 00 00 00 00
+VarR8FromStr "-0": hr 00000000 bytes 00 00 00 00 00 00 00 00
+VariantChangeType R4 "-0": hr 00000000 bytes 00 00 00 00
+VarR4FromStr "-1e-400": hr 00000000 bytes 80 00 00 00
+VarR8FromStr "-1e-400": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VariantChangeType R4 "-1e-400": hr 00000000 bytes 80 00 00 00
+VarR4FromStr "(0)": hr 00000000 bytes 00 00 00 00
+VarR8FromStr "(0)": hr 00000000 bytes 00 00 00 00 00 00 00 00
+VariantChangeType R4 "(0)": hr 00000000 bytes 00 00 00 00
+VarR4FromStr "0-": hr 00000000 bytes 00 00 00 00
+VarR8FromStr "0-": hr 00000000 bytes 00 00 00 00 00 00 00 00
+VariantChangeType R4 "0-": hr 00000000 bytes 00 00 00 00
+VariantChangeType VT_BOOL "#FALSE#": hr 80020005 vt 0 0
+VariantChangeType VT_BOOL "#false#": hr 80020005 vt 0 0
+VariantChangeType VT_BOOL "#true#": hr 80020005 vt 0 0
+VariantChangeType VT_BOOL "TRUE": hr 00000000 vt 11 -1
+VariantChangeType VT_BOOL "FALSE": hr 00000000 vt 11 0
+VarParseNumFromStr "1e2147483646" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 2147483646
+VarParseNumFromStr "1e2147483640" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 2147483640
+VarParseNumFromStr "1e2147483639" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 2147483639
+VarParseNumFromStr "1e2147483638" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 2147483638
+VarParseNumFromStr "1e999999999" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 11 pwr10 999999999
+VarParseNumFromStr "1e214748364" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 11 pwr10 214748364
+VarParseNumFromStr "1e214748365" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 11 pwr10 214748365
+VarParseNumFromStr "1e2000000000" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 2000000000
+VarParseNumFromStr "1e-2147483647" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 13 pwr10 -2147483647
+VarParseNumFromStr "1e-2147483640" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 13 pwr10 -2147483640
+VarParseNumFromStr "1e-2147483639" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 13 pwr10 -2147483639
+VarParseNumFromStr "1e-999999999" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 -999999999
+VarParseNumFromStr "1e-214748365" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 12 pwr10 -214748365
+VarParseNumFromStr "1.5e-214748364" in 00000FFF: hr 00000000 cDig 2 flags 00000900 used 14 pwr10 -214748365
+VarParseNumFromStr "0.1e2147483639" in 00000FFF: hr 00000000 cDig 1 flags 00000900 used 14 pwr10 2147483638
+VarParseNumFromStr "10e2147483638" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 13 pwr10 2147483639
+VarParseNumFromStr "1e0000000000002" in 00000FFF: hr 00000000 cDig 1 flags 00000800 used 15 pwr10 2
+VarParseNumFromStr "&H123456" cDig 2 in 00000FFF: hr 8002000A cDig 2 flags 00000040 used 8 pwr10 0
+VarParseNumFromStr "&H123456" cDig 2 in 00001FFF: hr 8002000A cDig 2 flags 00000040 used 8 pwr10 0
+VarParseNumFromStr "&H123456x" cDig 2 in 00000FFF: hr 8002000A cDig 2 flags 00000040 used 8 pwr10 0
+VarParseNumFromStr "&H123456x" cDig 2 in 00001FFF: hr 8002000A cDig 2 flags 00000040 used 8 pwr10 0
 done

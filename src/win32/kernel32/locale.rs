@@ -792,19 +792,24 @@ pub(super) fn get_number_format_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Ok((negative, n, format, _, _)) = number_arguments(cpu, args, false)? else {
         return Some(0);
     };
-    let text = if !negative {
-        n
-    } else {
-        let parts: [&[u8]; 3] = match format.negative_order {
-            0 => [b"(", &n, b")"],
-            1 => [b"-", &n, b""],
-            2 => [b"- ", &n, b""],
-            3 => [b"", &n, b"-"],
-            _ => [b"", &n, b" -"],
-        };
-        parts.concat()
-    };
+    let text = signed(negative, &n, format.negative_order);
     put_text(cpu, args[4], args[5], &text)
+}
+
+/// GetNumberFormat's number `n` with its sign as the order `negative_order`
+/// (NUMBERFMT's NegativeOrder) puts it.
+fn signed(negative: bool, n: &[u8], negative_order: u32) -> Vec<u8> {
+    if !negative {
+        return n.to_vec();
+    }
+    let parts: [&[u8]; 3] = match negative_order {
+        0 => [b"(", n, b")"],
+        1 => [b"-", n, b""],
+        2 => [b"- ", n, b""],
+        3 => [b"", n, b"-"],
+        _ => [b"", n, b" -"],
+    };
+    parts.concat()
 }
 
 /// GetCurrencyFormatA: as GetNumberFormatA, with the currency's symbol
@@ -813,7 +818,13 @@ pub(super) fn get_currency_format_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     let Ok((negative, n, format, positive, s)) = number_arguments(cpu, args, true)? else {
         return Some(0);
     };
-    let (n, s) = (&n[..], &s[..]);
+    let text = money(negative, &n, &s, positive, format.negative_order);
+    put_text(cpu, args[4], args[5], &text)
+}
+
+/// GetCurrencyFormat's amount `n` with the symbol `s` and its sign as the
+/// orders (CURRENCYFMT's PositiveOrder and NegativeOrder) put them.
+fn money(negative: bool, n: &[u8], s: &[u8], positive: u32, negative_order: u32) -> Vec<u8> {
     let parts: Vec<&[u8]> = if !negative {
         match positive {
             0 => vec![s, n],
@@ -822,7 +833,7 @@ pub(super) fn get_currency_format_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
             _ => vec![n, b" ", s],
         }
     } else {
-        match format.negative_order {
+        match negative_order {
             0 => vec![b"(", s, n, b")"],
             1 => vec![b"-", s, n],
             2 => vec![s, b"-", n],
@@ -841,5 +852,89 @@ pub(super) fn get_currency_format_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
             _ => vec![b"(", n, b" ", s, b")"],
         }
     };
-    put_text(cpu, args[4], args[5], &parts.concat())
+    parts.concat()
+}
+
+// What OLEAUT32's VarFormat functions take from the locales.
+
+/// The information `lctype` (GetLocaleInfo's LCTYPE, without flags) of
+/// the locale `lcid`, as Unicode.
+pub(crate) fn locale_text(cpu: &Cpu, lcid: u32, lctype: u32) -> Option<Vec<u16>> {
+    let l = nls::locale_of(cpu, lcid)?;
+    info(l, lctype).map(|t| wide(&t))
+}
+
+/// The date `st` in the picture `picture`, or the locale's long or short
+/// date, as GetDateFormatW makes it.
+pub(crate) fn date_text(
+    cpu: &Cpu,
+    lcid: u32,
+    st: &SystemTime,
+    picture: Option<&[u16]>,
+    long: bool,
+) -> Option<Vec<u16>> {
+    let l = nls::locale_of(cpu, lcid)?;
+    let kind = if long { LOCALE_SLONGDATE } else { LOCALE_SSHORTDATE };
+    let format = match picture {
+        Some(p) => p.to_vec(),
+        None => wide(&info(l, kind)?),
+    };
+    Some(format_date_time(l, &format, st, 0, true))
+}
+
+/// The time `st` in the locale's format, without what the TIME_ `flags`
+/// leave out, as GetTimeFormatW makes it.
+pub(crate) fn time_text(cpu: &Cpu, lcid: u32, st: &SystemTime, flags: u32) -> Option<Vec<u16>> {
+    let l = nls::locale_of(cpu, lcid)?;
+    Some(format_date_time(l, &wide(l.info.time_format), st, flags, false))
+}
+
+/// How VarFormatNumber, VarFormatPercent and VarFormatCurrency want a
+/// number written; None takes the locale's.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct NumberStyle {
+    pub digits: Option<u32>,
+    pub leading_zero: Option<bool>,
+    /// In parentheses when negative, or with a minus sign.
+    pub parens: Option<bool>,
+    /// Digits in the locale's groups, or none.
+    pub grouping: Option<bool>,
+}
+
+/// The number `value` ('-', digits, '.', digits) as GetNumberFormatW or,
+/// for `money`, GetCurrencyFormatW writes it with the locale's format
+/// changed as `style` says. None for a number it can't read.
+pub(crate) fn number_text(
+    cpu: &Cpu,
+    lcid: u32,
+    value: &str,
+    style: NumberStyle,
+    money_format: bool,
+) -> Option<Vec<u16>> {
+    let l = nls::locale_of(cpu, lcid)?;
+    let page = l.ansi();
+    let mut format = locale_number_format(l, page, money_format);
+    format.digits = style.digits.unwrap_or(2);
+    if let Some(zero) = style.leading_zero {
+        format.leading_zero = zero;
+    }
+    if style.grouping == Some(false) {
+        format.grouping = Vec::new();
+    }
+    match (style.parens, money_format) {
+        (Some(true), _) => format.negative_order = 0,
+        (Some(false), false) => format.negative_order = 1,
+        // A minus sign before the symbol, as the locale's order 1 has.
+        (Some(false), true) => format.negative_order = 1,
+        (None, _) => {}
+    }
+    let (negative, whole, fraction) = parse_number(value.as_bytes())?;
+    let n = format_digits(&whole, &fraction, &format);
+    let text = if money_format {
+        let positive = l.info.currency_order.parse().unwrap_or(0);
+        money(negative, &n, &encode(page, l.info.currency), positive, format.negative_order)
+    } else {
+        signed(negative, &n, format.negative_order)
+    };
+    Some(page.decode(&text))
 }

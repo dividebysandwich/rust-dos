@@ -149,6 +149,11 @@ pub struct Env {
     /// (`profile::Loc`), which its code stores in `profile::WORD` as it is
     /// entered.
     pub profile: Option<u64>,
+    /// The FPU's control word as the block is translated. It picks which
+    /// rounding of a sum the x86-64 code has inline (`x64::Gen::fpu_sum`),
+    /// and isn't part of the block's key: the code checks the control word
+    /// as it runs, and takes the exact routine where it differs.
+    pub fpu_control: u16,
 }
 
 /// Paging is on.
@@ -736,7 +741,7 @@ mod engine {
                 let mode = crate::profile::Mode::of(cpu.pe(), cpu.v86(), key.mode & 1 != 0);
                 crate::profile::Loc::guest(crate::profile::Engine::Jit, mode, cpu.cs(), key.eip).0
             });
-            let env = Env { ram_len: self.ram_len, bits: key.mode, profile };
+            let env = Env { ram_len: self.ram_len, bits: key.mode, profile, fpu_control: cpu.fpu_control };
             let code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
             let base = match self.mem.add(&code.bytes) {
                 Some(base) => base,

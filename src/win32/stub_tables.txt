@@ -2342,6 +2342,17 @@ CoFileTimeNow
 OleCreateMenuDescriptor
 OleDestroyMenuDescriptor
 CoLockObjectExternal
+OleRegGetMiscStatus
+CreateOleAdviseHolder
+IOleAdviseHolder_QueryInterface
+IOleAdviseHolder_AddRef
+IOleAdviseHolder_Release
+IOleAdviseHolder_Advise
+IOleAdviseHolder_Unadvise
+IOleAdviseHolder_EnumAdvise
+IOleAdviseHolder_SendOnRename
+IOleAdviseHolder_SendOnSave
+IOleAdviseHolder_SendOnClose
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -3250,6 +3261,11 @@ ExtractIconEx
 ExtractIconExW
 Control_RunDLL
 DisplayDialogProc
+IUniformResourceLocatorA_SetURL
+IUniformResourceLocatorA_GetURL
+IUniformResourceLocator_InvokeCommand
+IUniformResourceLocatorW_SetURL
+IUniformResourceLocatorW_GetURL
 
 DLL COMCTL32.DLL
 InitCommonControls
@@ -3370,6 +3386,8 @@ ListViewEditProc
 _TrackMouseEvent
 AnimateWndProc
 HotkeyWndProc
+DateTimeWndProc
+MonthCalWndProc
 
 DLL COMDLG32.DLL
 ChooseColorA
@@ -3978,6 +3996,81 @@ RegisterActiveObject
 RevokeActiveObject
 GetActiveObject
 DllGetClassObject
+SafeArrayAllocDescriptorEx
+SafeArrayCreateEx
+SafeArrayCopyData
+SafeArrayGetIID
+SafeArraySetIID
+SafeArrayGetRecordInfo
+SafeArraySetRecordInfo
+GetRecordInfoFromTypeInfo
+GetRecordInfoFromGuids
+IRecordInfo_QueryInterface
+IRecordInfo_AddRef
+IRecordInfo_Release
+IRecordInfo_RecordInit
+IRecordInfo_RecordClear
+IRecordInfo_RecordCopy
+IRecordInfo_GetGuid
+IRecordInfo_GetName
+IRecordInfo_GetSize
+IRecordInfo_GetTypeInfo
+IRecordInfo_GetField
+IRecordInfo_GetFieldNoCopy
+IRecordInfo_PutField
+IRecordInfo_PutFieldNoCopy
+IRecordInfo_GetFieldNames
+IRecordInfo_IsMatchingType
+IRecordInfo_RecordCreate
+IRecordInfo_RecordCreateCopy
+IRecordInfo_RecordDestroy
+VarFormat
+VarFormatDateTime
+VarFormatNumber
+VarFormatPercent
+VarFormatCurrency
+VarWeekdayName
+VarMonthName
+VarAdd
+VarAnd
+VarCat
+VarDiv
+VarEqv
+VarIdiv
+VarImp
+VarMod
+VarMul
+VarOr
+VarPow
+VarSub
+VarXor
+VarAbs
+VarFix
+VarInt
+VarNeg
+VarNot
+VarRound
+VarCmp
+VarDecAdd
+VarDecCmp
+VarBstrCat
+VarCyMulI4
+VarBstrCmp
+OleLoadPictureEx
+VarTokenizeFormatString
+VarFormatFromTokens
+VarBstrFromDate
+IEnumConnections_QueryInterface
+IEnumConnections_AddRef
+IEnumConnections_Release
+IEnumConnections_Next
+IEnumConnections_Skip
+IEnumConnections_Reset
+IEnumConnections_Clone
+VarBstrFromBool
+VarR8FromCy
+VarR8FromDec
+VarI1FromI2
 
 DLL ADVPACK.DLL
 IsNTAdmin

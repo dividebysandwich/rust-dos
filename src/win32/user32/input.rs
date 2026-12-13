@@ -1221,7 +1221,7 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         }
         r.top += height;
     }
-    if !window::is_child_style(style) && w.id != 0 {
+    if super::menu::has_bar(state, hwnd) {
         if y < r.top + m(15) {
             return HTMENU;
         }

@@ -1,0 +1,12 @@
+GetVersion c0000a04
+image 00400000, SizeOfImage 9000, end 00409000
+last page 00408000: VirtualQuery = 28, base 00408000, alloc 00400000, alloc prot 1, size 1000, state 1000, prot 2, type 20000; IsBadReadPtr 0
+after 00409000: VirtualQuery = 28, base 00409000, alloc 00400000, alloc prot 1, size 7000, state 2000, prot 1, type 20000; IsBadReadPtr 1
+after 0040a000: VirtualQuery = 28, base 0040a000, alloc 00400000, alloc prot 1, size 6000, state 2000, prot 1, type 20000; IsBadReadPtr 1
+after 0040b000: VirtualQuery = 28, base 0040b000, alloc 00400000, alloc prot 1, size 5000, state 2000, prot 1, type 20000; IsBadReadPtr 1
+after 0040c000: VirtualQuery = 28, base 0040c000, alloc 00400000, alloc prot 1, size 4000, state 2000, prot 1, type 20000; IsBadReadPtr 1
+after 0040d000: VirtualQuery = 28, base 0040d000, alloc 00400000, alloc prot 1, size 3000, state 2000, prot 1, type 20000; IsBadReadPtr 1
+after 0040e000: VirtualQuery = 28, base 0040e000, alloc 00400000, alloc prot 1, size 2000, state 2000, prot 1, type 20000; IsBadReadPtr 1
+after 0040f000: VirtualQuery = 28, base 0040f000, alloc 00400000, alloc prot 1, size 1000, state 2000, prot 1, type 20000; IsBadReadPtr 1
+after 00410000: VirtualQuery = 28, base 00410000, alloc 00410000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+done

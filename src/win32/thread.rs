@@ -266,6 +266,143 @@ pub(super) fn charge(cpu: &mut Cpu) {
     }
 }
 
+/// `charge` at a switch of an idle skip's passes (`idle::thread_switched`):
+/// at `now`, the clock's microseconds and `Cpu::executed` there, to the
+/// thread `tid`, which gave the processor to another there. The skip
+/// replays the switches of its passes in their order, so each thread gets
+/// what it would have had if the passes had run.
+pub(crate) fn charge_switch(win32: &mut Win32, now: (u64, u64), tid: u32) {
+    if !win32.active() {
+        return;
+    }
+    let run_from = win32.run_mark.replace(now.0);
+    if let (Some(t0), Some((p, t))) = (run_from, find(win32, tid)) {
+        *win32.processes[p].threads[t].run_micros += now.0.saturating_sub(t0);
+    }
+    if let Some((t0, i0)) = win32.times.mark.replace(now) {
+        let e = win32.times.by_thread.entry(tid).or_default();
+        e.0 += now.0.saturating_sub(t0);
+        e.1 += now.1.saturating_sub(i0);
+    }
+}
+
+/// What the switches between threads keep outside RAM, which an idle proof
+/// that follows them (`idle::thread_switched`) compares between the
+/// visits of its head: each thread's saved state and what it waits for,
+/// which process and thread run, and the threads preempted. What a thread
+/// has run (`charge`) and when the running one's turn started aren't in
+/// it: they move on with the passes, and a skip moves them on as the
+/// passes would have.
+#[derive(PartialEq)]
+pub(crate) struct Rotation {
+    running: usize,
+    preempted: Vec<(u32, u64)>,
+    threads: Vec<RotationThread>,
+}
+
+#[derive(PartialEq)]
+struct RotationThread {
+    current: bool,
+    id: u32,
+    ctx: Context,
+    fpu: Vec<u8>,
+    sse: Option<([u128; 8], u32)>,
+    dr: seh::DebugRegs,
+    suspended: u32,
+    priority: i32,
+    exit_code: Option<u32>,
+    /// The wait's objects, timeout, section and whether it waits for all.
+    wait: Option<(Vec<u32>, Option<u64>, u32, bool)>,
+    calls: usize,
+    apcs: usize,
+}
+
+impl Rotation {
+    /// Whether `other` is the same but for the general registers of the
+    /// threads' saved contexts, which may hold counts (`idle::count`).
+    pub(crate) fn same_but_registers(&self, other: &Rotation) -> bool {
+        let blank = |r: &Rotation| Rotation {
+            running: r.running,
+            preempted: r.preempted.clone(),
+            threads: r
+                .threads
+                .iter()
+                .map(|t| RotationThread {
+                    ctx: Context {
+                        gpr: [0; 8],
+                        ..t.ctx
+                    },
+                    fpu: t.fpu.clone(),
+                    wait: t.wait.clone(),
+                    ..*t
+                })
+                .collect(),
+        };
+        blank(self) == blank(other)
+    }
+
+    /// The general registers of thread `tid`'s saved context.
+    pub(crate) fn registers(&self, tid: u32) -> Option<[u32; 8]> {
+        self.threads.iter().find(|t| t.id == tid).map(|t| t.ctx.gpr)
+    }
+
+    /// The threads and their saved contexts' general registers.
+    pub(crate) fn all_registers(&self) -> impl Iterator<Item = (u32, [u32; 8])> + '_ {
+        self.threads.iter().map(|t| (t.id, t.ctx.gpr))
+    }
+}
+
+/// The general registers of thread `tid`'s saved context, which it gets
+/// back when it next runs.
+pub(crate) fn saved_registers(win32: &Win32, tid: u32) -> Option<[u32; 8]> {
+    let (p, t) = find(win32, tid)?;
+    Some(win32.processes[p].threads[t].ctx.gpr)
+}
+
+/// Set general register `index` of thread `tid`'s saved context to
+/// `value`.
+pub(crate) fn set_saved_register(win32: &mut Win32, tid: u32, index: usize, value: u32) {
+    if let Some((p, t)) = find(win32, tid) {
+        win32.processes[p].threads[t].ctx.gpr[index] = value;
+    }
+}
+
+/// The state of the threads that `Rotation` compares.
+pub(crate) fn rotation(win32: &Win32) -> Rotation {
+    let threads = win32
+        .processes
+        .iter()
+        .flat_map(|process| {
+            process
+                .threads
+                .iter()
+                .enumerate()
+                .map(move |(t, thread)| RotationThread {
+                    current: process.current == Some(t),
+                    id: thread.id,
+                    ctx: thread.ctx,
+                    fpu: thread.fpu.clone(),
+                    sse: thread.sse,
+                    dr: thread.dr,
+                    suspended: thread.suspended,
+                    priority: thread.priority,
+                    exit_code: thread.exit_code,
+                    wait: thread
+                        .wait
+                        .as_ref()
+                        .map(|w| (w.objects.clone(), w.deadline, w.section, w.all)),
+                    calls: thread.calls.len(),
+                    apcs: thread.apcs.len(),
+                })
+        })
+        .collect();
+    Rotation {
+        running: win32.running,
+        preempted: win32.preempted.clone(),
+        threads,
+    }
+}
+
 /// The emulated microseconds and instructions each thread has had since
 /// the first ran or the last load, by thread id, 0 for the idle loop:
 /// `thread_times` in the debug server's `/api/win32`.
@@ -529,6 +666,18 @@ pub fn reschedule(cpu: &mut Cpu) {
 /// while the main thread waits for the retrace in SwapBuffers, and the
 /// host ran the spin several times slower than the emulated time it
 /// covered (#1007).
+///
+/// Where another thread of the same process takes the turn, a proof
+/// follows the switch too (`idle::thread_switched`): threads that all
+/// wait in Sleep(0) loops hand the processor round in the same order,
+/// and the passes of that round are a busy-wait loop like one thread's,
+/// as Star Trek: Generations' three threads wait for a film's next frame
+/// (#3939). The proof compares what the switches keep outside RAM
+/// (`Rotation`), counts the threads keep in their registers included,
+/// and a skip charges each thread its share of the passes skipped
+/// (`charge_switch`). A switch to another process's thread, or
+/// to or from a Win16 task, which loads more than the thread's context,
+/// ends the proof.
 pub fn yield_turn(cpu: &mut Cpu) -> bool {
     let win32 = &mut cpu.bus.win32;
     let Some(running) = current(win32) else {
@@ -549,8 +698,16 @@ pub fn yield_turn(cpu: &mut Cpu) -> bool {
     });
     match next {
         Some(at) => {
+            let from = win32.processes[running.0].threads[running.1].id;
+            let to = win32.processes[at.0].threads[at.1].id;
+            let follows = at.0 == running.0
+                && !crate::win16::is_task(win32, from)
+                && !crate::win16::is_task(win32, to);
             save(cpu, Context::of(cpu));
             enter(cpu, at);
+            if follows {
+                crate::idle::thread_switched(cpu, from, to);
+            }
             true
         }
         None => {

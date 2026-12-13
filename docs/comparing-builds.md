@@ -256,12 +256,28 @@ change is treated as one whose series isn't a clear win (below). Only a
 first pair that shows the branch ahead goes on to the series, a `run`
 of the same scene.
 
+A large gain doesn't need the whole series. When the first pair shows
+the branch ahead by 20 % or more, with the work matched, the series may
+be stopped once it has 3 counted pairs and 2 control pairs, if every
+counted pair shows the branch ahead by 20 % or more, and by at least 5
+times the largest distance of a control pair from 0 (control pairs of a
+quiet session differ by a few percent). The stopped series counts as a
+clear win, as "faster" with no flag would (below). Stop it only between
+pairs, ending only the tool's own processes. The description gives each
+counted and control pair's figure, and says that the series was stopped
+under this rule. A gain that size is many times a session's noise, and
+the 12 pairs a series takes would hold the machine for half an hour or
+more without changing the verdict. The regression programs are timed in
+full all the same: a large gain on the program the change is for says
+nothing about the others.
+
 - With `measure` `cpu` at fixed `cycles`, "faster" means less host CPU
   for the same emulated work. A change that lowers the program's CPU
   use without moving its frame rate either way is a win as much as one
   that raises the frame rate.
-- A clear win is a series' verdict "faster" with no flag, and only that
-  goes on to the regression programs. A first pair can't show one, as
+- A clear win is a series' verdict "faster" with no flag, or a series
+  stopped under the large-gain rule above, and only that goes on to the
+  regression programs. A first pair can't show one, as
   it has no spread, and nor can a `check`: it asks only whether the
   branch is over 2 % slower, and its first pair at -2 % or better ends
   it with no interval, so a gain of any size reads "not over 2% slower

@@ -42,7 +42,9 @@ How it is built is in
 The built-in Windows is Windows 95 unless `win32_version` says `98` or
 `98se`. Under Windows 95 a program that imports a function Windows 98
 added doesn't start, and its message names the setting. Most games and
-setups were tested with `win32_version=98se`.
+setups were tested with `win32_version=98se`. Windows 95's desktop is
+640x480, and Windows 98's and 98 SE's is 800x600, unless
+[`win32_desktop`](../CONFIGURATION.md#emulator) sets another size.
 
 When a game doesn't run, the [log file](../REFERENCE.md#log-file) says what
 the built-in Windows did last: its `[W32]` lines name each call, and the
@@ -253,11 +255,20 @@ aren't used yet.
 
 ### Its programs with `win32=auto`
 
-With `win32=auto`, the built-in programs below, Notepad, WinHelp,
-RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a
-directory listing until the built-in Windows starts, but the DOS prompt,
-a batch file and DOS's EXEC find them by their paths, and starting one
-starts the built-in Windows.
+With `win32=auto`, the built-in programs below, Explorer, Notepad,
+WinHelp, RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't
+in a directory listing until the built-in Windows starts, but the DOS
+prompt, a batch file and DOS's EXEC find them by their paths, and
+starting one starts the built-in Windows.
+
+### Explorer
+
+`C:\WINDOWS\EXPLORER.EXE` is there, as on Windows 98 SE, for setups
+that start it as they end, on the Start menu folder they made, as
+Business Tycoon's does. It ends with exit code 1 without opening a
+window, so the setup ends without an error. On Windows 98 SE the
+Explorer a program starts also ends with exit code 1, and a window for
+the folder stays open after it.
 
 ### Notepad
 

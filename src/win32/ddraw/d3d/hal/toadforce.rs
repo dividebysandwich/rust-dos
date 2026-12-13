@@ -73,6 +73,7 @@ use crate::toadforce::level1::{
 };
 use crate::toadforce::{caps, regs};
 use crate::win32::screen;
+use std::collections::HashMap;
 
 mod direct;
 pub use direct::Source;
@@ -132,13 +133,79 @@ crate::state_fields!(Cached {
     texture
 });
 
+/// The HAL's copies in the order they were made, with the places of
+/// each surface's copies among them. A game keeps hundreds of copies,
+/// and every draw looks up those of its textures: by the surface, it
+/// doesn't go through all of them. A saved state has the copies alone.
+#[derive(Clone, Debug, Default)]
+pub struct Copies {
+    list: Vec<Cached>,
+    /// For each surface with copies, their places in `list`, in order.
+    by_surface: HashMap<u32, Vec<usize>>,
+}
+
+impl Copies {
+    /// The places of the copies of the surface `id`, in order.
+    fn of(&self, id: u32) -> &[usize] {
+        self.by_surface.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    fn push(&mut self, copy: Cached) {
+        let place = self.list.len();
+        self.by_surface.entry(copy.surface).or_default().push(place);
+        self.list.push(copy);
+    }
+
+    /// Take out the copies `gone` picks, keeping the others in order.
+    /// `cached` asks for a surface's old copies before it makes a new
+    /// one, and a texture copied for the first time has none: a call
+    /// that takes none leaves the places as they are.
+    fn take(&mut self, gone: impl Fn(&Cached) -> bool) -> Vec<Cached> {
+        let taken: Vec<Cached> = self.list.extract_if(.., |c| gone(c)).collect();
+        if !taken.is_empty() {
+            self.index();
+        }
+        taken
+    }
+
+    fn clear(&mut self) {
+        self.list.clear();
+        self.by_surface.clear();
+    }
+
+    /// The places of the copies in `list`. A surface's list of places is
+    /// emptied and filled again, so that letting a copy go doesn't make
+    /// every other surface's list anew.
+    fn index(&mut self) {
+        for places in self.by_surface.values_mut() {
+            places.clear();
+        }
+        for (place, copy) in self.list.iter().enumerate() {
+            self.by_surface.entry(copy.surface).or_default().push(place);
+        }
+        self.by_surface.retain(|_, places| !places.is_empty());
+    }
+}
+
+impl crate::savestate::State for Copies {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.list.save(w);
+    }
+
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        self.list.load(r)?;
+        self.index();
+        Ok(())
+    }
+}
+
 /// What the HAL keeps between draws.
 #[derive(Clone, Debug, Default)]
 pub struct Hal {
     /// The process whose devices draw: the copies are in its video
     /// memory.
     pub pid: u32,
-    pub textures: Vec<Cached>,
+    pub textures: Copies,
     /// A count of binds, for the least recently used copy.
     pub clock: u32,
     /// What the card has of the HAL's state, as far as the HAL knows,
@@ -350,9 +417,12 @@ fn used_again(cpu: &mut Cpu) {
         return;
     };
     let copies = k.copies;
-    for c in hal.textures.iter_mut() {
-        if copies.iter().any(|&(id, _)| id != 0 && id == c.surface) {
-            c.used = clock;
+    let textures = &mut hal.textures;
+    for (id, _) in copies.into_iter().filter(|&(id, _)| id != 0) {
+        // A surface in two stages has its copies marked twice, to the
+        // same time.
+        for &place in textures.by_surface.get(&id).into_iter().flatten() {
+            textures.list[place].used = clock;
         }
     }
 }
@@ -1311,8 +1381,8 @@ fn bind_as(
         });
         if unit == 0 {
             first_alpha = surface
-                .and_then(|id| state(cpu).surface(id))
-                .map(|s| s.format.a != 0);
+                .filter(|&id| state(cpu).surface(id).is_some())
+                .map(|id| super::super::texture::has_alpha(cpu, id));
         }
         let (i, handle) = (unit as usize, unit + 1);
         match texture {
@@ -1625,15 +1695,17 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     // texture's has the palette's colors, and a keyed copy the color key.
     let mut variant = key.to_vec();
     if paletted {
-        variant.extend(super::voodoo::palette(cpu, id));
+        variant.extend(super::super::texture::palette_argb(cpu, id));
     }
     let variant = hash_words(&variant);
     let clock = hal(cpu).clock;
-    if let Some(c) = hal(cpu)
-        .textures
-        .iter_mut()
-        .find(|c| c.surface == id && c.uniqueness == uniqueness && c.variant == variant)
-    {
+    let textures = &mut hal(cpu).textures;
+    let found = textures.of(id).iter().copied().find(|&place| {
+        let c = &textures.list[place];
+        c.uniqueness == uniqueness && c.variant == variant
+    });
+    if let Some(place) = found {
+        let c = &mut textures.list[place];
         c.used = clock;
         return Some(c.texture.clone());
     }
@@ -1675,11 +1747,7 @@ fn stamp(st: &super::super::super::State, s: &surface::Surface) -> u32 {
 fn forget(cpu: &mut Cpu, gone: impl Fn(&Cached) -> bool) {
     // A kept bind may name one of them.
     hal(cpu).told.drop_kept();
-    let (drop, keep): (Vec<Cached>, Vec<Cached>) = std::mem::take(&mut hal(cpu).textures)
-        .into_iter()
-        .partition(|c| gone(c));
-    hal(cpu).textures = keep;
-    for c in drop {
+    for c in hal(cpu).textures.take(gone) {
         display::free(cpu, c.start);
     }
 }
@@ -1694,7 +1762,7 @@ fn room(cpu: &mut Cpu, len: u32) -> Option<u32> {
         if let Ok(at) = display::alloc_past_queue(cpu, len.max(4)) {
             return Some(at);
         }
-        let textures = &hal(cpu).textures;
+        let textures = &hal(cpu).textures.list;
         let oldest = textures
             .iter()
             .map(|c| c.used)
@@ -1779,7 +1847,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
         // The top level alone: the levels below it halve another size.
         levels.truncate(1);
     }
-    let pal = super::voodoo::palette(cpu, id);
+    let pal = super::super::texture::palette_argb(cpu, id);
     let mut images = Vec::new();
     for (n, level) in levels.iter().enumerate() {
         for &face in level {
@@ -1860,7 +1928,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
 /// that the surfaces made next, such as an OpenGL context's buffers for
 /// a larger window, can't take from them.
 pub fn surface_destroyed(cpu: &mut Cpu, id: u32) {
-    if hal(cpu).textures.iter().any(|c| c.surface == id) {
+    if !hal(cpu).textures.of(id).is_empty() {
         forget(cpu, |c| c.surface == id);
     }
 }
@@ -2565,6 +2633,49 @@ mod tests {
     use super::*;
     use crate::toadforce::command;
     use crate::toadforce::level1::{Command, Indices, Vertices};
+
+    /// A copy of the surface `surface`, told apart by `start`.
+    fn copy(surface: u32, start: u32) -> Cached {
+        Cached {
+            surface,
+            start,
+            ..Cached::default()
+        }
+    }
+
+    /// The `start`s of the copies of `surface`, by `Copies::of`.
+    fn starts(copies: &Copies, surface: u32) -> Vec<u32> {
+        copies.of(surface).iter().map(|&place| copies.list[place].start).collect()
+    }
+
+    #[test]
+    fn copies_find_each_surface_s_copies_in_order_after_any_change() {
+        let mut copies = Copies::default();
+        for (surface, start) in [(7, 1), (9, 2), (7, 3), (5, 4), (9, 5)] {
+            copies.push(copy(surface, start));
+        }
+        assert_eq!(starts(&copies, 7), [1, 3]);
+        assert_eq!(starts(&copies, 9), [2, 5]);
+        assert_eq!(starts(&copies, 8), [] as [u32; 0]);
+        let taken = copies.take(|c| c.start == 2 || c.surface == 5);
+        let taken: Vec<u32> = taken.iter().map(|c| c.start).collect();
+        assert_eq!(taken, [2, 4]);
+        assert_eq!(starts(&copies, 7), [1, 3]);
+        assert_eq!(starts(&copies, 9), [5]);
+        assert_eq!(starts(&copies, 5), [] as [u32; 0]);
+        // A saved state has the list, and its places come back with it.
+        let mut w = crate::savestate::Writer::new();
+        crate::savestate::State::save(&copies, &mut w);
+        let mut loaded = Copies::default();
+        loaded.push(copy(1, 99));
+        crate::savestate::State::load(&mut loaded, &mut crate::savestate::Reader::new(&w.buf))
+            .expect("the copies load back");
+        assert_eq!(starts(&loaded, 7), [1, 3]);
+        assert_eq!(starts(&loaded, 9), [5]);
+        assert_eq!(starts(&loaded, 1), [] as [u32; 0]);
+        loaded.clear();
+        assert_eq!(starts(&loaded, 7), [] as [u32; 0]);
+    }
 
     #[test]
     fn nonzero_boolean_render_states_enable_the_toadforce_state() {

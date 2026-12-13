@@ -350,6 +350,54 @@ fn a_program_starts_a_win32_program() {
     assert!(log.contains("WIN32.EXE ended with exit code 9"), "{log}");
 }
 
+/// A Win32 GUI program that ends with 7 when GetStdHandle gives
+/// INVALID_HANDLE_VALUE for standard output, and with 2 when it gives a
+/// handle.
+fn win32_std_output_check() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let iat = b.imports(&[("KERNEL32.dll", &[pe::Imp::Name("GetStdHandle")])]);
+    let get = iat[0][0];
+    let mut text = vec![0x6A, 0xF5, 0xFF, 0x15]; // push -11; call [GetStdHandle]
+    text.extend_from_slice(&get.to_le_bytes());
+    text.extend_from_slice(&[
+        0x83, 0xF8, 0xFF, // cmp eax,-1
+        0xB8, 0x07, 0x00, 0x00, 0x00, // mov eax,7
+        0x74, 0x05, // je over the next
+        0xB8, 0x02, 0x00, 0x00, 0x00, // mov eax,2
+        0xC3, // ret
+    ]);
+    let rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(rva);
+    b.build()
+}
+
+#[test]
+fn a_win32_gui_program_that_a_task_starts_has_no_standard_handles() {
+    // WinExec("C:\WIN32.EXE") of a Win32 GUI program, which isn't given
+    // standard handles: it has none, as one that a DOS box on Windows 98
+    // SE starts has none (fixtures/probe-gui-std-handles), though the
+    // Win16 process the task runs in has DOS's handles. It ends with 7
+    // when GetStdHandle gives INVALID_HANDLE_VALUE.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1) // SW_SHOWNORMAL
+        .call("KERNEL", WIN_EXEC)
+        .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let (_, log) = run_with("win32_child_std", program(&code, CODE), |_, base| {
+        fs::write(base.join("WIN32.EXE"), win32_std_output_check()).unwrap();
+    });
+    assert!(log.contains("WIN32.EXE ended with exit code 7"), "{log}");
+}
+
 /// A Win32 program that makes the file C:\MARK.TXT and ends, without
 /// waiting for input.
 fn win32_marker() -> Vec<u8> {

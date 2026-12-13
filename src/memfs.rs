@@ -3,7 +3,7 @@
 //! images, whose trees point at the files' sectors on the disc.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// The contents of a file: built into the program, or made at startup.
 pub type Bytes = Cow<'static, [u8]>;
@@ -187,6 +187,29 @@ impl MemFs {
             .find(same)
     }
 
+    /// The entries of the directory `dir` that `resolve` finds by their
+    /// long names, as (DOS name, long name): of the entries whose long
+    /// names are the same but for case, the first, as `find_long` takes
+    /// it, where that long name is no entry's DOS name in any case. One
+    /// pass, for a directory of thousands of entries.
+    pub fn found_by_long_name(&self, dir: &str) -> Vec<(String, String)> {
+        let entries = self.list(dir);
+        let dos_names: HashSet<&str> = entries.iter().map(|&(name, _)| name).collect();
+        let mut seen = HashSet::new();
+        let mut found = Vec::new();
+        for (name, _) in entries {
+            let Some(long) = self.long_name(&Self::join(dir, name)) else {
+                continue;
+            };
+            if seen.insert(long.to_lowercase())
+                && !dos_names.contains(long.to_ascii_uppercase().as_str())
+            {
+                found.push((name.to_string(), long.to_string()));
+            }
+        }
+        found
+    }
+
     /// The path of the entry `name` of the directory `dir`.
     fn join(dir: &str, name: &str) -> String {
         if dir.is_empty() {
@@ -271,6 +294,61 @@ mod tests {
         assert_eq!(fs.dir_record("DATA\\LEVELS\\ONE.LVL"), None);
         assert!(fs.is_dir("DATA") && fs.is_dir("SOUND"));
         assert_eq!(MemFs::new().dir_record(""), None);
+    }
+
+    /// `found_by_long_name` gives what `resolve` finds by a long name:
+    /// not a long name that is a DOS name, of its own entry or another
+    /// one, and only the first of two the same but for case.
+    #[test]
+    fn found_by_long_name_is_what_resolve_finds() {
+        let mut fs = MemFs::new();
+        let entries = [
+            ("DATA_1\\GAME_01", Some("GAME.EXE")),
+            ("INSTALL_", Some("taken.txt")),
+            // The Kelvin sign is "k" in lower case.
+            ("KELVIN_1", Some("\u{212A}elvin.txt")),
+            ("KELVIN_2", Some("kelvin.TXT")),
+            ("NOLONG.TXT", None),
+            ("README.TXT", Some("ReadMe.txt")),
+            ("SETUP_44", Some("SETUP.EXE")),
+            ("SETUP_45", Some("Setup.exe")),
+            ("TAKEN.TXT", Some("Taken Before.txt")),
+        ];
+        for (path, long) in entries {
+            fs.insert(path, &b""[..]);
+            if let Some(long) = long {
+                fs.set_long_name(path, long);
+            }
+        }
+        fs.set_long_name("DATA_1", "Data");
+        let found = |dir: &str| -> Vec<(String, String)> {
+            let mut found = fs.found_by_long_name(dir);
+            found.sort();
+            found
+        };
+        let pair = |dos: &str, long: &str| (dos.to_string(), long.to_string());
+        assert_eq!(
+            found(""),
+            [
+                pair("DATA_1", "Data"),
+                pair("KELVIN_1", "\u{212A}elvin.txt"),
+                pair("SETUP_44", "SETUP.EXE"),
+                pair("TAKEN.TXT", "Taken Before.txt"),
+            ]
+        );
+        assert_eq!(found("DATA_1"), [pair("GAME_01", "GAME.EXE")]);
+        // Each entry with a long name: resolve finds it by that name just
+        // when found_by_long_name lists it, or when it is its DOS name.
+        for (path, long) in entries.iter().filter_map(|&(p, l)| Some((p, l?))) {
+            let (dir, name) = path.rsplit_once('\\').unwrap_or(("", path));
+            let mut components: Vec<&str> = dir.split('\\').filter(|c| !c.is_empty()).collect();
+            components.push(long);
+            let listed = found(dir).contains(&pair(name, long));
+            let own_dos_name = long.to_ascii_uppercase() == name;
+            let resolved = fs.resolve_cut(&components, true) == path;
+            assert_eq!(resolved, listed || own_dos_name, "{path} {long}");
+        }
+        assert_eq!(fs.resolve_cut(&["data"], true), "DATA_1");
     }
 
     /// A tree without long names, as a CD without Joliet's: DOS's calls

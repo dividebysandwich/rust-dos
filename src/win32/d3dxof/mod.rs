@@ -16,8 +16,10 @@ use std::collections::BTreeMap;
 const BAD_VALUE: u32 = 0x8876_0353;
 const BAD_ALLOC: u32 = 0x8876_0356;
 const NOT_FOUND: u32 = 0x8876_0357;
+const NOT_DONE_YET: u32 = 0x8876_0358;
 const FILE_NOT_FOUND: u32 = 0x8876_0359;
 const RESOURCE_NOT_FOUND: u32 = 0x8876_035A;
+const URL_NOT_FOUND: u32 = 0x8876_035B;
 const BAD_FILE_TYPE: u32 = 0x8876_035D;
 const BAD_FILE_VERSION: u32 = 0x8876_035E;
 const BAD_FILE_FLOAT_SIZE: u32 = 0x8876_035F;
@@ -34,6 +36,26 @@ const LOAD_FROM_RESOURCE: u32 = 1;
 const LOAD_FROM_MEMORY: u32 = 2;
 const LOAD_FROM_STREAM: u32 = 4;
 const LOAD_FROM_URL: u32 = 8;
+
+/// The source that the load options `flags` name. The d3dxof.dll of
+/// Windows 98 SE, DirectX 8.0a and DirectX 9.0c (one build, 4.6.2.436)
+/// takes the resource's bit first, then the memory's, then the URL's,
+/// then the stream's, and reads a file when none is set, whatever the
+/// bits above the low 4 hold (`fixtures/probe-d3dxof-load-options`): 3,
+/// 5, 7, 9, 0xB, 0xD and 0xF read a resource, 6, 0xA and 0xE memory, 0xC,
+/// 0x18, 0x1C, 0xFFFFFFF8 and 0xFFFFFFFC a URL, and 0x10 or 0xFFFFFFF0 a
+/// file (a `file:` URL given with them isn't found).
+fn load_source(flags: u32) -> u32 {
+    [
+        LOAD_FROM_RESOURCE,
+        LOAD_FROM_MEMORY,
+        LOAD_FROM_URL,
+        LOAD_FROM_STREAM,
+    ]
+    .into_iter()
+    .find(|&bit| flags & bit != 0)
+    .unwrap_or(LOAD_FROM_FILE)
+}
 
 const FILE: usize = 0;
 const ENUM: usize = 1;
@@ -471,19 +493,118 @@ fn guest_bytes(cpu: &mut Cpu, at: u32, size: u32) -> Result<Vec<u8>, u32> {
     Ok(bytes)
 }
 
+/// The file a URL that CreateEnumObject is given names, as the real
+/// D3DXOF reads it through URLMON, or None where it gives
+/// DXFILEERR_URLNOTFOUND. The probe (`fixtures/probe-d3dxof-load-options`,
+/// run with COM started and without) tried these forms, which the unit
+/// test below lists one by one:
+///
+/// - a path that starts with a drive (`C:\X.X`, `C:X.X`) reads the file;
+/// - so does a `file:` URL (`file:` and `FILE:` were tried) with zero to
+///   four slashes before its drive, or with a `localhost` host followed
+///   by `/` after no slashes, two or four, or by `\` after two; `|` after
+///   the drive letter is taken as `:` after zero to three slashes and
+///   after `localhost/`, also escaped as `%7C`, and the colon may be
+///   escaped as `%3A`;
+/// - `%XX` escapes are decoded (`B%41.X` reads `BA.X`, and a file
+///   named `B%41.X` isn't found by that name), a `%` without two hex
+///   digits stays (`A%G2B.X`, `T%`,
+///   `T%4`), and the name ends at a `?` (`X.X?x=1`, `X.X%3Fx`) or, in a
+///   `file:` URL, an escaped NUL (`X.X%00x`); `%5C` is a `\` there; a `#`
+///   stays part of the name;
+/// - a name without a drive (`X.X`, `\X.X`, `\\SERVER\SHARE\X.X`,
+///   `C|\X.X`, `C%3A\X.X`, `localhost/C:/X.X`), `localhost` after one or
+///   three slashes, and a URL of any other scheme (http, https, ftp,
+///   gopher, res and about were tried) aren't found, on the probe's
+///   machine, which has no network, as the emulated PC has none
+///   (wininet.rs).
+///
+/// Forms the probe didn't try follow the same rules: any case of `file`,
+/// any number of slashes, `localhost` followed by either separator, and
+/// escapes and NULs decoded alike in plain paths.
+fn url_file(url: &[u8]) -> Option<String> {
+    let has_drive = |s: &[u8]| s.len() >= 2 && s[0].is_ascii_alphabetic() && s[1] == b':';
+    let scheme_end = url.iter().position(|&c| c == b':').filter(|&end| {
+        end >= 2
+            && url[0].is_ascii_alphabetic()
+            && url[..end]
+                .iter()
+                .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(c))
+    });
+    let mut path = match scheme_end {
+        Some(end) if url[..end].eq_ignore_ascii_case(b"file") => {
+            let rest = &url[end + 1..];
+            let slashes = rest.iter().take_while(|&&c| c == b'/').count();
+            let mut rest = &rest[slashes..];
+            let host = rest.get(..10).filter(|host| {
+                host[..9].eq_ignore_ascii_case(b"localhost") && b"/\\".contains(&host[9])
+            });
+            if host.is_some() && matches!(slashes, 0 | 2 | 4) {
+                rest = &rest[10..];
+            }
+            let mut path = percent_decoded(rest);
+            if path.len() >= 2 && path[1] == b'|' {
+                path[1] = b':';
+            }
+            path
+        }
+        Some(_) => return None,
+        None if has_drive(url) => percent_decoded(url),
+        None => return None,
+    };
+    if let Some(end) = path.iter().position(|&c| c == b'?' || c == 0) {
+        path.truncate(end);
+    }
+    has_drive(&path).then(|| crate::dosstr::from_bytes(&path))
+}
+
+/// `text` with each `%XX` replaced by the byte XX; a `%` without two hex
+/// digits after it stays as it is.
+fn percent_decoded(text: &[u8]) -> Vec<u8> {
+    let digit = |at: usize| text.get(at).and_then(|&c| (c as char).to_digit(16));
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        match (text[i], digit(i + 1), digit(i + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high << 4 | low) as u8);
+                i += 3;
+            }
+            (byte, ..) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
 /// The X file CreateEnumObject's `source` gives under the load option
-/// `flags`, or the error it returns. None when the program ends on an
-/// option that isn't written.
+/// `flags` (`load_source`), or the error it returns. None when the
+/// program ends on an option that isn't written.
 fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>, u32>> {
-    Some(match flags {
+    // A NULL source gives DXFILEERR_BADVALUE under every option, the
+    // stream's included.
+    if source == 0 {
+        return Some(Err(BAD_VALUE));
+    }
+    Some(match load_source(flags) {
+        // A name that can't be read isn't found, with no exception in the
+        // program. A page the system puts there keeps its fault, and the
+        // call runs again after it.
         LOAD_FROM_FILE => match super::user32::string_at(cpu, source) {
             Some(path) => read_file(cpu, &path),
-            None => Err(BAD_VALUE),
+            None => {
+                cpu.bus.take_access_violation();
+                Err(FILE_NOT_FOUND)
+            }
         },
         // A DXFILELOADRESOURCE: the module, the resource's name and its
-        // type, as FindResourceA takes them.
+        // type, as FindResourceA takes them. One that can't be read, or a
+        // DXFILELOADMEMORY or its lpMemory, raises an access violation in
+        // the program, as the fault guest_probe leaves does here.
         LOAD_FROM_RESOURCE => {
-            if source == 0 || !cpu.bus.guest_probe(source, 12, false) {
+            if !cpu.bus.guest_probe(source, 12, false) {
                 return Some(Err(BAD_VALUE));
             }
             let module = cpu.bus.guest_read_32(source);
@@ -492,27 +613,42 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
             match kernel32::resource_data(cpu, module, kind, name) {
                 Some(Ok((at, size))) => guest_bytes(cpu, at, size),
                 Some(Err(_)) => Err(RESOURCE_NOT_FOUND),
-                None => Err(BAD_VALUE),
+                // A name or type that points to memory the program can't
+                // read isn't found either, and raises no exception in the
+                // program. A page the system puts there keeps its fault,
+                // and the call runs again after it.
+                None => {
+                    cpu.bus.take_access_violation();
+                    Err(RESOURCE_NOT_FOUND)
+                }
             }
         }
         // A DXFILELOADMEMORY: the file's address and its size.
         LOAD_FROM_MEMORY => {
-            if source == 0 || !cpu.bus.guest_probe(source, 8, false) {
+            if !cpu.bus.guest_probe(source, 8, false) {
                 return Some(Err(BAD_VALUE));
             }
             let at = cpu.bus.guest_read_32(source);
             let size = cpu.bus.guest_read_32(source + 4);
             guest_bytes(cpu, at, size)
         }
-        LOAD_FROM_STREAM => {
-            let function = "IDirectXFile::CreateEnumObject from an IStream";
-            return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
-        }
-        LOAD_FROM_URL => {
-            let function = "IDirectXFile::CreateEnumObject from a URL";
-            return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
-        }
-        _ => Err(BAD_VALUE),
+        // The real D3DXOF doesn't read streams: it returns
+        // DXFILEERR_NOTDONEYET, whatever the pointer, and leaves the
+        // stream's position and references as they were.
+        LOAD_FROM_STREAM => Err(NOT_DONE_YET),
+        // A URL that can't be read raises an access violation in the
+        // program, as the fault bytes_at leaves does here.
+        LOAD_FROM_URL => match super::user32::bytes_at(cpu, source) {
+            Some(url) => match url_file(&url) {
+                Some(path) => read_file(cpu, &path).map_err(|error| match error {
+                    FILE_NOT_FOUND => URL_NOT_FOUND,
+                    other => other,
+                }),
+                None => Err(URL_NOT_FOUND),
+            },
+            None => Err(BAD_VALUE),
+        },
+        _ => unreachable!(),
     })
 }
 
@@ -926,4 +1062,129 @@ super::not_written_handlers! {
     add_data_object: "IDirectXFileData::AddDataObject" => com::E_NOTIMPL,
     add_data_reference: "IDirectXFileData::AddDataReference" => com::E_NOTIMPL,
     add_binary_object: "IDirectXFileData::AddBinaryObject" => com::E_NOTIMPL,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_options_name_their_source_as_on_windows_98() {
+        // fixtures/probe-d3dxof-load-options.
+        for (flags, source) in [
+            (0, LOAD_FROM_FILE),
+            (0x10, LOAD_FROM_FILE),
+            (0xFFFF_FFF0, LOAD_FROM_FILE),
+            (1, LOAD_FROM_RESOURCE),
+            (0xFFFF_FFF1, LOAD_FROM_RESOURCE),
+            (3, LOAD_FROM_RESOURCE),
+            (7, LOAD_FROM_RESOURCE),
+            (2, LOAD_FROM_MEMORY),
+            (0xFFFF_FFF2, LOAD_FROM_MEMORY),
+            (6, LOAD_FROM_MEMORY),
+            (5, LOAD_FROM_RESOURCE),
+            (9, LOAD_FROM_RESOURCE),
+            (0xA, LOAD_FROM_MEMORY),
+            (0xE, LOAD_FROM_MEMORY),
+            (0xB, LOAD_FROM_RESOURCE),
+            (0xD, LOAD_FROM_RESOURCE),
+            (0xF, LOAD_FROM_RESOURCE),
+            (0xC, LOAD_FROM_URL),
+            (0x1C, LOAD_FROM_URL),
+            (0xFFFF_FFFC, LOAD_FROM_URL),
+            (8, LOAD_FROM_URL),
+            (0x18, LOAD_FROM_URL),
+            (0xFFFF_FFF8, LOAD_FROM_URL),
+            (4, LOAD_FROM_STREAM),
+            (0xFFFF_FFF4, LOAD_FROM_STREAM),
+        ] {
+            assert_eq!(load_source(flags), source, "{flags:#x}");
+        }
+    }
+
+    #[test]
+    fn urls_name_files_as_on_windows_98() {
+        // Each URL the probe gave (fixtures/probe-d3dxof-load-options),
+        // with the file Windows 98 SE read, or None for
+        // DXFILEERR_URLNOTFOUND. PROBE.X#X, PROBE%2GX and the folder
+        // aren't there, so read_file doesn't find them either.
+        let file = |p: &str| Some(p.to_string());
+        for (url, found) in [
+            ("file:///C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file://C:\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("FILE:///C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE%2EX", file("C:/XOPTS/PROBE.X")),
+            ("file:C:\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("file:/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:////C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            (
+                "file://localhost/C:/XOPTS/PROBE.X",
+                file("C:/XOPTS/PROBE.X"),
+            ),
+            ("file:///C|/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE.X?x=1", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE.X#x", file("C:/XOPTS/PROBE.X#x")),
+            ("file:///C:/XOPTS/PROBE%2GX", file("C:/XOPTS/PROBE%2GX")),
+            ("file:///C:/XOPTS/", file("C:/XOPTS/")),
+            ("C:\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("C:\\XOPTS\\PROBE%2EX", file("C:\\XOPTS\\PROBE.X")),
+            ("file:///C:/XOPTS/A#B.X", file("C:/XOPTS/A#B.X")),
+            ("C:\\XOPTS\\A#B.X", file("C:\\XOPTS\\A#B.X")),
+            ("file:///C:/XOPTS/A%2GB.X", file("C:/XOPTS/A%2GB.X")),
+            ("C:\\XOPTS\\A%2GB.X", file("C:\\XOPTS\\A%2GB.X")),
+            ("C:\\XOPTS\\PROBE.X?x=1", file("C:\\XOPTS\\PROBE.X")),
+            ("C|\\XOPTS\\PROBE.X", None),
+            ("C:PROBE.X", file("C:PROBE.X")),
+            ("file:C:PROBE.X", file("C:PROBE.X")),
+            ("file:localhost/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///localhost/C:/XOPTS/PROBE.X", None),
+            (
+                "file://LOCALHOST/C:/XOPTS/PROBE.X",
+                file("C:/XOPTS/PROBE.X"),
+            ),
+            ("localhost/C:/XOPTS/PROBE.X", None),
+            ("file:/localhost/C:/XOPTS/PROBE.X", None),
+            (
+                "file:////localhost/C:/XOPTS/PROBE.X",
+                file("C:/XOPTS/PROBE.X"),
+            ),
+            (
+                "file://localhost\\C:\\XOPTS\\PROBE.X",
+                file("C:\\XOPTS\\PROBE.X"),
+            ),
+            ("file:C|\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("file:/C|/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file://C|/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            (
+                "file://localhost/C|/XOPTS/PROBE.X",
+                file("C:/XOPTS/PROBE.X"),
+            ),
+            ("file:///C%7C/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("C%3A\\XOPTS\\PROBE.X", None),
+            ("file:///C%3A/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:%5CXOPTS%5CPROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("file:///C:/XOPTS/PROBE.X%00x", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE.X%3Fx", file("C:/XOPTS/PROBE.X")),
+            ("C:\\XOPTS\\PROBE.X%3Fx", file("C:\\XOPTS\\PROBE.X")),
+            ("C:\\XOPTS\\A%G2B.X", file("C:\\XOPTS\\A%G2B.X")),
+            ("file:///C:/XOPTS/A%G2B.X", file("C:/XOPTS/A%G2B.X")),
+            ("C:\\XOPTS\\B%41.X", file("C:\\XOPTS\\BA.X")),
+            ("file:///C:/XOPTS/B%41.X", file("C:/XOPTS/BA.X")),
+            ("C:\\XOPTS\\T%", file("C:\\XOPTS\\T%")),
+            ("file:///C:/XOPTS/T%4", file("C:/XOPTS/T%4")),
+            ("res://XOPTS.EXE/#10/#300", None),
+            ("about:blank", None),
+            ("\\XOPTS\\PROBE.X", None),
+            ("PROBE.X", None),
+            ("\\\\PROBE\\SHARE\\PROBE.X", None),
+            ("http://127.0.0.1/PROBE.X", None),
+            ("http://probe.invalid/PROBE.X", None),
+            ("https://127.0.0.1/PROBE.X", None),
+            ("ftp://127.0.0.1/PROBE.X", None),
+            ("gopher://127.0.0.1/PROBE.X", None),
+            ("res://XOPTS.EXE/300", None),
+        ] {
+            assert_eq!(url_file(url.as_bytes()), found, "{url}");
+        }
+    }
 }

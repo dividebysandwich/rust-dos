@@ -651,6 +651,12 @@ pub struct Cpu {
     /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
     /// next instruction has run.
     pub irq_shadow: bool,
+    /// Hardware interrupts delivered so far, with the mouse handler calls
+    /// and typed keystrokes that stand in for one: the debugger tells by
+    /// it whether one ended a HLT during a call.
+    pub interrupts_taken: u64,
+    /// The mouse as it was when the CPU halted (`exec::mouse_moved`).
+    pub halt_mouse: (i32, i32, u8, i16, i16),
     /// Decoded instructions, see `instr_cache.rs`.
     pub decode_cache: InstrCache,
     /// Vectors that software interrupts found at 0000:0000, logged once each.
@@ -926,6 +932,8 @@ impl Cpu {
             programs_loaded: 0,
             programs: ProgramEvents::default(),
             irq_shadow: false,
+            interrupts_taken: 0,
+            halt_mouse: (0, 0, 0, 0, 0),
             // 64K direct-mapped slots (~3.5 MB): comfortably large for any
             // DOS program's hot working set.
             decode_cache: InstrCache::new(16),
@@ -2201,6 +2209,8 @@ impl Cpu {
     /// programs with all of memory, or for EXEC, into the block allocated
     /// for it at PSP segment `segment`.
     pub fn load_executable(&mut self, filename: &str, segment: Option<u16>) -> bool {
+        // From the shell or the host: the file may be new (`look_again`).
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
@@ -2217,6 +2227,7 @@ impl Cpu {
     /// LOADHIGH: load a program from the shell into the largest free upper
     /// memory block, if it fits there, else as `load_executable` does.
     pub fn load_executable_high(&mut self, filename: &str) -> bool {
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };

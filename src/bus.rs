@@ -1034,7 +1034,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         self.vbe.vram[offset..offset + len].copy_from_slice(&self.ram[src..src + len]);
         self.lfb_written(dst, offset, len);
-        self.charge_video_writes(Path::Packed, size, (len / size) as u64);
+        self.charge_video_writes(Path::Window, size, (len / size) as u64);
         true
     }
 
@@ -1059,7 +1059,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         fill_pattern(&mut self.vbe.vram[offset..offset + len], size, value);
         self.lfb_written(dst, offset, len);
-        self.charge_video_writes(Path::Packed, size, count as u64);
+        self.charge_video_writes(Path::Window, size, count as u64);
         true
     }
 
@@ -1269,7 +1269,7 @@ impl Bus {
     /// The byte at `addr`, and the path it took to video memory if it is
     /// there (`video_bus`).
     fn mapped_8_path(&self, addr: usize) -> (u8, Option<Path>) {
-        let (vga, packed) = (Some(Path::Vga), Some(Path::Packed));
+        let (vga, packed, window) = (Some(Path::Vga), Some(Path::Packed), Some(Path::Window));
         if *self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
@@ -1284,9 +1284,9 @@ impl Bus {
             if self.vbe_window() {
                 let offset = self.vesa_window(addr - ADDR_VGA_GRAPHICS, false);
                 if let Some(value) = self.toadforce_reads(offset, 1) {
-                    return (value as u8, packed);
+                    return (value as u8, window);
                 }
-                return (self.vbe.vram[offset], packed);
+                return (self.vbe.vram[offset], window);
             }
             // Nothing there while GR06 maps the memory at B0000h or
             // B8000h alone (the text modes).
@@ -1447,7 +1447,7 @@ impl Bus {
             if self.vbe_window() {
                 let offset = self.vesa_window(addr - ADDR_VGA_GRAPHICS, true);
                 self.write_vram(offset, &[value]);
-                self.charge_video_writes(Path::Packed, 1, 1);
+                self.charge_video_writes(Path::Window, 1, 1);
                 return true;
             }
             // Lost while GR06 maps the memory elsewhere (see `mapped_8`).
@@ -1706,7 +1706,7 @@ impl Bus {
         // `write_8` calls would put them.
         if let Some(offset) = self.vesa_window_run(addr, 2) {
             self.write_vram(offset, &value.to_le_bytes());
-            self.charge_video_writes(Path::Packed, 2, 1);
+            self.charge_video_writes(Path::Window, 2, 1);
             return true;
         }
         // Low byte
@@ -1759,7 +1759,7 @@ impl Bus {
         // Both bytes from one place of a VESA mode's window, as the two
         // `read_8` calls would read them: one word on the card's bus.
         if let Some(offset) = self.vesa_window_read_run(addr, 2) {
-            self.charge_video_read(Path::Packed, 2, 1);
+            self.charge_video_read(Path::Window, 2, 1);
             if let Some(value) = self.toadforce_reads(offset, 2) {
                 return value as u16;
             }
@@ -1815,7 +1815,7 @@ impl Bus {
         // All four bytes from one place of a VESA mode's window, as the
         // `read_8` calls would read them: one dword on the card's bus.
         if let Some(offset) = self.vesa_window_read_run(addr, 4) {
-            self.charge_video_read(Path::Packed, 4, 1);
+            self.charge_video_read(Path::Window, 4, 1);
             if let Some(value) = self.toadforce_reads(offset, 4) {
                 return value;
             }
@@ -1874,7 +1874,7 @@ impl Bus {
         // `write_8` calls would put them.
         if let Some(offset) = self.vesa_window_run(addr, 4) {
             self.write_vram(offset, &value.to_le_bytes());
-            self.charge_video_writes(Path::Packed, 4, 1);
+            self.charge_video_writes(Path::Window, 4, 1);
             return;
         }
         self.write_16(addr, (value & 0xFFFF) as u16);

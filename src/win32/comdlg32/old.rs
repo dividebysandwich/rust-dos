@@ -606,24 +606,49 @@ fn ok(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
         scan(cpu, d, &path, o);
         return;
     }
-    let mut path = path;
-    if d.flags & OFN_NOVALIDATE == 0 {
+    // Under OFN_NOVALIDATE the program gets the text as typed, with no
+    // folder or extension added (fixtures/probe-file-dialog-defext).
+    let validate = d.flags & OFN_NOVALIDATE == 0;
+    let mut path = if validate { path } else { text.clone() };
+    let mut shown = path.clone();
+    if validate {
+        if text.contains('"') {
+            let msg = format!("{}\nThe above file name is invalid.", text);
+            o.message_box(cpu, dlg, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
+            return;
+        }
+        if extension(&base).is_empty() && !d.def_ext.is_empty() {
+            // Windows 98 SE keeps a Win32 program's `bare` when bare.wld
+            // isn't there but `bare` is, in Open and Save alike, and adds
+            // only lpstrDefExt, never the file type's, to a name without
+            // an extension (fixtures/probe-file-dialog-defext). A Win16
+            // program's dialog wasn't probed, and keeps adding it (#4040).
+            let fallback = !win16_caller(cpu, d);
+            let typed_len = path.len();
+            path = add_ext(cpu, &path, &d.def_ext, fallback);
+            if path.len() != typed_len && is_dir(cpu, &path) {
+                o.set_item_text(cpu, dlg, EDT1, &d.filter);
+                scan(cpu, d, &path, o);
+                return;
+            }
+            shown = format!("{text}{}", &path[typed_len..]);
+        } else {
+            shown = text.clone();
+        }
+        // The boxes name the file as typed, with the extension added.
         if !is_dir(cpu, &folder(&path[..at])) {
             if d.flags & OFN_PATHMUSTEXIST != 0 {
                 let msg = format!(
-                    "{}\nPath does not exist.\nCheck the path and try again.",
-                    path
+                    "{}\nPath does not exist.\nPlease verify the correct path was given.",
+                    shown
                 );
                 o.message_box(cpu, dlg, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
                 return;
             }
-        } else if extension(&base).is_empty() && !d.def_ext.is_empty() {
-            path = format!("{}.{}", path, d.def_ext);
-        }
-        if d.flags & OFN_FILEMUSTEXIST != 0 && !d.save && !exists(cpu, &path) {
+        } else if d.flags & OFN_FILEMUSTEXIST != 0 && !d.save && !exists(cpu, &path) {
             let msg = format!(
                 "{}\nFile not found.\nPlease verify the correct file name was given.",
-                &path[at..]
+                shown
             );
             o.message_box(cpu, dlg, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
             return;
@@ -637,10 +662,7 @@ fn ok(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
             path
         ))
     } else if !d.save && d.flags & OFN_CREATEPROMPT != 0 && !there {
-        Some(format!(
-            "{}\nThis file does not exist.\nDo you want to create it?",
-            path
-        ))
+        Some(format!("{}\nThis file does not exist.\n\nCreate the file?", shown))
     } else {
         None
     };
@@ -656,7 +678,7 @@ fn ok(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
 /// the dialog open.
 fn finish(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
     set_ofn_flags(cpu, d, OFN_READONLY, read_only);
-    if !d.def_ext.is_empty() {
+    if !d.def_ext.is_empty() && d.flags & OFN_NOVALIDATE == 0 {
         let same = extension(&d.path).eq_ignore_ascii_case(&d.def_ext);
         set_ofn_flags(cpu, d, OFN_EXTENSIONDIFFERENT, !same);
     }
@@ -668,7 +690,7 @@ fn finish(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
     } else {
         d.path.clone()
     };
-    if !write_result(cpu, d, &path) {
+    if !write_result(cpu, d, &path, !win16_caller(cpu, d)) {
         set_extended_error(cpu, FNERR_BUFFERTOOSMALL);
         o.user(cpu, "EndDialog", &[d.hwnd, 0]);
         return;

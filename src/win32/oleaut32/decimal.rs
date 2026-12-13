@@ -179,6 +179,15 @@ pub fn read(cpu: &mut Cpu, at: u32) -> Result<Decimal, u32> {
 
 /// Put the DECIMAL `d` at `out`: S_OK, or E_INVALIDARG if it can't be
 /// written.
+pub fn write_result(cpu: &mut Cpu, out: u32, d: Result<Decimal, u32>) -> Option<u32> {
+    write(cpu, out, d)
+}
+
+/// Put the DECIMAL `d` at `out`: S_OK, or E_INVALIDARG if it can't be
+/// written. Its first two bytes, wReserved, stay as they are: a DECIMAL
+/// put in a VARIANT (`&V_DECIMAL(&v)`) keeps its VT_DECIMAL there, as on
+/// Windows 98 SE, where Wine's vartest.c makes its DECIMAL operands with
+/// VarDecFromR8 that way (fixtures/probe-vartest-win98).
 fn write(cpu: &mut Cpu, out: u32, d: Result<Decimal, u32>) -> Option<u32> {
     let d = match d {
         Ok(d) => d,
@@ -187,7 +196,7 @@ fn write(cpu: &mut Cpu, out: u32, d: Result<Decimal, u32>) -> Option<u32> {
     if out == 0 || !cpu.bus.guest_probe(out, 16, true) {
         return Some(E_INVALIDARG);
     }
-    cpu.bus.guest_write_bytes(out, &d.to_bytes());
+    cpu.bus.guest_write_bytes(out + 2, &d.to_bytes()[2..]);
     Some(S_OK)
 }
 
@@ -261,6 +270,22 @@ pub fn var_r4_from_dec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     }
     cpu.bus.guest_write_32(out, (d.to_f64() as f32).to_bits());
+    Some(S_OK)
+}
+
+/// VarR8FromDec(decimal, out): the nearest double.
+pub fn var_r8_from_dec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[at, out] = args else { unreachable!() };
+    let d = match read(cpu, at) {
+        Ok(d) => d,
+        Err(e) => return Some(e),
+    };
+    if out == 0 || !cpu.bus.guest_probe(out, 8, true) {
+        return Some(E_INVALIDARG);
+    }
+    let bits = d.to_f64().to_bits();
+    cpu.bus.guest_write_32(out, bits as u32);
+    cpu.bus.guest_write_32(out + 4, (bits >> 32) as u32);
     Some(S_OK)
 }
 

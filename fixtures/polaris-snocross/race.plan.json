@@ -1,0 +1,187 @@
+{
+ "cycles": 80000,
+ "start_time": "2000-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.voodoo.triangles",
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "host_files.stats",
+     "host_files.listings"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 11000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 13000,
+   "shot": "instant-action",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "race"
+  },
+  {
+   "ms": 45000,
+   "shot": "race-45",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "input": [
+    {
+     "type": "key",
+     "key": "down",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 49000,
+   "input": [
+    {
+     "type": "key",
+     "key": "down",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "input": [
+    {
+     "type": "key",
+     "key": "down",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 51000,
+   "input": [
+    {
+     "type": "key",
+     "key": "down",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "input": [
+    {
+     "type": "key",
+     "key": "down",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 53000,
+   "shot": "pause-quit",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "quit-yes",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "loading-60"
+  },
+  {
+   "ms": 70000,
+   "shot": "loading-70"
+  },
+  {
+   "ms": 80000,
+   "shot": "menu-80"
+  },
+  {
+   "ms": 90000,
+   "shot": "menu-90"
+  }
+ ]
+}

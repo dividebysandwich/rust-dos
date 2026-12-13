@@ -22,6 +22,14 @@ const SW_SHOWNORMAL: u16 = 1;
 
 /// STARTUPINFOA's size and fields.
 pub(crate) const STARTUPINFO_SIZE: u32 = 68;
+
+/// Whether `startup`, what a process was started with, gives it standard
+/// handles: STARTF_USESTDHANDLES.
+pub(crate) fn gives_std_handles(startup: &[u8]) -> bool {
+    startup
+        .get(SI_FLAGS as usize..SI_FLAGS as usize + 4)
+        .is_some_and(|f| u32::from_le_bytes(f.try_into().unwrap()) & STARTF_USESTDHANDLES != 0)
+}
 const SI_RESERVED: u32 = 4;
 const SI_DESKTOP: u32 = 8;
 const SI_TITLE: u32 = 12;
@@ -376,26 +384,25 @@ fn spawn_windows(
     } else {
         Vec::new()
     };
+    // The objects of the child's standard handles: with
+    // STARTF_USESTDHANDLES, those STARTUPINFO names, and none for one that
+    // isn't open; without it, the parent's own, which only a console
+    // child takes (`create_process_from`). Windows 98 SE gives a GUI child
+    // none for a NULL, INVALID_HANDLE_VALUE or unknown handle with the
+    // flag, and none without it, even from a parent that has a console
+    // (fixtures/probe-gui-std-handles). Where there is none, the child
+    // gets its own: DOS's for a console program and none for a GUI one.
+    // Object 0 is an object like any other, the first program's process,
+    // so it can't stand for none. The Win16 process passes none, though it
+    // has DOS's handles: a Win32 GUI program that a Windows 3.1 task
+    // starts has none on Windows 98 SE (the probe's `win16` run).
     let std = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
-        let mut ids = [0; 3];
-        for (i, id) in ids.iter_mut().enumerate() {
-            let handle = field(SI_STD_INPUT + 4 * i as u32);
-            *id = object::resolve(cpu, handle).unwrap_or(0);
-        }
-        // A handle that isn't one is DOS's.
-        let own = process(cpu).std;
-        for (i, id) in ids.iter_mut().enumerate() {
-            if *id == 0 {
-                *id = object::resolve(cpu, own[i]).unwrap_or(0);
-            }
-        }
-        Some(ids)
+        [0, 1, 2].map(|i: u32| object::resolve(cpu, field(SI_STD_INPUT + 4 * i)))
+    } else if crate::win16::in_win16(cpu) {
+        [None; 3]
     } else {
-        let own = process(cpu).std;
-        let ids = own.map(|h| object::resolve(cpu, h).unwrap_or(0));
-        Some(ids)
+        process(cpu).std.map(|handle| object::resolve(cpu, handle))
     };
-    let std = std.filter(|ids| ids.iter().all(|&id| object::objects(cpu).get(id).is_some()));
     let suspended = flags & CREATE_SUSPENDED != 0;
     let created = create_process_from(
         cpu,
@@ -415,8 +422,13 @@ fn spawn_windows(
     })?;
     // The program Explorer, a game's launcher or its autorun started is
     // the one the settings window asks the almanac about, as one started
-    // from the DOS prompt is (exec.rs's `load_program`).
-    cpu.almanac.last_program = Some(path);
+    // from the DOS prompt is (exec.rs's `load_program`). The built-in
+    // Windows's own programs (dll_files.rs), such as the Explorer or the
+    // Notepad a setup starts as it ends, leave the program before them:
+    // the almanac knows nothing of them.
+    if !cpu.bus.disk.is_system_entry(&path) {
+        cpu.almanac.last_program = Some(path);
+    }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
     Ok(handles(cpu, created.process, created.thread))
@@ -657,10 +669,12 @@ pub(super) fn open_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(object::new_handle(cpu, object))
 }
 
-/// GetStartupInfoA(info): what the parent gave CreateProcessA, or for the
-/// process DOS started, nothing but the standard handles. The C
-/// runtime's block the parent passed is copied to the process heap the
-/// first time.
+/// GetStartupInfoA(info): what the parent gave CreateProcessA, or zeros
+/// for the process DOS started. The standard handles' fields are those
+/// the parent passed, whatever the process's standard handles are, as on
+/// Windows 98 SE, where a GUI program that made a console still reads 0
+/// there (fixtures/probe-gui-std-handles). The C runtime's block the
+/// parent passed is copied to the process heap the first time.
 pub(super) fn get_startup_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     let size = STARTUPINFO_SIZE as usize;
@@ -684,14 +698,6 @@ pub(super) fn get_startup_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         info[..4].copy_from_slice(&STARTUPINFO_SIZE.to_le_bytes());
     }
     info.truncate(size);
-    if u32::from_le_bytes(info[SI_FLAGS as usize..][..4].try_into().unwrap()) & STARTF_USESTDHANDLES
-        == 0
-    {
-        for (i, handle) in process.std.into_iter().enumerate() {
-            let at = SI_STD_INPUT as usize + 4 * i;
-            info[at..at + 4].copy_from_slice(&handle.to_le_bytes());
-        }
-    }
     cpu.bus.guest_write_bytes(at, &info);
     if cpu.bus.guest_faulted() {
         return None;

@@ -224,8 +224,9 @@ fn index(media: &mut Media, data: Vec<u8>) -> Result<(), Invalid> {
 }
 
 /// The samples of the Layer II audio `a`, which a frame after another
-/// carries: none for audio of another layer, or with no frame.
-fn decode_audio(a: &[u8]) -> Option<(Format, Vec<u8>)> {
+/// carries: none for audio of another layer, or with no frame. An AVI
+/// file's MPEG-1 sound is such frames too (avi.rs).
+pub(super) fn decode_audio(a: &[u8]) -> Option<(Format, Vec<u8>)> {
     const KBPS: [u32; 16] = [
         0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0,
     ];
@@ -496,7 +497,7 @@ pub fn bgr_rows(frame: &FrameBuffer, stride: usize) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use oxideav_core::AudioFrame;
     use oxideav_mpeg12video::mpeg1_encoder::encode_mpeg1_display_order_sequence;
@@ -535,7 +536,7 @@ mod tests {
     }
 
     /// Half a second of a 1 kHz tone in Layer II, 44100 Hz stereo.
-    fn audio() -> Vec<u8> {
+    pub(in crate::win32::winmm::mci) fn audio() -> Vec<u8> {
         let mut params = CodecParameters::audio(CodecId::new(oxideav_mp2::CODEC_ID_STR));
         params.sample_rate = Some(44100);
         params.channels = Some(2);

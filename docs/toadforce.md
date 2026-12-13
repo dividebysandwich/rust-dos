@@ -29,8 +29,8 @@ driver, which uses every corner of the chip.
 
 ## The card in short
 
-ToadForce is a PCI display adapter that never existed. rust-dos defines
-it: its PCI identity, registers, memory layout, command set,
+ToadForce is an AGP display adapter that never existed. rust-dos
+defines it: its PCI identity, registers, memory layout, command set,
 capabilities, and the arithmetic of its pixel pipeline. Its feature set
 is that of the cards of 2000 to 2002, taken as a union: hardware
 transform and lighting, four textures at once, DXT1 to DXT5, 32-bit
@@ -167,7 +167,37 @@ arguments of each command. It is the one to follow where the two differ.
 
 One PCI function, class 03h/00h (VGA-compatible display controller), in
 the slot the other display adapters use (`S3_DEVICE` in `src/pci.rs`,
-with `Target::ToadForce`).
+with `Target::ToadForce`). Its configuration space has an AGP
+capability that offers 1x, 2x and 4x and Fast Writes, and the emulator
+charges the CPU's writes to card memory at AGP's clock
+(`src/bus/video_bus.rs`). The card stays on bus 0, as the Voodoo3
+does: rust-dos has no host bridge, and so none of the PCI-to-PCI bridge
+behind which a real AGP card sits (#4132).
+
+The writes that reach the linear frame buffer write-combined go as AGP
+4x Fast Writes: three clocks of 66 MHz for each 32 bytes, an address
+clock and two clocks of 16 bytes, whatever the width of the accesses
+that filled the burst. That is 5.625 ns a dword, against the Voodoo3's
+15 ns, so a 1600x1200 frame in 32-bit colour takes 10.8 ms to write
+against 28.8 ms in dwords (the Voodoo3 takes two clocks for a byte or a
+word). AGP 2.0, 3.5.3.4 (p. 79), moves 16 bytes a clock in 4x mode;
+3.5.3.5 (pp. 83 and 85) has the core logic pass the CPU's writes to the
+card at 4x, after an address clock; and 4.1.1 (p. 155) gives 4x mode's
+peak of up to 1066 MB/s. With the address clock, the rate is two thirds
+of that peak, about 711 MB/s: the best the spec allows a 32-byte
+transaction, not a measured sustained rate. The card takes Fast Writes
+only with a Pentium III or a later `cpu`, since they came with the
+Pentium III's chipsets (the 440BX has none), and only while a program
+of the built-in Windows runs: a real PC needs a display driver that
+maps the frame buffer write-combining through the MTRRs, which rust-dos
+doesn't model (#4116), so the emulator takes its own Windows, whose
+driver is rust-dos's, as the sign. A DOS program started from DOS, a
+Windows booted from a disk image, which has no driver for the card, and
+an older `cpu` keep the Voodoo3's charge of one clock a dword, as do
+writes to a VESA mode's window at A0000h, which is uncached, and all
+reads. A DOS program that a program of the built-in Windows starts runs
+while that program waits for it (`win32::dosvm`), so it gets Fast
+Writes too.
 
 The vendor ID is 1234h, which Bochs' and QEMU's VGA uses (as
 1234h:1111h), and the device ID is 7F01h. The subsystem vendor ID is
@@ -215,7 +245,7 @@ The preset changes what `src/win32/identity.rs` reports: both
 identifiers, the adapter's name that EnumDisplayDevicesA gives, the
 device's keys under `HKLM\Enum\PCI` and `Class\Display`, and OpenGL's
 GL_VENDOR and GL_RENDERER ("NVIDIA Corporation", "GeForce4 MX
-440/PCI/SSE" on a Pentium III). OpenGL's version and extensions stay the
+440/AGP/SSE" on a Pentium III). OpenGL's version and extensions stay the
 card's: none of NVIDIA's own (`NV_`) extensions is there, so a game that
 looks for them takes its generic path. A save state of a ToadForce
 records the setting, and loading the state brings it back; one saved

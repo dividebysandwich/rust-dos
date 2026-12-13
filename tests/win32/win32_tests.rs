@@ -2425,6 +2425,301 @@ fn a_wait_on_the_clock_is_skipped_exactly() {
     }
 }
 
+/// What GetTickCount gave the first program that Windows 98 SE started
+/// after booting, on the probe machine (fixtures/probe-boot-ticks/).
+const WIN98SE_UPTIME_MS: i32 = 13_580;
+
+/// Windows' clocks count from when Windows started, which on a real PC is
+/// a boot's time before any program can run (#3989). Airline Tycoon
+/// crashed with them counting from the machine's power-on: it skips
+/// drawing its status bar only while the count is over 5 seconds.
+/// A program started at once reads at least the probe's count from
+/// GetTickCount (exit 1), the same count from timeGetTime (2) and in the
+/// time of a message it posts itself (3 and 4), as GetMessageTime gives it
+/// (5), and the count still moves on with the machine: 50 to 59 ms after a
+/// Sleep(50) (6). QueryPerformanceFrequency gives the probe's 1193180 (7),
+/// and QueryPerformanceCounter, by that rate, reads 1 to 3 ms less than
+/// GetTickCount, as Windows 98 SE's read 1.0 to 2.0 ms less, with the
+/// rounding of both readings (8).
+#[test]
+fn windows_clocks_start_after_a_boot_s_time() {
+    let user: &[&str] = &["PeekMessageA", "PostThreadMessageA", "GetMessageTime"];
+    let kernel: &[&str] = &[
+        "GetTickCount",
+        "GetCurrentThreadId",
+        "Sleep",
+        "QueryPerformanceCounter",
+        "QueryPerformanceFrequency",
+    ];
+    let winmm: &[&str] = &["timeGetTime"];
+    let imports: &[(&str, &[&str])] = &[
+        ("USER32.DLL", user),
+        ("KERNEL32.DLL", kernel),
+        ("WINMM.DLL", winmm),
+    ];
+    const WM_USER: i32 = 0x400;
+    const PM_REMOVE: i32 = 1;
+    // The MSG at 0: its time at 16. The performance counter at 32, its
+    // rate at 40.
+    let image = program(BASE, false, imports, &[0; 48], |a, l| {
+        let f = |name: &str| {
+            let names = user.iter().chain(kernel).chain(winmm);
+            l.import(names.clone().position(|n| *n == name).unwrap())
+        };
+        let mut fail = a.create_label();
+        a.call(f("GetTickCount"))?;
+        a.mov(ebx, eax)?;
+        a.mov(esi, 1)?;
+        a.cmp(ebx, WIN98SE_UPTIME_MS)?;
+        a.jb(fail)?;
+        a.call(f("timeGetTime"))?;
+        a.mov(esi, 2)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 2)?;
+        a.jae(fail)?;
+        a.push(l.data + 40)?;
+        a.call(f("QueryPerformanceFrequency"))?;
+        a.mov(esi, 7)?;
+        a.cmp(dword_ptr(l.data + 40), 1_193_180)?;
+        a.jne(fail)?;
+        a.cmp(dword_ptr(l.data + 44), 0)?;
+        a.jne(fail)?;
+        // The counter's milliseconds, from its low half, which holds the
+        // count for nearly an hour: its ticks times 1000, by the rate.
+        a.push(l.data + 32)?;
+        a.call(f("QueryPerformanceCounter"))?;
+        a.mov(esi, 8)?;
+        a.mov(eax, dword_ptr(l.data + 32))?;
+        a.mov(ecx, 1000)?;
+        a.mul(ecx)?;
+        a.div(dword_ptr(l.data + 40))?;
+        // GetTickCount's less 3 to its less 1, plus 3: 0 to 2. Windows
+        // 98 SE's counter read 1.0 to 2.0 ms less than GetTickCount
+        // (fixtures/probe-boot-ticks/).
+        a.sub(eax, ebx)?;
+        a.add(eax, 3)?;
+        a.cmp(eax, 3)?;
+        a.jae(fail)?;
+        // A PeekMessageA (PM_NOREMOVE) makes the thread's queue, and the
+        // second takes the message the thread posted itself.
+        for (filter, remove) in [(0, 0), (WM_USER, PM_REMOVE)] {
+            if filter != 0 {
+                a.call(f("GetCurrentThreadId"))?;
+                a.push(0)?;
+                a.push(0)?;
+                a.push(WM_USER)?;
+                a.push(eax)?;
+                a.call(f("PostThreadMessageA"))?;
+            }
+            a.push(remove)?;
+            a.push(filter)?;
+            a.push(filter)?;
+            a.push(0)?;
+            a.push(l.data)?;
+            a.call(f("PeekMessageA"))?;
+        }
+        a.mov(esi, 3)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(esi, 4)?;
+        a.mov(eax, dword_ptr(l.data + 16))?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 2)?;
+        a.jae(fail)?;
+        a.call(f("GetMessageTime"))?;
+        a.mov(esi, 5)?;
+        a.cmp(eax, dword_ptr(l.data + 16))?;
+        a.jne(fail)?;
+        a.push(50)?;
+        a.call(f("Sleep"))?;
+        a.call(f("GetTickCount"))?;
+        a.mov(esi, 6)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(fail)?;
+        a.cmp(eax, 60)?;
+        a.jae(fail)?;
+        a.mov(esi, 0x2A)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, esi)?;
+        a.ret()
+    });
+    let (code, out) = run("windows_clocks_start", image);
+    assert_eq!(code, 0x2A, "{out}");
+}
+
+/// GetMessageTime and GetMessagePos keep the last message's time and
+/// place through a WM_PAINT and PostQuitMessage's WM_QUIT, which Windows
+/// makes as they are taken, as on Windows 98 SE
+/// (fixtures/probe-boot-ticks/): a program takes a message it posts
+/// itself, then, 20 ms later and with the cursor moved, a WM_PAINT and a
+/// WM_QUIT. Each of those has the time it was taken (exits 2 and 6) and
+/// the cursor's new place (3 and 7), while GetMessageTime (4 and 8) and
+/// GetMessagePos (5 and 9) still give the posted message's. A WM_QUIT
+/// the program posts with PostThreadMessageA is a posted message, and
+/// GetMessagePos follows it (exit 12).
+#[test]
+fn get_message_time_keeps_the_last_message_s_through_wm_paint_and_wm_quit() {
+    let user: &[&str] = &[
+        "CreateWindowExA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "PostThreadMessageA",
+        "GetMessageTime",
+        "GetMessagePos",
+        "SetCursorPos",
+        "InvalidateRect",
+        "PostQuitMessage",
+    ];
+    let kernel: &[&str] = &["GetCurrentThreadId", "Sleep"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user), ("KERNEL32.DLL", kernel)];
+    const WM_USER: i32 = 0x400;
+    const WM_PAINT: i32 = 0x0F;
+    const WM_QUIT: i32 = 0x12;
+    const PM_REMOVE: i32 = 1;
+    // The MSG at 0: its message at 4, time at 16, place at 20. The
+    // class's name at 0x20, the posted message's time at 0x30 and its
+    // place, as GetMessagePos gives it, at 0x34.
+    const CLASS: u32 = 0x20;
+    const TIME: u32 = 0x30;
+    const POS: u32 = 0x34;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let names = user.iter().chain(kernel);
+            l.import(names.clone().position(|n| *n == name).unwrap())
+        };
+        let mut fail = a.create_label();
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP | WS_VISIBLE, 0, 0,
+        // 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x9000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(ebx, eax)?;
+        // Takes the messages showing the window brings, painting it.
+        let mut drain = a.create_label();
+        let mut drained = a.create_label();
+        a.set_label(&mut drain)?;
+        a.push(PM_REMOVE)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.test(eax, eax)?;
+        a.jz(drained)?;
+        a.push(l.data)?;
+        a.call(f("DispatchMessageA"))?;
+        a.jmp(drain)?;
+        a.set_label(&mut drained)?;
+        // The posted message, taken with the cursor at 50,60.
+        a.push(60)?;
+        a.push(50)?;
+        a.call(f("SetCursorPos"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_USER)?;
+        a.push(eax)?;
+        a.call(f("PostThreadMessageA"))?;
+        let take = |a: &mut CodeAssembler, filter: i32| -> Result<(), IcedError> {
+            a.push(PM_REMOVE)?;
+            a.push(filter)?;
+            a.push(filter)?;
+            a.push(0)?;
+            a.push(l.data)?;
+            a.call(f("PeekMessageA"))
+        };
+        take(a, WM_USER)?;
+        a.mov(esi, 1)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(eax, dword_ptr(l.data + 16))?;
+        a.mov(dword_ptr(l.data + TIME), eax)?;
+        a.call(f("GetMessagePos"))?;
+        a.mov(dword_ptr(l.data + POS), eax)?;
+        // A WM_PAINT and a WM_QUIT, each taken 20 ms later with the
+        // cursor at 100,200.
+        for (kind, base) in [(WM_PAINT, 2), (WM_QUIT, 6)] {
+            a.push(20)?;
+            a.call(f("Sleep"))?;
+            a.push(200)?;
+            a.push(100)?;
+            a.call(f("SetCursorPos"))?;
+            if kind == WM_PAINT {
+                a.push(1)?;
+                a.push(0)?;
+                a.push(ebx)?;
+                a.call(f("InvalidateRect"))?;
+                take(a, WM_PAINT)?;
+            } else {
+                a.push(0)?;
+                a.call(f("PostQuitMessage"))?;
+                take(a, 0)?;
+            }
+            a.mov(esi, 1)?;
+            a.cmp(dword_ptr(l.data + 4), kind)?;
+            a.jne(fail)?;
+            a.mov(esi, base)?;
+            a.mov(eax, dword_ptr(l.data + 16))?;
+            a.sub(eax, dword_ptr(l.data + TIME))?;
+            a.cmp(eax, 20)?;
+            a.jb(fail)?;
+            a.mov(esi, base + 1)?;
+            a.cmp(dword_ptr(l.data + 20), 100)?;
+            a.jne(fail)?;
+            a.cmp(dword_ptr(l.data + 24), 200)?;
+            a.jne(fail)?;
+            a.call(f("GetMessageTime"))?;
+            a.mov(esi, base + 2)?;
+            a.cmp(eax, dword_ptr(l.data + TIME))?;
+            a.jne(fail)?;
+            a.call(f("GetMessagePos"))?;
+            a.mov(esi, base + 3)?;
+            a.cmp(eax, dword_ptr(l.data + POS))?;
+            a.jne(fail)?;
+            if kind == WM_PAINT {
+                a.push(l.data)?;
+                a.call(f("DispatchMessageA"))?;
+            }
+        }
+        // The posted message's place was 50,60.
+        a.mov(esi, 10)?;
+        a.cmp(dword_ptr(l.data + POS), 60 << 16 | 50)?;
+        a.jne(fail)?;
+        // A WM_QUIT the program posts itself, with the cursor at 150,250,
+        // is a posted message: GetMessagePos follows it.
+        a.push(250)?;
+        a.push(150)?;
+        a.call(f("SetCursorPos"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_QUIT)?;
+        a.push(eax)?;
+        a.call(f("PostThreadMessageA"))?;
+        take(a, 0)?;
+        a.mov(esi, 11)?;
+        a.cmp(dword_ptr(l.data + 4), WM_QUIT)?;
+        a.jne(fail)?;
+        a.call(f("GetMessagePos"))?;
+        a.mov(esi, 12)?;
+        a.cmp(eax, 250 << 16 | 150)?;
+        a.jne(fail)?;
+        a.mov(esi, 0x2A)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, esi)?;
+        a.ret()
+    });
+    let (code, out) = run("get_message_time_paint_quit", image);
+    assert_eq!(code, 0x2A, "{out}");
+}
+
 /// An idle loop that waits for a deadline as Tribal Rage's MFC loop does
 /// (#1339): it counts its passes in RAM, reads GetTickCount and compares
 /// how long it has waited with its deadline. The compare's flags reach
@@ -2735,6 +3030,23 @@ fn idle_lockstep_with(
     image: Vec<u8>,
     setup: impl Fn(&mut Cpu),
 ) -> rust_dos::idle::IdleStats {
+    let mut paged = false;
+    let (_, skipping) = idle_lockstep_each(test, image, setup, |cpu| {
+        paged |= cpu.cr0 & rust_dos::cpu::CR0_PG != 0;
+    });
+    assert!(paged, "the program ran with paging on");
+    skipping.bus.observe.stats
+}
+
+/// `idle_lockstep_with`, calling `each` on both machines before every
+/// batch. The machine that runs every pass and the one that skips, once
+/// the program has ended on both.
+fn idle_lockstep_each(
+    test: &str,
+    image: Vec<u8>,
+    setup: impl Fn(&mut Cpu),
+    mut each: impl FnMut(&mut Cpu),
+) -> (Box<Cpu>, Box<Cpu>) {
     let start = |name: &str, core: CoreMode, skip: bool| {
         let mut cpu = machine(name, image.clone());
         setup(&mut cpu);
@@ -2749,21 +3061,19 @@ fn idle_lockstep_with(
     );
     let mut plain = start(&format!("{test}_plain"), CoreMode::Normal, false);
     let mut skipping = start(&format!("{test}_skipping"), CoreMode::Dynamic, true);
-    let mut paged = false;
     let run = dyndiff::lockstep(&mut plain, &mut skipping, 300, 10_000, |_, cpu| {
-        paged |= cpu.cr0 & rust_dos::cpu::CR0_PG != 0;
+        each(cpu);
     });
     if let Err(e) = run {
         panic!("{e}\n  {:?}", skipping.bus.observe.stats);
     }
-    assert!(paged, "the program ran with paging on");
     assert_eq!(plain.errorlevel, 0x2A, "the wait ended");
     assert_eq!(
         skipping.errorlevel, 0x2A,
         "{:?}",
         skipping.bus.observe.stats
     );
-    skipping.bus.observe.stats
+    (plain, skipping)
 }
 
 /// Wait for both edges of vertical retrace through DirectDraw, keeping a
@@ -3803,6 +4113,247 @@ fn a_sleep_zero_loop_waits_for_a_thread_of_a_lower_priority() {
     });
     let stats = idle_lockstep("sleep_zero_lower", image);
     assert!(stats.skipped > 0, "{stats:?}");
+}
+
+/// Where the threads of `sleep_zero_round` count their passes.
+#[derive(Clone, Copy, PartialEq)]
+enum RoundCount {
+    /// They don't.
+    Not,
+    /// Each in memory, at 4 + 4 * its number.
+    Memory,
+    /// All but the first in ESI, which each stores at 4 + 4 * its number
+    /// as it ends. The counts are then in the saved contexts of the
+    /// threads that wait for their turn, which RAM doesn't show.
+    Register,
+    /// As `Register`, and those threads also end once their count comes
+    /// to the number given, before the flag is set.
+    RegisterUpTo(u32),
+}
+
+/// A program whose main thread sleeps 30 ms while `threads` threads of
+/// its priority wait for a flag in Sleep(0) loops, then sets the flag and
+/// waits for them to end. The threads count their passes as `count`
+/// says. Each Sleep(0) gives the processor to the next waiting thread, so
+/// the threads hand it round, as Star Trek: Generations' three threads
+/// wait for a film's next frame (#3939).
+fn sleep_zero_round(threads: u32, count: RoundCount) -> Vec<u8> {
+    sleep_zero_round_of(threads, |a, l, sleep| {
+        let mut spin = a.create_label();
+        let mut done = a.create_label();
+        // Sleep(0) (and count) until the flag is set.
+        a.mov(ebx, dword_ptr(esp + 4))?;
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        match count {
+            RoundCount::Not => {}
+            RoundCount::Memory => a.inc(dword_ptr(ebx * 4 + l.at(4)))?,
+            RoundCount::Register | RoundCount::RegisterUpTo(_) => {
+                let mut counted = a.create_label();
+                a.test(ebx, ebx)?;
+                a.jz(counted)?;
+                a.inc(esi)?;
+                if let RoundCount::RegisterUpTo(most) = count {
+                    a.cmp(esi, most)?;
+                    a.jae(done)?;
+                }
+                a.set_label(&mut counted)?;
+            }
+        }
+        a.cmp(dword_ptr(l.data), 0)?;
+        a.je(spin)?;
+        a.set_label(&mut done)?;
+        if count != RoundCount::Not {
+            a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
+        }
+        a.xor(eax, eax)?;
+        a.ret_1(4)
+    })
+}
+
+/// A program whose main thread sleeps 30 ms while `threads` threads of
+/// its priority run the code `thread` assembles, then sets the flag at 0
+/// and waits for them to end. `thread` gets the import address table slot
+/// of Sleep, and its code takes the thread's number as its parameter and
+/// ends with a RET 4. The counts are from 4, the threads' handles from 32.
+fn sleep_zero_round_of(
+    threads: u32,
+    thread: impl FnOnce(&mut CodeAssembler, &Layout, AsmMemoryOperand) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let names: &[&str] = &["CreateThread", "Sleep", "WaitForSingleObject"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(BASE, false, imports, &[0; 64], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        let mut make = a.create_label();
+        let mut wait = a.create_label();
+        a.call(over)?;
+        thread(a, l, f("Sleep"))?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.xor(esi, esi)?;
+        a.set_label(&mut make)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(esi * 4 + l.at(32)), eax)?;
+        a.inc(esi)?;
+        a.cmp(esi, threads)?;
+        a.jb(make)?;
+        a.push(30)?;
+        a.call(f("Sleep"))?;
+        a.mov(dword_ptr(l.data), 1)?;
+        a.xor(esi, esi)?;
+        a.set_label(&mut wait)?;
+        a.push(-1)?;
+        a.push(dword_ptr(esi * 4 + l.at(32)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.inc(esi)?;
+        a.cmp(esi, threads)?;
+        a.jb(wait)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    })
+}
+
+/// Each thread's id, emulated microseconds and instructions
+/// (`thread_times`).
+type ThreadTimes = Vec<(u32, u64, u64)>;
+
+/// `idle_lockstep` of `image`, reading each thread's emulated time and
+/// instructions (`thread_times`) on both machines before every batch:
+/// the machine that skips must charge each thread what it has when every
+/// pass runs, which `lockstep` doesn't compare. What the skipping machine
+/// skipped, and the reads, which are the same on both machines.
+fn idle_lockstep_times(
+    test: &str,
+    image: Vec<u8>,
+) -> (rust_dos::idle::IdleStats, Vec<ThreadTimes>) {
+    // The reads of each machine, by whether it skips.
+    let mut reads: [Vec<ThreadTimes>; 2] = Default::default();
+    let (_, skipping) = idle_lockstep_each(
+        test,
+        image,
+        |_| {},
+        |cpu| {
+            let times = rust_dos::win32::thread_times(cpu);
+            reads[cpu.bus.observe.enabled as usize].push(times);
+        },
+    );
+    let stats = skipping.bus.observe.stats;
+    let [run_all, skipped] = reads;
+    assert_eq!(run_all.len(), skipped.len());
+    for (n, (a, b)) in run_all.iter().zip(&skipped).enumerate() {
+        assert_eq!(a, b, "the threads' times before batch {n}\n  {stats:?}");
+    }
+    (stats, run_all)
+}
+
+/// Three threads that wait for a flag in Sleep(0) loops while the main
+/// thread sleeps hand the processor round, each Sleep(0) to the next, as
+/// Star Trek: Generations' threads do while it plays a film (#3939). A
+/// round of their passes changes nothing but whose turn it is, so rounds
+/// are skipped up to the end of the main thread's Sleep, with each thread
+/// charged the time and instructions it has when they all run. Where each
+/// switch ended the proof, nothing was skipped.
+#[test]
+fn sleep_zero_loops_of_threads_that_hand_the_processor_round_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Not);
+    let (stats, reads) = idle_lockstep_times("sleep_zero_round", image);
+    assert!(stats.proofs > 0, "{stats:?}");
+    // Much of the main thread's 30 ms is skipped, a slice at a time.
+    assert!(stats.skipped > 300_000, "{stats:?}");
+    // The three waiting threads shared those 30 ms: each had more than a
+    // quarter of them.
+    let last = reads
+        .iter()
+        .rev()
+        .find(|r| r.len() >= 4)
+        .expect("the threads ran");
+    let shares = last.iter().filter(|t| t.0 != 0 && t.1 > 7_500).count();
+    assert!(shares >= 3, "{last:?}");
+}
+
+/// The same threads, each counting its passes in memory: the rounds
+/// differ in the counts, which the passes skipped move on as they would
+/// have (`idle::count`), and every count and thread time comes out as
+/// when all passes run.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Memory);
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_count", image);
+    assert!(stats.skipped > 300_000, "{stats:?}");
+}
+
+/// The same threads, all but the first counting their passes in a
+/// register, as Star Trek: Generations' threads do. At the first
+/// thread's visits of the Sleep call, the counts are in the saved contexts
+/// of the other two, which the proof follows across the switches: the
+/// passes are skipped, and the counts the threads store as they end come
+/// out as when all passes run. The model works out how far the counts go
+/// from a few passes (`count::drift`), as it does for counts that stay
+/// in one register, where running each pass skipped would take hundreds.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_in_registers_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Register);
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_registers", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+    assert!(stats.modelled < 20 * stats.proofs, "{stats:?}");
+}
+
+/// The same, with the counting threads ending once their counts come to
+/// 2000, partway through the main thread's Sleep: the passes skipped stop
+/// at the pass whose comparison of the count sets other flags, and the
+/// first thread goes on alone.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_to_a_bound_end_on_time() {
+    let image = sleep_zero_round(3, RoundCount::RegisterUpTo(2000));
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_bound", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// Two threads of `sleep_zero_round_of` that hand the processor round and
+/// change no flags after their Sleep(0) calls. The first reads the flag
+/// with JECXZ, so it goes on with the flags TEST left it as it started
+/// (ZF set). The second adds 100h to a count in ESI right before each
+/// Sleep(0), and the switch keeps the flags the ADD left (ZF clear) in
+/// its saved context. Each thread's flags go with it: a skip that took
+/// the second thread's flags for the first's would leave the first with
+/// ZF clear.
+#[test]
+fn sleep_zero_loops_of_threads_keep_their_own_flags() {
+    let image = sleep_zero_round_of(2, |a, l, sleep| {
+        let mut first = a.create_label();
+        let mut second = a.create_label();
+        let mut done = a.create_label();
+        a.xor(esi, esi)?;
+        a.mov(ebx, dword_ptr(esp + 4))?;
+        a.test(ebx, ebx)?;
+        a.jnz(second)?;
+        a.set_label(&mut first)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        a.mov(ecx, dword_ptr(l.data))?;
+        a.jecxz(first)?;
+        a.jmp(done)?;
+        a.set_label(&mut second)?;
+        a.add(esi, 0x100)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        a.mov(ecx, dword_ptr(l.data))?;
+        a.jecxz(second)?;
+        a.set_label(&mut done)?;
+        a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)
+    });
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_flags", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
 /// The exit code of a program that makes a thread suspended, sets its
@@ -8229,6 +8780,189 @@ fn a_program_reserves_commits_and_protects_memory() {
         !code & 0x7F,
         text
     );
+}
+
+/// VirtualProtect returns the first page's old protection, as Windows 98
+/// SE does, and Windows 98 SE's pages have no execute permission of their
+/// own: PAGE_EXECUTE_READWRITE reads back as PAGE_READWRITE and
+/// PAGE_EXECUTE_READ as PAGE_READONLY, from VirtualProtect and
+/// VirtualQuery. PAGE_WRITECOPY is refused (fixtures/probe-virtual-protect).
+#[test]
+fn virtual_protect_returns_the_old_protection_as_windows_98_keeps_it() {
+    const MEM_COMMIT: i32 = 0x1000;
+    const PAGE_READONLY: i32 = 2;
+    const PAGE_READWRITE: i32 = 4;
+    const PAGE_WRITECOPY: i32 = 8;
+    const PAGE_EXECUTE_READ: i32 = 0x20;
+    const PAGE_EXECUTE_READWRITE: i32 = 0x40;
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "VirtualProtect"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, text) = run(
+        "virtual_protect_98",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let info = l.at(0x40) as i32;
+            let old = l.at(0x80) as i32;
+            a.xor(ebx, ebx)?;
+            push_args(a, &[0, 0x1000, MEM_COMMIT, PAGE_READWRITE])?;
+            a.call(f("VirtualAlloc"))?;
+            a.mov(esi, eax)?;
+            // To PAGE_EXECUTE_READWRITE: returns the old PAGE_READWRITE.
+            push_args(a, &[0x40, PAGE_EXECUTE_READWRITE, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 0)?;
+            // VirtualQuery says PAGE_READWRITE for it.
+            push_args(a, &[info, 28])?;
+            a.push(esi)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(eax, dword_ptr(info as u64 + 20))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 1)?;
+            // To PAGE_EXECUTE_READ: the old PAGE_EXECUTE_READWRITE reads
+            // back as PAGE_READWRITE, and VirtualQuery says PAGE_READONLY.
+            push_args(a, &[0x40, PAGE_EXECUTE_READ, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 6)?;
+            push_args(a, &[info, 28])?;
+            a.push(esi)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(eax, dword_ptr(info as u64 + 20))?;
+            a.cmp(eax, PAGE_READONLY)?;
+            bit_if_equal(a, 7)?;
+            // Back: the old one is PAGE_READONLY, in EAX and in *old.
+            push_args(a, &[0x40, PAGE_READWRITE, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READONLY)?;
+            bit_if_equal(a, 2)?;
+            a.cmp(dword_ptr(old as u64), PAGE_READONLY)?;
+            bit_if_equal(a, 3)?;
+            // PAGE_WRITECOPY is refused.
+            push_args(a, &[0x40, PAGE_WRITECOPY, old])?;
+            a.push(esi)?;
+            a.call(f("VirtualProtect"))?;
+            a.test(eax, eax)?;
+            bit_if_equal(a, 4)?;
+            // Two pages committed with PAGE_EXECUTE_READWRITE, the second
+            // protected PAGE_READWRITE: both say PAGE_READWRITE, so
+            // VirtualQuery gives them as one run of two pages.
+            push_args(a, &[0, 0x2000, MEM_COMMIT, PAGE_EXECUTE_READWRITE])?;
+            a.call(f("VirtualAlloc"))?;
+            a.mov(edi, eax)?;
+            push_args(a, &[0x10, PAGE_READWRITE, old])?;
+            a.lea(eax, dword_ptr(edi + 0x1000))?;
+            a.push(eax)?;
+            a.call(f("VirtualProtect"))?;
+            push_args(a, &[info, 28])?;
+            a.push(edi)?;
+            a.call(f("VirtualQuery"))?;
+            a.cmp(dword_ptr(info as u64 + 12), 0x2000)?;
+            bit_if_equal(a, 5)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b} {}", !code, text);
+}
+
+/// VirtualQuery gives the program's image as Windows 98 SE does: private
+/// memory reserved with PAGE_NOACCESS, its pages after SizeOfImage up to
+/// the next 64 KB reserved in it (fixtures/probe-virtual-protect). A bit
+/// each in the exit code.
+#[test]
+fn virtual_query_gives_the_image_as_windows_98_does() {
+    const MEM_RESERVE: i32 = 0x2000;
+    const MEM_PRIVATE: i32 = 0x2_0000;
+    const PAGE_NOACCESS: i32 = 1;
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["VirtualQuery"])];
+    let (code, text) = run(
+        "virtual_query_image",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let info = l.at(0x40) as i32;
+            a.xor(ebx, ebx)?;
+            // The header's page, committed.
+            push_args(a, &[BASE as i32, info, 28])?;
+            a.call(l.import(0))?;
+            a.cmp(dword_ptr(info as u64 + 4), BASE as i32)?;
+            bit_if_equal(a, 0)?;
+            a.cmp(dword_ptr(info as u64 + 8), PAGE_NOACCESS)?;
+            bit_if_equal(a, 1)?;
+            a.cmp(dword_ptr(info as u64 + 24), MEM_PRIVATE)?;
+            bit_if_equal(a, 2)?;
+            // The last page of the 64 KB, past SizeOfImage: reserved.
+            push_args(a, &[BASE as i32 + 0xF000, info, 28])?;
+            a.call(l.import(0))?;
+            a.cmp(dword_ptr(info as u64 + 16), MEM_RESERVE)?;
+            bit_if_equal(a, 3)?;
+            a.cmp(dword_ptr(info as u64 + 8), PAGE_NOACCESS)?;
+            bit_if_equal(a, 4)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b} {}", !code & 0x1F, text);
+}
+
+/// VirtualAlloc takes protections as Windows 98 SE does
+/// (fixtures/probe-virtual-protect): PAGE_WRITECOPY and
+/// PAGE_EXECUTE_WRITECOPY are refused with ERROR_INVALID_PARAMETER, and
+/// memory reserved and committed PAGE_EXECUTE_READWRITE or
+/// PAGE_EXECUTE_READ gives PAGE_READWRITE or PAGE_READONLY as its
+/// AllocationProtect and Protect. A bit each in the exit code.
+#[test]
+fn virtual_alloc_keeps_protections_as_windows_98_does() {
+    const MEM_COMMIT_RESERVE: i32 = 0x3000;
+    const MEM_RESERVE: i32 = 0x2000;
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "GetLastError", "SetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, text) = run(
+        "virtual_alloc_98",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let info = l.at(0x40) as i32;
+            a.xor(ebx, ebx)?;
+            // The copy-on-write protections are refused, committed or
+            // reserved, with error 87.
+            for (bit, (kind, protect)) in
+                [(MEM_COMMIT_RESERVE, 0x08), (MEM_RESERVE, 0x80)].into_iter().enumerate()
+            {
+                let mut skip = a.create_label();
+                push_args(a, &[0])?;
+                a.call(f("SetLastError"))?;
+                push_args(a, &[0, 0x2000, kind, protect])?;
+                a.call(f("VirtualAlloc"))?;
+                a.test(eax, eax)?;
+                a.jnz(skip)?;
+                a.call(f("GetLastError"))?;
+                a.cmp(eax, 87)?;
+                bit_if_equal(a, bit as u32)?;
+                a.set_label(&mut skip)?;
+                a.nop()?;
+            }
+            // PAGE_EXECUTE_READWRITE and PAGE_EXECUTE_READ: the
+            // allocation's protection and the page's, both without
+            // execute.
+            for (bit, (protect, kept)) in [(0x40, 4), (0x20, 2)].into_iter().enumerate() {
+                let bit = 2 + 2 * bit as u32;
+                push_args(a, &[0, 0x2000, MEM_COMMIT_RESERVE, protect])?;
+                a.call(f("VirtualAlloc"))?;
+                push_args(a, &[info, 28])?;
+                a.push(eax)?;
+                a.call(f("VirtualQuery"))?;
+                a.cmp(dword_ptr(info as u64 + 8), kept)?;
+                bit_if_equal(a, bit)?;
+                a.cmp(dword_ptr(info as u64 + 20), kept)?;
+                bit_if_equal(a, bit + 1)?;
+            }
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b} {}", !code & 0x3F, text);
 }
 
 /// A program builder at `BASE` whose stack reserve and commit sizes are
@@ -15389,6 +16123,129 @@ fn load_image_unpacks_an_rle8_bitmap_into_a_dib_section() {
     assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
 }
 
+/// LoadBitmapA and LoadImageA load an RLE8 bitmap resource whose
+/// biSizeImage is 0, as Windows 98 SE's do (fixtures/probe-rle-size-zero),
+/// though GDI itself draws no codes of no size. The built-in reads the
+/// codes to the end of the resource. Deus Ex's splash screen is such a
+/// bitmap, shown by a static control that loads it with LoadBitmap.
+#[test]
+fn bitmaps_load_rle8_codes_of_no_size() {
+    let names: &[&str] = &["LoadBitmapA", "LoadImageA", "GetObjectA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..2]), ("GDI32.DLL", &names[2..])];
+    const RT_BITMAP: u16 = 2;
+    const LR_CREATEDIBSECTION: u32 = 0x2000;
+    const OBJECT: u32 = 0x100;
+    // The bitmap of load_image_unpacks_an_rle8_bitmap_into_a_dib_section,
+    // with biSizeImage 0.
+    let mut dib = Vec::new();
+    for w in [40u32, 4, 2, 1 | 8 << 16, 1, 0, 0, 0, 2, 0] {
+        dib.extend_from_slice(&w.to_le_bytes());
+    }
+    dib.extend_from_slice(&[0; 8]);
+    dib.extend_from_slice(&[2, 5, 2, 7, 0, 0, 4, 9, 0, 1]);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        // LoadBitmapA: a bitmap 4 wide (BITMAP.bmWidth).
+        call_with(a, l.import(0), &[Arg::I(BASE), Arg::I(3)])?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 0)?;
+        let out = l.at(OBJECT) as u32;
+        call_with(a, l.import(2), &[Arg::Esi, Arg::I(24), Arg::I(out)])?;
+        a.cmp(dword_ptr(l.at(OBJECT + 4)), 4)?;
+        check(a, false, 1)?;
+        // LoadImageA with LR_CREATEDIBSECTION: the codes unpacked.
+        let image = [Arg::I(BASE), Arg::I(3), Arg::I(0), Arg::I(0), Arg::I(0)];
+        let flags = [Arg::I(LR_CREATEDIBSECTION)];
+        call_with(a, l.import(1), &[&image[..], &flags[..]].concat())?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 2)?;
+        call_with(a, l.import(2), &[Arg::Esi, Arg::I(84), Arg::I(out)])?;
+        a.mov(esi, dword_ptr(l.at(OBJECT + 20)))?;
+        let mut no_bits = a.create_label();
+        a.test(esi, esi)?;
+        a.jz(no_bits)?;
+        a.cmp(dword_ptr(esi), 0x0707_0505)?;
+        check(a, false, 3)?;
+        a.cmp(dword_ptr(esi + 4), 0x0909_0909)?;
+        check(a, false, 4)?;
+        a.set_label(&mut no_bits)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &[0; 0x200],
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let (code, text) = run_files("load_rle8_no_size", &[("T.EXE", exe)]);
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
+}
+
+/// CreateMappedBitmap, which also loads a toolbar's bitmap, draws an
+/// RLE8 bitmap resource whose biSizeImage is 0, reading its codes to
+/// the end of the resource as LoadBitmapA does, though StretchDIBits
+/// draws no codes of no size. On Windows 98 SE the display driver
+/// decides: the Voodoo3's draws them, the S3 Trio64's doesn't
+/// (fixtures/probe-rle-size-zero).
+#[test]
+fn create_mapped_bitmap_draws_rle8_codes_of_no_size() {
+    let names: &[&str] = &[
+        "CreateMappedBitmap",
+        "CreateCompatibleDC",
+        "SelectObject",
+        "GetPixel",
+    ];
+    let imports: &[(&str, &[&str])] = &[("COMCTL32.DLL", &names[..1]), ("GDI32.DLL", &names[1..])];
+    const RT_BITMAP: u16 = 2;
+    // 4 by 2 white pixels, of a black and white table.
+    let mut dib = Vec::new();
+    for w in [40u32, 4, 2, 1 | 8 << 16, 1, 0, 0, 0, 2, 0] {
+        dib.extend_from_slice(&w.to_le_bytes());
+    }
+    dib.extend_from_slice(&[0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0]);
+    dib.extend_from_slice(&[4, 1, 0, 0, 4, 1, 0, 1]);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        // An empty color map, so white stays white.
+        let args = [Arg::I(BASE), Arg::I(3), Arg::I(0), Arg::I(BASE), Arg::I(0)];
+        call_with(a, l.import(0), &args)?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 0)?;
+        call_with(a, l.import(1), &[Arg::I(0)])?;
+        a.mov(edi, eax)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(l.import(2))?;
+        // The top left and the bottom right pixels.
+        for (bit, (x, y)) in [(1, (0, 0)), (2, (3, 1))] {
+            a.push(y)?;
+            a.push(x)?;
+            a.push(edi)?;
+            a.call(l.import(3))?;
+            a.cmp(eax, 0xFF_FFFF)?;
+            check(a, false, bit)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &[0; 0x200],
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let (code, text) = run_files("mapped_rle8_no_size", &[("T.EXE", exe)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
+}
+
 /// LoadImageA's LR_LOADTRANSPARENT and LR_LOADMAP3DCOLORS change the
 /// color table of the bitmap it makes, as LoadImage's documentation has
 /// it: the first pixel's entry becomes COLOR_WINDOW, or COLOR_3DFACE
@@ -15875,10 +16732,10 @@ fn a_program_formats_text_and_enumerates_locales() {
             a.and(al, cl)?;
             a.shl(al, 3)?;
             a.or(bl, al)?;
-            // The PIT's rate.
+            // Windows 98 SE's rate, 1193180 (fixtures/probe-boot-ticks/).
             a.push(l.at(0x50) as i32)?;
             a.call(f("QueryPerformanceFrequency"))?;
-            a.cmp(dword_ptr(l.at(0x50)), 1_193_182)?;
+            a.cmp(dword_ptr(l.at(0x50)), 1_193_180)?;
             a.sete(al)?;
             a.shl(al, 4)?;
             a.or(bl, al)?;
@@ -24675,8 +25532,8 @@ fn get_logical_drive_strings_lists_the_drives_roots() {
 /// (`fixtures/probe-get-drive-type-paths`). Each case sets the last error
 /// to 1234 first and sets a bit of the exit code when both the answer and
 /// the last error are right. Bit 0: "C:\" is DRIVE_FIXED with
-/// ERROR_FILE_NOT_FOUND; bit 1: "C:" is DRIVE_NO_ROOT_DIR, error
-/// untouched; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
+/// ERROR_FILE_NOT_FOUND; bit 1: "C:", with C:\ the current directory, is
+/// too; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
 /// bit 3: "" is DRIVE_NO_ROOT_DIR with ERROR_BAD_PATHNAME; bit 4:
 /// "C:\WINDOWS" is DRIVE_NO_ROOT_DIR, error untouched; bit 5: so is
 /// "?"; bit 6: "1:", a colon after a character that isn't a letter, sets
@@ -24688,7 +25545,7 @@ fn get_drive_type_answers_for_roots_alone() {
     let mut data = vec![0u8; 0x100];
     let cases: [(&[u8], u32, u32); 8] = [
         (b"C:\\", 3, 2),
-        (b"C:", 1, 1234),
+        (b"C:", 3, 2),
         (b"Z:\\", 1, 1234),
         (b"", 1, 161),
         (b"C:\\WINDOWS", 1, 1234),
@@ -24722,6 +25579,146 @@ fn get_drive_type_answers_for_roots_alone() {
     });
     let (code, text) = run("drive_type", exe);
     assert_eq!(code, 0xFF, "{:?}", text);
+}
+
+/// GetDriveTypeA on paths that resolve against the current directory, as
+/// on Windows 98 SE (`fixtures/probe-get-drive-type-letter`). With C:\SUB
+/// the current directory, "C:" and "C:." are DRIVE_NO_ROOT_DIR and leave
+/// the last error as it was, "c:\" is still DRIVE_FIXED, "C:.." and
+/// "C:\SUB\.." are DRIVE_FIXED with ERROR_FILE_NOT_FOUND, "." and
+/// "C:\\" are DRIVE_NO_ROOT_DIR, and "..\\" is DRIVE_FIXED, as ".."
+/// takes off the empty name. Back in C:\ from there, "c:", "C:.\" and
+/// "C:\SUB\..\\" are DRIVE_FIXED with ERROR_FILE_NOT_FOUND, and
+/// "C:\SUB\\.." is C:\SUB, DRIVE_NO_ROOT_DIR.
+#[test]
+fn get_drive_type_of_a_letter_follows_the_current_directory() {
+    let in_sub: &[(&[u8], i32, i32)] = &[
+        (b"C:", 1, 1234),
+        (b"C:.", 1, 1234),
+        (b"c:\\", 3, 2),
+        (b"C:..", 3, 2),
+        (b".", 1, 1234),
+        (b"C:\\SUB\\..", 3, 2),
+        (b"C:\\\\", 1, 1234),
+        (b"..\\\\", 3, 2),
+    ];
+    let (code, text) = after_cd("drive_type_letter_sub", false, "GetDriveTypeA", in_sub);
+    assert_eq!(code, 0xFF, "{:?}", text);
+    let back_in_root: &[(&[u8], i32, i32)] = &[
+        (b"c:", 3, 2),
+        (b"C:.\\", 3, 2),
+        (b"C:\\SUB\\\\..", 1, 1234),
+        (b"C:\\SUB\\..\\\\", 3, 2),
+    ];
+    let (code, text) = after_cd("drive_type_letter_root", true, "GetDriveTypeA", back_in_root);
+    assert_eq!(code, 0x0F, "{:?}", text);
+}
+
+/// GetDiskFreeSpaceA and GetVolumeInformationA name a root as
+/// GetDriveTypeA does (`fixtures/probe-get-drive-type-letter`): with
+/// C:\SUB current, "C:", "." and "C:\\" fail, GetDiskFreeSpaceA with
+/// ERROR_INVALID_NAME and GetVolumeInformationA with ERROR_BAD_PATHNAME,
+/// and ".." and "C:\" succeed, GetDiskFreeSpaceA leaving the last error
+/// and GetVolumeInformationA setting ERROR_FILE_NOT_FOUND for the hard
+/// disk.
+#[test]
+fn disk_free_space_and_volume_information_follow_the_current_directory() {
+    let free: &[(&[u8], i32, i32)] = &[
+        (b"C:", 0, 123),
+        (b".", 0, 123),
+        (b"C:\\\\", 0, 123),
+        (b"..", 1, 1234),
+        (b"C:\\", 1, 1234),
+    ];
+    let (code, text) = after_cd("free_space_sub", false, "GetDiskFreeSpaceA", free);
+    assert_eq!(code, 0x1F, "{:?}", text);
+    let volume: &[(&[u8], i32, i32)] = &[
+        (b"C:", 0, 161),
+        (b".", 0, 161),
+        (b"C:\\\\", 0, 161),
+        (b"..", 1, 2),
+        (b"C:\\", 1, 2),
+    ];
+    let (code, text) = after_cd("volume_sub", false, "GetVolumeInformationA", volume);
+    assert_eq!(code, 0x1F, "{:?}", text);
+}
+
+/// Runs a program that makes C:\SUB and goes into it, and with `back` goes
+/// back to C:\, then asks `api` about each path of `cases` with the last
+/// error set to 1234 first. `api` is GetDriveTypeA, GetDiskFreeSpaceA,
+/// given four pointers to DWORDs, or GetVolumeInformationA, given what
+/// the probe gave it: a 64-byte label buffer, the serial, length and
+/// flags pointers, and no file system buffer. Bit `i` of the exit code is
+/// set when case `i` gives its answer and last error. An exit code holds
+/// 8 bits, so a program takes 8 cases at most. Gives the exit code and
+/// what the program printed.
+fn after_cd(test: &str, back: bool, api: &str, cases: &[(&[u8], i32, i32)]) -> (u8, String) {
+    assert!(cases.len() <= 8, "an exit code holds 8 bits");
+    // The arguments after the path, last first: a number, or with
+    // `true` an offset into the data, past the paths.
+    let after: &[(bool, u32)] = match api {
+        "GetDriveTypeA" => &[],
+        "GetDiskFreeSpaceA" => &[(true, 0x18C), (true, 0x188), (true, 0x184), (true, 0x180)],
+        "GetVolumeInformationA" => &[
+            (false, 0),
+            (false, 0),
+            (true, 0x188),
+            (true, 0x184),
+            (true, 0x180),
+            (false, 64),
+            (true, 0x140),
+        ],
+        _ => panic!("no such call: {api}"),
+    };
+    let names: &[&str] = &[
+        api,
+        "SetLastError",
+        "GetLastError",
+        "CreateDirectoryA",
+        "SetCurrentDirectoryA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x200];
+    data[..6].copy_from_slice(b"C:\\SUB");
+    data[0x20..0x23].copy_from_slice(b"C:\\");
+    for (i, (text, _, _)) in cases.iter().enumerate() {
+        let at = 0x40 + 0x20 * i;
+        data[at..at + text.len()].copy_from_slice(text);
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        a.xor(edi, edi)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(3))?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(4))?;
+        if back {
+            a.push(l.at(0x20) as i32)?;
+            a.call(l.import(4))?;
+        }
+        for (i, &(_, answer, error)) in cases.iter().enumerate() {
+            a.push(1234)?;
+            a.call(l.import(1))?;
+            for &(data, arg) in after {
+                a.push(if data { l.at(arg) as i32 } else { arg as i32 })?;
+            }
+            a.push(l.at(0x40 + 0x20 * i as u32) as i32)?;
+            a.call(l.import(0))?;
+            a.mov(esi, eax)?;
+            a.call(l.import(2))?;
+            a.cmp(esi, answer)?;
+            a.sete(bl)?;
+            a.cmp(eax, error)?;
+            a.sete(al)?;
+            a.and(bl, al)?;
+            a.movzx(eax, bl)?;
+            a.shl(eax, i as u32)?;
+            a.or(edi, eax)?;
+        }
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    run(test, exe)
 }
 
 /// GetVolumeInformationA on C:\, a host folder: it gives "FAT" as the
@@ -32920,3 +33917,299 @@ fn a_win32_program_for_windows_3_gets_edit_colors_for_a_read_only_edit() {
     assert_eq!(code, 1, "an edit that takes input: {out}");
 }
 
+/// A GUI program started from DOS has no standard handles: GetStdHandle
+/// gives INVALID_HANDLE_VALUE for each and leaves the last error as it
+/// was, MSVCRT.DLL's write to descriptor 1 fails with EBADF, and
+/// SetStdHandle with NULL fails with ERROR_INVALID_HANDLE, as on Windows
+/// 98 SE (fixtures/probe-gui-std-handles). Ends with a bit for each check
+/// that passed.
+#[test]
+fn a_gui_program_has_no_standard_handles() {
+    let kernel: &[&str] = &["GetStdHandle", "GetLastError", "SetLastError", "SetStdHandle"];
+    let crt: &[&str] = &["_write", "_errno"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel), ("MSVCRT.DLL", crt)];
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, b"x\0\0\0", |a, l| {
+        a.push(ebx)?;
+        a.xor(ebx, ebx)?;
+        for (i, which) in [-10, -11, -12].into_iter().enumerate() {
+            let mut skip = a.create_label();
+            a.push(0)?;
+            a.call(l.import(2))?;
+            a.push(which)?;
+            a.call(l.import(0))?;
+            a.cmp(eax, -1)?;
+            a.jne(skip)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            a.jne(skip)?;
+            a.or(ebx, 1 << i)?;
+            a.set_label(&mut skip)?;
+            a.nop()?;
+        }
+        let mut skip = a.create_label();
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(1)?;
+        a.call(l.import(4))?;
+        a.add(esp, 12)?;
+        a.cmp(eax, -1)?;
+        a.jne(skip)?;
+        a.call(l.import(5))?;
+        a.cmp(dword_ptr(eax), 9)?;
+        a.jne(skip)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut skip)?;
+        let mut skip = a.create_label();
+        a.push(0)?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, 6)?;
+        a.jne(skip)?;
+        a.or(ebx, 0x10)?;
+        a.set_label(&mut skip)?;
+        a.mov(eax, ebx)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    let (code, text) = run("gui_std_handles", image);
+    assert_eq!(code, 0x1F, "{text}");
+}
+
+/// How a GUI parent starts its child (`gui_parent_of`).
+#[derive(Clone, Copy, PartialEq)]
+enum GuiParent {
+    /// Without standard handles to give.
+    Plain,
+    /// After AllocConsole, without STARTF_USESTDHANDLES.
+    WithConsole,
+    /// With STARTF_USESTDHANDLES and handles that aren't open: NULL,
+    /// INVALID_HANDLE_VALUE and 1234h.
+    BadHandles,
+}
+
+/// A GUI program that starts `child` with CreateProcessA as `how` says,
+/// waits for it and ends with its exit code.
+fn gui_parent_of(child: &str, how: GuiParent) -> Vec<u8> {
+    let kernel32 = [
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "ExitProcess",
+        "AllocConsole",
+    ];
+    // The exit code at 0xA0.
+    let mut data = child_data(&[(0, child)]);
+    if how == GuiParent::BadHandles {
+        // STARTUPINFO's dwFlags and hStdInput, hStdOutput, hStdError.
+        data[0x40 + 44..][..4].copy_from_slice(&0x100u32.to_le_bytes());
+        data[0x40 + 60..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        data[0x40 + 64..][..4].copy_from_slice(&0x1234u32.to_le_bytes());
+    }
+    win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &data, |a, l, f| {
+        if how == GuiParent::WithConsole {
+            a.call(f("AllocConsole"))?;
+        }
+        create_child(a, l, f, 0)?;
+        a.push(INFINITE)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A GUI program that CreateProcessA starts without STARTF_USESTDHANDLES
+/// has no standard handles, whether its parent has none or made a
+/// console, and none for handles that aren't open given with the flag,
+/// as on Windows 98 SE (the probe's `child`, `after-alloc` and `flag-bad`
+/// runs in fixtures/probe-gui-std-handles).
+#[test]
+fn a_gui_program_started_by_a_gui_program_has_no_standard_handles() {
+    for (how, test) in [
+        (GuiParent::Plain, "gui_child_std_handles"),
+        (GuiParent::WithConsole, "gui_child_of_console_std_handles"),
+        (GuiParent::BadHandles, "gui_child_bad_std_handles"),
+    ] {
+        let code = gui_child_without_handles(how, test);
+        assert_eq!(code, 7, "{test}: the checks that failed: {:03b}", !code & 7);
+    }
+}
+
+/// Run a GUI child of a GUI parent that starts it as `how` says: its
+/// exit code has a bit for each standard handle that GetStdHandle gave as
+/// INVALID_HANDLE_VALUE.
+fn gui_child_without_handles(how: GuiParent, test: &str) -> u8 {
+    let kernel32 = ["GetStdHandle", "ExitProcess"];
+    let child = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &[0; 4], |a, _, f| {
+        a.xor(ebx, ebx)?;
+        for (bit, which) in [-10, -11, -12].into_iter().enumerate() {
+            a.push(which)?;
+            a.call(f("GetStdHandle"))?;
+            a.cmp(eax, -1)?;
+            bit_if(a, eq, bit as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let files = [("T.EXE", gui_parent_of("G.EXE", how)), ("G.EXE", child)];
+    run_family(test, &files)
+}
+
+/// A console program that a GUI program without standard handles starts
+/// has the console's, DOS's, as on Windows a console program whose parent
+/// has no console gets a new one: what it writes to standard output
+/// reaches the screen. Its exit code is WriteFile's result.
+#[test]
+fn a_console_program_started_by_a_gui_program_has_the_console() {
+    let kernel32 = ["GetStdHandle", "WriteFile", "ExitProcess"];
+    // The text at 0, the count WriteFile writes at 4.
+    let data = b"x\0\0\0\0\0\0\0";
+    let child = win_program(pe::SUBSYSTEM_CONSOLE, &kernel32, &[], data, |a, l, f| {
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(f("GetStdHandle"))?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(eax)?;
+        a.call(f("WriteFile"))?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let files = [("T.EXE", gui_parent_of("C.EXE", GuiParent::Plain)), ("C.EXE", child)];
+    let mut cpu = Cpu::new(scratch("gui_parent_console_child", &files));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1, "{}", printed(&cpu));
+    assert!(printed(&cpu).contains('x'), "{}", printed(&cpu));
+}
+
+/// A GUI program that DOS runs with its output sent to a file has that
+/// file for its standard output, and no standard input or error, as on
+/// Windows 98 SE (the probe's `redir` run in
+/// fixtures/probe-gui-std-handles). Its exit code has a bit for each
+/// check that passed, and what it writes is in the file.
+#[test]
+fn a_gui_program_with_its_output_sent_to_a_file_has_that_file() {
+    let kernel32 = ["GetStdHandle", "WriteFile", "ExitProcess"];
+    // The text at 0, the count WriteFile writes at 4.
+    let data = b"x\0\0\0\0\0\0\0";
+    let image = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], data, |a, l, f| {
+        a.xor(ebx, ebx)?;
+        for (bit, which) in [(0, -10), (2, -12)] {
+            a.push(which)?;
+            a.call(f("GetStdHandle"))?;
+            a.cmp(eax, -1)?;
+            bit_if(a, eq, bit)?;
+        }
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(f("GetStdHandle"))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        bit_if(a, ne, 1)?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(esi)?;
+        a.call(f("WriteFile"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let dir = scratch("gui_redirected_output", &[("T.EXE", image)]);
+    let mut cpu = Cpu::new(dir.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    cpu.queue_batch_lines(["@T.EXE > OUT.TXT"]);
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xF, "the checks that failed: {:04b}", !cpu.errorlevel & 0xF);
+    assert_eq!(std::fs::read(dir.join("OUT.TXT")).unwrap(), b"x");
+}
+
+/// AllocConsole gives a GUI program that has no standard handles the
+/// console's, DOS's, as Windows 98 SE gives it those of the console it
+/// makes (the probe's `alloc` run in fixtures/probe-gui-std-handles): a
+/// write to standard output then reaches the screen. A second
+/// AllocConsole fails with ERROR_INVALID_FUNCTION, as the process has a
+/// console, and GetStartupInfoA's hStdOutput stays what the parent gave,
+/// 0. After FreeConsole the process has no standard output, and
+/// AllocConsole makes a console again. Ends with a bit for each check that
+/// passed.
+#[test]
+fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
+    let kernel: &[&str] = &[
+        "AllocConsole",
+        "GetStdHandle",
+        "WriteFile",
+        "GetStartupInfoA",
+        "GetLastError",
+        "FreeConsole",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel)];
+    // The text at 0, the count WriteFile writes at 4, GetStartupInfoA's
+    // STARTUPINFO at 8.
+    let mut data = b"x\0\0\0\0\0\0\0".to_vec();
+    data.resize(8 + 68, 0xFF);
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.xor(ebx, ebx)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 0)?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        bit_if(a, ne, 1)?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 2)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 3)?;
+        a.call(l.import(4))?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 5)?;
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(3))?;
+        a.cmp(dword_ptr(l.at(8 + 60)), 0)?;
+        bit_if(a, eq, 4)?;
+        a.call(l.import(5))?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, -1)?;
+        bit_if(a, eq, 6)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 7)?;
+        a.mov(eax, ebx)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    let (code, text) = run("gui_alloc_console", image);
+    assert_eq!(code, 0xFF, "{text}");
+    assert!(text.contains('x'), "{text}");
+}

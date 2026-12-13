@@ -45,6 +45,7 @@ mod dplayx;
 mod dpnet;
 mod dshow;
 mod dsound;
+mod explorer;
 pub mod gdi32;
 mod glu32;
 mod glide;
@@ -846,6 +847,9 @@ pub struct Win32 {
         crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
     /// WININET's sessions (wininet.rs).
     pub(crate) wininet: crate::savestate::Since<{ wininet::HANDLES_SAVED }, wininet::State>,
+    /// How long Windows had run when the machine's clock started, which
+    /// its clocks add (`idle::Uptime`).
+    pub(crate) uptime: crate::idle::Uptime,
 }
 
 impl Win32 {
@@ -870,6 +874,8 @@ impl Win32 {
             trace: trace::Trace::new(self.trace.level()),
             trace3d: self.trace3d.take(),
             call_counts: self.call_counts,
+            // The machine's clocks go on after a program ends.
+            uptime: self.uptime,
             ..Win32::default()
         };
     }
@@ -1306,6 +1312,99 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
     counter.triangles
 }
 
+/// The vtables of the built-in DLL with the most of them, by address,
+/// for the instruction-count benchmark of the lookup each COM call
+/// makes (`com::interface_of`, `benches/icount.rs`).
+#[doc(hidden)]
+pub struct ComLookupBench {
+    dll: usize,
+    addresses: Vec<u32>,
+}
+
+/// A `ComLookupBench` of every vtable of the DLL with the most.
+#[doc(hidden)]
+pub fn com_lookup_bench() -> ComLookupBench {
+    let dll = (0..stubs::DLLS.len())
+        .max_by_key(|&d| stubs::DLLS[d].vtables.len())
+        .expect("built-in DLLs");
+    let addresses = (0..stubs::DLLS[dll].vtables.len())
+        .map(|v| stubs::vtable_address(dll, v))
+        .collect();
+    ComLookupBench { dll, addresses }
+}
+
+/// Look each of `b`'s vtables up by its address, as a COM call does.
+/// Gives the sum of their places in the DLL's list.
+#[doc(hidden)]
+pub fn com_lookup_bench_run(b: &ComLookupBench) -> usize {
+    let found = b.addresses.iter().map(|&a| com::vtable_index(b.dll, a));
+    found.map(|i| i.expect("a vtable")).sum()
+}
+
+/// A 256x256 texture with its eight mipmap levels, linked as
+/// CreateSurface links them, for the instruction-count benchmark of
+/// the walk through a texture's levels that the HALs make for each draw
+/// (`ddraw::d3d::texture::next_level`, `benches/icount.rs`).
+#[doc(hidden)]
+pub struct TextureLevelsBench {
+    cpu: Box<Cpu>,
+    top: u32,
+}
+
+/// A `TextureLevelsBench` on a machine with `root` as its C:.
+#[doc(hidden)]
+pub fn texture_levels_bench(root: std::path::PathBuf) -> TextureLevelsBench {
+    use ddraw::surface::{DDSCAPS_COMPLEX, DDSCAPS_MIPMAP, DDSCAPS_TEXTURE, MEM_VIDEO, Surface};
+    let mut cpu = Cpu::new(root);
+    let caps = DDSCAPS_TEXTURE | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
+    let ids: Vec<u32> = (0..9)
+        .map(|level| {
+            let side = 256 >> level;
+            let surface = Surface {
+                caps: [caps, 0, 0, 0],
+                width: side,
+                height: side,
+                pitch: side * 2,
+                memory: MEM_VIDEO,
+                ..Surface::default()
+            };
+            let object = ddraw::Object {
+                surface: Some(surface),
+                ..ddraw::Object::default()
+            };
+            ddraw::add_object(&mut cpu, object)
+        })
+        .collect();
+    // CreateSurface's links: each level has the next attached, and the
+    // top level has the others as its children.
+    for (i, &id) in ids.iter().enumerate() {
+        let s = ddraw::state(&mut cpu).surface_mut(id).expect("a surface");
+        if let Some(&next) = ids.get(i + 1) {
+            s.attached.push((next, 0));
+        }
+        s.root = if i == 0 { 0 } else { ids[0] };
+        if i == 0 {
+            s.children = ids[1..].to_vec();
+        }
+    }
+    TextureLevelsBench { cpu, top: ids[0] }
+}
+
+/// Walk `b`'s texture from its top level to its last, 64 times, as 64
+/// draws with it do. Gives the number of levels found.
+#[doc(hidden)]
+pub fn texture_levels_bench_run(b: &mut TextureLevelsBench) -> u32 {
+    let mut found = 0;
+    for _ in 0..64 {
+        let mut at = b.top;
+        while let Some(next) = ddraw::d3d::texture::next_level(&mut b.cpu, at) {
+            found += 1;
+            at = next;
+        }
+    }
+    found
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)
@@ -1666,16 +1765,33 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     // LoadLibraryA does (a long-name call, `stubs::call`): on a disk image
     // too, where DOS would cut a name to 8.3.
     let was = cpu.bus.disk.set_long_name_call(true);
+    // DOS's handles 0 to 2 that a command line sent to a file: Windows 98
+    // SE gives a GUI program started from a DOS box a standard handle for
+    // each, and none for those on the console (the probe's `redir` run in
+    // fixtures/probe-gui-std-handles). A console program gets DOS's
+    // handles anyway.
+    let psp = cpu.current_psp;
+    let std = [0u16, 1, 2].map(|handle| {
+        let sft = dos(cpu, |cpu| crate::dos_files::sft_of(&mut cpu.bus, psp, handle))?;
+        if cpu.bus.disk.handle_device(sft).is_some() {
+            return None;
+        }
+        Some(cpu.bus.win32.objects.add(object::Kind::Dos { handle }, None))
+    });
     let created = create_process(
         cpu,
         &path,
         &line,
         environment,
         Vec::new(),
-        None,
+        std,
         Vec::new(),
         false,
     );
+    // The process holds its own references to them.
+    for id in std.into_iter().flatten() {
+        cpu.bus.win32.objects.release(id);
+    }
     cpu.bus.disk.set_long_name_call(was);
     Ok(created?.process.1)
 }
@@ -1690,10 +1806,11 @@ pub struct Created {
 /// Make a process of the program at `path`, with the command line `line`
 /// and the environment `environment`, and its main thread, ready to run
 /// or suspended. It inherits the handles `inherited`, as (handle,
-/// object). Its standard input, output and error are DOS's handles 0, 1
-/// and 2, or the objects `std` names, by the handles it inherited of them
-/// where it did. `startup` is what GetStartupInfoA gives it. Fails with a
-/// message for the user.
+/// object). Its standard input, output and error are the objects `std`
+/// names, by the handles it inherited of them where it did. For each that
+/// `std` leaves out, a console program has DOS's handle 0, 1 or 2, and a
+/// GUI program none. `startup` is what GetStartupInfoA gives it. Fails
+/// with a message for the user.
 #[allow(clippy::too_many_arguments)]
 fn create_process(
     cpu: &mut Cpu,
@@ -1701,7 +1818,7 @@ fn create_process(
     line: &str,
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
 ) -> Result<Created, String> {
@@ -1937,7 +2054,7 @@ pub(crate) fn create_process_from(
     file: &[u8],
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
     win16: bool,
@@ -1999,20 +2116,32 @@ pub(crate) fn create_process_from(
             objects.hold(id);
         }
     }
-    process.std = match std {
-        Some(ids) => ids.map(|id| {
+    // A standard handle is a handle of the object `std` names for it. A
+    // GUI program takes it only where it was given it: by DOS, or with
+    // STARTF_USESTDHANDLES. Where it has none, a console program and the
+    // Win16 process have DOS's handle, and a GUI program none, as on
+    // Windows 98 SE, started from the shell, from a DOS box or by
+    // CreateProcess without the flag, from a parent with a console too
+    // (fixtures/probe-gui-std-handles): GetStdHandle fails for it.
+    let given = console
+        || win16
+        || process.startup.is_empty()
+        || kernel32::gives_std_handles(&process.startup);
+    process.std = [0, 1, 2].map(|i: u16| match std[i as usize] {
+        Some(id) if given => {
             let found = process.handles.iter().find(|&(_, o)| o == id);
             if let Some((handle, _)) = found {
                 return handle;
             }
             objects.hold(id);
             process.handles.add(id)
-        }),
-        None => [0, 1, 2].map(|handle| {
-            let id = objects.add(object::Kind::Dos { handle }, None);
+        }
+        _ if console || win16 => {
+            let id = objects.add(object::Kind::Dos { handle: i }, None);
             process.handles.add(id)
-        }),
-    };
+        }
+        _ => 0,
+    });
     // The built-in DLLs' variables, which the standard handles go in.
     if stubs::init_process(&mut cpu.bus, &mut process).is_none() {
         let objects = &mut cpu.bus.win32.objects;
@@ -2295,7 +2424,15 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dsound::process_ended(cpu, process.id, &tids);
     dinput::process_ended(cpu, process.id, &tids);
     winmm::process_ended(cpu, process.id, &tids);
-    glide::process_ended(cpu, process.id, &tids);
+    // A built-in DLL's image stays reserved after its last FreeLibrary
+    // (`loader::unmap`): this finds GLIDE3X.DLL in a process that freed
+    // it too, which `modules` no longer lists.
+    let glide3 = glide::DLL3.base;
+    let had_glide3 = process
+        .memory
+        .region(glide3)
+        .is_some_and(|r| r.start == glide3 && r.kind == memory::MEM_IMAGE);
+    glide::process_ended(cpu, process.id, had_glide3);
     opengl32::process_ended(cpu, process.id);
     dmusic::process_ended(cpu, process.id);
     dshow::process_ended(cpu, process.id);
@@ -2775,6 +2912,7 @@ crate::state_fields!(Win32 {
     winsock_next,
     winsock_sockets,
     wininet,
+    uptime,
 } skip {
     enabled,
     on_demand,

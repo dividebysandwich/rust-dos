@@ -958,6 +958,60 @@ fn flip_status_says_a_locked_chain_cant_flip() {
     assert_eq!(r[7..], [DDERR_SURFACEBUSY, 0, 0, 0]);
 }
 
+/// Windows 98 SE rounds the rows of a system-memory offscreen surface
+/// up to 8 bytes (fixtures/probe-ddraw-sysmem-pitch): 350 pixels of 16
+/// bits take 704 bytes, 3 of 8 bits take 8. A format of 0 bits leaves
+/// the surface at the desktop's depth.
+#[test]
+fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
+    for (width, format) in [(3, 0), (350, 0), (350, 16), (3, 8), (13, 24)] {
+        let mut d = data();
+        let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+        if format == 0 {
+            desc(&mut d, DESC, flags, caps, width, 4, 0);
+        } else {
+            desc(&mut d, DESC, flags | DDSD_PIXELFORMAT, caps, width, 4, 0);
+            let masks = match format {
+                8 => [0; 3],
+                16 => [0xF800, 0x07E0, 0x001F],
+                _ => [0xFF_0000, 0xFF00, 0xFF],
+            };
+            let pf = DESC + 0x48;
+            put32(&mut d, pf, 32);
+            put32(&mut d, pf + 4, if format == 8 { 0x60 } else { 0x40 });
+            put32(&mut d, pf + 12, format);
+            for (i, m) in masks.iter().enumerate() {
+                put32(&mut d, pf + 16 + 4 * i as u32, *m);
+            }
+        }
+        put32(&mut d, LOCKED, 108);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            start(a, l, &mut c, (0, 0, 320, 200))?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+            c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+            finish(a, l)
+        });
+        let mut cpu = machine(&format!("sysmem_pitch_{width}_{format}"), program);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4], "{width} pixels, format {format}");
+        // DDSURFACEDESC: lPitch at 10h, the format's dwRGBBitCount at 54h.
+        let bits = peek(&cpu, data + LOCKED + 0x54);
+        if format != 0 {
+            assert_eq!(bits, format);
+        }
+        let pitch = peek(&cpu, data + LOCKED + 0x10);
+        let row = (width * bits).div_ceil(8);
+        assert_eq!(pitch, row.next_multiple_of(8), "{width} pixels of {bits} bits");
+    }
+}
+
 const DDERR_NODC: u32 = 0x8876_024A;
 
 #[test]
@@ -1023,6 +1077,126 @@ fn release_dc_lets_go_of_the_dc_whatever_handle_it_is_given() {
     assert_ne!(peek(&cpu, data + SURFACE_DC), 0, "GetDC gave no DC");
     assert_eq!(r[1..8], [0; 7]);
     assert_eq!(r[8..], [DDERR_NODC, 0, 0, 0, 0]);
+}
+
+/// GetDC's DC of a 4x1 system memory surface with the caps `caps`
+/// (DDSCAPS_TEXTURE or DDSCAPS_OFFSCREENPLAIN), `bits` bits a pixel and
+/// the masks `rgba` (DDPF_RGB, with DDPF_ALPHAPIXELS when there is an
+/// alpha mask): the compression and bit fields that GetObject gives for
+/// the DIB section the DC has selected, and, after SetPixelV of white,
+/// red, green and blue there, the surface's first 8 bytes as four
+/// 16-bit words, read through Lock.
+fn get_dc_pixels(caps: u32, bits: u32, rgba: [u32; 4]) -> (u32, [u32; 3], [u16; 4]) {
+    // The DIBSECTION, where other tests keep palette entries.
+    const SECTION: u32 = ENTRIES;
+    const SET_PIXEL_V: usize = 3;
+    const GET_CURRENT_OBJECT: usize = 4;
+    const GET_OBJECT_A: usize = 5;
+    const OBJ_BITMAP: u32 = 7;
+    let mut d = data();
+    desc(
+        &mut d,
+        DESC,
+        DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT,
+        caps | DDSCAPS_SYSTEMMEMORY,
+        4,
+        1,
+        0,
+    );
+    let pf = DESC + 0x48;
+    put32(&mut d, pf, 32);
+    put32(&mut d, pf + 4, if rgba[3] != 0 { 0x41 } else { 0x40 });
+    put32(&mut d, pf + 12, bits);
+    for (i, m) in rgba.iter().enumerate() {
+        put32(&mut d, pf + 16 + 4 * i as u32, *m);
+    }
+    put32(&mut d, LOCKED, 108);
+    let gdi = ["SetPixelV", "GetCurrentObject", "GetObjectA"];
+    let dlls = [USER32, DDRAW, ("GDI32.DLL", &gdi[..])];
+    let (program, data) = program(&dlls, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        c.com(a, l, OFFSCREEN, S_GET_DC, &[Arg::At(SURFACE_DC)])?;
+        let current = [Arg::Val(SURFACE_DC), Arg::I(OBJ_BITMAP)];
+        c.api(a, l, GET_CURRENT_OBJECT, &current)?;
+        // GetObjectA of the bitmap that GetCurrentObject gave (r[5]).
+        let object = [Arg::Val(RESULTS + 4 * 5), Arg::I(84), Arg::At(SECTION)];
+        c.api(a, l, GET_OBJECT_A, &object)?;
+        for (x, color) in [0xFF_FFFF, 0xFF, 0xFF00, 0xFF_0000].into_iter().enumerate() {
+            let set = [Arg::Val(SURFACE_DC), Arg::I(x as u32), Arg::I(0), Arg::I(color)];
+            c.api(a, l, SET_PIXEL_V, &set)?;
+        }
+        c.com(a, l, OFFSCREEN, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?;
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+        c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+        a.mov(esi, dword_ptr(l.at(LOCKED + 0x24)))?;
+        a.mov(eax, dword_ptr(esi))?;
+        a.mov(dword_ptr(l.at(PIXELS)), eax)?;
+        a.mov(eax, dword_ptr(esi + 4))?;
+        a.mov(dword_ptr(l.at(PIXELS + 4)), eax)?;
+        c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+        finish(a, l)
+    });
+    // A folder of its own for each surface, as tests run at once.
+    let name = format!("get_dc_pixels_{caps:X}_{bits}_{:X}_{:X}", rgba[0], rgba[3]);
+    let mut cpu = machine(&name, program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 14);
+    // DirectDrawCreate to GetDC, then the DC's bitmap (r[5]) and the 84
+    // bytes of its DIBSECTION, the four SetPixelV, then ReleaseDC, Lock
+    // and Unlock.
+    assert_eq!(r[1..5], [0, 0, 0, 0]);
+    assert_ne!(r[5], 0);
+    assert_eq!(r[6..14], [84, 1, 1, 1, 1, 0, 0, 0]);
+    let compression = peek(&cpu, data + SECTION + 40);
+    let fields = [64, 68, 72].map(|at| peek(&cpu, data + SECTION + at));
+    let (a, b) = (peek(&cpu, data + PIXELS), peek(&cpu, data + PIXELS + 4));
+    let pixels = [a as u16, (a >> 16) as u16, b as u16, (b >> 16) as u16];
+    (compression, fields, pixels)
+}
+
+#[test]
+fn gdi_draws_5_5_5_on_a_16_bit_surface_that_is_not_5_6_5() {
+    // Windows 98 SE gives the DC of a 16-bit surface in system memory
+    // that isn't 5-6-5 a BI_RGB DIB section, whose bit fields GetObject
+    // gives as 0, and GDI draws on it as 5-5-5, whatever the surface's
+    // masks. A 5-6-5 surface's is BI_BITFIELDS with its masks. Windows
+    // makes no A4R4G4B4 plain surface, and B5G6R5 and A8R3G3B2 ones
+    // only as textures (fixtures/probe-getdc-16-bit). Lemmings
+    // Revolution fills its A4R4G4B4 textures through GetDC and converts
+    // them from 5-5-5.
+    const TEXTURE: u32 = DDSCAPS_TEXTURE;
+    const PLAIN: u32 = DDSCAPS_OFFSCREENPLAIN;
+    let x555 = (0, [0; 3], [0x7FFF, 0x7C00, 0x03E0, 0x001F]);
+    let a4r4g4b4 = [0x0F00, 0x00F0, 0x000F, 0xF000];
+    let a1r5g5b5 = [0x7C00, 0x03E0, 0x001F, 0x8000];
+    let x1r5g5b5 = [0x7C00, 0x03E0, 0x001F, 0];
+    let b5g6r5 = [0x001F, 0x07E0, 0xF800, 0];
+    let a8r3g3b2 = [0x00E0, 0x001C, 0x0003, 0xFF00];
+    for rgba in [a4r4g4b4, a1r5g5b5, x1r5g5b5, b5g6r5, a8r3g3b2] {
+        assert_eq!(get_dc_pixels(TEXTURE, 16, rgba), x555, "texture {rgba:04X?}");
+    }
+    for rgba in [a1r5g5b5, x1r5g5b5] {
+        assert_eq!(get_dc_pixels(PLAIN, 16, rgba), x555, "plain {rgba:04X?}");
+    }
+    let r5g6b5 = [0xF800, 0x07E0, 0x001F, 0];
+    let rgb565 = (3, [0xF800, 0x07E0, 0x001F], [0xFFFF, 0xF800, 0x07E0, 0x001F]);
+    assert_eq!(get_dc_pixels(TEXTURE, 16, r5g6b5), rgb565);
+    assert_eq!(get_dc_pixels(PLAIN, 16, r5g6b5), rgb565);
+}
+
+#[test]
+fn a_32_bit_surfaces_dc_has_a_bi_rgb_section_with_no_bit_fields() {
+    // Windows 98 SE gives a 32-bit surface's DC a BI_RGB DIB section,
+    // whose bit fields GetObject gives as 0 (fixtures/probe-getdc-16-bit).
+    // The first two pixels, white and red, as 16-bit words.
+    let rgba = [0xFF_0000, 0xFF00, 0xFF, 0];
+    let x8r8g8b8 = (0, [0; 3], [0xFFFF, 0x00FF, 0x0000, 0x00FF]);
+    assert_eq!(get_dc_pixels(DDSCAPS_OFFSCREENPLAIN, 32, rgba), x8r8g8b8);
 }
 
 /// Full screen with a back buffer made on its own (DDSCAPS_BACKBUFFER

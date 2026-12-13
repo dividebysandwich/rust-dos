@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::trace::TraceEntry;
 use super::{DebugHub, Need, Reply, Spot, TraceQuery, parse_addr, parse_hex, pm, trace};
-use crate::cpu::{Cpu, CpuFlags};
+use crate::cpu::{Cpu, CpuFlags, CpuState};
 use crate::disk::drive_letter;
 use crate::mount::display_host_path;
 use crate::video::{self, VideoMode};
@@ -726,10 +726,25 @@ pub(super) fn fpu_json(cpu: &Cpu) -> Value {
 
 pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), String> {
     // Validate everything first so a bad entry doesn't leave a partial update.
-    for (k, v) in parse_regs(map)? {
+    let regs = parse_regs(map)?;
+    let at = (cpu.cs(), cpu.eip());
+    for (k, v) in regs {
         set_reg(cpu, &k, v);
     }
+    // A new CS:EIP sends a halted CPU there: the code at it runs when the
+    // machine resumes, without waiting for an interrupt. The address it
+    // halted at, written back as it was, leaves it waiting.
+    if (cpu.cs(), cpu.eip()) != at {
+        wake(cpu);
+    }
     Ok(())
+}
+
+/// End a HLT the machine stopped in, for code the debugger sends it to.
+pub(super) fn wake(cpu: &mut Cpu) {
+    if cpu.state == CpuState::Halted {
+        cpu.state = CpuState::Running;
+    }
 }
 
 /// The registers a `PUT /api/registers` body names, lower case, with their

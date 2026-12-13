@@ -1,0 +1,14 @@
+not registered, aspect 1: hr 80040154 status 00000000
+no MiscStatus key, aspect 1: hr 00000000 status 00000000
+MiscStatus with no value, aspect 1: hr 00000000 status 00000000
+MiscStatus "131473", aspect 1: hr 00000000 status 00020191
+MiscStatus "131473", aspect 4: hr 00000000 status 00020191
+subkey 1 with no value, aspect 1: hr 00000000 status 00000000
+subkey 1 "5", aspect 1: hr 00000000 status 00000005
+subkey 1 "5", aspect 2: hr 00000000 status 00020191
+subkey 1 "0x10", aspect 1: hr 00000000 status 00000000
+subkey 1 " 12abc", aspect 1: hr 00000000 status 0000000C
+subkey 1 "abc", aspect 1: hr 00000000 status 00000000
+subkey 1 "4294967297", aspect 1: hr 00000000 status 7FFFFFFF
+MiscStatus DWORD 77, aspect 1: hr 00000000 status 00000000
+done

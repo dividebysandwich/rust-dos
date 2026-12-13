@@ -545,15 +545,21 @@ pub fn subject_for(candidates: &[Candidate], name: Option<&str>) -> Option<Subje
 /// have another. (A CPU chosen in the settings window changes the
 /// settings' default at once, the machine's memory at the next start.)
 /// The CPU is the model the machine has, also where `cpu` isn't set and
-/// the model follows the display adapter (`Settings::cpu_model`).
+/// the model follows the display adapter (`Settings::cpu_model`), and the
+/// desktop the size the built-in Windows has, also where `win32_desktop`
+/// isn't set and the size follows the version (`Settings::win32_desktop`).
 pub fn report_settings(
     settings: &Settings,
     memory_mb: usize,
     home: Option<&Path>,
 ) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut map: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    let memory =
-        Settings { memsize: Some(memory_mb), cpu: Some(settings.cpu_model()), ..settings.clone() };
+    let memory = Settings {
+        memsize: Some(memory_mb),
+        cpu: Some(settings.cpu_model()),
+        win32_desktop: Some(settings.win32_desktop()),
+        ..settings.clone()
+    };
     for (section, key, value) in config::values(&memory, home) {
         if let Some(value) = value
             && known(section, key)
@@ -596,7 +602,8 @@ pub fn with_drives_pregap<'a>(
 /// set, below the default too, as the game is known to run with it. The
 /// CPU, which reports always send too, stays unset the same way where
 /// `base` doesn't set it and the recommended model is the default for the
-/// recommended display adapter (`default_cpu`).
+/// recommended display adapter (`default_cpu`), and so does the desktop's
+/// size where it is the recommended version's (`DesktopSize::for_version`).
 pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Settings {
     let mut sections: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for s in settings {
@@ -620,6 +627,10 @@ pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Set
         && layered.memsize == Some(config::default_memsize(layered.cpu_model(), layered.machine))
     {
         layered.memsize = None;
+    }
+    let version_size = config::DesktopSize::for_version(layered.win32_version);
+    if base.win32_desktop.is_none() && layered.win32_desktop == Some(version_size) {
+        layered.win32_desktop = None;
     }
     layered
 }
@@ -1396,6 +1407,45 @@ mod tests {
         assert_eq!(pentium_ii.memory_mb(), 64);
         assert_eq!(report_settings(&pentium_ii, 16, None)["emulator"]["memsize"], "16");
         assert_eq!(report_settings(&pentium_ii, 64, None)["emulator"]["memsize"], "64");
+        // The desktop's size the built-in Windows has, also where
+        // win32_desktop isn't set: 640x480 under 95, 800x600 under 98 SE.
+        assert_eq!(settings["emulator"]["win32_desktop"], "640x480");
+        let win98se = Settings {
+            win32_version: crate::config::WindowsVersion::Win98Se,
+            ..Settings::default()
+        };
+        let reported = report_settings(&win98se, 16, None);
+        assert_eq!(reported["emulator"]["win32_desktop"], "800x600");
+    }
+
+    /// A recommended desktop size that is the recommended version's leaves
+    /// win32_desktop unset, so the desktop goes on following the version.
+    /// Another size is set, and over a configuration that sets one, the
+    /// recommendation's is set.
+    #[test]
+    fn a_recommended_version_desktop_stays_unset() {
+        use crate::config::DesktopSize;
+        let setting = |key: &str, value: &str| Setting {
+            section: "emulator".into(),
+            key: key.into(),
+            value: value.into(),
+        };
+        let win98se = setting("win32_version", "98se");
+        let svga = setting("win32_desktop", "800x600");
+        let vga = setting("win32_desktop", "640x480");
+        let unset = Settings::default();
+        let layered = layer(&unset, &[&win98se, &svga], None);
+        assert_eq!(layered.win32_desktop, None);
+        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
+        // An older report's 640x480 beside 98 SE: what the game ran with.
+        let layered = layer(&unset, &[&win98se, &vga], None);
+        assert_eq!(layered.win32_desktop, Some(DesktopSize::Vga));
+        let base = Settings {
+            win32_desktop: Some(DesktopSize::Vga),
+            ..Settings::default()
+        };
+        let layered = layer(&base, &[&win98se, &svga], None);
+        assert_eq!(layered.win32_desktop, Some(DesktopSize::Svga));
     }
 
     /// A recommendation that sets the CPU or the display adapter and no

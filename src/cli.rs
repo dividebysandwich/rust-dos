@@ -103,7 +103,7 @@ pub fn run(options: RunOptions) -> i32 {
             }
         }
         while let Some(&key) = pending.front() {
-            if !crate::keyboard::queue_keystroke(&mut cpu.bus, key) {
+            if !crate::keyboard::queue_typed_keystroke(&mut cpu, key) {
                 break;
             }
             pending.pop_front();

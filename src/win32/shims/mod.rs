@@ -93,7 +93,9 @@ impl Shim {
             Shim::Win31Vmm => {
                 "Windows 3.1's VMM: the LDT's alias, VMM's pages, one set of debug registers"
             }
-            Shim::Win31Ticks => "Windows 3.1's GetTickCount, in steps of 54.925 ms",
+            Shim::Win31Ticks => {
+                "Windows 3.1's GetTickCount, in steps of 54.925 ms, timeGetTime 4390 ms ahead"
+            }
             Shim::Win31FileDialog => "Windows 3.1's file dialog, the name in lower case",
         }
     }

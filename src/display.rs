@@ -97,6 +97,11 @@ pub struct Display<'a> {
     /// uploaded or drawn, and those that do upload the rows that changed.
     shown: Vec<u8>,
     redraw: bool,
+    /// Whether `shown` is out of date: while a ToadForce's picture
+    /// shows from the host renderer's copy, every frame is drawn
+    /// (`show_toadforce`), `shown` isn't compared, and it isn't kept up.
+    /// The next frame without it is drawn whole.
+    shown_stale: bool,
     /// Why SDL's renderer, which has no OpenGL, doesn't draw the 3dfx
     /// card although the settings ask for it, once said; and whether the
     /// last picture shown was the card's OpenGL drew, which the texture
@@ -230,6 +235,7 @@ impl<'a> Display<'a> {
             renderer,
             warning,
             shown: Vec::new(),
+            shown_stale: false,
             redraw: true,
             voodoo_said: false,
             voodoo_shown: false,
@@ -491,6 +497,12 @@ impl<'a> Display<'a> {
     /// have changed since the last presentation. Keep its pixels in place
     /// so the next composition can restore just its dirty rows.
     /// For xBRZ, `base` keeps overlays out of native edge detection.
+    ///
+    /// With a card's picture (`voodoo`), `frame` outside `candidates`
+    /// must be `voodoo`'s, as the composition restores it, so that only
+    /// those rows are searched for what is drawn over the picture
+    /// (`overlay::band`). A monochrome look tints every row of `frame`,
+    /// so then all are.
     pub fn present_rows(
         &mut self,
         frame: &Frame,
@@ -509,6 +521,7 @@ impl<'a> Display<'a> {
         let xbrz = matches!(&self.out, Output::Gl(gl) if gl.active() == Shader::Xbrz);
         let rows = if self.redraw
             || layer_changed
+            || self.shown_stale
             || self.shown.len() != frame.rgba.len()
             || self.voodoo_shown && voodoo.is_none()
         {
@@ -530,8 +543,14 @@ impl<'a> Display<'a> {
         self.redraw = false;
         let updated = rows.start * row_bytes..rows.end * row_bytes;
         let display = display_size(frame.width, frame.height, self.aspect);
+        let mut keep_shown = true;
         let shown = match &mut self.out {
             Output::Gl(gl) => {
+                let over = if self.monochrome == Monochrome::Off {
+                    candidates.clone()
+                } else {
+                    0..frame.height as usize
+                };
                 #[cfg(feature = "gl")]
                 let rows = PresentRows {
                     changed: rows,
@@ -539,8 +558,9 @@ impl<'a> Display<'a> {
                 };
                 let toadforce = self.toadforce_picture.take();
                 self.voodoo_shown = voodoo.is_some_and(|base| {
-                    gl.present_card(frame, base, toadforce.as_ref(), display)
+                    gl.present_card(frame, base, toadforce.as_ref(), over, display)
                 });
+                keep_shown = toadforce.is_none() || !self.voodoo_shown;
                 if !self.voodoo_shown
                     && let Err(error) =
                         gl.present(frame, base, rows, display, layer, self.monochrome)
@@ -597,10 +617,17 @@ impl<'a> Display<'a> {
                 Ok(())
             }
         };
-        if self.shown.len() == frame.rgba.len() {
-            self.shown[updated.clone()].copy_from_slice(&frame.rgba[updated]);
+        if !keep_shown {
+            // The next frame is drawn whole whatever `shown` holds.
+            self.shown_stale = true;
         } else {
-            self.shown.clone_from(&frame.rgba);
+            // A stale `shown` drew the whole frame, so `updated` is all of it.
+            if self.shown.len() == frame.rgba.len() {
+                self.shown[updated.clone()].copy_from_slice(&frame.rgba[updated]);
+            } else {
+                self.shown.clone_from(&frame.rgba);
+            }
+            self.shown_stale = false;
         }
         shown
     }

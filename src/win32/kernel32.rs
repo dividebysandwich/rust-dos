@@ -38,10 +38,11 @@ mod vxd;
 pub(super) use vxd::call_returned as vxd_call_returned;
 
 pub(super) use locale::enum_returned;
+pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_text};
 pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
-pub(super) use process::{STARTUPINFO_SIZE, win_exec_step};
+pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, win_exec_step};
 pub(super) use file::{
     CREATE_ALWAYS, CREATE_NEW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE,
     OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, io_locked, new_file, open_file, open_of,
@@ -1612,6 +1613,12 @@ pub fn compare_units(ignore_case: bool, a: &[u16], b: &[u16]) -> std::cmp::Order
     sort::compare(flags, a, b)
 }
 
+/// CompareStringA's comparison of two Unicode strings with `flags`
+/// (NORM_IGNORECASE and the others it takes), for OLEAUT32's VarBstrCmp.
+pub fn sort_compare(flags: u32, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    sort::compare(flags, a, b)
+}
+
 /// lstrcmpiA's comparison of two strings of the code page `page`,
 /// without their zeros.
 pub fn compare_nocase(
@@ -1705,6 +1712,7 @@ const TRUE: u32 = 1;
 const FALSE: u32 = 0;
 const INVALID_HANDLE_VALUE: u32 = 0xFFFF_FFFF;
 /// Error codes (GetLastError).
+const ERROR_INVALID_FUNCTION: u32 = 1;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_INVALID_HANDLE: u32 = 6;
@@ -1777,10 +1785,17 @@ fn exit_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// STD_INPUT_HANDLE, STD_OUTPUT_HANDLE and STD_ERROR_HANDLE (-10, -11
-/// and -12): handles of DOS's handles 0, 1 and 2.
+/// and -12): handles of DOS's handles 0, 1 and 2, or those the parent or
+/// SetStdHandle gave. A GUI program has none unless it was given them or
+/// made them with AllocConsole. For one it doesn't have, the call gives
+/// INVALID_HANDLE_VALUE and leaves the last error as it was, as on
+/// Windows 98 SE (fixtures/probe-gui-std-handles).
 fn get_std_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match args[0] as i32 {
-        n @ -12..=-10 => Some(super::process(cpu).std[(-10 - n) as usize]),
+        n @ -12..=-10 => match super::process(cpu).std[(-10 - n) as usize] {
+            0 => Some(INVALID_HANDLE_VALUE),
+            handle => Some(handle),
+        },
         _ => {
             set_error(cpu, ERROR_INVALID_HANDLE);
             Some(INVALID_HANDLE_VALUE)
@@ -1896,10 +1911,11 @@ fn set_file_apis_to_ansi(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// Milliseconds since the machine started, by its clock. A Win16 task
-/// with the shim `Win31Ticks` gets Windows 3.1's, which move on once a
-/// tick of the PC's timer (win32/shims/win31.rs): USER's GetTickCount and
-/// GetCurrentTime, and SYSTEM.DRV's GetSystemMSecCount, come here.
+/// Milliseconds since Windows started (`idle::windows_millis`), by the
+/// machine's clock. A Win16 task with the shim `Win31Ticks` gets Windows
+/// 3.1's, which move on once a tick of the PC's timer
+/// (win32/shims/win31.rs): USER's GetTickCount and GetCurrentTime, and
+/// SYSTEM.DRV's GetSystemMSecCount, come here.
 fn get_tick_count(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if crate::win16::has_task_shim(cpu, super::shims::Shim::Win31Ticks) {
         return Some(crate::idle::win31_tick_count(cpu));
