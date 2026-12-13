@@ -1188,11 +1188,13 @@ fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
 
 /// Load the DLLs that Windows 98's own copy of the built-in DLL `index`
 /// imports, for `l`, as its import table names them: the built-in DLLs
-/// and the system directory's forwarder files (CRTDLL.DLL) among them. A
-/// DLL that the built-in Windows doesn't have, or that fails to load, is
-/// left out (`load_or_undo`), where Windows would have it. Under Windows
-/// 95, whose DLLs' imports haven't been read yet (#4102), none. The
-/// bases of those it loaded.
+/// and the system directory's forwarder files (CRTDLL.DLL) among them.
+/// One that isn't built in is looked for as any import is, along the
+/// search path and in the `win32_dlls` folder, and loaded if it is
+/// there. One found nowhere (NETBIOS.DLL, WS2HELP.DLL), or that fails
+/// to load, is left out (`load_or_undo`), where Windows would have it.
+/// Under Windows 95, whose DLLs' imports haven't been read yet (#4102),
+/// none. The bases of those it loaded.
 fn load_system_imports(l: &mut Loader, index: usize) -> Vec<u32> {
     if !super::version::shown(&l.bus.win32).is_98() {
         return Vec::new();
