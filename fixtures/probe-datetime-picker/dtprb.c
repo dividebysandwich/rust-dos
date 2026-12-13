@@ -163,7 +163,7 @@ static void CALLBACK calendar_timer(HWND h, UINT m, UINT_PTR id, DWORD t0)
         if (round_no == 0) {
             put("  posting Escape\r\n");
             post_key(VK_ESCAPE, 1);
-        } else if (round_no == 2) {
+        } else if (round_no >= 2) {
             MCHITTESTINFO ht;
             int x, y, found = 0;
             for (y = 0; y < rc.bottom - rc.top && !found; y += 2)
@@ -175,9 +175,22 @@ static void CALLBACK calendar_timer(HWND h, UINT m, UINT_PTR id, DWORD t0)
                     r = SendMessageA(mc, MCM_HITTEST, 0, (LPARAM)&ht);
                     if (ht.uHit == MCHT_CALENDARDATE && ht.st.wDay == 20) {
                         put("  MCM_HITTEST: day 20 at %d,%d, = %08X\r\n", x, y, (DWORD)r);
-                        put("  posting a click there\r\n");
-                        PostMessageA(mc, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x + 3, y + 3));
-                        PostMessageA(mc, WM_LBUTTONUP, 0, MAKELPARAM(x + 3, y + 3));
+                        if (round_no == 2) {
+                            put("  posting a click there\r\n");
+                            PostMessageA(mc, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x + 3, y + 3));
+                            PostMessageA(mc, WM_LBUTTONUP, 0, MAKELPARAM(x + 3, y + 3));
+                        } else {
+                            /* A click through the mouse's input, as a
+                               player's is, with Windows' hit testing. */
+                            POINT p;
+                            p.x = x + 3;
+                            p.y = y + 3;
+                            ClientToScreen(mc, &p);
+                            put("  clicking there with the mouse\r\n");
+                            SetCursorPos(p.x, p.y);
+                            mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+                            mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+                        }
                         found = 1;
                     }
                 }
@@ -346,6 +359,7 @@ void start(void)
     drop(0);
     drop(1);
     drop(2);
+    drop(3);
     /* Keys, through the queue as the keyboard sends them: the field
        they change and what the parent hears. */
     SetFocus(dtp);

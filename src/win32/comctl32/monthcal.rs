@@ -390,7 +390,8 @@ pub fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32) {
             if which == 0 && date_key(&t) == date_key(&m.today) {
                 let brush = gdi32::create_solid_brush(cpu, &[0x0000_00FF]).unwrap_or(0);
                 if brush != 0 {
-                    gfx::frame(cpu, hdc, Rect::new(x + 1, y, x + g.cell_w - 1, y + g.cell_h), brush);
+                    let r = Rect::new(x + 1, y, x + g.cell_w - 1, y + g.cell_h);
+                    gfx::frame(cpu, hdc, r, brush);
                     gdi32::delete_object(cpu, &[brush]);
                 }
             }
@@ -431,7 +432,7 @@ fn pick(cpu: &mut Cpu, hwnd: u32, mut m: MonthCal, t: Time, select: bool) -> Opt
     put(cpu, hwnd, m.clone());
     invalidate(cpu, hwnd, true);
     if picker != 0 && select {
-        return datetime::close_up(cpu, picker, hwnd, Some(m.cursel));
+        return datetime::close_up(cpu, picker, hwnd, Some(m.cursel), true);
     }
     let owner = if picker != 0 {
         picker
@@ -486,10 +487,10 @@ pub fn key(cpu: &mut Cpu, hwnd: u32, vk: u32) -> Option<u32> {
             return pick(cpu, hwnd, m, with_weekday(t), false);
         }
         VK_RETURN if m.picker != 0 => {
-            return datetime::close_up(cpu, m.picker, hwnd, Some(m.cursel));
+            return datetime::close_up(cpu, m.picker, hwnd, Some(m.cursel), false);
         }
         VK_ESCAPE if m.picker != 0 => {
-            return datetime::close_up(cpu, m.picker, hwnd, None);
+            return datetime::close_up(cpu, m.picker, hwnd, None, false);
         }
         _ => return Some(0),
     };

@@ -883,9 +883,18 @@ fn got_message(cpu: &mut Cpu, c: &Ctx) -> Vec<Op> {
     ops
 }
 
-/// The calendar `cal` picked the day `t` (or None, closed without
-/// one): take its date, keeping the time, close it, and tell the parent.
-pub fn close_up(cpu: &mut Cpu, hwnd: u32, cal: u32, picked: Option<Time>) -> Option<u32> {
+/// Close the drop-down calendar `cal`, taking the date `picked` if there
+/// is one. On Windows 98 SE a click on a day takes the focus to the
+/// calendar first, so the picker tells its parent NM_KILLFOCUS, and then
+/// DTN_DATETIMECHANGE twice, as the calendar tells it the selection
+/// changed and was made; a key gives one (`fixtures/probe-datetime-picker`).
+pub fn close_up(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    cal: u32,
+    picked: Option<Time>,
+    clicked: bool,
+) -> Option<u32> {
     let Some(mut d) = get(cpu, hwnd) else {
         return Some(0);
     };
@@ -894,6 +903,9 @@ pub fn close_up(cpu: &mut Cpu, hwnd: u32, cal: u32, picked: Option<Time>) -> Opt
     }
     let mut s = Script::new(hwnd);
     let parent = super::parent(cpu, hwnd);
+    if clicked {
+        s.user(cpu, "SetFocus", &[cal]);
+    }
     if let Some(p) = picked {
         let mut t = d.time;
         t[YEAR] = p[YEAR];
@@ -906,6 +918,9 @@ pub fn close_up(cpu: &mut Cpu, hwnd: u32, cal: u32, picked: Option<Time>) -> Opt
             put(cpu, hwnd, d.clone());
             invalidate(cpu, hwnd, true);
             notify_change(cpu, &mut s, hwnd, &d);
+            if clicked {
+                notify_change(cpu, &mut s, hwnd, &d);
+            }
         }
     }
     s.user(cpu, "DestroyWindow", &[cal]).then(T_CLOSED, &[]);
