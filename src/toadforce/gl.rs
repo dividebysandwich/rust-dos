@@ -637,8 +637,9 @@ pub struct ToadForceGl {
     writes: u64,
     /// The frames the window showed from a copy (`composite`).
     presents: u64,
-    /// The rows those frames compared with the machine's picture for
-    /// what is drawn over it (`overlay::band`).
+    /// The rows of those frames given to compare with the machine's
+    /// picture for what is drawn over it (`overlay::band`, which stops
+    /// at the first and the last that differ).
     overlay_rows: u64,
     /// The framebuffers made for `framebuffers`, each asked once
     /// whether it is complete (`attach`).

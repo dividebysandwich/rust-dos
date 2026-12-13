@@ -3139,7 +3139,9 @@ pub(crate) mod tests {
             out
         };
         let base = Frame::new(w, h);
-        renderer.composite(&gl, &base, &base).unwrap();
+        // Every row may have something over the picture.
+        let all = 0..h as usize;
+        renderer.composite(&gl, &base, &base, all.clone()).unwrap();
         let plain = read(&renderer);
         // Rows `rows` of the screen in another colour, one pixel in.
         let over = |rows: std::ops::Range<u32>, rgb: [u8; 3]| {
@@ -3154,9 +3156,9 @@ pub(crate) mod tests {
         };
         // A box over rows 2 to 9, then a line over row 10 alone.
         let first = over(2..10, [200, 10, 10]);
-        renderer.composite(&gl, &first, &base).unwrap();
+        renderer.composite(&gl, &first, &base, all.clone()).unwrap();
         let line = over(10..11, [10, 200, 10]);
-        renderer.composite(&gl, &line, &base).unwrap();
+        renderer.composite(&gl, &line, &base, all).unwrap();
         let got = read(&renderer);
         for y in 0..sh {
             for x in 0..sw {
@@ -3739,7 +3741,7 @@ pub(crate) mod tests {
                 .flat_map(|&[r, g, b, _]| [r, g, b]).collect();
             let fbo = if banshee {
                 let base = Frame::new(w, h);
-                match renderer.composite(&gl, &base, &base) {
+                match renderer.composite(&gl, &base, &base, 0..h as usize) {
                     Some((_, size)) => {
                         assert_eq!(size, (w, h));
                         renderer.composite.as_ref().map(|(c, _)| c.fbo)
@@ -4008,7 +4010,7 @@ pub(crate) mod tests {
                 let base = Frame::new(w as u32, h as u32);
                 let mut screen = base.clone();
                 screen.rgba[..3].copy_from_slice(&[1, 2, 3]);
-                let (_, size) = renderer.composite(&gl, &screen, &base).unwrap();
+                let (_, size) = renderer.composite(&gl, &screen, &base, 0..h).unwrap();
                 assert_eq!(size, (w as u32, h as u32));
                 let mut composed = vec![0; w * h * 4];
                 // SAFETY: the context and framebuffer belong to this thread.
