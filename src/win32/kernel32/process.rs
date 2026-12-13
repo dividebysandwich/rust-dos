@@ -382,13 +382,12 @@ fn spawn_windows(
     // none to pass: the child then gets its own (`create_process_from`),
     // DOS's for a console program and none for a GUI one. Object 0 is an
     // object like any other, the first program's process, so it can't
-    // stand for none. The Win16 process passes none either: its DOS
-    // handles stand for its tasks', which have no standard handles to
-    // give, as a DOS box has none to give the GUI program it starts on
-    // Windows 98 SE (fixtures/probe-gui-std-handles).
+    // stand for none. The Win16 process passes none either, though it has
+    // DOS's handles: a Windows 3.1 task that starts a program has no
+    // standard handles to give it, as a DOS box has none to give the GUI
+    // program it starts on Windows 98 SE (fixtures/probe-gui-std-handles).
     let own = process(cpu).std;
-    let pid = process(cpu).id;
-    let mut std = if pid == cpu.bus.win32.win16.pid {
+    let mut std = if crate::win16::in_win16(cpu) {
         [None; 3]
     } else {
         own.map(|handle| object::resolve(cpu, handle))

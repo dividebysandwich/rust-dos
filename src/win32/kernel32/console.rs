@@ -322,8 +322,7 @@ pub(super) fn alloc_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     for handle in 0..3u16 {
-        let id = object::objects(cpu).add(object::Kind::Dos { handle }, None);
-        let new = object::new_handle(cpu, id);
+        let new = object::create(cpu, object::Kind::Dos { handle }, None);
         crate::win32::process(cpu).std[handle as usize] = new;
     }
     Some(TRUE)
