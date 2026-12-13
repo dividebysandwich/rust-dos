@@ -179,7 +179,7 @@ pub struct Thread {
     pub vxd_call: Since<{ super::vxdldr::VXD_SAVED }, Option<super::vxdldr::VxdCall>>,
     /// An alertable wait was ended for an APC and is being retried to run
     /// it before checking the wait's other conditions.
-    pub apc_reentry: Since<183, bool>,
+    pub apc_reentry: Since<{ super::user32::message::WAIT_STATUS_SAVED }, bool>,
     /// This thread's HOSTENT and inet_ntoa text, once either is needed.
     pub(crate) winsock_block: Since<{ super::wsock32::ANSWER_BLOCK_SAVED }, Option<u32>>,
     /// This thread's SERVENT and PROTOENT, once either is needed.

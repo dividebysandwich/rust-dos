@@ -24,7 +24,7 @@ use super::{
     set_extended_error, state,
 };
 use crate::cpu::Cpu;
-use crate::savestate::{Since, SinceExcept};
+use crate::savestate::Since;
 use crate::win32::comctl32::script::{self, Arg, Ctx, Op, Script, words_of};
 use crate::win32::comctl32::{self, call_builtin};
 use crate::win32::gdi32::Rect;
@@ -204,7 +204,7 @@ pub struct FileDlg {
     /// `def_ext` is empty both then and for an empty string, which the
     /// dialogs treat differently (`FileDlg::default_ext`). None in a
     /// state saved before it was kept.
-    pub def_ext_null: SinceExcept<DEF_EXT_SAVED, 178, Option<bool>>,
+    pub def_ext_null: Since<DEF_EXT_SAVED, Option<bool>>,
 }
 
 /// The W32 version that saves whose file dialog it is (`FileDlg::win16`
@@ -809,7 +809,7 @@ fn get_file_name_as(cpu: &mut Cpu, ofn: u32, save: bool, win16: bool) -> Option<
         win31: Since(Some(
             win16 && crate::win16::has_task_shim(cpu, Shim::Win31FileDialog),
         )),
-        def_ext_null: SinceExcept(Some(w[O_DEF_EXT] == 0)),
+        def_ext_null: Since(Some(w[O_DEF_EXT] == 0)),
         ..FileDlg::default()
     };
     let s = state(cpu);

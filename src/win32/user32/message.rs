@@ -3300,7 +3300,7 @@ crate::state_fields!(Callback {
     data,
     result
 });
-pub const INPUT_STATUS_SAVED: u16 = 183;
+pub const INPUT_STATUS_SAVED: u16 = 180;
 
 crate::state_fields!(Queue {
     retained_input,
@@ -3319,7 +3319,7 @@ crate::state_fields!(Queue {
     last_pos,
     activation
 });
-pub const TIMER_STATUS_SAVED: u16 = 183;
+pub const TIMER_STATUS_SAVED: u16 = 180;
 
 crate::state_fields!(Timer {
     hwnd,
@@ -3332,7 +3332,7 @@ crate::state_fields!(Timer {
     seen
 });
 crate::state_fields!(Filter { hwnd, min, max });
-pub const WAIT_STATUS_SAVED: u16 = 183;
+pub const WAIT_STATUS_SAVED: u16 = 180;
 
 crate::state_fields!(QueueWait {
     mask,

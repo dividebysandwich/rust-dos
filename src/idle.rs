@@ -1559,9 +1559,7 @@ impl crate::savestate::State for Uptime {
         self.0.save(w);
     }
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
-        // Version 178 was the old PR layout: it has queue fields added
-        // at the same versions but predates upstream's uptime field.
-        if r.version().is_some_and(|v| v < UPTIME_SAVED || v == 178) {
+        if r.version().is_some_and(|v| v < UPTIME_SAVED) {
             self.0 = 0;
             return Ok(());
         }
