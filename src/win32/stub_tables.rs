@@ -542,9 +542,12 @@ fn mend_appended_code(
     Ok(())
 }
 
-/// Give a saved OLE32 image with the same vtable layout its new stubs.
-/// Leave an earlier code layout alone. A later load of a mended image
-/// has the same section size, so leave a stub's bytes if already set.
+/// Give a saved OLE32 image with the same vtable layout its new stubs,
+/// and the vtables after them. Leave an earlier code layout alone. A
+/// later load of a mended image has the same section size, so leave a
+/// stub's bytes if already set. The code is written a stub's length at
+/// a time, the last piece shorter where a vtable's length isn't a
+/// multiple of it (IOleAdviseHolder's nine methods take 36 bytes).
 fn mend_ole32_exports(bus: &mut Bus, process: &mut Process, d: usize) {
     let dll = stubs::DLLS[d];
     let (at, code) = stubs::appended_code(d).expect("OLE32's appended stubs");
@@ -554,8 +557,7 @@ fn mend_ole32_exports(bus: &mut Bus, process: &mut Process, d: usize) {
     if free != at || at + code.len() as u32 > end {
         return;
     }
-    let (new_stubs, _) = code.as_chunks::<{ stubs::STUB as usize }>();
-    for (i, stub) in new_stubs.iter().enumerate() {
+    for (i, stub) in code.chunks(stubs::STUB as usize).enumerate() {
         let at = at + i as u32 * stubs::STUB;
         let Some(bytes) = loader::peek(bus, &process.memory, at, stub.len()) else {
             return;
@@ -984,9 +986,13 @@ mod tests {
             loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len()).unwrap(),
             original_code
         );
+        // All of the appended code: the stubs, and the vtables after them
+        // to their last method.
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        assert_eq!(at, base + 0x1740);
         assert_eq!(
-            loader::peek(&cpu.bus, &process.memory, base + 0x1740, 16).unwrap(),
-            &current.data[0x1740..0x1750]
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            &current.data[0x1740..0x1740 + appended.len()]
         );
         let create = loader::Wanted::Name("OleCreateMenuDescriptor".to_owned());
         assert_eq!(

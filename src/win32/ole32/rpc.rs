@@ -329,6 +329,9 @@ fn release_export(cpu: &mut Cpu, id: u32, n: u32) {
             wparam: object,
             ..user32::Msg::default()
         };
+        // Posted, it has the time and the cursor position of now, as
+        // every message posted does.
+        let msg = user32::message::stamp(cpu, msg);
         user32::message::post(cpu, tid, msg);
     }
 }

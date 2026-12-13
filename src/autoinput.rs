@@ -143,7 +143,7 @@ impl AutoInput {
                         }
                     }
                     TypeStep::Char(byte) => {
-                        keyboard::queue_keystroke(&mut cpu.bus, byte as u16);
+                        keyboard::queue_typed_keystroke(cpu, byte as u16);
                         self.wait(now, self.delay_ms, false);
                     }
                 }

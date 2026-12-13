@@ -38,6 +38,7 @@ mod vxd;
 pub(super) use vxd::call_returned as vxd_call_returned;
 
 pub(super) use locale::enum_returned;
+pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_text};
 pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
@@ -1612,6 +1613,12 @@ pub fn compare_units(ignore_case: bool, a: &[u16], b: &[u16]) -> std::cmp::Order
     sort::compare(flags, a, b)
 }
 
+/// CompareStringA's comparison of two Unicode strings with `flags`
+/// (NORM_IGNORECASE and the others it takes), for OLEAUT32's VarBstrCmp.
+pub fn sort_compare(flags: u32, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    sort::compare(flags, a, b)
+}
+
 /// lstrcmpiA's comparison of two strings of the code page `page`,
 /// without their zeros.
 pub fn compare_nocase(
@@ -1896,10 +1903,11 @@ fn set_file_apis_to_ansi(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// Milliseconds since the machine started, by its clock. A Win16 task
-/// with the shim `Win31Ticks` gets Windows 3.1's, which move on once a
-/// tick of the PC's timer (win32/shims/win31.rs): USER's GetTickCount and
-/// GetCurrentTime, and SYSTEM.DRV's GetSystemMSecCount, come here.
+/// Milliseconds since Windows started (`idle::windows_millis`), by the
+/// machine's clock. A Win16 task with the shim `Win31Ticks` gets Windows
+/// 3.1's, which move on once a tick of the PC's timer
+/// (win32/shims/win31.rs): USER's GetTickCount and GetCurrentTime, and
+/// SYSTEM.DRV's GetSystemMSecCount, come here.
 fn get_tick_count(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if crate::win16::has_task_shim(cpu, super::shims::Shim::Win31Ticks) {
         return Some(crate::idle::win31_tick_count(cpu));

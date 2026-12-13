@@ -200,11 +200,20 @@ pub struct FileDlg {
     /// these were kept: the thread running the dialog's code says.
     pub win16: Since<CALLER_SAVED, Option<bool>>,
     pub win31: Since<CALLER_SAVED, Option<bool>>,
+    /// Whether lpstrDefExt (or CDM_SETDEFEXT's string) is NULL.
+    /// `def_ext` is empty both then and for an empty string, which the
+    /// dialogs treat differently (`FileDlg::default_ext`). None in a
+    /// state saved before it was kept.
+    pub def_ext_null: Since<DEF_EXT_SAVED, Option<bool>>,
 }
 
 /// The W32 version that saves whose file dialog it is (`FileDlg::win16`
 /// and `win31`).
 pub const CALLER_SAVED: u16 = 174;
+
+/// The W32 version that saves whether the default extension is NULL
+/// (`FileDlg::def_ext_null`).
+pub const DEF_EXT_SAVED: u16 = 176;
 
 crate::state_fields!(FileDlg {
     hwnd,
@@ -240,9 +249,19 @@ crate::state_fields!(FileDlg {
     lbselch,
     win16,
     win31,
+    def_ext_null,
 });
 
 impl FileDlg {
+    /// lpstrDefExt: None when it is NULL. An empty one isn't NULL: the
+    /// Explorer-style dialog then adds the file type's extension, which
+    /// it doesn't for NULL (fixtures/probe-file-dialog-defext). A state
+    /// saved before this was kept takes an empty one as NULL.
+    pub fn default_ext(&self) -> Option<&str> {
+        let null = self.def_ext_null.unwrap_or(self.def_ext.is_empty());
+        (!null).then_some(self.def_ext.as_str())
+    }
+
     /// The file type box's entry for the filter that nFilterIndex `index`
     /// names: lpstrFilter's pairs count from 1, and 0 is
     /// lpstrCustomFilter, which is the box's first entry when the program
@@ -303,6 +322,16 @@ fn string(cpu: &mut Cpu, at: u32) -> Option<String> {
     user32::string_at(cpu, at)
 }
 
+/// The lpstrDefExt that the program's OPENFILENAME holds now, None
+/// where it is NULL. CDM_SETDEFEXT doesn't change it.
+pub fn read_def_ext(cpu: &mut Cpu, d: &FileDlg) -> Option<String> {
+    let at = cpu.bus.guest_read_32(d.ofn + 4 * O_DEF_EXT as u32);
+    if at == 0 {
+        return None;
+    }
+    user32::string_at(cpu, at)
+}
+
 /// The pairs of strings at `at` ("title\0patterns\0...\0\0"), at most
 /// `max` of them.
 fn pairs(cpu: &mut Cpu, mut at: u32, max: usize) -> Option<Vec<(String, String)>> {
@@ -355,6 +384,19 @@ pub fn exists(cpu: &mut Cpu, full: &str) -> bool {
     }
     let full = kernel32::full_path(cpu, &kernel32::dos_path(full));
     cpu.bus.disk.get_file_attribute(&full).is_ok()
+}
+
+/// `path`, a file named without an extension, with the extension `ext`
+/// added. Where `path` with it isn't there but `path` is, and `fallback`
+/// is set, `path` stays as it is: Windows 98 SE's Open dialogs open
+/// `bare` when `bare.wld` isn't there, and its old-style Save dialog
+/// does too (fixtures/probe-file-dialog-defext).
+pub fn add_ext(cpu: &mut Cpu, path: &str, ext: &str, fallback: bool) -> String {
+    let with = format!("{path}.{ext}");
+    if fallback && !exists(cpu, &with) && exists(cpu, path) {
+        return path.to_string();
+    }
+    with
 }
 
 /// `name` in the folder `dir`.
@@ -767,6 +809,7 @@ fn get_file_name_as(cpu: &mut Cpu, ofn: u32, save: bool, win16: bool) -> Option<
         win31: Since(Some(
             win16 && crate::win16::has_task_shim(cpu, Shim::Win31FileDialog),
         )),
+        def_ext_null: Since(Some(w[O_DEF_EXT] == 0)),
         ..FileDlg::default()
     };
     let s = state(cpu);
@@ -864,8 +907,10 @@ pub fn write_string(cpu: &mut Cpu, at: u32, s: &[u8], size: u32) {
 /// Fill the program's OPENFILENAMEA with the file `path` chosen: its
 /// lpstrFile, nFileOffset, nFileExtension and lpstrFileTitle. False if
 /// lpstrFile is too small, whose first word then says how big it must
-/// be.
-pub fn write_result(cpu: &mut Cpu, d: &FileDlg, path: &str) -> bool {
+/// be. For a file without an extension nFileExtension is 0, or with
+/// `ext_at_end` the offset of the 0 after the path, as Windows 98 SE's
+/// old-style dialog gives it (fixtures/probe-file-dialog-defext).
+pub fn write_result(cpu: &mut Cpu, d: &FileDlg, path: &str, ext_at_end: bool) -> bool {
     let ofn = d.ofn;
     let file = cpu.bus.guest_read_32(ofn + 4 * O_FILE as u32);
     let max = cpu.bus.guest_read_32(ofn + 4 * O_MAX_FILE as u32);
@@ -886,12 +931,17 @@ pub fn write_result(cpu: &mut Cpu, d: &FileDlg, path: &str) -> bool {
     if file != 0 && cpu.bus.guest_probe(file, out.len(), true) {
         cpu.bus.guest_write_bytes(file, &out);
     }
-    let offset = name_offset(path);
+    // The offsets count the program's bytes: `path` has a char for each
+    // (`dosstr`), and one from 80h up takes two bytes of UTF-8.
+    let at = |i: usize| path[..i].chars().count();
+    let offset = at(name_offset(path));
     let ext = extension(path);
-    let ext_offset = if ext.is_empty() {
-        0
+    let ext_offset = if !ext.is_empty() {
+        at(path.len() - ext.len())
+    } else if ext_at_end {
+        bytes.len()
     } else {
-        path.len() - ext.len()
+        0
     };
     cpu.bus.guest_write_16(ofn + 56, offset as u16);
     cpu.bus.guest_write_16(ofn + 58, ext_offset as u16);

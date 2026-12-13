@@ -98,7 +98,9 @@
 //! tick sooner, as the opening of The Vampire's Coffin does, whose every
 //! scene waits so. The shim ([`super::Shim::Win31Ticks`]) gives a Win16
 //! task Windows 3.1's milliseconds from all three
-//! (`idle::win31_tick_count`), and leaves timeGetTime as it is.
+//! (`idle::win31_tick_count`), and its timeGetTime 4390 ms ahead of
+//! them, moving on every millisecond, as on the probe's machine
+//! (`idle::win31_mm_tick_count`).
 //!
 //! The times the task gets with its messages follow the same clock, so
 //! that none runs ahead of the GetTickCount it reads, which a program

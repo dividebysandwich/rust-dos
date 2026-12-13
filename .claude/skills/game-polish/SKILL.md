@@ -239,9 +239,11 @@ rate and the audio, and Phase 4 reads the card's, the recompiler's and
 Report what is wrong in the emulator, not the game's own design. A good
 question to ask: would this happen on a real PC of the time? For
 Windows behavior, use real Windows or 86Box as specified in
-`docs/real-behaviour.md`. If the real system does the same, it isn't
-a finding, unless the game needs an emulator workaround for a known
-game bug under `AGENTS.md`'s "Game fixes" rules.
+`docs/real-behaviour.md`, and Windows booted in rust-dos only where its
+"Real systems booted in rust-dos" allows that: the same glitch there
+doesn't show that a real PC has it. If the real system does the same,
+it isn't a finding, unless the game needs an emulator workaround for a
+known game bug under `AGENTS.md`'s "Game fixes" rules.
 
 | Kind | What to look for |
 |---|---|

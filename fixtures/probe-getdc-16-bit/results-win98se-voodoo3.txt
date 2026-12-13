@@ -1,0 +1,767 @@
+GetVersion c0000a04
+display BITSPIXEL 8
+DIB 16 BI_RGB: CreateDIBSection 1
+  section GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+DIB 16 BI_BITFIELDS 565: CreateDIBSection 1
+  section GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+DIB 16 BI_BITFIELDS 555: CreateDIBSection 1
+  section GetObject 84 bits 16 compression 3 fields 00007c00 000003e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 00007c00 000003e0 0000001f
+DIB 24 BI_RGB: CreateDIBSection 1
+  section GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+DIB 32 BI_RGB: CreateDIBSection 1
+  section GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+DIB 32 BI_BITFIELDS: CreateDIBSection 1
+  section GetObject 84 bits 32 compression 3 fields 00ff0000 0000ff00 000000ff
+  compatible GetObject 84 bits 32 compression 3 fields 00ff0000 0000ff00 000000ff
+DirectDrawCreate 00000000
+QueryInterface IDirectDraw4 00000000
+GetDeviceIdentifier 00000000 driver "3dfx32v3.dll" description "Voodoo3 PCI" version 4.11.1.1151 vendor 121a device 0005
+== desktop mode, DDSCL_NORMAL
+SetCooperativeLevel 00000000
+R5G6B5 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+R5G6B5 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+R5G6B5 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+R5G6B5 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+X1R5G5B5 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X1R5G5B5 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X1R5G5B5 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X1R5G5B5 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X4R4G4B4 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+X4R4G4B4 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X4R4G4B4 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X4R4G4B4 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+B5G6R5 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+B5G6R5 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+B5G6R5 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+B5G6R5 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A8R3G3B2 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+A8R3G3B2 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A8R3G3B2 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A8R3G3B2 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+P8-16 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+P8-16 TEXTURE SYSTEMMEMORY: CreateSurface 88760091
+P8-16 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 80004001
+P8-16 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 88760249
+A8P8 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+A8P8 TEXTURE SYSTEMMEMORY: CreateSurface 88760091
+A8P8 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 80004001
+A8P8 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 88760249
+R8G8B8 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ff0000 00ff00 0000ff 804020
+R8G8B8 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ff0000 00ff00 0000ff 804020
+R8G8B8 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ff0000 00ff00 0000ff 804020
+R8G8B8 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ff0000 00ff00 0000ff 804020
+X8R8G8B8 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+X8R8G8B8 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+X8R8G8B8 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+A8R8G8B8 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+A8R8G8B8 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+A8R8G8B8 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 8
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+== exclusive 640x480x16
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+display BITSPIXEL 16
+primary: CreateSurface 00000000
+  GetSurfaceDesc 00000000 flags 00000040 bits 16 masks 0000f800 000007e0 0000001f caps 1000c200
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+R5G6B5 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+R5G6B5 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+R5G6B5 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+R5G6B5 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  compatible GetObject 84 bits 16 compression 3 fields 0000f800 000007e0 0000001f
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffff f800 07e0 001f 79e3
+  row 1: ffff f800 07e0 001f 8204
+X1R5G5B5 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X1R5G5B5 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X1R5G5B5 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X1R5G5B5 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A1R5G5B5 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A4R4G4B4 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X4R4G4B4 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+X4R4G4B4 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X4R4G4B4 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+X4R4G4B4 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+B5G6R5 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+B5G6R5 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+B5G6R5 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+B5G6R5 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A8R3G3B2 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+A8R3G3B2 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A8R3G3B2 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+A8R3G3B2 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 16 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: 7fff 7c00 03e0 001f 3ce3
+  row 1: 7fff 7c00 03e0 001f 4104
+P8-16 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+P8-16 TEXTURE SYSTEMMEMORY: CreateSurface 88760091
+P8-16 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 80004001
+P8-16 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 88760249
+A8P8 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 88760091
+A8P8 TEXTURE SYSTEMMEMORY: CreateSurface 88760091
+A8P8 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 80004001
+A8P8 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 88760249
+R8G8B8 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ff0000 00ff00 0000ff 804020
+R8G8B8 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ff0000 00ff00 0000ff 804020
+R8G8B8 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ff0000 00ff00 0000ff 804020
+R8G8B8 TEXTURE VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 24 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ff0000 00ff00 0000ff 804020
+X8R8G8B8 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+X8R8G8B8 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+X8R8G8B8 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+A8R8G8B8 OFFSCREENPLAIN SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+A8R8G8B8 TEXTURE SYSTEMMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+A8R8G8B8 OFFSCREENPLAIN VIDEOMEMORY: CreateSurface 00000000
+  GetDC 00000000
+  DC type 10 BITSPIXEL 16
+  bitmap GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  compatible GetObject 84 bits 32 compression 0 fields 00000000 00000000 00000000
+  SetPixelV/GetPixel: 1/ffffff 1/0000ff 1/00ff00 1/ff0000 1/204080
+  BitBlt 1
+  ReleaseDC 00000000
+  row 0: ffffff ff0000 00ff00 0000ff 804020
+  row 1: ffffff ffff0000 00ff00 0000ff 804020
+done
