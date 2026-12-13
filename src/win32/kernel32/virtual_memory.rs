@@ -17,8 +17,10 @@ use super::{ERROR_INVALID_PARAMETER, ERROR_NOT_ENOUGH_MEMORY, FALSE, TRUE, set_e
 use crate::bus::Bus;
 use crate::cpu::{Cpu, CpuModel};
 use crate::win32::memory::{
-    GRANULARITY, MEM_IMAGE, MEM_MAPPED, MEM_PRIVATE, Memory, PAGE, PAGE_NOACCESS, PAGE_READWRITE,
-    PRESENT, PRIVATE, SHARED, SYSTEM, USER, WRITABLE, is_paged, protection, protection_bits,
+    GRANULARITY, MEM_IMAGE, MEM_MAPPED, MEM_PRIVATE, Memory, PAGE, PAGE_EXECUTE, PAGE_EXECUTE_READ,
+    PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE,
+    PAGE_WRITECOPY, PRESENT, PRIVATE, SHARED, SYSTEM, USER, WRITABLE, is_paged, protection,
+    protection_bits,
 };
 use crate::win32::object::{self, Kind};
 use crate::win32::{Process, mapping, running};
@@ -42,9 +44,32 @@ const MEMORY_BASIC_INFORMATION: u32 = 28;
 const SYSTEM_INFO: u32 = 36;
 
 /// Whether `protect` is a protection VirtualAlloc and VirtualProtect
-/// take: one PAGE_ value, perhaps with PAGE_NOCACHE.
+/// take: one PAGE_ value, perhaps with PAGE_NOCACHE. Windows 98 SE
+/// refuses the copy-on-write ones, PAGE_WRITECOPY and
+/// PAGE_EXECUTE_WRITECOPY, with ERROR_INVALID_PARAMETER in both
+/// (fixtures/probe-virtual-protect).
 pub(super) fn valid_protection(protect: u32) -> bool {
-    (protect & 0xFF).count_ones() == 1 && protect & !(0xFF | PAGE_NOCACHE) == 0
+    let copy = matches!(protect & 0xFF, PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY);
+    (protect & 0xFF).count_ones() == 1 && protect & !(0xFF | PAGE_NOCACHE) == 0 && !copy
+}
+
+/// The protection Windows 98 SE keeps for pages protected with
+/// `protect`, or allocated with it by VirtualAlloc, which VirtualProtect
+/// and VirtualQuery give back, AllocationProtect included. Its pages
+/// have no execute permission of their own: PAGE_EXECUTE and
+/// PAGE_EXECUTE_READ read back as PAGE_READONLY, PAGE_EXECUTE_READWRITE
+/// as PAGE_READWRITE (fixtures/probe-virtual-protect). PAGE_NOCACHE is
+/// dropped, which the probe shows for VirtualProtect. The probe doesn't
+/// show VirtualAlloc's MEM_COMMIT of pages already reserved, with an
+/// execute protection, or of a SEC_RESERVE mapping's view, which take
+/// the same value here. VirtualProtect and VirtualAlloc store this
+/// value, so no page holds an execute protection.
+fn kept_protection(protect: u32) -> u32 {
+    match protect & 0xFF {
+        PAGE_EXECUTE | PAGE_EXECUTE_READ => PAGE_READONLY,
+        PAGE_EXECUTE_READWRITE => PAGE_READWRITE,
+        other => other,
+    }
 }
 
 /// The pages from `at` to `at + len` (rounded out to whole pages), as
@@ -118,7 +143,7 @@ pub(super) fn virtual_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     };
-    let protect = protect & 0xFF;
+    let protect = kept_protection(protect);
     if kind & MEM_RESERVE == 0 && at != 0 {
         let region = crate::win32::process(cpu).memory.region(first).cloned();
         if region.is_some_and(|r| r.kind == MEM_MAPPED) {
@@ -287,13 +312,16 @@ fn protect(cpu: &mut Cpu, index: usize, at: u32, size: u32, protect: u32, old: u
         // which it has again when it is read again (`mapping::evict`).
         mapping::fault_in_process(cpu, index, page);
         with_process_at(cpu, index, |p, bus| {
-            p.memory.set_protection(bus, page, protect & 0xFF)
+            p.memory.set_protection(bus, page, kept_protection(protect))
         });
     }
     if index == cpu.bus.win32.running {
         flush(cpu, first, end);
     }
-    Some(TRUE)
+    // Windows 98 SE returns the first page's old protection, which is
+    // never 0, where Microsoft's VirtualProtect reference (Return value)
+    // promises only a nonzero value (fixtures/probe-virtual-protect).
+    Some(previous)
 }
 
 /// VirtualProtect(address, size, protect, old).
@@ -348,10 +376,13 @@ fn query(process: &Process, bus: &Bus, at: u32) -> [u32; 7] {
         end += PAGE;
     }
     // Windows 95's views of mappings are memory of the shared arena
-    // reserved with PAGE_NOACCESS, and it calls images private.
+    // reserved with PAGE_NOACCESS. Windows 98 SE calls the program's
+    // image private memory reserved with PAGE_NOACCESS too, the pages
+    // after SizeOfImage up to the next 64 KB included
+    // (fixtures/probe-virtual-protect). A DLL's image is taken to be
+    // the same, which the probes don't show.
     let (allocation, kind) = match (region.kind, region.protect) {
-        (MEM_MAPPED, _) => (PAGE_NOACCESS, MEM_PRIVATE),
-        (MEM_IMAGE, _) => (PAGE_READWRITE, MEM_PRIVATE),
+        (MEM_MAPPED | MEM_IMAGE, _) => (PAGE_NOACCESS, MEM_PRIVATE),
         (kind, 0) => (PAGE_READWRITE, kind),
         (kind, protect) => (protect, kind),
     };

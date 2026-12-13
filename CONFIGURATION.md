@@ -2498,8 +2498,13 @@ order.
   slower or faster than the host's. A cursor kept inside a window of the
   screen, and a game steering with the mouse's motion (AX=000Bh), keep
   the mouse until **Ctrl+Alt** lets it go; it goes too once the program
-  stops using the mouse. Programs that read the PS/2 or a serial mouse
-  themselves, such as Windows, still take it with a click.
+  stops using the mouse. A game that steers with the mouse again after
+  its menu or a loading screen (a Windows game, or a DOS game reading
+  the motion with AX=000Bh) gets it captured again as it moves, so mouse
+  look turns on past the edge of the screen; one that Ctrl+Alt let go of
+  stays so until it stops steering and starts again. Programs that read
+  the PS/2 or a serial mouse themselves, such as Windows, still take it
+  with a click.
 
 #### Screenshots, recordings and rewind
 
