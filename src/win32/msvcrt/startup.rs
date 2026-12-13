@@ -1157,11 +1157,12 @@ pub const EH_PROLOG: &[u8] = &[
 /// through a pointer, with the flags of `cmp esi, esp`. Windows 98 SE's
 /// MSVCRT.DLL (6.00.8397, ordinal 176) returns at once when ZF is set,
 /// the stack pointer back as it was, and changes no register or flag.
-/// When ZF is clear, it pushes EAX, EDX, EBX, ESI and EDI and runs INT 3,
-/// which raises EXCEPTION_BREAKPOINT in the program; a handler that
-/// goes on returns to the caller. This does the same, without the
-/// pushes. It returns with the flags it was given, so it is x86 code
-/// (`Conv::Code`).
+/// When ZF is clear, it raises EXCEPTION_BREAKPOINT in the program, and
+/// a handler that lets the program go on returns it to the caller with
+/// its general registers as they were. This does both, the breakpoint
+/// with an INT 3. It has to return with the flags it was given, so it is
+/// x86 code (`Conv::Code`). The context a handler gets at the breakpoint
+/// and the flags after it aren't Windows' (#4168).
 pub const CHKESP: &[u8] = &[
     0x75, 0x01, // jnz the INT 3
     0xC3, //       ret
