@@ -28,8 +28,10 @@ file.
   at 26 s closes it. Advanced again at 29 s opens the dialog with no
   box, and Cancel at 35 s closes it. Stops every 3 s from 20 s to 38 s.
 - **Setup:** `toadforce.conf`, the `svga_toadforce` machine with 128 MB
-  and the built-in Windows 98 SE. 200000 cycles, from 2001-11-01
-  12:00:00.
+  and the built-in Windows 98 SE at a 640x480 desktop
+  (`win32_desktop`), which the plans' launcher clicks were recorded at:
+  since #4081, 98 SE starts at 800x600, where they miss and the game
+  quits. 200000 cycles, from 2001-11-01 12:00:00.
 - **What it reaches:** MessageBox over a dialog whose procedure draws
   over its picture control through GetDC on WM_PAINT, and the focus the
   dialog saves and gets back as the box closes (#3715).
