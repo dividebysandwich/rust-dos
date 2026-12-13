@@ -39,4 +39,4 @@ card, `pentium_iii`, 128 MB. 150000 cycles, from 2000-06-23 12:00:00.
 | Build | What the scene showed |
 |---|---|
 | main at b2c274677 | `DEUSEX.EXE` ends with a page fault before any window; the DOS prompt from 6 s on. |
-| #4096 at 523e1f126 | The configuration's three pages, the intro from 130 s and the main menu from 160 s. |
+| #4096 at f42014d48 | The configuration's three pages with the banner, the intro from 130 s and the main menu from 160 s. |
