@@ -4374,9 +4374,13 @@ impl Gen<'_> {
             ; ja =>at
         );
         if p24 {
-            // As `narrow_addsub`'s `p24` and `round24` to nearest. A sum
-            // with its low 29 bits 0 is a single, which the exact sum
-            // rounds to too: it is less than half a double's unit away.
+            // As `narrow_addsub`'s `p24` and `round24` to nearest. Nothing
+            // becomes a single: the precision control cuts the significand
+            // to 24 bits and keeps the 80 bits' exponent, so the result is
+            // a normal double with 24 bits, stored as the register's
+            // double, inside a single's range or not. A sum with its
+            // low 29 bits 0 already has 24 bits, and the exact sum, less
+            // than half a double's unit away, rounds to it too.
             // One halfway between two singles (low 28 bits 0, bit 28 set)
             // needs the exact sum's error, which the routine works out.
             // Others round up from a half, or from a half where the

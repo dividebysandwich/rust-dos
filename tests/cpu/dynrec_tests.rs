@@ -6818,6 +6818,15 @@ fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
     // bits of exponent, where a single's denormals would round up.
     let (min_single, minus_tiny) = (13, 16);
     assert_eq!(sum(min_single, minus_tiny, 1), 2f64.powi(-126) - 2f64.powi(-150));
+    // Sums whose doubles have 24 bits, which the recompiler's code stores
+    // as they are: beyond a single's range, and in its denormals' range,
+    // both kept with the 80 bits' exponent; and zeros, with their signs.
+    let (minus_one, zero, minus_zero, max_single) = (4, 7, 8, 12);
+    assert_eq!(sum(max_single, max_single, 1), 2f64.powi(129) - 2f64.powi(105));
+    assert_eq!(sum(minus_tiny, minus_tiny, 1), -2f64.powi(-149));
+    assert_eq!(sum(one, minus_one, 1).to_bits(), 0);
+    assert_eq!(sum(zero, minus_zero, 1).to_bits(), 0);
+    assert_eq!(sum(minus_zero, minus_zero, 1).to_bits(), 0x8000_0000_0000_0000);
     // At 64 bits the sum keeps what a double hasn't, and stores as the
     // double it rounds to.
     assert_eq!(sum(one, more, 2), 1.0 + 2f64.powi(-24));
