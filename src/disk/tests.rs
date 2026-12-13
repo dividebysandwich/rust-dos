@@ -4421,3 +4421,33 @@ fn an_fcb_file_closed_at_exit_has_the_machines_time() {
     let local = chrono::Local.from_local_datetime(&at).unwrap();
     assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
 }
+
+/// A file in a folder mounted as a CD is on the same sectors wherever
+/// the folder is on the host: its place, which a CD drive's timing goes
+/// by, comes from its path in the folder, and a run's timing doesn't
+/// change with the host's path (the determinism tests' folder has the
+/// test process's number in it).
+#[test]
+fn a_folder_cd_puts_its_files_where_their_names_in_it_say() {
+    let mut places = Vec::new();
+    for folder in ["cd", "a-folder-with-a-longer-name/below/cd"] {
+        let base = scratch("cd_place").join(folder);
+        fs::create_dir_all(base.join("DATA")).unwrap();
+        fs::write(base.join("DATA").join("BIG.DAT"), [7; 9000]).unwrap();
+        fs::write(base.join("DATA").join("OTHER.DAT"), [7; 9000]).unwrap();
+        let mut disk = DiskController::new(scratch("cd_place_c"));
+        disk.mount(3, &base, cdrom(), false).unwrap();
+        let by_path = disk.cd_file_sectors(r"D:\DATA\BIG.DAT", 4096, 4096);
+        let h = disk.open_file(r"D:\DATA\BIG.DAT", 0, PSP).unwrap();
+        assert_eq!(disk.cd_open_sectors(h, 4096, 4096), by_path, "{}", folder);
+        let other = disk.cd_file_sectors(r"D:\DATA\OTHER.DAT", 4096, 4096);
+        places.push((by_path.expect("on the disc"), other.expect("on the disc")));
+    }
+    assert_eq!(places[0], places[1]);
+    // Each file has a place of its own: FNV-1a of the path in the folder.
+    let fnv = |name: &[u8]| (super::drives::fnv1a(name) % 330_000) as i64;
+    assert_eq!(places[0].0, (fnv(b"DATA\\BIG.DAT") + 2, 2), "bytes 4096 to 8191: sectors 2 and 3");
+    assert_eq!(places[0].1, (fnv(b"DATA\\OTHER.DAT") + 2, 2));
+    assert_ne!(places[0].0, places[0].1);
+    assert_eq!(super::drives::fnv1a(b"a"), 0xAF63_DC4C_8601_EC8C, "FNV-1a's own test vector");
+}

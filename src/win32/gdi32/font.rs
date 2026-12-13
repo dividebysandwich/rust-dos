@@ -1248,6 +1248,27 @@ pub struct Realized {
     /// TEXTMETRIC's first, last, default and break characters.
     chars: [u8; 4],
     glyphs: Rc<Glyphs>,
+    /// The TrueType file whose `kern` table GetKerningPairsA reads, and
+    /// the size across it is scaled to; None for a raster font.
+    kern: Option<(KernFont, i32)>,
+}
+
+/// The file a TrueType font's kerning pairs come from: the outlines of
+/// Arial, Times New Roman or Courier New (`outlines::of`), or a file a
+/// program added.
+#[derive(Clone)]
+enum KernFont {
+    Outline(Rc<Outline>),
+    File(Rc<Ttf>),
+}
+
+impl KernFont {
+    fn ttf(&self) -> &Ttf {
+        match self {
+            KernFont::Outline(o) => &o.ttf,
+            KernFont::File(t) => t,
+        }
+    }
 }
 
 impl Realized {
@@ -1406,6 +1427,7 @@ fn realize_with(
         max: widest(&glyphs),
         chars,
         glyphs,
+        kern: None,
     }
 }
 
@@ -1473,6 +1495,7 @@ fn realize_truetype(
         ..key
     };
     let glyphs = glyphs_of(key, outline.as_ref().map(|o| &o.ttf));
+    let kern = outline.map(|o| (KernFont::Outline(o), size.x_ppem));
     Realized {
         face: Cow::Borrowed(face.name),
         height: size.height,
@@ -1499,6 +1522,7 @@ fn realize_truetype(
         // default character too.
         chars: [0x1F, 0xFF, 0x1F, 0x20],
         glyphs,
+        kern,
     }
 }
 
@@ -1597,6 +1621,7 @@ fn realize_file(
         max: widest(&glyphs),
         chars: [f.first, f.last, f.default, f.break_char],
         glyphs,
+        kern: None,
     })
 }
 
@@ -1752,6 +1777,7 @@ fn realize_added_truetype(
         // As Windows 98's own TrueType fonts (`realize_truetype`).
         chars: [0x1F, 0xFF, 0x1F, 0x20],
         glyphs,
+        kern: Some((KernFont::File(t.clone()), m.key.x_ppem)),
     })
 }
 
@@ -2632,6 +2658,86 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// The kerning pairs of the font `f` on the DC `dc`, in the order of its
+/// file's `kern` table (`Ttf::kerning`): the bytes of each and its
+/// amount in logical units. A raster font has none.
+///
+/// Arial and Times New Roman draw the no-break space and the soft hyphen
+/// with their space and hyphen glyphs, so Windows 98 SE gives those
+/// glyphs' pairs for A0h and ADh alone, and none for 20h
+/// (fixtures/probe-get-kerning-pairs). The Liberation fonts that draw
+/// them where the machine has none of its own have glyphs of their own
+/// for those two characters, without pairs: here they are taken as the
+/// space and the hyphen, so the pairs come out for the bytes Windows
+/// gives them for, and text with spaces is kerned as on Windows.
+fn kerning_pairs(dc: &Dc, f: &Realized) -> Vec<ttf::KernPair> {
+    let Some((font, x_ppem)) = &f.kern else {
+        return Vec::new();
+    };
+    let symbol = f.charset == SYMBOL_CHARSET;
+    let liberation = matches!(font, KernFont::Outline(o) if o.id == 0);
+    let page = if symbol { 0 } else { f.page.number() as u16 };
+    let pairs = font.ttf().kerning(*x_ppem, page, |b| {
+        if symbol {
+            return Some(b as u32);
+        }
+        let c = match truetype_char(f.page, b)? {
+            0xA0 if liberation => 0x20,
+            0xAD if liberation => 0x2D,
+            c => c,
+        };
+        Some(u32::from(c))
+    });
+    pairs
+        .iter()
+        .map(|&(l, r, a)| (l, r, a.signum() * to_logical_width(dc, a.abs())))
+        .collect()
+}
+
+/// GetKerningPairsA(hdc, count, pairs): the kerning pairs of the font
+/// selected on the DC, from its TrueType file's `kern` table, as
+/// KERNINGPAIRs of the bytes of the font's character set and the amount
+/// in logical units. With no buffer and a count of 0 it gives how many
+/// there are; with a buffer it copies at most `count` and gives how many
+/// it copied. As on Windows 98 SE (fixtures/probe-get-kerning-pairs), a
+/// font without pairs (a raster font, Courier New), or a count other
+/// than 0 with no buffer, gives 0 with ERROR_INVALID_PARAMETER.
+/// Programs lay out text with them: Director's text Xtra kerns the text
+/// of its text cast members, and Chemicus's titles are laid out for the
+/// pairs Windows gives (#4174).
+pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hdc, count, at] = args else {
+        unreachable!()
+    };
+    let Some((dc, f)) = font_of(cpu, hdc) else {
+        return Some(0);
+    };
+    let mut pairs = kerning_pairs(&dc, &f);
+    if pairs.is_empty() || (at == 0 && count != 0) {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
+    if at == 0 {
+        return Some(pairs.len() as u32);
+    }
+    // The first `count` pairs in the table's order, sorted by the first
+    // byte, then the second, as Windows 98 SE gives them: a buffer that
+    // holds them all gets them all sorted, and a buffer of 3 gets Arial's
+    // first three, those of the no-break space, where its sorted pairs
+    // start with "11".
+    pairs.truncate(count as usize);
+    pairs.sort_by_key(|&(l, r, _)| (l, r));
+    if !cpu.bus.guest_probe(at, 8 * pairs.len(), true) {
+        return None;
+    }
+    let words: Vec<u32> = pairs
+        .iter()
+        .flat_map(|&(l, r, a)| [l as u32 | (r as u32) << 16, a as u32])
+        .collect();
+    write_words(cpu, at, &words);
+    Some(pairs.len() as u32)
+}
+
 /// GetTextFaceA(hdc, count, name): with a buffer the characters it
 /// copied, without one the bytes the name takes.
 pub fn get_text_face(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2675,22 +2781,35 @@ pub fn get_text_charset_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetFontLanguageInfo's flag for a font of a double-byte character set.
 const GCP_DBCS: u32 = 0x0006;
+/// GetFontLanguageInfo's flag for a font with kerning pairs.
+const GCP_USEKERNING: u32 = 0x0008;
+/// GetFontLanguageInfo's flag for a TrueType font.
+const FLI_GLYPHS: u32 = 0x0004_0000;
 /// GetFontLanguageInfo's answer for a handle that isn't a DC's.
 const GCP_ERROR: u32 = 0x8000;
 
 /// GetFontLanguageInfo(hdc): what the DC's font needs of
-/// GetCharacterPlacementA. The built-in fonts have no kerning pairs
-/// (GetKerningPairsA finds none), ligatures, diacritics or glyph
-/// reordering, so the only flag is GCP_DBCS, for a font whose bytes are
-/// in a double-byte code page; GCP_ERROR for a handle that isn't a DC's.
-/// The font's code page decides it, as it decides how the text calls take
-/// its bytes (`cells`): an OEM font of a Japanese, Chinese or Korean
-/// system has that system's double-byte OEM code page.
+/// GetCharacterPlacementA. The built-in fonts have no ligatures,
+/// diacritics or glyph reordering. As on Windows 98 SE
+/// (fixtures/probe-get-kerning-pairs), a TrueType font has FLI_GLYPHS,
+/// and GCP_USEKERNING too where it has kerning pairs (GetKerningPairsA);
+/// a raster font has neither. GCP_DBCS is for a font whose bytes are in
+/// a double-byte code page, and GCP_ERROR for a handle that isn't a
+/// DC's. The font's code page decides GCP_DBCS, as it decides how the
+/// text calls take its bytes (`cells`): an OEM font of a Japanese,
+/// Chinese or Korean system has that system's double-byte OEM code page.
 pub fn get_font_language_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, f)) = font_of(cpu, args[0]) else {
+    let Some((dc, f)) = font_of(cpu, args[0]) else {
         return Some(GCP_ERROR);
     };
-    Some(if f.page.dbcs().is_some() { GCP_DBCS } else { 0 })
+    let mut flags = if f.page.dbcs().is_some() { GCP_DBCS } else { 0 };
+    if f.truetype_face {
+        flags |= FLI_GLYPHS;
+    }
+    if !kerning_pairs(&dc, &f).is_empty() {
+        flags |= GCP_USEKERNING;
+    }
+    Some(flags)
 }
 
 const TCI_SRCCHARSET: u32 = 1;
