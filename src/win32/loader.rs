@@ -997,7 +997,7 @@ pub(super) fn load_module(
     if let Some(index) = builtin_for(l.bus, &file)
         && (!has_path || in_system)
     {
-        return load_builtin(l, index).ok_or_else(|| out_of_memory(importer));
+        return load_builtin(l, index, flags).ok_or_else(|| out_of_memory(importer));
     }
 
     // One loaded already. A bare name is known by its file name, and
@@ -1156,12 +1156,16 @@ pub(super) fn load_module(
 /// One that isn't in the process yet first gets the DLLs its Windows 98
 /// counterpart imports (`system_imports`), as Windows loads a DLL's
 /// imports and runs their entry points before its own: QUARTZ.DLL brings
-/// MSVCRT.DLL, whose entry point sets the unhandled exception filter.
-/// It holds a reference on each, which FreeLibrary gives back.
-fn load_builtin(l: &mut Loader, index: usize) -> Option<u32> {
+/// MSVCRT.DLL, whose entry point sets the unhandled exception filter. It
+/// holds a reference on each, which FreeLibrary gives back. With `flags`
+/// that load it as data or with DONT_RESOLVE_DLL_REFERENCES it gets
+/// none, as Windows loads no imports then (Microsoft's LoadLibraryEx
+/// reference, the flags' descriptions).
+fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
     let dll_base = stubs::DLLS[index].base;
     let there = l.process.modules.iter().any(|m| m.base == dll_base);
-    let deps = if there {
+    let resolve = flags & (DONT_RESOLVE_DLL_REFERENCES | LOAD_LIBRARY_AS_DATAFILE) == 0;
+    let deps = if there || !resolve {
         Vec::new()
     } else {
         load_system_imports(l, index)
@@ -1185,10 +1189,10 @@ fn load_builtin(l: &mut Loader, index: usize) -> Option<u32> {
 /// Load the DLLs that Windows 98's own copy of the built-in DLL `index`
 /// imports, for `l`, as its import table names them: the built-in DLLs
 /// and the system directory's forwarder files (CRTDLL.DLL) among them. A
-/// DLL that the built-in Windows doesn't have is left out, where Windows
-/// would have it. Under Windows 95, whose DLLs' imports haven't been
-/// read yet (#4102), none.
-/// The bases of those it loaded.
+/// DLL that the built-in Windows doesn't have, or that fails to load, is
+/// left out (`load_or_undo`), where Windows would have it. Under Windows
+/// 95, whose DLLs' imports haven't been read yet (#4102), none. The
+/// bases of those it loaded.
 fn load_system_imports(l: &mut Loader, index: usize) -> Vec<u32> {
     if !super::version::shown(&l.bus.win32).is_98() {
         return Vec::new();
@@ -1201,12 +1205,45 @@ fn load_system_imports(l: &mut Loader, index: usize) -> Vec<u32> {
         if busy {
             continue;
         }
-        if let Ok(base) = load_module(l, name, 0, dll.name) {
+        if let Some(base) = load_or_undo(l, name, dll.name) {
             deps.push(base);
         }
     }
     l.importing.pop();
     deps
+}
+
+/// `load_module` of the DLL `name` that the built-in DLL `importer`
+/// imports, which a failure leaves out. A load can fail after it has
+/// added modules, raised counts and given TLS slots, for a DLL file
+/// whose own imports fail, so all of that is undone then, as a failed
+/// LoadLibrary's modules go (`roll_back`): nothing is left in the
+/// process half loaded, with its imports unbound and no entry point
+/// run. Its base, or None.
+fn load_or_undo(l: &mut Loader, name: &str, importer: &str) -> Option<u32> {
+    let before: Vec<(u32, u32)> = l.process.modules.iter().map(|m| (m.base, m.refs)).collect();
+    let (mapped, raised) = (l.mapped.len(), l.raised.len());
+    let (tls_used, dll_tls) = (l.process.tls_used, l.process.dll_tls.len());
+    let error = match load_module(l, name, 0, importer) {
+        Ok(base) => return Some(base),
+        Err(error) => error,
+    };
+    let bases: Vec<u32> = before.iter().map(|&(base, _)| base).collect();
+    roll_back(l.bus, l.memory, l.process, &bases, &[]);
+    for m in l.process.modules.iter_mut() {
+        if let Some(&(_, refs)) = before.iter().find(|&&(base, _)| base == m.base) {
+            m.refs = refs;
+        }
+    }
+    l.mapped.truncate(mapped);
+    l.raised.truncate(raised);
+    l.process.tls_used = tls_used;
+    l.process.dll_tls.truncate(dll_tls);
+    l.bus.log_string(&format!(
+        "[W32] {} is loaded without {}: {}",
+        importer, name, error.message
+    ));
+    None
 }
 
 /// The static TLS of the DLL `image`, which `load_module` mapped: with the
@@ -1616,15 +1653,52 @@ pub(super) fn find_export(
 
 /// Map the built-in DLL named `name` in the running process if it isn't
 /// there: COM makes objects of DLLs that programs don't import, and the
-/// objects' methods are in the DLL's image. Its base, or None.
+/// objects' methods are in the DLL's image. One that isn't there yet
+/// first gets the built-in DLLs its Windows 98 counterpart imports
+/// (`map_system_imports`), as COM's LoadLibrary of it loads them:
+/// CoCreateInstance of DirectShow's filter graph brings MSVCRT.DLL with
+/// QUARTZ.DLL. Its base, or None.
 pub(super) fn map_builtin_named(cpu: &mut crate::cpu::Cpu, name: &str) -> Option<u32> {
     let index = stubs::find_dll(name)?;
     super::with_process(cpu, |process, bus| {
         let mut memory = std::mem::take(&mut process.memory);
+        map_system_imports(bus, &mut memory, process, index, &mut Vec::new());
         let mapped = map_builtin(bus, &mut memory, process, index);
         process.memory = memory;
         mapped
     })
+}
+
+/// Map, to stay as `map_builtin` maps a DLL, the built-in DLLs that
+/// Windows 98's own copy of the built-in DLL `index` imports, each after
+/// those it imports, when `index` isn't in the process yet: what
+/// `load_system_imports` loads for LoadLibrary, for a DLL that the
+/// system maps itself. The DLL files among them (CRTDLL.DLL) are left
+/// out, since their entry points would have to run before the call that
+/// maps the DLL returns, and so is a built-in DLL that can't be mapped.
+/// `importing` has the DLLs whose imports are being mapped, as
+/// `Loader::importing` does. Under Windows 95, none (#4102).
+fn map_system_imports(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    process: &mut Process,
+    index: usize,
+    importing: &mut Vec<usize>,
+) {
+    let dll = stubs::DLLS[index];
+    let there = process.modules.iter().any(|m| m.base == dll.base);
+    if there || !super::version::shown(&bus.win32).is_98() {
+        return;
+    }
+    importing.push(index);
+    for &name in super::system_imports::of(dll.name) {
+        let Some(dep) = builtin_for(bus, name).filter(|i| !importing.contains(i)) else {
+            continue;
+        };
+        map_system_imports(bus, memory, process, dep, importing);
+        map_builtin(bus, memory, process, dep);
+    }
+    importing.pop();
 }
 
 /// `len` bytes at `lin` in `memory`, read through its page tables
