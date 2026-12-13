@@ -6907,37 +6907,39 @@ fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
 /// pairs for each control word (32 by default: two million pairs).
 #[test]
 fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
-    let rounds = std::env::var("FPU_SUM_ROUNDS")
-        .ok()
-        .and_then(|r| r.parse().ok())
-        .unwrap_or(32u64);
+    let rounds: u64 = std::env::var("FPU_SUM_ROUNDS")
+        .map_or(32, |r| r.parse().expect("FPU_SUM_ROUNDS is a number"));
+    assert!(rounds > 0, "FPU_SUM_ROUNDS is 0");
     const PAIRS: u32 = 32768;
     const IN: u32 = 24;
     const OUT: u32 = 112;
-    let (input, output) = (DATA, DATA + 0x10_0000);
-    let mut checked = 0u64;
+    // Above the first megabyte, in plain RAM: below it the buffers would
+    // reach the video memory and the ROMs.
+    let (control, input, output) = (0x10_0000, 0x11_0000, 0x20_0000);
     for hint in [0x027Fu16, 0x007F] {
         for round in 0..rounds {
             let mut rng = SplitMix(0x4118_0000 ^ u64::from(hint) << 32 ^ round);
             let operands: Vec<(u64, u64, u32, u32)> =
                 (0..PAIRS).map(|_| sum_operands(&mut rng)).collect();
             let (mut a, mut b) = twins(|rig| {
-                rig.write16(DATA + 0xF_FFF0, hint);
-                for (k, &(x, y, single, int)) in operands.iter().enumerate() {
-                    let at = input + IN * k as u32;
-                    rig.write32(at, x as u32);
-                    rig.write32(at + 4, (x >> 32) as u32);
-                    rig.write32(at + 8, y as u32);
-                    rig.write32(at + 12, (y >> 32) as u32);
-                    rig.write32(at + 16, single);
-                    rig.write32(at + 20, int);
-                }
+                rig.write16(control, hint);
+                let bytes: Vec<u8> = operands
+                    .iter()
+                    .flat_map(|&(x, y, single, int)| {
+                        [x.to_le_bytes(), y.to_le_bytes()]
+                            .concat()
+                            .into_iter()
+                            .chain(single.to_le_bytes())
+                            .chain(int.to_le_bytes())
+                    })
+                    .collect();
+                rig.load(input, &bytes);
                 rig.load(
                     CODE,
                     &asm32(CODE, |a| {
                         let mut again = a.create_label();
                         a.fninit()?;
-                        a.fldcw(word_ptr(DATA + 0xF_FFF0))?;
+                        a.fldcw(word_ptr(control))?;
                         a.mov(esi, input)?;
                         a.mov(edi, output)?;
                         a.mov(ecx, PAIRS)?;
@@ -6997,8 +6999,19 @@ fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
                 }
                 assert!(halted(&rig.cpu), "no HLT: EIP {:08X}", rig.cpu.eip());
             }
+            // The loop ran as translated code. No count separates the
+            // inline sums from the trampoline's routine (and the handlers'
+            // count is mostly the 80-bit stores, three calls each), so
+            // breaking the inline code is how to see that this test
+            // reaches it.
             if AVAILABLE {
-                assert!(b.cpu.dynrec.stats().runs > 0);
+                let translated = b.cpu.dynrec.counts().executed;
+                assert!(
+                    translated > b.cpu.executed * 9 / 10,
+                    "{} of {}",
+                    translated,
+                    b.cpu.executed
+                );
             }
             let (p, q) = (a.cpu.bus.ram(), b.cpu.bus.ram());
             let mut wrong = Vec::new();
@@ -7016,10 +7029,8 @@ fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
                 }
             }
             assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-            checked += u64::from(PAIRS);
         }
     }
-    assert_eq!(checked, 2 * rounds * u64::from(PAIRS));
 }
 
 /// SplitMix64: a seeded generator, so a failure repeats.
@@ -7084,11 +7095,16 @@ fn sum_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
             let high = s & !((1 << 40) - 1);
             let mut low = f64::from_bits(s) - f64::from_bits(high);
             if rng.below(2) == 1 && low != 0.0 {
-                // At most a quarter of s's last bit.
+                // At most a quarter of s's last bit, and no smaller than
+                // the last bit low can hold: low's top bit is `top` bits
+                // above s's last, and a double holds 52 more below it.
+                let top = 63 - (s & ((1 << 40) - 1)).leading_zeros() as i32;
                 let ulp = f64::from_bits(s & !MAN & !SIGN) * 2f64.powi(-52);
-                low += ulp
-                    * 2f64.powi(-2 - rng.below(30) as i32)
+                let piece = ulp
+                    * 2f64.powi(-2 - rng.below(51 - top as u64) as i32)
                     * if rng.below(2) == 1 { -1.0 } else { 1.0 };
+                assert_eq!((low + piece) - low, piece);
+                low += piece;
             }
             if rng.below(2) == 1 {
                 (high, low.to_bits())
