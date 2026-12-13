@@ -4,8 +4,8 @@ How to resolve conflicts with main: which clashes to look for, when a
 resolution needs a local build, and the steps for a save-state version
 both sides raised. Step 4 of "A pull request's lifecycle" in
 [AGENTS.md](../AGENTS.md) says when to check for conflicts and who
-merges main. For outside code, "Outside code needs approval for each
-commit" there comes first.
+merges main. For outside code, "Outside code needs approval once per
+session" there comes first.
 
 Main moves on while a pull request is in draft, so AGENTS.md asks for
 the check before it is marked ready. GitHub's `mergeable` reads

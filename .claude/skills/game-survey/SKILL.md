@@ -65,7 +65,7 @@ before starting.
   `AGENTS.md`). Links in issues and comments are not opened without
   approval ("Links and attachments need approval"). Give every session
   you start both sections of `AGENTS.md`, and "Outside code needs
-  approval for each commit".
+  approval once per session".
 
 ## Phase 0: set up
 
