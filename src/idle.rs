@@ -711,11 +711,6 @@ impl Observe {
         }
     }
 
-    /// TEMP diagnostic.
-    pub fn failed_why(&self) -> Option<&'static str> {
-        if *self.on { self.failed.get() } else { None }
-    }
-
     /// Port I/O, RDTSC or a service: something the proof can't follow.
     #[inline(always)]
     pub fn opaque(&self) {
@@ -2193,13 +2188,6 @@ fn visit(cpu: &mut Cpu, now: u64) {
     // two sprites in turn through one DC of the cache, which keeps the
     // window it was last taken for, finds it otherwise between them.
     if matches!(step, Step::Compare | Step::Count) && !held_as_before(cpu) {
-        // TEMP diagnostic (#4173): which held state differs.
-        for &(k, v) in &cpu.bus.observe.held {
-            let now = held_value(cpu, k);
-            if now != v {
-                eprintln!("[IDLEHELD] {k:?} was {v:?} now {now:?} at {}", cpu.bus.clock.icount);
-            }
-        }
         return cpu.bus.observe.fail("held");
     }
     let o = &mut cpu.bus.observe;
@@ -2397,30 +2385,6 @@ fn finish(
     let found_at = o.found_at;
     if let Some(until) = by_service {
         limit = until;
-    }
-    {
-        // TEMP diagnostic: what bounds the skips.
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static N: AtomicU64 = AtomicU64::new(0);
-        let n = N.fetch_add(1, Ordering::Relaxed);
-        if n % 32 == 0 {
-            let src = if by_service.is_some() {
-                "service"
-            } else if cpu.bus.observe.clock_read.is_some_and(|c| c == limit) {
-                "clock"
-            } else if limit == cpu.bus.clock.deadline {
-                "deadline"
-            } else {
-                "port"
-            };
-            eprintln!(
-                "[IDLELIMIT] {} room {} period {} calls {}",
-                src,
-                limit.saturating_sub(visit.icount),
-                period,
-                calls
-            );
-        }
     }
     // The passes the counters let run the same. Where there was room for
     // one and none does, as when a compare of a counter that a jump reads

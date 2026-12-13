@@ -633,7 +633,6 @@ pub fn logfont(
 }
 
 /// The fields of a LOGFONTA that choosing a font looks at.
-#[derive(Debug)]
 struct Log {
     height: i32,
     width: i32,
@@ -1841,16 +1840,6 @@ pub fn realize_log(cpu: &mut Cpu, log: &[u8]) -> Realized {
 
 /// The font of `log` at the device height and width given.
 fn realize_sized(cpu: &mut Cpu, log: &Log, height: i32, width: i32) -> Realized {
-    let f = realize_sized_diag(cpu, log, height, width);
-    if std::env::var("RUST_DOS_FONT_DIAG").is_ok() {
-        // TEMP diagnostic.
-        let text = format!("[FONTDIAG] asked {:?} h={} w={} got '{}' h={} weight={}", log, height, width, f.face, f.height, f.weight);
-        cpu.bus.log_string(&text);
-    }
-    f
-}
-
-fn realize_sized_diag(cpu: &mut Cpu, log: &Log, height: i32, width: i32) -> Realized {
     let sys = System::of(cpu);
     let sizes = file_sizes(cpu, log);
     if let Some(f) = realize_file(log, &sys, &sizes, height, width) {

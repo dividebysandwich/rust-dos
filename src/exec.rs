@@ -1845,7 +1845,6 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if observed {
         crate::idle::before_service(cpu);
     }
-    let diag_failed_before = cpu.bus.observe.failed_why();
     // 16-bit modules number their functions apart: the id is another
     // function's there.
     let reads_clock = crate::win32::stubs::reads_clock(id) && !crate::win16::in_16bit_code(cpu);
@@ -1884,16 +1883,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     }
     flush_stale_tlb(cpu);
     if observed {
-        if *cpu.bus.observe.on && !cpu.bus.observe.pure {
-            diag_why(id);
-        }
         crate::idle::after_service(cpu);
-        if diag_failed_before.is_none()
-            && let Some(why) = cpu.bus.observe.failed_why()
-        {
-            diag_why(0x8000_0000 | id);
-            eprintln!("[IDLEFAIL] {} {} at {}", why, crate::win32::stubs::function_name(id).unwrap_or_default(), cpu.bus.clock.icount);
-        }
     }
     cpu.bus.disk_io.clear();
     if let Some(before) = &before
@@ -2048,24 +2038,4 @@ fn report_tripwire(cpu: &mut Cpu) {
         sbytes.trim()
     ));
     cpu.bus.flush_log();
-}
-
-// TEMP diagnostic: which built-in function first ends a proof.
-fn diag_why(id: u32) {
-    use std::sync::Mutex;
-    static M: Mutex<Option<(std::collections::HashMap<u32, u64>, u64)>> = Mutex::new(None);
-    let mut g = M.lock().unwrap();
-    let (m, n) = g.get_or_insert_with(Default::default);
-    *m.entry(id).or_default() += 1;
-    *n += 1;
-    if (*n).is_power_of_two() && *n >= 64 {
-        let mut v: Vec<_> = m.iter().map(|(k, c)| (*c, *k)).collect();
-        v.sort_unstable_by(|a, b| b.cmp(a));
-        let s: Vec<String> = v
-            .iter()
-            .take(30)
-            .map(|(c, k)| format!("{}={}", crate::win32::stubs::function_name(*k).unwrap_or_default(), c))
-            .collect();
-        eprintln!("[IDLEWHY] {} {}", n, s.join(" "));
-    }
 }

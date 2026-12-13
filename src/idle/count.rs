@@ -819,7 +819,7 @@ fn lea(cpu: &Cpu, instr: &Instruction) -> Option<Operation> {
     let (cell, _) = reg_cells(from)?;
     let other = match other {
         Register::None => 0,
-        r => cpu.reg(r) as u32,
+        r => cpu.reg(r),
     };
     let offset = instr.memory_displacement32().wrapping_add(other.wrapping_mul(scale));
     Some(Operation {
