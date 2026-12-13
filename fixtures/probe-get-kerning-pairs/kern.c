@@ -4,9 +4,12 @@
    logs the count with no buffer, what a buffer of that size gets, what a
    buffer too small for the pairs gets, whether the pairs come sorted by
    their first then second character, the sum of all amounts, and some
-   pairs by name, and what GetFontLanguageInfo gives. It also logs
-   whether GDI32 exports GetKerningPairsW. The log is C:\KERN\KERN.TXT;
-   its last line is "done". */
+   pairs by name, and what GetFontLanguageInfo gives. A file
+   C:\KERN\ORDER2 picks a shorter set that makes no call with a buffer
+   too small or a count with no buffer, and C:\KERN\WIDTHS the widths of
+   Arial's characters instead (README.md). It also logs whether GDI32
+   exports GetKerningPairsW. The log is C:\KERN\KERN.TXT; its last line
+   is "done". */
 #include <windows.h>
 
 static HANDLE out;
@@ -122,23 +125,96 @@ static void font(const char *face, int height, int width, int weight)
     DeleteObject(f);
 }
 
+static const int sizes[] = {8, 12, 20, 24, 28, 32, 36, 40, 44, 48, 56,
+                           64, 80, 96, 112, 127, 0};
+
+/* The count alone, and the amount of "AV", for one font. */
+static void brief(const char *face, int height, int width)
+{
+    char line[200];
+    DWORD n, err, got;
+    HFONT f = CreateFontA(height, width, 0, 0, FW_NORMAL, 0, 0, 0,
+                          ANSI_CHARSET, 0, 0, 0, 0, face);
+    HGDIOBJ old = SelectObject(dc, f);
+    SetLastError(0);
+    n = GetKerningPairsA(dc, 0, NULL);
+    err = GetLastError();
+    got = n <= MOST ? GetKerningPairsA(dc, n, pairs) : 0;
+    wsprintfA(line, "%s %d width %d: count %lu, error %lu, language info "
+              "%08lX,", face, height, width, n, err, GetFontLanguageInfo(dc));
+    find(line, got, "AV");
+    lstrcatA(line, "\r\n");
+    put(line);
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
+/* The widths GetTextExtentPoint32A gives for each byte from 20h to FFh
+   alone, 16 to a line. */
+static void widths(const char *face, int height)
+{
+    char line[200], c;
+    UINT i, j;
+    SIZE size;
+    HFONT f = CreateFontA(height, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET,
+                          0, 0, 0, 0, face);
+    HGDIOBJ old = SelectObject(dc, f);
+    wsprintfA(line, "widths %s %d\r\n", face, height);
+    put(line);
+    for (i = 0x20; i < 0x100; i += 16) {
+        wsprintfA(line, "%02X:", i);
+        for (j = 0; j < 16; j++) {
+            c = (char)(i + j);
+            GetTextExtentPoint32A(dc, &c, 1, &size);
+            wsprintfA(line + lstrlenA(line), " %d", size.cx);
+        }
+        lstrcatA(line, "\r\n");
+        put(line);
+    }
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
 void start(void)
 {
     char line[100];
+    UINT i;
     HFONT f;
     HGDIOBJ old;
     FARPROC w;
     CreateDirectoryA("C:\\KERN", NULL);
     DeleteFileA("C:\\KERN\\KERN.TXT");
     dc = CreateCompatibleDC(NULL);
-    font("Arial", -16, 0, FW_NORMAL);
-    font("Arial", -128, 0, FW_NORMAL);
-    font("Arial", -256, 0, FW_NORMAL);
-    font("Arial", -16, 0, FW_BOLD);
-    font("Arial", -16, 14, FW_NORMAL);
-    font("Times New Roman", -20, 0, FW_NORMAL);
-    font("Courier New", -20, 0, FW_NORMAL);
-    font("MS Sans Serif", -11, 0, FW_NORMAL);
+    if (GetFileAttributesA("C:\\KERN\\WIDTHS") != INVALID_FILE_ATTRIBUTES) {
+        widths("Arial", -256);
+        widths("Arial", -16);
+    } else if (GetFileAttributesA("C:\\KERN\\ORDER2") != INVALID_FILE_ATTRIBUTES) {
+        brief("Arial", -256, 0);
+        brief("Arial", -20, 0);
+        brief("Arial", -16, 0);
+        brief("Arial", -256, 0);
+        brief("Times New Roman", -256, 0);
+        brief("Times New Roman", -40, 0);
+        brief("Times New Roman", -20, 0);
+        brief("Times New Roman", -40, 0);
+    } else {
+        font("Arial", -16, 0, FW_NORMAL);
+        font("Arial", -128, 0, FW_NORMAL);
+        font("Arial", -256, 0, FW_NORMAL);
+        for (i = 0; sizes[i]; i++)
+            brief("Arial", -sizes[i], 0);
+        brief("Arial", 16, 0);
+        brief("Arial", 40, 0);
+        brief("Arial", -16, 7);
+        brief("Arial", -16, 6);
+        brief("Arial", -16, 8);
+        brief("Arial", -32, 14);
+        font("Arial", -16, 0, FW_BOLD);
+        font("Arial", -16, 14, FW_NORMAL);
+        font("Times New Roman", -20, 0, FW_NORMAL);
+        font("Courier New", -20, 0, FW_NORMAL);
+        font("MS Sans Serif", -11, 0, FW_NORMAL);
+    }
     /* Logical units of two pixels: a font 64 units high is 128 pixels. */
     SetMapMode(dc, MM_ANISOTROPIC);
     SetWindowExtEx(dc, 1, 1, NULL);

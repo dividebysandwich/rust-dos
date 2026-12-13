@@ -63,11 +63,14 @@ pub struct Ttf {
     pub(super) drawn: RefCell<HashMap<(SizeKey, u16), Rc<super::font::Glyphs>>>,
     /// The kerning pairs found, by the size across and the code page of
     /// the bytes (`kerning`).
-    pub(super) kerned: RefCell<HashMap<(i32, u16), Rc<[KernPair]>>>,
+    pub(super) kerned: RefCell<HashMap<(i32, u16), KernPairs>>,
 }
 
 /// A kerning pair: the bytes of its two characters, and its amount.
 pub type KernPair = (u8, u8, i32);
+
+/// The kerning pairs of a font at a size, shared.
+pub type KernPairs = Rc<[KernPair]>;
 
 impl std::fmt::Debug for Ttf {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -375,7 +378,7 @@ impl Ttf {
         x_ppem: i32,
         page: u16,
         chars: impl Fn(u8) -> Option<u32>,
-    ) -> Rc<[KernPair]> {
+    ) -> KernPairs {
         self.kerned
             .borrow_mut()
             .entry((x_ppem, page))

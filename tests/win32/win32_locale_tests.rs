@@ -56,6 +56,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetCharWidth32W",
             "GetCharABCWidthsA",
             "GetCharABCWidthsW",
+            "GetKerningPairsA",
         ],
     ),
 ];
@@ -378,8 +379,8 @@ fn font_language_info(test: &str, locale: Win32Locale) -> [u32; 5] {
 /// GetFontLanguageInfo gives GCP_DBCS (6) for a font whose bytes are in
 /// a double-byte code page, such as a Japanese Windows's system font and
 /// its OEM font (OEM_CHARSET, code page 932), no flags for a Western
-/// one, since the built-in fonts have no kerning pairs, and GCP_ERROR
-/// (8000h) for a handle that isn't a DC's. Director's TEXTXTRA.X32 calls
+/// one, as both are raster fonts, and GCP_ERROR (8000h) for a handle
+/// that isn't a DC's. Director's TEXTXTRA.X32 calls
 /// it as it starts (#3658).
 #[test]
 fn get_font_language_info_flags_double_byte_fonts() {
@@ -391,6 +392,74 @@ fn get_font_language_info_flags_double_byte_fonts() {
         font_language_info("font_language_ja", Win32Locale::JaJp),
         [6, 0x8000, 128, 6, 255]
     );
+}
+
+/// GetKerningPairsA and GetFontLanguageInfo as Windows 98 SE gives them
+/// (fixtures/probe-get-kerning-pairs): Arial has kerning pairs, sorted,
+/// with "AV" closer by a pixel at 16 pixels and by 19 at 256, and
+/// FLI_GLYPHS with GCP_USEKERNING. A count with no buffer, and Courier
+/// New, which has no pairs, give 0 with ERROR_INVALID_PARAMETER;
+/// Courier New has FLI_GLYPHS alone.
+#[test]
+fn kerning_pairs_come_from_the_font() {
+    use Arg::*;
+    const FACE: u32 = 0x600;
+    const COURIER: u32 = 0x620;
+    const PAIRS: u32 = 0x800;
+    const MOST: u32 = 0x100;
+    let font = |height: i32, face: u32| {
+        let mut args = vec![I(height as u32)];
+        args.extend([I(0), I(0), I(0), I(400)]);
+        args.extend([I(0); 8]);
+        args.push(At(face));
+        call("CreateFontA", &args)
+    };
+    let calls = vec![
+        call("CreateCompatibleDC", &[I(0)]),
+        font(-16, FACE),
+        call("SelectObject", &[Res(0), Res(1)]),
+        call("GetKerningPairsA", &[Res(0), I(0), I(0)]),
+        call("GetKerningPairsA", &[Res(0), I(MOST), At(PAIRS)]),
+        call("GetFontLanguageInfo", &[Res(0)]),
+        call("SetLastError", &[I(0)]),
+        call("GetKerningPairsA", &[Res(0), I(5), I(0)]),
+        call("GetLastError", &[]),
+        font(-20, COURIER),
+        call("SelectObject", &[Res(0), Res(9)]),
+        call("SetLastError", &[I(0)]),
+        call("GetKerningPairsA", &[Res(0), I(0), I(0)]),
+        call("GetLastError", &[]),
+        call("GetFontLanguageInfo", &[Res(0)]),
+        font(-256, FACE),
+        call("SelectObject", &[Res(0), Res(15)]),
+        call("GetKerningPairsA", &[Res(0), I(MOST), At(PAIRS + 8 * MOST)]),
+    ];
+    let mut data = vec![0u8; DATA_SIZE];
+    put(&mut data, FACE, b"Arial\0");
+    put(&mut data, COURIER, b"Courier New\0");
+    let (cpu, at) = run("kerning_pairs", Win32Locale::EnUs, &data, &calls);
+    let r = results(&cpu, at, calls.len());
+    let n = r[3];
+    assert!(n > 50 && n <= MOST, "{n} pairs");
+    assert_eq!(r[4], n);
+    assert_eq!(r[5], 0x4_0008);
+    assert_eq!((r[7], r[8]), (0, 87));
+    assert_eq!((r[12], r[13], r[14]), (0, 87, 0x4_0000));
+    assert_eq!(r[17], n);
+    let pair = |base: u32, i: u32| {
+        let w = peek(&cpu, at + base + 8 * i);
+        ((w & 0xFFFF) as u8, (w >> 16) as u8, peek(&cpu, at + base + 8 * i + 4) as i32)
+    };
+    let all: Vec<_> = (0..n).map(|i| pair(PAIRS, i)).collect();
+    assert!(all.windows(2).all(|p| (p[0].0, p[0].1) < (p[1].0, p[1].1)));
+    let av = |base: u32| {
+        (0..n)
+            .map(|i| pair(base, i))
+            .find(|p| (p.0, p.1) == (b'A', b'V'))
+            .map(|p| p.2)
+    };
+    assert_eq!(av(PAIRS), Some(-1));
+    assert_eq!(av(PAIRS + 8 * MOST), Some(-19));
 }
 
 /// The lit pixels of the 16 columns from `x`, a row a u16.

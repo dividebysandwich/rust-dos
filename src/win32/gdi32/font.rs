@@ -2674,8 +2674,11 @@ fn kerning_pairs(dc: &Dc, f: &Realized) -> Vec<(u8, u8, i32)> {
 /// GetKerningPairsA(hdc, count, pairs): the kerning pairs of the font
 /// selected on the DC, from its TrueType file's `kern` table, as
 /// KERNINGPAIRs of the bytes of the font's character set and the amount
-/// in logical units. Without a buffer it gives how many there are;
-/// with one it copies at most `count` and gives how many it copied.
+/// in logical units. With no buffer and a count of 0 it gives how many
+/// there are; with a buffer it copies at most `count` and gives how many
+/// it copied. As on Windows 98 SE (fixtures/probe-get-kerning-pairs), a
+/// font without pairs (a raster font, Courier New), or a count other
+/// than 0 with no buffer, gives 0 with ERROR_INVALID_PARAMETER.
 /// Programs lay out text with them: Director's text Xtra kerns the text
 /// of its text cast members, and Chemicus's titles are laid out for the
 /// pairs Windows gives (#4174).
@@ -2687,6 +2690,10 @@ pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let pairs = kerning_pairs(&dc, &f);
+    if pairs.is_empty() || (at == 0 && count != 0) {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
     if at == 0 {
         return Some(pairs.len() as u32);
     }
@@ -2745,23 +2752,35 @@ pub fn get_text_charset_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetFontLanguageInfo's flag for a font of a double-byte character set.
 const GCP_DBCS: u32 = 0x0006;
+/// GetFontLanguageInfo's flag for a font with kerning pairs.
+const GCP_USEKERNING: u32 = 0x0008;
+/// GetFontLanguageInfo's flag for a TrueType font.
+const FLI_GLYPHS: u32 = 0x0004_0000;
 /// GetFontLanguageInfo's answer for a handle that isn't a DC's.
 const GCP_ERROR: u32 = 0x8000;
 
 /// GetFontLanguageInfo(hdc): what the DC's font needs of
 /// GetCharacterPlacementA. The built-in fonts have no ligatures,
-/// diacritics or glyph reordering, and it doesn't say GCP_USEKERNING for
-/// the fonts with kerning pairs (GetKerningPairsA), so the only flag is
-/// GCP_DBCS, for a font whose bytes are in a double-byte code page;
-/// GCP_ERROR for a handle that isn't a DC's. The font's code page
-/// decides it, as it decides how the text calls take its bytes
-/// (`cells`): an OEM font of a Japanese, Chinese or Korean system has
-/// that system's double-byte OEM code page.
+/// diacritics or glyph reordering. As on Windows 98 SE
+/// (fixtures/probe-get-kerning-pairs), a TrueType font has FLI_GLYPHS,
+/// and GCP_USEKERNING too where it has kerning pairs (GetKerningPairsA);
+/// a raster font has neither. GCP_DBCS is for a font whose bytes are in
+/// a double-byte code page, and GCP_ERROR for a handle that isn't a
+/// DC's. The font's code page decides GCP_DBCS, as it decides how the
+/// text calls take its bytes (`cells`): an OEM font of a Japanese,
+/// Chinese or Korean system has that system's double-byte OEM code page.
 pub fn get_font_language_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, f)) = font_of(cpu, args[0]) else {
+    let Some((dc, f)) = font_of(cpu, args[0]) else {
         return Some(GCP_ERROR);
     };
-    Some(if f.page.dbcs().is_some() { GCP_DBCS } else { 0 })
+    let mut flags = if f.page.dbcs().is_some() { GCP_DBCS } else { 0 };
+    if f.truetype_face {
+        flags |= FLI_GLYPHS;
+    }
+    if !kerning_pairs(&dc, &f).is_empty() {
+        flags |= GCP_USEKERNING;
+    }
+    Some(flags)
 }
 
 const TCI_SRCCHARSET: u32 = 1;
