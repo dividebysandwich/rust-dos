@@ -37,6 +37,13 @@ Forever's second disc, as `C:\DMACT\DMACT.EXE` with its log
 - **IDirectMusic::Activate** gives S_OK for TRUE and FALSE, here with
   no port that can be activated.
 
-rust-dos answers the same for each of these. What an active port
-answers to a second Activate(TRUE), to SetDirectSound and to
-PlayBuffer waits for a machine whose sound card DirectSound can open.
+`guest_probe.py --no-86box --rust-dos` ran it on rust-dos's built-in
+Windows, on a build of this change with #4047's (a0a1c1021 merged into
+0e3fa60ad): `results-rust-dos.txt`. rust-dos answers the same for each
+of these. Its DirectSoundCreate succeeds, so its port does become
+active, and the rows after an Activate(TRUE) differ from Windows 98
+SE's for that reason: there an active port answers a second
+Activate(TRUE) with S_FALSE, PlayBuffer with S_OK and SetDirectSound
+with DMUS_E_ALREADY_ACTIVATED (0x8878113A), from the SDK's reference.
+What a real active port answers waits for a machine whose sound card
+DirectSound can open.
