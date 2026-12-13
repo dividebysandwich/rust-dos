@@ -1455,6 +1455,22 @@ otherwise, which is what the games it is for recommend, and a Pentium
 III unless `cpu` says otherwise (see `cpu` in
 [`[emulator]`](#emulator)).
 
+With a Pentium III or a later `cpu`, the processor's writes to the
+card's linear frame buffer take less emulated time than on a Voodoo3
+while a program of the built-in Windows runs: 5.625 ns for each 4 bytes
+whatever the width of the writes, against 15 ns a dword and 30 ns a byte
+or a word on a Voodoo3. A 1600x1200 frame in 32-bit colour takes 10.8 ms
+to write, against 28.8 ms in dwords: about 2.7 times less. The card
+takes them as AGP 4x Fast Writes, which came with the Pentium III's
+chipsets, and which a real PC uses only where the display driver has the
+processor's MTRRs map the frame buffer write-combining. Rust-DOS models
+no MTRRs (#4116), so it takes the built-in Windows, whose driver is its
+own, as the sign. A DOS program that a program of the built-in Windows
+starts counts as one of its programs. With `cpu=pentium_ii` or an older
+model, in a DOS program started from DOS, and in a Windows booted from a
+disk image, the card's writes cost what they cost on a Voodoo3. So do
+writes to a VESA mode's window at A0000h, and reads.
+
 | Setting | Values | What it does |
 |---|---|---|
 | `toadforce_memory` | 32, 64 (default), 128 | The megabytes of video memory the card has |
@@ -1928,15 +1944,18 @@ order.
   speed from it, and save states, `/api/status` and almanac reports carry
   the model the machine has. A `cpu` line wins: with a ToadForce, a model
   older than the Pentium II runs as set, with a line in the log that the
-  card's games expect a Pentium II or better. The settings window of an
-  earlier rust-dos wrote `cpu=486` into the configuration file it saved.
-  When the video card is changed to the ToadForce in the settings window, a
-  processor older than the Pentium II goes back to **(auto)**, and saving
-  comments out the `cpu` line; a processor picked after that stays. In a
-  file edited by hand, remove the `cpu` line, or press Delete on the
-  processor in the settings window, to have the card's default. A save state
-  keeps the processor it was saved with, so one saved with a ToadForce by an
-  earlier rust-dos loads as a 486.
+  card's games expect a Pentium II or better. Before the Pentium III, a
+  ToadForce also loses its AGP Fast Writes, so programs of the built-in
+  Windows write to its frame buffer at a Voodoo3's speed
+  ([ToadForce](#toadforce)). The settings window of an earlier rust-dos
+  wrote `cpu=486` into the configuration file it saved. When the video card
+  is changed to the ToadForce in the settings window, a processor older than
+  the Pentium II goes back to **(auto)**, and saving comments out the `cpu`
+  line; a processor picked after that stays. In a file edited by hand,
+  remove the `cpu` line, or press Delete on the processor in the settings
+  window, to have the card's default. A save state keeps the processor it
+  was saved with, so one saved with a ToadForce by an earlier rust-dos loads
+  as a 486.
 * `core` is what runs the programs' instructions: `auto` (the default)
   runs the interpreter, and the dynamic recompiler for a program from the
   moment it switches to protected mode until it ends, as DOSBox's
@@ -2328,15 +2347,23 @@ order.
   depth is set again: in the settings window, with `CONFIG -SET`, or by
   a `win32_depth` line in the profile of a game that starts or in the
   almanac's settings for a program.
-* `win32_desktop` is the size of the built-in Windows' desktop:
-  `640x480` (the default), `800x600` or `1024x768`, as Display
-  Properties set it on Windows. GetSystemMetrics, EnumDisplaySettings
-  and the `Resolution` of `HKLM\Config\0001\Display\Settings` report
-  it, and the desktop shows at that size. Programs that say they need
-  800x600 or more, such as Fields of Fire, need `800x600`. A program can
-  still change the size with ChangeDisplaySettings while it runs; its
-  end gives this size back. Like `win32_depth`, a change takes effect
-  for the next program that starts when none runs.
+* `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
+  `800x600` or `1024x768`, as Display Properties set it on Windows.
+  Without it, Windows 95 (`win32_version=95`, the default) starts at
+  640x480, and Windows 98 and 98 SE start at 800x600, a size most of their
+  games fit or ask for. GetSystemMetrics, EnumDisplaySettings and the
+  `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and the
+  desktop shows at that size. Programs that say they need 800x600 or more,
+  such as Fields of Fire, need `800x600` under Windows 95. A game that
+  draws in a 640x480 window with GDI and fills the screen only on a
+  640x480 desktop needs `640x480` under 98 and 98 SE; [the compatibility
+  notes](docs/compatibility.md#windows-games-on-the-built-in-windows) name
+  those. A program can still change the size with ChangeDisplaySettings
+  while it runs; its end gives this size back. Like `win32_depth`, a
+  change takes effect for the next program that starts when none runs.
+  The settings window of an earlier rust-dos saved `win32_desktop=640x480`
+  into the configuration file with the other settings, which keeps Windows
+  98 and 98 SE at 640x480: remove the line to start them at 800x600.
 * `win32_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where
@@ -2498,8 +2525,13 @@ order.
   slower or faster than the host's. A cursor kept inside a window of the
   screen, and a game steering with the mouse's motion (AX=000Bh), keep
   the mouse until **Ctrl+Alt** lets it go; it goes too once the program
-  stops using the mouse. Programs that read the PS/2 or a serial mouse
-  themselves, such as Windows, still take it with a click.
+  stops using the mouse. A game that steers with the mouse again after
+  its menu or a loading screen (a Windows game, or a DOS game reading
+  the motion with AX=000Bh) gets it captured again as it moves, so mouse
+  look turns on past the edge of the screen; one that Ctrl+Alt let go of
+  stays so until it stops steering and starts again. Programs that read
+  the PS/2 or a serial mouse themselves, such as Windows, still take it
+  with a click.
 
 #### Screenshots, recordings and rewind
 
@@ -3632,7 +3664,7 @@ profile:
 | `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
 | `win32_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
 | `win32_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
-| `win32_desktop` | `800x600` only for a game that says it needs that screen resolution | The desktop is 640x480 by default. A game that checks the desktop's size before it starts, such as Fields of Fire, needs `800x600` (or `1024x768`, if it asks for that), and so does one that opens a 640x480 window, for the window and its frame to fit. Games that set their own mode with DirectDraw don't need it, except one whose clicks land above and left of the pointer on the 640x480 desktop: its window keeps the frame of the caption it took off, as on Windows 98 SE. Buckmasters Deer Hunting does that, and its game fix, `buckmasters-frame`, lets it run there too ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
+| `win32_desktop` | leave it out, or `1024x768` for a game that says it needs that screen resolution | With `win32_version=98se` the desktop is 800x600, which holds a 640x480 window with its frame and passes the check of a game that needs 800x600, such as Fields of Fire (Windows 95's is 640x480). A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it, except one whose clicks land above and left of the pointer on a 640x480 desktop: its window keeps the frame of the caption it took off, as on Windows 98 SE. Buckmasters Deer Hunting does that, and its game fix, `buckmasters-frame`, lets it run there too |
 | `cycles` | leave it at `auto` | The game's timers follow the emulated clock, and `auto` finds the speed its frames need |
 
 `[launch]` takes the long names the setup shows ([`[launch]`](#launch)).
@@ -3878,7 +3910,9 @@ last. Go through these in order:
 3. **It says it needs 256 colours, a 16 bit screen mode or True
    Color:** set `win32_depth=8` for 256 colours, `win32_depth=16` for
    16 bits, `win32_depth=32` for True Color. If it says it needs a
-   screen resolution of 800x600, set `win32_desktop=800x600`.
+   screen resolution of 800x600 under Windows 95, set
+   `win32_desktop=800x600` (Windows 98 and 98 SE start at 800x600). If it
+   needs 1024x768, set `win32_desktop=1024x768`.
 4. **It says there isn't enough memory:** raise `memsize`.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
@@ -4294,10 +4328,13 @@ parameter block and IOCTL 440Dh (device type 07h, FAT12), or a disk image's
 own layout. A disk on B: alone makes a two-drive machine with A: empty.
 
 Host files and directories whose names aren't valid 8.3 names get short
-names the way DOSBox and Windows make them: the start of the name and a
-number, counted in sorted order per directory. `Day Of The Tentacle.BIN`
-and `Day Of The Tentacle.cue` are `DAYOFT~1.BIN` and `DAYOFT~2.CUE`. Both the
-long and the short name open the file.
+names the way Windows 98 SE makes them: the start of the name and the first
+number that makes a short name no other entry has, given in sorted order per
+directory. `Day Of The Tentacle.BIN` and `Day Of The Tentacle.cue` are
+`DAYOFT~1.BIN` and `DAYOFT~1.CUE`. Both the long and the short name open the
+file. So does the short name DOSBox gives it, `DAYOFT~2.CUE` for the cue
+sheet, where no other entry has that name: DOSBox configurations, and
+programs installed with older versions of rust-dos, may name files that way.
 
 ### CD images
 

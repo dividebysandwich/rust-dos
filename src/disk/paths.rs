@@ -106,7 +106,7 @@ impl DiskController {
     pub(super) fn memory_path(&self, drive: &Drive, rest: &str) -> String {
         let components = self.logical_components(drive, rest);
         match drive.tree() {
-            Some(files) if !self.long_call && drive.cd_long_names() == Some(LongNames::Primary) => {
+            Some(files) if !self.opens_long_names(drive) => {
                 // A primary ISO name is visible to Windows and to DOS
                 // long-name calls, not to an ordinary DOS open. That
                 // open may name a different entry once cut to 8.3. On a
@@ -119,6 +119,13 @@ impl DiskController {
             Some(files) => files.resolve_cut(&refs(&components), !self.long_call),
             None => components.join("\\").to_ascii_uppercase(),
         }
+    }
+
+    /// Whether a call finds an entry of `drive`'s tree by its long name
+    /// (`memory_path`): any call but an ordinary DOS one on an ISO 9660
+    /// disc without Joliet or UDF names.
+    pub(super) fn opens_long_names(&self, drive: &Drive) -> bool {
+        self.long_call || drive.cd_long_names() != Some(LongNames::Primary)
     }
 
     /// Resolves a DOS path (e.g., "GAMES\DOOM.EXE", "..\FILE.TXT" or
@@ -182,15 +189,15 @@ impl DiskController {
             // entry of the whole name comes first, as DOS's calls make a
             // long name as asked (`new_entry_name`). Both are looked for
             // in the same entries, so that a miss reads the folder again
-            // once and notes one name missing (`find_host_where`).
+            // once at most (`find_host_where`).
             let find = |entries: &[(String, String)]| {
-                self.host_entry_named(entries, part).or_else(|| {
+                self.host_entry_named(&full_path, entries, part).or_else(|| {
                     let cut = self.cut_name(part)?;
-                    self.host_entry_named(entries, &cut)
+                    self.host_entry_named(&full_path, entries, &cut)
                 })
             };
             let (entries, found) = self
-                .find_host_where(&full_path, part, find)
+                .find_host_where(&full_path, find)
                 .unwrap_or_else(|_| (Rc::from([]), None));
             if found.is_none() && Self::host_alias_hidden(&full_path, part, &entries) {
                 return None;
@@ -330,6 +337,24 @@ impl DiskController {
             return None;
         }
         self.host_entries(&dir).ok().map(|(entries, _)| entries)
+    }
+
+    /// The entry of the host directory `dos_dir` that `name`, which no
+    /// entry of `long_names` has, names by the alias DOSBox's rule gave it
+    /// (`host_entry_named`), as (long name, DOS name): the Win32 and LFN
+    /// calls that match names against `long_names` themselves find the
+    /// entry by it as a path does. None for a name without a "~", and on
+    /// other drives.
+    pub fn old_alias_entry(&self, dos_dir: &str, name: &str) -> Option<(String, String)> {
+        if !name.contains('~') {
+            return None;
+        }
+        let normalized = dos_dir.replace('/', "\\");
+        let (drive_num, rest) = self.split_drive(&normalized)?;
+        self.drive(drive_num)?.host_root()?;
+        let rest = if rest.is_empty() { "." } else { rest };
+        let dir = self.resolve_on(drive_num, rest)?;
+        self.find_host_entry(&dir, name).ok()?.1
     }
 
     /// Fully qualified DOS directory for the directory part of a search spec,
@@ -654,11 +679,11 @@ impl DiskController {
         dir: &Path,
         name: &str,
     ) -> std::io::Result<(HostEntries, Option<(String, String)>)> {
-        self.find_host_where(dir, name, |entries| self.host_entry_named(entries, name))
+        self.find_host_where(dir, |entries| self.host_entry_named(dir, entries, name))
     }
 
-    /// The entry of a host folder's `entries` named `name`: by its long
-    /// name in any case, or by its short name.
+    /// The entry of the host folder `dir`'s `entries` named `name`: by its
+    /// long name in any case, or by its short name.
     ///
     /// Last comes a host name that is `name` with the padding the call
     /// running now drops (`dos_component`): dots or spaces after it, or,
@@ -667,8 +692,20 @@ impl DiskController {
     /// "dune    .bat" for Dune's "dune    .bat", and the program opens it
     /// as that name still. A long-name call keeps those spaces, so to it
     /// "read me .txt" is another file than "read me.txt", as on Windows.
-    fn host_entry_named(
+    ///
+    /// A name with a "~" that none of these find may be the alias DOSBox's
+    /// rule gave an entry when this run first read the folder
+    /// (`HostAliases::dosbox_entry`). Host folders had those aliases before
+    /// they took Windows', and programs installed then, and DOSBox's
+    /// configurations, keep them in their files: DEMISE~2.OCX for
+    /// "DemiseAnim.ocx", now DEMISE~1.OCX. It finds that entry, which keeps
+    /// its own alias, while the entry is there by the name it had then. A
+    /// name that is an entry's alias by Windows' rule is that entry,
+    /// whatever DOSBox's rule makes of it, and one that an entry had in
+    /// this run names nothing once that entry is renamed or gone.
+    pub(super) fn host_entry_named(
         &self,
+        dir: &Path,
         entries: &[(String, String)],
         name: &str,
     ) -> Option<(String, String)> {
@@ -681,6 +718,13 @@ impl DiskController {
                 entries
                     .iter()
                     .find(|(long, _)| self.dos_component(long).eq_ignore_ascii_case(name))
+            })
+            .or_else(|| {
+                if !upper.contains('~') {
+                    return None;
+                }
+                let long = self.host_aliases.dosbox_entry(dir, &upper)?;
+                entries.iter().find(|(host, _)| *host == long)
             })
             .cloned()
     }
@@ -697,32 +741,24 @@ impl DiskController {
     }
 
     /// The entries of the host folder `dir`, and what `find` finds among
-    /// them when it looks for the name `name`: in the kept entries, then in
-    /// a fresh read, unless a recent read lacked `name` too
-    /// (`HostDirCache`). The error where the host can't list the folder.
+    /// them: in the kept entries, then in a fresh read, unless a read less
+    /// than `TRUST` ago lacked it too (`HostDirCache`). The error where the
+    /// host can't list the folder.
     pub(super) fn find_host_where<T>(
         &self,
         dir: &Path,
-        name: &str,
         find: impl Fn(&[(String, String)]) -> Option<T>,
     ) -> std::io::Result<(HostEntries, Option<T>)> {
-        let upper = name.to_ascii_uppercase();
-        let (mut entries, kept) = self.host_entries(dir)?;
+        let (entries, kept) = self.host_entries(dir)?;
         if let Some(found) = find(&entries) {
             return Ok((entries, Some(found)));
         }
-        if kept {
-            if self.host_dirs.known_missing(dir, &upper) {
-                return Ok((entries, None));
-            }
-            entries = self.host_dirs.reread(dir, || self.read_host_entries(dir))?;
-            if let Some(found) = find(&entries) {
-                return Ok((entries, Some(found)));
-            }
+        if !kept || self.host_dirs.known_missing(dir) {
+            return Ok((entries, None));
         }
-        // The entries were just read.
-        self.host_dirs.note_missing(dir, &upper);
-        Ok((entries, None))
+        let entries = self.host_dirs.reread(dir, || self.read_host_entries(dir))?;
+        let found = find(&entries);
+        Ok((entries, found))
     }
 
     // ========================================================================

@@ -340,6 +340,9 @@ fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
         "OLE32.DLL" => Some((177, 9)),
         // Through Instrument_SetPatch, before IKsControl's methods.
         "DMUSIC.DLL" => Some((63, 9)),
+        // Through DisplayDialogProc, before the Internet shortcut's
+        // IUniformResourceLocator methods.
+        "SHELL32.DLL" => Some((106, 4)),
         _ => None,
     }
 }
@@ -402,8 +405,49 @@ fn data_rva(dll: &Dll) -> u32 {
 
 /// The address of the vtable `vtable` of the DLL `dll`.
 pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
-    let d = DLLS[dll];
-    d.base + CODE_RVA + vtable_offset(d, vtable)
+    vtables()[dll].addresses[vtable]
+}
+
+/// The place in the DLL `dll`'s list of the vtable at `address`, if one
+/// of its vtables is there. A COM call looks its interface up by this
+/// (`com::interface_of`), thousands of times a frame in No One Lives
+/// Forever, so the addresses are worked out once.
+pub fn vtable_at(dll: usize, address: u32) -> Option<usize> {
+    // The first of the vtables at it: one with no methods shares its
+    // address with the next.
+    let by_address = &vtables()[dll].by_address;
+    let i = by_address.partition_point(|&(a, _)| a < address);
+    by_address.get(i).filter(|&&(a, _)| a == address).map(|&(_, v)| v)
+}
+
+/// The vtables' addresses of one built-in DLL.
+struct VtableAddresses {
+    /// By their place in the DLL's list.
+    addresses: Vec<u32>,
+    /// Each address with its place, in the order of the addresses.
+    by_address: Vec<(u32, usize)>,
+}
+
+/// The vtables' addresses of every built-in DLL, in `DLLS`' order,
+/// worked out on first use: they follow from the static tables alone.
+fn vtables() -> &'static [VtableAddresses] {
+    static TABLE: std::sync::OnceLock<Vec<VtableAddresses>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        DLLS.iter()
+            .map(|d| {
+                let addresses: Vec<u32> = (0..d.vtables.len())
+                    .map(|v| d.base + CODE_RVA + vtable_offset(d, v))
+                    .collect();
+                let mut by_address: Vec<(u32, usize)> =
+                    addresses.iter().enumerate().map(|(i, &a)| (a, i)).collect();
+                by_address.sort_unstable();
+                VtableAddresses {
+                    addresses,
+                    by_address,
+                }
+            })
+            .collect()
+    })
 }
 
 fn vtable_offset(dll: &Dll, vtable: usize) -> u32 {
@@ -921,6 +965,11 @@ mod tests {
         for (i, offset) in vtables.into_iter().enumerate() {
             assert_eq!(vtable_address(d, i), base + offset);
         }
+        // IOleAdviseHolder's vtable, the first after the appended stubs.
+        // A state saved in Demise's town holds an advise holder that
+        // points at it, so it stays here: a function appended to OLE32
+        // would move it, and needs a layout that puts new stubs after it.
+        assert_eq!(vtable_address(d, 9), base + 0x17b0);
 
         let image = image(d, super::super::version::WindowsVersion::Win98Se);
         let exports = image.exports().unwrap().unwrap();
@@ -1018,5 +1067,22 @@ mod tests {
         let looped = stub(id, 0, Conv::Loop);
         assert_eq!(looped[5..7], [0xEB, (-7i8) as u8]);
         assert_eq!(7 + (looped[6] as i8) as i32, 0, "the JMP lands on the trap");
+    }
+
+    /// The table of vtables' addresses gives each vtable the address its
+    /// layout puts it at, and an address back the first vtable there, as
+    /// a search of the list in order would.
+    #[test]
+    fn vtable_table_matches_the_layout() {
+        for (i, d) in DLLS.iter().enumerate() {
+            for v in 0..d.vtables.len() {
+                let address = d.base + CODE_RVA + vtable_offset(d, v);
+                assert_eq!(vtable_address(i, v), address, "{} vtable {v}", d.name);
+                let first = (0..d.vtables.len())
+                    .find(|&w| d.base + CODE_RVA + vtable_offset(d, w) == address);
+                assert_eq!(vtable_at(i, address), first, "{} vtable {v}", d.name);
+            }
+            assert_eq!(vtable_at(i, d.base), None, "{}", d.name);
+        }
     }
 }

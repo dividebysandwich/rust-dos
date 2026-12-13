@@ -207,7 +207,7 @@ fn read_folder(dirs: &mut Vec<Dir>, d: usize, path: &Path, depth: usize, seen: &
     });
     // The names are unique among the files and directories together.
     let hosts: Vec<&str> = entries.iter().map(|(name, _, _)| name.as_str()).collect();
-    let primaries = crate::disk::short_names(&hosts);
+    let primaries = crate::disk::dosbox_short_names(&hosts);
     let joliets = joliet_names(&hosts);
     let mut subdirs = Vec::new();
     for (((_, path, meta), primary), joliet) in entries.into_iter().zip(primaries).zip(joliets) {

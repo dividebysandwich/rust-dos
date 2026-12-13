@@ -58,6 +58,19 @@ struct Folder {
     /// last read (`touched`), so its next read may give the new names
     /// aliases other than those made afresh.
     touched: bool,
+    /// Every alias the folder's entries had in this run, those of names
+    /// gone included: a name the guest used for a renamed or deleted entry
+    /// names nothing now, even where DOSBox's rule gave it to another entry
+    /// (`dosbox_entry`).
+    given: HashSet<String>,
+    /// The entries the folder had when this run first read it, by the
+    /// aliases with a "~" that DOSBox's rule gives them
+    /// (`dosbox_short_names`), which programs installed before host
+    /// folders took Windows' rule may name them by. They are numbered
+    /// once, so an entry made later doesn't move the numbers of the
+    /// others, which those programs were given before it was made. None in a folder a save state kept,
+    /// as the run doesn't know the names it had before.
+    dosbox: Option<HashMap<String, String>>,
 }
 
 /// A host folder's aliases as a save state keeps them: the drive, the
@@ -83,6 +96,8 @@ impl HostAliases {
                     aliases: names.iter().cloned().zip(aliases.iter().cloned()).collect(),
                     moved: false,
                     touched: false,
+                    given: aliases.iter().cloned().collect(),
+                    dosbox: Some(Self::dosbox_aliases(names)),
                 };
                 folders.insert(dir.to_path_buf(), folder);
             }
@@ -102,6 +117,7 @@ impl HostAliases {
             folders.remove(dir);
         } else {
             folder.moved = aliases != short_names(names);
+            folder.given.extend(aliases.iter().cloned());
             folder.aliases = names.iter().cloned().zip(aliases.iter().cloned()).collect();
         }
         aliases
@@ -115,6 +131,17 @@ impl HostAliases {
             .iter()
             .zip(aliases)
             .all(|(name, alias)| !alias.contains('~') && name.to_ascii_uppercase() == *alias)
+    }
+
+    /// `names` by the aliases DOSBox's rule gives them, those with a "~"
+    /// only: the others are the names themselves in upper case.
+    fn dosbox_aliases(names: &[String]) -> HashMap<String, String> {
+        dosbox_short_names(names)
+            .into_iter()
+            .zip(names)
+            .filter(|(alias, _)| alias.contains('~'))
+            .map(|(alias, name)| (alias, name.clone()))
+            .collect()
     }
 
     /// The aliases of `names` in a folder whose entries had `kept`.
@@ -159,11 +186,27 @@ impl HostAliases {
             .filter(|(_, alias)| alias.is_none())
             .map(|(name, _)| name)
             .collect();
-        let mut made = short_names_beside(&new, &live, &held).into_iter();
+        let mut made = short_names_beside(&new, &live, &held, AliasRule::Windows).into_iter();
         aliases
             .into_iter()
             .map(|alias| alias.or_else(|| made.next()).unwrap_or_default())
             .collect()
+    }
+
+    /// The host name of the entry of the host folder `dir` that DOSBox's
+    /// rule gave `alias` when this run first read the folder
+    /// (`DiskController::host_entry_named`), which may be gone since. None
+    /// where the folder's entries had `alias` in this run, as a name gone
+    /// there names nothing, and in a folder a save state kept. A folder
+    /// this keeps nothing of has no long names, so no alias of DOSBox's
+    /// either.
+    pub(super) fn dosbox_entry(&self, dir: &Path, alias: &str) -> Option<String> {
+        let folders = self.folders.borrow();
+        let folder = folders.get(dir)?;
+        if folder.given.contains(alias) {
+            return None;
+        }
+        folder.dosbox.as_ref()?.get(alias).cloned()
     }
 
     /// The guest renamed the host file or folder `from` to `to`: the
@@ -271,6 +314,8 @@ impl HostAliases {
                 aliases: aliases.iter().cloned().collect(),
                 moved: true,
                 touched: false,
+                given: aliases.iter().map(|(_, alias)| alias.clone()).collect(),
+                dosbox: None,
             };
             folders.insert(dir, folder);
         }

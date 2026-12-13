@@ -210,6 +210,26 @@ rust-dos-lock shared --name guest-probe-<name> -- \
   for rust-dos, which runs the `--run` line from its configuration's
   `[autoexec]`: on its built-in Windows 98 SE for `--kind windows`, on
   its built-in DOS for `--kind dos`. `--no-86box` runs rust-dos alone.
+- `--cd IMAGE` puts a disc (an ISO, a CUE sheet or an Alcohol 120%
+  `.mds`) in an IDE CD-ROM drive of both machines, D: unless
+  `--cd-letter` says otherwise. The run links or copies a CUE sheet's
+  tracks into the work folder under plain names first (`disc.cue`,
+  `track01.bin` and on, and the `.sub` or `.subcode` files beside
+  them), with the FILE lines rewritten, so no FILE line has to quote a
+  name with an apostrophe or spaces. Another image is used where it
+  is. In 86Box the batch file `GPCD\CHECK.BAT` on the boot drive lists
+  the drive's root into `GPCD\CD.TXT`. Windows starts it from
+  `WIN.INI`'s `load=` line, in a DOS window that runs beside the probe,
+  so a probe of the drive's state or of the open windows can meet it.
+  A probe that shuts Windows down can close that window before the
+  list is written, and the run then fails: leave the shutdown out, as
+  the script stops 86Box once the log is complete. DOS calls the batch
+  file from `AUTOEXEC.BAT` before the probe's line. If the list isn't
+  that of a CD (DIR gives "0 bytes free") with a file or folder in it
+  (Windows 98 SE lists an image it can't read as an empty root), the
+  run counts as failed and leaves `--out` as it was, so a probe of a CD
+  call never reports what a machine without the disc answered. A DOS
+  system needs its own CD-ROM driver and MSCDEX for the list.
 
 A run that ends with "no log" or "incomplete" exits with 1, and leaves
 `--out` and `--rust-dos-out` as they were: only a complete log is
@@ -235,4 +255,7 @@ a README. The README says what the probe calls and why, the system and
 version it ran on, the machine (the standard one, or what `--set`
 changed), the command line without your machine's paths, and what the
 results show, with the values that change between runs, such as
-handles, named as such.
+handles, named as such. The log of a run on real Windows booted in
+rust-dos, where [real-behaviour.md](real-behaviour.md) allows one, goes
+in the same folder, named as that document says, such as
+`results-win98se-booted.txt`, and the README gives what it asks for.

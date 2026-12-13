@@ -43,6 +43,7 @@ use super::super::device::{
     TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER, TSS_MINFILTER, TSS_MIPFILTER, TSS_MIPMAPLODBIAS,
 };
 use super::super::pipeline::{self, Rasterizer, ScreenVertex, Setup};
+use super::super::texture::palette_argb;
 use super::{
     Description, Fill, RS_ALPHABLENDENABLE, RS_ALPHAREF, RS_ALPHATESTENABLE, RS_COLORKEYENABLE,
     RS_FOGCOLOR,
@@ -89,9 +90,6 @@ const RS_ZBIAS: u32 = 47;
 
 /// D3DTFP_LINEAR: the mip filter that blends two levels.
 const MIP_LINEAR: u32 = 3;
-
-/// DDPCAPS_ALPHA: a palette whose entries' fourth bytes are alpha.
-const DDPCAPS_ALPHA: u32 = 0x400;
 
 /// Whether the half of a stage that runs `op` on `args` reads the
 /// texture.
@@ -325,7 +323,8 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         && matches!(d.state(RS_TEXTUREMAPBLEND), 2 | 6)
         && d.stage(0, TSS_ALPHAOP) == TOP_SELECTARG1
         && d.stage(0, TSS_ALPHAARG1) & 0xF == TA_TEXTURE
-        && surface.as_ref().is_some_and(|s| s.format.a == 0);
+        && surface.is_some()
+        && !super::super::texture::has_alpha(cpu, texture);
     let fog = match (d.state(RS_FOGENABLE), d.state(RS_FOGTABLEMODE)) {
         (0, _) => Fog::Off,
         (_, pipeline::FOG_NONE) => Fog::Vertex,
@@ -734,7 +733,7 @@ fn nearest_entry(entries: &[u32; 256], rgb: u32) -> u8 {
 /// would otherwise have each color drawn as entry 0 of a black one.
 fn target_palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
     if state(cpu).surface(id).is_some_and(|s| s.palette != 0) {
-        return palette(cpu, id);
+        return palette_argb(cpu, id);
     }
     let owner = state(cpu).object(id).map_or(0, |o| o.owner);
     let primary = state(cpu).ids(|o| {
@@ -743,7 +742,7 @@ fn target_palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
                 .as_ref()
                 .is_some_and(|s| s.is_primary() && s.palette != 0)
     });
-    palette(cpu, primary.first().copied().unwrap_or(id))
+    palette_argb(cpu, primary.first().copied().unwrap_or(id))
 }
 
 /// The color tables of the palette of the 8-bit render target `id`
@@ -802,36 +801,6 @@ fn compare(func: u32, value: u32, reference: u32) -> bool {
     }
 }
 
-/// The surface `id`'s palette as ARGB, or black. The entries' alpha is
-/// their fourth byte in a palette made with DDPCAPS_ALPHA, which the
-/// description's D3DPTEXTURECAPS_ALPHAPALETTE offers, and 255 in any
-/// other.
-fn palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
-    let pal = state(cpu).surface(id).map_or(0, |s| s.palette);
-    let Some((_, pid)) = (pal != 0)
-        .then(|| super::super::super::this(cpu, pal))
-        .flatten()
-    else {
-        return [0xFF00_0000; 256];
-    };
-    match state(cpu).object(pid).and_then(|o| o.palette.as_ref()) {
-        Some(p) => argb_entries(p.caps, &p.entries),
-        None => [0xFF00_0000; 256],
-    }
-}
-
-/// A palette's entries (red, green, blue and flags each) as ARGB: the
-/// flags byte is the alpha if `caps` has DDPCAPS_ALPHA, else 255.
-fn argb_entries(caps: u32, entries: &[u8]) -> [u32; 256] {
-    let mut out = [0xFF00_0000; 256];
-    let alpha = caps & DDPCAPS_ALPHA != 0;
-    for (o, [r, g, b, a]) in out.iter_mut().zip(entries.as_chunks::<4>().0) {
-        let a = if alpha { *a as u32 } else { 0xFF };
-        *o = a << 24 | (*r as u32) << 16 | (*g as u32) << 8 | *b as u32;
-    }
-    out
-}
-
 /// The texture of the surface `id`, decoded or as kept.
 fn texture(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Arc<Texture>> {
     let mut levels = vec![id];
@@ -851,7 +820,7 @@ fn texture(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Arc<Texture>> {
         mix(s.uniqueness as u64);
         mix(s.keys[KEY_SRC_BLT].0 as u64 | (s.keys[KEY_SRC_BLT].1 as u64) << 32);
     }
-    let pal = palette(cpu, id);
+    let pal = palette_argb(cpu, id);
     for p in pal {
         mix(p as u64);
     }
@@ -1895,18 +1864,6 @@ mod tests {
         assert_eq!(depth_raw(0.0, 0xFFFF), 0);
         assert_eq!(depth_raw(0.5, 0xFFFF), 0x8000);
         assert_eq!(depth_raw(2.0, 0xFFFF_FF00), 0xFFFF_FF00);
-    }
-
-    #[test]
-    fn a_palette_with_alpha_gives_its_entries_alpha() {
-        // DDPCAPS_8BIT, with DDPCAPS_ALPHA and without.
-        let entries = [0x11, 0x22, 0x33, 0x40, 0xAA, 0xBB, 0xCC, 0x00];
-        let with = argb_entries(0x4 | DDPCAPS_ALPHA, &entries);
-        assert_eq!(with[..2], [0x4011_2233, 0x00AA_BBCC]);
-        let without = argb_entries(0x4, &entries);
-        assert_eq!(without[..2], [0xFF11_2233, 0xFFAA_BBCC]);
-        // Entries the palette hasn't got are opaque black.
-        assert_eq!(with[2], 0xFF00_0000);
     }
 
     #[test]

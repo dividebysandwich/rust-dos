@@ -18,6 +18,7 @@ use ab_glyph_rasterizer::{Point, Rasterizer, point};
 use skrifa::outline::{DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, Target};
 use skrifa::raw::TableProvider;
 use skrifa::raw::tables::os2::SelectionFlags;
+use skrifa::raw::types::Tag;
 use skrifa::string::StringId;
 use skrifa::{FontRef, GlyphId, MetadataProvider, instance::LocationRef, instance::Size};
 
@@ -60,7 +61,16 @@ pub struct Ttf {
     box_width: i32,
     /// The glyphs drawn, by `Size::key` and the code page of the bytes.
     pub(super) drawn: RefCell<HashMap<(SizeKey, u16), Rc<super::font::Glyphs>>>,
+    /// The kerning pairs found, by the size across and the code page of
+    /// the bytes (`kerning`).
+    pub(super) kerned: RefCell<HashMap<(i32, u16), KernPairs>>,
 }
+
+/// A kerning pair: the bytes of its two characters, and its amount.
+pub type KernPair = (u8, u8, i32);
+
+/// The kerning pairs of a font at a size, shared.
+pub type KernPairs = Rc<[KernPair]>;
 
 impl std::fmt::Debug for Ttf {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -199,6 +209,7 @@ impl Ttf {
             average,
             box_width,
             drawn: RefCell::new(HashMap::new()),
+            kerned: RefCell::new(HashMap::new()),
             data,
         })
     }
@@ -359,6 +370,98 @@ impl Ttf {
             })
             .collect()
     }
+
+    /// `kerning_of`, kept by the size and `page`, the code page whose
+    /// characters `chars` gives.
+    pub fn kerning(&self, x_ppem: i32, page: u16, chars: impl Fn(u8) -> Option<u32>) -> KernPairs {
+        self.kerned
+            .borrow_mut()
+            .entry((x_ppem, page))
+            .or_insert_with(|| self.kerning_of(x_ppem, chars).into())
+            .clone()
+    }
+
+    /// The kerning pairs of the font's `kern` table, as GetKerningPairsA
+    /// gives them for the characters `chars` maps the bytes to (as for
+    /// `draw`), in the table's order: the bytes of each pair and its
+    /// amount at `x_ppem` pixels to the em across, rounded to the
+    /// nearest, halves away from 0. Only the table's horizontal pairs of
+    /// format 0 count, which are what Windows reads.
+    ///
+    /// As on Windows 98 SE (fixtures/probe-get-kerning-pairs), a glyph
+    /// that several bytes draw has its pairs once, for the last of them:
+    /// Arial draws the space and the no-break space with one glyph, and
+    /// Windows gives its 105 pairs in code page 1252, those of that
+    /// glyph for A0h alone. Arial's "P." (-264 units) at 128 pixels,
+    /// -16.5, is -17: Windows gives -9 for it at 64 logical units of two
+    /// pixels.
+    fn kerning_of(&self, x_ppem: i32, chars: impl Fn(u8) -> Option<u32>) -> Vec<KernPair> {
+        let Ok(font) = FontRef::from_index(&self.data, self.index) else {
+            return Vec::new();
+        };
+        let Some(table) = font.table_data(Tag::new(b"kern")) else {
+            return Vec::new();
+        };
+        let charmap = font.charmap();
+        let mut byte_of: HashMap<u16, u8> = HashMap::new();
+        for b in 0..=255u8 {
+            if let Some(id) = chars(b).and_then(|c| charmap.map(c)) {
+                byte_of.insert(id.to_u32() as u16, b);
+            }
+        }
+        kern_pairs(table.as_bytes())
+            .into_iter()
+            .filter_map(|(left, right, value)| {
+                let (l, r) = (*byte_of.get(&left)?, *byte_of.get(&right)?);
+                let value = value as i32;
+                let amount = value.signum() * scale(value.abs(), x_ppem, self.units_per_em);
+                Some((l, r, amount))
+            })
+            .collect()
+    }
+}
+
+/// The pairs of glyphs and their amounts in font units of a `kern` table
+/// (version 0, Microsoft's): those of its subtables of format 0 whose
+/// coverage says horizontal, kerning values (not minimums) and not cross
+/// the line. A table cut short gives the pairs before the cut. A pair
+/// takes 6 bytes, so the pairs are at most the table's bytes over 6: a
+/// broken or crafted table whose subtables overlap, each claiming the
+/// rest of the table, could otherwise give billions of them.
+fn kern_pairs(t: &[u8]) -> Vec<(u16, u16, i16)> {
+    let u16_at = |at: usize| t.get(at..at + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
+    let mut pairs = Vec::new();
+    if u16_at(0) != Some(0) {
+        return pairs;
+    }
+    let most = t.len() / 6;
+    let tables = u16_at(2).unwrap_or(0);
+    let mut at = 4;
+    for _ in 0..tables {
+        let (Some(length), Some(coverage)) = (u16_at(at + 2), u16_at(at + 4)) else {
+            break;
+        };
+        // Bit 0 horizontal, bit 1 minimum values, bit 2 cross-stream;
+        // the high byte is the format.
+        if coverage & 0xFF07 == 0x0001 {
+            let n = u16_at(at + 6).unwrap_or(0) as usize;
+            for i in 0..n {
+                if pairs.len() == most {
+                    return pairs;
+                }
+                let p = at + 14 + 6 * i;
+                let (Some(l), Some(r), Some(v)) = (u16_at(p), u16_at(p + 2), u16_at(p + 4)) else {
+                    break;
+                };
+                pairs.push((l, r, v as i16));
+            }
+        }
+        if length < 6 {
+            break;
+        }
+        at += length as usize;
+    }
+    pairs
 }
 
 /// The family of a font by its PANOSE digits, as a LOGFONT's
@@ -679,6 +782,54 @@ pub(super) mod tests {
     /// The font `sample` makes.
     pub(in super::super) fn ttf(family: &str, symbol: bool) -> Vec<u8> {
         sample(family, symbol)
+    }
+
+    /// Liberation Sans's `kern` table gives pairs of the bytes, scaled to
+    /// the size and rounded, halves away from 0, and Liberation Mono's
+    /// none, as it has no table. A glyph that two bytes draw has its
+    /// pairs for the later one. A subtable of another format, or of
+    /// minimum values, is left out, and a table whose subtables overlap
+    /// gives no more pairs than its bytes hold.
+    #[test]
+    fn kerning_pairs_come_from_the_kern_table() {
+        use super::super::truetype;
+        let sans = Ttf::parse(truetype::outlines(0).to_vec(), 0).unwrap();
+        let upem = sans.units_per_em;
+        let latin = |b: u8| Some(b as u32);
+        let amount = |pairs: &[KernPair], l: u8, r: u8| {
+            pairs.iter().find(|p| (p.0, p.1) == (l, r)).map(|p| p.2)
+        };
+        // The bytes as Latin-1 characters, a code page of their own for
+        // the cache: 96 of the font's pairs are of those, "AV" -152 units.
+        let units = sans.kerning(upem, 1, latin);
+        assert_eq!(units.len(), 96);
+        assert_eq!(amount(&units, b'A', b'V'), Some(-152));
+        assert_eq!(amount(&sans.kerning(16, 1, latin), b'A', b'V'), Some(-1));
+        // "P." is -264 units: -16.5 pixels at 128.
+        assert_eq!(amount(&sans.kerning(128, 1, latin), b'P', b'.'), Some(-17));
+        // With A0h drawn by the space's glyph, as Arial draws it, the
+        // space's pairs are A0h's alone.
+        let shared = sans.kerning(16, 2, |b| Some(if b == 0xA0 { 0x20 } else { b as u32 }));
+        assert_eq!(amount(&shared, 0xA0, b'A'), Some(-1));
+        assert!(shared.iter().all(|p| p.0 != b' ' && p.1 != b' '));
+        let mono = Ttf::parse(truetype::outlines(8).to_vec(), 0).unwrap();
+        assert!(mono.kerning(16, 1, latin).is_empty());
+        // A table of two subtables: format 2, then format 0 of minimums.
+        let mut t = vec![0, 0, 0, 2];
+        t.extend([0, 0, 0, 6, 0x02, 0x01]);
+        t.extend([0, 0, 0, 20, 0x00, 0x03, 0, 1, 0, 6, 0, 0, 0, 0]);
+        t.extend([0, 36, 0, 57, 0xFF, 0x00]);
+        assert!(kern_pairs(&t).is_empty());
+        // The same subtable of kerning values counts.
+        t[15] = 0x01;
+        assert_eq!(kern_pairs(&t), [(36, 57, -256)]);
+        // A thousand subtables of their header alone, each claiming
+        // 65535 pairs, which are the rest of the table.
+        let mut t = vec![0, 0, 0x03, 0xE8];
+        for _ in 0..1000 {
+            t.extend([0xFF, 0xFF, 0, 6, 0, 1]);
+        }
+        assert_eq!(kern_pairs(&t).len(), t.len() / 6);
     }
 
     #[test]

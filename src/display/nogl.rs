@@ -98,6 +98,7 @@ impl GlScreen {
         _screen: &Frame,
         _base: &Frame,
         _toadforce: Option<&ToadForcePicture>,
+        _over: std::ops::Range<usize>,
         _display: (u32, u32),
     ) -> bool {
         match *self {}

@@ -1,0 +1,18 @@
+GetFileAttributesA(C:\WINDOWS\EXPLORER.EXE) = 00000020
+ShellExecuteExA("EXPLORER.EXE", "C:\WINDOWS\Start Menu\Programs\Accessories") = 1, error 0, hInstApp 9511, hProcess set
+  wait ended, exit code 00000001
+  window CabinetWClass ""
+  folder windows: 1
+ShellExecuteExA("EXPLORER.EXE", "C:\NOSUCH") = 1, error 0, hInstApp 9511, hProcess set
+  wait ended, exit code 00000001
+  window CabinetWClass " (C:) - Microsoft Internet Explorer" visible
+  folder windows: 1
+CreateProcessA("EXPLORER.EXE C:\WINDOWS") = 1, error 0
+  wait ended, exit code 00000001
+  window CabinetWClass "Windows" visible
+  folder windows: 1
+CreateProcessA("C:\WINDOWS\EXPLORER.EXE") = 1, error 0
+  wait ended, exit code 00000001
+  window ExploreWClass "Exploring -  (C:)" visible
+  folder windows: 1
+done

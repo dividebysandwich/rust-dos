@@ -28,6 +28,7 @@ pub const RELEASE: u32 = 14;
 pub const RUN_OBJECT: u32 = 15;
 pub const LOCK: u32 = 16;
 pub const CALL_LIST: u32 = 17;
+pub const ADVISE_SEND: u32 = 18;
 
 /// Start the task with `vars` (the function first) and `scratch` bytes of
 /// scratch space.
@@ -56,6 +57,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         RUN_OBJECT => super::run::step(cpu, t, value),
         LOCK => super::compobj::lock_step(cpu, t, value),
         CALL_LIST => call_list_step(t),
+        ADVISE_SEND => super::advise::send_step(cpu, t),
         _ => Next::Done(crate::win32::com::E_INVALIDARG),
     }
 }

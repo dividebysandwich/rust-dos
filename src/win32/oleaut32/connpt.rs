@@ -15,7 +15,7 @@
 
 use super::{dll_index, font, picture, vtable};
 use crate::cpu::Cpu;
-use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, Guid, S_OK};
+use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_POINTER, Guid, S_OK};
 use crate::win32::task::{self, Next, Task};
 
 /// The kinds of objects that have points, in a point's extra word.
@@ -50,7 +50,6 @@ pub const IID_IFONTEVENTSDISP: Guid = Guid::new(
 /// HRESULTs.
 pub const CONNECT_E_NOCONNECTION: u32 = 0x8004_0200;
 const CONNECT_E_CANNOTCONNECT: u32 = 0x8004_0202;
-const OLE_E_NOCONNECTION: u32 = 0x8004_0004;
 
 /// IUnknown's QueryInterface and Release, IPropertyNotifySink's
 /// OnChanged, IDispatch's Invoke.
@@ -256,16 +255,200 @@ pub fn unadvise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     crate::win32::ole32::call_all(cpu, S_OK, &calls)
 }
 
-/// EnumConnections(this, out): OLE_E_NOCONNECTION with no sinks; an
-/// enumerator of them isn't written yet, and E_NOTIMPL says so.
+/// EnumConnections(this, out): an enumerator of the point's sinks and
+/// their cookies, which holds a reference to each sink, an empty one
+/// with no sinks, as on Windows 98 SE (fixtures/probe-fontdisp-win98).
 pub fn enum_connections(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, out] = args else { unreachable!() };
     let Some((kind, id, point)) = point_of(cpu, this) else {
         return Some(E_INVALIDARG);
     };
-    com::write_out(cpu, out, 0);
-    let any = sinks(cpu, kind, id, point).is_some_and(|s| s.iter().any(|&x| x != 0));
-    Some(if any { E_NOTIMPL } else { OLE_E_NOCONNECTION })
+    if !com::write_out(cpu, out, 0) {
+        return Some(E_POINTER);
+    }
+    let list: Vec<(u32, u32)> = sinks(cpu, kind, id, point)
+        .expect("a point's sinks")
+        .iter()
+        .enumerate()
+        .filter(|&(_, &s)| s != 0)
+        .map(|(i, &s)| (s, i as u32 + 1))
+        .collect();
+    new_enum(cpu, &list, 0, out)
+}
+
+/// An IEnumConnections's block after its header: its references, its
+/// place, its count, then each CONNECTDATA (the sink and its cookie).
+const E_REFS: u32 = com::HEADER;
+const E_AT: u32 = com::HEADER + 4;
+const E_COUNT: u32 = com::HEADER + 8;
+const E_LIST: u32 = com::HEADER + 12;
+
+const IID_IENUMCONNECTIONS: Guid = Guid::new(
+    0xB196_B287,
+    0xBAB4,
+    0x101A,
+    [0xB6, 0x9C, 0x00, 0xAA, 0x00, 0x34, 0x1D, 0x07],
+);
+const ADD_REF: u32 = 1;
+const E_OUTOFMEMORY: u32 = 0x8007_000E;
+
+/// A new enumerator of `list` at `at`, put at `out`; it adds a reference
+/// to each sink.
+fn new_enum(cpu: &mut Cpu, list: &[(u32, u32)], at: u32, out: u32) -> Option<u32> {
+    let size = 12 + 8 * list.len() as u32;
+    let Some(this) =
+        com::new_interface(cpu, dll_index(), vtable("IEnumConnections"), 0, size)
+    else {
+        return Some(E_OUTOFMEMORY);
+    };
+    cpu.bus.guest_write_32(this + E_REFS, 1);
+    cpu.bus.guest_write_32(this + E_AT, at);
+    cpu.bus.guest_write_32(this + E_COUNT, list.len() as u32);
+    for (i, &(sink, cookie)) in list.iter().enumerate() {
+        cpu.bus.guest_write_32(this + E_LIST + 8 * i as u32, sink);
+        cpu.bus.guest_write_32(this + E_LIST + 8 * i as u32 + 4, cookie);
+    }
+    com::write_out(cpu, out, this);
+    let calls = method_calls(cpu, list.iter().map(|&(s, _)| s), ADD_REF);
+    crate::win32::ole32::call_all(cpu, S_OK, &calls)
+}
+
+/// The calls of the method `index` of each of `objects`.
+fn method_calls(cpu: &mut Cpu, objects: impl IntoIterator<Item = u32>, index: u32) -> Vec<(u32, u32)> {
+    objects
+        .into_iter()
+        .filter_map(|s| crate::win32::ole32::method(cpu, s, index).map(|m| (m, s)))
+        .collect()
+}
+
+/// Whether `this` is an IEnumConnections.
+fn is_enum(cpu: &mut Cpu, this: u32) -> bool {
+    com::interface_of(cpu, dll_index(), this)
+        .is_some_and(|(v, _)| v == vtable("IEnumConnections"))
+}
+
+/// The sinks and cookies of the enumerator `this`.
+fn enum_list(cpu: &mut Cpu, this: u32) -> Vec<(u32, u32)> {
+    let n = cpu.bus.guest_read_32(this + E_COUNT);
+    (0..n)
+        .map(|i| {
+            let at = this + E_LIST + 8 * i;
+            (cpu.bus.guest_read_32(at), cpu.bus.guest_read_32(at + 4))
+        })
+        .collect()
+}
+
+pub fn enum_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[this, iid, out] = args else {
+        unreachable!()
+    };
+    if out == 0 {
+        return Some(E_POINTER);
+    }
+    let Some(iid) = Guid::read(cpu, iid).filter(|_| is_enum(cpu, this)) else {
+        return Some(E_INVALIDARG);
+    };
+    if iid != IID_IENUMCONNECTIONS && iid != com::IID_IUNKNOWN {
+        com::write_out(cpu, out, 0);
+        return Some(E_NOINTERFACE);
+    }
+    enum_add_ref(cpu, &[this]);
+    com::write_out(cpu, out, this);
+    Some(S_OK)
+}
+
+pub fn enum_add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let this = args[0];
+    if !is_enum(cpu, this) {
+        return Some(0);
+    }
+    let refs = cpu.bus.guest_read_32(this + E_REFS) + 1;
+    cpu.bus.guest_write_32(this + E_REFS, refs);
+    Some(refs)
+}
+
+/// Release(this): the last reference frees the enumerator and releases
+/// its sinks.
+pub fn enum_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let this = args[0];
+    if !is_enum(cpu, this) {
+        return Some(0);
+    }
+    let refs = cpu.bus.guest_read_32(this + E_REFS).saturating_sub(1);
+    cpu.bus.guest_write_32(this + E_REFS, refs);
+    if refs != 0 {
+        return Some(refs);
+    }
+    let list = enum_list(cpu, this);
+    com::free_interface(cpu, this);
+    let calls = release_calls(cpu, list.into_iter().map(|(s, _)| s));
+    crate::win32::ole32::call_all(cpu, 0, &calls)
+}
+
+/// Next(this, count, out, fetched): up to `count` CONNECTDATAs, each
+/// sink with a reference for the caller. Windows 98 SE's returns S_OK
+/// however many were left, and E_INVALIDARG with no `fetched`.
+pub fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[this, count, out, fetched] = args else {
+        unreachable!()
+    };
+    if !is_enum(cpu, this) {
+        return Some(E_INVALIDARG);
+    }
+    if out == 0 || fetched == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let list = enum_list(cpu, this);
+    let at = cpu.bus.guest_read_32(this + E_AT) as usize;
+    let given: Vec<(u32, u32)> = list.iter().skip(at).take(count as usize).copied().collect();
+    if !cpu.bus.guest_probe(out, 8 * given.len(), true) {
+        return Some(E_POINTER);
+    }
+    for (i, &(sink, cookie)) in given.iter().enumerate() {
+        cpu.bus.guest_write_32(out + 8 * i as u32, sink);
+        cpu.bus.guest_write_32(out + 8 * i as u32 + 4, cookie);
+    }
+    cpu.bus.guest_write_32(this + E_AT, (at + given.len()) as u32);
+    com::write_out(cpu, fetched, given.len() as u32);
+    let calls = method_calls(cpu, given.iter().map(|&(s, _)| s), ADD_REF);
+    crate::win32::ole32::call_all(cpu, S_OK, &calls)
+}
+
+/// Skip(this, count): S_OK, the place at the end when fewer than `count`
+/// were left, as on Windows 98 SE.
+pub fn enum_skip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[this, count] = args else { unreachable!() };
+    if !is_enum(cpu, this) {
+        return Some(E_INVALIDARG);
+    }
+    let n = cpu.bus.guest_read_32(this + E_COUNT);
+    let at = cpu.bus.guest_read_32(this + E_AT);
+    let left = n.saturating_sub(at);
+    cpu.bus.guest_write_32(this + E_AT, at + count.min(left));
+    Some(S_OK)
+}
+
+pub fn enum_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !is_enum(cpu, args[0]) {
+        return Some(E_INVALIDARG);
+    }
+    cpu.bus.guest_write_32(args[0] + E_AT, 0);
+    Some(S_OK)
+}
+
+/// Clone(this, out): another enumerator of the same sinks at the same
+/// place.
+pub fn enum_clone(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[this, out] = args else { unreachable!() };
+    if !is_enum(cpu, this) {
+        return Some(E_INVALIDARG);
+    }
+    if !com::write_out(cpu, out, 0) {
+        return Some(E_POINTER);
+    }
+    let list = enum_list(cpu, this);
+    let at = cpu.bus.guest_read_32(this + E_AT);
+    new_enum(cpu, &list, at, out)
 }
 
 /// A property `dispid` of the object `id` of `kind` changed: its

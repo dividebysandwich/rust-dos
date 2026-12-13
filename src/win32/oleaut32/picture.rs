@@ -51,6 +51,8 @@ pub(super) const CLSID_STDPICTURE: Guid = Guid::new(
 );
 
 const E_UNEXPECTED: u32 = 0x8000_FFFF;
+/// The file isn't a picture OLEAUT32 can load.
+const CTL_E_INVALIDPICTURE: u32 = 0x800A_01E1;
 const DISP_E_UNKNOWNNAME: u32 = super::typelib::DISP_E_UNKNOWNNAME;
 const DISP_E_TYPEMISMATCH: u32 = super::variant::DISP_E_TYPEMISMATCH;
 
@@ -428,6 +430,12 @@ pub fn load_picture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[stream, _size, runmode, iid, out] = args else {
         unreachable!()
     };
+    load_new(cpu, stream, runmode, iid, out, (0, 0))
+}
+
+/// A new picture object loaded from `stream`, of an icon file its image
+/// `icon` pixels wide and high, or the system's size for 0.
+fn load_new(cpu: &mut Cpu, stream: u32, runmode: u32, iid: u32, out: u32, icon: (u32, u32)) -> Option<u32> {
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return Some(E_POINTER);
     }
@@ -439,11 +447,28 @@ pub fn load_picture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_OUTOFMEMORY);
     };
     get(cpu, id).keep_original_format = runmode == 0;
-    let mut vars = vec![0; V_OUT + 1];
+    let mut vars = vec![0; V_ICON_HEIGHT + 1];
     vars[..3].copy_from_slice(&[super::PICTURE_LOAD, id as u32, stream]);
     vars[V_IID] = iid;
     vars[V_OUT] = out;
+    vars[V_ICON_WIDTH] = icon.0;
+    vars[V_ICON_HEIGHT] = icon.1;
     task::start(cpu, task::OLEAUT32_OBJECTS, vars, L_SCRATCH)
+}
+
+/// OleLoadPictureEx(stream, size, runmode, iid, width, height, flags,
+/// out): OleLoadPicture's picture, of an icon file the image `width`
+/// by `height` pixels, the system's icon size for 0 (LP_DEFAULT). The
+/// flags pick the colours of such an image (LP_MONOCHROME, LP_VGACOLOR,
+/// LP_COLOR); an icon here keeps the colours its file gives. Visual
+/// Basic 6's runtime calls it for the pictures of its forms without
+/// checking that OLEAUT32 has it, which Windows 98 SE's (2.40.4275)
+/// does.
+pub fn load_picture_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[stream, _size, runmode, iid, width, height, _flags, out] = args else {
+        unreachable!()
+    };
+    load_new(cpu, stream, runmode, iid, out, (width, height))
 }
 
 /// LOAD's variables: the object, the stream, and then those below; and,
@@ -458,6 +483,9 @@ const V_READ: usize = 9;
 const V_LOADING: usize = 10;
 const V_IID: usize = 11;
 const V_OUT: usize = 12;
+/// For OleLoadPictureEx, the size of the image of an icon file to load.
+const V_ICON_WIDTH: usize = 13;
+const V_ICON_HEIGHT: usize = 14;
 
 /// LOAD's scratch space: a STATSTG, the 8 bytes of a header, and the
 /// count Read gives.
@@ -683,7 +711,8 @@ fn decoded(cpu: &mut Cpu, t: &mut Task) -> Next {
             S_OK
         }
         Some(id) => {
-            let hr = decode(cpu, id, block, len);
+            let icon = (t.var(V_ICON_WIDTH), t.var(V_ICON_HEIGHT));
+            let hr = decode(cpu, id, block, len, icon);
             let mut data = vec![0u8; len as usize];
             cpu.bus.guest_read_bytes(block, &mut data);
             let o = get(cpu, id);
@@ -728,8 +757,9 @@ fn finish(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
 
 /// Decode the picture's file of `len` bytes at `at` into the object: a
 /// BMP, JPEG or GIF file as a bitmap, an icon or cursor file as an icon,
-/// a placeable metafile as a metafile.
-fn decode(cpu: &mut Cpu, id: usize, at: u32, len: u32) -> u32 {
+/// a placeable metafile as a metafile. An icon file's image is the one
+/// `icon` pixels wide and high, or the system's size for 0.
+fn decode(cpu: &mut Cpu, id: usize, at: u32, len: u32, icon: (u32, u32)) -> u32 {
     let mut data = vec![0u8; len as usize];
     cpu.bus.guest_read_bytes(at, &mut data);
     let magic = u16::from_le_bytes([data[0], *data.get(1).unwrap_or(&0)]);
@@ -738,7 +768,7 @@ fn decode(cpu: &mut Cpu, id: usize, at: u32, len: u32) -> u32 {
         0xD8FF => decode_rgba(cpu, id, decode_jpeg(&data)),
         0x4D42 => decode_bmp(cpu, id, at, &data),
         0xCDD7 => decode_placeable(cpu, id, at, &data),
-        0x0000 => decode_icon(cpu, id, at, &data),
+        0x0000 => decode_icon(cpu, id, at, &data, icon),
         _ => {
             let emf = data.len() >= 44 && data[..4] == [1, 0, 0, 0] && &data[40..44] == b" EMF";
             let what = if emf {
@@ -930,7 +960,10 @@ fn bitmap_of(cpu: &mut Cpu, w: u32, h: u32, bgra: &[u8]) -> Option<u32> {
 }
 
 /// A BMP file, at `at` in the program's memory: its DIB as a bitmap of
-/// the display's.
+/// the display's. RLE codes with biSizeImage 0 aren't a picture:
+/// Windows 98 SE's OLEAUT32 fails such a file with
+/// CTL_E_INVALIDPICTURE, though LoadImage's LR_LOADFROMFILE loads it
+/// (fixtures/probe-rle-size-zero).
 fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     if data.len() < 14 + 12 {
         return E_FAIL;
@@ -939,7 +972,13 @@ fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     if bits as usize > data.len() {
         return E_FAIL;
     }
-    let bitmap = display_bitmap(cpu, at + 14, at + bits);
+    let header = at + 14;
+    // Only a BITMAPINFOHEADER has RLE codes.
+    let info = data.len() >= 14 + 40;
+    if info && gdi32::bitmap::read_info(cpu, header, 0, 0).is_some_and(|i| i.rle_without_size()) {
+        return CTL_E_INVALIDPICTURE;
+    }
+    let bitmap = display_bitmap(cpu, header, at + bits);
     if bitmap == 0 {
         return E_FAIL;
     }
@@ -947,9 +986,10 @@ fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     S_OK
 }
 
-/// An icon or cursor file, at `at`: its 32-pixel-wide image if it has
-/// several, else its first, as an icon (a cursor's with its hot spot).
-fn decode_icon(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
+/// An icon or cursor file, at `at`: its image `want` pixels wide and
+/// high (32 by 32 for 0) if it has several and one of that size, else
+/// its first, as an icon (a cursor's with its hot spot).
+fn decode_icon(cpu: &mut Cpu, id: usize, at: u32, data: &[u8], want: (u32, u32)) -> u32 {
     let word = |i: usize| u16::from_le_bytes([data[i], data[i + 1]]);
     if data.len() < 6 {
         return E_FAIL;
@@ -962,7 +1002,13 @@ fn decode_icon(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     let i = if count == 1 {
         0
     } else {
-        (0..count).find(|&i| entry(i)[0] == 32).unwrap_or(0)
+        // A size of 256 is 0 in the file's byte.
+        let side = |n: u32| (if n == 0 { 32 } else { n }) as u8;
+        let (w, h) = (side(want.0), side(want.1));
+        (0..count)
+            .find(|&i| entry(i)[0] == w && entry(i)[1] == h)
+            .or_else(|| (0..count).find(|&i| entry(i)[0] == w))
+            .unwrap_or(0)
     };
     let e = entry(i);
     let (w, h) = (e[0] as u32, e[1] as u32);

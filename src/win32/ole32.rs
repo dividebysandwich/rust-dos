@@ -20,6 +20,7 @@ use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 
+mod advise;
 mod calls;
 mod compobj;
 mod dragdrop;
@@ -320,6 +321,22 @@ static APIS: &[Api] = &[
         3,
         compobj::co_lock_object_external,
     ),
+    stdcall(
+        "OleRegGetMiscStatus",
+        205,
+        3,
+        compobj::ole_reg_get_misc_status,
+    ),
+    stdcall("CreateOleAdviseHolder", 94, 1, advise::create_ole_advise_holder),
+    stdcall("IOleAdviseHolder_QueryInterface", 0, 3, advise::query_interface),
+    stdcall("IOleAdviseHolder_AddRef", 0, 1, advise::add_ref),
+    stdcall("IOleAdviseHolder_Release", 0, 1, advise::release),
+    stdcall("IOleAdviseHolder_Advise", 0, 3, advise::advise),
+    stdcall("IOleAdviseHolder_Unadvise", 0, 2, advise::unadvise),
+    stdcall("IOleAdviseHolder_EnumAdvise", 0, 2, advise::enum_advise),
+    stdcall("IOleAdviseHolder_SendOnRename", 0, 2, advise::send_on_rename),
+    stdcall("IOleAdviseHolder_SendOnSave", 0, 1, advise::send_on_save),
+    stdcall("IOleAdviseHolder_SendOnClose", 0, 1, advise::send_on_close),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
@@ -490,6 +507,20 @@ static VTABLES: &[Vtable] = &[
             "IRunningObjectTable_NoteChangeTime",
             "IRunningObjectTable_GetTimeOfLastChange",
             "IRunningObjectTable_EnumRunning",
+        ],
+    },
+    Vtable {
+        name: "IOleAdviseHolder",
+        methods: &[
+            "IOleAdviseHolder_QueryInterface",
+            "IOleAdviseHolder_AddRef",
+            "IOleAdviseHolder_Release",
+            "IOleAdviseHolder_Advise",
+            "IOleAdviseHolder_Unadvise",
+            "IOleAdviseHolder_EnumAdvise",
+            "IOleAdviseHolder_SendOnRename",
+            "IOleAdviseHolder_SendOnSave",
+            "IOleAdviseHolder_SendOnClose",
         ],
     },
 ];

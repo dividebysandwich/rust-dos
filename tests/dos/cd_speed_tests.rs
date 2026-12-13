@@ -40,6 +40,9 @@ fn run(cpu: &mut Cpu, code: &[u8], data: &[u8]) -> u64 {
     cpu.set_ss(0x3000);
     cpu.set_sp(0x0400);
     cpu.set_cpu_flag(CpuFlags::IF, true);
+    // The last snippet ended in a HLT: the new one starts at once, as the
+    // debugger's register write sends a halted CPU on.
+    cpu.state = rust_dos::cpu::CpuState::Running;
     let start = cpu.bus.clock.now_micros();
     while cpu.ip() != code.len() as u16 || cpu.cs() != 0x2000 {
         let end = cpu.bus.clock.icount + 1000;

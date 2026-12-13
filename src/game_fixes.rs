@@ -74,10 +74,15 @@
 //! `tests/win32/win32_tests.rs` for a Win32 program,
 //! `tests/win32/win32_shims_tests.rs` for one given shims, or
 //! `tests/win16/win16_version_tests.rs` for a Win16 program given them),
-//! and a line in CONFIGURATION.md's list of game fixes. A fix is written
-//! for the game's last patched version, with its last official patch
-//! installed (as it shipped, if it had none), or for GOG's release. A fix
-//! for any other version needs a maintainer's approval first.
+//! and a line in CONFIGURATION.md's list of game fixes.
+//!
+//! A fix starts with a check of the game's version. Find its last patched
+//! version first (the R2 patches bucket, the game's discs and readme, the
+//! publisher's patches and later releases), install it, and show the bug
+//! on it, since a patch may already fix it. The fix is written for that
+//! version, as it shipped if no patch was found, or for GOG's release. A
+//! fix for any other version needs a maintainer's approval first. The pull
+//! request names the version the fix matches and where the check looked.
 
 use crate::win32::shims::{Shim, Shims, win32s::WIN32S};
 use memchr::memmem::Finder;

@@ -123,16 +123,70 @@ fn names_starting_with_a_dot_get_short_names_after_the_others() {
             "256~1",
             "FOO~1",
             "A~1.B",
+            "GITIGN~1",
             "GITIGN~2",
-            "GITIGN~3",
             "256",
             "GITIGN~1.TXT"
         ]
     );
 }
 
+/// Windows 98 SE turns each of + , ; = [ ] into "_", in the start of
+/// the name, its extension and its first character, and drops spaces
+/// (fixtures/probe-host-aliases, results-commas-win98se-86box.txt). Each
+/// name is alone in its folder there.
 #[test]
-fn long_names_get_dosbox_short_names() {
+fn characters_an_8_3_name_may_not_have_become_underscores() {
+    let probed = [
+        ("Square Soft, Inc", "SQUARE~1"),
+        ("x, y", "X_Y~1"),
+        ("a,b", "A_B~1"),
+        ("c+d", "C_D~1"),
+        ("e;f", "E_F~1"),
+        ("g=h", "G_H~1"),
+        ("i[j]", "I_J_~1"),
+        (",lead", "_LEAD~1"),
+        ("a,b.txt", "A_B~1.TXT"),
+        ("Note, two.doc", "NOTE_T~1.DOC"),
+        ("q.t,x", "Q~1.T_X"),
+    ];
+    for (long, alias) in probed {
+        assert_eq!(short_names(&[long]), [alias], "{long}");
+    }
+    // main's rule, which DOSBox launchers' names follow, drops them.
+    assert_eq!(dosbox_short_names(&["x, y"]), ["XY~1"]);
+}
+
+/// A host folder's entries with those characters are found by the
+/// aliases Windows gives them, and by those main gave them.
+#[test]
+fn names_with_underscored_characters_are_found_by_their_aliases() {
+    let base = scratch("underscored_names");
+    fs::create_dir_all(base.join("Square Soft, Inc/Game Dir")).unwrap();
+    fs::write(base.join("Square Soft, Inc/Game Dir/q.t,x"), b"q").unwrap();
+    fs::create_dir_all(base.join("x, y")).unwrap();
+    fs::write(base.join("x, y/Note, two.doc"), b"n").unwrap();
+    let disk = DiskController::new(base.clone());
+
+    let q = disk.resolve_path(r"C:\SQUARE~1\GAMEDI~1\Q~1.T_X").unwrap();
+    assert!(q.ends_with("Square Soft, Inc/Game Dir/q.t,x"));
+    let note = disk.resolve_path(r"C:\X_Y~1\NOTE_T~1.DOC").unwrap();
+    assert!(note.ends_with("x, y/Note, two.doc"));
+    let names: Vec<String> =
+        disk.list_directory(r"C:\*.*", 0x10).unwrap().into_iter().map(|e| e.filename).collect();
+    assert!(names.contains(&"X_Y~1".to_string()), "{names:?}");
+    // main's aliases of the same entries.
+    let old = disk.resolve_path(r"C:\XY~1\NOTETW~1.DOC").unwrap();
+    assert!(old.ends_with("x, y/Note, two.doc"));
+    let _ = fs::remove_dir_all(base);
+}
+
+/// Long names get the first ~N that makes a whole 8.3 name no other
+/// entry has, as Windows 98 SE's GetShortPathNameA gives them for files
+/// made in this order (fixtures/probe-host-aliases): the number counts
+/// per start and extension together.
+#[test]
+fn long_names_get_windows_short_names() {
     let names = [
         "Day Of The Tentacle.BIN",
         "Day Of The Tentacle.cue",
@@ -146,7 +200,7 @@ fn long_names_get_dosbox_short_names() {
         short_names(&names),
         [
             "DAYOFT~1.BIN",
-            "DAYOFT~2.CUE",
+            "DAYOFT~1.CUE",
             "README.TXT",
             "CARGO~1.TOM",
             "TWODOT~1.TXT",
@@ -154,17 +208,41 @@ fn long_names_get_dosbox_short_names() {
             "ABCDEF~2.TXT",
         ]
     );
+    let demise = [
+        "DEMISE Internet Server.exe",
+        "DemiseAnim.ocx",
+        "DemiseBmp.dll",
+        "DemisePatch.exe",
+        "DemiseSec.dll",
+    ];
+    assert_eq!(
+        short_names(&demise),
+        ["DEMISE~1.EXE", "DEMISE~1.OCX", "DEMISE~1.DLL", "DEMISE~2.EXE", "DEMISE~2.DLL"]
+    );
 }
 
+/// DOSBox's rule, which host folders followed before Windows', counts
+/// ~N per start of the name whatever the extension. DOSBox's
+/// configurations and programs installed before may name files by it.
+#[test]
+fn dosbox_short_names_count_per_start() {
+    let names = ["Day Of The Tentacle.BIN", "Day Of The Tentacle.cue", "abcdefghij.txt"];
+    assert_eq!(dosbox_short_names(&names), ["DAYOFT~1.BIN", "DAYOFT~2.CUE", "ABCDEF~1.TXT"]);
+}
+
+/// Programs see Windows' aliases, and a path or a search by the alias
+/// DOSBox's rule gave still finds the file, as one installed under
+/// rust-dos before Windows' rule may have kept it: Demise's registry
+/// names DemiseAnim.ocx by an alias made that way.
 #[test]
 fn host_files_are_found_by_long_and_short_name() {
     let base = scratch("short_names");
     fs::create_dir_all(base.join("CD")).unwrap();
     fs::write(base.join("CD/Day Of The Tentacle.BIN"), b"bin").unwrap();
     fs::write(base.join("CD/Day Of The Tentacle.cue"), b"cue").unwrap();
-    let disk = DiskController::new(base.clone());
+    let mut disk = DiskController::new(base.clone());
 
-    let cue = disk.resolve_path(r"C:\CD\DAYOFT~2.CUE").unwrap();
+    let cue = disk.resolve_path(r"C:\CD\DAYOFT~1.CUE").unwrap();
     assert!(cue.ends_with("CD/Day Of The Tentacle.cue"));
     let bin = disk.resolve_path(r"\cd\day of the tentacle.bin").unwrap();
     assert!(bin.ends_with("CD/Day Of The Tentacle.BIN"));
@@ -174,11 +252,72 @@ fn host_files_are_found_by_long_and_short_name() {
         .into_iter()
         .map(|e| e.filename)
         .collect();
-    assert_eq!(names, ["..", ".", "DAYOFT~1.BIN", "DAYOFT~2.CUE"]);
+    assert_eq!(names, ["..", ".", "DAYOFT~1.BIN", "DAYOFT~1.CUE"]);
     // Without the directory attribute, files alone.
     let files: Vec<String> =
         disk.list_directory(r"C:\CD\*.*", 0).unwrap().into_iter().map(|e| e.filename).collect();
-    assert_eq!(files, ["DAYOFT~1.BIN", "DAYOFT~2.CUE"]);
+    assert_eq!(files, ["DAYOFT~1.BIN", "DAYOFT~1.CUE"]);
+
+    // DOSBox's alias of the cue sheet finds it, by its path and by a
+    // search, which lists it by the alias it has.
+    let old = disk.resolve_path(r"C:\CD\DAYOFT~2.CUE").unwrap();
+    assert!(old.ends_with("CD/Day Of The Tentacle.cue"));
+    let found: Vec<String> = disk
+        .list_directory(r"C:\CD\DAYOFT~2.CUE", 0)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.filename)
+        .collect();
+    assert_eq!(found, ["DAYOFT~1.CUE"]);
+    let h = disk.open_file(r"C:\CD\DAYOFT~2.CUE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 3).unwrap(), b"cue");
+    // The Win32 and LFN calls that match names themselves find it too.
+    assert_eq!(
+        disk.old_alias_entry(r"C:\CD", "DAYOFT~2.CUE"),
+        Some(("Day Of The Tentacle.cue".to_string(), "DAYOFT~1.CUE".to_string()))
+    );
+}
+
+/// DOSBox's aliases are numbered once, when the run first reads the
+/// folder, as DOSBox's cache numbers them: ABCDEF~4.TXT is "Abcdef d.txt"
+/// after "Abcdef 0.zip" is made too, where DOSBox's rule over the names the
+/// folder has then would give it to "Abcdef c.txt".
+#[test]
+fn dosbox_aliases_keep_their_numbers_when_a_name_is_made() {
+    let base = scratch("dosbox_alias_numbers");
+    for name in ["Abcdef a.dat", "Abcdef b.txt", "Abcdef c.txt", "Abcdef d.txt"] {
+        fs::write(base.join(name), name.as_bytes()).unwrap();
+    }
+    let mut disk = DiskController::new(base.clone());
+    assert!(disk.resolve_path(r"C:\ABCDEF~4.TXT").unwrap().ends_with("Abcdef d.txt"));
+    disk.long_name_call(|disk| {
+        let made = disk.create_file(r"C:\Abcdef 0.zip", PSP).unwrap();
+        disk.close_file(made);
+    });
+    assert_eq!(alias_in(&disk, r"C:\", "Abcdef 0.zip"), "ABCDEF~1.ZIP");
+    assert!(disk.resolve_path(r"C:\ABCDEF~4.TXT").unwrap().ends_with("Abcdef d.txt"));
+}
+
+/// Where an alias is an entry's by Windows' rule and another's by
+/// DOSBox's, it is the entry Windows gives it: "Abcdef c.txt" is
+/// ABCDEF~2.TXT by Windows' rule, which DOSBox's gives "Abcdef b.txt".
+/// ABCDEF~3.TXT, DOSBox's name for "Abcdef c.txt", finds it.
+#[test]
+fn an_alias_both_rules_make_is_windows_entry() {
+    let base = scratch("alias_conflict");
+    for name in ["Abcdef a.dat", "Abcdef b.txt", "Abcdef c.txt"] {
+        fs::write(base.join(name), name.as_bytes()).unwrap();
+    }
+    let disk = DiskController::new(base.clone());
+    let at = |alias: &str| disk.resolve_path(&format!(r"C:\{alias}")).unwrap();
+    assert!(at("ABCDEF~1.DAT").ends_with("Abcdef a.dat"));
+    assert!(at("ABCDEF~1.TXT").ends_with("Abcdef b.txt"));
+    assert!(at("ABCDEF~2.TXT").ends_with("Abcdef c.txt"));
+    // DOSBox's names that Windows' rule gives no entry.
+    assert!(at("ABCDEF~3.TXT").ends_with("Abcdef c.txt"));
+    let files: Vec<String> =
+        disk.list_directory(r"C:\ABCDEF~2.TXT", 0).unwrap().into_iter().map(|e| e.filename).collect();
+    assert_eq!(files, ["ABCDEF~2.TXT"]);
 }
 
 /// A name that starts with a dot is a long name on Windows 95, with a
@@ -1599,6 +1738,158 @@ fn cd_directories_show_their_records() {
     assert_eq!((plain[1].dos_time, plain[1].dos_date), (MEMORY_TIME, MEMORY_DATE));
 }
 
+/// Names for Tab: on a disc whose primary names lost their extensions,
+/// each file goes by its Joliet name where that is an 8.3 name an
+/// ordinary DOS open finds it by, and by its DOS name where only that
+/// fits what was typed. A file whose primary name has a '_' for a
+/// character ISO 9660 doesn't allow there, as a disc that is otherwise
+/// ordinary can have, keeps its DOS name WIN_95.EXE, which has its
+/// extension: a program run as "WIN-95.EXE" would keep that name, which
+/// FindFirst doesn't find. Its Joliet name still opens it. DIR keeps
+/// the primary names.
+#[test]
+fn completion_lists_the_joliet_names_dos_opens() {
+    let mut disk = DiskController::new(scratch("mangled_joliet"));
+    let disc = crate::cdrom::iso9660::mangled_joliet_disc();
+    disk.mount_memory_image(3, "MANGLED.ISO", disc.into(), cdrom())
+        .unwrap();
+    let names = |spec: &str, attr: u16| -> Vec<String> {
+        let mut names: Vec<String> = disk
+            .list_directory_by_open_names(spec, attr)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.filename)
+            .filter(|n| n != "." && n != "..")
+            .collect();
+        names.sort();
+        names
+    };
+    // INSTALL_'s Joliet name TAKEN.TXT opens TAKEN.TXT, another file,
+    // and "nsenglishres.dll" isn't 8.3: both keep their DOS names. So do
+    // DATA_1 (Joliet "DATA") and WIN_95.EXE, whose extensions are their
+    // Joliet names'.
+    assert_eq!(
+        names("D:\\*.*", 0x16),
+        [
+            "DATA_1",
+            "INSTALL_",
+            "NSENGLIS.DLL",
+            "README.TXT",
+            "ROLAND.INI",
+            "SETUP.EXE",
+            "TAKEN.TXT",
+            "WIN_95.EXE"
+        ]
+    );
+    assert_eq!(
+        names("D:\\*.*", 0x06),
+        [
+            "INSTALL_",
+            "NSENGLIS.DLL",
+            "README.TXT",
+            "ROLAND.INI",
+            "SETUP.EXE",
+            "TAKEN.TXT",
+            "WIN_95.EXE"
+        ]
+    );
+    assert_eq!(names("D:\\SE*.*", 0x16), ["SETUP.EXE"]);
+    assert_eq!(names("D:\\SETUP.E*", 0x16), ["SETUP.EXE"]);
+    assert_eq!(names("D:\\DATA\\G*.*", 0x16), ["GAME.EXE"]);
+    assert_eq!(names("D:\\DATA_1\\*.*", 0x16), ["GAME.EXE"]);
+    // The DOS name, where only it fits.
+    assert_eq!(names("D:\\SETUP_*.*", 0x16), ["SETUP_44"]);
+    assert_eq!(names("D:\\README3*.*", 0x16), ["README34"]);
+    assert_eq!(names("D:\\WIN*.*", 0x16), ["WIN_95.EXE"]);
+    assert_eq!(names("D:\\WIN-*.*", 0x16), Vec::<String>::new());
+    // Each name offered opens the file it stands for.
+    let h = disk.open_file("D:\\SETUP.EXE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [30; 4]);
+    let h = disk.open_file("D:\\DATA\\GAME.EXE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [36; 4]);
+    let h = disk.open_file("D:\\TAKEN.TXT", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [34; 4]);
+    let h = disk.open_file("D:\\WIN-95.EXE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [37; 4]);
+    // DIR and FindFirst keep the primary names.
+    let mut listed: Vec<String> = disk
+        .list_directory("D:\\*.*", 0x16)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.filename)
+        .collect();
+    listed.sort();
+    assert_eq!(
+        listed,
+        [
+            "DATA_1",
+            "INSTALL_",
+            "NSENGLIS.DLL",
+            "README34",
+            "ROLAND.INI",
+            "SETUP_44",
+            "TAKEN.TXT",
+            "WIN_95.EXE"
+        ]
+    );
+}
+
+/// On a UDF bridge disc, an ordinary open finds LONGNAME.DOC by its UDF
+/// name "B&W.DOC", but the DOS name has the same extension, so Tab
+/// offers the DOS name, as DIR lists it. (A long name with another
+/// extension is offered from the same long names, which
+/// `completion_lists_the_joliet_names_dos_opens` checks.)
+#[test]
+fn completion_keeps_a_udf_discs_dos_names_with_their_extensions() {
+    let mut disk = DiskController::new(scratch("completion_udf"));
+    let disc = crate::cdrom::iso9660::udf_bridge_disc(1);
+    disk.mount_memory_image(3, "UDF.ISO", disc.into(), cdrom())
+        .unwrap();
+    let names = |spec: &str| -> Vec<String> {
+        let entries = disk.list_directory_by_open_names(spec, 0x16).unwrap();
+        entries.into_iter().map(|e| e.filename).collect()
+    };
+    assert_eq!(names("D:\\B*.*"), Vec::<String>::new());
+    assert_eq!(names("D:\\LONG*.*"), ["LONGNAME.DOC"]);
+    let h = disk.open_file("D:\\B&W.DOC", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), [35; 4]);
+}
+
+/// On discs with no entry an ordinary open finds by an 8.3 long name
+/// other than its DOS name (ISO 9660 without Joliet, whose opens don't
+/// take long names, and a Joliet disc whose primary names are whole),
+/// completion lists what DIR lists.
+#[test]
+fn completion_lists_dir_names_on_other_discs() {
+    for (name, disc) in [
+        ("PRIMARY.ISO", crate::cdrom::iso9660::primary_iso_disc()),
+        ("JOLIET.ISO", crate::cdrom::iso9660::joliet_disc()),
+    ] {
+        let mut disk = DiskController::new(scratch("completion_other_discs"));
+        disk.mount_memory_image(3, name, disc.into(), cdrom())
+            .unwrap();
+        for spec in [
+            "D:\\*.*",
+            "D:\\N*.*",
+            "D:\\PROGRAM_\\*.*",
+            "D:\\INSTALLD\\*.*",
+        ] {
+            let listed = |by_open: bool| -> Option<Vec<String>> {
+                let entries = if by_open {
+                    disk.list_directory_by_open_names(spec, 0x16)
+                } else {
+                    disk.list_directory(spec, 0x16)
+                };
+                let mut names: Vec<String> =
+                    entries.ok()?.into_iter().map(|e| e.filename).collect();
+                names.sort();
+                Some(names)
+            };
+            assert_eq!(listed(true), listed(false), "{name} {spec}");
+        }
+    }
+}
+
 #[test]
 fn a_joliet_cd_has_long_names() {
     let mut disk = DiskController::new(scratch("joliet"));
@@ -1770,9 +2061,10 @@ fn host_folder_entries_are_kept_until_the_folder_changes() {
     assert!(disk.is_file(r"C:\DATA\RGN001.GFF"));
     assert!(disk.host_dirs.dirs.borrow().contains_key(&data), "an old folder is kept");
 
-    // Another program adds a file: a name the kept entries lack is looked
-    // for in a fresh read, which takes the folder's time again.
+    // Another program adds a file, and the folder's time moves: the time
+    // is checked again after `TRUST`, and the folder read again with it.
     fs::write(data.join("Long Name.txt"), b"x").unwrap();
+    disk.host_dirs.expire();
     assert!(disk.is_file(r"C:\DATA\LONGNA~1.TXT"));
 
     // The folder changed within the last two seconds: kept for `TRUST`
@@ -1792,6 +2084,32 @@ fn host_folder_entries_are_kept_until_the_folder_changes() {
         reads + 1,
         "and read again after it"
     );
+}
+
+#[test]
+fn a_full_host_folder_cache_drops_the_folder_looked_at_longest_ago() {
+    // More folders than are kept, each looked up through DATA: DATA and
+    // the root are looked at on every lookup and stay, and the folder
+    // looked at first goes.
+    let root = scratch("host_dir_cache_full");
+    fs::create_dir(root.join("DATA")).unwrap();
+    for i in 0..80 {
+        let dir = root.join("DATA").join(format!("D{i:02}"));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("F.DAT"), b"x").unwrap();
+        age(&dir);
+    }
+    age(&root.join("DATA"));
+    age(&root);
+    let disk = DiskController::new(root.clone());
+    for i in 0..80 {
+        assert!(disk.is_file(&format!(r"C:\DATA\D{i:02}\F.DAT")));
+    }
+    let data = disk.resolve_path(r"C:\DATA").unwrap();
+    let dirs = disk.host_dirs.dirs.borrow();
+    assert!(dirs.contains_key(&data), "the folder every path goes through stays");
+    assert!(dirs.contains_key(&data.join("D79")), "the last folder looked at stays");
+    assert!(!dirs.contains_key(&data.join("D00")), "the first folder looked at goes");
 }
 
 #[test]
@@ -2178,9 +2496,12 @@ fn a_name_missing_from_a_kept_folder_is_looked_for_again() {
     assert!(disk.is_file(r"C:\PATCH.DAT"));
     let handle = disk.open_file(r"C:\PATCH.DAT", 0, PSP).unwrap();
     disk.close_file(handle);
-    // A name not looked for before is looked for in a fresh read at once.
+    // A name not looked for before, which the read less than `TRUST` ago
+    // lacked, is missing too, and is looked for again after that.
     fs::write(root.join("Other.dat"), b"x").unwrap();
     age(&root);
+    assert!(!disk.is_file(r"C:\OTHER.DAT"));
+    disk.host_dirs.expire();
     assert!(disk.is_file(r"C:\OTHER.DAT"));
     // A search for one name looks it up the same way.
     let list = |disk: &DiskController, spec: &str| -> Vec<String> {
@@ -2197,6 +2518,51 @@ fn a_name_missing_from_a_kept_folder_is_looked_for_again() {
     fs::write(root.join("PATCH3.DAT"), b"x").unwrap();
     age(&root);
     assert_eq!(list(&disk, r"C:\PATCH*.DAT"), ["PATCH.DAT", "PATCH2.DAT", "PATCH3.DAT"]);
+}
+
+/// Polaris SnoCross looks for thousands of texture files a folder lacks in
+/// one load, each name once or twice: the folder is read once for them
+/// all within `TRUST`, and once more after it.
+#[test]
+fn many_names_a_folder_lacks_read_it_once() {
+    let root = scratch("host_dir_cache_many_missing");
+    fs::write(root.join("GAME.EXE"), b"x").unwrap();
+    age(&root);
+    let disk = DiskController::new(root.clone());
+    assert!(disk.is_file(r"C:\GAME.EXE"));
+    disk.host_dirs.expire();
+    let reads = disk.host_dirs.reads.get();
+    for i in 0..100 {
+        assert!(!disk.is_file(&format!(r"C:\TEX{i}.IMG")));
+        assert!(disk.list_directory(&format!(r"C:\TEX{i}_S.IMG"), 0).unwrap().is_empty());
+    }
+    assert_eq!(disk.host_dirs.reads.get(), reads + 1);
+    disk.host_dirs.expire();
+    assert!(!disk.is_file(r"C:\TEX0.IMG"));
+    assert_eq!(disk.host_dirs.reads.get(), reads + 2);
+}
+
+/// A call that makes a file or folder unless one is there finds one that
+/// another program made within `TRUST` of a miss: OPEN_ALWAYS opens it,
+/// with its bytes, and MKDIR fails.
+#[test]
+fn a_create_looks_again_for_a_name_a_recent_read_lacked() {
+    let root = scratch("host_dir_cache_look_again");
+    fs::write(root.join("GAME.EXE"), b"x").unwrap();
+    age(&root);
+    let mut disk = DiskController::new(root.clone());
+    assert!(!disk.is_file(r"C:\SAVE.DAT"));
+    assert!(!disk.is_directory(r"C:\SAVES"));
+    fs::write(root.join("SAVE.DAT"), b"old").unwrap();
+    fs::create_dir(root.join("SAVES")).unwrap();
+    age(&root);
+    assert!(!disk.is_file(r"C:\SAVE.DAT"));
+    disk.look_again();
+    assert!(disk.is_file(r"C:\SAVE.DAT"));
+    let handle = disk.open_file(r"C:\SAVE.DAT", 2, PSP).unwrap();
+    assert_eq!(disk.read_file(handle, 16).unwrap(), b"old");
+    disk.close_file(handle);
+    assert_eq!(disk.create_directory(r"C:\SAVES"), Err(0x05));
 }
 
 #[test]
@@ -2319,17 +2685,16 @@ fn a_name_polled_in_a_recent_folder_reads_it_once() {
     disk.close_file(handle);
     assert!(disk.is_file(wanted));
 
-    // So does a name no lookup missed, that another program made.
-    fs::write(waves.join("Other Name.wav"), b"x").unwrap();
-    assert!(disk.is_file(r"C:\WAVES\OTHERN~1.WAV"));
-
-    // A name looked up in vain shows within `TRUST`, as in a folder whose
-    // time is old.
+    // Another program's files show within `TRUST`, whether a lookup
+    // missed their names or not, as in a folder whose time is old.
     assert!(!disk.is_file(r"C:\WAVES\38C.WAV"));
     fs::write(waves.join("38C.WAV"), b"x").unwrap();
-    assert!(!disk.is_file(r"C:\WAVES\38C.WAV"));
+    fs::write(waves.join("39C.WAV"), b"x").unwrap();
+    fs::write(waves.join("Other Name.wav"), b"x").unwrap();
+    assert!(!disk.is_file(r"C:\WAVES\38C.WAV") && !disk.is_file(r"C:\WAVES\39C.WAV"));
     disk.host_dirs.expire();
-    assert!(disk.is_file(r"C:\WAVES\38C.WAV"));
+    assert!(disk.is_file(r"C:\WAVES\38C.WAV") && disk.is_file(r"C:\WAVES\39C.WAV"));
+    assert!(disk.is_file(r"C:\WAVES\OTHERN~1.WAV"));
 }
 
 /// The free space of a folder drive drops as a file is written (Sierra's
@@ -2412,14 +2777,11 @@ fn a_search_for_one_name_looks_it_up_as_a_path_does() {
             keep: &keep,
             name: Some(name),
         };
+        // "." and ".." aren't listed, as `keep` doesn't take them.
         let listed = disk
             .list_directory_where(r"C:\WAVES\*.*", 0x16, &wanted)
             .unwrap();
-        listed
-            .into_iter()
-            .filter(|e| e.filename != "." && e.filename != "..")
-            .map(|e| e.filename)
-            .collect()
+        listed.into_iter().map(|e| e.filename).collect()
     };
     assert_eq!(find("long name.WAV"), ["LONGNA~1.WAV"]);
     assert_eq!(find("LONGNA~1.WAV"), ["LONGNA~1.WAV"]);
@@ -2435,8 +2797,11 @@ fn a_search_for_one_name_looks_it_up_as_a_path_does() {
         "the folder isn't read again"
     );
 
-    // A name no search missed, that another program made, shows at once.
+    // A file another program made shows within `TRUST`, whether a search
+    // missed its name or not.
     fs::write(waves.join("Added Later.wav"), b"x").unwrap();
+    assert!(find("Added Later.wav").is_empty());
+    disk.host_dirs.expire();
     assert_eq!(find("Added Later.wav"), ["ADDEDL~1.WAV"]);
 }
 
@@ -4055,4 +4420,34 @@ fn an_fcb_file_closed_at_exit_has_the_machines_time() {
     let host = fs::metadata(base.join("FCB.DAT")).unwrap();
     let local = chrono::Local.from_local_datetime(&at).unwrap();
     assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
+}
+
+/// A file in a folder mounted as a CD is on the same sectors wherever
+/// the folder is on the host: its place, which a CD drive's timing goes
+/// by, comes from its path in the folder, and a run's timing doesn't
+/// change with the host's path (the determinism tests' folder has the
+/// test process's number in it).
+#[test]
+fn a_folder_cd_puts_its_files_where_their_names_in_it_say() {
+    let mut places = Vec::new();
+    for folder in ["cd", "a-folder-with-a-longer-name/below/cd"] {
+        let base = scratch("cd_place").join(folder);
+        fs::create_dir_all(base.join("DATA")).unwrap();
+        fs::write(base.join("DATA").join("BIG.DAT"), [7; 9000]).unwrap();
+        fs::write(base.join("DATA").join("OTHER.DAT"), [7; 9000]).unwrap();
+        let mut disk = DiskController::new(scratch("cd_place_c"));
+        disk.mount(3, &base, cdrom(), false).unwrap();
+        let by_path = disk.cd_file_sectors(r"D:\DATA\BIG.DAT", 4096, 4096);
+        let h = disk.open_file(r"D:\DATA\BIG.DAT", 0, PSP).unwrap();
+        assert_eq!(disk.cd_open_sectors(h, 4096, 4096), by_path, "{}", folder);
+        let other = disk.cd_file_sectors(r"D:\DATA\OTHER.DAT", 4096, 4096);
+        places.push((by_path.expect("on the disc"), other.expect("on the disc")));
+    }
+    assert_eq!(places[0], places[1]);
+    // Each file has a place of its own: FNV-1a of the path in the folder.
+    let fnv = |name: &[u8]| (super::drives::fnv1a(name) % 330_000) as i64;
+    assert_eq!(places[0].0, (fnv(b"DATA\\BIG.DAT") + 2, 2), "bytes 4096 to 8191: sectors 2 and 3");
+    assert_eq!(places[0].1, (fnv(b"DATA\\OTHER.DAT") + 2, 2));
+    assert_ne!(places[0].0, places[0].1);
+    assert_eq!(super::drives::fnv1a(b"a"), 0xAF63_DC4C_8601_EC8C, "FNV-1a's own test vector");
 }

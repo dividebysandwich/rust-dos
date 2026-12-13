@@ -1745,7 +1745,7 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
 /// or its clocks an advise.
 pub fn next_due(cpu: &Cpu, pid: Option<u32>) -> Option<u64> {
     let s = &cpu.bus.win32.dshow;
-    [stream::next_due(s, pid), sample::next_due(s, pid)]
+    [stream::next_due(s, pid), sample::next_due(s, crate::idle::uptime_ms(cpu), pid)]
         .into_iter()
         .flatten()
         .min()

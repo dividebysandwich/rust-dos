@@ -9,6 +9,7 @@
 //! ported from Wine's device.c.
 
 use super::super::dxt_blt::{self, Plan};
+use super::super::palette::DDPCAPS_ALPHA;
 use super::super::surface::{
     self, DDSCAPS_MIPMAP, DDSCAPS2_CUBEMAP as CUBEMAP,
     DDSCAPS2_CUBEMAP_ALLFACES as CUBEMAP_ALLFACES, DDSCAPS2_CUBEMAP_POSITIVEX as CUBEMAP_POSITIVEX,
@@ -67,7 +68,10 @@ pub fn palette_changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The next level of the mipmap `id`.
 pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
-    let s = state(cpu).surface(id)?.clone();
+    // Draws look up their textures' levels each time, so this borrows
+    // the surfaces in place.
+    let st = &*state(cpu);
+    let s = st.surface(id)?;
     if s.caps[0] & DDSCAPS_MIPMAP == 0 {
         return None;
     }
@@ -75,13 +79,57 @@ pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
     // are of the same face.
     let face = |caps: &[u32; 4]| caps[1] & CUBEMAP_ALLFACES;
     s.attached.iter().map(|a| a.0).find(|&a| {
-        state(cpu).surface(a).is_some_and(|l| {
+        st.surface(a).is_some_and(|l| {
             l.caps[0] & DDSCAPS_MIPMAP != 0
                 && l.width <= s.width
                 && l.height <= s.height
                 && face(&l.caps) == face(&s.caps)
         })
     })
+}
+
+/// Whether the texture `id` has alpha of its own: alpha bits in its
+/// pixels, or a palette made with DDPCAPS_ALPHA, whose entries' fourth
+/// bytes are their alpha. Lemmings Revolution's sprites are 8-bit
+/// textures with such a palette, drawn with D3DTBLEND_MODULATE and an
+/// alpha test that leaves out their clear background.
+pub fn has_alpha(cpu: &mut Cpu, id: u32) -> bool {
+    let Some(s) = state(cpu).surface(id) else {
+        return false;
+    };
+    if s.format.a != 0 {
+        return true;
+    }
+    if s.format.flags & surface::DDPF_PALETTEINDEXED8 == 0 {
+        return false;
+    }
+    palette(cpu, id)
+        .and_then(|pid| state(cpu).object(pid)?.palette.as_ref())
+        .is_some_and(|p| p.caps & DDPCAPS_ALPHA != 0)
+}
+
+/// The surface `id`'s palette as ARGB, or opaque black, as the HALs
+/// sample a palettized texture and the software device draws an 8-bit
+/// target. The alpha is each entry's fourth byte in a palette made
+/// with DDPCAPS_ALPHA, which the description's
+/// D3DPTEXTURECAPS_ALPHAPALETTE offers, and 255 in any other.
+pub fn palette_argb(cpu: &mut Cpu, id: u32) -> [u32; 256] {
+    match palette(cpu, id).and_then(|pid| state(cpu).object(pid)?.palette.as_ref()) {
+        Some(p) => argb_entries(p.caps, &p.entries),
+        None => [0xFF00_0000; 256],
+    }
+}
+
+/// A palette's entries (red, green, blue and flags each) as ARGB: the
+/// flags byte is the alpha if `caps` has DDPCAPS_ALPHA, else 255.
+pub fn argb_entries(caps: u32, entries: &[u8]) -> [u32; 256] {
+    let mut out = [0xFF00_0000; 256];
+    let alpha = caps & DDPCAPS_ALPHA != 0;
+    for (o, [r, g, b, a]) in out.iter_mut().zip(entries.as_chunks::<4>().0) {
+        let a = if alpha { *a as u32 } else { 0xFF };
+        *o = a << 24 | (*r as u32) << 16 | (*g as u32) << 8 | *b as u32;
+    }
+    out
 }
 
 /// The top level of the face `face` (0 to 5: +x, -x, +y, -y, +z, -z)
@@ -488,4 +536,21 @@ pub fn load7(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     copy_mipmap_chain(cpu, dest, src, point, rect);
     Some(D3D_OK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_palette_with_alpha_gives_its_entries_alpha() {
+        // DDPCAPS_8BIT, with DDPCAPS_ALPHA and without.
+        let entries = [0x11, 0x22, 0x33, 0x40, 0xAA, 0xBB, 0xCC, 0x00];
+        let with = argb_entries(0x4 | DDPCAPS_ALPHA, &entries);
+        assert_eq!(with[..2], [0x4011_2233, 0x00AA_BBCC]);
+        let without = argb_entries(0x4, &entries);
+        assert_eq!(without[..2], [0xFF11_2233, 0xFFAA_BBCC]);
+        // Entries the palette hasn't got are opaque black.
+        assert_eq!(with[2], 0xFF00_0000);
+    }
 }

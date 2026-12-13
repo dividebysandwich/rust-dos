@@ -344,6 +344,17 @@ fn max_frame(style: u32, ex: u32) -> Rect {
     frame
 }
 
+/// Whether the client area of `hwnd` starts a menu bar's height or more
+/// below the top of its frame and caption: the room WM_NCCALCSIZE gave a
+/// menu bar when it last computed the frame (`menu::has_bar`).
+pub fn has_bar_room(state: &State, hwnd: u32) -> bool {
+    let Some(w) = state.window(hwnd) else {
+        return false;
+    };
+    let outer = adjust(Rect::default(), w.style, w.ex_style, false);
+    w.client.top >= w.rect.top - outer.top + super::sysparams::metric(15)
+}
+
 /// The client area for the window rectangle `r`: what DefWindowProcA's
 /// WM_NCCALCSIZE makes.
 pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
@@ -355,7 +366,7 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
     if super::class::is_class(state, hwnd, "#32768") {
         return r;
     }
-    let menu = !is_child_style(style) && w.id != 0;
+    let menu = super::menu::shows_bar(state, hwnd);
     let outer = adjust(Rect::default(), style, ex, false);
     let mut c = Rect::new(
         r.left - outer.left,
@@ -3673,12 +3684,12 @@ pub fn find_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// FindWindowExA(parent, after, class, title).
 ///
 /// It reads the window list and the windows' classes and titles, which
-/// only a call or a message of the thread running changes during an
-/// idle proof, as no other thread runs then (`idle::changes_object`), so
-/// a proof goes through it unless it made windows: USER's first ones
-/// (`init`) or Program Manager's. Monster Truck Madness's 16-bit setup
-/// waits for its 32-bit ACMSETUP.EXE in a loop of FindWindow and
-/// PeekMessage (#3197).
+/// during an idle proof only a call or a message of the threads its
+/// passes run changes, as no other thread runs then
+/// (`idle::changes_object`), so a proof goes through it unless it made
+/// windows: USER's first ones (`init`) or Program Manager's. Monster
+/// Truck Madness's 16-bit setup waits for its 32-bit ACMSETUP.EXE in a
+/// loop of FindWindow and PeekMessage (#3197).
 pub fn find_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (parent, after, class, title) = (args[0], args[1], args[2], args[3]);
     let mut made = user(cpu).windows.is_empty();
@@ -4446,9 +4457,11 @@ mod tests {
     #[test]
     fn a_maximized_overlapped_window_hides_its_thick_frame() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // A menu with an item: one with none takes no room.
+        let bar = super::super::menu::build_bar(&mut cpu, &[("File", &[])]);
         let w = Window {
             style: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX,
-            id: 1,
+            id: bar,
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");

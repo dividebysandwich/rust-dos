@@ -916,7 +916,28 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
 
 // CreateSurface.
 
+/// What a pitch the program gives has to be a multiple of.
 const PITCH_ALIGN: u32 = 4;
+
+/// What the pitch DirectDraw chooses is a multiple of: Windows 98 SE
+/// rounds a surface's rows in system memory up to 8 bytes at every
+/// depth, and those of an 8-bit surface in the S3 ViRGE's video memory
+/// too, the only video memory surfaces the probe could make
+/// (`fixtures/probe-ddraw-sysmem-pitch`). Cabela's Big Game Hunter 4
+/// copies a sprite surface into a buffer whose rows it takes to be that
+/// long.
+const CHOSEN_PITCH_ALIGN: u32 = 8;
+
+/// What the rows of a texture in a 3dfx card's memory are rounded up to:
+/// 4, as before `CHOSEN_PITCH_ALIGN`. What 3dfx's driver gives there
+/// hasn't been probed. The built-in Banshee and Voodoo3 HAL samples a
+/// texture in place only when its rows have no padding (`in_place` in
+/// `d3d/hal/voodoo.rs`), and 8 would pad the levels 4 texels wide at 8
+/// bits and 2 wide at 16, and take them, and a mipmap's smaller levels,
+/// off the card. On the 3dfx device, a texture takes `pitch * height` of
+/// the card's texture memory (`voodoo::texture_memory`), which padding
+/// would make fill up sooner than on main.
+const THREEDFX_TEXTURE_PITCH_ALIGN: u32 = 4;
 
 /// The most bytes of pixels a surface can have in the program's memory
 /// (`SetSurfaceDesc`, and CreateSurface with `DDSD_LPSURFACE`).
@@ -983,9 +1004,28 @@ fn given_memory(
     Ok((desc.surface, pitch))
 }
 
-/// The pitch of `width` pixels of `bits` bits.
-fn pitch_of(width: u32, bits: u32) -> u32 {
-    (width * bits).div_ceil(8).next_multiple_of(PITCH_ALIGN)
+/// The pitch DirectDraw chooses for `width` pixels of `bits` bits, its
+/// rows rounded up to `align` bytes (`chosen_align`).
+fn pitch_of(width: u32, bits: u32, align: u32) -> u32 {
+    (width * bits).div_ceil(8).next_multiple_of(align)
+}
+
+/// What DirectDraw rounds the rows of a surface with `caps` up to when it
+/// chooses the pitch: `THREEDFX_TEXTURE_PITCH_ALIGN` for a texture headed
+/// for the 3dfx device's (`card`) texture memory or a Banshee's or
+/// Voodoo3's video memory, else `CHOSEN_PITCH_ALIGN`. The Banshee's test
+/// is `card_memory`'s, which decides whether `in_place` sees the
+/// texture. A managed texture is in system memory. A texture put in
+/// system memory because the card's memory is full keeps the rows it was
+/// given.
+fn chosen_align(cpu: &Cpu, caps: &[u32; 4], managed: bool, card: bool) -> u32 {
+    let video_texture =
+        caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE && !managed;
+    if video_texture && (card || screen::is_card(cpu)) {
+        THREEDFX_TEXTURE_PITCH_ALIGN
+    } else {
+        CHOSEN_PITCH_ALIGN
+    }
 }
 
 /// The DXT format of a compressed pixel format.
@@ -1224,6 +1264,7 @@ fn make_for(
         return Err(DDERR_INVALIDCAPS);
     }
     let card = super::directdraw::is_card(cpu, dd);
+    let align = chosen_align(cpu, &caps, managed, card);
     let flip = caps[0] & DDSCAPS_FLIP != 0;
     if card && flip && caps[0] & DDSCAPS_PRIMARYSURFACE == 0 {
         // The card's flip chain is its front and back buffers.
@@ -1328,7 +1369,7 @@ fn make_for(
             // buffer's, whatever its width.
             voodoo::PITCH
         } else {
-            pitch_of(width, f.bits)
+            pitch_of(width, f.bits, align)
         };
         if managed {
             caps[0] |= DDSCAPS_SYSTEMMEMORY;
@@ -1401,7 +1442,7 @@ fn make_for(
         sub.height = (height >> level).max(1);
         sub.pitch = match dxt_format(&format) {
             Some(dxt) => dxt.size(sub.width, sub.height) as u32,
-            None => pitch_of(sub.width, format.bits),
+            None => pitch_of(sub.width, format.bits, align),
         };
         sub.mipmaps = levels - level;
         if version >= 7 {
@@ -2822,7 +2863,19 @@ pub fn get_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         Vec::new()
     };
-    let compression = if bpp == 16 { BI_BITFIELDS } else { 0 };
+    // On Windows 98 SE, the DC of a 16-bit surface has a BI_BITFIELDS
+    // DIB section with the 5-6-5 masks when the surface is 5-6-5, and a
+    // BI_RGB one, which GDI draws as 5-5-5, for any other masks: GDI
+    // writes white into an A4R4G4B4 texture as 7FFF. 24 and 32-bit
+    // surfaces get BI_RGB sections too, and GetObject gives a BI_RGB
+    // section's bit fields as 0 (fixtures/probe-getdc-16-bit).
+    // Lemmings Revolution fills its A4R4G4B4 textures through GetDC and
+    // converts them from 5-5-5 itself.
+    let rgb565 = (s.format.r, s.format.g, s.format.b) == (0xF800, 0x07E0, 0x001F);
+    let (compression, masks) = match bpp {
+        16 if rgb565 => (BI_BITFIELDS, [0xF800, 0x07E0, 0x001F]),
+        _ => (0, [0; 3]),
+    };
     let mut header = vec![0u8; 40];
     let words = [
         40,
@@ -2849,7 +2902,7 @@ pub fn get_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             bits: at,
             header,
             colors,
-            masks: [s.format.r, s.format.g, s.format.b],
+            masks,
             top_down: true,
             compression,
             section: 0,
@@ -3040,7 +3093,8 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else if desc.flags & DDSD_PITCH != 0 {
         desc.pitch
     } else {
-        pitch_of(width, format.bits)
+        // The program's memory, in system memory.
+        pitch_of(width, format.bits, CHOSEN_PITCH_ALIGN)
     };
     // The program's memory has to hold the pixels: blits copy them whole.
     let size = if dxt.is_some() {

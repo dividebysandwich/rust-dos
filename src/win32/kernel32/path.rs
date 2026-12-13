@@ -289,7 +289,9 @@ pub(super) fn get_full_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The 8.3 name of the entry `name` of the directory `dir` (a full
-/// path): its own on drives that have no long names.
+/// path): its own on drives that have no long names. The alias DOSBox's
+/// rule gave an entry gives the alias it has
+/// (`DiskController::old_alias_entry`).
 fn short_name(cpu: &Cpu, dir: &str, name: &str) -> String {
     let names = cpu.bus.disk.long_names(dir).unwrap_or_default();
     let upper = name.to_ascii_uppercase();
@@ -297,7 +299,9 @@ fn short_name(cpu: &Cpu, dir: &str, name: &str) -> String {
         .iter()
         .find(|(long, _)| long.eq_ignore_ascii_case(name))
         .or_else(|| names.iter().find(|(_, short)| *short == upper))
-        .map_or(upper, |(_, short)| short.clone())
+        .cloned()
+        .or_else(|| cpu.bus.disk.old_alias_entry(dir, name))
+        .map_or(upper, |(_, short)| short)
 }
 
 /// The path `path` with each name its 8.3 one, as GetShortPathNameA makes
@@ -602,6 +606,10 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     if is_root(full) {
         return Err(ERROR_ACCESS_DENIED);
     }
+    // A folder another program made since a read that lacked it is there
+    // (`look_again`), and the call fails with ERROR_ALREADY_EXISTS.
+    // `create_directory` looks again too, but answers access denied.
+    disk.look_again();
     if disk.exists(full) {
         return Err(ERROR_ALREADY_EXISTS);
     }
@@ -791,6 +799,7 @@ pub(super) fn copy_path(
         let full = full_path(cpu, from);
         return Err(not_found(cpu, &full));
     }
+    cpu.bus.disk.look_again();
     // A file copied to itself: there already.
     let same = full_path(cpu, from).eq_ignore_ascii_case(&full_path(cpu, to));
     if same || (fail_if_there && cpu.bus.disk.exists(to)) {
@@ -854,6 +863,10 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     if open_sharing(cpu, from).is_some() || super::loaded_module(cpu, from) {
         return Err(ERROR_ACCESS_DENIED);
     }
+    // A file another program made under the new name since a read that
+    // lacked it is there (`look_again`), so `name_taken` finds it and the
+    // move fails with ERROR_ALREADY_EXISTS, from another drive too.
+    cpu.bus.disk.look_again();
     let disk = &mut cpu.bus.disk;
     // So does another of the file's own names: Windows 98 renames "Third
     // file.txt" to its alias "THIRDF~1.TXT" (`rename_file`).
@@ -969,6 +982,10 @@ pub(crate) fn find_entries(cpu: &Cpu, dir: &str, pattern: &str) -> Result<Vec<Fi
     let listed = disk
         .list_directory_where(&spec, 0x16, &wanted)
         .map_err(|e| e as u32)?;
+    // A miss needs no long names: reading them stats the folder again.
+    if listed.is_empty() {
+        return Ok(Vec::new());
+    }
     // The long name of each short one, the first where two had one.
     let names = disk.long_names(dir).unwrap_or_default();
     let mut long = HashMap::new();
@@ -1005,6 +1022,16 @@ pub(crate) fn find_entries(cpu: &Cpu, dir: &str, pattern: &str) -> Result<Vec<Fi
         _ => 2,
     };
     entries.sort_by_key(dots);
+    // A name with a "~" that no entry has may be the alias DOSBox's rule
+    // gave one (`DiskController::old_alias_entry`): the search finds that
+    // entry, as CreateFileA does, by the alias it has.
+    if entries.is_empty()
+        && !has_wildcards(pattern)
+        && let Some((_, short)) = disk.old_alias_entry(dir, pattern)
+        && !short.eq_ignore_ascii_case(pattern)
+    {
+        return find_entries(cpu, dir, &short);
+    }
     Ok(entries)
 }
 

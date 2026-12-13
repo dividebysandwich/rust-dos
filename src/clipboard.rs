@@ -217,7 +217,7 @@ impl Clipboard {
             // Typed as Alt and the keypad type it: a keystroke with no
             // scan code, for the BIOS's buffer where the host keeps it.
             Some(LowInput::Char(byte)) if !bios && !full => {
-                keyboard::queue_keystroke(&mut cpu.bus, byte as u16);
+                keyboard::queue_typed_keystroke(cpu, byte as u16);
             }
             _ => {}
         }

@@ -13,7 +13,9 @@
 //! to the next, as long as what the pass reads of the clock stays the same:
 //!
 //! - a value read from the cells as they were at the pass's start moves as
-//!   it moved between the start and the end of the pass;
+//!   those cells moved between the start and the end of the pass, also
+//!   where a move took it to other cells, as a switch between threads
+//!   moves a count between the registers and a saved context;
 //! - MOV, INC, DEC, ADD, SUB, ADC and SBB (with the carry the recorded pass
 //!   had, as the model takes it), NEG and NOT work out a value that moves
 //!   by a step made of their operands' steps: modulo 2 to the operand's
@@ -26,9 +28,11 @@
 //!
 //! Then the cells must end the pass as the steps found make them: each
 //! value read from the start moves on by its step, so the passes after
-//! it start from cells that moved on by the same step again. Anything else
-//! leaves `of` with nothing, and the model runs the passes one by one as
-//! before.
+//! it start from cells that moved on by the same step again. A cell that
+//! a move filled from another, as that other was at the start, ends each
+//! pass as the other ended the pass before, so the other must end the
+//! pass moved on by a step or as it began. Anything else leaves `of` with
+//! nothing, and the model runs the passes one by one as before.
 //!
 //! The flags a comparison sets that something reads are the same in each
 //! pass as long as none of these crosses a bound: each operand, taken as a
@@ -115,6 +119,10 @@ impl Drift {
                     state[s] = None;
                     tags[s] = Tag::Fixed;
                 }
+                Run::Move { dst, src } => {
+                    state[dst] = state[src];
+                    tags[dst] = tags[src];
+                }
                 Run::Clock {
                     slot,
                     size,
@@ -143,16 +151,17 @@ impl Drift {
                         if !reads {
                             return Some(0);
                         }
-                        let (step, whole) = step_of(&state, &tags, &words, o.0, size)?;
-                        if !whole {
-                            return Some(step);
-                        }
-                        // As it was at the start: it moves as it moved in
-                        // the pass ran.
-                        let moved = read_operand(end, o, size)
-                            .wrapping_sub(read_operand(start, o, size))
+                        let from = match step_of(&state, &tags, &words, o.0, size)? {
+                            Moves::By(step) => return Some(step),
+                            Moves::AsStart(from) => from,
+                        };
+                        // As the cells from `from` were at the start: it
+                        // moves as they moved in the pass ran.
+                        let at = (Some(from), o.1);
+                        let moved = read_operand(end, at, size)
+                            .wrapping_sub(read_operand(start, at, size))
                             & mask;
-                        from_start.push((o.0?, size, moved));
+                        from_start.push((from, size, moved));
                         Some(moved)
                     };
                     let sd = step(dst, reads_dst)?;
@@ -217,8 +226,20 @@ impl Drift {
         // by their step: then the next pass starts from them moved on by
         // the step again.
         for &(slot, size, moved) in &from_start {
-            let (step, whole) = step_of(&state, &tags, &words, Some(slot), size)?;
-            if !whole && step != moved {
+            match step_of(&state, &tags, &words, Some(slot), size)? {
+                Moves::AsStart(from) if from == slot => {}
+                Moves::By(step) if step == moved => {}
+                _ => return None,
+            }
+        }
+        // A cell a move filled from another as it was at the start ends
+        // each pass as the other ended the pass before (`after`): the
+        // other must end as it began, or as a value worked out.
+        for (slot, tag) in tags.iter().enumerate() {
+            if let (Tag::Start(from), Some(_)) = (*tag, state[slot])
+                && from != slot
+                && matches!(tags[from], Tag::Start(other) if other != from)
+            {
                 return None;
             }
         }
@@ -228,12 +249,24 @@ impl Drift {
     /// The state at the end of the `j`th pass after the one `of` ran, from
     /// `end`, the state at its end.
     pub(super) fn after(&self, end: &State, j: u64) -> State {
+        // A byte at the end of the `k`th pass, but for one a move filled.
+        let at = |slot: usize, k: u64| match self.tags[slot] {
+            Tag::Of { word, byte } => {
+                let w = &self.words[word];
+                let value = w.value.wrapping_add(w.step.wrapping_mul(k as u32));
+                Some((value >> (8 * byte)) as u8)
+            }
+            _ => end[slot],
+        };
         let mut state = end.clone();
         for (slot, tag) in self.tags.iter().enumerate() {
-            if let (Tag::Of { word, byte }, Some(_)) = (*tag, state[slot]) {
-                let w = &self.words[word];
-                let value = w.value.wrapping_add(w.step.wrapping_mul(j as u32));
-                state[slot] = Some((value >> (8 * byte)) as u8);
+            if state[slot].is_none() {
+                continue;
+            }
+            match *tag {
+                Tag::Of { .. } => state[slot] = at(slot, j),
+                Tag::Start(from) if from != slot && j > 0 => state[slot] = at(from, j - 1),
+                _ => {}
             }
         }
         state
@@ -250,18 +283,26 @@ fn new_word(words: &mut Vec<Word>, size: u8, value: u32, step: u32) -> impl Fn(u
     move |byte| word.map_or(Tag::Fixed, |word| Tag::Of { word, byte })
 }
 
+/// How a value the pass reads moves from pass to pass (`step_of`).
+enum Moves {
+    /// By this step.
+    By(u32),
+    /// As the bytes from this slot were at the pass's start, by the step
+    /// `of` takes from how they moved in the pass it ran.
+    AsStart(usize),
+}
+
 /// How the `size` bytes from `slot` move from pass to pass, if they move
-/// by a step: the step, and whether they are as they were at the pass's
-/// start (whose step `of` takes from the pass it ran).
+/// by a step.
 fn step_of(
     state: &State,
     tags: &[Tag],
     words: &[Word],
     slot: Option<usize>,
     size: u8,
-) -> Option<(u32, bool)> {
+) -> Option<Moves> {
     let Some(slot) = slot else {
-        return Some((0, false));
+        return Some(Moves::By(0));
     };
     let tag = |i: usize| match state[slot + i] {
         None => Tag::Fixed,
@@ -269,12 +310,12 @@ fn step_of(
     };
     let n = size as usize;
     if (0..n).all(|i| tag(i) == Tag::Fixed) {
-        return Some((0, false));
-    }
-    if (0..n).all(|i| tag(i) == Tag::Start(slot + i)) {
-        return Some((0, true));
+        return Some(Moves::By(0));
     }
     match tag(0) {
+        Tag::Start(from) if (1..n).all(|i| tag(i) == Tag::Start(from + i)) => {
+            Some(Moves::AsStart(from))
+        }
         Tag::Of { word, byte: 0 }
             if words[word].size >= size
                 && (1..n).all(|i| {
@@ -285,7 +326,9 @@ fn step_of(
                         }
                 }) =>
         {
-            Some((words[word].step & crate::cpu::alu::size_mask(size), false))
+            Some(Moves::By(
+                words[word].step & crate::cpu::alu::size_mask(size),
+            ))
         }
         _ => None,
     }
@@ -437,10 +480,11 @@ mod tests {
     }
 
     /// A pass over counts in slots 0 to 11, with the clock read into
-    /// slots 12 to 15: counts that move by steps, as an idle loop's do, and
-    /// comparisons of them with values close to where their flags change,
-    /// with now and then what `Drift` doesn't follow. The flags something
-    /// reads are those of the pass with `clock`.
+    /// slots 12 to 15: counts that move by steps, as an idle loop's do,
+    /// moves of them between slots, and comparisons of them with values
+    /// close to where their flags change, with now and then what `Drift`
+    /// doesn't follow. The flags something reads are those of the pass
+    /// with `clock`.
     fn program(rng: &mut Rng, clock: impl Fn(Source, u64) -> u64) -> (Model, State) {
         use crate::cpu::alu::{ARITH, CF, OF, SF, ZF, size_mask};
         const CLOCK: usize = 12;
@@ -484,6 +528,18 @@ mod tests {
             }
             if rng.below(30) == 0 {
                 runs.push(Run::Kill(slot(rng)));
+                continue;
+            }
+            if rng.below(6) == 0 {
+                // A value moved to other cells, as a switch between
+                // threads moves the registers.
+                let (dst, src) = (slot(rng), slot(rng));
+                for i in 0..size as usize {
+                    runs.push(Run::Move {
+                        dst: dst + i,
+                        src: src + i,
+                    });
+                }
                 continue;
             }
             let op = rng.pick(&[

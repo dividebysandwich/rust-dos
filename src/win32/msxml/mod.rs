@@ -1123,7 +1123,7 @@ fn invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             ('L', Val::Int(n)) => *n as u32,
             ('O', Val::Bool(b)) => {
-                if *b {
+                if *b != 0 {
                     VARIANT_TRUE
                 } else {
                     0
