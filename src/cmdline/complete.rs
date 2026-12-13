@@ -4,7 +4,8 @@
 //! commands, the programs on the PATH and the other files and
 //! directories, but to a built-in typed in full first of all; the words
 //! after it to the files and directories (only the directories after
-//! CD, MD and RD), the variables after SET, and a variable after a '%'.
+//! CD, MD and RD; a CD's Joliet names only where the command opens the
+//! file, `opens`), the variables after SET, and a variable after a '%'.
 
 use crate::cpu::Cpu;
 use crate::dosstr;
@@ -61,10 +62,14 @@ pub fn candidates(cpu: &Cpu, typed: &[u8]) -> (usize, Vec<String>) {
         return (start, names);
     }
     let start = typed[word..].iter().rposition(|&b| matches!(b, b'\\' | b'/' | b':')).map_or(word, |i| word + i + 1);
-    let mut words = typed[segment..word].split(|&b| b == b' ').filter(|w| !w.is_empty());
-    let command = words.next();
+    // The command word ends where `split_command` ends it, so a switch
+    // attached to it (`dir/w`) leaves the built-in's name.
+    let before = dosstr::from_bytes(&typed[segment..word]);
+    let (command, rest) = crate::command::split_command(&before);
+    let command = (!command.is_empty()).then_some(command);
     let name = dosstr::from_bytes(&typed[word..]);
-    let is = |names: &[&str]| command.is_some_and(|c| names.iter().any(|n| c.eq_ignore_ascii_case(n.as_bytes())));
+    let is =
+        |names: &[&str]| command.is_some_and(|c| names.iter().any(|n| c.eq_ignore_ascii_case(n)));
     let names = match command {
         // The command itself, unless it has a path.
         // As in DOSBox, the programs here first, so Tab on an empty line
@@ -95,8 +100,9 @@ pub fn candidates(cpu: &Cpu, typed: &[u8]) -> (usize, Vec<String>) {
         }
         None => files(cpu, &name, false),
         Some(_) if is(&["CD", "CHDIR", "MD", "MKDIR", "RD", "RMDIR"]) => files(cpu, &name, true),
-        Some(_) if is(&["SET"]) && words.next().is_none() => variables(cpu, &name),
-        Some(_) => files(cpu, &name, false),
+        Some(_) if is(&["SET"]) && rest.trim().is_empty() => variables(cpu, &name),
+        Some(_) if opens(&is, rest) => files(cpu, &name, false),
+        Some(_) => listed_files(cpu, &name),
     };
     (start, names)
 }
@@ -130,17 +136,63 @@ fn is_program(name: &str) -> bool {
     [".BAT", ".COM", ".EXE"].iter().any(|ext| upper.ends_with(ext))
 }
 
+/// Whether the word after `rest`, the words that follow the command
+/// (`is` tells which), names a file the command opens or runs, and so
+/// can be a CD's Joliet name that an open finds, such as "SETUP.EXE" for
+/// SETUP_44: any word of TYPE, MORE, FIND, SORT and EDIT, the program of
+/// CALL and of LOADHIGH (after its switches), and the file of IF EXIST.
+/// Every other word completes to the DOS names (`listed_files`), which
+/// every command finds: COPY, DIR, DEL and REN, and programs such as
+/// XCOPY or ATTRIB, look the name up with a directory search (FindFirst,
+/// `matching_files`), which finds DOS names alone, and so may the
+/// command that IF, CALL or FOR runs.
+fn opens(is: &dyn Fn(&[&str]) -> bool, rest: &str) -> bool {
+    let words: Vec<String> = rest
+        .split_whitespace()
+        .map(str::to_ascii_uppercase)
+        .collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    is(&["EDIT", "FIND", "MORE", "SORT", "TYPE"])
+        || (is(&["CALL"]) && words.is_empty())
+        || (is(&["LH", "LOADHIGH"]) && words.iter().all(|w| w.starts_with('/')))
+        || (is(&["IF"]) && matches!(words[..], ["EXIST"] | ["NOT", "EXIST"]))
+}
+
 /// The files and directories beginning with `name` (which may have a
 /// path), the programs (.BAT, .COM, .EXE) first, then the others, each in
-/// order of name; only the directories with `dirs`.
+/// order of name; only the directories with `dirs`. Each is named as an
+/// open finds it (`DiskController::list_directory_by_open_names`).
 fn files(cpu: &Cpu, name: &str, dirs: bool) -> Vec<String> {
-    // "GA" looks for "GA*.*", "GAME.E" for "GAME.E*".
-    let mask = if name.rsplit(['\\', '/', ':']).next().is_some_and(|n| n.contains('.')) {
+    let mask = mask(name);
+    let entries = cpu.bus.disk.list_directory_by_open_names(&mask, 0x16);
+    sorted_names(entries, dirs)
+}
+
+/// `files`, each named as a directory search finds it, for the words
+/// that don't name a file their command opens (`opens`).
+fn listed_files(cpu: &Cpu, name: &str) -> Vec<String> {
+    let entries = cpu.bus.disk.list_directory(&mask(name), 0x16);
+    sorted_names(entries, false)
+}
+
+/// The search for the names beginning with `name`: "GA" looks for
+/// "GA*.*", "GAME.E" for "GAME.E*".
+fn mask(name: &str) -> String {
+    if name
+        .rsplit(['\\', '/', ':'])
+        .next()
+        .is_some_and(|n| n.contains('.'))
+    {
         format!("{}*", name)
     } else {
         format!("{}*.*", name)
-    };
-    let Ok(entries) = cpu.bus.disk.list_directory(&mask, 0x16) else {
+    }
+}
+
+/// The names of the entries a search listed as `files` orders them;
+/// only the directories with `dirs`.
+fn sorted_names(entries: Result<Vec<crate::disk::DosDirEntry>, u8>, dirs: bool) -> Vec<String> {
+    let Ok(entries) = entries else {
         return Vec::new();
     };
     let mut names: Vec<(bool, String)> = entries
@@ -159,7 +211,10 @@ fn path_programs(cpu: &Cpu, name: &str) -> Vec<String> {
     let mut names = Vec::new();
     for dir in path.split(';').map(str::trim).filter(|d| !d.is_empty()) {
         let dir = dir.trim_end_matches('\\');
-        let Ok(entries) = cpu.bus.disk.list_directory(&format!("{}\\{}*.*", dir, name), 0x06) else { continue };
+        let spec = format!("{}\\{}*.*", dir, name);
+        let Ok(entries) = cpu.bus.disk.list_directory_by_open_names(&spec, 0x06) else {
+            continue;
+        };
         names.extend(
             entries
                 .into_iter()
@@ -169,4 +224,98 @@ fn path_programs(cpu: &Cpu, name: &str) -> Vec<String> {
     }
     names.sort_by_key(|n| n.to_ascii_uppercase());
     names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::disk::{DriveKind, MountOptions};
+
+    /// On a disc whose primary names lost their extensions, Tab offers
+    /// the Joliet names DOS opens, so it finds the disc's programs.
+    #[test]
+    fn tab_finds_a_mangled_discs_programs_by_their_joliet_names() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let disc = crate::cdrom::iso9660::mangled_joliet_disc();
+        let cdrom = MountOptions {
+            kind: DriveKind::CdRom,
+            ..Default::default()
+        };
+        cpu.bus
+            .disk
+            .mount_memory_image(3, "MANGLED.ISO", disc.into(), cdrom)
+            .unwrap();
+        cpu.bus.disk.set_current_drive(3);
+
+        // "setup" + Tab, as on the disc it came from; SET comes after it.
+        assert_eq!(candidates(&cpu, b"setu").1, ["SETUP.EXE"]);
+        assert_eq!(candidates(&cpu, b"se").1, ["SETUP.EXE", "SET"]);
+        assert_eq!(candidates(&cpu, b"setup.").1, ["SETUP.EXE"]);
+        assert_eq!(candidates(&cpu, b"type d:rea").1, ["README.TXT"]);
+        assert_eq!(candidates(&cpu, b"data\\").1, ["GAME.EXE"]);
+        assert_eq!(candidates(&cpu, b"cd da").1, ["DATA_1"]);
+        // COPY, DEL, DIR, LS and REN search for the names they are given,
+        // and so do programs such as XCOPY and ATTRIB with FindFirst. A
+        // search finds only the DOS names, so "SETUP.EXE" isn't found
+        // there. The same goes for these commands with a switch attached,
+        // a batch file's or a program's arguments, and the command that
+        // IF, CALL or FOR runs: all of them get the DOS names.
+        for command in [
+            "copy",
+            "del",
+            "dir",
+            "erase",
+            "ls",
+            "ren",
+            "rename",
+            "dir/w",
+            "copy/b",
+            "del/p",
+            "xcopy",
+            "attrib",
+            "pkunzip -d",
+            "call x.bat",
+            "lh prog",
+            "if exist x copy",
+            "if errorlevel 1",
+            "call type",
+            "for %f in (a) do",
+        ] {
+            let typed = format!("{command} setu");
+            assert_eq!(
+                candidates(&cpu, typed.as_bytes()).1,
+                ["SETUP_44"],
+                "{command}"
+            );
+        }
+        assert_eq!(candidates(&cpu, b"copy data_1\\").1, ["GAME_01"]);
+        // The commands that open or run the file find the Joliet name.
+        for command in [
+            "type",
+            "more",
+            "edit",
+            "find \"x\"",
+            "sort <",
+            "if exist",
+            "if not exist",
+            "call",
+            "lh",
+            "lh /l:1",
+            "lh/s",
+        ] {
+            let typed = format!("{command} setu");
+            assert_eq!(
+                candidates(&cpu, typed.as_bytes()).1,
+                ["SETUP.EXE"],
+                "{command}"
+            );
+        }
+        let found = cpu.bus.disk.matching_files("SETUP.EXE").unwrap();
+        assert!(found.is_empty());
+        // Tab on an empty line starts at the program.
+        assert_eq!(
+            candidates(&cpu, b"").1.first().map(String::as_str),
+            Some("SETUP.EXE")
+        );
+    }
 }
