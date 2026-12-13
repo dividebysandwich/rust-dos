@@ -577,6 +577,11 @@ file of evidence. These rules always apply:
   configuration, around an emulator bug that a user would see: fix the
   bug at once ("A scene plays as a user would" in
   `docs/test-resources.md`).
+- A committed plan that stops working is how a regression shows. Fix
+  it at once: find why it fails on main, fix the emulator if main
+  broke the program, or the plan if it relied on wrong behaviour, and
+  tell the coordinator or maintainer. Never skip a broken plan, or
+  swap it for another program in a check, because it stopped working.
 - Committed test resources and evidence hold only what we wrote, hashes,
   counts, and our own probes' results. Never commit the files of
   programs that aren't ours, Windows or drivers, or what those programs
