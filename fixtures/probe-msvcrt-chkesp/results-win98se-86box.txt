@@ -1,5 +1,8 @@
 GetVersion C0000A04
 _chkesp found, ordinal 176 is it
-ZF set: returned, registers kept, ESP kept, ZF set
-ZF clear: exception 80000003, in _chkesp
+MSVCRT.DLL 6.00.8397.0
+ZF set: returned, registers kept, ESP kept, flags 045 before, 045 after
+handler 1: exception 80000003 at _chkesp+small, EIP at the address, context ESP -28 from the caller's, EBP another (-8)
+ZF clear, handler goes on: returned, registers kept, ESP kept, flags 001 before, 000 after
+ZF clear, no handler: exception 80000003, in _chkesp
 done

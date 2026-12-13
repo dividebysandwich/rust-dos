@@ -1,5 +1,0 @@
-GetVersion C0000A04
-_chkesp found, ordinal 176 is it
-ZF set: returned, registers kept, ESP kept, ZF set
-ZF clear: exception 80000003, in _chkesp
-done

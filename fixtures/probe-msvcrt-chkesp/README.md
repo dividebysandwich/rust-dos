@@ -1,19 +1,29 @@
 # MSVCRT.DLL's _chkesp on Windows 98 SE
 
 This probe was for #4163. Disney's Dinosaur calls `_chkesp`, which code
-built with Visual C++'s `/GZ` calls after each call through a pointer,
-with the flags of `cmp esi, esp`. The probe asks Windows 98 SE what the
-function does with ZF set and with ZF clear.
+built with Visual C++'s `/GZ` calls with the flags of a comparison of
+ESP with the value it should have. The probe asks Windows 98 SE what
+the function does with ZF set and with ZF clear.
 
-`chkesp.c` loads MSVCRT.DLL and finds `_chkesp` by name, and checks that
-ordinal 176 is the same function. It then calls it twice, with known
-values in EAX, EBX, ECX, EDX, ESI, EDI and EBP:
+`chkesp.c` loads MSVCRT.DLL, finds `_chkesp` by name, checks that
+ordinal 176 is the same function and logs the DLL's file version. It
+then calls `_chkesp` three times, with known values in EAX, EBX, ECX,
+EDX, ESI, EDI and EBP, and CF set as a marker:
 
-- with ZF set (`cmp esi, esi`), and logs whether the registers, ESP and
-  ZF came back as they were;
-- with ZF clear (`test esp, esp`), with an unhandled exception filter
-  set, and logs the exception the filter gets and whether its address
-  is in `_chkesp`, or that the call returned.
+- with ZF set (`cmp esi, esi`), and logs whether the registers and ESP
+  came back as they were, and the arithmetic flags (CF, PF, AF, ZF, SF
+  and OF) before and after;
+- with ZF clear (`test esp, esp`), under an exception handler of its
+  own on the FS:0 chain. The handler logs the exception, whether its
+  address is within 64 bytes of `_chkesp`, where the context's EIP is,
+  and the context's ESP and EBP as offsets from ESP before the call
+  (the return address is at -4). It lets the program go on with the
+  context as it is; if it were called again, it would step over the
+  breakpoint. The probe then logs the registers, ESP and the flags as
+  for the first call;
+- with ZF clear and no handler but an unhandled exception filter, and
+  logs the exception the filter gets and whether its address is in
+  `_chkesp`, or that the call returned.
 
 The log is `C:\CHK\CHK.TXT`.
 
@@ -45,7 +55,13 @@ The logs are `results-win98se-86box.txt` and `results-rust-dos.txt`
 
 ## Results
 
-- MSVCRT.DLL exports `_chkesp` as ordinal 176.
-- With ZF set it returns with every register, ESP and ZF as they were.
+- MSVCRT.DLL 6.00.8397.0 exports `_chkesp` as ordinal 176.
+- With ZF set it returns with every register, ESP and the arithmetic
+  flags as they were.
 - With ZF clear it raises EXCEPTION_BREAKPOINT (80000003h) at an
-  address in `_chkesp`, which the unhandled exception filter gets.
+  address in `_chkesp`, with EIP in the context at that address. The
+  context's ESP is 24 bytes below the return address and its EBP 4
+  bytes below it. A handler that lets the program go on is called once,
+  and the call returns with every register and ESP as they were, and
+  the arithmetic flags all clear.
+- With no handler, the unhandled exception filter gets the breakpoint.

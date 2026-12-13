@@ -17642,13 +17642,18 @@ fn a_program_catches_its_cxx_exceptions() {
     assert_eq!(code, 0);
 }
 
-/// MSVCRT's `_chkesp`, as code built with Visual C++'s /GZ calls it
-/// after a call through a pointer, with the flags of `cmp esi, esp`.
-/// A bit each in the exit code:
-/// 1  with ZF set, EAX, EBX, ECX, EDX, ESI, EDI, EBP and ESP kept
-/// 2  with ZF set, ZF still set after it
-/// 4  with ZF clear, EXCEPTION_BREAKPOINT, which the unhandled exception
-///    filter takes before the code after the call runs
+/// MSVCRT's `_chkesp`, as code built with Visual C++'s /GZ calls it,
+/// with the flags of a comparison of ESP. A bit each in the exit code,
+/// as Windows 98 SE does (fixtures/probe-msvcrt-chkesp):
+/// 1   with ZF set, EAX, EBX, ECX, EDX, ESI, EDI, EBP and ESP kept
+/// 2   with ZF set, ZF still set after it
+/// 4   with ZF clear, EXCEPTION_BREAKPOINT, which the unhandled exception
+///     filter takes before the code after the call runs
+/// 8   the context's ESP 24 bytes below the return address
+/// 16  the context's EBP 4 bytes below it
+/// 32  once the filter lets the program go on, the call returns with
+///     the registers and ESP kept
+/// 64  and with CF, PF, AF, ZF, SF and OF clear
 #[test]
 fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
     let imports: &[(&str, &[&str])] = &[
@@ -17664,56 +17669,93 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
         (edi, 0xD1D1_D1D1),
         (ebp, 0xE0E0_E0E0),
     ];
+    // CONTEXT's Ebp and Esp, and the arithmetic flags.
+    const CONTEXT_EBP: u32 = 0xB4;
+    const CONTEXT_ESP: u32 = 0xC4;
+    const ARITHMETIC: i32 = 0x8D5;
     let program = program(BASE, false, imports, &[0; 8], |a, l| {
         let (bits, saved_esp) = (l.at(0), l.at(4));
         let mut over_filter = a.create_label();
         // The filter, whose address the CALL over it pushes as
-        // SetUnhandledExceptionFilter's argument.
+        // SetUnhandledExceptionFilter's argument. It checks the
+        // exception and the context and lets the program go on.
         a.call(over_filter)?;
         a.mov(eax, dword_ptr(esp + 4))?;
         a.mov(ecx, dword_ptr(eax))?;
-        a.mov(ebx, dword_ptr(bits))?;
-        a.cmp(dword_ptr(ecx), 0x8000_0003u32 as i32)?;
-        bit_if_equal(a, 2)?;
-        a.push(ebx)?;
-        a.call(l.import(1))?;
-        a.int3()?;
+        a.mov(edx, dword_ptr(eax + 4))?;
+        for (check, bit) in [(0, 4), (1, 8), (2, 16)] {
+            let mut skip = a.create_label();
+            match check {
+                0 => a.cmp(dword_ptr(ecx), 0x8000_0003u32 as i32)?,
+                1 => {
+                    a.mov(eax, dword_ptr(saved_esp))?;
+                    a.sub(eax, 28)?;
+                    a.cmp(dword_ptr(edx + CONTEXT_ESP), eax)?
+                }
+                _ => {
+                    a.mov(eax, dword_ptr(saved_esp))?;
+                    a.sub(eax, 8)?;
+                    a.cmp(dword_ptr(edx + CONTEXT_EBP), eax)?
+                }
+            }
+            a.jne(skip)?;
+            a.or(dword_ptr(bits), bit)?;
+            a.set_label(&mut skip)?;
+        }
+        a.mov(eax, -1)?; // EXCEPTION_CONTINUE_EXECUTION
+        a.ret_1(4)?;
         a.set_label(&mut over_filter)?;
         a.call(l.import(0))?;
-        // ZF set: it returns with the registers and flags as they were.
-        a.push(ebp)?;
-        a.mov(dword_ptr(saved_esp), esp)?;
-        for (register, value) in KEPT {
-            a.mov(register, value)?;
-        }
-        a.cmp(esi, esi)?;
-        a.call(l.import(2))?;
-        a.pushfd()?;
-        let mut changed = a.create_label();
-        for (register, value) in KEPT {
-            a.cmp(register, value as i32)?;
+        // Each call: the registers loaded, the flags of `flags`, then
+        // bit `kept` when the registers and ESP come back as they were.
+        let call = |a: &mut CodeAssembler, zero: bool, kept: i32| {
+            a.push(ebp)?;
+            a.mov(dword_ptr(saved_esp), esp)?;
+            for (register, value) in KEPT {
+                a.mov(register, value)?;
+            }
+            if zero {
+                a.cmp(esi, esi)?;
+            } else {
+                a.test(esp, esp)?;
+                a.stc()?;
+            }
+            a.call(l.import(2))?;
+            a.pushfd()?;
+            let mut changed = a.create_label();
+            for (register, value) in KEPT {
+                a.cmp(register, value as i32)?;
+                a.jne(changed)?;
+            }
+            a.lea(eax, dword_ptr(esp + 4))?;
+            a.cmp(eax, dword_ptr(saved_esp))?;
             a.jne(changed)?;
-        }
-        a.lea(eax, dword_ptr(esp + 4))?;
-        a.cmp(eax, dword_ptr(saved_esp))?;
-        a.jne(changed)?;
-        a.or(dword_ptr(bits), 1)?;
-        a.set_label(&mut changed)?;
+            a.or(dword_ptr(bits), kept)?;
+            a.set_label(&mut changed)
+        };
+        // ZF set: it returns with the registers and flags as they were.
+        call(a, true, 1)?;
         let mut not_zero = a.create_label();
         a.popfd()?;
         a.jne(not_zero)?;
         a.or(dword_ptr(bits), 2)?;
         a.set_label(&mut not_zero)?;
         a.pop(ebp)?;
-        // ZF clear: the breakpoint, and the filter ends the program.
-        a.test(esp, esp)?;
-        a.call(l.import(2))?;
+        // ZF clear: the breakpoint, the filter, then the return.
+        call(a, false, 32)?;
+        let mut flags_set = a.create_label();
+        a.test(dword_ptr(esp), ARITHMETIC)?;
+        a.jne(flags_set)?;
+        a.or(dword_ptr(bits), 64)?;
+        a.set_label(&mut flags_set)?;
+        a.popfd()?;
+        a.pop(ebp)?;
         a.push(dword_ptr(bits))?;
         a.call(l.import(1))?;
         a.int3()
     });
     let (code, text) = run("chkesp", program);
-    assert_eq!(code, 7, "the checks that failed: {:03b} {}", !code & 7, text);
+    assert_eq!(code, 127, "the checks that failed: {:07b} {}", !code & 127, text);
 }
 
 /// A program whose functions make their frames with MSVCRT's
