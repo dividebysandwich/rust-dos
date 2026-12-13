@@ -1,0 +1,134 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-09-09 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "video.voodoo.triangles",
+     "activity.flips",
+     "activity.frames_drawn",
+     "icount",
+     "program"
+    ],
+    "/api/stats": [
+     "voodoo_renderer"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "game",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "game",
+    "ms": 190000,
+    "limit_ms": 260000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "x"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "game",
+    "ms": 200000,
+    "limit_ms": 270000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "game",
+    "ms": 201000,
+    "limit_ms": 271000
+   },
+   "shot": "new-game",
+   "input": [
+    {
+     "type": "key",
+     "key": "x"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "game",
+    "ms": 300000,
+    "limit_ms": 370000
+   },
+   "shot": "opening"
+  },
+  {
+   "after": {
+    "wait": "game",
+    "ms": 405000,
+    "limit_ms": 475000
+   },
+   "shot": "infirmary"
+  },
+  {
+   "after": {
+    "wait": "game",
+    "ms": 420000,
+    "limit_ms": 490000
+   },
+   "shot": "choice"
+  },
+  {
+   "after": {
+    "wait": "game",
+    "ms": 450000,
+    "limit_ms": 520000
+   },
+   "shot": "choice-30s"
+  },
+  {
+   "after": {
+    "wait": "game",
+    "ms": 480000,
+    "limit_ms": 550000
+   },
+   "shot": "choice-60s"
+  }
+ ]
+}
