@@ -19,11 +19,20 @@ flags and the code's CS.
 `build.sh` builds `R0INT3.EXE` with Open Watcom (`WATCOM` set to its
 folder). `tools/guest_probe.py` ran it on Windows 98 SE in 86Box from
 `WIN.INI`'s `run=` line, as `C:\R0INT3.EXE` with no arguments.
-`results-win98se-86box.txt` is its log, `C:\INT3.TXT`.
+`results-win98se-86box.txt` is its log, `C:\INT3.TXT`. To run it
+again, with `w98se.img` the installed image that
+[guest-probes.md](../../docs/guest-probes.md) makes:
+
+    rust-dos-lock shared --name guest-probe-ring0-int3 -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put fixtures/probe-ring0-int3/R0INT3.EXE='C:\R0INT3.EXE' \
+    --run 'C:\R0INT3.EXE' --log 'C:\INT3.TXT' --done done \
+    --out fixtures/probe-ring0-int3/results-win98se-86box.txt
 
 What Windows 98 SE does: the code ran at level 0 (CS 28h), and the INT
 3 returned to the next instruction. The program went on and ended
-normally.
+normally. The IDT's base in the log is an address, which can change
+from one machine or run to the next.
 
 The same program on rust-dos's built-in Windows at bc83f6175 logged
 the first three lines and ended at the INT 3, with "exception 03h in

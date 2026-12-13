@@ -1113,8 +1113,9 @@ fn is_irq(cpu: &Cpu, vector: u8) -> bool {
     (0..16).any(|irq| cpu.bus.pic.vector(irq) == vector)
 }
 
-/// A vector's trap in the ROM: an interrupt or exception at level 3, or a
-/// hardware interrupt in a program's level 0 code.
+/// A vector's trap in the ROM: an interrupt or exception at level 3, or
+/// in a program's level 0 code a hardware interrupt, a VxD call (INT
+/// 20h) or an INT 3. Any other exception at level 0 ends the program.
 pub fn idt(cpu: &mut Cpu, vector: u8) {
     let (ctx, error) = match gate_entry(cpu) {
         Some(Entry::User(ctx, error)) => (ctx, error),

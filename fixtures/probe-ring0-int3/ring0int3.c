@@ -1,10 +1,11 @@
 /* What Windows 98 does with an INT 3 at level 0 when no debugger is
    loaded. Windows 98 leaves the IDT writable from level 3, so the probe
    points an unused vector's gate at its own code, with level 3 allowed
-   to call it, and calls it with INT. That code, at level 0, runs INT 3,
-   then sets a flag and returns with IRETD. The probe logs whether the
-   code went on after the INT 3, to the file given as its argument
-   (C:\INT3.TXT by default). The gate is put back afterwards. */
+   to call it, and calls it with INT. That code, at level 0, sets a flag
+   and keeps its CS, runs INT 3, then sets a second flag and returns
+   with IRETD. The probe logs both flags and the CS, to the file given
+   as its argument (C:\INT3.TXT by default). The gate is put back
+   afterwards. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>

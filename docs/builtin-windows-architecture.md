@@ -293,7 +293,10 @@ the step that goes on when the procedure returns is kept in the thread
 (`Thread::vxd_call`), so a state saved while it runs goes on. The VxD's
 calls of VMM's services come through `INT 20h` as from any level 0 code;
 those the built-in Windows has in Rust are listed in
-`RUST_VMM_SERVICES`.
+`RUST_VMM_SERVICES`. An INT 3 in level 0 code goes on with the next
+instruction, as Windows 98's VMM does with no debugger loaded
+(`fixtures/probe-ring0-int3/`); any other exception there ends the
+program.
 
 ## Threads
 
