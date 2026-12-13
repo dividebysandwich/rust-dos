@@ -165,9 +165,14 @@ when the bug shows under it. Never use it for a bug in OpenGL drawing,
 in `cycles=auto` pacing or in the timing of live input.
 
 **Where these rules come from.** A study on one host (Core i7-13700HX,
-commit 48f7931f9, `-j 4`) ran four scenes for 12 guest seconds:
+commit 48f7931f9, `-j 4`) played the same 12 seconds of game time in
+each build. Each figure is dev's divided by release's. Time on the
+clock is how long the run took: 1.00x means dev kept up, 4.13x that it
+needed 4.13 times as long. CPU use is the processor time the emulator
+took: 7.09x with 1.00x on the clock means dev worked 7 times as hard
+but still had time to spare.
 
-| Scene | Fixed cycles | Dev wall time / release | Dev CPU time / release |
+| Scene | Fixed cycles | Dev's time on the clock | Dev's CPU use |
 | --- | ---: | ---: | ---: |
 | Prehistorik 2, level 1 (real mode) | 10,000 | 1.00x | 7.09x |
 | DOS Quake, demo1 at 640x480 (recompiler) | 300,000 | 1.00x | 1.49x |
