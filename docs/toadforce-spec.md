@@ -48,15 +48,15 @@ program or driver written for the card depends on the difference:
   the text had it at the blank. Raising it between ticks would take a
   second event path through the processor's loop.
 
-A third was amended to make the card what it copies, an AGP card:
+A third was amended to make the card an AGP card, as the emulator
+already charges its memory at AGP's clock:
 
 - Chapter 2: the status register read as 0000h, "no capability list".
-  Its CAP_LIST bit now reads as 1, and the AGP capability it announces
-  is at offsets that were reserved and read as 0. The GeForce4 MX 440
-  that the card copies is an AGP 4x card with Fast Writes. No driver or
-  program written for the card reads the status register: the
-  emulator's drivers don't, and rust-dos itself reads only the IDs and
-  the class.
+  Its CAP_LIST bit now reads as 1, and the AGP capability it announces,
+  4x with Fast Writes, is at offsets that were reserved and read as 0.
+  No driver or program written for the card reads the status register:
+  the emulator's drivers don't, and rust-dos itself reads only the IDs
+  and the class.
 
 Level 1's rules are Direct3D's, measured on Microsoft's own, where a game
 shows the difference or where following costs nothing. The card's contract

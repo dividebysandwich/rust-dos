@@ -168,11 +168,11 @@ arguments of each command. It is the one to follow where the two differ.
 One PCI function, class 03h/00h (VGA-compatible display controller), in
 the slot the other display adapters use (`S3_DEVICE` in `src/pci.rs`,
 with `Target::ToadForce`). Its configuration space has an AGP
-capability that offers 1x, 2x and 4x and Fast Writes, as the GeForce4
-MX 440 it copies did, and the emulator charges the CPU's writes to card
-memory at AGP's clock (`src/bus/video_bus.rs`). The card stays on bus
-0, as the Voodoo3 does: rust-dos has no host bridge, and so none of the
-PCI-to-PCI bridge behind which a real AGP card sits (#4132).
+capability that offers 1x, 2x and 4x and Fast Writes, and the emulator
+charges the CPU's writes to card memory at AGP's clock
+(`src/bus/video_bus.rs`). The card stays on bus 0, as the Voodoo3
+does: rust-dos has no host bridge, and so none of the PCI-to-PCI bridge
+behind which a real AGP card sits (#4132).
 
 The vendor ID is 1234h, which Bochs' and QEMU's VGA uses (as
 1234h:1111h), and the device ID is 7F01h. The subsystem vendor ID is
