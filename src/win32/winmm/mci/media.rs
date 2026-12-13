@@ -46,7 +46,8 @@ impl std::fmt::Debug for Media {
 impl Media {
     /// Reads the file `d`, for MPEGVideo (`mpeg`) or AVIVideo. None when
     /// the device doesn't play it. MPEGVideo, which plays through
-    /// DirectShow, also plays an AVI file's MPEG Layer-3 sound.
+    /// DirectShow, also plays an AVI file's MPEG-1 Layer II and MPEG
+    /// Layer-3 sound.
     pub fn parse(d: &[u8], mpeg: bool) -> Option<Media> {
         if d.starts_with(b"RIFF") {
             avi::parse_for(d, mpeg)

@@ -37,31 +37,39 @@ pub fn decode(data: Vec<u8>) -> Option<(u32, u16, Vec<u8>)> {
     if !(1..=2).contains(&channels) {
         return None;
     }
+    // Every frame's samples. symphonia's gapless playback, on by default,
+    // would trim the encoder delay that a LAME tag gives and, in a stream
+    // without a Xing or Info header, every frame past the count it
+    // estimates from the first frames' bitrate, which cuts off the end of
+    // VBR sound.
+    let options = AudioDecoderOptions::default().gapless(false);
     let mut decoder = symphonia::default::get_codecs()
-        .make_audio_decoder(&params, &AudioDecoderOptions::default())
+        .make_audio_decoder(&params, &options)
         .ok()?;
     let mut samples: Vec<i16> = Vec::new();
     let mut pcm = Vec::new();
-    loop {
-        let packet = match reader.next_packet() {
-            Ok(Some(packet)) => packet,
-            Ok(None) | Err(_) => break,
-        };
+    let mut decoded = false;
+    while let Ok(Some(packet)) = reader.next_packet() {
         if packet.track_id != track_id {
             continue;
         }
+        samples.clear();
         match decoder.decode(&packet) {
             Ok(buffer) => {
-                samples.clear();
                 buffer.copy_to_vec_interleaved::<i16>(&mut samples);
+                decoded = true;
             }
-            // A damaged frame is left out, as the decoder filter drops it.
-            Err(Error::DecodeError(_)) => continue,
+            // A frame that doesn't decode is its length of silence, which
+            // keeps the sound after it in step with the pictures, as an
+            // ADPCM block that doesn't decode does (avi.rs).
+            Err(Error::DecodeError(_)) => {
+                samples.resize(packet.dur.get() as usize * channels, 0);
+            }
             Err(_) => break,
         }
         pcm.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
     }
-    (!pcm.is_empty()).then_some((rate, channels as u16, pcm))
+    (decoded && !pcm.is_empty()).then_some((rate, channels as u16, pcm))
 }
 
 #[cfg(not(feature = "cdaudio"))]
