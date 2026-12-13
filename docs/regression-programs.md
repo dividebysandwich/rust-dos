@@ -844,6 +844,7 @@ Doesn't reach:
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
 | Where a Win32 process's command line and database are (`loader.rs`): every Win32 program | Shogo: Mobile Armor Division, its `briefing` scene (no plan in the repository yet), 150000 (#3750) | `GetCommandLineA` and fs:[30h], and the private reservations after the block, which move with it | `[W32]` `GetCommandLineA` | yes |
+| A process's standard handles (GetStdHandle, GetStartupInfoA, the C runtime's descriptors 0 to 2) and what CreateProcess passes a child | No One Lives Forever `fixtures/no-one-lives-forever-goty/menu-1600.plan.json`, setup `toadforce`, 200000 (#4111) | its GUI launcher, `NOLF.EXE`, started by DOS, starts the GUI `LITHTECH.EXE` with CreateProcessA and no STARTF_USESTDHANDLES; both and their DLLs ask for the three handles (126 calls) | `[W32]` `KERNEL32.GetStdHandle` | yes |
 | DirectInput | Beetle Crazy Cup `urock-race` (#2273) | 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` | `[W32]` DirectInput calls | yes |
 | | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
 | | Shipwreckers! `fixtures/shipwreckers/harbour.plan.json`, 150000 | buffered input: two devices with `DIPROP_BUFFERSIZE`, read with 2,116 `GetDeviceData` calls to `menu`+30 s; the plan's keys drive the menus and the ship (a228473d) | as above | yes |
