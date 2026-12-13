@@ -1,1 +1,2 @@
+C:\STD\STD.EXE redir > C:\STD\REDIR.TXT
 C:\STD\STD.EXE dos

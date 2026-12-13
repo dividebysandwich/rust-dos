@@ -1,16 +1,73 @@
 shell: flags 1, hStdInput 00000000, hStdOutput 00000000, hStdError 00000000
-  GetStdHandle(-10) = ffffffff, error 6, GetFileType 0
-  GetStdHandle(-11) = ffffffff, error 6, GetFileType 0
-  GetStdHandle(-12) = ffffffff, error 6, GetFileType 0
+  GetStdHandle(-10) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-11) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-12) = ffffffff, error 0, GetFileType 0
   MSVCRT 78000000
   fd 0: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
   fd 1: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
   fd 2: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
   _write(1) = -1, errno 9
-dos box: flags 401, hStdInput 00000000, hStdOutput 000011a2, hStdError 00000000
-  GetStdHandle(-10) = ffffffff, error 6, GetFileType 0
-  GetStdHandle(-11) = ffffffff, error 6, GetFileType 0
-  GetStdHandle(-12) = ffffffff, error 6, GetFileType 0
+child: flags 0, hStdInput 00000000, hStdOutput 00000000, hStdError 00000000
+  GetStdHandle(-10) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-11) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-12) = ffffffff, error 0, GetFileType 0
+console gui-parent: flags 0, hStdInput 00000000, hStdOutput 00000000, hStdError 00000000
+  GetStdHandle(-10) = 00000008, error 0, GetFileType 2
+  GetStdHandle(-11) = 0000000c, error 0, GetFileType 2
+  GetStdHandle(-12) = 00000010, error 0, GetFileType 2
+  console program: AllocConsole() = 0, error 1
+  FreeConsole() = 1, error 0
+  after FreeConsole: ffffffff (error 0) ffffffff (error 0) ffffffff (error 0)
+  after FreeConsole: AllocConsole() = 1, error 0
+  CreateProcessA("C:\STD\STD.EXE child", flags 0, inherit 0) = 1, error 0
+  CreateProcessA("C:\STD\STDC.EXE gui-parent", flags 0, inherit 0) = 1, error 0
+  WinExec(W16.EXE) = 8630
+win16: flags 1, hStdInput 00000000, hStdOutput 00000000, hStdError 00000000
+  GetStdHandle(-10) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-11) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-12) = ffffffff, error 0, GetFileType 0
+setnull: SetStdHandle(-11, NULL) = 0, error 6
+  GetStdHandle(-11) = ffffffff, error 0
+  with output set to NULL: AllocConsole() = 1, error 0
+alloc:
+  first: AllocConsole() = 1, error 0
+  second, with a console: AllocConsole() = 0, error 1
+alloc, after AllocConsole: flags 0, hStdInput 00000000, hStdOutput 00000000, hStdError 00000000
+  GetStdHandle(-10) = 00000008, error 0, GetFileType 2
+  GetStdHandle(-11) = 0000000c, error 0, GetFileType 2
+  GetStdHandle(-12) = 00000010, error 0, GetFileType 2
+after-alloc: flags 0, hStdInput 00000000, hStdOutput 00000000, hStdError 00000000
+  GetStdHandle(-10) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-11) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-12) = ffffffff, error 0, GetFileType 0
+flag-bad: flags 100, hStdInput 00000000, hStdOutput ffffffff, hStdError 00001234
+  GetStdHandle(-10) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-11) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-12) = ffffffff, error 0, GetFileType 0
+  CreateProcessA("C:\STD\STD.EXE after-alloc", flags 0, inherit 0) = 1, error 0
+  CreateProcessA("C:\STD\STD.EXE flag-bad", flags 100, inherit 1) = 1, error 0
+  FreeConsole() = 1, error 0
+  after FreeConsole: ffffffff (error 0) ffffffff (error 0) ffffffff (error 0)
+  after FreeConsole: AllocConsole() = 1, error 0
+alloc, after the second AllocConsole: flags 0, hStdInput 00000000, hStdOutput 00000000, hStdError 00000000
+  GetStdHandle(-10) = 00000008, error 0, GetFileType 2
+  GetStdHandle(-11) = 0000000c, error 0, GetFileType 2
+  GetStdHandle(-12) = 00000010, error 0, GetFileType 2
+  CreateProcessA("C:\STD\STD.EXE setnull", flags 0, inherit 0) = 1, error 0
+  CreateProcessA("C:\STD\STD.EXE alloc", flags 0, inherit 0) = 1, error 0
+redir: flags 401, hStdInput 00000000, hStdOutput 000011a2, hStdError 00000000
+  GetStdHandle(-10) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-11) = 0000000c, error 0, GetFileType 1
+  GetStdHandle(-12) = ffffffff, error 0, GetFileType 0
+  MSVCRT 78000000
+  fd 0: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
+  fd 1: _get_osfhandle 0000000c, osfhnd 0000000c, osfile 81
+  fd 2: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
+  _write(1) = 1, errno 0
+dos: flags 401, hStdInput 00000000, hStdOutput 000011a2, hStdError 00000000
+  GetStdHandle(-10) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-11) = ffffffff, error 0, GetFileType 0
+  GetStdHandle(-12) = ffffffff, error 0, GetFileType 0
   MSVCRT 78000000
   fd 0: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
   fd 1: _get_osfhandle ffffffff, osfhnd ffffffff, osfile c1
