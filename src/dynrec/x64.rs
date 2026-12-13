@@ -4374,12 +4374,17 @@ impl Gen<'_> {
             ; ja =>at
         );
         if p24 {
-            // As `narrow_addsub`'s `p24` and `round24` to nearest: a sum
-            // with its low 28 bits 0 needs the exact sum's error, which the
-            // routine works out; others round up from a half, or from a
-            // half where the single below is odd, and must stay normal.
+            // As `narrow_addsub`'s `p24` and `round24` to nearest. A sum
+            // with its low 29 bits 0 is a single, which the exact sum
+            // rounds to too: it is less than half a double's unit away.
+            // One halfway between two singles (low 28 bits 0, bit 28 set)
+            // needs the exact sum's error, which the routine works out.
+            // Others round up from a half, or from a half where the
+            // single below is odd, and must stay normal.
             dynasm!(self.ops
                 ; .arch x64
+                ; test edx, 0x1FFF_FFFF
+                ; jz =>store
                 ; test edx, 0x0FFF_FFFF
                 ; jz =>at
                 ; mov ecx, 0x0FFF_FFFF
