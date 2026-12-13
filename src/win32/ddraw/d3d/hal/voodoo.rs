@@ -837,10 +837,10 @@ fn fbi_combine(
     // only selects its texture and the unit can do what that stage does:
     // its arguments are the current one, the diffuse color and the texture
     // factor, without modifiers; it doesn't blend by a texture's alpha,
-    // which would be its own texture's; and its SUBTRACT takes the current
-    // one first, as the unit has the texture only as its other color. That
-    // stage's current argument is what the texture units hand on, the
-    // texture to `pick`.
+    // which would be its own texture's; and it takes the current one once
+    // at most, and first for SUBTRACT, as the unit has the texture only as
+    // its other color. That stage's current argument is what the texture
+    // units hand on, the texture to `pick`.
     let stage_or_after = |op: u32, args: [u32; 2]| -> (u32, u32, u32, bool) {
         let stage0 = (
             d.stage(0, op),
@@ -852,14 +852,15 @@ fn fbi_combine(
             return stage0;
         };
         let (op_n, b1, b2) = (d.stage(n, op), d.stage(n, args[0]), d.stage(n, args[1]));
-        let used = match op_n {
-            TOP_SELECTARG1 => [b1, b1],
-            TOP_SELECTARG2 => [b2, b2],
-            _ => [b1, b2],
+        let (used, twice) = match op_n {
+            TOP_SELECTARG1 => ([b1, b1], false),
+            TOP_SELECTARG2 => ([b2, b2], false),
+            _ => ([b1, b2], b1 == TA_CURRENT && b2 == TA_CURRENT),
         };
         let less_current = op_n == TOP_SUBTRACT && b1 != TA_CURRENT && b2 == TA_CURRENT;
         let drawn = op_n != TOP_DISABLE
             && op_n != TOP_BLENDTEXTUREALPHA
+            && !twice
             && !less_current
             && used
                 .iter()

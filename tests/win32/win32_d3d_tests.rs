@@ -6128,6 +6128,8 @@ fn a_stage_after_the_textured_ones_blends_by_the_current_alpha_in_argument_order
     // BLENDDIFFUSEALPHA(DIFFUSE, CURRENT) takes the diffuse color by its
     // alpha, which is opaque, all over. ADD(CURRENT, SPECULAR) of
     // vertices without a specular color adds black: the texture stays.
+    // ADD(CURRENT, CURRENT) doubles the texture's white and black, which
+    // stay as they are.
     let fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | 0x200;
     let color = [0x40, 0x60, 0x80];
     #[rustfmt::skip]
@@ -6135,6 +6137,7 @@ fn a_stage_after_the_textured_ones_blends_by_the_current_alpha_in_argument_order
         ("blend_current", true, TOP_BLENDCURRENTALPHA, [TA_CURRENT, TA_DIFFUSE], [[255; 3], color]),
         ("blend_diffuse", false, TOP_BLENDDIFFUSEALPHA, [TA_DIFFUSE, TA_CURRENT], [color, color]),
         ("add_specular", false, TOP_ADD, [TA_CURRENT, TA_SPECULAR], [[255; 3], [0; 3]]),
+        ("add_twice", false, TOP_ADD, [TA_CURRENT, TA_CURRENT], [[255; 3], [0; 3]]),
     ];
     for (name, alpha, op, [arg1, arg2], [left, right]) in cases {
         let steps = vec![
