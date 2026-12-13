@@ -15985,13 +15985,14 @@ fn bitmaps_load_rle8_codes_of_no_size() {
     assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
 }
 
-/// CreateMappedBitmap makes the bitmap of an RLE8 bitmap resource whose
-/// biSizeImage is 0, of the resource's size, but draws none of its
-/// codes into it: it draws them with StretchDIBits, which refuses such
-/// codes, as Windows 98 SE's COMCTL32 does
+/// CreateMappedBitmap, which also loads a toolbar's bitmap, draws an
+/// RLE8 bitmap resource whose biSizeImage is 0, reading its codes to
+/// the end of the resource as LoadBitmapA does, though StretchDIBits
+/// draws no codes of no size. On Windows 98 SE the display driver
+/// decides: the Voodoo3's draws them, the S3 Trio64's doesn't
 /// (fixtures/probe-rle-size-zero).
 #[test]
-fn create_mapped_bitmap_leaves_rle8_codes_of_no_size_undrawn() {
+fn create_mapped_bitmap_draws_rle8_codes_of_no_size() {
     let names: &[&str] = &[
         "CreateMappedBitmap",
         "CreateCompatibleDC",
@@ -16020,15 +16021,14 @@ fn create_mapped_bitmap_leaves_rle8_codes_of_no_size_undrawn() {
         a.push(esi)?;
         a.push(edi)?;
         a.call(l.import(2))?;
-        // The top left and the bottom right pixels aren't the codes'
-        // white.
+        // The top left and the bottom right pixels.
         for (bit, (x, y)) in [(1, (0, 0)), (2, (3, 1))] {
             a.push(y)?;
             a.push(x)?;
             a.push(edi)?;
             a.call(l.import(3))?;
             a.cmp(eax, 0xFF_FFFF)?;
-            check(a, true, bit)?;
+            check(a, false, bit)?;
         }
         a.mov(eax, ebx)?;
         a.ret()

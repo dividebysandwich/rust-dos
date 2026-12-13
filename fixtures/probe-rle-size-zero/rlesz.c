@@ -10,8 +10,8 @@
 
    Each case puts the codes somewhere, then:
    - CreateDIBitmap(CBM_INIT), read back with GetDIBits;
-   - SetDIBits onto a 16x4 bitmap of the screen's format filled with
-     index 7, read back with GetDIBits;
+   - SetDIBits onto an 8-bit 16x4 DIB section filled with index 7,
+     and its first index of each row;
    - SetDIBitsToDevice and StretchDIBits onto a 24-bit DIB section
      filled with 11h before each, and its first pixel of each row;
    - CreateDIBPatternBrushPt of the packed DIB.
@@ -24,7 +24,9 @@
    (rlesz.rc, rle.bmp from mkbmp.py, also with biSizeImage 0) through
    LoadBitmapA, LoadImageA, LoadImageA with LR_CREATEDIBSECTION, a
    dialog with a static SS_BITMAP control (STM_GETIMAGE), and
-   CreateMappedBitmap. It writes the resource out as C:\RLESZ\RLE.BMP
+   CreateMappedBitmap; and resource 102, the same bitmap with
+   biSizeImage 16, through CreateMappedBitmap and LoadBitmapA, for
+   comparison. It writes the resource out as C:\RLESZ\RLE.BMP
    and loads that with LoadImageA and LR_LOADFROMFILE, with and without
    LR_CREATEDIBSECTION, and with OleLoadPicture from a stream on its
    bytes. For each it logs whether there is a bitmap, its size, and its
@@ -174,20 +176,26 @@ static void run(const char *what, const BYTE *at, WORD bits,
 
     out += wsprintfA(out, "SetDIBits: ");
     save();
-    bm = CreateCompatibleBitmap(screen, 16, 4);
-    if (bm) {
-        struct dib sevens;
-        BYTE plain_rows[64];
-        header(&sevens, 8, BI_RGB, 0);
-        fill(plain_rows, sizeof plain_rows, 7);
-        SetDIBits(mem, bm, 0, 4, plain_rows, (BITMAPINFO *)&sevens,
-                  DIB_RGB_COLORS);
-        n = SetDIBits(mem, bm, 0, 4, at, (BITMAPINFO *)&d, DIB_RGB_COLORS);
-        out += wsprintfA(out, "%d, ", n);
-        dib_rows(bm);
-        DeleteObject(bm);
-    } else {
-        out += wsprintfA(out, "no bitmap\r\n");
+    {
+        struct dib eight;
+        BYTE *eight_bits = NULL;
+        HBITMAP target;
+        header(&eight, 8, BI_RGB, 0);
+        target = CreateDIBSection(mem, (BITMAPINFO *)&eight, DIB_RGB_COLORS,
+                                  (void **)&eight_bits, NULL, 0);
+        if (target) {
+            fill(eight_bits, 64, 7);
+            GdiFlush();
+            n = SetDIBits(mem, target, 0, 4, at, (BITMAPINFO *)&d,
+                          DIB_RGB_COLORS);
+            GdiFlush();
+            out += wsprintfA(out, "%d, rows %02x %02x %02x %02x\r\n", n,
+                             eight_bits[0], eight_bits[16], eight_bits[32],
+                             eight_bits[48]);
+            DeleteObject(target);
+        } else {
+            out += wsprintfA(out, "no section\r\n");
+        }
     }
     save();
 
@@ -367,6 +375,9 @@ static void resources(void)
     out += wsprintfA(out, "CreateMappedBitmap ...\r\n");
     save();
     show("CreateMappedBitmap", CreateMappedBitmap(self, 101, 0, NULL, 0));
+    show("CreateMappedBitmap 102",
+         CreateMappedBitmap(self, 102, 0, NULL, 0));
+    show("LoadBitmapA 102", LoadBitmapA(self, MAKEINTRESOURCEA(102)));
     if (found)
         from_file(self, found);
 }
