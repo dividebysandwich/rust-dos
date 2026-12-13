@@ -7,7 +7,8 @@
 //! with GetFileAttributes. Without it, the setup says that the machine
 //! has no ADPCM support and tells the player to install it from the CD.
 //!
-//! Each file is a DLL with the version resource of the real codec and no
+//! Each file is a DLL whose version resource has the real codec's version
+//! and file type, with the strings of the other built-in files, and no
 //! code: no entry point, as the real ones have none, and no DriverProc.
 //! The ACM doesn't load them: SYSTEM.INI's `[drivers32]` and the registry
 //! name no ACM driver unless a program's setup adds one (drivers.rs),
@@ -16,9 +17,10 @@
 //! their files aren't shown.
 //!
 //! The two aren't shown either while the `win32_dlls` folder's MSACM32
-//! replaces the built-in one, or the folder has a codec of their name:
-//! the loader looks on the disks before the folder, so a file shown here
-//! would be what OpenDriver loads in place of the folder's codec.
+//! replaces the built-in one, or the folder has a codec of their name
+//! (`dll_files::codecs`): the loader looks on the disks before the
+//! folder, so a file shown here would be what OpenDriver loads in place
+//! of the folder's codec.
 
 use crate::win32::verdll;
 use crate::win32::version::WindowsVersion;
@@ -26,6 +28,9 @@ use rust_dos_pe::{self as pe, Builder};
 
 /// Where each codec is based, as Windows 98 SE's are.
 const CODECS: [(&str, u32); 2] = [("MSADP32.ACM", 0x75D8_0000), ("IMAADP32.ACM", 0x75DA_0000)];
+
+/// The codecs' files' names.
+pub(in crate::win32) const NAMES: [&str; 2] = [CODECS[0].0, CODECS[1].0];
 
 /// RT_VERSION, the version resource's name, and the language it is in.
 const RT_VERSION: u16 = 16;
@@ -56,25 +61,27 @@ mod tests {
     use super::*;
     use verdll::Resource;
 
-    /// The file version (MS, LS) and the dwFileType and dwFileSubtype of
-    /// the version resource of `file`.
-    fn version_of(file: &[u8]) -> ((u32, u32), (u32, u32)) {
+    /// The file version (MS, LS), the dwFileOS, and the dwFileType and
+    /// dwFileSubtype of the version resource of `file`.
+    fn version_of(file: &[u8]) -> ((u32, u32), u32, (u32, u32)) {
         let resource = verdll::find_resource(file).unwrap();
         assert!(matches!(resource, Resource::Unicode(_)));
         let node = verdll::parse(&resource).unwrap();
         let at = |i: usize| u32::from_le_bytes(node.value[i..i + 4].try_into().unwrap());
-        ((at(8), at(12)), (at(36), at(40)))
+        ((at(8), at(12)), at(32), (at(36), at(40)))
     }
 
     /// Windows 98 SE's MSADP32.ACM and IMAADP32.ACM are 4.03.1998, an
-    /// installable driver (VFT_DRV, VFT2_DRV_INSTALLABLE).
+    /// installable driver (VFT_DRV, VFT2_DRV_INSTALLABLE) of
+    /// VOS_DOS_WINDOWS32 (10004h).
     #[test]
     fn the_codecs_have_windows_98s_version() {
-        let files = files(WindowsVersion::Win98Se);
-        let names: Vec<_> = files.iter().map(|(name, _)| name.as_str()).collect();
+        let shown = files(WindowsVersion::Win98Se);
+        let names: Vec<_> = shown.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["MSADP32.ACM", "IMAADP32.ACM"]);
-        for (_, file) in &files {
-            assert_eq!(version_of(file), ((0x0004_0003, 0x0000_07CE), (3, 8)));
+        for (name, file) in &shown {
+            let wanted = ((0x0004_0003, 0x0000_07CE), 0x0001_0004, (3, 8));
+            assert_eq!(version_of(file), wanted, "{name}");
         }
         let (_, file) = &files(WindowsVersion::Win95)[0];
         assert_eq!(version_of(file).0, (0x0004_0000, 0x0000_03B6));
