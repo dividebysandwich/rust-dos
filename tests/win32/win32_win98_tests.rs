@@ -3674,7 +3674,8 @@ fn a_directory_in_a_buffer_the_program_cant_reach_fails_the_call() {
 
 /// A program that loads QUARTZ.DLL with LoadLibraryExA's `flags` and
 /// frees it again, and ends with a bit for each time MSVCRT.DLL is in the
-/// process: before (1), while QUARTZ.DLL is loaded (2), after (4).
+/// process: before (1), while QUARTZ.DLL is loaded (2), after (4); and 8
+/// if the load failed.
 fn msvcrt_with_quartz(flags: i32) -> Vec<u8> {
     let names: &[&str] = &["LoadLibraryExA", "GetModuleHandleA", "FreeLibrary"];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
@@ -3700,6 +3701,11 @@ fn msvcrt_with_quartz(flags: i32) -> Vec<u8> {
         a.push(quartz)?;
         a.call(l.import(0))?;
         a.mov(esi, eax)?;
+        let mut loaded = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(loaded)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut loaded)?;
         here(a, 2)?;
         a.push(esi)?;
         a.call(l.import(2))?;
