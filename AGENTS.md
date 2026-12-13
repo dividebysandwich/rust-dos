@@ -133,15 +133,15 @@ when you aren't already running Clippy. Run a focused test if it can
 exercise the change. This workspace's test profile optimizes at level 1
 and keeps debug assertions and overflow checks.
 
-Use `--release` for performance measurements, comparisons for PR
-evidence, and game checks where timing or release behavior matters.
-Start with release for an unfamiliar game replay. For a quick local
-repro, reuse a suitable binary if it already contains the change. Use
-the default dev build (`cargo build --bin rust-dos`) when you need
+Use `--release` to measure an emulator change, for comparisons used as
+PR evidence, and for game checks where timing or release behavior
+matters. Start with release for an unfamiliar game replay. For a quick
+local repro, reuse a suitable binary if it already contains the change.
+Use the default dev build (`cargo build --bin rust-dos`) when you need
 its full debug symbols, or when it shortens the edit and check loop.
 
-For a repro you expect to repeat, time a representative rebuild with
-its cache in place and the replay to the same checkpoint. Count launch,
+For a repro you expect to repeat, record the elapsed time of a typical
+cached rebuild and its replay to the same checkpoint. Count launch,
 loading and all the runs planned per rebuild. Debug saves time when
 its build saving exceeds the extra wall time of those runs. Use wall
 time for this choice. In one study on a Windows host, both DOS scenes
