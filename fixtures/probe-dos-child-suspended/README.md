@@ -55,8 +55,11 @@ rust-dos-lock shared --name guest-probe-dossusp -- \
     --rust-dos-out fixtures/probe-dos-child-suspended/results-rust-dos-main.txt
 ```
 
-The logs are `results-win98se-86box.txt` and `results-rust-dos-main.txt`
-(main at a4f78dcf0), with CRLF turned into LF.
+The logs are `results-win98se-86box.txt`, `results-rust-dos-main.txt`
+(main at a4f78dcf0) and `results-rust-dos-branch.txt` (the branch at
+0e26fdae5, which starts the DOS program when the caller first waits or
+asks for its exit code: each file appears about 1977 ms after
+`CreateProcessA` returns, the two at once), with CRLF turned into LF.
 
 ## Results
 
