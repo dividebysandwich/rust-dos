@@ -171,8 +171,8 @@ The study behind these rows ran on one host (Core i7-13700HX) at commit
 
 Prehistorik 2 kept up only because 10,000 cycles leaves the host idle
 most of the time: at 7x the CPU, a higher setting falls behind. The
-study built with `-j 4`. Clean builds took 196 to 665 s in dev and 361
-to 667 s in release, in two passes. After a one-line change to the
+study built with `-j 4`. Clean builds took 196 to 665 s in dev and 256
+to 667 s in release, in two passes, as cargo's timing reports give them. After a one-line change to the
 library, with both caches warm, dev rebuilt in 70 s and release in
 230 s, so a warm dev rebuild saves about 160 s. The jobs also cap the
 threads rustc gives a crate's code (`docs/cargo-targets.md`), so with
