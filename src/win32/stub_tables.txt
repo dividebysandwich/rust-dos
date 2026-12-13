@@ -3386,6 +3386,8 @@ ListViewEditProc
 _TrackMouseEvent
 AnimateWndProc
 HotkeyWndProc
+DateTimeWndProc
+MonthCalWndProc
 
 DLL COMDLG32.DLL
 ChooseColorA
