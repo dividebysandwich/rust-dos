@@ -157,10 +157,14 @@ impl Copies {
     }
 
     /// Take out the copies `gone` picks, keeping the others in order.
+    /// `cached` asks for a surface's old copies before it makes a new
+    /// one, and a texture copied for the first time has none: a call
+    /// that takes none leaves the places as they are.
     fn take(&mut self, gone: impl Fn(&Cached) -> bool) -> Vec<Cached> {
-        let (taken, kept) = std::mem::take(&mut self.list).into_iter().partition(gone);
-        self.list = kept;
-        self.index();
+        let taken: Vec<Cached> = self.list.extract_if(.., |c| gone(c)).collect();
+        if !taken.is_empty() {
+            self.index();
+        }
         taken
     }
 
@@ -169,11 +173,17 @@ impl Copies {
         self.by_surface.clear();
     }
 
+    /// The places of the copies in `list`. A surface's list of places is
+    /// emptied and filled again, so that letting a copy go doesn't make
+    /// every other surface's list anew.
     fn index(&mut self) {
-        self.by_surface.clear();
+        for places in self.by_surface.values_mut() {
+            places.clear();
+        }
         for (place, copy) in self.list.iter().enumerate() {
             self.by_surface.entry(copy.surface).or_default().push(place);
         }
+        self.by_surface.retain(|_, places| !places.is_empty());
     }
 }
 
