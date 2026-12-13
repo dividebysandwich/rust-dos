@@ -127,6 +127,12 @@ code came in with them. Ask again only when:
 Don't ask again for a commit you made yourself on top of an approved
 one.
 
+A session is one run of the agent that got the approval, from the task
+it was given to the report that ends it, together with the agents it
+starts for that task. Pass those agents the approved hash and what the
+approval named. Work taken up again in a later run, or by another agent
+that wasn't started for it, is a new session.
+
 A program built from outside code, but not on this machine under such an
 approval, needs two approvals of its own, since the commit's hash doesn't
 show what is in it: one to download it, then one to run it, with where it
