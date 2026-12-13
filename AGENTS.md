@@ -129,9 +129,9 @@ it locally only when you can't use CI.
 
 Use the cheapest check that can answer the question. Clippy also checks
 compilation, so use `cargo check` for compile errors while iterating
-when you aren't already running Clippy. Run a focused test if it can
-exercise the change. This workspace's test profile optimizes at level 1
-and keeps debug assertions and overflow checks.
+when you aren't already running Clippy. When a test has to run
+locally, target the relevant case. This workspace's test profile
+optimizes at level 1 and keeps debug assertions and overflow checks.
 
 Use `--release` to measure an emulator change, for comparisons used as
 PR evidence, and for game checks where timing or release behavior
@@ -155,8 +155,9 @@ per profile is enough for that decision:
    binary already contains the edit. Use normal rebuild times for later
    edits that need another build.
 2. Time the replay from launch to the same checkpoint with the same
-   settings and input. Include boot and loading, or use equivalent
-   checkpoints made by each build if the repro permits that.
+   settings and input. Include boot and loading. If the repro can use
+   equivalent checkpoints made by each build, count checkpoint
+   preparation when a fresh one is needed.
 3. Add build time and the wall time of all replays per rebuild. For
    example, if dev saves 90 s at build time and adds 30 s per replay,
    dev wins for one or two replays. Three tie, and release wins for
