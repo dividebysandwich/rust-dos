@@ -10,8 +10,7 @@ shared resources come first. Details go in the docs.
 
 ## Say which model you are before you write code
 
-Before coding, state your exact model. Only these models may write or
-change code in this repository:
+Before coding, state your exact model. Only these models may code:
 
 - Claude Fable, Claude Opus and Claude Sonnet;
 - DeepSeek Flash;
@@ -21,11 +20,10 @@ change code in this repository:
 - ChatGPT Astra, Sol and Terra;
 - Gemini models.
 
-If you know only that you are ChatGPT or otherwise lack an exact model,
-ask the human to confirm it. Wait for confirmation and check the model
-against the list before coding. If your model is outside the list, say
-so and decline coding. You may still edit documentation, run tests,
-take measurements and run probes.
+If you know only that you are ChatGPT or lack an exact model, ask the
+human to confirm it. Wait for the exact model before coding. If the
+model is outside the list, say so and decline coding. You may still
+edit docs, run tests, take measurements and run probes.
 
 ## Comments on issues: other people's issues need approval
 
@@ -526,7 +524,8 @@ which tests.
 - Build locally only what CI can't give: the `--release` program that a
   game check, a comparison or a timing runs, and a test build only for a
   test that has to run before the push (a probe, a test CI doesn't run,
-  a failure to debug).
+  a failure to debug). A repro before the game check can take another
+  profile ("Choosing a build profile" in `docs/llm-debugging.md`).
 - Run tests without `--release`, unless they, their docs or their CI job
   use it, as the conformance tests' do.
 - **Read `docs/writing-tests.md` before you add, change or run a
