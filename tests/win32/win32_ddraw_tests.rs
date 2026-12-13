@@ -959,22 +959,32 @@ fn flip_status_says_a_locked_chain_cant_flip() {
 }
 
 /// Windows 98 SE rounds the rows of a system-memory offscreen surface
-/// up to 8 bytes (fixtures/probe-ddraw-sysmem-pitch). The surfaces here
-/// take the desktop's depth, where 3 pixels' rows tell 8 from 4 at
-/// every depth and 350 pixels' at 8, 16 and 24 bits.
+/// up to 8 bytes (fixtures/probe-ddraw-sysmem-pitch): 350 pixels of 16
+/// bits take 704 bytes, 3 of 8 bits take 8. A format of 0 bits leaves
+/// the surface at the desktop's depth.
 #[test]
 fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
-    for width in [3, 350] {
+    for (width, format) in [(3, 0), (350, 0), (350, 16), (3, 8), (13, 24)] {
         let mut d = data();
-        desc(
-            &mut d,
-            DESC,
-            DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT,
-            DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
-            width,
-            4,
-            0,
-        );
+        let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+        if format == 0 {
+            desc(&mut d, DESC, flags, caps, width, 4, 0);
+        } else {
+            desc(&mut d, DESC, flags | DDSD_PIXELFORMAT, caps, width, 4, 0);
+            let masks = match format {
+                8 => [0; 3],
+                16 => [0xF800, 0x07E0, 0x001F],
+                _ => [0xFF_0000, 0xFF00, 0xFF],
+            };
+            let pf = DESC + 0x48;
+            put32(&mut d, pf, 32);
+            put32(&mut d, pf + 4, if format == 8 { 0x60 } else { 0x40 });
+            put32(&mut d, pf + 12, format);
+            for (i, m) in masks.iter().enumerate() {
+                put32(&mut d, pf + 16 + 4 * i as u32, *m);
+            }
+        }
         put32(&mut d, LOCKED, 108);
         let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
             let mut c = Calls { next: 0 };
@@ -988,11 +998,14 @@ fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
             c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
             finish(a, l)
         });
-        let mut cpu = machine(&format!("sysmem_pitch_{width}"), program);
+        let mut cpu = machine(&format!("sysmem_pitch_{width}_{format}"), program);
         run_until_done(&mut cpu, data);
-        assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4]);
+        assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4], "{width} pixels, format {format}");
         // DDSURFACEDESC: lPitch at 10h, the format's dwRGBBitCount at 54h.
         let bits = peek(&cpu, data + LOCKED + 0x54);
+        if format != 0 {
+            assert_eq!(bits, format);
+        }
         let pitch = peek(&cpu, data + LOCKED + 0x10);
         let row = (width * bits).div_ceil(8);
         assert_eq!(pitch, row.next_multiple_of(8), "{width} pixels of {bits} bits");
