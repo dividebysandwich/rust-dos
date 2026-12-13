@@ -258,10 +258,11 @@ impl HostDirCache {
     /// reading the folder again.
     const TRUST: Duration = Duration::from_secs(1);
     /// Folders kept at most; the one looked at longest ago is dropped to
-    /// make room for another. Dropping any other would drop the folders
-    /// that every path goes through: Polaris SnoCross's race load looks
-    /// in more than 64 folders, and a folder dropped at random read its
-    /// parents again, up to 10,000 times in four seconds.
+    /// make room for another, so the folders that every path goes
+    /// through stay. Polaris SnoCross's race load looks in more than 64
+    /// folders: dropping whichever folder the map listed first, which
+    /// changes from run to run, two runs of its race scene read 1,273 and
+    /// 10,392 folders, and two runs this way 304 and 292.
     const MAX_DIRS: usize = 64;
     /// Searches kept at most: a program walking a tree has one open per
     /// level.
