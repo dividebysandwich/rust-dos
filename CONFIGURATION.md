@@ -1455,6 +1455,22 @@ otherwise, which is what the games it is for recommend, and a Pentium
 III unless `cpu` says otherwise (see `cpu` in
 [`[emulator]`](#emulator)).
 
+With a Pentium III or a later `cpu`, the processor's writes to the
+card's linear frame buffer take less emulated time than on a Voodoo3
+while a program of the built-in Windows runs: 5.625 ns for each 4 bytes
+whatever the width of the writes, against 15 ns a dword and 30 ns a byte
+or a word on a Voodoo3. A 1600x1200 frame in 32-bit colour takes 10.8 ms
+to write, against 28.8 ms in dwords: about 2.7 times less. The card
+takes them as AGP 4x Fast Writes, which came with the Pentium III's
+chipsets, and which a real PC uses only where the display driver has the
+processor's MTRRs map the frame buffer write-combining. Rust-DOS models
+no MTRRs (#4116), so it takes the built-in Windows, whose driver is its
+own, as the sign. A DOS program that a program of the built-in Windows
+starts counts as one of its programs. With `cpu=pentium_ii` or an older
+model, in a DOS program started from DOS, and in a Windows booted from a
+disk image, the card's writes cost what they cost on a Voodoo3. So do
+writes to a VESA mode's window at A0000h, and reads.
+
 | Setting | Values | What it does |
 |---|---|---|
 | `toadforce_memory` | 32, 64 (default), 128 | The megabytes of video memory the card has |
@@ -1928,15 +1944,18 @@ order.
   speed from it, and save states, `/api/status` and almanac reports carry
   the model the machine has. A `cpu` line wins: with a ToadForce, a model
   older than the Pentium II runs as set, with a line in the log that the
-  card's games expect a Pentium II or better. The settings window of an
-  earlier rust-dos wrote `cpu=486` into the configuration file it saved.
-  When the video card is changed to the ToadForce in the settings window, a
-  processor older than the Pentium II goes back to **(auto)**, and saving
-  comments out the `cpu` line; a processor picked after that stays. In a
-  file edited by hand, remove the `cpu` line, or press Delete on the
-  processor in the settings window, to have the card's default. A save state
-  keeps the processor it was saved with, so one saved with a ToadForce by an
-  earlier rust-dos loads as a 486.
+  card's games expect a Pentium II or better. Before the Pentium III, a
+  ToadForce also loses its AGP Fast Writes, so programs of the built-in
+  Windows write to its frame buffer at a Voodoo3's speed
+  ([ToadForce](#toadforce)). The settings window of an earlier rust-dos
+  wrote `cpu=486` into the configuration file it saved. When the video card
+  is changed to the ToadForce in the settings window, a processor older than
+  the Pentium II goes back to **(auto)**, and saving comments out the `cpu`
+  line; a processor picked after that stays. In a file edited by hand,
+  remove the `cpu` line, or press Delete on the processor in the settings
+  window, to have the card's default. A save state keeps the processor it
+  was saved with, so one saved with a ToadForce by an earlier rust-dos loads
+  as a 486.
 * `core` is what runs the programs' instructions: `auto` (the default)
   runs the interpreter, and the dynamic recompiler for a program from the
   moment it switches to protected mode until it ends, as DOSBox's

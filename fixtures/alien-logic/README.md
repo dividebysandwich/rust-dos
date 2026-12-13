@@ -33,6 +33,12 @@ the disc's CUE sheet and all six of its tracks.
   defaults doesn't change the scene. The installed drive is C: with an
   overlay and the disc is D:. 150000 cycles, from 1995-06-01 12:00:00.
   The named answers have the processor and the memory at every stop.
+- **The ToadForce:** `--setup toadforce` takes `toadforce.conf`, the
+  same machine with the ToadForce (`svga_toadforce`) and a Pentium. Its
+  VESA BIOS gives mode 101h through the same bank window, which the
+  card charges as uncached writes, one bus transaction each. The named
+  answers add `/api/stats` `instructions`, which a change in that
+  charge moves.
 - **What it reaches:**
   - VESA mode 101h (640x480, 256 colours) through the A0000h bank
     window, with no linear frame buffer: `video.vbe.mode` is `101` and
