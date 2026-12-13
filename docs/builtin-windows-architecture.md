@@ -1142,7 +1142,8 @@ Wine's.
   1.2.3 tests accept 95's, 98's and ME's answers alike, so they show
   that the Windows 98 setting breaks nothing, but not where 98 should
   answer differently from 95. Those differences come from the booted
-  images.
+  images, in 86Box, or in rust-dos where `docs/real-behaviour.md`
+  ("Real systems booted in rust-dos") allows it.
 - Installer archives: unit tests build InstallShield cabinets,
   InstallShield 3 archives and implode streams with a writer in the
   tests, as the PE tests build programs. A writer and a reader made from

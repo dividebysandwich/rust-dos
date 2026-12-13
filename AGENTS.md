@@ -465,8 +465,9 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   with the deterministic evidence. A change that needs timings stays a
   draft until they are taken.
 - **A question of what the real system does** is answered by a small
-  probe program on real Windows or on an emulated real PC (86Box), or
-  by documentation where `docs/real-behaviour.md` says it is enough. A
+  probe program on real Windows or on an emulated real PC (86Box), on
+  the real system booted in rust-dos where `docs/real-behaviour.md`
+  allows that, or by documentation where it says that is enough. A
   probe's source and output go in the pull request, where
   `docs/test-resources.md` says.
 
@@ -728,9 +729,9 @@ side effects) needs evidence of what the real system does. **Read
   vendor's, or Ralf Brown's Interrupt List for what a call takes and
   returns. Another emulator's source, such as DOSBox's, and code with
   no named source show what to probe, and don't count as evidence.
-  Real DOS or Windows booted inside rust-dos is an exception that the
-  description justifies, under the conditions in "Real systems booted
-  in rust-dos" there; the evidence pass reports one that isn't.
+  A probe on the real DOS or Windows booted inside rust-dos stands in
+  for 86Box only where both conditions in "Real systems booted in
+  rust-dos" there hold, and the description shows that they do.
 - A BIOS call is probed with `tools/bios_probe.py`, which runs the probe
   on five vendors' BIOSes in 86Box and on rust-dos, with no input. Where
   the BIOSes differ, say which one the emulator follows. A DOS or
