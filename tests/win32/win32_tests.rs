@@ -15986,18 +15986,15 @@ fn the_wide_resource_functions_find_and_enumerate_resources() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b} {text}", !code);
 }
 
-/// MsgWaitForMultipleObjects returns the index of a signaled object
-/// before the input: the input is the last of the things waited for, and
-/// as in WaitForMultipleObjects the first one ready is the answer. Rage
-/// Rally's setup waits this way for INSTMSIA.EXE to end, peeking at its
-/// messages without taking them, and waited for ever when the message
-/// it left in the queue came first.
+/// MsgWaitForMultipleObjects returns ready input before a signaled object
+/// when both are ready on entry, leaving the event signaled. Rage Rally's
+/// setup waits this way for INSTMSIA.EXE to end while peeking at messages.
 #[test]
-fn msg_wait_gives_a_signaled_object_before_the_input() {
+fn msg_wait_keeps_a_signaled_object_when_input_is_ready() {
     use Arg::I;
     let names: &[&str] = &[
         "CreateEventA",
-        "ResetEvent",
+        "WaitForSingleObject",
         "GetCurrentThreadId",
         "PeekMessageA",
         "PostThreadMessageA",
@@ -16026,19 +16023,25 @@ fn msg_wait_gives_a_signaled_object_before_the_input() {
         check(a, true, 0)?;
         let wait = [I(1), I(at(0)), I(0), I(0), I(QS_ALLINPUT)];
         call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
-        a.test(eax, eax)?;
+        a.cmp(eax, 1)?;
         check(a, false, 1)?;
-        // With the event reset, the message ends the wait.
+        // The wait leaves its event signaled and the message queued.
+        a.push(0)?;
         a.push(dword_ptr(at(0) as u64))?;
-        a.call(f("ResetEvent"))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.test(eax, eax)?;
+        check(a, false, 2)?;
         call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
         a.cmp(eax, 1)?;
-        check(a, false, 2)?;
+        check(a, false, 3)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
-    let (code, text) = run_files("msg_wait_object_first", &[("T.EXE", program)]);
-    assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
+    let (code, text) = run_files(
+        "msg_wait_ready_input",
+        &[("T.EXE", program)],
+    );
+    assert_eq!(code, 15, "the checks that failed: {:04b} {text}", !code & 15);
 }
 
 /// LoadImageA with LR_CREATEDIBSECTION of an RLE8 bitmap gives a DIB

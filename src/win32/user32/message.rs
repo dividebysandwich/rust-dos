@@ -2826,6 +2826,7 @@ pub fn msg_wait_for_multiple_objects_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u
 }
 
 const MWMO_WAITALL: u32 = 0x0001;
+const MWMO_ALERTABLE: u32 = 0x0002;
 const MWMO_INPUTAVAILABLE: u32 = 0x0004;
 
 fn msg_wait(
@@ -2838,6 +2839,7 @@ fn msg_wait(
 ) -> Option<u32> {
     super::input::poll(cpu);
     input_idle(cpu);
+    let alertable = flags & MWMO_ALERTABLE != 0;
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();
     let all = flags & MWMO_WAITALL != 0;
@@ -2847,9 +2849,13 @@ fn msg_wait(
         retained: SinceExcept2(flags & MWMO_INPUTAVAILABLE != 0),
         ..QueueWait::default()
     };
+    let input_ready = wait_ready(&cpu.bus.win32, tid, &wait, now);
+    let check_waitall_objects =
+        all && flags & MWMO_INPUTAVAILABLE != 0 && !alertable;
     // Windows 98 can return ready input even when a handle is invalid.
-    // Once blocked, WAITALL also needs the handles (probe-input-state).
-    if wait_ready(&cpu.bus.win32, tid, &wait, now) {
+    // Non-alertable WAITALL with INPUTAVAILABLE takes signaled objects
+    // before input.
+    if input_ready && !check_waitall_objects {
         return Some(count);
     }
     let mut objects = Vec::new();
@@ -2858,6 +2864,9 @@ fn msg_wait(
         match crate::win32::object::resolve(cpu, handle) {
             Some(id) => objects.push(id),
             None => {
+                if input_ready {
+                    return Some(count);
+                }
                 set_error(cpu, super::ERROR_INVALID_HANDLE);
                 return Some(0xFFFF_FFFF);
             }
@@ -2868,8 +2877,20 @@ fn msg_wait(
         all,
         deadline: None,
         timeout_result: thread::WAIT_TIMEOUT,
+        alertable: Since(crate::win32::kernel32::past_trap(cpu, alertable)),
         ..Wait::default()
     };
+    if input_ready {
+        if check_waitall_objects
+            && let Some(result) = thread::wait_now(cpu, &w)
+        {
+            return Some(result);
+        }
+        return Some(count);
+    }
+    if alertable && crate::win32::kernel32::run_apcs(cpu) {
+        return None;
+    }
     if !all && let Some(result) = thread::wait_now(cpu, &w) {
         return Some(result);
     }
@@ -4245,5 +4266,115 @@ pub(crate) mod tests {
             Some(FALSE)
         );
         assert_eq!(wait_for_any(&mut cpu), Some(thread::WAIT_TIMEOUT));
+    }
+
+    #[test]
+    fn ready_waitall_objects_win_only_with_inputavailable() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+
+        let handle = crate::win32::object::create(
+            &mut cpu,
+            Kind::Event {
+                manual: false,
+                signaled: false,
+            },
+            None,
+        );
+        cpu.bus.guest_write_32(0x10000, handle);
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[1, 0x10000, 0, QS_KEY, MWMO_WAITALL | MWMO_INPUTAVAILABLE],
+            ),
+            Some(1)
+        );
+        let id = crate::win32::object::resolve(&mut cpu, handle).unwrap();
+        assert_eq!(
+            cpu.bus.win32.objects.get(id).unwrap().kind,
+            Kind::Event {
+                manual: false,
+                signaled: false
+            }
+        );
+        cpu.bus.win32.objects.get_mut(id).unwrap().kind = Kind::Event {
+            manual: false,
+            signaled: true,
+        };
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[1, 0x10000, 0, QS_KEY, MWMO_WAITALL]
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            cpu.bus.win32.objects.get(id).unwrap().kind,
+            Kind::Event {
+                manual: false,
+                signaled: true
+            }
+        );
+        cpu.bus.win32.objects.get_mut(id).unwrap().kind = Kind::Event {
+            manual: false,
+            signaled: true,
+        };
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[1, 0x10000, 0, QS_KEY, MWMO_WAITALL | MWMO_INPUTAVAILABLE],
+            ),
+            Some(thread::WAIT_OBJECT_0)
+        );
+        assert_eq!(
+            cpu.bus.win32.objects.get(id).unwrap().kind,
+            Kind::Event {
+                manual: false,
+                signaled: false
+            }
+        );
+        assert_eq!(user(&mut cpu).queue(tid).unwrap().input.len(), 1);
+    }
+
+    #[test]
+    fn ready_input_still_wins_over_an_invalid_waitall_handle() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        cpu.bus.guest_write_32(0x10000, 0xFFFF_FFFC);
+
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[1, 0x10000, 0, QS_KEY, MWMO_WAITALL | MWMO_INPUTAVAILABLE],
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[
+                    1,
+                    0x10000,
+                    0,
+                    QS_KEY,
+                    MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE,
+                ],
+            ),
+            Some(1)
+        );
     }
 }

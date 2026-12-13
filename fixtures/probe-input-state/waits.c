@@ -4,7 +4,9 @@
 enum { KEY, POST, EVENT_FIRST, KEY_FIRST, KEY_AND_EVENT };
 static HWND window;
 static HANDLE event;
+static HANDLE main_thread;
 static FILE *out;
+static volatile DWORD apc_calls, apc_argument;
 static void checkpoint(const char *label)
 {
     fprintf(out, "start %s\n", label);
@@ -15,6 +17,19 @@ static void checkpoint(const char *label)
 
 static DWORD entered;
 static volatile DWORD arrival;
+
+static void CALLBACK apc_proc(ULONG_PTR argument)
+{
+    apc_calls++;
+    apc_argument = (DWORD)argument;
+}
+
+static DWORD WINAPI apc_producer(LPVOID arg)
+{
+    Sleep(200);
+    QueueUserAPC(apc_proc, main_thread, 0x5678);
+    return 0;
+}
 
 static void drain(void)
 {
@@ -132,6 +147,164 @@ static void object_case(const char *name, int kind, DWORD flags, int legacy)
     }
 }
 
+static void invalid_handle_case(void)
+{
+    HANDLE invalid = (HANDLE)0xdeadbeef;
+    DWORD result, error, status;
+    checkpoint("all+available invalid handle");
+    reset();
+    keybd_event('B', 48, 0, 0);
+    Sleep(80);
+    SetLastError(0);
+    result = MsgWaitForMultipleObjectsEx(1, &invalid, 0, QS_KEY,
+        MWMO_WAITALL | MWMO_INPUTAVAILABLE);
+    error = GetLastError();
+    status = GetQueueStatus(QS_KEY);
+    fprintf(out,
+        "all+available invalid handle result=%lu error=%lu key=%08lx\n",
+        result, error, status);
+    SetLastError(0);
+    result = MsgWaitForMultipleObjectsEx(1, &invalid, 0, QS_KEY,
+        MWMO_WAITALL | MWMO_INPUTAVAILABLE | MWMO_ALERTABLE);
+    error = GetLastError();
+    status = GetQueueStatus(QS_KEY);
+    fprintf(out,
+        "alertable all+available invalid handle result=%lu error=%lu "
+        "key=%08lx\n", result, error, status);
+}
+
+static void legacy_posted_case(void)
+{
+    DWORD result, state, status, tid = GetCurrentThreadId();
+    checkpoint("legacy ready posted and event");
+    reset();
+    SetEvent(event);
+    Sleep(80);
+    PostThreadMessage(tid, WM_APP, 0, 0);
+    SetLastError(0);
+    result = MsgWaitForMultipleObjects(1, &event, FALSE, 0, QS_ALLINPUT);
+    state = WaitForSingleObject(event, 0);
+    status = GetQueueStatus(QS_ALLINPUT);
+    fprintf(out,
+        "legacy ready posted and event result=%lu event=%lu key=%08lx\n",
+        result, state, status);
+}
+
+static void apc_entry_case(void)
+{
+    DWORD result, state;
+    checkpoint("alertable APC on entry");
+    reset();
+    apc_calls = apc_argument = 0;
+    QueueUserAPC(apc_proc, GetCurrentThread(), 0x1234);
+    result = MsgWaitForMultipleObjectsEx(1, &event, 0, 0, MWMO_ALERTABLE);
+    state = WaitForSingleObject(event, 0);
+    fprintf(out, "alertable APC on entry result=%lu calls=%lu argument=%lu event=%lu\n",
+        result, apc_calls, apc_argument, state);
+}
+
+static void apc_ready_case(void)
+{
+    MSG m;
+    BOOL key;
+    DWORD result, state, status;
+    checkpoint("alertable APC with input and event");
+    reset();
+    keybd_event('B', 48, 0, 0);
+    Sleep(80);
+    SetEvent(event);
+    apc_calls = apc_argument = 0;
+    QueueUserAPC(apc_proc, GetCurrentThread(), 0x2345);
+    result = MsgWaitForMultipleObjectsEx(1, &event, 0, QS_KEY,
+        MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE);
+    state = WaitForSingleObject(event, 0);
+    status = GetQueueStatus(QS_KEY);
+    key = PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_NOREMOVE);
+    fprintf(out, "alertable APC with input and event result=%lu event=%lu "
+        "key=%d calls=%lu argument=%lu status=%08lx\n",
+        result, state, !!key, apc_calls, apc_argument, status);
+}
+
+static void apc_ready_without_apc_case(void)
+{
+    MSG m;
+    DWORD result, state, status;
+    checkpoint("alertable input and event without APC");
+    reset();
+    keybd_event('B', 48, 0, 0);
+    Sleep(80);
+    SetEvent(event);
+    result = MsgWaitForMultipleObjectsEx(1, &event, 0, QS_KEY,
+        MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE);
+    state = WaitForSingleObject(event, 0);
+    status = GetQueueStatus(QS_KEY);
+    PeekMessage(&m, NULL, WM_KEYDOWN, WM_KEYDOWN, PM_NOREMOVE);
+    fprintf(out, "alertable input and event without APC result=%lu "
+        "event=%lu key=%08lx\n", result, state, status);
+}
+
+static void apc_input_without_event_case(void)
+{
+    DWORD result, calls, argument, status;
+    checkpoint("alertable input and APC without event");
+    reset();
+    keybd_event('B', 48, 0, 0);
+    Sleep(80);
+    apc_calls = apc_argument = 0;
+    QueueUserAPC(apc_proc, GetCurrentThread(), 0x4567);
+    result = MsgWaitForMultipleObjectsEx(0, NULL, 0, QS_KEY,
+        MWMO_ALERTABLE);
+    calls = apc_calls;
+    argument = apc_argument;
+    status = GetQueueStatus(QS_KEY);
+    fprintf(out, "alertable input and APC without event result=%lu "
+        "calls=%lu argument=%lu key=%08lx\n", result, calls, argument,
+        status);
+    MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+}
+
+static void apc_event_case(const char *name, DWORD flags)
+{
+    DWORD result, state, calls, argument, follow;
+    checkpoint(name);
+    reset();
+    SetEvent(event);
+    apc_calls = apc_argument = 0;
+    QueueUserAPC(apc_proc, GetCurrentThread(), 0x3456);
+    result = MsgWaitForMultipleObjectsEx(1, &event, 0, 0,
+        MWMO_ALERTABLE | flags);
+    state = WaitForSingleObject(event, 0);
+    calls = apc_calls;
+    argument = apc_argument;
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0,
+        MWMO_ALERTABLE);
+    fprintf(out, "%s result=%lu event=%lu calls=%lu argument=%lu "
+        "follow=%lu follow-calls=%lu follow-argument=%lu\n", name,
+        result, state, calls, argument, follow, apc_calls, apc_argument);
+}
+
+static void apc_blocked_case(void)
+{
+    HANDLE worker;
+    DWORD result, error = 0, id;
+    checkpoint("alertable APC during wait");
+    reset();
+    apc_calls = apc_argument = 0;
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
+        GetCurrentProcess(), &main_thread, THREAD_SET_CONTEXT, FALSE, 0))
+        error = GetLastError();
+    worker = error ? NULL : CreateThread(NULL, 65536, apc_producer, NULL, 0, &id);
+    result = worker ? MsgWaitForMultipleObjectsEx(0, NULL, 1000, 0,
+        MWMO_ALERTABLE) : WAIT_FAILED;
+    if (worker) {
+        WaitForSingleObject(worker, INFINITE);
+        CloseHandle(worker);
+        CloseHandle(main_thread);
+    }
+    fprintf(out, "alertable APC during wait result=%lu error=%lu calls=%lu "
+        "argument=%lu\n", result, error, apc_calls, apc_argument);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     Sleep(16000);
@@ -186,8 +359,21 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         MWMO_WAITALL | MWMO_INPUTAVAILABLE, 0);
     object_case("all+available key and event", KEY_AND_EVENT,
         MWMO_WAITALL | MWMO_INPUTAVAILABLE, 0);
+    object_case("alertable all+available key and event", KEY_AND_EVENT,
+        MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE, 0);
     object_case("legacy all event then key", EVENT_FIRST, 1, 1);
     object_case("legacy all key then event", KEY_FIRST, 1, 1);
+    object_case("ready legacy any", -1, 0, 1);
+    object_case("ready legacy all", -1, 1, 1);
+    legacy_posted_case();
+    apc_entry_case();
+    apc_event_case("alertable APC with wait-any event", 0);
+    apc_event_case("alertable APC with wait-all event", MWMO_WAITALL);
+    apc_blocked_case();
+    apc_ready_without_apc_case();
+    apc_input_without_event_case();
+    apc_ready_case();
+    invalid_handle_case();
     CloseHandle(event);
     fprintf(out, "done\n");
     fclose(out);

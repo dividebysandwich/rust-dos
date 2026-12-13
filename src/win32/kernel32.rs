@@ -26,6 +26,7 @@ pub(in crate::win32) use profile::{profile_entries, profile_int, profile_number,
 pub(crate) use profile::{profile_text_value, profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
+pub(crate) use sync::{past_trap, run_apcs};
 mod text;
 mod threads;
 pub(crate) mod time;

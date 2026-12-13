@@ -47,12 +47,25 @@ read key, including its retained status after the window is destroyed.
 A click through a transparent popup reaches the window behind it on the
 same thread.
 
-The wait probe adds an auto-reset event. Windows 98 SE reports the
-input index with MWMO_INPUTAVAILABLE and MWMO_WAITALL both set,
-including when the event is unsignaled. When the event is signaled it
-stays signaled until the subsequent WaitForSingleObject. WaitMessage
-then waits for a new timer message while the already read key stays
-queued.
+The wait probe adds an auto-reset event. With MWMO_WAITALL and
+MWMO_INPUTAVAILABLE, Windows 98 SE returns the input index when the
+event is unsignaled, and the object index when both are ready, consuming
+the event. Without MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx
+returns the input index and leaves the signaled event available. The
+legacy MsgWaitForMultipleObjects call also returns ready input first and
+leaves the signaled event available when both are ready on entry. The
+probe also checks that ready input wins over an invalid handle with both
+flags set.
+With MWMO_ALERTABLE, a queued APC runs before a signaled event, including
+on a zero-time wait. With MWMO_WAITALL and MWMO_INPUTAVAILABLE, ready
+input wins before APCs and objects, whether an APC is queued or not; the
+APC and event remain available after the wait.
+If the same wait blocks before a worker supplies key input and signals the
+event, it returns the object index and consumes the event. An invalid
+handle with ready input still returns the input index, including with
+MWMO_ALERTABLE.
+WaitMessage then waits for a new timer message while the already read
+key stays queued.
 
 ```
 wcl386 -q -bt=nt -l=nt_win -fe=wait.exe wait.c
@@ -109,8 +122,11 @@ corresponding `*-win98se-86box.txt`.
 - The waits probe compares the return index and auto-reset event
   state at entry and when a worker supplies key input and a signal
   after the wait starts. The legacy and extended blocked WAITALL
-  cases require both. The entry check returns the input index when
-  the key is already ready.
+  cases require both. Entry cases cover ready input with and without
+  a signaled event, both WAITALL flag combinations, both legacy wait
+  modes, and an invalid handle.
+  Alertable cases check APC precedence over ready events, ready input
+  with and without a queued APC, and an APC arriving during a blocked wait.
 - For WaitMessage the worker's arrival precedes the fallback timer.
   Fresh keyboard and posted changes are still visible after return.
   The timer-only case checks that a timer due after entry wakes the
