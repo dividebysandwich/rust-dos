@@ -110,7 +110,8 @@ Columns:
   `renderer` in `/api/status`). The Voodoo cards' OpenGL path never
   runs in deterministic mode, and `cycles=auto` and `max` pick their
   speed from the host: those take the form for runs that can't be
-  deterministic (AGENTS.md, end of "Comparing what two builds draw").
+  deterministic ("Deterministic comparisons" in
+  [comparing-builds.md](comparing-builds.md)).
 
 Under each table, "Doesn't reach" names programs a check ran and found
 outside the code where they look like they would reach it.
@@ -733,6 +734,7 @@ Doesn't reach:
 | DOS's EXEC of a Windows program under the `win32` setting (`win32::prepare`), and the built-in Windows' files shown with it (`dll_files::sync`) | Johnny Castaway's install disk, `fixtures/johnny-castaway/setup.plan.json`, 60000 (#3781) | an InstallShield Windows 3.1 setup typed at D:'s prompt; its stub only says it needs Windows | `[W32]` "The built-in Windows starts for SETUP.EXE (win32=auto in [emulator])", or nothing with `win32=false` | yes |
 | | Lands of Lore 2, `fixtures/lands-of-lore-2/dos-setup.plan.json`, 60000 (#3781) | an NE `SETUP.EXE` whose 36 KB DOS stub is the game's DOS setup | `[W32]` "... with a DOS program of its own in front ..." under `win32=auto` | yes |
 | | Alien Legacy, `fixtures/alien-legacy/install-solar.plan.json`, and Jorune: Alien Logic, `fixtures/alien-logic/intro.plan.json` (#3781) | DOS installers and games that EXEC programs and end processes, with no `win32` line, so the default applies | none: the 32 and 11 stops draw the same with `win32=auto` and `win32=false` | yes |
+| | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#4152) | at start it walks directories, the system directory among them, with FindFirstFileA and FindNextFileA in two loops; each loop gets two more entries when the system directory shows the built-in MSACM32's two codec files | `[W32]` `KERNEL32.FindNextFileA` "more" counts at 004D9824 and 004D90D6: 2626 on the branch, 2624 on main | yes |
 
 Doesn't reach:
 
@@ -1036,9 +1038,9 @@ that tier usually touches.
   are deterministic where the row's Det. column allows: a change to
   the ToadForce's OpenGL renderer is compared in GL env. A change to
   the Voodoo cards' OpenGL path or to `cycles=auto` or `max` takes the
-  form for runs that can't be deterministic, as a heavy run. AGENTS.md's
-  "Checks in proportion to the change" says which programs to time, and
-  when.
+  form for runs that can't be deterministic, as a heavy run. "What each
+  kind of change shows" in [comparing-builds.md](comparing-builds.md)
+  says which programs to time, and when.
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,

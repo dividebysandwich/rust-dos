@@ -25,6 +25,13 @@ doesn't show that branch's commits.
   Another person's name on a commit that isn't in main shows that. A
   maintainer's name proves nothing, since anyone can set it.
 - If it isn't clear where code comes from, treat it as outside code.
+- A file attached to a post isn't one of this repository's files, even
+  when its address is under the repository's. A commit that is on none
+  of this repository's branches, tags or pull requests isn't the
+  repository's either, and nor are its files: GitHub shows a fork's
+  commits under this repository's address too. A link to one is a link
+  outside this repository (AGENTS.md, "Links and attachments need
+  approval").
 
 ## What counts as running it
 

@@ -36,9 +36,11 @@
 //! (user32/winhelp/program.rs), which a shortcut runs to open a help
 //! file, and RUNDLL32.EXE (rundll32.rs), which a shortcut runs to call a
 //! function of a DLL. The system directory has REGSVR32.EXE
-//! (regsvr32.rs), which setups run to register a DLL, and the files of
+//! (regsvr32.rs), which setups run to register a DLL, the files of
 //! DirectX whose work the built-in DLLs do (directx_files.rs), which
-//! DirectX's setups compare with theirs.
+//! DirectX's setups compare with theirs, and the two ADPCM codecs built
+//! into MSACM32 (msacm32/codec_files.rs), which Crimson Skies' setup
+//! looks for.
 //!
 //! C:\WINDOWS\FONTS shows too: every Windows has it, and setups copy
 //! their fonts into it without making it. From the start of a program,
@@ -88,6 +90,22 @@ fn present(bus: &Bus) -> Vec<usize> {
         .collect()
 }
 
+/// The files of the built-in MSACM32's codecs (msacm32/codec_files.rs)
+/// there are: none while the `win32_dlls` folder's MSACM32 replaces the
+/// built-in one, and none of a name the folder has. OpenDriver loads a
+/// codec as LoadLibrary does, which looks on the disks before the folder
+/// (`loader::load_module`), so a file shown here would be loaded in
+/// place of the folder's codec, and it has no DriverProc.
+fn codecs(bus: &Bus) -> Vec<&'static str> {
+    if !bus.win32.shown() || loader::builtin_for(bus, super::msacm32::DLL.name).is_none() {
+        return Vec::new();
+    }
+    super::msacm32::codec_files::NAMES
+        .into_iter()
+        .filter(|name| loader::guest_file(bus, name).is_none())
+        .collect()
+}
+
 /// Show the built-in DLLs there are in the system directory, of the
 /// version of Windows the programs see, and the built-in programs and
 /// INI files in the Windows directory; none while the built-in Windows
@@ -98,7 +116,7 @@ fn present(bus: &Bus) -> Vec<usize> {
 pub fn sync(bus: &mut Bus) {
     let version = super::version::shown(&bus.win32);
     let waits = bus.win32.enabled && !bus.win32.shown();
-    let wanted = (version, present(bus), waits);
+    let wanted = (version, present(bus), codecs(bus), waits);
     if bus.win32.dll_files.as_ref() == Some(&wanted) {
         return;
     }
@@ -127,6 +145,12 @@ pub fn sync(bus: &mut Bus) {
         files.extend(
             super::directx_files::files(version)
                 .into_iter()
+                .map(|(name, file)| (name, file.into())),
+        );
+        files.extend(
+            super::msacm32::codec_files::files(version)
+                .into_iter()
+                .filter(|(name, _)| wanted.2.contains(&name.as_str()))
                 .map(|(name, file)| (name, file.into())),
         );
     }
@@ -205,9 +229,9 @@ fn programs(bus: &Bus) -> Vec<(String, Bytes)> {
 }
 
 /// The DLLs the system directory shows and the version of Windows they
-/// are of, and whether the built-in Windows waits to start on demand
-/// (`sync`).
-pub(super) type Shown = (WindowsVersion, Vec<usize>, bool);
+/// are of, the codec files it shows (`codecs`), and whether the built-in
+/// Windows waits to start on demand (`sync`).
+pub(super) type Shown = (WindowsVersion, Vec<usize>, Vec<&'static str>, bool);
 
 #[cfg(test)]
 mod tests {
@@ -250,5 +274,35 @@ mod tests {
         let mut b = ne::Builder::new("COMMDLG", ne::LIBMODULE);
         b.description("COMMDLG.DLL");
         assert_eq!(builtin16::of_file(&b.build()), None);
+    }
+
+    /// The codec files give way to the `win32_dlls` folder's codecs,
+    /// which OpenDriver would otherwise not reach: a codec the folder has
+    /// isn't shown, and neither is either one while the folder's MSACM32
+    /// replaces the built-in one. They follow the folder each time `sync`
+    /// runs, as the settings change.
+    #[test]
+    fn the_codec_files_give_way_to_the_folders() {
+        let root = std::env::temp_dir().join(format!("rust-dos-acm-{}", std::process::id()));
+        let (drive, folder) = (root.join("c"), root.join("dlls"));
+        std::fs::create_dir_all(&drive).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(drive);
+        cpu.bus.win32.enabled = true;
+        let shown = |cpu: &mut crate::cpu::Cpu| {
+            sync(&mut cpu.bus);
+            ["MSADP32.ACM", "IMAADP32.ACM"]
+                .map(|name| cpu.bus.disk.is_file(&format!(r"{SYSTEM_DIR}\{name}")))
+        };
+        assert_eq!(shown(&mut cpu), [true, true]);
+        cpu.bus.win32.guest_dlls = Some(folder.clone());
+        std::fs::write(folder.join("imaadp32.acm"), b"MZ").unwrap();
+        assert_eq!(shown(&mut cpu), [true, false]);
+        std::fs::write(folder.join("msacm32.dll"), b"MZ").unwrap();
+        cpu.bus.win32.guest_replace = vec!["msacm32".to_string()];
+        assert_eq!(shown(&mut cpu), [false, false]);
+        cpu.bus.win32.guest_dlls = None;
+        assert_eq!(shown(&mut cpu), [true, true]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

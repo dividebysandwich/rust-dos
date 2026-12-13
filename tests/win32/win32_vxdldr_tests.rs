@@ -5,8 +5,9 @@
 //! its data, which the code reaches through fixups. Its control
 //! procedure counts its system control messages in its data and answers
 //! W32_DEVICEIOCONTROL's codes, one of which calls VMM's
-//! Get_Cur_Thread_Handle and _GetThreadExecTime. The programs are PE
-//! files made with rust-dos-pe's builder, their code assembled with
+//! Get_Cur_Thread_Handle and _GetThreadExecTime, and another runs an
+//! INT 3 first, as Airline Tycoon's VXFLAT.VXD does. The programs are
+//! PE files made with rust-dos-pe's builder, their code assembled with
 //! iced; each ends with exit code 100 when every check passed, or with
 //! the number of the check that failed.
 
@@ -49,10 +50,12 @@ const DATA_SIZE: usize = 0x100;
 
 /// The test VxD's W32_DEVICEIOCONTROL codes: 1 gives the counts of its
 /// messages (opens, closes, initializations, exits), 2 the running
-/// thread's level 0 handle and run time, 3 fails with error 1234h.
+/// thread's level 0 handle and run time, 3 fails with error 1234h, 4
+/// runs an INT 3 and then gives the code back.
 const CODE_COUNTS: u32 = 1;
 const CODE_THREAD: u32 = 2;
 const CODE_FAILS: u32 = 3;
+const CODE_INT3: u32 = 4;
 const ERROR_OF_CODE_3: u32 = 0x1234;
 
 struct Layout {
@@ -199,6 +202,7 @@ fn control_procedure() -> Vec<u8> {
     let mut counts = a.create_label();
     let mut thread = a.create_label();
     let mut fails = a.create_label();
+    let mut int3 = a.create_label();
     a.cmp(eax, 0x1B).unwrap();
     a.je(init).unwrap();
     a.cmp(eax, 0x1C).unwrap();
@@ -234,6 +238,8 @@ fn control_procedure() -> Vec<u8> {
     a.je(thread).unwrap();
     a.cmp(ecx, CODE_FAILS as i32).unwrap();
     a.je(fails).unwrap();
+    a.cmp(ecx, CODE_INT3 as i32).unwrap();
+    a.je(int3).unwrap();
     a.mov(eax, ERROR_NOT_SUPPORTED as i32).unwrap();
     a.ret().unwrap();
 
@@ -275,6 +281,18 @@ fn control_procedure() -> Vec<u8> {
 
     a.set_label(&mut fails).unwrap();
     a.mov(eax, ERROR_OF_CODE_3 as i32).unwrap();
+    a.ret().unwrap();
+
+    // An INT 3, as Airline Tycoon's VXFLAT.VXD starts its handler of
+    // W32_DEVICEIOCONTROL with one, then ECX, the code, to the output
+    // through ESI's DIOCParams.
+    a.set_label(&mut int3).unwrap();
+    a.int3().unwrap();
+    a.mov(edi, dword_ptr(esi + 0x18)).unwrap();
+    a.mov(dword_ptr(edi), ecx).unwrap();
+    a.mov(edi, dword_ptr(esi + 0x20)).unwrap();
+    a.mov(dword_ptr(edi), 4).unwrap();
+    a.xor(eax, eax).unwrap();
     a.ret().unwrap();
     a.assemble(CONTROL as u64).unwrap()
 }
@@ -534,6 +552,34 @@ fn a_vxd_gets_the_thread_s_handle_and_run_time_from_vmm() {
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
     let (code, text) = run("vxdldr_thread", exe);
+    assert_eq!(code, PASSED, "{text}");
+}
+
+/// An INT 3 in the VxD's handler of W32_DEVICEIOCONTROL, as Airline
+/// Tycoon's VXFLAT.VXD starts its handler with one, goes on with the
+/// next instruction. On Windows 98 SE with no debugger loaded, an INT 3
+/// in level 0 code entered through an IDT gate goes on with the
+/// registers as they were (fixtures/probe-ring0-int3), and a VxD's INT
+/// 3 raises the same vector. The handler then has the code in ECX and
+/// the DIOCParams in ESI, writes the code to the output, and the call
+/// works. Ending the program at the INT gives FFh.
+#[test]
+fn an_int_3_in_a_vxd_s_control_procedure_goes_on() {
+    let exe = program(&data(), |a, l| {
+        open(a, l, FILE_NAME, HANDLE)?;
+        a.cmp(eax, INVALID_HANDLE_VALUE as i32)?;
+        let mut opened = a.create_label();
+        a.jne(opened)?;
+        call(a, l, "ExitProcess", &[1])?;
+        a.set_label(&mut opened)?;
+        request(a, l, HANDLE, CODE_INT3)?;
+        expect_eax(a, l, 1, 2)?;
+        expect_dword(a, l, RETURNED, 4, 3)?;
+        expect_dword(a, l, OUT, CODE_INT3, 4)?;
+        close(a, l, HANDLE, 5)?;
+        call(a, l, "ExitProcess", &[PASSED as u32])
+    });
+    let (code, text) = run("vxdldr_int3", exe);
     assert_eq!(code, PASSED, "{text}");
 }
 

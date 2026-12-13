@@ -53,5 +53,7 @@ fits what you want to play.
 | [cpu-tests.md](cpu-tests.md) | The CPU conformance suites against real hardware |
 | [dynrec.md](dynrec.md) | The dynamic recompiler |
 | [builtin-windows-architecture.md](builtin-windows-architecture.md) | How the built-in Windows is built |
+| [pull-requests.md](pull-requests.md) | For coding agents: a pull request's description, the review and what becomes of its findings, the checks before it is marked ready, and what workers and coordinators decide |
+| [writing-tests.md](writing-tests.md) | What makes a test catch a regression, where a test goes, how to run the ones that cover a change, and which CI jobs run which tests |
 | [merging-main.md](merging-main.md) | Merging main into a branch: the clashes to look for, when to build locally, and the steps for a save-state version both sides raised |
 | [AGENTS.md](../AGENTS.md) | How code and documentation are laid out, and how a pull request goes from draft to ready |
