@@ -63,6 +63,7 @@ static void reset(void)
 {
     keybd_event('A', 30, KEYEVENTF_KEYUP, 0);
     keybd_event('B', 48, KEYEVENTF_KEYUP, 0);
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
     Sleep(80);
     drain();
     ResetEvent(event);
@@ -283,6 +284,98 @@ static void apc_event_case(const char *name, DWORD flags)
         result, state, calls, argument, follow, apc_calls, apc_argument);
 }
 
+enum { READY_MOUSE, READY_POSTED, READY_PAINT, READY_TIMER };
+
+static void apc_queue_case(const char *name, int kind)
+{
+    MSG m;
+    DWORD mask, result, after_wait, follow, after_follow;
+    UINT timer = 0;
+    checkpoint(name);
+    reset();
+    if (kind == READY_MOUSE) {
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+        mask = QS_MOUSE;
+    } else if (kind == READY_POSTED) {
+        PostMessage(window, WM_APP, 0, 0);
+        mask = QS_POSTMESSAGE;
+    } else if (kind == READY_PAINT) {
+        InvalidateRect(window, NULL, TRUE);
+        mask = QS_PAINT;
+    } else {
+        timer = SetTimer(NULL, 0, 1, NULL);
+        Sleep(80);
+        mask = QS_TIMER;
+    }
+    apc_calls = apc_argument = 0;
+    QueueUserAPC(apc_proc, GetCurrentThread(), 0x6000 + kind);
+    result = MsgWaitForMultipleObjectsEx(0, NULL, 0, mask, MWMO_ALERTABLE);
+    after_wait = apc_calls;
+    if (kind == READY_MOUSE) {
+        PeekMessage(&m, window, WM_LBUTTONDOWN, WM_LBUTTONDOWN, PM_REMOVE);
+    } else if (kind == READY_POSTED) {
+        PeekMessage(&m, window, WM_APP, WM_APP, PM_REMOVE);
+    } else if (kind == READY_PAINT) {
+        if (PeekMessage(&m, window, WM_PAINT, WM_PAINT, PM_REMOVE))
+            DispatchMessage(&m);
+    } else {
+        PeekMessage(&m, NULL, WM_TIMER, WM_TIMER, PM_REMOVE);
+        KillTimer(NULL, timer);
+    }
+    if (kind == READY_MOUSE)
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+    after_follow = apc_calls;
+    fprintf(out, "%s result=%lu calls-after=%lu follow=%lu "
+        "calls-final=%lu argument=%lu\n", name, result, after_wait,
+        follow, after_follow, apc_argument);
+}
+
+static volatile DWORD sent_calls;
+static volatile DWORD sender_ready;
+
+static LRESULT CALLBACK probe_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_APP + 1) {
+        sent_calls++;
+        return 0;
+    }
+    return DefWindowProc(hwnd, msg, wp, lp);
+}
+
+static DWORD WINAPI sender(LPVOID arg)
+{
+    sender_ready = 1;
+    SendMessage(window, WM_APP + 1, 0, 0);
+    return 0;
+}
+
+static void apc_sent_case(void)
+{
+    HANDLE worker;
+    DWORD id, result, after_wait, follow;
+    MSG m;
+    checkpoint("alertable sent message and APC");
+    reset();
+    sent_calls = sender_ready = 0;
+    worker = CreateThread(NULL, 65536, sender, NULL, 0, &id);
+    while (!sender_ready)
+        Sleep(1);
+    Sleep(50);
+    apc_calls = apc_argument = 0;
+    QueueUserAPC(apc_proc, GetCurrentThread(), 0x7000);
+    result = MsgWaitForMultipleObjectsEx(0, NULL, 500, QS_SENDMESSAGE,
+        MWMO_ALERTABLE);
+    after_wait = apc_calls;
+    PeekMessage(&m, NULL, 0, 0, PM_NOREMOVE);
+    WaitForSingleObject(worker, INFINITE);
+    CloseHandle(worker);
+    follow = MsgWaitForMultipleObjectsEx(0, NULL, 0, 0, MWMO_ALERTABLE);
+    fprintf(out, "alertable sent message and APC result=%lu calls-after=%lu "
+        "sent=%lu follow=%lu calls-final=%lu argument=%lu\n", result,
+        after_wait, sent_calls, follow, apc_calls, apc_argument);
+}
+
 static void apc_blocked_case(void)
 {
     HANDLE worker;
@@ -307,11 +400,17 @@ static void apc_blocked_case(void)
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
+    WNDCLASS cls;
     Sleep(16000);
     out = fopen("C:\\PROBE.TXT", "w");
     setvbuf(out, NULL, _IONBF, 0);
     checkpoint("window");
-    window = CreateWindow("STATIC", "Input", WS_VISIBLE | WS_POPUP,
+    ZeroMemory(&cls, sizeof(cls));
+    cls.lpfnWndProc = probe_proc;
+    cls.hInstance = inst;
+    cls.lpszClassName = "InputProbe";
+    RegisterClass(&cls);
+    window = CreateWindow("InputProbe", "Input", WS_VISIBLE | WS_POPUP,
         0, 0, 500, 400, NULL, NULL, inst, NULL);
     SetForegroundWindow(window);
     SetFocus(window);
@@ -369,6 +468,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     apc_entry_case();
     apc_event_case("alertable APC with wait-any event", 0);
     apc_event_case("alertable APC with wait-all event", MWMO_WAITALL);
+    apc_queue_case("alertable mouse and APC", READY_MOUSE);
+    apc_queue_case("alertable posted message and APC", READY_POSTED);
+    apc_queue_case("alertable paint and APC", READY_PAINT);
+    apc_queue_case("alertable timer and APC", READY_TIMER);
+    apc_sent_case();
     apc_blocked_case();
     apc_ready_without_apc_case();
     apc_input_without_event_case();

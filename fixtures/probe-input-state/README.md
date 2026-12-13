@@ -60,6 +60,10 @@ With MWMO_ALERTABLE, a queued APC runs before a signaled event, including
 on a zero-time wait. With MWMO_WAITALL and MWMO_INPUTAVAILABLE, ready
 input wins before APCs and objects, whether an APC is queued or not; the
 APC and event remain available after the wait.
+For a ready mouse message, posted message, paint message, timer or sent
+message, Windows 98 SE also returns the input index before running the
+queued APC. The sent message is delivered first. The APC remains queued
+until the next alertable wait after the message is handled.
 If the same wait blocks before a worker supplies key input and signals the
 event, it returns the object index and consumes the event. An invalid
 handle with ready input still returns the input index, including with
