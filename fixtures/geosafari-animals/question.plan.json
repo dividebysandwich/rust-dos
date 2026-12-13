@@ -17,8 +17,8 @@
    "window": "none",
    "toadforce_gl": false,
    "renderer": [
-    "video.adapter",
-    "svga_toadforce"
+    "video.toadforce.renderer",
+    "software"
    ],
    "answers": {
     "/api/status": [
@@ -31,7 +31,8 @@
      "idle_skip.proofs",
      "idle_skip.skipped",
      "idle_skip.proving",
-     "idle_skip.failures"
+     "idle_skip.failures",
+     "idle_skip.costly"
     ]
    }
   }
