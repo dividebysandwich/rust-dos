@@ -1,0 +1,137 @@
+{
+ "cycles": 80000,
+ "start_time": "1996-10-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "copy"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.presents",
+     "activity.frames_drawn",
+     "icount"
+    ],
+    "/api/stats": [
+     "idle_skip.proofs",
+     "idle_skip.skipped",
+     "idle_skip.proving",
+     "idle_skip.failures"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 60000,
+   "shot": "s060"
+  },
+  {
+   "ms": 70000,
+   "shot": "choose-players",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 549,
+     "y": 163
+    }
+   ]
+  },
+  {
+   "ms": 74000,
+   "shot": "new-names",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 549,
+     "y": 163
+    }
+   ]
+  },
+  {
+   "ms": 78000,
+   "shot": "nicknames",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 38,
+     "y": 49
+    }
+   ]
+  },
+  {
+   "ms": 81000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 549,
+     "y": 330
+    }
+   ]
+  },
+  {
+   "ms": 87000,
+   "shot": "games",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 549,
+     "y": 140
+    }
+   ]
+  },
+  {
+   "ms": 93000,
+   "shot": "game-preview",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 549,
+     "y": 336
+    }
+   ]
+  },
+  {
+   "ms": 103000,
+   "shot": "game-started",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 549,
+     "y": 336
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "question-1"
+  },
+  {
+   "ms": 120000,
+   "shot": "question-1b"
+  }
+ ]
+}
