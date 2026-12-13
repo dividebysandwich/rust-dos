@@ -28,10 +28,10 @@ The scene uses `voodoo3.conf`: the built-in Windows 98 SE with an
   130 s, and OK on "Installation Complete" at 145 s. The game's
   configuration opens with "3Dfx Glide" picked: OK at 155 s, then Run
   at 165 s. The game opens Glide at 640x480 through the built-in
-  GLIDE3X.DLL: the intro film plays from about 185 s, the main menu is
-  up at 230 s, and the attract films follow it. Esc at 300 s goes back
-  to the menu (305 and 315 s), and the attract films start again by
-  330 s.
+  GLIDE3X.DLL: the screen is black at 185 s, the intro film shows by
+  200 s, the main menu is up at 230 s, and the attract films follow it.
+  Esc at 300 s goes back to the menu (305 and 315 s), and the attract
+  films start again by 330 s.
 - **What it reaches:** Glide 3 with the vertex layout set before
   `grSstWinOpen` (#4158). `video.voodoo.triangles` is in the answers.
 - **Limits:** the input is at fixed times, with no waits.

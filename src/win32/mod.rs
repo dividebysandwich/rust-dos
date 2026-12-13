@@ -2394,7 +2394,15 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dsound::process_ended(cpu, process.id, &tids);
     dinput::process_ended(cpu, process.id, &tids);
     winmm::process_ended(cpu, process.id, &tids);
-    glide::process_ended(cpu, process.id, &tids);
+    // A built-in DLL's image stays reserved after its last FreeLibrary
+    // (`loader::unmap`): this finds GLIDE3X.DLL in a process that freed
+    // it too, which `modules` no longer lists.
+    let glide3 = glide::DLL3.base;
+    let had_glide3 = process
+        .memory
+        .region(glide3)
+        .is_some_and(|r| r.start == glide3 && r.kind == memory::MEM_IMAGE);
+    glide::process_ended(cpu, process.id, had_glide3);
     opengl32::process_ended(cpu, process.id);
     dmusic::process_ended(cpu, process.id);
     dshow::process_ended(cpu, process.id);

@@ -528,11 +528,12 @@ fn resolution_size(resolution: u32) -> Option<(u32, u32)> {
 const RESOLUTIONS: u32 = 0x18;
 
 /// grSstWinOpen: Glide 2's, with Glide 3's resolutions, which returns a
-/// context. It sets window coordinates and a viewport and depth range
-/// of the whole screen, and keeps the vertex layout: grVertexLayout
-/// writes the context grSstSelect chose, and 3dfx's grSstWinOpen
-/// (initGC and assertDefaultState in gsst.c) leaves its layout alone.
-/// Die Hard Trilogy 2 sets its layout before it opens the card.
+/// context. It sets window coordinates and a viewport of the whole screen,
+/// and keeps the vertex layout and the depth range: grVertexLayout and
+/// grDepthRange write the context grSstSelect chose, and 3dfx's
+/// grSstWinOpen (initGC and assertDefaultState in gsst.c) leaves both
+/// alone. Die Hard Trilogy 2 sets its layout before it opens the card.
+/// The process's end takes them (`super::process_ended`).
 fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     let Some((w, h)) = resolution_size(a[1]) else {
         return Some(0);
@@ -549,9 +550,10 @@ fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
         return Some(0);
     }
     let (w, h) = api::screen_size(cpu);
-    let layout = g3(cpu).layout;
+    let (layout, depth_range) = (g3(cpu).layout, g3(cpu).depth_range);
     *g3(cpu) = State {
         layout,
+        depth_range,
         viewport: [0, 0, w as i32, h as i32],
         ..State::default()
     };
