@@ -689,7 +689,7 @@ fn pick_cd(cds: &[u8], current: Option<u8>, has_disc: impl Fn(u8) -> bool) -> Op
 
 /// The 64-bit FNV-1a hash of `bytes`: the same on every host and in every
 /// build, which `DefaultHasher` doesn't promise.
-fn fnv1a(bytes: &[u8]) -> u64 {
+pub(super) fn fnv1a(bytes: &[u8]) -> u64 {
     bytes
         .iter()
         .fold(0xCBF2_9CE4_8422_2325, |hash, &b| (hash ^ b as u64).wrapping_mul(0x0100_0000_01B3))
