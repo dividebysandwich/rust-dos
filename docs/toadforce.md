@@ -191,10 +191,13 @@ Pentium III's chipsets (the 440BX has none), and only while a program
 of the built-in Windows runs: a real PC needs a display driver that
 maps the frame buffer write-combining through the MTRRs, which rust-dos
 doesn't model (#4116), so the emulator takes its own Windows, whose
-driver is rust-dos's, as the sign. A DOS program, a Windows booted from
-a disk image, which has no driver for the card, and an older `cpu` keep
-the Voodoo3's charge of one clock a dword, as do writes to a VESA
-mode's window at A0000h, which is uncached, and all reads.
+driver is rust-dos's, as the sign. A DOS program started from DOS, a
+Windows booted from a disk image, which has no driver for the card, and
+an older `cpu` keep the Voodoo3's charge of one clock a dword, as do
+writes to a VESA mode's window at A0000h, which is uncached, and all
+reads. A DOS program that a program of the built-in Windows starts runs
+while that program waits for it (`win32::dosvm`), so it gets Fast
+Writes too.
 
 The vendor ID is 1234h, which Bochs' and QEMU's VGA uses (as
 1234h:1111h), and the device ID is 7F01h. The subsystem vendor ID is

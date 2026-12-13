@@ -1465,9 +1465,11 @@ byte or a word on a Voodoo3. A 1600x1200 frame in 32-bit colour takes
 real PC uses only where the display driver has the processor's MTRRs
 map the frame buffer write-combining. Rust-DOS models no MTRRs (#4116),
 so it takes the built-in Windows, whose driver is its own, as the sign.
-With `cpu=pentium_ii` or an older model, under DOS, and in a Windows
-booted from a disk image, the card's writes cost what they cost on a
-Voodoo3. So do writes to a VESA mode's window at A0000h, and reads.
+A DOS program that a program of the built-in Windows starts counts as
+one of its programs. With `cpu=pentium_ii` or an older model, in a DOS
+program started from DOS, and in a Windows booted from a disk image,
+the card's writes cost what they cost on a Voodoo3. So do writes to a
+VESA mode's window at A0000h, and reads.
 
 | Setting | Values | What it does |
 |---|---|---|
