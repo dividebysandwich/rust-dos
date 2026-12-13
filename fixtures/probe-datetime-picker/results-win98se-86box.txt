@@ -4,7 +4,7 @@ InitCommonControlsEx(ICC_DATE_CLASSES) = 1
 == create short date (Delphi's default), style 00000000
   handle ok
   client 182 x 17, style 50010000 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 03:32:01.950 dow 0
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:50:49.990 dow 0
   text "12/13/26" length 8
 DTM_GETMCCOLOR(0) = 00FFFFFF
 DTM_GETMCCOLOR(1) = 00000000
@@ -111,6 +111,9 @@ F4 came back, the timer had run 1 times
   DTM_GETMONTHCAL = null
   DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
   text "6/2/00" length 6
+DTM_SETSYSTEMTIME(0, 2000-06-02 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
 F4, round 3
     parent: WM_NOTIFY id 100 code -754
   timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
@@ -157,7 +160,7 @@ Home, End, Page Up:
 == create show none, style 00000002
   handle ok
   client 182 x 17, style 50010002 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 03:32:14.960 dow 0
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:51:01.960 dow 0
   text "12/13/26" length 8
 DTM_SETSYSTEMTIME(1, 0000-00-00 00:00:00.000) = 1 err 1234
   DTM_GETSYSTEMTIME = 1, 0000-00-00 00:00:00.000 dow 0
@@ -169,7 +172,7 @@ DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
 == create long date, style 00000004
   handle ok
   client 182 x 17, style 50010004 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 03:32:15.950 dow 0
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:51:02.950 dow 0
   text "Sunday, December 13, 2026" length 25
 DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
   DTM_GETSYSTEMTIME = 0, 2000-11-15 00:00:00.000 dow 3
@@ -178,8 +181,8 @@ DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
 == create time, style 00000009
   handle ok
   client 182 x 17, style 50010009 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 03:32:15.950 dow 0
-  text "3:32:15 AM" length 10
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:51:03.990 dow 0
+  text "4:51:03 AM" length 10
 DTM_SETSYSTEMTIME(0, 2000-11-15 13:45:30.000) = 1 err 1234
   DTM_GETSYSTEMTIME = 0, 2000-11-15 13:45:30.000 dow 3
   text "1:45:30 PM" length 10
@@ -187,7 +190,7 @@ DTM_SETSYSTEMTIME(0, 2000-11-15 13:45:30.000) = 1 err 1234
 == create up-down, style 00000001
   handle ok
   client 182 x 17, style 50010001 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 03:32:16.940 dow 0
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:51:03.990 dow 0
   text "12/13/26" length 8
 DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
   DTM_GETSYSTEMTIME = 0, 2000-11-15 00:00:00.000 dow 3

@@ -96,10 +96,11 @@ does:
   the focus back only when the program gives it.
 
 The logs differ in three places. The built-in COMCTL32 reports version
-4.70, as it did before this change. The clocks differ. And a click
-posted to the calendar (WM_LBUTTONDOWN and WM_LBUTTONUP with
+4.70, as it did before this change (#4110). The clocks differ. And a
+click posted to the calendar (WM_LBUTTONDOWN and WM_LBUTTONUP with
 PostMessage) closes Windows 98 SE's calendar with DTN_CLOSEUP and no
-date, where the built-in one picks the day as a mouse click does. A
-player's click is the mouse's, which picks the day on both, so the
-posted case is left as it is; with the day already picked, the mouse
-click that follows changes nothing on the branch.
+date, where the built-in one picks the day as a mouse click does, so
+the built-in picker also lacks the focus afterwards and gets an extra
+NM_SETFOCUS when the probe gives it back. A player's click is the
+mouse's, which picks the day on both with the same notifications (the
+round after, from the same date), so the posted case is left as it is.

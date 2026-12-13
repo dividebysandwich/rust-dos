@@ -4,7 +4,7 @@ InitCommonControlsEx(ICC_DATE_CLASSES) = 1
 == create short date (Delphi's default), style 00000000
   handle ok
   client 182 x 17, style 50010000 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:07:38.481 dow 0
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 06:48:07.434 dow 0
   text "12/13/26" length 8
 DTM_GETMCCOLOR(0) = 00FFFFFF
 DTM_GETMCCOLOR(1) = 00000000
@@ -114,17 +114,22 @@ F4 came back, the timer had run 1 times
   DTM_GETMONTHCAL = null
   DTM_GETSYSTEMTIME = 0, 2000-06-20 00:00:00.000 dow 2
   text "6/20/00" length 7
+DTM_SETSYSTEMTIME(0, 2000-06-02 00:00:00.000) = 1 err 1234
+  DTM_GETSYSTEMTIME = 0, 2000-06-02 00:00:00.000 dow 5
+  text "6/2/00" length 6
     parent: WM_NOTIFY id 100 code -7
 F4, round 3
     parent: WM_NOTIFY id 100 code -754
   timer, inside F4: DTM_GETMONTHCAL = a window "SysMonthCal32"
-  MCM_GETCURSEL = 1, 2000-06-20 00:00:00.000 dow 2
+  MCM_GETCURSEL = 1, 2000-06-02 00:00:00.000 dow 5
   MCM_GETCOLOR(2) = 00800000
   calendar at 4,-1 from the picker's corner, 190 x 153, style 94800000 exstyle 00000000
   GetParent the dialog, owner the dialog, focus the picker, capture none, active the dialog
   MCM_HITTEST: day 20 at 56,92, = 00020001
   clicking there with the mouse
     parent: WM_NOTIFY id 100 code -8
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-20 00:00:00.000 dow 2
+    parent: WM_NOTIFY id 100 code -759 flag 0 time 2000-06-20 00:00:00.000 dow 2
     parent: WM_NOTIFY id 100 code -753
 F4 came back, the timer had run 1 times
   DTM_GETMONTHCAL = null
@@ -159,7 +164,7 @@ Home, End, Page Up:
 == create show none, style 00000002
   handle ok
   client 182 x 17, style 50010002 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:07:43.852 dow 0
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 06:48:12.905 dow 0
   text "12/13/26" length 8
 DTM_SETSYSTEMTIME(1, 0000-00-00 00:00:00.000) = 1 err 1234
   DTM_GETSYSTEMTIME = 1, 0000-00-00 00:00:00.000 dow 0
@@ -171,7 +176,7 @@ DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
 == create long date, style 00000004
   handle ok
   client 182 x 17, style 50010004 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:07:44.252 dow 0
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 06:48:13.305 dow 0
   text "Sunday, December 13, 2026" length 25
 DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
   DTM_GETSYSTEMTIME = 0, 2000-11-15 00:00:00.000 dow 3
@@ -180,8 +185,8 @@ DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
 == create time, style 00000009
   handle ok
   client 182 x 17, style 50010009 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:07:44.552 dow 0
-  text "4:07:44 AM" length 10
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 06:48:13.605 dow 0
+  text "6:48:13 AM" length 10
 DTM_SETSYSTEMTIME(0, 2000-11-15 13:45:30.000) = 1 err 1234
   DTM_GETSYSTEMTIME = 0, 2000-11-15 13:45:30.000 dow 3
   text "1:45:30 PM" length 10
@@ -189,7 +194,7 @@ DTM_SETSYSTEMTIME(0, 2000-11-15 13:45:30.000) = 1 err 1234
 == create up-down, style 00000001
   handle ok
   client 182 x 17, style 50010001 exstyle 00000200
-  DTM_GETSYSTEMTIME = 0, 2026-12-13 04:07:44.852 dow 0
+  DTM_GETSYSTEMTIME = 0, 2026-12-13 06:48:13.905 dow 0
   text "12/13/26" length 8
 DTM_SETSYSTEMTIME(0, 2000-11-15 00:00:00.000) = 1 err 1234
   DTM_GETSYSTEMTIME = 0, 2000-11-15 00:00:00.000 dow 3
