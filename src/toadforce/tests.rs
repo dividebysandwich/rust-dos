@@ -475,6 +475,9 @@ fn a_saved_card_loads_as_it_was() {
     rig.write(regs::IRQ_ENABLE, regs::IRQ_VBLANK);
     rig.write(regs::PALETTE + 4, 0xABCDEF);
     rig.card.pci.write(0x13, 0xC0);
+    // The AGP command register's AGP_ENABLE, 4x.
+    rig.card.pci.write(0x4C, 0x04);
+    rig.card.pci.write(0x4D, 0x01);
     let mut w = Writer::new();
     rig.card.save(&mut w);
     let bytes = w.buf;
@@ -488,6 +491,7 @@ fn a_saved_card_loads_as_it_was() {
     assert_eq!(loaded.ring_read(0, 4), words[0]);
     assert_eq!(loaded.next_event(), rig.card.next_event());
     assert_eq!(loaded.pci.read(0x13), 0xC0);
+    assert_eq!((loaded.pci.read(0x4C), loaded.pci.read(0x4D)), (0x04, 0x01));
 }
 
 #[test]
