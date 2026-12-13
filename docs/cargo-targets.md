@@ -258,19 +258,22 @@ already show: no program holds a build back by its name.
    step 7: the peak no longer shows how much more it can take. Note two
    figures: the largest headroom, and all the headrooms added up. A
    build is near its peak only while it compiles and links the rust-dos
-   crate, a few minutes of its run, so RAM is planned for one build at
-   its peak at a time. Two can still peak together, so commit is
-   planned for all of them.
+   crate, so RAM is planned for the new build and one running build at
+   their peaks. More can still peak together, so commit is planned for
+   all of them.
 5. **Add the new build's peak and a margin.** The margin is 4 GB, for
    what everything else, such as emulators, may take on top of what it
    uses now. Start the build only if there's room:
    - On Windows, the largest headroom plus the new build's peak is
-     available as RAM, and all the headrooms plus the new build's peak
-     and the margin are free as commit. Commit isn't more RAM: it
-     counts RAM and the page file together, so builds that reach their
-     peaks at once page and slow down, but don't fail with
-     `os error 1455`. Windows can usually make room for the margin by
-     moving idle programs to the page file.
+     available as RAM, and one and a half times all the headrooms plus
+     the new build's peak and the margin is free as commit. Commit isn't
+     more RAM: it counts RAM and the page file together, so builds that
+     reach their peaks at once page and slow down, but don't fail with
+     `os error 1455`. The factor is there because the peaks are private
+     memory in RAM, and a process's commit charge is higher: 1.04 to
+     1.08 times for rustc in one reading, and up to 1.66 times once
+     Windows had moved part of it to the page file. Windows can usually
+     make room for the margin by moving idle programs to the page file.
    - On other systems, with no commit to fall back on, all the
      headrooms plus the new build's peak and the margin are available
      as RAM.
@@ -283,25 +286,27 @@ already show: no program holds a build back by its name.
 7. **If a peak was too low, stop and raise the peaks.** It was too low
    if a build uses more than its peak or runs out of memory (such as
    `os error 1455` on Windows, or a compiler or linker that Linux
-   kills), or if the machine starts thrashing. Start no build beside
-   another until all the running ones have ended: if you have the turn,
-   keep it until then, and go back to step 2. From then on, plan for one
-   and a half times the peaks used so far, measured ones included, and
-   raise them again for each new problem. One problem raises them once,
+   kills), or if the machine starts thrashing. On Windows, paging while
+   two or more builds compile or link the rust-dos crate at once is what
+   step 5 allows for, and doesn't count. Start no build beside another
+   until all the running ones have ended: if you have the turn, keep it
+   until then, and go back to step 2. From then on, plan for one and a
+   half times the peaks used so far, measured ones included, and raise
+   them again for each new problem. One problem raises them once,
    however many checks see it. Record the raise and its problem with the
    token or the coordinator, so that all later checks use it. A peak
    measured after that replaces the raised one for its kind of build.
 
 For example, a running `-j 2` build that uses 5 GB can still take 7 GB.
 A second `-j 2` build needs 12 GB, 23 GB in all with the 4 GB margin. It
-can start on Windows with 19 GB of RAM available and 23 GB of commit
+can start on Windows with 19 GB of RAM available and 34.5 GB of commit
 free, and elsewhere with 23 GB of RAM available. If the first build has
 only just started, count its whole 12 GB: the second then needs 24 GB of
-RAM and 28 GB of commit on Windows, and 28 GB of RAM elsewhere. With
-`-j 1`, the second needs 18 GB and 22 GB, or 22 GB of RAM elsewhere.
+RAM and 42 GB of commit on Windows, and 28 GB of RAM elsewhere. With
+`-j 1`, the second needs 18 GB and 33 GB, or 22 GB of RAM elsewhere.
 With four `-j 1` builds running that can still take 5, 4, 2 and 1 GB, a
-fifth `-j 1` build needs 11 GB of RAM (5 and 6) and 22 GB of commit (12,
-6 and 4) on Windows, and 22 GB of RAM elsewhere.
+fifth `-j 1` build needs 11 GB of RAM (5 and 6) and 33 GB of commit (one
+and a half times 12, 6 and 4) on Windows, and 22 GB of RAM elsewhere.
 
 A build's memory grows after it starts, so the free memory alone doesn't
 show whether there's room for another. Two builds that check at the same
