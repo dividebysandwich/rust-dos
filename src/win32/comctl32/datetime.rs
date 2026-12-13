@@ -1598,11 +1598,13 @@ mod tests {
         assert_eq!(clamp(both, &min, &max, t), [2000, 12, 0, 31, 23, 59, 59, 999]);
         let t = [1999, 6, 2, 1, 0, 0, 0, 0];
         assert!(!in_range(both, &min, &max, &t));
+        assert!(in_range(both, &min, &max, &[2000, 12, 0, 31, 23, 59, 0, 0]));
+        // Below the minimum: its date, the time kept, and the weekday
+        // worked out (2001-03-04 was a Sunday).
         let min = [2001, 3, 6, 4, 8, 0, 0, 0];
         let max = [2001, 12, 1, 31, 0, 0, 0, 0];
         let t = [2000, 6, 4, 1, 13, 45, 30, 0];
         assert_eq!(clamp(both, &min, &max, t), [2001, 3, 0, 4, 13, 45, 30, 0]);
-        assert!(in_range(both, &min, &max, &[2000, 12, 0, 31, 23, 59, 0, 0]));
     }
 
     #[test]
