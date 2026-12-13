@@ -1,6 +1,15 @@
 Windows 4.10 build 2222 platform 1
 IDT base 800B2000 limit 02FF
-calling level 0 code through INT 59h
-level 0 code ran: 1, its CS 0028
-went on after INT 3: 1
+CC: calling level 0 code through INT 59h
+CC: level 0 code ran: 1, its CS 0028
+CC: went on after INT 3: 1
+CC: EBX 11111111 ECX 22222222 EDX 33333333 (11111111 22222222 33333333 before)
+CC: ESI 44444444 EDI 55555555 EBP 66666666 (44444444 55555555 66666666 before)
+CC: EFLAGS before 00000046 after 00000046
+CD 03: calling level 0 code through INT 59h
+CD 03: level 0 code ran: 1, its CS 0028
+CD 03: went on after INT 3: 1
+CD 03: EBX 11111111 ECX 22222222 EDX 33333333 (11111111 22222222 33333333 before)
+CD 03: ESI 44444444 EDI 55555555 EBP 66666666 (44444444 55555555 66666666 before)
+CD 03: EFLAGS before 00000046 after 00000046
 done

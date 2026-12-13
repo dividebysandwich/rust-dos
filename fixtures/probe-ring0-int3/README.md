@@ -12,9 +12,12 @@ real Windows 98 SE does with that INT 3 when no debugger is loaded.
 own into vector 59h: a 32-bit interrupt gate of DPL 3 to selector 28h,
 VMM's flat code segment, as SafeDisc 2.30's code does. Windows 98 leaves
 the IDT writable from level 3. The probe raises the vector with INT, and
-its code runs at level 0: it sets a flag, runs INT 3, sets a second flag
-and returns with IRETD. The probe puts the gate back and logs both
-flags and the code's CS.
+its code runs at level 0. It keeps its CS, puts known values in EBX,
+ECX, EDX, ESI, EDI and EBP, keeps EFLAGS and runs INT 3. After the INT
+it keeps the six registers and EFLAGS, sets a flag and returns with
+IRETD. The probe does this twice, with INT 3 as the one-byte CCh, the
+form VXFLAT.VXD uses, and as CD 03. It puts the gate back and logs, for
+each form, the flags, the code's CS, the registers and EFLAGS.
 
 `build.sh` builds `R0INT3.EXE` with Open Watcom (`WATCOM` set to its
 folder). `tools/guest_probe.py` ran it on Windows 98 SE in 86Box from
@@ -29,11 +32,17 @@ again, with `w98se.img` the installed image that
     --run 'C:\R0INT3.EXE' --log 'C:\INT3.TXT' --done done \
     --out fixtures/probe-ring0-int3/results-win98se-86box.txt
 
-What Windows 98 SE does: the code ran at level 0 (CS 28h), and the INT
-3 returned to the next instruction. The program went on and ended
-normally. The IDT's base in the log is an address, which can change
-from one machine or run to the next.
+The image is guest-probes.md's plain installation of Windows 98 SE,
+with no debugger (no WDEB386 or SoftICE) loaded.
 
-The same program on rust-dos's built-in Windows at bc83f6175 logged
-the first three lines and ended at the INT 3, with "exception 03h in
-the system". With this change it goes on, as on Windows 98 SE.
+What Windows 98 SE does: the code ran at level 0 (CS 28h), and in both
+forms the INT 3 returned to the next instruction, with the six
+registers and EFLAGS as they were before it. The program went on and
+ended normally. The probe's code ran through an IDT gate; a VxD's INT 3,
+as in VXFLAT.VXD, raises the same vector 3. The IDT's base in the log
+is an address, which can change from one machine or run to the next.
+
+`results-rust-dos-main.txt` is the same program on rust-dos's built-in
+Windows at main fe05e6189: it ended at the first INT 3, with "exception
+03h in the system". `results-rust-dos-branch.txt` is the same on this
+change, which goes on as Windows 98 SE does.

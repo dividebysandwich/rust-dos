@@ -557,8 +557,10 @@ fn a_vxd_gets_the_thread_s_handle_and_run_time_from_vmm() {
 
 /// An INT 3 in the VxD's handler of W32_DEVICEIOCONTROL, as Airline
 /// Tycoon's VXFLAT.VXD starts its handler with one, goes on with the
-/// next instruction, as Windows 98 SE's VMM does with no debugger loaded
-/// (fixtures/probe-ring0-int3). The handler then has the code in ECX and
+/// next instruction. On Windows 98 SE with no debugger loaded, an INT 3
+/// in level 0 code entered through an IDT gate goes on with the
+/// registers as they were (fixtures/probe-ring0-int3), and a VxD's INT
+/// 3 raises the same vector. The handler then has the code in ECX and
 /// the DIOCParams in ESI, writes the code to the output, and the call
 /// works. Ending the program at the INT gives FFh.
 #[test]

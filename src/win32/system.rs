@@ -1205,10 +1205,11 @@ pub fn idt(cpu: &mut Cpu, vector: u8) {
             );
             return;
         }
-        // INT 3 at level 0 with no debugger loaded: Windows 98's VMM
-        // goes on after the INT, as fixtures/probe-ring0-int3 shows.
-        // Airline Tycoon's VXFLAT.VXD starts its handler of
-        // W32_DEVICEIOCONTROL with one.
+        // INT 3 at level 0 with no debugger loaded: Windows 98 SE goes
+        // on after the INT, in either form (CCh or CD 03), with the
+        // registers and flags as they were, as
+        // fixtures/probe-ring0-int3 shows. Airline Tycoon's VXFLAT.VXD
+        // starts its handler of W32_DEVICEIOCONTROL with one.
         Some(Entry::System(ctx)) if vector == 3 => {
             enter_user(cpu, &ctx);
             return;
