@@ -4,7 +4,7 @@
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
-use super::{Frame, dos, dpmi, global, ldt, local, module, resource, task};
+use super::{Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, task};
 use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
@@ -800,7 +800,11 @@ fn global_dos_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// free, for the programs that work out USER's and GDI's free percent.
 /// A module without an automatic data segment of its own has DS's.
 fn get_heap_spaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let module = super::module_index(cpu, args[0] as u16).map(|i| &cpu.bus.win32.win16.modules[i]);
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(0);
+    }
+    let module = super::module_index(cpu, handle).map(|i| &cpu.bus.win32.win16.modules[i]);
     if module.is_some_and(|m| m.builtin.is_some()) {
         return Some(0xFFFF_FFFF);
     }
@@ -1625,22 +1629,22 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = crate::dosstr::from_bytes(&bytes);
     let file = module::file_name_of(&name);
-    let base = file.split('.').next().unwrap_or("").to_ascii_uppercase();
-    // A module's name first, then the name of the file it was loaded
-    // from, as KERNEL does: GetModuleHandle("KRNL386.EXE") is KERNEL's
-    // handle, which Instalit's setups (Shadow of the Horned Rat) ask for
-    // to tell Windows 95 from Windows 3.1.
+    // The resident name must match the entire query. The filename
+    // comparison uses the basename of the loaded file.
     let modules = &cpu.bus.win32.win16.modules;
     let found = modules
         .iter()
-        .find(|m| m.name == base)
+        .find(|m| m.name.eq_ignore_ascii_case(&name))
         .or_else(|| modules.iter().find(|m| module::loaded_from(m, file)));
     if let Some(module) = found {
         return Some(module.handle as u32);
     }
+    // Windows 98 SE gives the sentinel 1 for the bare name MSDOS.
+    if name.eq_ignore_ascii_case("MSDOS") {
+        return Some(u32::from(MSDOS_MODULE_SENTINEL));
+    }
     // On Windows 98 SE, a failed lookup for TIMER yields the caller's
-    // code selector. QuickTime checks it before initializing its movie
-    // file table.
+    // code selector.
     if name.eq_ignore_ascii_case("TIMER") {
         let offset = u32::from(cpu.sp().wrapping_add(2));
         let at = cpu.seg_cache(Seg::SS).base.wrapping_add(offset);
@@ -1683,6 +1687,11 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
+    let size = args[2] & 0xFFFF;
+    if handle == MSDOS_MODULE_SENTINEL {
+        // Windows clears the output for the MSDOS sentinel.
+        return Some(copy_string(cpu, args[1], size, b""));
+    }
     let path = if let Some(alias) = task::exec32(cpu, handle) {
         crate::dosstr::to_bytes(&alias.path)
     } else {
@@ -1691,16 +1700,15 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path)
     };
-    Some(copy_string(
-        cpu,
-        args[1],
-        args[2] as i32 as u32 & 0xFFFF,
-        &path,
-    ))
+    Some(copy_string(cpu, args[1], size, &path))
 }
 
 fn get_module_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(index) = super::module_index(cpu, args[0] as u16) else {
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(copy_string(cpu, args[1], args[2], b""));
+    }
+    let Some(index) = super::module_index(cpu, handle) else {
         return Some(0);
     };
     let name = cpu.bus.win32.win16.modules[index].name.clone().into_bytes();
@@ -1754,7 +1762,11 @@ fn get_exe_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn get_exp_win_ver(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let index = super::module_index(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(0);
+    }
+    let index = super::module_index(cpu, handle);
     Some(index.map_or(0x030A, |i| cpu.bus.win32.win16.modules[i].expected_version) as u32)
 }
 
