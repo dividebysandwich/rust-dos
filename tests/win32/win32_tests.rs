@@ -33642,3 +33642,85 @@ fn a_gui_program_has_no_standard_handles() {
     let (code, text) = run("gui_std_handles", image);
     assert_eq!(code, 0xF, "{text}");
 }
+
+/// A GUI program that starts `child` with CreateProcessA, giving it no
+/// standard handles, waits for it and ends with its exit code.
+fn gui_parent_of(child: &str) -> Vec<u8> {
+    let kernel32 = [
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "ExitProcess",
+    ];
+    // The exit code at 0xA0.
+    let data = child_data(&[(0, child)]);
+    win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &data, |a, l, f| {
+        create_child(a, l, f, 0)?;
+        a.push(INFINITE)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A GUI program that a GUI program without standard handles starts has
+/// none either, as one that Windows 98 SE's shell starts has none
+/// (fixtures/probe-gui-std-handles). The child's exit code has a bit for
+/// each standard handle that GetStdHandle gave as INVALID_HANDLE_VALUE.
+#[test]
+fn a_gui_program_started_by_a_gui_program_has_no_standard_handles() {
+    let kernel32 = ["GetStdHandle", "ExitProcess"];
+    let child = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &[0; 4], |a, _, f| {
+        a.xor(ebx, ebx)?;
+        for (bit, which) in [-10, -11, -12].into_iter().enumerate() {
+            a.push(which)?;
+            a.call(f("GetStdHandle"))?;
+            a.cmp(eax, -1)?;
+            bit_if(a, eq, bit as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let files = [("T.EXE", gui_parent_of("G.EXE")), ("G.EXE", child)];
+    let code = run_family("gui_child_std_handles", &files);
+    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+}
+
+/// A console program that a GUI program without standard handles starts
+/// has the console's, DOS's, as on Windows a console program whose parent
+/// has no console gets a new one: what it writes to standard output
+/// reaches the screen. Its exit code is WriteFile's result.
+#[test]
+fn a_console_program_started_by_a_gui_program_has_the_console() {
+    let kernel32 = ["GetStdHandle", "WriteFile", "ExitProcess"];
+    // The text at 0, the count WriteFile writes at 4.
+    let data = b"x\0\0\0\0\0\0\0";
+    let child = win_program(pe::SUBSYSTEM_CONSOLE, &kernel32, &[], data, |a, l, f| {
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(f("GetStdHandle"))?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(eax)?;
+        a.call(f("WriteFile"))?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let files = [("T.EXE", gui_parent_of("C.EXE")), ("C.EXE", child)];
+    let mut cpu = Cpu::new(scratch("gui_parent_console_child", &files));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1, "{}", printed(&cpu));
+    assert!(printed(&cpu).contains('x'), "{}", printed(&cpu));
+}

@@ -376,26 +376,23 @@ fn spawn_windows(
     } else {
         Vec::new()
     };
-    let std = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
-        let mut ids = [0; 3];
-        for (i, id) in ids.iter_mut().enumerate() {
+    // The objects of the child's standard handles: those STARTUPINFO
+    // names with STARTF_USESTDHANDLES, and for the others the parent's
+    // own. None where neither is a handle, as for a GUI parent, which has
+    // none to pass: the child then gets its own (`create_process_from`),
+    // DOS's for a console program and none for a GUI one. Object 0 is an
+    // object like any other, the first program's process, so it can't
+    // stand for none.
+    let own = process(cpu).std;
+    let mut std = own.map(|handle| object::resolve(cpu, handle));
+    if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
+        for (i, id) in std.iter_mut().enumerate() {
             let handle = field(SI_STD_INPUT + 4 * i as u32);
-            *id = object::resolve(cpu, handle).unwrap_or(0);
-        }
-        // A handle that isn't one is DOS's.
-        let own = process(cpu).std;
-        for (i, id) in ids.iter_mut().enumerate() {
-            if *id == 0 {
-                *id = object::resolve(cpu, own[i]).unwrap_or(0);
+            if let Some(given) = object::resolve(cpu, handle) {
+                *id = Some(given);
             }
         }
-        Some(ids)
-    } else {
-        let own = process(cpu).std;
-        let ids = own.map(|h| object::resolve(cpu, h).unwrap_or(0));
-        Some(ids)
-    };
-    let std = std.filter(|ids| ids.iter().all(|&id| object::objects(cpu).get(id).is_some()));
+    }
     let suspended = flags & CREATE_SUSPENDED != 0;
     let created = create_process_from(
         cpu,

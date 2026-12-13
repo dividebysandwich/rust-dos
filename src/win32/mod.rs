@@ -1678,7 +1678,7 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
         &line,
         environment,
         Vec::new(),
-        None,
+        [None; 3],
         Vec::new(),
         false,
     );
@@ -1696,10 +1696,11 @@ pub struct Created {
 /// Make a process of the program at `path`, with the command line `line`
 /// and the environment `environment`, and its main thread, ready to run
 /// or suspended. It inherits the handles `inherited`, as (handle,
-/// object). Its standard input, output and error are DOS's handles 0, 1
-/// and 2, or the objects `std` names, by the handles it inherited of them
-/// where it did. `startup` is what GetStartupInfoA gives it. Fails with a
-/// message for the user.
+/// object). Its standard input, output and error are the objects `std`
+/// names, by the handles it inherited of them where it did. For each that
+/// `std` leaves out, a console program has DOS's handle 0, 1 or 2, and a
+/// GUI program none. `startup` is what GetStartupInfoA gives it. Fails
+/// with a message for the user.
 #[allow(clippy::too_many_arguments)]
 fn create_process(
     cpu: &mut Cpu,
@@ -1707,7 +1708,7 @@ fn create_process(
     line: &str,
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
 ) -> Result<Created, String> {
@@ -1943,7 +1944,7 @@ pub(crate) fn create_process_from(
     file: &[u8],
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
     win16: bool,
@@ -2005,24 +2006,26 @@ pub(crate) fn create_process_from(
             objects.hold(id);
         }
     }
-    process.std = match std {
-        Some(ids) => ids.map(|id| {
+    // A standard handle is a handle of the object `std` names for it. Where
+    // it names none, a console program and the Win16 process have DOS's
+    // handle, and a GUI program none, as on Windows 98 SE, started from the
+    // shell or from a DOS box alike (fixtures/probe-gui-std-handles):
+    // GetStdHandle fails for it.
+    process.std = [0, 1, 2].map(|i: u16| match std[i as usize] {
+        Some(id) => {
             let found = process.handles.iter().find(|&(_, o)| o == id);
             if let Some((handle, _)) = found {
                 return handle;
             }
             objects.hold(id);
             process.handles.add(id)
-        }),
-        // A GUI program that wasn't given handles has none, as on Windows
-        // 98 SE, started from the shell or from a DOS box alike
-        // (fixtures/probe-gui-std-handles): GetStdHandle fails for it.
-        None if !console && !win16 => [0; 3],
-        None => [0, 1, 2].map(|handle| {
-            let id = objects.add(object::Kind::Dos { handle }, None);
+        }
+        None if console || win16 => {
+            let id = objects.add(object::Kind::Dos { handle: i }, None);
             process.handles.add(id)
-        }),
-    };
+        }
+        None => 0,
+    });
     // The built-in DLLs' variables, which the standard handles go in.
     if stubs::init_process(&mut cpu.bus, &mut process).is_none() {
         let objects = &mut cpu.bus.win32.objects;
