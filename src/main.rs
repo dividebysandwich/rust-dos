@@ -1632,6 +1632,10 @@ fn main() -> Result<ExitCode, String> {
             pointer_hidden = hide_pointer;
         }
 
+        // A program that steers with the mouse again gets it captured again
+        // as it moves.
+        auto_capture.steering(cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns()));
+
         // The mouse in relative mode while flying, so that it doesn't stop
         // at the window's edges; Q and E move the camera down and up while
         // held.
