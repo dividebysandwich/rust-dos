@@ -3480,10 +3480,10 @@ fn mci_waveaudio_plays_ms_adpcm_and_counts_the_files_bytes() {
 }
 
 /// WINMM keeps the break key itself and doesn't pass MCI_BREAK to the
-/// driver (Wine's MCI_Break), so MCIWAVE's device takes it too. Encarta
-/// 97 sends it after every open, and Gunman Chronicles sets a key with
-/// "on" at every start (#4207); "off" takes it away. The clip is 1102
-/// bytes at 11025 bytes a second, 99 milliseconds.
+/// driver (Microsoft's "MCI_BREAK command"), so MCIWAVE's device takes
+/// it too. Encarta 97 sends it after every open, and Gunman Chronicles
+/// sets a key with "on" at every start (#4207); "off" takes it away. The
+/// clip is 1102 bytes at 11025 bytes a second, 99 milliseconds.
 #[test]
 fn mci_break_works_for_every_device() {
     let open = "open SND.PAK+CLIP.WAV type waveaudio alias c";

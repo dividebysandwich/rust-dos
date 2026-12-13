@@ -495,10 +495,10 @@ const CUE: &[Keyword] = &[
 ];
 
 /// MCI_BREAK's keywords: "on" and the virtual key that breaks a wait,
-/// "off" for none (MCI_BREAK_KEY and MCI_BREAK_OFF, as in the Windows
-/// SDK's `break` command string). WINMM keeps the key itself, which
-/// rust-dos doesn't use (`super::command`). Gunman Chronicles sets it
-/// with "break ... on" at every start (#4207).
+/// "off" for none (MCI_BREAK_KEY and MCI_BREAK_OFF, as Microsoft's
+/// "break command" lists them). WINMM keeps the key itself, which
+/// rust-dos doesn't use (`super::device_command`). Gunman Chronicles
+/// sets it with "break ... on" at every start (#4207).
 const BREAK: &[Keyword] = &[
     (&["on"], 0x0100, Arg::Int(Field::Ignored)),
     (&["off"], 0x0400, Arg::None),
