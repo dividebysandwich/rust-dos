@@ -45,5 +45,8 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   (88760091h) on this card.
 
 The built-in DirectDraw now rounds the pitch it chooses up to 8 bytes
-too. A pitch the program gives (DDSD_PITCH) still only has to be a
+too, except for a texture in a Banshee's or Voodoo3's video memory. The
+probe doesn't show what 3dfx's driver does, and such a texture keeps
+rows of a multiple of 4, as before, which the card samples where it
+is. A pitch the program gives (DDSD_PITCH) still only has to be a
 multiple of 4, as before.
