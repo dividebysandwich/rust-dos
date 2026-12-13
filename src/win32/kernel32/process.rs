@@ -424,6 +424,8 @@ fn spawn_windows(
     }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
+    // A console program's GUI child has the desktop from its start too.
+    crate::win32::show_desktop_for(cpu, created.process.1);
     Ok(handles(cpu, created.process, created.thread))
 }
 

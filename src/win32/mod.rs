@@ -1672,13 +1672,16 @@ fn start(cpu: &mut Cpu) {
 }
 
 /// Put the desktop on the screen as the program `pid` starts, if it is a
-/// program for the GUI subsystem. On Windows 98 the desktop is on the
-/// screen whatever runs, and a program that works for a while before it
-/// shows its first window leaves it there meanwhile: Etherlords II
-/// builds its maps' caches for a minute on its first start (#4117).
+/// program for the GUI subsystem, started from the DOS prompt or by
+/// another program. A GUI program that works for a while before it
+/// shows its first window leaves the desktop on the screen meanwhile, as
+/// on Windows 98 SE (fixtures/probe-desktop-before-window): Etherlords
+/// II builds its maps' caches for a minute on its first start (#4117).
 /// Without this the DOS prompt it was started from stayed on the screen
-/// until then. A console program keeps the prompt, which is its window.
-fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
+/// until then. The desktop stays while a GUI program runs
+/// (`gui_running`). A console program keeps the DOS screen: the built-in
+/// Windows has no console window to show it in.
+pub(crate) fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
     // Every program but a console one has an input idle event
     // (`create_process_from`).
     let gui = cpu.bus.win32.processes.iter().any(|p| p.id == pid && p.idle_event.is_some());
@@ -1687,9 +1690,16 @@ fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
     }
     // The desktop's painting reaches the programs' memory through their
     // page tables, as after a DOS program (`dosvm::ended`).
+    let saved = cpu.bus.guest_paging.take();
     cpu.bus.guest_paging = Some(cpu.guest_paging(true));
     user32::paint::ensure_desktop(cpu);
-    cpu.bus.guest_paging = None;
+    cpu.bus.guest_paging = saved;
+}
+
+/// Whether a program for the GUI subsystem runs: it keeps the desktop on
+/// the screen, windows or none (`show_desktop_for`).
+pub(crate) fn gui_running(cpu: &Cpu) -> bool {
+    cpu.bus.win32.processes.iter().any(|p| p.idle_event.is_some())
 }
 
 /// The command line `program` starts with: its own, or the PSP's, which

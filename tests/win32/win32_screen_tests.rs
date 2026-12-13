@@ -780,6 +780,110 @@ fn a_gui_program_without_a_window_has_the_desktop_on_the_screen() {
     }
 }
 
+/// A program whose second thread makes a visible window and ends, which
+/// takes the window with it, while the main thread goes on: it sleeps,
+/// and ends at step 1.
+fn thread_window_program() -> (Vec<u8>, u32) {
+    let kernel32: (&str, &[&str]) = ("KERNEL32.DLL", &["CreateThread", "Sleep"]);
+    let user32: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA"]);
+    let (create_thread, sleep, create_window) = (0, 1, 2);
+    let (mut image, data) = program(&[kernel32, user32], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut thread = a.create_label();
+        a.lea(eax, ptr(thread))?;
+        a.mov(dword_ptr(l.at(SEEN)), eax)?;
+        c.api(
+            a,
+            l,
+            create_thread,
+            &[
+                Arg::I(0),
+                Arg::I(0),
+                Arg::Val(SEEN),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(0),
+            ],
+        )?;
+        // The thread made its window; it ends meanwhile.
+        let mut made = a.create_label();
+        a.set_label(&mut made)?;
+        a.cmp(dword_ptr(l.at(HWND)), 0)?;
+        a.je(made)?;
+        c.api(a, l, sleep, &[Arg::I(500)])?;
+        finish(a, l, 1)?;
+        a.set_label(&mut thread)?;
+        c.api(
+            a,
+            l,
+            create_window,
+            &[
+                Arg::I(0),
+                Arg::At(CLASS),
+                Arg::At(CLASS),
+                Arg::I(WS_POPUP | WS_VISIBLE),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(64),
+                Arg::I(64),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(BASE),
+                Arg::I(0),
+            ],
+        )?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)
+    });
+    let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+    let at = pe_offset + 24 + 68;
+    image[at..at + 2].copy_from_slice(&pe::SUBSYSTEM_GUI.to_le_bytes());
+    (image, data)
+}
+
+/// The desktop stays on the screen while a GUI program runs after its
+/// last window went with the thread that made it, as it is there before
+/// a GUI program's first window (fixtures/probe-desktop-before-window).
+#[test]
+fn the_desktop_stays_while_a_gui_program_runs_without_windows() {
+    let (program, data) = thread_window_program();
+    let mut cpu = machine("thread_window", program);
+    run_until(&mut cpu, data, 1);
+    assert_ne!(peek(&cpu, data + HWND), 0, "CreateWindowExA");
+    let scanout = cpu.bus.scanout();
+    assert_eq!(scanout.device, "banshee", "{}", scanout.name);
+}
+
+/// A GUI program that the built-in Windows ends before it has a window,
+/// here for an invalid instruction, leaves its message on the text
+/// screen, as before the desktop came up from its start: the desktop's
+/// end would clear it.
+#[test]
+fn a_gui_program_that_fails_without_a_window_leaves_its_message() {
+    let (mut image, _) = program(&[], &data(), |a, _| a.ud2());
+    let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+    let at = pe_offset + 24 + 68;
+    image[at..at + 2].copy_from_slice(&pe::SUBSYSTEM_GUI.to_le_bytes());
+    let mut cpu = machine("fails_without_window", image);
+    let screen = |cpu: &Cpu| -> String {
+        (0..80 * 25)
+            .map(|i| cpu.bus.read_8(0xB8000 + 2 * i) as char)
+            .collect()
+    };
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.programs.processes_ended > 0 {
+            break;
+        }
+    }
+    assert!(cpu.programs.processes_ended > 0, "{:?}", printed(&cpu));
+    let scanout = cpu.bus.scanout();
+    assert_eq!(scanout.device, "vga", "{}", scanout.name);
+    assert!(screen(&cpu).contains("T.EXE ended"), "{}", screen(&cpu));
+}
+
 /// Other modes: 320x200 at 8 bits with a palette, then 800x600 at 32.
 fn modes_program() -> (Vec<u8>, u32) {
     let mut d = data();

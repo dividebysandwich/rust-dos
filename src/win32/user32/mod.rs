@@ -684,15 +684,19 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 }
 
 /// Windows went and left `shown` of the screen to paint: the desktop
-/// leaves when none are left, and when some are, what is under them
-/// paints there, as when DestroyWindow hides a window. Hidden windows
-/// going change nothing on the screen: a Win16 task that destroyed its
-/// window before it ended leaves the other windows as they are.
+/// leaves when none are left and no program for the GUI subsystem runs,
+/// and otherwise what is under them paints there, as when DestroyWindow
+/// hides a window. A GUI program has the desktop as long as it runs,
+/// windows or none (`win32::show_desktop_for`), as on Windows 98 SE
+/// (fixtures/probe-desktop-before-window). Hidden windows going change
+/// nothing on the screen: a Win16 task that destroyed its window before
+/// it ended leaves the other windows as they are.
 fn redraw_after(cpu: &mut Cpu, shown: &Region) {
+    let gui = crate::win32::gui_running(cpu);
     let state = user(cpu);
     let empty = state.windows.iter().skip(1).all(|w| w.is_none());
     if state.desktop {
-        if empty {
+        if empty && !gui {
             paint::leave_desktop(cpu);
         } else {
             paint::expose(cpu, shown);
