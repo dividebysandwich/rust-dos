@@ -135,7 +135,9 @@ for a debugger:
   build of every dependency, about 11 minutes in the study below.
 - **Several rebuilds are ahead,** so dev's shorter rebuilds can add up.
 - **The repro keeps up in dev:** its time goes to work that dev runs
-  close to release's speed (the next table).
+  close to release's speed (the next table). A repro that runs under
+  `--deterministic` and shows the bug there needn't: a slow run stays in
+  step and costs only wall time (below).
 - **The path you chase runs the same in dev** (below).
 - **The slot's drive has room** for a dev build (below).
 
@@ -185,7 +187,9 @@ the one you came for.
 **Dev takes disk.** The study's slot held 8.6 GB in `debug/` against
 1.4 GB in `release/`. Use release when the slot's drive has less than
 about 20 GB free, the room a new slot needs (`docs/cargo-targets.md`).
-Delete `debug/` when the task ends.
+Leave `debug/` in place when the task ends: `cargo test` and Clippy
+keep their builds there too, and deleting it makes the slot's next task
+compile all their dependencies again.
 
 **The dev program is `$CARGO_TARGET_DIR/debug/rust-dos`** (`.exe` on
 Windows). The examples in this file and the skills launch
@@ -193,23 +197,30 @@ Windows). The examples in this file and the skills launch
 the release program from before your edit, which a slot that ever built
 release still holds.
 
-**Check that a dev run keeps up.** Sample `activity.emulated_ns` in
-`/api/status` twice, five or more wall seconds apart, while the program
-runs rather than loads. Emulated nanoseconds over wall nanoseconds below
-about 0.95 means it falls behind. A run without `--deterministic` that
-falls behind is another run: `cycles=auto` settles lower, the guest sees
-other timing, a sound or timer bug may not show, and a fix can look
-like it worked when it didn't. Switch to release once and stay there.
+**Check that a dev run keeps up.** At a fixed `--cycles`, sample
+`activity.emulated_ns` in `/api/status` twice, five or more wall seconds
+apart, while the program runs rather than loads. Emulated nanoseconds
+over wall nanoseconds below about 0.95 means it falls behind. Under
+`cycles=auto` the ratio stays near 1 even then, as `auto` lowers the
+speed until the host keeps up: read `frame.cpu_use` in `/api/stats`
+instead, where near 100 while the program runs means the host, not the
+program, sets the speed, and the run falls behind. A run without
+`--deterministic` that falls behind is another run: `cycles=auto`
+settles lower, the guest sees other timing, a sound or timer bug may
+not show, and a fix can look like it worked when it didn't. Switch to
+release once and stay there, unless the bug shows under
+`--deterministic` (next paragraph).
 
 `--deterministic` with a fixed `--cycles` keeps a slow run in step, but
 it changes what runs: the Voodoo cards and the ToadForce draw in
 software, `cycles` is the fixed number and not what `auto` chose, input
 lands only while the machine is paused, and the clock starts at
 `--start-time` ("Deterministic comparisons" in
-`docs/comparing-builds.md`). Use it on dev only after the bug shows
-under `--deterministic` on release. For a bug in OpenGL drawing, in
-`cycles=auto` pacing or in the timing of live input, use release
-without it.
+`docs/comparing-builds.md`). Use it on dev only for a bug that shows
+under it, such as one that a plan of `fixtures/run.py` replays, and if
+the bug doesn't show there, switch to release without it. For a bug in
+OpenGL drawing, in `cycles=auto` pacing or in the timing of live input,
+use release without it.
 
 All examples below use `H=localhost:8086` and `J='-H content-type:application/json'`.
 
