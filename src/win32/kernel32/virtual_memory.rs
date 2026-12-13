@@ -485,9 +485,14 @@ pub(crate) fn allows(cpu: &Cpu, at: u32, len: u32, write: bool) -> bool {
 /// protections, which a loop's passes don't change unless they write the
 /// tables, and those writes are in RAM that the proof watches
 /// (`idle::pure_call`). GeoSafari's Director 5 projector checks its
-/// pointers in every pass of its poll loop.
+/// pointers in every pass of its poll loop, with a count of the pass in
+/// a register or its RAM. Of RAM they read only their arguments and the
+/// page tables, which the program's code can't write
+/// (`idle::reads_arguments`), so a count elsewhere doesn't change what
+/// they return.
 fn pure_check(cpu: &mut Cpu) {
     crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
 }
 
 /// IsBadReadPtr(address, size) and IsBadHugeReadPtr: whether a byte of
