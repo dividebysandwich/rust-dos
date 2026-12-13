@@ -110,27 +110,28 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
 AGENTS.md), comparisons and timings always use release.
 
 While you reproduce a bug and iterate on a fix, you may use dev
-(`cargo build --bin rust-dos`) instead, but only if all five answers
+(`cargo build --bin rust-dos`) instead, but only if all four answers
 below are yes. Decide once, at the start. Never build or run both
 profiles to compare them.
 
-1. **Is the dev cache warm?** You already built rust-dos in dev in this
-   slot during this task. `cargo test` and `cargo clippy` don't count:
-   they build other things. A first dev build compiles every dependency
-   and takes 3 to 11 minutes.
-2. **Are several rebuilds ahead?** A dev rebuild saves minutes only
-   after a warm cache, so one or two rebuilds don't pay.
-3. **Can dev keep up with this program?** Yes for a protected-mode DOS
+1. **Will dev's rebuilds pay for themselves?** Each dev rebuild saves
+   about 2.5 minutes over release. The first dev build in a slot costs
+   extra: it compiles every dependency, 3 to 11 minutes. `cargo test`
+   and `cargo clippy` don't save you that first build: they build other
+   things. So answer yes if the slot's `debug/` already holds a dev
+   build of rust-dos and you expect two or more rebuilds, or if it
+   holds none and you expect five or more.
+2. **Can dev keep up with this program?** Yes for a protected-mode DOS
    program (it runs on the recompiler) and for a real-mode program at
    low fixed cycles, about 10,000. No for built-in Windows, for software
    3dfx or ToadForce drawing, and for a real-mode program at high
    cycles. Also yes if the repro runs with `--deterministic` and shows
    the bug there (see below).
-4. **Does the bug avoid code that dev runs differently?** Dev panics on
+3. **Does the bug avoid code that dev runs differently?** Dev panics on
    integer overflow where release wraps, runs `debug_assert!`, and takes
    the other branch of `cfg!(debug_assertions)`, such as `CHECK_KEPT` in
    `src/win32/ddraw/d3d/hal/toadforce.rs`.
-5. **Does the slot's drive have 20 GB free?** A dev build takes about
+4. **Does the slot's drive have 20 GB free?** A dev build takes about
    8.6 GB, against 1.4 GB for release.
 
 You may also use dev when you need a debugger with full symbols.
