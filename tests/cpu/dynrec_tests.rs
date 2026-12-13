@@ -6746,6 +6746,11 @@ fn sums_at_precisions(hint: u32, controls: &[u32; 4]) -> Rig {
             a.mov(esi, input)?;
             a.mov(edi, output)?;
             a.mov(ecx, count)?;
+            // The jump ends the block: the loop is a block of its own,
+            // translated as the jump enters it, under `hint`. Without it
+            // the first block runs the first pass, and the loop's block is
+            // translated after that pass's FLDCW, under `controls[0]`.
+            a.jmp(again)?;
             a.set_label(&mut again)?;
             a.fldcw(word_ptr(esi + 16))?;
             a.fld(qword_ptr(esi + 8))?;
