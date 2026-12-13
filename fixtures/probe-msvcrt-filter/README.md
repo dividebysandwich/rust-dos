@@ -45,3 +45,22 @@ python tools/guest_probe.py --kind windows --image w98se-dx9c.img \
 - For an access violation, MSVCRT's filter calls the filter that was in
   place before MSVCRT.DLL loaded: the program's filter got code
   C0000005.
+
+## More steps: CRTDLL.DLL, detach, other exceptions
+
+`crtuef2.c` sets filter A, loads CRTDLL.DLL and reads the filter back.
+It then loads MSVCRT.DLL after setting A, sets B and frees MSVCRT.DLL,
+and again without B, reading the filter after each FreeLibrary. Last,
+with MSVCRT.DLL loaded after A, it calls MSVCRT's filter directly with
+records it builds, A returning a different value each time. It writes
+`C:\CRTUEF\CRTUEF2.TXT`. Build and run it as above, with `crtuef2.c`,
+`CRTUEF2.EXE` and that log; `results2-win98se-86box.txt` is its run.
+
+- CRTDLL.DLL is a runtime of its own: loading it brings no MSVCRT.DLL
+  and leaves the program's filter in place.
+- MSVCRT.DLL's last FreeLibrary puts back the filter there was before
+  it loaded, A, even when the program had set B after the load.
+- MSVCRT's filter calls A for an access violation, an integer divide
+  by zero (C0000094), a code of the program's own (E0001234), and
+  records with the C++ code (E06D7363) but two parameters or another
+  magic number, and returns what A returns: -1, 0 or 1.

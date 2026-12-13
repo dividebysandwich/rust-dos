@@ -3718,3 +3718,64 @@ fn msvcrt_takes_the_filter_and_calls_the_one_before() {
     let (code, text) = run(Win98Se, "msvcrt_filter", filter_under_msvcrt());
     assert_eq!(code, 42, "{text}");
 }
+
+/// A program that sets filter A, loads MSVCRT.DLL, sets filter B and
+/// frees MSVCRT.DLL, and ends with 2 unless A is back in place; then
+/// sets A, loads CRTDLL.DLL, and ends with 3 unless A is still in place,
+/// or with 0.
+fn filter_after_msvcrt_and_crtdll() -> Vec<u8> {
+    let names: &[&str] = &[
+        "SetUnhandledExceptionFilter",
+        "LoadLibraryA",
+        "FreeLibrary",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(imports, b"MSVCRT.DLL\0\0CRTDLL.DLL\0\0", |a, l| {
+        let mut over = a.create_label();
+        let mut fail = a.create_label();
+        // Filter A's address, which is never called, in EDI.
+        a.call(over)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.push(0x1234)?;
+        a.call(l.import(0))?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.mov(ebx, 2)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.push(l.at(12) as i32)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 3)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.ret()
+    })
+}
+
+/// MSVCRT.DLL's last FreeLibrary puts back the filter there was before
+/// it loaded, whatever filter is in place then, and CRTDLL.DLL leaves
+/// the program's filter as it is, as on Windows 98 SE
+/// (fixtures/probe-msvcrt-filter, `crtuef2.c`).
+#[test]
+fn msvcrt_gives_the_filter_back_and_crtdll_leaves_it() {
+    let (code, text) = run(Win98Se, "msvcrt_filter_back", filter_after_msvcrt_and_crtdll());
+    assert_eq!(code, 0, "{text}");
+}

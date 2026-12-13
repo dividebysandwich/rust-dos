@@ -248,6 +248,10 @@ const S_CTYPE: u32 = 0x44;
 /// The process's unhandled exception filter before `init` put the
 /// runtime's in its place, which the runtime's calls.
 const S_PREV_FILTER: u32 = 0x48;
+/// Nonzero when the process's filter went back to that one at once,
+/// for a forwarder file (`keep_filter_for_forwarder`), so the last
+/// FreeLibrary leaves the filter as it is.
+const S_FILTER_KEPT: u32 = 0x4C;
 const S_SIGNALS: u32 = 0x80;
 /// The locale's names and `lconv`, and the texts it points to
 /// (`startup.rs`).
@@ -799,6 +803,7 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
     let mut w = Writer { bus, process, heap };
     w.u32(state_at(S_HEAP), heap)?;
     w.u32(state_at(S_PREV_FILTER), previous)?;
+    w.u32(state_at(S_FILTER_KEPT), 0)?;
     // The standard streams: stdin reads, stdout and stderr write.
     for (i, flag) in [stdio::IOREAD, stdio::IOWRT, stdio::IOWRT]
         .into_iter()
@@ -963,10 +968,13 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
 
 /// The last FreeLibrary: the runtime's heap goes, with what it held. The
 /// blocks `init` took and those the program left go with it. Streams
-/// aren't flushed and their files stay open, as on Windows 98. The filter
-/// `init` set goes too, as MSVCRT.DLL's detach restores the one before it.
+/// aren't flushed and their files stay open, as on Windows 98. The
+/// filter there was before `init` goes back in place, whatever filter
+/// is in place now, as Windows 98 SE's MSVCRT.DLL does at its detach
+/// (fixtures/probe-msvcrt-filter, `crtuef2.c`'s steps 2 and 3).
 fn term(bus: &mut Bus, process: &mut super::Process) {
-    if process.exception_filter == startup::cxx_unhandled_filter_address() {
+    let kept = process.memory.read_32(bus, state_at(S_FILTER_KEPT));
+    if kept == Some(0) {
         let previous = process.memory.read_32(bus, state_at(S_PREV_FILTER));
         process.exception_filter = previous.unwrap_or(0);
     }
@@ -975,6 +983,27 @@ fn term(bus: &mut Bus, process: &mut super::Process) {
         let mut heap = process.heaps.remove(i);
         heap.destroy(&mut process.memory, bus);
     }
+}
+
+/// Put back the filter `init` replaced, for MSVCRT.DLL loaded into
+/// `process` (whose memory is `memory`) to follow a forwarder file's
+/// exports: CRTDLL.DLL, MSVCRT20.DLL and MSVCRT40.DLL. On Windows 98 SE
+/// they are runtimes of their own, which don't bring MSVCRT.DLL, and
+/// loading CRTDLL.DLL leaves the program's filter in place
+/// (fixtures/probe-msvcrt-filter, `crtuef2.c`'s step 1). With no filter
+/// set before, the runtime's stays, as it did before MSVCRT.DLL took
+/// the filter from the program.
+pub(crate) fn keep_filter_for_forwarder(bus: &mut Bus, memory: &Memory, process: &mut super::Process) {
+    let own = startup::cxx_unhandled_filter_address();
+    let Some(previous) = memory.read_32(bus, state_at(S_PREV_FILTER)) else {
+        return;
+    };
+    if previous == 0 || process.exception_filter != own {
+        return;
+    }
+    process.exception_filter = previous;
+    memory.write_32(bus, state_at(S_PREV_FILTER), 0);
+    memory.write_32(bus, state_at(S_FILTER_KEPT), 1);
 }
 
 /// Writes into a process that isn't the running one, through its own

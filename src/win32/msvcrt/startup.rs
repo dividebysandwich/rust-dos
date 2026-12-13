@@ -1594,10 +1594,13 @@ pub fn cxx_unhandled_filter_address() -> u32 {
 }
 
 /// The filter MSVCRT.DLL sets when it loads, in place of the one there
-/// was: terminate() for a C++ exception nothing took. For another it
-/// calls the filter that was there before it loaded, if there was one,
-/// and returns what that returns, or else 0, and the process ends as it
-/// does with no filter (fixtures/probe-msvcrt-filter).
+/// was: terminate() for a C++ exception nothing took. For any other
+/// exception, a record with the C++ code but not its three parameters
+/// and magic number among them, it calls the filter that was there
+/// before it loaded, if there was one, and returns what that returns,
+/// as Windows 98 SE's does (fixtures/probe-msvcrt-filter, `crtuef2.c`'s
+/// step 4). With none it returns 0, and the process ends as it does with
+/// no filter.
 pub fn cxx_unhandled_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let record = read32(cpu, args[0])?;
     if read32(cpu, record)? == CXX_EXCEPTION

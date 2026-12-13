@@ -1520,8 +1520,20 @@ fn resolve_export(
             let Some((dll, function)) = forward.rsplit_once('.').filter(|_| depth < 8) else {
                 return Ok(None);
             };
+            let crt = stubs::find_dll("MSVCRT.DLL").map(|i| stubs::DLLS[i].base);
+            let crt_there = l.process.modules.iter().any(|m| Some(m.base) == crt);
             let dep = load_module(l, dll, 0, importer)?;
             deps.push(dep);
+            // MSVCRT.DLL loaded for a forwarder file's exports doesn't
+            // take the program's filter, as CRTDLL.DLL doesn't.
+            let from_forwarder = l
+                .process
+                .modules
+                .iter()
+                .any(|m| m.base == base && forwarders::is_shown(l.bus, &m.path));
+            if from_forwarder && !crt_there && Some(dep) == crt {
+                super::msvcrt::keep_filter_for_forwarder(l.bus, l.memory, l.process);
+            }
             resolve_export(l, dep, &forwarded(function), importer, deps, depth + 1)
         }
     }
