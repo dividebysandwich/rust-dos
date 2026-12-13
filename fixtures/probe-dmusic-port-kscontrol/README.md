@@ -41,7 +41,8 @@ What Windows 98 SE with DirectX 7 does:
   DMUS_E_SET_UNSUPPORTED (0x88781123).
 - **WritePeriod** reads as 20 and takes a write (BASICSUPPORT gives
   3). **WriteLatency** (BASICSUPPORT 3) fails a read and a write with
-  DMUS_E_SYNTHINACTIVE (0x88781131), as the port wasn't active (below).
+  DMUS_E_SYNTHNOTCONFIGURED (0x88781131), as the port wasn't active
+  (below).
 - **The wrong size fails with E_INVALIDARG**, for the effects, the
   reverb, the volume, the sample rate and the write latency. A read of
   the wrong size also leaves that size in the bytes returned. The other
@@ -53,7 +54,10 @@ What Windows 98 SE with DirectX 7 does:
   with E_INVALIDARG.
 
 Activate(TRUE) gave DSERR_ALLOCATED (0x8878000A) in 86Box: the port
-there was inactive and couldn't open the sound card. rust-dos's port is
-active when made, and Activate(TRUE) gives S_FALSE, which the game
-takes as success; the change leaves that alone. The write latency
-fails as it did here, since no probe has read it from an active port.
+there was inactive and couldn't open the sound card. A port that
+CreatePort makes starts inactive (DirectX SDK,
+IDirectMusic8::CreatePort, Remarks), and since #4085 rust-dos's does
+too: its first Activate(TRUE) gives S_OK, where the two rust-dos logs
+here, made before that, show S_FALSE. Final Fantasy VIII takes S_FALSE
+from it as a failure and plays no music. The write latency fails as it
+did here, since no probe has read it from an active port.

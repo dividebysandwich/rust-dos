@@ -397,7 +397,7 @@ pub const ANIMATE_SAVED: u16 = 146;
 pub const HOTKEY_SAVED: u16 = 170;
 /// The W32 version that saves the date and time pickers and the month
 /// calendars.
-pub const DATETIME_SAVED: u16 = 178;
+pub const DATETIME_SAVED: u16 = 179;
 
 crate::state_fields!(State {
     progress,

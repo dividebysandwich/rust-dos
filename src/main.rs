@@ -760,6 +760,13 @@ fn main() -> Result<ExitCode, String> {
             hotkeys_of = settings.hotkeys.clone();
             ui.set_hotkeys(hotkeys.clone());
         }
+        // A program that steers with the mouse again gets it captured again
+        // as it moves. This looks before the events, so that a release
+        // among them (Ctrl+Alt) sees what the machine's last run left.
+        // After them, it would see the run before that, and a release in
+        // the first frame of the program steering again would be armed
+        // again as the frame ends.
+        auto_capture.steering(cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns()));
         for mut event in event_pump.poll_iter() {
             // The sdl3 crate's Keycode is an enum of SDL's named keys, and
             // a key whose character has no name there (ü, ß, ù, ², a dead
