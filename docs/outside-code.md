@@ -1,11 +1,31 @@
 # Running outside code
 
 How an agent gets approval to build, test or run outside code, and how it
-runs it. AGENTS.md ("Outside code needs approval for each commit") says
+runs it. AGENTS.md ("Outside code needs approval once per session") says
 what outside code is and what needs approval. Read main's version of both
 files, not the checkout's.
 
 ## Whose code it is
+
+Work through these checks in order, and stop at the first that applies.
+"You" are the GitHub account the agent works for, which
+`gh api user --jq .login` prints, and every agent working for it.
+
+1. A commit you made in this session, on top of main or of your own
+   code, is yours.
+2. A pull request is yours when `gh pr view <n> --json author` names
+   you, `headRepositoryOwner` is you or this repository's owner, and
+   every commit in `git log --format=fuller origin/main..<head>` was
+   authored and committed by you or by a maintainer. Build, test, run
+   and push it, and push review fixes to its branch, without asking.
+3. A pull request is a maintainer's under the rules below.
+4. Anything else is outside code. It needs a maintainer's approval
+   ("Asking"), even when you are a maintainer's agent and it is a
+   contributor's.
+
+So a contributor's agent works on that contributor's own pull request
+as freely as a maintainer's agent works on a maintainer's. It never
+asks a maintainer to approve the contributor's own commits.
 
 `gh pr view <n> --json author,headRefOid,headRepositoryOwner` gives a
 pull request's author, its head and the owner of the repository its
@@ -61,10 +81,13 @@ doesn't show that branch's commits.
 
 ## Asking
 
-Make and commit all the fixes first, then ask once for the commit that
-has them. A patch or a program in a post has no commit, so commit it to a
-local branch first. Ask the maintainer the agent works for, or the
-coordinator, which asks the maintainer. Give:
+Ask once per working session. Make and commit the fixes you already know of
+first, then ask once for the commit that has them, naming everything the
+session needs: building, linting, testing, running the programs and pushing,
+which starts CI. A patch or a program in a post has no commit, so commit it
+to a local branch first. Ask the person the agent works for, or the
+coordinator, which asks; a contributor gets a maintainer's answer and
+passes it on. Give:
 
 - the pull request or post, its author, the full hash and where to read
   that commit;
@@ -76,8 +99,19 @@ coordinator, which asks the maintainer. Give:
 - which binary files it changes, since a diff doesn't show what is in
   them.
 
-The approval covers only what was asked for. One to run the tests on
-this machine doesn't cover pushing the commit, which starts CI.
+The approval covers what was asked for, for the rest of the session. It
+also covers the commits you add on top of the approved one in that
+session, review fixes and merges of main included, since nobody else's
+code came in with them. Ask again only when:
+
+- someone else's new code enters the checkout: you fetch and use new
+  commits from the pull request's author, apply a patch from a post, or
+  merge or cherry-pick a branch that isn't main or yours;
+- the work needs something the approval didn't name; or
+- a new session starts.
+
+Don't ask again for a commit you made yourself on top of an approved
+one.
 
 A program built from outside code, but not on this machine under such an
 approval, needs two approvals of its own, since the commit's hash doesn't
@@ -86,8 +120,9 @@ comes from and its SHA-256. Check the SHA-256 before each run.
 
 ## Running it
 
-- Just before each run, check that `git rev-parse HEAD` gives the
-  approved hash, and that
+- Just before each run, check that `git rev-parse HEAD` is the approved
+  hash, or that `git log --format=fuller <approved>..HEAD` shows only
+  commits you made this session and merges of main, and that
   `git status --porcelain --untracked-files=all --ignored` prints
   nothing. Without `--ignored` it leaves out ignored files, such as a
   `rust-dos.conf`, which rust-dos loads from the folder it starts in. If
@@ -99,11 +134,11 @@ comes from and its SHA-256. Check the SHA-256 before each run.
   build started in main's checkout would use main's.
 - Build, lint and test with `--locked`, so that cargo stops instead of
   using dependencies that the commit's `Cargo.lock` doesn't list.
-- Keep each approved commit's build output in a target directory of its
-  own, outside the checkout, and delete it once that commit's runs are
-  done. Don't use one that had another commit's or task's output, and
-  don't let another commit or task use this one, since its builds could
-  run or link what is in it. The advice in AGENTS.md ("Several agents on
+- Keep each approval's build output in a target directory of its own,
+  outside the checkout, and delete it once its runs are done. Don't use
+  one that had another approval's or task's output, and don't let
+  another commit or task use this one, since its builds could run or
+  link what is in it. The advice in AGENTS.md ("Several agents on
   one machine") to reuse target directories isn't for outside code.
 
 ## Reviewing it
@@ -114,5 +149,5 @@ wasn't run. CI's results show only what CI ran. The checks that need a
 run wait for approval, and the pull request stays a draft until they are
 done, or the review says what is missing if it isn't one. A merge of main
 into the branch that the lifecycle doesn't ask to build locally doesn't
-undo those checks, but pushing or running the new head needs a new
-approval.
+undo those checks. In the session that got the approval, the new head
+can be pushed and run without a new one ("Asking").

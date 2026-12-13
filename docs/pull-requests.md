@@ -12,9 +12,10 @@ findings, mark one ready or coordinate the agents that do.
 Look for an open pull request for the same problem first
 (`gh pr list --search`). If there is one, work on it, or say in both
 which one goes on and close the other once its author agrees. One by
-anyone but the maintainers or their agents is outside code, and a
-comment on it needs approval, as on their issues (AGENTS.md, "Outside
-code needs approval for each commit" and "Comments on issues").
+anyone but the maintainers or the account you work for is outside
+code, and a comment on it needs approval, as on their issues
+(AGENTS.md, "Outside code needs approval once per session" and
+"Comments on issues").
 
 Before each push that adds or changes test resources, evidence or a
 list of scenes, the first one included, and before you post text about
@@ -54,7 +55,7 @@ against it:
 The review runs in a fresh agent, not in the context that wrote the
 change or in a fork of it. Give the reviewer the pull request, its
 worktree and the rules in "Links and attachments need approval" and
-"Outside code needs approval for each commit" in AGENTS.md, not the
+"Outside code needs approval once per session" in AGENTS.md, not the
 author's explanation of the change.
 
 Then check each finding against the code before keeping its fix,

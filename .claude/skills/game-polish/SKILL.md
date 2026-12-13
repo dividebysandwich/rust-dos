@@ -72,7 +72,7 @@ the first session starts, as step 3 of Phase 0 describes, and give each
 session the build's folder instead of letting it build its own. Each
 session reads issues in Phase 2 and starts agents of its own, so give it
 the rules in "Links and attachments need approval" and "Outside code
-needs approval for each commit" in `AGENTS.md` too.
+needs approval once per session" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -371,7 +371,7 @@ paragraphs after this list say. For each one:
    Independent issues can be fixed in parallel, by subagents that each get
    one worktree, the issue, the paths in `$W` that belong to it, and the
    rules in "Links and attachments need approval" and "Outside code needs
-   approval for each commit" in `AGENTS.md`. Start builds, and give each
+   approval once per session" in `AGENTS.md`. Start builds, and give each
    fix its target directory, as "Several agents on one machine" in
    `AGENTS.md` says: one outside the repository, with several GB free for
    the release build and clippy's. Each agent that builds holds one target
@@ -434,7 +434,7 @@ paragraphs after this list say. For each one:
    reading of the bug and its blind spots. Give it only the pull
    request's number, its worktree and target directory, the machine's
    rules, and the rules in "Links and attachments need approval" and
-   "Outside code needs approval for each commit" in `AGENTS.md`, not
+   "Outside code needs approval once per session" in `AGENTS.md`, not
    your explanation of the change or why you think it is right. It
    runs, in the worktree, the code review skill (`/code-review`) with
    the prompt in "The review" in `docs/pull-requests.md`, which treats
