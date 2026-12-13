@@ -261,12 +261,12 @@ starting one starts the built-in Windows.
 
 ### Explorer
 
-`C:\WINDOWS\EXPLORER.EXE` is there, as on Windows 95 and 98, for setups
+`C:\WINDOWS\EXPLORER.EXE` is there, as on Windows 98 SE, for setups
 that start it as they end, on the Start menu folder they made, as
-Business Tycoon's does. It ends at once with exit code 1, as the
-Explorer a program starts does on Windows 98, so the setup ends without
-an error, but no folder window opens: on Windows 98 the shell's Explorer
-opens one.
+Business Tycoon's does. It ends with exit code 1 without opening a
+window, so the setup ends without an error. On Windows 98 SE the
+Explorer a program starts also ends with exit code 1, and a window for
+the folder stays open after it.
 
 ### Notepad
 

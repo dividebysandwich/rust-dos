@@ -2147,8 +2147,8 @@ fn a_relative_path_with_a_folder_is_searched_for() {
 /// SEE_MASK_NOCLOSEPROCESS, as Business Tycoon's Wise setup does at its
 /// end (#4072), waits for it and reads its exit code. On Windows 98 SE
 /// (fixtures/probe-explorer-exe) C:\WINDOWS\EXPLORER.EXE is there, the
-/// call succeeds with a process, and the process ends at once with exit
-/// code 1. A bit of the exit code for each.
+/// with attributes 0x20, the call succeeds with a process, and the
+/// process ends with exit code 1. A bit of the exit code for each.
 fn starts_explorer() -> Vec<u8> {
     const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
     const SW_SHOWNORMAL: u32 = 1;
@@ -2184,8 +2184,8 @@ fn starts_explorer() -> Vec<u8> {
         a.cmp(dword_ptr(l.at(0x80) as u64), 1)?;
         check(a, false, 3)?;
         call(a, l.import("GetFileAttributesA"), &[l.at(0x140)])?;
-        a.cmp(eax, -1)?;
-        check(a, true, 4)?;
+        a.cmp(eax, 0x20)?;
+        check(a, false, 4)?;
         a.mov(eax, ebx)?;
         a.ret()
     })
