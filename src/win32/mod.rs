@@ -1751,10 +1751,11 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
 }
 
 /// Start `program` as the session's process, with DOS's environment and
-/// the temporary folder's variables Windows 98 adds to it: its process
-/// id, or a message for the user.
+/// the variables Windows 98's IO.SYS adds to it
+/// (`boot::with_boot_variables`): its process id, or a message for the
+/// user.
 fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
-    let environment = boot::with_temp_variables(dos_environment(cpu, cpu.current_psp));
+    let environment = boot::with_boot_variables(dos_environment(cpu, cpu.current_psp));
     let line = command_line(cpu, &program);
     let path = program.path;
     if program.win16 {

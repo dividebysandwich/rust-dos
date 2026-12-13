@@ -337,17 +337,34 @@ fn windows_temp() -> String {
 }
 
 /// DOS's environment `environment` as Windows 98 has it when it starts a
-/// program: Windows 98's IO.SYS sets TMP and TEMP to C:\WINDOWS\TEMP
-/// before AUTOEXEC.BAT runs, which can change them, and the built-in DOS
-/// sets neither. Each one that isn't there is added. Without them a
-/// program that asks for the temporary folder gets the current one, the
-/// read-only CD when a setup starts from there: Silent Hill 2's
-/// InstallShield 6 setup can't make its log file and stops with
-/// 0x8003001D.
-pub(super) fn with_temp_variables(mut environment: Vec<String>) -> Vec<String> {
-    for name in ["TMP", "TEMP"] {
+/// program. Windows 98 SE's IO.SYS sets TMP and TEMP to C:\WINDOWS\TEMP,
+/// and winbootdir and windir to C:\WINDOWS, in lowercase, before
+/// AUTOEXEC.BAT runs, which can change them (the probe in
+/// fixtures/probe-win98-environment). The built-in DOS sets none of them,
+/// so each one that isn't there is added, whatever the case of the name
+/// it is there with.
+///
+/// Without TMP and TEMP a program that asks for the temporary folder gets
+/// the current one, the read-only CD when a setup starts from there:
+/// Silent Hill 2's InstallShield 6 setup can't make its log file and stops
+/// with 0x8003001D. Without windir, FIFA 2001's setup looks for
+/// "(null)\system32\regsvr32.exe" and says it isn't found (#4189).
+///
+/// IO.SYS also sets PROMPT, PATH to the Windows folder and its COMMAND
+/// folder, and COMSPEC to the Windows folder's COMMAND.COM. Those stay as
+/// the built-in DOS set them: its COMMAND.COM is the one on Z:.
+pub(super) fn with_boot_variables(mut environment: Vec<String>) -> Vec<String> {
+    let windows = super::loader::WINDOWS_DIR;
+    let temp = windows_temp();
+    let variables = [
+        ("TMP", temp.as_str()),
+        ("TEMP", temp.as_str()),
+        ("winbootdir", windows),
+        ("windir", windows),
+    ];
+    for (name, value) in variables {
         if super::variable_value(&environment, name).is_none() {
-            environment.push(format!("{name}={}", windows_temp()));
+            environment.push(format!("{name}={value}"));
         }
     }
     environment
@@ -543,15 +560,26 @@ mod tests {
     }
 
     #[test]
-    fn programs_get_the_temporary_folder_dos_leaves_out() {
-        let dos = ["PATH=C:\\;Z:\\", "temp=D:\\TMP"].map(String::from).to_vec();
+    fn programs_get_the_variables_dos_leaves_out() {
+        let dos = ["PATH=C:\\;Z:\\", "temp=D:\\TMP", "WINDIR=D:\\WIN"].map(String::from).to_vec();
         assert_eq!(
-            with_temp_variables(dos),
-            ["PATH=C:\\;Z:\\", "temp=D:\\TMP", "TMP=C:\\WINDOWS\\TEMP"]
+            with_boot_variables(dos),
+            [
+                "PATH=C:\\;Z:\\",
+                "temp=D:\\TMP",
+                "WINDIR=D:\\WIN",
+                "TMP=C:\\WINDOWS\\TEMP",
+                "winbootdir=C:\\WINDOWS",
+            ]
         );
         assert_eq!(
-            with_temp_variables(Vec::new()),
-            ["TMP=C:\\WINDOWS\\TEMP", "TEMP=C:\\WINDOWS\\TEMP"]
+            with_boot_variables(Vec::new()),
+            [
+                "TMP=C:\\WINDOWS\\TEMP",
+                "TEMP=C:\\WINDOWS\\TEMP",
+                "winbootdir=C:\\WINDOWS",
+                "windir=C:\\WINDOWS",
+            ]
         );
     }
 
