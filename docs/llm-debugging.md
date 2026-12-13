@@ -132,7 +132,7 @@ for a debugger:
   don't warm it: tests build in the test profile and Clippy builds no
   binaries, and profiles don't share compiled crates
   (`docs/cargo-targets.md`). The first dev build in a slot is a clean
-  build of every dependency, about 11 minutes in the study below.
+  build of every dependency, 3 to 11 minutes in the study below.
 - **Several rebuilds are ahead,** so dev's shorter rebuilds can add up.
 - **The repro keeps up in dev:** its time goes to work that dev runs
   close to release's speed (the next table). A repro that runs under
@@ -170,14 +170,18 @@ The study behind these rows ran on one host (Core i7-13700HX) at commit
 | G-Police mission 1, built-in Windows, software Voodoo3 | 200,000 | 4.13x | 12.33x |
 
 Prehistorik 2 kept up only because 10,000 cycles leaves the host idle
-most of the time: at 7x the CPU, a higher setting falls behind. Clean
-builds took 666 s in dev and 196 to 361 s in release. After a one-line
-change to the library, with both caches warm, dev rebuilt in 70 s and
-release in 230 s. So a warm dev rebuild saves about 160 s, and a replay
-that runs 2.7x as long in dev gives it back once the release replay
-passes about 95 s. Use these figures as the estimate. A wall time you
-note in your own work is an estimate too, taken in the shared hold of
-the run lock: never quote one as a timing.
+most of the time: at 7x the CPU, a higher setting falls behind. The
+study built with `-j 4`. Clean builds took 196 to 665 s in dev and 361
+to 667 s in release, in two passes. After a one-line change to the
+library, with both caches warm, dev rebuilt in 70 s and release in
+230 s, so a warm dev rebuild saves about 160 s. The jobs also cap the
+threads rustc gives a crate's code (`docs/cargo-targets.md`), so with
+more jobs release's rebuild, most of which is optimizing, can take far
+less, and dev saves less. A replay that runs 2.7x as long in dev gives
+the saving back once the release replays between two rebuilds add up to
+about 95 s. Use these figures as the estimate. A wall time you note in
+your own work is an estimate too, taken in the shared hold of the run
+lock: never quote one as a timing.
 
 **Dev runs other code.** It keeps overflow checks, so arithmetic that
 release wraps panics, and its `debug_assert!`s run. Code behind
