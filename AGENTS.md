@@ -466,9 +466,9 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   draft until they are taken.
 - **A question of what the real system does** is answered by a small
   probe program on real Windows or on an emulated real PC (86Box), on
-  the real system booted in rust-dos where `docs/real-behaviour.md`
-  allows that, or by documentation where it says that is enough. A
-  probe's source and output go in the pull request, where
+  real Windows booted in rust-dos where `docs/real-behaviour.md` allows
+  that, or by documentation where it says that is enough. A probe's
+  source and output go in the pull request, where
   `docs/test-resources.md` says.
 
 When the change is in a path that other programs share with the one the

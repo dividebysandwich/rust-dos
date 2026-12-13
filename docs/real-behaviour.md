@@ -169,55 +169,103 @@ Only these, and only for Windows (a DOS probe always runs in 86Box,
 since real DOS goes through rust-dos's BIOS for the disk, the keyboard,
 the screen and the clock):
 
-1. What a call returns: its result, `GetLastError`, and what it writes
-   to the structures, buffers and handles it is given, where the probe
-   chose every input.
-2. What Windows keeps in its own tables and reports back: the registry,
-   window, class and object state, what `VirtualQuery` or `GetWindowLong`
-   report, which modules a load brings in, and what a DLL exports.
+1. What a call returns: its result, `GetLastError`, and what it writes to
+   the structures, buffers and handles it is given, where the probe chose
+   every input and the call reads nothing of the machine that Windows found
+   (the second list).
+2. What Windows keeps in its own tables and reports back: registry keys and
+   values that the probe or Windows' setup wrote, window, class and object
+   state, what `VirtualQuery` reports on memory the probe allocated, what
+   `GetWindowLong` reports, which modules a load brings in, and what a DLL
+   exports.
 3. The messages a window, a dialog or a control sends and receives, and
-   their order, for input that the probe gives itself with
-   `SendMessage`, `PostMessage` or the control's own messages.
-4. What GDI draws into memory that the probe owns, such as a DIB
-   section or a memory bitmap, read back with `GetDIBits` or the DIB's
-   own pointer.
-5. The contents of files and folders the probe makes itself, and the
-   names Windows gives them.
+   their order, for input that the probe gives itself with `SendMessage`,
+   `PostMessage` or the control's own messages, and in no other way:
+   `keybd_event` and `mouse_event` reach the window with the focus or under
+   the pointer. The log names the active and foreground windows, which a
+   dialog that Windows opens for new hardware changes.
+4. What GDI draws into a DIB section that the probe made
+   (`CreateDIBSection`) or into a monochrome bitmap, read back with
+   `GetDIBits` or the DIB's own pointer. A bitmap compatible with the screen
+   (`CreateCompatibleBitmap`) isn't one: its format and colours are the
+   display mode's.
+5. The contents of files and folders the probe makes itself on the installed
+   image's disk, where Windows writes only what the probe gave, and the
+   names Windows derives from the names the probe gave, such as short names.
+   A shortcut holds its target's times, and `GetTempFileName` with 0 for its
+   number makes the name from the time: both rest on the clock.
 
 ### What it may not answer
 
-The probe's result may not rest on any of these, even in part. A claim
-that does needs 86Box, a real PC or documentation ("Sources of
-evidence"):
+The probe's result may not rest on any of these, even in part: on a value
+that one of them gives or picks, or that Windows computes from such a value.
+The route takes rust-dos's CPU and memory running Windows' own code as
+given, and that alone isn't resting on them. A claim that does rest on one
+needs 86Box, a real PC or documentation ("Sources of evidence"):
 
-- the CPU: instruction results, flags, x87 and SSE, faults and
-  exceptions, and their delivery, such as what happens when the probe
-  writes to a page it protected;
-- timing: timers, the clock, file times, waits, the order of events
-  across threads or processes, and anything a delay or a rate decides;
-- devices: what reaches the screen, the sound card or a disk, the
-  display and sound drivers' answers, video modes, and keys and mouse
-  motion sent through the debug server or the window;
-- the BIOS, which in rust-dos is rust-dos's own;
-- disks and discs that rust-dos makes from a host folder, and its
-  reading of disk and disc images: free space, layout, labels, serial
-  numbers, CD-ROM calls;
-- rust-dos's game fixes, which patch a program in memory under a
-  booted system too: the configuration sets `game_fixes=false`;
+- the CPU: what it computes or reports itself, also in Windows' own code
+  (instruction results, flags, `CPUID`, x87, MMX and SSE, as in OLE
+  Automation's conversions of floating-point numbers), faults and exceptions
+  it raises and their delivery, and what Windows answers by catching a fault
+  or by a segment check (`VERR`, `LSL`): what happens when the probe writes
+  to a page it protected, or what a call given a bad pointer returns. An
+  exception that the probe raises with `RaiseException`, and which handlers
+  see it, is Windows' own;
+- timing: timers, the clock and what Windows takes from it (the times it
+  gives a file, names made from the time, `FileTimeToLocalFileTime`, which
+  takes the time zone's bias of the moment), how long a call blocks, whether
+  a wait times out, the order of events across threads or processes that the
+  probe doesn't set with its own events, and anything a delay or a rate
+  decides. A time that the probe sets (`SetFileTime`) and reads back, and a
+  wait that ends on the probe's own event, thread or process, are Windows'
+  own;
+- the machine that Windows found: how much memory it has and where device
+  memory is mapped, the processor's identity and features, the drives and
+  devices it has, and what Windows derives from them or records and loads
+  for them, such as `GlobalMemoryStatus`, `GetSystemInfo`,
+  `GetLogicalDrives` and `GetDriveType`, the registry's `Enum`, `Config` and
+  driver keys and `HKEY_DYN_DATA`, the modules that DirectDraw, DirectSound
+  or OpenGL load for a device, and the dialogs that Windows opens for new
+  hardware;
+- devices: what reaches the screen or the sound card, when and where a disk
+  is written, the display and sound drivers' answers, video modes, the
+  screen's size and what Windows derives from it (a default or maximized
+  window's size, `WM_GETMINMAXINFO`), the pointer's position and the mouse's
+  buttons, which decide `WM_SETCURSOR`, `WM_NCHITTEST`, mouse messages and a
+  control's tracking of a click, and keys and mouse motion sent through the
+  debug server or the window;
+- the BIOS, which in rust-dos is rust-dos's own, and the real-mode DOS under
+  Windows, which uses it: what a Windows program gets by calling DOS itself
+  (`Int21Dispatch`, `DOS3Call`, INT 21h in a DOS box), and what DOS and the
+  BIOS laid out in the first megabyte;
+- disks and discs that rust-dos makes from a host folder or reads from a
+  disc image (free space, layout, labels, serial numbers, CD-ROM calls), and
+  the size and geometry it gives a disk image. Files on the installed
+  image's disk are the fifth kind above: rust-dos carries their sectors and
+  decides nothing in them;
+- rust-dos's game fixes, which patch a program in memory under a booted
+  system too: the configuration sets `game_fixes=false`;
 - code that the pull request changes.
 
-When unsure whether a result touches one of these, it does: use 86Box.
+When unsure whether a result rests on one of these, it does: use 86Box.
 
 ### How the run is made
 
 - Boot the installed image with an overlay of the run's own
-  (`-overlay DIR`), so no earlier run's writes are on the disk, and with
+  (`-overlay DIR`), or a copy of it made for the run and mounted with
+  `-inplace`, so no earlier run's writes are on the disk, and with
   `game_fixes=false`.
-- The probe writes the values it got to a file on the booted disk, read
-  back after the run. A screenshot doesn't count.
-- The log shows that real Windows answered: at least one result that
-  rust-dos's built-in Windows gives differently on main, or the
-  booted system's version string from `GetVersionEx`.
+- The probe writes the values it got to a file on the booted disk, read back
+  after the run: from the copy with `tools/fat_image.py`, or from the
+  overlay by mounting the image with it at rust-dos's own DOS prompt and
+  copying the file out. The log then passes through rust-dos's reading of
+  the disk, which decides none of its values, and its closing line shows
+  that it came back whole. A screenshot doesn't count.
+- The run's rust-dos log (`--log FILE`) shows that real Windows answered:
+  its `[BOOT] Booting from drive` line names the drive that holds the image.
+  A result that the built-in Windows gives differently on main shows it too.
+  `GetVersionEx` doesn't, as the built-in Windows gives Windows 98 SE's
+  version and service pack string.
 - The log goes beside the probe's source as
   `results-<system>-booted.txt`, apart from 86Box's log and from the
   built-in Windows' `results-rust-dos.txt`, which isn't evidence.
@@ -229,20 +277,22 @@ description, under the probe's output or by pointing to the README,
 give:
 
 - which of the five kinds above each claim is;
-- why none of the parts in the second list decides it: the calls the
-  probe makes and what each one rests on;
+- why the result rests on none of the parts in the second list: the calls
+  the probe makes and what each one rests on;
 - the rust-dos commit it ran on (a local build traced to its checkout,
   AGENTS.md "Several agents on one machine"), the Windows version and
-  whether its installation was fresh, and the configuration that boots
-  it.
+  whether its installation was fresh, the configuration that boots it (the
+  `os=` line, or the `IMGMOUNT` and `BOOT` commands, with the overlay or the
+  copy, and `game_fixes=false`), and the line of the rust-dos log that shows
+  the boot.
 
-These rules hold wherever a run on Windows booted in rust-dos stands
-for the real system, also where no evidence pass checks it: a polish
-session's check that the real system does the same, and a game fix's
-showing that a real PC has the bug (AGENTS.md, "Game fixes"). A game's
-picture, sound, crash or speed rests on rust-dos's CPU, devices and
-timing, so the same glitch on the booted system shows only that it
-doesn't come from the built-in Windows, not that a real PC has it.
+These rules hold wherever a system booted in rust-dos stands for the real
+system, also where no evidence pass checks it: a polish session's check that
+the real system does the same, and a game fix's showing that a real PC has
+the bug (AGENTS.md, "Game fixes"). A game's picture, sound, crash or speed
+rests on rust-dos's CPU, devices and timing, so the same glitch on Windows
+or DOS booted in rust-dos shows only that it doesn't come from the built-in
+Windows or DOS, not that a real PC has it.
 
 ## Where it goes
 

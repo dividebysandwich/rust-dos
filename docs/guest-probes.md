@@ -255,7 +255,7 @@ a README. The README says what the probe calls and why, the system and
 version it ran on, the machine (the standard one, or what `--set`
 changed), the command line without your machine's paths, and what the
 results show, with the values that change between runs, such as
-handles, named as such. The log of a run on the real system booted in
+handles, named as such. The log of a run on real Windows booted in
 rust-dos, where [real-behaviour.md](real-behaviour.md) allows one, goes
 in the same folder as `results-<system>-booted.txt`, and the README
 gives what that document asks for.
