@@ -65,7 +65,7 @@ use crate::win32::user32::message::{
     WM_GETTEXTLENGTH, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_NCCREATE, WM_NCDESTROY,
     WM_NOTIFY, WM_PAINT, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SIZE, WM_SYSKEYDOWN,
 };
-use crate::win32::user32::window::{WS_DISABLED, WS_EX_CLIENTEDGE};
+use crate::win32::user32::window::{SW_SHOWNA, WS_DISABLED, WS_EX_CLIENTEDGE, WS_VISIBLE};
 use crate::win32::user32::{self, defwnd, read_words, write_words};
 
 const WM_PRINTCLIENT: u32 = 0x0318;
@@ -262,7 +262,8 @@ pub fn clamp(range: u32, min: &Time, max: &Time, t: Time) -> Time {
     } else if range & GDTR_MAX != 0 && date_key(&t) > date_key(max) {
         take(&mut out, max);
     }
-    out
+    // The end's day of the week is the program's, which needn't be right.
+    with_weekday(out)
 }
 
 /// A part of a format picture: text to show as it is, or a field, its
@@ -681,6 +682,10 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
             put(cpu, hwnd, d.clone());
             if cal != 0 {
                 super::monthcal::setup_from_picker(cpu, cal, hwnd, &d);
+                return vec![Op::Call {
+                    target: user32::address_of(cpu, "ShowWindow"),
+                    args: vec![Arg::V(cal), Arg::V(SW_SHOWNA)],
+                }];
             }
         }
         T_CLOSED => {
@@ -804,7 +809,9 @@ fn drop_down(cpu: &mut Cpu, hwnd: u32, d: &DateTime) -> Option<u32> {
             Arg::V(0),
             Arg::S(class),
             Arg::V(0),
-            Arg::V(super::monthcal::POPUP_STYLE),
+            // Made hidden and shown with SW_SHOWNA: on Windows 98 SE the
+            // focus stays on the picker and the dialog stays active.
+            Arg::V(super::monthcal::POPUP_STYLE & !WS_VISIBLE),
             Arg::V(left as u32),
             Arg::V(top as u32),
             Arg::V(w as u32),
@@ -1140,17 +1147,19 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(1)
         }
         DTM_GETRANGE => {
+            // With no range set, Windows 98 SE gives the earliest date it
+            // takes as the least, with GDTR_MIN.
+            let (range, min, max) = if d.range == 0 {
+                (GDTR_MIN, EARLIEST, [0u16; 8])
+            } else {
+                (d.range, d.min, d.max)
+            };
             if lp != 0 {
                 let zero = [0u16; 8];
-                let (min, max) = if d.range == 0 && d.min == zero {
-                    (EARLIEST, zero)
-                } else {
-                    (d.min, d.max)
-                };
-                write_time(cpu, lp, if d.range & GDTR_MIN != 0 { &min } else { &zero });
-                write_time(cpu, lp + 16, if d.range & GDTR_MAX != 0 { &max } else { &zero });
+                write_time(cpu, lp, if range & GDTR_MIN != 0 { &min } else { &zero });
+                write_time(cpu, lp + 16, if range & GDTR_MAX != 0 { &max } else { &zero });
             }
-            Some(d.range)
+            Some(range)
         }
         DTM_SETRANGE => {
             if lp == 0 {

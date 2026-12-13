@@ -163,8 +163,10 @@ fn metrics(height: i32) -> Metrics {
     let title_h = 2 * h + 2;
     let names_top = title_h + 3;
     let names_h = h + 2;
-    let days_top = names_top + names_h + 2;
-    let today_top = days_top + 6 * cell_h + 4;
+    // Windows 98 SE's MCM_HITTEST puts the fourth week's top at 91 or 92
+    // with the GUI font (h 13); its window is 153 high, as here.
+    let days_top = names_top + names_h + 6;
+    let today_top = days_top + 6 * cell_h;
     let today_h = h + 8;
     Metrics {
         cell_w,
