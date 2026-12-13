@@ -135,20 +135,35 @@ and keeps debug assertions and overflow checks.
 
 Use `--release` to measure an emulator change, for comparisons used as
 PR evidence, and for game checks where timing or release behavior
-matters. Start with release for an unfamiliar game replay. For a quick
-local repro, reuse a suitable binary if it already contains the change.
-Use the default dev build (`cargo build --bin rust-dos`) when you need
-its full debug symbols, or when it shortens the edit and check loop.
+matters. For a quick local repro, reuse a suitable current binary when
+it can get you to the checkpoint soonest. When you need a rebuild,
+start with dev (`cargo build --bin rust-dos`) for a short, familiar DOS
+repro if its cache is warm and you expect it to keep up with guest time.
+Use dev when you need its full debug symbols. Start with release for
+an unfamiliar or long replay, or switch to it if dev falls behind
+enough to eat the build saving.
 
-For a repro you expect to repeat, record the elapsed time of a typical
-cached rebuild and its replay to the same checkpoint. Count launch,
-loading and all the runs planned per rebuild. Debug saves time when
-its build saving exceeds the extra wall time of those runs. Use wall
-time for this choice. In one study on a Windows host, both DOS scenes
-kept up with guest time in debug despite using more CPU. Both Windows
-game scenes fell behind. The warm debug rebuild saved time, and the
-clean-build saving varied widely. Use your own scene and cache for
-the decision.
+For a repro you expect to repeat, use times from previous iterations
+if the edit, cache and replay are comparable. If the choice is close
+and will matter over several iterations, measure one typical iteration
+per profile:
+
+1. Time the normal locked build from the Cargo command to a usable
+   binary. Build the same representative edit with each profile and
+   keep each profile's usual cache. Count zero build time if a suitable
+   binary already contains the edit.
+2. Time the replay from launch to the same checkpoint with the same
+   settings and input. Include boot and loading, or use equivalent
+   checkpoints made by each build if the repro permits that.
+3. Add build time and the wall time of all replays per rebuild. For
+   example, if dev saves 90 s at build time and adds 30 s per replay,
+   dev wins for one or two replays. Three tie, and release wins for
+   more. Follow the run-lock rules below for timing measurements.
+
+On one Windows host, two DOS scenes kept up in dev despite using more
+host CPU, and two Windows game scenes fell behind. Clean-build savings
+varied widely. Use the actual wall time of the repro for this choice,
+with CPU use as a guide to how much headroom the build has.
 
 ## A pull request's lifecycle: draft until it is proven better than main
 
