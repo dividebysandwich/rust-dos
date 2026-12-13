@@ -149,8 +149,14 @@ pub fn interface_of(cpu: &mut Cpu, dll: usize, this: u32) -> Option<(usize, u32)
     }
     crate::idle::reads_also(cpu, this, 8);
     let vtable = cpu.bus.guest_read_32(this);
-    let index = stubs::vtable_at(dll, vtable)?;
+    let index = vtable_index(dll, vtable)?;
     Some((index, cpu.bus.guest_read_32(this + 4)))
+}
+
+/// The place in the DLL `dll`'s list of its vtable at `address`, if
+/// one of its vtables is there.
+pub(crate) fn vtable_index(dll: usize, address: u32) -> Option<usize> {
+    stubs::vtable_at(dll, address)
 }
 
 /// Store `value` at the pointer `out` the program passed; false if it
