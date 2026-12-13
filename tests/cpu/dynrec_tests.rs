@@ -6833,7 +6833,8 @@ fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
     // has inline (to nearest at 53 or 24 bits): a sum of empty registers,
     // control words changed in the block to round down and to 64 bits,
     // a register with 80 bits that its double doesn't hold, and the
-    // control word put back. Each result is stored as 80 bits.
+    // control word put back. Each result is stored as 80 bits (FST has no
+    // 80-bit form: FLD ST(0) and FSTP store a copy).
     let (input, output) = (DATA, DATA + 0x100);
     for hint in [0x027Fu16, 0x007F] {
         let (mut a, mut b) = twins(|rig| {
@@ -6859,13 +6860,19 @@ fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
                 a.fld(qword_ptr(input + 8))?;
                 a.fld(qword_ptr(input + 16))?;
                 a.fadd_2(st0, st1)?;
-                a.fst(tword_ptr(output + 0x10))?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x10))?;
                 a.fldcw(word_ptr(input + 2))?;
                 a.fadd_2(st0, st1)?;
-                a.fst(tword_ptr(output + 0x20))?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x20))?;
+                // About 2.1 plus 1 + 2^-52: 54 bits, which the 80 bits keep
+                // and the double doesn't. (A difference here would fit in
+                // a double, which the routine stores alone.)
                 a.fldcw(word_ptr(input + 4))?;
-                a.fsub_2(st0, st1)?;
-                a.fst(tword_ptr(output + 0x30))?;
+                a.fadd_2(st0, st1)?;
+                a.fld(st0)?;
+                a.fstp(tword_ptr(output + 0x30))?;
                 a.fldcw(word_ptr(input))?;
                 a.fadd_2(st0, st1)?;
                 a.fsubr(qword_ptr(input + 8))?;
@@ -6881,6 +6888,8 @@ fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
         for at in (output..output + 0x60).step_by(4) {
             assert_eq!(a.read32(at), b.read32(at), "at {at:X}, hint {hint:04X}");
         }
+        // The sum at 64 bits has bits below a double's 53.
+        assert_ne!(b.read32(output + 0x30) & 0x7FF, 0, "hint {hint:04X}");
     }
 }
 
