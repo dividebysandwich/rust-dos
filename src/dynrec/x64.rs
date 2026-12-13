@@ -4300,9 +4300,6 @@ impl Gen<'_> {
         self.restore_after_call();
     }
 
-    /// Call the trampoline's `fpu_addsub` for ST(dst) = ST(a) + ST(b) (or
-    /// minus, with `sub`), of `regs` = [a, b, dst] (8 for the double in X):
-    /// EAX is 0 where it did, else the handler's call is to follow.
     /// `Uop::FAddSt` (`value` None) and `Uop::FAddValue` (the double in X
     /// and the kind): ST(dst) = ST(a) + ST(b), or - with `sub`, 8 for the
     /// value. Where the control word rounds to nearest at 24 or 53 bits as
@@ -4438,6 +4435,9 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch x64 ; addsub_done:);
     }
 
+    /// Call the trampoline's `fpu_addsub` for ST(dst) = ST(a) + ST(b) (or
+    /// minus, with `sub`), of `regs` = [a, b, dst] (8 for the double in X):
+    /// EAX is 0 where it did, else the handler's call is to follow.
     fn fpu_addsub(&mut self, regs: [u8; 3], sub: bool, x: Option<X>) {
         if let Some(x) = x {
             dynasm!(self.ops ; .arch x64 ; movq xmm15, Rx(x.0));
