@@ -24,6 +24,7 @@
 
 pub mod avi;
 pub mod cdaudio;
+mod layer3;
 pub mod media;
 pub mod mpeg;
 pub mod sequencer;
