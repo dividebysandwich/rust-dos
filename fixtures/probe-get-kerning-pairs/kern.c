@@ -1,0 +1,158 @@
+/* What GetKerningPairsA gives on Windows 98 SE: for TrueType fonts at
+   several sizes, for a font made wider than its own width, on a DC that
+   maps logical units to two pixels, and for a raster font. For each it
+   logs the count with no buffer, what a buffer of that size gets, what a
+   buffer too small for the pairs gets, whether the pairs come sorted by
+   their first then second character, the sum of all amounts, and some
+   pairs by name, and what GetFontLanguageInfo gives. It also logs
+   whether GDI32 exports GetKerningPairsW. The log is C:\KERN\KERN.TXT;
+   its last line is "done". */
+#include <windows.h>
+
+static HANDLE out;
+static HDC dc;
+
+/* Each line opens the log, appends and closes it, so a call that ends
+   the program leaves the lines before it on the disk. */
+static void put(const char *s)
+{
+    DWORD n;
+    out = CreateFileA("C:\\KERN\\KERN.TXT", GENERIC_WRITE, 0, NULL,
+                      OPEN_ALWAYS, 0, NULL);
+    SetFilePointer(out, 0, NULL, FILE_END);
+    WriteFile(out, s, lstrlenA(s), &n, NULL);
+    CloseHandle(out);
+}
+
+#define MOST 4096
+static KERNINGPAIR pairs[MOST];
+
+/* Marks the buffer, so a call that writes nothing shows. */
+static void fill(void)
+{
+    UINT i;
+    DWORD *p = (DWORD *)pairs;
+    for (i = 0; i < sizeof pairs / 4; i++)
+        p[i] = 0x55555555;
+}
+
+static const char *named[] = {"AV", "AT", "Te", "To", "Ty", "LT", "P.",
+                              "y.", "7.", "Av", "ra", "Fe", NULL};
+
+/* The amount of the pair "ab" among the n pairs, or "none". */
+static void find(char *line, UINT n, const char *ab)
+{
+    UINT i;
+    for (i = 0; i < n; i++) {
+        if (pairs[i].wFirst == (BYTE)ab[0] && pairs[i].wSecond == (BYTE)ab[1]) {
+            wsprintfA(line + lstrlenA(line), " %s=%d", ab, pairs[i].iKernAmount);
+            return;
+        }
+    }
+    wsprintfA(line + lstrlenA(line), " %s=none", ab);
+}
+
+static void kern(const char *what)
+{
+    char line[600];
+    DWORD n, got, few, err, err2;
+    UINT i, sorted = 1, high = 0;
+    LONG sum = 0;
+    SetLastError(0);
+    n = GetKerningPairsA(dc, 0, NULL);
+    err = GetLastError();
+    wsprintfA(line, "%s: count %lu, error %lu, language info %08lX\r\n",
+              what, n, err, GetFontLanguageInfo(dc));
+    put(line);
+    if (n > MOST)
+        n = MOST;
+    fill();
+    SetLastError(0);
+    got = GetKerningPairsA(dc, n, pairs);
+    err2 = GetLastError();
+    for (i = 0; i < got && i < MOST; i++) {
+        sum += pairs[i].iKernAmount;
+        if (pairs[i].wFirst > 0xFF || pairs[i].wSecond > 0xFF)
+            high++;
+        if (i > 0 && (pairs[i].wFirst < pairs[i - 1].wFirst ||
+                      (pairs[i].wFirst == pairs[i - 1].wFirst &&
+                       pairs[i].wSecond <= pairs[i - 1].wSecond)))
+            sorted = 0;
+    }
+    wsprintfA(line, "  buffer of %lu: %lu, error %lu, sorted %u, sum %ld, "
+              "codes past FFh %u\r\n", n, got, err2, sorted, sum, high);
+    put(line);
+    if (got > 0 && got <= MOST) {
+        wsprintfA(line, "  first %X %X %d, second %X %X %d, last %X %X %d\r\n",
+                  pairs[0].wFirst, pairs[0].wSecond, pairs[0].iKernAmount,
+                  pairs[1].wFirst, pairs[1].wSecond, pairs[1].iKernAmount,
+                  pairs[got - 1].wFirst, pairs[got - 1].wSecond,
+                  pairs[got - 1].iKernAmount);
+        put(line);
+        lstrcpyA(line, " ");
+        for (i = 0; named[i]; i++)
+            find(line, got, named[i]);
+        lstrcatA(line, "\r\n");
+        put(line);
+    }
+    fill();
+    SetLastError(0);
+    few = GetKerningPairsA(dc, 3, pairs);
+    err2 = GetLastError();
+    wsprintfA(line, "  buffer of 3: %lu, error %lu, [3] %08lX, "
+              "first %X %X %d\r\n", few, err2, *(DWORD *)&pairs[3],
+              pairs[0].wFirst, pairs[0].wSecond, pairs[0].iKernAmount);
+    put(line);
+    SetLastError(0);
+    few = GetKerningPairsA(dc, 5, NULL);
+    err2 = GetLastError();
+    wsprintfA(line, "  5 with no buffer: %lu, error %lu\r\n", few, err2);
+    put(line);
+}
+
+static void font(const char *face, int height, int width, int weight)
+{
+    char what[100];
+    HFONT f = CreateFontA(height, width, 0, 0, weight, 0, 0, 0,
+                          ANSI_CHARSET, 0, 0, 0, 0, face);
+    HGDIOBJ old = SelectObject(dc, f);
+    wsprintfA(what, "%s %d width %d weight %d", face, height, width, weight);
+    kern(what);
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
+void start(void)
+{
+    char line[100];
+    HFONT f;
+    HGDIOBJ old;
+    FARPROC w;
+    CreateDirectoryA("C:\\KERN", NULL);
+    DeleteFileA("C:\\KERN\\KERN.TXT");
+    dc = CreateCompatibleDC(NULL);
+    font("Arial", -16, 0, FW_NORMAL);
+    font("Arial", -128, 0, FW_NORMAL);
+    font("Arial", -256, 0, FW_NORMAL);
+    font("Arial", -16, 0, FW_BOLD);
+    font("Arial", -16, 14, FW_NORMAL);
+    font("Times New Roman", -20, 0, FW_NORMAL);
+    font("Courier New", -20, 0, FW_NORMAL);
+    font("MS Sans Serif", -11, 0, FW_NORMAL);
+    /* Logical units of two pixels: a font 64 units high is 128 pixels. */
+    SetMapMode(dc, MM_ANISOTROPIC);
+    SetWindowExtEx(dc, 1, 1, NULL);
+    SetViewportExtEx(dc, 2, 2, NULL);
+    f = CreateFontA(-64, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, 0, 0,
+                    0, 0, "Arial");
+    old = SelectObject(dc, f);
+    kern("Arial -64 at 2 pixels a unit");
+    SelectObject(dc, old);
+    DeleteObject(f);
+    DeleteDC(dc);
+    w = GetProcAddress(GetModuleHandleA("GDI32.DLL"), "GetKerningPairsW");
+    wsprintfA(line, "GetKerningPairsW exported: %d\r\n", w != NULL);
+    put(line);
+    put("done\r\n");
+    ExitProcess(0);
+}

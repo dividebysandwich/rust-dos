@@ -1247,6 +1247,27 @@ pub struct Realized {
     /// TEXTMETRIC's first, last, default and break characters.
     chars: [u8; 4],
     glyphs: Rc<Glyphs>,
+    /// The TrueType file whose `kern` table GetKerningPairsA reads, and
+    /// the size across it is scaled to; None for a raster font.
+    kern: Option<(KernFont, i32)>,
+}
+
+/// The file a TrueType font's kerning pairs come from: the outlines of
+/// Arial, Times New Roman or Courier New (`outlines::of`), or a file a
+/// program added.
+#[derive(Clone)]
+enum KernFont {
+    Outline(Rc<Outline>),
+    File(Rc<Ttf>),
+}
+
+impl KernFont {
+    fn ttf(&self) -> &Ttf {
+        match self {
+            KernFont::Outline(o) => &o.ttf,
+            KernFont::File(t) => t,
+        }
+    }
 }
 
 impl Realized {
@@ -1405,6 +1426,7 @@ fn realize_with(
         max: widest(&glyphs),
         chars,
         glyphs,
+        kern: None,
     }
 }
 
@@ -1472,6 +1494,7 @@ fn realize_truetype(
         ..key
     };
     let glyphs = glyphs_of(key, outline.as_ref().map(|o| &o.ttf));
+    let kern = outline.map(|o| (KernFont::Outline(o), size.x_ppem));
     Realized {
         face: Cow::Borrowed(face.name),
         height: size.height,
@@ -1498,6 +1521,7 @@ fn realize_truetype(
         // default character too.
         chars: [0x1F, 0xFF, 0x1F, 0x20],
         glyphs,
+        kern,
     }
 }
 
@@ -1596,6 +1620,7 @@ fn realize_file(
         max: widest(&glyphs),
         chars: [f.first, f.last, f.default, f.break_char],
         glyphs,
+        kern: None,
     })
 }
 
@@ -1751,6 +1776,7 @@ fn realize_added_truetype(
         // As Windows 98's own TrueType fonts (`realize_truetype`).
         chars: [0x1F, 0xFF, 0x1F, 0x20],
         glyphs,
+        kern: Some((KernFont::File(t.clone()), m.key.x_ppem)),
     })
 }
 
@@ -2621,6 +2647,61 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// The kerning pairs of the font `f` on the DC `dc`: the bytes of each
+/// and its amount in logical units, sorted by the first byte, then the
+/// second. A raster font has none.
+fn kerning_pairs(dc: &Dc, f: &Realized) -> Vec<(u8, u8, i32)> {
+    let Some((font, x_ppem)) = &f.kern else {
+        return Vec::new();
+    };
+    let symbol = f.charset == SYMBOL_CHARSET;
+    let page = if symbol { 0 } else { f.page.number() as u16 };
+    let pairs = font.ttf().kerning(*x_ppem, page, |b| {
+        if symbol {
+            Some(b as u32)
+        } else {
+            truetype_char(f.page, b).map(u32::from)
+        }
+    });
+    let mut pairs: Vec<(u8, u8, i32)> = pairs
+        .iter()
+        .map(|&(l, r, a)| (l, r, a.signum() * to_logical_width(dc, a.abs())))
+        .collect();
+    pairs.sort_by_key(|&(l, r, _)| (l, r));
+    pairs
+}
+
+/// GetKerningPairsA(hdc, count, pairs): the kerning pairs of the font
+/// selected on the DC, from its TrueType file's `kern` table, as
+/// KERNINGPAIRs of the bytes of the font's character set and the amount
+/// in logical units. Without a buffer it gives how many there are;
+/// with one it copies at most `count` and gives how many it copied.
+/// Programs lay out text with them: Director's text Xtra kerns the text
+/// of its text cast members, and Chemicus's titles are laid out for the
+/// pairs Windows gives (#4174).
+pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hdc, count, at] = args else {
+        unreachable!()
+    };
+    let Some((dc, f)) = font_of(cpu, hdc) else {
+        return Some(0);
+    };
+    let pairs = kerning_pairs(&dc, &f);
+    if at == 0 {
+        return Some(pairs.len() as u32);
+    }
+    let n = pairs.len().min(count as usize);
+    if !cpu.bus.guest_probe(at, 8 * n, true) {
+        return None;
+    }
+    let words: Vec<u32> = pairs[..n]
+        .iter()
+        .flat_map(|&(l, r, a)| [l as u32 | (r as u32) << 16, a as u32])
+        .collect();
+    write_words(cpu, at, &words);
+    Some(n as u32)
+}
+
 /// GetTextFaceA(hdc, count, name): with a buffer the characters it
 /// copied, without one the bytes the name takes.
 pub fn get_text_face(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2668,13 +2749,14 @@ const GCP_DBCS: u32 = 0x0006;
 const GCP_ERROR: u32 = 0x8000;
 
 /// GetFontLanguageInfo(hdc): what the DC's font needs of
-/// GetCharacterPlacementA. The built-in fonts have no kerning pairs
-/// (GetKerningPairsA finds none), ligatures, diacritics or glyph
-/// reordering, so the only flag is GCP_DBCS, for a font whose bytes are
-/// in a double-byte code page; GCP_ERROR for a handle that isn't a DC's.
-/// The font's code page decides it, as it decides how the text calls take
-/// its bytes (`cells`): an OEM font of a Japanese, Chinese or Korean
-/// system has that system's double-byte OEM code page.
+/// GetCharacterPlacementA. The built-in fonts have no ligatures,
+/// diacritics or glyph reordering, and it doesn't say GCP_USEKERNING for
+/// the fonts with kerning pairs (GetKerningPairsA), so the only flag is
+/// GCP_DBCS, for a font whose bytes are in a double-byte code page;
+/// GCP_ERROR for a handle that isn't a DC's. The font's code page
+/// decides it, as it decides how the text calls take its bytes
+/// (`cells`): an OEM font of a Japanese, Chinese or Korean system has
+/// that system's double-byte OEM code page.
 pub fn get_font_language_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, f)) = font_of(cpu, args[0]) else {
         return Some(GCP_ERROR);

@@ -18,6 +18,7 @@ use ab_glyph_rasterizer::{Point, Rasterizer, point};
 use skrifa::outline::{DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, Target};
 use skrifa::raw::TableProvider;
 use skrifa::raw::tables::os2::SelectionFlags;
+use skrifa::raw::types::Tag;
 use skrifa::string::StringId;
 use skrifa::{FontRef, GlyphId, MetadataProvider, instance::LocationRef, instance::Size};
 
@@ -60,7 +61,13 @@ pub struct Ttf {
     box_width: i32,
     /// The glyphs drawn, by `Size::key` and the code page of the bytes.
     pub(super) drawn: RefCell<HashMap<(SizeKey, u16), Rc<super::font::Glyphs>>>,
+    /// The kerning pairs found, by the size across and the code page of
+    /// the bytes (`kerning`).
+    pub(super) kerned: RefCell<HashMap<(i32, u16), Rc<[KernPair]>>>,
 }
+
+/// A kerning pair: the bytes of its two characters, and its amount.
+pub type KernPair = (u8, u8, i32);
 
 impl std::fmt::Debug for Ttf {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -199,6 +206,7 @@ impl Ttf {
             average,
             box_width,
             drawn: RefCell::new(HashMap::new()),
+            kerned: RefCell::new(HashMap::new()),
             data,
         })
     }
@@ -359,6 +367,93 @@ impl Ttf {
             })
             .collect()
     }
+
+    /// `kerning_of`, kept by the size and `page`, the code page whose
+    /// characters `chars` gives.
+    pub fn kerning(
+        &self,
+        x_ppem: i32,
+        page: u16,
+        chars: impl Fn(u8) -> Option<u32>,
+    ) -> Rc<[KernPair]> {
+        self.kerned
+            .borrow_mut()
+            .entry((x_ppem, page))
+            .or_insert_with(|| self.kerning_of(x_ppem, chars).into())
+            .clone()
+    }
+
+    /// The kerning pairs of the font's `kern` table, as GetKerningPairsA
+    /// gives them for the characters `chars` maps the bytes to (as for
+    /// `draw`): the bytes of each pair and its amount at `x_ppem` pixels
+    /// to the em across, rounded. A pair of glyphs that several bytes draw
+    /// is a pair for each of them. Only the table's horizontal pairs of
+    /// format 0 count, which are what Windows reads.
+    fn kerning_of(&self, x_ppem: i32, chars: impl Fn(u8) -> Option<u32>) -> Vec<KernPair> {
+        let Ok(font) = FontRef::from_index(&self.data, self.index) else {
+            return Vec::new();
+        };
+        let Some(table) = font.table_data(Tag::new(b"kern")) else {
+            return Vec::new();
+        };
+        let charmap = font.charmap();
+        let mut bytes_of: HashMap<u16, Vec<u8>> = HashMap::new();
+        for b in 0..=255u8 {
+            if let Some(id) = chars(b).and_then(|c| charmap.map(c)) {
+                bytes_of.entry(id.to_u32() as u16).or_default().push(b);
+            }
+        }
+        let mut pairs = Vec::new();
+        for (left, right, value) in kern_pairs(table.as_bytes()) {
+            let (Some(lefts), Some(rights)) = (bytes_of.get(&left), bytes_of.get(&right)) else {
+                continue;
+            };
+            let amount = scale(value as i32, x_ppem, self.units_per_em);
+            for &l in lefts {
+                pairs.extend(rights.iter().map(|&r| (l, r, amount)));
+            }
+        }
+        pairs
+    }
+}
+
+/// The pairs of glyphs and their amounts in font units of a `kern` table
+/// (version 0, Microsoft's): those of its subtables of format 0 whose
+/// coverage says horizontal, kerning values (not minimums) and not cross
+/// the line. A table cut short gives the pairs before the cut.
+fn kern_pairs(t: &[u8]) -> Vec<(u16, u16, i16)> {
+    let u16_at = |at: usize| {
+        t.get(at..at + 2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+    };
+    let mut pairs = Vec::new();
+    if u16_at(0) != Some(0) {
+        return pairs;
+    }
+    let tables = u16_at(2).unwrap_or(0);
+    let mut at = 4;
+    for _ in 0..tables {
+        let (Some(length), Some(coverage)) = (u16_at(at + 2), u16_at(at + 4)) else {
+            break;
+        };
+        // Bit 0 horizontal, bit 1 minimum values, bit 2 cross-stream;
+        // the high byte is the format.
+        if coverage & 0xFF07 == 0x0001 {
+            let n = u16_at(at + 6).unwrap_or(0) as usize;
+            for i in 0..n {
+                let p = at + 14 + 6 * i;
+                let (Some(l), Some(r), Some(v)) = (u16_at(p), u16_at(p + 2), u16_at(p + 4)) else {
+                    break;
+                };
+                pairs.push((l, r, v as i16));
+            }
+        }
+        if length < 6 {
+            break;
+        }
+        at += length as usize;
+    }
+    pairs
 }
 
 /// The family of a font by its PANOSE digits, as a LOGFONT's
@@ -679,6 +774,35 @@ pub(super) mod tests {
     /// The font `sample` makes.
     pub(in super::super) fn ttf(family: &str, symbol: bool) -> Vec<u8> {
         sample(family, symbol)
+    }
+
+    /// Liberation Sans's `kern` table gives pairs of the bytes, scaled to
+    /// the size and rounded, and Liberation Mono's none, as it has no
+    /// table. A subtable of another format, or of minimum values, is left
+    /// out.
+    #[test]
+    fn kerning_pairs_come_from_the_kern_table() {
+        use super::super::truetype;
+        let sans = Ttf::parse(truetype::outlines(0).to_vec(), 0).unwrap();
+        let upem = sans.units_per_em;
+        let units = sans.kerning(upem, 1252, |b| Some(b as u32));
+        let av = units.iter().find(|p| (p.0, p.1) == (b'A', b'V')).unwrap();
+        assert!(av.2 < 0, "{av:?}");
+        assert!(units.len() > 100, "{}", units.len());
+        let at16 = sans.kerning(16, 1252, |b| Some(b as u32));
+        let av16 = at16.iter().find(|p| (p.0, p.1) == (b'A', b'V')).unwrap();
+        assert_eq!(av16.2, scale(av.2, 16, upem));
+        let mono = Ttf::parse(truetype::outlines(8).to_vec(), 0).unwrap();
+        assert!(mono.kerning(16, 1252, |b| Some(b as u32)).is_empty());
+        // A table of two subtables: format 2, then format 0 of minimums.
+        let mut t = vec![0, 0, 0, 2];
+        t.extend([0, 0, 0, 6, 0x02, 0x01]);
+        t.extend([0, 0, 0, 20, 0x00, 0x03, 0, 1, 0, 6, 0, 0, 0, 0]);
+        t.extend([0, 36, 0, 57, 0xFF, 0x00]);
+        assert!(kern_pairs(&t).is_empty());
+        // The same subtable of kerning values counts.
+        t[15] = 0x01;
+        assert_eq!(kern_pairs(&t), [(36, 57, -256)]);
     }
 
     #[test]
