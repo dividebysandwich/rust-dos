@@ -940,7 +940,7 @@ impl Bus {
         }
         match (r.next_is(b"TOAD"), toadforce) {
             (true, Some(toadforce)) => {
-                toadforce.load(&mut r.section(b"TOAD", TOADFORCE_VERSION)?)?;
+                toadforce.load(&mut r.section_of(b"TOAD", &crate::toadforce::STATE_LOADS)?)?;
                 // The card is the state's, with the memory it had there.
                 if toadforce.memory() as usize != vbe.vram.len() {
                     let what = "a ToadForce whose memory isn't its size";

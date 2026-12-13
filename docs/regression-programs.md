@@ -493,6 +493,7 @@ Doesn't reach:
 | | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
 | | Myth: The Fallen Lords 1.5 on the ToadForce, `fixtures/myth-the-fallen-lords/crows-bridge.plan.json` | Crow's Bridge from power-on: 472,027 transformed draws and 1,008 presents in the 40 s from 110 s after the campaign map (585597ae); arrays: 769,773 `glDrawArrays` calls in the run against about 2,500 `glBegin`/`glVertex`/`glEnd` (the log's collapsed counts), `glTexSubImage2D` uploads | as above; the counts here are `video.toadforce.commands.draws` and `activity.presents` | GL env |
 | | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
+| The ToadForce's identity: GL_RENDERER (`gl_names`) and the PCI configuration space | GLQuake 0.95 `fixtures/glquake/timedemo.plan.json`, 100000, and Oni `fixtures/oni/training.plan.json`, 200000, setup `toadforce` (#4134) | each reads GL_RENDERER once at startup, and GLQuake prints it in its console; no program found reads the configuration space, which the unit tests cover | `[W32]` `OPENGL32.glGetString(00001F01)` | yes |
 
 Doesn't reach:
 
@@ -505,6 +506,9 @@ Doesn't reach:
   and fight in the warehouse.
 - OPENGL32: Myth II 1.8.5's `willow-creek-play` makes no draws through
   it (#2374).
+- GL_RENDERER (#4134): MDK2's `demo` has no `glGetString` call in its
+  `[W32]` log, and No One Lives Forever's `menu-1600` draws through
+  Direct3D 7.
 
 ## DirectDraw and Direct3D
 
