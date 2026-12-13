@@ -1012,13 +1012,15 @@ fn pitch_of(width: u32, bits: u32, align: u32) -> u32 {
 /// What DirectDraw rounds the rows of a surface with `caps` up to when it
 /// chooses the pitch: `THREEDFX_TEXTURE_PITCH_ALIGN` for a texture headed
 /// for the 3dfx device's (`card`) texture memory or a Banshee's or
-/// Voodoo3's video memory, else `CHOSEN_PITCH_ALIGN`. A managed texture
-/// is in system memory. A texture put in system memory because the
-/// card's memory is full keeps the rows it was given.
+/// Voodoo3's video memory, else `CHOSEN_PITCH_ALIGN`. The Banshee's test
+/// is `card_memory`'s, which decides whether `in_place` sees the
+/// texture. A managed texture is in system memory. A texture put in
+/// system memory because the card's memory is full keeps the rows it was
+/// given.
 fn chosen_align(cpu: &Cpu, caps: &[u32; 4], managed: bool, card: bool) -> u32 {
     let video_texture =
         caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE && !managed;
-    if video_texture && (card || crate::win32::glide::hw::banshee(cpu)) {
+    if video_texture && (card || screen::is_card(cpu)) {
         THREEDFX_TEXTURE_PITCH_ALIGN
     } else {
         CHOSEN_PITCH_ALIGN
