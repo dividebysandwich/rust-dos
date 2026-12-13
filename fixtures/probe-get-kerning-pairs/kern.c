@@ -6,7 +6,8 @@
    their first then second character, the sum of all amounts, and some
    pairs by name, and what GetFontLanguageInfo gives. A file
    C:\KERN\ORDER2 picks a shorter set that makes no call with a buffer
-   too small or a count with no buffer, and C:\KERN\WIDTHS the widths of
+   too small or a count with no buffer, C:\KERN\ORDER3 one of the edge
+   cases on faces not asked before, and C:\KERN\WIDTHS the widths of
    Arial's characters instead (README.md). It also logs whether GDI32
    exports GetKerningPairsW. The log is C:\KERN\KERN.TXT; its last line
    is "done". */
@@ -149,6 +150,47 @@ static void brief(const char *face, int height, int width)
     DeleteObject(f);
 }
 
+/* For a face not asked before: a count of 5 with no buffer first, then
+   a count of 0 with a buffer, a buffer larger than the pairs, and the
+   count with no buffer again. */
+static void edges(const char *face, int height, int weight)
+{
+    char line[200];
+    DWORD n, err;
+    HFONT f = CreateFontA(height, 0, 0, 0, weight, 0, 0, 0, ANSI_CHARSET, 0,
+                          0, 0, 0, face);
+    HGDIOBJ old = SelectObject(dc, f);
+    wsprintfA(line, "edges %s %d weight %d\r\n", face, height, weight);
+    put(line);
+    SetLastError(0);
+    n = GetKerningPairsA(dc, 5, NULL);
+    err = GetLastError();
+    wsprintfA(line, "  5 with no buffer first: %lu, error %lu\r\n", n, err);
+    put(line);
+    fill();
+    SetLastError(0);
+    n = GetKerningPairsA(dc, 0, pairs);
+    err = GetLastError();
+    wsprintfA(line, "  0 with a buffer: %lu, error %lu, [0] %08lX\r\n", n, err,
+              *(DWORD *)&pairs[0]);
+    put(line);
+    fill();
+    SetLastError(0);
+    n = GetKerningPairsA(dc, MOST, pairs);
+    err = GetLastError();
+    wsprintfA(line, "  buffer of %u: %lu, error %lu, first %X %X %d\r\n", MOST,
+              n, err, pairs[0].wFirst, pairs[0].wSecond,
+              pairs[0].iKernAmount);
+    put(line);
+    SetLastError(0);
+    n = GetKerningPairsA(dc, 0, NULL);
+    err = GetLastError();
+    wsprintfA(line, "  count again: %lu, error %lu\r\n", n, err);
+    put(line);
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
 /* The widths GetTextExtentPoint32A gives for each byte from 20h to FFh
    alone, 16 to a line. */
 static void widths(const char *face, int height)
@@ -185,7 +227,13 @@ void start(void)
     CreateDirectoryA("C:\\KERN", NULL);
     DeleteFileA("C:\\KERN\\KERN.TXT");
     dc = CreateCompatibleDC(NULL);
-    if (GetFileAttributesA("C:\\KERN\\WIDTHS") != INVALID_FILE_ATTRIBUTES) {
+    if (GetFileAttributesA("C:\\KERN\\ORDER3") != INVALID_FILE_ATTRIBUTES) {
+        brief("Arial", -16, 14);
+        brief("Arial", -32, 7);
+        brief("Arial", 16, 0);
+        edges("Arial", -16, FW_NORMAL);
+        edges("Times New Roman", -20, FW_BOLD);
+    } else if (GetFileAttributesA("C:\\KERN\\WIDTHS") != INVALID_FILE_ATTRIBUTES) {
         widths("Arial", -256);
         widths("Arial", -16);
     } else if (GetFileAttributesA("C:\\KERN\\ORDER2") != INVALID_FILE_ATTRIBUTES) {
