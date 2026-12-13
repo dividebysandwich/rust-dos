@@ -34,13 +34,6 @@ fades, through `SetDeviceGammaRamp`, DirectDraw's gamma control and
 Direct3D 8's `SetGammaRamp`, and without the register those showed
 nothing.
 
-The card has also become an AGP card (chapter 2): the status register's
-CAP_LIST bit, which read as 0, now reads as 1, and the capability list
-it announces is at offsets that were reserved. A driver that never
-looks for capabilities sees the same card. The card copies the GeForce4
-MX 440, an AGP 4x card with Fast Writes, and the emulator charges the
-CPU's writes to card memory by that bus.
-
 Two frozen rules were amended to say what the card does, where making
 it do what the text said would have cost the emulator time and no
 program or driver written for the card depends on the difference:
@@ -54,6 +47,16 @@ program or driver written for the card depends on the difference:
   timer's grid, up to a tick and an instruction after the blank, where
   the text had it at the blank. Raising it between ticks would take a
   second event path through the processor's loop.
+
+A third was amended to make the card what it copies, an AGP card:
+
+- Chapter 2: the status register read as 0000h, "no capability list".
+  Its CAP_LIST bit now reads as 1, and the AGP capability it announces
+  is at offsets that were reserved and read as 0. The GeForce4 MX 440
+  that the card copies is an AGP 4x card with Fast Writes. No driver or
+  program written for the card reads the status register: the
+  emulator's drivers don't, and rust-dos itself reads only the IDs and
+  the class.
 
 Level 1's rules are Direct3D's, measured on Microsoft's own, where a game
 shows the difference or where following costs nothing. The card's contract
@@ -204,10 +207,12 @@ The interrupt line register is the guest's to write. The card requests
 IRQ 0 to 15 as it says, and none while it holds a larger value.
 
 The capability is laid out as the AGP Interface Specification,
-Revision 2.0, has it (6.1.6 to 6.1.10, pp. 248 to 250). The card makes
+Revision 2.0, has it (6.1.6 to 6.1.10, pp. 248 to 251). The card makes
 no AGP requests and has no sideband addressing or addresses over 4 GB,
 and the RQ depth is nominal. What the command register holds changes
-nothing the card does. The card sits on bus 0 with the system's other
+nothing the card does. A reset of the machine keeps it, as it keeps
+the rest of the configuration space (chapter 8), where the AGP
+specification clears it at reset (p. 251). The card sits on bus 0 with the system's other
 PCI devices, where a real AGP card is behind the host's PCI-to-PCI
 bridge on a bus of its own: the emulator has no such bridge (#4132).
 

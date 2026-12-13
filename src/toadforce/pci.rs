@@ -4,7 +4,7 @@
 //! 1x, 2x and 4x transfers and Fast Writes.
 
 use super::regs::{REGISTERS_SIZE, RING_SIZE};
-use crate::savestate::{Reader, State, Writer};
+use crate::savestate::Since;
 
 pub const VENDOR_ID: u16 = 0x1234;
 pub const DEVICE_ID: u16 = 0x7F01;
@@ -42,9 +42,9 @@ const AGP_IDENTIFIER: u32 = 0x0020_0002;
 /// depth: the card makes no AGP requests, as rust-dos models no AGP
 /// target.
 const AGP_STATUS: u32 = 0x1F00_0017;
-/// The AGP command register's bits the card keeps (6.1.10, p. 250):
-/// RQ_DEPTH, AGP_ENABLE, FW_Enable and DATA_RATE. SBA_ENABLE and 4G
-/// read as 0, as the card supports neither.
+/// The AGP command register's bits the card keeps (6.1.10, pp. 250 and
+/// 251): RQ_DEPTH, AGP_ENABLE, FW_Enable and DATA_RATE. SBA_ENABLE and
+/// 4G read as 0, as the card supports neither.
 const AGP_COMMAND_BITS: u32 = 0xFF00_0117;
 
 /// One of the card's windows.
@@ -64,45 +64,25 @@ pub struct Config {
     sizes: [u32; 3],
     pub interrupt_line: u8,
     /// The AGP command register, which the system writes to set the
-    /// card's transfers up; 0 at reset. Nothing in the emulator reads it.
-    agp_command: u32,
+    /// card's transfers up; 0 at power-on. A reset of the machine keeps it,
+    /// as it keeps the rest of the configuration (chapter 8), where AGP
+    /// 2.0 clears it (6.1.10, p. 251). Nothing in the emulator reads it.
+    agp_command: Since<AGP_SAVED, u32>,
 }
 
 /// The card's state version that first saved `agp_command`
-/// (`super::STATE_VERSION`).
+/// (`super::STATE_VERSION`). A card saved before it was an AGP card loads
+/// with the register at 0, AGP off, as a BIOS leaves it: a driver that
+/// uses AGP sets it again.
 const AGP_SAVED: u16 = 6;
 
-impl State for Config {
-    fn save(&self, w: &mut Writer) {
-        let Config {
-            command,
-            bars,
-            sizes,
-            interrupt_line,
-            agp_command,
-        } = self;
-        command.save(w);
-        bars.save(w);
-        sizes.save(w);
-        interrupt_line.save(w);
-        agp_command.save(w);
-    }
-
-    fn load(&mut self, r: &mut Reader) -> crate::savestate::Result<()> {
-        self.command.load(r)?;
-        self.bars.load(r)?;
-        self.sizes.load(r)?;
-        self.interrupt_line.load(r)?;
-        // A card saved before it was an AGP card has its AGP command
-        // register as at reset, AGP off, as a BIOS leaves it: a driver
-        // that uses AGP sets it again.
-        self.agp_command = 0;
-        if r.version().is_none_or(|v| v >= AGP_SAVED) {
-            self.agp_command.load(r)?;
-        }
-        Ok(())
-    }
-}
+crate::state_fields!(Config {
+    command,
+    bars,
+    sizes,
+    interrupt_line,
+    agp_command
+});
 
 impl Config {
     /// The configuration of a card with `memory` bytes of card memory, as
@@ -114,7 +94,7 @@ impl Config {
             bars: [INITIAL_REGISTERS, INITIAL_MEMORY, INITIAL_RING],
             sizes: [REGISTERS_SIZE, memory, RING_SIZE],
             interrupt_line: IRQ,
-            agp_command: 0,
+            agp_command: Since(0),
         }
     }
 
@@ -150,7 +130,7 @@ impl Config {
             0x3C => 0x0100 | self.interrupt_line as u32,
             0x44 => AGP_IDENTIFIER,
             0x48 => AGP_STATUS,
-            0x4C => self.agp_command,
+            0x4C => *self.agp_command,
             _ => 0,
         }
     }
@@ -185,8 +165,8 @@ impl Config {
             }
             0x4C..=0x4F => {
                 let shift = 8 * (reg & 3) as u32;
-                let written = self.agp_command & !(0xFF << shift) | (value as u32) << shift;
-                self.agp_command = written & AGP_COMMAND_BITS;
+                let written = *self.agp_command & !(0xFF << shift) | (value as u32) << shift;
+                *self.agp_command = written & AGP_COMMAND_BITS;
                 false
             }
             _ => false,
@@ -259,6 +239,7 @@ mod tests {
 
     #[test]
     fn a_card_saved_before_agp_loads_with_agp_off() {
+        use crate::savestate::{Reader, State, Writer};
         // A version 5 card's configuration, which has no AGP command
         // register, in a `TOAD` section of that version.
         let mut old = Config::new(64 << 20);
@@ -331,9 +312,10 @@ mod tests {
         assert!(c.write(0x04, 0x01));
         assert_eq!(c.window(Bar::Registers), None);
         assert_eq!(c.offset_in(Bar::Memory, INITIAL_MEMORY), None);
-        // The other bits of the command register aren't there.
+        // The other bits of the command register aren't there; the
+        // status register above it has CAP_LIST.
         assert!(c.write(0x04, 0xFF));
-        assert_eq!(read32(&c, 0x04), 3);
+        assert_eq!(read32(&c, 0x04), 0x0010_0003);
         assert!(c.window(Bar::Ring).is_some());
         // A BAR at 0 has no address yet.
         write32(&mut c, 0x10, 0);
