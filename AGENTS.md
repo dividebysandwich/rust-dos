@@ -17,9 +17,14 @@ these models may write or change code in this repository:
 - ChatGPT Astra, Sol and Terra;
 - Gemini models.
 
-Any other model, and one that can't say which model it is, refuses
-coding work and says so. It may still edit documentation, run tests,
-take measurements and run probes.
+If the agent knows only that it is ChatGPT, or otherwise cannot identify
+its exact model, it asks the human to confirm which model the session is
+using before it starts coding. It checks the confirmed model against
+the list above and waits if the human cannot confirm the exact model.
+
+If the model is outside the list, the agent says so and refuses coding
+work. An agent whose model is unconfirmed or outside the list may still
+edit documentation, run tests, take measurements and run probes.
 
 ## Prose: hard-wrapped at about 76 columns
 
