@@ -165,11 +165,9 @@ It is acceptable when both of these hold:
 1. **86Box can't do it, or not in reasonable time.** One of:
    - the 86Box run was tried and stops where an agent can't go on
      without input to the host's desktop, such as Windows' new-hardware
-     dialogs, a setup that waits for a click, or a mouse capture, and
-     the stop is still there after the installed image is made again
-     as [guest-probes.md](guest-probes.md) says ("The installed
-     system"), with the keys and clicks it lets an agent send to its own
-     86Box while it makes the image;
+     dialogs, a setup that waits for a click, or a mouse capture, on an
+     image made as [guest-probes.md](guest-probes.md) says ("The
+     installed system");
    - the probe drives a program step by step, with keys and clicks at
      chosen points (a dialog, a control, a game's own screens), which
      the debug server can send and `tools/guest_probe.py` can't, and
@@ -188,9 +186,9 @@ It is acceptable when both of these hold:
      which 86Box mounts, keeps what the program reads;
    - the probe needs a program installed that would take hours to set
      up in 86Box, where rust-dos has it installed on a real system's
-     image, and that image was tried in 86Box first and stopped as the
-     first reason says. `tools/guest_probe.py` boots an image made for
-     rust-dos too ([guest-probes.md](guest-probes.md)).
+     image. Where that image boots in 86Box, which `tools/guest_probe.py`
+     can try in a few minutes ([guest-probes.md](guest-probes.md)), run
+     the probe there instead.
 2. **The answer can't come from rust-dos.** The probed result is
    computed by the real system's code from the probe's inputs, and no
    part of rust-dos that the change, or a rust-dos bug, could affect
@@ -248,8 +246,9 @@ so that a later pull request that cites the probe has them too, and the
 pull request's description gives them under the probe's output or
 points to them:
 
-- which reason in 1 applies, and for the first and the last, what was
-  tried in 86Box and where it stopped;
+- which reason in 1 applies, and for the first, what was tried in 86Box
+  and where it stopped; for the last, what the setup would take, and
+  whether the image was tried in 86Box;
 - why 2 holds: the parts of rust-dos the result passes through, and why
   none of them can change it;
 - how the run shows that the booted system answered and not rust-dos's
