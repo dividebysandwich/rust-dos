@@ -1489,7 +1489,7 @@ are the emulator's.
   (`hal::toadforce::paletted`). The HAL copies into card memory only
   what the card can't read there: textures in system memory, sizes that
   are no power of two, and a palettized texture keyed by a range of
-  entries.
+  entries, or whose levels have other keys than its top one.
 - **State kept between draws.** Most draws follow one with the same
   states, textures and target, and the card's state is then right
   already. What a draw is made from carries a stamp

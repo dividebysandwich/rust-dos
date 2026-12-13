@@ -1721,17 +1721,20 @@ const TAKEN: usize = 64;
 
 /// The 8-bit palettized surface `id` as a texture where it is, in card
 /// memory, sampled through a copy of its palette in a block of card
-/// memory: the card's `P8`. The block has what a copy (`image`) would
-/// have for each index, so the card draws what it draws from a copy.
-/// `key`: as `cached`'s, the key's entries are 0 and the others at
-/// least 1, and the card's key is the key's index. A palette that
-/// changes goes to another block; the blocks are kept by their
-/// entries, so a program that swaps a texture's palettes, or loads
-/// them again, as Final Fantasy VIII does each frame, draws from the
-/// blocks it had. None where a copy is needed: a surface in system
-/// memory, a size that isn't a power of two or that the card lacks, a
-/// level not in card memory, or a key of more than one entry, which
-/// the card's one value can't be.
+/// memory: the card's `P8`. The block has the palette's entries. For a
+/// keyed bind (`key`) it has what a keyed copy (`image`) has, the key's
+/// entries 0 and the others at least 1, and the card's key is the key's
+/// index, so the card draws what it draws from the copy. An unkeyed
+/// copy raises an entry of 0 to 1 as well; the block keeps the entry,
+/// which is what the program gave. A palette that changes goes to
+/// another block; the blocks are kept by their entries, so a program
+/// that swaps a texture's palettes, or loads them again, as Final
+/// Fantasy VIII does each frame, draws from the blocks it had. None
+/// where a copy is needed: a surface in system memory, a size that
+/// isn't a power of two or that the card lacks, a level not in card
+/// memory, a key of more than one entry, which the card's one value
+/// can't be, or a keyed bind whose levels have other keys than the
+/// top one.
 fn paletted(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     in_card(cpu, id)?;
     let (fits, keys) = {
@@ -1748,6 +1751,19 @@ fn paletted(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     };
     if !fits {
         return None;
+    }
+    // The card keys every level by one index, and a copy (`image`) each
+    // level by its own surface's key: levels keyed otherwise are copied.
+    if let Some(top) = keys {
+        let levels = images_of(cpu, id)?;
+        let st = state(cpu);
+        let same = levels.iter().flatten().all(|&level| {
+            st.surface(level)
+                .is_some_and(|l| l.keys[KEY_SRC_BLT] == top)
+        });
+        if !same {
+            return None;
+        }
     }
     let (mut texture, all) = placed(cpu, id, Format::P8)?;
     if !all {
