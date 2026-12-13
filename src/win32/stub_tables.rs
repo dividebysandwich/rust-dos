@@ -489,7 +489,8 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
 /// A built-in DLL's appended stubs and vtables fit in the original code
 /// page. Leave all existing code, including guest hooks, in place. An
 /// image saved before the W32 version `since`, whose code ends where the
-/// appended code starts, gets that code written after it.
+/// appended code starts (or before it, for SHELL32), gets that code
+/// written there.
 fn mend_appended_code(
     bus: &mut Bus,
     process: &mut Process,
@@ -510,12 +511,27 @@ fn mend_appended_code(
         // A full image already exports both sets of functions.
         return Ok(());
     }
-    if free != at || at + code.len() as u32 > end {
+    let older = w32_version.is_none_or(|v| v < since);
+    // An older image can end before `at`: SHELL32's from before #3048,
+    // which appended Control_RunDLL and DisplayDialogProc, has 104 stubs,
+    // and its vtables are where those two have their stubs now. Such a
+    // state loaded before SHELL32 took a legacy layout, so it still does.
+    // Zeros fill the gap, and the image keeps its length in the states
+    // saved after it. DSOUND's and DMUSIC's shorter images fail, as on
+    // main.
+    let shorter = dll.name == "SHELL32.DLL";
+    if free > at || (free < at && !shorter) || at + code.len() as u32 > end {
         return Err(invalid());
     }
-    if w32_version.is_none_or(|v| v < since) {
-        let bytes = loader::peek(bus, &process.memory, at, code.len()).ok_or_else(invalid)?;
-        if bytes != code {
+    let gap = (at - free) as usize;
+    if older || gap > 0 {
+        let len = gap + code.len();
+        let bytes = loader::peek(bus, &process.memory, free, len).ok_or_else(invalid)?;
+        let (zeros, bytes) = bytes.split_at(gap);
+        if zeros.iter().any(|&b| b != 0) {
+            return Err(invalid());
+        }
+        if older && bytes != code.as_slice() {
             if bytes.iter().any(|&b| b != 0) {
                 return Err(invalid());
             }
@@ -858,6 +874,79 @@ mod tests {
         );
         let start = (at - base) as usize;
         assert_eq!(&current.data[start..start + appended.len()], appended);
+    }
+
+    /// A state saved before #3048 appended Control_RunDLL and
+    /// DisplayDialogProc (W32 141 or older) has SHELL32.DLL's image with
+    /// 104 stubs and the four vtables after them, so its code ends before
+    /// the appended code's place. It loads, as it did before SHELL32 took
+    /// a legacy layout, and gets the IUniformResourceLocator stubs and
+    /// vtables at that place.
+    #[test]
+    fn shorter_old_shell32_images_load_and_get_the_url_locators() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let d = stubs::find_dll("SHELL32.DLL").unwrap();
+        let since = super::super::shell32::SHORTCUT_SAVED;
+        let dll = stubs::DLLS[d];
+        let base = dll.base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        let stub = stubs::STUB as usize;
+        let methods: usize = dll.vtables[..4].iter().map(|v| 4 * v.methods.len()).sum();
+        let vtables = 0x1000 + 106 * stub;
+        let mut original_code = current.data[0x1000..0x1000 + 104 * stub].to_vec();
+        let old_vtables = &current.data[vtables..vtables + methods];
+        original_code.extend_from_slice(old_vtables);
+        let old_end = base + 0x1000 + original_code.len() as u32;
+        assert!(old_end < at);
+        let mut old = Builder::dll(base, "SHELL32.DLL");
+        old.section(".text", &original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+        let old = PeImage::load(&old.build()).unwrap();
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process
+            .memory
+            .commit(&mut cpu.bus, base, size, USER)
+            .unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        mend_appended_code(&mut cpu.bus, &mut process, d, Some(140), since).unwrap();
+        assert_eq!(
+            loader::peek(
+                &cpu.bus,
+                &process.memory,
+                base + 0x1000,
+                original_code.len()
+            )
+            .unwrap(),
+            original_code,
+        );
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            appended,
+        );
+        // A state saved after the load has the image as it is now, its
+        // code section as short as before, and loads too.
+        process.older_images.clear();
+        mend_appended_code(&mut cpu.bus, &mut process, d, Some(since), since).unwrap();
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            appended,
+        );
     }
 
     #[test]

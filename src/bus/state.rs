@@ -1454,7 +1454,7 @@ mod tests {
         (173, 0x1E57_4901_3A94_088C), // a journal playback hook's wait and target
         (174, 0xD346_F309_DB1B_0C5F), // whose file dialog it is
         (175, 0x7E81_94C8_167C_98D6), // XML documents (MSXML.DLL)
-        (178, 0xBCEC_6AC1_A269_910D), // Internet shortcuts (SHELL32)
+        (178, 0x8D5F_1C6B_5A17_9C94), // Internet shortcuts (SHELL32)
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

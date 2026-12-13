@@ -231,9 +231,17 @@ fn store(cpu: &mut Cpu, id: usize, given: Option<&str>, flags: u32) -> u32 {
 
 /// Mark the link `id`, if it is an Internet shortcut, as changed now:
 /// SetURL and IShellLinkA's setters do, even when they leave the value as
-/// it was. Its `Modified` is then the time of this change.
+/// it was. Its `Modified` is then the time of this change. A shell link
+/// is left as it was, its setters reading no clock.
 pub(super) fn changed(cpu: &mut Cpu, id: usize) {
+    if shortcut(cpu, id).is_none() {
+        return;
+    }
     let now = kernel32::time::file_time_now(cpu);
+    // Reading the clock marks the call as one that changes nothing but
+    // RAM (`idle::pure_call`). This one changes the shortcut, which isn't
+    // in RAM, so an idle proof mustn't follow it.
+    crate::idle::not_pure(cpu);
     if let Some(s) = shortcut(cpu, id) {
         s.dirty = true;
         s.modified = now;
