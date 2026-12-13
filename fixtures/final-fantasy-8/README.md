@@ -97,7 +97,7 @@ the textured parts, as #4141 says. The branch's:
 
 ### Results
 
-Builds: #940's branch at ceb83d81f and its first commit, 785aff16f,
+Builds: #940's branch at 1309436c0 and its first commit, 785aff16f,
 which adds only the counters to main at b9349da20, release builds. Their
 instruction counts, pictures and wait times are the same at every stop.
 The named answers differ only in `copies`: at the last stop the first
