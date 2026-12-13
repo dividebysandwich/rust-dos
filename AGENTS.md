@@ -582,6 +582,9 @@ file of evidence. These rules always apply:
   broke the program, or the plan if it relied on wrong behaviour, and
   tell the coordinator or maintainer. Never skip a broken plan, or
   swap it for another program in a check, because it stopped working.
+  Write plans that last, as "Writing a plan that lasts" in
+  `docs/test-resources.md` says: after the first stop, input waits for
+  what a player waits for, and stops count from waits.
 - Committed test resources and evidence hold only what we wrote, hashes,
   counts, and our own probes' results. Never commit the files of
   programs that aren't ours, Windows or drivers, or what those programs
