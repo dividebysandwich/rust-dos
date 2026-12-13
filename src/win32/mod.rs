@@ -1765,16 +1765,33 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     // LoadLibraryA does (a long-name call, `stubs::call`): on a disk image
     // too, where DOS would cut a name to 8.3.
     let was = cpu.bus.disk.set_long_name_call(true);
+    // DOS's handles 0 to 2 that a command line sent to a file: Windows 98
+    // SE gives a GUI program started from a DOS box a standard handle for
+    // each, and none for those on the console (the probe's `redir` run in
+    // fixtures/probe-gui-std-handles). A console program gets DOS's
+    // handles anyway.
+    let psp = cpu.current_psp;
+    let std = [0u16, 1, 2].map(|handle| {
+        let sft = dos(cpu, |cpu| crate::dos_files::sft_of(&mut cpu.bus, psp, handle))?;
+        if cpu.bus.disk.handle_device(sft).is_some() {
+            return None;
+        }
+        Some(cpu.bus.win32.objects.add(object::Kind::Dos { handle }, None))
+    });
     let created = create_process(
         cpu,
         &path,
         &line,
         environment,
         Vec::new(),
-        None,
+        std,
         Vec::new(),
         false,
     );
+    // The process holds its own references to them.
+    for id in std.into_iter().flatten() {
+        cpu.bus.win32.objects.release(id);
+    }
     cpu.bus.disk.set_long_name_call(was);
     Ok(created?.process.1)
 }
@@ -1789,10 +1806,11 @@ pub struct Created {
 /// Make a process of the program at `path`, with the command line `line`
 /// and the environment `environment`, and its main thread, ready to run
 /// or suspended. It inherits the handles `inherited`, as (handle,
-/// object). Its standard input, output and error are DOS's handles 0, 1
-/// and 2, or the objects `std` names, by the handles it inherited of them
-/// where it did. `startup` is what GetStartupInfoA gives it. Fails with a
-/// message for the user.
+/// object). Its standard input, output and error are the objects `std`
+/// names, by the handles it inherited of them where it did. For each that
+/// `std` leaves out, a console program has DOS's handle 0, 1 or 2, and a
+/// GUI program none. `startup` is what GetStartupInfoA gives it. Fails
+/// with a message for the user.
 #[allow(clippy::too_many_arguments)]
 fn create_process(
     cpu: &mut Cpu,
@@ -1800,7 +1818,7 @@ fn create_process(
     line: &str,
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
 ) -> Result<Created, String> {
@@ -2036,7 +2054,7 @@ pub(crate) fn create_process_from(
     file: &[u8],
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
     win16: bool,
@@ -2098,20 +2116,32 @@ pub(crate) fn create_process_from(
             objects.hold(id);
         }
     }
-    process.std = match std {
-        Some(ids) => ids.map(|id| {
+    // A standard handle is a handle of the object `std` names for it. A
+    // GUI program takes it only where it was given it: by DOS, or with
+    // STARTF_USESTDHANDLES. Where it has none, a console program and the
+    // Win16 process have DOS's handle, and a GUI program none, as on
+    // Windows 98 SE, started from the shell, from a DOS box or by
+    // CreateProcess without the flag, from a parent with a console too
+    // (fixtures/probe-gui-std-handles): GetStdHandle fails for it.
+    let given = console
+        || win16
+        || process.startup.is_empty()
+        || kernel32::gives_std_handles(&process.startup);
+    process.std = [0, 1, 2].map(|i: u16| match std[i as usize] {
+        Some(id) if given => {
             let found = process.handles.iter().find(|&(_, o)| o == id);
             if let Some((handle, _)) = found {
                 return handle;
             }
             objects.hold(id);
             process.handles.add(id)
-        }),
-        None => [0, 1, 2].map(|handle| {
-            let id = objects.add(object::Kind::Dos { handle }, None);
+        }
+        _ if console || win16 => {
+            let id = objects.add(object::Kind::Dos { handle: i }, None);
             process.handles.add(id)
-        }),
-    };
+        }
+        _ => 0,
+    });
     // The built-in DLLs' variables, which the standard handles go in.
     if stubs::init_process(&mut cpu.bus, &mut process).is_none() {
         let objects = &mut cpu.bus.win32.objects;
