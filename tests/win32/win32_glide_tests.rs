@@ -1743,6 +1743,82 @@ fn without_a_3dfx_card_there_is_no_glide3() {
     assert!(printed(&cpu).contains("GLIDE3X.DLL"), "{}", printed(&cpu));
 }
 
+/// A program that sets its vertex layout after grSstSelect and before
+/// grSstWinOpen, as Die Hard Trilogy 2 does, then draws a red triangle
+/// and reads a pixel of it into slot 0.
+fn glide3_layout_before_open_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    for (i, at) in [(10.0, 10.0), (70.0, 10.0), (10.0, 70.0)]
+        .into_iter()
+        .enumerate()
+    {
+        put_vertex3(&mut d, i as u32, at, 0xFFFF_0000, 1.0, [0.0; 2]);
+    }
+    program_of("GLIDE3X.DLL", GLIDE3, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.call(a, l, "_grGlideInit@0", &[])?;
+        c.call(a, l, "_grSstSelect@4", &[Arg::I(0)])?;
+        for (param, offset) in [(GR_PARAM_XY, 0), (GR_PARAM_PARGB, 8), (GR_PARAM_Q, 12)] {
+            c.call(
+                a,
+                l,
+                "_grVertexLayout@12",
+                &[Arg::I(param), Arg::I(offset), Arg::I(GR_PARAM_ENABLE)],
+            )?;
+        }
+        c.call(
+            a,
+            l,
+            "_grSstWinOpen@28",
+            &[
+                Arg::I(0),
+                Arg::I(GR_RESOLUTION_640X480),
+                Arg::I(GR_REFRESH_60HZ),
+                Arg::I(GR_COLORFORMAT_ARGB),
+                Arg::I(GR_ORIGIN_UPPER_LEFT),
+                Arg::I(2),
+                Arg::I(1),
+            ],
+        )?;
+        c.call(a, l, "_grDitherMode@4", &[Arg::I(GR_DITHER_DISABLE)])?;
+        c.call(
+            a,
+            l,
+            "_grBufferClear@12",
+            &[Arg::I(0x0080_8080), Arg::I(0), Arg::I(0xFFFF)],
+        )?;
+        c.call(
+            a,
+            l,
+            "_grColorCombine@20",
+            &[
+                Arg::I(GR_COMBINE_FUNCTION_LOCAL),
+                Arg::I(GR_COMBINE_FACTOR_NONE),
+                Arg::I(GR_COMBINE_LOCAL_ITERATED),
+                Arg::I(GR_COMBINE_OTHER_ITERATED),
+                Arg::I(0),
+            ],
+        )?;
+        c.call(a, l, "_grDrawTriangle@12", &[vtx3(0), vtx3(1), vtx3(2)])?;
+        c.pixel(a, l, GR_BUFFER_BACKBUFFER, G3_TRIANGLE, 0)?;
+        c.call(a, l, "_grGlideShutdown@0", &[])?;
+        finish(a, l)
+    })
+}
+
+/// 3dfx's grSstWinOpen keeps the layout grVertexLayout gave the
+/// selected context before it (initGC and assertDefaultState in gsst.c
+/// leave `vData` alone): a triangle drawn with it shows.
+#[test]
+fn glide3_keeps_a_vertex_layout_set_before_grsstwinopen() {
+    let (program, data) = glide3_layout_before_open_program();
+    let mut cpu = machine("glide3_layout_first", Some(Board::Voodoo3), program);
+    run_until_done(&mut cpu, data);
+    assert!(printed(&cpu).is_empty(), "{}", printed(&cpu));
+    assert_ne!(result(&cpu, data, 5), 0, "grSstWinOpen's context");
+    assert_eq!(pixel(&cpu, data, 0), 0xF800, "the triangle");
+}
+
 /// GrScreenRefresh_t of each rate, in Hz.
 const REFRESH: [(u32, u32); 9] = [
     (60, 0),
