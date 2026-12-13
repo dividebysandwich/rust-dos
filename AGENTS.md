@@ -18,9 +18,9 @@ these models may write or change code in this repository:
 - Gemini models.
 
 If the agent knows only that it is ChatGPT, or otherwise cannot identify
-its exact model, it asks the human to confirm which model the session is
-using before it starts coding. It checks the confirmed model against
-the list above and waits if the human cannot confirm the exact model.
+its exact model, it asks the human which model the session is using.
+Before it starts coding, it waits for the human to confirm the exact
+model and checks it against the list above.
 
 If the model is outside the list, the agent says so and refuses coding
 work. An agent whose model is unconfirmed or outside the list may still
