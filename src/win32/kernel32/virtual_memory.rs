@@ -44,18 +44,21 @@ const MEMORY_BASIC_INFORMATION: u32 = 28;
 const SYSTEM_INFO: u32 = 36;
 
 /// Whether `protect` is a protection VirtualAlloc and VirtualProtect
-/// take: one PAGE_ value, perhaps with PAGE_NOCACHE.
+/// take: one PAGE_ value, perhaps with PAGE_NOCACHE. Windows 98 SE
+/// refuses the copy-on-write ones, PAGE_WRITECOPY and
+/// PAGE_EXECUTE_WRITECOPY, with ERROR_INVALID_PARAMETER in both
+/// (fixtures/probe-virtual-protect).
 pub(super) fn valid_protection(protect: u32) -> bool {
-    (protect & 0xFF).count_ones() == 1 && protect & !(0xFF | PAGE_NOCACHE) == 0
+    let copy = matches!(protect & 0xFF, PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY);
+    (protect & 0xFF).count_ones() == 1 && protect & !(0xFF | PAGE_NOCACHE) == 0 && !copy
 }
 
-/// The protection Windows 98 SE keeps for a page protected with
-/// `protect`, which VirtualProtect and VirtualQuery give back. Its pages
-/// have no execute permission of their own: PAGE_EXECUTE and
-/// PAGE_EXECUTE_READ read back as PAGE_READONLY, PAGE_EXECUTE_READWRITE
-/// as PAGE_READWRITE (fixtures/probe-virtual-protect). Pages that
-/// VirtualAlloc committed with those read back the same way here, which
-/// the probe doesn't show.
+/// The protection Windows 98 SE keeps for pages protected, committed or
+/// reserved with `protect`, which VirtualProtect and VirtualQuery give
+/// back, AllocationProtect included. Its pages have no execute
+/// permission of their own: PAGE_EXECUTE and PAGE_EXECUTE_READ read back
+/// as PAGE_READONLY, PAGE_EXECUTE_READWRITE as PAGE_READWRITE, and
+/// PAGE_NOCACHE is dropped (fixtures/probe-virtual-protect).
 fn kept_protection(protect: u32) -> u32 {
     match protect & 0xFF {
         PAGE_EXECUTE | PAGE_EXECUTE_READ => PAGE_READONLY,
@@ -135,7 +138,7 @@ pub(super) fn virtual_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     };
-    let protect = protect & 0xFF;
+    let protect = kept_protection(protect);
     if kind & MEM_RESERVE == 0 && at != 0 {
         let region = crate::win32::process(cpu).memory.region(first).cloned();
         if region.is_some_and(|r| r.kind == MEM_MAPPED) {
@@ -284,10 +287,7 @@ fn protect(cpu: &mut Cpu, index: usize, at: u32, size: u32, protect: u32, old: u
             .collect();
         states?.first().copied()
     });
-    // Windows 98 SE's VirtualProtect refuses the copy-on-write
-    // protections with ERROR_INVALID_PARAMETER.
-    let copy = matches!(protect & 0xFF, PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY);
-    if !valid_protection(protect) || copy || old == 0 {
+    if !valid_protection(protect) || old == 0 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
@@ -315,7 +315,8 @@ fn protect(cpu: &mut Cpu, index: usize, at: u32, size: u32, protect: u32, old: u
         flush(cpu, first, end);
     }
     // Windows 98 SE returns the first page's old protection, which is
-    // never 0, where the documentation promises only a nonzero value.
+    // never 0, where Microsoft's VirtualProtect reference (Return value)
+    // promises only a nonzero value (fixtures/probe-virtual-protect).
     Some(previous)
 }
 
@@ -361,9 +362,9 @@ fn query(process: &Process, bus: &Bus, at: u32) -> [u32; 7] {
             .map_or(arena_end, |start| start.min(arena_end));
         return [page, 0, 0, end - page, MEM_FREE, PAGE_NOACCESS, 0];
     };
-    // The run ends where the protection Windows 98 SE reports changes, so
-    // a page committed with PAGE_EXECUTE_READWRITE and one protected
-    // PAGE_READWRITE are one run, as both say PAGE_READWRITE.
+    // The run ends where the protection Windows 98 SE reports changes:
+    // pages of a mapping's view committed with an execute protection
+    // keep it, and read back as `kept_protection` gives it.
     let state = |page: u32| {
         protection(memory.entry(bus, page).unwrap_or(0))
             .or_else(|| mapping::unread_protection(bus, process, page))

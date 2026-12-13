@@ -55,18 +55,35 @@ is, with `vqend.c` and `VQEND.EXE` in the command, and ran in 86Box on
 the same machine, started as `vprot.c` was with VQEND in place of VPROT:
 `results-vqend-win98se-86box.txt`.
 
+## VirtualAlloc's protections
+
+`valloc.c` commits two pages with VirtualAlloc for each of the eight
+protections, logs the result, the last error and VirtualQuery's
+MEMORY_BASIC_INFORMATION, protects the first page PAGE_READWRITE and
+logs the old protection and VirtualQuery again. It then reserves two
+pages with each protection, commits the first PAGE_READWRITE, and
+queries it. Last, it protects a page PAGE_EXECUTE and queries it. It
+writes `C:\VALLOC\VALLOC.TXT`, is built as `vprot.c` is, and ran in
+86Box on Windows 98 SE without DirectX, started as `vprot.c` was:
+`results-valloc-win98se-86box.txt`.
+
 ## Results
 
 - VirtualProtect returns the old protection of the first page, the
-  value it writes to `*lpflOldProtect`, where the documentation
-  promises only a nonzero value.
+  value it writes to `*lpflOldProtect`, where Microsoft's VirtualProtect
+  reference (Return value) promises only a nonzero value.
 - The pages keep no execute permission: after PAGE_EXECUTE or
   PAGE_EXECUTE_READ the old protection and VirtualQuery's `Protect`
   say PAGE_READONLY (2), after PAGE_EXECUTE_READWRITE PAGE_READWRITE
-  (4). PAGE_NOCACHE is dropped.
+  (4). PAGE_NOCACHE is dropped. VirtualAlloc does the same with them:
+  memory reserved or committed with PAGE_EXECUTE or PAGE_EXECUTE_READ
+  gives 2 as its `AllocationProtect` and `Protect`, with
+  PAGE_EXECUTE_READWRITE 4 (valloc).
 - PAGE_WRITECOPY, PAGE_EXECUTE_WRITECOPY and PAGE_GUARD are refused
   with ERROR_INVALID_PARAMETER (87), as are an address outside the
-  program's memory and a value that isn't a protection.
+  program's memory and a value that isn't a protection. VirtualAlloc
+  refuses PAGE_WRITECOPY and PAGE_EXECUTE_WRITECOPY with 87 too, to
+  reserve or to commit (valloc).
 - VirtualQuery's run of pages ends where the protection it reports
   changes: after PAGE_EXECUTE_READWRITE on the first of three pages of
   PAGE_READWRITE, the run is the three pages.

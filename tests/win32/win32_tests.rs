@@ -8531,7 +8531,6 @@ fn a_program_reserves_commits_and_protects_memory() {
 /// own: PAGE_EXECUTE_READWRITE reads back as PAGE_READWRITE and
 /// PAGE_EXECUTE_READ as PAGE_READONLY, from VirtualProtect and
 /// VirtualQuery. PAGE_WRITECOPY is refused (fixtures/probe-virtual-protect).
-/// Devastation's copy protection protects its code this way.
 #[test]
 fn virtual_protect_returns_the_old_protection_as_windows_98_keeps_it() {
     const MEM_COMMIT: i32 = 0x1000;
@@ -8565,11 +8564,20 @@ fn virtual_protect_returns_the_old_protection_as_windows_98_keeps_it() {
             a.mov(eax, dword_ptr(info as u64 + 20))?;
             a.cmp(eax, PAGE_READWRITE)?;
             bit_if_equal(a, 1)?;
-            // To PAGE_EXECUTE_READ, then back: the old one is
-            // PAGE_READONLY, in EAX and in *old.
+            // To PAGE_EXECUTE_READ: the old PAGE_EXECUTE_READWRITE reads
+            // back as PAGE_READWRITE, and VirtualQuery says PAGE_READONLY.
             push_args(a, &[0x40, PAGE_EXECUTE_READ, old])?;
             a.push(esi)?;
             a.call(f("VirtualProtect"))?;
+            a.cmp(eax, PAGE_READWRITE)?;
+            bit_if_equal(a, 6)?;
+            push_args(a, &[info, 28])?;
+            a.push(esi)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(eax, dword_ptr(info as u64 + 20))?;
+            a.cmp(eax, PAGE_READONLY)?;
+            bit_if_equal(a, 7)?;
+            // Back: the old one is PAGE_READONLY, in EAX and in *old.
             push_args(a, &[0x40, PAGE_READWRITE, old])?;
             a.push(esi)?;
             a.call(f("VirtualProtect"))?;
@@ -8602,7 +8610,7 @@ fn virtual_protect_returns_the_old_protection_as_windows_98_keeps_it() {
             a.ret()
         }),
     );
-    assert_eq!(code, 0x3F, "the checks that failed: {:06b} {}", !code & 0x3F, text);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b} {}", !code, text);
 }
 
 /// VirtualQuery gives the program's image as Windows 98 SE does: private
@@ -8641,6 +8649,62 @@ fn virtual_query_gives_the_image_as_windows_98_does() {
         }),
     );
     assert_eq!(code, 0x1F, "the checks that failed: {:05b} {}", !code & 0x1F, text);
+}
+
+/// VirtualAlloc takes protections as Windows 98 SE does
+/// (fixtures/probe-virtual-protect): PAGE_WRITECOPY and
+/// PAGE_EXECUTE_WRITECOPY are refused with ERROR_INVALID_PARAMETER, and
+/// memory reserved and committed PAGE_EXECUTE_READWRITE or
+/// PAGE_EXECUTE_READ gives PAGE_READWRITE or PAGE_READONLY as its
+/// AllocationProtect and Protect. A bit each in the exit code.
+#[test]
+fn virtual_alloc_keeps_protections_as_windows_98_does() {
+    const MEM_COMMIT_RESERVE: i32 = 0x3000;
+    const MEM_RESERVE: i32 = 0x2000;
+    let names: &[&str] = &["VirtualAlloc", "VirtualQuery", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let (code, text) = run(
+        "virtual_alloc_98",
+        program(BASE, false, imports, &[0; 0x100], |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let info = l.at(0x40) as i32;
+            a.xor(ebx, ebx)?;
+            // The copy-on-write protections are refused, committed or
+            // reserved, with error 87.
+            for (bit, (kind, protect)) in
+                [(MEM_COMMIT_RESERVE, 0x08), (MEM_RESERVE, 0x80)].into_iter().enumerate()
+            {
+                let mut skip = a.create_label();
+                push_args(a, &[0, 0x2000, kind, protect])?;
+                a.call(f("VirtualAlloc"))?;
+                a.test(eax, eax)?;
+                a.jnz(skip)?;
+                a.call(f("GetLastError"))?;
+                a.cmp(eax, 87)?;
+                bit_if_equal(a, bit as u32)?;
+                a.set_label(&mut skip)?;
+                a.nop()?;
+            }
+            // PAGE_EXECUTE_READWRITE and PAGE_EXECUTE_READ: the
+            // allocation's protection and the page's, both without
+            // execute.
+            for (bit, (protect, kept)) in [(0x40, 4), (0x20, 2)].into_iter().enumerate() {
+                let bit = 2 + 2 * bit as u32;
+                push_args(a, &[0, 0x2000, MEM_COMMIT_RESERVE, protect])?;
+                a.call(f("VirtualAlloc"))?;
+                push_args(a, &[info, 28])?;
+                a.push(eax)?;
+                a.call(f("VirtualQuery"))?;
+                a.cmp(dword_ptr(info as u64 + 8), kept)?;
+                bit_if_equal(a, bit)?;
+                a.cmp(dword_ptr(info as u64 + 20), kept)?;
+                bit_if_equal(a, bit + 1)?;
+            }
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b} {}", !code & 0x3F, text);
 }
 
 /// A program builder at `BASE` whose stack reserve and commit sizes are
