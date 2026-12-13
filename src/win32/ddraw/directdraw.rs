@@ -534,6 +534,10 @@ const NOTIFIED: u16 = 22;
 /// The steps of `WINDOW_CREATE` after CreateWindowExA and ShowWindow.
 const DEVICE_MADE: u16 = 23;
 const DEVICE_SHOWN: u16 = 24;
+/// The steps of `WINDOW_CREATE` after SetActiveWindow activated the
+/// device window, and the focus window again.
+const DEVICE_ACTIVE: u16 = 25;
+const FOCUS_ACTIVE: u16 = 26;
 
 /// DirectDraw's task on the window of exclusive mode, which returns
 /// DD_OK: SetCooperativeLevel makes it the active one
@@ -596,17 +600,25 @@ const DEVICE_ID: usize = 1;
 const DEVICE_FLAGS: usize = 2;
 const DEVICE_V1: usize = 3;
 const DEVICE_HWND: usize = 4;
+/// How many times `WINDOW_CREATE` gave the activation to the device
+/// window and back.
+const DEVICE_TURNS: usize = 5;
 
 /// SetCooperativeLevel's device window (DDSCL_CREATEDEVICEWINDOW), which
 /// returns DD_OK. On Windows 98 SE it is a window of the thread that
 /// called, of the class `DEVICE_CLASS` with the same title, a popup
 /// (WS_POPUP, WS_VISIBLE and WS_CLIPSIBLINGS) and topmost, that covers
-/// the screen and is owned by the focus window, which stays the
-/// foreground and active window; the device window doesn't get the
-/// activation or the focus (`fixtures/probe-ddraw-coop-level`). So it is
-/// made hidden and shown with SW_SHOWNA. It follows the mode as the
-/// window of exclusive mode does, and goes when the object leaves the
-/// level (`record_level`) or goes itself (`destroyed`).
+/// the screen and is owned by the focus window, which ends the call as
+/// the foreground and active window (`fixtures/probe-ddraw-coop-level`).
+/// So it is made hidden and shown with SW_SHOWNA. When the focus window
+/// is the foreground one, SetCooperativeLevel then gives the activation
+/// and the focus to the device window and back to the focus window,
+/// twice: the focus window gets WM_NCACTIVATE, WM_ACTIVATE and
+/// WM_KILLFOCUS for the device window, then WM_NCACTIVATE, WM_ACTIVATE
+/// and WM_SETFOCUS from it, with DirectX 6.1, 8.0a and 9.0c
+/// (`fixtures/probe-ddraw-device-window`). The device window follows the
+/// mode as the window of exclusive mode does, and goes when the object
+/// leaves the level (`record_level`) or goes itself (`destroyed`).
 fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{SW_SHOWNA, WS_CLIPSIBLINGS, WS_EX_TOPMOST, WS_POPUP};
     let id = t.var(DEVICE_ID);
@@ -656,6 +668,30 @@ fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 user32::address_of(cpu, "ShowWindow"),
                 &[value, SW_SHOWNA],
                 DEVICE_SHOWN,
+            )
+        }
+        DEVICE_SHOWN | FOCUS_ACTIVE if t.var(DEVICE_TURNS) < 2 => {
+            let focus = ddraw(cpu, id).map_or(0, |d| d.focus);
+            let user = &cpu.bus.win32.user;
+            if focus == 0 || user.foreground_window() != user.top_level(focus) {
+                t.step = FOCUS_ACTIVE;
+                t.set(DEVICE_TURNS, 2);
+                return device_step(cpu, t, value);
+            }
+            let device = [t.var(DEVICE_HWND)];
+            Next::call(
+                user32::address_of(cpu, "SetActiveWindow"),
+                &device,
+                DEVICE_ACTIVE,
+            )
+        }
+        DEVICE_ACTIVE => {
+            t.set(DEVICE_TURNS, t.var(DEVICE_TURNS) + 1);
+            let focus = [ddraw(cpu, id).map_or(0, |d| d.focus)];
+            Next::call(
+                user32::address_of(cpu, "SetActiveWindow"),
+                &focus,
+                FOCUS_ACTIVE,
             )
         }
         _ => {
@@ -708,10 +744,10 @@ const APP_LP: usize = 7;
 ///
 /// With a device window that DirectDraw made, the window here is the
 /// focus window (`activation_window`). Losing the activation, the focus
-/// window is minimized and the device window hidden; once the focus
-/// window is restored and active again, the device window is shown, and
-/// the focus window keeps the place the program gave it
-/// (`fixtures/probe-ddraw-device-window`).
+/// window is minimized, and the device window hidden and given the
+/// desktop's size; once the focus window is restored and active again,
+/// the device window is shown, and the focus window keeps the place the
+/// program gave it (`fixtures/probe-ddraw-device-window`).
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{
         HWND_TOPMOST, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
@@ -761,7 +797,18 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             None => deliver(cpu, t, 2),
         },
-        (4, WINDOW_DEACTIVATE) => deliver(cpu, t, 2),
+        // The device window, hidden, takes the desktop's size, as the
+        // focus window would without one.
+        (4, WINDOW_DEACTIVATE) => match made_device_window(cpu, id) {
+            Some(device) => {
+                let (w, h) = user32::sysparams::screen_size(cpu);
+                let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+                let args = [device, 0, 0, 0, w as u32, h as u32, flags];
+                Next::call(user32::address_of(cpu, "SetWindowPos"), &args, 5)
+            }
+            None => deliver(cpu, t, 2),
+        },
+        (5, WINDOW_DEACTIVATE) => deliver(cpu, t, 2),
         (0, WINDOW_REACTIVATE) => {
             cpu.bus.log_string(&format!(
                 "[DDRAW] Window {hwnd:08X} of exclusive mode is active again"

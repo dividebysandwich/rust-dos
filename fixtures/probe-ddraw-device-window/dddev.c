@@ -120,6 +120,19 @@ static void one(const char *what, HWND w)
         (unsigned long)p, (unsigned long)GetClassLongA(w, GCL_WNDPROC));
 }
 
+/* Every top-level window of the process, shown or not, with its class. */
+static BOOL CALLBACK list_one(HWND w, LPARAM l)
+{
+    char cls[64] = "";
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (pid == GetCurrentProcessId()) {
+        GetClassNameA(w, cls, sizeof cls);
+        say("  window %08lX class \"%s\" visible %d\n", (long)w, cls, IsWindowVisible(w) ? 1 : 0);
+    }
+    return TRUE;
+}
+
 static void state(const char *step)
 {
     HWND fg = GetForegroundWindow();
@@ -171,6 +184,8 @@ static void switch_away(void)
     hr = IDirectDraw_SetCooperativeLevel(dd, win, 0x291);
     say("SetCooperativeLevel %08lX\n", (long)hr);
     dev = FindWindowA("DirectDrawDeviceWnd", NULL);
+    say("program's window %08lX, device window %08lX\n", (long)win, (long)dev);
+    EnumWindows(list_one, 0);
     pump(300);
     state("after 291h");
     say("SendMessage device window WM_MOUSEACTIVATE (HTCLIENT, WM_LBUTTONDOWN):\n");
