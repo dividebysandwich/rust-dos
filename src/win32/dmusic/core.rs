@@ -520,19 +520,21 @@ fn event_size(cb: u32) -> u32 {
 }
 
 /// IDirectMusicPort::PlayBuffer(this, buffer): its events are sent at
-/// their times. An inactive port fails with DMUS_E_SYNTHINACTIVE (the
-/// driver kit's IDirectMusicSynth::PlayBuffer, which the synthesizer's
-/// port calls).
+/// their times. An inactive port fails with DMUS_E_SYNTHINACTIVE, as
+/// the probe in fixtures/probe-dmusic-port-activate shows. That answer
+/// comes from the synthesizer (the driver kit's
+/// IDirectMusicSynth::PlayBuffer), which is given the buffer's bytes, so
+/// the buffer is checked first.
 pub fn play_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(port) = port_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
-    if port_mut(cpu, port).is_some_and(|p| !p.active) {
-        return Some(DMUS_E_SYNTHINACTIVE);
-    }
     let Some((_, b)) = buf(cpu, args[1]) else {
         return Some(E_POINTER);
     };
+    if port_mut(cpu, port).is_some_and(|p| !p.active) {
+        return Some(DMUS_E_SYNTHINACTIVE);
+    }
     let list = events(cpu, &b);
     if let Some(p) = port_mut(cpu, port) {
         for (rt, _, bytes) in list {
@@ -645,7 +647,11 @@ pub fn get_channel_groups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IDirectMusicPort::Activate(this, active): S_OK (DirectX SDK,
 /// IDirectMusicPort8::Activate), and S_FALSE when it already is or
 /// isn't. A new port is inactive, so a program's first Activate(TRUE)
-/// gets S_OK, which Final Fantasy VIII needs to play its music.
+/// gets S_OK, which Final Fantasy VIII needs to play its music. The
+/// probe in fixtures/probe-dmusic-port-activate shows S_FALSE for an
+/// inactive port's Activate(FALSE). S_FALSE for an active port's
+/// Activate(TRUE) rests on no evidence yet (#4091): the driver kit's
+/// IDirectMusicSynth::Activate gives DMUS_E_SYNTHACTIVE there.
 pub fn port_activate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = port_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
@@ -1187,7 +1193,10 @@ pub fn music_has_dsound(cpu: &mut Cpu, id: u32) {
     }
 }
 
-/// Send what the ports of the process `pid` have due at `rt`.
+/// Send what the ports of the process `pid` have due at `rt`. What a port
+/// queued before it was deactivated goes unplayed, as a port that isn't
+/// active makes no sound (DirectX SDK, IDirectMusicAudioPath8::Activate,
+/// Remarks).
 pub fn poll_ports(cpu: &mut Cpu, pid: u32, rt: i64) {
     let ids: Vec<u32> = state(cpu)
         .objects
@@ -1198,8 +1207,9 @@ pub fn poll_ports(cpu: &mut Cpu, pid: u32, rt: i64) {
     for id in ids {
         let due: Vec<Vec<u8>> = match port_mut(cpu, id) {
             Some(p) => {
+                let active = p.active;
                 let n = p.queue.partition_point(|e| e.0 <= rt);
-                p.queue.drain(..n).map(|e| e.1).collect()
+                p.queue.drain(..n).map(|e| e.1).filter(|_| active).collect()
             }
             None => continue,
         };

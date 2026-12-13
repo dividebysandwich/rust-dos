@@ -200,6 +200,15 @@ impl Perf {
             .map(|a| a.channel as u8)
     }
 
+    /// Whether the performance channel `pchannel` plays on one of the
+    /// ports `silent`, the inactive ones.
+    fn silenced(&self, pchannel: u32, silent: &[u32]) -> bool {
+        self.assigned
+            .iter()
+            .find(|a| a.pchannel == pchannel)
+            .is_some_and(|a| silent.contains(&a.port))
+    }
+
     fn wants(&self, g: &Guid) -> bool {
         self.types.contains(&g.0)
     }
@@ -431,6 +440,11 @@ fn play(cpu: &mut Cpu, perf: u32, mt: i64, e: &Ev, tempo: bool) {
     };
     match e {
         Ev::Midi { pchannel, bytes } => {
+            // A system exclusive message goes to its channel's port too,
+            // and `send` doesn't look at the channel for one.
+            if p.silenced(*pchannel, &silent) {
+                return;
+            }
             let c = p.channel(*pchannel, &silent);
             send(cpu, c, bytes);
         }

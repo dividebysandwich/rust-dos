@@ -1,9 +1,8 @@
 /* DMACT.EXE: what a DirectMusic port's Activate, PlayBuffer and
    SetDirectSound answer on Windows 98 SE as the port's state changes,
-   and what CreatePort answers when it changes the parameters asked
-   for. The port gets the program's own DirectSound, so that it can be
-   activated. Writes C:\DMACT\DMACT.TXT. Built without the C library
-   (build.sh). */
+   and what CreatePort answers when asked for 1000 channel groups. The
+   port gets the program's own DirectSound, so that it can be activated.
+   Writes C:\DMACT\DMACT.TXT. Built without the C library (build.sh). */
 #include <windows.h>
 
 static const GUID CLSID_DirectMusic = {

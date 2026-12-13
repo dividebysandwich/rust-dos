@@ -429,15 +429,15 @@ const SHAPE_INSTANT: u8 = 1;
 /// goes from its start to its end in steps of a sixteenth of a beat, and
 /// stays there. Its reset value (DMUS_CURVE_RESET) is set only by a flush
 /// or an invalidation within the reset duration (DirectX SDK,
-/// DMUS_IO_CURVE_ITEM), which the performance doesn't do (#4089).
+/// DMUS_IO_CURVE_ITEM and "Curves"), which the performance doesn't do
+/// (#4089). DMUS_CURVE_PMSG's and DMUS_CURVE_FLAGS' pages also say "when
+/// the time is reached", which no probe has settled yet.
 fn curve(i: &[u8], out: &mut Vec<Timed>) {
-    let (Some(start), Some(duration), Some(pchannel)) =
-        (i32_at(i, 0), i32_at(i, 4), u32_at(i, 12))
+    let (Some(start), Some(duration), Some(pchannel)) = (i32_at(i, 0), i32_at(i, 4), u32_at(i, 12))
     else {
         return;
     };
-    let (Some(offset), Some(from), Some(to)) = (u16_at(i, 16), u16_at(i, 18), u16_at(i, 20))
-    else {
+    let (Some(offset), Some(from), Some(to)) = (u16_at(i, 16), u16_at(i, 18), u16_at(i, 20)) else {
         return;
     };
     let (Some(&kind), Some(&shape), Some(&cc)) = (i.get(24), i.get(25), i.get(26)) else {

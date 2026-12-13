@@ -5,7 +5,8 @@ the Microsoft Synthesizer's port with IDirectMusic::CreatePort, as a
 game does, and logs what these answer on a new port, after Activate
 and after IDirectMusic::Activate:
 
-- IDirectMusicPort::Activate, TRUE and FALSE, each twice;
+- IDirectMusicPort::Activate, TRUE twice and FALSE three times in a
+  row, and after each IDirectMusic::Activate;
 - PlayBuffer of a buffer with one note on;
 - IDirectMusicPort::SetDirectSound(NULL, NULL);
 - CreatePort with 1000 channel groups asked for.
@@ -42,8 +43,10 @@ Windows, on a build of this change with #4047's (a0a1c1021 merged into
 0e3fa60ad): `results-rust-dos.txt`. rust-dos answers the same for each
 of these. Its DirectSoundCreate succeeds, so its port does become
 active, and the rows after an Activate(TRUE) differ from Windows 98
-SE's for that reason: there an active port answers a second
-Activate(TRUE) with S_FALSE, PlayBuffer with S_OK and SetDirectSound
-with DMUS_E_ALREADY_ACTIVATED (0x8878113A), from the SDK's reference.
-What a real active port answers waits for a machine whose sound card
-DirectSound can open.
+SE's for that reason. rust-dos's active port answers PlayBuffer with
+S_OK and SetDirectSound with DMUS_E_ALREADY_ACTIVATED (0x8878113A), as
+the SDK's reference gives them, and a second Activate(TRUE) with
+S_FALSE, which no source shows: the driver kit's
+IDirectMusicSynth::Activate gives DMUS_E_SYNTHACTIVE for a synthesizer
+that is already active. What a real active port answers waits for a
+machine whose sound card DirectSound can open (#4091).
