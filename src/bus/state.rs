@@ -36,7 +36,7 @@ const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
 const WIN32_VERSION: u16 = 183;
-/// The W32 versions this rust-dos loads: 136 to 178, 182 and its own (138's
+/// The W32 versions this rust-dos loads: 136 to 179 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -78,9 +78,11 @@ const WIN32_VERSION: u16 = 183;
 /// `comdlg32::filedlg::CALLER_SAVED`, 174's no XML documents,
 /// `msxml::SAVED`, 175's no file dialog default extension,
 /// `comdlg32::filedlg::DEF_EXT_SAVED`, 176's no time since Windows
-/// started, `idle::UPTIME_SAVED`, 178's pre-merge input and wait layout,
-/// and 182's pre-APC-reentry layout. Version 183 is the current layout;
-/// input and wait fields keep version 178 so those states load.
+/// started, `idle::UPTIME_SAVED`, 178's Internet shortcuts,
+/// `shell32::SHORTCUT_SAVED`, and 179's date and time pickers or month
+/// calendars, `comctl32::DATETIME_SAVED`. Version 183 is the current
+/// layout, with retained input status, wait policy, timer freshness and
+/// APC re-entry state.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -130,7 +132,7 @@ const WIN32_LOADS: [u16; 45] = [
     176,
     177,
     178,
-    182,
+    179,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1463,9 +1465,9 @@ mod tests {
         (175, 0x7E81_94C8_167C_98D6), // XML documents (MSXML.DLL)
         (176, 0x422E_00AF_3AB9_4FD7), // file dialog default extension
         (177, 0x130F_58FA_8FE1_B123), // Windows uptime
-        (178, 0xD26C_1439_1FB3_0857), // pre-merge input layout
-        (182, 0x51B3_5892_F49F_0C8C), // merged input and wait layout
-        (183, 0x72D1_6574_DA44_F966), // alertable APC re-entry state
+        (178, 0xCF87_2191_AC1E_8E61), // Internet shortcuts (SHELL32)
+        (179, 0xFA4F_45D1_80F0_BFB4), // date and time pickers and month calendars
+        (183, 0xB80C_6B1E_C3F4_D2B3), // input status, wait policy and APC re-entry
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
