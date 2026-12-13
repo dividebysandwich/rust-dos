@@ -17,8 +17,10 @@ use super::{ERROR_INVALID_PARAMETER, ERROR_NOT_ENOUGH_MEMORY, FALSE, TRUE, set_e
 use crate::bus::Bus;
 use crate::cpu::{Cpu, CpuModel};
 use crate::win32::memory::{
-    GRANULARITY, MEM_IMAGE, MEM_MAPPED, MEM_PRIVATE, Memory, PAGE, PAGE_NOACCESS, PAGE_READWRITE,
-    PRESENT, PRIVATE, SHARED, SYSTEM, USER, WRITABLE, is_paged, protection, protection_bits,
+    GRANULARITY, MEM_IMAGE, MEM_MAPPED, MEM_PRIVATE, Memory, PAGE, PAGE_EXECUTE, PAGE_EXECUTE_READ,
+    PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE,
+    PAGE_WRITECOPY, PRESENT, PRIVATE, SHARED, SYSTEM, USER, WRITABLE, is_paged, protection,
+    protection_bits,
 };
 use crate::win32::object::{self, Kind};
 use crate::win32::{Process, mapping, running};
@@ -47,18 +49,13 @@ pub(super) fn valid_protection(protect: u32) -> bool {
     (protect & 0xFF).count_ones() == 1 && protect & !(0xFF | PAGE_NOCACHE) == 0
 }
 
-const PAGE_READONLY: u32 = 0x02;
-const PAGE_WRITECOPY: u32 = 0x08;
-const PAGE_EXECUTE: u32 = 0x10;
-const PAGE_EXECUTE_READ: u32 = 0x20;
-const PAGE_EXECUTE_READWRITE: u32 = 0x40;
-const PAGE_EXECUTE_WRITECOPY: u32 = 0x80;
-
-/// The protection Windows 98 SE keeps for a page protected or committed
-/// with `protect`, which VirtualProtect and VirtualQuery give back. Its
-/// pages have no execute permission of their own: PAGE_EXECUTE and
+/// The protection Windows 98 SE keeps for a page protected with
+/// `protect`, which VirtualProtect and VirtualQuery give back. Its pages
+/// have no execute permission of their own: PAGE_EXECUTE and
 /// PAGE_EXECUTE_READ read back as PAGE_READONLY, PAGE_EXECUTE_READWRITE
-/// as PAGE_READWRITE (fixtures/probe-virtual-protect).
+/// as PAGE_READWRITE (fixtures/probe-virtual-protect). Pages that
+/// VirtualAlloc committed with those read back the same way here, which
+/// the probe doesn't show.
 fn kept_protection(protect: u32) -> u32 {
     match protect & 0xFF {
         PAGE_EXECUTE | PAGE_EXECUTE_READ => PAGE_READONLY,
