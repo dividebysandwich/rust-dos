@@ -235,7 +235,8 @@ pub fn compact(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   DDSCL_SETFOCUSWINDOW (DDERR_NOHWND for none), and otherwise has to
 ///   be NULL (DDERR_INVALIDPARAMS), the focus window set by an earlier
 ///   call (DDERR_NOFOCUSWINDOW for none). Without exclusive full-screen
-///   mode it fails with DDERR_INVALIDPARAMS.
+///   mode, or with DDSCL_SETDEVICEWINDOW, it fails with
+///   DDERR_INVALIDPARAMS.
 /// - DDSCL_SETFOCUSWINDOW while the object is in exclusive mode fails
 ///   with DDERR_HWNDALREADYSET.
 pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -271,7 +272,10 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(DD_OK);
         }
     } else if create {
-        if flags & DDSCL_EXCLUSIVE == 0 || hwnd != 0 {
+        // With DDSCL_SETDEVICEWINDOW it fails, as 391h does: the probe
+        // tried the two together only with DDSCL_SETFOCUSWINDOW.
+        let device = flags & DDSCL_SETDEVICEWINDOW != 0;
+        if flags & DDSCL_EXCLUSIVE == 0 || device || hwnd != 0 {
             return Some(DDERR_INVALIDPARAMS);
         }
         let focus = ddraw(cpu, id).map_or(0, |d| d.focus);

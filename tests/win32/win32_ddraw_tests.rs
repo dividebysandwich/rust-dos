@@ -6539,13 +6539,15 @@ fn coop_level_program() -> (Vec<u8>, u32) {
         level(a, &mut c, hwnd, with_device)?;
         level(a, &mut c, hwnd, DDSCL_NORMAL)?;
         c.api(a, l, C_FIND_WINDOW, &find)?;
-        // 19 to 22: the focus window first, a device window again, and
-        // it goes with the object.
+        // 19 to 23: the focus window first, a device window refused with
+        // DDSCL_SETDEVICEWINDOW and then made, and it goes with the object.
         level(a, &mut c, hwnd, DDSCL_SETFOCUSWINDOW)?;
+        let both = DDSCL_CREATEDEVICEWINDOW | DDSCL_SETDEVICEWINDOW | full;
+        level(a, &mut c, null, both)?;
         level(a, &mut c, null, DDSCL_CREATEDEVICEWINDOW | full)?;
         c.api(a, l, C_FIND_WINDOW, &find)?;
         c.com(a, l, DD, DD_RELEASE, &[])?;
-        // 23.
+        // 24.
         c.api(a, l, C_FIND_WINDOW, &find)?;
         finish(a, l)
     })
@@ -6567,7 +6569,7 @@ fn create_device_window_makes_an_owned_topmost_window() {
     let (program, data) = coop_level_program();
     let mut cpu = machine("coop_level_device", program);
     run_until_done(&mut cpu, data);
-    let r = results(&mut cpu, data, 24);
+    let r = results(&mut cpu, data, 25);
     let hwnd = r[0];
     assert_ne!(hwnd, 0, "CreateWindowExA");
     assert_eq!(r[1], 0, "DirectDrawCreate");
@@ -6591,8 +6593,9 @@ fn create_device_window_makes_an_owned_topmost_window() {
     assert_eq!(r[17], 0, "DDSCL_NORMAL");
     assert_eq!(r[18], 0, "the device window after DDSCL_NORMAL");
     assert_eq!(r[19], 0, "the focus window alone");
-    assert_eq!(r[20], 0, "a device window for NULL");
-    assert_ne!(r[21], 0, "the device window made for NULL");
-    assert_eq!(r[22], 0, "Release");
-    assert_eq!(r[23], 0, "the device window after Release");
+    assert_eq!(r[20], DDERR_INVALIDPARAMS, "for NULL with SETDEVICEWINDOW");
+    assert_eq!(r[21], 0, "a device window for NULL");
+    assert_ne!(r[22], 0, "the device window made for NULL");
+    assert_eq!(r[23], 0, "Release");
+    assert_eq!(r[24], 0, "the device window after Release");
 }
