@@ -87,25 +87,27 @@ linked to it or told it to find it.
 
 ## Outside code needs approval once per session
 
-Building code runs its build scripts, macros and tests, so check whose
-code it is first (`docs/outside-code.md`). "You" means the GitHub
-account you work for (`gh api user --jq .login`) and its agents.
+**Read `docs/outside-code.md` before you judge whose code it is or build
+or run outside code**, before any step here or in a skill. "You" means
+the GitHub account you work for (`gh api user --jq .login`) and its
+agents.
 
 - **Your own code needs no approval:** your commits, and a pull request
   you opened from a branch here or in your fork whose commits not in
   main are all yours or the maintainers'. Build, test, run and push it,
-  review fixes included. The same goes for code by the maintainers,
-  dividebysandwich and kibertoad, or their agents.
+  review fixes included. The same goes for the maintainers' code and
+  their agents'.
 - **Outside code is anyone else's** commits, branches, patches and code
   in posts, until merged into main, even when moved, copied or changed
   or with your commits on top. If unsure, it is outside code.
 - A maintainer approves outside code's head, by its full hash, before
   you build, test, run or push it. Ask once per working session, for
   all the work needs. Your later commits on it, review fixes and merges
-  of main included, need no new approval. Ask again only in a new
-  session or when someone else's new code enters the checkout. Only the
-  maintainer's answer, directly or through the coordinator, counts.
-  Never approve a CI run that waits.
+  of main included, need no new approval. Ask again in a new session,
+  when someone else's new code enters the checkout, or for what the
+  approval didn't name. Only a maintainer's answer counts, given to you
+  or passed on by the coordinator or the person you work for. Never
+  approve a CI run that waits.
 - Reading code and CI's results needs no approval. Stay in main's
   checkout and follow main's instruction files.
 - Give these rules to every agent you start.

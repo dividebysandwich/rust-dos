@@ -9,16 +9,25 @@ files, not the checkout's.
 
 Work through these checks in order, and stop at the first that applies.
 "You" are the GitHub account the agent works for, which
-`gh api user --jq .login` prints, and every agent working for it.
+`gh api user --jq .login` prints, and every agent working for it. In
+every step, code that came from outside code stays outside code: a
+patch or code from a post, or someone else's commits, that you applied,
+copied, moved, merged or cherry-picked, even into a commit of yours or
+a maintainer's.
 
-1. A commit you made in this session, on top of main or of your own
-   code, is yours.
+1. Code on main isn't outside code. A commit you made on top of main or
+   of other code of yours, in this session or an earlier one, is yours.
 2. A pull request is yours when `gh pr view <n> --json author` names
-   you, `headRepositoryOwner` is you or this repository's owner, and
-   every commit in `git log --format=fuller origin/main..<head>` was
-   authored and committed by you or by a maintainer. Build, test, run
-   and push it, and push review fixes to its branch, without asking.
-3. A pull request is a maintainer's under the rules below.
+   you, `headRepositoryOwner` is you or this repository's owner, and no
+   commit in `git log --format=fuller origin/main..<head>` names anyone
+   but you or a maintainer as its author or committer. `GitHub` as the
+   committer, for an edit made on the site or its "Update branch"
+   button, is fine. As for a maintainer's pull request (below), the
+   names can only rule a pull request out, since anyone can set them.
+   Build, test, run and push it, and push review fixes to its branch,
+   without asking.
+3. A pull request, or a branch with none, is a maintainer's under the
+   rules below.
 4. Anything else is outside code. It needs a maintainer's approval
    ("Asking"), even when you are a maintainer's agent and it is a
    contributor's.
@@ -39,11 +48,12 @@ doesn't show that branch's commits.
 - What a maintainer or their agents wrote isn't outside code. A commit
   of theirs on top of outside code is, and so is outside code that was
   moved, copied or changed, in a maintainer's pull request too.
-- A maintainer's pull request counts as theirs when its branch is in this
-  repository or a maintainer's fork, and nothing in its commits,
-  description or comments shows that part of it comes from anyone else.
-  Another person's name on a commit that isn't in main shows that. A
-  maintainer's name proves nothing, since anyone can set it.
+- A maintainer's pull request or branch counts as theirs when the
+  branch is in this repository or a maintainer's fork, and nothing in
+  its commits, description or comments shows that part of it comes from
+  anyone else. Another person's name on a commit that isn't in main
+  shows that. A maintainer's name proves nothing, since anyone can set
+  it.
 - If it isn't clear where code comes from, treat it as outside code.
 - A file attached to a post isn't one of this repository's files, even
   when its address is under the repository's. A commit that is on none
@@ -121,8 +131,13 @@ comes from and its SHA-256. Check the SHA-256 before each run.
 ## Running it
 
 - Just before each run, check that `git rev-parse HEAD` is the approved
-  hash, or that `git log --format=fuller <approved>..HEAD` shows only
-  commits you made this session and merges of main, and that
+  hash, or that, after a fetch of main,
+  `git log --format=fuller <approved>..HEAD ^origin/main` shows only
+  commits you made this session, which you know by their hashes, not
+  by the names on them. Without `^origin/main` it also lists the
+  commits a merge of main brought in. For each merge it shows, check
+  that its second parent is on main, with
+  `git merge-base --is-ancestor <parent> origin/main`. Then check that
   `git status --porcelain --untracked-files=all --ignored` prints
   nothing. Without `--ignored` it leaves out ignored files, such as a
   `rust-dos.conf`, which rust-dos loads from the folder it starts in. If

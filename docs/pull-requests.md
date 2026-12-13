@@ -11,11 +11,14 @@ findings, mark one ready or coordinate the agents that do.
 
 Look for an open pull request for the same problem first
 (`gh pr list --search`). If there is one, work on it, or say in both
-which one goes on and close the other once its author agrees. One by
-anyone but the maintainers or the account you work for is outside
-code, and a comment on it needs approval, as on their issues
-(AGENTS.md, "Outside code needs approval once per session" and
-"Comments on issues").
+which one goes on and close the other once its author agrees. A
+comment on one opened by anyone but the maintainers or the account you
+work for needs approval, as on their issues (AGENTS.md, "Comments on
+issues"). Its code is outside code unless "Whose code it is" in
+[outside-code.md](outside-code.md) makes it yours or a maintainer's: a
+pull request you opened is outside code too when it carries someone
+else's commits (AGENTS.md, "Outside code needs approval once per
+session").
 
 Before each push that adds or changes test resources, evidence or a
 list of scenes, the first one included, and before you post text about
