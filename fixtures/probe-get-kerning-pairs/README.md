@@ -36,11 +36,21 @@ What Windows 98 SE does:
 
 - Arial has 105 pairs in code page 1252 and Times New Roman 113, at
   every size (`results-order2`). The amounts are the font's, scaled to
-  the size and rounded to the nearest: "AV" is -1 at 16 pixels and -19
-  at 256. On a DC with units of two pixels they are in logical units.
-  They come sorted by the first character, then the second.
+  the size and rounded to the nearest, halves away from 0: "AV" is -1
+  at 16 pixels and -19 at 256. On a DC with units of two pixels they
+  are in logical units, rounded again: "P." (-264 units in today's
+  Arial and in Liberation Sans) is -16.5 pixels at 128 and -9 units
+  there. They come sorted by the first character, then the second.
+- Arial and Times New Roman draw the space and the no-break space with
+  one glyph, and the hyphen and the soft hyphen with another. A glyph's
+  pairs come once, for the later byte: there are pairs of A0h and none
+  of 20h, and the counts are those of the fonts' pairs of glyphs.
 - A buffer smaller than the pairs gets as many as it holds, and the
-  call gives that number.
+  call gives that number. They are the first pairs of the font's own
+  order, its glyphs', sorted: a buffer of three gets Arial's three of
+  the no-break space, which its table has first, though its sorted
+  pairs start with 31h 31h. Arial Bold's table has two of those before
+  "11", so its buffer of three starts with 31h 31h.
 - Courier New and MS Sans Serif have none: the call gives 0 with
   ERROR_INVALID_PARAMETER (87). So does a count other than 0 with no
   buffer.
@@ -58,7 +68,10 @@ What Windows 98 SE does:
 
 rust-dos takes the pairs from the `kern` table of the file it draws the
 font from: Liberation Sans and Serif where the machine has no Arial or
-Times New Roman of its own. Liberation Sans has 118 pairs in code page
-1252 against Arial's 105. Their amounts are close but not all the same
-(at 64 units, "P." is -8 against Arial's -9), and Liberation has pairs
-of the space where Arial has them of the no-break space alone.
+Times New Roman of its own. Liberation's amounts are Arial's and Times
+New Roman's, but it draws the no-break space and the soft hyphen with
+glyphs of their own, which have no pairs: rust-dos takes them as the
+space and the hyphen, so the pairs come out for A0h and ADh as
+Windows gives them. Liberation Sans then has 104 pairs in code page
+1252, all of Arial's but "Wi", and Liberation Serif Times New Roman's
+113.

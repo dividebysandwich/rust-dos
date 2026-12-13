@@ -396,10 +396,13 @@ fn get_font_language_info_flags_double_byte_fonts() {
 
 /// GetKerningPairsA and GetFontLanguageInfo as Windows 98 SE gives them
 /// (fixtures/probe-get-kerning-pairs): Arial has kerning pairs, sorted,
-/// with "AV" closer by a pixel at 16 pixels and by 19 at 256, and
-/// FLI_GLYPHS with GCP_USEKERNING. A count with no buffer, and Courier
-/// New, which has no pairs, give 0 with ERROR_INVALID_PARAMETER;
-/// Courier New has FLI_GLYPHS alone.
+/// from "11" to the no-break space's "\xA0Y", none of the space, with
+/// "AV" closer by a pixel at 16 pixels and by 19 at 256, and FLI_GLYPHS
+/// with GCP_USEKERNING. A buffer of 3 gets the first three of the font's
+/// own order, the no-break space's, sorted. A count with no buffer, and
+/// Courier New, which has no pairs, give 0 with ERROR_INVALID_PARAMETER;
+/// Courier New has FLI_GLYPHS alone. The test machine draws Arial from
+/// Liberation Sans, which has 104 of Windows' 105 pairs.
 #[test]
 fn kerning_pairs_come_from_the_font() {
     use Arg::*;
@@ -407,6 +410,7 @@ fn kerning_pairs_come_from_the_font() {
     const COURIER: u32 = 0x620;
     const PAIRS: u32 = 0x800;
     const MOST: u32 = 0x100;
+    const THREE: u32 = PAIRS + 16 * MOST;
     let font = |height: i32, face: u32| {
         let mut args = vec![I(height as u32)];
         args.extend([I(0), I(0), I(0), I(400)]);
@@ -433,6 +437,8 @@ fn kerning_pairs_come_from_the_font() {
         font(-256, FACE),
         call("SelectObject", &[Res(0), Res(15)]),
         call("GetKerningPairsA", &[Res(0), I(MOST), At(PAIRS + 8 * MOST)]),
+        call("SelectObject", &[Res(0), Res(1)]),
+        call("GetKerningPairsA", &[Res(0), I(3), At(THREE)]),
     ];
     let mut data = vec![0u8; DATA_SIZE];
     put(&mut data, FACE, b"Arial\0");
@@ -440,7 +446,7 @@ fn kerning_pairs_come_from_the_font() {
     let (cpu, at) = run("kerning_pairs", Win32Locale::EnUs, &data, &calls);
     let r = results(&cpu, at, calls.len());
     let n = r[3];
-    assert!(n > 50 && n <= MOST, "{n} pairs");
+    assert_eq!(n, 104);
     assert_eq!(r[4], n);
     assert_eq!(r[5], 0x4_0008);
     assert_eq!((r[7], r[8]), (0, 87));
@@ -452,6 +458,11 @@ fn kerning_pairs_come_from_the_font() {
     };
     let all: Vec<_> = (0..n).map(|i| pair(PAIRS, i)).collect();
     assert!(all.windows(2).all(|p| (p[0].0, p[0].1) < (p[1].0, p[1].1)));
+    assert_eq!((all[0], all[n as usize - 1]), ((b'1', b'1', -1), (0xA0, b'Y', 0)));
+    assert!(all.iter().all(|p| p.0 != b' ' && p.1 != b' '));
+    assert_eq!(r[19], 3);
+    assert_eq!(pair(THREE, 0), (0xA0, b'A', -1));
+    assert_eq!(peek(&cpu, at + THREE + 24), 0);
     let av = |base: u32| {
         (0..n)
             .map(|i| pair(base, i))

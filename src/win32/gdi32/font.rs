@@ -2647,28 +2647,40 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// The kerning pairs of the font `f` on the DC `dc`: the bytes of each
-/// and its amount in logical units, sorted by the first byte, then the
-/// second. A raster font has none.
-fn kerning_pairs(dc: &Dc, f: &Realized) -> Vec<(u8, u8, i32)> {
+/// The kerning pairs of the font `f` on the DC `dc`, in the order of its
+/// file's `kern` table (`Ttf::kerning`): the bytes of each and its
+/// amount in logical units. A raster font has none.
+///
+/// Arial and Times New Roman draw the no-break space and the soft hyphen
+/// with their space and hyphen glyphs, so Windows 98 SE gives those
+/// glyphs' pairs for A0h and ADh alone, and none for 20h
+/// (fixtures/probe-get-kerning-pairs). The Liberation fonts that draw
+/// them where the machine has none of its own have glyphs of their own
+/// for those two characters, without pairs: here they are taken as the
+/// space and the hyphen, so the pairs come out for the bytes Windows
+/// gives them for, and text with spaces is kerned as on Windows.
+fn kerning_pairs(dc: &Dc, f: &Realized) -> Vec<ttf::KernPair> {
     let Some((font, x_ppem)) = &f.kern else {
         return Vec::new();
     };
     let symbol = f.charset == SYMBOL_CHARSET;
+    let liberation = matches!(font, KernFont::Outline(o) if o.id == 0);
     let page = if symbol { 0 } else { f.page.number() as u16 };
     let pairs = font.ttf().kerning(*x_ppem, page, |b| {
         if symbol {
-            Some(b as u32)
-        } else {
-            truetype_char(f.page, b).map(u32::from)
+            return Some(b as u32);
         }
+        let c = match truetype_char(f.page, b)? {
+            0xA0 if liberation => 0x20,
+            0xAD if liberation => 0x2D,
+            c => c,
+        };
+        Some(u32::from(c))
     });
-    let mut pairs: Vec<(u8, u8, i32)> = pairs
+    pairs
         .iter()
         .map(|&(l, r, a)| (l, r, a.signum() * to_logical_width(dc, a.abs())))
-        .collect();
-    pairs.sort_by_key(|&(l, r, _)| (l, r));
-    pairs
+        .collect()
 }
 
 /// GetKerningPairsA(hdc, count, pairs): the kerning pairs of the font
@@ -2689,7 +2701,7 @@ pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((dc, f)) = font_of(cpu, hdc) else {
         return Some(0);
     };
-    let pairs = kerning_pairs(&dc, &f);
+    let mut pairs = kerning_pairs(&dc, &f);
     if pairs.is_empty() || (at == 0 && count != 0) {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
@@ -2697,16 +2709,22 @@ pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if at == 0 {
         return Some(pairs.len() as u32);
     }
-    let n = pairs.len().min(count as usize);
-    if !cpu.bus.guest_probe(at, 8 * n, true) {
+    // The first `count` pairs in the table's order, sorted by the first
+    // byte, then the second, as Windows 98 SE gives them: a buffer that
+    // holds them all gets them all sorted, and a buffer of 3 gets Arial's
+    // first three, those of the no-break space, where its sorted pairs
+    // start with "11".
+    pairs.truncate(count as usize);
+    pairs.sort_by_key(|&(l, r, _)| (l, r));
+    if !cpu.bus.guest_probe(at, 8 * pairs.len(), true) {
         return None;
     }
-    let words: Vec<u32> = pairs[..n]
+    let words: Vec<u32> = pairs
         .iter()
         .flat_map(|&(l, r, a)| [l as u32 | (r as u32) << 16, a as u32])
         .collect();
     write_words(cpu, at, &words);
-    Some(n as u32)
+    Some(pairs.len() as u32)
 }
 
 /// GetTextFaceA(hdc, count, name): with a buffer the characters it
