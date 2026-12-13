@@ -33900,13 +33900,14 @@ fn a_win32_program_for_windows_3_gets_edit_colors_for_a_read_only_edit() {
 }
 
 /// A GUI program started from DOS has no standard handles: GetStdHandle
-/// gives INVALID_HANDLE_VALUE and ERROR_INVALID_HANDLE for each, and
-/// MSVCRT.DLL's write to descriptor 1 fails with EBADF, as on Windows 98
-/// SE (fixtures/probe-gui-std-handles). Ends with a bit for each check
+/// gives INVALID_HANDLE_VALUE for each and leaves the last error as it
+/// was, MSVCRT.DLL's write to descriptor 1 fails with EBADF, and
+/// SetStdHandle with NULL fails with ERROR_INVALID_HANDLE, as on Windows
+/// 98 SE (fixtures/probe-gui-std-handles). Ends with a bit for each check
 /// that passed.
 #[test]
 fn a_gui_program_has_no_standard_handles() {
-    let kernel: &[&str] = &["GetStdHandle", "GetLastError", "SetLastError"];
+    let kernel: &[&str] = &["GetStdHandle", "GetLastError", "SetLastError", "SetStdHandle"];
     let crt: &[&str] = &["_write", "_errno"];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel), ("MSVCRT.DLL", crt)];
     let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, b"x\0\0\0", |a, l| {
@@ -33921,7 +33922,7 @@ fn a_gui_program_has_no_standard_handles() {
             a.cmp(eax, -1)?;
             a.jne(skip)?;
             a.call(l.import(1))?;
-            a.cmp(eax, 6)?;
+            a.test(eax, eax)?;
             a.jne(skip)?;
             a.or(ebx, 1 << i)?;
             a.set_label(&mut skip)?;
@@ -33931,35 +33932,68 @@ fn a_gui_program_has_no_standard_handles() {
         a.push(1)?;
         a.push(l.at(0) as i32)?;
         a.push(1)?;
-        a.call(l.import(3))?;
+        a.call(l.import(4))?;
         a.add(esp, 12)?;
         a.cmp(eax, -1)?;
         a.jne(skip)?;
-        a.call(l.import(4))?;
+        a.call(l.import(5))?;
         a.cmp(dword_ptr(eax), 9)?;
         a.jne(skip)?;
         a.or(ebx, 8)?;
+        a.set_label(&mut skip)?;
+        let mut skip = a.create_label();
+        a.push(0)?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, 6)?;
+        a.jne(skip)?;
+        a.or(ebx, 0x10)?;
         a.set_label(&mut skip)?;
         a.mov(eax, ebx)?;
         a.pop(ebx)?;
         a.ret()
     });
     let (code, text) = run("gui_std_handles", image);
-    assert_eq!(code, 0xF, "{text}");
+    assert_eq!(code, 0x1F, "{text}");
 }
 
-/// A GUI program that starts `child` with CreateProcessA, giving it no
-/// standard handles, waits for it and ends with its exit code.
-fn gui_parent_of(child: &str) -> Vec<u8> {
+/// How a GUI parent starts its child (`gui_parent_of`).
+#[derive(Clone, Copy, PartialEq)]
+enum GuiParent {
+    /// Without standard handles to give.
+    Plain,
+    /// After AllocConsole, without STARTF_USESTDHANDLES.
+    WithConsole,
+    /// With STARTF_USESTDHANDLES and handles that aren't open: NULL,
+    /// INVALID_HANDLE_VALUE and 1234h.
+    BadHandles,
+}
+
+/// A GUI program that starts `child` with CreateProcessA as `how` says,
+/// waits for it and ends with its exit code.
+fn gui_parent_of(child: &str, how: GuiParent) -> Vec<u8> {
     let kernel32 = [
         "CreateProcessA",
         "WaitForSingleObject",
         "GetExitCodeProcess",
         "ExitProcess",
+        "AllocConsole",
     ];
     // The exit code at 0xA0.
-    let data = child_data(&[(0, child)]);
+    let mut data = child_data(&[(0, child)]);
+    if how == GuiParent::BadHandles {
+        // STARTUPINFO's dwFlags and hStdInput, hStdOutput, hStdError.
+        data[0x40 + 44..][..4].copy_from_slice(&0x100u32.to_le_bytes());
+        data[0x40 + 60..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        data[0x40 + 64..][..4].copy_from_slice(&0x1234u32.to_le_bytes());
+    }
     win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &data, |a, l, f| {
+        if how == GuiParent::WithConsole {
+            a.call(f("AllocConsole"))?;
+        }
         create_child(a, l, f, 0)?;
         a.push(INFINITE)?;
         a.push(dword_ptr(l.at(0x90)))?;
@@ -33973,12 +34007,27 @@ fn gui_parent_of(child: &str) -> Vec<u8> {
     })
 }
 
-/// A GUI program that a GUI program without standard handles starts has
-/// none either, as one that Windows 98 SE's shell starts has none
-/// (fixtures/probe-gui-std-handles). The child's exit code has a bit for
-/// each standard handle that GetStdHandle gave as INVALID_HANDLE_VALUE.
+/// A GUI program that CreateProcessA starts without STARTF_USESTDHANDLES
+/// has no standard handles, whether its parent has none or made a
+/// console, and none for handles that aren't open given with the flag,
+/// as on Windows 98 SE (the probe's `child`, `after-alloc` and `flag-bad`
+/// runs in fixtures/probe-gui-std-handles).
 #[test]
 fn a_gui_program_started_by_a_gui_program_has_no_standard_handles() {
+    for (how, test) in [
+        (GuiParent::Plain, "gui_child_std_handles"),
+        (GuiParent::WithConsole, "gui_child_of_console_std_handles"),
+        (GuiParent::BadHandles, "gui_child_bad_std_handles"),
+    ] {
+        let code = gui_child_without_handles(how, test);
+        assert_eq!(code, 7, "{test}: the checks that failed: {:03b}", !code & 7);
+    }
+}
+
+/// Run a GUI child of a GUI parent that starts it as `how` says: its
+/// exit code has a bit for each standard handle that GetStdHandle gave as
+/// INVALID_HANDLE_VALUE.
+fn gui_child_without_handles(how: GuiParent, test: &str) -> u8 {
     let kernel32 = ["GetStdHandle", "ExitProcess"];
     let child = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &[0; 4], |a, _, f| {
         a.xor(ebx, ebx)?;
@@ -33992,9 +34041,8 @@ fn a_gui_program_started_by_a_gui_program_has_no_standard_handles() {
         a.call(f("ExitProcess"))?;
         a.int3()
     });
-    let files = [("T.EXE", gui_parent_of("G.EXE")), ("G.EXE", child)];
-    let code = run_family("gui_child_std_handles", &files);
-    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+    let files = [("T.EXE", gui_parent_of("G.EXE", how)), ("G.EXE", child)];
+    run_family(test, &files)
 }
 
 /// A console program that a GUI program without standard handles starts
@@ -34019,7 +34067,7 @@ fn a_console_program_started_by_a_gui_program_has_the_console() {
         a.call(f("ExitProcess"))?;
         a.int3()
     });
-    let files = [("T.EXE", gui_parent_of("C.EXE")), ("C.EXE", child)];
+    let files = [("T.EXE", gui_parent_of("C.EXE", GuiParent::Plain)), ("C.EXE", child)];
     let mut cpu = Cpu::new(scratch("gui_parent_console_child", &files));
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
@@ -34030,18 +34078,77 @@ fn a_console_program_started_by_a_gui_program_has_the_console() {
     assert!(printed(&cpu).contains('x'), "{}", printed(&cpu));
 }
 
-/// AllocConsole gives a GUI program that has no standard handles the
-/// console's, DOS's, as Windows gives it those of the console it makes
-/// (Microsoft's AllocConsole reference, Remarks): a write to standard
-/// output then reaches the screen. A second AllocConsole fails, as the
-/// process has a console. Ends with a bit for each check that passed.
+/// A GUI program that DOS runs with its output sent to a file has that
+/// file for its standard output, and no standard input or error, as on
+/// Windows 98 SE (the probe's `redir` run in
+/// fixtures/probe-gui-std-handles). Its exit code has a bit for each
+/// check that passed, and what it writes is in the file.
 #[test]
-fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
-    let kernel: &[&str] = &["AllocConsole", "GetStdHandle", "WriteFile"];
-    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel)];
+fn a_gui_program_with_its_output_sent_to_a_file_has_that_file() {
+    let kernel32 = ["GetStdHandle", "WriteFile", "ExitProcess"];
     // The text at 0, the count WriteFile writes at 4.
     let data = b"x\0\0\0\0\0\0\0";
-    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, data, |a, l| {
+    let image = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], data, |a, l, f| {
+        a.xor(ebx, ebx)?;
+        for (bit, which) in [(0, -10), (2, -12)] {
+            a.push(which)?;
+            a.call(f("GetStdHandle"))?;
+            a.cmp(eax, -1)?;
+            bit_if(a, eq, bit)?;
+        }
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(f("GetStdHandle"))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        bit_if(a, ne, 1)?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(esi)?;
+        a.call(f("WriteFile"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let dir = scratch("gui_redirected_output", &[("T.EXE", image)]);
+    let mut cpu = Cpu::new(dir.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    cpu.queue_batch_lines(["@T.EXE > OUT.TXT"]);
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xF, "the checks that failed: {:04b}", !cpu.errorlevel & 0xF);
+    assert_eq!(std::fs::read(dir.join("OUT.TXT")).unwrap(), b"x");
+}
+
+/// AllocConsole gives a GUI program that has no standard handles the
+/// console's, DOS's, as Windows 98 SE gives it those of the console it
+/// makes (the probe's `alloc` run in fixtures/probe-gui-std-handles): a
+/// write to standard output then reaches the screen. A second
+/// AllocConsole fails with ERROR_INVALID_FUNCTION, as the process has a
+/// console, and GetStartupInfoA's hStdOutput stays what the parent gave,
+/// 0. After FreeConsole the process has no standard output, and
+/// AllocConsole makes a console again. Ends with a bit for each check that
+/// passed.
+#[test]
+fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
+    let kernel: &[&str] = &[
+        "AllocConsole",
+        "GetStdHandle",
+        "WriteFile",
+        "GetStartupInfoA",
+        "GetLastError",
+        "FreeConsole",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel)];
+    // The text at 0, the count WriteFile writes at 4, GetStartupInfoA's
+    // STARTUPINFO at 8.
+    let mut data = b"x\0\0\0\0\0\0\0".to_vec();
+    data.resize(8 + 68, 0xFF);
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
         a.push(ebx)?;
         a.push(esi)?;
         a.xor(ebx, ebx)?;
@@ -34064,12 +34171,27 @@ fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
         a.call(l.import(0))?;
         a.test(eax, eax)?;
         bit_if(a, eq, 3)?;
+        a.call(l.import(4))?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 5)?;
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(3))?;
+        a.cmp(dword_ptr(l.at(8 + 60)), 0)?;
+        bit_if(a, eq, 4)?;
+        a.call(l.import(5))?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, -1)?;
+        bit_if(a, eq, 6)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 7)?;
         a.mov(eax, ebx)?;
         a.pop(esi)?;
         a.pop(ebx)?;
         a.ret()
     });
     let (code, text) = run("gui_alloc_console", image);
-    assert_eq!(code, 0xF, "{text}");
+    assert_eq!(code, 0xFF, "{text}");
     assert!(text.contains('x'), "{text}");
 }

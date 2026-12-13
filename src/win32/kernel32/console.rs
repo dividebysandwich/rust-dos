@@ -4,7 +4,9 @@
 //! text mode's, its size the BIOS's.
 
 use super::file::{self, GENERIC_WRITE, Open};
-use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
+use super::{
+    ERROR_INVALID_FUNCTION, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error,
+};
 use crate::cpu::Cpu;
 use crate::disk::CharDevice;
 use crate::win32::object;
@@ -310,15 +312,16 @@ pub(super) fn set_console_text_attribute(cpu: &mut Cpu, args: &[u32]) -> Option<
 }
 
 /// AllocConsole(). A process that has no standard handles, a GUI program
-/// started without them, gets the console's, DOS's handles 0, 1 and 2, as
-/// Windows gives it those of the console it makes (Microsoft's
-/// AllocConsole reference, Remarks). One that has them has the console
-/// from the start: AllocConsole fails as Windows 95's does for a process
-/// that has one, and FreeConsole keeps it. A GUI program that was given
-/// standard handles fails here too, where Windows would make it a console.
+/// started without them or one that called FreeConsole, gets the
+/// console's, DOS's handles 0, 1 and 2. One that has them has a console:
+/// AllocConsole fails with ERROR_INVALID_FUNCTION, for a GUI program that
+/// made one and for a console program alike, as on Windows 98 SE (the
+/// probe's `alloc` and `gui-parent` runs in fixtures/probe-gui-std-handles).
+/// A GUI program that was given standard handles fails here too, where
+/// Windows would make it a console (#4112).
 pub(super) fn alloc_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if crate::win32::process(cpu).std != [0; 3] {
-        set_error(cpu, super::ERROR_ACCESS_DENIED);
+        set_error(cpu, ERROR_INVALID_FUNCTION);
         return Some(FALSE);
     }
     for handle in 0..3u16 {
@@ -328,7 +331,19 @@ pub(super) fn alloc_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-pub(super) fn free_console(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// FreeConsole(): the process leaves its console. Its standard handles of
+/// the console close, so that GetStdHandle gives INVALID_HANDLE_VALUE for
+/// them and AllocConsole can make a console again, as on Windows 98 SE
+/// for a console program and for a GUI program that made one (the
+/// probe). Standard handles of files stay.
+pub(super) fn free_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    for i in 0..3 {
+        let handle = crate::win32::process(cpu).std[i];
+        if handle != 0 && matches!(object::kind_of(cpu, handle), Some(object::Kind::Dos { .. })) {
+            object::close(cpu, handle);
+            crate::win32::process(cpu).std[i] = 0;
+        }
+    }
     Some(TRUE)
 }
 
@@ -339,9 +354,15 @@ pub(super) fn get_console_cp(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// SetStdHandle(which, handle): STD_INPUT_HANDLE, STD_OUTPUT_HANDLE or
-/// STD_ERROR_HANDLE (-10, -11, -12) is `handle` from now on.
+/// STD_ERROR_HANDLE (-10, -11, -12) is `handle` from now on. NULL fails
+/// with ERROR_INVALID_HANDLE and changes nothing, as on Windows 98 SE
+/// (the probe's `setnull` run in fixtures/probe-gui-std-handles).
 pub(super) fn set_std_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match args[0] as i32 {
+        -12..=-10 if args[1] == 0 => {
+            crate::win32::set_last_error(cpu, ERROR_INVALID_HANDLE);
+            Some(FALSE)
+        }
         n @ -12..=-10 => {
             crate::win32::process(cpu).std[(-10 - n) as usize] = args[1];
             Some(TRUE)
