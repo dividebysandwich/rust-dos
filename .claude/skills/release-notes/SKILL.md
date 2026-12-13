@@ -44,8 +44,8 @@ with an example of each.
 3. Read every description. Pull out what changed, what a player sees,
    and the measured gain: the "Release notes" section where it has a
    draft of the notes (it can be empty or say "N/A"), else the
-   description's opening, which says what a user notices (step 1 of the
-   pull request lifecycle in `AGENTS.md`), the game check, the timing
+   description's opening, which says what a user notices ("A pull
+   request's lifecycle" in `AGENTS.md`), the game check, the timing
    and the counts. Never invent a number or an effect the description
    doesn't give.
 4. Sort the pull requests into the template's sections. A game's fixes
