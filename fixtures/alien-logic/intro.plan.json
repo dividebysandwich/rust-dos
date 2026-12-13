@@ -36,6 +36,31 @@
     ]
    },
    "audio_peak": true
+  },
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "cpu.model",
+     "memory.mb",
+     "video.vbe.mode",
+     "video.vbe.lfb",
+     "audio.cd"
+    ],
+    "/api/stats": [
+     "dynrec.calls.fallback_top",
+     "dynrec.calls.dev",
+     "instructions"
+    ]
+   },
+   "audio_peak": true
   }
  },
  "stops": [
