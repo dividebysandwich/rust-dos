@@ -500,6 +500,27 @@ pub fn park_window_dc(cpu: &mut Cpu, hdc: u32) -> u32 {
     .unwrap_or(0)
 }
 
+/// Whether ReleaseDC of `hdc` would park a DC of the cache that owns no
+/// region and change nothing but it: no object selected into it, or
+/// saved with SaveDC, was deleted while it was (which the release frees),
+/// and no bitmap names it as its DC.
+pub fn parks_alone(cpu: &Cpu, hdc: u32) -> bool {
+    let state = &cpu.bus.win32.gdi;
+    let Some(dc) = state.dc(hdc) else {
+        return false;
+    };
+    if dc.kind != WINDOW || dc.own || dc.flags & DCX_RELEASED != 0 || dc.extra_rgn != 0 {
+        return false;
+    }
+    std::iter::once(&dc.attrs).chain(&dc.saved).all(|a| {
+        [a.pen, a.brush, a.font, a.bitmap, a.palette].iter().all(|&h| {
+            state.get(h).is_none_or(|o| {
+                !o.deleted && !matches!(&o.kind, Kind::Bitmap { bitmap } if bitmap.dc == hdc)
+            })
+        })
+    })
+}
+
 /// Hand the released cache DC `hdc` out again, for `hwnd`, with `flags`
 /// and the region `extra`, whose handle `handle` it then owns. The
 /// process that takes it holds it now, so that its end, and no other
@@ -1255,6 +1276,7 @@ fn clip_rect(cpu: &mut Cpu, args: &[u32], mode: u32) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(ERROR);
     };
+    changes_attrs(cpu, args[0]);
     let r = Rect::new(
         args[1] as i32,
         args[2] as i32,
@@ -1283,6 +1305,10 @@ pub fn offset_clip_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetClipBox(hdc, rect): the bounds of what it may draw on, in logical
 /// units.
 pub fn get_clip_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    // It reads the DC and the windows and writes the RECT, as a loop's
+    // passes do again and again.
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
     let Some(dc) = get(cpu, args[0]) else {
         return Some(ERROR);
     };
@@ -1494,6 +1520,18 @@ fn write_point(cpu: &mut Cpu, at: u32, p: (i32, i32)) {
     }
 }
 
+/// A call is about to change the attributes of the DC `hdc` and write
+/// only RAM besides. A loop that sets them on a DC of the cache in every
+/// pass and gives it back with ReleaseDC, which resets them, leaves the DC
+/// as it found it, which the proof checks at every visit of its head
+/// (`idle::changes_held`): GeoSafari's Director 5 projector sets the
+/// origin and the clip of the DC it takes in each pass of its poll loop.
+fn changes_attrs(cpu: &mut Cpu, hdc: u32) {
+    crate::idle::changes_held(cpu, crate::idle::Held::Gdi(hdc));
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+}
+
 /// Change a point of the DC's mapping with `f`, writing the old one to
 /// `out`.
 fn change_point(
@@ -1502,6 +1540,7 @@ fn change_point(
     out: u32,
     f: impl FnOnce(&mut Attrs) -> (i32, i32),
 ) -> Option<u32> {
+    changes_attrs(cpu, hdc);
     let Some(old) = with(cpu, hdc, |d| f(&mut d.attrs)) else {
         return Some(FALSE);
     };

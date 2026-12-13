@@ -3518,6 +3518,11 @@ pub fn client_to_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn screen_to_client(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    // It reads the window's place and changes only the POINT, as a loop's
+    // passes do again and again (`idle::pure_call`).
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+    crate::idle::reads_also(cpu, args[1], 8);
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }

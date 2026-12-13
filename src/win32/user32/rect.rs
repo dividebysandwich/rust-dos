@@ -9,6 +9,21 @@ fn read(cpu: &mut Cpu, at: u32) -> Option<Rect> {
     (at != 0).then(|| Rect::read(cpu, at))
 }
 
+/// The rectangle functions work on the RECTs their arguments point to and
+/// keep nothing of their own, so a loop that calls them in every pass is
+/// the same pass again (`idle::pure_call`): GeoSafari's Director 5
+/// projector copies, compares and offsets rectangles in its poll loop.
+/// `reads` are the pointers to the RECTs the call reads.
+fn pure(cpu: &mut Cpu, reads: &[u32]) {
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+    for &at in reads {
+        if at != 0 {
+            crate::idle::reads_also(cpu, at, 16);
+        }
+    }
+}
+
 /// Whether `r` is empty, as IsRectEmpty has it: a rectangle that runs
 /// backwards is.
 fn empty(r: &Rect) -> bool {
@@ -17,6 +32,7 @@ fn empty(r: &Rect) -> bool {
 
 /// SetRect(rect, left, top, right, bottom).
 pub fn set_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[]);
     if args[0] == 0 {
         return Some(FALSE);
     }
@@ -31,6 +47,7 @@ pub fn set_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn set_rect_empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[]);
     if args[0] == 0 {
         return Some(FALSE);
     }
@@ -40,6 +57,7 @@ pub fn set_rect_empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// CopyRect(dest, src).
 pub fn copy_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[args[1]]);
     if args[0] == 0 {
         return Some(FALSE);
     }
@@ -51,10 +69,12 @@ pub fn copy_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn is_rect_empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[args[0]]);
     Some(read(cpu, args[0]).is_none_or(|r| empty(&r)) as u32)
 }
 
 pub fn equal_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[args[0], args[1]]);
     let (Some(a), Some(b)) = (read(cpu, args[0]), read(cpu, args[1])) else {
         return Some(FALSE);
     };
@@ -77,6 +97,7 @@ fn intersect(a: &Rect, b: &Rect) -> Option<Rect> {
 
 /// IntersectRect(dest, a, b).
 pub fn intersect_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[args[1], args[2]]);
     let (Some(a), Some(b)) = (read(cpu, args[1]), read(cpu, args[2])) else {
         return Some(FALSE);
     };
@@ -90,6 +111,7 @@ pub fn intersect_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// UnionRect(dest, a, b).
 pub fn union_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[args[1], args[2]]);
     let (Some(a), Some(b)) = (read(cpu, args[1]), read(cpu, args[2])) else {
         return Some(FALSE);
     };
@@ -117,6 +139,7 @@ pub fn union_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// SubtractRect(dest, a, b): `a` less `b` where that leaves a
 /// rectangle, else `a`.
 pub fn subtract_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[args[1], args[2]]);
     let (Some(a), Some(b)) = (read(cpu, args[1]), read(cpu, args[2])) else {
         return Some(FALSE);
     };
@@ -153,6 +176,7 @@ pub fn subtract_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// OffsetRect(rect, dx, dy).
 pub fn offset_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[args[0]]);
     let Some(r) = read(cpu, args[0]) else {
         return Some(FALSE);
     };
@@ -169,6 +193,7 @@ pub fn offset_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// InflateRect(rect, dx, dy).
 pub fn inflate_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure(cpu, &[args[0]]);
     let Some(r) = read(cpu, args[0]) else {
         return Some(FALSE);
     };
@@ -187,11 +212,7 @@ pub fn inflate_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// arguments and the rectangle, so an idle proof goes through it, as
 /// through GetWindowRect (#1284).
 pub fn pt_in_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    crate::idle::pure_call(cpu, None);
-    crate::idle::reads_arguments(cpu);
-    if args[0] != 0 {
-        crate::idle::reads_also(cpu, args[0], 16);
-    }
+    pure(cpu, &[args[0]]);
     let Some(r) = read(cpu, args[0]) else {
         return Some(FALSE);
     };

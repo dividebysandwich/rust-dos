@@ -310,13 +310,36 @@ pub(super) fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }))
 }
 
+/// The lock count of the moveable block `handle`, for an idle proof
+/// (`idle::Held::Moveable`).
+pub(crate) fn lock_count(cpu: &Cpu, handle: u32) -> Option<u64> {
+    crate::win32::running(cpu)?
+        .moveables
+        .iter()
+        .find(|m| m.handle == handle)
+        .map(|m| m.locks as u64)
+}
+
+/// GlobalLock or GlobalUnlock is about to change the lock count of the
+/// moveable block `handle`. A loop that locks and unlocks a block in
+/// every pass leaves its count as it found it, which the proof checks at
+/// every visit of its head (`idle::changes_held`), so the call changes
+/// nothing a later pass could see. A handle that isn't a block's sets
+/// the last error, which no pass reads back unchanged either way.
+fn lock_changes(cpu: &mut Cpu, handle: u32) {
+    crate::idle::changes_held(cpu, crate::idle::Held::Moveable(handle));
+    crate::idle::pure_call(cpu, None);
+}
+
 /// GlobalLock(handle) and LocalLock: the block's address, a moveable
 /// block's lock count raised; NULL for one discarded.
 pub(super) fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     if !is_moveable(handle) {
+        crate::idle::pure_call(cpu, None);
         return Some(handle);
     }
+    lock_changes(cpu, handle);
     let Some(i) = moveable(cpu, handle) else {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
@@ -334,8 +357,10 @@ pub(super) fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub(super) fn global_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     if !is_moveable(handle) {
+        crate::idle::pure_call(cpu, None);
         return Some(FALSE);
     }
+    lock_changes(cpu, handle);
     let Some(i) = moveable(cpu, handle) else {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);

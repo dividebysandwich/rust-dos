@@ -11,7 +11,7 @@ pub(crate) use disk::{drives, free_space};
 mod env;
 mod file;
 pub(crate) use file::{loaded_module, retry_at};
-mod global;
+pub(crate) mod global;
 mod locale;
 pub(crate) mod lz;
 mod mapping;

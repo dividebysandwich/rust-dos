@@ -470,6 +470,24 @@ fn handle(slot: usize) -> u32 {
     HANDLE_BASE + HANDLE_STEP * slot as u32
 }
 
+/// A value that changes with everything the GDI object `handle` holds, for
+/// an idle proof (`idle::Held::Gdi`); None when there is no such object.
+/// It hashes the object's Debug form, which names every field.
+pub fn fingerprint(cpu: &Cpu, handle: u32) -> Option<u64> {
+    use std::hash::Hasher;
+    struct Sink(std::collections::hash_map::DefaultHasher);
+    impl std::fmt::Write for Sink {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
+    }
+    let object = cpu.bus.win32.gdi.get(handle)?;
+    let mut sink = Sink(std::collections::hash_map::DefaultHasher::new());
+    std::fmt::Write::write_fmt(&mut sink, format_args!("{object:?}")).ok()?;
+    Some(sink.0.finish())
+}
+
 /// GDI's state.
 pub fn gdi(cpu: &mut Cpu) -> &mut State {
     &mut cpu.bus.win32.gdi

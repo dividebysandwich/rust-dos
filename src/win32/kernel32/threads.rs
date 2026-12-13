@@ -227,7 +227,12 @@ pub(super) fn get_current_thread(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(object::CURRENT_THREAD)
 }
 
+/// GetCurrentThreadId() reads only which thread runs, which a loop's
+/// passes don't change (`idle::pure_call`): GeoSafari's Director 5
+/// projector asks for it hundreds of thousands of times a second.
 pub(super) fn get_current_thread_id(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
     Some(process(cpu).current_thread().map_or(0, |t| t.id))
 }
 

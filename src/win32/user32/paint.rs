@@ -567,7 +567,25 @@ pub fn get_dc_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         (Some(Region::new()), 0)
     };
-    Some(window_dc_rgn(cpu, hwnd, flags, extra, handle))
+    // A DC of the cache that ReleaseDC gave back, taken again with no
+    // region, is the DC it was with a new window and flags. A loop that
+    // takes it and gives it back in every pass, as GeoSafari's Director 5
+    // projector does, leaves it as it found it, which an idle proof checks
+    // at every visit of its head (`idle::changes_held`).
+    let parked = if extra.is_none() {
+        gdi32::dc::parked_window_dc(cpu, hwnd)
+    } else {
+        None
+    };
+    if let Some(parked) = parked {
+        crate::idle::changes_held(cpu, crate::idle::Held::Gdi(parked));
+    }
+    let hdc = window_dc_rgn(cpu, hwnd, flags, extra, handle);
+    if parked == Some(hdc) {
+        crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
+    }
+    Some(hdc)
 }
 
 /// GetWindowDC(hwnd): a DC for the whole window.
@@ -580,6 +598,14 @@ pub fn get_window_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// region BeginPaint or GetDCEx gave it. A DC already back in the cache
 /// can't be released again.
 pub fn release_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    // A DC of the cache with no region goes back to the cache reset, and
+    // frees nothing unless an object selected into it was deleted: the
+    // DC is all it changes (`idle::changes_held`, as in GetDCEx).
+    if gdi32::dc::parks_alone(cpu, args[1]) {
+        crate::idle::changes_held(cpu, crate::idle::Held::Gdi(args[1]));
+        crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
+    }
     Some(release(cpu, args[1], false))
 }
 

@@ -314,6 +314,8 @@ pub fn write_region_data(cpu: &mut Cpu, r: &Region, size: u32, out: u32) -> u32 
 
 /// PtInRegion(hrgn, x, y).
 pub fn pt_in_region(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
     let Some(r) = region_of(cpu, args[0]) else {
         return Some(FALSE);
     };

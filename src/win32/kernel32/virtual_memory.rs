@@ -450,19 +450,31 @@ pub(crate) fn allows(cpu: &Cpu, at: u32, len: u32, write: bool) -> bool {
         .all(|page| page_allows(cpu, page, write))
 }
 
+/// The IsBad*Ptr functions read the process's page tables and its views'
+/// protections, which a loop's passes don't change unless they write the
+/// tables, and those writes are in RAM that the proof watches
+/// (`idle::pure_call`). GeoSafari's Director 5 projector checks its
+/// pointers in every pass of its poll loop.
+fn pure_check(cpu: &mut Cpu) {
+    crate::idle::pure_call(cpu, None);
+}
+
 /// IsBadReadPtr(address, size) and IsBadHugeReadPtr: whether a byte of
 /// it can't be read.
 pub(super) fn is_bad_read_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure_check(cpu);
     Some(!allows(cpu, args[0], args[1], false) as u32)
 }
 
 /// IsBadWritePtr(address, size) and IsBadHugeWritePtr.
 pub(super) fn is_bad_write_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure_check(cpu);
     Some(!allows(cpu, args[0], args[1], true) as u32)
 }
 
 /// IsBadCodePtr(address): whether its byte can't be read.
 pub(super) fn is_bad_code_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    pure_check(cpu);
     Some(!allows(cpu, args[0], 1, false) as u32)
 }
 

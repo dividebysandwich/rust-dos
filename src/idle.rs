@@ -375,6 +375,10 @@ pub struct Observe {
     /// proof's services changed them (`changes_periods`), which every
     /// visit of the head has to find again.
     periods: Option<Vec<u32>>,
+    /// Other state of the built-in Windows that the services the proof
+    /// followed changed (`changes_held`), each with what it was before
+    /// the first change, which every visit of the head has to find again.
+    held: Vec<(Held, Option<u64>)>,
     phase: Phase,
     /// The instruction count up to which the first read of the built-in
     /// Windows's clock since the base reads the same (`clock_read`): its
@@ -455,7 +459,7 @@ pub struct Observe {
     writes: Vec<(usize, usize)>,
     /// The built-in Windows' service running said it changed nothing but
     /// RAM and registers (`pure_call`).
-    pure: bool,
+    pub pure: bool,
     /// The service running found what the loop waits for
     /// (`message_found`).
     wait_over: bool,
@@ -544,6 +548,7 @@ impl Default for Observe {
             chunks: Vec::new(),
             objects: Vec::new(),
             periods: None,
+            held: Vec::new(),
             phase: Phase::Off,
             clock_read: None,
             polls_at: [Poll::default(); POLL_HEADS],
@@ -704,6 +709,11 @@ impl Observe {
                 self.opaque_because("blocks");
             }
         }
+    }
+
+    /// TEMP diagnostic.
+    pub fn failed_why(&self) -> Option<&'static str> {
+        if *self.on { self.failed.get() } else { None }
     }
 
     /// Port I/O, RDTSC or a service: something the proof can't follow.
@@ -889,6 +899,7 @@ impl Observe {
         self.chunks.clear();
         self.objects.clear();
         self.periods = None;
+        self.held.clear();
         self.phase = Phase::Off;
         self.forget_ports();
         self.tainted = false;
@@ -1446,6 +1457,57 @@ pub fn changes_periods(cpu: &mut Cpu) {
     }
     let periods = crate::win32::winmm::timer::periods(cpu).to_vec();
     cpu.bus.observe.periods = Some(periods);
+}
+
+/// State of the built-in Windows outside RAM that a service may change
+/// and a later one of the same pass change back (`changes_held`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Held {
+    /// A GDI object, by its handle: a DC of USER's cache that GetDCEx
+    /// hands out and ReleaseDC takes back and resets, and the attributes
+    /// set on it in between.
+    Gdi(u32),
+    /// The lock count of a moveable global block, by its handle, which
+    /// GlobalLock raises and GlobalUnlock lowers.
+    Moveable(u32),
+}
+
+/// What `key` holds now, as a value that changes with it (None: it isn't
+/// there).
+fn held_value(cpu: &Cpu, key: Held) -> Option<u64> {
+    match key {
+        Held::Gdi(handle) => crate::win32::gdi32::fingerprint(cpu, handle),
+        Held::Moveable(handle) => crate::win32::kernel32::global::lock_count(cpu, handle),
+    }
+}
+
+/// The built-in Windows' service running is about to change `key`. What
+/// it held before the first such change in the proof is kept, and every
+/// later visit of the head has to find it so (`held_as_before`): the
+/// service may then say it changed nothing but RAM and registers
+/// (`pure_call`), as for kernel objects (`changes_object`). GeoSafari's
+/// Director 5 projector takes a DC of the cache with GetDCEx, sets its
+/// origin and clip, and gives it back with ReleaseDC, which resets it,
+/// and locks and unlocks its global blocks, in every pass of its poll
+/// loop. Nothing but the thread that runs the proof sees the state
+/// between the calls: no other thread runs in the passes but those they
+/// hand the processor to, whose runs are part of the passes.
+pub fn changes_held(cpu: &mut Cpu, key: Held) {
+    if !*cpu.bus.observe.on || cpu.bus.observe.held.iter().any(|&(k, _)| k == key) {
+        return;
+    }
+    let value = held_value(cpu, key);
+    cpu.bus.observe.held.push((key, value));
+}
+
+/// The state the proof's services changed (`changes_held`) is as it was
+/// before the first change.
+fn held_as_before(cpu: &Cpu) -> bool {
+    cpu.bus
+        .observe
+        .held
+        .iter()
+        .all(|&(key, value)| held_value(cpu, key) == value)
 }
 
 /// The periods of the multimedia timers are as they were before the
@@ -2087,6 +2149,9 @@ fn visit(cpu: &mut Cpu, now: u64) {
     if !periods_as_before(cpu) {
         return cpu.bus.observe.fail("periods");
     }
+    if !held_as_before(cpu) {
+        return cpu.bus.observe.fail("held");
+    }
     let mut key = cpu.idle_key();
     if cpu.bus.observe.tainted {
         key.regs.gpr[0] &= !0xFF;
@@ -2126,6 +2191,7 @@ fn visit(cpu: &mut Cpu, now: u64) {
             o.chunks.clear();
             o.objects.clear();
             o.periods = None;
+            o.held.clear();
             o.forget_ports();
             let until = now + PROOF_LIMIT;
             let Some(shape) = o.shapes.iter().find(|s| s.head == head) else {

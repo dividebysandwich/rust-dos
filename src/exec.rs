@@ -1872,6 +1872,9 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     }
     flush_stale_tlb(cpu);
     if observed {
+        if *cpu.bus.observe.on && !cpu.bus.observe.pure {
+            diag_why(id);
+        }
         crate::idle::after_service(cpu);
     }
     cpu.bus.disk_io.clear();
@@ -2027,4 +2030,24 @@ fn report_tripwire(cpu: &mut Cpu) {
         sbytes.trim()
     ));
     cpu.bus.flush_log();
+}
+
+// TEMP diagnostic: which built-in function first ends a proof.
+fn diag_why(id: u32) {
+    use std::sync::Mutex;
+    static M: Mutex<Option<(std::collections::HashMap<u32, u64>, u64)>> = Mutex::new(None);
+    let mut g = M.lock().unwrap();
+    let (m, n) = g.get_or_insert_with(Default::default);
+    *m.entry(id).or_default() += 1;
+    *n += 1;
+    if (*n).is_power_of_two() && *n >= 64 {
+        let mut v: Vec<_> = m.iter().map(|(k, c)| (*c, *k)).collect();
+        v.sort_unstable_by(|a, b| b.cmp(a));
+        let s: Vec<String> = v
+            .iter()
+            .take(30)
+            .map(|(c, k)| format!("{}={}", crate::win32::stubs::function_name(*k).unwrap_or_default(), c))
+            .collect();
+        eprintln!("[IDLEWHY] {} {}", n, s.join(" "));
+    }
 }

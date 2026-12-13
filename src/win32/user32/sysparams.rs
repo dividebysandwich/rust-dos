@@ -866,7 +866,11 @@ fn mode_asked((width, height, bpp): (u32, u32, u32), own: (u32, u32, u32)) -> (u
 
 /// GetThreadDesktop(tid): the handle Windows 98's USER32 gives for any
 /// thread, which no other function takes.
-pub fn get_thread_desktop(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+pub fn get_thread_desktop(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+    // A constant: a loop's passes may call it (`idle::pure_call`), as
+    // GeoSafari's Director 5 projector does in each pass of its poll loop.
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
     Some(0x1234_5678)
 }
 
