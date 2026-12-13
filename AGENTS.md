@@ -729,9 +729,10 @@ side effects) needs evidence of what the real system does. **Read
   vendor's, or Ralf Brown's Interrupt List for what a call takes and
   returns. Another emulator's source, such as DOSBox's, and code with
   no named source show what to probe, and don't count as evidence.
-  A probe on the real DOS or Windows booted inside rust-dos stands in
-  for 86Box only where both conditions in "Real systems booted in
-  rust-dos" there hold, and the description shows that they do.
+  A probe on real Windows booted inside rust-dos, which is quicker,
+  answers only what Windows' own code computes from the probe's inputs,
+  under the rules in "Real systems booted in rust-dos" there, and the
+  description justifies each one.
 - A BIOS call is probed with `tools/bios_probe.py`, which runs the probe
   on five vendors' BIOSes in 86Box and on rust-dos, with no input. Where
   the BIOSes differ, say which one the emulator follows. A DOS or

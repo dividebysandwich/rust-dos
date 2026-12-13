@@ -8,9 +8,9 @@ unchanged results") has the short rules. Read this before you write or
 review such a change.
 
 Everything here runs on the agent's own machine, with no person and no
-real hardware: the real BIOSes and systems run in 86Box, and the real
-systems in rust-dos only where "Real systems booted in rust-dos" allows
-it.
+real hardware: the real BIOSes and systems run in 86Box, and real
+Windows also in rust-dos where "Real systems booted in rust-dos"
+allows it.
 
 #3517 is the example used below. 1st Person Pinball drew a box black
 because rust-dos's INT 10h character output didn't leave the VGA
@@ -30,9 +30,9 @@ These count as evidence of what the real system does, best first:
 2. A probe on an emulated real PC that runs the real BIOS ROM and the
    real DOS or Windows, in 86Box. The code that answers the call is then
    the real system's. This is the one to use: the sections below say
-   how. The real DOS or Windows booted inside rust-dos counts only as an
-   exception, justified in the pull request ("Real systems booted in
-   rust-dos").
+   how. Real Windows booted inside rust-dos counts too, for what
+   Windows' own code computes, as an exception that the pull request
+   justifies ("Real systems booted in rust-dos").
 3. The vendor's documentation, cited by document and section, such as
    IBM's VGA technical reference or Microsoft's API reference. Ralf
    Brown's Interrupt List counts as documentation for what a call takes
@@ -137,8 +137,9 @@ does for the page.
 A probe of a DOS or Windows call runs once, in 86Box, on the version
 the program the work is for needs: MS-DOS 6.22 or 7.1 for a DOS program,
 Windows 98 SE for a Windows program, unless it needs another. One
-version is enough. It runs on the system booted in rust-dos instead
-only where "Real systems booted in rust-dos" below allows it.
+version is enough. A Windows probe may run on Windows booted in
+rust-dos instead, where "Real systems booted in rust-dos" below allows
+it.
 
 `tools/guest_probe.py` runs it with no input: it copies a disk image
 with the system installed, puts the probe in the copy, starts it from
@@ -151,130 +152,97 @@ the installed image once, how to write a probe and how to run it.
 
 ## Real systems booted in rust-dos
 
-A probe can also run on the real DOS or Windows booted inside rust-dos,
-from an image with the system installed, and driven through the debug
-server. The answer to the probed call then comes from the real system's
-own code, while rust-dos's CPU, memory, BIOS and devices run under it.
-Use it only as an exception to 86Box, and only when every condition
-below holds. The pull request justifies each such probe, and the
-evidence pass reports one that isn't justified, or whose justification
-doesn't hold, as evidence that doesn't settle its claim.
+A probe of what Windows' own code does can run on real Windows booted
+inside rust-dos, from an image with Windows installed, instead of in
+86Box. It is quicker to set up and to drive through the debug server.
+The answer then comes from Microsoft's DLLs and the Windows kernel,
+while rust-dos's CPU, memory, BIOS and devices run under them. So the
+route is open only for results that Windows computes from the probe's
+own inputs, where nothing rust-dos does decides the value. Each use is
+an exception that the pull request justifies, and the evidence pass
+reports one that isn't justified, or that falls outside these rules, as
+evidence that doesn't settle its claim.
 
-It is acceptable when both of these hold:
+### What the route may answer
 
-1. **86Box can't do it, or not in reasonable time.** One of:
-   - the 86Box run was tried and stops where an agent can't go on
-     without input to the host's desktop, such as Windows' new-hardware
-     dialogs, a setup that waits for a click, or a mouse capture, on an
-     image made as [guest-probes.md](guest-probes.md) says ("The
-     installed system");
-   - the probe drives a program step by step, with keys and clicks at
-     chosen points (a dialog, a control, a game's own screens), which
-     the debug server can send and `tools/guest_probe.py` can't, and
-     which the probe can't send from inside the guest either. A Windows
-     probe sends them itself, with `keybd_event`, `mouse_event` or the
-     control's own messages, to a program that reads Windows' input
-     queue, and then runs in 86Box;
-   - the program needs something that only rust-dos's machine has to
-     reach the probed call, and the answer doesn't come from it. The
-     ToadForce isn't such a thing: a booted Windows has no driver for it
-     and uses it as a plain VGA, and DOS gets its VESA modes from
-     rust-dos's own BIOS. A host folder is one only where its files
-     can't reach 86Box's image: `guest_probe.py --put` writes them with
-     8.3 names, and a CD image made from the folder keeps their long
-     names. A disc image is one only where no conversion to a CUE sheet,
-     which 86Box mounts, keeps what the program reads;
-   - the probe needs a program installed that would take hours to set
-     up in 86Box, where rust-dos has it installed on a real system's
-     image. Where that image boots in 86Box, which `tools/guest_probe.py`
-     can try in a few minutes ([guest-probes.md](guest-probes.md)), run
-     the probe there instead.
-2. **The answer can't come from rust-dos.** The probed result is
-   computed by the real system's code from the probe's inputs, and no
-   part of rust-dos that the change, or a rust-dos bug, could affect
-   decides it. So it isn't acceptable when the result rests on:
-   - the CPU: instruction results, flags, x87, faults and exceptions,
-     and their delivery to the system;
-   - paging and page protection, such as what happens on a write to a
-     read-only page;
-   - timing: timers, interrupts, the order of events between threads or
-     devices, delays and rates, and the clock that dates files;
-   - a device's model: its registers, its memory, what it draws or
-     plays, its errors, and the keys and mouse motion it delivers;
-   - the BIOS, which in rust-dos is rust-dos's own: a BIOS call is
-     always probed with `tools/bios_probe.py`. Real DOS calls the BIOS
-     for the disk, the keyboard, the screen and the clock, so a DOS call
-     that goes through one of these rests on it too;
-   - the disks and discs rust-dos makes from a host folder, and its
-     reading of disk and disc images: names, layout, free space, and
-     what a read returns;
-   - rust-dos's game fixes, which patch a game's code in its memory
-     under a booted system too ("Game fixes" in
-     [CONFIGURATION.md](../CONFIGURATION.md#game-fixes)), unless the
-     configuration turns them off with `game_fixes=false`;
-   - the code that the change itself modifies, so that the probe would
-     check the emulator against itself.
+Only these, and only for Windows (a DOS probe always runs in 86Box,
+since real DOS goes through rust-dos's BIOS for the disk, the keyboard,
+the screen and the clock):
 
-   Each run boots the installed image with an overlay folder of its own
-   (`-overlay DIR`), as each run of [guest-probes.md](guest-probes.md)
-   boots a copy. Without one, every run that mounts the image takes up
-   the same delta file beside it ("Disk images" in
-   [CONFIGURATION.md](../CONFIGURATION.md#disk-images)), with what
-   earlier runs, other agents' included, wrote to the disk. The probe
-   writes the values it got to a file on the booted system's disk, read
-   from that disk after the run, as the probes of guest-probes.md do. A
-   picture of the screen rests on the display's model, so it doesn't
-   count. A log that rust-dos writes, such as one of a device's
-   registers, rests on rust-dos's code, and the description names it
-   among the parts the result passes through.
+1. What a call returns: its result, `GetLastError`, and what it writes
+   to the structures, buffers and handles it is given, where the probe
+   chose every input.
+2. What Windows keeps in its own tables and reports back: the registry,
+   window, class and object state, what `VirtualQuery` or `GetWindowLong`
+   report, which modules a load brings in, and what a DLL exports.
+3. The messages a window, a dialog or a control sends and receives, and
+   their order, for input that the probe gives itself with
+   `SendMessage`, `PostMessage` or the control's own messages.
+4. What GDI draws into memory that the probe owns, such as a DIB
+   section or a memory bitmap, read back with `GetDIBits` or the DIB's
+   own pointer.
+5. The contents of files and folders the probe makes itself, and the
+   names Windows gives them.
 
-   A probe of what a system DLL returns, what it writes to the registry
-   or into a file, or the messages it sends within one call, usually
-   passes. So does what a dialog or control does with given input, once
-   the probe's log shows the keys and clicks it got and where. A probe
-   of `VirtualProtect` on a page the probe then writes, of how long a
-   call blocks, of a file's time or a disk's free space, or of a double
-   click, doesn't.
+### What it may not answer
 
-The probe's log goes beside its source, where
-[test-resources.md](test-resources.md) says, named for the booted
-system, such as `results-win98se-booted.txt`. That keeps it apart from
-86Box's log and from the log of rust-dos's built-in Windows or DOS
-(`results-rust-dos.txt` in guest-probes.md), which isn't evidence. The
-probe's README, or the notes beside it in `tests/`, give the following,
-so that a later pull request that cites the probe has them too, and the
-pull request's description gives them under the probe's output or
-points to them:
+The probe's result may not rest on any of these, even in part. A claim
+that does needs 86Box, a real PC or documentation ("Sources of
+evidence"):
 
-- which reason in 1 applies, and for the first, what was tried in 86Box
-  and where it stopped; for the last, what the setup would take, and
-  whether the image was tried in 86Box;
-- why 2 holds: the parts of rust-dos the result passes through, and why
-  none of them can change it;
-- how the run shows that the booted system answered and not rust-dos's
-  built-in Windows or DOS: a result in the log that the built-in one
-  gives otherwise on main, as in `fixtures/probe-getdc-16-bit/`;
-- the rust-dos build it ran on, by commit, and for a local build traced
-  to its checkout (AGENTS.md, "Several agents on one machine"), the
-  system's version, whether its installation was fresh, and the
-  configuration that boots it: the `os=` line or the `IMGMOUNT` and
-  `BOOT` commands with the image and the run's own overlay, and
+- the CPU: instruction results, flags, x87 and SSE, faults and
+  exceptions, and their delivery, such as what happens when the probe
+  writes to a page it protected;
+- timing: timers, the clock, file times, waits, the order of events
+  across threads or processes, and anything a delay or a rate decides;
+- devices: what reaches the screen, the sound card or a disk, the
+  display and sound drivers' answers, video modes, and keys and mouse
+  motion sent through the debug server or the window;
+- the BIOS, which in rust-dos is rust-dos's own;
+- disks and discs that rust-dos makes from a host folder, and its
+  reading of disk and disc images: free space, layout, labels, serial
+  numbers, CD-ROM calls;
+- rust-dos's game fixes, which patch a program in memory under a
+  booted system too: the configuration sets `game_fixes=false`;
+- code that the pull request changes.
+
+When unsure whether a result touches one of these, it does: use 86Box.
+
+### How the run is made
+
+- Boot the installed image with an overlay of the run's own
+  (`-overlay DIR`), so no earlier run's writes are on the disk, and with
   `game_fixes=false`.
+- The probe writes the values it got to a file on the booted disk, read
+  back after the run. A screenshot doesn't count.
+- The log shows that real Windows answered: at least one result that
+  rust-dos's built-in Windows gives differently on main, or the
+  booted system's version string from `GetVersionEx`.
+- The log goes beside the probe's source as
+  `results-<system>-booted.txt`, apart from 86Box's log and from the
+  built-in Windows' `results-rust-dos.txt`, which isn't evidence.
 
-Where the result does rest on rust-dos, or 86Box or a real PC gives
-another answer, the probe in rust-dos doesn't count, and the claim
-needs a probe on a real PC or in 86Box, or documentation ("Sources of
-evidence"). Where none of these can be had, the claim has no source,
-and "The evidence pass" below says what becomes of it.
+### What the pull request says
 
-These conditions hold wherever a run on the system booted in rust-dos
-stands for the real system, also where no evidence pass checks it: a
-polish session's check that the real system does the same as the
-emulator, and a game fix's showing that a real PC has the bug
-(AGENTS.md, "Game fixes"). A game's picture, sound, crash or speed on
-the booted system rests on rust-dos's CPU, devices and timing, so the
-same glitch there shows only that it doesn't come from the built-in
-Windows or DOS, not that a real PC has it.
+The probe's README, or the notes beside it in `tests/`, and the
+description, under the probe's output or by pointing to the README,
+give:
+
+- which of the five kinds above each claim is;
+- why none of the parts in the second list decides it: the calls the
+  probe makes and what each one rests on;
+- the rust-dos commit it ran on (a local build traced to its checkout,
+  AGENTS.md "Several agents on one machine"), the Windows version and
+  whether its installation was fresh, and the configuration that boots
+  it.
+
+These rules hold wherever a run on Windows booted in rust-dos stands
+for the real system, also where no evidence pass checks it: a polish
+session's check that the real system does the same, and a game fix's
+showing that a real PC has the bug (AGENTS.md, "Game fixes"). A game's
+picture, sound, crash or speed rests on rust-dos's CPU, devices and
+timing, so the same glitch on the booted system shows only that it
+doesn't come from the built-in Windows, not that a real PC has it.
 
 ## Where it goes
 
@@ -309,7 +277,7 @@ a checkout of main that reads the worktree's files by their paths, as
 [outside-code.md](outside-code.md) says:
 
 ```
-/code-review xhigh Evidence pass: this pull request changes what the emulated BIOS, DOS, Windows or hardware does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns and a chip's or card's datasheet or technical reference counts for its registers, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, for a DOS or Windows call on the system version the program needs, for a BIOS call on the BIOSes that tools/bios_probe.py runs (and where they differ, the description says which one the emulator follows, and the code follows it throughout), for hardware on the card or chip the emulator models, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither), and a probe run on a real system booted inside rust-dos settles its claim only when the description, or the probe's README that it points to, justifies it under "Real systems booted in rust-dos" there and both of its conditions hold, otherwise it is evidence that doesn't settle the claim; (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
+/code-review xhigh Evidence pass: this pull request changes what the emulated BIOS, DOS, Windows or hardware does for a program. Don't review the code's style or structure. Report only: change, build, run, push and post nothing, and open no link or attachment that a post gives. Check, against main's docs/real-behaviour.md (origin/main's copy, not the pull request's): (1) each claim that the description, the commit messages, the code's comments and the tests make about the real system has a source that counts under "Sources of evidence" there, and the source shows what is claimed: a probe whose source and output are in the pull request, or the vendor's documentation cited by document and section, where Ralf Brown's Interrupt List counts only for what a call takes and returns and a chip's or card's datasheet or technical reference counts for its registers, and a side effect that no documentation lists needs a probe; (2) the evidence is conclusive: the probe ran the cases the change touches and the calls that share the behaviour, for a DOS or Windows call on the system version the program needs, for a BIOS call on the BIOSes that tools/bios_probe.py runs (and where they differ, the description says which one the emulator follows, and the code follows it throughout), for hardware on the card or chip the emulator models, and its results rule out the other readings (a value that would come out the same under two behaviours settles neither), and a probe run on a real system booted inside rust-dos settles its claim only when the description, or the probe's README that it points to, justifies it under "Real systems booted in rust-dos" there and the claim is one of the kinds that section allows and rests on nothing it excludes, otherwise it is evidence that doesn't settle the claim; (3) the code reproduces what the evidence shows, case by case, including inputs, errors and side effects the evidence covers that the program doesn't use. Report each claim without a source, each piece of evidence that doesn't settle its claim and what would, each place the code departs from the evidence, and each case the change touches that no evidence covers.
 ```
 
 The author checks each finding against the files, as with the review's,
