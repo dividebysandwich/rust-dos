@@ -613,15 +613,19 @@ const DEVICE_TURNS: usize = 5;
 /// (WS_POPUP, WS_VISIBLE and WS_CLIPSIBLINGS) and topmost, that covers
 /// the screen and is owned by the focus window, which ends the call as
 /// the foreground and active window (`fixtures/probe-ddraw-coop-level`).
-/// So it is made hidden and shown with SW_SHOWNA. When the focus window
-/// is the foreground one, SetCooperativeLevel then gives the activation
-/// and the focus to the device window and back to the focus window,
-/// twice: the focus window gets WM_NCACTIVATE, WM_ACTIVATE and
-/// WM_KILLFOCUS for the device window, then WM_NCACTIVATE, WM_ACTIVATE
-/// and WM_SETFOCUS from it, with DirectX 6.1, 8.0a and 9.0c
-/// (`fixtures/probe-ddraw-device-window`). The device window follows the
-/// mode as the window of exclusive mode does, and goes when the object
-/// leaves the level (`record_level`) or goes itself (`destroyed`).
+/// So it is made hidden and shown with SW_SHOWNA, and the level is
+/// recorded. When the focus window is the foreground one,
+/// SetCooperativeLevel then gives the activation and the focus to the
+/// device window and back to the focus window's top-level window, twice:
+/// the focus window gets WM_NCACTIVATE, WM_ACTIVATE and WM_KILLFOCUS for
+/// the device window, then WM_NCACTIVATE, WM_ACTIVATE and WM_SETFOCUS
+/// from it, with DirectX 6.1, 8.0a and 9.0c
+/// (`fixtures/probe-ddraw-device-window`). Windows also sends it
+/// WM_WINDOWPOSCHANGING and WM_WINDOWPOSCHANGED, and a WM_KILLFOCUS and
+/// WM_SETFOCUS naming itself after each turn, which this doesn't
+/// (#4216). The device window follows the mode as the window of
+/// exclusive mode does, and goes when the object leaves the level
+/// (`record_level`) or goes itself (`destroyed`).
 fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{SW_SHOWNA, WS_CLIPSIBLINGS, WS_EX_TOPMOST, WS_POPUP};
     let id = t.var(DEVICE_ID);
@@ -674,35 +678,41 @@ fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 DEVICE_SHOWN,
             )
         }
-        DEVICE_SHOWN | FOCUS_ACTIVE if t.var(DEVICE_TURNS) < 2 => {
+        DEVICE_SHOWN => {
+            // The level is whole before the turns run the program's
+            // window procedure, which may call DirectDraw.
+            let (flags, v1) = (t.var(DEVICE_FLAGS), t.var(DEVICE_V1) != 0);
+            record_level(cpu, id, flags, t.var(DEVICE_HWND), v1);
+            t.step = FOCUS_ACTIVE;
+            device_step(cpu, t, value)
+        }
+        FOCUS_ACTIVE if t.var(DEVICE_TURNS) < 2 => {
+            // The probe's focus window was the foreground one; what
+            // Windows does when it isn't hasn't been probed (#4216).
+            let device = t.var(DEVICE_HWND);
             let focus = ddraw(cpu, id).map_or(0, |d| d.focus);
             let user = &cpu.bus.win32.user;
-            if focus == 0 || user.foreground_window() != user.top_level(focus) {
-                t.step = FOCUS_ACTIVE;
-                t.set(DEVICE_TURNS, 2);
-                return device_step(cpu, t, value);
+            let top = user.top_level(focus);
+            if focus == 0 || !user.is_window(device) || user.foreground_window() != top {
+                return Next::Done(DD_OK);
             }
-            let device = [t.var(DEVICE_HWND)];
             Next::call(
                 user32::address_of(cpu, "SetActiveWindow"),
-                &device,
+                &[device],
                 DEVICE_ACTIVE,
             )
         }
         DEVICE_ACTIVE => {
             t.set(DEVICE_TURNS, t.var(DEVICE_TURNS) + 1);
-            let focus = [ddraw(cpu, id).map_or(0, |d| d.focus)];
+            let focus = ddraw(cpu, id).map_or(0, |d| d.focus);
+            let top = [cpu.bus.win32.user.top_level(focus)];
             Next::call(
                 user32::address_of(cpu, "SetActiveWindow"),
-                &focus,
+                &top,
                 FOCUS_ACTIVE,
             )
         }
-        _ => {
-            let (flags, v1) = (t.var(DEVICE_FLAGS), t.var(DEVICE_V1) != 0);
-            record_level(cpu, id, flags, t.var(DEVICE_HWND), v1);
-            Next::Done(DD_OK)
-        }
+        _ => Next::Done(DD_OK),
     }
 }
 
