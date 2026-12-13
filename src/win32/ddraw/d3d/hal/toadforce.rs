@@ -363,6 +363,9 @@ pub struct Kept {
     /// each: the pixels a copy is of change without the objects' stamp
     /// (`State::surface_drawn`). 0 is no surface.
     copies: [(u32, u32); UNITS as usize],
+    /// The textures sampled in place through a palette's block
+    /// (`paletted`), and the block's start. 0 is no surface.
+    palettes: [(u32, u32); UNITS as usize],
     card: Card,
 }
 
@@ -410,12 +413,13 @@ fn kept(cpu: &mut Cpu, d: &Device, setup: &Setup, lit: bool, gl: Option<&Gl>) ->
     same.then_some(k.card)
 }
 
-/// A kept bind's draw counts as a use of the copies it draws with, as
-/// the bind it skips would have made it (`cached`): the clock moves on
-/// and the copies have its time. So the least recently used copy that
-/// `room` lets go of, and the clock and times a saved state has, are
-/// the same whether a draw found its bind kept or bound again, as
-/// debug builds do (`CHECK_KEPT`).
+/// A kept bind's draw counts as a use of the copies and the palettes'
+/// blocks it draws with, as the bind it skips would have made it
+/// (`cached`, `paletted`): the clock moves on and they have its time.
+/// So the least recently used copy that `room` or `paletted` lets go
+/// of, and the clock and times a saved state has, are the same whether
+/// a draw found its bind kept or bound again, as debug builds do
+/// (`CHECK_KEPT`).
 fn used_again(cpu: &mut Cpu) {
     let hal = hal(cpu);
     hal.clock = hal.clock.wrapping_add(1);
@@ -423,13 +427,27 @@ fn used_again(cpu: &mut Cpu) {
     let Some(k) = hal.told.kept() else {
         return;
     };
-    let copies = k.copies;
+    let (copies, palettes) = (k.copies, k.palettes);
     let textures = &mut hal.textures;
     for (id, _) in copies.into_iter().filter(|&(id, _)| id != 0) {
-        // A surface in two stages has its copies marked twice, to the
-        // same time.
+        // A surface in two stages has its copy marked twice, to the
+        // same time. The blocks of its palettes (`P8`) are no copy:
+        // `cached` marks only the copy.
         for &place in textures.by_surface.get(&id).into_iter().flatten() {
-            textures.list[place].used = clock;
+            let c = &mut textures.list[place];
+            if c.texture.format != Format::P8 {
+                c.used = clock;
+            }
+        }
+    }
+    // `paletted` marks the block of the palette it found, and none of
+    // the surface's others.
+    for (id, start) in palettes.into_iter().filter(|&(id, _)| id != 0) {
+        for &place in textures.by_surface.get(&id).into_iter().flatten() {
+            let c = &mut textures.list[place];
+            if c.texture.format == Format::P8 && c.start == start {
+                c.used = clock;
+            }
         }
     }
 }
@@ -1371,13 +1389,19 @@ fn bind_as(
     let mut cube = false;
     let key = d.state(super::RS_COLORKEYENABLE) != 0;
     let mut copies = [(0, 0); UNITS as usize];
+    let mut palettes = [(0, 0); UNITS as usize];
     for unit in 0..UNITS {
         let surface = (unit < stages)
             .then(|| texture_of(cpu, d, unit as usize))
             .flatten();
         let texture = surface.and_then(|id| {
             let texture = in_place(cpu, id)
-                .or_else(|| paletted(cpu, id, key))
+                .or_else(|| {
+                    let texture = paletted(cpu, id, key)?;
+                    // A kept bind uses the palette's block again.
+                    palettes[unit as usize] = (id, texture.palette.unwrap_or(0));
+                    Some(texture)
+                })
                 .or_else(|| {
                     // A copy is of the surface's pixels as they are now.
                     copies[unit as usize] = (id, stamp_of(state(cpu), id));
@@ -1535,6 +1559,7 @@ fn bind_as(
         setup: asked_lit.then(|| Box::new(setup.clone())),
         gl: gl.map(|gl| Box::new(gl.clone())),
         copies,
+        palettes,
         card,
     };
     hal(cpu).told.put(sent, Some(bind));
@@ -1731,26 +1756,24 @@ fn paletted(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     let pal = super::super::texture::palette_argb(cpu, id);
     let (pal, key) = keyed_palette(pal, keys)?;
     texture.key = key;
+    let mut bytes = [0u8; PALETTE_BYTES as usize];
+    for (word, c) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(pal) {
+        *word = c.to_le_bytes();
+    }
     let variant = hash(
         pal.iter()
             .copied()
             .chain([texture.key.map_or(0, |k| k + 1)]),
     );
     let clock = hal(cpu).clock;
-    let textures = &mut hal(cpu).textures;
-    let found = textures.of(id).iter().copied().find(|&place| {
-        let c = &textures.list[place];
-        c.texture.format == Format::P8 && c.variant == variant
-    });
-    let start = match found {
+    let start = match palette_block(cpu, id, variant, &bytes) {
         Some(place) => {
-            let c = &mut textures.list[place];
+            let c = &mut hal(cpu).textures.list[place];
             c.used = clock;
             c.start
         }
         None => {
             let start = room(cpu, PALETTE_BYTES)?;
-            let bytes: Vec<u8> = pal.iter().flat_map(|c| c.to_le_bytes()).collect();
             // The block is one no queued draw samples.
             screen::write_taken(cpu, start, &bytes);
             texture.palette = Some(start);
@@ -1814,6 +1837,32 @@ fn keyed_palette(
         };
     }
     Some((pal, (low <= 0xFF).then_some(low)))
+}
+
+/// The place among the HAL's copies of the surface `id`'s palette block
+/// (`paletted`) with the hash `variant` and the entries `bytes`. The
+/// hash only picks the blocks to look at: sets of entries that differ
+/// only in their alpha have one hash about once in 256, as `hash`
+/// carries no word's high bits into lower ones. Only `paletted` writes
+/// a palette's block, with `write_taken`, and no command draws there,
+/// so video memory has what it wrote, which `peek` reads without having
+/// the card's queue drawn first.
+fn palette_block(
+    cpu: &Cpu,
+    id: u32,
+    variant: u32,
+    bytes: &[u8; PALETTE_BYTES as usize],
+) -> Option<usize> {
+    let textures = &cpu.bus.win32.ddraw.hal_toadforce.textures;
+    let mut block = [0u8; PALETTE_BYTES as usize];
+    textures.of(id).iter().copied().find(|&place| {
+        let c = &textures.list[place];
+        if c.texture.format != Format::P8 || c.variant != variant {
+            return false;
+        }
+        screen::peek(cpu, c.start, &mut block);
+        block == *bytes
+    })
 }
 
 /// The bytes of a `P8` texture's palette: 256 words.
@@ -2829,6 +2878,98 @@ mod tests {
         // A key above 0xFF keys nothing, and the card keys nothing.
         let (keyed, key) = keyed_palette(pal, Some((0x105, 0x105))).unwrap();
         assert_eq!((keyed[5], keyed[7], key), (0x8012_3456, 1, None));
+    }
+
+    /// A copy of the texture of `surface` as a converted copy has it.
+    fn converted(surface: u32, start: u32) -> Cached {
+        let mut c = copy(surface, start);
+        c.texture.format = Format::A8R8G8B8;
+        c
+    }
+
+    /// A block of `surface`'s palette, with the hash `variant`.
+    fn palette(surface: u32, start: u32, variant: u32) -> Cached {
+        let mut c = copy(surface, start);
+        c.texture.format = Format::P8;
+        c.variant = variant;
+        c
+    }
+
+    #[test]
+    fn a_palette_s_block_is_found_by_its_entries_as_well_as_its_hash() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // Two sets of entries with one hash: they differ only in the
+        // top bit of two entries' alpha.
+        let one: [u32; 256] = std::array::from_fn(|i| 0x7F00_0000 | i as u32);
+        let mut two = one;
+        two[3] ^= 0x8000_0000;
+        two[7] ^= 0x8000_0000;
+        let variant = hash(one.iter().copied().chain([0]));
+        assert_eq!(hash(two.iter().copied().chain([0])), variant);
+        let bytes = |pal: [u32; 256]| -> [u8; PALETTE_BYTES as usize] {
+            std::array::from_fn(|i| pal[i / 4].to_le_bytes()[i % 4])
+        };
+        for (start, pal) in [(0x1000, one), (0x2000, two), (0x3000, one)] {
+            cpu.bus.vbe.vram[start..start + 1024].copy_from_slice(&bytes(pal));
+        }
+        let copies = &mut hal(&mut cpu).textures;
+        // A copy with the hash and the bytes is no palette's block.
+        let mut copy = converted(5, 0x3000);
+        copy.variant = variant;
+        copies.push(copy);
+        copies.push(palette(5, 0x1000, variant));
+        copies.push(palette(5, 0x2000, variant));
+        let found = |cpu: &Cpu, pal, variant| {
+            let place = palette_block(cpu, 5, variant, &bytes(pal))?;
+            Some(cpu.bus.win32.ddraw.hal_toadforce.textures.list[place].start)
+        };
+        assert_eq!(found(&cpu, one, variant), Some(0x1000));
+        assert_eq!(found(&cpu, two, variant), Some(0x2000));
+        // Entries no block has, and a hash no block has.
+        let mut three = one;
+        three[0] = 0;
+        assert_eq!(found(&cpu, three, variant), None);
+        assert_eq!(found(&cpu, one, variant ^ 2), None);
+    }
+
+    /// A kept bind marks what the bind it skips would have: the copy of
+    /// a texture it copies, and the block of the palette it samples a
+    /// texture through, not the surface's other blocks.
+    #[test]
+    fn a_kept_bind_uses_its_copies_and_its_palettes_blocks_again() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let h = hal(&mut cpu);
+        h.clock = 10;
+        h.textures.push(converted(5, 0x1000));
+        h.textures.push(palette(5, 0x2000, 1));
+        h.textures.push(palette(6, 0x3000, 1));
+        h.textures.push(palette(6, 0x4000, 1));
+        let mut copies = [(0, 0); UNITS as usize];
+        copies[0] = (5, 1);
+        let mut palettes = [(0, 0); UNITS as usize];
+        palettes[1] = (6, 0x4000);
+        let kept = Kept {
+            device: 0,
+            objects: 0,
+            pid: 0,
+            lit: false,
+            view_map: ViewMap::default(),
+            by_w: [0.0; 4],
+            setup: None,
+            gl: None,
+            copies,
+            palettes,
+            card: Card::default(),
+        };
+        h.told.put(Sent::reset(), Some(kept));
+        used_again(&mut cpu);
+        let used: Vec<(u32, u32)> = hal(&mut cpu)
+            .textures
+            .list
+            .iter()
+            .map(|c| (c.start, c.used))
+            .collect();
+        assert_eq!(used, [(0x1000, 11), (0x2000, 0), (0x3000, 0), (0x4000, 11)]);
     }
 
     #[test]
