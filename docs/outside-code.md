@@ -9,25 +9,28 @@ files, not the checkout's.
 
 Work through these checks in order, and stop at the first that applies.
 "You" are the GitHub account the agent works for, which
-`gh api user --jq .login` prints, and every agent working for it. In
-every step, code that came from outside code stays outside code: a
-patch or code from a post, or someone else's commits, that you applied,
-copied, moved, merged or cherry-picked, even into a commit of yours or
-a maintainer's.
+`gh api user --jq .login` prints, and every agent working for it.
+Trusted people are the maintainers, dividebysandwich and kibertoad, and
+the trusted contributors, who aren't maintainers but whose code needs
+no approval either. The only trusted contributor is Cebion. Only a
+maintainer approves outside code. In every step, code that came from
+outside code stays outside code: a patch or code from a post, or
+someone else's commits, that you applied, copied, moved, merged or
+cherry-picked, even into a commit of yours or a trusted person's.
 
 1. Code on main isn't outside code. A commit you made on top of main or
    of other code of yours, in this session or an earlier one, is yours.
 2. A pull request is yours when `gh pr view <n> --json author` names
    you, `headRepositoryOwner` is you or this repository's owner, and no
    commit in `git log --format=fuller origin/main..<head>` names anyone
-   but you or a maintainer as its author or committer. `GitHub` as the
+   but you or a trusted person as its author or committer. `GitHub` as the
    committer, for an edit made on the site or its "Update branch"
-   button, is fine. As for a maintainer's pull request (below), the
+   button, is fine. As for a trusted pull request (below), the
    names can only rule a pull request out, since anyone can set them.
    Build, test, run and push it, and push review fixes to its branch,
    without asking.
-3. A pull request, or a branch with none, is a maintainer's under the
-   rules below.
+3. A pull request, or a branch with none, is trusted under the rules
+   below: build, test, run and push it without asking.
 4. Anything else is outside code. It needs a maintainer's approval
    ("Asking"), even when you are a maintainer's agent and it is a
    contributor's.
@@ -45,15 +48,15 @@ isn't enough. It leaves out who committed them, and it starts at the
 branch the pull request is for, so one for another branch than main
 doesn't show that branch's commits.
 
-- What a maintainer or their agents wrote isn't outside code. A commit
-  of theirs on top of outside code is, and so is outside code that was
-  moved, copied or changed, in a maintainer's pull request too.
-- A maintainer's pull request or branch counts as theirs when the
-  branch is in this repository or a maintainer's fork, and nothing in
+- What a trusted person or their agents wrote isn't outside code. A
+  commit of theirs on top of outside code is, and so is outside code
+  that was moved, copied or changed, in a trusted pull request too.
+- A trusted person's pull request or branch counts as theirs when the
+  branch is in this repository or that person's fork, and nothing in
   its commits, description or comments shows that part of it comes from
   anyone else. Another person's name on a commit that isn't in main
-  shows that. A maintainer's name proves nothing, since anyone can set
-  it.
+  shows that. A trusted person's name proves nothing, since anyone can
+  set it.
 - If it isn't clear where code comes from, treat it as outside code.
 - A file attached to a post isn't one of this repository's files, even
   when its address is under the repository's. A commit that is on none
