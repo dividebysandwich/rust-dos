@@ -34,6 +34,29 @@
      "instructions"
     ]
    }
+  },
+  "toadforce-lfb": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn",
+     "activity.bursts",
+     "video.vbe.mode",
+     "video.vbe.lfb"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
   }
  },
  "stops": [

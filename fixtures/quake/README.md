@@ -21,3 +21,17 @@ disc image.
   (`video.mode` 19), drawn through the A0000 window, the ToadForce's
   VGA path. The answers have `/api/stats`' `instructions`, which shows
   any change in what video memory's writes are charged.
+
+## Scene: timedemo-toadforce, setup toadforce-lfb
+
+    python fixtures/run.py fixtures/quake/timedemo-toadforce.plan.json \
+        --setup toadforce-lfb --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- `toadforce-lfb.conf`: as `toadforce.conf`, with a Pentium II, and
+  the autoexec runs `QUAKE.EXE +vid_mode 12 +timedemo demo1`.
+- What it reaches: VESA mode 101h, 640x480 at 8 bits, drawn into the
+  ToadForce's linear frame buffer (`video.vbe.lfb` true) by a DOS
+  program on a P6, with no program of the built-in Windows running. The
+  ToadForce charges these writes one AGP clock each, as the Voodoo3,
+  since they aren't write-combined.
