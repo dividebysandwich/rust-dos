@@ -637,6 +637,9 @@ pub struct ToadForceGl {
     writes: u64,
     /// The frames the window showed from a copy (`composite`).
     presents: u64,
+    /// The rows those frames compared with the machine's picture for
+    /// what is drawn over it (`overlay::band`).
+    overlay_rows: u64,
     /// The framebuffers made for `framebuffers`, each asked once
     /// whether it is complete (`attach`).
     framebuffers_made: u64,
@@ -757,6 +760,7 @@ impl ToadForceGl {
                 blits: 0,
                 writes: 0,
                 presents: 0,
+                overlay_rows: 0,
                 broken: false,
                 notes: RefCell::default(),
             }
@@ -2127,6 +2131,8 @@ impl ToadForceGl {
         let (w, h) = (size.0 as i32, size.1 as i32);
         // The rows where something is drawn over the machine's picture,
         // and their pixels: opaque where the two differ.
+        let compared = candidates.end.min(size.1 as usize).saturating_sub(candidates.start);
+        self.overlay_rows += compared as u64;
         let over = overlay::band(screen, base, size, candidates, &mut self.over);
         self.presents += 1;
         let gl = Rc::clone(&self.gl);
@@ -2574,6 +2580,7 @@ impl Host for ToadForceGl {
             "blits": self.blits,
             "writes": self.writes,
             "presents": self.presents,
+            "overlay_rows": self.overlay_rows,
             "framebuffers_made": self.framebuffers_made,
             "flushes": self.flushes,
             "framebuffers": self.framebuffers.len(),
