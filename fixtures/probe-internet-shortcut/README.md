@@ -100,13 +100,17 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 
 ## On rust-dos
 
-`guest_probe.py --no-86box --rust-dos` ran the same program on
-rust-dos's built-in Windows, on a build of 1ba00415f:
-`results-rust-dos.txt`. It differs from Windows 98 SE's log in these
-lines only:
+`guest_probe.py --no-86box --rust-dos` ran both programs on rust-dos's
+built-in Windows, on a build of 448ebf70b: `results-rust-dos.txt` for
+`urlprb.exe` and `results-urlsave-rust-dos.txt` for `urlsave.exe`.
+`urlsave.exe`'s log differs from Windows 98 SE's only in the times:
+each `system time` and the `Modified=` value saved after it. The files
+have the same keys in the same order and the same lengths. `urlprb.exe`'s
+log differs in these lines only:
 
 - **IPersistStream** isn't there (#4066).
 - **SetURL("")** gives the current folder's file URL on both. rust-dos
-  started the probe from C:\, and Windows from its own folder, C:\PRB.
-- **Pointers and `Modified=`** differ: the address GetCurFile gives and
-  the time each file was saved.
+  ran the probe with C:\ as its current folder, and Windows with
+  C:\PRB. Neither log records the folder.
+- **Pointers and `Modified=`**: the address GetCurFile gives, and the
+  time of each object's last change.
