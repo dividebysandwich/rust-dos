@@ -39,11 +39,22 @@
  "click_settle_ms": 50,
  "stops": [
   {
-   "ms": 60000,
-   "shot": "s060"
+   "ms": 1000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "e9ab76f4c7d624446c5b4d26",
+     "label": "choose-players",
+     "timeout_ms": 180000
+    }
+   ]
   },
   {
-   "ms": 70000,
+   "after": {
+    "wait": "choose-players",
+    "ms": 500,
+    "limit_ms": 240000
+   },
    "shot": "choose-players",
    "input": [
     {
@@ -51,11 +62,21 @@
      "action": "click",
      "x": 549,
      "y": 163
+    },
+    {
+     "type": "wait_frame",
+     "hash": "a1c07b2feb46f3c6e0dfb6ea",
+     "label": "new-names",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 74000,
+   "after": {
+    "wait": "new-names",
+    "ms": 500,
+    "limit_ms": 260000
+   },
    "shot": "new-names",
    "input": [
     {
@@ -63,11 +84,21 @@
      "action": "click",
      "x": 549,
      "y": 163
+    },
+    {
+     "type": "wait_frame",
+     "hash": "758d0db31d04dcbe6c41e74a",
+     "label": "nicknames",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 78000,
+   "after": {
+    "wait": "nicknames",
+    "ms": 500,
+    "limit_ms": 280000
+   },
    "shot": "nicknames",
    "input": [
     {
@@ -75,22 +106,43 @@
      "action": "click",
      "x": 38,
      "y": 49
+    },
+    {
+     "type": "wait_frame",
+     "hash": "49304208d4c5a68d47a973b6",
+     "label": "ace-picked",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 81000,
+   "after": {
+    "wait": "ace-picked",
+    "ms": 500,
+    "limit_ms": 300000
+   },
+   "shot": "ace-picked",
    "input": [
     {
      "type": "mouse",
      "action": "click",
      "x": 549,
      "y": 330
+    },
+    {
+     "type": "wait_frame",
+     "hash": "1fd744d6f150f18f60f848fe",
+     "label": "games",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 87000,
+   "after": {
+    "wait": "games",
+    "ms": 500,
+    "limit_ms": 320000
+   },
    "shot": "games",
    "input": [
     {
@@ -98,11 +150,21 @@
      "action": "click",
      "x": 549,
      "y": 140
+    },
+    {
+     "type": "wait_frame",
+     "hash": "1f91311e5c52726068c2121e",
+     "label": "game-preview",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 93000,
+   "after": {
+    "wait": "game-preview",
+    "ms": 500,
+    "limit_ms": 340000
+   },
    "shot": "game-preview",
    "input": [
     {
@@ -110,11 +172,21 @@
      "action": "click",
      "x": 549,
      "y": 336
+    },
+    {
+     "type": "wait_frame",
+     "hash": "7da3555c4c118d12bece1efa",
+     "label": "game-started",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 103000,
+   "after": {
+    "wait": "game-started",
+    "ms": 500,
+    "limit_ms": 360000
+   },
    "shot": "game-started",
    "input": [
     {
@@ -126,11 +198,19 @@
    ]
   },
   {
-   "ms": 110000,
+   "after": {
+    "wait": "game-started",
+    "ms": 7500,
+    "limit_ms": 380000
+   },
    "shot": "question-1"
   },
   {
-   "ms": 120000,
+   "after": {
+    "wait": "game-started",
+    "ms": 17500,
+    "limit_ms": 400000
+   },
    "shot": "question-1b"
   }
  ]
