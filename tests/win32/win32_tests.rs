@@ -15923,10 +15923,10 @@ fn load_image_unpacks_an_rle8_bitmap_into_a_dib_section() {
 }
 
 /// LoadBitmapA and LoadImageA load an RLE8 bitmap resource whose
-/// biSizeImage is 0, reading its codes to the end of the resource, as
-/// Windows 98 SE does (fixtures/probe-rle-size-zero), though GDI itself
-/// draws no codes of no size. Deus Ex's splash screen is such a bitmap,
-/// shown by a static control that loads it with LoadBitmap.
+/// biSizeImage is 0, as Windows 98 SE's do (fixtures/probe-rle-size-zero),
+/// though GDI itself draws no codes of no size. The built-in reads the
+/// codes to the end of the resource. Deus Ex's splash screen is such a
+/// bitmap, shown by a static control that loads it with LoadBitmap.
 #[test]
 fn bitmaps_load_rle8_codes_of_no_size() {
     let names: &[&str] = &["LoadBitmapA", "LoadImageA", "GetObjectA"];
@@ -15985,14 +15985,13 @@ fn bitmaps_load_rle8_codes_of_no_size() {
     assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
 }
 
-/// CreateMappedBitmap, which also loads a toolbar's bitmap, draws an
-/// RLE8 bitmap resource whose biSizeImage is 0, reading its codes to
-/// the end of the resource as LoadBitmapA does, though StretchDIBits
-/// draws no codes of no size (fixtures/probe-rle-size-zero). The probe
-/// didn't call CreateMappedBitmap: this keeps the bitmap that the
-/// built-in COMCTL32 made before GDI refused such codes.
+/// CreateMappedBitmap makes the bitmap of an RLE8 bitmap resource whose
+/// biSizeImage is 0, of the resource's size, but draws none of its
+/// codes into it: it draws them with StretchDIBits, which refuses such
+/// codes, as Windows 98 SE's COMCTL32 does
+/// (fixtures/probe-rle-size-zero).
 #[test]
-fn create_mapped_bitmap_draws_rle8_codes_of_no_size() {
+fn create_mapped_bitmap_leaves_rle8_codes_of_no_size_undrawn() {
     let names: &[&str] = &[
         "CreateMappedBitmap",
         "CreateCompatibleDC",
@@ -16021,14 +16020,15 @@ fn create_mapped_bitmap_draws_rle8_codes_of_no_size() {
         a.push(esi)?;
         a.push(edi)?;
         a.call(l.import(2))?;
-        // The top left and the bottom right pixels.
+        // The top left and the bottom right pixels aren't the codes'
+        // white.
         for (bit, (x, y)) in [(1, (0, 0)), (2, (3, 1))] {
             a.push(y)?;
             a.push(x)?;
             a.push(edi)?;
             a.call(l.import(3))?;
             a.cmp(eax, 0xFF_FFFF)?;
-            check(a, false, bit)?;
+            check(a, true, bit)?;
         }
         a.mov(eax, ebx)?;
         a.ret()

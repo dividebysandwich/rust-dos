@@ -1152,7 +1152,8 @@ fn a_stretched_rle_dib_leaves_the_pixels_it_skips() {
 /// 98 SE draws none of them: SetDIBitsToDevice returns 0, StretchDIBits
 /// GDI_ERROR, and CreateDIBitmap with CBM_INIT makes no bitmap
 /// (fixtures/probe-rle-size-zero). Deus Ex's splash screen has such
-/// codes, which LoadBitmap reads to the end of the resource.
+/// codes, which the built-in LoadBitmap reads to the end of the
+/// resource.
 #[test]
 fn rle_codes_of_no_size_draw_nothing() {
     let (mut cpu, mem, info, bits) = rle_case();

@@ -673,16 +673,14 @@ fn co_create_instance_makes_the_standard_picture_and_font() {
     }
 }
 
-/// OleLoadPicture loads a BMP file of RLE8 codes whose biSizeImage is
-/// 0, the codes running to the end of the file, as LoadImage's
-/// LR_LOADFROMFILE reads them, though GDI draws no codes of no size
-/// (fixtures/probe-rle-size-zero). The probe didn't call OleLoadPicture:
-/// this keeps the load that the built-in OLEAUT32 made before GDI
-/// refused such codes.
+/// OleLoadPicture fails a BMP file of RLE8 codes whose biSizeImage is
+/// 0 with CTL_E_INVALIDPICTURE and gives no picture, as Windows 98 SE's
+/// OLEAUT32 does, though LoadImage's LR_LOADFROMFILE loads such a file
+/// (fixtures/probe-rle-size-zero).
 #[test]
-fn ole_load_picture_loads_rle8_codes_of_no_size() {
-    // 0x00: IID_IPicture, 0x50: the object, 0x54: the stream, 0x58: a
-    // value, 0x60: a BITMAP, 0x80: the stream's data.
+fn ole_load_picture_fails_rle8_codes_of_no_size() {
+    // 0x00: IID_IPicture, 0x50: the object, 0x54: the stream, 0x80: the
+    // stream's data.
     let mut data = vec![0u8; 0x100];
     let ab = [0x8B, 0xBB, 0x00, 0xAA, 0x00, 0x30, 0x0C, 0xAB];
     put(&mut data, 0, &guid(0x7BF8_0980, 0xBF32, 0x101A, ab));
@@ -703,17 +701,13 @@ fn ole_load_picture_loads_rle8_codes_of_no_size() {
         ("KERNEL32.dll", &["ExitProcess"]),
         ("OLE32.dll", &["CreateStreamOnHGlobal"]),
         ("OLEAUT32.dll", &["OleLoadPicture"]),
-        ("GDI32.dll", &["GetObjectA"]),
     ];
     let code = program(imports, &data, |a, l| {
-        // IUnknown's Release; IPicture's get_Handle and get_Type;
-        // IStream's Write and Seek.
+        // IUnknown's Release; IStream's Write and Seek.
         const RELEASE: i32 = 2;
-        const GET_HANDLE: i32 = 3;
-        const GET_TYPE: i32 = 5;
         const WRITE: i32 = 4;
         const SEEK: i32 = 5;
-        let (object, stream, value) = (l.var(0x50), l.var(0x54), l.var(0x58));
+        let (object, stream) = (l.var(0x50), l.var(0x54));
         a.xor(ebx, ebx)?;
         let mut n = 0;
         let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
@@ -736,20 +730,8 @@ fn ole_load_picture_loads_rle8_codes_of_no_size() {
         a.push(bmp_len)?;
         a.push(stream)?;
         a.call(l.import(2))?;
-        check(a, None, 0)?;
-        method(a, object, GET_TYPE, &[l.at(0x58)])?;
-        check(a, Some(value), 1)?;
-        // The bitmap is 4 by 2 pixels (BITMAP's bmWidth and bmHeight).
-        method(a, object, GET_HANDLE, &[l.at(0x58)])?;
-        check(a, None, 0)?;
-        a.push(l.at(0x60))?;
-        a.push(24)?;
-        a.push(value)?;
-        a.call(l.import(3))?;
-        check(a, None, 24)?;
-        check(a, Some(l.var(0x64)), 4)?;
-        check(a, Some(l.var(0x68)), 2)?;
-        method(a, object, RELEASE, &[])?;
+        check(a, None, 0x800A_01E1_u32 as i32)?;
+        check(a, Some(object), 0)?;
         method(a, stream, RELEASE, &[])?;
         exit(a, l.import(0))
     });

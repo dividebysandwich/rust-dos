@@ -51,6 +51,8 @@ pub(super) const CLSID_STDPICTURE: Guid = Guid::new(
 );
 
 const E_UNEXPECTED: u32 = 0x8000_FFFF;
+/// The file isn't a picture OLEAUT32 can load.
+const CTL_E_INVALIDPICTURE: u32 = 0x800A_01E1;
 const DISP_E_UNKNOWNNAME: u32 = super::typelib::DISP_E_UNKNOWNNAME;
 const DISP_E_TYPEMISMATCH: u32 = super::variant::DISP_E_TYPEMISMATCH;
 
@@ -958,9 +960,10 @@ fn bitmap_of(cpu: &mut Cpu, w: u32, h: u32, bgra: &[u8]) -> Option<u32> {
 }
 
 /// A BMP file, at `at` in the program's memory: its DIB as a bitmap of
-/// the display's. RLE codes with biSizeImage 0, which GDI refuses, take
-/// their size from the bits to the end of the file, as LoadImage's
-/// LR_LOADFROMFILE reads them (`user32::resource::bitmap_from_dib`).
+/// the display's. RLE codes with biSizeImage 0 aren't a picture:
+/// Windows 98 SE's OLEAUT32 (2.40.4275) fails such a file with
+/// CTL_E_INVALIDPICTURE, though LoadImage's LR_LOADFROMFILE loads it
+/// (fixtures/probe-rle-size-zero).
 fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     if data.len() < 14 + 12 {
         return E_FAIL;
@@ -970,21 +973,12 @@ fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
         return E_FAIL;
     }
     let header = at + 14;
-    // A BITMAPINFOHEADER that runs past the end of the file has no
-    // biSizeImage in the block to set: the write would land past it.
-    let rle_without_size = data.len() >= 14 + 40
-        && gdi32::bitmap::read_info(cpu, header, 0, 0).is_some_and(|i| i.rle_without_size());
-    // biSizeImage: a BITMAPINFOHEADER's, as only it has RLE codes. The
-    // block is the stream's copy, which the object keeps as it was read,
-    // so the 0 goes back after.
-    if rle_without_size {
-        let codes_size = data.len() as u32 - bits;
-        cpu.bus.guest_write_32(header + 20, codes_size);
+    // Only a BITMAPINFOHEADER has RLE codes.
+    let info = data.len() >= 14 + 40;
+    if info && gdi32::bitmap::read_info(cpu, header, 0, 0).is_some_and(|i| i.rle_without_size()) {
+        return CTL_E_INVALIDPICTURE;
     }
     let bitmap = display_bitmap(cpu, header, at + bits);
-    if rle_without_size {
-        cpu.bus.guest_write_32(header + 20, 0);
-    }
     if bitmap == 0 {
         return E_FAIL;
     }

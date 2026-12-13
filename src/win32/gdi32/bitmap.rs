@@ -65,12 +65,13 @@ impl DibInfo {
     }
 
     /// RLE8 or RLE4 codes with biSizeImage 0, which give no size for
-    /// the codes. Windows 98 SE doesn't draw such a DIB: CreateDIBitmap
-    /// with CBM_INIT fails, SetDIBitsToDevice returns 0 and
-    /// StretchDIBits GDI_ERROR (fixtures/probe-rle-size-zero). Its
-    /// LoadBitmap and LoadImage load one from a resource, whose size
-    /// gives the codes' size; LoadImage's LR_LOADFROMFILE takes the
-    /// file's size the same way here.
+    /// the codes. Windows 98 SE's GDI takes none, however much memory
+    /// follows them: CreateDIBitmap with CBM_INIT and
+    /// CreateDIBPatternBrushPt fail, SetDIBits and SetDIBitsToDevice
+    /// return 0 and StretchDIBits GDI_ERROR, each changing nothing
+    /// (fixtures/probe-rle-size-zero). Its LoadBitmap and LoadImage
+    /// load one from a resource or, with LR_LOADFROMFILE, a file; here
+    /// they take the codes' size from the end of either.
     pub fn rle_without_size(&self) -> bool {
         (self.compression == BI_RLE8 || self.compression == BI_RLE4) && self.image_size == 0
     }
