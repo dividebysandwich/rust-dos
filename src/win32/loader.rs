@@ -1620,7 +1620,8 @@ fn forwarded(function: &str) -> Wanted {
 
 /// The address of the export `wanted` of the module at `base`, for
 /// GetProcAddress: forwarders are followed to DLLs the process has
-/// already, and to built-in ones, which are mapped for it.
+/// already, and to built-in ones, which are mapped for it with their
+/// imports (`map_builtin_with_imports`).
 pub(super) fn find_export(
     bus: &mut Bus,
     process: &mut Process,
@@ -1641,7 +1642,7 @@ pub(super) fn find_export(
                     None => {
                         let index = stubs::find_dll(&module_file_name(dll))?;
                         let mut memory = std::mem::take(&mut process.memory);
-                        let mapped = map_builtin(bus, &mut memory, process, index);
+                        let mapped = map_builtin_with_imports(bus, &mut memory, process, index);
                         process.memory = memory;
                         mapped?
                     }
@@ -1664,11 +1665,24 @@ pub(super) fn map_builtin_named(cpu: &mut crate::cpu::Cpu, name: &str) -> Option
     let index = stubs::find_dll(name)?;
     super::with_process(cpu, |process, bus| {
         let mut memory = std::mem::take(&mut process.memory);
-        map_system_imports(bus, &mut memory, process, index, &mut Vec::new());
-        let mapped = map_builtin(bus, &mut memory, process, index);
+        let mapped = map_builtin_with_imports(bus, &mut memory, process, index);
         process.memory = memory;
         mapped
     })
+}
+
+/// `map_builtin` of the built-in DLL `index` for the system's own needs
+/// (COM's objects, GetProcAddress's forwarders), after the built-in DLLs
+/// its Windows 98 counterpart imports (`map_system_imports`), as the
+/// LoadLibrary that Windows makes for them loads those. Its base.
+fn map_builtin_with_imports(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    process: &mut Process,
+    index: usize,
+) -> Option<u32> {
+    map_system_imports(bus, memory, process, index, &mut Vec::new());
+    map_builtin(bus, memory, process, index)
 }
 
 /// Map, to stay as `map_builtin` maps a DLL, the built-in DLLs that
