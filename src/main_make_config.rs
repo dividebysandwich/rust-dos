@@ -414,10 +414,11 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         // The almanac's [launch], with the installer chosen above.
         (None, None, installer) if stored.is_some() => {
             let stored = stored.unwrap_or_default();
-            game.comments.push(format!(
-                "[launch] from {}: the game's program and installer its players gave.",
-                almanac::SITE
-            ));
+            let what = match (&stored.installer, &make.installer) {
+                (Some(_), None) => "the game's program and its installer",
+                _ => "the game's program",
+            };
+            game.comments.push(format!("[launch]: {} from {}.", what, almanac::SITE));
             let launch = Launch {
                 game: stored.game,
                 folder: game_folder.flatten(),
