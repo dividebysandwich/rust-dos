@@ -658,14 +658,15 @@ pub(super) fn unmake_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     if full.starts_with("\\\\") {
         return Err(ERROR_BAD_NETPATH);
     }
-    // Segments made only of dots and spaces (". ", ".. ", "...") do not
-    // fold to "." / ".." in Win32 RemoveDirectoryA; Windows 98 SE refuses
-    // them with ERROR_ACCESS_DENIED (5).
+    // Trailing-space dot segments (". ", ".. ") would otherwise fold to
+    // "." / ".." in `DiskController::dos_component`; Windows 98 SE returns
+    // ERROR_ACCESS_DENIED (5) for ". " instead of ERROR_CURRENT_DIRECTORY
+    // (`tests/win32/data/win98-remove-directory.txt`).
     if full
         .get(3..)
         .unwrap_or("")
         .split('\\')
-        .any(|p| !p.is_empty() && p.trim_end_matches(['.', ' ']).is_empty())
+        .any(|p| p != "." && p != ".." && matches!(p.trim_end_matches(' '), "." | ".."))
     {
         return Err(ERROR_ACCESS_DENIED);
     }
