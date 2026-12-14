@@ -1,37 +1,54 @@
 # Program Manager groups on Windows 98 SE
 
 Invention Studio's installer makes shortcuts by DDE and asks the player
-to double-click one. This probe uses only its own disposable group and
+to double-click one. This probe uses only its own disposable groups and
 shortcuts, on a private Windows 98 SE disk. It asks Explorer's PROGMAN
-server to create and change a group, enumerates its list view and asks
-for the item count after each operation. A double-click near the top
-left of the list opens the one item, which starts the same program with
-`/item` to leave a marker in the guest. The log records whether the
-marker appeared. The program deletes that marker and sends Home and
-Enter to check keyboard activation as well.
+server to create and change a group and queries its list on return and
+after pumping messages for 5.2 seconds. Those two samples don't rule
+out transient windows or predict when another machine will repaint.
 
 Run `build.cmd` from a build folder in a Visual Studio 2019 x86 developer
-prompt. Run from the repository root with the resulting group.exe and
-the standard machine in [guest-probes.md](../../docs/guest-probes.md).
+prompt with Python on PATH. It creates two solid icons, a program with
+both icons as resources and the same program without any. Run from the
+repository root with the resulting executables and the standard machine
+in [guest-probes.md](../../docs/guest-probes.md).
 
 ```sh
 rust-dos-lock shared --name guest-probe-progman -- \
     python tools/guest_probe.py --kind windows --image w98se.img \
     --put 'build/group.exe=C:\GROUP\GROUP.EXE' \
+    --put 'build/bare.exe=C:\GROUP\BARE.EXE' \
     --run 'C:\GROUP\GROUP.EXE' --log 'C:\GROUP\GROUP.TXT' --done done \
     --out fixtures/probe-progman-items/results-win98se-86box.txt
 ```
 
-On Windows 98 SE in 86Box, the group contains a visible SysListView32
-with a large image list. Each AddItem adds an entry, and DeleteItem
-and ReplaceItem each remove one. Reopening with ShowGroup shows the
-remaining entry after the group window was closed. DeleteGroup closes
-the open window. Both a double-click and Enter start the shortcut.
-Resizing the window to 230 by 220 and adding entries up to six shows a
-vertical scroll bar, gone when empty. Deleting and immediately creating
-the group, together or in two requests, leaves an empty group visible.
-Creating and then deleting it together leaves no group window. This
-last case can also cause Explorer to report an inaccessible folder, so
-the probe checks it last. The list's immediate parent on this
-installation is ATL Shell Embedding. No handles, icons or system files
-are recorded.
+## What the log checks
+
+- The first and second shortcuts run the probe with different arguments.
+  Each run appends one byte to its own counter file. Both start at zero.
+  Double-clicking an empty spot leaves both at zero. Double-clicking
+  item 1 increments only the second. Enter increments it again after
+  deletions moved the selected item to index 0, without a Home key.
+- The item queries compare the labels with the probe's own titles.
+  Before selection, the center of the first icon matches the target's
+  red icon and the second matches the explicit green icon at index 1.
+  Selection changes the color. The third target has no resources.
+  Its icon paints and its image index matches SHGetFileInfo's fallback.
+  Only comparisons are recorded, never pixels or icon data.
+- The 32 by 32 normal image list belongs to a visible SysListView32
+  inside ATL Shell Embedding. The list fills that parent, less its
+  scroll bar. Explorer also has a toolbar, status bar and Web View.
+  The built-in shell omits those decorations and gives their space
+  to the list. The probe records client bounds before and after a
+  resize, and checks vertical scrolling at six and zero items.
+- The list can still have the previous item count when DDE returns.
+  After the changes settle, the selection and focus follow the same
+  item through additions, repeat shows, a second group's edits and
+  deletions. Replacing the last item leaves an empty list. Reopening
+  a populated group focuses item 0 without selecting it.
+- Recreating a populated group in the same request as deletion leaves
+  an empty group visible. Immediate recreation in another request also
+  leaves the group visible. Deletion alone closes it. Creating and
+  then deleting the group in one request leaves no group in either
+  sample. The foreground dialog check records only the window class,
+  without identifying its contents.

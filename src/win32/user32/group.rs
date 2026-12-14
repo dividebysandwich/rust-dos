@@ -13,6 +13,7 @@ use crate::win32::shell32::progman;
 // DeleteGroup returns before the client dispatches this message.
 // A later CreateGroup may already have reused the same window.
 const CHECK_DELETED: u32 = message::WM_APP + 1;
+const UPDATE_ITEMS: u32 = message::WM_APP + 2;
 const VIEW: &str = "SHELLDLL_DefView";
 const HOST: &str = "ATL Shell Embedding";
 const LIST: &str = "SysListView32";
@@ -41,6 +42,9 @@ pub(crate) fn is_host(cpu: &Cpu, hwnd: u32) -> bool {
 }
 
 fn make_view(cpu: &mut Cpu, folder: u32) -> Option<u32> {
+    // new_system skips CreateWindow's class loading. The installer
+    // needn't import the DLL that supplies ListViewWndProc itself.
+    crate::win32::loader::map_builtin_named(cpu, "COMCTL32.DLL")?;
     let w = user(cpu).window(folder)?;
     let (tid, pid) = (w.tid, w.pid);
     let rect = Rect::sized(0, 0, w.client.width(), w.client.height());
@@ -48,7 +52,7 @@ fn make_view(cpu: &mut Cpu, folder: u32) -> Option<u32> {
     let mut parent = folder;
     // The host gives the list the whole client area. The shell's
     // optional Web View decoration isn't implemented.
-    for (name, style) in [(VIEW, 0x56010000), (HOST, 0x56000000), (LIST, 0x56000240)] {
+    for (name, style) in [(VIEW, 0x56010000), (HOST, 0x50000000), (LIST, 0x56000240)] {
         let wnd_proc = if name == LIST {
             comctl32::address_of("ListViewWndProc")
         } else {
@@ -83,8 +87,13 @@ fn make_view(cpu: &mut Cpu, folder: u32) -> Option<u32> {
 }
 
 pub(super) fn opened(cpu: &mut Cpu, folder: u32) {
-    if let Some(list) = list_of(cpu, folder).or_else(|| make_view(cpu, folder)) {
-        refresh(cpu, folder, list);
+    if list_of(cpu, folder)
+        .or_else(|| make_view(cpu, folder))
+        .is_some()
+    {
+        // Leave the contents to the message pump. A DDE reply can
+        // arrive while the control still shows the previous count.
+        message::post_window_notification(cpu, folder, UPDATE_ITEMS, 0, 0);
     }
 }
 
@@ -94,9 +103,9 @@ fn lookup(cpu: &Cpu, dir: &str) -> Option<u32> {
 
 pub(crate) fn changed(cpu: &mut Cpu, dir: &str) {
     if let Some(folder) = lookup(cpu, dir)
-        && let Some(list) = list_of(cpu, folder)
+        && list_of(cpu, folder).is_some()
     {
-        refresh(cpu, folder, list);
+        message::post_window_notification(cpu, folder, UPDATE_ITEMS, 0, 0);
     }
 }
 
@@ -135,6 +144,12 @@ fn refresh(cpu: &mut Cpu, folder: u32, list: u32) {
 pub(super) fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, msg, lp) = (args[0], args[1], args[3]);
     match msg {
+        UPDATE_ITEMS => {
+            if let Some(list) = list_of(cpu, hwnd) {
+                refresh(cpu, hwnd, list);
+            }
+            return Some(0);
+        }
         CHECK_DELETED => {
             if list_of(cpu, hwnd).is_some()
                 && let Some(w) = user(cpu).window(hwnd)

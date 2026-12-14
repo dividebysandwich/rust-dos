@@ -1164,20 +1164,44 @@ pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<
         super::imagelist::destroy(cpu, images);
         return;
     };
-    if lv.himl_normal != 0 {
+    let opening = lv.himl_normal == 0;
+    if !opening {
         super::imagelist::destroy(cpu, lv.himl_normal);
     }
     lv.himl_normal = images;
     lv.icon_size = layout::icon_size_of(cpu, images, false);
     lv.icon_spacing = layout::default_spacing(cpu, &lv);
+    // Explorer keeps the selection and focus on the same shortcuts
+    // across DDE updates, even when removing an earlier entry shifts
+    // the indices. The titles are file names without their suffix.
+    let index = |old: i32| {
+        lv.items
+            .get(old as usize)
+            .and_then(|it| items.iter().position(|new| new.text == it.text))
+            .map_or(-1, |i| i as i32)
+    };
+    // Opening a populated group focuses its first item without
+    // selecting it. Adding an item to an open empty group doesn't.
+    let focused = if opening && !items.is_empty() {
+        0
+    } else {
+        index(lv.focused)
+    };
+    let mark = index(lv.mark);
+    let selected: Vec<i32> = lv.selected_items().into_iter().map(index).collect();
     lv.items = items;
     // The paint task can call SetScrollInfo and dispatch the
     // resulting messages. Refresh its ranges even after first paint.
     lv.no_item_metrics = true;
-    lv.focused = -1;
+    lv.focused = focused;
     lv.hot = -1;
-    lv.mark = -1;
+    lv.mark = mark;
     lv.selection.clear();
+    for i in selected {
+        if i >= 0 {
+            lv.select_range(i, i + 1);
+        }
+    }
     let client = user32::user(cpu).screen_client(hwnd);
     lv.list = Rect::sized(0, 0, client.width(), client.height());
     layout::update_item_size(cpu, hwnd, &mut lv);

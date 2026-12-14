@@ -387,7 +387,7 @@ fn program_manager_shows_the_shortcuts_it_makes_through_ddeml() {
     let command = b"[CreateGroup(Games)][AddItem(C:\\T.EXE,Test)]\
         [AddItem(C:\\SUB DIR\\G.EXE -x,Game)]\
         [AddItem(\"WINHELP.EXE C:\\T.HLP\",Help)]\0";
-    let mut data = vec![0u8; 0x100];
+    let mut data = vec![0u8; 0x120];
     // 0x00: the instance, 0x04: the result.
     put(&mut data, 0x10, b"PROGMAN\0");
     put(&mut data, 0x20, command);
@@ -412,7 +412,8 @@ fn program_manager_shows_the_shortcuts_it_makes_through_ddeml() {
                 "GetClassNameA",
             ],
         ),
-        ("KERNEL32.dll", &["lstrcmpiA"]),
+        ("KERNEL32.dll", &["lstrcmpiA", "Sleep"]),
+        ("USER32.dll", &["PeekMessageA", "DispatchMessageA"]),
     ];
     let code = program(imports, &data, |a, l| {
         // The DDE callback's address in EBP: it answers 0 to all.
@@ -454,8 +455,22 @@ fn program_manager_shows_the_shortcuts_it_makes_through_ddeml() {
         a.push(l.at(0x20))?;
         a.call(l.import(4))?;
         check_nonzero(a, 2)?;
-        // The group must show the shortcuts before setup returns.
-        // See fixtures/probe-progman-items.
+        // Let Explorer process its changes as the installer pumps
+        // messages. The list can still have the previous item count
+        // when DDE returns (fixtures/probe-progman-items).
+        let mut pump = a.create_label();
+        let mut idle = a.create_label();
+        a.mov(ebp, 104)?;
+        a.set_label(&mut pump)?;
+        call(a, l.import(14), &[l.at(0x100), 0, 0, 0, 1])?;
+        a.test(eax, eax)?;
+        a.je(idle)?;
+        call(a, l.import(15), &[l.at(0x100)])?;
+        a.jmp(pump)?;
+        a.set_label(&mut idle)?;
+        call(a, l.import(13), &[50])?;
+        a.dec(ebp)?;
+        a.jnz(pump)?;
         call(a, l.import(7), &[l.at(0xA0), l.at(0xB0)])?;
         // Explorer can host the list inside its Web View.
         let mut enumerate = a.create_label();
