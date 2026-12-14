@@ -1851,6 +1851,17 @@ fn realize_sized(cpu: &mut Cpu, log: &Log, height: i32, width: i32) -> Realized 
     realize_with(log, &sys, height, width, &mut |style| outlines::of(cpu, style))
 }
 
+/// Does the screen font mapper keep the requested face? A name such
+/// as "Arial Cyr" still names Arial. Dialogs fall back to SYSTEM_FONT
+/// when the selected face differs.
+pub(crate) fn keeps_face(cpu: &mut Cpu, log: &[u8]) -> bool {
+    let name = Log::of(log).face;
+    let selected = realize_log(cpu, log);
+    selected.face.eq_ignore_ascii_case(&name)
+        || face_named(&name)
+            .is_some_and(|(i, _)| selected.face.eq_ignore_ascii_case(FACES[i].name))
+}
+
 /// A new HFONT of the LOGFONTA `log` (60 bytes), for a built-in DLL.
 pub fn new_font(cpu: &mut Cpu, mut log: Vec<u8>) -> u32 {
     log.resize(60, 0);

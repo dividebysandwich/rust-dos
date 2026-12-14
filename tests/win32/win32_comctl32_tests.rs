@@ -202,6 +202,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
         ],
     ),
     ("USER32.DLL", &["GetDlgItemTextA"]),
+    ("GDI32.DLL", &["GetObjectA"]),
 ];
 
 /// The import slot of `name`.
@@ -3512,6 +3513,60 @@ fn dialog_template(ex_form: bool, style: u32, ex: u32, at: [i16; 2], size: [i16;
         t.extend(c.to_le_bytes());
     }
     t
+}
+
+/// GetObjectA of WM_GETFONT on Windows 98 SE, as measured in
+/// fixtures/probe-dialog-units. The requested weight survives only
+/// in the 3.10 program. Eight-point MS Sans Serif also loses italic
+/// in the 4.0 program, while Arial keeps the requested character set.
+#[test]
+fn extended_dialog_fonts_follow_the_program_version_and_face() {
+    use Arg::*;
+    const FONT: u32 = FREE + 0x80;
+    let calls = [
+        call("GetModuleHandleA", &[I(0)]),
+        call(
+            "CreateDialogIndirectParamA",
+            &[Res(0), At(FREE), I(0), I(0), I(0)],
+        ),
+        send(1, 0x31, I(0), I(0)),
+        call("GetObjectA", &[Res(2), I(60), At(FONT)]),
+        call("GetStockObject", &[I(17)]), // DEFAULT_GUI_FONT
+        call("GetStockObject", &[I(13)]), // SYSTEM_FONT
+    ];
+    for face in ["MS Sans Serif", "Arial", "MS Serif"] {
+        let mut t = dialog_template(true, 0x8000_0000, 0, [10, 10], [227, 174]);
+        t.truncate(34); // through the point size
+        t.extend(700u16.to_le_bytes());
+        t.extend([1, 204]); // italic, Cyrillic
+        for c in face.encode_utf16().chain([0]) {
+            t.extend(c.to_le_bytes());
+        }
+        let mut d = data();
+        put(&mut d, FREE, &t);
+        let (mut exe, at) = program(&d, &calls);
+        let pe = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+        for (major, minor, weight) in [(3u8, 10, 700), (4, 0, 400)] {
+            exe[pe + 72..pe + 76].copy_from_slice(&[major, 0, minor, 0]);
+            let (cpu, base) = run_program("dialog_fonts", (exe.clone(), at));
+            let addr = base + FONT;
+            let r = results(&cpu, base, calls.len());
+            assert_eq!(r[3], 60);
+            assert_eq!(r[2] == r[4], face == "MS Sans Serif" && major == 4);
+            assert_eq!(r[2] == r[5], face == "MS Serif");
+            if face == "MS Serif" {
+                continue;
+            }
+            assert_eq!(peek(&cpu, addr + 16), weight, "{face} {major}");
+            let flags = if face == "Arial" {
+                0xCC00_0001
+            } else {
+                u32::from(major == 3)
+            };
+            assert_eq!(peek(&cpu, addr + 20), flags, "{face} {major}");
+            assert_eq!(peek(&cpu, addr + 24), 0);
+        }
+    }
 }
 
 #[test]

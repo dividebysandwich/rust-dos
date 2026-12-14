@@ -712,6 +712,7 @@ struct Header {
     point: u16,
     weight: u16,
     italic: u8,
+    charset: u8,
     face: Vec<u16>,
     /// Where the first control is.
     items: u32,
@@ -789,7 +790,8 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
     let (menu, next) = name_at(cpu, p);
     let (class, next) = name_at(cpu, next);
     let (caption, mut p) = wide_string(cpu, next);
-    let (mut point, mut weight, mut italic, mut face) = (0, 0, 0, Vec::new());
+    let (mut point, mut weight, mut face) = (0, 0, Vec::new());
+    let (mut italic, mut charset) = (0, nls::DEFAULT_CHARSET);
     if style & DS_SETFONT != 0 {
         point = r16(cpu, p);
         p += 2;
@@ -797,7 +799,7 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
         if point != 0x7FFF {
             if ex_form {
                 weight = r16(cpu, p);
-                italic = r16(cpu, p + 2) as u8;
+                [italic, charset] = r16(cpu, p + 2).to_le_bytes();
                 p += 4;
             }
             let (f, next) = wide_string(cpu, p);
@@ -824,6 +826,7 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
         point,
         weight,
         italic,
+        charset,
         face,
         items: (p + 3) & !3,
     })
@@ -938,33 +941,51 @@ fn put_name(cpu: &mut Cpu, at: u32, size: u32, name: &Res, number_as_text: bool)
     }
 }
 
-/// The LOGFONTA of a template's font, its face's name in the system's
-/// ANSI code page.
-fn template_font(cpu: &Cpu, h: &Header, instance: u32) -> Vec<u8> {
+/// The font selected for the dialog and given out by WM_GETFONT.
+fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     let page = nls::ansi(cpu);
     if h.point == 0x7FFF {
-        return super::sysparams::sans_serif(cpu, false);
+        let log = super::sysparams::sans_serif(cpu, false);
+        return gdi32::font::new_font(cpu, log);
     }
     // Points to pixels at 96 dots an inch, negative for the em height.
     let pixels = mul_div(h.point as i16 as i32, 96, 72);
-    // A standard template names a face and a size only. Windows 98
-    // uses bold for programs made for Windows 3.x, including when
-    // measuring the dialog units (fixtures/probe-dialog-units).
-    let mut log = if h.ex_form {
-        let charset = gdi32::font::DEFAULT_CHARSET;
-        let mut log = gdi32::font::logfont(-pixels, 0, h.weight as i32, charset, 0, "");
-        log[20] = h.italic;
-        log[26] = 2; // PROOF_QUALITY
-        log
-    } else {
-        let win3 = window::expects_win3(cpu, super::current_pid(cpu), current_tid(cpu), instance);
-        let weight = if win3 { 700 } else { 400 };
-        gdi32::font::logfont(-pixels, 0, weight, 0, 0, "")
+    // Windows 98 uses bold for Windows 3.x programs, or their
+    // explicit weight in an extended template. For newer programs
+    // it uses normal weight even with an explicit request. See
+    // fixtures/probe-dialog-units.
+    let win3 = window::expects_win3(cpu, super::current_pid(cpu), current_tid(cpu), instance);
+    let weight = match (win3, h.ex_form) {
+        (true, false) => 700,
+        (true, true) => h.weight as i32,
+        (false, _) => 400,
     };
     let face = ansi(page, &h.face);
-    let n = face.len().min(31);
-    log[28..28 + n].copy_from_slice(&face[..n]);
-    log
+    // These names give the system's MS Sans Serif. A 4.0 program
+    // gets the stock GUI font at 8 points even when it asks for
+    // italic. Other sizes keep their own logical font.
+    let sans = face.eq_ignore_ascii_case(b"Helv")
+        || face.eq_ignore_ascii_case(b"MS Shell Dlg")
+        || face.eq_ignore_ascii_case(b"MS Sans Serif");
+    if sans && !win3 && h.point == 8 {
+        return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
+    }
+    let charset = if sans || h.charset == nls::DEFAULT_CHARSET {
+        nls::current(cpu).charset
+    } else {
+        h.charset
+    };
+    let mut log = gdi32::font::logfont(-pixels, 0, weight, charset, 0, "MS Sans Serif");
+    log[20] = h.italic;
+    if !sans {
+        log[28..].fill(0);
+        let n = face.len().min(31);
+        log[28..28 + n].copy_from_slice(&face[..n]);
+        if !gdi32::font::keeps_face(cpu, &log) {
+            return gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT);
+        }
+    }
+    gdi32::font::new_font(cpu, log)
 }
 
 // The task.
@@ -1250,8 +1271,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             let (mut xb, mut yb) = base_units(cpu);
             if !msgbox && h.style & DS_SETFONT != 0 {
-                let log = template_font(cpu, &h, t.var(C_INST));
-                let font = gdi32::add(cpu, Kind::Font { font: Font { log } });
+                let font = template_font(cpu, &h, t.var(C_INST));
                 t.set(C_FONT, font);
                 if font != 0 {
                     let (cx, cy) = char_dimensions(cpu, font);
