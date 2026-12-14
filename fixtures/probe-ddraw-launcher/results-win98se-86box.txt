@@ -1,0 +1,33 @@
+launcher hr=00000000 fg=own active=own focus=own visible=1
+destroyed hr=00000000 fg=none active=none focus=none visible=0
+child hr=00000000 fg=other active=none focus=none visible=0
+SetActiveWindow hr=00000000 fg=own active=own focus=own visible=0
+launcher hr=00000000 fg=own active=own focus=own visible=1
+destroyed hr=00000000 fg=other active=none focus=none visible=0
+child hr=00000000 fg=other active=none focus=none visible=0
+plain SetActiveWindow hr=00000000 fg=own active=own focus=own visible=0
+launcher hr=00000000 fg=own active=own focus=own visible=1
+destroyed hr=00000000 fg=other active=none focus=none visible=0
+child hr=00000000 fg=other active=none focus=none visible=0
+SetFocus hr=00000000 fg=own active=own focus=own visible=0
+launcher hr=00000000 fg=own active=own focus=own visible=1
+destroyed hr=00000000 fg=other active=none focus=none visible=0
+child hr=00000000 fg=other active=none focus=none visible=0
+DirectDrawCreateEx hr=00000000 fg=other active=none focus=none visible=0
+SetCooperativeLevel hr=00000000 fg=own active=own focus=own visible=0
+SetDisplayMode hr=00000000 fg=own active=own focus=own visible=1
+launcher hr=00000000 fg=own active=own focus=own visible=1
+child hr=00000000 fg=other active=none focus=none visible=0
+SetActiveWindow hr=00000000 fg=own active=own focus=own visible=0
+launcher hr=00000000 fg=own active=own focus=own visible=1
+child hr=00000000 fg=other active=none focus=none visible=0
+plain SetActiveWindow hr=00000000 fg=own active=own focus=own visible=0
+launcher hr=00000000 fg=own active=own focus=own visible=1
+child hr=00000000 fg=other active=none focus=none visible=0
+SetFocus hr=00000000 fg=own active=own focus=own visible=0
+launcher hr=00000000 fg=own active=own focus=own visible=1
+child hr=00000000 fg=other active=none focus=none visible=0
+DirectDrawCreateEx hr=00000000 fg=other active=none focus=none visible=0
+SetCooperativeLevel hr=00000000 fg=own active=own focus=own visible=0
+SetDisplayMode hr=00000000 fg=own active=own focus=own visible=1
+done

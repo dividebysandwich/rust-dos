@@ -6406,6 +6406,93 @@ fn start_programs_using(
     cpu.errorlevel
 }
 
+/// Bob the Builder's launcher destroys its window, starts the game
+/// and waits. The game activates its hidden window before it acquires
+/// the mouse. The launcher can also leave its window up. In either
+/// case the child takes the foreground (fixtures/probe-ddraw-launcher).
+#[test]
+fn the_launched_game_takes_the_foreground_before_showing_its_window() {
+    for destroy in [false, true] {
+        for activate in ["SetActiveWindow", "SetFocus"] {
+            let imports: &[(&str, &[&str])] = &[
+                (
+                    "USER32.DLL",
+                    &["CreateWindowExA", activate, "GetForegroundWindow"],
+                ),
+                ("KERNEL32.DLL", &["ExitProcess"]),
+            ];
+            let child = program(BASE, false, imports, b"STATIC\0", |a, l| {
+                // A hidden top-level window with WS_EX_TOPMOST.
+                for v in [0, 0, 0, 0, 480, 640, 0, 0, 0, 0, l.at(0) as i32, 8] {
+                    a.push(v)?;
+                }
+                a.call(l.import(0))?;
+                a.mov(esi, eax)?;
+                a.push(esi)?;
+                a.call(l.import(1))?;
+                a.call(l.import(2))?;
+                a.cmp(eax, esi)?;
+                a.sete(al)?;
+                a.movzx(eax, al)?;
+                a.test(esi, esi)?;
+                a.cmovz(eax, esi)?;
+                a.push(eax)?;
+                a.call(l.import(3))?;
+                a.int3()
+            });
+            let imports: &[(&str, &[&str])] = &[
+                ("USER32.DLL", &["CreateWindowExA", "DestroyWindow"]),
+                (
+                    "KERNEL32.DLL",
+                    &[
+                        "CreateProcessA",
+                        "WaitForSingleObject",
+                        "GetExitCodeProcess",
+                        "ExitProcess",
+                    ],
+                ),
+            ];
+            let mut data = [0; 128];
+            data[..13].copy_from_slice(b"STATIC\0C.EXE\0");
+            data[16] = 68;
+            let parent = program(BASE, false, imports, &data, |a, l| {
+                for v in [0, 0, 0, 0, 240, 320, 0, 0, 0x9000_0000u32] {
+                    a.push(v as i32)?;
+                }
+                a.push(0)?;
+                a.push(l.at(0) as i32)?;
+                a.push(0)?;
+                a.call(l.import(0))?;
+                if destroy {
+                    a.push(eax)?;
+                    a.call(l.import(1))?;
+                }
+                // PROCESS_INFORMATION at 88, STARTUPINFO at 16.
+                a.push(l.at(88) as i32)?;
+                a.push(l.at(16) as i32)?;
+                for _ in 0..6 {
+                    a.push(0)?;
+                }
+                a.push(l.at(7) as i32)?;
+                a.push(0)?;
+                a.call(l.import(2))?;
+                a.push(-1)?;
+                a.push(dword_ptr(l.at(88)))?;
+                a.call(l.import(3))?;
+                a.push(l.at(104) as i32)?;
+                a.push(dword_ptr(l.at(88)))?;
+                a.call(l.import(4))?;
+                a.push(dword_ptr(l.at(104)))?;
+                a.call(l.import(5))?;
+                a.int3()
+            });
+            let mut cpu = machine_with("launcher_focus", &[("T.EXE", parent), ("C.EXE", child)]);
+            assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+            assert_eq!(cpu.errorlevel, 1, "{activate}, destroy={destroy}");
+        }
+    }
+}
+
 #[test]
 fn a_program_starts_another_and_waits_for_its_exit_code() {
     let code = start_child("child_process", "C.EXE an argument", "C.EXE", &[]);
