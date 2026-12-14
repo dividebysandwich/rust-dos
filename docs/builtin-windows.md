@@ -129,7 +129,10 @@ brings what the built-in Windows lacks:
   install Video for Windows 1.1e if it offers to. A setup that compares
   versions finds the built-in files newer and keeps them, and a copy
   that replaces them isn't loaded either, so the 16-bit Indeo codecs it
-  brings aren't used (#2306).
+  brings aren't used (#2306). A Win16 program can register its own
+  callback with MSVIDEO.ICInstall, look it up, open it and send it
+  messages. Registering a driver by file name makes the name visible
+  to ICInfo but does not load a driver DLL.
 - **MSXML 3 (`msxml3.dll`):** let the setup install it. Under
   `win32_version=98` and `98se` the built-in Windows has the MSXML.DLL
   of Windows 98 SE's Internet Explorer 5, whose XML DOM document

@@ -21,6 +21,7 @@
 //! (videoOpen and the rest) aren't there yet.
 
 use super::builtin::{Def, cdecl, missing, rust, variable, win32};
+use super::icm;
 use super::ole2::ole_guid;
 use crate::cpu::{Cpu, Seg};
 use crate::win32::vfw::{avifil32, msvfw32};
@@ -201,10 +202,10 @@ pub static MSVIDEO: Def = Def {
         win32("DrawDibStop", 119, "w", V, "DrawDibStop", b'b'),
         missing("DrawDibGetBuffer", 120),
         rust("ICInfo", 200, "llp", ic_info),
-        missing("ICInstall", 201),
-        missing("ICRemove", 202),
-        win32("ICOpen", 203, "llw", V, "ICOpen", b'w'),
-        win32("ICClose", 204, "w", V, "ICClose", b'w'),
+        rust("ICInstall", 201, "llllw", icm::install),
+        rust("ICRemove", 202, "llw", icm::remove),
+        rust("ICOpen", 203, "llw", icm::open),
+        rust("ICClose", 204, "w", icm::close),
         rust("ICSendMessage", 205, "wwll", ic_send_message),
         missing("ICOpenFunction", 206),
         cdecl("_ICMessage", 207, "www", ic_message),
@@ -309,12 +310,24 @@ fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if at == 0 {
         return Some(0);
     }
+    if let Some(result) = icm::info(cpu, kind, handler, at) {
+        return result;
+    }
     let Some((block, wide)) = scratch(cpu, ICINFO_32) else {
         return Some(0);
+    };
+    let handler = if handler < 256 {
+        handler.saturating_sub(icm::count(cpu, kind))
+    } else {
+        handler
     };
     let found = msvfw32::ic_info(cpu, &[kind, handler, wide]).unwrap_or(0);
     if found != 0 {
         icinfo_to_16(cpu, wide, at);
+    } else if handler >= 256 {
+        super::write_32(cpu, at + 4, kind);
+        super::write_32(cpu, at + 8, handler);
+        super::write_32(cpu, at + 20, 0x104);
     }
     super::global::free(cpu, block);
     Some(found)
@@ -387,6 +400,9 @@ fn ic_send_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [hic, msg, dw1, dw2] = args[..] else {
         unreachable!()
     };
+    if let Some(result) = icm::send(cpu, hic, msg, dw1, dw2) {
+        return result;
+    }
     let first = if points_to_a_structure(msg) {
         super::linear(cpu, dw1)
     } else {

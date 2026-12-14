@@ -1,0 +1,86 @@
+other type=1 calls=0
+message=20482 id=0 driver=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+info=1 calls=1
+type=63646976 handler=7A787071 version=0000007B
+message=20482 id=0 driver=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+message=3 id=0 driver=1
+size=36 type=74736574 handler=7A787071 flags=00000002
+open=1 calls=3
+message=16385 id=7 driver=1
+send=42 calls=4
+message=4 id=7 driver=1
+close=0 calls=5
+remove other=1 calls=5
+info=0 calls=5
+type=74736574 handler=7A787071 version=00000104
+open=0 calls=5
+remove absent=1 calls=5
+info=0 calls=5
+type=63646976 handler=7A787071 version=00000104
+open=0 calls=5
+install=1 calls=5
+message=20482 id=0 driver=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+info=1 calls=6
+type=63646976 handler=7A787071 version=0000007B
+message=20482 id=0 driver=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+message=3 id=0 driver=1
+size=36 type=63646976 handler=7A787071 flags=00000002
+open=1 calls=8
+message=16385 id=7 driver=1
+send=42 calls=9
+message=4 id=7 driver=1
+close=0 calls=10
+message=20482 id=0 driver=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+by index=1 calls=11
+first is ours=1 calls=11
+duplicate=1 calls=11
+remove=1 calls=11
+info=0 calls=11
+type=63646976 handler=7A787071 version=00000104
+open=0 calls=11
+remove again=1 calls=11
+install no name=1 calls=11
+message=20482 id=0 driver=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+info=1 calls=12
+type=63646976 handler=7A787071 version=0000007B
+message=20482 id=0 driver=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+message=3 id=0 driver=1
+size=36 type=63646976 handler=7A787071 flags=00000002
+open=0 calls=14
+remove uppercase=1 calls=14
+info=0 calls=14
+type=63646976 handler=7A787071 version=00000104
+open=0 calls=14
+remove lowercase=1 calls=14
+null=1 calls=14
+remove null=1 calls=14
+invalid=0 calls=14
+remove invalid=1 calls=14
+driver=1 calls=14
+drivers=0 calls=14
+drivers32=0 calls=14
+info=1 calls=14
+type=63646976 handler=7A787071 version=00000104
+open=0 calls=14
+driver name=1 calls=14
+remove driver=1 calls=14
+drivers=0 calls=14
+drivers32=0 calls=14
+info=0 calls=14
+type=63646976 handler=7A787071 version=00000104
+open=0 calls=14
+done

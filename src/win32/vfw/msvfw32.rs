@@ -319,7 +319,7 @@ const ICERR_BADHANDLE: u32 = -8i32 as u32;
 /// at its next call, where 0 tells it that no codec does the job.
 /// Rent-A-Hero opens `vidc`/`IV50` to see that Indeo 5 is there before
 /// it starts, and stops when it isn't.
-fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, mode] = args else {
         unreachable!()
     };
@@ -336,7 +336,7 @@ fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// A new handle to the codec `fourcc` (in capitals), with no decoder
 /// yet.
-fn open(cpu: &mut Cpu, fourcc: u32) -> u32 {
+pub(crate) fn open(cpu: &mut Cpu, fourcc: u32) -> u32 {
     let vfw = &mut crate::win32::process(cpu).vfw;
     let slot = super::free_slot(&mut vfw.codecs);
     vfw.codecs[slot] = Some(fourcc);
