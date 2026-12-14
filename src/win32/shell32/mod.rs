@@ -17,7 +17,7 @@ mod info;
 mod link;
 pub(crate) use link::SHORTCUT_SAVED;
 mod pidl;
-mod progman;
+pub(crate) mod progman;
 mod shortcut;
 
 use super::com;

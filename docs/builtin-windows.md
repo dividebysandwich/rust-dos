@@ -270,6 +270,10 @@ window, so the setup ends without an error. On Windows 98 SE the
 Explorer a program starts also ends with exit code 1, and a window for
 the folder stays open after it.
 
+Setups that send Program Manager commands instead open a group
+window. It shows the shortcuts in the group as large icons. Double-click
+a shortcut to open it. The group window closes when the setup exits.
+
 ### Notepad
 
 `C:\WINDOWS\NOTEPAD.EXE` is there, as on Windows 98, and the

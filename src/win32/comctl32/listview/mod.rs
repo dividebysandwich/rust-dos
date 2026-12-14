@@ -234,7 +234,7 @@ pub(super) const LVN_DELETEALLITEMS: u32 = nc(-104);
 pub(super) const LVN_COLUMNCLICK: u32 = nc(-108);
 pub(super) const LVN_BEGINDRAG: u32 = nc(-109);
 pub(super) const LVN_ODCACHEHINT: u32 = nc(-113);
-pub(super) const LVN_ITEMACTIVATE: u32 = nc(-114);
+pub(crate) const LVN_ITEMACTIVATE: u32 = nc(-114);
 pub(super) const LVN_KEYDOWN: u32 = nc(-155);
 pub(super) const LVN_BEGINLABELEDITW: u32 = nc(-175);
 pub(super) const LVN_ENDLABELEDITW: u32 = nc(-176);
@@ -1154,6 +1154,32 @@ pub(crate) fn init_system(cpu: &mut Cpu, hwnd: u32, parent: u32, style: u32, hea
     lv.map_view();
     lv.icon_spacing = layout::default_spacing(cpu, &lv);
     layout::save_text_metrics(cpu, hwnd, &mut lv);
+    put(cpu, hwnd, lv);
+}
+
+/// Replace a shell view's items after the folder changed. No
+/// application owns these items or needs insert notifications.
+pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<Item>) {
+    let Some(mut lv) = get(cpu, hwnd) else {
+        super::imagelist::destroy(cpu, images);
+        return;
+    };
+    if lv.himl_normal != 0 {
+        super::imagelist::destroy(cpu, lv.himl_normal);
+    }
+    lv.himl_normal = images;
+    lv.icon_size = layout::icon_size_of(cpu, images, false);
+    lv.icon_spacing = layout::default_spacing(cpu, &lv);
+    lv.items = items;
+    lv.focused = -1;
+    lv.hot = -1;
+    lv.mark = -1;
+    lv.selection.clear();
+    let client = user32::user(cpu).screen_client(hwnd);
+    lv.list = Rect::sized(0, 0, client.width(), client.height());
+    layout::update_item_size(cpu, hwnd, &mut lv);
+    layout::arrange(cpu, hwnd, &mut lv, 0);
+    layout::invalidate_list(cpu, hwnd, &lv);
     put(cpu, hwnd, lv);
 }
 

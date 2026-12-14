@@ -192,6 +192,56 @@ fn add_item(cpu: &mut Cpu, dir: &str, args: &[String]) -> bool {
     written
 }
 
+/// Group windows read their own directory, even when a later DDE
+/// command selected another group. Keep the link's file name as its
+/// identity so changing the selection never changes the target.
+fn links(cpu: &mut Cpu, group: &str) -> Vec<(String, String)> {
+    let (dir, _) = group_folder(cpu, group);
+    files::find(cpu, &dir, "*")
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|entry| {
+            let (title, ext) = entry.name.rsplit_once('.')?;
+            (entry.attributes & 0x10 == 0 && ext.eq_ignore_ascii_case("lnk"))
+                .then(|| (title.to_string(), format!("{dir}\\{}", entry.name)))
+        })
+        .collect()
+}
+
+/// A large icon for each group item. The caller destroys these icons
+/// after putting them in the image list.
+pub(crate) fn items(cpu: &mut Cpu, group: &str) -> Vec<(Vec<u8>, Option<u32>)> {
+    super::as_shell(cpu, |cpu| {
+        links(cpu, group)
+            .into_iter()
+            .map(|(title, file)| {
+                let icon = kernel32::read_path(cpu, &file)
+                    .ok()
+                    .and_then(|(bytes, _, _)| link::parse(&bytes, crate::win32::nls::ansi(cpu)))
+                    .and_then(|link| {
+                        if link.icon.is_empty() {
+                            super::extract::shortcut_icon(cpu, &link.path, 0)
+                        } else {
+                            super::extract::shortcut_icon(cpu, &link.icon, link.icon_index as i32)
+                        }
+                    });
+                (crate::dosstr::to_bytes(&title), icon)
+            })
+            .collect()
+    })
+}
+
+pub(crate) fn activate(cpu: &mut Cpu, group: &str, name: &[u8]) {
+    super::as_shell(cpu, |cpu| {
+        if let Some((_, file)) = links(cpu, group)
+            .into_iter()
+            .find(|(title, _)| crate::dosstr::to_bytes(title) == name)
+        {
+            super::exec::open_shortcut(cpu, file);
+        }
+    });
+}
+
 /// Run the execute string `text`: the titles of the windows to open,
 /// or None if a command failed or isn't Program Manager's.
 pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
@@ -228,12 +278,14 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 if first.is_empty() || !delete_tree(cpu, &dir) {
                     return None;
                 }
+                crate::win32::user32::group::deleted(cpu, &dir);
             }
             "additem" => {
                 let dir = cpu.bus.win32.shell.group.clone()?;
                 if !add_item(cpu, &dir, &args) {
                     return None;
                 }
+                crate::win32::user32::group::changed(cpu, &dir);
             }
             "deleteitem" | "replaceitem" => {
                 let dir = cpu.bus.win32.shell.group.clone()?;
@@ -241,6 +293,7 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 if files::delete_file(cpu, &path).is_err() {
                     return None;
                 }
+                crate::win32::user32::group::changed(cpu, &dir);
             }
             "reload" | "exitprogman" => {}
             _ => return None,
