@@ -127,6 +127,31 @@ static void invalid_handles(void) {
     }
 }
 
+static void io_errors(void) {
+    HANDLE r, w, event, h;
+    OVERLAPPED ov = {0};
+    DWORD i, n, ok;
+    CreatePipe(&r, &w, NULL, 0);
+    event = CreateEventA(NULL, TRUE, FALSE, NULL);
+    for (i = 0; i < 13; ++i) {
+        h = i < 8 ? event : (i == 9 || i == 10 ? w : r);
+        n = 999;
+        SetLastError(1234);
+        if (i == 12)
+            ok = WriteConsoleA(event, "A", 1, &n, NULL);
+        else if (i & 1)
+            ok = WriteFile(h, i < 4 ? "A" : NULL, 1, &n,
+                           i < 8 && !(i & 2) ? NULL : &ov);
+        else
+            ok = ReadFile(h, i < 4 ? buf : NULL, 1, &n,
+                          i < 8 && !(i & 2) ? NULL : &ov);
+        result("io-error", ok, n, i);
+    }
+    CloseHandle(event);
+    CloseHandle(w);
+    CloseHandle(r);
+}
+
 static void duplicate_errors(void) {
     HANDLE r, w, dup, self = GetCurrentProcess();
     DWORD i, ok;
@@ -394,6 +419,61 @@ static DWORD pair(char *p) {
     return flags;
 }
 
+/* The middle process gives no startup handles. Check all three
+ * streams in its child, then verify the two outputs independently. */
+static DWORD implicit_child(char *p) {
+    HANDLE stream[3];
+    DWORD i, n, flags = 0;
+    char c = 0;
+    for (i = 0; i < 3; ++i) {
+        DWORD original = 0;
+        if (*p++ != ',') return 998;
+        while (*p >= '0' && *p <= '9') original = 10 * original + (*p++ - '0');
+        stream[i] = GetStdHandle(-10 - i);
+        if ((DWORD)stream[i] == original) flags |= 1 << i;
+        if (GetFileType(stream[i]) == FILE_TYPE_PIPE) flags |= 8 << i;
+    }
+    if ((flags & 56) != 56) return flags;
+    if (ReadFile(stream[0], &c, 1, &n, NULL) && n == 1 && c == 'I') flags |= 64;
+    if (WriteFile(stream[1], "O", 1, &n, NULL) && n == 1) flags |= 128;
+    if (WriteFile(stream[2], "E", 1, &n, NULL) && n == 1) flags |= 256;
+    return flags;
+}
+
+static DWORD middle(BOOL inherit) {
+    char cmd[96];
+    si.cb = sizeof(si);
+    wsprintfA(cmd, "C:\\PRB\\PIPE.EXE grand,%lu,%lu,%lu",
+              (DWORD)GetStdHandle(-10), (DWORD)GetStdHandle(-11),
+              (DWORD)GetStdHandle(-12));
+    return run_child(cmd, inherit);
+}
+
+static void implicit_parent(BOOL inherit) {
+    HANDLE pad[12], w, out, err;
+    char cmd[96], c = 0;
+    DWORD i, n, code, flags = 0;
+    for (i = 0; i < 12; ++i) pad[i] = CreateEventA(NULL, TRUE, FALSE, NULL);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    CreatePipe(&si.hStdInput, &w, &sa, 0);
+    CreatePipe(&out, &si.hStdOutput, &sa, 0);
+    CreatePipe(&err, &si.hStdError, &sa, 0);
+    WriteFile(w, "I", 1, &n, NULL);
+    CloseHandle(w);
+    wsprintfA(cmd, "C:\\PRB\\PIPE.EXE middle%d", inherit);
+    code = run_child(cmd, TRUE);
+    CloseHandle(si.hStdInput);
+    CloseHandle(si.hStdOutput);
+    CloseHandle(si.hStdError);
+    if (ReadFile(out, &c, 1, &n, NULL) && n == 1 && c == 'O') flags |= 1;
+    if (ReadFile(err, &c, 1, &n, NULL) && n == 1 && c == 'E') flags |= 2;
+    SetLastError(1234);
+    result("implicit", code, inherit, flags);
+    CloseHandle(out);
+    CloseHandle(err);
+    for (i = 0; i < 12; ++i) CloseHandle(pad[i]);
+}
+
 static DWORD crt_child(void) {
     HMODULE crt = LoadLibraryA("MSVCRT.DLL");
     int (__cdecl *rd)(int, void *, unsigned);
@@ -437,6 +517,8 @@ void start(void) {
     char *p = GetCommandLineA();
     while (*p && *p != ' ') ++p;
     if (*p && lstrcmpA(p + 1, "crt") == 0) ExitProcess(crt_child());
+    if (*p && p[1] == 'm') ExitProcess(middle(p[7] == '1'));
+    if (*p && p[1] == 'g') ExitProcess(implicit_child(p + 6));
     if (*p && p[1] == 'p') ExitProcess(pair(p + 5));
     if (*p && p[1] == 'c' && p[2] == 'h' && p[3] == 'e') {
         DWORD h = 0;
@@ -505,6 +587,8 @@ void start(void) {
         CloseHandle(pi.hProcess);
     }
     CloseHandle(r);
+    implicit_parent(FALSE);
+    implicit_parent(TRUE);
     cross_process();
     split(0, 0, 0, 0);
     split(0, 1, 0, 0);
@@ -532,6 +616,7 @@ void start(void) {
     capacity(64, TRUE);
     duplicate_read();
     invalid_handles();
+    io_errors();
     duplicate_errors();
     for (n = 0; n < 12; ++n) io_kind(n / 4, (n / 2) % 2, n % 2);
     WriteFile(log_file, "done\r\n", 6, &n, NULL);

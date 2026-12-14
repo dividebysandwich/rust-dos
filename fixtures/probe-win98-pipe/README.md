@@ -77,6 +77,15 @@ neither STARTF_USESTDHANDLES nor general inheritance. The probe checks
 file types at the given numbers. It does not identify a pipe by type
 alone. The write after close tests that the handles are independent.
 
+In the implicit rows the middle process starts a grandchild without
+STARTF_USESTDHANDLES, using n as its inheritance flag. Three separate
+pipes carry input I, output O and error E. The grandchild returns bits
+1, 2 and 4 for matching the middle process's stdin, stdout and stderr
+numbers, 8, 16 and 32 for finding a pipe on each, 64 for reading I and
+128 and 256 for writing O and E. The original process checks that O and
+E arrived on the correct pipes (value bits 1 and 2). Both cases pass
+data, and only the inheriting grandchild keeps the same numbers.
+
 WaitForSingleObject, WaitForMultipleObjects and MsgWaitForMultipleObjects
 fail on a pipe with error 6, even with data available or the writer
 gone. Their Ex variants also reject pipes. In mixed waits n is the
@@ -94,6 +103,13 @@ error 6 and zero bytes. In the invalid rows value selects 0x1234 (0 to
 for OVERLAPPED. Rows 8 and 9 pass those handles to WriteConsoleA. All
 clear the count and give error 6.
 
+The io-error rows use a valid event (value 0 to 7, with bits 1 for
+write, 2 for OVERLAPPED and 4 for a NULL buffer). WriteConsoleA uses
+the event in row 12. All give error 5 except reads to NULL, which give
+87. Rows 8 to 11 combine OVERLAPPED and NULL on the pipe in the order
+read, write, read on the writer and write on the reader. The last gives
+error 5 and the rest give 87. All clear the count.
+
 For console, overlap and null, the tens digit of value selects writing
 and the units digit selects the wrong end. Remaining gives the queued
 count in ret and the test character in n. ReadConsoleA gives error 6
@@ -103,7 +119,10 @@ on the correct end and 5 on the wrong one, leaving the event unsignalled
 and both internal fields alone. A NULL destination gives error 87 on
 either end. A NULL source writes one byte on the writer. The probe
 checks only whether that byte was zero. The emulator models the source
-with its own guest low memory. The byte's identity is unverified.
+with its own guest low memory. That choice has no evidence yet (#4249).
+The Windows 98 SE results in tests/win32/data/win98-first-megabyte.txt
+show that an application read at zero faults, so this probe cannot
+compare the two bytes directly.
 
 The crt row is a separate check of MSVCRT.DLL, tracked in #4247. The
 child reads Y through _read on descriptor 0 and writes it through _write

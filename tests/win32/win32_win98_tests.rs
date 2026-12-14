@@ -3701,24 +3701,42 @@ fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
-/// Invalid handles clear the byte count, even for overlapped I/O.
+/// Invalid handles and events clear the byte count even for overlapped
+/// I/O, but a valid event gives access denied, not invalid handle.
 #[test]
 fn invalid_file_io_clears_the_count() {
-    let names: &[&str] = &["ReadFile", "WriteFile", "WriteConsoleA", "GetLastError"];
+    let names: &[&str] = &[
+        "ReadFile",
+        "WriteFile",
+        "WriteConsoleA",
+        "GetLastError",
+        "CreateEventA",
+    ];
     let exe = program(&[("KERNEL32.DLL", names)], &[0; 32], |a, l| {
         let fail = a.create_label();
-        for (i, ov) in [(0, false), (1, false), (0, true), (1, true), (2, false)] {
-            a.mov(dword_ptr(l.at(0)), 999)?;
-            a.push(if ov { l.at(8) as u32 } else { 0 })?;
-            a.push(l.at(0) as u32)?;
-            a.push(1)?;
-            a.push(l.at(4) as u32)?;
-            a.push(0x1234)?;
-            a.call(l.import(i))?;
-            expect_eax(a, fail, 1, 0)?;
-            a.call(l.import(3))?;
-            expect_eax(a, fail, 2, 6)?;
-            expect_dword(a, fail, 3, l.at(0), 0)?;
+        for value in [0, 0, 1, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(4))?;
+        a.mov(edi, eax)?;
+        for event in [false, true] {
+            for (i, ov) in [(0, false), (1, false), (0, true), (1, true), (2, false)] {
+                a.mov(dword_ptr(l.at(0)), 999)?;
+                a.push(if ov { l.at(8) as u32 } else { 0 })?;
+                a.push(l.at(0) as u32)?;
+                a.push(1)?;
+                a.push(l.at(4) as u32)?;
+                if event {
+                    a.push(edi)?;
+                } else {
+                    a.push(0x1234)?;
+                }
+                a.call(l.import(i))?;
+                expect_eax(a, fail, 1, 0)?;
+                a.call(l.import(3))?;
+                expect_eax(a, fail, 2, if event { 5 } else { 6 })?;
+                expect_dword(a, fail, 3, l.at(0), 0)?;
+            }
         }
         end_checks(a, fail)
     });
@@ -3756,6 +3774,10 @@ fn pipe_io_distinguishes_console_and_overlapped_calls() {
             (2, 0, true, false, 5),
             (1, 4, true, false, 5),
             (2, 0, false, true, 5),
+            (2, 4, true, true, 87),
+            (2, 0, true, true, 5),
+            (1, 0, true, true, 87),
+            (1, 4, true, true, 87),
             (2, 4, false, true, 0),
             (1, 0, false, true, 87),
             (1, 4, false, true, 87),

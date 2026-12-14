@@ -418,6 +418,19 @@ fn io_failure(cpu: &mut Cpu, done: u32, error: u32) -> Option<u32> {
     Some(FALSE)
 }
 
+/// Windows 98 SE distinguishes an event from a stale handle. Both
+/// clear the count. Leave other objects on the existing error path.
+fn failed_open(cpu: &mut Cpu, handle: u32, done: u32) -> Option<u32> {
+    let Some(id) = object::resolve(cpu, handle).filter(|_| handle != INVALID_HANDLE_VALUE) else {
+        return io_failure(cpu, done, ERROR_INVALID_HANDLE);
+    };
+    if matches!(object::objects(cpu).get(id)?.kind, Kind::Event { .. }) {
+        return io_failure(cpu, done, ERROR_ACCESS_DENIED);
+    }
+    set_error(cpu, ERROR_INVALID_HANDLE);
+    Some(FALSE)
+}
+
 /// ReadFile(handle, buffer, n, read, overlapped): up to `n` bytes, the
 /// count read to `*read`. At the end of a file it reads none and
 /// succeeds. From the console it reads a line, as DOS does. Windows 95
@@ -434,7 +447,7 @@ pub(super) fn read_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return super::pipe::transfer(cpu, id, args, super::pipe::Operation::Read);
     }
     let Some(open) = open_of(cpu, handle) else {
-        return io_failure(cpu, read, ERROR_INVALID_HANDLE);
+        return failed_open(cpu, handle, read);
     };
     if open.access & GENERIC_READ == 0 {
         set_error(cpu, ERROR_ACCESS_DENIED);
@@ -548,7 +561,7 @@ pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return io_failure(cpu, written, ERROR_INVALID_PARAMETER);
     }
     let Some(open) = open_of(cpu, handle) else {
-        return io_failure(cpu, written, ERROR_INVALID_HANDLE);
+        return failed_open(cpu, handle, written);
     };
     if open.access & GENERIC_WRITE == 0 {
         set_error(cpu, ERROR_ACCESS_DENIED);
