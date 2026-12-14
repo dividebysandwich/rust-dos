@@ -1168,15 +1168,11 @@ pub(crate) fn init_system(cpu: &mut Cpu, hwnd: u32, parent: u32, style: u32, hea
 fn shell_order(previous: &[Item], added: &[Vec<u8>], items: &mut [Item]) {
     items.sort_by_cached_key(|item| {
         let title = item.text.as_deref().unwrap_or_default();
-        let rank = previous
+        let rank = added
             .iter()
-            .position(|old| old.text == item.text)
-            .or_else(|| {
-                added
-                    .iter()
-                    .position(|new| new.eq_ignore_ascii_case(title))
-                    .map(|n| n + previous.len())
-            });
+            .position(|new| new.eq_ignore_ascii_case(title))
+            .map(|n| n + previous.len())
+            .or_else(|| previous.iter().position(|old| old.text == item.text));
         (rank.unwrap_or(usize::MAX), title.to_ascii_lowercase())
     });
 }
@@ -1190,6 +1186,10 @@ fn replacing_an_earlier_link_does_not_move_the_surviving_group_item() {
     let mut items = [item(b'A'), item(b'B'), item(b'C')];
     shell_order(&[item(b'B')], &[vec![b'C'], vec![b'A']], &mut items);
     assert_eq!(items.clone().map(|i| i.text.unwrap()[0]), *b"BCA");
+    // B was removed and added in the same request.
+    let old = items.clone();
+    shell_order(&old, &[vec![b'B']], &mut items);
+    assert_eq!(items.clone().map(|i| i.text.unwrap()[0]), *b"CAB");
     shell_order(&[], &[], &mut items);
     assert_eq!(items.map(|i| i.text.unwrap()[0]), *b"ABC");
 }
@@ -1213,6 +1213,7 @@ pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<
     // the indices. The titles are file names without their suffix.
     let mut items = items;
     shell_order(&lv.items, &lv.pending_links, &mut items);
+    let additions = lv.pending_links.len();
     lv.pending_links.clear();
     let index = |old: i32| {
         lv.items
@@ -1221,8 +1222,11 @@ pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<
             .map_or(-1, |i| i as i32)
     };
     // Opening a populated group focuses its first item without
-    // selecting it. Adding an item to an open empty group doesn't.
-    let focused = if opening && !items.is_empty() {
+    // selecting it. With no existing focus, four additions in one
+    // refresh do the same, unlike three or separate additions
+    // (batch-win98se-86box.txt and focus-win98se-86box.txt).
+    let give_focus = opening || (lv.focused < 0 && additions >= 4);
+    let focused = if give_focus && !items.is_empty() {
         0
     } else {
         index(lv.focused)

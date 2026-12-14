@@ -48,7 +48,7 @@ fn bounds(name: &str, width: i32, height: i32) -> Rect {
     let (left, top, right, bottom) = match name {
         VIEW => (0, 95, 0, 20),
         HOST => {
-            let side = (width - 4) * 3 / 10;
+            let side = ((width - 4) * 3 + 5) / 10;
             if width - 4 < 400 {
                 (2, 34, 2, 2)
             } else {
@@ -63,6 +63,20 @@ fn bounds(name: &str, width: i32, height: i32) -> Rect {
         (width - left - right).max(0),
         (height - top - bottom).max(0),
     )
+}
+
+#[test]
+fn web_view_uses_its_width_and_rounds_the_panel_to_the_nearest_pixel() {
+    for (width, height, x, y) in [
+        (403, 319, 2, 34),
+        (404, 319, 122, 2),
+        (407, 319, 123, 2),
+        (504, 78, 152, 2),
+        (222, 319, 2, 34),
+    ] {
+        let r = bounds(HOST, width, height);
+        assert_eq!((r.left, r.top), (x, y));
+    }
 }
 
 fn make_view(cpu: &mut Cpu, folder: u32) -> Option<u32> {
@@ -115,15 +129,26 @@ fn lookup(cpu: &Cpu, dir: &str) -> Option<u32> {
     ddeml::folder_window(cpu, &crate::dosstr::to_bytes(dir.rsplit('\\').next()?))
 }
 
-pub(crate) fn changed(cpu: &mut Cpu, dir: &str, title: &str, added: bool) {
+pub(crate) enum Change<'a> {
+    Added(&'a str),
+    Removed(&'a str),
+    Updated,
+}
+
+pub(crate) fn changed(cpu: &mut Cpu, dir: &str, change: Change<'_>) {
     if let Some(folder) = lookup(cpu, dir)
         && let Some(list) = list_of(cpu, folder)
         && let Some(lv) = comctl32::state(cpu).listview.lists.get_mut(&list)
     {
-        let title = crate::dosstr::to_bytes(title);
-        lv.pending_links.retain(|t| !t.eq_ignore_ascii_case(&title));
-        if added {
-            lv.pending_links.push(title);
+        // A second AddItem for a pending link updates it in place.
+        // Deleting and re-adding it gives it a new place at the end.
+        match change {
+            Change::Added(title) => lv.pending_links.push(crate::dosstr::to_bytes(title)),
+            Change::Removed(title) => {
+                let title = crate::dosstr::to_bytes(title);
+                lv.pending_links.retain(|t| !t.eq_ignore_ascii_case(&title));
+            }
+            Change::Updated => {}
         }
         message::post_window_notification(cpu, folder, UPDATE_ITEMS, 0, 0);
     }

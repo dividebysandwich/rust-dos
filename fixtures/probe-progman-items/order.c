@@ -58,6 +58,64 @@ static int resize(int width, int height)
     return p.x > 2;
 }
 
+/* Run on a fresh disk without any resizing. */
+static void focus(void)
+{
+    show("[DeleteItem(First)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Sixth)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Third)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,First)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Fifth)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Fourth)]");
+    if (list) order();
+    show("[DeleteItem(Third)][AddItem(C:\\GROUP\\ORDER.EXE,Third)]");
+    if (list) order();
+    show("[DeleteItem(First)][DeleteItem(Fifth)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,First)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Fifth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,First)]");
+    if (list) order();
+    show("[DeleteGroup(Demo Group)]");
+    show("[CreateGroup(Demo Group)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,First)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Second)]");
+    show("[DeleteItem(First)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Sixth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Third)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,First)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Fifth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Fourth)]");
+    if (list) order();
+    show("[DeleteItem(Sixth)][DeleteItem(Fourth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Fourth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Sixth)]");
+    if (list) order();
+}
+
+/* Vary just the number of additions to one unfocused survivor. */
+static void batch(void)
+{
+    show("[DeleteItem(First)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Sixth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Third)]");
+    show("[DeleteItem(Sixth)][DeleteItem(Third)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Sixth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Third)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,First)]");
+    show("[DeleteItem(Sixth)][DeleteItem(Third)][DeleteItem(First)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Sixth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Third)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,First)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Fifth)]");
+    show("[DeleteGroup(Demo Group)]");
+    show("[CreateGroup(Demo Group)]");
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Sixth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Third)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,First)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Fifth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Fourth)]");
+}
+
 void start(void)
 {
     DWORD id = 0;
@@ -76,6 +134,11 @@ void start(void)
     show("[CreateGroup(Demo Group)]");
     show("[AddItem(C:\\GROUP\\ORDER.EXE,First)]"
          "[AddItem(C:\\GROUP\\ORDER.EXE,Second)]");
+#ifdef BATCH
+    batch();
+#elif defined(FOCUS)
+    focus();
+#else
     if (list) {
         resize(512, 220);
         layout();
@@ -103,6 +166,7 @@ void start(void)
     settle();
     show("[ShowGroup(Demo Group,1)]");
     if (list) order();
+#endif
     show("[DeleteGroup(Demo Group)]");
     DdeDisconnect(conversation);
     DdeFreeStringHandle(id, service);

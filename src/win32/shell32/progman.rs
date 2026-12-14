@@ -15,6 +15,7 @@ use super::folders;
 use super::link::{self, LinkData};
 use crate::cpu::Cpu;
 use crate::win32::kernel32::{self, files};
+use crate::win32::user32::group::{self, Change};
 
 /// One command: its name and arguments.
 fn parse(text: &str) -> Option<Vec<(String, Vec<String>)>> {
@@ -185,10 +186,15 @@ fn add_item(cpu: &mut Cpu, dir: &str, args: &[String]) -> bool {
         ..LinkData::default()
     };
     let target = format!("{}\\{}.lnk", dir, title);
+    let change = if files::attributes(cpu, &target).is_ok() {
+        Change::Updated
+    } else {
+        Change::Added(&title)
+    };
     let written = files::write_whole(cpu, &target, &link::write(&data)).is_ok();
     if written {
         super::installed::link_written(cpu, &target);
-        crate::win32::user32::group::changed(cpu, dir, &title, true);
+        group::changed(cpu, dir, change);
     }
     written
 }
@@ -288,7 +294,7 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 }
                 // A single transaction can open and delete a group.
                 windows.retain(|title| !title.eq_ignore_ascii_case(&shown));
-                crate::win32::user32::group::deleted(cpu, &dir);
+                group::deleted(cpu, &dir);
             }
             "additem" => {
                 let dir = cpu.bus.win32.shell.group.clone()?;
@@ -302,7 +308,7 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 if files::delete_file(cpu, &path).is_err() {
                     return None;
                 }
-                crate::win32::user32::group::changed(cpu, &dir, &first, false);
+                group::changed(cpu, &dir, Change::Removed(&first));
             }
             "reload" | "exitprogman" => {}
             _ => return None,

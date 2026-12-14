@@ -10,9 +10,11 @@ out transient windows or predict when another machine will repaint.
 Run `build.cmd` from a build folder in a Visual Studio 2019 x86 developer
 prompt with Python on PATH. It creates two solid icons, a program with
 both icons as resources, the same program without any, a client that
-imports only KERNEL32 and USER32 and an ordering probe. Run from the
-repository root with the resulting executables and the standard machine
-in [guest-probes.md](../../docs/guest-probes.md).
+imports only KERNEL32 and USER32 and three variants of the ordering
+probe. Run from the repository root with the resulting executables
+and the standard machine in [guest-probes.md](../../docs/guest-probes.md).
+Use a fresh image copy for each run. All three ordering programs use the
+same guest file name.
 
 ```sh
 rust-dos-lock shared --name guest-probe-progman -- \
@@ -31,6 +33,16 @@ rust-dos-lock shared --name guest-probe-progman-order -- \
     --put 'build/order.exe=C:\GROUP\ORDER.EXE' \
     --run 'C:\GROUP\ORDER.EXE' --log 'C:\GROUP\ORDER.TXT' --done done \
     --out fixtures/probe-progman-items/order-win98se-86box.txt
+rust-dos-lock shared --name guest-probe-progman-focus -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put 'build/focus.exe=C:\GROUP\ORDER.EXE' \
+    --run 'C:\GROUP\ORDER.EXE' --log 'C:\GROUP\ORDER.TXT' --done done \
+    --out fixtures/probe-progman-items/focus-win98se-86box.txt
+rust-dos-lock shared --name guest-probe-progman-batch -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put 'build/batch.exe=C:\GROUP\ORDER.EXE' \
+    --run 'C:\GROUP\ORDER.EXE' --log 'C:\GROUP\ORDER.TXT' --done done \
+    --out fixtures/probe-progman-items/batch-win98se-86box.txt
 ```
 
 ## What the log checks
@@ -95,3 +107,20 @@ and Third, in name order. This checks plain English titles only.
 With the same height of 319, the view put the host below a top strip at
 width 403 and beside a side panel at 404. The wide, short view still
 had the side panel and the narrow, tall one still had the top strip.
+At width 407 the host starts at 123, consistent with rounding the 30%
+panel width inside the border to the nearest pixel.
+
+The focus variant repeats the insertions without resizing. Removing
+and immediately adding Third moved it to the end of the list. Adding
+First, Fifth and First together made just two entries in that order.
+Deleting Sixth and Fourth and immediately adding Fourth and Sixth put
+both at the end in their new order. The directory order differed in
+every case.
+
+The batch variant starts with the same two items and deletes the first.
+It adds two, three and four shortcuts to the survivor in turn, deleting
+the additions between requests. The first two batches left focus unset.
+Four additions focused item 0 without selecting it. Five at once did
+the same in an empty group and with a survivor in the focus variant.
+Five separate additions left focus unset. The built-in shell counts
+new links between refreshes.
