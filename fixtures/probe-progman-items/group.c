@@ -115,13 +115,43 @@ void start(void)
     show("[AddItem(C:\\GROUP\\GROUP.EXE /item,First)]");
     if (list) activate();
     show("[AddItem(C:\\GROUP\\GROUP.EXE /item,Second)]");
+    if (list) {
+        DeleteFileA("C:\\GROUP\\OPEN.TXT");
+        SetForegroundWindow(folder);
+        SendMessageA(list, WM_KEYDOWN, VK_HOME, 0);
+        SendMessageA(list, WM_KEYDOWN, VK_RETURN, 0);
+        settle();
+        put("Enter opened first=%d\r\n",
+            GetFileAttributesA("C:\\GROUP\\OPEN.TXT") != INVALID_FILE_ATTRIBUTES);
+        SetWindowPos(folder, 0, 0, 0, 230, 220, SWP_NOMOVE | SWP_NOZORDER);
+        settle();
+    }
+    show("[AddItem(C:\\GROUP\\GROUP.EXE,Third)]"
+         "[AddItem(C:\\GROUP\\GROUP.EXE,Fourth)]"
+         "[AddItem(C:\\GROUP\\GROUP.EXE,Fifth)]"
+         "[AddItem(C:\\GROUP\\GROUP.EXE,Sixth)]");
+    put("six items vertical scroll=%d\r\n",
+        !!(GetWindowLongA(list, GWL_STYLE) & WS_VSCROLL));
+    show("[DeleteItem(Third)][DeleteItem(Fourth)]"
+         "[DeleteItem(Fifth)][DeleteItem(Sixth)]");
     show("[DeleteItem(First)]");
     show("[ReplaceItem(Second)]");
+    put("empty vertical scroll=%d\r\n",
+        !!(GetWindowLongA(list, GWL_STYLE) & WS_VSCROLL));
     show("[AddItem(C:\\GROUP\\GROUP.EXE /item,Second)]");
     if (folder) PostMessageA(folder, WM_CLOSE, 0, 0);
     settle();
     show("[ShowGroup(Demo Group,1)]");
+    show("[DeleteGroup(Demo Group)][CreateGroup(Demo Group)]");
+    {
+        char cmd[] = "[DeleteGroup(Demo Group)]";
+        DdeClientTransaction((LPBYTE)cmd, sizeof cmd, conversation,
+            0, 0, XTYP_EXECUTE, 5000, 0);
+    }
+    put("immediate recreation in separate request:\r\n");
+    show("[CreateGroup(Demo Group)]");
     show("[DeleteGroup(Demo Group)]");
+    show("[CreateGroup(Demo Group)][DeleteGroup(Demo Group)]");
     DdeDisconnect(conversation);
     DdeFreeStringHandle(id, service);
     DdeUninitialize(id);

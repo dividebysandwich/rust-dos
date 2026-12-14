@@ -6,13 +6,26 @@ visible=1 viewStyle=56010000 listStyle=56000240 images=1
 double click opened probe=1
   ATL Shell Embedding -> SysListView32 visible=1 count=2
 [AddItem(C:\GROUP\GROUP.EXE /item,Second)] ok=1 folder=1 view=1 list=1 count=2
+Enter opened first=1
+  ATL Shell Embedding -> SysListView32 visible=1 count=6
+[AddItem(C:\GROUP\GROUP.EXE,Third)][AddItem(C:\GROUP\GROUP.EXE,Fourth)][AddItem(C:\GROUP\GROUP.EXE,Fifth)][AddItem(C:\GROUP\GROUP.EXE,Sixth)] ok=1 folder=1 view=1 list=1 count=6
+six items vertical scroll=1
+  ATL Shell Embedding -> SysListView32 visible=1 count=2
+[DeleteItem(Third)][DeleteItem(Fourth)][DeleteItem(Fifth)][DeleteItem(Sixth)] ok=1 folder=1 view=1 list=1 count=2
   ATL Shell Embedding -> SysListView32 visible=1 count=1
 [DeleteItem(First)] ok=1 folder=1 view=1 list=1 count=1
   ATL Shell Embedding -> SysListView32 visible=1 count=0
 [ReplaceItem(Second)] ok=1 folder=1 view=1 list=1 count=0
+empty vertical scroll=0
   ATL Shell Embedding -> SysListView32 visible=1 count=1
 [AddItem(C:\GROUP\GROUP.EXE /item,Second)] ok=1 folder=1 view=1 list=1 count=1
   ATL Shell Embedding -> SysListView32 visible=1 count=1
 [ShowGroup(Demo Group,1)] ok=1 folder=1 view=1 list=1 count=1
+  ATL Shell Embedding -> SysListView32 visible=1 count=0
+[DeleteGroup(Demo Group)][CreateGroup(Demo Group)] ok=1 folder=1 view=1 list=1 count=0
+immediate recreation in separate request:
+  ATL Shell Embedding -> SysListView32 visible=1 count=0
+[CreateGroup(Demo Group)] ok=1 folder=1 view=1 list=1 count=0
 [DeleteGroup(Demo Group)] ok=1 folder=0 view=0 list=0 count=-1
+[CreateGroup(Demo Group)][DeleteGroup(Demo Group)] ok=1 folder=0 view=0 list=0 count=-1
 done

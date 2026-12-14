@@ -208,6 +208,13 @@ fn links(cpu: &mut Cpu, group: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+pub(crate) fn exists(cpu: &mut Cpu, group: &str) -> bool {
+    super::as_shell(cpu, |cpu| {
+        let (dir, _) = group_folder(cpu, group);
+        files::attributes(cpu, &dir).is_ok_and(|a| a & 0x10 != 0)
+    })
+}
+
 /// A large icon for each group item. The caller destroys these icons
 /// after putting them in the image list.
 pub(crate) fn items(cpu: &mut Cpu, group: &str) -> Vec<(Vec<u8>, Option<u32>)> {
@@ -274,10 +281,12 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 windows.push(shown);
             }
             "deletegroup" => {
-                let (dir, _) = group_folder(cpu, &first);
+                let (dir, shown) = group_folder(cpu, &first);
                 if first.is_empty() || !delete_tree(cpu, &dir) {
                     return None;
                 }
+                // A single transaction can open and delete a group.
+                windows.retain(|title| !title.eq_ignore_ascii_case(&shown));
                 crate::win32::user32::group::deleted(cpu, &dir);
             }
             "additem" => {

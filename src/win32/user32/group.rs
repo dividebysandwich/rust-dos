@@ -10,6 +10,9 @@ use crate::win32::comctl32::{self, imagelist, listview};
 use crate::win32::gdi32::Rect;
 use crate::win32::shell32::progman;
 
+// DeleteGroup returns before the client dispatches this message.
+// A later CreateGroup may already have reused the same window.
+const CHECK_DELETED: u32 = message::WM_APP + 1;
 const VIEW: &str = "SHELLDLL_DefView";
 const HOST: &str = "ATL Shell Embedding";
 const LIST: &str = "SysListView32";
@@ -28,6 +31,13 @@ fn list_of(cpu: &mut Cpu, folder: u32) -> Option<u32> {
     let view = child(cpu, folder, VIEW)?;
     let host = child(cpu, view, HOST)?;
     child(cpu, host, LIST)
+}
+
+pub(crate) fn is_host(cpu: &Cpu, hwnd: u32) -> bool {
+    let state = &cpu.bus.win32.user;
+    state.window(hwnd).is_some_and(|w| {
+        w.proc == super::progman::proc_address(cpu) && class::is_class(state, hwnd, HOST)
+    })
 }
 
 fn make_view(cpu: &mut Cpu, folder: u32) -> Option<u32> {
@@ -94,7 +104,7 @@ pub(crate) fn deleted(cpu: &mut Cpu, dir: &str) {
     if let Some(folder) = lookup(cpu, dir)
         && list_of(cpu, folder).is_some()
     {
-        message::post_window_notification(cpu, folder, message::WM_CLOSE, 0, 0);
+        message::post_window_notification(cpu, folder, CHECK_DELETED, 0, 0);
     }
 }
 
@@ -125,6 +135,17 @@ fn refresh(cpu: &mut Cpu, folder: u32, list: u32) {
 pub(super) fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, msg, lp) = (args[0], args[1], args[3]);
     match msg {
+        CHECK_DELETED => {
+            if list_of(cpu, hwnd).is_some()
+                && let Some(w) = user(cpu).window(hwnd)
+            {
+                let name = crate::dosstr::from_bytes(&w.text);
+                if !progman::exists(cpu, &name) {
+                    return defwnd::def_window_proc(cpu, &[hwnd, message::WM_CLOSE, 0, 0]);
+                }
+            }
+            return Some(0);
+        }
         message::WM_SIZE => {
             let name = if class::is_class(user(cpu), hwnd, ddeml::FOLDER_CLASS) {
                 VIEW
@@ -145,16 +166,31 @@ pub(super) fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         message::WM_NOTIFY if lp != 0 && cpu.bus.guest_probe(lp, 12, false) => {
             let list = cpu.bus.guest_read_32(lp);
             let code = cpu.bus.guest_read_32(lp + 8);
-            if code == listview::LVN_ITEMACTIVATE && child(cpu, hwnd, LIST) == Some(list) {
+            // Enter sends only a header. A double-click reports the
+            // actual item hit. Each is followed by LVN_ITEMACTIVATE,
+            // which must not open the item a second time.
+            if matches!(code, listview::NM_DBLCLK | listview::NM_RETURN)
+                && child(cpu, hwnd, LIST) == Some(list)
+            {
                 let folder = user(cpu).top_level(hwnd);
                 let Some(w) = user(cpu).window(folder) else {
                     return Some(0);
                 };
                 let name = crate::dosstr::from_bytes(&w.text);
-                if let Some(lv) = comctl32::state(cpu).listview.lists.get(&list)
-                    && lv.focused >= 0
-                {
-                    let text = lv.text_of(lv.focused, 0);
+                let hit = if code == listview::NM_DBLCLK {
+                    if !cpu.bus.guest_probe(lp, 16, false) {
+                        return Some(0);
+                    }
+                    Some(cpu.bus.guest_read_32(lp + 12) as i32)
+                } else {
+                    None
+                };
+                if let Some(lv) = comctl32::state(cpu).listview.lists.get(&list) {
+                    let item = hit.unwrap_or(lv.focused);
+                    if item < 0 || item >= lv.items.len() as i32 {
+                        return Some(0);
+                    }
+                    let text = lv.text_of(item, 0);
                     progman::activate(cpu, &name, &text);
                 }
             }

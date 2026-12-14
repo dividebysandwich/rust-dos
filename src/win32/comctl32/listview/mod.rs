@@ -217,8 +217,8 @@ const fn nc(n: i32) -> u32 {
     n as u32
 }
 pub(super) const NM_CLICK: u32 = nc(-2);
-pub(super) const NM_DBLCLK: u32 = nc(-3);
-pub(super) const NM_RETURN: u32 = nc(-4);
+pub(crate) const NM_DBLCLK: u32 = nc(-3);
+pub(crate) const NM_RETURN: u32 = nc(-4);
 pub(super) const NM_RCLICK: u32 = nc(-5);
 pub(super) const NM_RDBLCLK: u32 = nc(-6);
 pub(super) const NM_SETFOCUS: u32 = nc(-7);
@@ -234,7 +234,7 @@ pub(super) const LVN_DELETEALLITEMS: u32 = nc(-104);
 pub(super) const LVN_COLUMNCLICK: u32 = nc(-108);
 pub(super) const LVN_BEGINDRAG: u32 = nc(-109);
 pub(super) const LVN_ODCACHEHINT: u32 = nc(-113);
-pub(crate) const LVN_ITEMACTIVATE: u32 = nc(-114);
+pub(super) const LVN_ITEMACTIVATE: u32 = nc(-114);
 pub(super) const LVN_KEYDOWN: u32 = nc(-155);
 pub(super) const LVN_BEGINLABELEDITW: u32 = nc(-175);
 pub(super) const LVN_ENDLABELEDITW: u32 = nc(-176);
@@ -1171,6 +1171,9 @@ pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<
     lv.icon_size = layout::icon_size_of(cpu, images, false);
     lv.icon_spacing = layout::default_spacing(cpu, &lv);
     lv.items = items;
+    // The paint task can call SetScrollInfo and dispatch the
+    // resulting messages. Refresh its ranges even after first paint.
+    lv.no_item_metrics = true;
     lv.focused = -1;
     lv.hot = -1;
     lv.mark = -1;
