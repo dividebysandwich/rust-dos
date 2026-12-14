@@ -27,6 +27,14 @@ pub const INFO: u32 = 3;
 /// A DC or information context of the printer (print.rs).
 pub const PRINTER: u32 = 4;
 
+/// On a memory or information DC, the bitmap is the device itself
+/// and its bits belong to the caller of Win16 CreateDC or CreateIC.
+pub(super) const PACKED_DIB: u32 = 0x4000_0000;
+
+fn packed(dc: &Dc) -> bool {
+    matches!(dc.kind, MEMORY | INFO) && dc.flags == PACKED_DIB
+}
+
 /// GetDCEx's flags, which a window DC keeps.
 pub const DCX_WINDOW: u32 = 0x0001;
 pub const DCX_CACHE: u32 = 0x0002;
@@ -653,6 +661,10 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     if kind == PRINTER {
         super::print::dc_deleted(cpu, hdc);
     }
+    if packed(&dc) {
+        // Discard the private bitmap without freeing the caller's rows.
+        super::delete_object_now(cpu, dc.attrs.bitmap);
+    }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
     TRUE
@@ -733,6 +745,14 @@ pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if let Some(p) = dc.print.as_ref() {
         return Some(super::print::device_cap(p, args[1]));
+    }
+    if packed(&dc) {
+        let bitmap = gdi(cpu).bitmap(dc.attrs.bitmap)?;
+        return Some(match args[1] {
+            BITSPIXEL => bitmap.bpp as u32,
+            NUMCOLORS => 256,
+            cap => screen_cap(cap, (bitmap.width, bitmap.height)),
+        });
     }
     let bpp = device_depth(cpu);
     match args[1] {
@@ -1113,7 +1133,7 @@ pub fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(select_clip(cpu, hdc, Some(region.clone()), RGN_COPY));
         }
         Kind::Bitmap { bitmap } => {
-            if dc.kind != MEMORY {
+            if dc.kind != MEMORY || packed(&dc) {
                 return Some(0);
             }
             // A bitmap goes into one DC at a time, except the stock 1x1

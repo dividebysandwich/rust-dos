@@ -301,7 +301,7 @@ pub(super) fn task_dir(cpu: &Cpu) -> String {
 /// directories of PATH. For a file of Known16DLLs, Windows 95 and 98
 /// look in the system directory, the Windows directory, the current
 /// directory, the task's directory and PATH (Q141969).
-fn search_paths(cpu: &mut Cpu, name: &str, dir: &str) -> Vec<String> {
+pub(super) fn search_paths(cpu: &mut Cpu, name: &str, dir: &str) -> Vec<String> {
     if name.contains(['\\', '/', ':']) {
         return vec![name.to_string()];
     }

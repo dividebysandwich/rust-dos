@@ -479,6 +479,67 @@ pub fn free_dib_bits(cpu: &mut Cpu, bits: u32, section: u32, offset: u32) {
     }
 }
 
+/// Win16 DIRDIB takes a packed DIB. Its rows follow the colour table
+/// in the caller's own block, so drawing must update them in place.
+/// See fixtures/probe-win16-dib-driver.
+pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool) -> u32 {
+    use super::dc;
+
+    if !cpu.bus.guest_probe(at, 40, false)
+        || cpu.bus.guest_read_32(at) != 40
+        || cpu.bus.guest_read_16(at + 12) != 1
+        || !matches!(cpu.bus.guest_read_16(at + 14), 1 | 4 | 8)
+        || cpu.bus.guest_read_32(at + 16) != BI_RGB
+    {
+        return 0;
+    }
+    let Some(info) = read_info(cpu, at, DIB_RGB_COLORS, 0) else {
+        return 0;
+    };
+    if info.width <= 0 || info.height <= 0 {
+        return 0;
+    }
+    let Some(bits) = at.checked_add(40 + table_bytes(&info, DIB_RGB_COLORS)) else {
+        return 0;
+    };
+    if !information && !cpu.bus.guest_probe(bits, info.bits_size() as usize, true) {
+        return 0;
+    }
+    let mut header = vec![0; 40];
+    cpu.bus.guest_read_bytes(at, &mut header);
+    let kind = if information { dc::INFO } else { dc::MEMORY };
+    let hdc = dc::new_dc(cpu, kind);
+    if hdc == 0 {
+        return 0;
+    }
+    let bitmap = Bitmap {
+        width: info.width,
+        height: info.height,
+        planes: 1,
+        bpp: info.bpp as u16,
+        stride: info.stride() as u32,
+        dc: hdc,
+        dib: Some(Dib {
+            bits,
+            header,
+            colors: info.colors,
+            ..Dib::default()
+        }),
+        ..Bitmap::default()
+    };
+    let handle = add(cpu, Kind::Bitmap { bitmap });
+    if handle == 0 {
+        super::free(cpu, hdc);
+        return 0;
+    }
+    dc::with(cpu, hdc, |d| {
+        d.flags = dc::PACKED_DIB;
+        d.attrs.bitmap = handle;
+        *d.attrs.bitmap_size = Some((info.width, info.height));
+    });
+    hdc
+}
+
 /// CreateDIBSection(hdc, info, usage, bits, section, offset).
 pub fn create_dib_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, at, usage, out, section, offset) =

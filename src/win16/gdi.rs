@@ -921,16 +921,57 @@ fn ext_text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// CreateDC(driver, device, output, devmode) and CreateIC: GDI32's,
-/// which has the display and the printer. The 16-bit DEVMODE is shorter,
-/// but its fields up to dmOrientation, all the printer reads, are where
-/// DEVMODEA has them.
 fn create_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(cpu, "CreateDCA", &[args[0], args[1], args[2], args[3]])
+    create_context(cpu, args, false)
 }
 
 fn create_ic(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(cpu, "CreateICA", &[args[0], args[1], args[2], args[3]])
+    create_context(cpu, args, true)
+}
+
+/// For the display and the printer use GDI32. The 16-bit DEVMODE is
+/// shorter, but its fields up to dmOrientation, all the printer reads,
+/// are where DEVMODEA has them. Director's DIRDIB driver takes a packed
+/// bitmap instead, and must be supplied by the program.
+fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
+    if args[0] != 0
+        && args[3] != 0
+        && crate::win32::user32::string_at(cpu, args[0])?.eq_ignore_ascii_case("DIRDIB")
+    {
+        if !has_dirdib(cpu) {
+            return Some(0);
+        }
+        return Some(crate::win32::gdi32::bitmap::packed_dc(cpu, args[3], info));
+    }
+    go(cpu, if info { "CreateICA" } else { "CreateDCA" }, args)
+}
+
+/// The driver is a Win16 library whose module name is DIB. The projector
+/// loads it before CreateDC, but GDI can also find it on disk.
+fn has_dirdib(cpu: &mut Cpu) -> bool {
+    use super::module;
+    use rust_dos_ne as ne;
+
+    let file = "DIRDIB.DRV";
+    if let Some(m) = cpu
+        .bus
+        .win32
+        .win16
+        .modules
+        .iter()
+        .find(|m| module::loaded_from(m, file))
+    {
+        return m.name == "DIB" && m.flags & ne::LIBMODULE != 0;
+    }
+    let dir = module::task_dir(cpu);
+    for path in module::search_paths(cpu, file, &dir) {
+        if let Some(bytes) = cpu.peek_program_file(&path) {
+            return ne::Module::parse(&bytes).is_ok_and(|m| {
+                m.flags & ne::LIBMODULE != 0 && m.name().eq_ignore_ascii_case("DIB")
+            });
+        }
+    }
+    false
 }
 
 /// ResetDC(hdc, devmode): a printer DC takes the DEVMODE's orientation;
