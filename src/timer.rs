@@ -848,6 +848,9 @@ pub struct Pacer {
     /// Fast forward (held Alt+F12): emulated time runs ahead of the wall
     /// clock.
     fast_forward: bool,
+    /// `--unpaced`: each frame runs this much emulated time, whatever the
+    /// wall clock says, and no frame waits for its turn.
+    unpaced: Option<Duration>,
     /// When the frame the batch runs to is due on the wall clock, and the
     /// emulated time it ends at (`retrace_batch_end`).
     deadline: Option<(Instant, u64)>,
@@ -890,6 +893,7 @@ impl Pacer {
             anchor_ticks: 0,
             next_frame: now,
             fast_forward: false,
+            unpaced: None,
             deadline: None,
             presented: false,
             period: FRAME,
@@ -952,6 +956,14 @@ impl Pacer {
 
     pub fn fast_forward(&self) -> bool {
         self.fast_forward
+    }
+
+    /// Run each frame `chunk` of emulated time from now on, as fast as the
+    /// host can, rather than in step with the wall clock (`--unpaced`).
+    /// Deterministic mode still ends each frame at an input tick, so the
+    /// run is the same at any speed.
+    pub fn set_unpaced(&mut self, chunk: Duration) {
+        self.unpaced = Some(chunk);
     }
 
     /// Change the speed, as from the settings window. The caller sets the
@@ -1200,6 +1212,12 @@ impl Pacer {
         self.period = FRAME;
         let blocked = std::mem::take(&mut self.blocked);
         let emulated = clock.now_ticks();
+        if let Some(chunk) = self.unpaced {
+            // In nanoseconds, as `Deterministic::frame_end` rounds: a chunk
+            // in PIT ticks falls a fraction of a tick short, and a frame of
+            // 10 ms would round back to now and run nothing.
+            return clock.icount_at_ns(clock.now_ns() + chunk.as_nanos() as u64);
+        }
         if self.fast_forward {
             return clock.icount_at(emulated + duration_to_ticks(FRAME) * FAST_FORWARD_FRAMES as u64);
         }
@@ -1493,13 +1511,14 @@ impl Pacer {
         }
     }
 
-    /// Sleep until the next video frame is due; fast forwarding, or once
-    /// the frame was shown at its deadline (`wait_to_present`), not at all.
+    /// Sleep until the next video frame is due; fast forwarding, unpaced,
+    /// or once the frame was shown at its deadline (`wait_to_present`), not
+    /// at all.
     pub fn wait_for_next_frame(&mut self) {
         if std::mem::take(&mut self.presented) {
             return;
         }
-        if self.fast_forward {
+        if self.fast_forward || self.unpaced.is_some() {
             self.next_frame = Instant::now();
             return;
         }
@@ -3009,6 +3028,30 @@ mod tests {
         clock.set_tsc_hz(None);
         clock.icount += 10;
         assert_eq!(clock.tsc(), last + 10);
+    }
+
+    #[test]
+    fn unpaced_frames_run_their_chunk_and_dont_wait_for_the_wall_clock() {
+        let start = Instant::now();
+        let mut clock = Clock::new(1000);
+        let mut pacer = Pacer::new(CpuSpeed::Fixed(1000), None, start);
+        // Paced, a frame with no wall time behind it runs nothing.
+        assert_eq!(pacer.batch_end(&clock, start), clock.icount);
+
+        // Unpaced: 10 ms (10,000 instructions at 1000 a ms) each frame,
+        // with the wall clock standing still.
+        pacer.set_unpaced(Duration::from_millis(10));
+        for frame in 1..=30u64 {
+            let end = pacer.batch_end(&clock, start);
+            assert_eq!(end, frame * 10_000, "frame {}", frame);
+            clock.icount = end;
+        }
+        // And no frame waits for its turn: paced, 60 frames take a second.
+        let before = Instant::now();
+        for _ in 0..60 {
+            pacer.wait_for_next_frame();
+        }
+        assert!(before.elapsed() < FRAME * 30, "waited {:?}", before.elapsed());
     }
 
     #[test]

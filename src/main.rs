@@ -397,6 +397,12 @@ fn main() -> Result<ExitCode, String> {
     // Paces emulated time against the wall clock, one frame at a time.
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
+    // `--unpaced` (which needs `--deterministic`): a tick of emulated time
+    // a host frame, as fast as the host goes.
+    if args.unpaced {
+        pacer.set_unpaced(std::time::Duration::from_millis(rust_dos::deterministic::TICK_MS));
+        cpu.bus.mixer.unpaced = true;
+    }
 
     // The settings window (Ctrl+F12, DOSCONFIG), and whether the machine
     // has been set aside for it: paused, its keys released.
