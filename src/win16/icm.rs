@@ -35,8 +35,19 @@ crate::state_fields!(Manager { functions, open });
 const ICM_GETINFO: u32 = 0x5002;
 const INFO_SIZE: u32 = 296;
 const OPEN_SIZE: u32 = 36;
+// The driver's token is shared even between two concurrent opens.
+// Each caller gets its own codec handle instead.
+const DRIVER: u16 = 0xFFFE;
 const DRV_OPEN: u32 = 3;
 const DRV_CLOSE: u32 = 4;
+
+/// The table belongs to MSVIDEO. The next LoadLibrary starts empty.
+pub fn unload(cpu: &mut Cpu) {
+    let manager = std::mem::take(&mut *cpu.bus.win32.win16.icm);
+    for [handle, _, _] in manager.open {
+        msvfw32::ic_close_handle(cpu, handle);
+    }
+}
 
 fn upper(code: u32) -> u32 {
     u32::from_le_bytes(code.to_le_bytes().map(|b| b.to_ascii_uppercase()))
@@ -102,11 +113,11 @@ const BEFORE_OPEN: u32 = 2;
 const OPEN: u32 = 3;
 const CLOSE: u32 = 4;
 const SEND: u32 = 5;
+const GET_INFO: u32 = 6;
 
 struct Call {
     proc: u32,
     id: u32,
-    handle: u32,
     message: u32,
     first: u32,
     second: u32,
@@ -117,7 +128,6 @@ impl Call {
         let Self {
             proc,
             id,
-            handle,
             message,
             first,
             second,
@@ -125,7 +135,7 @@ impl Call {
         let words = [
             (id >> 16) as u16,
             id as u16,
-            handle as u16,
+            DRIVER,
             message as u16,
             (first >> 16) as u16,
             first as u16,
@@ -180,7 +190,6 @@ pub fn info(cpu: &mut Cpu, kind: u32, handler: u32, at: u32) -> Option<Option<u3
         Call {
             proc,
             id: 0,
-            handle: 1,
             message: ICM_GETINFO,
             first,
             second: INFO_SIZE,
@@ -204,7 +213,6 @@ pub fn open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Call {
         proc,
         id: 0,
-        handle: 1,
         message: ICM_GETINFO,
         first,
         second: INFO_SIZE,
@@ -229,12 +237,65 @@ pub fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Call {
         proc,
         id,
-        handle,
         message: DRV_CLOSE,
         first: 0,
         second: 0,
     }
     .start(cpu, ctx, vec![CLOSE, handle], stack)
+}
+
+/// _ICDecompress sends ICDECOMPRESS with the caller's original far
+/// pointers, unlike the built-in decoder's flat copy.
+pub fn decompress(cpu: &mut Cpu, handle: u32, fields: [u32; 5]) -> Option<Option<u32>> {
+    let &[_, proc, id] = cpu
+        .bus
+        .win32
+        .win16
+        .icm
+        .open
+        .iter()
+        .find(|e| e[0] == handle)?;
+    let ctx = Context::of(cpu);
+    let (ptr, stack) = scratch(cpu, &ctx, 24);
+    let at = linear(cpu, ptr);
+    for (n, field) in fields.into_iter().enumerate() {
+        write_32(cpu, at + n as u32 * 4, field);
+    }
+    Some(
+        Call {
+            proc,
+            id,
+            message: 0x400D,
+            first: ptr,
+            second: 24,
+        }
+        .start(cpu, ctx, vec![SEND], stack),
+    )
+}
+
+/// ICGetInfo gives the procedure a fresh ICINFO and forwards the
+/// caller's requested capacity even when it is below the structure size.
+pub fn get_info(cpu: &mut Cpu, handle: u32, at: u32, size: u32) -> Option<Option<u32>> {
+    let &[_, proc, id] = cpu
+        .bus
+        .win32
+        .win16
+        .icm
+        .open
+        .iter()
+        .find(|e| e[0] == handle)?;
+    let ctx = Context::of(cpu);
+    let (ptr, stack) = scratch(cpu, &ctx, INFO_SIZE);
+    Some(
+        Call {
+            proc,
+            id,
+            message: ICM_GETINFO,
+            first: ptr,
+            second: size,
+        }
+        .start(cpu, ctx, vec![GET_INFO, ptr, at, size], stack),
+    )
 }
 
 pub fn send(
@@ -258,7 +319,6 @@ pub fn send(
         Call {
             proc,
             id,
-            handle,
             message,
             first,
             second,
@@ -269,10 +329,19 @@ pub fn send(
 
 pub fn then(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let result = match *data {
+        [GET_INFO, ptr, at, size] => {
+            if let Some(bytes) = super::peek(cpu, linear(cpu, ptr), size.min(INFO_SIZE) as usize) {
+                poke(cpu, at, &bytes);
+            }
+            value
+        }
         [INFO, ptr, at] => {
             let bytes = super::peek(cpu, linear(cpu, ptr), INFO_SIZE as usize);
             if let Some(bytes) = bytes {
                 poke(cpu, at, &bytes);
+                if value == 0 {
+                    write_32(cpu, at + 20, 0x104);
+                }
             }
             1
         }
@@ -287,7 +356,6 @@ pub fn then(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             return Call {
                 proc,
                 id: 0,
-                handle,
                 message: DRV_OPEN,
                 first: 0,
                 second,

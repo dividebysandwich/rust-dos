@@ -1177,7 +1177,7 @@ impl Bus {
         crate::win32::thread::mend_tibs(self);
         // The Win16 KERNEL's stubs for imports nothing has keep their ids
         // when KERNEL's table grows.
-        crate::win16::builtin::mend(self)?;
+        crate::win16::builtin::mend(self, w32_version)?;
         Ok(lost)
     }
 

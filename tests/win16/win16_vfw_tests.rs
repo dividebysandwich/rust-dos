@@ -175,11 +175,18 @@ fn installed_codec_receives_messages_until_closed_and_removed() {
     code.emit(&[0x50]).push(0x4001).push(0).push(0).push(0).push(0);
     code.call("MSVIDEO", 205); // ICSendMessage
     expect_dx_ax(&mut code, 42, 4);
-    expect_word(&mut code, INFO + 2, 7, 5);
+    expect_word(&mut code, INFO, 3, 5);
     code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
         .call("MSVIDEO", 204);
-    expect_word(&mut code, INFO + 4, 4, 6);
-    expect_word(&mut code, INFO, 4, 7);
+    expect_word(&mut code, INFO, 4, 6);
+    for (i, (msg, id)) in [(0x5002, 0), (3, 0), (0x4001, 7), (4, 7)]
+        .into_iter()
+        .enumerate()
+    {
+        let at = INFO + 2 + i as u16 * 4;
+        expect_word(&mut code, at, msg, 10 + i as u8);
+        expect_word(&mut code, at + 2, id, 14 + i as u8);
+    }
     pair(&mut code);
     code.push(0).call("MSVIDEO", 202); // ICRemove
     expect_dx_ax(&mut code, 1, 8);
@@ -193,12 +200,18 @@ fn installed_codec_receives_messages_until_closed_and_removed() {
     }
     // Pascal DriverProc(id, driver, message, first, second).
     code.emit(&[0x55, 0x89, 0xE5]); // push bp, mov bp,sp
+    // Keep each message and instance ID in the order received.
+    code.emit(&[0x8B, 0x1E, lo(INFO), hi(INFO)]); // mov bx,[INFO]
     code.emit(&[0xFF, 0x06, lo(INFO), hi(INFO)]); // inc word [INFO]
-    code.emit(&[0x8B, 0x46, 0x12, 0xA3, lo(INFO + 2), hi(INFO + 2)]); // id
-    code.emit(&[0x8B, 0x46, 0x0E, 0xA3, lo(INFO + 4), hi(INFO + 4)]); // message
+    code.emit(&[0xC1, 0xE3, 2]); // shl bx,2
+    code.emit(&[0x8B, 0x46, 0x12, 0x89, 0x87, lo(INFO + 4), hi(INFO + 4)]); // id
+    code.emit(&[0x8B, 0x46, 0x0E, 0x89, 0x87, lo(INFO + 2), hi(INFO + 2)]); // message
     code.emit(&[0x31, 0xD2]); // xor dx,dx
-    code.emit(&[0x3D, 3, 0, 0x75, 5, 0xB8, 7, 0, 0xEB, 3]); // DRV_OPEN gives 7
-    code.emit(&[0xB8, 42, 0]); // other messages give 42
+    for (msg, answer) in [(0x5002, 296), (3, 7), (0x4001, 42)] {
+        code.emit(&[0x3D, lo(msg), hi(msg), 0x75, 7]); // cmp ax,msg then jne
+        code.emit(&[0xB8, lo(answer), hi(answer), 0x5D, 0xCA, 16, 0]); // return
+    }
+    code.emit(&[0xB8, 1, 0]); // DRV_CLOSE
     code.emit(&[0x5D, 0xCA, 16, 0]); // pop bp, retf 16
     let (exit, log) = run_with("vfw16_codec", program(&code, CODE), |cpu, _| {
         cpu.bus.win32.version = WindowsVersion::Win98Se;

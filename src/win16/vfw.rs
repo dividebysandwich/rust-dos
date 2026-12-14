@@ -325,6 +325,8 @@ fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if found != 0 {
         icinfo_to_16(cpu, wide, at);
     } else if handler >= 256 {
+        super::poke(cpu, at, &[0; ICINFO_16 as usize]);
+        super::write_32(cpu, at, ICINFO_16);
         super::write_32(cpu, at + 4, kind);
         super::write_32(cpu, at + 8, handler);
         super::write_32(cpu, at + 20, 0x104);
@@ -340,7 +342,13 @@ fn ic_get_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [hic, at, size] = args[..] else {
         unreachable!()
     };
-    if at == 0 || size < ICINFO_16 {
+    if at == 0 {
+        return Some(0);
+    }
+    if let Some(result) = icm::get_info(cpu, hic, at, size) {
+        return result;
+    }
+    if size < ICINFO_16 {
         return Some(0);
     }
     let Some((block, wide)) = scratch(cpu, ICINFO_32) else {
@@ -434,6 +442,11 @@ fn ic_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // The far return address and the three words, then the structure.
     let base = cpu.seg_cache(Seg::SS).base;
+    let ss = crate::dpmi::Context::of(cpu).seg[Seg::SS as usize];
+    let ptr = (ss as u32) << 16 | cpu.sp().wrapping_add(10) as u32;
+    if let Some(result) = icm::send(cpu, hic, msg, ptr, size) {
+        return result;
+    }
     let at = base.wrapping_add(cpu.sp() as u32 + 10);
     Some(send(cpu, hic, msg, at, size))
 }
@@ -444,6 +457,9 @@ fn ic_decompress(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [hic, flags, input, data, output, bits] = args[..] else {
         unreachable!()
     };
+    if let Some(result) = icm::decompress(cpu, hic, [flags, input, data, output, bits]) {
+        return result;
+    }
     let flat = [
         hic,
         flags,

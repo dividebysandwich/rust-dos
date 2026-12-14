@@ -1,86 +1,162 @@
+begin
 other type=1 calls=0
-message=20482 id=0 driver=1
+message=20482 id=0 driver=1 same=0
 size=296 type=00000000 handler=00000000 flags=00000000
 capacity=296
 info=1 calls=1
-type=63646976 handler=7A787071 version=0000007B
-message=20482 id=0 driver=1
+type=63646976 handler=7A787071 icm=0000007B
+message=20482 id=0 driver=1 same=1
 size=296 type=00000000 handler=00000000 flags=00000000
 capacity=296
-message=3 id=0 driver=1
+message=3 id=0 driver=1 same=1
 size=36 type=74736574 handler=7A787071 flags=00000002
 open=1 calls=3
-message=16385 id=7 driver=1
+message=16385 id=7 driver=1 same=1
 send=42 calls=4
-message=4 id=7 driver=1
+message=4 id=7 driver=1 same=1
 close=0 calls=5
 remove other=1 calls=5
 info=0 calls=5
-type=74736574 handler=7A787071 version=00000104
+type=74736574 handler=7A787071 icm=00000104
 open=0 calls=5
 remove absent=1 calls=5
 info=0 calls=5
-type=63646976 handler=7A787071 version=00000104
+type=63646976 handler=7A787071 icm=00000104
 open=0 calls=5
 install=1 calls=5
-message=20482 id=0 driver=1
+message=20482 id=0 driver=1 same=1
 size=296 type=00000000 handler=00000000 flags=00000000
 capacity=296
 info=1 calls=6
-type=63646976 handler=7A787071 version=0000007B
-message=20482 id=0 driver=1
+type=63646976 handler=7A787071 icm=0000007B
+message=20482 id=0 driver=1 same=1
 size=296 type=00000000 handler=00000000 flags=00000000
 capacity=296
-message=3 id=0 driver=1
+message=3 id=0 driver=1 same=1
 size=36 type=63646976 handler=7A787071 flags=00000002
 open=1 calls=8
-message=16385 id=7 driver=1
+message=16385 id=7 driver=1 same=1
 send=42 calls=9
-message=4 id=7 driver=1
+message=4 id=7 driver=1 same=1
 close=0 calls=10
-message=20482 id=0 driver=1
+message=20482 id=0 driver=1 same=1
 size=296 type=00000000 handler=00000000 flags=00000000
 capacity=296
 by index=1 calls=11
 first is ours=1 calls=11
-duplicate=1 calls=11
-remove=1 calls=11
-info=0 calls=11
-type=63646976 handler=7A787071 version=00000104
-open=0 calls=11
-remove again=1 calls=11
-install no name=1 calls=11
-message=20482 id=0 driver=1
+message=20482 id=0 driver=1 same=0
 size=296 type=00000000 handler=00000000 flags=00000000
 capacity=296
-info=1 calls=12
-type=63646976 handler=7A787071 version=0000007B
-message=20482 id=0 driver=1
-size=296 type=00000000 handler=00000000 flags=00000000
-capacity=296
-message=3 id=0 driver=1
+message=3 id=0 driver=1 same=1
 size=36 type=63646976 handler=7A787071 flags=00000002
-open=0 calls=14
-remove uppercase=1 calls=14
-info=0 calls=14
-type=63646976 handler=7A787071 version=00000104
-open=0 calls=14
-remove lowercase=1 calls=14
-null=1 calls=14
-remove null=1 calls=14
-invalid=0 calls=14
-remove invalid=1 calls=14
-driver=1 calls=14
-drivers=0 calls=14
-drivers32=0 calls=14
-info=1 calls=14
-type=63646976 handler=7A787071 version=00000104
-open=0 calls=14
-driver name=1 calls=14
-remove driver=1 calls=14
-drivers=0 calls=14
-drivers32=0 calls=14
-info=0 calls=14
-type=63646976 handler=7A787071 version=00000104
-open=0 calls=14
+driver equals handle=0 calls=13
+driver is module=0 calls=13
+message=20482 id=0 driver=1 same=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+message=3 id=0 driver=1 same=1
+size=36 type=63646976 handler=7A787071 flags=00000002
+different drivers=0 calls=15
+different handles=1 calls=15
+message=4 id=7 driver=1 same=1
+message=20482 id=7 driver=1 same=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+get info=296 calls=17
+got marker=1 calls=17
+message=20482 id=7 driver=1 same=1
+capacity=16
+get small=0 calls=18
+get small size reset=1 calls=18
+message=16401 id=7 driver=1 same=1
+bytes=4 first=12345678
+message=43 calls=19
+message=16397 id=7 driver=1 same=1
+bytes=24 first=0000002A
+pointers=1/1/1/1
+decompress=43 calls=20
+message=4 id=7 driver=1 same=1
+close=0 calls=21
+message=20482 id=0 driver=1 same=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+info=1 calls=22
+type=00000000 handler=00000000 icm=00000104
+message=20482 id=0 driver=1 same=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+message=3 id=0 driver=1 same=1
+size=36 type=63646976 handler=7A787071 flags=00000002
+open=1 calls=24
+message=16385 id=7 driver=1 same=1
+send=42 calls=25
+message=4 id=7 driver=1 same=1
+close=0 calls=26
+duplicate=1 calls=26
+second
+message=20482 id=0 driver=1 same=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+info=1 calls=27
+type=63646976 handler=7A787071 icm=0000007B
+second
+message=20482 id=0 driver=1 same=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+second
+message=3 id=0 driver=1 same=1
+size=36 type=63646976 handler=7A787071 flags=00000002
+open=1 calls=29
+second
+message=16385 id=7 driver=1 same=1
+send=42 calls=30
+second
+message=4 id=7 driver=1 same=1
+close=0 calls=31
+remove=1 calls=31
+info=0 calls=31
+type=63646976 handler=7A787071 icm=00000104
+open=0 calls=31
+absent=0 calls=31
+size=00000128 type=63646976 handler=7A787071 flags=00000000
+version=00000000 icm=00000104 name=1 desc=1 file=1 end=1
+remove again=1 calls=31
+install no name=1 calls=31
+message=20482 id=0 driver=1 same=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+info=1 calls=32
+type=63646976 handler=7A787071 icm=0000007B
+message=20482 id=0 driver=1 same=1
+size=296 type=00000000 handler=00000000 flags=00000000
+capacity=296
+message=3 id=0 driver=1 same=1
+size=36 type=63646976 handler=7A787071 flags=00000002
+open=0 calls=34
+remove uppercase=1 calls=34
+info=0 calls=34
+type=63646976 handler=7A787071 icm=00000104
+open=0 calls=34
+remove lowercase=1 calls=34
+null=1 calls=34
+remove null=1 calls=34
+invalid=0 calls=34
+remove invalid=1 calls=34
+driver=1 calls=34
+drivers=0 calls=34
+drivers32=0 calls=34
+info=1 calls=34
+type=63646976 handler=7A787071 icm=00000104
+open=0 calls=34
+driver name=1 calls=34
+remove driver=1 calls=34
+drivers=0 calls=34
+drivers32=0 calls=34
+info=0 calls=34
+type=63646976 handler=7A787071 icm=00000104
+open=0 calls=34
+before unload=1 calls=34
+stays loaded=0 calls=34
+after reload=0 calls=34
+remove after reload=1 calls=34
 done
