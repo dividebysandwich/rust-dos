@@ -620,14 +620,15 @@ rust-dos --import "C:\GOG Games\Some Game"
 ```
 
 makes a `windows=builtin` profile that runs the program GOG's launcher
-starts, with the game's folder as C:. The import writes no `[emulator]`
-section: open the profile in a text editor (it is in the `games` folder)
-and add the one from the tutorial above (`machine=svga_voodoo3`,
-`cpu=pentium_ii`, `win32_version=98se`). Take GOG's wrapper DLLs
-(`ddraw.dll`, `aqrit.cfg`, dgVoodoo's files and the like) out of the
-game's folder when it has them: they replace parts of Windows that
-Rust-DOS has its own of. [compatibility.md](docs/compatibility.md) has
-what particular GOG games need besides.
+starts, with the game's folder as C: and the Windows baseline settings
+(`machine=svga_voodoo3`, `cpu=pentium_ii`, `memsize=128`, `cycles=auto`,
+`win32_version=98se`). Edit the profile (in the `games` folder) when a
+game wants another card, such as `machine=svga_toadforce` on desktop
+OpenGL 3.2. Take GOG's wrapper DLLs (`ddraw.dll`, `aqrit.cfg`,
+dgVoodoo's files and the like) out of the game's folder when it has
+them: they replace parts of Windows that Rust-DOS has its own of.
+[compatibility.md](docs/compatibility.md) has what particular GOG games
+need besides.
 
 A game copied from a PC where it is installed:
 

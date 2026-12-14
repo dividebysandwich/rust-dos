@@ -239,8 +239,10 @@ fn or_support_copy(path: PathBuf, copies: &[(PathBuf, PathBuf)]) -> PathBuf {
 
 /// A game GOG starts without DOSBox: the Windows program of its primary
 /// task (or its first that runs one), in the built-in Windows, with the
-/// install folder as C:. The commands go to the task's working folder,
-/// or the program's, and run the program by its DOS names (`short_path`)
+/// install folder as C: and the Windows baseline settings (a Voodoo3, a
+/// Pentium II, 128 MB, automatic cycles and Windows 98 SE, as
+/// `make_config` uses). The commands go to the task's working folder, or
+/// the program's, and run the program by its DOS names (`short_path`)
 /// with the task's arguments.
 fn import_windows(
     info: &Path,
@@ -304,13 +306,26 @@ fn import_windows(
         path: install.to_path_buf(),
         opts: Default::default(),
     };
-    Ok(Imported {
+    let mut imported = Imported {
         name,
         drives: vec![c],
         autoexec,
         windows: Some("builtin".to_string()),
         ..Imported::default()
-    })
+    };
+    // Built-in Windows' baseline: a Voodoo3 gives built-in Glide (over
+    // GOG's bundled wrappers like nGlide), a Direct3D HAL and OpenGL ES 3
+    // acceleration on mobile and handheld hosts.
+    for (key, value) in [
+        ("machine", "svga_voodoo3"),
+        ("cpu", "pentium_ii"),
+        ("memsize", "128"),
+        ("cycles", "auto"),
+        ("win32_version", "98se"),
+    ] {
+        imported.set("emulator", key, value);
+    }
+    Ok(imported)
 }
 
 /// The DOS names of the path `rel` (relative, `\` or `/` between parts)
@@ -685,6 +700,46 @@ mod tests {
         let own = crate::config::parse(&text, Path::new("/"), None);
         assert!(own.warnings.is_empty(), "{:?}", own.warnings);
         assert_eq!(own.game_windows.as_deref(), Some("builtin"));
+        assert_eq!(own.machine, Some(crate::video::adapter::Adapter::Voodoo3));
+        assert_eq!(own.cpu, Some(crate::cpu::CpuModel::PentiumII));
+        assert_eq!(own.memsize, Some(128));
+        assert!(matches!(own.cycles, Some(crate::timer::CpuSpeed::Auto(_))));
+        assert_eq!(own.win32_version, Some(crate::config::WindowsVersion::Win98Se));
+    }
+
+    /// Without a 3D Windows baseline in the imported profile, a GOG Windows
+    /// game falls back to SVGA / 486 / 16 MB / Win95: built-in Glide is
+    /// absent (so bundled wrappers like nGlide load and fail) and Direct3D
+    /// has no HAL.
+    #[test]
+    fn a_gog_windows_import_prepares_with_voodoo3_and_win98se() {
+        let dir = scratch("windows-baseline");
+        fs::write(dir.join("CARMA2_HW.EXE"), "MZ").unwrap();
+        fs::write(
+            dir.join("goggame-1207659963.info"),
+            r#"{"gameId":"1207659963","name":"Carmageddon 2","playTasks":[
+            {"category":"game","isPrimary":true,"path":"CARMA2_HW.EXE","type":"FileTask"}]}"#,
+        )
+        .unwrap();
+        let imported = import(&dir, None).unwrap();
+        let text = imported.profile_text(None);
+        let prepared = crate::games::prepare(
+            "carmageddon-2",
+            &crate::config::Settings::default(),
+            &text,
+            &dir,
+            None,
+        )
+        .unwrap();
+        assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
+        assert_eq!(prepared.settings.win32, crate::config::Win32Mode::On);
+        assert_eq!(prepared.settings.machine, crate::video::adapter::Adapter::Voodoo3);
+        assert!(prepared.settings.voodoo_board().is_some());
+        assert!(crate::render::host::wants_opengl(&prepared.settings));
+        assert_eq!(prepared.settings.cpu_model(), crate::cpu::CpuModel::PentiumII);
+        assert_eq!(prepared.settings.memory_mb(), 128);
+        assert!(matches!(prepared.settings.cycles, crate::timer::CpuSpeed::Auto(_)));
+        assert_eq!(prepared.settings.win32_version, crate::config::WindowsVersion::Win98Se);
     }
 
     #[test]
