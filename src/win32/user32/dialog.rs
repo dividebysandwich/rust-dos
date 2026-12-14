@@ -940,24 +940,27 @@ fn put_name(cpu: &mut Cpu, at: u32, size: u32, name: &Res, number_as_text: bool)
 
 /// The LOGFONTA of a template's font, its face's name in the system's
 /// ANSI code page.
-fn template_font(cpu: &Cpu, h: &Header) -> Vec<u8> {
+fn template_font(cpu: &Cpu, h: &Header, instance: u32) -> Vec<u8> {
     let page = nls::ansi(cpu);
     if h.point == 0x7FFF {
         return super::sysparams::sans_serif(cpu, false);
     }
     // Points to pixels at 96 dots an inch, negative for the em height.
     let pixels = mul_div(h.point as i16 as i32, 96, 72);
-    let mut log = gdi32::font::logfont(
-        -pixels,
-        0,
-        h.weight as i32,
-        gdi32::font::DEFAULT_CHARSET,
-        0,
-        "",
-    );
-    log[20] = h.italic;
-    // PROOF_QUALITY.
-    log[26] = 2;
+    // A standard template names a face and a size only. Windows 98
+    // uses bold for programs made for Windows 3.x, including when
+    // measuring the dialog units (fixtures/probe-dialog-units).
+    let mut log = if h.ex_form {
+        let charset = gdi32::font::DEFAULT_CHARSET;
+        let mut log = gdi32::font::logfont(-pixels, 0, h.weight as i32, charset, 0, "");
+        log[20] = h.italic;
+        log[26] = 2; // PROOF_QUALITY
+        log
+    } else {
+        let win3 = window::expects_win3(cpu, super::current_pid(cpu), current_tid(cpu), instance);
+        let weight = if win3 { 700 } else { 400 };
+        gdi32::font::logfont(-pixels, 0, weight, 0, 0, "")
+    };
     let face = ansi(page, &h.face);
     let n = face.len().min(31);
     log[28..28 + n].copy_from_slice(&face[..n]);
@@ -1247,7 +1250,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             let (mut xb, mut yb) = base_units(cpu);
             if !msgbox && h.style & DS_SETFONT != 0 {
-                let log = template_font(cpu, &h);
+                let log = template_font(cpu, &h, t.var(C_INST));
                 let font = gdi32::add(cpu, Kind::Font { font: Font { log } });
                 t.set(C_FONT, font);
                 if font != 0 {
