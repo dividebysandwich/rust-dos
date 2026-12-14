@@ -147,3 +147,61 @@ fn ic_get_info_of_a_bad_handle_is_an_error() {
     let (exit, log) = run_with("vfw16_get_info_bad", program(&code, CODE), |_, _| {});
     assert_eq!(exit, 1, "{log}");
 }
+
+/// The callback in fixtures/probe-win16-icinstall gets ICM_GETINFO
+/// before DRV_OPEN, then its instance ID on messages and DRV_CLOSE.
+/// Removal leaves no entry, even after a second registration.
+#[test]
+fn installed_codec_receives_messages_until_closed_and_removed() {
+    fn pair(code: &mut Code) {
+        // The probe's "test" and "qpxz".
+        code.push(0x7473).push(0x6574).push(0x7A78).push(0x7071);
+    }
+
+    let mut code = Code::new();
+    let mut fixups = Vec::new();
+    code.emit(&[0xC7, 0x06, lo(INFO), hi(INFO), 0, 0]);
+    for _ in 0..2 {
+        pair(&mut code);
+        fixups.push(code.here() + 2);
+        code.push_far(0).push(0).push(0).push(1);
+        code.call("MSVIDEO", 201); // ICInstall, ICINSTALL_FUNCTION
+        expect_dx_ax(&mut code, 1, 2);
+    }
+    pair(&mut code);
+    code.push(2).call("MSVIDEO", 203); // ICOpen, ICMODE_DECOMPRESS
+    code.emit(&[0xA3, lo(FILE), hi(FILE)]); // mov [FILE],ax
+    expect_word(&mut code, INFO, 2, 3);
+    code.emit(&[0x50]).push(0x4001).push(0).push(0).push(0).push(0);
+    code.call("MSVIDEO", 205); // ICSendMessage
+    expect_dx_ax(&mut code, 42, 4);
+    expect_word(&mut code, INFO + 2, 7, 5);
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .call("MSVIDEO", 204);
+    expect_word(&mut code, INFO + 4, 4, 6);
+    expect_word(&mut code, INFO, 4, 7);
+    pair(&mut code);
+    code.push(0).call("MSVIDEO", 202); // ICRemove
+    expect_dx_ax(&mut code, 1, 8);
+    pair(&mut code);
+    code.push(2).call("MSVIDEO", 203);
+    expect_dx_ax(&mut code, 0, 9);
+    code.emit(&[0xB0, 1]).exit_al();
+
+    for fixup in fixups {
+        code.patch(fixup, code.here());
+    }
+    // Pascal DriverProc(id, driver, message, first, second).
+    code.emit(&[0x55, 0x89, 0xE5]); // push bp, mov bp,sp
+    code.emit(&[0xFF, 0x06, lo(INFO), hi(INFO)]); // inc word [INFO]
+    code.emit(&[0x8B, 0x46, 0x12, 0xA3, lo(INFO + 2), hi(INFO + 2)]); // id
+    code.emit(&[0x8B, 0x46, 0x0E, 0xA3, lo(INFO + 4), hi(INFO + 4)]); // message
+    code.emit(&[0x31, 0xD2]); // xor dx,dx
+    code.emit(&[0x3D, 3, 0, 0x75, 5, 0xB8, 7, 0, 0xEB, 3]); // DRV_OPEN gives 7
+    code.emit(&[0xB8, 42, 0]); // other messages give 42
+    code.emit(&[0x5D, 0xCA, 16, 0]); // pop bp, retf 16
+    let (exit, log) = run_with("vfw16_codec", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+    });
+    assert_eq!(exit, 1, "{log}");
+}
