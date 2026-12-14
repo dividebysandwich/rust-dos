@@ -207,6 +207,45 @@ pub fn discs_in(dir: &Path) -> Vec<PathBuf> {
     discs
 }
 
+/// A disc image's files, as MSCDEX shows them.
+struct DiscFiles {
+    image: CdImage,
+    volume: iso9660::IsoVolume,
+}
+
+impl DiscFiles {
+    fn open(disc: &Path) -> Result<DiscFiles, String> {
+        let image = CdImage::open(disc)?;
+        let volume = iso9660::read_volume(&image)?;
+        Ok(DiscFiles { image, volume })
+    }
+
+    /// The file at `path`, from the disc's root, in any case or by its
+    /// Joliet long names, as the path of DOS names the tree keeps.
+    fn find(&self, path: &str) -> Option<String> {
+        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
+        let found = self.volume.files.resolve(&parts);
+        matches!(self.volume.files.file(&found), Some(Node::Extent(_))).then_some(found)
+    }
+
+    /// The bytes of the file at the path `find` gave.
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        let Some(Node::Extent(extent)) = self.volume.files.file(path) else {
+            return None;
+        };
+        let mut bytes = vec![0; extent.size as usize];
+        let n = self.image.read_extent(extent, 0, &mut bytes).ok()?;
+        bytes.truncate(n);
+        Some(bytes)
+    }
+
+    /// `almanac::platform_of` the program at the path `find` gave.
+    fn platform(&self, path: &str) -> String {
+        let platform = self.read(path).map_or("dos", |bytes| crate::almanac::platform_of(&bytes));
+        platform.to_string()
+    }
+}
+
 /// The installer on a disc, as a DOS path on the drive `letter`: the
 /// first of [`disc_installers`]. With the program's platform
 /// (`almanac::platform_of`).
@@ -223,29 +262,14 @@ pub fn disc_installer(disc: &Path, letter: char) -> Result<Option<(String, Strin
 /// from. The paths are in the DOS names that MSCDEX shows, whatever case
 /// or long names `AUTORUN.INF` writes.
 pub fn disc_installers(disc: &Path, letter: char) -> Result<Vec<(String, String)>, String> {
-    let image = CdImage::open(disc)?;
-    let volume = iso9660::read_volume(&image)?;
-    // The file at `path`, in any case or by its Joliet long names, as the
-    // path of DOS names the tree keeps.
-    let find = |path: &str| -> Option<String> {
-        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
-        let found = volume.files.resolve(&parts);
-        matches!(volume.files.file(&found), Some(Node::Extent(_))).then_some(found)
-    };
-    let read = |path: &str| -> Option<Vec<u8>> {
-        let Some(Node::Extent(extent)) = volume.files.file(path) else {
-            return None;
-        };
-        let mut bytes = vec![0; extent.size as usize];
-        let n = image.read_extent(extent, 0, &mut bytes).ok()?;
-        bytes.truncate(n);
-        Some(bytes)
-    };
-    let autorun = find("AUTORUN.INF")
-        .and_then(|inf| read(&inf))
+    let files = DiscFiles::open(disc)?;
+    let autorun = files
+        .find("AUTORUN.INF")
+        .and_then(|inf| files.read(&inf))
         .and_then(|inf| autorun_open(&String::from_utf8_lossy(&inf)))
-        .and_then(|path| find(&path));
-    let root: Vec<String> = volume
+        .and_then(|path| files.find(&path));
+    let root: Vec<String> = files
+        .volume
         .files
         .list("")
         .into_iter()
@@ -271,11 +295,30 @@ pub fn disc_installers(disc: &Path, letter: char) -> Result<Vec<(String, String)
     Ok(programs
         .into_iter()
         .map(|path| {
-            let platform = read(&path).map_or("dos", |bytes| crate::almanac::platform_of(&bytes));
+            let platform = files.platform(&path);
             let path = format!("{}:\\{}", letter.to_ascii_uppercase(), path.to_ascii_uppercase());
-            (path, platform.to_string())
+            (path, platform)
         })
         .collect())
+}
+
+/// The platform (`almanac::platform_of`) of the program `path` names on
+/// a disc that is the drive `letter`, as `disc_installer` gives an
+/// installer's. None when `path` is on another drive or the disc doesn't
+/// have it.
+pub fn disc_program_platform(
+    disc: &Path,
+    letter: char,
+    path: &str,
+) -> Result<Option<String>, String> {
+    let Some((drive, rest)) = path.split_once(':') else {
+        return Ok(None);
+    };
+    if !drive.eq_ignore_ascii_case(&letter.to_string()) {
+        return Ok(None);
+    }
+    let files = DiscFiles::open(disc)?;
+    Ok(files.find(rest).map(|found| files.platform(&found)))
 }
 
 /// The program `[autorun]`'s `open=` names, as a path from the disc's

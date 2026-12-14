@@ -283,8 +283,9 @@ pub(crate) fn one(
     game.installed = make.installed.as_deref().map(absolute).transpose()?;
 
     // The installer: given, else the first found on the first disc, with
-    // whether it is a Windows program. One given that is among those
-    // found is a Windows program as found.
+    // whether it is a Windows program. A given one on the disc is read
+    // there too, so a Windows setup gets the Windows settings as a found
+    // one does. The others found are the ones to pick from.
     let mut platform = "dos".to_string();
     let found = match game.discs.first() {
         Some(disc) => match make_config::disc_installers(disc, 'D') {
@@ -298,15 +299,19 @@ pub(crate) fn one(
         },
         None => Vec::new(),
     };
-    let installer = match &make.installer {
-        Some(value) => {
+    let installer = match (&make.installer, game.discs.first()) {
+        (Some(value), disc) => {
             let path = launch::dos_path(value)?;
-            if let Some((_, found)) = found.iter().find(|(p, _)| p.eq_ignore_ascii_case(&path)) {
-                platform = found.clone();
+            if let Some(disc) = disc {
+                match make_config::disc_program_platform(disc, 'D', &path) {
+                    Ok(Some(found)) => platform = found,
+                    Ok(None) => {}
+                    Err(error) => notes.push(Note::Unreadable { disc: disc.clone(), error }),
+                }
             }
             Some(path)
         }
-        None => found.first().map(|(path, found)| {
+        (None, _) => found.first().map(|(path, found)| {
             platform = found.clone();
             path.clone()
         }),

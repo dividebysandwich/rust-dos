@@ -3394,9 +3394,6 @@ windows=builtin
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
-[autoexec]
-SET TEMP=C:\WINDOWS\TEMP
-
 [launch]
 game=C:\Program Files\Enemy Infestation\EI.EXE
 installer=D:\SETUP.EXE
@@ -3433,24 +3430,23 @@ be read as a folder on the emulated machine's drive D:. A path from the
 current folder, such as `PREH` or `..\CDRUN.COM`, is an error: write
 where it is from the drive's root.
 
-Write the paths by the long names the setup shows, spaces included:
-the commands put a path with a space in double quotes, as COMMAND.COM in Windows 95 and 98 reads
-them. Short names (`PROGRA~1` for `Program Files`, as `DIR` at the
-prompt shows them) are accepted too, alone or mixed with long ones in
-one path, and a path without a space makes its commands without quotes.
-A name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as
-its short name. Keep `[autoexec]` for what has to happen before, such
-as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]`
-yourself for a game that starts in another way (from its CD's menu
-program, or with a batch file that picks its options). A Windows setup
-run from the CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the
-setup on first start](#running-the-setup-on-first-start) says. The
-settings window's Emulator page edits only the `[autoexec]` lines; the
-`[launch]` ones stay as they are in the file. A `[launch]` that names no
-`game`, or a path that isn't a full DOS path, names a folder in `game`
-or `installer`, or holds a character such as `+`, `;` or `>`, is an
-error that says what to write instead: rust-dos doesn't start with it,
-nor launch a game whose profile has it.
+Write the paths by the long names the setup shows, spaces included: the
+commands put a path with a space in double quotes, as COMMAND.COM in Windows
+95 and 98 reads them. Short names (`PROGRA~1` for `Program Files`, as `DIR`
+at the prompt shows them) are accepted too, alone or mixed with long ones in
+one path, and a path without a space makes its commands without quotes. A
+name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as its
+short name. Keep `[autoexec]` for what has to happen before, such as `SET`
+lines or a `MOUNT`, and write the whole of `[autoexec]` yourself for a game
+that starts in another way (from its CD's menu program, or with a batch file
+that picks its options). A Windows setup run from the CD needs no `SET` line
+there: it gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
+from](#a-profile-to-start-from)). The settings window's Emulator page edits
+only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
+file. A `[launch]` that names no `game`, or a path that isn't a full DOS
+path, names a folder in `game` or `installer`, or holds a character such as
+`+`, `;` or `>`, is an error that says what to write instead: rust-dos
+doesn't start with it, nor launch a game whose profile has it.
 
 Some games keep their program in one folder and their files in another.
 The GOG release of Prehistorik has its program, `CDRUN.COM`, in `C:\`,
@@ -3709,9 +3705,6 @@ win32_version=98se
 [drives]
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
-
-[autoexec]
-SET TEMP=C:\WINDOWS\TEMP
 
 [launch]
 game=C:\Program Files\Enemy Infestation\EI.EXE
@@ -5994,7 +5987,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--installed DIR` | The folder that is C: (default: the profile's) |
 | `--game-program PATH` | The game's program once installed, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\GAME\GAME.EXE`, with long names or short ones ([`[launch]`](#launch) says more): `[launch]`'s `game=`. A path on your computer or one from the current folder (`GAME.EXE`, `..\GAME.EXE`) doesn't work |
 | `--game-folder PATH` | The folder that is current while the game runs, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\PREH` ([`[launch]`](#launch) says more): `[launch]`'s `folder=`. A path on your computer or one from the current folder (`PREH`, `..\PREH`) doesn't work. The game looks for the files it opens in this folder; give it when that isn't the folder its program is in. It replaces a folder that make-config found in the old commands or `[launch]`, and empty means the program's own folder |
-| `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (default: the one found on the first disc). One of the programs on the first disc that the default would be picked from is a Windows program or not as it is there, for the profile's settings. A path on your computer or one from the current folder doesn't work |
+| `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (default: the one found on the first disc). A path on your computer or one from the current folder doesn't work |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |
