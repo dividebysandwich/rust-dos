@@ -1564,25 +1564,8 @@ fn patch_code_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// entry points run; its instance, or an error below 32.
 fn load_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = super::string(cpu, args[0]);
-    // A client task has no executable of its own. LoadLibrary and
-    // LoadModule with a null parameter block search beside the Win32
-    // caller for both the DLL and its imports on Windows 98 SE
-    // (fixtures/probe-win16-client-dir).
-    let pid = super::flat::served_pid(cpu);
-    let dir = if pid == cpu.bus.win32.win16.pid {
-        module::task_dir(cpu)
-    } else {
-        cpu.bus
-            .win32
-            .processes
-            .iter()
-            .find(|p| p.id == pid)
-            .and_then(|p| p.modules.first())
-            .map(|m| crate::win32::loader::directory_of(&m.path))
-            .unwrap_or_default()
-    };
     let mut inits = Vec::new();
-    let index = match module::load(cpu, &name, &dir, &mut inits) {
+    let index = match module::load_library(cpu, &name, &mut inits) {
         Ok(index) => index,
         Err(e) => {
             cpu.bus

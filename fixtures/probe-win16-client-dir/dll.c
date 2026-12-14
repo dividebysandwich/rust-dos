@@ -1,5 +1,7 @@
 #include <windows.h>
-#ifdef PARENT
+#ifdef TAG
+int FAR PASCAL __export TAG(void) { return 1; }
+#elif defined(PARENT)
 extern int FAR PASCAL Child(void);
 int FAR PASCAL __export Parent(void) { return Child(); }
 #else

@@ -63,6 +63,32 @@ impl From<LoadError> for String {
     }
 }
 
+/// LoadLibrary and LoadModule with a null parameter block. A Win32
+/// client task has no executable of its own. On Windows 98 SE it
+/// searches beside the caller for both the DLL and its imports. It
+/// takes the requested file name literally, even without an extension.
+/// Its imports still name modules (fixtures/probe-win16-client-dir).
+pub(super) fn load_library(
+    cpu: &mut Cpu,
+    name: &str,
+    inits: &mut Vec<usize>,
+) -> Result<usize, LoadError> {
+    let pid = super::flat::served_pid(cpu);
+    if pid == cpu.bus.win32.win16.pid {
+        return load(cpu, name, &task_dir(cpu), inits);
+    }
+    let dir = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .find(|p| p.id == pid)
+        .and_then(|p| p.modules.first())
+        .map(|m| crate::win32::loader::directory_of(&m.path))
+        .unwrap_or_default();
+    load_named(cpu, name, &dir, inits, true)
+}
+
 /// Load the module `name` (a module name, or a file's name or path) for
 /// a task whose executable is in the directory `dir` (`find_file`): one
 /// loaded already, a system module, or the file found where Windows
@@ -81,8 +107,18 @@ pub fn load(
     dir: &str,
     inits: &mut Vec<usize>,
 ) -> Result<usize, LoadError> {
+    load_named(cpu, name, dir, inits, false)
+}
+
+fn load_named(
+    cpu: &mut Cpu,
+    name: &str,
+    dir: &str,
+    inits: &mut Vec<usize>,
+    literal: bool,
+) -> Result<usize, LoadError> {
     let before = cpu.bus.win32.win16.modules.len();
-    match find_or_load(cpu, name, dir, inits) {
+    match find_or_load(cpu, name, dir, inits, literal) {
         Ok(index) => {
             let handle = cpu.bus.win32.win16.modules[index].handle;
             add_user(cpu, handle);
@@ -107,6 +143,7 @@ fn find_or_load(
     name: &str,
     dir: &str,
     inits: &mut Vec<usize>,
+    literal: bool,
 ) -> Result<usize, LoadError> {
     let file_name = name.rsplit(['\\', '/', ':']).next().unwrap_or(name);
     let (loaded, builtin) = find_loaded(cpu, name);
@@ -116,7 +153,8 @@ fn find_or_load(
     // The built-in DISPDIB supplies the raw VGA calls. Keep the existing
     // search for a native DLL, which can also display supplied bitmaps.
     let file = if builtin.is_none_or(|i| builtin::MODULES[i].name == "DISPDIB") {
-        find_file(cpu, name, dir, builtin)
+        let expanded = (!literal).then(|| with_extension(name, "DLL"));
+        find_file(cpu, expanded.as_deref().unwrap_or(name), dir, builtin)
     } else {
         None
     };
@@ -333,7 +371,7 @@ fn search_paths(cpu: &mut Cpu, name: &str, dir: &str) -> Vec<String> {
 }
 
 /// `name` with the extension `ext` added if its file name has none, as
-/// LoadLibrary adds ".DLL" and LoadModule ".EXE".
+/// for ".DLL" on imported module names and ".EXE" on program names.
 fn with_extension(name: &str, ext: &str) -> String {
     if file_name_of(name).contains('.') {
         name.to_string()
@@ -343,7 +381,7 @@ fn with_extension(name: &str, ext: &str) -> String {
 }
 
 /// The library `name` and its path, found where LoadLibrary looks for it
-/// (`search_paths`), with ".DLL" added to a name without an extension.
+/// (`search_paths`).
 /// Only an NE file is taken. Skip the built-in file `fallback` during
 /// this search, so its SYSTEM entry does not hide a native DLL.
 fn find_file(
@@ -352,8 +390,7 @@ fn find_file(
     dir: &str,
     fallback: Option<usize>,
 ) -> Option<(String, Vec<u8>)> {
-    let name = with_extension(name, "DLL");
-    search_paths(cpu, &name, dir).into_iter().find_map(|path| {
+    search_paths(cpu, name, dir).into_iter().find_map(|path| {
         let file = cpu.peek_program_file(&path)?;
         if !ne::is_ne(&file) {
             // Passed over once its headers show it isn't an NE file: only
@@ -529,7 +566,7 @@ fn load_file(
     };
     let mut deps = Vec::new();
     for dep in &parsed.module_refs {
-        match find_or_load(cpu, dep, &dir, inits) {
+        match find_or_load(cpu, dep, &dir, inits, false) {
             Ok(i) => deps.push(cpu.bus.win32.win16.modules[i].handle),
             Err(e) => {
                 let message = format!("{} needs {}: {}", file_name, dep, e.message);
