@@ -737,6 +737,7 @@ QueryServiceStatus
 StartServiceA
 ControlService
 GetServiceDisplayNameA
+GetSecurityDescriptorControl
 
 DLL MSVCRT.DLL
 __getmainargs
