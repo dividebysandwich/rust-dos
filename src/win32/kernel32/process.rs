@@ -39,6 +39,12 @@ const SI_CB_RESERVED2: u32 = 50;
 const SI_RESERVED2: u32 = 52;
 const SI_STD_INPUT: u32 = 56;
 
+/// The handle number the parent supplied for the given stream.
+pub(crate) fn startup_handle(startup: &[u8], stream: usize) -> u32 {
+    let at = SI_STD_INPUT as usize + stream * 4;
+    u32::from_le_bytes(startup[at..at + 4].try_into().unwrap())
+}
+
 /// The program a command line names first, as Windows finds it with no
 /// application name (`program_in_line`).
 pub struct ProgramInLine<'a> {
@@ -379,37 +385,25 @@ fn spawn_windows(
     startup[..4].copy_from_slice(&STARTUPINFO_SIZE.to_le_bytes());
     let block = (startup.len() - STARTUPINFO_SIZE as usize) as u16;
     startup[SI_CB_RESERVED2 as usize..][..2].copy_from_slice(&block.to_le_bytes());
-    let mut inherited: Vec<(u32, u32)> = if inherit {
+    let inherited: Vec<(u32, u32)> = if inherit {
         process(cpu).handles.inheritable().collect()
     } else {
         Vec::new()
     };
     // The objects of the child's standard handles: with
     // STARTF_USESTDHANDLES, those STARTUPINFO names, and none for one that
-    // isn't open; without it, the parent's own, which only a console
-    // child takes (`create_process_from`). Windows 98 SE gives a GUI child
-    // none for a NULL, INVALID_HANDLE_VALUE or unknown handle with the
-    // flag, and none without it, even from a parent that has a console
-    // (fixtures/probe-gui-std-handles). Where there is none, the child
-    // gets its own: DOS's for a console program and none for a GUI one.
+    // isn't open. Without it the parent offers its own. A GUI child
+    // can take pipes but no console handles (`create_process_from`).
+    // Windows 98 SE gives a GUI child none for a NULL handle,
+    // INVALID_HANDLE_VALUE or an unknown handle with the flag
+    // (fixtures/probe-gui-std-handles). A console child falls back
+    // to DOS's handles.
     // Object 0 is an object like any other, the first program's process,
     // so it can't stand for none. The Win16 process passes none, though it
     // has DOS's handles: a Win32 GUI program that a Windows 3.1 task
     // starts has none on Windows 98 SE (the probe's `win16` run).
     let std = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
-        [0, 1, 2].map(|i: u32| {
-            let handle = field(SI_STD_INPUT + 4 * i);
-            let id = object::resolve(cpu, handle)?;
-            // Windows 98 SE passes an explicit pipe at its original
-            // handle even without general inheritance or an inheritable
-            // handle (fixtures/probe-win98-pipe).
-            if super::pipe::is_pipe(object::objects(cpu), id)
-                && !inherited.contains(&(handle, id))
-            {
-                inherited.push((handle, id));
-            }
-            Some(id)
-        })
+        [0, 1, 2].map(|i: u32| object::resolve(cpu, field(SI_STD_INPUT + 4 * i)))
     } else if crate::win16::in_win16(cpu) {
         [None; 3]
     } else {

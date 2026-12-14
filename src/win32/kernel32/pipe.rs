@@ -8,7 +8,7 @@ use crate::win32::process;
 
 const ERROR_BROKEN_PIPE: u32 = 109;
 
-pub(super) fn is_pipe(objects: &Objects, id: u32) -> bool {
+pub(in crate::win32) fn is_pipe(objects: &Objects, id: u32) -> bool {
     matches!(
         objects.get(id).map(|o| &o.kind),
         Some(Kind::PipeRead { .. } | Kind::PipeWrite { .. })

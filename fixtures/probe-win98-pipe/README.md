@@ -40,14 +40,46 @@ zeros. The digits indicate an inheritable pipe at creation, which handle
 was passed (0 original, 1 private duplicate, 2 inheritable duplicate),
 CreateProcessA's inherit flag and STARTF_USESTDHANDLES. The tens digit
 of value gives the file type at the original handle in the child and
-the units digit gives its standard output type. Without explicit standard
-handles the GUI child sees only inheritable handles. An explicit standard
-handle reaches it even with general inheritance off.
+the units digit gives its standard output type. Without redirection
+only inheritable handles pass. An explicit standard stream reaches the
+child even with general inheritance off. Its handle can happen to have
+the original number, so the pair rows leave gaps to tell these apart.
 
-Waiting on either pipe handle fails with error 6, even when data is
-available or the writer is gone. Peeking with a NULL buffer copies zero
-bytes and reports one available. With the peer closed, a zero-byte read
-or write still succeeds.
+In the pair rows n gives three digits. They say whether the parent gave
+the same handle for stdout and stderr, whether the pipe and duplicate
+were private and whether CreateProcessA enabled inheritance. The child
+returns the sum of these flags.
+
+| Flag | Observation |
+| ---: | --- |
+| 1, 2 | stdout, stderr have the original handle numbers |
+| 4 | stdout and stderr have distinct numbers |
+| 8, 512 | An inheriting grandchild finds a pipe at that stdout, stderr number |
+| 16, 32 | Closing stdout succeeds, writing to stderr afterwards succeeds |
+| 64, 128 | The child finds a pipe at the parent's stdout, stderr number |
+| 256 | The child's stdout is a pipe |
+| 1024, 2048 | stdout, stderr equal GetStartupInfoA's values |
+| 4096, 8192 | The two inheriting grandchildren have a pipe as stdout |
+| 16384, 32768 | A non-inheriting grandchild finds a pipe at the child's stdout number, has a pipe as stdout |
+| 65536 | After clearing both streams, ordinary inheritance passes the former stdout handle |
+
+Windows keeps an inherited handle at the original number. Without
+inheritance it gives each stream a fresh, inheritable handle even when
+both use the same parent handle. GetStartupInfoA still gives the
+parent's values. A GUI grandchild gets redirected stdout even with
+neither STARTF_USESTDHANDLES nor general inheritance. The probe checks
+file types at the given numbers. It does not identify a pipe by type
+alone. The write after close tests that the handles are independent.
+
+WaitForSingleObject, WaitForMultipleObjects and MsgWaitForMultipleObjects
+on either pipe end fail with error 6, even with data available or the
+writer gone. Peeking with a NULL buffer copies zero bytes and reports
+one available. With the peer closed, a zero-byte read or write succeeds.
+
+The crt row is a separate check of MSVCRT.DLL, tracked in #4247. The
+child reads Y through _read on descriptor 0 and writes it through _write
+on descriptor 1. Its exit code gives the write count, n the number read
+by the parent and value the byte the parent received.
 
 For each requested size n a second thread writes 131072 bytes. The main
 thread gives it time to fill the pipe, peeks at the available byte count

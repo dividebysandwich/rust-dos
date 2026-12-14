@@ -3562,13 +3562,25 @@ fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
     let child = program(
         &[(
             "KERNEL32.DLL",
-            &["GetStdHandle", "ReadFile", "WriteFile", "Sleep"],
+            &[
+                "GetStdHandle",
+                "ReadFile",
+                "WriteFile",
+                "Sleep",
+                "CloseHandle",
+            ],
         )],
         &[0; 8],
         |a, l| {
             a.push(5)?;
             a.call(l.import(3))?;
-            for (i, std) in [-10, -11].into_iter().enumerate() {
+            // The parent passed two handles of one writer. Closing
+            // stdout must not invalidate stderr.
+            a.push(-11)?;
+            a.call(l.import(0))?;
+            a.push(eax)?;
+            a.call(l.import(4))?;
+            for (i, std) in [-10, -12].into_iter().enumerate() {
                 a.push(std)?;
                 a.call(l.import(0))?;
                 a.push(0)?;
@@ -3590,6 +3602,8 @@ fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
         "CloseHandle",
         "ReadFile",
         "GetLastError",
+        "GetCurrentProcess",
+        "DuplicateHandle",
     ];
     let mut data = vec![0; 160];
     data[16..20].copy_from_slice(b"ABCD");
@@ -3636,7 +3650,17 @@ fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
             expect_dword(a, fail, 8, l.at(24), 4)?;
             expect_dword(a, fail, 9, l.at(28), 0)?;
         }
-        for (src, dst) in [(0, 112), (12, 116), (12, 120)] {
+        a.call(f("GetCurrentProcess"))?;
+        a.push(2)?; // DUPLICATE_SAME_ACCESS
+        a.push(1)?;
+        a.push(0)?; // desired access is ignored with DUPLICATE_SAME_ACCESS
+        a.push(l.at(116) as u32)?; // STARTUPINFOA.hStdOutput
+        a.push(eax)?;
+        a.push(dword_ptr(l.at(12)))?;
+        a.push(eax)?;
+        a.call(f("DuplicateHandle"))?;
+        expect_eax(a, fail, 18, 1)?;
+        for (src, dst) in [(0, 112), (12, 120)] {
             a.mov(eax, dword_ptr(l.at(src)))?;
             a.mov(dword_ptr(l.at(dst)), eax)?;
         }
@@ -3648,9 +3672,11 @@ fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
         a.push(l.at(32) as u32)?;
         a.call(f("CreateProcessA"))?;
         expect_eax(a, fail, 10, 1)?;
-        a.push(dword_ptr(l.at(12)))?;
-        a.call(f("CloseHandle"))?;
-        expect_eax(a, fail, 11, 1)?;
+        for at in [12, 116] {
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(f("CloseHandle"))?;
+            expect_eax(a, fail, 11, 1)?;
+        }
         for i in 0..2 {
             a.push(0)?;
             a.push(l.at(20) as u32)?;
