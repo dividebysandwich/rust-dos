@@ -156,10 +156,21 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     game.installed = make.installed.as_deref().map(absolute).transpose()?;
 
     // The installer: given, else found on the first disc, with whether
-    // it is a Windows program.
+    // it is a Windows program. A given one on the disc is read there too,
+    // so a Windows setup gets the Windows settings as a found one does.
     let mut platform = "dos".to_string();
     let installer = match (&make.installer, game.discs.first()) {
-        (Some(value), _) => Some(launch::dos_path(value)?),
+        (Some(value), disc) => {
+            let path = launch::dos_path(value)?;
+            if let Some(disc) = disc {
+                match make_config::disc_program_platform(disc, 'D', &path) {
+                    Ok(Some(found)) => platform = found,
+                    Ok(None) => {}
+                    Err(e) => eprintln!("rust-dos make-config: {}: {}", disc.display(), e),
+                }
+            }
+            Some(path)
+        }
         (None, Some(disc)) => match make_config::disc_installer(disc, 'D') {
             Ok(Some((path, found))) => {
                 platform = found;
