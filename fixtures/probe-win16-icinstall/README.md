@@ -71,10 +71,12 @@ The second procedure prints "second". When it reports the first key
 in upper case, index one contains the upper-case value. Identical
 keys occupy a single position. Opening by key still ignores case.
 
-The reference lists nine installed codecs, ending with IV50. An
-out-of-range index leaves the header and driver filename of the last
-entry, even with zero type and the test FourCC as index. The three
-"empty" checks report whether the first byte of each string is zero.
+The reference lists nine installed codecs, ending with IV50. At the
+end of video enumeration the header and driver filename match the
+last entry. With zero type and the test FourCC as index, the probe
+sees the IV50 header, empty name and description and a nonempty
+filename. Only the video enumeration compares the filename itself.
+The three "empty" checks test the first byte of each string for zero.
 An unmatched type yields an empty video header. The emulator lists
 its own available codecs, with IV50 after MSVC. It leaves the last
 entry from that list or from additional SYSTEM.INI entries.
