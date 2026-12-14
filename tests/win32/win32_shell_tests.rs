@@ -377,7 +377,7 @@ fn a_shell_link_saved_in_programs_is_listed() {
 }
 
 #[test]
-fn program_manager_makes_a_group_through_ddeml() {
+fn program_manager_shows_the_shortcuts_it_makes_through_ddeml() {
     const APPCMD_CLIENTONLY: i32 = 0x10;
     const CP_WINANSI: i32 = 1004;
     const XTYP_EXECUTE: i32 = 0x4050;
@@ -391,6 +391,9 @@ fn program_manager_makes_a_group_through_ddeml() {
     // 0x00: the instance, 0x04: the result.
     put(&mut data, 0x10, b"PROGMAN\0");
     put(&mut data, 0x20, command);
+    put(&mut data, 0xA0, b"CabinetWClass\0");
+    put(&mut data, 0xB0, b"Games\0");
+    put(&mut data, 0xC0, b"SysListView32\0");
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         (
@@ -402,8 +405,14 @@ fn program_manager_makes_a_group_through_ddeml() {
                 "DdeClientTransaction",
                 "DdeDisconnect",
                 "DdeUninitialize",
+                "FindWindowA",
+                "EnumChildWindows",
+                "SendMessageA",
+                "IsWindowVisible",
+                "GetClassNameA",
             ],
         ),
+        ("KERNEL32.dll", &["lstrcmpiA"]),
     ];
     let code = program(imports, &data, |a, l| {
         // The DDE callback's address in EBP: it answers 0 to all.
@@ -445,6 +454,45 @@ fn program_manager_makes_a_group_through_ddeml() {
         a.push(l.at(0x20))?;
         a.call(l.import(4))?;
         check_nonzero(a, 2)?;
+        // The group must show the shortcuts before setup returns.
+        // See fixtures/probe-progman-items.
+        call(a, l.import(7), &[l.at(0xA0), l.at(0xB0)])?;
+        // Explorer can host the list inside its Web View.
+        let mut enumerate = a.create_label();
+        let mut next = a.create_label();
+        a.push(0)?;
+        a.call(enumerate)?;
+        a.push(32)?;
+        a.push(l.at(0xE0))?;
+        a.push(dword_ptr(esp + 12))?;
+        a.call(l.import(11))?;
+        call(a, l.import(12), &[l.at(0xE0), l.at(0xC0)])?;
+        a.test(eax, eax)?;
+        a.jne(next)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(dword_ptr(l.at(0xD0) as u64), eax)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, 1)?;
+        a.ret_1(8)?;
+        a.set_label(&mut enumerate)?;
+        a.push(eax)?;
+        a.call(l.import(8))?;
+        a.mov(ebp, dword_ptr(l.at(0xD0) as u64))?;
+        a.push(ebp)?;
+        a.call(l.import(10))?;
+        check_nonzero(a, 3)?;
+        for (msg, bit) in [(0x1004, 4), (0x1002, 5)] {
+            a.push(0)?;
+            a.push(0)?;
+            a.push(msg)?;
+            a.push(ebp)?;
+            a.call(l.import(9))?;
+            if bit == 4 {
+                check_eax(a, 3, bit)?; // LVM_GETITEMCOUNT
+            } else {
+                check_nonzero(a, bit)?; // LVM_GETIMAGELIST, LVSIL_NORMAL
+            }
+        }
         a.push(edi)?;
         a.call(l.import(5))?;
         a.push(esi)?;
@@ -457,7 +505,7 @@ fn program_manager_makes_a_group_through_ddeml() {
         fs::create_dir(&dir).unwrap();
         fs::write(dir.join("G.EXE"), b"x").unwrap();
         run_to_exit(&mut cpu);
-        assert_eq!(cpu.errorlevel, 7, "{core:?}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 63, "{core:?}: {}", printed(&cpu));
         let item = "WINDOWS\\Start Menu\\Programs\\Games\\Test.lnk";
         let link = fs::read(host_file("progman", item).expect(item)).unwrap();
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");
