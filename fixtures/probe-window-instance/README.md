@@ -67,12 +67,44 @@ a popup ListBox and for our own popup class with a window handle or
 ID 1. With WS_CHILD and WS_POPUP together, the window still succeeds
 with 1 even though it has no parent.
 
+## Parents and invalid menus
+
+A popup with a bad menu still fails before HCBT_CREATEWND, with
+unchanged last error, when the parent is invalid or HWND_MESSAGE.
+With no menu, the bad parent still fails without changing the last
+error. The HWND_MESSAGE case succeeds. A child with ID 1 fails for
+the bad parent alone among the parents tried here.
+
+Windows 98 SE uses the same hidden Message window for HWND_MESSAGE
+and its short form 0xfffd. Both give 0xfffd in CREATESTRUCT. An
+explicit desktop handle also reaches both creation messages as given.
+In `given` and `parent/owner` (GetParent and GetWindow with GW_OWNER),
+0 means null, 1 HWND_MESSAGE, 2 the desktop, 3 the short form and
+4 another handle.
+
+The `listed` lines check the child lists of the desktop and Message
+through GW_CHILD and GW_HWNDNEXT. The first popup predates discovery
+of the Message handle, so its second value is -1. The later popup and
+child with the short handle appear under Message alone. So do the
+child, overlapped and combined WS_CHILD | WS_POPUP windows created
+with HWND_MESSAGE. GetParent returns the real Message handle for a
+plain child and zero for the other styles.
+
+For a real parent other than the desktop, `same/real` compares the
+handle with the first one found and calls IsChild with that handle.
+The parent has style 0x86000000 and no parent of its own. Its class
+is Message, it is absent from the desktop's list (`message/listed`),
+and it survives destruction of the test windows. The `valid/child`
+pair checks IsWindow on GetParent's result and IsChild with the
+original parent argument. The `desktop/child` pair checks IsChild
+with the desktop and the window's WS_CHILD bit.
+
 ## Repeating it
 
 In this folder with the x86 MSVC tools on PATH, make a 3 by 1 bitmap
 of our own, compile the resources and build the program.
 The program's XXH3-128 was
-`3d0548057a0b572cb7024d6fd9bb8ef4`. A rebuild may have a different hash.
+`6b5e59f152ff589477b6de9a0225411c`. A rebuild may have a different hash.
 
 ```
 python -c "import struct;open('own.bmp','wb').write(struct.pack('<2sIHHIIiiHH6I',b'BM',66,0,0,54,40,3,1,1,24,0,12,0,0,0,0)+bytes(range(12)))"

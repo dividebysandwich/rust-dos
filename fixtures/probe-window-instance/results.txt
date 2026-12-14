@@ -40,6 +40,97 @@ valid custom nc stored=1 struct=1
 valid custom create stored=1 struct=1
 valid custom created/error 1 12345
 valid custom instance 1 0
+bad parent created/error 0 12345
+message parent cbt 1 1
+message parent nc stored=1 struct=1
+message parent given=3
+message parent create stored=1 struct=1
+message parent given=3
+message parent created/error 1 12345
+message parent listed 0 -1
+message parent parent/owner 0 0
+message parent valid/child 0 0
+message parent desktop/child 0 0
+bad parent menu created/error 0 12345
+message parent menu created/error 0 12345
+bad parent child created/error 0 12345
+message parent child cbt 1 1
+message parent child nc stored=1 struct=1
+message parent child given=3
+message parent child create stored=1 struct=1
+message parent child given=3
+message parent child created/error 1 12345
+message parent child same/real 1 1
+message parent child style -2046820352 0
+message parent child message/listed 1 0
+message parent child listed 0 1
+message parent child parent/owner 4 0
+message parent child valid/child 1 0
+message parent child desktop/child 0 1
+desktop popup cbt 1 1
+desktop popup nc stored=1 struct=1
+desktop popup given=2
+desktop popup create stored=1 struct=1
+desktop popup given=2
+desktop popup created/error 1 12345
+desktop popup listed 1 0
+desktop popup parent/owner 0 0
+desktop popup valid/child 0 0
+desktop popup desktop/child 0 0
+desktop child cbt 1 1
+desktop child nc stored=1 struct=1
+desktop child given=2
+desktop child create stored=1 struct=1
+desktop child given=2
+desktop child created/error 1 12345
+desktop child listed 1 0
+desktop child parent/owner 2 0
+desktop child valid/child 1 1
+desktop child desktop/child 1 1
+short popup cbt 1 1
+short popup nc stored=1 struct=1
+short popup given=3
+short popup create stored=1 struct=1
+short popup given=3
+short popup created/error 1 12345
+short popup listed 0 1
+short popup parent/owner 0 0
+short popup valid/child 0 0
+short popup desktop/child 0 0
+short child cbt 1 1
+short child nc stored=1 struct=1
+short child given=3
+short child create stored=1 struct=1
+short child given=3
+short child created/error 1 12345
+short child same/real 1 1
+short child style -2046820352 0
+short child message/listed 1 0
+short child listed 0 1
+short child parent/owner 4 0
+short child valid/child 1 0
+short child desktop/child 0 1
+overlapped cbt 1 1
+overlapped nc stored=1 struct=1
+overlapped given=3
+overlapped create stored=1 struct=1
+overlapped given=3
+overlapped created/error 1 12345
+overlapped listed 0 1
+overlapped parent/owner 0 0
+overlapped valid/child 0 0
+overlapped desktop/child 0 0
+both cbt 1 1
+both nc stored=1 struct=1
+both given=3
+both create stored=1 struct=1
+both given=3
+both created/error 1 12345
+both listed 0 1
+both parent/owner 0 0
+both valid/child 0 0
+both desktop/child 0 1
+both survives 1 0
 hook null cbt 1 1
 hook null nc stored=1 struct=1
 hook null create stored=1 struct=1

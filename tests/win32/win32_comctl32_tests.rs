@@ -837,6 +837,47 @@ fn win98_rejects_an_invalid_menu_but_accepts_a_child_id() {
     assert_ne!(r[5], 0, "child with ID 1");
 }
 
+/// fixtures/probe-window-instance. Windows 98 SE accepts either
+/// spelling of the Message parent, keeps one real parent for the
+/// children, and leaves the last error alone for a bad handle.
+#[test]
+fn win98_resolves_the_message_parent_and_rejects_bad_handles() {
+    use Arg::*;
+    const WS_POPUP: u32 = 0x8000_0000;
+    let mut d = data();
+    strings(&mut d);
+    let make = |parent_handle, style, menu| {
+        let mut window = parent();
+        window.1[3] = I(style);
+        window.1[8] = I(parent_handle);
+        window.1[9] = I(menu);
+        window
+    };
+    let calls = [
+        call("GetLastError", &[]),
+        make(0xdead_beef, WS_CHILD, 1),
+        make(0xdead_beef, WS_POPUP, 0),
+        make(0xffff_fffd, WS_POPUP, 1),
+        call("GetLastError", &[]),
+        make(0xffff_fffd, WS_CHILD, 1),
+        call("GetParent", &[Res(5)]),
+        make(0xfffd, WS_CHILD, 1),
+        call("GetParent", &[Res(7)]),
+        make(0xffff_fffd, WS_POPUP, 0),
+        call("GetParent", &[Res(9)]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("message_parent", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[1..4], &[0, 0, 0]);
+    assert_eq!(r[0], r[4], "last error");
+    assert_ne!(r[6], 0);
+    assert_eq!(r[6], r[8]);
+    assert_ne!(r[9], 0);
+    assert_eq!(r[10], 0);
+}
+
 /// The "foreign" cases of fixtures/probe-window-instance. The class
 /// belongs to GDI32 alone. A null instance must not find it even by
 /// atom, and a failed lookup must leave the last error alone.

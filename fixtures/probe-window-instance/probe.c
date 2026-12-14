@@ -29,6 +29,23 @@ static INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return FALSE;
 }
 
+static int parents;
+static HWND message_parent;
+static int listed(HWND p, HWND w) {
+    HWND h = GetWindow(p, GW_CHILD);
+    int i;
+    for (i = 0; i < 512 && h; i++) {
+        if (h == w) return 1;
+        h = GetWindow(h, GW_HWNDNEXT);
+    }
+    return h ? -1 : 0;
+}
+
+static int kind(HWND h) {
+    return h == NULL ? 0 : h == HWND_MESSAGE ? 1 :
+           h == GetDesktopWindow() ? 2 : h == (HWND)0xfffd ? 3 : 4;
+}
+
 static LRESULT CALLBACK observe(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCCREATE || msg == WM_CREATE) {
         CREATESTRUCTA *cs = (CREATESTRUCTA *)lp;
@@ -38,6 +55,10 @@ static LRESULT CALLBACK observe(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                           msg == WM_NCCREATE ? "nc" : "create", instance(w),
                           cs->hInstance == exe ? 1 : cs->hInstance ? 2 : 0);
         WriteFile(file, line, n, &wrote, NULL);
+        if (parents) {
+            n = wsprintfA(line, "%s given=%d\r\n", test, kind(cs->hwndParent));
+            WriteFile(file, line, n, &wrote, NULL);
+        }
     }
     return DefWindowProcA(w, msg, wp, lp);
 }
@@ -246,6 +267,47 @@ void entry(void) {
             DestroyWindow(c);
         }
     }
+    parents = 1;
+    for (i = 0; i < 12; i++) {
+        HWND parent = i >= 10 ? HWND_MESSAGE : i >= 8 ? (HWND)0xfffd :
+                      i >= 6 ? GetDesktopWindow() :
+                      i & 1 ? HWND_MESSAGE : (HWND)0xdeadbeef;
+        HMENU menu = i >= 2 && i != 6 && i != 8 && i < 10 ? (HMENU)1 : NULL;
+        DWORD style = i == 10 ? 0 : i == 11 ? WS_POPUP | WS_CHILD :
+                      i >= 4 && i != 6 && i != 8 ? WS_CHILD : WS_POPUP;
+        test = i == 10 ? "overlapped" : i == 11 ? "both" :
+               i == 8 ? "short popup" : i == 9 ? "short child" :
+               i == 6 ? "desktop popup" : i == 7 ? "desktop child" :
+               i == 0 ? "bad parent" : i == 1 ? "message parent" :
+               i == 2 ? "bad parent menu" : i == 3 ? "message parent menu" :
+               i == 4 ? "bad parent child" : "message parent child";
+        SetLastError(12345);
+        c = CreateWindowA("Observe", "", style, 0, 0, 100, 100,
+                          parent, menu, NULL, NULL);
+        record("created/error", !!c, GetLastError());
+        if (c) {
+            HWND p = GetParent(c);
+            if (p && p != GetDesktopWindow()) {
+                char class_name[80];
+                class_name[0] = 0;
+                GetClassNameA(p, class_name, sizeof class_name);
+                if (!message_parent) message_parent = p;
+                record("same/real", p == message_parent, IsChild(p, c) != 0);
+                record("style", GetWindowLongA(p, GWL_STYLE), kind(GetParent(p)));
+                record("message/listed", lstrcmpiA(class_name, "Message") == 0,
+                       listed(GetDesktopWindow(), p));
+            }
+            record("listed", listed(GetDesktopWindow(), c),
+                   message_parent ? listed(message_parent, c) : -1);
+            record("parent/owner", kind(p), kind(GetWindow(c, GW_OWNER)));
+            record("valid/child", !!IsWindow(GetParent(c)), !!IsChild(parent, c));
+            record("desktop/child", IsChild(GetDesktopWindow(), c) != 0,
+                   !!(GetWindowLongA(c, GWL_STYLE) & WS_CHILD));
+            DestroyWindow(c);
+        }
+    }
+    record("survives", IsWindow(message_parent) != 0, 0);
+    parents = 0;
     UnhookWindowsHookEx(hook);
     DestroyWindow(w);
     more();
