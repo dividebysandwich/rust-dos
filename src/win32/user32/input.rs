@@ -2647,6 +2647,31 @@ pub fn other_window(cpu: &Cpu, hwnd: u32) -> u32 {
     }
 }
 
+/// The window `hwnd` is about to be freed without DestroyWindow's
+/// messages, as a DLL's own window can be: if it is the active window of
+/// the foreground queue, the window ActivateOtherWindow would pick, its
+/// owner first, is activated by its thread when it next looks for
+/// messages. A queue in the background has nothing to activate until the
+/// foreground comes back to it.
+pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
+    let state = user(cpu);
+    let queue = state.window_queue(hwnd);
+    if state.input.foreground != queue || state.activation(queue).active != hwnd {
+        return;
+    }
+    let usable = |h: u32| h != hwnd && can_activate(state, h) && state.window_queue(h) == queue;
+    let owner = state.window(hwnd).map_or(0, |w| w.owner);
+    let next = if usable(owner) {
+        owner
+    } else {
+        let next = state.top_levels().into_iter().find(|&h| usable(h));
+        next.unwrap_or(0)
+    };
+    if next != 0 {
+        post_activation(cpu, queue, EV_SELECT, next, 0);
+    }
+}
+
 /// The foreground window went without its thread activating another,
 /// as its thread or its process ended: the first top-level window that
 /// can be active is activated by its thread, and its queue comes to the

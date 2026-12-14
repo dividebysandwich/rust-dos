@@ -709,9 +709,10 @@ section covers names that section.
   new state combination, in every run ("Shader cache").
 - **Copies made again.** The host knows that card memory changed by
   4 KiB page, so a write to one small surface makes the host's copies
-  of the others on its page stale, and they are uploaded again. The
-  Direct3D HAL converts a palettized texture to 8-8-8-8, and again
-  whenever its palette changes.
+  of the others on its page stale, and they are uploaded again. A
+  palettized texture that the Direct3D HAL samples in place is decoded
+  again on the host each time it is drawn with another palette, as its
+  palette's block is another.
 
 ## Defined behaviour
 
@@ -1483,9 +1484,12 @@ are the emulator's.
   has `ProcessVertices` transform them. The 16-bit shadows of 32-bit
   targets (`d3d/shadow.rs`) aren't used on the card. A texture surface
   in video memory in one of the card's formats is sampled where it is.
-  The HAL copies into card memory only what the card can't read there:
-  textures in system memory, palettized ones, and sizes that are no
-  power of two.
+  A palettized one is too, as `P8`, through a copy of its palette that
+  the HAL writes to a block of card memory, one for each set of entries
+  (`hal::toadforce::paletted`). The HAL copies into card memory only
+  what the card can't read there: textures in system memory, sizes that
+  are no power of two, and a palettized texture keyed by a range of
+  entries, or whose levels have other keys than its top one.
 - **State kept between draws.** Most draws follow one with the same
   states, textures and target, and the card's state is then right
   already. What a draw is made from carries a stamp

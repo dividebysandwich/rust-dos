@@ -3394,9 +3394,6 @@ windows=builtin
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
-[autoexec]
-SET TEMP=C:\WINDOWS\TEMP
-
 [launch]
 game=C:\Program Files\Enemy Infestation\EI.EXE
 installer=D:\SETUP.EXE
@@ -3433,24 +3430,23 @@ be read as a folder on the emulated machine's drive D:. A path from the
 current folder, such as `PREH` or `..\CDRUN.COM`, is an error: write
 where it is from the drive's root.
 
-Write the paths by the long names the setup shows, spaces included:
-the commands put a path with a space in double quotes, as COMMAND.COM in Windows 95 and 98 reads
-them. Short names (`PROGRA~1` for `Program Files`, as `DIR` at the
-prompt shows them) are accepted too, alone or mixed with long ones in
-one path, and a path without a space makes its commands without quotes.
-A name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as
-its short name. Keep `[autoexec]` for what has to happen before, such
-as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]`
-yourself for a game that starts in another way (from its CD's menu
-program, or with a batch file that picks its options). A Windows setup
-run from the CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the
-setup on first start](#running-the-setup-on-first-start) says. The
-settings window's Emulator page edits only the `[autoexec]` lines; the
-`[launch]` ones stay as they are in the file. A `[launch]` that names no
-`game`, or a path that isn't a full DOS path, names a folder in `game`
-or `installer`, or holds a character such as `+`, `;` or `>`, is an
-error that says what to write instead: rust-dos doesn't start with it,
-nor launch a game whose profile has it.
+Write the paths by the long names the setup shows, spaces included: the
+commands put a path with a space in double quotes, as COMMAND.COM in Windows
+95 and 98 reads them. Short names (`PROGRA~1` for `Program Files`, as `DIR`
+at the prompt shows them) are accepted too, alone or mixed with long ones in
+one path, and a path without a space makes its commands without quotes. A
+name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as its
+short name. Keep `[autoexec]` for what has to happen before, such as `SET`
+lines or a `MOUNT`, and write the whole of `[autoexec]` yourself for a game
+that starts in another way (from its CD's menu program, or with a batch file
+that picks its options). A Windows setup run from the CD needs no `SET` line
+there: it gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
+from](#a-profile-to-start-from)). The settings window's Emulator page edits
+only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
+file. A `[launch]` that names no `game`, or a path that isn't a full DOS
+path, names a folder in `game` or `installer`, or holds a character such as
+`+`, `;` or `>`, is an error that says what to write instead: rust-dos
+doesn't start with it, nor launch a game whose profile has it.
 
 Some games keep their program in one folder and their files in another.
 The GOG release of Prehistorik has its program, `CDRUN.COM`, in `C:\`,
@@ -3709,9 +3705,6 @@ win32_version=98se
 [drives]
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
-
-[autoexec]
-SET TEMP=C:\WINDOWS\TEMP
 
 [launch]
 game=C:\Program Files\Enemy Infestation\EI.EXE
@@ -5667,6 +5660,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--trace-capacity N` | Entries in the debug server's instruction trace (default 1,000,000) |
 | `--deterministic` | Run on emulated time alone, so that the same input gives the same run every time: a fixed speed, a clock that starts at `--start-time`, and the debug server's input delivered at emulated times. With `--debug-server` the machine starts paused (see [docs/llm-debugging.md](docs/llm-debugging.md#deterministic-runs)) |
 | `--start-time "YYYY-MM-DD HH:MM:SS"` | The date and time the clock starts at with `--deterministic` (default 1995-04-11 12:34:56) |
+| `--unpaced` | With `--deterministic`, run as fast as the host can rather than at real time: each host frame runs one input tick (10 ms) of emulated time and doesn't wait for the next. The run is the same as a paced one, and the debug server's requests are still taken between frames; while the machine is paused, a frame waits for the next request, or a frame's time at most. The sound is muted (see [docs/llm-debugging.md](docs/llm-debugging.md#deterministic-runs)) |
 | `--input-script FILE` | Play an input script from the start: the events `POST /api/input/batch` takes, waits for the machine included (see [docs/llm-debugging.md](docs/llm-debugging.md#scripts-from-files-and-recording-the-windows-input)) |
 | `--record-input FILE` | Record the window's keyboard and mouse input to `FILE` as an input script, written when rust-dos exits. With `--deterministic`, `--input-script FILE` replays it as the same run |
 | `--relay [PORT]` | Relay [LAN](#playing-over-a-lan) rooms on this UDP port (default 21213) instead of starting the emulator |

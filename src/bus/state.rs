@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 180;
+const WIN32_VERSION: u16 = 184;
 /// The W32 versions this rust-dos loads: 136 to 179 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
@@ -86,6 +86,7 @@ const WIN32_VERSION: u16 = 180;
 /// no input status kept after removal, timers' and waits' record of
 /// what the thread has seen, or alertable message waits retried for an
 /// APC, `user32::message::INPUT_STATUS_SAVED`).
+/// Versions 180 to 183 were used by drafts with different layouts.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1471,6 +1472,7 @@ mod tests {
         (178, 0xCF87_2191_AC1E_8E61), // Internet shortcuts (SHELL32)
         (179, 0xFA4F_45D1_80F0_BFB4), // date and time pickers and month calendars
         (180, 0xB80C_6B1E_C3F4_D2B3), // input status, wait policy and APC re-entry
+        (184, 0x54C5_0649_2881_1F28), // per-queue paint status
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

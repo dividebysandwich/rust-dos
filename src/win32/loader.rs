@@ -1453,7 +1453,7 @@ fn from_windows_98(file: &str) -> bool {
 
 /// The DLL `file` in the host folder the `win32_dlls` setting names,
 /// whatever the case of its name there.
-fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
+pub(super) fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
     let folder = bus.win32.guest_dlls.as_ref()?;
     std::fs::read_dir(folder)
         .ok()?

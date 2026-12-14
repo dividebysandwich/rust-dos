@@ -1,0 +1,16 @@
+environment block:
+  [PATH=C:\;Z:\]
+  [COMSPEC=Z:\COMMAND.COM]
+  [BLASTER=A220 I7 D1 H5 P330 T6]
+  [ULTRASND=240,3,3,5,5]
+  [ULTRADIR=X:\ULTRASND]
+  [TMP=C:\WINDOWS\TEMP]
+  [TEMP=C:\WINDOWS\TEMP]
+  [PROMPT=$p$g]
+  [winbootdir=C:\WINDOWS]
+  [windir=C:\WINDOWS]
+GetEnvironmentVariableA(windir) = 10 "C:\WINDOWS"
+GetEnvironmentVariableA(WINDIR) = 10 "C:\WINDOWS"
+GetEnvironmentVariableA(winbootdir) = 10 "C:\WINDOWS"
+GetEnvironmentVariableA(WINBOOTDIR) = 10 "C:\WINDOWS"
+done

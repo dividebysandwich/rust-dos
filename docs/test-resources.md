@@ -483,13 +483,48 @@ Prefer waits:
   reports when each run met each wait: the difference is how far the
   change moved the program up to that point.
 
-Fixed times stay fine for input that the program takes at any time, as a
-film that a key skips does, and for a program whose timing the compared
-builds don't change. A wait has to be something the program shows or
+Fixed times stay fine only for input that the program takes at any
+time, as a film that a key skips does. A program whose timing today's
+builds don't change still gets waits: a later merge can move it, and
+the plan then breaks. A wait has to be something the program shows or
 does every time at that point: a picture that animates, or a cursor
 that blinks, can miss the 10 ms points at which the waits are checked.
 A `wait_frame` hash includes the game's own cursor where the game draws
 it.
+
+### Writing a plan that lasts
+
+A plan is replayed by later builds, which load faster or slower and
+draw with other code. Write it so that a change in timing moves its
+stops with the program instead of breaking it:
+
+- **Fixed times only at the start.** The first stop can come at a fixed
+  time after power-on. Every later input that the program has to be
+  ready for goes after a wait, and every later stop is an `after` stop
+  that counts from a wait, with a `limit_ms`.
+- **Start each wait in the input of the step before it.** A wait starts
+  looking when its input is sent. One started at a later fixed stop
+  misses an event that came before that stop. The NBA Live 2000 plan
+  broke that way when a merge brought its title forward.
+- **Wait for a screen that stays.** Wait for the menu that a player
+  clicks on, which stays until they click, and not for a title or a
+  logo that shows for a moment and goes by itself.
+- **Wait for the screen you then act on.** Before a click at fixed
+  coordinates, wait for the picture or the text that shows the thing
+  clicked, so the click can't land on another screen.
+- **Generous timeouts.** Give each wait and each `limit_ms` about three
+  times the emulated time the step took on the build that recorded it,
+  so that a slower build still meets it. A wait that never comes still
+  fails, with the wait's name, so a hang still shows.
+- **Replay on two builds before the push.** Play the plan on the build
+  that recorded it and on another build of main, where one is kept,
+  that is some merges away. Both have to meet every wait.
+
+A committed plan that stops working later is how a regression shows.
+Fix it at once: find why it fails on main, fix the emulator if main
+broke the program, or the plan if it relied on wrong behaviour, and
+tell the coordinator or maintainer. Never skip a broken plan, or swap
+it for another program in a check, because it stopped working.
 
 **Input from real play:** `--record-input FILE` (llm-debugging.md,
 "Scripts from files, and recording the window's input") writes the
@@ -542,16 +577,17 @@ Ctrl+F4: add the `swap` events to the plan by hand.
 
 ## Checks that can't be deterministic
 
-These checks (the end of "Comparing what two builds draw" in AGENTS.md)
-start, where they can, from a state that the plan's deterministic run
-saved on the same build. Use a plain load, since a strict match refuses
-a state saved with `--deterministic`. It takes `"folders"` and
-`"check_files"` as well. A plain load goes through whatever differs, so
-check each entry in its `differences`. Stop at one that isn't expected,
-and if the reply has `unchecked`. Where a check can't start from a
-state, the README gives the point of the program at which each input is
-sent. In place of hashes, it says what has to hold, such as the renderer
-and a counter's range.
+These checks ("Deterministic comparisons" in
+[comparing-builds.md](comparing-builds.md)) start, where they can, from
+a state that the plan's deterministic run saved on the same build. Use
+a plain load, since a strict match refuses a state saved with
+`--deterministic`. It takes `"folders"` and `"check_files"` as well. A
+plain load goes through whatever differs, so check each entry in its
+`differences`. Stop at one that isn't expected, and if the reply has
+`unchecked`. Where a check can't start from a state, the README gives
+the point of the program at which each input is sent. In place of
+hashes, it says what has to hold, such as the renderer and a counter's
+range.
 
 ## A README's results
 

@@ -68,7 +68,10 @@ pub fn palette_changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The next level of the mipmap `id`.
 pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
-    let s = state(cpu).surface(id)?.clone();
+    // Draws look up their textures' levels each time, so this borrows
+    // the surfaces in place.
+    let st = &*state(cpu);
+    let s = st.surface(id)?;
     if s.caps[0] & DDSCAPS_MIPMAP == 0 {
         return None;
     }
@@ -76,7 +79,7 @@ pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
     // are of the same face.
     let face = |caps: &[u32; 4]| caps[1] & CUBEMAP_ALLFACES;
     s.attached.iter().map(|a| a.0).find(|&a| {
-        state(cpu).surface(a).is_some_and(|l| {
+        st.surface(a).is_some_and(|l| {
             l.caps[0] & DDSCAPS_MIPMAP != 0
                 && l.width <= s.width
                 && l.height <= s.height

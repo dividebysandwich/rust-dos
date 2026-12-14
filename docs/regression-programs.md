@@ -110,7 +110,8 @@ Columns:
   `renderer` in `/api/status`). The Voodoo cards' OpenGL path never
   runs in deterministic mode, and `cycles=auto` and `max` pick their
   speed from the host: those take the form for runs that can't be
-  deterministic (AGENTS.md, end of "Comparing what two builds draw").
+  deterministic ("Deterministic comparisons" in
+  [comparing-builds.md](comparing-builds.md)).
 
 Under each table, "Doesn't reach" names programs a check ran and found
 outside the code where they look like they would reach it.
@@ -178,6 +179,13 @@ record one before using it. Omikron's is
 | | Giants `beach-inland.plan.json`, voodoo3 setup (#3037) | 949,895 FLDPI, 32,066 FYL2X and 4,353 FLDLG2 by its last stop (d2ce3984d) | as above | yes |
 | | MageSlayer `demos.plan.json` (#3037) | 4,502 FYL2X and 4,123 FLDPI by its last stop (d2ce3984d) | as above | yes |
 | | Enemy Infestation `prologue-credits.plan.json` (#3037) | doesn't reach them: none of the six in its fallbacks | as above | yes |
+| Recompiler: x87 sums (FADD, FSUB, FSUBR) in blocks translated under a control word that rounds to nearest at 24 or 53 bits, inline on x86-64 (`Gen::fpu_sum`) | Redguard `ship-fight.plan.json`, 300000 (#4118) | the heaviest: 12.4 million inline sums a second from 80 to 110 s, 0.39 million through the routine | a probe build's `dynrec.calls` `sum_inline` and `sum_routine` (#4118 says how to make it) | yes |
+| | Giants `beach-inland.plan.json`, `toadforce` setup, 150000 (#4118) | 1.71 billion inline and 21 million through the routine by 284 s; 10.8 million inline a second from 266 to 276 s | as above | yes |
+| | Soldier of Fortune II `opening-cutscenes.plan.json`, 150000 (#4118) | 2.30 billion inline and 1.14 million through the routine by 420 s; 8.8 million inline a second from 330 to 370 s | as above | yes |
+| | No One Lives Forever `first-scene.plan.json`, 200000 (#4118) | `d3d.ren` at control word 003F: 274 million inline, 5.4 million through the routine and 14 thousand at other control words from 305 to 325 s | as above, and `sum_other` | yes |
+| | Age of Empires II `aoc-menu.plan.json`, `voodoo3` setup, 150000 (#4118) | 139 million inline while it loads (40 to 90 s); in the menu, blocks run under another control word than the one they were translated under, which sends the sum to the routine: 581 thousand such sums and 6.2 million at 64 bits by 200 s | as above, with `sum_cw` and `sum_other` | yes |
+| | Project IGI `m1-play-tf.plan.json`, 150000 (#4118) | light: 716 thousand inline against 1.15 billion at 64 bits, which keep the routine, by 190 s | as above, and `sum_other` | yes |
+| | DOS Quake `timedemo.plan.json`, 100000 (#4118) | doesn't reach it: its 88 million sums by 110 s all run at 64 bits | `sum_other` | yes |
 | MMX, SSE, 3DNow! | Nocturne `volume1-hq` (#2346) | the MMX lighting loops at 0x464CF0 and 0x465002 | `/api/profile`'s hottest guest places, `dynrec.calls.fallback_top` | yes |
 | | Delta Force, `cpu=pentium_ii` (#847) | MMX shifts; no plan yet | as above | yes |
 | Translated code's writes to a frame buffer | Nocturne `volume1-hq`, ToadForce with surfaces ahead on the OpenGL host (#2346) | the lighting pass's `movq` stores into the locked back buffer: 121 million device calls in 20 s on main | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` and `video` | GL env for the surfaces ahead |
@@ -353,10 +361,11 @@ the built-in DLLs.
 | | Montezuma's Return `fixtures/montezumas-return/glide-menus.plan.json`, 150000 (#3728) | every 2D screen of the 3Dfx version is one `grLfbWriteRegion` of the whole 800x600 screen a frame: by 90 s, 1,024,027,408 bus writes on main ab752199a; 124,965,008 bus writes and 449,531,200 dwords in runs with #3731 | `video.voodoo.bus_writes`, `write_runs` and `run_writes` | yes |
 | | Jane's WWII Fighters `fixtures/janes-wwii-fighters/fly-now.plan.json`, Voodoo3, 100000 (`43c733ab9`) | 332,228 triangles and 611,377 bus writes from 75.003 to 85 s while banking in Fly Now; cockpit, chase and in-flight map | `[W32]` `GLIDE2X` lines; `video.voodoo.triangles` and `bus_writes` | yes |
 | | M1 Tank Platoon II `fixtures/m1-tank-platoon-2/glide-battle.plan.json`, Voodoo3, 150000 (`f4a989491`) | the only program in this list that draws through `guDrawPolygonVertexListWithClip` (`glide::gu::clip`), with `grDrawLine` and `grLfbLock` writes for its sights and panels: 678,040 triangles by 228 s, from the commander's station at 203 s through the chase view | `[W32]` `GLIDE2X._guDrawPolygonVertexListWithClip` lines; `video.voodoo.triangles` | yes |
-| Built-in GLIDE3X.DLL | NBA Live 2000, `fixtures/nba-live-2000/opening.plan.json`, Voodoo3, 250000 (`57f00d887`) | 3,211,632 triangles between 321 and 333 s, from the jump ball into the first possession, including calls to `grAADrawTriangle` | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
+| Built-in GLIDE3X.DLL | NBA Live 2000, `fixtures/nba-live-2000/opening.plan.json`, Voodoo3, 250000 (`c7ec70f92`) | 3,100,949 triangles between 276.84 and 288.84 s (79.84 to 91.84 s after the arena's first picture), from the jump ball into the first possession, including calls to `grAADrawTriangle` | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
 | | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | Glide 3 called by 3dfx's OpenGL driver: 1,082,951 triangles by 210 s | as above | yes |
 | | Test Drive: Off-Road 3 `fixtures/test-drive-off-road-3/glide-race.plan.json`, 150000 | Glide 3 called by the game's renderer, SurRender's `srDD_Glide3x.dll`: 2,099,772 triangles by 84 s | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
 | | NHL 2000, `fixtures/nhl-2000/opening.plan.json`, Voodoo3, 100000 (`f60ed916b`) | lighter than NBA Live 2000: 1,304,323 triangles from 119.93 to 131.93 s of the Buffalo at Dallas exhibition; it writes whole 640x480 screens with `grLfbWriteRegion` (7,680,000 fewer bus writes by 131.93 s with #3731) | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
+| | Die Hard Trilogy 2, `fixtures/die-hard-trilogy-2/intro.plan.json`, Voodoo3, 200000 (#4158) | the only Glide 3 program found that calls `grVertexLayout` before `grSstWinOpen`: 1,345,393 triangles by 345 s through the intro film, the menu and its attract films, all with `grDrawTriangle` | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
 | Voodoo2 2D blitter | Prince of Persia 3D, Direct3D through 3dfx's Voodoo2 driver, `svga_s3virge` with a Voodoo2, to the menu at 128.5 s (#2122) | 5 screen-to-screen copies | a log line in `blt_mirror_rect` or at every blitter command (probe build) | the blitter yes; the OpenGL recording no |
 | Voodoo OpenGL renderer | Rage of Mages (unwrapped), the river in mission 1, `voodoo_renderer=opengl`, `--hidden`, 450000 (#2274, #2255) | the desktop's 2D through `gpu_2d` | `/api/status` `video.voodoo.opengl`, `gpu_2d` (`direct_grants`, `pages_read_back`), `gpu_read_backs` | no |
 | | Test Drive 4, a race, Voodoo2 and Voodoo3 (#848, #1169) | 438 barriers a frame on main, a read-back of two pixels every frame | as above | no |
@@ -380,7 +389,7 @@ the built-in DLLs.
 | | Stratosphere, the build mode and flying | the most draw calls traced: 8.2 million (Direct3D 2 and execute buffers), table fog on all. `fixtures/stratosphere/flying.plan.json` (150000) sets the game's 3D Driver to Primary 3D, the HAL; with its default, Software, `video.voodoo.triangles` stays 0. The plan: 4,178,603 triangles to `menu`+95 s (3ce399dde) | as above | yes |
 | | Beetle Crazy Cup `urock-race.plan.json` | 6,226,418 triangles to 90 s; palettized (P8) textures, as in MageSlayer; ZFUNC GREATER | as above | yes |
 | | Lemmings Revolution `level.plan.json` (setup `voodoo3`, 150000) | the only program known to draw P8 textures with a DDPCAPS_ALPHA palette: its sprite sheets, under D3DTBLEND_MODULATE and an alpha test GREATER 239 (#4074). Beetle Crazy Cup's P8 palettes have no alpha: its race draws the same on main and with #4074's fix | `[W32]` `DDRAW.IDirectDraw_CreatePalette` with flags 404h; `--trace-3d` `SetTexture(0,P8)` | yes |
-| | Final Fantasy VIII, built-in 98 SE, `svga_voodoo3`, `cycles=auto`: the title screen and the infirmary's dialog choice (#4138); no plan yet | the only program known to draw a keyed texture whose alpha has steps between clear and opaque: its hand cursor, P8 with a DDPCAPS_ALPHA palette of alpha 0x7F, under COLORKEYENABLE. Lemmings Revolution's level, Shipwreckers!' harbour, MageSlayer's demos, Beetle Crazy Cup's race, G-Police's mission 1 and Outlaw Racers' rain race make no such copy (#4139) | `[W32] DDRAW: Direct3D HAL: surface N, keyed, with alpha between clear and opaque, copied as 4444` | no plan |
+| | Final Fantasy VIII `infirmary.plan.json` (setup `voodoo3`, 150000): the title menu and the infirmary's dialog choice (#4138) | the only program known to draw a keyed texture whose alpha has steps between clear and opaque: its hand cursor, P8 with a DDPCAPS_ALPHA palette of alpha 0x7F, under COLORKEYENABLE. It is in video memory, so since #4141 it is sampled in place through the 6-6-6-6 palette, keyed by that palette's alpha (the first log line); every FF8 texture's palette has such alpha and changes each frame, which on main had them copied again each frame (the second). Lemmings Revolution's level, Shipwreckers!' harbour, MageSlayer's demos, Beetle Crazy Cup's race, G-Police's mission 1 and Outlaw Racers' rain race make no such copy (#4139) | `[W32] DDRAW: Direct3D HAL: surface N, keyed, sampled in place through the 6-6-6-6 palette, keyed by its alpha`; before #4141, `[W32] DDRAW: Direct3D HAL: surface N, keyed, with alpha between clear and opaque, copied as 4444` | yes |
 | | Stratosphere `flying.plan.json` (setup `voodoo3`, 150000) | the legacy TEXTUREMAPBLEND MODULATE and MODULATEALPHA, with SRCALPHA blends under MODULATEALPHA, through IDirect3DDevice and Device2: its MODULATE draws reach the HALs' choice of the texture's or the vertex's alpha with RGB textures, and draw the same with #4074's fix (#4077) | `--trace-3d` `TEXTUREMAPBLEND` | yes |
 | | MageSlayer `fixtures/mageslayer/demos.plan.json`, 200000 | execute buffers (Direct3D 1): 42,928 `Execute` calls to 76 s, and 1,195,478 triangles (42aaf952); every texture surface is P8 (`/api/win32/ddraw`). Alpha test and blending only in a `--trace-3d` file of a play session. Its README has the calls to count | as above | yes |
 | | Star Wars: X-Wing Alliance `fixtures/x-wing-alliance/cargo-approach.plan.json`, 150000 (#3583) | Direct3D 1 execute buffers in the hardware cockpit, 1,710,339 triangles from 85 to 115 s (`538efeea8`) | `[W32]` `IDirect3DDevice_Execute`; `/api/status` `video.voodoo.triangles` | yes |
@@ -496,6 +505,9 @@ Doesn't reach:
 | | Oni (ToadForce), Myth II's OpenGL renderer | 16 million calls a trace; Myth: The Fallen Lords on the ToadForce 76.8 million | as above | GL env |
 | | Myth: The Fallen Lords 1.5 on the ToadForce, `fixtures/myth-the-fallen-lords/crows-bridge.plan.json` | Crow's Bridge from power-on: 472,027 transformed draws and 1,008 presents in the 40 s from 110 s after the campaign map (585597ae); arrays: 769,773 `glDrawArrays` calls in the run against about 2,500 `glBegin`/`glVertex`/`glEnd` (the log's collapsed counts), `glTexSubImage2D` uploads | as above; the counts here are `video.toadforce.commands.draws` and `activity.presents` | GL env |
 | | GLQuake with the built-in OPENGL32 on a Voodoo2 (#1527) | | as above | yes |
+| The ToadForce Direct3D HAL's palettized textures: `P8` sampled in place through a palette block (`hal::toadforce::paletted`), or copied | Final Fantasy VIII `fixtures/final-fantasy-8/infirmary-toadforce.plan.json`, setup `toadforce`, 150000 (#940) | the most copies of palettized textures: on main 363,239 copies of 95,220,531,200 bytes by `menu`+282 s, about 4,500 a second in the infirmary; keyed by one entry | `/api/win32/ddraw` `copies` (`made`, `bytes`, `palettes`) | yes |
+| | MageSlayer `demos.plan.json`, setup `toadforce`, 200000 (#940) | every texture surface is P8, 600 in video memory: 335 palettes to 76 s (390 copies on main) | as above | yes |
+| | Outlaw Racers `rain-race.plan.json`, setup `toadforce` (#940) | P8 in video memory through execute buffers: 28 palettes (28 copies on main) | as above | yes |
 | The ToadForce's identity: GL_RENDERER (`gl_names`) and the PCI configuration space | GLQuake 0.95 `fixtures/glquake/timedemo.plan.json`, 100000, and Oni `fixtures/oni/training.plan.json`, 200000, setup `toadforce` (#4134) | each reads GL_RENDERER once at startup, and GLQuake prints it in its console; no program found reads the configuration space, which the unit tests cover | `[W32]` `OPENGL32.glGetString(00001F01)` | yes |
 
 Doesn't reach:
@@ -509,6 +521,10 @@ Doesn't reach:
   and fight in the warehouse.
 - OPENGL32: Myth II 1.8.5's `willow-creek-play` makes no draws through
   it (#2374).
+- Palettized textures sampled in place (#940): Beetle Crazy Cup's
+  `urock-race` and Lemmings Revolution's `level` (setup `toadforce`)
+  have their 8-bit textures copied, not sampled in place, and
+  Shipwreckers!' `harbour` and G-Police's `mission1` have none.
 - GL_RENDERER (#4134): MDK2's `demo` has no `glGetString` call in its
   `[W32]` log, and No One Lives Forever's `menu-1600` draws through
   Direct3D 7.
@@ -581,6 +597,8 @@ Doesn't reach:
 | Bitmap fonts and the System font | Castle of the Winds 1, Kye, Klotz, Jewels, Missile Attack, Mah Jongg for Windows (Win16 shareware), 20000, shots at 6 and 10 s (#2282) | | the text drawn in the System font differs only where expected | yes |
 | | Outlaw Racers' installer `SOLDSET.EXE` (#2208) | `realized_of` | as above | yes |
 | TrueType text | CyberStorm 2's preferences, then the Terrain tab (#2287, #2358) | labels in Arial: 395 label pixels change with Windows 98's fonts | the labels' pixels | yes |
+| Kerning pairs and GetFontLanguageInfo | Chemicus (2000), the Learn part's index, `win32_depth=32`, `win32_desktop=800x600` (#4176) | Director's text Xtra asks for the pairs of Arial at 256 pixels and kerns its titles with them: about 130 GetKerningPairsA calls entering the index | `[W32]` `GDI32.GetKerningPairsA` with a count other than 0 | no (a state; no plan yet) |
+| | JumpStart Around the World `fixtures/jumpstart-around-the-world/start.plan.json`, 30000 (#4176) | Director's text Xtra calls GetFontLanguageInfo three times as it starts, and no GetKerningPairsA by 90 s | `[W32]` `GDI32.GetFontLanguageInfo` | yes |
 | USER messages, painting, clipping | Max Payne's InstallShield 6 setup, welcome and licence pages (#2217) | transparent statics | a probe build's log line where the order changes; `[W32]` `WM_PAINT` | yes |
 | | The Art of Magic's InstallShield 6 setup, 100000 (#2295) | | as above | yes |
 | | Chaos Overlords 1.1 (GOG, unwrapped), the map on turn 1 (#2229) | menu tracking | as above | yes |
@@ -718,6 +736,7 @@ Doesn't reach:
 | DOS's EXEC of a Windows program under the `win32` setting (`win32::prepare`), and the built-in Windows' files shown with it (`dll_files::sync`) | Johnny Castaway's install disk, `fixtures/johnny-castaway/setup.plan.json`, 60000 (#3781) | an InstallShield Windows 3.1 setup typed at D:'s prompt; its stub only says it needs Windows | `[W32]` "The built-in Windows starts for SETUP.EXE (win32=auto in [emulator])", or nothing with `win32=false` | yes |
 | | Lands of Lore 2, `fixtures/lands-of-lore-2/dos-setup.plan.json`, 60000 (#3781) | an NE `SETUP.EXE` whose 36 KB DOS stub is the game's DOS setup | `[W32]` "... with a DOS program of its own in front ..." under `win32=auto` | yes |
 | | Alien Legacy, `fixtures/alien-legacy/install-solar.plan.json`, and Jorune: Alien Logic, `fixtures/alien-logic/intro.plan.json` (#3781) | DOS installers and games that EXEC programs and end processes, with no `win32` line, so the default applies | none: the 32 and 11 stops draw the same with `win32=auto` and `win32=false` | yes |
+| | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#4152) | at start it walks directories, the system directory among them, with FindFirstFileA and FindNextFileA in two loops; each loop gets two more entries when the system directory shows the built-in MSACM32's two codec files | `[W32]` `KERNEL32.FindNextFileA` "more" counts at 004D9824 and 004D90D6: 2626 on the branch, 2624 on main | yes |
 
 Doesn't reach:
 
@@ -846,6 +865,7 @@ Doesn't reach:
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
 | Where a Win32 process's command line and database are (`loader.rs`): every Win32 program | Shogo: Mobile Armor Division, its `briefing` scene (no plan in the repository yet), 150000 (#3750) | `GetCommandLineA` and fs:[30h], and the private reservations after the block, which move with it | `[W32]` `GetCommandLineA` | yes |
+| A process's standard handles (GetStdHandle, GetStartupInfoA, the C runtime's descriptors 0 to 2) and what CreateProcess passes a child | No One Lives Forever `fixtures/no-one-lives-forever-goty/menu-1600.plan.json`, setup `toadforce`, 200000 (#4111) | its GUI launcher, `NOLF.EXE`, started by DOS, starts the GUI `LITHTECH.EXE` with CreateProcessA and no STARTF_USESTDHANDLES; both and their DLLs ask for the three handles (126 calls) | `[W32]` `KERNEL32.GetStdHandle` | yes |
 | DirectInput | Beetle Crazy Cup `urock-race` (#2273) | 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` | `[W32]` DirectInput calls | yes |
 | | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
 | | Shipwreckers! `fixtures/shipwreckers/harbour.plan.json`, 150000 | buffered input: two devices with `DIPROP_BUFFERSIZE`, read with 2,116 `GetDeviceData` calls to `menu`+30 s; the plan's keys drive the menus and the ship (a228473d) | as above | yes |
@@ -1020,9 +1040,9 @@ that tier usually touches.
   are deterministic where the row's Det. column allows: a change to
   the ToadForce's OpenGL renderer is compared in GL env. A change to
   the Voodoo cards' OpenGL path or to `cycles=auto` or `max` takes the
-  form for runs that can't be deterministic, as a heavy run. AGENTS.md's
-  "Checks in proportion to the change" says which programs to time, and
-  when.
+  form for runs that can't be deterministic, as a heavy run. "What each
+  kind of change shows" in [comparing-builds.md](comparing-builds.md)
+  says which programs to time, and when.
 - **Tier 2** (one other program that reaches the path): "DirectDraw and
   Direct3D", "GDI and USER (Win32)", "Win16", the Win32 and 16-bit
   rows of "Sound" and "Video playback", and DirectInput, DirectPlay,
