@@ -73,7 +73,8 @@ the input while the child calls SetActiveWindow.
 - Finally, the launcher takes a key and hides its active window with
   SetWindowPos. It starts another application, waits for input idle
   and shows the window while still active behind the other one.
-  ShowWindow leaves it behind.
+  Both ShowWindow and a direct SetWindowPos with SWP_SHOWWINDOW leave
+  the window behind.
 
 These observations do not establish how a chain of launchers inherits
 the parent's permissions (#2168).

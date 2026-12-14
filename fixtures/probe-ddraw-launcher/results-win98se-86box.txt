@@ -1,5 +1,5 @@
 launcher hr=00000000 fg=own active=own focus=own visible=1
-destroyed hr=00000000 fg=none active=none focus=none visible=0
+destroyed hr=00000000 fg=desktop active=none focus=none visible=0
 child hr=00000000 fg=desktop active=none focus=none visible=0
 SetActiveWindow hr=00000000 fg=own active=own focus=own visible=0
 launcher hr=00000000 fg=own active=own focus=own visible=1
@@ -352,4 +352,7 @@ after re-show hr=00000000 fg=launcher active=own focus=own visible=1
 hidden parent hr=00000000 fg=own active=own focus=own visible=0
 parent after child hr=00000000 fg=sibling active=own focus=own visible=0
 shown parent hr=00000000 fg=sibling active=own focus=own visible=1
+hidden parent hr=00000000 fg=own active=own focus=own visible=0
+parent after child hr=00000000 fg=sibling active=own focus=own visible=0
+SetWindowPos parent hr=00000000 fg=sibling active=own focus=own visible=1
 done

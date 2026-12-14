@@ -278,7 +278,8 @@ void start(void)
                 CloseHandle(pi.hProcess);
             }
         }
-        show_again();
+        show_again(0);
+        show_again(1);
         line("done");
     }
     ExitProcess(0);

@@ -181,7 +181,7 @@ static void trial(char mode)
     DestroyWindow(w);
 }
 
-static void show_again(void)
+static void show_again(int direct)
 {
     PROCESS_INFORMATION pi;
     char cmd[80];
@@ -200,8 +200,14 @@ static void show_again(void)
         HWND other;
         WaitForInputIdle(pi.hProcess, 5000);
         record("parent after child", w, 0);
-        ShowWindow(w, SW_SHOWNORMAL);
-        record("shown parent", w, 0);
+        if (direct) {
+            SetWindowPos(w, NULL, 0, 0, 0, 0,
+                SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
+            record("SetWindowPos parent", w, 0);
+        } else {
+            ShowWindow(w, SW_SHOWNORMAL);
+            record("shown parent", w, 0);
+        }
         other = FindWindowA("FocusProbe", "other");
         if (other)
             PostMessageA(other, WM_CLOSE, 0, 0);
