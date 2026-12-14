@@ -2351,10 +2351,9 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // WmShowChildSeq_2 and WmReparentButtonSeq). A top-level window
     // already active in the foreground isn't activated again. The active
     // window of a queue in the background is: the activation brings it
-    // to the foreground if SetForegroundWindow may, as when a program's
-    // message box made active behind the foreground (its SetFocus came
-    // first) is then shown. Hiding it adds nothing: Windows passes the
-    // flags as they were (WM_WINDOWPOSCHANGING of Wine's
+    // to the foreground if SetForegroundWindow may, even if it is
+    // already active in its own queue. Hiding it adds nothing: Windows
+    // passes the flags as they were (WM_WINDOWPOSCHANGING of Wine's
     // WmHideOverlappedSeq and WmSWP_HideOverlappedSeq).
     if !is_child_style(style) && state.foreground_window() == hwnd && flags & SWP_HIDEWINDOW == 0 {
         flags |= SWP_NOACTIVATE;

@@ -22,7 +22,17 @@ static void line(const char *text)
 
 static const char *who(HWND current, HWND mine)
 {
-    return !current ? "none" : current == mine ? "own" : "other";
+    if (!current)
+        return "none";
+    if (current == mine)
+        return "own";
+    if (current == FindWindowA("FocusProbe", "launcher"))
+        return "launcher";
+    if (current == FindWindowA("FocusProbe", "other"))
+        return "sibling";
+    if (current == GetDesktopWindow() || current == FindWindowA("Progman", NULL))
+        return "desktop";
+    return "other";
 }
 
 static void record(const char *step, HWND w, HRESULT hr)
@@ -33,6 +43,8 @@ static void record(const char *step, HWND w, HRESULT hr)
         who(GetFocus(), w), IsWindowVisible(w));
     line(buf);
 }
+
+static void click(int x);
 
 static void child(char mode)
 {
@@ -45,7 +57,47 @@ static void child(char mode)
         return;
     }
     record("child", w, 0);
-    if (mode == 'f') {
+    if (mode == 'b' || mode == 'u' || mode == 'x') {
+        if (mode == 'b') {
+            SetActiveWindow(w);
+            record("before click", w, 0);
+        }
+        click(400);
+        record("after click", w, 0);
+        if (mode == 'x') {
+            BOOL ok = SetForegroundWindow(w);
+            record(ok ? "after yes" : "after no", w, 0);
+        } else {
+            SetActiveWindow(w);
+            record("after SetActiveWindow", w, 0);
+        }
+    } else if (mode == 'r') {
+        BOOL ok = SetForegroundWindow(w);
+        record(ok ? "SetForegroundWindow yes" : "SetForegroundWindow no", w, 0);
+    } else if (mode == 'c') {
+        HWND button = CreateWindowExA(0, "BUTTON", "ok", WS_VISIBLE | WS_CHILD,
+            20, 20, 50, 25, w, NULL, wc.hInstance, NULL);
+        SetFocus(button);
+        record("control SetFocus", w, 0);
+        line(GetFocus() == button ? "focus on control" : "no control focus");
+    } else if (mode == 's' || mode == 'v') {
+        HWND first = CreateWindowExA(0, wc.lpszClassName, "first",
+            WS_POPUP | WS_VISIBLE, 0, 0, 50, 50, NULL, NULL, wc.hInstance, NULL);
+        record("first", first, 0);
+        DestroyWindow(first);
+        record("after first", w, 0);
+        if (mode == 'v')
+            ShowWindow(w, SW_SHOWNOACTIVATE);
+        SetActiveWindow(w);
+        record("second SetActiveWindow", w, 0);
+        if (mode == 'v') {
+            SetWindowPos(w, NULL, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOACTIVATE |
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
+            record("after hide", w, 0);
+        }
+        ShowWindow(w, SW_SHOWNORMAL);
+        record("after show", w, 0);
+    } else if (mode == 'f') {
         SetFocus(w);
         record("SetFocus", w, 0);
     } else if (mode == 'a' || mode == 'p') {
@@ -66,13 +118,60 @@ static void child(char mode)
     DestroyWindow(w);
 }
 
+static void sibling(void)
+{
+    HWND w = CreateWindowExA(0, wc.lpszClassName, "other",
+        WS_VISIBLE | WS_POPUP, 340, 0, 160, 160, NULL, NULL, wc.hInstance, NULL);
+    MSG msg;
+    while (IsWindow(w) && GetMessageA(&msg, NULL, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageA(&msg);
+    }
+}
+
+static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_LBUTTONDOWN)
+        line(w == FindWindowA("FocusProbe", "other") ?
+            "sibling clicked" : "launcher clicked");
+    return DefWindowProcA(w, msg, wp, lp);
+}
+
+static void click(int x)
+{
+    MSG msg;
+    int i;
+    SetCursorPos(x, 80);
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    for (i = 0; i < 10; ++i) {
+        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+            DispatchMessageA(&msg);
+        Sleep(25);
+    }
+}
+
 static void launch(int keep, char mode)
 {
     PROCESS_INFORMATION pi;
     char cmd[80];
     HWND w = CreateWindowExA(0, wc.lpszClassName, "launcher",
         WS_VISIBLE | WS_POPUP, 0, 0, 320, 240, NULL, NULL, wc.hInstance, NULL);
-    SetForegroundWindow(w);
+    HWND other = FindWindowA("FocusProbe", "other");
+    if (other)
+        SetForegroundWindow(other);
+    if (keep != 2)
+        SetForegroundWindow(w);
+    Sleep(100);
+    if (other) {
+        click(80);
+        if (keep == 2) {
+            click(400);
+            SetActiveWindow(w);
+            record("reactivate launcher", w, 0);
+            click(400);
+        }
+    }
     record("launcher", w, 0);
     if (!keep) {
         DestroyWindow(w);
@@ -97,11 +196,13 @@ void start(void)
     while (*cmd && *cmd != ' ')
         ++cmd;
     wc.hInstance = GetModuleHandleA(NULL);
-    wc.lpfnWndProc = DefWindowProcA;
+    wc.lpfnWndProc = proc;
     wc.lpszClassName = "FocusProbe";
     RegisterClassA(&wc);
     si.cb = sizeof(si);
-    if (*cmd == ' ' && (cmd[1] == 'a' || cmd[1] == 'd' || cmd[1] == 'p' || cmd[1] == 'f')) {
+    if (*cmd == ' ' && cmd[1] == 'o') {
+        sibling();
+    } else if (*cmd == ' ' && cmd[1] >= 'a' && cmd[1] <= 'z') {
         child(cmd[1]);
     } else {
         int i;
@@ -125,6 +226,43 @@ void start(void)
         launch(1, 'p');
         launch(1, 'f');
         launch(1, 'd');
+        launch(1, 's');
+        launch(1, 'v');
+        launch(1, 'c');
+        {
+            PROCESS_INFORMATION pi;
+            char childcmd[80];
+            wsprintfA(childcmd, "%s o", exe);
+            if (CreateProcessA(exe, childcmd, NULL, NULL, FALSE, 0, NULL,
+                    NULL, &si, &pi)) {
+                HWND other;
+                for (i = 0; i < 80; ++i) {
+                    other = FindWindowA("FocusProbe", "other");
+                    if (other)
+                        break;
+                    Sleep(100);
+                }
+                line("launcher destroyed with sibling behind");
+                launch(0, 'a');
+                launch(0, 'f');
+                line("background launcher with sibling in front");
+                launch(2, 'b');
+                launch(2, 'u');
+                launch(2, 'x');
+                launch(2, 'r');
+                launch(2, 'p');
+                launch(2, 'a');
+                launch(2, 'f');
+                launch(2, 'v');
+                launch(2, 's');
+                launch(2, 'c');
+                launch(2, 'd');
+                PostMessageA(other, WM_CLOSE, 0, 0);
+                WaitForSingleObject(pi.hProcess, 5000);
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+        }
         line("done");
     }
     ExitProcess(0);

@@ -2060,6 +2060,7 @@ fn input_taken(state: &mut super::State, pid: u32, m: &Msg) {
     super::input::message_taken(state, m);
     if is_input(m.message) {
         state.input.last_input = pid;
+        state.input.launched.clear();
     }
 }
 

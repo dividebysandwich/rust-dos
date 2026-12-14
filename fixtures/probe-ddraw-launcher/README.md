@@ -16,6 +16,21 @@ matters when a game acquires the foreground mouse before showing the
 window. The separate question of visibility after SetDisplayMode is
 outside this USER32 comparison.
 
+The next cases give the child a visible window, destroy it and activate
+another one. The second activation takes the foreground whether the
+window is hidden or shown without activation first. Giving focus to a
+button in a hidden window also brings the top level to the foreground.
+
+Finally a third process shows a separate window. The probe clicks the
+launcher and either destroys it or clicks the other window, leaving the
+launcher behind it. The launcher can activate its own window without
+taking the foreground. Its newly started child, however, can take it,
+even from the other process. A click in that process after the child
+starts changes the result. SetActiveWindow gives the child activation
+and focus behind the other window, both on a first activation and on
+reactivation. SetForegroundWindow also succeeds before such a click and
+fails after it. The click lines come from WM_LBUTTONDOWN in each window.
+
 The three handle columns compare each result with the window of the
 logging process. Only DirectDraw calls have an HRESULT. Other lines use
 zero in that field.

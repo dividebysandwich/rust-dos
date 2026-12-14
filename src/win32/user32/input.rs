@@ -43,6 +43,8 @@ pub const CURSOR_COUNTS_SAVED: u16 = 158;
 pub const WIDE_CURSOR_COUNTS_SAVED: u16 = 159;
 /// The W32 version that saves the threads AttachThreadInput joined.
 pub const ATTACHED_SAVED: u16 = 165;
+/// The W32 version that saves the new processes allowed in front.
+pub const LAUNCHED_SAVED: u16 = 180;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
@@ -104,6 +106,9 @@ pub struct Input {
     /// The process whose thread last took a key or a mouse button's
     /// message, or 0.
     pub last_input: u32,
+    /// Win32 processes started since the last key or button press.
+    /// They can take the foreground until the next one.
+    pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
     /// The Win16 process, whose tasks share an input queue.
     pub win16: u32,
     pub capture: u32,
@@ -1396,8 +1401,9 @@ pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
 // thread. One queue is in the foreground: the keyboard's messages go to
 // its focus, and its active window is drawn active and raised. A thread
 // whose queue isn't in the foreground changes its own active window and
-// focus behind the foreground one. The foreground moves to another
-// queue when SetForegroundWindow is allowed to move it, when a click
+// focus behind the foreground one, except that a newly started program
+// may take the foreground on activation (`launcher_foreground`). It
+// also moves when SetForegroundWindow may move it, when a click
 // activates a window, and when the foreground thread's active window
 // goes and the next window is another thread's. The queue it leaves and
 // the one it comes to learn of it when their threads next look for
@@ -1683,7 +1689,8 @@ fn activation_pending(state: &State, queue: u32) -> bool {
 /// Windows 98's rules for SetForegroundWindow: no queue is in the
 /// foreground, or the thread's own is; the foreground queue has no
 /// active window and none on its way; its process took the last input;
-/// or its process is the foreground one, or was started by it or by the
+/// its process started since that input (`launcher_foreground`); or its
+/// process is the foreground one, or was started by it or by the
 /// process that took the last input.
 ///
 /// A program started by the process that took the last input may take
@@ -1694,7 +1701,8 @@ fn activation_pending(state: &State, queue: u32) -> bool {
 /// Windows 98; refused the foreground, it stayed behind it, and
 /// Demolition Racer's setup waited for it for ever (#2150).
 ///
-/// Only the caller's parent counts, and as things are when it calls: a
+/// Apart from the new process's permission, only the caller's parent
+/// counts, and as things are when it calls. After further input a
 /// program that parent's child starts is refused, and one started before
 /// its parent took the input is let through. Whether Windows 98 passes
 /// the permission further down, and when it decides, waits for a probe
@@ -1706,7 +1714,7 @@ fn may_take_foreground(cpu: &Cpu) -> bool {
     let input = &user.input;
     let foreground = input.foreground;
     let last_input = pid != 0 && input.last_input == pid;
-    if foreground == 0 || foreground == queue || last_input {
+    if foreground == 0 || foreground == queue || last_input || input.launched.contains(&pid) {
         return true;
     }
     // No foreground window, and thus no foreground process.
@@ -1998,7 +2006,7 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         && state.window_queue(top) == queue
                 });
                 if hwnd != 0 && top != active(cpu) && activatable {
-                    let args = [top, F_NOFOCUS | launcher_foreground(cpu, top), 0];
+                    let args = [top, F_NOFOCUS | launcher_foreground(cpu), 0];
                     return Next::call(address_of(cpu, "ActivateInQueue"), &args, 1);
                 }
                 t.step = 1;
@@ -2033,33 +2041,25 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// On Windows 98 SE a program started by the foreground process can
-/// take the foreground by activating its hidden window, even if the
-/// launcher has destroyed its own window (fixtures/probe-ddraw-launcher).
-/// Bob the Builder activates it through DirectDraw before acquiring the
-/// foreground mouse. Waiting for ShowWindow loses that acquisition.
-fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
-    let state = &cpu.bus.win32.user;
-    let from = state.input.foreground;
-    if from == 0 || from == current_queue(cpu) || active(cpu) != 0 {
-        return 0;
+/// A new process can take the foreground even from a third program
+/// and even for a hidden window. A click there after the launch makes
+/// the same activation stay behind (fixtures/probe-ddraw-launcher on
+/// Windows 98 SE). Bob the Builder activates its window through
+/// DirectDraw before acquiring the foreground mouse. Waiting for
+/// ShowWindow loses that acquisition.
+fn launcher_foreground(cpu: &Cpu) -> u32 {
+    let input = &cpu.bus.win32.user.input;
+    if input.launched.contains(&super::current_pid(cpu)) {
+        F_FOREGROUND
+    } else {
+        0
     }
-    if state.window(hwnd).is_none_or(|w| w.style & WS_VISIBLE != 0) {
-        return 0;
-    }
-    if let Some(p) = crate::win32::running(cpu)
-        && p.parent != 0
-        && p.parent == queue_pid(cpu, from)
-    {
-        return F_FOREGROUND;
-    }
-    0
 }
 
 /// SetActiveWindow(hwnd): the window that was active. Only a window of
 /// the running thread's queue can be activated. A background queue
-/// stays behind unless it takes the foreground from its launcher or
-/// no queue is in the foreground.
+/// stays behind unless the program has just started or no queue is in
+/// the foreground.
 pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
     let queue = current_queue(cpu);
@@ -2080,7 +2080,7 @@ pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if hwnd == previous && (hwnd == 0 || state.input.foreground != 0) {
         return Some(previous);
     }
-    start_activation(cpu, hwnd, launcher_foreground(cpu, hwnd), 0)
+    start_activation(cpu, hwnd, launcher_foreground(cpu), 0)
 }
 
 /// ActivateInQueue(hwnd, flags, thread), an internal function: `hwnd`
@@ -3734,6 +3734,7 @@ crate::state_fields!(Input {
     queues,
     foreground,
     last_input,
+    launched,
     win16,
     capture,
     defers,
