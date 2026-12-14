@@ -1157,6 +1157,28 @@ pub(crate) fn init_system(cpu: &mut Cpu, hwnd: u32, parent: u32, style: u32, hea
     put(cpu, hwnd, lv);
 }
 
+/// A directory can reuse an earlier slot on disk. Keep the existing
+/// items in display order and put additions after them.
+fn shell_order(previous: &[Item], items: &mut [Item]) {
+    items.sort_by_cached_key(|item| {
+        previous
+            .iter()
+            .position(|old| old.text == item.text)
+            .unwrap_or(usize::MAX)
+    });
+}
+
+#[test]
+fn replacing_an_earlier_link_does_not_move_the_surviving_group_item() {
+    let item = |name: u8| Item {
+        text: Some(vec![name]),
+        ..Item::default()
+    };
+    let mut items = [item(b'A'), item(b'B'), item(b'C')];
+    shell_order(&[item(b'B')], &mut items);
+    assert_eq!(items.map(|i| i.text.unwrap()[0]), *b"BAC");
+}
+
 /// Replace a shell view's items after the folder changed. No
 /// application owns these items or needs insert notifications.
 pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<Item>) {
@@ -1174,6 +1196,8 @@ pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<
     // Explorer keeps the selection and focus on the same shortcuts
     // across DDE updates, even when removing an earlier entry shifts
     // the indices. The titles are file names without their suffix.
+    let mut items = items;
+    shell_order(&lv.items, &mut items);
     let index = |old: i32| {
         lv.items
             .get(old as usize)

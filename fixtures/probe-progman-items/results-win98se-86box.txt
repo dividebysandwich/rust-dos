@@ -13,38 +13,56 @@ client=408x362 viewParent=1 hostInView=1 hostIsATL=1 images=1
 view style=56010000 origin=0,95 size=408x247
 host style=50000000 origin=123,2 size=283x243
 list style=56000240 origin=0,0 size=283x243
+icon origin=13,0
 item=0 first=1 second=0 third=0 rect=48x36 red=1 green=0
+icon origin=88,0
 item=1 first=0 second=1 third=0 rect=48x36 red=0 green=1
 empty double-click first=0 second=0
 after click folder=1 visible=1 count=2 focus=-1 selected=-1 nsel=0
 double-click item 1 first=0 second=1
 after click folder=1 visible=1 count=2 focus=1 selected=1 nsel=1
-[AddItem(C:\GROUP\BARE.EXE /one,Third)] ok=1
+[AddItem(C:\GROUP\GROUP.EXE /one,Spare)] ok=1
 return folder=1 visible=1 count=2 focus=1 selected=1 nsel=1
 settled folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
+[AddItem(C:\GROUP\BARE.EXE /one,Third)] ok=1
+return folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
+settled folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
+icon origin=13,0
 item=0 first=1 second=0 third=0 rect=48x36 red=1 green=0
+icon origin=88,0
 item=1 first=0 second=1 third=0 rect=48x36 red=0 green=0
+icon origin=163,0
+item=2 first=0 second=0 third=0 rect=48x36 red=1 green=0
+icon origin=13,75
 bare fallback painted=1 matchesShell=1
-item=2 first=0 second=0 third=1 rect=48x36 red=0 green=0
+item=3 first=0 second=0 third=1 rect=48x36 red=0 green=0
 [ShowGroup(Demo Group,1)] ok=1
-return folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
-settled folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
+return folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
+settled folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
 [CreateGroup(Other Group)][AddItem(C:\GROUP\GROUP.EXE /one,Other)] ok=1
-return folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
-settled folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
+return folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
+settled folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
 [DeleteGroup(Other Group)] ok=1
-return folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
-settled folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
+return folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
+settled folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
 [CreateGroup(Demo Group)] ok=1
-return folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
-settled folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
+return folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
+settled folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
 [ReplaceItem(Third)] ok=1
+return folder=1 visible=1 count=4 focus=1 selected=1 nsel=1
+settled folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
+[DeleteItem(Spare)] ok=1
 return folder=1 visible=1 count=3 focus=1 selected=1 nsel=1
 settled folder=1 visible=1 count=2 focus=1 selected=1 nsel=1
 [DeleteItem(First)] ok=1
 return folder=1 visible=1 count=2 focus=1 selected=1 nsel=1
 settled folder=1 visible=1 count=1 focus=0 selected=0 nsel=1
 Enter first=0 second=2
+normal images=32x32
+client=504x434 viewParent=1 hostInView=1 hostIsATL=1 images=1
+view style=56010000 origin=0,95 size=504x319
+host style=50000000 origin=152,2 size=350x315
+list style=56000240 origin=0,0 size=350x315
 normal images=32x32
 client=222x193 viewParent=1 hostInView=1 hostIsATL=1 images=1
 view style=56010000 origin=0,95 size=222x78
@@ -53,6 +71,7 @@ list style=56200240 origin=0,0 size=202x42
 [AddItem(C:\GROUP\GROUP.EXE /one,First)][AddItem(C:\GROUP\GROUP.EXE /one,Third)][AddItem(C:\GROUP\GROUP.EXE /one,Fourth)][AddItem(C:\GROUP\GROUP.EXE /one,Fifth)][AddItem(C:\GROUP\GROUP.EXE /one,Sixth)] ok=1
 return folder=1 visible=1 count=1 focus=0 selected=0 nsel=1
 settled folder=1 visible=1 count=6 focus=0 selected=0 nsel=1
+survivor at 0=1
 six items vertical scroll=1
 [DeleteItem(Third)][DeleteItem(Fourth)][DeleteItem(Fifth)][DeleteItem(Sixth)] ok=1
 return folder=1 visible=1 count=6 focus=0 selected=0 nsel=1
@@ -73,6 +92,7 @@ settled folder=1 visible=1 count=1 focus=0 selected=-1 nsel=0
 [DeleteGroup(Demo Group)][CreateGroup(Demo Group)] ok=1
 return folder=1 visible=1 count=1 focus=0 selected=-1 nsel=0
 settled folder=1 visible=1 count=0 focus=-1 selected=-1 nsel=0
+separate DeleteGroup ok=1
 immediate recreation in separate request:
 [CreateGroup(Demo Group)] ok=1
 return folder=1 visible=1 count=0 focus=-1 selected=-1 nsel=0

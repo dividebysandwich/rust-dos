@@ -41,27 +41,46 @@ pub(crate) fn is_host(cpu: &Cpu, hwnd: u32) -> bool {
     })
 }
 
+/// Leave room for Explorer's bars and the Web View. In the two
+/// regular widths measured on Windows 98 SE the side panel takes
+/// 30% inside the border. Approximate the switch to a top strip
+/// when that leaves less than a pair of icon columns.
+fn bounds(name: &str, width: i32, height: i32) -> Rect {
+    let (left, top, right, bottom) = match name {
+        VIEW => (0, 95, 0, 20),
+        HOST => {
+            let side = (width - 4) * 3 / 10;
+            if width - 4 - side < 150 || height < 100 {
+                (2, 34, 2, 2)
+            } else {
+                (2 + side, 2, 2, 2)
+            }
+        }
+        _ => (0, 0, 0, 0),
+    };
+    Rect::sized(
+        left,
+        top,
+        (width - left - right).max(0),
+        (height - top - bottom).max(0),
+    )
+}
+
 fn make_view(cpu: &mut Cpu, folder: u32) -> Option<u32> {
-    // new_system skips CreateWindow's class loading. The installer
-    // needn't import the DLL that supplies ListViewWndProc itself.
-    crate::win32::loader::map_builtin_named(cpu, "COMCTL32.DLL")?;
     let w = user(cpu).window(folder)?;
     let (tid, pid) = (w.tid, w.pid);
-    let rect = Rect::sized(0, 0, w.client.width(), w.client.height());
+    let mut area = w.client;
     let proc = super::progman::proc_address(cpu);
     let mut parent = folder;
-    // The host gives the list the whole client area. The shell's
-    // optional Web View decoration isn't implemented.
     for (name, style) in [(VIEW, 0x56010000), (HOST, 0x50000000), (LIST, 0x56000240)] {
-        let wnd_proc = if name == LIST {
-            comctl32::address_of("ListViewWndProc")
-        } else {
-            proc
-        };
+        let rect = bounds(name, area.width(), area.height());
+        area = rect;
+        // Explorer owns these controls. Dispatch the list through
+        // USER so it does not pin COMCTL32 in the DDE client.
         let hwnd = window::new_system(
             user(cpu),
             name,
-            wnd_proc,
+            proc,
             Window {
                 parent,
                 tid,
@@ -80,19 +99,15 @@ fn make_view(cpu: &mut Cpu, folder: u32) -> Option<u32> {
         }
         parent = hwnd;
     }
-    let w = user(cpu).window_mut(folder)?;
-    w.proc = proc;
-    w.style |= window::WS_CLIPCHILDREN;
     Some(parent)
 }
 
 pub(super) fn opened(cpu: &mut Cpu, folder: u32) {
-    if list_of(cpu, folder)
-        .or_else(|| make_view(cpu, folder))
-        .is_some()
-    {
-        // Leave the contents to the message pump. A DDE reply can
-        // arrive while the control still shows the previous count.
+    let proc = super::progman::proc_address(cpu);
+    if let Some(w) = user(cpu).window_mut(folder) {
+        w.proc = proc;
+        w.style |= window::WS_CLIPCHILDREN;
+        // A DDE reply can arrive before Explorer has made the list.
         message::post_window_notification(cpu, folder, UPDATE_ITEMS, 0, 0);
     }
 }
@@ -110,18 +125,54 @@ pub(crate) fn changed(cpu: &mut Cpu, dir: &str) {
 }
 
 pub(crate) fn deleted(cpu: &mut Cpu, dir: &str) {
-    if let Some(folder) = lookup(cpu, dir)
-        && list_of(cpu, folder).is_some()
-    {
+    if let Some(folder) = lookup(cpu, dir) {
         message::post_window_notification(cpu, folder, CHECK_DELETED, 0, 0);
     }
 }
 
-fn refresh(cpu: &mut Cpu, folder: u32, list: u32) {
+/// Explorer updates its list even while the DDE client sleeps. Give
+/// pending updates a turn when the client blocks without pumping.
+/// Only service our own folder work, never dispatch client messages.
+pub(crate) fn before_wait(cpu: &mut Cpu) {
+    let tid = super::current_tid(cpu);
+    let state = &cpu.bus.win32.user;
+    let Some(queue) = state.queue(tid) else {
+        return;
+    };
+    let mut pending = Vec::new();
+    for msg in &queue.posted {
+        if msg.message == UPDATE_ITEMS
+            && state.window(msg.hwnd).is_some_and(|w| {
+                w.proc == super::progman::proc_address(cpu)
+                    && class::is_class(state, msg.hwnd, ddeml::FOLDER_CLASS)
+            })
+            && !pending.contains(&msg.hwnd)
+        {
+            pending.push(msg.hwnd);
+        }
+    }
+    if !pending.is_empty() {
+        user(cpu)
+            .queue_mut(tid)
+            .posted
+            .retain(|msg| msg.message != UPDATE_ITEMS || !pending.contains(&msg.hwnd));
+        for folder in pending {
+            refresh(cpu, folder);
+        }
+    }
+}
+
+fn refresh(cpu: &mut Cpu, folder: u32) {
     let Some(w) = user(cpu).window(folder) else {
         return;
     };
     let name = crate::dosstr::from_bytes(&w.text);
+    if !progman::exists(cpu, &name) {
+        return;
+    }
+    let Some(list) = list_of(cpu, folder).or_else(|| make_view(cpu, folder)) else {
+        return;
+    };
     let links = progman::items(cpu, &name);
     let images = imagelist::create(cpu, 32, 32, 0x21, links.len() as i32, 4);
     let mut items = Vec::new();
@@ -143,15 +194,16 @@ fn refresh(cpu: &mut Cpu, folder: u32, list: u32) {
 
 pub(super) fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, msg, lp) = (args[0], args[1], args[3]);
+    if class::is_class(user(cpu), hwnd, LIST) {
+        return listview::proc_(cpu, args);
+    }
     match msg {
-        UPDATE_ITEMS => {
-            if let Some(list) = list_of(cpu, hwnd) {
-                refresh(cpu, hwnd, list);
-            }
+        UPDATE_ITEMS if class::is_class(user(cpu), hwnd, ddeml::FOLDER_CLASS) => {
+            refresh(cpu, hwnd);
             return Some(0);
         }
         CHECK_DELETED => {
-            if list_of(cpu, hwnd).is_some()
+            if class::is_class(user(cpu), hwnd, ddeml::FOLDER_CLASS)
                 && let Some(w) = user(cpu).window(hwnd)
             {
                 let name = crate::dosstr::from_bytes(&w.text);
@@ -170,12 +222,17 @@ pub(super) fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 LIST
             };
             if let Some(child) = child(cpu, hwnd, name) {
+                let r = bounds(name, (lp & 0xFFFF) as i32, (lp >> 16) as i32);
                 let call = address_of(cpu, "MoveWindow");
-                return defwnd::call_each(
-                    cpu,
-                    0,
-                    &[(call, vec![child, 0, 0, lp & 0xFFFF, lp >> 16, 1])],
-                );
+                let args = vec![
+                    child,
+                    r.left as u32,
+                    r.top as u32,
+                    r.width() as u32,
+                    r.height() as u32,
+                    1,
+                ];
+                return defwnd::call_each(cpu, 0, &[(call, args)]);
             }
         }
         message::WM_NOTIFY if lp != 0 && cpu.bus.guest_probe(lp, 12, false) => {

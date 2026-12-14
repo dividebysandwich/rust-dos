@@ -9,9 +9,10 @@ out transient windows or predict when another machine will repaint.
 
 Run `build.cmd` from a build folder in a Visual Studio 2019 x86 developer
 prompt with Python on PATH. It creates two solid icons, a program with
-both icons as resources and the same program without any. Run from the
-repository root with the resulting executables and the standard machine
-in [guest-probes.md](../../docs/guest-probes.md).
+both icons as resources, the same program without any, and a client
+that imports only KERNEL32 and USER32. Run from the repository root with
+the resulting executables and the standard machine described in
+[guest-probes.md](../../docs/guest-probes.md).
 
 ```sh
 rust-dos-lock shared --name guest-probe-progman -- \
@@ -20,6 +21,11 @@ rust-dos-lock shared --name guest-probe-progman -- \
     --put 'build/bare.exe=C:\GROUP\BARE.EXE' \
     --run 'C:\GROUP\GROUP.EXE' --log 'C:\GROUP\GROUP.TXT' --done done \
     --out fixtures/probe-progman-items/results-win98se-86box.txt
+rust-dos-lock shared --name guest-probe-progman-thin -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put 'build/thin.exe=C:\GROUP\THIN.EXE' \
+    --run 'C:\GROUP\THIN.EXE' --log 'C:\GROUP\THIN.TXT' --done done \
+    --out fixtures/probe-progman-items/thin-win98se-86box.txt
 ```
 
 ## What the log checks
@@ -32,19 +38,23 @@ rust-dos-lock shared --name guest-probe-progman -- \
 - The item queries compare the labels with the probe's own titles.
   Before selection, the center of the first icon matches the target's
   red icon and the second matches the explicit green icon at index 1.
-  Selection changes the color. The third target has no resources.
+  Selection changes the color. The target named Third has no resources
+  and appears at index 3 after Spare.
   Its icon paints and its image index matches SHGetFileInfo's fallback.
   Only comparisons are recorded, never pixels or icon data.
 - The 32 by 32 normal image list belongs to a visible SysListView32
   inside ATL Shell Embedding. The list fills that parent, less its
   scroll bar. Explorer also has a toolbar, status bar and Web View.
-  The built-in shell omits those decorations and gives their space
-  to the list. The probe records client bounds before and after a
-  resize, and checks vertical scrolling at six and zero items.
+  The built-in shell reserves their space without drawing them. The
+  probe checks two regular widths and one small window. The switch
+  between layouts at other sizes is approximate. At the smallest
+  size the list scrolls for one and six items but not when empty.
+  The icon rectangle measures 48 by 36, on a 75 by 75 grid.
 - The list can still have the previous item count when DDE returns.
   After the changes settle, the selection and focus follow the same
   item through additions, repeat shows, a second group's edits and
-  deletions. Replacing the last item leaves an empty list. Reopening
+  deletions. The survivor stays at index 0 as new shortcuts arrive.
+  Replacing the last item leaves an empty list. Reopening
   a populated group focuses item 0 without selecting it.
 - Recreating a populated group in the same request as deletion leaves
   an empty group visible. Immediate recreation in another request also
@@ -52,3 +62,19 @@ rust-dos-lock shared --name guest-probe-progman -- \
   then deleting the group in one request leaves no group in either
   sample. The foreground dialog check records only the window class,
   without identifying its contents.
+
+## Client without a message pump
+
+The thin client sleeps after each request. The list is absent on
+return from CreateGroup and visible after Sleep. Adding an item gives
+the old count on return and the new count after Sleep. COMCTL32 is
+absent from the client's module list unless it explicitly loads it.
+FreeLibrary removes it again, including while the group is open.
+
+The thin client's ShowGroup after posting WM_CLOSE found no window at
+either sample. The pumping client did see the reopened group. This
+doesn't establish whether or when Explorer will reopen a window for
+a sleeping caller. Unlike Explorer, the built-in outer window still
+belongs to the installer, opens synchronously and needs the client to
+dispatch close messages (#4098). List updates run when it pumps or
+blocks. The probe checks the two sample points, not a deadline.

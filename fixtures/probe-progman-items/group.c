@@ -165,6 +165,7 @@ static void inspect(void)
             put("query failed item=%d\r\n", i);
             continue;
         }
+        put("icon origin=%d,%d\r\n", r->left, r->top);
         color = GetPixel(dc, p.x, p.y);
         if (!lstrcmpA(query->title, "Third")) {
             int x, y, painted = 0;
@@ -245,6 +246,7 @@ void start(void)
         click(-1);
         click(1);
     }
+    show("[AddItem(C:\\GROUP\\GROUP.EXE /one,Spare)]");
     show("[AddItem(C:\\GROUP\\BARE.EXE /one,Third)]");
     if (list) inspect();
     show("[ShowGroup(Demo Group,1)]");
@@ -252,12 +254,16 @@ void start(void)
     show("[DeleteGroup(Other Group)]");
     show("[CreateGroup(Demo Group)]");
     show("[ReplaceItem(Third)]");
+    show("[DeleteItem(Spare)]");
     show("[DeleteItem(First)]");
     if (list) {
         SetForegroundWindow(folder);
         SendMessageA(list, WM_KEYDOWN, VK_RETURN, 0);
         settle();
         counts("Enter");
+        SetWindowPos(folder, 0, 0, 0, 512, 461, SWP_NOMOVE | SWP_NOZORDER);
+        settle();
+        layout();
         SetWindowPos(folder, 0, 0, 0, 230, 220, SWP_NOMOVE | SWP_NOZORDER);
         settle();
         layout();
@@ -267,6 +273,15 @@ void start(void)
          "[AddItem(C:\\GROUP\\GROUP.EXE /one,Fourth)]"
          "[AddItem(C:\\GROUP\\GROUP.EXE /one,Fifth)]"
          "[AddItem(C:\\GROUP\\GROUP.EXE /one,Sixth)]");
+    if (list) {
+        query->item.mask = LVIF_TEXT;
+        query->item.iItem = 0;
+        query->item.pszText = query->title;
+        query->item.cchTextMax = sizeof query->title;
+        put("survivor at 0=%d\r\n",
+            SendMessageA(list, LVM_GETITEMA, 0, (LPARAM)&query->item)
+            && !lstrcmpA(query->title, "Second"));
+    }
     put("six items vertical scroll=%d\r\n",
         !!(GetWindowLongA(list, GWL_STYLE) & WS_VSCROLL));
     show("[DeleteItem(Third)][DeleteItem(Fourth)]"
@@ -282,8 +297,9 @@ void start(void)
     show("[DeleteGroup(Demo Group)][CreateGroup(Demo Group)]");
     {
         char cmd[] = "[DeleteGroup(Demo Group)]";
-        DdeClientTransaction((LPBYTE)cmd, sizeof cmd, conversation,
+        HDDEDATA ok = DdeClientTransaction((LPBYTE)cmd, sizeof cmd, conversation,
             0, 0, XTYP_EXECUTE, 5000, 0);
+        put("separate DeleteGroup ok=%d\r\n", !!ok);
     }
     put("immediate recreation in separate request:\r\n");
     show("[CreateGroup(Demo Group)]");
