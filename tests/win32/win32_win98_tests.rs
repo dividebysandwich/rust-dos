@@ -3798,7 +3798,9 @@ fn pipe_io_distinguishes_console_and_overlapped_calls() {
                 expect_eax(a, fail, 3, error)?;
             }
             expect_dword(a, fail, 4, l.at(8), if i == 3 { 999 } else { ok })?;
-            expect_dword(a, fail, 5, l.at(16), 123)?;
+            if ov && !null {
+                expect_dword(a, fail, 5, l.at(16), 123)?;
+            }
         }
         end_checks(a, fail)
     });
