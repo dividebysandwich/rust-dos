@@ -4487,6 +4487,14 @@ fn remove_directory_for_win32_keeps_empty_host_root_and_clears_other_drive_cwd()
     fs::remove_dir(base_c.join("PAR/SUB")).unwrap();
     assert_eq!(disk.remove_directory_for_win32("C:\\PAR"), Ok(Some(DRIVE_C)));
     assert_eq!(disk.get_current_directory_of(DRIVE_C).as_deref(), Some(""));
+
+    // Non-ASCII multi-byte UTF-8 current_dir straddling dos_form.len() must not panic.
+    fs::create_dir_all(base_c.join("A")).unwrap();
+    fs::create_dir_all(base_c.join("Ä/SUB")).unwrap();
+    assert!(disk.set_current_directory("C:\\Ä\\SUB"));
+    disk.set_current_drive(3);
+    assert_eq!(disk.remove_directory_for_win32("C:\\A"), Ok(None));
+    assert!(!base_c.join("A").exists());
 }
 
 #[test]

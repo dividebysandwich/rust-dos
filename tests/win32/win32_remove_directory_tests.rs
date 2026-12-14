@@ -22,6 +22,7 @@ const SENTINEL: u32 = 0x1234_5678;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_CURRENT_DIRECTORY: u32 = 16;
+const ERROR_BAD_NETPATH: u32 = 53;
 const ERROR_BAD_PATHNAME: u32 = 161;
 
 const ENOENT: u32 = 2;
@@ -140,8 +141,8 @@ fn remove_directory_matches_win98se_probe() {
     //   0x010: short1 buffer (260 bytes)
     //   0x120: short2 buffer (260 bytes)
     //   0x230: short3 buffer (260 bytes)
-    //   0x340: results array (27 cases * 2 dwords = 216 bytes)
-    let mut data = vec![0u8; 0x440];
+    //   0x340: results array (30 cases * 2 dwords = 240 bytes)
+    let mut data = vec![0u8; 0x460];
     let s_out = put_str(&mut data, "C:\\OUT.BIN");
     let s_root = put_str(&mut data, "C:\\RMDIRTST");
     let s_c_root = put_str(&mut data, "C:\\");
@@ -169,12 +170,15 @@ fn remove_directory_matches_win98se_probe() {
     let s_par = put_str(&mut data, "C:\\RMDIRTST\\PAR");
     let s_chd = put_str(&mut data, "C:\\RMDIRTST\\PAR\\CHD");
     let s_dotdot = put_str(&mut data, "..");
+    let s_dotdot_sp = put_str(&mut data, ".. ");
     let s_nonempty = put_str(&mut data, "C:\\RMDIRTST\\NONEMPTY");
     let s_missing = put_str(&mut data, "C:\\RMDIRTST\\NOSUCH");
     let s_afile = put_str(&mut data, "C:\\RMDIRTST\\AFILE");
     let s_empty = put_str(&mut data, "");
     let s_trl_slash = put_str(&mut data, "C:\\RMDIRTST\\TRL\\");
     let s_subc = put_str(&mut data, "C:\\RMDIRTST\\LongSubC");
+    let s_cd_file = put_str(&mut data, "D:\\HELLO.TXT");
+    let s_cd_missing = put_str(&mut data, "D:\\NOSUCH");
 
     let data_rva = b.section(
         ".data",
@@ -227,7 +231,8 @@ fn remove_directory_matches_win98se_probe() {
     set_cwd(&mut a, at(s_root));
     record_rm(&mut a, at(s_guid_slash));
 
-    // 7..10: cwd_long_rm_short, deleted_cwd_still_16, cwd_short_rm_long, cwd_short_rm_short
+    // 7..10: cwd_long_rm_short, deleted_cwd_still_16,
+    // cwd_short_rm_long, cwd_short_rm_short
     get_short(&mut a, at(s_long1), at(0x010));
     set_cwd(&mut a, at(s_long1));
     record_rm(&mut a, at(0x010));
@@ -245,19 +250,21 @@ fn remove_directory_matches_win98se_probe() {
     set_cwd(&mut a, at(s_subdot));
     record_rm(&mut a, at(s_dot));
 
-    // 12..14: parent_of_cwd_abs, parent_of_cwd_dotdot, drive-relative "C:.."
+    // 12..15: parent_of_cwd_abs, dotdot, dotdot_sp, drive-relative "C:.."
     set_cwd(&mut a, at(s_chd));
     record_rm(&mut a, at(s_par));
     record_rm(&mut a, at(s_dotdot));
+    record_rm(&mut a, at(s_dotdot_sp));
     record_rm(&mut a, at(s_c_dotdot));
 
-    // 15..16: root_as_cwd, root_not_cwd
+    // 16..17: root_as_cwd, root_not_cwd
     set_cwd(&mut a, at(s_c_root));
     record_rm(&mut a, at(s_c_root));
     set_cwd(&mut a, at(s_root));
     record_rm(&mut a, at(s_c_root));
 
-    // 17..22: non_empty, missing, file_not_dir, empty_path, unc_path, trailing_slash_ok
+    // 18..23: non_empty, missing, file_not_dir, empty_path, unc_path,
+    // trailing_slash_ok
     record_rm(&mut a, at(s_nonempty));
     record_rm(&mut a, at(s_missing));
     record_rm(&mut a, at(s_afile));
@@ -265,8 +272,8 @@ fn remove_directory_matches_win98se_probe() {
     record_rm(&mut a, at(s_unc));
     record_rm(&mut a, at(s_trl_slash));
 
-    // 23..26: drive-relative "C:.." from D:\, subc_after_chdir_d (long name),
-    // root_d_as_cwd, root_d_not_cwd
+    // 24..29: drive-relative "C:.." from D:\, subc_after_chdir_d (long name),
+    // root_d_as_cwd, root_d_not_cwd, cd_file, cd_missing
     set_cwd(&mut a, at(s_subc));
     set_cwd(&mut a, at(s_d_root));
     record_rm(&mut a, at(s_c_dotdot));
@@ -274,8 +281,10 @@ fn remove_directory_matches_win98se_probe() {
     record_rm(&mut a, at(s_d_root));
     set_cwd(&mut a, at(s_root));
     record_rm(&mut a, at(s_d_root));
+    record_rm(&mut a, at(s_cd_file));
+    record_rm(&mut a, at(s_cd_missing));
 
-    assert_eq!(slot, 27);
+    assert_eq!(slot, 30);
     emit_write_and_exit(&mut a, &f, at(s_out), at(0x340), at(0), (slot * 8) as i32);
 
     let code = a.assemble((BASE + code_rva) as u64).unwrap();
@@ -313,8 +322,8 @@ fn remove_directory_matches_win98se_probe() {
         ("same_proc_cwd_short", 0, ERROR_CURRENT_DIRECTORY),
         ("same_proc_cwd_lower", 0, ERROR_CURRENT_DIRECTORY),
         ("same_proc_cwd_trailing_dot", 0, ERROR_CURRENT_DIRECTORY),
-        ("same_proc_cwd_sp_dot", 0, ERROR_CURRENT_DIRECTORY),
-        ("same_proc_cwd_dot_sp", 0, ERROR_CURRENT_DIRECTORY),
+        ("same_proc_cwd_sp_dot", 0, ERROR_ACCESS_DENIED),
+        ("same_proc_cwd_dot_sp", 0, ERROR_ACCESS_DENIED),
         ("same_proc_cwd_guid_slash", 0, ERROR_CURRENT_DIRECTORY),
         ("after_chdir_guid_slash", 1, SENTINEL),
         ("cwd_long_rm_short", 1, SENTINEL),
@@ -324,6 +333,7 @@ fn remove_directory_matches_win98se_probe() {
         ("same_proc_cwd_dot", 0, ERROR_CURRENT_DIRECTORY),
         ("parent_of_cwd_abs", 0, ERROR_ACCESS_DENIED),
         ("parent_of_cwd_dotdot", 0, ERROR_ACCESS_DENIED),
+        ("parent_of_cwd_dotdot_sp", 0, ERROR_ACCESS_DENIED),
         ("parent_of_cwd_c_dotdot", 0, ERROR_ACCESS_DENIED),
         ("root_as_cwd", 0, ERROR_CURRENT_DIRECTORY),
         ("root_not_cwd", 0, ERROR_ACCESS_DENIED),
@@ -331,12 +341,14 @@ fn remove_directory_matches_win98se_probe() {
         ("missing", 0, ERROR_PATH_NOT_FOUND),
         ("file_not_dir", 0, ERROR_ACCESS_DENIED),
         ("empty_path", 0, ERROR_BAD_PATHNAME),
-        ("unc_path", 0, ERROR_PATH_NOT_FOUND),
+        ("unc_path", 0, ERROR_BAD_NETPATH),
         ("trailing_slash_ok", 1, SENTINEL),
         ("c_dotdot_from_d", 0, ERROR_ACCESS_DENIED),
         ("subc_after_chdir_d", 1, SENTINEL),
         ("root_d_as_cwd", 0, ERROR_CURRENT_DIRECTORY),
         ("root_d_not_cwd", 0, ERROR_ACCESS_DENIED),
+        ("cd_file", 0, ERROR_ACCESS_DENIED),
+        ("cd_missing", 0, ERROR_ACCESS_DENIED),
     ];
     for (i, &(label, ok, err)) in expected.iter().enumerate() {
         assert_eq!(

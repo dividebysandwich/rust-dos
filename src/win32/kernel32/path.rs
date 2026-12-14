@@ -21,6 +21,7 @@ pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_CURRENT_DIRECTORY: u32 = 16;
 const ERROR_NOT_SAME_DEVICE: u32 = 17;
 const ERROR_NO_MORE_FILES: u32 = 18;
+const ERROR_BAD_NETPATH: u32 = 53;
 pub(super) const ERROR_FILE_EXISTS: u32 = 80;
 pub(super) const ERROR_INVALID_NAME: u32 = 123;
 const ERROR_BAD_PATHNAME: u32 = 161;
@@ -48,8 +49,7 @@ const MAX_PATH: usize = 260;
 /// A Win32 path as DOS takes it: '/' as '\', and the dots and spaces that
 /// end a name gone, as Windows drops them ("Remove Me." is "Remove Me").
 /// Leading drive prefixes ("C:..") stay intact so drive-relative "." and
-/// ".." keep their dots, and trailing spaces on "." / ".." are dropped to
-/// match `DiskController::dos_component`.
+/// ".." keep their dots.
 pub(crate) fn dos_path(path: &str) -> String {
     let s = path.replace('/', "\\");
     let bytes = s.as_bytes();
@@ -59,15 +59,10 @@ pub(crate) fn dos_path(path: &str) -> String {
     };
     let joined = rest
         .split('\\')
-        .map(|part| {
-            let unpadded = part.trim_end_matches(' ');
-            if unpadded == "." || unpadded == ".." {
-                return unpadded;
-            }
-            match part.trim_end_matches(['.', ' ']) {
-                "" => part,
-                trimmed => trimmed,
-            }
+        .map(|part| match part.trim_end_matches(['.', ' ']) {
+            _ if part == "." || part == ".." => part,
+            "" => part,
+            trimmed => trimmed,
         })
         .collect::<Vec<_>>()
         .join("\\");
@@ -618,9 +613,6 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
         return Err(ERROR_INVALID_NAME);
     }
     let full = full_path(cpu, path);
-    if full.starts_with("\\\\") {
-        return Err(ERROR_PATH_NOT_FOUND);
-    }
     let full = trim_slash(&full);
     let disk = &mut cpu.bus.disk;
     if is_root(full) {
@@ -664,7 +656,18 @@ pub(super) fn unmake_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     }
     let full = full_path(cpu, path);
     if full.starts_with("\\\\") {
-        return Err(ERROR_PATH_NOT_FOUND);
+        return Err(ERROR_BAD_NETPATH);
+    }
+    // Segments made only of dots and spaces (". ", ".. ", "...") do not
+    // fold to "." / ".." in Win32 RemoveDirectoryA; Windows 98 SE refuses
+    // them with ERROR_ACCESS_DENIED (5).
+    if full
+        .get(3..)
+        .unwrap_or("")
+        .split('\\')
+        .any(|p| !p.is_empty() && p.trim_end_matches(['.', ' ']).is_empty())
+    {
+        return Err(ERROR_ACCESS_DENIED);
     }
     let full = trim_slash(&full);
     let cwd = current_directory(cpu, cpu.bus.disk.get_current_drive());

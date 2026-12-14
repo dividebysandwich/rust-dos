@@ -396,12 +396,13 @@ impl DiskController {
     /// When a non-current drive's remembered current directory was removed
     /// (or lay beneath it), clears it and returns that drive number.
     pub fn remove_directory_for_win32(&mut self, path: &str) -> Result<Option<u8>, u8> {
-        let (drive_num, dos_form) = self.long_name_call(|disk| disk.remove_directory_inner(path, false))?;
+        let (drive_num, dos_form) =
+            self.long_name_call(|disk| disk.remove_directory_inner(path, false))?;
         let matches_dir = |current: &str| {
             current.eq_ignore_ascii_case(&dos_form)
-                || (current.len() > dos_form.len()
-                    && current[..dos_form.len()].eq_ignore_ascii_case(&dos_form)
-                    && current.as_bytes()[dos_form.len()] == b'\\')
+                || (current.as_bytes().get(dos_form.len()) == Some(&b'\\')
+                    && current.as_bytes()[..dos_form.len()]
+                        .eq_ignore_ascii_case(dos_form.as_bytes()))
         };
         let cleared = if drive_num != self.current_drive
             && self.drive(drive_num).is_some_and(|d| matches_dir(&d.current_dir))
@@ -448,8 +449,8 @@ impl DiskController {
             return Ok((drive_num, dos_form));
         }
         let Some((host_path, dos_form)) = self.resolve_names_on(drive_num, rest) else {
-            if self.is_directory(path) || self.is_file(path) {
-                return Err(0x05);
+            if !check_current {
+                self.check_writable(drive_num)?;
             }
             return Err(0x03);
         };

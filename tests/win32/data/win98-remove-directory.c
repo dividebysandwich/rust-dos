@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
 
     SetCurrentDirectoryA("C:\\RMDIRTST");
 
-    /* 1. Same process CWD: exact, lower case, trailing dot. */
+    /* 1. Same process CWD: exact, lower case, trailing dot, spaced dot. */
     CreateDirectoryA("C:\\RMDIRTST\\SubOne", NULL);
     SetCurrentDirectoryA("C:\\RMDIRTST\\SubOne");
     check_rm(f, "same_proc_cwd_short", "C:\\RMDIRTST\\SubOne",
@@ -54,6 +54,9 @@ int main(int argc, char **argv) {
              "C:\\RMDIRTST\\SubOne");
     check_rm(f, "same_proc_cwd_trailing_dot", "C:\\RMDIRTST\\SubOne.",
              "C:\\RMDIRTST\\SubOne");
+    check_rm(f, "same_proc_cwd_sp_dot", "C:\\RMDIRTST\\SubOne\\. ",
+             "C:\\RMDIRTST\\SubOne");
+    check_rm(f, "same_proc_cwd_dot_sp", ". ", "C:\\RMDIRTST\\SubOne");
     SetCurrentDirectoryA("C:\\RMDIRTST");
     RemoveDirectoryA("C:\\RMDIRTST\\SubOne");
 
@@ -75,6 +78,7 @@ int main(int argc, char **argv) {
     GetShortPathNameA(long1, short1, sizeof(short1));
     SetCurrentDirectoryA(long1);
     check_rm(f, "cwd_long_rm_short", short1, long1);
+    check_rm(f, "deleted_cwd_still_16", long1, long1);
     SetCurrentDirectoryA("C:\\RMDIRTST");
     RemoveDirectoryA(long1);
 
@@ -110,6 +114,8 @@ int main(int argc, char **argv) {
     check_rm(f, "parent_of_cwd_abs", "C:\\RMDIRTST\\PAR",
              "C:\\RMDIRTST\\PAR");
     check_rm(f, "parent_of_cwd_dotdot", "..", "C:\\RMDIRTST\\PAR");
+    check_rm(f, "parent_of_cwd_dotdot_sp", ".. ", "C:\\RMDIRTST\\PAR");
+    check_rm(f, "parent_of_cwd_c_dotdot", "C:..", "C:\\RMDIRTST\\PAR");
     SetCurrentDirectoryA("C:\\RMDIRTST");
     RemoveDirectoryA("C:\\RMDIRTST\\PAR\\CHD");
     RemoveDirectoryA("C:\\RMDIRTST\\PAR");
@@ -169,23 +175,32 @@ int main(int argc, char **argv) {
     DeleteFileA("C:\\RMDIRTST\\AFILE");
 
     check_rm(f, "empty_path", "", NULL);
+    check_rm(f, "unc_path", "\\\\server\\share", NULL);
 
     CreateDirectoryA("C:\\RMDIRTST\\TRL", NULL);
     check_rm(f, "trailing_slash_ok", "C:\\RMDIRTST\\TRL\\",
              "C:\\RMDIRTST\\TRL");
 
-    /* 9. Cross-drive CWD switch to D:\ and read-only D:\ root. */
+    /* 9. Cross-drive CWD switch to D:\ and read-only D: paths. */
     CreateDirectoryA("C:\\RMDIRTST\\SUBC", NULL);
     SetCurrentDirectoryA("C:\\RMDIRTST\\SUBC");
     DWORD dt = GetDriveTypeA("D:\\");
     if (dt != DRIVE_NO_ROOT_DIR) {
         BOOL cd_d = SetCurrentDirectoryA("D:\\");
         fprintf(f, "chdir_d: ok=%d\n", cd_d ? 1 : 0);
+        check_rm(f, "c_dotdot_from_d", "C:..", "C:\\RMDIRTST\\SUBC");
         check_rm(f, "subc_after_chdir_d", "C:\\RMDIRTST\\SUBC",
                  "C:\\RMDIRTST\\SUBC");
+        char after_c[MAX_PATH] = {0};
+        SetCurrentDirectoryA("C:");
+        GetCurrentDirectoryA(sizeof(after_c), after_c);
+        fprintf(f, "cwd_after_chdir_c_colon: %s\n", after_c);
+        SetCurrentDirectoryA("D:\\");
         check_rm(f, "root_d_as_cwd", "D:\\", "D:\\");
         SetCurrentDirectoryA("C:\\RMDIRTST");
         check_rm(f, "root_d_not_cwd", "D:\\", "D:\\");
+        check_rm(f, "cd_file", "D:\\HELLO.TXT", "D:\\HELLO.TXT");
+        check_rm(f, "cd_missing", "D:\\NOSUCH", "D:\\NOSUCH");
     }
     SetCurrentDirectoryA("C:\\RMDIRTST");
     RemoveDirectoryA("C:\\RMDIRTST\\SUBC");

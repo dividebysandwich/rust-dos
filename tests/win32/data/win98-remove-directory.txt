@@ -1,14 +1,19 @@
 same_proc_cwd_short: ok=0 err=16 exists=1
 same_proc_cwd_lower: ok=0 err=16 exists=1
 same_proc_cwd_trailing_dot: ok=0 err=16 exists=1
+same_proc_cwd_sp_dot: ok=0 err=5 exists=1
+same_proc_cwd_dot_sp: ok=0 err=5 exists=1
 same_proc_cwd_guid_slash: ok=0 err=16 exists=1
 after_chdir_guid_slash: ok=1 err=305419896 exists=0
 cwd_long_rm_short: ok=1 err=305419896 exists=0
+deleted_cwd_still_16: ok=0 err=16 exists=0
 cwd_short_rm_long: ok=1 err=305419896 exists=0
 cwd_short_rm_short: ok=0 err=16 exists=1
 same_proc_cwd_dot: ok=0 err=16 exists=1
 parent_of_cwd_abs: ok=0 err=5 exists=1
 parent_of_cwd_dotdot: ok=0 err=5 exists=1
+parent_of_cwd_dotdot_sp: ok=0 err=5 exists=1
+parent_of_cwd_c_dotdot: ok=0 err=5 exists=1
 root_as_cwd: ok=0 err=16 exists=1
 root_not_cwd: ok=0 err=5 exists=1
 other_proc_cwd_alive: ok=1 err=305419896 exists=0
@@ -17,11 +22,16 @@ non_empty: ok=0 err=5 exists=1
 missing: ok=0 err=3 exists=0
 file_not_dir: ok=0 err=5 exists=1
 empty_path: ok=0 err=161 exists=-1
+unc_path: ok=0 err=53 exists=-1
 trailing_slash_ok: ok=1 err=305419896 exists=0
 chdir_d: ok=1
+c_dotdot_from_d: ok=0 err=5 exists=1
 subc_after_chdir_d: ok=1 err=305419896 exists=0
+cwd_after_chdir_c_colon: C:\
 root_d_as_cwd: ok=0 err=16 exists=1
 root_d_not_cwd: ok=0 err=5 exists=1
+cd_file: ok=0 err=5 exists=1
+cd_missing: ok=0 err=5 exists=0
 msvcrt_rmdir_cwd: r=-1 errno=13 doserrno=16 gle=16
 msvcrt_rmdir_nonempty: r=-1 errno=13 doserrno=5 gle=5
 msvcrt_rmdir_trailing_slash: r=0 errno=0 doserrno=0 gle=305419896
