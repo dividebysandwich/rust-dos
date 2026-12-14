@@ -31,7 +31,7 @@ pub const PRINTER: u32 = 4;
 /// and its bits belong to the caller of Win16 CreateDC or CreateIC.
 pub(super) const PACKED_DIB: u32 = 0x4000_0000;
 
-fn packed(dc: &Dc) -> bool {
+pub(super) fn packed(dc: &Dc) -> bool {
     matches!(dc.kind, MEMORY | INFO) && dc.flags == PACKED_DIB
 }
 
@@ -343,6 +343,9 @@ pub fn visible(cpu: &mut Cpu, dc: &Dc) -> (Region, (i32, i32)) {
         INFO => (Region::new(), (0, 0)),
         _ => {
             let (w, h) = device_size(cpu, dc);
+            if h < 0 && packed(dc) {
+                return (Region::new(), (0, 0));
+            }
             (Region::from_rect(Rect::new(0, 0, w, h)), (0, 0))
         }
     }
@@ -749,9 +752,26 @@ pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if packed(&dc) {
         let bitmap = gdi(cpu).bitmap(dc.attrs.bitmap)?;
         return Some(match args[1] {
+            // DIRDIB has its own device caps, independent of the screen.
+            // See more.c in fixtures/probe-win16-dib-driver.
+            0 => 0x300,
+            2 | 14 => 1,
+            4 => 240,
+            6 => 180,
+            8 => bitmap.width as u32,
+            10 => (*dc.attrs.bitmap_size)?.1 as u32,
             BITSPIXEL => bitmap.bpp as u32,
+            16 => u32::MAX,
+            18 => 1280,
             NUMCOLORS => 256,
-            cap => screen_cap(cap, (bitmap.width, bitmap.height)),
+            26 => 48,
+            32 => 8,
+            34 => 8196,
+            RASTERCAPS => 9913,
+            40 | 42 => 36,
+            44 => 51,
+            88 | 90 => 96,
+            _ => 0,
         });
     }
     let bpp = device_depth(cpu);
@@ -1306,6 +1326,16 @@ pub fn get_clip_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(ERROR);
     };
+    // DIRDIB reports a signed bottom even when no rows are drawable.
+    if dc.kind == MEMORY
+        && packed(&dc)
+        && dc.attrs.clip.is_none()
+        && let Some((w, h)) = *dc.attrs.bitmap_size
+        && h < 0
+    {
+        Rect::new(0, 0, w, h).write(cpu, args[1]);
+        return Some(SIMPLEREGION);
+    }
     let (region, _) = effective_clip(cpu, &dc);
     let b = region.bounds();
     let (l, t) = dc.to_logical(b.left, b.top);

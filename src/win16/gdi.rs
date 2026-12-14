@@ -315,7 +315,7 @@ static APIS: &[Api16] = &[
     rust("PolyPolygon", 450, "wppw", poly_polygon),
     rust("CreatePolyPolygonRgn", 451, "ppws", create_poly_polygon_rgn),
     rust("SetObjectOwner", 461, "ww", zero),
-    win32("IsGDIObject", 462, "w", G, "GetObjectType", b'w'),
+    rust("IsGDIObject", 462, "w", is_gdi_object),
     rust("MakeObjectPrivate", 463, "ww", zero),
     win32("RectVisible_EHH", 465, "wR", G, "RectVisible", b'b'),
     win32("RectInRegion_EHH", 466, "wR", G, "RectInRegion", b'b'),
@@ -921,6 +921,25 @@ fn ext_text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
+/// Win16 GDI.462 numbers its objects differently from GetObjectType.
+/// See the display, memory and driver controls in probe-win16-dib-driver.
+fn is_gdi_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::gdi32::{Kind, dc, gdi};
+
+    let Some(obj) = gdi(cpu).get(args[0]) else {
+        return Some(0);
+    };
+    Some(match &obj.kind {
+        Kind::Font { .. } => 3,
+        Kind::Palette { .. } => 4,
+        Kind::Bitmap { .. } => 5,
+        Kind::Region { .. } => 6,
+        Kind::Dc { dc } if dc.kind == dc::INFO || dc.print.as_ref().is_some_and(|p| p.info) => 8,
+        Kind::Dc { .. } => 7,
+        _ => obj.type_of(),
+    })
+}
+
 fn create_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     create_context(cpu, args, false)
 }
@@ -952,6 +971,19 @@ fn has_dirdib(cpu: &mut Cpu) -> bool {
     use super::module;
     use rust_dos_ne as ne;
 
+    // A DLL named DIB with no driver entry points is not a device.
+    let driver = |file: &[u8]| {
+        ne::Module::parse(file).is_ok_and(|m| {
+            m.is_dll()
+                && m.name().eq_ignore_ascii_case("DIB")
+                && ["ENABLE", "DISABLE", "BITBLT", "PIXEL"].iter().all(|name| {
+                    matches!(
+                        m.ordinal_of(name).and_then(|n| m.entry(n)),
+                        Some(ne::Entry::Code { .. })
+                    )
+                })
+        })
+    };
     let file = "DIRDIB.DRV";
     if let Some(m) = cpu
         .bus
@@ -961,14 +993,12 @@ fn has_dirdib(cpu: &mut Cpu) -> bool {
         .iter()
         .find(|m| module::loaded_from(m, file))
     {
-        return m.name == "DIB" && m.flags & ne::LIBMODULE != 0;
+        return driver(&m.file);
     }
     let dir = module::task_dir(cpu);
     for path in module::search_paths(cpu, file, &dir) {
         if let Some(bytes) = cpu.peek_program_file(&path) {
-            return ne::Module::parse(&bytes).is_ok_and(|m| {
-                m.flags & ne::LIBMODULE != 0 && m.name().eq_ignore_ascii_case("DIB")
-            });
+            return driver(&bytes);
         }
     }
     false

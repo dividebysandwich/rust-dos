@@ -857,7 +857,21 @@ fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
         .call("GDI", CREATE_DC)
         .emit(&[0x8B, 0xF8]); // mov di,ax
     expect_positive(&mut code, 2);
-    for (cap, value, fail) in [(8, 32, 3), (10, 32, 4), (12, 8, 5), (24, 256, 6)] {
+    code.emit(&[0x57]).call("GDI", 462); // IsGDIObject
+    expect_ax(&mut code, 7, 10);
+    code.emit(&[0x57]).push(7).push(9).call("GDI", 51); // CreateCompatibleBitmap
+    expect_positive(&mut code, 11);
+    code.emit(&[0x50, 0x57, 0x50]).call("GDI", 45); // SelectObject
+    expect_ax(&mut code, 0, 12);
+    code.call("GDI", 69); // DeleteObject
+    expect_ax(&mut code, 1, 13);
+    for (cap, value, fail) in [
+        (8, 32, 3),
+        (10, 32, 4),
+        (12, 8, 5),
+        (24, 256, 6),
+        (38, 9913, 14),
+    ] {
         code.emit(&[0x57]).push(cap).call("GDI", 80); // GetDeviceCaps
         expect_ax(&mut code, value, fail);
     }
@@ -878,10 +892,16 @@ fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
     let exe = program(&code, CODE);
     let (exit, log) = run("dirdib_missing", exe.clone());
     assert_eq!(exit, 2, "{log}");
-    let (exit, log) = run_with("dirdib_present", exe, |_, base| {
-        let mut driver = Code::new();
-        driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+    let mut driver = Code::new();
+    driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+    let (exit, log) = run_with("dirdib_empty", exe.clone(), |_, base| {
         let image = win16::library("DIB", &driver, &[]);
+        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 2, "{log}");
+    let (exit, log) = run_with("dirdib_present", exe, |_, base| {
+        let exports = [("ENABLE", 0), ("DISABLE", 0), ("BITBLT", 0), ("PIXEL", 0)];
+        let image = win16::library("DIB", &driver, &exports);
         std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
     });
     assert_eq!(exit, 1, "{log}");

@@ -356,6 +356,10 @@ pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if w == 0 || h == 0 {
         return Some(default_bitmap(cpu));
     }
+    if super::dc::packed(&dc) {
+        let bpp = gdi(cpu).bitmap(dc.attrs.bitmap)?.bpp;
+        return Some(new_ddb(cpu, w, h, bpp));
+    }
     if dc.kind == super::dc::MEMORY
         && let Some(b) = gdi(cpu).bitmap(dc.attrs.bitmap).map(|b| b.clone_header())
     {
@@ -496,7 +500,7 @@ pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool) -> u32 {
     let Some(info) = read_info(cpu, at, DIB_RGB_COLORS, 0) else {
         return 0;
     };
-    if info.width <= 0 || info.height <= 0 {
+    if info.width <= 0 || info.height == 0 {
         return 0;
     }
     let Some(bits) = at.checked_add(40 + table_bytes(&info, DIB_RGB_COLORS)) else {
@@ -514,12 +518,13 @@ pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool) -> u32 {
     }
     let bitmap = Bitmap {
         width: info.width,
-        height: info.height,
+        height: info.abs_height(),
         planes: 1,
         bpp: info.bpp as u16,
         stride: info.stride() as u32,
         dc: hdc,
         dib: Some(Dib {
+            top_down: info.top_down(),
             bits,
             header,
             colors: info.colors,
