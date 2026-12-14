@@ -3701,6 +3701,151 @@ fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
+/// Invalid handles clear the byte count, even for overlapped I/O.
+#[test]
+fn invalid_file_io_clears_the_count() {
+    let names: &[&str] = &["ReadFile", "WriteFile", "WriteConsoleA", "GetLastError"];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 32], |a, l| {
+        let fail = a.create_label();
+        for (i, ov) in [(0, false), (1, false), (0, true), (1, true), (2, false)] {
+            a.mov(dword_ptr(l.at(0)), 999)?;
+            a.push(if ov { l.at(8) as u32 } else { 0 })?;
+            a.push(l.at(0) as u32)?;
+            a.push(1)?;
+            a.push(l.at(4) as u32)?;
+            a.push(0x1234)?;
+            a.call(l.import(i))?;
+            expect_eax(a, fail, 1, 0)?;
+            a.call(l.import(3))?;
+            expect_eax(a, fail, 2, 6)?;
+            expect_dword(a, fail, 3, l.at(0), 0)?;
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "invalid_io", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// Console and overlapped calls must not silently transfer pipe data.
+/// A NULL source, unlike a NULL destination, transfers one byte.
+#[test]
+fn pipe_io_distinguishes_console_and_overlapped_calls() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "ReadFile",
+        "WriteFile",
+        "ReadConsoleA",
+        "WriteConsoleA",
+        "GetLastError",
+    ];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 40], |a, l| {
+        let fail = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+        a.mov(dword_ptr(l.at(16)), 123)?;
+        for (i, at, ov, null, error) in [
+            (3, 0, false, false, 6),
+            (3, 4, false, false, 6),
+            (4, 0, false, false, 5),
+            (4, 4, false, false, 6),
+            (2, 4, true, false, 87),
+            (2, 0, true, false, 5),
+            (1, 4, true, false, 5),
+            (2, 0, false, true, 5),
+            (2, 4, false, true, 0),
+            (1, 0, false, true, 87),
+            (1, 4, false, true, 87),
+            (1, 0, true, false, 87),
+            (1, 0, false, false, 0),
+        ] {
+            a.mov(dword_ptr(l.at(8)), 999)?;
+            a.push(if ov { l.at(16) as u32 } else { 0 })?;
+            a.push(l.at(8) as u32)?;
+            a.push(1)?;
+            a.push(if null { 0 } else { l.at(12) as u32 })?;
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(l.import(i))?;
+            let ok = u32::from(error == 0);
+            expect_eax(a, fail, 2, ok)?;
+            if error != 0 {
+                a.call(l.import(5))?;
+                expect_eax(a, fail, 3, error)?;
+            }
+            expect_dword(a, fail, 4, l.at(8), if i == 3 { 999 } else { ok })?;
+            expect_dword(a, fail, 5, l.at(16), 123)?;
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_io", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A blocked WriteFile must return the number of bytes accepted before
+/// the last reader closed, rather than losing the count to error 109.
+#[test]
+fn pipe_write_returns_a_short_count_when_the_reader_closes() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "WriteFile",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "CloseHandle",
+    ];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 144], |a, l| {
+        let fail = a.create_label();
+        a.push(64)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+        // CALL pushes the start address of the writer thread.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(0)?;
+        a.push(l.at(8) as u32)?;
+        a.push(128)?;
+        a.push(l.at(16) as u32)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.call(l.import(1))?;
+        a.mov(dword_ptr(l.at(12)), eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(2))?;
+        a.mov(esi, eax)?;
+        a.push(20)?;
+        a.call(l.import(3))?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 2, 258)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(l.import(5))?;
+        expect_eax(a, fail, 3, 1)?;
+        a.push(1000)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 4, 0)?;
+        expect_dword(a, fail, 5, l.at(12), 1)?;
+        expect_dword(a, fail, 6, l.at(8), 64)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_short", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
 /// A duplicate keeps the pipe alive. Reusing the closed writer's slot
 /// for another pipe must not reconnect either end to the old pipe.
 #[test]

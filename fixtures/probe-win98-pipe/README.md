@@ -18,6 +18,7 @@ From the repository root with RUST_DOS_86BOX set, run
 ```sh
 rust-dos-lock shared --name pipe-probe -- python tools/guest_probe.py \
     --kind windows --image w98se.img --put "$OUT/pipe.exe=C:\PRB\PIPE.EXE" \
+    --put "$OUT/pipecon.exe=C:\PRB\PIPECON.EXE" \
     --run 'C:\PRB\PIPE.EXE' --log 'C:\PRB\PIPE.TXT' --done done \
     --out fixtures/probe-win98-pipe/results-win98se-86box.txt
 ```
@@ -47,8 +48,10 @@ the original number, so the pair rows leave gaps to tell these apart.
 
 In the pair rows n gives three digits. They say whether the parent gave
 the same handle for stdout and stderr, whether the pipe and duplicate
-were private and whether CreateProcessA enabled inheritance. The child
-returns the sum of these flags.
+were private and whether CreateProcessA enabled inheritance. Private
+pipes here have an explicit SECURITY_ATTRIBUTES with bInheritHandle
+false. A value of 1 selects a console child and 0 a GUI child. The
+child returns the sum of these flags.
 
 | Flag | Observation |
 | ---: | --- |
@@ -61,7 +64,10 @@ returns the sum of these flags.
 | 1024, 2048 | stdout, stderr equal GetStartupInfoA's values |
 | 4096, 8192 | The two inheriting grandchildren have a pipe as stdout |
 | 16384, 32768 | A non-inheriting grandchild finds a pipe at the child's stdout number, has a pipe as stdout |
-| 65536 | After clearing both streams, ordinary inheritance passes the former stdout handle |
+| 65536, 2097152, 4194304 | After redirection to NUL, an inheriting grandchild finds a pipe at the former stdout, stderr, stdin number |
+| 131072, 262144 | GetStartupInfoA returns the parent's stdout, stderr numbers |
+| 524288 | The child read the parent's Q from stdin |
+| 1048576 | SetStdHandle and GetStdHandle agreed on NUL for all three streams |
 
 Windows keeps an inherited handle at the original number. Without
 inheritance it gives each stream a fresh, inheritable handle even when
@@ -72,9 +78,32 @@ file types at the given numbers. It does not identify a pipe by type
 alone. The write after close tests that the handles are independent.
 
 WaitForSingleObject, WaitForMultipleObjects and MsgWaitForMultipleObjects
-on either pipe end fail with error 6, even with data available or the
-writer gone. Peeking with a NULL buffer copies zero bytes and reports
-one available. With the peer closed, a zero-byte read or write succeeds.
+fail on a pipe with error 6, even with data available or the writer
+gone. Their Ex variants also reject pipes. In mixed waits n is the
+pipe's index next to a signalled event, and value selects wait-all.
+Both orders fail for either end. Peeking with a NULL buffer copies zero
+bytes and reports one available. With the peer closed, a zero-byte read
+or write succeeds.
+
+The copy rows vary the writer bit (1), inheritance (2) and closing the
+source (4) in n. Closing the source sets last error to zero. Moving a
+reader preserves its queued bytes. Moving a writer to a suspended child
+and back leaves the returned handle usable. The old handles fail with
+error 6 and zero bytes. In the invalid rows value selects 0x1234 (0 to
+3) or INVALID_HANDLE_VALUE (4 to 7), with bit 0 for writes and bit 1
+for OVERLAPPED. Rows 8 and 9 pass those handles to WriteConsoleA. All
+clear the count and give error 6.
+
+For console, overlap and null, the tens digit of value selects writing
+and the units digit selects the wrong end. Remaining gives the queued
+count in ret and the test character in n. ReadConsoleA gives error 6
+without touching the count. WriteConsoleA gives error 6 on the writer
+and 5 on the reader, clearing the count. An OVERLAPPED gives error 87
+on the correct end and 5 on the wrong one, leaving the event unsignalled
+and both internal fields alone. A NULL destination gives error 87 on
+either end. A NULL source writes one byte on the writer. The probe
+checks only whether that byte was zero. The emulator models the source
+with its own guest low memory. The byte's identity is unverified.
 
 The crt row is a separate check of MSVCRT.DLL, tracked in #4247. The
 child reads Y through _read on descriptor 0 and writes it through _write
@@ -85,5 +114,8 @@ For each requested size n a second thread writes 131072 bytes. The main
 thread gives it time to fill the pipe, peeks at the available byte count
 (value), then reads until it has all the bytes. A zero size yields 4096
 bytes available, and 64 and 8192 give the requested size. The count at
-the peek can be smaller if the writer has not run yet. The drained rows
-show the writer's return value and the total read.
+the peek can be smaller if the writer has not run yet. Before draining,
+the thread is still active (259). The drained and writer rows give the
+thread result in ret and the total read and written in value. In the
+last run the reader closes with the buffer full. The write succeeds
+with a short count of 64.

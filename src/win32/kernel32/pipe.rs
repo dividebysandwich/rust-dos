@@ -1,7 +1,10 @@
 //! Synchronous anonymous byte pipes on Windows 98 SE. See
 //! fixtures/probe-win98-pipe and fixtures/probe-kernel32-win98.
 
-use super::{ERROR_ACCESS_DENIED, FALSE, TRUE, file, set_error};
+use super::{
+    ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, file,
+    set_error,
+};
 use crate::cpu::Cpu;
 use crate::win32::object::{self, Kind, Objects};
 use crate::win32::process;
@@ -126,16 +129,23 @@ fn read(cpu: &mut Cpu, id: u32, buffer: u32, n: u32) -> Option<Result<u32, u32>>
 fn write(cpu: &mut Cpu, id: u32, buffer: u32, n: u32) -> Option<Result<u32, u32>> {
     let tid = process(cpu).current_thread()?.id;
     let objects = object::objects(cpu);
-    let Kind::PipeWrite { reader, pending } = &objects.get(id)?.kind else {
-        return Some(Err(ERROR_ACCESS_DENIED));
+    let Kind::PipeWrite { reader, pending } = &mut objects.get_mut(id)?.kind else {
+        unreachable!()
     };
     if n == 0 {
         return Some(Ok(0));
     }
-    let Some(reader) = *reader else {
-        return Some(Err(ERROR_BROKEN_PIPE));
-    };
     let sent = pending.iter().find(|p| p.0 == tid).map_or(0, |p| p.1);
+    let Some(reader) = *reader else {
+        // A writer that already filled the buffer gets a successful
+        // short write if the last reader closes before the next chunk.
+        pending.retain(|p| p.0 != tid);
+        return Some(if sent == 0 {
+            Err(ERROR_BROKEN_PIPE)
+        } else {
+            Ok(sent)
+        });
+    };
     let Kind::PipeRead {
         capacity,
         data,
@@ -151,11 +161,25 @@ fn write(cpu: &mut Cpu, id: u32, buffer: u32, n: u32) -> Option<Result<u32, u32>
         return wait(cpu);
     }
     let at = buffer.wrapping_add(sent);
-    if !cpu.bus.guest_probe(at, count as usize, false) {
+    // Windows accepts address zero as a source and transfers a byte.
+    // Model the system's read with the guest's identity-mapped low
+    // memory, never a host pointer. Probe the rest normally.
+    let low = if buffer == 0 {
+        count.min(0x10_0000u32.saturating_sub(at))
+    } else {
+        0
+    };
+    let rest = at.wrapping_add(low);
+    if low < count && !cpu.bus.guest_probe(rest, (count - low) as usize, false) {
         return None;
     }
     let mut copy = vec![0; count as usize];
-    cpu.bus.guest_read_bytes(at, &mut copy);
+    if low != 0 {
+        cpu.bus.read_into(at as usize, &mut copy[..low as usize]);
+    }
+    if low < count {
+        cpu.bus.guest_read_bytes(rest, &mut copy[low as usize..]);
+    }
     let objects = object::objects(cpu);
     if let Kind::PipeRead { data, head, .. } = &mut objects.get_mut(reader)?.kind {
         if *head != 0 && *head as usize >= data.len() / 2 {
@@ -174,21 +198,27 @@ fn write(cpu: &mut Cpu, id: u32, buffer: u32, n: u32) -> Option<Result<u32, u32>
     Some(Ok(n))
 }
 
-pub(super) fn transfer(
-    cpu: &mut Cpu,
-    id: u32,
-    buffer: u32,
-    n: u32,
-    done: u32,
-    writing: bool,
-) -> Option<u32> {
+pub(super) enum Operation {
+    Read,
+    Write,
+    Console,
+}
+
+pub(super) fn transfer(cpu: &mut Cpu, id: u32, args: &[u32], op: Operation) -> Option<u32> {
+    let &[_, buffer, n, done, overlapped] = args else {
+        unreachable!()
+    };
     if done != 0 && !cpu.bus.guest_probe(done, 4, true) {
         return None;
     }
-    let result = if writing {
-        write(cpu, id, buffer, n)?
-    } else {
-        read(cpu, id, buffer, n)?
+    let writer = matches!(object::objects(cpu).get(id)?.kind, Kind::PipeWrite { .. });
+    let result = match op {
+        Operation::Read if writer => Err(ERROR_ACCESS_DENIED),
+        Operation::Write | Operation::Console if !writer => Err(ERROR_ACCESS_DENIED),
+        Operation::Console => Err(ERROR_INVALID_HANDLE),
+        _ if overlapped != 0 => Err(ERROR_INVALID_PARAMETER),
+        Operation::Read => read(cpu, id, buffer, n)?,
+        Operation::Write => write(cpu, id, buffer, n)?,
     };
     if done != 0 {
         cpu.bus.guest_write_32(done, result.unwrap_or(0));

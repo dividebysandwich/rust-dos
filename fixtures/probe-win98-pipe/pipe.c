@@ -42,11 +42,133 @@ static void wait_result(char *name, HANDLE h) {
     result("multi-wait", ret, 0, 0);
 }
 
+static void mixed_wait(HANDLE pipe) {
+    HANDLE event = CreateEventA(NULL, TRUE, TRUE, NULL), pair[2];
+    DWORD ret;
+    int i, all;
+    for (i = 0; i < 2; ++i) {
+        pair[i] = pipe;
+        pair[1 - i] = event;
+        for (all = 0; all < 2; ++all) {
+            SetLastError(1234);
+            ret = WaitForMultipleObjectsEx(2, pair, all, 0, TRUE);
+            result("mixed-ex", ret, i, all);
+            SetLastError(1234);
+            ret = WaitForMultipleObjects(2, pair, all, 0);
+            result("mixed", ret, i, all);
+            SetLastError(1234);
+            ret = MsgWaitForMultipleObjects(2, pair, all, 0, 0);
+            result("mixed-msg", ret, i, all);
+            SetLastError(1234);
+            ret = MsgWaitForMultipleObjectsEx(2, pair, 0, 0, all ? MWMO_WAITALL : 0);
+            result("mixed-msg-ex", ret, i, all);
+        }
+    }
+    CloseHandle(event);
+}
+
+static void io_kind(int mode, int writing, int wrong) {
+    HANDLE r, w, h;
+    OVERLAPPED ov = {0};
+    DWORD n = 999, avail = 999;
+    char c = 'K';
+    BOOL ok;
+    CreatePipe(&r, &w, NULL, 0);
+    h = (writing != wrong) ? w : r;
+    if (!writing) WriteFile(w, "R", 1, &n, NULL);
+    n = 999;
+    ov.hEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
+    ov.Internal = 123;
+    ov.InternalHigh = 456;
+    SetLastError(1234);
+    if (!mode)
+        ok = writing ? WriteConsoleA(h, &c, 1, &n, NULL)
+                     : ReadConsoleA(h, &c, 1, &n, NULL);
+    else if (mode == 1)
+        ok = writing ? WriteFile(h, &c, 1, &n, &ov)
+                     : ReadFile(h, &c, 1, &n, &ov);
+    else
+        ok = writing ? WriteFile(h, NULL, 1, &n, NULL)
+                     : ReadFile(h, NULL, 1, &n, NULL);
+    result(!mode ? "console" : mode == 1 ? "overlap" : "null", ok, n,
+           10 * writing + wrong);
+    if (mode == 1) {
+        SetLastError(1234);
+        result("ov", WaitForSingleObject(ov.hEvent, 0), ov.Internal, ov.InternalHigh);
+    }
+    PeekNamedPipe(r, NULL, 0, NULL, &avail, NULL);
+    SetLastError(1234);
+    result("remaining", avail, c, 0);
+    if (mode == 2 && writing && !wrong && avail) {
+        ok = ReadFile(r, &c, 1, &n, NULL);
+        SetLastError(1234);
+        result("null-wrote-zero", ok, n, c == 0);
+    }
+    CloseHandle(ov.hEvent);
+    CloseHandle(r);
+    CloseHandle(w);
+}
+
+static void invalid_handles(void) {
+    HANDLE h;
+    OVERLAPPED ov = {0};
+    DWORD n, ok, i;
+    for (i = 0; i < 10; ++i) {
+        h = i < 4 ? (HANDLE)0x1234 : INVALID_HANDLE_VALUE;
+        n = 999;
+        SetLastError(1234);
+        if (i >= 8)
+            ok = WriteConsoleA(i == 8 ? (HANDLE)0x1234 : h, "A", 1, &n, NULL);
+        else if (i & 1)
+            ok = WriteFile(h, "A", 1, &n, i & 2 ? &ov : NULL);
+        else
+            ok = ReadFile(h, buf, 1, &n, i & 2 ? &ov : NULL);
+        result("invalid", ok, n, i);
+    }
+}
+
+static void duplicate_errors(void) {
+    HANDLE r, w, dup, self = GetCurrentProcess();
+    DWORD i, ok;
+    for (i = 0; i < 8; ++i) {
+        CreatePipe(&r, &w, NULL, 0);
+        SetLastError(1234);
+        ok = DuplicateHandle(self, i & 1 ? w : r, self, &dup, 0,
+                             !!(i & 2), DUPLICATE_SAME_ACCESS |
+                             (i & 4 ? DUPLICATE_CLOSE_SOURCE : 0));
+        result("copy", ok, i, 0);
+        if (ok) CloseHandle(dup);
+        if (!(i & 4) || (i & 1)) CloseHandle(r);
+        if (!(i & 4) || !(i & 1)) CloseHandle(w);
+    }
+}
+
+static void duplicate_read(void) {
+    HANDLE r, w, dup, self = GetCurrentProcess();
+    BOOL ok;
+    CreatePipe(&r, &w, NULL, 0);
+    io("before-duplicate", w, 1, 2);
+    SetLastError(1234);
+    ok = DuplicateHandle(self, r, self, &dup, 0, TRUE,
+                         DUPLICATE_CLOSE_SOURCE | DUPLICATE_SAME_ACCESS);
+    result("move-reader", ok, 0, 0);
+    io("old-reader", r, 0, 1);
+    io("new-reader", dup, 0, 1);
+    CloseHandle(w);
+    CloseHandle(dup);
+}
+
 static void extras(void) {
     HANDLE r, w;
     DWORD n = 999, avail = 999;
     BOOL ok;
     CreatePipe(&r, &w, NULL, 0);
+    mixed_wait(r);
+    mixed_wait(w);
+    SetLastError(1234);
+    result("single-ex-read", WaitForSingleObjectEx(r, 0, TRUE), 0, 0);
+    SetLastError(1234);
+    result("single-ex-write", WaitForSingleObjectEx(w, 0, TRUE), 0, 0);
     wait_result("wait-empty", r);
     wait_result("wait-writer", w);
     io("write-one", w, 1, 1);
@@ -66,12 +188,18 @@ static void extras(void) {
 }
 
 
+static DWORD written, write_error;
+
 static DWORD WINAPI fill(void *h) {
-    DWORD written;
-    return WriteFile(h, payload, sizeof(payload), &written, NULL);
+    DWORD ok;
+    written = 999;
+    SetLastError(1234);
+    ok = WriteFile(h, payload, sizeof(payload), &written, NULL);
+    write_error = GetLastError();
+    return ok;
 }
 
-static void capacity(DWORD size) {
+static void capacity(DWORD size, BOOL interrupt) {
     HANDLE r, w, thread;
     DWORD id, available = 0, count = 0, n, ret;
     BOOL ok;
@@ -86,15 +214,21 @@ static void capacity(DWORD size) {
     SetLastError(1234);
     ok = PeekNamedPipe(r, NULL, 0, NULL, &available, NULL);
     result("capacity", ok, size, available);
-    while (count < sizeof(payload) &&
+    GetExitCodeThread(thread, &ret);
+    SetLastError(1234);
+    result("before-drain", ret, size, interrupt);
+    if (interrupt) CloseHandle(r);
+    while (!interrupt && count < sizeof(payload) &&
            ReadFile(r, received, sizeof(received), &n, NULL) && n)
         count += n;
     WaitForSingleObject(thread, 1000);
     GetExitCodeThread(thread, &ret);
     SetLastError(1234);
     result("drained", ret, size, count);
+    SetLastError(write_error);
+    result("writer", ret, size, written);
     CloseHandle(thread);
-    CloseHandle(r);
+    if (!interrupt) CloseHandle(r);
     CloseHandle(w);
 }
 
@@ -137,14 +271,64 @@ static DWORD run_child(char *cmd, BOOL inherit) {
     return code;
 }
 
-static void split(int private_pipe, int inherit, int same) {
+static BOOL redirect_to_null(void) {
+    HANDLE h = CreateFileA("NUL", GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                           OPEN_EXISTING, 0, NULL);
+    int i;
+    if (h == INVALID_HANDLE_VALUE || GetFileType(h) == FILE_TYPE_PIPE) return FALSE;
+    for (i = -10; i >= -12; --i) {
+        if (!SetStdHandle(i, h) || GetStdHandle(i) != h) return FALSE;
+    }
+    return TRUE;
+}
+
+static void cross_process(void) {
+    HANDLE r, w, copy, back, self = GetCurrentProcess();
+    char cmd[] = "C:\\PRB\\PIPE.EXE check0";
+    BOOL ok;
+    si.dwFlags = 0;
+    ok = CreateProcessA(NULL, cmd, NULL, NULL, FALSE, CREATE_SUSPENDED,
+                        NULL, NULL, &si, &pi);
+    if (!ok) {
+        result("suspend-failed", 0, 0, 0);
+        return;
+    }
+    CreatePipe(&r, &w, NULL, 0);
+    SetLastError(1234);
+    ok = DuplicateHandle(self, w, pi.hProcess, &copy, 0, FALSE,
+                         DUPLICATE_CLOSE_SOURCE | DUPLICATE_SAME_ACCESS);
+    result("to-child", ok, 0, 0);
+    if (ok) {
+        io("old-writer", w, 1, 1);
+        SetLastError(1234);
+        ok = DuplicateHandle(pi.hProcess, copy, self, &back, 0, TRUE,
+                             DUPLICATE_CLOSE_SOURCE | DUPLICATE_SAME_ACCESS);
+        result("move-back", ok, 0, 0);
+        if (ok) {
+            io("returned-writer", back, 1, 1);
+            CloseHandle(back);
+        }
+    } else CloseHandle(w);
+    ResumeThread(pi.hThread);
+    WaitForSingleObject(pi.hProcess, 5000);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    io("cross-read", r, 0, 2);
+    CloseHandle(r);
+}
+
+static void split(int private_pipe, int inherit, int same, int console) {
     HANDLE r, w, dup, self = GetCurrentProcess();
     char cmd[96];
     DWORD code;
     HANDLE pad[6];
+    SECURITY_ATTRIBUTES no = {sizeof(no), NULL, FALSE};
+    DWORD n;
     int i;
     for (i = 0; i < 6; ++i) pad[i] = CreateEventA(NULL, TRUE, FALSE, NULL);
-    CreatePipe(&r, &w, private_pipe ? NULL : &sa, 0);
+    CreatePipe(&r, &w, private_pipe ? &no : &sa, 0);
+    WriteFile(w, "Q", 1, &n, NULL);
     DuplicateHandle(self, w, self, &dup, 0, !private_pipe, DUPLICATE_SAME_ACCESS);
     wsprintfA(cmd, "C:\\PRB\\PIPE.EXE pair%lu,%lu", (DWORD)dup, (DWORD)w);
     si.dwFlags = STARTF_USESTDHANDLES;
@@ -153,9 +337,11 @@ static void split(int private_pipe, int inherit, int same) {
     si.hStdError = w;
     if (same)
         wsprintfA(cmd, "C:\\PRB\\PIPE.EXE pair%lu,%lu", (DWORD)w, (DWORD)w);
+    if (console)
+        wsprintfA(cmd, "C:\\PRB\\PIPECON.EXE pair%lu,%lu", (DWORD)dup, (DWORD)w);
     code = run_child(cmd, inherit);
     SetLastError(1234);
-    result("pair", code, 100 * same + 10 * private_pipe + inherit, 0);
+    result("pair", code, 100 * same + 10 * private_pipe + inherit, console);
     for (i = 0; i < 6; ++i) CloseHandle(pad[i]);
     CloseHandle(dup);
     CloseHandle(w);
@@ -163,7 +349,9 @@ static void split(int private_pipe, int inherit, int same) {
 }
 
 static DWORD pair(char *p) {
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    char c = 0;
     HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
     char cmd[96];
     DWORD a = 0, b = 0, flags, n;
@@ -190,10 +378,17 @@ static DWORD pair(char *p) {
     GetStartupInfoA(&startup);
     if (out == startup.hStdOutput) flags |= 1024;
     if (err == startup.hStdError) flags |= 2048;
-    SetStdHandle(STD_OUTPUT_HANDLE, NULL);
-    SetStdHandle(STD_ERROR_HANDLE, NULL);
+    if (startup.hStdOutput == (HANDLE)a) flags |= 131072;
+    if (startup.hStdError == (HANDLE)b) flags |= 262144;
+    if (ReadFile(input, &c, 1, &n, NULL) && n == 1 && c == 'Q') flags |= 524288;
+    if (!redirect_to_null()) return 996;
+    flags |= 1048576;
     wsprintfA(cmd, "C:\\PRB\\PIPE.EXE check%lu", (DWORD)out);
     if (run_child(cmd, TRUE) / 10 == 3) flags |= 65536;
+    wsprintfA(cmd, "C:\\PRB\\PIPE.EXE check%lu", (DWORD)err);
+    if (run_child(cmd, TRUE) / 10 == 3) flags |= 2097152;
+    wsprintfA(cmd, "C:\\PRB\\PIPE.EXE check%lu", (DWORD)input);
+    if (run_child(cmd, TRUE) / 10 == 3) flags |= 4194304;
     if (CloseHandle(out)) flags |= 16;
     if (WriteFile(err, "X", 1, &n, NULL) && n == 1) flags |= 32;
     return flags;
@@ -310,14 +505,17 @@ void start(void) {
         CloseHandle(pi.hProcess);
     }
     CloseHandle(r);
-    split(0, 0, 0);
-    split(0, 1, 0);
-    split(1, 0, 0);
-    split(1, 1, 0);
-    split(0, 0, 1);
-    split(0, 1, 1);
-    split(1, 0, 1);
-    split(1, 1, 1);
+    cross_process();
+    split(0, 0, 0, 0);
+    split(0, 1, 0, 0);
+    split(1, 0, 0, 0);
+    split(1, 1, 0, 0);
+    split(0, 0, 1, 0);
+    split(0, 1, 1, 0);
+    split(1, 0, 1, 0);
+    split(1, 1, 1, 0);
+    split(1, 0, 0, 1);
+    split(0, 1, 0, 1);
     inherit(0, -1, 0, 1);
     inherit(0, -1, 1, 0);
     inherit(1, -1, 1, 0);
@@ -328,9 +526,14 @@ void start(void) {
     inherit(1, -1, 1, 1);
     crt_parent();
     extras();
-    capacity(0);
-    capacity(64);
-    capacity(8192);
+    capacity(0, FALSE);
+    capacity(64, FALSE);
+    capacity(8192, FALSE);
+    capacity(64, TRUE);
+    duplicate_read();
+    invalid_handles();
+    duplicate_errors();
+    for (n = 0; n < 12; ++n) io_kind(n / 4, (n / 2) % 2, n % 2);
     WriteFile(log_file, "done\r\n", 6, &n, NULL);
     CloseHandle(log_file);
     ExitProcess(0);
