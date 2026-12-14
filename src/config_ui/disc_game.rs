@@ -146,7 +146,10 @@ impl ConfigUi {
     pub(super) fn open_disc_game(&mut self, dir: PathBuf, host: &mut dyn Host) {
         self.status = None;
         let mut view = DiscView {
-            request: DiscRequest { dir, ..DiscRequest::default() },
+            request: DiscRequest {
+                dir,
+                ..DiscRequest::default()
+            },
             made: None,
             several: Vec::new(),
             asking: None,
@@ -159,7 +162,9 @@ impl ConfigUi {
 
     /// The host's answer, once it has one.
     pub(super) fn poll_disc_game(&mut self) {
-        let Some(view) = &mut self.disc_game else { return };
+        let Some(view) = &mut self.disc_game else {
+            return;
+        };
         let Some(asking) = &view.asking else { return };
         let answer = match asking.try_recv() {
             Ok(answer) => answer,
@@ -193,7 +198,9 @@ impl ConfigUi {
     }
 
     pub(super) fn disc_game_key(&mut self, key: UiKey, host: &mut dyn Host) {
-        let Some(view) = &mut self.disc_game else { return };
+        let Some(view) = &mut self.disc_game else {
+            return;
+        };
         view.settle_focus();
         match (key, view.focus) {
             (UiKey::Esc, _) | (UiKey::Enter, DiscRow::Cancel) => {
@@ -218,7 +225,9 @@ impl ConfigUi {
                 ask(view, host);
             }
             (UiKey::Enter, DiscRow::Game(i)) => {
-                let Some(game) = view.several.get(i) else { return };
+                let Some(game) = view.several.get(i) else {
+                    return;
+                };
                 view.request.slug = Some(game.slug.clone());
                 ask(view, host);
             }
@@ -227,7 +236,9 @@ impl ConfigUi {
                 ask(view, host);
             }
             (UiKey::Enter, DiscRow::Create) => {
-                let Some(made) = view.made.clone() else { return };
+                let Some(made) = view.made.clone() else {
+                    return;
+                };
                 match host.add_disc_game(&made) {
                     Ok(id) => {
                         self.disc_game = None;
@@ -239,7 +250,10 @@ impl ConfigUi {
                             Some(installer) => format!("its first start runs {}", installer),
                             None => "it starts at the prompt".to_string(),
                         };
-                        self.info(format!("{} has its profile: Enter starts it, and {}", made.name, first));
+                        self.info(format!(
+                            "{} has its profile: Enter starts it, and {}",
+                            made.name, first
+                        ));
                     }
                     Err(e) => self.error(e),
                 }
@@ -249,10 +263,16 @@ impl ConfigUi {
     }
 
     pub(super) fn disc_game_clicked(&mut self, row: DiscRow, host: &mut dyn Host) {
-        let Some(view) = &mut self.disc_game else { return };
+        let Some(view) = &mut self.disc_game else {
+            return;
+        };
         if view.focus == row || matches!(row, DiscRow::Create | DiscRow::Cancel) {
             view.focus = row;
-            let key = if row == DiscRow::Installer { UiKey::Right } else { UiKey::Enter };
+            let key = if row == DiscRow::Installer {
+                UiKey::Right
+            } else {
+                UiKey::Enter
+            };
             self.key(key, host);
         } else {
             view.focus = row;
@@ -260,7 +280,9 @@ impl ConfigUi {
     }
 
     pub(super) fn disc_game_hints(&self) -> Vec<(&'static str, &'static str, UiKey)> {
-        let Some(view) = &self.disc_game else { return Vec::new() };
+        let Some(view) = &self.disc_game else {
+            return Vec::new();
+        };
         let mut hints = match view.focus {
             DiscRow::Installer => vec![("\u{2190}\u{2192}", "Installer", UiKey::Right)],
             DiscRow::Game(_) | DiscRow::OwnSettings => vec![("Enter", "Pick", UiKey::Enter)],
@@ -272,15 +294,24 @@ impl ConfigUi {
     }
 
     pub(super) fn draw_disc_game(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
-        let Some(view) = &mut self.disc_game else { return };
+        let Some(view) = &mut self.disc_game else {
+            return;
+        };
         view.settle_focus();
         let cols = g.cols;
-        let value_col = 14.min(cols / 3);
+        // After the longest label, "Installer", even in a narrow window.
+        let value_col = 14;
         let end = cols - 2;
         let width = end.saturating_sub(value_col);
         let mut hits = Vec::new();
         let mut row = content.start;
-        g.text_to(2, row, "Make a game from its CD images, with the almanac's settings", draw::BRIGHT, end);
+        g.text_to(
+            2,
+            row,
+            "Make a game from its CD images, with the almanac's settings",
+            draw::BRIGHT,
+            end,
+        );
         row += 2;
         let field = |g: &mut Grid, row: &mut usize, label: &str, value: &str, color| {
             if *row < content.end {
@@ -296,7 +327,12 @@ impl ConfigUi {
             let names: Vec<String> = made
                 .discs
                 .iter()
-                .map(|d| d.file_name().unwrap_or_default().to_string_lossy().into_owned())
+                .map(|d| {
+                    d.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .collect();
             field(g, &mut row, "Discs", &names.join(", "), draw::TEXT);
             let installer = made.installer.as_deref().unwrap_or("none found");
@@ -306,17 +342,33 @@ impl ConfigUi {
                     if focused {
                         g.background(value_col, row, width, draw::SELECT);
                     }
-                    g.text(4, row, "Installer", if focused { draw::BRIGHT } else { draw::TEXT });
-                    let text = format!("\u{25C4} {} \u{25BA}  ({} on the disc)", installer, made.installers.len());
+                    g.text(
+                        4,
+                        row,
+                        "Installer",
+                        if focused { draw::BRIGHT } else { draw::TEXT },
+                    );
+                    // The installer whole, and how many there are where
+                    // that fits too.
+                    let mut text = format!("\u{25C4} {} \u{25BA}", installer);
+                    let count = format!("  ({} on the disc)", made.installers.len());
+                    if text.chars().count() + count.len() <= width {
+                        text.push_str(&count);
+                    }
                     g.text_to(value_col, row, &fit(&text, width), draw::KEY, end);
-                    hits.push(Hit { row, col: value_col, width, target: Target::DiscRow(DiscRow::Installer) });
+                    hits.push(Hit {
+                        row,
+                        col: value_col,
+                        width,
+                        target: Target::DiscRow(DiscRow::Installer),
+                    });
                 }
                 row += 1;
             } else {
                 field(g, &mut row, "Installer", installer, draw::TEXT);
             }
             let almanac = match &made.slug {
-                Some(slug) => format!("https://{}/games/{}", crate::almanac::SITE, slug),
+                Some(slug) => format!("{}/games/{}", crate::almanac::SITE, slug),
                 None => "Rust-DOS's own settings".to_string(),
             };
             field(g, &mut row, "Settings", &almanac, draw::TEXT);
@@ -331,12 +383,24 @@ impl ConfigUi {
         row += 1;
         if view.asking.is_some() {
             if row < content.end {
-                g.text_to(4, row, &format!("Asking {}...", crate::almanac::SITE), draw::NOTE, end);
+                g.text_to(
+                    4,
+                    row,
+                    &format!("Asking {}...", crate::almanac::SITE),
+                    draw::NOTE,
+                    end,
+                );
             }
             row += 1;
         } else if !view.several.is_empty() {
             if row < content.end {
-                g.text_to(4, row, "The almanac has several games of this name: pick one", draw::NOTE, end);
+                g.text_to(
+                    4,
+                    row,
+                    "The almanac has several games of this name: pick one",
+                    draw::NOTE,
+                    end,
+                );
             }
             row += 1;
             let mut lines: Vec<(DiscRow, String)> = view
@@ -351,7 +415,10 @@ impl ConfigUi {
                     (DiscRow::Game(i), text)
                 })
                 .collect();
-            lines.push((DiscRow::OwnSettings, "None of these: Rust-DOS's own settings".to_string()));
+            lines.push((
+                DiscRow::OwnSettings,
+                "None of these: Rust-DOS's own settings".to_string(),
+            ));
             for (target, text) in lines {
                 if row >= content.end.saturating_sub(3) {
                     break;
@@ -360,7 +427,12 @@ impl ConfigUi {
                     g.background(4, row, end - 4, draw::SELECT);
                 }
                 g.text_to(6, row, &fit(&text, end - 6), draw::BRIGHT, end);
-                hits.push(Hit { row, col: 4, width: end - 4, target: Target::DiscRow(target) });
+                hits.push(Hit {
+                    row,
+                    col: 4,
+                    width: end - 4,
+                    target: Target::DiscRow(target),
+                });
                 row += 1;
             }
         } else if let Some(e) = &view.failed {
@@ -371,8 +443,10 @@ impl ConfigUi {
                 row += 1;
             }
         } else if let Some(made) = &view.made {
+            // The notes in the rows above the buttons.
             for note in &made.notes {
-                for line in wrap(note, end - 4, 4) {
+                let room = content.end.saturating_sub(row + 2).max(1);
+                for line in wrap(note, end - 4, room) {
                     if row < content.end.saturating_sub(2) {
                         g.text_to(4, row, &line, draw::DIM, end);
                     }
@@ -397,8 +471,18 @@ impl ConfigUi {
             if focused {
                 g.background(col, row, text.len(), draw::SELECT);
             }
-            g.text(col, row, text, if focused { draw::BRIGHT } else { draw::KEY });
-            hits.push(Hit { row, col, width: text.len(), target: Target::DiscRow(target) });
+            g.text(
+                col,
+                row,
+                text,
+                if focused { draw::BRIGHT } else { draw::KEY },
+            );
+            hits.push(Hit {
+                row,
+                col,
+                width: text.len(),
+                target: Target::DiscRow(target),
+            });
             col += text.len() + 2;
         }
         self.hits.extend(hits);
@@ -420,9 +504,11 @@ fn ask(view: &mut DiscView, host: &mut dyn Host) {
         }
     };
     let (done, answer) = std::sync::mpsc::channel();
-    let spawned = std::thread::Builder::new().name("disc-game".to_string()).spawn(move || {
-        let _ = done.send(job());
-    });
+    let spawned = std::thread::Builder::new()
+        .name("disc-game".to_string())
+        .spawn(move || {
+            let _ = done.send(job());
+        });
     match spawned {
         Ok(_) => view.asking = Some(answer),
         Err(e) => view.failed = Some(format!("Can't make the profile: {}", e)),

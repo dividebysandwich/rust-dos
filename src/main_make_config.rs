@@ -634,8 +634,9 @@ fn disc_game(made: Made) -> DiscGame {
         .collect();
     match &made.outcome {
         Outcome::InstallerOnly(installer) => notes.push(format!(
-            "The game's program isn't known yet, so the profile runs {}. Once it has \
-             installed a Windows game, the window offers a profile that starts the game",
+            "The game's program isn't known yet, so the profile runs {} each time it \
+             starts. Once the game is installed, give the profile a [launch] section that \
+             starts it",
             installer
         )),
         Outcome::Prompt => notes.push(

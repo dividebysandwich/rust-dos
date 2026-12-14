@@ -153,8 +153,8 @@ game by that name. The profile mounts the images as D:, and the
   these* uses Rust-DOS's own settings for the game.
 - **Create** writes the profile, which the Games page lists.
 
-Once the setup has installed the game, the window offers a profile that
-starts it.
+Until the profile has a `[launch]` section that names the game's
+program, each start runs the setup.
 
 # States {#states}
 

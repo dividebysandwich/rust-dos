@@ -535,8 +535,9 @@ When [almanac.rust-dos.com](https://almanac.rust-dos.com) has the game,
 `rust-dos make-config` writes its profile from the CD image: the drives,
 the setup, and the settings other players found best for it. The
 almanac holds the machine's settings only, so the drives and the
-commands come from `make-config`. The settings window can't make a
-profile from a CD image yet, so this tutorial runs on the command line.
+commands come from `make-config`. The steps below run it on the command
+line, and the settings window does the same ([in the settings
+window](#in-the-settings-window), after them).
 
 1. Put the CD image in a folder named after the game and its year, such
    as `~/game-files/Enemy Infestation (1998)/disc.iso`. `make-config`
@@ -596,6 +597,31 @@ profile from a CD image yet, so this tutorial runs on the command line.
    before.
 
 From then on, `rust-dos --game enemy-infestation` starts the game.
+
+### In the settings window
+
+The settings window makes the same profile without the command line:
+
+1. Put the CD image in a folder named after the game and its year, as in
+   step 1.
+2. Start Rust-DOS, press **Ctrl+F12**, and on the Games page choose
+   *+ Make a game from its CD images, with the almanac's settings*. Pick
+   the folder, with *Use this directory*, or the image in it.
+3. The window asks the almanac and shows what the profile will have:
+   the game, its discs, the setup, the almanac's page its settings come
+   from, and where the profile goes. When the almanac has several games
+   of the name, it lists them: pick yours, or *None of these* for
+   Rust-DOS's own settings.
+4. On *Installer*, **Left** and **Right** pick another program on the
+   disc, as `--installer` does in step 3. For Enemy Infestation, pick
+   `D:\SETUP.EXE`.
+5. **Create** writes the profile and makes the empty `installed`
+   folder, and the Games page lists it. **Enter** starts it, and the
+   setup runs as in step 6.
+
+The window doesn't ask for the game's program, so the profile runs the
+setup each time it starts. Once the game is installed, finish it as
+step 7 says.
 
 The almanac's settings came from the game's name, so they are those for
 the game as a whole. To use those reported for your version, press

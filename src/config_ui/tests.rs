@@ -196,7 +196,11 @@ impl Host for FakeHost {
     fn add_disc_game(&mut self, game: &DiscGame) -> Result<String, String> {
         self.disc_added.push(game.clone());
         let id = game.id().unwrap();
-        self.games.push(GameEntry { id: id.clone(), name: game.name.clone(), command: String::new() });
+        self.games.push(GameEntry {
+            id: id.clone(),
+            name: game.name.clone(),
+            command: String::new(),
+        });
         Ok(id)
     }
 
@@ -4042,7 +4046,11 @@ fn disc_screen(ui: &mut ConfigUi) -> String {
     let mut g = Grid::new(76, 23);
     ui.draw_disc_game(&mut g, 3..19);
     (0..g.rows)
-        .map(|r| (0..g.cols).map(|c| g.cell(c, r) as char).collect::<String>())
+        .map(|r| {
+            (0..g.cols)
+                .map(|c| g.cell(c, r) as char)
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -4062,7 +4070,10 @@ fn enemy_infestation(installer: &str) -> DiscGame {
         }],
         c_folder: Some("/games/Enemy Infestation (1998)/installed".into()),
         replaces: false,
-        notes: vec![format!("The game's program isn't known yet, so the profile runs {}", installer)],
+        notes: vec![format!(
+            "The game's program isn't known yet, so the profile runs {}",
+            installer
+        )],
     }
 }
 
@@ -4103,13 +4114,28 @@ fn a_game_s_profile_is_made_from_the_folder_with_its_cd_images() {
     assert!(ui.browser.is_none());
     let asked = std::fs::canonicalize(&host.disc_requests[0].dir).unwrap();
     assert_eq!(asked, std::fs::canonicalize(&dir).unwrap());
-    assert_eq!(host.disc_requests[0], DiscRequest { dir: host.disc_requests[0].dir.clone(), ..DiscRequest::default() });
+    assert_eq!(
+        host.disc_requests[0],
+        DiscRequest {
+            dir: host.disc_requests[0].dir.clone(),
+            ..DiscRequest::default()
+        }
+    );
     disc_settled(&mut ui, &mut host);
     let shown = disc_screen(&mut ui);
     assert!(shown.contains("Enemy Infestation"), "{shown}");
-    assert!(shown.contains("D:\\AUTO.EXE") && shown.contains("2 on the disc"), "{shown}");
-    assert!(shown.contains("almanac.rust-dos.com/games/enemy-infestation"), "{shown}");
-    assert!(shown.contains("isn't known yet, so the profile runs D:\\AUTO.EXE"), "{shown}");
+    assert!(
+        shown.contains("D:\\AUTO.EXE") && shown.contains("2 on the disc"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("almanac.rust-dos.com/games/enemy-infestation"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("isn't known yet, so the profile runs D:\\AUTO.EXE"),
+        "{shown}"
+    );
     assert!(shown.contains("[ Create ]"), "{shown}");
     assert_eq!(ui.disc_game.as_ref().unwrap().focus, DiscRow::Create);
 
@@ -4138,7 +4164,10 @@ fn a_game_s_profile_is_made_from_the_folder_with_its_cd_images() {
     assert_eq!((ui.row, ui.games[0].id.as_str()), (0, "enemy-infestation"));
     assert_eq!(
         status(&ui),
-        ("Enemy Infestation has its profile: Enter starts it, and its first start runs D:\\SETUP.EXE", false)
+        (
+            "Enemy Infestation has its profile: Enter starts it, and its first start runs D:\\SETUP.EXE",
+            false
+        )
     );
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
@@ -4158,20 +4187,36 @@ fn a_name_the_almanac_has_several_games_of_is_picked_or_left() {
     };
     let several = DiscAnswer::Several(vec![
         game("outlaws", "Outlaws", Some(1997)),
-        game("outlaws-handful", "Outlaws: A Handful of Missions", Some(1998)),
+        game(
+            "outlaws-handful",
+            "Outlaws: A Handful of Missions",
+            Some(1998),
+        ),
     ]);
-    host.disc_answers = vec![several.clone(), DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE"))];
+    host.disc_answers = vec![
+        several.clone(),
+        DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE")),
+    ];
     ui.open_disc_game("/games/Outlaws".into(), &mut host);
     disc_settled(&mut ui, &mut host);
     let shown = disc_screen(&mut ui);
     assert!(shown.contains("several games of this name"), "{shown}");
-    assert!(shown.contains("Outlaws (1997)") && shown.contains("Outlaws: A Handful of Missions (1998)"), "{shown}");
-    assert!(shown.contains("None of these") && !shown.contains("[ Create ]"), "{shown}");
+    assert!(
+        shown.contains("Outlaws (1997)") && shown.contains("Outlaws: A Handful of Missions (1998)"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("None of these") && !shown.contains("[ Create ]"),
+        "{shown}"
+    );
     // Nothing to create until one is picked.
     keys(&mut ui, &mut host, &[Down, Down, Down]);
     assert_eq!(ui.disc_game.as_ref().unwrap().focus, DiscRow::Cancel);
     keys(&mut ui, &mut host, &[Down, Down, Enter]);
-    assert_eq!(host.disc_requests[1].slug.as_deref(), Some("outlaws-handful"));
+    assert_eq!(
+        host.disc_requests[1].slug.as_deref(),
+        Some("outlaws-handful")
+    );
     assert!(!host.disc_requests[1].offline);
     disc_settled(&mut ui, &mut host);
     assert!(disc_screen(&mut ui).contains("[ Create ]"));
@@ -4198,9 +4243,15 @@ fn a_folder_without_a_profile_to_make_says_why() {
     ui.open_disc_game("/games/Empty".into(), &mut host);
     disc_settled(&mut ui, &mut host);
     let shown = disc_screen(&mut ui);
-    assert!(shown.contains("has no disc images") && !shown.contains("[ Create ]"), "{shown}");
+    assert!(
+        shown.contains("has no disc images") && !shown.contains("[ Create ]"),
+        "{shown}"
+    );
     ui.key(Enter, &mut host);
-    assert!(ui.disc_game.is_none() && host.disc_added.is_empty(), "Enter on Cancel closes it");
+    assert!(
+        ui.disc_game.is_none() && host.disc_added.is_empty(),
+        "Enter on Cancel closes it"
+    );
 
     // A host that can't make them says so at once.
     let mut ui = opened(&host);
