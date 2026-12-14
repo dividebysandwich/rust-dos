@@ -134,22 +134,11 @@ pub fn find(state: &State, name: &Name, instance: u32, pid: u32) -> Option<u32> 
         Name::Id(atom) => c.atom == *atom,
         Name::Text(text) => c.name.eq_ignore_ascii_case(text),
     };
-    let instance = if instance == 0 {
-        main_module(pid)
-    } else {
-        instance
-    };
     found(&|c| named(c) && !c.global && !c.system && c.pid == pid && c.instance == instance)
         .or_else(|| found(&|c| named(c) && c.global && c.pid == pid))
         .or_else(|| found(&|c| named(c) && c.system))
         .or_else(|| found(&|c| named(c) && c.global))
         .or_else(|| found(&|c| named(c) && c.pid == pid))
-}
-
-/// The program's module, which instance 0 means: there is one process
-/// at a time that registers classes in practice, so this is its base.
-fn main_module(_pid: u32) -> u32 {
-    0
 }
 
 /// The system class `name`'s place.
