@@ -18,10 +18,12 @@ use crate::win32::object::{self, FindEntry, Kind};
 use std::collections::HashMap;
 
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_CURRENT_DIRECTORY: u32 = 16;
 const ERROR_NOT_SAME_DEVICE: u32 = 17;
 const ERROR_NO_MORE_FILES: u32 = 18;
 pub(super) const ERROR_FILE_EXISTS: u32 = 80;
 pub(super) const ERROR_INVALID_NAME: u32 = 123;
+const ERROR_BAD_PATHNAME: u32 = 161;
 pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
@@ -45,16 +47,31 @@ const MAX_PATH: usize = 260;
 
 /// A Win32 path as DOS takes it: '/' as '\', and the dots and spaces that
 /// end a name gone, as Windows drops them ("Remove Me." is "Remove Me").
+/// Leading drive prefixes ("C:..") stay intact so drive-relative "." and
+/// ".." keep their dots, and trailing spaces on "." / ".." are dropped to
+/// match `DiskController::dos_component`.
 pub(crate) fn dos_path(path: &str) -> String {
-    path.replace('/', "\\")
+    let s = path.replace('/', "\\");
+    let bytes = s.as_bytes();
+    let (prefix, rest) = match bytes {
+        [d, b':', ..] if d.is_ascii_alphabetic() => (&s[..2], &s[2..]),
+        _ => ("", s.as_str()),
+    };
+    let joined = rest
         .split('\\')
-        .map(|part| match part.trim_end_matches(['.', ' ']) {
-            _ if part == "." || part == ".." => part,
-            "" => part,
-            trimmed => trimmed,
+        .map(|part| {
+            let unpadded = part.trim_end_matches(' ');
+            if unpadded == "." || unpadded == ".." {
+                return unpadded;
+            }
+            match part.trim_end_matches(['.', ' ']) {
+                "" => part,
+                trimmed => trimmed,
+            }
         })
         .collect::<Vec<_>>()
-        .join("\\")
+        .join("\\");
+    format!("{prefix}{joined}")
 }
 
 /// Whether a path has wildcards, which no file's name has.
@@ -601,6 +618,9 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
         return Err(ERROR_INVALID_NAME);
     }
     let full = full_path(cpu, path);
+    if full.starts_with("\\\\") {
+        return Err(ERROR_PATH_NOT_FOUND);
+    }
     let full = trim_slash(&full);
     let disk = &mut cpu.bus.disk;
     if is_root(full) {
@@ -619,26 +639,51 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
 
 /// RemoveDirectoryA(path): an empty directory, not the current one.
 pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = path_arg(cpu, args[0])? else {
+    if args[0] == 0 {
+        set_error(cpu, ERROR_PATH_NOT_FOUND);
         return Some(FALSE);
-    };
+    }
+    let name = string_at(cpu, args[0])?;
+    let path = dos_path(&name);
     let done = unmake_directory(cpu, &path);
     Some(result(cpu, done))
 }
 
 /// Remove the empty directory `path` (as `dos_path` gives it).
+///
+/// Windows 98 SE compares the normalized path string case-insensitively
+/// against the process's single current directory before touching the
+/// disk, failing with ERROR_CURRENT_DIRECTORY (16) even on a read-only
+/// drive (`tests/win32/data/win98-remove-directory.txt`).
 pub(super) fn unmake_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
+    if path.is_empty() {
+        return Err(ERROR_BAD_PATHNAME);
+    }
     if has_wildcards(path) {
         return Err(ERROR_INVALID_NAME);
     }
     let full = full_path(cpu, path);
-    let full = trim_slash(&full);
-    match cpu.bus.disk.remove_directory(full) {
-        Ok(()) => Ok(()),
-        // The current directory: in use.
-        Err(0x10) => Err(ERROR_ACCESS_DENIED),
-        Err(code) => Err(code as u32),
+    if full.starts_with("\\\\") {
+        return Err(ERROR_PATH_NOT_FOUND);
     }
+    let full = trim_slash(&full);
+    let cwd = current_directory(cpu, cpu.bus.disk.get_current_drive());
+    if full.eq_ignore_ascii_case(trim_slash(&cwd)) {
+        return Err(ERROR_CURRENT_DIRECTORY);
+    }
+    let cleared = cpu
+        .bus
+        .disk
+        .remove_directory_for_win32(full)
+        .map_err(u32::from)?;
+    if let Some(drive) = cleared {
+        cpu.bus
+            .win32
+            .long_dirs
+            .retain(|(s, _)| drive_of(s) != drive);
+        crate::win32::dos(cpu, |cpu| crate::dos_data::write_cds(&mut cpu.bus, drive));
+    }
+    Ok(())
 }
 
 /// DeleteFileA(path): a file; a directory is access denied.

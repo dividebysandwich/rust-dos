@@ -1086,15 +1086,19 @@ pub fn mkdir(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     dos_result(cpu, result)
 }
 
-/// _rmdir(path).
+/// _rmdir(path): calls RemoveDirectoryA and maps its Win32 error through
+/// `_dosmaperr`, as Windows 98 SE's MSVCRT does
+/// (`tests/win32/data/win98-remove-directory.txt`).
 pub fn rmdir(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let path = dos_path(&cstr(cpu, args[0])?);
-    let result = cpu.bus.disk.remove_directory(&path);
-    if result == Err(5) && cpu.bus.disk.is_directory(&path) {
-        set_errno(cpu, ENOTEMPTY);
-        return Some(EOF);
+    let name = crate::dosstr::from_bytes(&cstr(cpu, args[0])?);
+    match crate::win32::kernel32::files::remove_directory(cpu, &name) {
+        Ok(()) => Some(0),
+        Err(code) => {
+            crate::win32::set_last_error(cpu, code);
+            set_dos_error(cpu, code);
+            Some(EOF)
+        }
     }
-    dos_result(cpu, result)
 }
 
 /// _chdir(path): the current directory of its drive, which becomes the

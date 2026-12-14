@@ -1,0 +1,30 @@
+same_proc_cwd_short: ok=0 err=16 exists=1
+same_proc_cwd_lower: ok=0 err=16 exists=1
+same_proc_cwd_trailing_dot: ok=0 err=16 exists=1
+same_proc_cwd_guid_slash: ok=0 err=16 exists=1
+after_chdir_guid_slash: ok=1 err=305419896 exists=0
+cwd_long_rm_short: ok=1 err=305419896 exists=0
+cwd_short_rm_long: ok=1 err=305419896 exists=0
+cwd_short_rm_short: ok=0 err=16 exists=1
+same_proc_cwd_dot: ok=0 err=16 exists=1
+parent_of_cwd_abs: ok=0 err=5 exists=1
+parent_of_cwd_dotdot: ok=0 err=5 exists=1
+root_as_cwd: ok=0 err=16 exists=1
+root_not_cwd: ok=0 err=5 exists=1
+other_proc_cwd_alive: ok=1 err=305419896 exists=0
+other_proc_cwd_exited: ok=0 err=3 exists=0
+non_empty: ok=0 err=5 exists=1
+missing: ok=0 err=3 exists=0
+file_not_dir: ok=0 err=5 exists=1
+empty_path: ok=0 err=161 exists=-1
+trailing_slash_ok: ok=1 err=305419896 exists=0
+chdir_d: ok=1
+subc_after_chdir_d: ok=1 err=305419896 exists=0
+root_d_as_cwd: ok=0 err=16 exists=1
+root_d_not_cwd: ok=0 err=5 exists=1
+msvcrt_rmdir_cwd: r=-1 errno=13 doserrno=16 gle=16
+msvcrt_rmdir_nonempty: r=-1 errno=13 doserrno=5 gle=5
+msvcrt_rmdir_trailing_slash: r=0 errno=0 doserrno=0 gle=305419896
+msvcrt_rmdir_empty: r=-1 errno=2 doserrno=161 gle=161
+msvcrt_rmdir_after_chdir_d: r=0 errno=0 doserrno=0 gle=305419896
+done

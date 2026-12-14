@@ -4451,3 +4451,61 @@ fn a_folder_cd_puts_its_files_where_their_names_in_it_say() {
     assert_ne!(places[0].0, places[0].1);
     assert_eq!(super::drives::fnv1a(b"a"), 0xAF63_DC4C_8601_EC8C, "FNV-1a's own test vector");
 }
+
+#[test]
+fn remove_directory_for_win32_keeps_empty_host_root_and_clears_other_drive_cwd() {
+    let base_c = scratch("rmdir_win32_c");
+    let base_d = scratch("rmdir_win32_d");
+    fs::create_dir_all(base_c.join("SUBC")).unwrap();
+    let mut disk = DiskController::new(base_c.clone());
+    disk.mount(3, &base_d, MountOptions::default(), false).unwrap();
+
+    // Removing an empty host drive's root must fail with access denied
+    // instead of deleting the mount directory on the host.
+    assert_eq!(disk.remove_directory_for_win32("D:\\"), Err(0x05));
+    assert!(base_d.exists());
+
+    // DOS remove_directory still enforces per-drive current directories.
+    assert!(disk.set_current_directory("C:\\SUBC"));
+    disk.set_current_drive(3);
+    assert_eq!(disk.remove_directory("C:\\SUBC"), Err(0x10));
+
+    // Win32's path removes it once D: is current and clears C:'s stale dir.
+    assert_eq!(disk.remove_directory_for_win32("C:\\SUBC"), Ok(Some(DRIVE_C)));
+    assert!(!base_c.join("SUBC").exists());
+    assert_eq!(disk.get_current_directory_of(DRIVE_C).as_deref(), Some(""));
+
+    // Removing an ancestor of a deleted child clears the stale subtree too.
+    fs::create_dir_all(base_c.join("PAR/CHD")).unwrap();
+    assert!(disk.set_current_directory("C:\\PAR\\CHD"));
+    disk.set_current_drive(3);
+    assert_eq!(disk.remove_directory_for_win32("C:\\PAR\\CHD"), Ok(Some(DRIVE_C)));
+    // Simulate C:'s dir still pointing under PAR when PAR is removed.
+    assert!(disk.set_current_directory("C:\\PAR"));
+    fs::create_dir_all(base_c.join("PAR/SUB")).unwrap();
+    assert!(disk.set_current_directory("C:\\PAR\\SUB"));
+    fs::remove_dir(base_c.join("PAR/SUB")).unwrap();
+    assert_eq!(disk.remove_directory_for_win32("C:\\PAR"), Ok(Some(DRIVE_C)));
+    assert_eq!(disk.get_current_directory_of(DRIVE_C).as_deref(), Some(""));
+}
+
+#[test]
+fn remove_directory_for_win32_works_on_fat_image_long_names() {
+    let base = scratch("rmdir_win32_fat");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let blank = DiskImage::blank_hard_disk("fat.img", 8 << 20, Some("FAT")).unwrap();
+    blank.copy_to(&base.join("fat.img")).unwrap();
+    let mut disk = DiskController::new(base.join("c"));
+    disk.mount(3, &base.join("fat.img"), MountOptions::default(), true)
+        .unwrap();
+    disk.long_name_call(|d| d.create_directory(r"D:\My Folder"))
+        .unwrap();
+    disk.long_name_call(|d| assert!(d.set_current_directory(r"D:\My Folder")));
+    disk.set_current_drive(DRIVE_C);
+
+    // Works directly without an outer long_name_call and clears D:'s dir.
+    assert_eq!(disk.remove_directory_for_win32(r"D:\My Folder"), Ok(Some(DRIVE_D)));
+    assert!(!disk.long_name_call(|d| d.exists(r"D:\My Folder")));
+    assert_eq!(disk.get_current_directory_of(DRIVE_D).as_deref(), Some(""));
+    assert_eq!(disk.remove_directory_for_win32(r"D:\"), Err(0x05));
+}
