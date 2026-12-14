@@ -1283,7 +1283,7 @@ impl Host for MainHost<'_, '_> {
         let new = about.into_profile(&text);
         if new != text {
             let path = dir.join(format!("{}.conf", game.id));
-            std::fs::write(&path, &new).map_err(|e| format!("{}: {}", path.display(), e))?;
+            rust_dos::config::replace_file(&path, new.as_bytes())?;
         }
         Ok(Some(rust_dos::almanac::About::of_profile(&new)))
     }
@@ -1299,8 +1299,10 @@ impl Host for MainHost<'_, '_> {
         let (text, dir) = self.game_profile(&game.id)?;
         Ok(Some(match rust_dos::make_config::with_launch(&text, launch) {
             LaunchFit::Added(new) => {
+                // In one step, so a write that fails half way, on a full
+                // disk, leaves the profile as it was.
                 let path = dir.join(format!("{}.conf", game.id));
-                std::fs::write(&path, &new).map_err(|e| format!("{}: {}", path.display(), e))?;
+                rust_dos::config::replace_file(&path, new.as_bytes())?;
                 format!("its profile starts {} from the next start", launch.command())
             }
             LaunchFit::HasLaunch => "its profile keeps its own [launch]".to_string(),
@@ -1319,7 +1321,7 @@ impl Host for MainHost<'_, '_> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
         let path = dir.join(format!("{}.conf", game.id));
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
-        std::fs::write(&path, games::set_achievements(&text, &hash)).map_err(|e| format!("{}: {}", path.display(), e))?;
+        rust_dos::config::replace_file(&path, games::set_achievements(&text, &hash).as_bytes())?;
         let name = game.name.clone();
         self.achievements.game_started(Some(hash.clone()), &name);
         Ok(format!("{} is known by {} now (hash {})", name, archive.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()), hash))

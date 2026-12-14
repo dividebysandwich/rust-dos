@@ -3459,7 +3459,7 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
     ui.open_almanac(false, &mut host);
     ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), structured.clone())]);
     ui.key(UiKey::Enter, &mut host);
-    assert_eq!(host.launches, [expected.clone()]);
+    assert_eq!(host.launches, std::slice::from_ref(&expected));
     assert_eq!(ui.settings.memsize, Some(64), "the settings are applied too");
     let (text, error) = status(&ui);
     assert!(!error && text.contains("its profile starts EI.EXE"), "{text}");
