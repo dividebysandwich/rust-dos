@@ -592,7 +592,7 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         h
     };
     if handle != 0 && flags & CBM_INIT != 0 && bits != 0 && at != 0 {
-        set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
+        set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc, false);
     }
     Some(handle)
 }
@@ -909,6 +909,7 @@ fn set_bits(
     at: u32,
     usage: u32,
     hdc: u32,
+    time_upload: bool,
 ) -> u32 {
     let Some(info) = read_info(cpu, at, usage, hdc) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
@@ -960,6 +961,33 @@ fn set_bits(
         set += 1;
     }
     dst.store(cpu);
+    if time_upload
+        && info.compression == BI_RLE8
+        && info.bpp == 8
+        && !info.top_down()
+        && info.width > 0
+        && set > 0
+        && usage == DIB_RGB_COLORS
+        && start == 0
+        && set == height as u32
+        && lines == set
+        && info.width == dst.width
+        && height == dst.height
+        && dst.device
+        && surface::screen_mode(cpu).bpp == 8
+        && !cpu.bus.guest_faulted()
+    {
+        // Full RLE8 uploads measured on an 8-bit desktop in 86Box.
+        // The estimate covers the format conversion and the call's
+        // fixed work. See fixtures/probe-gdi-rle8-upload.
+        let pixels = set as u64 * info.width as u64;
+        let ns = match cpu.model {
+            crate::cpu::CpuModel::I486 => 8_700_000 + 300 * pixels,
+            crate::cpu::CpuModel::PentiumII => 12 * pixels,
+            _ => return set,
+        };
+        draw::stall_period(cpu, ns);
+    }
     set
 }
 
@@ -1172,7 +1200,9 @@ pub fn set_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
-    Some(set_bits(cpu, handle, start, lines, bits, at, usage, hdc))
+    Some(set_bits(
+        cpu, handle, start, lines, bits, at, usage, hdc, true,
+    ))
 }
 
 /// SetDIBitsToDevice(hdc, xdst, ydst, width, height, xsrc, ysrc, start,

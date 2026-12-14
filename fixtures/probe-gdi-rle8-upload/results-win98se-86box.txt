@@ -1,0 +1,5 @@
+desktop=640x480 bpp=8
+rle8 416x158 runs_per_row=8 iterations=128 mm_ms=157 failures=0 pixel=00ffffff
+rle8 416x158 runs_per_row=28 iterations=128 mm_ms=82 failures=0 pixel=00000000
+rle8 416x158 runs_per_row=48 iterations=128 mm_ms=100 failures=0 pixel=00ffffff
+done

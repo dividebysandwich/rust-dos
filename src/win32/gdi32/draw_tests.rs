@@ -656,6 +656,61 @@ fn blits_take_the_time_a_period_pc_took() {
     assert!(within.abs_diff(12_500) < 200, "{within} ns");
 }
 
+/// An RLE8 upload into a palette device bitmap uses guest time for the
+/// conversion and produces the requested pixels.
+#[test]
+fn rle8_uploads_to_device_bitmaps_take_guest_time() {
+    use crate::cpu::CpuModel;
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    let info = SCRATCH + 0x1000;
+    let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    let cases = [
+        (416, 158, CpuModel::I486, 28_000_000),
+        (192, 96, CpuModel::I486, 14_000_000),
+        (416, 158, CpuModel::PentiumII, 800_000),
+    ];
+    for (width, height, model, expected) in cases {
+        let mut codes = Vec::new();
+        for _ in 0..height {
+            for packet in 0..28 {
+                let run = width / 28 + u32::from(packet < width % 28);
+                codes.extend_from_slice(&[run as u8, 1]);
+            }
+            codes.extend_from_slice(&[0, 0]);
+        }
+        codes.extend_from_slice(&[0, 1]);
+        let header = [
+            40, width, height, 1 | (8 << 16), 1, codes.len() as u32, 0, 0, 2, 0,
+        ];
+        for (i, &word) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(info + 4 * i as u32, word);
+        }
+        cpu.bus.guest_write_32(info + 40, 0);
+        cpu.bus.guest_write_32(info + 44, 0x00FF_FFFF);
+        cpu.bus.guest_write_bytes(BITS, &codes);
+        let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, width, height]).unwrap();
+        let initial = dc::select_object(&mut cpu, &[mem, bitmap]).unwrap();
+        assert_eq!(draw::get_pixel(&mut cpu, &[mem, 0, 0]), Some(0));
+        dc::select_object(&mut cpu, &[mem, initial]);
+
+        cpu.model = model;
+        let mut args = [screen, bitmap, 0, height, BITS, info, 0];
+        let elapsed = emulated_ns(&mut cpu, |cpu| {
+            assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height));
+        });
+        assert!(elapsed.abs_diff(expected) < expected / 10, "{model:?}: {elapsed} ns");
+
+        dc::select_object(&mut cpu, &[mem, bitmap]);
+        assert_eq!(draw::get_pixel(&mut cpu, &[mem, 0, 0]), Some(0x00FF_FFFF));
+        dc::select_object(&mut cpu, &[mem, initial]);
+        args[3] = height - 1;
+        let partial = emulated_ns(&mut cpu, |cpu| {
+            assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height - 1));
+        });
+        assert_eq!(partial, 0);
+    }
+}
+
 /// On a desktop of 16 bits a pixel, whose rows GDI works on at 32, a
 /// copy from memory takes the time of the mode's 2 bytes a pixel.
 #[test]
