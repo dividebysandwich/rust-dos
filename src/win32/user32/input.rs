@@ -1998,7 +1998,7 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         && state.window_queue(top) == queue
                 });
                 if hwnd != 0 && top != active(cpu) && activatable {
-                    let args = [top, F_NOFOCUS, 0];
+                    let args = [top, F_NOFOCUS | launcher_foreground(cpu, top), 0];
                     return Next::call(address_of(cpu, "ActivateInQueue"), &args, 1);
                 }
                 t.step = 1;
@@ -2033,11 +2033,33 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+/// On Windows 98 SE a program started by the foreground process can
+/// take the foreground by activating its hidden window, even if the
+/// launcher has destroyed its own window (fixtures/probe-ddraw-launcher).
+/// Bob the Builder activates it through DirectDraw before acquiring the
+/// foreground mouse. Waiting for ShowWindow loses that acquisition.
+fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
+    let state = &cpu.bus.win32.user;
+    let from = state.input.foreground;
+    if from == 0 || from == current_queue(cpu) || active(cpu) != 0 {
+        return 0;
+    }
+    if state.window(hwnd).is_none_or(|w| w.style & WS_VISIBLE != 0) {
+        return 0;
+    }
+    if let Some(p) = crate::win32::running(cpu)
+        && p.parent != 0
+        && p.parent == queue_pid(cpu, from)
+    {
+        return F_FOREGROUND;
+    }
+    0
+}
+
 /// SetActiveWindow(hwnd): the window that was active. Only a window of
-/// the running thread's queue can be activated, and a queue that isn't
-/// in the foreground stays behind: the window becomes its active one,
-/// drawn inactive and not raised. With no queue in the foreground, the
-/// thread's comes to it.
+/// the running thread's queue can be activated. A background queue
+/// stays behind unless it takes the foreground from its launcher or
+/// no queue is in the foreground.
 pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
     let queue = current_queue(cpu);
@@ -2058,7 +2080,7 @@ pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if hwnd == previous && (hwnd == 0 || state.input.foreground != 0) {
         return Some(previous);
     }
-    start_activation(cpu, hwnd, 0, 0)
+    start_activation(cpu, hwnd, launcher_foreground(cpu, hwnd), 0)
 }
 
 /// ActivateInQueue(hwnd, flags, thread), an internal function: `hwnd`
