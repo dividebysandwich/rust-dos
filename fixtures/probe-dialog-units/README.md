@@ -39,9 +39,31 @@ manager follows the configured system locale. The measurements here
 concern dialog fonts and units, not GDI's synthesis of additional
 font weights.
 
+## Mixed versions and direct fonts
+
+The mixed program uses CreateDialogIndirect with a template in
+memory and passes either the program's or a loaded DLL's instance.
+The final digit in each output name gives the program version. In
+mix-ne and mix-pe, the DLL targets the other version. In same-ne and
+same-pe both modules target 4.0. The DLL instance gave 277 pixels
+with either module at 3.10, and 237 with both at 4.0. The program
+instance alone followed the program version. Requesting Arial Cyr
+for the dialog gave the SYSTEM_FONT handle. Its output precision,
+clip precision and quality were 1, 2 and 2, just as on the stock
+handle obtained directly.
+
+For comparison the direct rows use CreateFont outside the dialog.
+The fields after face are the selected name, weight, italic flag and
+character set. The point widths are GetTextExtentPoint of A, AA and
+the 52 letters. The NE probe also gives GetTextExtent. Bold MS Sans
+Serif added one pixel per letter and one per string at height -11.
+Both 375 and 376 pixels for the alphabet give the same seven-pixel
+dialog base unit. See #1335 for the remaining raster overhang
+difference and #4272 for other direct GDI metrics.
+
 ## Repeating the check
 
-In a separate build directory, copy the three source files here. For
+In a separate build directory, copy the sources here. For
 the NE program use Open Watcom with WATCOM set and the headers from
 its h and h/win folders. For PE use a Visual Studio 2019 x86 developer
 prompt. Run each command group below in the corresponding prompt.
@@ -71,3 +93,25 @@ rust-dos-lock shared --name dialog-units -- \
 Run version.py again with 4 in place of 3 for each executable and
 repeat, writing ne4.txt and pe4.txt. Only change the headers of these
 two probe executables.
+
+Build mixed.c and other.c with the NE headers above for the first
+pair of commands. For the second pair use Open Watcom's h and h/nt.
+Run each pair's checks before starting the next build.
+
+```
+wcl -q -bt=windows -l=windows -zW -fe=mixed.exe mixed.c
+wcl -q -bt=windows -bd -l=windows_dll -fe=other.dll other.c
+
+wcl386 -q -bt=nt -l=nt_win -fe=mixed.exe mixed.c
+wcl386 -q -bt=nt -bd -l=nt_dll -fe=other.dll other.c
+```
+
+Run version.py on mixed.exe and other.dll with arguments 3 and 4,
+then 4 and 3, then 4 and 4. For each combination use the same guest
+runner above with these replacements for the put and run arguments,
+and change the output name as described under mixed versions.
+
+```sh
+--put 'build/mixed.exe=C:\TYPE\MIXED.EXE' \
+--put 'build/other.dll=C:\TYPE\OTHER.DLL' --run 'C:\TYPE\MIXED.EXE'
+```

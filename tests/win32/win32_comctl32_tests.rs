@@ -3534,11 +3534,14 @@ fn extended_dialog_fonts_follow_the_program_version_and_face() {
         call("GetStockObject", &[I(17)]), // DEFAULT_GUI_FONT
         call("GetStockObject", &[I(13)]), // SYSTEM_FONT
     ];
-    for face in ["MS Sans Serif", "Arial", "MS Serif"] {
-        let mut t = dialog_template(true, 0x8000_0000, 0, [10, 10], [227, 174]);
-        t.truncate(34); // through the point size
-        t.extend(700u16.to_le_bytes());
-        t.extend([1, 204]); // italic, Cyrillic
+    for face in ["MS Sans Serif", "Arial", "MS Serif", "Arial Cyr"] {
+        let extended = face != "Arial Cyr";
+        let mut t = dialog_template(extended, 0x8000_0000, 0, [10, 10], [227, 174]);
+        t.truncate(if extended { 34 } else { 26 }); // through the point size
+        if extended {
+            t.extend(700u16.to_le_bytes());
+            t.extend([1, 204]); // italic, Cyrillic
+        }
         for c in face.encode_utf16().chain([0]) {
             t.extend(c.to_le_bytes());
         }
@@ -3553,8 +3556,10 @@ fn extended_dialog_fonts_follow_the_program_version_and_face() {
             let r = results(&cpu, base, calls.len());
             assert_eq!(r[3], 60);
             assert_eq!(r[2] == r[4], face == "MS Sans Serif" && major == 4);
-            assert_eq!(r[2] == r[5], face == "MS Serif");
-            if face == "MS Serif" {
+            let system = matches!(face, "MS Serif" | "Arial Cyr");
+            assert_eq!(r[2] == r[5], system);
+            if system {
+                assert_eq!(peek(&cpu, addr + 24), 0x2202_0201);
                 continue;
             }
             assert_eq!(peek(&cpu, addr + 16), weight, "{face} {major}");

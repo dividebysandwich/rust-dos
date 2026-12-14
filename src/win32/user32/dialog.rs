@@ -954,7 +954,15 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     // explicit weight in an extended template. For newer programs
     // it uses normal weight even with an explicit request. See
     // fixtures/probe-dialog-units.
-    let win3 = window::expects_win3(cpu, super::current_pid(cpu), current_tid(cpu), instance);
+    // Either an old caller or an old template instance suffices.
+    let pid = super::current_pid(cpu);
+    let win3 = window::expects_win3(cpu, pid, current_tid(cpu), instance)
+        || crate::win16::expects_win3(cpu, pid, instance)
+        || crate::win32::running(cpu).is_some_and(|p| {
+            p.modules.iter().any(|m| {
+                m.base == instance && m.flags & crate::win32::loader::WIN3_DLL != 0
+            })
+        });
     let weight = match (win3, h.ex_form) {
         (true, false) => 700,
         (true, true) => h.weight as i32,
