@@ -6435,7 +6435,8 @@ fn the_launched_game_takes_the_foreground_before_showing_its_window() {
                 a.sete(al)?;
                 a.movzx(eax, al)?;
                 a.test(esi, esi)?;
-                a.cmovz(eax, esi)?;
+                a.setne(cl)?;
+                a.and(al, cl)?;
                 a.push(eax)?;
                 a.call(l.import(3))?;
                 a.int3()
