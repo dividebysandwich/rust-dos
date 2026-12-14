@@ -27,3 +27,7 @@ if errorlevel 1 exit /b 1
 cl /nologo /Od /GS- /DBATCH "%~dp0order.c" /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib gdi32.lib comctl32.lib shell32.lib /OUT:batch.exe
 if errorlevel 1 exit /b 1
 python "%~dp0..\probe-kernel32-win98\subsys.py" batch.exe
+if errorlevel 1 exit /b 1
+cl /nologo /Od /GS- /DFOUR "%~dp0order.c" /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib gdi32.lib comctl32.lib shell32.lib /OUT:four.exe
+if errorlevel 1 exit /b 1
+python "%~dp0..\probe-kernel32-win98\subsys.py" four.exe

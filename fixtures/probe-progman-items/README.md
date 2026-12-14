@@ -10,10 +10,10 @@ out transient windows or predict when another machine will repaint.
 Run `build.cmd` from a build folder in a Visual Studio 2019 x86 developer
 prompt with Python on PATH. It creates two solid icons, a program with
 both icons as resources, the same program without any, a client that
-imports only KERNEL32 and USER32 and three variants of the ordering
+imports only KERNEL32 and USER32 and four variants of the ordering
 probe. Run from the repository root with the resulting executables
 and the standard machine in [guest-probes.md](../../docs/guest-probes.md).
-Use a fresh image copy for each run. All three ordering programs use the
+Use a fresh image copy for each run. All four ordering programs use the
 same guest file name.
 
 ```sh
@@ -43,6 +43,11 @@ rust-dos-lock shared --name guest-probe-progman-batch -- \
     --put 'build/batch.exe=C:\GROUP\ORDER.EXE' \
     --run 'C:\GROUP\ORDER.EXE' --log 'C:\GROUP\ORDER.TXT' --done done \
     --out fixtures/probe-progman-items/batch-win98se-86box.txt
+rust-dos-lock shared --name guest-probe-progman-four -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put 'build/four.exe=C:\GROUP\ORDER.EXE' \
+    --run 'C:\GROUP\ORDER.EXE' --log 'C:\GROUP\ORDER.TXT' --done done \
+    --out fixtures/probe-progman-items/four-win98se-86box.txt
 ```
 
 ## What the log checks
@@ -122,5 +127,8 @@ It adds two, three and four shortcuts to the survivor in turn, deleting
 the additions between requests. The first two batches left focus unset.
 Four additions focused item 0 without selecting it. Five at once did
 the same in an empty group and with a survivor in the focus variant.
-Five separate additions left focus unset. The built-in shell counts
-new links between refreshes.
+Five separate additions left focus unset. In the four-item variant,
+four additions to an open, empty group also focused item 0 without
+selecting it. Three additions to one survivor produced the same total
+count but left focus unset. The built-in shell counts new links between
+refreshes.

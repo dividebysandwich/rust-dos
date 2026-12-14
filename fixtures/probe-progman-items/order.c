@@ -132,6 +132,12 @@ void start(void)
     service = DdeCreateStringHandleA(id, "PROGMAN", CP_WINANSI);
     conversation = DdeConnect(id, service, service, 0);
     show("[CreateGroup(Demo Group)]");
+#ifdef FOUR
+    show("[AddItem(C:\\GROUP\\ORDER.EXE,Sixth)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Third)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,First)]"
+         "[AddItem(C:\\GROUP\\ORDER.EXE,Fifth)]");
+#else
     show("[AddItem(C:\\GROUP\\ORDER.EXE,First)]"
          "[AddItem(C:\\GROUP\\ORDER.EXE,Second)]");
 #ifdef BATCH
@@ -166,6 +172,7 @@ void start(void)
     settle();
     show("[ShowGroup(Demo Group,1)]");
     if (list) order();
+#endif
 #endif
     show("[DeleteGroup(Demo Group)]");
     DdeDisconnect(conversation);
