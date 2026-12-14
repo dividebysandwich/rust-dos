@@ -201,7 +201,7 @@ pub static MSVIDEO: Def = Def {
         win32("DrawDibStart", 118, "wl", V, "DrawDibStart", b'b'),
         win32("DrawDibStop", 119, "w", V, "DrawDibStop", b'b'),
         missing("DrawDibGetBuffer", 120),
-        rust("ICInfo", 200, "llp", ic_info),
+        rust("ICInfo", 200, "llS", ic_info),
         rust("ICInstall", 201, "llllw", icm::install),
         rust("ICRemove", 202, "llw", icm::remove),
         rust("ICOpen", 203, "llw", icm::open),
@@ -209,10 +209,10 @@ pub static MSVIDEO: Def = Def {
         rust("ICSendMessage", 205, "wwll", ic_send_message),
         missing("ICOpenFunction", 206),
         cdecl("_ICMessage", 207, "www", ic_message),
-        rust("ICGetInfo", 212, "wpl", ic_get_info),
-        win32("ICLocate", 213, "llppw", V, "ICLocate", b'w'),
+        rust("ICGetInfo", 212, "wSl", ic_get_info),
+        rust("ICLocate", 213, "llSSw", icm::locate),
         missing("_ICCompress", 224),
-        cdecl("_ICDecompress", 230, "wlSSSS", ic_decompress),
+        cdecl("_ICDecompress", 230, "wlSSSSl", ic_decompress),
         missing("_ICDrawBegin", 232),
         missing("_ICDraw", 234),
         missing("ICGetDisplayFormat", 239),
@@ -304,22 +304,18 @@ fn icinfo_to_16(cpu: &mut Cpu, from: u32, to: u32) {
 /// ICInfo(fccType, fccHandler, lpicinfo): as MSVFW32's, in a 16-bit
 /// ICINFO.
 fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [kind, handler, at] = args[..] else {
+    let [kind, handler, ptr] = args[..] else {
         unreachable!()
     };
-    if at == 0 {
+    if super::linear(cpu, ptr) == 0 {
         return Some(0);
     }
-    if let Some(result) = icm::info(cpu, kind, handler, at) {
-        return result;
-    }
+    icm::info(cpu, kind, handler, ptr)
+}
+
+pub(super) fn builtin_info(cpu: &mut Cpu, kind: u32, handler: u32, at: u32) -> Option<u32> {
     let Some((block, wide)) = scratch(cpu, ICINFO_32) else {
         return Some(0);
-    };
-    let handler = if handler < 256 {
-        handler.saturating_sub(icm::count(cpu, kind))
-    } else {
-        handler
     };
     let found = msvfw32::ic_info(cpu, &[kind, handler, wide]).unwrap_or(0);
     if found != 0 {
@@ -339,13 +335,14 @@ fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// size, or 0, or MSVFW32's error (ICERR_BADHANDLE for a handle that
 /// isn't open).
 fn ic_get_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [hic, at, size] = args[..] else {
+    let [hic, ptr, size] = args[..] else {
         unreachable!()
     };
+    let at = super::linear(cpu, ptr);
     if at == 0 {
         return Some(0);
     }
-    if let Some(result) = icm::get_info(cpu, hic, at, size) {
+    if let Some(result) = icm::get_info(cpu, hic, ptr, size) {
         return result;
     }
     if size < ICINFO_16 {
@@ -451,13 +448,13 @@ fn ic_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(send(cpu, hic, msg, at, size))
 }
 
-/// _ICDecompress(hic, dwFlags, lpbiFormat, lpData, lpbi, lpBits):
+/// _ICDecompress(hic, dwFlags, lpbiFormat, lpData, lpbi, lpBits, ckid):
 /// ICM_DECOMPRESS with an ICDECOMPRESS of these.
 fn ic_decompress(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [hic, flags, input, data, output, bits] = args[..] else {
+    let [hic, flags, input, data, output, bits, ckid] = args[..] else {
         unreachable!()
     };
-    if let Some(result) = icm::decompress(cpu, hic, [flags, input, data, output, bits]) {
+    if let Some(result) = icm::decompress(cpu, hic, [flags, input, data, output, bits, ckid]) {
         return result;
     }
     let flat = [

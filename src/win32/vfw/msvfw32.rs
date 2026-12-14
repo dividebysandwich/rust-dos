@@ -694,7 +694,7 @@ fn decompress_query(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 
 /// here compresses or draws. Biosys finds the decoder of its Microsoft
 /// Video 1 films so, and Outlaw Racers that of its Cinepak ones, and
 /// both stop or show nothing when there is none.
-fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, input, output, mode] = args else {
         unreachable!()
     };

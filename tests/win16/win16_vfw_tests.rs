@@ -153,6 +153,11 @@ fn ic_get_info_of_a_bad_handle_is_an_error() {
 /// Removal leaves no entry, even after a second registration.
 #[test]
 fn installed_codec_receives_messages_until_closed_and_removed() {
+    fn expect_ax(code: &mut Code, value: u16, fail: u8) {
+        code.emit(&[0x3D, lo(value), hi(value)]);
+        or_fail(code, fail);
+    }
+
     fn pair(code: &mut Code) {
         // The probe's "test" and "qpxz".
         code.push(0x7473).push(0x6574).push(0x7A78).push(0x7071);
@@ -166,7 +171,7 @@ fn installed_codec_receives_messages_until_closed_and_removed() {
         fixups.push(code.here() + 2);
         code.push_far(0).push(0).push(0).push(1);
         code.call("MSVIDEO", 201); // ICInstall, ICINSTALL_FUNCTION
-        expect_dx_ax(&mut code, 1, 2);
+        expect_ax(&mut code, 1, 2);
     }
     pair(&mut code);
     code.push(2).call("MSVIDEO", 203); // ICOpen, ICMODE_DECOMPRESS
@@ -174,7 +179,7 @@ fn installed_codec_receives_messages_until_closed_and_removed() {
     expect_word(&mut code, INFO, 2, 3);
     code.emit(&[0x50]).push(0x4001).push(0).push(0).push(0).push(0);
     code.call("MSVIDEO", 205); // ICSendMessage
-    expect_dx_ax(&mut code, 42, 4);
+    expect_dx_ax(&mut code, 0x2345_002A, 4);
     expect_word(&mut code, INFO, 3, 5);
     code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
         .call("MSVIDEO", 204);
@@ -183,16 +188,18 @@ fn installed_codec_receives_messages_until_closed_and_removed() {
         .into_iter()
         .enumerate()
     {
-        let at = INFO + 2 + i as u16 * 4;
+        let at = INFO + 2 + i as u16 * 8;
         expect_word(&mut code, at, msg, 10 + i as u8);
         expect_word(&mut code, at + 2, id, 14 + i as u8);
+        let high = if id == 0 { 0 } else { 0x1234 };
+        expect_word(&mut code, at + 4, high, 18 + i as u8);
     }
     pair(&mut code);
     code.push(0).call("MSVIDEO", 202); // ICRemove
-    expect_dx_ax(&mut code, 1, 8);
+    expect_ax(&mut code, 1, 8);
     pair(&mut code);
     code.push(2).call("MSVIDEO", 203);
-    expect_dx_ax(&mut code, 0, 9);
+    expect_ax(&mut code, 0, 9);
     code.emit(&[0xB0, 1]).exit_al();
 
     for fixup in fixups {
@@ -203,12 +210,14 @@ fn installed_codec_receives_messages_until_closed_and_removed() {
     // Keep each message and instance ID in the order received.
     code.emit(&[0x8B, 0x1E, lo(INFO), hi(INFO)]); // mov bx,[INFO]
     code.emit(&[0xFF, 0x06, lo(INFO), hi(INFO)]); // inc word [INFO]
-    code.emit(&[0xC1, 0xE3, 2]); // shl bx,2
+    code.emit(&[0xC1, 0xE3, 3]); // shl bx,3
+    code.emit(&[0x8B, 0x46, 0x14, 0x89, 0x87, lo(INFO + 6), hi(INFO + 6)]);
     code.emit(&[0x8B, 0x46, 0x12, 0x89, 0x87, lo(INFO + 4), hi(INFO + 4)]); // id
     code.emit(&[0x8B, 0x46, 0x0E, 0x89, 0x87, lo(INFO + 2), hi(INFO + 2)]); // message
     code.emit(&[0x31, 0xD2]); // xor dx,dx
-    for (msg, answer) in [(0x5002, 296), (3, 7), (0x4001, 42)] {
-        code.emit(&[0x3D, lo(msg), hi(msg), 0x75, 7]); // cmp ax,msg then jne
+    for (msg, answer, high) in [(0x5002, 296, 0), (3, 7, 0x1234), (0x4001, 42, 0x2345)] {
+        code.emit(&[0x3D, lo(msg), hi(msg), 0x75, 10]); // cmp ax,msg then jne
+        code.emit(&[0xBA, lo(high), hi(high)]); // mov dx,high
         code.emit(&[0xB8, lo(answer), hi(answer), 0x5D, 0xCA, 16, 0]); // return
     }
     code.emit(&[0xB8, 1, 0]); // DRV_CLOSE

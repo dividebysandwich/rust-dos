@@ -1603,7 +1603,11 @@ pub fn then_libs(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opti
 }
 
 fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    module::release(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if super::icm::closes_on_release(cpu, handle) {
+        return super::icm::free_library(cpu, handle, crate::dpmi::Context::of(cpu));
+    }
+    module::release(cpu, handle);
     Some(1)
 }
 
