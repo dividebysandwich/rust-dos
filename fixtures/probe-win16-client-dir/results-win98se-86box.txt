@@ -3,4 +3,7 @@ parent elsewhere loaded=1 error=0
 bare child loaded=1 error=0
 absolute child loaded=1 error=0
 absent loaded=0 error=2
+module import loaded=1 error=0
+module bare loaded=1 error=0
+module absent loaded=0 error=2
 done

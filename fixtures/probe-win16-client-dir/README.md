@@ -7,7 +7,9 @@ below and just one CHILD.DLL, beside the executable.
 
 Windows 98 SE finds the dependency from either parent location and finds
 the child by name as well as by absolute path. A missing file returns 2.
-The probe calls FreeLibrary after each successful load. The results show
+LoadModule with a null parameter block also finds the import and the
+child by name, and returns 2 for an absent file. The probe calls
+FreeLibrary after each successful load. The results show
 whether the name resolves, without testing precedence between copies.
 
 Build in a private copy with Open Watcom 2.0, with `WATCOM` set and its
@@ -27,4 +29,5 @@ rust-dos-lock shared --name probe-win16-client-dir -- \
 ```
 
 On rust-dos 1ad5abebc the two parent loads and the bare child load
-returned 2. The absolute child and absent file matched Windows.
+returned 2, as did both LoadModule calls for existing files. The absolute
+child and absent file matched Windows.
