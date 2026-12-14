@@ -41,7 +41,7 @@ pub(super) struct Suggest {
 impl ConfigUi {
     /// The first of the Games page's rows that is the section's.
     pub(super) fn installed_base(&self) -> usize {
-        self.games.len() + 1 + self.frontend.host_files as usize
+        self.games.len() + 1 + self.frontend.host_files as usize + self.disc_games as usize
     }
 
     /// The section's rows, in order.

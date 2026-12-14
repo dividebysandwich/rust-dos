@@ -1005,6 +1005,28 @@ impl Host for MainHost<'_, '_> {
         Ok((id, message))
     }
 
+    fn makes_disc_games(&self) -> bool {
+        rust_dos::hostdirs::library_dir(self.saved.file.as_deref()).is_some()
+    }
+
+    fn disc_game(
+        &mut self,
+        request: &config_ui::DiscRequest,
+    ) -> Result<config_ui::DiscJob, String> {
+        // The profile goes in the games folder the Games page lists.
+        let library = rust_dos::hostdirs::library_dir(self.saved.file.as_deref()).ok_or(
+            "Game profiles go beside the configuration file, and there is none (--no-config)",
+        )?;
+        Ok(crate::main_make_config::disc_job(library, request.clone()))
+    }
+
+    fn add_disc_game(&mut self, game: &config_ui::DiscGame) -> Result<String, String> {
+        let id = game.id().ok_or("There is no profile to write")?;
+        // The window said when it replaces one made for the folder before.
+        rust_dos::make_config::write(&game.files, game.c_folder.as_deref(), true, |_| {})?;
+        Ok(id)
+    }
+
     fn current_directory(&self) -> String {
         games::prompt_directory(self.cpu)
     }

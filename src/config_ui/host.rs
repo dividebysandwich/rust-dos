@@ -134,6 +134,23 @@ pub trait Host {
         let _ = source;
         Err("Games are imported from the host's files".to_string())
     }
+    /// Whether `disc_game` makes profiles: the Games page has a row for it.
+    fn makes_disc_games(&self) -> bool {
+        false
+    }
+    /// The work of making the profile of the game whose disc images are
+    /// in `request.dir`, as `rust-dos make-config rust-dos` makes it,
+    /// with the almanac's settings: the window runs it on a thread of its
+    /// own, as it asks the almanac, and writes nothing.
+    fn disc_game(&mut self, request: &super::DiscRequest) -> Result<super::DiscJob, String> {
+        let _ = request;
+        Err("Games are made from CD images by Rust-DOS on a computer".to_string())
+    }
+    /// Write the profile `disc_game` made. Returns its id.
+    fn add_disc_game(&mut self, game: &super::DiscGame) -> Result<String, String> {
+        let _ = game;
+        Err("Games are made from CD images by Rust-DOS on a computer".to_string())
+    }
     /// The programs Windows setups installed (win32::installed), as the
     /// machine read them last.
     fn installed_programs(&self) -> Vec<crate::win32::installed::InstalledGroup> {

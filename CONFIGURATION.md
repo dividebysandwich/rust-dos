@@ -5928,6 +5928,15 @@ almanac's `win32=true`), the profile starts from a Pentium II with
 `exo-layout`, as the configurations of collections in that layout have
 it, and on the Voodoo3 for the others.
 
+The settings window makes the `rust-dos` profile too, without the
+command line: *+ Make a game from its CD images* on the Games page
+(Ctrl+F12) picks `DIR`, shows the game, the installer and the
+almanac's game it found, and writes the profile on *Create*. Left and
+Right pick another installer among the programs on the first disc that
+may be one (the one `AUTORUN.INF` opens, `SETUP.EXE`, `INSTALL.EXE` and
+the like), as `--installer` does, and where the almanac has several
+games of the name, the window lists them to pick one, as `--slug` does.
+
 **Collections in the eXo layout.** The `exo-layout` profile (`exo` is
 another name for it) works on a popular folder layout for game
 collections, named for the eXo collections, the best-known that follow
@@ -5985,7 +5994,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--installed DIR` | The folder that is C: (default: the profile's) |
 | `--game-program PATH` | The game's program once installed, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\GAME\GAME.EXE`, with long names or short ones ([`[launch]`](#launch) says more): `[launch]`'s `game=`. A path on your computer or one from the current folder (`GAME.EXE`, `..\GAME.EXE`) doesn't work |
 | `--game-folder PATH` | The folder that is current while the game runs, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\PREH` ([`[launch]`](#launch) says more): `[launch]`'s `folder=`. A path on your computer or one from the current folder (`PREH`, `..\PREH`) doesn't work. The game looks for the files it opens in this folder; give it when that isn't the folder its program is in. It replaces a folder that make-config found in the old commands or `[launch]`, and empty means the program's own folder |
-| `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (default: the one found on the first disc). A path on your computer or one from the current folder doesn't work |
+| `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (default: the one found on the first disc). One of the programs on the first disc that the default would be picked from is a Windows program or not as it is there, for the profile's settings. A path on your computer or one from the current folder doesn't work |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |

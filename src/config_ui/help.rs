@@ -484,6 +484,7 @@ impl Pick {
             Pick::VeriteRom => "verite-rom",
             Pick::Sc55Roms => "sc55-roms",
             Pick::ImportGame => "import",
+            Pick::DiscFolder => "disc-game",
             Pick::ImagePath => "new-image",
             Pick::AchievementsArchive => "achievements-archive",
             Pick::Manual => "manuals",
