@@ -389,7 +389,11 @@ pub struct ListView {
     pub click_pos: (i32, i32),
     /// What painting keeps between its steps.
     pub paint: paint::Painting,
+    /// New shortcuts in DDE order until the next shell refresh.
+    pub pending_links: crate::savestate::Since<LINKS_SAVED, Vec<Vec<u8>>>,
 }
+
+pub const LINKS_SAVED: u16 = 180;
 
 crate::state_fields!(ListView {
     notify,
@@ -446,7 +450,8 @@ crate::state_fields!(ListView {
     lbutton_down,
     lbutton_item,
     click_pos,
-    paint
+    paint,
+    pending_links
 });
 
 impl ListView {
@@ -1157,14 +1162,22 @@ pub(crate) fn init_system(cpu: &mut Cpu, hwnd: u32, parent: u32, style: u32, hea
     put(cpu, hwnd, lv);
 }
 
-/// A directory can reuse an earlier slot on disk. Keep the existing
-/// items in display order and put additions after them.
-fn shell_order(previous: &[Item], items: &mut [Item]) {
+/// Explorer opens a populated group in name order. In an open
+/// group, new shortcuts follow the survivors in notification order,
+/// even if the directory reused earlier slots (order-win98se-86box).
+fn shell_order(previous: &[Item], added: &[Vec<u8>], items: &mut [Item]) {
     items.sort_by_cached_key(|item| {
-        previous
+        let title = item.text.as_deref().unwrap_or_default();
+        let rank = previous
             .iter()
             .position(|old| old.text == item.text)
-            .unwrap_or(usize::MAX)
+            .or_else(|| {
+                added
+                    .iter()
+                    .position(|new| new.eq_ignore_ascii_case(title))
+                    .map(|n| n + previous.len())
+            });
+        (rank.unwrap_or(usize::MAX), title.to_ascii_lowercase())
     });
 }
 
@@ -1175,8 +1188,10 @@ fn replacing_an_earlier_link_does_not_move_the_surviving_group_item() {
         ..Item::default()
     };
     let mut items = [item(b'A'), item(b'B'), item(b'C')];
-    shell_order(&[item(b'B')], &mut items);
-    assert_eq!(items.map(|i| i.text.unwrap()[0]), *b"BAC");
+    shell_order(&[item(b'B')], &[vec![b'C'], vec![b'A']], &mut items);
+    assert_eq!(items.clone().map(|i| i.text.unwrap()[0]), *b"BCA");
+    shell_order(&[], &[], &mut items);
+    assert_eq!(items.map(|i| i.text.unwrap()[0]), *b"ABC");
 }
 
 /// Replace a shell view's items after the folder changed. No
@@ -1197,7 +1212,8 @@ pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<
     // across DDE updates, even when removing an earlier entry shifts
     // the indices. The titles are file names without their suffix.
     let mut items = items;
-    shell_order(&lv.items, &mut items);
+    shell_order(&lv.items, &lv.pending_links, &mut items);
+    lv.pending_links.clear();
     let index = |old: i32| {
         lv.items
             .get(old as usize)

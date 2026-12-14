@@ -188,6 +188,7 @@ fn add_item(cpu: &mut Cpu, dir: &str, args: &[String]) -> bool {
     let written = files::write_whole(cpu, &target, &link::write(&data)).is_ok();
     if written {
         super::installed::link_written(cpu, &target);
+        crate::win32::user32::group::changed(cpu, dir, &title, true);
     }
     written
 }
@@ -294,7 +295,6 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 if !add_item(cpu, &dir, &args) {
                     return None;
                 }
-                crate::win32::user32::group::changed(cpu, &dir);
             }
             "deleteitem" | "replaceitem" => {
                 let dir = cpu.bus.win32.shell.group.clone()?;
@@ -302,7 +302,7 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 if files::delete_file(cpu, &path).is_err() {
                     return None;
                 }
-                crate::win32::user32::group::changed(cpu, &dir);
+                crate::win32::user32::group::changed(cpu, &dir, &first, false);
             }
             "reload" | "exitprogman" => {}
             _ => return None,

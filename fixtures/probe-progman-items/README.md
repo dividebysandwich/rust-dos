@@ -9,10 +9,10 @@ out transient windows or predict when another machine will repaint.
 
 Run `build.cmd` from a build folder in a Visual Studio 2019 x86 developer
 prompt with Python on PATH. It creates two solid icons, a program with
-both icons as resources, the same program without any, and a client
-that imports only KERNEL32 and USER32. Run from the repository root with
-the resulting executables and the standard machine described in
-[guest-probes.md](../../docs/guest-probes.md).
+both icons as resources, the same program without any, a client that
+imports only KERNEL32 and USER32 and an ordering probe. Run from the
+repository root with the resulting executables and the standard machine
+in [guest-probes.md](../../docs/guest-probes.md).
 
 ```sh
 rust-dos-lock shared --name guest-probe-progman -- \
@@ -26,6 +26,11 @@ rust-dos-lock shared --name guest-probe-progman-thin -- \
     --put 'build/thin.exe=C:\GROUP\THIN.EXE' \
     --run 'C:\GROUP\THIN.EXE' --log 'C:\GROUP\THIN.TXT' --done done \
     --out fixtures/probe-progman-items/thin-win98se-86box.txt
+rust-dos-lock shared --name guest-probe-progman-order -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put 'build/order.exe=C:\GROUP\ORDER.EXE' \
+    --run 'C:\GROUP\ORDER.EXE' --log 'C:\GROUP\ORDER.TXT' --done done \
+    --out fixtures/probe-progman-items/order-win98se-86box.txt
 ```
 
 ## What the log checks
@@ -46,10 +51,9 @@ rust-dos-lock shared --name guest-probe-progman-thin -- \
   inside ATL Shell Embedding. The list fills that parent, less its
   scroll bar. Explorer also has a toolbar, status bar and Web View.
   The built-in shell reserves their space without drawing them. The
-  probe checks two regular widths and one small window. The switch
-  between layouts at other sizes is approximate. At the smallest
-  size the list scrolls for one and six items but not when empty.
-  The icon rectangle measures 48 by 36, on a 75 by 75 grid.
+  first probe checks two regular widths and one small window. At the
+  smallest size the list scrolls for one and six items but not when
+  empty. The icon rectangle measures 48 by 36, on a 75 by 75 grid.
 - The list can still have the previous item count when DDE returns.
   After the changes settle, the selection and focus follow the same
   item through additions, repeat shows, a second group's edits and
@@ -78,3 +82,16 @@ a sleeping caller. Unlike Explorer, the built-in outer window still
 belongs to the installer, opens synchronously and needs the client to
 dispatch close messages (#4098). List updates run when it pumps or
 blocks. The probe checks the two sample points, not a deadline.
+
+## Item order and layout
+
+The ordering probe reports the six titles by number, First as 1, Second
+as 2 and so on. It deletes First, then adds Sixth, Third, First, Fifth
+and Fourth in one request. The open group kept Second first, followed by
+the five additions in request order. The directory had Sixth before
+Second. The reopened group listed Fifth, First, Fourth, Second, Sixth
+and Third, in name order. This checks plain English titles only.
+
+With the same height of 319, the view put the host below a top strip at
+width 403 and beside a side panel at 404. The wide, short view still
+had the side panel and the narrow, tall one still had the top strip.

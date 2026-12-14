@@ -41,16 +41,15 @@ pub(crate) fn is_host(cpu: &Cpu, hwnd: u32) -> bool {
     })
 }
 
-/// Leave room for Explorer's bars and the Web View. In the two
-/// regular widths measured on Windows 98 SE the side panel takes
-/// 30% inside the border. Approximate the switch to a top strip
-/// when that leaves less than a pair of icon columns.
+/// The Win98 SE Web View switches from the top strip to the side
+/// panel at 400 pixels inside its border. The panel takes 30% of
+/// that width, including on a short view (order-win98se-86box.txt).
 fn bounds(name: &str, width: i32, height: i32) -> Rect {
     let (left, top, right, bottom) = match name {
         VIEW => (0, 95, 0, 20),
         HOST => {
             let side = (width - 4) * 3 / 10;
-            if width - 4 - side < 150 || height < 100 {
+            if width - 4 < 400 {
                 (2, 34, 2, 2)
             } else {
                 (2 + side, 2, 2, 2)
@@ -116,10 +115,16 @@ fn lookup(cpu: &Cpu, dir: &str) -> Option<u32> {
     ddeml::folder_window(cpu, &crate::dosstr::to_bytes(dir.rsplit('\\').next()?))
 }
 
-pub(crate) fn changed(cpu: &mut Cpu, dir: &str) {
+pub(crate) fn changed(cpu: &mut Cpu, dir: &str, title: &str, added: bool) {
     if let Some(folder) = lookup(cpu, dir)
-        && list_of(cpu, folder).is_some()
+        && let Some(list) = list_of(cpu, folder)
+        && let Some(lv) = comctl32::state(cpu).listview.lists.get_mut(&list)
     {
+        let title = crate::dosstr::to_bytes(title);
+        lv.pending_links.retain(|t| !t.eq_ignore_ascii_case(&title));
+        if added {
+            lv.pending_links.push(title);
+        }
         message::post_window_notification(cpu, folder, UPDATE_ITEMS, 0, 0);
     }
 }

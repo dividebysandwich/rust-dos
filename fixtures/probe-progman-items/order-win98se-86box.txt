@@ -1,0 +1,45 @@
+[CreateGroup(Demo Group)] ok=1
+return folder=0 visible=0 count=-1 focus=-1 selected=-1 nsel=-1
+settled folder=1 visible=1 count=0 focus=-1 selected=-1 nsel=0
+[AddItem(C:\GROUP\ORDER.EXE,First)][AddItem(C:\GROUP\ORDER.EXE,Second)] ok=1
+return folder=1 visible=1 count=0 focus=-1 selected=-1 nsel=0
+settled folder=1 visible=1 count=2 focus=-1 selected=-1 nsel=0
+view=504x78 host origin=152,2
+normal images=32x32
+client=504x193 viewParent=1 hostInView=1 hostIsATL=1 images=1
+view style=56010000 origin=0,95 size=504x78
+host style=50000000 origin=152,2 size=350x74
+list style=56000240 origin=0,0 size=350x74
+view=222x319 host origin=2,34
+normal images=32x32
+client=222x434 viewParent=1 hostInView=1 hostIsATL=1 images=1
+view style=56010000 origin=0,95 size=222x319
+host style=50000000 origin=2,34 size=218x283
+list style=56000240 origin=0,0 size=218x283
+view=333x319 host origin=2,34
+view=418x319 host origin=126,2
+view=375x319 host origin=2,34
+view=396x319 host origin=2,34
+view=407x319 host origin=123,2
+view=401x319 host origin=2,34
+view=404x319 host origin=122,2
+view=402x319 host origin=2,34
+view=403x319 host origin=2,34
+view=403x319 host origin=2,34
+view=404x319 host origin=122,2
+view=504x319 host origin=152,2
+[DeleteItem(First)] ok=1
+return folder=1 visible=1 count=2 focus=-1 selected=-1 nsel=0
+settled folder=1 visible=1 count=1 focus=-1 selected=-1 nsel=0
+[AddItem(C:\GROUP\ORDER.EXE,Sixth)][AddItem(C:\GROUP\ORDER.EXE,Third)][AddItem(C:\GROUP\ORDER.EXE,First)][AddItem(C:\GROUP\ORDER.EXE,Fifth)][AddItem(C:\GROUP\ORDER.EXE,Fourth)] ok=1
+return folder=1 visible=1 count=1 focus=-1 selected=-1 nsel=0
+settled folder=1 visible=1 count=6 focus=0 selected=-1 nsel=0
+list: 2 6 3 1 5 4 directory: 6 2 3 1 5 4
+[ShowGroup(Demo Group,1)] ok=1
+return folder=0 visible=0 count=-1 focus=-1 selected=-1 nsel=-1
+settled folder=1 visible=1 count=6 focus=0 selected=-1 nsel=0
+list: 5 1 4 2 6 3 directory: 6 2 3 1 5 4
+[DeleteGroup(Demo Group)] ok=1
+return folder=1 visible=1 count=6 focus=0 selected=-1 nsel=0
+settled folder=0 visible=0 count=-1 focus=-1 selected=-1 nsel=-1
+done
