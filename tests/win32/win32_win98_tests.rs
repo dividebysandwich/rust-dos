@@ -3554,11 +3554,131 @@ fn queue_user_apc_faults_for_a_handle_that_isnt_a_threads() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
-/// There are no pipes, and PeekNamedPipe fails for the handles that
-/// aren't, writing nothing, as Windows 98 SE does: ERROR_INVALID_HANDLE
-/// for a file, NULL, a handle that isn't open, INVALID_HANDLE_VALUE and
-/// the pseudo-handles of the thread and the process, and
-/// ERROR_ACCESS_DENIED for an event.
+/// A parent that closes its own writer must still get the child's data.
+/// Peek twice before the child drains its inherited input, then wait for
+/// the reply on a separate pipe.
+#[test]
+fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
+    let child = program(
+        &[(
+            "KERNEL32.DLL",
+            &["GetStdHandle", "ReadFile", "WriteFile", "Sleep"],
+        )],
+        &[0; 8],
+        |a, l| {
+            a.push(5)?;
+            a.call(l.import(3))?;
+            for (i, std) in [-10, -11].into_iter().enumerate() {
+                a.push(std)?;
+                a.call(l.import(0))?;
+                a.push(0)?;
+                a.push(l.at(4) as u32)?;
+                a.push(4)?;
+                a.push(l.at(0) as u32)?;
+                a.push(eax)?;
+                a.call(l.import(i + 1))?;
+            }
+            a.ret()
+        },
+    );
+    let names: &[&str] = &[
+        "CreatePipe",
+        "WriteFile",
+        "PeekNamedPipe",
+        "GetFileType",
+        "CreateProcessA",
+        "CloseHandle",
+        "ReadFile",
+        "GetLastError",
+    ];
+    let mut data = vec![0; 160];
+    data[16..20].copy_from_slice(b"ABCD");
+    data[32..38].copy_from_slice(b"C.EXE\0");
+    data[40] = 12; // SECURITY_ATTRIBUTES
+    data[48] = 1;
+    data[56] = 68; // STARTUPINFOA
+    data[56 + 45] = 1; // STARTF_USESTDHANDLES
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        for at in [0, 8] {
+            a.push(0)?;
+            a.push(l.at(40) as u32)?;
+            a.push(l.at(at + 4) as u32)?;
+            a.push(l.at(at) as u32)?;
+            a.call(f("CreatePipe"))?;
+            expect_eax(a, fail, 1, 1)?;
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(f("GetFileType"))?;
+            expect_eax(a, fail, 2, 3)?;
+        }
+        for at in [16, 18] {
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(2)?;
+            a.push(l.at(at) as u32)?;
+            a.push(dword_ptr(l.at(4)))?;
+            a.call(f("WriteFile"))?;
+            expect_eax(a, fail, 3, 1)?;
+            expect_dword(a, fail, 4, l.at(20), 2)?;
+        }
+        for _ in 0..2 {
+            a.push(l.at(28) as u32)?;
+            a.push(l.at(24) as u32)?;
+            a.push(l.at(20) as u32)?;
+            a.push(2)?;
+            a.push(l.at(144) as u32)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(f("PeekNamedPipe"))?;
+            expect_eax(a, fail, 5, 1)?;
+            expect_dword(a, fail, 6, l.at(144), 0x4241)?;
+            expect_dword(a, fail, 7, l.at(20), 2)?;
+            expect_dword(a, fail, 8, l.at(24), 4)?;
+            expect_dword(a, fail, 9, l.at(28), 0)?;
+        }
+        for (src, dst) in [(0, 112), (12, 116), (12, 120)] {
+            a.mov(eax, dword_ptr(l.at(src)))?;
+            a.mov(dword_ptr(l.at(dst)), eax)?;
+        }
+        a.push(l.at(124) as u32)?;
+        a.push(l.at(56) as u32)?;
+        for value in [0, 0, 0, 1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(32) as u32)?;
+        a.call(f("CreateProcessA"))?;
+        expect_eax(a, fail, 10, 1)?;
+        a.push(dword_ptr(l.at(12)))?;
+        a.call(f("CloseHandle"))?;
+        expect_eax(a, fail, 11, 1)?;
+        for i in 0..2 {
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(8)?;
+            a.push(l.at(144) as u32)?;
+            a.push(dword_ptr(l.at(8)))?;
+            a.call(f("ReadFile"))?;
+            if i == 0 {
+                expect_eax(a, fail, 12, 1)?;
+                expect_dword(a, fail, 13, l.at(20), 4)?;
+                expect_dword(a, fail, 14, l.at(144), 0x4443_4241)?;
+            } else {
+                expect_eax(a, fail, 15, 0)?;
+                a.call(f("GetLastError"))?;
+                expect_eax(a, fail, 16, 109)?;
+                expect_dword(a, fail, 17, l.at(20), 0)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run_with(Win98Se, "pipe_child", exe, &[("C.EXE", child)]);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// PeekNamedPipe on a non-pipe writes nothing. Windows 98 SE gives
+/// ERROR_INVALID_HANDLE for a file, NULL, a handle that isn't open,
+/// INVALID_HANDLE_VALUE and the thread and process pseudo-handles. An
+/// event gets ERROR_ACCESS_DENIED.
 #[test]
 fn peek_named_pipe_fails_for_handles_that_arent_pipes() {
     let names: &[&str] = &[
