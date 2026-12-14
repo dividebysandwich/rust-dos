@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <string.h>
 extern DWORD WINAPI LoadLibrary16(LPCSTR);
 extern DWORD WINAPI GetProcAddress16(DWORD, LPCSTR);
 typedef DWORD (WINAPI *Mapper)(void *);
@@ -43,34 +44,77 @@ static void check(HANDLE f, DWORD fn, DWORD drop, Mapper map,
         release(drop, result);
 }
 
-static void order(HANDLE f, DWORD fn, DWORD drop, Mapper map,
-                  char *name, char *lib)
+static int on_path(char *dir)
 {
-    char line[128];
+    char path[2048], *p, *q;
+    DWORD size = GetEnvironmentVariableA("PATH", path, sizeof(path));
+    if (!size || size >= sizeof(path))
+        return 0;
+    for (p = path; p && *p; p = q) {
+        q = strchr(p, ';');
+        if (q)
+            *q++ = 0;
+        if (!lstrcmpiA(p, dir))
+            return 1;
+    }
+    return 0;
+}
+
+static char *location(WORD h)
+{
+    if (GetProcAddress16(h, "HERE"))
+        return "current";
+    if (GetProcAddress16(h, "BESIDE"))
+        return "executable";
+    if (GetProcAddress16(h, "INWIN"))
+        return "windows";
+    if (GetProcAddress16(h, "INSYS"))
+        return "system";
+    if (GetProcAddress16(h, "ROOTDIR"))
+        return on_path("C:\\") ? "root on PATH" : "root outside PATH";
+    if (GetProcAddress16(h, "CMDDIR"))
+        return on_path("C:\\WINDOWS\\COMMAND") ?
+            "command on PATH" : "command outside PATH";
+    return "unknown";
+}
+
+static void order(HANDLE f, DWORD fn, DWORD drop, Mapper map,
+                  char *name, char *lib, int nested)
+{
+    char line[128], file[64], parent[16], error[32];
     DWORD n;
     WORD result;
-    char file[16], error[32];
     char *which = "already loaded";
-    wsprintfA(file, "%s.DLL", lib);
-    if (!load(find_module, map(lib))) {
+    wsprintfA(parent, "N%s", lib);
+    if (nested)
+        wsprintfA(file, "C:\\TREE\\%s.DLL", parent);
+    else
+        wsprintfA(file, "%s.DLL", lib);
+    if (!load(find_module, map(lib)) && !load(find_module, map(parent))) {
         result = fn == module ? load_module(fn, map(file)) : load(fn, map(file));
         wsprintfA(error, "error %u", result);
         which = error;
         if (result >= 32) {
-            if (GetProcAddress16(result, "HERE"))
-                which = "current";
-            else if (GetProcAddress16(result, "BESIDE"))
-                which = "executable";
-            else if (GetProcAddress16(result, "PATHDIR"))
-                which = "path";
-            else
-                which = "unknown";
+            which = location(nested ? load(find_module, map(lib)) : result);
             release(drop, result);
         }
     }
-    wsprintfA(line, "%s chose=%s\r\n", name, which);
+    wsprintfA(line, "%s %s %s chose=%s\r\n",
+              fn == module ? "module" : "library",
+              nested ? "import" : "direct", name, which);
     WriteFile(f, line, lstrlenA(line), &n, NULL);
 }
+
+static void both(HANDLE f, DWORD fn, DWORD drop, Mapper map,
+                 char *name, char *lib)
+{
+    int nested;
+    for (nested = 0; nested <= 1; ++nested) {
+        order(f, fn, drop, map, name, lib, nested);
+        order(f, module, drop, map, name, lib, nested);
+    }
+}
+
 
 int WINAPI WinMain(HINSTANCE i, HINSTANCE prev, LPSTR cmd, int show)
 {
@@ -106,15 +150,14 @@ int WINAPI WinMain(HINSTANCE i, HINSTANCE prev, LPSTR cmd, int show)
         check(f, fn, drop, map, "exact match", "XBARE");
         check(f, module, drop, map, "module exact match", "XBARE");
         if (SetCurrentDirectoryA("C:\\ALT")) {
-            order(f, fn, drop, map, "current vs exe vs path", "Q4264");
-            order(f, module, drop, map, "module cwd vs exe vs path", "Q4264");
+            both(f, fn, drop, map, "cwd vs exe vs path", "Q4264");
+            both(f, fn, drop, map, "windows vs exe", "QW4264");
+            both(f, fn, drop, map, "system vs exe", "QS4264");
+            both(f, fn, drop, map, "path only", "QP4264");
+            both(f, fn, drop, map, "missing", "QM4264");
         }
-        if (SetCurrentDirectoryA("C:\\WINDOWS")) {
-            order(f, module, drop, map, "module exe vs path", "Q4264");
-            order(f, module, drop, map, "module path only", "QP4264");
-            order(f, fn, drop, map, "exe vs path", "Q4264");
-            order(f, fn, drop, map, "path only", "QP4264");
-        }
+        if (SetCurrentDirectoryA("C:\\TREE"))
+            both(f, fn, drop, map, "exe vs path", "Q4264");
         line[0] = 0;
     } else {
         lstrcpyA(line, "setup failed\r\n");

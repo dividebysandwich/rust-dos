@@ -13,10 +13,28 @@ exe match loaded=0 error=2
 module exe match loaded=0 error=2
 exact match loaded=1 error=0
 module exact match loaded=1 error=0
-current vs exe vs path chose=current
-module cwd vs exe vs path chose=current
-module exe vs path chose=executable
-module path only chose=path
-exe vs path chose=executable
-path only chose=path
+library direct cwd vs exe vs path chose=current
+module direct cwd vs exe vs path chose=current
+library import cwd vs exe vs path chose=current
+module import cwd vs exe vs path chose=current
+library direct windows vs exe chose=windows
+module direct windows vs exe chose=windows
+library import windows vs exe chose=windows
+module import windows vs exe chose=windows
+library direct system vs exe chose=system
+module direct system vs exe chose=system
+library import system vs exe chose=system
+module import system vs exe chose=system
+library direct path only chose=command on PATH
+module direct path only chose=command on PATH
+library import path only chose=command on PATH
+module import path only chose=command on PATH
+library direct missing chose=error 2
+module direct missing chose=error 2
+library import missing chose=error 2
+module import missing chose=error 2
+library direct exe vs path chose=executable
+module direct exe vs path chose=executable
+library import exe vs path chose=executable
+module import exe vs path chose=executable
 done
