@@ -5,18 +5,15 @@ rust-dos 1.10.2 01b782405 (paced)
 10 s in one resume:          9.98 s
 10 s in 1000 resumes:       33.33 s
 at 21000 ms: 62988538 instructions, counter 4970, readings 2605..4970 sha256 2d08b423fb93630c
-exit 0
 
-$ python probe.py BRANCH               # c6bd6b07d
-rust-dos 1.10.2 c6bd6b07d (paced)
+$ python probe.py BRANCH               # 9f226fc1a
+rust-dos 1.10.2 9f226fc1a (paced)
 10 s in one resume:          9.98 s
 10 s in 1000 resumes:       33.33 s
 at 21000 ms: 62988538 instructions, counter 4970, readings 2605..4970 sha256 2d08b423fb93630c
-exit 0
 
-$ python probe.py BRANCH --unpaced     # c6bd6b07d
-rust-dos 1.10.2 c6bd6b07d --unpaced
+$ python probe.py BRANCH --unpaced     # 9f226fc1a
+rust-dos 1.10.2 9f226fc1a --unpaced
 10 s in one resume:          0.02 s
-10 s in 1000 resumes:        0.35 s
+10 s in 1000 resumes:        0.36 s
 at 21000 ms: 62988538 instructions, counter 4970, readings 2605..4970 sha256 2d08b423fb93630c
-exit 0

@@ -22,12 +22,12 @@ host, and have to be the same paced and unpaced. It exits with 1 if a
 resume doesn't stop at the time it asked for.
 
 `results.txt` is its output on Windows with release builds of main
-(01b782405) and of c6bd6b07d, paced and with `--unpaced`, each run alone
+(01b782405) and of 9f226fc1a, paced and with `--unpaced`, each run alone
 under the exclusive lock. What it shows:
 
-- Paced, main and c6bd6b07d alike run the 10 s in 9.98 s, at real time,
+- Paced, main and 9f226fc1a alike run the 10 s in 9.98 s, at real time,
   and the 1000 resumes take 33.33 s, 33.3 ms a stop: two host frames of
   16.7 ms, though each runs only 10 ms of emulated time.
-- With `--unpaced`, the 10 s take 0.02 s and the 1000 resumes 0.35 s.
+- With `--unpaced`, the 10 s take 0.02 s and the 1000 resumes 0.36 s.
 - All three end at 21000 ms with 62,988,538 instructions run and the
   counter at 4970, and the 1000 readings have the same hash.
