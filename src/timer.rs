@@ -1216,8 +1216,11 @@ impl Pacer {
         if let Some(chunk) = self.unpaced {
             // In nanoseconds, as `Deterministic::frame_end` rounds: a chunk
             // in PIT ticks falls a fraction of a tick short, and a frame of
-            // 10 ms would round back to now and run nothing.
-            return clock.icount_at_ns(clock.now_ns() + chunk.as_nanos() as u64);
+            // 10 ms would round back to now and run nothing. Saturating, so
+            // a chunk too long for a u64 of nanoseconds runs on rather than
+            // wrapping to a time before now.
+            let chunk_ns = u64::try_from(chunk.as_nanos()).unwrap_or(u64::MAX);
+            return clock.icount_at_ns(clock.now_ns().saturating_add(chunk_ns));
         }
         if self.fast_forward {
             return clock.icount_at(emulated + duration_to_ticks(FRAME) * FAST_FORWARD_FRAMES as u64);
