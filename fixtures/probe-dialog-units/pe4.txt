@@ -1,0 +1,4 @@
+standard mapped=237x41 lf=-11,400,0,0,0,0,0,0
+extended mapped=237x41 lf=-11,400,0,0,0,0,0,0
+extended default mapped=237x41 lf=-11,400,0,0,0,0,0,0
+done
