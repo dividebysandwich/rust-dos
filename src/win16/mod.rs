@@ -699,12 +699,16 @@ pub fn string(cpu: &Cpu, at: u32) -> String {
     crate::dosstr::from_bytes(&string_bytes(cpu, at, 0x1_0000))
 }
 
+const MSDOS_MODULE_SENTINEL: u16 = 1;
+
 /// The module whose handle is `handle`, or whose instance or one of
 /// whose segments' selectors or handles it is, as KERNEL's functions take
 /// any of them for a module.
 pub fn module_index(cpu: &Cpu, handle: u16) -> Option<usize> {
     let win16 = &cpu.bus.win32.win16;
-    if handle == 0 {
+    // The MSDOS sentinel is not a selector. Ignoring its low bit
+    // would match modules whose DGROUP or segment handle is absent.
+    if handle == 0 || handle == MSDOS_MODULE_SENTINEL {
         return None;
     }
     let sel = handle | 1;
