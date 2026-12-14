@@ -1821,6 +1821,17 @@ curl -s $J -XPOST -d '{"until_ms":8000}' $H/api/control/resume
   `auto` or `max` from the configuration, a game's profile or the
   settings window become 3000 or the speed the machine has, and
   `/api/speed` takes only a number.
+- **Real time or as fast as the host can:** the front end still paces
+  the run to the wall clock, 60 frames a second, so a deterministic run
+  is never faster than real time, and a script that stops the machine
+  often waits a frame or more for each stop, since requests are taken
+  between frames. `--unpaced` runs each frame one input tick (10 ms) of
+  emulated time and doesn't wait for the next, so the run goes as fast
+  as the host can. It is the same run: the same instructions, memory
+  and pictures at the same emulated times. While the machine is paused,
+  a frame waits for the next request, or a frame's time at most, so a
+  request is taken at once and a paused run doesn't keep a processor
+  busy. The sound is muted, as when fast forwarding.
 - **Clock:** the real-time clock, DOS's date and time, file times and the
   BIOS tick count start at `--start-time` (default 1995-04-11 12:34:56)
   and run with emulated time, as does the creation date of a CD a booted

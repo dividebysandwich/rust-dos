@@ -351,7 +351,7 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
         }
         let mut out = vec![0; pad * 2];
         feed.resample(&samples[drop * 2..], &mut out);
-        if bus.mixer.muted || bus.mixer.fast_forward {
+        if bus.mixer.muted || bus.mixer.fast_forward || bus.mixer.unpaced {
             out.fill(0);
         }
         if !out.is_empty()

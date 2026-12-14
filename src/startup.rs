@@ -768,6 +768,14 @@ mod tests {
         Args::try_parse_from(argv).unwrap()
     }
 
+    #[test]
+    fn unpaced_needs_deterministic() {
+        let alone = Args::try_parse_from(["rust-dos", "--no-config", "--unpaced"]);
+        assert_eq!(alone.unwrap_err().kind(), clap::error::ErrorKind::MissingRequiredArgument);
+        assert!(args(&["--deterministic", "--unpaced"]).unpaced);
+        assert!(!args(&["--deterministic"]).unpaced);
+    }
+
     fn config_with_c(base: &Path, c: &Path) -> crate::config::Config {
         crate::config::parse(&format!("[drives]\nC=\"{}\"\n", c.display()), base, None)
     }
