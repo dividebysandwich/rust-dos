@@ -854,13 +854,19 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Windows 98 SE puts the EXE in both GWL_HINSTANCE and CREATESTRUCT
     // for a null instance (fixtures/probe-window-instance). F1 World
     // Grand Prix's launcher loads its static bitmap through the latter.
-    let instance = if instance == 0 && pid != cpu.bus.win32.win16.pid {
+    let win16 = pid == cpu.bus.win32.win16.pid;
+    let instance = if instance == 0 && !win16 {
         crate::win32::running(cpu).map_or(0, |p| p.image_base)
     } else {
         instance
     };
-    let Some(class_index) = super::class::find(user(cpu), &class_name, instance, pid) else {
-        set_error(cpu, super::ERROR_CLASS_DOES_NOT_EXIST);
+    // The same probe shows that Windows 98 SE refuses a local class
+    // of another module and leaves the last error alone on a miss.
+    let legacy = win16 || !crate::win32::version::is_98(cpu);
+    let Some(class_index) = super::class::find(user(cpu), &class_name, instance, pid, legacy) else {
+        if legacy {
+            set_error(cpu, super::ERROR_CLASS_DOES_NOT_EXIST);
+        }
         return Some(0);
     };
     if name != 0 && string_at(cpu, name).is_none() {

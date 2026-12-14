@@ -19,13 +19,44 @@ child exe parent=1 child=1 width=3
 hook null cbt 1 1
 hook null nc stored=1 struct=1
 hook null create stored=1 struct=1
+mdi null mdi-window 1 1
 mdi null mdi-nc 1 1
+mdi null mdi-window 1 1
 mdi null mdi-create 1 1
+message null mdi-window 1 1
+message null mdi-nc 1 1
+message null mdi-window 1 1
+message null mdi-create 1 1
 hook exe cbt 1 1
 hook exe nc stored=1 struct=1
 hook exe create stored=1 struct=1
+mdi exe mdi-window 1 1
 mdi exe mdi-nc 1 1
+mdi exe mdi-window 1 1
 mdi exe mdi-create 1 1
+message exe mdi-window 1 1
+message exe mdi-nc 1 1
+message exe mdi-window 1 1
+message exe mdi-create 1 1
+other parent 2 1
+child null nc stored=1 struct=1
+child null create stored=1 struct=1
+child null parent-test 1 1
+foreign null name-failed 0 12345
+foreign null atom-failed 0 12345
+child exe nc stored=1 struct=1
+child exe create stored=1 struct=1
+child exe parent-test 1 1
+foreign exe name-failed 0 12345
+foreign exe atom-failed 0 12345
+child other parent-failed 0 12345
+foreign other nc stored=2 struct=2
+foreign other create stored=2 struct=2
+foreign other name 2 2
+foreign other nc stored=2 struct=2
+foreign other create stored=2 struct=2
+foreign other atom 2 2
+unknown class 0 12345
 local registered 1 1
 static null name 1 1
 static null atom 1 1

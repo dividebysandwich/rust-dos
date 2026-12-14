@@ -806,6 +806,46 @@ fn null_window_instance_selects_the_executable_for_parent_and_child() {
     assert_eq!(&r[2..], &[BASE, BASE]);
 }
 
+/// The "foreign" cases of fixtures/probe-window-instance. The class
+/// belongs to GDI32 alone. A null instance must not find it even by
+/// atom, and a failed lookup must leave the last error alone.
+#[test]
+fn win98_rejects_a_local_window_class_from_another_module() {
+    use Arg::*;
+    let mut d = data();
+    const WC: u32 = FREE;
+    put(&mut d, S_STATIC, b"OtherOnly\0");
+    put(&mut d, S_EDIT, b"GDI32.DLL\0");
+    let make = |name, instance| {
+        let mut window = parent();
+        window.1[1] = name;
+        window.1[10] = instance;
+        window
+    };
+    let calls = [
+        call("GetModuleHandleA", &[At(S_EDIT)]),
+        call("InterlockedExchange", &[At(WC + 4), Recorder]),
+        call("InterlockedExchange", &[At(WC + 16), Res(0)]),
+        call("RegisterClassA", &[At(WC)]),
+        call("GetLastError", &[]),
+        make(At(S_STATIC), I(0)),
+        make(Res(3), I(0)),
+        make(At(S_STATIC), I(BASE)),
+        call("GetLastError", &[]),
+        make(At(S_STATIC), Res(0)),
+    ];
+    put32(&mut d, WC + 36, data_address(&calls) + S_STATIC);
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("other_local", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[0], 0, "GDI32 module");
+    assert_ne!(r[3], 0, "class registered");
+    assert_eq!(&r[5..8], &[0, 0, 0]);
+    assert_eq!(r[8], r[4], "last error");
+    assert_ne!(r[9], 0, "explicit GDI32 instance");
+}
+
 fn send(hwnd: usize, msg: u32, wp: Arg, lp: Arg) -> Call {
     call("SendMessageA", &[Arg::Res(hwnd), Arg::I(msg), wp, lp])
 }

@@ -18,10 +18,23 @@ three-pixel bitmap in every case. The static child has an explicit
 executable instance on its parent in both runs.
 
 The `hook` lines compare the same two handles at HCBT_CREATEWND in a
-thread-local CBT hook. For the MDI child, the two numbers give the
-CREATESTRUCTA instance and MDICREATESTRUCTA owner at each message.
-The hook and both MDI messages report the executable twice with either
-input.
+thread-local CBT hook. For the MDI child, `mdi` calls CreateMDIWindowA
+and `message` sends WM_MDICREATE. The `mdi-window` pair gives the
+window and class modules. The next pair gives CREATESTRUCTA.hInstance
+and MDICREATESTRUCTA.hOwner. In both paths the two creation messages
+and both inputs give the executable in all four places.
+
+The `other parent` pair confirms the parent has GDI32's module handle
+and that the probe registered OtherOnly under that handle. The child
+uses the executable's Observe class. With a null or explicit executable
+instance it gets the executable in both creation messages and in
+GWL_HINSTANCE, even with this parent. Passing GDI32 explicitly fails.
+
+The `foreign` cases try OtherOnly by name and atom. Only an explicit
+GDI32 instance succeeds and gives that module in both messages. The
+`failed` rows and `unknown class` give the null window and GetLastError.
+Creating a window of a local class registered only for another module
+and creating one of an unknown class both leave the initial 12345 alone.
 
 The two registration flags show that a local Static class could shadow
 the system class, and that two local classes with the same name could
@@ -41,7 +54,7 @@ from a fallback to the system Static or the first local registration.
 In this folder with the x86 MSVC tools on PATH, make a 3 by 1 bitmap
 of our own, compile the resources and build the program.
 The program's XXH3-128 was
-`f92b633a31ebbd79b7a690813b7c83a7`. A rebuild may have a different hash.
+`9a087a6fcb4ee70b3374787ddf450f2b`. A rebuild may have a different hash.
 
 ```
 python -c "import struct;open('own.bmp','wb').write(struct.pack('<2sIHHIIiiHH6I',b'BM',66,0,0,54,40,3,1,1,24,0,12,0,0,0,0)+bytes(range(12)))"

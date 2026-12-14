@@ -118,11 +118,15 @@ pub fn is_class(state: &State, hwnd: u32, name: &str) -> bool {
         .is_some_and(|w| matches(state, w.class, &Name::Text(name.to_string())))
 }
 
-/// The class `name` that a window of the module `instance` in the process
-/// `pid` gets: a local class of that module, a global class, a system
-/// class; Windows 95 then takes a local class of another module of the
-/// process.
-pub fn find(state: &State, name: &Name, instance: u32, pid: u32) -> Option<u32> {
+/// Look for a local class of the window's module first. Keep the
+/// cross-module fallback for Win16 and the Windows 95 profile only.
+pub fn find(
+    state: &State,
+    name: &Name,
+    instance: u32,
+    pid: u32,
+    allow_other_local: bool,
+) -> Option<u32> {
     let found = |f: &dyn Fn(&Class) -> bool| {
         state
             .classes
@@ -138,7 +142,7 @@ pub fn find(state: &State, name: &Name, instance: u32, pid: u32) -> Option<u32> 
         .or_else(|| found(&|c| named(c) && c.global && c.pid == pid))
         .or_else(|| found(&|c| named(c) && c.system))
         .or_else(|| found(&|c| named(c) && c.global))
-        .or_else(|| found(&|c| named(c) && c.pid == pid))
+        .or_else(|| found(&|c| allow_other_local && named(c) && c.pid == pid))
 }
 
 /// The system class `name`'s place.

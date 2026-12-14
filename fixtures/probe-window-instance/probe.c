@@ -68,6 +68,7 @@ static LRESULT CALLBACK mdi(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCCREATE || msg == WM_CREATE) {
         CREATESTRUCTA *cs = (CREATESTRUCTA *)lp;
         MDICREATESTRUCTA *mcs = cs->lpCreateParams;
+        record("mdi-window", instance(w), module((HINSTANCE)GetClassLongA(w, GCL_HMODULE)));
         record(msg == WM_NCCREATE ? "mdi-nc" : "mdi-create",
                module(cs->hInstance), mcs ? module(mcs->hOwner) : -1);
     }
@@ -75,12 +76,17 @@ static LRESULT CALLBACK mdi(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 static void shadow(const char *name, ATOM atom, HINSTANCE h) {
-    HWND w = CreateWindowA(name, "", WS_POPUP, 0, 0, 20, 20, NULL, NULL, h, NULL);
-    record("name", instance(w), module((HINSTANCE)GetClassLongA(w, GCL_HMODULE)));
+    HWND w;
+    SetLastError(12345);
+    w = CreateWindowA(name, "", WS_POPUP, 0, 0, 20, 20, NULL, NULL, h, NULL);
+    if (!w) record("name-failed", 0, GetLastError());
+    else record("name", instance(w), module((HINSTANCE)GetClassLongA(w, GCL_HMODULE)));
     DestroyWindow(w);
+    SetLastError(12345);
     w = CreateWindowA(MAKEINTATOM(atom), "", WS_POPUP, 0, 0, 20, 20,
                       NULL, NULL, h, NULL);
-    record("atom", instance(w), module((HINSTANCE)GetClassLongA(w, GCL_HMODULE)));
+    if (!w) record("atom-failed", 0, GetLastError());
+    else record("atom", instance(w), module((HINSTANCE)GetClassLongA(w, GCL_HMODULE)));
     DestroyWindow(w);
 }
 
@@ -89,7 +95,8 @@ static void more(void) {
     CLIENTCREATESTRUCT client = {NULL, 1000};
     HWND frame, area, child;
     int i;
-    ATOM a, b;
+    ATOM a, b, foreign;
+    MDICREATESTRUCTA request = {0};
     other = GetModuleHandleA("GDI32");
     wc.hInstance = exe;
     wc.lpfnWndProc = mdi;
@@ -111,8 +118,47 @@ static void more(void) {
         child = CreateMDIWindowA("MdiProbe", "", WS_CHILD, 0, 0, 60, 50,
                                  area, h, 0);
         DestroyWindow(child);
+        test = i ? "message exe" : "message null";
+        request.szClass = "MdiProbe";
+        request.szTitle = "";
+        request.hOwner = h;
+        request.cx = 60;
+        request.cy = 50;
+        request.style = WS_CHILD;
+        child = (HWND)SendMessageA(area, WM_MDICREATE, 0, (LPARAM)&request);
+        DestroyWindow(child);
     }
     DestroyWindow(frame);
+
+    wc.hInstance = other;
+    wc.lpfnWndProc = observe;
+    wc.lpszClassName = "OtherOnly";
+    foreign = RegisterClassA(&wc);
+    frame = CreateWindowA("Static", "", WS_POPUP, 0, 0, 80, 80,
+                          NULL, NULL, other, NULL);
+    test = "other";
+    record("parent", module((HINSTANCE)GetWindowLongA(frame, GWL_HINSTANCE)),
+           !!foreign);
+    for (i = 0; i < 3; i++) {
+        HINSTANCE h = i == 2 ? other : i ? exe : NULL;
+        test = i == 2 ? "child other" : i ? "child exe" : "child null";
+        SetLastError(12345);
+        child = CreateWindowA("Observe", "", WS_CHILD, 0, 0, 20, 20,
+                              frame, NULL, h, NULL);
+        if (!child) record("parent-failed", 0, GetLastError());
+        else record("parent-test", instance(child),
+               module((HINSTANCE)GetClassLongA(child, GCL_HMODULE)));
+        DestroyWindow(child);
+        test = i == 2 ? "foreign other" : i ? "foreign exe" : "foreign null";
+        if (foreign) shadow("OtherOnly", foreign, h);
+    }
+    DestroyWindow(frame);
+    test = "unknown";
+    SetLastError(12345);
+    child = CreateWindowA("NoSuchClass", "", WS_POPUP, 0, 0, 20, 20,
+                          NULL, NULL, NULL, NULL);
+    record("class", !!child, GetLastError());
+    wc.hInstance = exe;
     wc.lpfnWndProc = DefWindowProcA;
     wc.lpszClassName = "Static";
     a = RegisterClassA(&wc);
