@@ -148,16 +148,37 @@ fn ic_get_info_of_a_bad_handle_is_an_error() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// A wildcard lookup keeps the last enumerated ICINFO even though
+/// the index is out of range (fixtures/probe-win16-icinstall).
+#[test]
+fn failed_wildcard_lookup_leaves_the_last_codec_in_icinfo() {
+    let mut code = Code::new();
+    code.push(0).push(0).push(0x7A78).push(0x7071);
+    code.emit(&[0x1E]).push(INFO).call("MSVIDEO", 200);
+    expect_ax(&mut code, 0, 2);
+    expect_word(&mut code, INFO, 296, 3);
+    expect_word(&mut code, INFO + 4, 0x6976, 4); // vidc
+    expect_word(&mut code, INFO + 6, 0x6364, 5);
+    expect_word(&mut code, INFO + 8, 0x7669, 6); // iv50
+    expect_word(&mut code, INFO + 10, 0x3035, 7);
+    expect_word(&mut code, INFO + 20, 0x104, 8);
+    code.emit(&[0xB0, 1]).exit_al();
+    let (exit, log) = run_with("vfw16_wildcard", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+fn expect_ax(code: &mut Code, value: u16, fail: u8) {
+    code.emit(&[0x3D, lo(value), hi(value)]);
+    or_fail(code, fail);
+}
+
 /// The callback in fixtures/probe-win16-icinstall gets ICM_GETINFO
 /// before DRV_OPEN, then its instance ID on messages and DRV_CLOSE.
 /// Removal leaves no entry, even after a second registration.
 #[test]
 fn installed_codec_receives_messages_until_closed_and_removed() {
-    fn expect_ax(code: &mut Code, value: u16, fail: u8) {
-        code.emit(&[0x3D, lo(value), hi(value)]);
-        or_fail(code, fail);
-    }
-
     fn pair(code: &mut Code) {
         // The probe's "test" and "qpxz".
         code.push(0x7473).push(0x6574).push(0x7A78).push(0x7071);

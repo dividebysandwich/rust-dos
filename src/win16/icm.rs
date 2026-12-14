@@ -258,14 +258,18 @@ fn enumerate(
             return Some(1);
         }
     }
-    if index >= 256 {
-        return Some(0);
+    if seen.is_empty() {
+        poke(cpu, at, &[0; INFO_SIZE as usize]);
+        prepare(cpu, ptr);
+        write_32(cpu, at + 4, u32::from_le_bytes(*b"vidc"));
     }
-    super::vfw::builtin_info(cpu, kind, index - seen.len() as u32, at)
+    super::vfw::builtin_index(cpu, kind, index - seen.len() as u32, at)
 }
 
 fn count_info(cpu: &Cpu, at: u32, seen: &mut Vec<u32>, index: u32) -> bool {
-    let handler = upper(super::read_32(cpu, at + 8));
+    // The returned keys are compared byte for byte, even though
+    // opening a codec by its registration key ignores case.
+    let handler = super::read_32(cpu, at + 8);
     if !seen.contains(&handler) {
         seen.push(handler);
     }
@@ -397,7 +401,10 @@ pub fn closes_on_release(cpu: &Cpu, handle: u16) -> bool {
 }
 
 pub fn free_library(cpu: &mut Cpu, module: u16, ctx: Context) -> Option<u32> {
-    if let Some([handle, proc, id]) = cpu.bus.win32.win16.icm.open.pop() {
+    // The last FreeLibrary closes outstanding instances in open order.
+    let entries = &mut cpu.bus.win32.win16.icm.open;
+    if !entries.is_empty() {
+        let [handle, proc, id] = entries.remove(0);
         let stack = thunk::stack16_for(cpu, &ctx);
         return Call {
             proc,

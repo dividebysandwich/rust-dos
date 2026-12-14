@@ -67,27 +67,46 @@ unless the callback wrote there. Unspecified padding isn't copied
 from Windows.
 
 The two procedures can report the same handler or distinct handlers.
-The second procedure prints "second". The probe checks exact lookup,
-zero type, enumeration, installing over MSVC, replacing a procedure
-under an upper-case key and sending to the old handle after removal.
-Flags 0 and 0x8000 fail without replacing an entry. Flags 3 succeed
-without replacing an existing callback. With flags 0x8001 the second
-callback replaces it. Removal also works with flags 1.
+The second procedure prints "second". When it reports the first key
+in upper case, index one contains the upper-case value. Identical
+keys occupy a single position. Opening by key still ignores case.
 
-The optional argument `null` does an ICInfo after installing a null
-procedure. On Windows 98 SE this stops the probe with an application
-fault after the successful install. Use a disposable machine. The
-normal run removes the null procedure without looking it up.
+The reference lists nine installed codecs, ending with IV50. An
+out-of-range index leaves the header and driver filename of the last
+entry, even with zero type and the test FourCC as index. The three
+"empty" checks report whether the first byte of each string is zero.
+An unmatched type yields an empty video header. The emulator lists
+its own available codecs, with IV50 after MSVC. It leaves the last
+entry from that list or from additional SYSTEM.INI entries.
+
+Flags 0 and 0x8000 fail without replacing an entry. Flags 3 succeed
+without replacing an existing callback. By themselves they add a
+visible entry that fails to open. With flags 0x8001 the second
+callback replaces the first. Removal also works with flags 1.
+
+The normal run removes a null procedure without looking it up. For
+the separate lookup, repeat the command above on a disposable copy
+with the extra argument `--put 'prb.c=C:\PRB\NULL.TAG'`, replacing
+`--done done` with `--settle 12` and changing the output filename to
+`results-null-win98se-86box.txt`. Only the presence of the tag is
+checked. Windows 98 SE showed an application fault. The log stops at
+the lookup marker, after installation succeeded and before the call
+could print its result or the final "returned" marker.
 
 ICLocate opens a decompressor and sends ICM_DECOMPRESS_QUERY with the
-original pointer. The probe tries a specific key, a default handler,
-fast decompression and rejection. Enumeration calls ICM_GETINFO
-again. The number of these calls depends on the installed codecs.
+original pointers. When the explicit handler differs from the input
+compression, it tries the explicit one first. If that DRV_OPEN fails,
+it tries the input compression. Both tests supply an output format.
+The probe also tries fast decompression and query rejection.
+Enumeration calls ICM_GETINFO again. The number of these calls
+depends on the installed codecs.
 
 The child instance finds the parent's registration. The final
-FreeLibrary sends DRV_CLOSE to an open callback. After reload, lookup
-fails and both sending and closing with the old handle give -8.
+FreeLibrary sends DRV_CLOSE to two open callbacks in opening order.
+After reload, lookup fails and both sending and closing with the old
+handle give -8.
 
-The regression program in `tests/win16/win16_vfw_tests.rs` checks the
-callback messages, both words of the instance ID and the LONG result.
-For the word-sized functions it checks only AX.
+The regression programs in `tests/win16/win16_vfw_tests.rs` check the
+last entry on wildcard lookup failure, the callback messages, both
+words of the instance ID and the LONG result. For the word-sized
+functions they check only AX.

@@ -20,7 +20,7 @@ static DWORD info[100];
 static unsigned calls;
 #define OTHER 0x74736574UL
 static int reject, fail_info, partial, refuse;
-static int different;
+static int different, reject_second;
 static DWORD instance = 7;
 typedef UINT (FAR PASCAL *LOCATE)(DWORD, DWORD, LPVOID, LPVOID, UINT);
 static LOCATE locate;
@@ -137,7 +137,8 @@ static LONG dispatch(DWORD id, UINT driver, UINT msg,
         return 0x12345678L;
     }
     if (msg == 0x400b) {
-        wsprintf(buf, "query=%u/%u\r\n", (LPVOID)a == info, !b);
+        wsprintf(buf, "query=%u/%u output=%u\r\n", (LPVOID)a == info, !b,
+                 (LPVOID)b == &info[16]);
         put(buf);
         return refuse ? -1 : 0;
     }
@@ -156,8 +157,12 @@ LONG CALLBACK _export second(DWORD id, UINT driver, UINT msg,
     LONG answer;
     put("second\r\n");
     answer = dispatch(id, driver, msg, a, b);
+    if (msg == 3 && reject_second) {
+        put("reject second open\r\n");
+        return 0;
+    }
     if (different && msg == 0x5002 && b >= 296)
-        ((DWORD FAR *)a)[2] = 0x746e7071UL;
+        ((DWORD FAR *)a)[2] = different == 2 ? 0x5a585051UL : 0x746e7071UL;
     return answer;
 }
 
@@ -192,6 +197,8 @@ static void snapshot(void)
     put(buf);
     wsprintf(buf, "version=%08lX icm=%08lX edge=%u\r\n",
              info[4], info[5], info[74] == 0x5a5a5a5aUL);
+    put(buf);
+    wsprintf(buf, "empty=%u/%u/%u\r\n", !p[24], !p[40], !p[168]);
     put(buf);
     wsprintf(buf, "name=%u/%u desc=%u/%u file=%u/%u last=%u\r\n",
              p[24] == 'Q', p[25] == 90, !p[40], p[41] == 90,
@@ -254,6 +261,50 @@ static void identify(DWORD kind, DWORD key)
     result("found", lookup(kind, key, info));
     result("ours", info[2] == TEST);
     result("another key", info[2] == 0x746e7071UL);
+    result("upper key", info[2] == 0x5a585051UL);
+}
+
+static void priority(FARPROC f2, DWORD another)
+{
+    UINT h;
+    put("two locate candidates\r\n");
+    install(VIDEO, another, (LPARAM)f2, NULL, FUNCTION);
+    different = 1;
+    info[16] = 40;
+    info[17] = info[18] = 16;
+    info[19] = 0x00180001UL;
+    info[4] = TEST;
+    h = locate(VIDEO, another, info, &info[16], 2);
+    result("preferred", !!h);
+    if (h) close_codec(h);
+    reject_second = 1;
+    h = locate(VIDEO, another, info, &info[16], 2);
+    result("open fallback", !!h);
+    if (h) close_codec(h);
+    reject_second = different = 0;
+    erase(VIDEO, another, 0);
+}
+
+/* Record handler FourCCs only. Compare the final header and string
+ * content without writing any installed driver's strings to the log.
+ */
+static void exhaustion(DWORD kind)
+{
+    DWORD old[74], index;
+    memset(old, 0, sizeof(old));
+    for (index = 0; index < 256; ++index) {
+        memset(info, 0x5a, sizeof(info));
+        if (!lookup(kind, index, info)) break;
+        wsprintf(buf, "index=%lu handler=%08lX\r\n", index, info[2]);
+        put(buf);
+        memcpy(old, info, sizeof(old));
+    }
+    snapshot();
+    if (index && index < 256) {
+        result("same header", !memcmp(old, info, 24));
+        result("same file", !_fmemcmp((LPSTR)info + 168, (LPSTR)old + 168,
+                                     lstrlen((LPSTR)old + 168) + 1));
+    }
 }
 
 static void cases(FARPROC f, FARPROC f2)
@@ -261,6 +312,8 @@ static void cases(FARPROC f, FARPROC f2)
     UINT h, located;
     DWORD upper = 0x43444956UL, key = 0x5a585051UL;
     DWORD another = 0x746e7071UL, msvc = 0x4356534dUL;
+    put("enumerate installed\r\n");
+    exhaustion(VIDEO);
     put("two entries\r\n");
     result("first install", install(VIDEO, TEST, (LPARAM)f, NULL, FUNCTION));
     result("another", install(VIDEO, another, (LPARAM)f2, NULL, FUNCTION));
@@ -272,16 +325,26 @@ static void cases(FARPROC f, FARPROC f2)
     identify(VIDEO, 0);
     identify(VIDEO, 1);
     identify(VIDEO, 2);
+    different = 2;
+    put("same handler different case\r\n");
+    identify(VIDEO, 0);
+    identify(VIDEO, 1);
     different = 0;
     identify(VIDEO, another);
     identify(VIDEO, 0x6E6E6E6EUL);
     identify(OTHER, 0);
+    snapshot();
     h = open_codec(VIDEO, another, 2);
     result("second open", !!h);
     if (h) close_codec(h);
     identify(0, 0);
     identify(0, 1);
     identify(0, TEST);
+    snapshot();
+    identify(0, 250);
+    snapshot();
+    identify(VIDEO, 250);
+    snapshot();
     identify(upper, key);
     h = open_codec(upper, key, 2);
     result("opened uppercase", !!h);
@@ -303,9 +366,15 @@ static void cases(FARPROC f, FARPROC f2)
     identify(VIDEO, TEST);
     result("combined", install(VIDEO, TEST, (LPARAM)f2, NULL, 3));
     identify(VIDEO, TEST);
+    h = open_codec(VIDEO, TEST, 2);
+    result("combined open", !!h);
+    if (h) close_codec(h);
     erase(VIDEO, TEST, 0);
     result("combined alone", install(VIDEO, TEST, (LPARAM)f2, NULL, 3));
     identify(VIDEO, TEST);
+    h = open_codec(VIDEO, TEST, 2);
+    result("alone open", !!h);
+    if (h) close_codec(h);
     erase(VIDEO, TEST, 0);
     install(VIDEO, TEST, (LPARAM)f, NULL, FUNCTION);
     result("unknown", install(VIDEO, TEST, (LPARAM)f2, NULL, 0x8000));
@@ -340,6 +409,7 @@ static void cases(FARPROC f, FARPROC f2)
     located = locate(VIDEO, TEST, info, NULL, 3);
     result("located fast", !!located);
     if (located) close_codec(located);
+    priority(f2, another);
     refuse = 1;
     located = locate(VIDEO, TEST, info, NULL, 2);
     result("located refused", !!located);
@@ -350,13 +420,17 @@ static void cases(FARPROC f, FARPROC f2)
 
 static void shared(FARPROC f)
 {
-    UINT h;
+    UINT h, h2;
     put("child task\r\n");
     install(VIDEO, TEST, (LPARAM)f, NULL, FUNCTION);
     result("child started", WinExec("C:\\PRB\\PRB.EXE child", SW_HIDE) >= 32);
     Yield();
     h = open_codec(VIDEO, TEST, 2);
     result("held", !!h);
+    instance = 8;
+    h2 = open_codec(VIDEO, TEST, 2);
+    result("held second", !!h2);
+    instance = 7;
     FreeLibrary(lib);
     result("held loaded", !!GetModuleHandle("MSVIDEO"));
     lib = LoadLibrary("MSVIDEO.DLL");
@@ -410,6 +484,12 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     decompress = (DECOMPRESS)GetProcAddress(lib, MAKEINTRESOURCE(230));
     if (send_codec && install && erase && lookup && open_codec && close_codec
         && locate && message && decompress && get_info) {
+        if (OpenFile("C:\\PRB\\NULL.TAG", &of, OF_EXIST) != HFILE_ERROR) {
+            result("null", install(VIDEO, TEST, 0, NULL, FUNCTION));
+            identify(VIDEO, TEST);
+            put("returned\r\n");
+            return 0;
+        }
         result("other type", install(OTHER, TEST, (LPARAM)f, NULL, FUNCTION));
         check(OTHER, TEST);
         result("remove other", erase(OTHER, TEST, 0));
@@ -448,7 +528,6 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         check(VIDEO, TEST);
         result("remove lowercase", erase(VIDEO, TEST, 0));
         result("null", install(VIDEO, TEST, 0, NULL, FUNCTION));
-        if (!lstrcmpi(cmd, "null")) identify(VIDEO, TEST);
         result("remove null", erase(VIDEO, TEST, 0));
         result("invalid", install(VIDEO, TEST, (LPARAM)f, NULL, 0));
         result("remove invalid", erase(VIDEO, TEST, 0));

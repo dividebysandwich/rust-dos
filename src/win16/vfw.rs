@@ -313,6 +313,42 @@ fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     icm::info(cpu, kind, handler, ptr)
 }
 
+/// Index lookups walk the installed codecs after the registered
+/// procedures. Even a failed lookup leaves the last entry in ICINFO.
+/// Windows 98 SE puts MSVC before IV50 (probe-win16-icinstall). List
+/// only the codecs we have, then any additional SYSTEM.INI entries.
+pub(super) fn builtin_index(cpu: &mut Cpu, kind: u32, index: u32, at: u32) -> Option<u32> {
+    let Some((block, wide)) = scratch(cpu, ICINFO_32) else {
+        return Some(0);
+    };
+    let installed = crate::win32::vfw::codec::INSTALLED;
+    let iv50 = installed.iter().position(|(key, _)| *key == b"iv50");
+    let mut found = 0;
+    let mut any = false;
+    for i in 0..=index.min(255) {
+        let slot = match iv50 {
+            Some(last) if i as usize >= last && (i as usize) < installed.len() => {
+                if i as usize + 1 == installed.len() {
+                    last as u32
+                } else {
+                    i + 1
+                }
+            }
+            _ => i,
+        };
+        if msvfw32::ic_info(cpu, &[kind, slot, wide]) != Some(1) {
+            break;
+        }
+        any = true;
+        found = u32::from(i == index);
+    }
+    if any {
+        icinfo_to_16(cpu, wide, at);
+    }
+    super::global::free(cpu, block);
+    Some(found)
+}
+
 pub(super) fn builtin_info(cpu: &mut Cpu, kind: u32, handler: u32, at: u32) -> Option<u32> {
     let Some((block, wide)) = scratch(cpu, ICINFO_32) else {
         return Some(0);
