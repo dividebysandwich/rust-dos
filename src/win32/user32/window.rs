@@ -887,6 +887,12 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (style, x, y, cx, cy, menu)
     };
     let state = user(cpu);
+    // Windows 98 SE refuses a bad menu before HCBT_CREATEWND and
+    // preserves the last error. WS_CHILD exempts even a window that
+    // also has WS_POPUP (fixtures/probe-window-instance).
+    if !legacy && style & WS_CHILD == 0 && menu != 0 && !super::menu::exists(state, menu) {
+        return Some(0);
+    }
     // The CREATESTRUCT keeps the parent the window was given, also when
     // that is a child window and the top-level window above it becomes
     // the owner (G of fixtures/probe-child-popup).

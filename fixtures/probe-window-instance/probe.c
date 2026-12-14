@@ -219,6 +219,35 @@ void entry(void) {
         check(w, c);
         DestroyWindow(w);
     }
+    w = CreateWindowA("Static", "", WS_POPUP, 0, 0, 30, 30,
+                      NULL, NULL, exe, NULL);
+    hook = SetWindowsHookExA(WH_CBT, on_create, NULL, GetCurrentThreadId());
+    for (i = 0; i < 10; i++) {
+        HMENU menu = i == 1 ? CreateMenu() : i == 0 ? NULL : (HMENU)1;
+        DWORD style = i == 3 ? WS_CHILD : i == 4 ? WS_POPUP :
+                      WS_BORDER | WS_VSCROLL | LBS_NOTIFY;
+        test = i == 0 ? "no menu" : i == 1 ? "valid menu" :
+               i == 2 ? "invalid menu" : i == 3 ? "child id" :
+               i == 4 ? "invalid popup" : "invalid exe";
+        if (i >= 6) {
+            menu = i == 6 ? (HMENU)w : i == 7 ? (HMENU)42 :
+                   i == 8 ? (HMENU)1 : CreateMenu();
+            style = WS_POPUP | (i == 8 ? WS_CHILD : 0);
+            test = i == 6 ? "window as menu" : i == 7 ? "bad number" :
+                   i == 8 ? "popup child" : "valid custom";
+        }
+        SetLastError(12345);
+        c = CreateWindowA(i >= 6 ? "Observe" : "ListBox", "", style,
+                          0, 0, 100, 100,
+                          i == 3 ? w : NULL, menu, i == 5 ? exe : NULL, NULL);
+        record("created/error", !!c, GetLastError());
+        if (c) {
+            record("instance", instance(c), 0);
+            DestroyWindow(c);
+        }
+    }
+    UnhookWindowsHookEx(hook);
+    DestroyWindow(w);
     more();
     WriteFile(file, "done\r\n", 6, &wrote, NULL);
     CloseHandle(file);

@@ -16,6 +16,30 @@ modal indirect exe parent=1 child=1 width=3
 modeless exe parent=1 child=1 width=3
 modeless indirect exe parent=1 child=1 width=3
 child exe parent=1 child=1 width=3
+no menu cbt 1 1
+no menu created/error 1 12345
+no menu instance 1 0
+valid menu cbt 1 1
+valid menu created/error 1 12345
+valid menu instance 1 0
+invalid menu created/error 0 12345
+child id cbt 1 1
+child id created/error 1 12345
+child id instance 1 0
+invalid popup created/error 0 12345
+invalid exe created/error 0 12345
+window as menu created/error 0 12345
+bad number created/error 0 12345
+popup child cbt 1 1
+popup child nc stored=1 struct=1
+popup child create stored=1 struct=1
+popup child created/error 1 12345
+popup child instance 1 0
+valid custom cbt 1 1
+valid custom nc stored=1 struct=1
+valid custom create stored=1 struct=1
+valid custom created/error 1 12345
+valid custom instance 1 0
 hook null cbt 1 1
 hook null nc stored=1 struct=1
 hook null create stored=1 struct=1

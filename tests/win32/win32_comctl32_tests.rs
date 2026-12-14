@@ -806,6 +806,37 @@ fn null_window_instance_selects_the_executable_for_parent_and_child() {
     assert_eq!(&r[2..], &[BASE, BASE]);
 }
 
+/// Windows 98 SE rejects an invalid menu before creating a top-level
+/// window, even one with a null instance. A child takes the same
+/// argument as an ID (fixtures/probe-window-instance).
+#[test]
+fn win98_rejects_an_invalid_menu_but_accepts_a_child_id() {
+    use Arg::*;
+    let mut d = data();
+    strings(&mut d);
+    let with_menu = |menu| {
+        let mut window = parent();
+        window.1[9] = menu;
+        window
+    };
+    let calls = [
+        parent(),
+        call("GetLastError", &[]),
+        with_menu(I(1)),
+        with_menu(Res(0)),
+        call("GetLastError", &[]),
+        child(S_STATIC, 0, 20, 10, 0, 1),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("invalid_menu", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[0], 0);
+    assert_eq!(&r[2..4], &[0, 0]);
+    assert_eq!(r[1], r[4], "last error");
+    assert_ne!(r[5], 0, "child with ID 1");
+}
+
 /// The "foreign" cases of fixtures/probe-window-instance. The class
 /// belongs to GDI32 alone. A null instance must not find it even by
 /// atom, and a failed lookup must leave the last error alone.

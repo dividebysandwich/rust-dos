@@ -50,12 +50,29 @@ just as an explicit executable handle did. An explicit GDI32 handle
 chose a different class in both cases. This distinguishes the lookup
 from a fallback to the system Static or the first local registration.
 
+## Menu handles during creation
+
+Wine's user32 win.c test_params creates a ListBox with menu handle 1.
+With the executable now in GWL_HINSTANCE, its later z-order checks
+count that window if it survives. The probe checks the same style and
+menu argument with a null and an explicit executable instance. Each
+created/error line gives success and the last error, set to 12345
+before the call. Each instance line gives GWL_HINSTANCE and a zero
+placeholder.
+
+Windows 98 SE refuses the window with either instance, leaving the
+last error unchanged and sending no HCBT_CREATEWND. The same holds for
+a popup ListBox and for our own popup class with a window handle or
+42 as the menu. Valid menus and a null menu succeed. A child accepts
+ID 1. With WS_CHILD and WS_POPUP together, the window still succeeds
+with 1 even though it has no parent.
+
 ## Repeating it
 
 In this folder with the x86 MSVC tools on PATH, make a 3 by 1 bitmap
 of our own, compile the resources and build the program.
 The program's XXH3-128 was
-`9a087a6fcb4ee70b3374787ddf450f2b`. A rebuild may have a different hash.
+`3d0548057a0b572cb7024d6fd9bb8ef4`. A rebuild may have a different hash.
 
 ```
 python -c "import struct;open('own.bmp','wb').write(struct.pack('<2sIHHIIiiHH6I',b'BM',66,0,0,54,40,3,1,1,24,0,12,0,0,0,0)+bytes(range(12)))"
