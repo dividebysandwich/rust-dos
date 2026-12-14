@@ -31,7 +31,8 @@ instance it gets the executable in both creation messages and in
 GWL_HINSTANCE, even with this parent. Passing GDI32 explicitly fails.
 
 The `foreign` cases try OtherOnly by name and atom. Only an explicit
-GDI32 instance succeeds and gives that module in both messages. The
+GDI32 instance succeeds. Both creation messages report non-null,
+non-executable handles, and the class module is GDI32. The
 `failed` rows and `unknown class` give the null window and GetLastError.
 Creating a window of a local class registered only for another module
 and creating one of an unknown class both leave the initial 12345 alone.
