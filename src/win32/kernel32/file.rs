@@ -430,6 +430,9 @@ pub(super) fn read_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if n != 0 && (buffer == 0 || !allows(cpu, buffer, n, true)) {
         return bad_buffer(cpu, read);
     }
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        return super::pipe::transfer(cpu, id, buffer, n, read, false);
+    }
     let Some(open) = open_or_fail(cpu, handle) else {
         return Some(FALSE);
     };
@@ -518,6 +521,12 @@ pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, buffer, n, written, overlapped] = args else {
         unreachable!()
     };
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        if n != 0 && (buffer == 0 || !allows(cpu, buffer, n, false)) {
+            return bad_buffer(cpu, written);
+        }
+        return super::pipe::transfer(cpu, id, buffer, n, written, true);
+    }
     // Windows 9x checks the buffer first, without a page fault. It
     // reports writing all of a NULL buffer, and writes nothing here.
     if n != 0 && buffer == 0 && open_or_fail(cpu, handle).is_some() {
@@ -685,8 +694,11 @@ pub(super) fn get_file_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(size_of(&cpu.bus.disk, open.sft))
 }
 
-/// Disk files, and the character devices (the console, NUL, the ports).
+/// Disk files, character devices and anonymous pipes.
 pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if super::pipe::endpoint(cpu, args[0]).is_some() {
+        return Some(3); // FILE_TYPE_PIPE
+    }
     let Some(open) = open_or_fail(cpu, args[0]) else {
         return Some(FILE_TYPE_UNKNOWN);
     };
@@ -697,8 +709,7 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// PeekNamedPipe(handle, buffer, size, read, available, left): what a
-/// pipe holds, without taking it. There are no pipes here, so it fails
-/// and writes nothing, with the errors Windows 98 SE gives for handles
+/// pipe holds, without taking it. It fails and writes nothing for handles
 /// that aren't pipes (fixtures/probe-kernel32-win98): ERROR_INVALID_HANDLE
 /// for a file, the console, the pseudo-handles of GetCurrentThread and
 /// GetCurrentProcess and a handle that isn't open; ERROR_ACCESS_DENIED for
@@ -710,6 +721,9 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// and the others ERROR_ACCESS_DENIED.
 pub(super) fn peek_named_pipe(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        return super::pipe::peek(cpu, id, args);
+    }
     let pseudo = handle == object::CURRENT_PROCESS || handle == object::CURRENT_THREAD;
     let error = match object::kind_of(cpu, handle) {
         _ if pseudo => ERROR_INVALID_HANDLE,

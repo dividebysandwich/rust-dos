@@ -105,6 +105,19 @@ pub enum Kind {
         name: String,
         unload: crate::savestate::Since<{ super::vxdldr::VXD_SAVED }, bool>,
     },
+    /// Only the read end owns the bytes. Its peer goes away on the last
+    /// close of the write end, leaving the bytes available to drain.
+    PipeRead {
+        writer: Option<u32>,
+        capacity: u32,
+        data: Vec<u8>,
+        head: u32,
+    },
+    /// A blocked WriteFile resumes where it stopped (thread, bytes).
+    PipeWrite {
+        reader: Option<u32>,
+        pending: Vec<(u32, u32)>,
+    },
 }
 
 /// A file or directory a search found, as WIN32_FIND_DATA has it.
@@ -198,7 +211,20 @@ impl Objects {
                     Kind::Mapping { .. } => self.went = true,
                     _ => {}
                 }
+                // Sever both directions before the slot can be reused.
+                let peer = match object.kind {
+                    Kind::PipeRead { writer, .. } => writer,
+                    Kind::PipeWrite { reader, .. } => reader,
+                    _ => None,
+                };
                 *slot = None;
+                if let Some(peer) = peer.and_then(|id| self.get_mut(id)) {
+                    match &mut peer.kind {
+                        Kind::PipeRead { writer, .. } => *writer = None,
+                        Kind::PipeWrite { reader, .. } => *reader = None,
+                        _ => {}
+                    }
+                }
             }
         }
     }
@@ -217,6 +243,9 @@ impl Objects {
 pub struct Handles {
     /// Each handle's object, by its index.
     handles: Vec<Option<u32>>,
+    /// Pipe handles excluded from ordinary inheritance. Explicit standard
+    /// handles follow STARTF_USESTDHANDLES independently on Windows 98.
+    private: crate::savestate::Since<180, Vec<u32>>,
 }
 
 impl Handles {
@@ -268,8 +297,17 @@ impl Handles {
     /// of. None if there is no such handle.
     pub fn remove(&mut self, handle: u32) -> Option<u32> {
         let id = self.of(handle)?;
+        self.private.retain(|&h| h != handle);
         self.handles[(handle / 4 - 1) as usize] = None;
         Some(id)
+    }
+
+    pub fn exclude_from_inheritance(&mut self, handle: u32) {
+        self.private.push(handle);
+    }
+
+    pub fn inheritable(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.iter().filter(|(h, _)| !self.private.contains(h))
     }
 
     /// The handles there are, with their objects.
@@ -366,6 +404,16 @@ pub fn resolve(cpu: &mut Cpu, handle: u32) -> Option<u32> {
     }
 }
 
+/// Windows 98 SE rejects a wait on either pipe end, even when the pipe
+/// has data or the writer has closed (fixtures/probe-win98-pipe).
+pub fn waitable(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    let id = resolve(cpu, handle)?;
+    match objects(cpu).get(id)?.kind {
+        Kind::PipeRead { .. } | Kind::PipeWrite { .. } => None,
+        _ => Some(id),
+    }
+}
+
 /// The kind of the object `handle` names, if it is one.
 pub fn kind_of(cpu: &mut Cpu, handle: u32) -> Option<Kind> {
     let id = resolve(cpu, handle)?;
@@ -402,6 +450,8 @@ crate::win32::state_variants!(Kind {
     },
     Snapshot { lists, next },
     Vxd { name, unload },
+    PipeRead { writer, capacity, data, head },
+    PipeWrite { reader, pending },
 });
 crate::state_fields!(FindEntry {
     attributes,
@@ -413,7 +463,7 @@ crate::state_fields!(FindEntry {
 });
 crate::state_fields!(Object { kind, name, refs });
 crate::state_fields!(Objects { objects, closed } skip { went });
-crate::state_fields!(Handles { handles });
+crate::state_fields!(Handles { handles, private });
 
 #[cfg(test)]
 mod tests {

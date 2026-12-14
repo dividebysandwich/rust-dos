@@ -3675,6 +3675,108 @@ fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
+/// A duplicate keeps the pipe alive. Reusing the closed writer's slot
+/// for another pipe must not reconnect either end to the old pipe.
+#[test]
+fn closing_the_last_pipe_writer_leaves_only_the_unread_bytes() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "GetCurrentProcess",
+        "DuplicateHandle",
+        "CloseHandle",
+        "ReadFile",
+        "WriteFile",
+        "PeekNamedPipe",
+        "GetLastError",
+        "WaitForSingleObject",
+    ];
+    let mut data = [0; 48];
+    data[24..28].copy_from_slice(b"ABCD");
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(f("CreatePipe"))?;
+        expect_eax(a, fail, 1, 1)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 5, u32::MAX)?;
+        a.call(f("GetLastError"))?;
+        expect_eax(a, fail, 6, 6)?;
+        a.call(f("GetCurrentProcess"))?;
+        a.push(2)?; // DUPLICATE_SAME_ACCESS
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(8) as u32)?;
+        a.push(eax)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.push(eax)?;
+        a.call(f("DuplicateHandle"))?;
+        expect_eax(a, fail, 2, 1)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.call(f("CloseHandle"))?;
+        expect_eax(a, fail, 3, 1)?;
+        for (i, (name, handle, size, error, count)) in [
+            ("ReadFile", 8, 1, 5, 0),
+            ("WriteFile", 0, 1, 5, 0),
+            ("WriteFile", 8, 4, 0, 4),
+            ("ReadFile", 0, 2, 0, 2),
+            ("ReadFile", 0, 8, 0, 2),
+            ("ReadFile", 0, 8, 109, 0),
+            ("WriteFile", 16, 0, 0, 0),
+            ("WriteFile", 16, 1, 109, 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // Close the duplicate just before draining the last bytes.
+            if i == 4 {
+                a.push(dword_ptr(l.at(8)))?;
+                a.call(f("CloseHandle"))?;
+                a.push(64)?;
+                a.push(0)?;
+                a.push(l.at(16) as u32)?;
+                a.push(l.at(12) as u32)?;
+                a.call(f("CreatePipe"))?;
+                expect_eax(a, fail, 4, 1)?;
+                a.push(dword_ptr(l.at(12)))?;
+                a.call(f("CloseHandle"))?;
+            }
+            let check = 10 * (i as i32 + 1);
+            a.mov(dword_ptr(l.at(20)), -1)?;
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(size)?;
+            a.push(l.at(if name == "WriteFile" { 24 } else { 32 }) as u32)?;
+            a.push(dword_ptr(l.at(handle)))?;
+            a.call(f(name))?;
+            expect_eax(a, fail, check, u32::from(error == 0))?;
+            if error != 0 {
+                a.call(f("GetLastError"))?;
+                expect_eax(a, fail, check + 1, error)?;
+            }
+            expect_dword(a, fail, check + 2, l.at(20), count)?;
+        }
+        expect_dword(a, fail, 90, l.at(32), 0x4443)?;
+        a.push(0)?;
+        a.push(l.at(20) as u32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(f("PeekNamedPipe"))?;
+        expect_eax(a, fail, 91, 1)?;
+        expect_dword(a, fail, 92, l.at(20), 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_duplicate", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
 /// PeekNamedPipe on a non-pipe writes nothing. Windows 98 SE gives
 /// ERROR_INVALID_HANDLE for a file, NULL, a handle that isn't open,
 /// INVALID_HANDLE_VALUE and the thread and process pseudo-handles. An

@@ -19,6 +19,7 @@ mod memory;
 mod message;
 pub(super) mod module;
 pub(crate) mod path;
+mod pipe;
 mod process;
 pub use process::ProgramInLine;
 mod profile;
@@ -1054,6 +1055,7 @@ static APIS: &[Api] = &[
     // Windows 98's ThunkInitLS, which it exports by ordinal only
     // (flat.rs).
     stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
+    stdcall("CreatePipe", 197, 4, pipe::create),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
