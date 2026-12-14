@@ -934,8 +934,8 @@ fn is_gdi_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Kind::Palette { .. } => 4,
         Kind::Bitmap { .. } => 5,
         Kind::Region { .. } => 6,
-        Kind::Dc { dc } if dc.kind == dc::INFO || dc.print.as_ref().is_some_and(|p| p.info) => 8,
-        Kind::Dc { .. } => 7,
+        Kind::Dc { dc } if dc.kind == dc::INFO => 8,
+        Kind::Dc { dc } if matches!(dc.kind, dc::DISPLAY | dc::MEMORY | dc::WINDOW) => 7,
         _ => obj.type_of(),
     })
 }
@@ -957,51 +957,47 @@ fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
         && args[3] != 0
         && crate::win32::user32::string_at(cpu, args[0])?.eq_ignore_ascii_case("DIRDIB")
     {
-        if !has_dirdib(cpu) {
+        let Some(driver) = load_dirdib(cpu) else {
             return Some(0);
+        };
+        let hdc = crate::win32::gdi32::bitmap::packed_dc(cpu, args[3], info, driver);
+        if hdc == 0 {
+            super::module::release(cpu, driver);
         }
-        return Some(crate::win32::gdi32::bitmap::packed_dc(cpu, args[3], info));
+        return Some(hdc);
     }
     go(cpu, if info { "CreateICA" } else { "CreateDCA" }, args)
 }
 
-/// The driver is a Win16 library whose module name is DIB. The projector
-/// loads it before CreateDC, but GDI can also find it on disk.
-fn has_dirdib(cpu: &mut Cpu) -> bool {
+/// Each DIRDIB context holds a module reference until DeleteDC.
+/// The supplied driver can already be loaded from a private directory.
+/// GDI emulates the device here without calling its native entry points.
+fn load_dirdib(cpu: &mut Cpu) -> Option<u16> {
     use super::module;
     use rust_dos_ne as ne;
 
-    // A DLL named DIB with no driver entry points is not a device.
-    let driver = |file: &[u8]| {
-        ne::Module::parse(file).is_ok_and(|m| {
-            m.is_dll()
-                && m.name().eq_ignore_ascii_case("DIB")
+    let dir = module::task_dir(cpu);
+    let file = "DIRDIB.DRV";
+    let index = module::load(cpu, file, &dir, &mut Vec::new()).ok()?;
+    let m = &cpu.bus.win32.win16.modules[index];
+    let handle = m.handle;
+    // A DLL named DIB with no driver entry points is unsupported.
+    if module::loaded_from(m, file)
+        && m.name == "DIB"
+        && ne::Module::parse(&m.file).is_ok_and(|image| {
+            image.is_dll()
                 && ["ENABLE", "DISABLE", "BITBLT", "PIXEL"].iter().all(|name| {
                     matches!(
-                        m.ordinal_of(name).and_then(|n| m.entry(n)),
+                        image.ordinal_of(name).and_then(|n| image.entry(n)),
                         Some(ne::Entry::Code { .. })
                     )
                 })
         })
-    };
-    let file = "DIRDIB.DRV";
-    if let Some(m) = cpu
-        .bus
-        .win32
-        .win16
-        .modules
-        .iter()
-        .find(|m| module::loaded_from(m, file))
     {
-        return driver(&m.file);
+        return Some(handle);
     }
-    let dir = module::task_dir(cpu);
-    for path in module::search_paths(cpu, file, &dir) {
-        if let Some(bytes) = cpu.peek_program_file(&path) {
-            return driver(&bytes);
-        }
-    }
-    false
+    module::release(cpu, handle);
+    None
 }
 
 /// ResetDC(hdc, devmode): a printer DC takes the DEVMODE's orientation;

@@ -857,6 +857,9 @@ fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
         .call("GDI", CREATE_DC)
         .emit(&[0x8B, 0xF8]); // mov di,ax
     expect_positive(&mut code, 2);
+    let during = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+    expect_positive(&mut code, 15);
     code.emit(&[0x57]).call("GDI", 462); // IsGDIObject
     expect_ax(&mut code, 7, 10);
     code.emit(&[0x57]).push(7).push(9).call("GDI", 51); // CreateCompatibleBitmap
@@ -884,11 +887,17 @@ fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
     expect_ax(&mut code, 255, 7);
     code.emit(&[0x57]).call("GDI", 68); // DeleteDC
     expect_ax(&mut code, 1, 8);
+    let after = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47);
+    expect_ax(&mut code, 0, 16);
     code.emit(&[0x8B, 0x84, 0x10, 0x04]); // mov ax,[si+1040]
     expect_ax(&mut code, 1, 9);
     code.emit(&[0xB0, 1]).exit_al();
     code.patch(at, code.here());
     code.emit(b"DIRDIB\0");
+    code.patch(during, code.here());
+    code.patch(after, code.here());
+    code.emit(b"DIB\0");
     let exe = program(&code, CODE);
     let (exit, log) = run("dirdib_missing", exe.clone());
     assert_eq!(exit, 2, "{log}");

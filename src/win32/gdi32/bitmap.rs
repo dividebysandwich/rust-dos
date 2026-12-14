@@ -486,9 +486,12 @@ pub fn free_dib_bits(cpu: &mut Cpu, bits: u32, section: u32, offset: u32) {
 /// Win16 DIRDIB takes a packed DIB. Its rows follow the colour table
 /// in the caller's own block, so drawing must update them in place.
 /// See fixtures/probe-win16-dib-driver.
-pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool) -> u32 {
+pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool, driver: u16) -> u32 {
     use super::dc;
 
+    let Some(table) = at.checked_add(40) else {
+        return 0;
+    };
     if !cpu.bus.guest_probe(at, 40, false)
         || cpu.bus.guest_read_32(at) != 40
         || cpu.bus.guest_read_16(at + 12) != 1
@@ -497,16 +500,32 @@ pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool) -> u32 {
     {
         return 0;
     }
-    let Some(info) = read_info(cpu, at, DIB_RGB_COLORS, 0) else {
+    let width = cpu.bus.guest_read_32(at + 4) as i32;
+    let info = if width <= 0 {
+        // A nonpositive width gives an empty clip. Keep the signed
+        // device dimensions apart from the empty bitmap.
+        DibInfo {
+            height: cpu.bus.guest_read_32(at + 8) as i32,
+            bpp: cpu.bus.guest_read_16(at + 14) as u32,
+            ..DibInfo::default()
+        }
+    } else if let Some(info) = read_info(cpu, at, DIB_RGB_COLORS, 0) {
+        info
+    } else {
         return 0;
     };
-    if info.width <= 0 || info.height == 0 {
-        return 0;
-    }
-    let Some(bits) = at.checked_add(40 + table_bytes(&info, DIB_RGB_COLORS)) else {
+    // Only the addressable colours are read, but the rows follow the
+    // full declared table even when biClrUsed exceeds the depth's limit.
+    let used = cpu.bus.guest_read_32(at + 32);
+    let entries = if used == 0 { 1 << info.bpp } else { used };
+    let Some(bits) = entries.checked_mul(4).and_then(|n| table.checked_add(n)) else {
         return 0;
     };
-    if !information && !cpu.bus.guest_probe(bits, info.bits_size() as usize, true) {
+    if !information
+        && width > 0
+        && info.height > 0
+        && !cpu.bus.guest_probe(bits, info.bits_size() as usize, true)
+    {
         return 0;
     }
     let mut header = vec![0; 40];
@@ -538,9 +557,9 @@ pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool) -> u32 {
         return 0;
     }
     dc::with(cpu, hdc, |d| {
-        d.flags = dc::PACKED_DIB;
+        d.flags = dc::PACKED_DIB | u32::from(driver);
         d.attrs.bitmap = handle;
-        *d.attrs.bitmap_size = Some((info.width, info.height));
+        *d.attrs.bitmap_size = Some((width, info.height));
     });
     hdc
 }

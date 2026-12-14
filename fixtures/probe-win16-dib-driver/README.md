@@ -54,8 +54,36 @@ As a separate negative control, build a Win16 library with no exports.
     wlink format windows dll name DIB.DLL file empty.obj
 
 Run MORE.EXE on another isolated copy with DIB.DLL supplied under the
-same guest filename as the driver. On Windows 98 SE the program stopped
-with an illegal operation before completing a result. The emulator
-rejects this unsupported library. Its driver check looks for named
-device entry points. This is a recognition rule, not a claim about
-which subset of exports suffices for Windows to load a driver.
+same guest filename as the driver. This run on Windows 98 SE yielded
+no completed log. It does not establish a Windows return value. The
+emulator chooses to reject this unsupported library. Requiring named
+device entry points is a recognition rule for the supplied driver.
+
+## Driver lifetime and header boundaries
+
+Build `bounds.c` as above and run BOUNDS.EXE twice on separate clean
+copies, collecting BOUNDS.TXT. For `results-system.txt` put the driver
+in the system directory as above. For `results-private.txt` put it only
+at `C:\PACKED\DIRDIB.DRV`, outside the search path.
+
+The probe asks GetModuleHandle for DIB and DIRDIB.DRV before creation,
+while the context exists and after DeleteDC. Both names find the driver
+during the context. With only the system copy neither name finds it
+before or after. With the private copy the first CreateDC fails. An
+explicit LoadLibrary then makes the driver available. DeleteDC leaves
+it loaded until FreeLibrary. The emulator takes a module reference for
+the context and implements the drawing itself.
+
+On Windows 98 SE, GDI ordinal 462 returns 7 for the desktop window DC.
+The information contexts for 1 and 4 bits per pixel and for a negative
+height report the bitmap dimensions and an empty clip. Their compatible
+bitmaps have the device depth. The capability values reported here are
+for this reference setup. The probes do not vary the display mode.
+
+A zero or negative width gives an empty clip and keeps the signed size.
+A width of 5 with no rows gives a simple clip with bottom 0. A genuine
+BITMAPCOREHEADER fails. For positive drawing sizes, `first` is the
+first nonzero byte at or beyond offset 48 in the supplied block after
+drawing red at the top left. With 257, 17 and 3 colour entries it is
+1084, 116 and 60 respectively. Each offset includes the 40-byte header,
+the full declared table and two padded rows.
