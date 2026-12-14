@@ -918,7 +918,7 @@ fn set_bits(
     let Some(mut dst) = bitmap_surface(cpu, handle) else {
         return 0;
     };
-    let Some(src) = read_dib(cpu, &info, bits, start, lines) else {
+    let Some((src, drawn)) = read_dib_drawn(cpu, &info, bits, start, lines) else {
         return 0;
     };
     let height = info.abs_height();
@@ -970,20 +970,20 @@ fn set_bits(
         && usage == DIB_RGB_COLORS
         && start == 0
         && set == height as u32
-        && lines == set
         && info.width == dst.width
         && height == dst.height
         && dst.device
         && surface::screen_mode(cpu).bpp == 8
         && !cpu.bus.guest_faulted()
     {
-        // Full RLE8 uploads measured on an 8-bit desktop in 86Box.
-        // The estimate covers the format conversion and the call's
-        // fixed work. See fixtures/probe-gdi-rle8-upload.
-        let pixels = set as u64 * info.width as u64;
+        // Model requests past the last scan as full uploads.
+        // Count only pixels the codes supplied, since even an immediate
+        // end marker leaves a full zero-filled surface. The fixed cost
+        // and rates approximate fixtures/probe-gdi-rle8-upload.
+        let pixels = drawn.iter().flatten().filter(|&&set| set).count() as u64;
         let ns = match cpu.model {
-            crate::cpu::CpuModel::I486 => 8_700_000 + 300 * pixels,
-            crate::cpu::CpuModel::PentiumII => 12 * pixels,
+            crate::cpu::CpuModel::I486 => 7_500_000 + 310 * pixels,
+            crate::cpu::CpuModel::PentiumII => 24_000 + 10 * pixels,
             _ => return set,
         };
         draw::stall_period(cpu, ns);

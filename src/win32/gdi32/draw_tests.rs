@@ -658,6 +658,8 @@ fn blits_take_the_time_a_period_pc_took() {
 
 /// An RLE8 upload into a palette device bitmap uses guest time for the
 /// conversion and produces the requested pixels.
+/// The timing bounds check the estimate. Partial scan requests keep
+/// the previous clock behavior, which the probe does not measure.
 #[test]
 fn rle8_uploads_to_device_bitmaps_take_guest_time() {
     use crate::cpu::CpuModel;
@@ -667,13 +669,17 @@ fn rle8_uploads_to_device_bitmaps_take_guest_time() {
     let cases = [
         (416, 158, CpuModel::I486, 28_000_000),
         (192, 96, CpuModel::I486, 14_000_000),
-        (416, 158, CpuModel::PentiumII, 800_000),
+        (416, 158, CpuModel::PentiumII, 670_000),
+        (192, 96, CpuModel::PentiumII, 220_000),
+        (1, 1, CpuModel::I486, 7_500_000),
+        (1, 1, CpuModel::PentiumII, 24_000),
     ];
     for (width, height, model, expected) in cases {
         let mut codes = Vec::new();
         for _ in 0..height {
-            for packet in 0..28 {
-                let run = width / 28 + u32::from(packet < width % 28);
+            let packets = width.min(28u32);
+            for packet in 0..packets {
+                let run = width / packets + u32::from(packet < width % packets);
                 codes.extend_from_slice(&[run as u8, 1]);
             }
             codes.extend_from_slice(&[0, 0]);
@@ -703,11 +709,32 @@ fn rle8_uploads_to_device_bitmaps_take_guest_time() {
         dc::select_object(&mut cpu, &[mem, bitmap]);
         assert_eq!(draw::get_pixel(&mut cpu, &[mem, 0, 0]), Some(0x00FF_FFFF));
         dc::select_object(&mut cpu, &[mem, initial]);
+        args[3] = height + 1;
+        let clamped = emulated_ns(&mut cpu, |cpu| {
+            assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height));
+        });
+        assert_eq!(clamped, elapsed);
+        if height == 1 {
+            continue;
+        }
         args[3] = height - 1;
         let partial = emulated_ns(&mut cpu, |cpu| {
             assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height - 1));
         });
         assert_eq!(partial, 0);
+
+        cpu.bus.guest_write_bytes(BITS, &[0, 1]);
+        cpu.bus.guest_write_32(info + 20, 2);
+        args[3] = height;
+        let empty = emulated_ns(&mut cpu, |cpu| {
+            assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height));
+        });
+        let fixed = if model == CpuModel::I486 {
+            7_500_000
+        } else {
+            24_000
+        };
+        assert_eq!(empty, fixed);
     }
 }
 
