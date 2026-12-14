@@ -107,7 +107,7 @@ fn run_as(
 ) -> (u8, String) {
     let base = PathBuf::from("target/test_win32_universal").join(test);
     let _ = fs::remove_dir_all(&base);
-    fs::create_dir_all(&base).unwrap();
+    fs::create_dir_all(base.join(name).parent().unwrap()).unwrap();
     fs::write(base.join(name), program).unwrap();
     for (file, bytes) in more {
         fs::write(base.join(file), bytes).unwrap();
@@ -118,7 +118,7 @@ fn run_as(
     cpu.bus.game_fixes = fixes;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
-    assert!(cpu.load_executable(name, None));
+    assert!(cpu.load_executable(&name.replace('/', "\\"), None));
     let mut ended = false;
     for _ in 0..400 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
@@ -253,7 +253,7 @@ fn win16_load_library_through_a_thunk_finds_imports_beside_the_exe() {
         Imp::Name("QT_Thunk"),
         Imp::Name("ExitProcess"),
     ];
-    let data = b"KRNL386.EXE\0LoadLibrary\0C:\\WINDOWS\0C:\\PARENT.DLL\0";
+    let data = b"KRNL386.EXE\0LoadLibrary\0C:\\WINDOWS\0C:\\APP\\PARENT.DLL\0";
     let exe = program_with_imports(&[("KERNEL32.DLL", &imports)], data, |a, l| {
         let mut fail = a.create_label();
         a.push(l.at(0))?;
@@ -294,8 +294,12 @@ fn win16_load_library_through_a_thunk_finds_imports_beside_the_exe() {
         alloc: 16,
         relocations: Vec::new(),
     });
-    let files = [("PARENT.DLL", parent.build()), ("UT16.DLL", ut_dll16())];
-    let (code, text) = run("client_dir", exe, &files);
+    // The guest root is on PATH. Keep both libraries off it.
+    let files = [
+        ("APP/PARENT.DLL", parent.build()),
+        ("APP/UT16.DLL", ut_dll16()),
+    ];
+    let (code, text) = run_as("client_dir", "APP/T.EXE", exe, &files, false);
     assert_eq!(code, 42, "{text}");
 }
 
