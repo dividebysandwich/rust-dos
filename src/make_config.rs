@@ -260,6 +260,37 @@ pub fn disc_installer(disc: &Path, letter: char) -> Result<Option<(String, Strin
     }))
 }
 
+/// The platform (`almanac::platform_of`) of the program at the DOS path
+/// `path` on the disc image `disc`, mounted as the drive `letter`, as
+/// `disc_installer` gives it: None where the path is on another drive or
+/// the disc has no such file.
+pub fn disc_program_platform(
+    disc: &Path,
+    letter: char,
+    path: &str,
+) -> Result<Option<String>, String> {
+    let drive = format!("{}:\\", letter.to_ascii_uppercase());
+    if !path
+        .get(..3)
+        .is_some_and(|d| d.eq_ignore_ascii_case(&drive))
+    {
+        return Ok(None);
+    }
+    let image = CdImage::open(disc)?;
+    let volume = iso9660::read_volume(&image)?;
+    let parts: Vec<&str> = path[3..].split('\\').filter(|p| !p.is_empty()).collect();
+    let found = volume.files.resolve(&parts);
+    let Some(Node::Extent(extent)) = volume.files.file(&found) else {
+        return Ok(None);
+    };
+    let mut bytes = vec![0; extent.size as usize];
+    let n = image
+        .read_extent(extent, 0, &mut bytes)
+        .map_err(|e| format!("{}: {}", path, e))?;
+    bytes.truncate(n);
+    Ok(Some(crate::almanac::platform_of(&bytes).to_string()))
+}
+
 /// The program `[autorun]`'s `open=` names, as a path from the disc's
 /// root without its arguments.
 pub fn autorun_open(inf: &str) -> Option<String> {
@@ -594,20 +625,43 @@ pub enum LaunchFit {
     /// Its `[autoexec]` starts the game, or does something else that a
     /// `[launch]` after it would run into.
     OwnCommands,
+    /// The launch, with the installer the profile gives it, wouldn't read
+    /// as a `[launch]` (`launch_problem`): why. The profile stays as it
+    /// is.
+    Unreadable(String),
 }
+
+/// The comment line in the `[launch]` that `with_launch` writes, by which
+/// it knows that section for its own: the next almanac launch takes its
+/// place, so that fetching another game mends a wrong pick. A player who
+/// takes the line out keeps the section as theirs.
+const FROM_ALMANAC: &str =
+    "# From the almanac: the next fetch replaces this section while this line is here";
 
 /// The profile `text` with `launch` as its `[launch]`: added when its
 /// `[autoexec]` has nothing that starts a program, and in place of the
-/// lines that only run the installer (`installer_only`), whose installer
-/// it takes when `launch` has none. A
-/// `[launch]` there already, even one with a mistake, stays, and so do
-/// commands that start the game in a way of their own.
+/// lines that only run the installer (`installer_only`), or of a
+/// `[launch]` that `with_launch` wrote, whose installer it takes when
+/// `launch` has none. Another `[launch]` there already, even one with a
+/// mistake, stays, and so do commands that start the game in a way of
+/// their own.
 pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
-    if text.lines().any(|l| l.trim().eq_ignore_ascii_case("[launch]")) {
-        return LaunchFit::HasLaunch;
-    }
-    let lines = crate::config::autoexec_lines(text);
     let mut launch = launch.clone();
+    let fetched = without_fetched_launch(text);
+    let text = match &fetched {
+        Some((rest, installer)) => {
+            launch.installer = launch.installer.or(installer.clone());
+            rest.as_str()
+        }
+        None if text
+            .lines()
+            .any(|l| l.trim().eq_ignore_ascii_case("[launch]")) =>
+        {
+            return LaunchFit::HasLaunch;
+        }
+        None => text,
+    };
+    let lines = crate::config::autoexec_lines(text);
     let setup = match installer_only(text) {
         Some((setup, installer)) => {
             launch.installer = launch.installer.or(Some(installer));
@@ -616,6 +670,11 @@ pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
         None if lines.iter().all(|l| is_setup_line(l)) => lines.clone(),
         None => return LaunchFit::OwnCommands,
     };
+    // A program without its extension can't take the installer the
+    // profile gives it: its install test would never find it.
+    if let Some(problem) = launch_problem(&launch) {
+        return LaunchFit::Unreadable(problem);
+    }
     let mut out = crate::config::with_autoexec(text, &setup);
     if setup.iter().all(|l| l.trim().is_empty()) {
         out = crate::games::without_sections(&out, &["autoexec"]);
@@ -635,8 +694,54 @@ pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
     if !out.is_empty() {
         out.push_str("\n\n");
     }
-    out.push_str(&launch.to_section());
+    let section = launch.to_section();
+    let (header, rest) = section.split_once('\n').unwrap_or((&section, ""));
+    out.push_str(&format!("{}\n{}\n{}", header, FROM_ALMANAC, rest));
     LaunchFit::Added(out)
+}
+
+/// `text` without the `[launch]` that `with_launch` wrote into it, which
+/// holds `FROM_ALMANAC`, and that section's installer. None when `text`
+/// has no such section, or has another `[launch]` too.
+fn without_fetched_launch(text: &str) -> Option<(String, Option<String>)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let is_header = |l: &str| l.trim().starts_with('[') && l.trim().ends_with(']');
+    let launches: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].trim().eq_ignore_ascii_case("[launch]"))
+        .collect();
+    let [at] = launches[..] else {
+        return None;
+    };
+    let end = (at + 1..lines.len())
+        .find(|&i| is_header(lines[i]))
+        .unwrap_or(lines.len());
+    let section = &lines[at + 1..end];
+    if !section.iter().any(|l| l.trim() == FROM_ALMANAC) {
+        return None;
+    }
+    let installer = section
+        .iter()
+        .filter_map(|l| l.split_once('='))
+        .find(|(key, _)| key.trim().eq_ignore_ascii_case("installer"))
+        .and_then(|(_, value)| launch::dos_path(value).ok());
+    let mut kept = lines[..at].to_vec();
+    kept.extend(&lines[end..]);
+    Some((kept.join("\n"), installer))
+}
+
+/// What keeps `launch` from reading back as a `[launch]` section, as
+/// `launch::parse` says it: a program without its extension, given an
+/// installer, whose install test can't find the file. None when it
+/// reads.
+pub fn launch_problem(launch: &Launch) -> Option<String> {
+    let lines: Vec<(String, String)> = launch
+        .to_section()
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    let (_, _, errors) = launch::parse(&lines);
+    (!errors.is_empty()).then(|| errors.join("; "))
 }
 
 /// Whether the `[autoexec]` line `line` only sets the machine up, with
@@ -646,6 +751,7 @@ fn is_setup_line(line: &str) -> bool {
     let t = line.trim();
     t.is_empty()
         || t.starts_with('#')
+        || t.starts_with(';')
         || matches!(
             first_word(t).as_str(),
             "REM" | "SET" | "PATH" | "MOUNT" | "IMGMOUNT" | "CLS" | "ECHO" | "PROMPT"
@@ -2101,16 +2207,19 @@ mod tests {
     fn the_almanac_s_launch_takes_the_place_of_the_installer_lines() {
         let rest = "[game]\nname=Enemy Infestation\noverlay=true\n\n\
             [drives]\nD=EI.iso cdrom\n\n[autoexec]\nSET TEMP=C:\\\n\n";
+        let mark = FROM_ALMANAC;
         assert_eq!(
             with_launch(NOTED, &ei(Some(r"D:\SETUP.EXE"))),
             LaunchFit::Added(format!(
-                "{rest}[launch]\ngame=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\SETUP.EXE\n\n"
+                "{rest}[launch]\n{mark}\n\
+                 game=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\SETUP.EXE\n\n"
             ))
         );
         assert_eq!(
             with_launch(NOTED, &ei(None)),
             LaunchFit::Added(format!(
-                "{rest}[launch]\ngame=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\AUTO.EXE\n\n"
+                "{rest}[launch]\n{mark}\n\
+                 game=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\AUTO.EXE\n\n"
             ))
         );
         // Without the SET line, no [autoexec] is left.
@@ -2119,8 +2228,11 @@ mod tests {
             panic!("no launch in {bare}");
         };
         assert!(!added.contains("[autoexec]") && !added.contains("# lines."), "{added}");
-        assert!(added.ends_with("[drives]\nD=EI.iso cdrom\n\n[launch]\n\
-            game=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\AUTO.EXE\n\n"), "{added}");
+        let end = format!(
+            "[drives]\nD=EI.iso cdrom\n\n[launch]\n{mark}\n\
+             game=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\AUTO.EXE\n\n"
+        );
+        assert!(added.ends_with(&end), "{added}");
         // The profile that results starts the game as its [launch] says.
         let parsed = crate::config::parse(&added, Path::new("."), None);
         assert_eq!(parsed.launch, Some(ei(Some(r"D:\AUTO.EXE"))));
@@ -2145,14 +2257,93 @@ mod tests {
         let added = NOTED.replace("SET TEMP=C:\\\n", "C:\nCD \\TOOLS\nPATCH.EXE\n");
         assert_eq!(installer_only(&added), None);
         assert_eq!(with_launch(&added, &launch), LaunchFit::OwnCommands);
-        let setup = "[game]\nname=E\n\n[autoexec]\nSET BLASTER=A220 I7 D1 T6\n";
+        // Comments of either kind set nothing up and start nothing.
+        let setup = "[game]\nname=E\n\n[autoexec]\n; Sound\nSET BLASTER=A220 I7 D1 T6\n";
         assert_eq!(
             with_launch(setup, &launch),
-            LaunchFit::Added(
-                "[game]\nname=E\n\n[autoexec]\nSET BLASTER=A220 I7 D1 T6\n\n\
-                 [launch]\ngame=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\n\n"
-                    .to_string()
-            )
+            LaunchFit::Added(format!(
+                "[game]\nname=E\n\n[autoexec]\n; Sound\nSET BLASTER=A220 I7 D1 T6\n\n\
+                 [launch]\n{FROM_ALMANAC}\ngame=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\n\n"
+            ))
         );
+    }
+
+    /// A [launch] that the almanac gave makes way for the next one, so
+    /// that fetching another game mends a wrong pick: it takes the
+    /// installer the first took from the profile's lines, where it names
+    /// none. Without the comment that marks it, it is the player's.
+    #[test]
+    fn a_fetched_launch_makes_way_for_the_next() {
+        let wrong = Launch {
+            game: r"C:\EIDEMO\EI.EXE".into(),
+            ..Launch::default()
+        };
+        let LaunchFit::Added(first) = with_launch(NOTED, &wrong) else {
+            panic!("no launch in {NOTED}");
+        };
+        let LaunchFit::Added(second) = with_launch(&first, &ei(None)) else {
+            panic!("the fetched launch stayed in {first}");
+        };
+        let parsed = crate::config::parse(&second, Path::new("."), None);
+        assert_eq!(parsed.launch, Some(ei(Some(r"D:\AUTO.EXE"))), "{second}");
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        assert!(!second.contains("EIDEMO"), "{second}");
+        assert_eq!(second.matches("[launch]").count(), 1, "{second}");
+        assert_eq!(
+            crate::config::autoexec_lines(&second),
+            [r"SET TEMP=C:\"],
+            "{second}"
+        );
+        // An installer of its own wins over the one it would take.
+        let LaunchFit::Added(third) = with_launch(&second, &ei(Some(r"D:\SETUP.EXE"))) else {
+            panic!("the fetched launch stayed in {second}");
+        };
+        let parsed = crate::config::parse(&third, Path::new("."), None);
+        assert_eq!(parsed.launch, Some(ei(Some(r"D:\SETUP.EXE"))), "{third}");
+        // The comment taken out, the [launch] is the player's own.
+        let kept = first.replace(&format!("{FROM_ALMANAC}\n"), "");
+        assert_eq!(with_launch(&kept, &ei(None)), LaunchFit::HasLaunch);
+    }
+
+    /// The almanac's program without its extension can't take the
+    /// installer that the profile's lines ran: its install test would
+    /// never find it, and the [launch] wouldn't read, so the game
+    /// wouldn't start at all. The profile stays as it was. Without an
+    /// installer, the same program is a launch.
+    #[test]
+    fn a_program_without_its_extension_takes_no_installer() {
+        let bare = Launch {
+            game: r"C:\GAME\GAME".into(),
+            ..Launch::default()
+        };
+        let LaunchFit::Unreadable(problem) = with_launch(NOTED, &bare) else {
+            panic!("a launch that doesn't read was added to {NOTED}");
+        };
+        assert!(problem.contains("needs its extension"), "{problem}");
+        let setup = "[game]\nname=E\n\n[autoexec]\nSET BLASTER=A220 I7 D1 T6\n";
+        let LaunchFit::Added(added) = with_launch(setup, &bare) else {
+            panic!("no launch in {setup}");
+        };
+        let parsed = crate::config::parse(&added, Path::new("."), None);
+        assert_eq!(parsed.launch, Some(bare.clone()), "{added}");
+        let with_extension = ei(Some(r"D:\SETUP.EXE"));
+        assert_eq!(launch_problem(&with_extension), None);
+        let installed = Launch {
+            installer: Some(r"D:\SETUP.EXE".into()),
+            ..bare
+        };
+        assert!(launch_problem(&installed).is_some_and(|p| p.contains("needs its extension")));
+    }
+
+    /// The platform of the almanac's installer is read only from the drive
+    /// the disc is: a path on another drive opens no image.
+    #[test]
+    fn only_the_disc_s_drive_is_read_for_a_platform() {
+        let missing = Path::new("no such disc.iso");
+        assert_eq!(
+            disc_program_platform(missing, 'D', r"C:\SETUP.EXE"),
+            Ok(None)
+        );
+        assert!(disc_program_platform(missing, 'D', r"D:\SETUP.EXE").is_err());
     }
 }

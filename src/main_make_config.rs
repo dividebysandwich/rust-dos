@@ -240,9 +240,22 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         }
     }
     // The almanac's installer, over the one found on the disc: a disc's
-    // AUTORUN.INF often opens a menu program rather than the setup.
+    // AUTORUN.INF often opens a menu program rather than the setup. The
+    // settings start from its platform, which can be another than the
+    // menu program's.
     let installer = match (&make.installer, stored.as_ref().and_then(|l| l.installer.clone())) {
-        (None, Some(theirs)) => Some(theirs),
+        (None, Some(theirs)) => {
+            if installer.as_ref() != Some(&theirs)
+                && let Some(disc) = game.discs.first()
+            {
+                match make_config::disc_program_platform(disc, 'D', &theirs) {
+                    Ok(Some(found)) => platform = found,
+                    Ok(None) => {}
+                    Err(e) => eprintln!("rust-dos make-config: {}: {}", disc.display(), e),
+                }
+            }
+            Some(theirs)
+        }
         _ => installer,
     };
     let windows = over.iter().any(|s| {
@@ -336,9 +349,10 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         // Lines that only run the installer, as make-config writes them
         // while the game's program isn't known: the lines before them
         // stay, and a [launch] from --game-program or the almanac takes
-        // their place.
-        let known = make.game_program.is_some() || stored.is_some();
-        if let Some((setup, installer)) = earlier.filter(|_| known) {
+        // their place, or, with neither, the installer's lines again.
+        // Read as commands, they would make a [launch] that starts the
+        // installer as the game, which a later launch couldn't replace.
+        if let Some((setup, installer)) = earlier {
             game.setup = setup;
             earlier_installer = Some(installer);
         } else {
@@ -411,14 +425,16 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             };
             (Start::Launch(launch), Outcome::Launch)
         }
-        // The almanac's [launch], with the installer chosen above.
+        // The almanac's [launch], with the installer chosen above, where
+        // the two read as one: a program without its extension can't take
+        // an installer, as its install test would never find it. Then the
+        // installer runs alone.
         (None, None, installer) if stored.is_some() => {
             let stored = stored.unwrap_or_default();
             let what = match (&stored.installer, &make.installer) {
                 (Some(_), None) => "the game's program and its installer",
                 _ => "the game's program",
             };
-            game.comments.push(format!("[launch]: {} from {}.", what, almanac::SITE));
             let launch = Launch {
                 game: stored.game,
                 folder: game_folder.flatten(),
@@ -426,7 +442,24 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
             };
-            (Start::Launch(launch), Outcome::Launch)
+            match make_config::launch_problem(&launch) {
+                None => {
+                    game.comments
+                        .push(format!("[launch]: {} from {}.", what, almanac::SITE));
+                    (Start::Launch(launch), Outcome::Launch)
+                }
+                Some(problem) => {
+                    eprintln!(
+                        "rust-dos make-config: {}'s launch for the game isn't used: {}",
+                        almanac::SITE,
+                        problem
+                    );
+                    match launch.installer {
+                        Some(i) => (Start::Installer(i.clone()), Outcome::InstallerOnly(i)),
+                        None => (Start::Prompt, Outcome::Prompt),
+                    }
+                }
+            }
         }
         (None, None, Some(installer)) => {
             (Start::Installer(installer.clone()), Outcome::InstallerOnly(installer))

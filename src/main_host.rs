@@ -1307,6 +1307,7 @@ impl Host for MainHost<'_, '_> {
             LaunchFit::OwnCommands => {
                 "its profile keeps its own commands, which start the game".to_string()
             }
+            LaunchFit::Unreadable(problem) => return Err(problem),
         }))
     }
 
