@@ -1288,6 +1288,28 @@ impl Host for MainHost<'_, '_> {
         Ok(Some(rust_dos::almanac::About::of_profile(&new)))
     }
 
+    fn almanac_save_launch(
+        &mut self,
+        launch: &rust_dos::launch::Launch,
+    ) -> Result<Option<String>, String> {
+        use rust_dos::make_config::LaunchFit;
+        let Some(game) = self.game.as_ref() else {
+            return Ok(None);
+        };
+        let (text, dir) = self.game_profile(&game.id)?;
+        Ok(Some(match rust_dos::make_config::with_launch(&text, launch) {
+            LaunchFit::Added(new) => {
+                let path = dir.join(format!("{}.conf", game.id));
+                std::fs::write(&path, &new).map_err(|e| format!("{}: {}", path.display(), e))?;
+                format!("its profile starts {} from the next start", launch.command())
+            }
+            LaunchFit::HasLaunch => "its profile keeps its own [launch]".to_string(),
+            LaunchFit::OwnCommands => {
+                "its profile keeps its own commands, which start the game".to_string()
+            }
+        }))
+    }
+
     fn identify_game(&mut self, archive: &std::path::Path) -> Result<String, String> {
         let Some(game) = self.game.as_ref() else {
             return Err("Launch the game from its profile first (the Games page)".to_string());

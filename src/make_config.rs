@@ -494,11 +494,10 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
     match &game.start {
         Start::Launch(launch) => out.push_str(&launch.to_section()),
         Start::Installer(installer) => {
-            out.push_str(
-                "# The game's program isn't known yet: after the install, put it in\n\
-                 # a [launch] section, with installer= this one, in place of these\n\
-                 # lines.\n",
-            );
+            for line in INSTALLER_ONLY_NOTE {
+                out.push_str(line);
+                out.push('\n');
+            }
             out.push_str("[autoexec]\n");
             for line in installer_commands(installer) {
                 out.push_str(&line);
@@ -527,6 +526,130 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
 fn installer_commands(installer: &str) -> Vec<String> {
     let probe = Launch { game: installer.to_string(), ..Launch::default() };
     probe.commands()
+}
+
+/// The comment a profile that only runs the installer has before its
+/// `[autoexec]`, which `with_launch` takes out with those lines.
+const INSTALLER_ONLY_NOTE: [&str; 3] = [
+    "# The game's program isn't known yet: after the install, put it in",
+    "# a [launch] section, with installer= this one, in place of these",
+    "# lines.",
+];
+
+/// The `[autoexec]` of a profile `text` that make-config wrote while the
+/// game's program wasn't known (`Start::Installer`), with the comment
+/// that says so: the lines that set the machine up, as they are written,
+/// and the installer, a DOS path. None for any other profile, as lines
+/// that start a game look the same as those that start an installer.
+pub fn installer_only(text: &str) -> Option<(Vec<String>, String)> {
+    let noted: Vec<&str> = text.lines().map(str::trim_end).collect();
+    if !noted.windows(INSTALLER_ONLY_NOTE.len()).any(|w| w == INSTALLER_ONLY_NOTE.as_slice()) {
+        return None;
+    }
+    let lines = crate::config::autoexec_lines(text);
+    let written: Vec<usize> = (0..lines.len()).filter(|&i| !lines[i].trim().is_empty()).collect();
+    let [.., drive, cd, program] = written[..] else {
+        return None;
+    };
+    let unquoted = |s: &str| s.trim().trim_matches('"').to_string();
+    let folder = unquoted(lines[cd].trim().get(3..).filter(|_| first_word(&lines[cd]) == "CD")?);
+    let name = lines[program].trim();
+    let name = match first_word(name).as_str() {
+        "CALL" => unquoted(after_first_word(name)),
+        _ => unquoted(name),
+    };
+    let folder = folder.trim_end_matches('\\');
+    let path = launch::dos_path(&format!("{}{}\\{}", lines[drive].trim(), folder, name)).ok()?;
+    let same = installer_commands(&path)
+        .iter()
+        .zip([drive, cd, program])
+        .all(|(made, i)| made.eq_ignore_ascii_case(lines[i].trim()));
+    // Lines before them that start something else are commands of the
+    // player's own.
+    if !same || !lines[..drive].iter().all(|l| is_setup_line(l)) {
+        return None;
+    }
+    // With setup lines, `text` writes the comment between them and the
+    // installer's, in the [autoexec] section they are in.
+    let mut setup = lines[..drive].to_vec();
+    let note = INSTALLER_ONLY_NOTE.len();
+    if let Some(at) = setup.windows(note).position(|w| {
+        w.iter().zip(INSTALLER_ONLY_NOTE).all(|(line, said)| line.trim_end() == said)
+    }) {
+        setup.drain(at..at + note);
+    }
+    while setup.last().is_some_and(|l| l.trim().is_empty()) {
+        setup.pop();
+    }
+    Some((setup, path))
+}
+
+/// How `with_launch` left a profile.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LaunchFit {
+    /// The profile's text with the `[launch]` in it.
+    Added(String),
+    /// It has a `[launch]` of its own, which stays.
+    HasLaunch,
+    /// Its `[autoexec]` starts the game, or does something else that a
+    /// `[launch]` after it would run into.
+    OwnCommands,
+}
+
+/// The profile `text` with `launch` as its `[launch]`: added when its
+/// `[autoexec]` has nothing that starts a program, and in place of the
+/// lines that only run the installer (`installer_only`), whose installer
+/// it takes when `launch` has none. A
+/// `[launch]` there already, even one with a mistake, stays, and so do
+/// commands that start the game in a way of their own.
+pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
+    if text.lines().any(|l| l.trim().eq_ignore_ascii_case("[launch]")) {
+        return LaunchFit::HasLaunch;
+    }
+    let lines = crate::config::autoexec_lines(text);
+    let mut launch = launch.clone();
+    let setup = match installer_only(text) {
+        Some((setup, installer)) => {
+            launch.installer = launch.installer.or(Some(installer));
+            setup
+        }
+        None if lines.iter().all(|l| is_setup_line(l)) => lines.clone(),
+        None => return LaunchFit::OwnCommands,
+    };
+    let mut out = crate::config::with_autoexec(text, &setup);
+    if setup.iter().all(|l| l.trim().is_empty()) {
+        out = crate::games::without_sections(&out, &["autoexec"]);
+    }
+    // The comment that said the game's program wasn't known.
+    let mut kept: Vec<&str> = out.lines().collect();
+    let note = INSTALLER_ONLY_NOTE.len();
+    if let Some(at) = kept.windows(note).position(|w| {
+        w.iter().zip(INSTALLER_ONLY_NOTE).all(|(line, said)| line.trim_end() == said)
+    }) {
+        kept.drain(at..at + note);
+    }
+    let mut out = kept.join("\n");
+    while out.ends_with('\n') {
+        out.pop();
+    }
+    if !out.is_empty() {
+        out.push_str("\n\n");
+    }
+    out.push_str(&launch.to_section());
+    LaunchFit::Added(out)
+}
+
+/// Whether the `[autoexec]` line `line` only sets the machine up, with
+/// nothing that starts a program: a blank line, a comment, or one of
+/// DOS's own commands that `split_autoexec` keeps before a start.
+fn is_setup_line(line: &str) -> bool {
+    let t = line.trim();
+    t.is_empty()
+        || t.starts_with('#')
+        || matches!(
+            first_word(t).as_str(),
+            "REM" | "SET" | "PATH" | "MOUNT" | "IMGMOUNT" | "CLS" | "ECHO" | "PROMPT"
+        )
 }
 
 /// The drive line of the disc images `discs`, paths as `path` writes them.
@@ -1911,5 +2034,125 @@ mod tests {
             discs.iter().map(|d| d.file_name().unwrap().to_string_lossy().to_string()).collect();
         assert_eq!(names, ["CD1.cue", "CD2.cue", "other.iso"]);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The profile that make-config writes while the game's program isn't
+    /// known, as `text` writes it, read back: the installer and the lines
+    /// before it, for an installer in a folder, one whose folder has a
+    /// space, and a batch file, which runs with CALL.
+    #[test]
+    fn make_config_s_installer_lines_are_found_again() {
+        for (installer, call) in [
+            (r"D:\SETUP.EXE", "SETUP.EXE"),
+            (r"D:\INSTALL\SETUP.EXE", "SETUP.EXE"),
+            (r"D:\MY SETUP\SETUP.EXE", "SETUP.EXE"),
+            (r"D:\INSTALL.BAT", "CALL INSTALL.BAT"),
+        ] {
+            let game = Game {
+                name: "Game".into(),
+                setup: vec![r"SET TEMP=C:\".into()],
+                start: Start::Installer(installer.into()),
+                ..Game::default()
+            };
+            let text = text(&game, &[], &[]);
+            assert!(text.contains(call), "{installer}: {text}");
+            let found = installer_only(&text);
+            assert_eq!(
+                found,
+                Some((vec![r"SET TEMP=C:\".to_string()], installer.to_string())),
+                "{installer}: {text}"
+            );
+            // And the almanac's launch takes their place, after the SET.
+            let LaunchFit::Added(added) = with_launch(&text, &ei(None)) else {
+                panic!("{installer}: no launch in {text}");
+            };
+            let parsed = crate::config::parse(&added, Path::new("."), None);
+            assert_eq!(parsed.launch, Some(ei(Some(installer))), "{installer}: {added}");
+            assert_eq!(
+                crate::config::autoexec_lines(&added),
+                [r"SET TEMP=C:\"],
+                "{installer}: {added}"
+            );
+            assert!(!added.contains("isn't known yet"), "{installer}: {added}");
+        }
+    }
+
+    const NOTED: &str = "[game]\nname=Enemy Infestation\noverlay=true\n\n\
+        [drives]\nD=EI.iso cdrom\n\n\
+        # The game's program isn't known yet: after the install, put it in\n\
+        # a [launch] section, with installer= this one, in place of these\n\
+        # lines.\n\
+        [autoexec]\nSET TEMP=C:\\\nD:\nCD \\\nAUTO.EXE\n";
+
+    fn ei(installer: Option<&str>) -> Launch {
+        Launch {
+            game: r"C:\PROGRA~1\ENEMYI~1\EI.EXE".into(),
+            installer: installer.map(str::to_string),
+            ..Launch::default()
+        }
+    }
+
+    /// The almanac's launch in a profile that only runs the installer:
+    /// the lines that did take its place, with the comment about them,
+    /// and the lines before them stay. The almanac's installer wins over
+    /// the one the lines ran, which the launch keeps when the almanac
+    /// names none.
+    #[test]
+    fn the_almanac_s_launch_takes_the_place_of_the_installer_lines() {
+        let rest = "[game]\nname=Enemy Infestation\noverlay=true\n\n\
+            [drives]\nD=EI.iso cdrom\n\n[autoexec]\nSET TEMP=C:\\\n\n";
+        assert_eq!(
+            with_launch(NOTED, &ei(Some(r"D:\SETUP.EXE"))),
+            LaunchFit::Added(format!(
+                "{rest}[launch]\ngame=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\SETUP.EXE\n\n"
+            ))
+        );
+        assert_eq!(
+            with_launch(NOTED, &ei(None)),
+            LaunchFit::Added(format!(
+                "{rest}[launch]\ngame=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\AUTO.EXE\n\n"
+            ))
+        );
+        // Without the SET line, no [autoexec] is left.
+        let bare = NOTED.replace("SET TEMP=C:\\\n", "");
+        let LaunchFit::Added(added) = with_launch(&bare, &ei(None)) else {
+            panic!("no launch in {bare}");
+        };
+        assert!(!added.contains("[autoexec]") && !added.contains("# lines."), "{added}");
+        assert!(added.ends_with("[drives]\nD=EI.iso cdrom\n\n[launch]\n\
+            game=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\ninstaller=D:\\AUTO.EXE\n\n"), "{added}");
+        // The profile that results starts the game as its [launch] says.
+        let parsed = crate::config::parse(&added, Path::new("."), None);
+        assert_eq!(parsed.launch, Some(ei(Some(r"D:\AUTO.EXE"))));
+    }
+
+    /// Profiles that say how the game starts keep it: a [launch] of their
+    /// own, even one that doesn't read, commands that start the game,
+    /// which look the same as an installer's without make-config's
+    /// comment, and commands a player added under that comment. One whose
+    /// [autoexec] only sets the machine up, which starts nothing, gets
+    /// the launch after it.
+    #[test]
+    fn a_profile_that_starts_its_game_keeps_how() {
+        let launch = ei(None);
+        let own = "[game]\nname=E\n\n[launch]\ngame=C:\\E\\E.EXE\n";
+        assert_eq!(with_launch(own, &launch), LaunchFit::HasLaunch);
+        let broken = "[game]\nname=E\n\n[launch]\ngame=E.EXE\n";
+        assert_eq!(with_launch(broken, &launch), LaunchFit::HasLaunch);
+        let doom = "[game]\nname=Doom\n\n[autoexec]\nC:\nCD \\DOOM\nDOOM.EXE\n";
+        assert_eq!(installer_only(doom), None);
+        assert_eq!(with_launch(doom, &launch), LaunchFit::OwnCommands);
+        let added = NOTED.replace("SET TEMP=C:\\\n", "C:\nCD \\TOOLS\nPATCH.EXE\n");
+        assert_eq!(installer_only(&added), None);
+        assert_eq!(with_launch(&added, &launch), LaunchFit::OwnCommands);
+        let setup = "[game]\nname=E\n\n[autoexec]\nSET BLASTER=A220 I7 D1 T6\n";
+        assert_eq!(
+            with_launch(setup, &launch),
+            LaunchFit::Added(
+                "[game]\nname=E\n\n[autoexec]\nSET BLASTER=A220 I7 D1 T6\n\n\
+                 [launch]\ngame=C:\\PROGRA~1\\ENEMYI~1\\EI.EXE\n\n"
+                    .to_string()
+            )
+        );
     }
 }

@@ -5896,22 +5896,26 @@ read, the almanac can't be reached, or it turns the report down.
 
 ### Making a game's configuration
 
-`rust-dos make-config PROFILE DIR` writes a configuration for the game
-whose folder is `DIR`, with its disc images in it, without starting the
-emulator. It takes the game's name and year from the folder's name when
-it is written as `Name (Year)`, the disc images from the folder (CUE
-sheets, ISO, CHD and the other [CD image](#cd-images) formats, in the
-order of their names, one image of each disc, as one drive D:), and the
-installer from the first disc: the program its `AUTORUN.INF` opens,
-else its `SETUP.EXE` or `INSTALL.EXE`. It asks
-[almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) for the
-game's settings, finding the game by `--slug`, by the checksums of an
+`rust-dos make-config PROFILE DIR` writes a configuration for the game whose
+folder is `DIR`, with its disc images in it, without starting the emulator.
+It takes the game's name and year from the folder's name when it is written
+as `Name (Year)`, the disc images from the folder (CUE sheets, ISO, CHD and
+the other [CD image](#cd-images) formats, in the order of their names, one
+image of each disc, as one drive D:), and the installer from the first disc:
+the program its `AUTORUN.INF` opens, else its `SETUP.EXE` or `INSTALL.EXE`.
+It asks [almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) for
+the game's settings, finding the game by `--slug`, by the checksums of an
 installed `--program`, or by its name and year, and puts them over the
 profile's own. With `--game-program`, the game starts from a
 [`[launch]`](#launch) section that runs the installer the first time.
-Without it, the configuration runs only the installer, and says so:
-make it again with `--game-program`, or write the `[launch]` section,
-once the install shows where the game's program is.
+Without it, the almanac's launch for the game, the program and installer its
+players gave, makes that section, and its installer takes the place of the
+one found on the disc. Without either, the configuration runs only the
+installer, and says so: make it again with `--game-program`, or write the
+`[launch]` section, once the install shows where the game's program is. Made
+again, a configuration that only ran the installer gets the `[launch]` in
+place of those lines, with the installer they ran unless `--installer` or
+the almanac names another.
 
 The profile says where the files go and how they name the game's:
 

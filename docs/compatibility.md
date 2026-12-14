@@ -28,12 +28,17 @@ Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
 Explorer, a game's launcher or its autorun. `almanac_auto` takes the
 settings of a game only when the checksums match, and asks only for programs
-started at the prompt. The almanac carries the machine's settings only: the
-graphics card, processor, speed, memory, DPMI, the DOS and Windows versions,
-the Windows desktop's colour depth (`win32_depth`), size (`win32_desktop`)
-and system locale (`win32_locale`), the 3D cards and what draws them
-(OpenGL or software), the sound cards, the joystick and the disks'
-speeds.
+started at the prompt. Of the settings, the almanac carries the machine's
+only: the graphics card, processor, speed, memory, DPMI, the DOS and Windows
+versions, the Windows desktop's colour depth (`win32_depth`), size
+(`win32_desktop`) and system locale (`win32_locale`), the 3D cards and what
+draws them (OpenGL or software), the sound cards, the joystick and the
+disks' speeds. A version can also keep how the game starts: the game's
+program and its installer, which
+[`make-config`](../CONFIGURATION.md#making-a-games-configuration) writes
+into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
+settings from Almanac* into the profile of the game playing when it doesn't
+say how the game starts.
 
 A version a report adds is filed under its program's platform: DOS, Windows
 3.1 (an NE file) or Windows 95/98 (a PE file). An installer (`SETUP.EXE`,
@@ -55,12 +60,13 @@ What the almanac can't carry:
 
 * files to copy or remove, drivers, command-line switches and install
   steps;
-* the drives and commands of a game installed from its CD images: a
-  [game profile](../CONFIGURATION.md#game-profiles) that mounts the
-  images, runs the game's setup on the first start and starts the game
-  on every start after it. The paths under `~/game-files` are examples:
-  put your own. A game started from its profile runs with the profile's
-  settings, so these profiles carry them too;
+* the drives of a game installed from its CD images, and its commands where
+  the almanac has no launch for it: a [game
+  profile](../CONFIGURATION.md#game-profiles) that mounts the images, runs
+  the game's setup on the first start and starts the game on every start
+  after it. The paths under `~/game-files` are examples: put your own. A
+  game started from its profile runs with the profile's settings, so these
+  profiles carry them too;
 * settings outside its list, such as `win32_dlls` and `win32_trace`;
 * limits that are known;
 * games on a Windows 95 or 98 disk image. There the game is started by

@@ -719,11 +719,14 @@ almanac.rust-dos.com collects players' reports on how games run in
 Rust-DOS and with which settings.
 
 *Fetch settings from Almanac* lists the games the almanac has for the
-program started last (a √ marks those whose version has this very
-file) and those named like it. Type another name and press **Enter** to
-search again. **Enter** on a game puts its settings in place: the ones a
-moderator blessed, or else the ones most reports chose. **F2** saves
-them, into the game's profile while one plays.
+program started last (a √ marks those whose version has this very file) and
+those named like it. Type another name and press **Enter** to search again.
+**Enter** on a game puts its settings in place: the ones a moderator
+blessed, or else the ones most reports chose. **F2** saves them, into the
+game's profile while one plays. Where players gave the game's program and
+installer, the game's profile gets them as its `[launch]` at once, unless it
+says how the game starts already: the next start installs the game if it
+isn't there, and starts it.
 
 *Report settings to Almanac* sends the settings as they are now, with
 how the game played: pick the rating with the arrow keys, fill in the
