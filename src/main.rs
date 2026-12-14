@@ -2850,7 +2850,9 @@ fn main() -> Result<ExitCode, String> {
         ));
         cpu.bus.host_frames.lap(Phase::Other);
         profile::set_host(Zone::FrameWait);
-        pacer.wait_for_next_frame();
+        // Unpaced, a frame of a waiting machine waits for the debug
+        // server's next request, or a frame at most.
+        pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
     shut_down(

@@ -1828,8 +1828,10 @@ curl -s $J -XPOST -d '{"until_ms":8000}' $H/api/control/resume
   between frames. `--unpaced` runs each frame one input tick (10 ms) of
   emulated time and doesn't wait for the next, so the run goes as fast
   as the host can. It is the same run: the same instructions, memory
-  and pictures at the same emulated times. The sound is muted, as when
-  fast forwarding.
+  and pictures at the same emulated times. While the machine is paused,
+  a frame waits for the next request, or a frame's time at most, so a
+  request is taken at once and a paused run doesn't keep a processor
+  busy. The sound is muted, as when fast forwarding.
 - **Clock:** the real-time clock, DOS's date and time, file times and the
   BIOS tick count start at `--start-time` (default 1995-04-11 12:34:56)
   and run with emulated time, as does the creation date of a CD a booted

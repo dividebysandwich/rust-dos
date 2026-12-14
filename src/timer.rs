@@ -849,7 +849,8 @@ pub struct Pacer {
     /// clock.
     fast_forward: bool,
     /// `--unpaced`: each frame runs this much emulated time, whatever the
-    /// wall clock says, and no frame waits for its turn.
+    /// wall clock says, and no frame that runs the machine waits for its
+    /// turn (`wait_for_next_frame`).
     unpaced: Option<Duration>,
     /// When the frame the batch runs to is due on the wall clock, and the
     /// emulated time it ends at (`retrace_batch_end`).
@@ -1511,14 +1512,29 @@ impl Pacer {
         }
     }
 
-    /// Sleep until the next video frame is due; fast forwarding, unpaced,
-    /// or once the frame was shown at its deadline (`wait_to_present`), not
-    /// at all.
-    pub fn wait_for_next_frame(&mut self) {
+    /// Sleep until the next video frame is due; fast forwarding, or once
+    /// the frame was shown at its deadline (`wait_to_present`), not at all.
+    ///
+    /// Unpaced, a frame that ran the machine doesn't wait either. A frame
+    /// of a machine that is `waiting` (paused, in the settings window,
+    /// being rewound) waits a frame through `idle`, as a paced one would:
+    /// not waiting, it kept a host processor busy for as long as the
+    /// machine stayed paused, and stepped through a rewind at the host's
+    /// pace. `idle` may end the wait early; the front end's ends it at the
+    /// debug server's next request, since a script that stops the machine
+    /// often would otherwise wait a frame for each request.
+    pub fn wait_for_next_frame(&mut self, waiting: bool, idle: impl FnOnce(Duration)) {
         if std::mem::take(&mut self.presented) {
             return;
         }
-        if self.fast_forward || self.unpaced.is_some() {
+        if self.unpaced.is_some() {
+            if waiting {
+                idle(FRAME);
+            }
+            self.next_frame = Instant::now();
+            return;
+        }
+        if self.fast_forward {
             self.next_frame = Instant::now();
             return;
         }
@@ -3049,9 +3065,30 @@ mod tests {
         // And no frame waits for its turn: paced, 60 frames take a second.
         let before = Instant::now();
         for _ in 0..60 {
-            pacer.wait_for_next_frame();
+            pacer.wait_for_next_frame(false, |_| panic!("a frame that ran waited"));
         }
         assert!(before.elapsed() < FRAME * 30, "waited {:?}", before.elapsed());
+    }
+
+    /// A frame of a paused machine in an unpaced run waits a frame, through
+    /// the front end's `idle`, which a debug request ends early. Without
+    /// this, the frames of a paused machine didn't wait at all, and kept a
+    /// host processor busy for as long as it stayed paused. A paced frame
+    /// keeps its own sleep and never calls `idle`.
+    #[test]
+    fn an_unpaced_frame_of_a_waiting_machine_waits_a_frame_through_idle() {
+        let start = Instant::now();
+        let mut pacer = Pacer::new(CpuSpeed::Fixed(1000), None, start);
+        pacer.set_unpaced(Duration::from_millis(10));
+        let mut asked = None;
+        pacer.wait_for_next_frame(true, |wait| asked = Some(wait));
+        assert_eq!(asked, Some(FRAME));
+
+        // Paced, the frame sleeps to its turn, a frame after the anchor.
+        let anchor = Instant::now();
+        let mut paced = Pacer::new(CpuSpeed::Fixed(1000), None, anchor);
+        paced.wait_for_next_frame(true, |_| panic!("a paced frame waited through idle"));
+        assert!(anchor.elapsed() >= FRAME, "waited {:?}", anchor.elapsed());
     }
 
     #[test]

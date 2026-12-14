@@ -885,6 +885,9 @@ impl Watch {
 
 pub struct DebugHub {
     rx: Option<mpsc::Receiver<Request>>,
+    /// The request that ended the front end's wait for one
+    /// (`wait_for_request`), which `poll` takes before the channel's.
+    woken: Option<Request>,
     shared: Option<Arc<Shared>>,
 
     pub paused: bool,
@@ -1088,6 +1091,7 @@ impl DebugHub {
     fn new(rx: Option<mpsc::Receiver<Request>>, shared: Option<Arc<Shared>>, trace_capacity: usize) -> Self {
         Self {
             rx,
+            woken: None,
             shared,
             paused: false,
             step_budget: None,
@@ -1244,10 +1248,17 @@ impl DebugHub {
     /// `request` and `handle`.
     #[cfg(test)]
     fn for_tests(cpu: &Cpu) -> Self {
+        Self::for_tests_with_sender(cpu).0
+    }
+
+    /// `for_tests`, and the sender of its channel, as the server holds it.
+    #[cfg(test)]
+    fn for_tests_with_sender(cpu: &Cpu) -> (Self, mpsc::Sender<Request>) {
         let shared = Arc::new(Shared::new(Instant::now()));
-        let mut hub = Self::new(Some(mpsc::channel().1), Some(shared), 1000);
+        let (tx, rx) = mpsc::channel();
+        let mut hub = Self::new(Some(rx), Some(shared), 1000);
         hub.announce(cpu);
-        hub
+        (hub, tx)
     }
 
     /// A request for `cmd` with the next request number, and its answer.
