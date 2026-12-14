@@ -6412,12 +6412,18 @@ fn start_programs_using(
 /// case the child takes the foreground (fixtures/probe-ddraw-launcher).
 #[test]
 fn the_launched_game_takes_the_foreground_before_showing_its_window() {
-    for destroy in [false, true] {
+    for (destroy, key) in [(false, false), (true, false), (false, true)] {
         for activate in ["SetActiveWindow", "SetFocus"] {
             let imports: &[(&str, &[&str])] = &[
                 (
                     "USER32.DLL",
-                    &["CreateWindowExA", activate, "GetForegroundWindow"],
+                    &[
+                        "CreateWindowExA",
+                        activate,
+                        "GetForegroundWindow",
+                        "keybd_event",
+                        "GetActiveWindow",
+                    ],
                 ),
                 ("KERNEL32.DLL", &["ExitProcess"]),
             ];
@@ -6428,17 +6434,30 @@ fn the_launched_game_takes_the_foreground_before_showing_its_window() {
                 }
                 a.call(l.import(0))?;
                 a.mov(esi, eax)?;
+                // A key queued for the waiting parent after launch
+                // ends the permission before it reads the message.
+                if key {
+                    for flags in [0, 2] {
+                        push_args(a, &[0x41, 0x1E, flags, 0])?;
+                        a.call(l.import(3))?;
+                    }
+                }
                 a.push(esi)?;
                 a.call(l.import(1))?;
                 a.call(l.import(2))?;
                 a.cmp(eax, esi)?;
+                a.sete(bl)?;
+                a.call(l.import(4))?;
+                a.cmp(eax, esi)?;
                 a.sete(al)?;
-                a.movzx(eax, al)?;
                 a.test(esi, esi)?;
                 a.setne(cl)?;
                 a.and(al, cl)?;
+                a.shl(al, 1)?;
+                a.or(al, bl)?;
+                a.movzx(eax, al)?;
                 a.push(eax)?;
-                a.call(l.import(3))?;
+                a.call(l.import(5))?;
                 a.int3()
             });
             let imports: &[(&str, &[&str])] = &[
@@ -6489,7 +6508,8 @@ fn the_launched_game_takes_the_foreground_before_showing_its_window() {
             });
             let mut cpu = machine_with("launcher_focus", &[("T.EXE", parent), ("C.EXE", child)]);
             assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
-            assert_eq!(cpu.errorlevel, 1, "{activate}, destroy={destroy}");
+            let expected = if key { 2 } else { 3 };
+            assert_eq!(cpu.errorlevel, expected, "{activate}, destroy={destroy}, key={key}");
         }
     }
 }
@@ -24388,11 +24408,12 @@ fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
 }
 
 #[test]
-fn a_window_made_active_behind_comes_to_the_foreground_when_shown() {
+fn showing_the_active_window_of_a_background_queue_leaves_it_behind() {
     // The parent takes a key and hides its window without deactivating
     // it. The child comes to the foreground. Before the parent reads
     // messages and loses activation, it shows its still active window.
-    // As the last input went to it, ShowWindow can bring it forward.
+    // Even though the last input went to it, ShowWindow leaves it
+    // behind (fixtures/probe-ddraw-launcher, hidden parent).
     const SW_SHOWNORMAL: i32 = 1;
     const KEYEVENTF_KEYUP: i32 = 2;
     let kernel32 = ["CreateProcessA", "TerminateProcess", "ExitProcess"];
@@ -24443,8 +24464,12 @@ fn a_window_made_active_behind_comes_to_the_foreground_when_shown() {
         a.push(esi)?;
         a.call(f("ShowWindow"))?;
         a.call(f("GetForegroundWindow"))?;
-        a.cmp(eax, esi)?;
+        a.cmp(eax, edi)?;
         bit_if(a, eq, 4)?;
+        a.push(esi)?;
+        a.call(f("IsWindowVisible"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 5)?;
         a.push(0)?;
         a.push(dword_ptr(l.at(0x90)))?;
         a.call(f("TerminateProcess"))?;
@@ -24456,7 +24481,7 @@ fn a_window_made_active_behind_comes_to_the_foreground_when_shown() {
         "shown_after_activated_behind",
         &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
     );
-    assert_eq!(code, 0x1F, "the checks that failed: {:05b}", !code & 0x1F);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
 #[test]

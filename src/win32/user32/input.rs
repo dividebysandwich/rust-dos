@@ -107,7 +107,8 @@ pub struct Input {
     /// message, or 0.
     pub last_input: u32,
     /// Win32 processes started since the last key or button press.
-    /// They can take the foreground until the next one.
+    /// They can take the foreground until the next press or until
+    /// they give the foreground to another process.
     pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
     /// The Win16 process, whose tasks share an input queue.
     pub win16: u32,
@@ -835,6 +836,13 @@ fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, 
 }
 
 fn push_input(state: &mut State, tid: u32, msg: Msg, bit: u32) {
+    // A key or button press ends a new program's permission before
+    // even a peek at the message, unlike the last recipient's rights
+    // (message::input_taken). See cases 0 to 9, U, K and Y in
+    // fixtures/probe-ddraw-launcher.
+    if message::is_input(msg.message) {
+        state.input.launched.clear();
+    }
     let q = state.queue_mut(tid);
     // A move after a move of the same window replaces it.
     if (msg.message == WM_MOUSEMOVE || msg.message == WM_NCMOUSEMOVE)
@@ -2558,6 +2566,13 @@ pub fn set_foreground_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if !allowed {
         return Some(FALSE);
+    }
+    // Passing the foreground to another process gives up a new
+    // program's permission. Naming the window already in front does
+    // not (cases B, C, E and R of fixtures/probe-ddraw-launcher).
+    let pid = super::current_pid(cpu);
+    if target != from && target != 0 && queue_pid(cpu, target) != pid {
+        user(cpu).input.launched.retain(|&id| id != pid);
     }
     let state = user(cpu);
     let from_tid = state.window(state.foreground_window()).map_or(0, |w| w.tid);

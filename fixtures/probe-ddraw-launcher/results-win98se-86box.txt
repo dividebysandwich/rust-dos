@@ -153,4 +153,203 @@ child hr=00000000 fg=sibling active=none focus=none visible=0
 DirectDrawCreateEx hr=00000000 fg=sibling active=none focus=none visible=0
 SetCooperativeLevel hr=00000000 fg=own active=own focus=own visible=0
 SetDisplayMode hr=00000000 fg=own active=own focus=own visible=1
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 0 hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+sibling clicked
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 1 hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+sibling clicked
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 2 hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 3 hr=00000000 fg=sibling active=none focus=none visible=0
+sibling clicked
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 4 hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 5 hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 6 hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 7 hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 8 hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=own active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case 9 hr=00000000 fg=sibling active=none focus=none visible=0
+sibling clicked
+during input hr=00000000 fg=own active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case U hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=own active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case K hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=own active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case Y hr=00000000 fg=sibling active=none focus=none visible=0
+during input hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case T hr=00000000 fg=sibling active=none focus=none visible=0
+new thread hr=00000000 fg=own active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case R hr=00000000 fg=sibling active=none focus=none visible=0
+before return hr=00000000 fg=own active=own focus=own visible=0
+sibling restored hr=00000000 fg=sibling active=none focus=none visible=0
+retry hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case N hr=00000000 fg=sibling active=none focus=none visible=0
+newer child
+after newer launch hr=00000000 fg=own active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case P hr=00000000 fg=sibling active=none focus=none visible=0
+parent yes hr=00000000 fg=launcher active=none focus=none visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case Q hr=00000000 fg=sibling active=none focus=none visible=0
+sibling clicked
+parent no hr=00000000 fg=sibling active=none focus=none visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case F hr=00000000 fg=sibling active=none focus=none visible=0
+sibling clicked
+focus after click hr=00000000 fg=sibling active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case D hr=00000000 fg=sibling active=none focus=none visible=0
+sibling clicked
+exclusive after click hr=00000000 fg=own active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case L hr=00000000 fg=sibling active=none focus=none visible=0
+sibling clicked
+after late click hr=00000000 fg=sibling active=none focus=none visible=0
+exclusive after late click hr=00000000 fg=own active=own focus=own visible=0
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case A hr=00000000 fg=sibling active=none focus=none visible=0
+before activation hr=00000000 fg=launcher active=none focus=none visible=0
+after activation hr=00000000 fg=launcher active=own focus=own visible=0
+after re-show hr=00000000 fg=launcher active=own focus=own visible=1
+launcher clicked
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case B hr=00000000 fg=sibling active=none focus=none visible=0
+before activation hr=00000000 fg=launcher active=none focus=none visible=0
+after activation hr=00000000 fg=launcher active=own focus=own visible=0
+after re-show hr=00000000 fg=launcher active=own focus=own visible=1
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case C hr=00000000 fg=sibling active=none focus=none visible=0
+before activation hr=00000000 fg=sibling active=none focus=none visible=0
+after activation hr=00000000 fg=own active=own focus=own visible=0
+after re-show hr=00000000 fg=own active=own focus=own visible=1
+launcher clicked
+sibling clicked
+reactivate launcher hr=00000000 fg=sibling active=own focus=own visible=1
+sibling clicked
+launcher hr=00000000 fg=sibling active=own focus=own visible=1
+case E hr=00000000 fg=sibling active=none focus=none visible=0
+before activation hr=00000000 fg=launcher active=none focus=none visible=0
+after activation hr=00000000 fg=launcher active=own focus=own visible=0
+after re-show hr=00000000 fg=launcher active=own focus=own visible=1
+hidden parent hr=00000000 fg=own active=own focus=own visible=0
+parent after child hr=00000000 fg=sibling active=own focus=own visible=0
+shown parent hr=00000000 fg=sibling active=own focus=own visible=1
 done

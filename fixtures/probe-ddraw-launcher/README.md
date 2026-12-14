@@ -45,3 +45,35 @@ python ../probe-kernel32-win98/subsys.py focus.exe
 Run with `tools/guest_probe.py` as in `docs/guest-probes.md`. Put and
 run the executable at `C:\PRB\FOCUS.EXE`, read `C:\PRB\FOCUS.TXT` and
 wait for `done`. Use a fresh guest copy with no earlier log.
+
+## A press between launch and activation
+
+`timing.h` adds cases in which the other program is in the foreground
+at launch. Two named events hold it at a selected point in processing
+the input while the child calls SetActiveWindow.
+
+- Cases 0 to 3 inject a left button press and 4 to 7 a key press. Each
+  group stops before looking at the queue, after a non-removing peek,
+  after removal or after dispatch. In all eight the child gets focus
+  and activation behind the other program. A system key (Y) also
+  prevents taking the foreground. A move (8), posted button message
+  (9), button release (U) and key release (K) do not.
+- A new thread of the child (T) can take the foreground. Starting
+  another process (N) does not stop the child doing so either. Giving
+  the foreground back to the other program (R) does. In P the child
+  can give it to the launcher. In Q a click prevents the same call.
+- After a click the child's SetFocus (F) leaves it behind. DirectDraw
+  exclusive fullscreen takes the foreground anyway, with the click
+  before or after DirectDrawCreateEx (D and L). That separate case
+  differs on main and is outside this USER32 change.
+- With a click on the launcher (A), or after SetForegroundWindow gives
+  the launcher the foreground (B and E), activating and then showing
+  the hidden window leaves it behind. Selecting the program already
+  in front (C) does not prevent taking the foreground.
+- Finally, the launcher takes a key and hides its active window with
+  SetWindowPos. It starts another application, waits for input idle
+  and shows the window while still active behind the other one.
+  ShowWindow leaves it behind.
+
+These observations do not establish how a chain of launchers inherits
+the parent's permissions (#2168).

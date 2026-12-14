@@ -118,6 +118,8 @@ static void child(char mode)
     DestroyWindow(w);
 }
 
+#include "timing.h"
+
 static void sibling(void)
 {
     HWND w = CreateWindowExA(0, wc.lpszClassName, "other",
@@ -131,6 +133,10 @@ static void sibling(void)
 
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
+    if (msg == WM_APP) {
+        input_step(w, (char)wp);
+        return 0;
+    }
     if (msg == WM_LBUTTONDOWN)
         line(w == FindWindowA("FocusProbe", "other") ?
             "sibling clicked" : "launcher clicked");
@@ -200,7 +206,11 @@ void start(void)
     wc.lpszClassName = "FocusProbe";
     RegisterClassA(&wc);
     si.cb = sizeof(si);
-    if (*cmd == ' ' && cmd[1] == 'o') {
+    if (*cmd == ' ' && cmd[1] == 'q') {
+        line("newer child");
+    } else if (*cmd == ' ' && cmd[1] >= '0' && cmd[1] <= 'Z') {
+        trial(cmd[1]);
+    } else if (*cmd == ' ' && cmd[1] == 'o') {
         sibling();
     } else if (*cmd == ' ' && cmd[1] >= 'a' && cmd[1] <= 'z') {
         child(cmd[1]);
@@ -257,12 +267,18 @@ void start(void)
                 launch(2, 's');
                 launch(2, 'c');
                 launch(2, 'd');
+                {
+                    const char *m;
+                    for (m = "0123456789UKYTRNPQFDLABCE"; *m; ++m)
+                        launch(2, *m);
+                }
                 PostMessageA(other, WM_CLOSE, 0, 0);
                 WaitForSingleObject(pi.hProcess, 5000);
                 CloseHandle(pi.hThread);
                 CloseHandle(pi.hProcess);
             }
         }
+        show_again();
         line("done");
     }
     ExitProcess(0);
