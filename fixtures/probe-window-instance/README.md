@@ -13,16 +13,35 @@ and then the executable's module explicitly.
 
 In `results.txt`, 1 means the executable, 0 null and 2 another handle.
 The width is from GetObjectA on STM_GETIMAGE's result, or 0 on failure.
-Windows 98 SE in 86Box gave the executable throughout and loaded the
+Windows 98 SE in 86Box gave the executable in these cases and loaded the
 three-pixel bitmap in every case. The static child has an explicit
 executable instance on its parent in both runs.
+
+The `hook` lines compare the same two handles at HCBT_CREATEWND in a
+thread-local CBT hook. For the MDI child, the two numbers give the
+CREATESTRUCTA instance and MDICREATESTRUCTA owner at each message.
+The hook and both MDI messages report the executable twice with either
+input.
+
+The two registration flags show that a local Static class could shadow
+the system class, and that two local classes with the same name could
+be registered for different modules. The probe uses GDI32's module
+handle for the first of those two, then the executable's. It creates
+each window by name and by atom. The first number gives the window's
+GWL_HINSTANCE and the second the class's GCL_HMODULE, where 2 denotes
+GDI32 and 3 a different non-null module in this second column.
+
+A null instance chose the executable's local class in both cases,
+just as an explicit executable handle did. An explicit GDI32 handle
+chose a different class in both cases. This distinguishes the lookup
+from a fallback to the system Static or the first local registration.
 
 ## Repeating it
 
 In this folder with the x86 MSVC tools on PATH, make a 3 by 1 bitmap
 of our own, compile the resources and build the program.
 The program's XXH3-128 was
-`b0059e37be3b0b2561961a10c7f5e93d`. A rebuild may have a different hash.
+`f92b633a31ebbd79b7a690813b7c83a7`. A rebuild may have a different hash.
 
 ```
 python -c "import struct;open('own.bmp','wb').write(struct.pack('<2sIHHIIiiHH6I',b'BM',66,0,0,54,40,3,1,1,24,0,12,0,0,0,0)+bytes(range(12)))"

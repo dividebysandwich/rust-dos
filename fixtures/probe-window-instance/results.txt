@@ -16,4 +16,27 @@ modal indirect exe parent=1 child=1 width=3
 modeless exe parent=1 child=1 width=3
 modeless indirect exe parent=1 child=1 width=3
 child exe parent=1 child=1 width=3
+hook null cbt 1 1
+hook null nc stored=1 struct=1
+hook null create stored=1 struct=1
+mdi null mdi-nc 1 1
+mdi null mdi-create 1 1
+hook exe cbt 1 1
+hook exe nc stored=1 struct=1
+hook exe create stored=1 struct=1
+mdi exe mdi-nc 1 1
+mdi exe mdi-create 1 1
+local registered 1 1
+static null name 1 1
+static null atom 1 1
+two null name 1 1
+two null atom 1 1
+static exe name 1 1
+static exe atom 1 1
+two exe name 1 1
+two exe atom 1 1
+static other name 2 3
+static other atom 2 3
+two other name 2 2
+two other atom 2 2
 done

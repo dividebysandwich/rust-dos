@@ -42,6 +42,95 @@ static LRESULT CALLBACK observe(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcA(w, msg, wp, lp);
 }
 
+static HHOOK hook;
+static HINSTANCE other;
+
+static int module(HINSTANCE h) {
+    return h == exe ? 1 : h == other ? 2 : h ? 3 : 0;
+}
+
+static void record(const char *event, int a, int b) {
+    char line[120];
+    DWORD wrote;
+    int n = wsprintfA(line, "%s %s %d %d\r\n", test, event, a, b);
+    WriteFile(file, line, n, &wrote, NULL);
+}
+
+static LRESULT CALLBACK on_create(int code, WPARAM wp, LPARAM lp) {
+    if (code == HCBT_CREATEWND) {
+        CREATESTRUCTA *cs = ((CBT_CREATEWNDA *)lp)->lpcs;
+        record("cbt", instance((HWND)wp), module(cs->hInstance));
+    }
+    return CallNextHookEx(hook, code, wp, lp);
+}
+
+static LRESULT CALLBACK mdi(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE || msg == WM_CREATE) {
+        CREATESTRUCTA *cs = (CREATESTRUCTA *)lp;
+        MDICREATESTRUCTA *mcs = cs->lpCreateParams;
+        record(msg == WM_NCCREATE ? "mdi-nc" : "mdi-create",
+               module(cs->hInstance), mcs ? module(mcs->hOwner) : -1);
+    }
+    return DefMDIChildProcA(w, msg, wp, lp);
+}
+
+static void shadow(const char *name, ATOM atom, HINSTANCE h) {
+    HWND w = CreateWindowA(name, "", WS_POPUP, 0, 0, 20, 20, NULL, NULL, h, NULL);
+    record("name", instance(w), module((HINSTANCE)GetClassLongA(w, GCL_HMODULE)));
+    DestroyWindow(w);
+    w = CreateWindowA(MAKEINTATOM(atom), "", WS_POPUP, 0, 0, 20, 20,
+                      NULL, NULL, h, NULL);
+    record("atom", instance(w), module((HINSTANCE)GetClassLongA(w, GCL_HMODULE)));
+    DestroyWindow(w);
+}
+
+static void more(void) {
+    WNDCLASSA wc = {0};
+    CLIENTCREATESTRUCT client = {NULL, 1000};
+    HWND frame, area, child;
+    int i;
+    ATOM a, b;
+    other = GetModuleHandleA("GDI32");
+    wc.hInstance = exe;
+    wc.lpfnWndProc = mdi;
+    wc.lpszClassName = "MdiProbe";
+    RegisterClassA(&wc);
+    frame = CreateWindowA("Static", "", WS_OVERLAPPEDWINDOW, 0, 0, 200, 150,
+                          NULL, NULL, exe, NULL);
+    area = CreateWindowA("MDICLIENT", "", WS_CHILD, 0, 0, 200, 150,
+                         frame, NULL, exe, &client);
+    for (i = 0; i < 2; i++) {
+        HINSTANCE h = i ? exe : NULL;
+        test = i ? "hook exe" : "hook null";
+        hook = SetWindowsHookExA(WH_CBT, on_create, NULL, GetCurrentThreadId());
+        child = CreateWindowExA(0, "Observe", "", WS_CHILD, 0, 0, 10, 10,
+                                frame, NULL, h, NULL);
+        UnhookWindowsHookEx(hook);
+        DestroyWindow(child);
+        test = i ? "mdi exe" : "mdi null";
+        child = CreateMDIWindowA("MdiProbe", "", WS_CHILD, 0, 0, 60, 50,
+                                 area, h, 0);
+        DestroyWindow(child);
+    }
+    DestroyWindow(frame);
+    wc.lpfnWndProc = DefWindowProcA;
+    wc.lpszClassName = "Static";
+    a = RegisterClassA(&wc);
+    wc.hInstance = other;
+    wc.lpszClassName = "TwoModules";
+    b = RegisterClassA(&wc);
+    wc.hInstance = exe;
+    test = "local";
+    record("registered", !!a, !!b && !!RegisterClassA(&wc));
+    for (i = 0; i < 3; i++) {
+        HINSTANCE h = i == 2 ? other : i ? exe : NULL;
+        test = i == 2 ? "static other" : i ? "static exe" : "static null";
+        if (a) shadow("Static", a, h);
+        test = i == 2 ? "two other" : i ? "two exe" : "two null";
+        if (b) shadow("TwoModules", b, h);
+    }
+}
+
 static WNDCLASSA wc;
 void entry(void) {
     DWORD wrote;
@@ -84,6 +173,7 @@ void entry(void) {
         check(w, c);
         DestroyWindow(w);
     }
+    more();
     WriteFile(file, "done\r\n", 6, &wrote, NULL);
     CloseHandle(file);
     ExitProcess(0);
