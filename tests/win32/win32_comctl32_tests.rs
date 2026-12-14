@@ -786,6 +786,26 @@ fn child(class: u32, style: u32, w: u32, h: u32, parent: usize, id: u32) -> Call
     )
 }
 
+/// Windows 98 SE, fixtures/probe-window-instance. Both calls pass a
+/// null instance. A null result on the child leaves a static bitmap
+/// without the module it needs to find its resource.
+#[test]
+fn null_window_instance_selects_the_executable_for_parent_and_child() {
+    use Arg::*;
+    const GWL_HINSTANCE: u32 = -6i32 as u32;
+    let mut d = data();
+    strings(&mut d);
+    let calls = [
+        parent(),
+        child(S_STATIC, 0, 20, 10, 0, 100),
+        call("GetWindowLongA", &[Res(0), I(GWL_HINSTANCE)]),
+        call("GetWindowLongA", &[Res(1), I(GWL_HINSTANCE)]),
+    ];
+    let (cpu, at) = run("null_instance", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[2..], &[BASE, BASE]);
+}
+
 fn send(hwnd: usize, msg: u32, wp: Arg, lp: Arg) -> Call {
     call("SendMessageA", &[Arg::Res(hwnd), Arg::I(msg), wp, lp])
 }

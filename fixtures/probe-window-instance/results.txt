@@ -1,0 +1,19 @@
+popup null nc stored=1 struct=1
+popup null create stored=1 struct=1
+custom child null nc stored=1 struct=1
+custom child null create stored=1 struct=1
+modal null parent=1 child=1 width=3
+modal indirect null parent=1 child=1 width=3
+modeless null parent=1 child=1 width=3
+modeless indirect null parent=1 child=1 width=3
+child null parent=1 child=1 width=3
+popup exe nc stored=1 struct=1
+popup exe create stored=1 struct=1
+custom child exe nc stored=1 struct=1
+custom child exe create stored=1 struct=1
+modal exe parent=1 child=1 width=3
+modal indirect exe parent=1 child=1 width=3
+modeless exe parent=1 child=1 width=3
+modeless indirect exe parent=1 child=1 width=3
+child exe parent=1 child=1 width=3
+done
