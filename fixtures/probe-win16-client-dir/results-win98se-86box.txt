@@ -1,0 +1,6 @@
+parent beside exe loaded=1 error=0
+parent elsewhere loaded=1 error=0
+bare child loaded=1 error=0
+absolute child loaded=1 error=0
+absent loaded=0 error=2
+done
