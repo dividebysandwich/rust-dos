@@ -27,17 +27,20 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 def start(exe, folder, extra):
     """Start rust-dos on a free port; its host:port and process."""
-    # The child keeps its own handle to the file.
-    with open(folder / 'stdout.txt', 'w') as out:
+    # The child keeps its own handles to the files. Its stderr goes apart:
+    # while it waits for the run lock it prints each holder there, with that
+    # holder's debug server address, which isn't ours to drive.
+    with open(folder / 'stdout.txt', 'w') as out, open(folder / 'stderr.txt', 'w') as err:
         p = subprocess.Popen([exe, '--no-config', '--hidden', '--audio-output', 'null',
                               '--deterministic', *extra, '--debug-server', '127.0.0.1:0',
                               '--log', str(folder / 'rust-dos.log'), '-d', str(folder)],
-                             stdout=out, stderr=subprocess.STDOUT)
+                             stdout=out, stderr=err)
     try:
         deadline = time.time() + 60
         while time.time() < deadline:
+            # Only the child's own line: it prints it once its server listens.
             text = (folder / 'stdout.txt').read_text(errors='replace')
-            found = re.search(r'127\.0\.0\.1:(\d+)', text)
+            found = re.search(r'Debug server listening on http://127\.0\.0\.1:(\d+)/', text)
             if found:
                 return int(found.group(1)), p
             if p.poll() is not None:
