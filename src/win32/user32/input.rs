@@ -3953,10 +3953,19 @@ mod tests {
         let mut saved = Writer::new();
         saved.section(tag, CURSOR_COUNTS_SAVED, |w| {
             let input = Input::default();
+            let start = w.buf.len();
             input.save(w);
-            // The fields version 158 lacks come last in the current
-            // layout: cut them, and put the old map where it had it. A
-            // field appended to Input later is saved into `newer` too.
+            // Remove the launcher list between last_input and win16.
+            let mut prefix = Writer::new();
+            input.queues.save(&mut prefix);
+            input.foreground.save(&mut prefix);
+            input.last_input.save(&mut prefix);
+            let before = start + prefix.buf.len();
+            input.launched.save(&mut prefix);
+            w.buf.drain(before..start + prefix.buf.len());
+
+            // Strip the fields appended after version 158, then put
+            // the old map where it had it.
             let mut newer = Writer::new();
             input.cursor_counts.save(&mut newer);
             input.attached.save(&mut newer);
