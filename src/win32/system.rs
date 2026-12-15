@@ -1113,8 +1113,9 @@ fn is_irq(cpu: &Cpu, vector: u8) -> bool {
     (0..16).any(|irq| cpu.bus.pic.vector(irq) == vector)
 }
 
-/// A vector's trap in the ROM: an interrupt or exception at level 3, or a
-/// hardware interrupt in a program's level 0 code.
+/// A vector's trap in the ROM: an interrupt or exception at level 3, or
+/// in a program's level 0 code a hardware interrupt, a VxD call (INT
+/// 20h) or an INT 3. Any other exception at level 0 ends the program.
 pub fn idt(cpu: &mut Cpu, vector: u8) {
     let (ctx, error) = match gate_entry(cpu) {
         Some(Entry::User(ctx, error)) => (ctx, error),
@@ -1202,6 +1203,15 @@ pub fn idt(cpu: &mut Cpu, vector: u8) {
                 ),
                 Some(&ctx),
             );
+            return;
+        }
+        // INT 3 at level 0 with no debugger loaded: Windows 98 SE goes
+        // on after the INT, in either form (CCh or CD 03), with the
+        // registers and flags as they were, as
+        // fixtures/probe-ring0-int3 shows. Airline Tycoon's VXFLAT.VXD
+        // starts its handler of W32_DEVICEIOCONTROL with one.
+        Some(Entry::System(ctx)) if vector == 3 => {
+            enter_user(cpu, &ctx);
             return;
         }
         _ => {

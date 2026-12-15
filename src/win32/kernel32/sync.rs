@@ -265,7 +265,7 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
     debug_assert!(handles.len() <= MAXIMUM_WAIT_OBJECTS as usize);
     let mut ids = [0; MAXIMUM_WAIT_OBJECTS as usize];
     for (id, &handle) in ids.iter_mut().zip(handles) {
-        match object::resolve(cpu, handle) {
+        match object::waitable(cpu, handle) {
             Some(found) => *id = found,
             None => {
                 set_error(cpu, ERROR_INVALID_HANDLE);

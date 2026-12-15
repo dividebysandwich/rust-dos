@@ -350,6 +350,54 @@ fn a_program_starts_a_win32_program() {
     assert!(log.contains("WIN32.EXE ended with exit code 9"), "{log}");
 }
 
+/// A Win32 GUI program that ends with 7 when GetStdHandle gives
+/// INVALID_HANDLE_VALUE for standard output, and with 2 when it gives a
+/// handle.
+fn win32_std_output_check() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let iat = b.imports(&[("KERNEL32.dll", &[pe::Imp::Name("GetStdHandle")])]);
+    let get = iat[0][0];
+    let mut text = vec![0x6A, 0xF5, 0xFF, 0x15]; // push -11; call [GetStdHandle]
+    text.extend_from_slice(&get.to_le_bytes());
+    text.extend_from_slice(&[
+        0x83, 0xF8, 0xFF, // cmp eax,-1
+        0xB8, 0x07, 0x00, 0x00, 0x00, // mov eax,7
+        0x74, 0x05, // je over the next
+        0xB8, 0x02, 0x00, 0x00, 0x00, // mov eax,2
+        0xC3, // ret
+    ]);
+    let rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(rva);
+    b.build()
+}
+
+#[test]
+fn a_win32_gui_program_that_a_task_starts_has_no_standard_handles() {
+    // WinExec("C:\WIN32.EXE") of a Win32 GUI program, which isn't given
+    // standard handles: it has none, as one that a DOS box on Windows 98
+    // SE starts has none (fixtures/probe-gui-std-handles), though the
+    // Win16 process the task runs in has DOS's handles. It ends with 7
+    // when GetStdHandle gives INVALID_HANDLE_VALUE.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1) // SW_SHOWNORMAL
+        .call("KERNEL", WIN_EXEC)
+        .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let (_, log) = run_with("win32_child_std", program(&code, CODE), |_, base| {
+        fs::write(base.join("WIN32.EXE"), win32_std_output_check()).unwrap();
+    });
+    assert!(log.contains("WIN32.EXE ended with exit code 7"), "{log}");
+}
+
 /// A Win32 program that makes the file C:\MARK.TXT and ends, without
 /// waiting for input.
 fn win32_marker() -> Vec<u8> {
@@ -1114,10 +1162,10 @@ fn a_dlls_import_is_looked_for_in_the_tasks_directory() {
     assert_eq!(exit, 16, "{log}");
 }
 
-/// A program that loads C:\LIBS\PACKED.DLL, a DLL whose module is named
-/// PICK, then ends with the length of the path of the module that
+/// A program that loads C:\LIBS\PACKED.DLL, then ends with the
+/// length of the path of the module that
 /// GetModuleHandle(`name`) gives, or 1 for none (2 if the load failed).
-fn module_handle_of(test: &str, name: &str) -> (u8, String) {
+fn module_handle_of(test: &str, name: &str, library_name: &str) -> (u8, String) {
     let mut code = Code::new();
     let dll_at = code.here() + 2;
     code.push_far(0).call("KERNEL", LOAD_LIBRARY);
@@ -1138,18 +1186,15 @@ fn module_handle_of(test: &str, name: &str) -> (u8, String) {
     run_with(test, program(&code, CODE), |_, base| {
         let libs = base.join("LIBS");
         fs::create_dir_all(&libs).unwrap();
-        fs::write(libs.join("PACKED.DLL"), library("PICK")).unwrap();
+        fs::write(libs.join("PACKED.DLL"), library(library_name)).unwrap();
     })
 }
 
-/// GetModuleHandle takes the name of the file a module was loaded from,
-/// in any case and with any directory, when no module has the name:
-/// KERNEL's file is C:\WINDOWS\SYSTEM\KRNL386.EXE (29 characters), and
-/// Instalit's setups ask for it by that name to tell Windows 95 from
-/// Windows 3.1.
+/// KRNL386.EXE finds KERNEL through its loaded filename.
+/// Its path is C:\WINDOWS\SYSTEM\KRNL386.EXE (29 characters).
 #[test]
 fn get_module_handle_finds_kernel_by_its_file_name() {
-    let (exit, log) = module_handle_of("handle_krnl386", "krnl386.exe");
+    let (exit, log) = module_handle_of("handle_krnl386", "krnl386.exe", "PICK");
     assert_eq!(exit, 29, "{log}");
 }
 
@@ -1158,10 +1203,157 @@ fn get_module_handle_finds_kernel_by_its_file_name() {
 /// module name finds too.
 #[test]
 fn get_module_handle_finds_a_dll_by_its_file_name() {
-    let (exit, log) = module_handle_of("handle_file", "C:\\ELSEWHERE\\Packed.Dll");
+    let (exit, log) = module_handle_of("handle_file", "C:\\ELSEWHERE\\Packed.Dll", "PICK");
     assert_eq!(exit, 18, "{log}");
-    let (exit, log) = module_handle_of("handle_module", "PICK.DLL");
+    let (exit, log) = module_handle_of("handle_module", "PICK", "PICK");
     assert_eq!(exit, 18, "{log}");
+    let (exit, log) = module_handle_of("handle_qualified_module", "PICK.DLL", "PICK");
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn get_module_handle_prefers_a_loaded_timer() {
+    let (exit, log) = module_handle_of("handle_loaded_timer", "TIMER", "TIMER");
+    assert_eq!(exit, 18, "{log}"); // The path of PACKED.DLL.
+    let (exit, log) = module_handle_of("handle_qualified_timer", "TIMER.DLL", "TIMER");
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// When no TIMER module is loaded, Windows 98 SE gives the caller's CS
+/// for the bare name.
+#[test]
+fn get_module_handle_timer_uses_the_caller_cs() {
+    for (name, returns_cs) in [
+        ("TIMER", true),
+        ("timer", true),
+        ("TIMER.DRV", false),
+        ("TIMER.DLL", false),
+        ("TIMER.EXE", false),
+        ("C:\\WINDOWS\\SYSTEM\\TIMER", false),
+        ("C:\\WINDOWS\\SYSTEM\\TIMER.DRV", false),
+        ("TIMERX", false),
+    ] {
+        let mut code = Code::new();
+        let name_at = code.here() + 2;
+        code.push_far(0).call("KERNEL", GET_MODULE_HANDLE);
+        if returns_cs {
+            code.emit(&[0x0E, 0x5B, 0x39, 0xD8]); // push cs; pop bx; cmp ax,bx
+        } else {
+            code.emit(&[0x85, 0xC0]); // test ax,ax
+        }
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je success; mov al,2
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let here = code.here();
+        code.patch(name_at, here);
+        code.emit(name.as_bytes()).emit(&[0]);
+        let (exit, log) = run("get_module_handle_timer", program(&code, CODE));
+        assert_eq!(exit, 1, "{name}: {log}");
+    }
+}
+
+/// On Windows 98 SE, an unloaded bare MSDOS returns 1 without a module.
+#[test]
+fn get_module_handle_msdos_uses_a_sentinel() {
+    for (name, expected) in [
+        ("MSDOS", 1),
+        ("msdos", 1),
+        ("MSDOS.EXE", 0),
+        ("MSDOS.DLL", 0),
+        ("C:\\MSDOS", 0),
+        ("MSDOSX", 0),
+    ] {
+        let mut code = Code::new();
+        let name_at = code.here() + 2;
+        code.push_far(0).call("KERNEL", GET_MODULE_HANDLE);
+        code.emit(&[0x3D, expected, 0x00]); // cmp ax,expected
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je matched; mov al,2
+        if expected == 1 {
+            code.emit(&[0x50]).call("KERNEL", GET_MODULE_USAGE); // push ax
+            code.emit(&[0x85, 0xC0]); // test ax,ax
+            code.emit(&[0x74, 0x06, 0xB0, 0x03]).exit_al(); // je success; mov al,3
+        }
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let here = code.here();
+        code.patch(name_at, here);
+        code.emit(name.as_bytes()).emit(&[0]);
+        let (exit, log) = run("get_module_handle_msdos", program(&code, CODE));
+        assert_eq!(exit, 1, "{name}: {log}");
+    }
+
+    for (name, expected) in [
+        ("MSDOS", 18),
+        ("MSDOS.EXE", 1),
+        ("MSDOS.DLL", 1),
+        ("C:\\MSDOS", 1),
+        ("C:\\ELSEWHERE\\PACKED.DLL", 18),
+    ] {
+        let (exit, log) = module_handle_of("handle_loaded_msdos", name, "MSDOS");
+        assert_eq!(exit, expected, "{name}: {log}");
+    }
+}
+
+#[test]
+fn get_module_handle_msdos_sentinel_does_not_match_an_absent_dgroup() {
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+    code.emit(&[0x3D, 0x20, 0x00]); // cmp ax,20h
+    code.emit(&[0x73, 0x06, 0xB0, 0x02]).exit_al(); // jae loaded; mov al,2
+    code.push(0).push(1).call("KERNEL", GET_MODULE_HANDLE);
+    code.emit(&[0x85, 0xC0]); // test ax,ax
+    code.emit(&[0x74, 0x06, 0xB0, 0x03]).exit_al(); // je success; mov al,3
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let here = code.here();
+    code.patch(dll_at, here);
+    code.emit(b"C:\\PICK.DLL\0");
+    let (exit, log) = run_with(
+        "get_module_handle_msdos_numeric",
+        program(&code, CODE),
+        |_, base| fs::write(base.join("PICK.DLL"), library("PICK")).unwrap(),
+    );
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn kernel_clears_the_msdos_sentinel_name_buffers() {
+    const GET_MODULE_NAME: u16 = 27;
+    for ordinal in [GET_MODULE_NAME, GET_MODULE_FILE_NAME] {
+        let mut code = Code::new();
+        code.emit(&[0xC6, 0x06, 0x20, 0x00, b'X']); // mov byte ptr [20h],'X'
+        code.push(1).emit(&[0x1E]).push(0x20).push(0x80);
+        code.call("KERNEL", ordinal);
+        code.emit(&[0x0A, 0x06, 0x20, 0x00]); // or al,[20h]
+        code.emit(&[0x85, 0xC0]); // test ax,ax
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je success; mov al,2
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let (exit, log) = run("get_module_name_msdos", program(&code, CODE));
+        assert_eq!(exit, 1, "KERNEL.{ordinal}: {log}");
+    }
+}
+
+#[test]
+fn kernel_reports_no_version_or_heap_for_the_msdos_sentinel() {
+    const LOCAL_INIT: u16 = 4;
+    const GET_HEAP_SPACES: u16 = 138;
+    const GET_EXP_WIN_VER: u16 = 167;
+    for ordinal in [GET_HEAP_SPACES, GET_EXP_WIN_VER] {
+        let mut code = Code::new();
+        if ordinal == GET_HEAP_SPACES {
+            code.push(0).push(0x200).push(0x600).call("KERNEL", LOCAL_INIT);
+            code.emit(&[0x1E]).call("KERNEL", GET_HEAP_SPACES); // push ds
+            code.emit(&[0x09, 0xD0]); // or ax,dx
+            code.emit(&[0x75, 0x06, 0xB0, 0x03]).exit_al(); // jne heap; mov al,3
+        }
+        code.push(1).call("KERNEL", ordinal);
+        if ordinal == GET_HEAP_SPACES {
+            code.emit(&[0x09, 0xD0]); // or ax,dx
+        }
+        code.emit(&[0x85, 0xC0]); // test ax,ax
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je success; mov al,2
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let (exit, log) = run("get_module_properties_msdos", program(&code, CODE));
+        assert_eq!(exit, 1, "KERNEL.{ordinal}: {log}");
+    }
 }
 
 /// A DLL named `name` that imports the DLL `dll`, whose LibMain returns

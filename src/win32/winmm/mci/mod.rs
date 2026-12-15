@@ -24,6 +24,7 @@
 
 pub mod avi;
 pub mod cdaudio;
+mod layer3;
 pub mod media;
 pub mod mpeg;
 pub mod sequencer;
@@ -581,9 +582,10 @@ pub fn device_command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Par
     }
     let kind = device(cpu, i).kind;
     let error = match kind {
-        // WINMM keeps the break key itself (mciSendCommand's MCI_BREAK,
-        // as Wine's MCI_Break does) and never passes it to the driver,
-        // so every device takes it, MCIWAVE's and MCIAVI's included.
+        // WINMM keeps the break key itself and never passes MCI_BREAK
+        // to the driver (Microsoft's "MCI_BREAK command": "MCI supports
+        // this command directly"), so every device takes it, MCIWAVE's
+        // and MCIAVI's included.
         _ if msg == MCI_BREAK => 0,
         MCI_DEVTYPE_CD_AUDIO => cdaudio::command(cpu, i, msg, flags, p),
         MCI_DEVTYPE_SEQUENCER => sequencer::command(cpu, i, msg, flags, p),

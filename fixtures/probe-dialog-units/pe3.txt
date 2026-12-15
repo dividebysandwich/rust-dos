@@ -1,0 +1,58 @@
+ACP=1252
+Helv bold italic first mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,1
+face=MS Sans Serif weight=700 italic=1 charset=0 stock=other
+standard mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,0
+face=MS Sans Serif weight=700 italic=0 charset=0 stock=other
+extended mapped=237x41 name=MS Sans Serif lf=-11,300,0,0,0,0,0,0
+face=MS Sans Serif weight=400 italic=0 charset=0 stock=other
+extended default mapped=237x41 name=MS Sans Serif lf=-11,0,0,0,0,0,0,0
+face=MS Sans Serif weight=400 italic=0 charset=0 stock=other
+Helv bold italic Cyrillic mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,1
+face=MS Sans Serif weight=700 italic=1 charset=0 stock=other
+Helv bold mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,0
+face=MS Sans Serif weight=700 italic=0 charset=0 stock=other
+Helv light 12 mapped=356x63 name=MS Sans Serif lf=-16,300,0,0,0,0,0,0
+face=MS Sans Serif weight=400 italic=0 charset=0 stock=other
+Helv light italic Eastern Europe 12 mapped=356x63 name=MS Sans Serif lf=-16,300,0,0,0,0,0,1
+face=MS Sans Serif weight=400 italic=1 charset=0 stock=other
+Helv bold italic 12 mapped=395x63 name=MS Sans Serif lf=-16,700,0,0,0,0,0,1
+face=MS Sans Serif weight=700 italic=1 charset=0 stock=other
+Helv bold italic 9 mapped=277x41 name=MS Sans Serif lf=-12,700,0,0,0,0,0,1
+face=MS Sans Serif weight=700 italic=1 charset=0 stock=other
+Helv bold italic 8 mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,1
+face=MS Sans Serif weight=700 italic=1 charset=0 stock=other
+MS Sans Serif bold italic 8 mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,1
+face=MS Sans Serif weight=700 italic=1 charset=0 stock=other
+MS Sans Serif bold italic Cyrillic 8 mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,1
+face=MS Sans Serif weight=700 italic=1 charset=0 stock=other
+MS Serif bold italic Cyrillic 8 mapped=316x50 name=System lf=16,700,0,1,2,2,34,0
+face=System weight=700 italic=0 charset=0 stock=system
+MS Serif bold italic Western 8 mapped=277x41 name=MS Serif lf=-11,700,0,0,0,0,0,1
+face=MS Serif weight=700 italic=1 charset=0 stock=other
+System bold italic Cyrillic 8 mapped=316x50 name=System lf=16,700,0,1,2,2,34,0
+face=System weight=700 italic=0 charset=0 stock=system
+System bold italic Western 8 mapped=316x50 name=System lf=-11,700,0,0,0,0,0,1
+face=System weight=700 italic=1 charset=0 stock=other
+missing Western 8 mapped=316x50 name=System lf=16,700,0,1,2,2,34,0
+face=System weight=700 italic=0 charset=0 stock=system
+MS Shell Dlg bold italic Cyrillic 8 mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,1
+face=MS Sans Serif weight=700 italic=1 charset=0 stock=other
+Times New Roman bold italic Cyrillic 8 mapped=237x44 name=Times New Roman lf=-11,700,204,0,0,0,0,1
+face=Times New Roman weight=700 italic=255 charset=204 stock=other
+Arial bold italic Cyrillic mapped=277x41 name=Arial lf=-11,700,204,0,0,0,0,1
+face=Arial weight=700 italic=255 charset=204 stock=other
+Arial default Cyrillic mapped=237x44 name=Arial lf=-11,0,204,0,0,0,0,0
+face=Arial weight=400 italic=0 charset=204 stock=other
+Arial light Western mapped=237x44 name=Arial lf=-11,300,0,0,0,0,0,0
+face=Arial weight=400 italic=0 charset=0 stock=other
+Arial bold italic Western mapped=277x41 name=Arial lf=-11,700,0,0,0,0,0,1
+face=Arial weight=700 italic=255 charset=0 stock=other
+Arial black default 12 mapped=435x56 name=Arial lf=-16,900,0,0,0,0,0,1
+face=Arial weight=1000 italic=255 charset=0 stock=other
+Arial black Japanese 12 mapped=435x56 name=Arial lf=-16,900,128,0,0,0,0,1
+face=Arial weight=1000 italic=255 charset=0 stock=other
+Arial black Eastern Europe 12 mapped=435x56 name=Arial lf=-16,900,238,0,0,0,0,1
+face=Arial weight=1000 italic=255 charset=238 stock=other
+standard again mapped=277x41 name=MS Sans Serif lf=-11,700,0,0,0,0,0,0
+face=MS Sans Serif weight=700 italic=0 charset=0 stock=other
+done

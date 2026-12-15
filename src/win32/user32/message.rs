@@ -1708,7 +1708,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
 
 /// Whether `message` is a key or a mouse button going down: the input
 /// that lets the thread that takes it bring a window to the foreground.
-fn is_input(message: u32) -> bool {
+pub(super) fn is_input(message: u32) -> bool {
     // The downs and double clicks of the three buttons.
     let button = |first: u32| (first..first + 9).contains(&message) && (message - first) % 3 != 1;
     let key = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -2514,7 +2514,7 @@ fn msg_wait(
     let mut objects = Vec::new();
     for i in 0..count {
         let handle = cpu.bus.guest_read_32(handles + 4 * i);
-        match crate::win32::object::resolve(cpu, handle) {
+        match crate::win32::object::waitable(cpu, handle) {
             Some(id) => objects.push(id),
             None => {
                 set_error(cpu, super::ERROR_INVALID_HANDLE);

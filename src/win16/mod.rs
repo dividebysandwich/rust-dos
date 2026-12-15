@@ -30,6 +30,7 @@ mod kernel;
 pub(crate) mod ldt;
 mod local;
 mod lz;
+mod icm;
 mod mcidrv;
 mod message;
 mod misc;
@@ -117,6 +118,8 @@ pub struct State {
     pub wing_bitmaps: Vec<(u32, u32)>,
     /// MMSYSTEM's wave headers and callback calls (misc.rs).
     pub mmsystem: Mmsystem,
+    /// The callbacks and open codecs of MSVIDEO.
+    pub icm: crate::savestate::Since<{ icm::SAVED }, icm::Manager>,
     /// The blocks of linear memory DPMI function 0501h gave, by their
     /// addresses (their handles).
     pub dpmi_blocks: Vec<u32>,
@@ -699,12 +702,16 @@ pub fn string(cpu: &Cpu, at: u32) -> String {
     crate::dosstr::from_bytes(&string_bytes(cpu, at, 0x1_0000))
 }
 
+const MSDOS_MODULE_SENTINEL: u16 = 1;
+
 /// The module whose handle is `handle`, or whose instance or one of
 /// whose segments' selectors or handles it is, as KERNEL's functions take
 /// any of them for a module.
 pub fn module_index(cpu: &Cpu, handle: u16) -> Option<usize> {
     let win16 = &cpu.bus.win32.win16;
-    if handle == 0 {
+    // The MSDOS sentinel is not a selector. Ignoring its low bit
+    // would match modules whose DGROUP or segment handle is absent.
+    if handle == 0 || handle == MSDOS_MODULE_SENTINEL {
         return None;
     }
     let sel = handle | 1;
@@ -802,7 +809,8 @@ crate::state_fields!(State {
     backs,
     exec32,
     win31_vmm,
-    last_task
+    last_task,
+    icm
 } skip {
     thhook_table
 });

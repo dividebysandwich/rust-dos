@@ -3255,8 +3255,9 @@ fn sound_names_that_are_not_strings_fail_without_a_fault() {
 /// `file` from the program's data for any name, as Encarta 97's does
 /// for its archives (#1991), and sends the MCI command `open`, then
 /// `format` and "status c length". The exit code is the error of `open`
-/// or `format` if one fails; else bit 0 is set, and bit 1 if the length
-/// reads `length`.
+/// or `format` if one fails, with bit 7 set, which no success sets: the
+/// low byte of MCIERR_UNRECOGNIZED_KEYWORD (103h) alone would read as a
+/// success. Else bit 0 is set, and bit 1 if the length reads `length`.
 fn mci_procedure_program(file: &[u8], open: &str, format: &str, length: &str) -> Vec<u8> {
     const MMIO_INSTALLPROC: i32 = 0x10000;
     const MMIOM_READ: i32 = 0;
@@ -3338,14 +3339,16 @@ fn mci_procedure_program(file: &[u8], open: &str, format: &str, length: &str) ->
         let mut done = a.create_label();
         call(a, l.import(2), &[at(OPEN), 0, 0, 0])?;
         a.mov(ebx, eax)?;
+        a.or(ebx, 0x80)?;
         a.test(eax, eax)?;
         a.jnz(done)?;
-        a.or(ebx, 1)?;
+        a.mov(ebx, 1)?;
         call(a, l.import(2), &[at(FORMAT), 0, 0, 0])?;
         let mut formatted = a.create_label();
         a.test(eax, eax)?;
         a.jz(formatted)?;
         a.mov(ebx, eax)?;
+        a.or(ebx, 0x80)?;
         a.jmp(done)?;
         a.set_label(&mut formatted)?;
         call(a, l.import(2), &[at(STATUS), at(REPLY), 32, 0])?;
@@ -3369,7 +3372,8 @@ fn mci_procedure_program(file: &[u8], open: &str, format: &str, length: &str) ->
 /// archive reads through the procedure the program installed for it.
 /// MPEGVideo, ActiveMovie's MCIQTZ, opens its file with DirectShow,
 /// whose file source doesn't use mmio, so the same name isn't found:
-/// the exit code is MCIERR_FILE_NOT_FOUND (275) in its low byte.
+/// the exit code is MCIERR_FILE_NOT_FOUND (275) in its low byte, with
+/// bit 7 set.
 #[test]
 fn mci_opens_a_file_through_the_programs_io_procedure() {
     let wav = short_wav();
@@ -3400,7 +3404,7 @@ fn mci_opens_a_file_through_the_programs_io_procedure() {
             "open SND.PAK+CLIP.AVI type MPEGVideo alias c",
             "set c time format frames",
             "12",
-            (275 & 0xFF) as u8,
+            (275 & 0xFF) as u8 | 0x80,
         ),
     ];
     for (name, file, open, format, length, want) in cases {
@@ -3476,17 +3480,20 @@ fn mci_waveaudio_plays_ms_adpcm_and_counts_the_files_bytes() {
 }
 
 /// WINMM keeps the break key itself and doesn't pass MCI_BREAK to the
-/// driver (Wine's MCI_Break), so MCIWAVE's device takes it too. Encarta
-/// 97 sends it after every open. The clip is 1102 bytes at 11025 bytes a
-/// second, 99 milliseconds.
+/// driver (Microsoft's "MCI_BREAK command"), so MCIWAVE's device takes
+/// it too. Encarta 97 sends it after every open, and Gunman Chronicles
+/// sets a key with "on" at every start (#4207); "off" takes it away. The
+/// clip is 1102 bytes at 11025 bytes a second, 99 milliseconds.
 #[test]
 fn mci_break_works_for_every_device() {
     let open = "open SND.PAK+CLIP.WAV type waveaudio alias c";
-    for core in CORES {
-        let files = [("T.EXE", mci_procedure_program(&short_wav(), open, "break c", "99"))];
-        let mut cpu = machine("mci_break", core, &files, |_| {});
-        run_to_exit(&mut cpu, 20_000, |_| {});
-        assert_eq!(cpu.errorlevel, 0x03, "{core:?}: {:?}", printed(&cpu));
+    for command in ["break c", "break c on 27", "break c off"] {
+        for core in CORES {
+            let files = [("T.EXE", mci_procedure_program(&short_wav(), open, command, "99"))];
+            let mut cpu = machine("mci_break", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            assert_eq!(cpu.errorlevel, 0x03, "{command} {core:?}: {:?}", printed(&cpu));
+        }
     }
 }
 

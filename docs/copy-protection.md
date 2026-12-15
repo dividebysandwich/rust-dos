@@ -256,9 +256,10 @@ label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
    Its readme or [compatibility.md](compatibility.md) says which.
 4. **A file missing beside the image:** a `.sub` or `.subcode` file has to
    have the name of the CUE sheet, the `.mds` or a data file, and an image's
-   data files (and BlindWrite's `.bwa` file) stay beside its descriptor. The
-   log file says which subchannel file is read, the sectors it has, and why
-   any other one found isn't read.
+   data files (plus BlindWrite's `.bwa` file and any companion `<stem>
+   (Track 0).bin` pregap file beside a CUE sheet) stay beside its
+   descriptor. The log file says which subchannel or Track 0 pregap file is
+   read, the sectors it has, and why any other one found isn't read.
 5. **The first track's pregap:** most images don't keep the two seconds
    before sector 0, and rust-dos then reads them as a real drive reads a
    pressed disc's. A game whose disc can't be read there needs `-pregap

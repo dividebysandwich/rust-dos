@@ -83,6 +83,7 @@ Each tutorial links to the settings it uses in
 | A DOS game with MIDI music | [Better music](#better-music-general-midi-mt-32-sound-canvas) | A SoundFont or the ROMs for your chosen synthesizer |
 | A DOS game with a 3dfx version | [With a 3dfx card](#a-dos-game-with-a-3dfx-card) | Nothing, or 3dfx's `GLIDE2X.OVL`, which the settings window downloads |
 | A Windows 95 or 98 game on CD | [Installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image) | An image of the CD |
+| A Windows game on CD that the almanac has | [With the almanac's settings](#a-windows-game-from-its-cd-image-with-the-almanacs-settings) | An image of the CD |
 | A Windows game already installed (GOG, or copied from a PC) | [Already installed](#an-installed-windows-game-gog-or-a-copied-folder) | Its registry keys, for some games |
 | A Windows 3D game that wants a GeForce-class card, or that a Voodoo3 doesn't run | [On the ToadForce](#a-demanding-windows-3d-game-toadforce) | Nothing |
 | A Windows game that needs a real Windows driver, or a part of Windows the built-in one doesn't have | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
@@ -485,9 +486,6 @@ win32_version=98se
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
-[autoexec]
-SET TEMP=C:\WINDOWS\TEMP
-
 [launch]
 game=C:\Program Files\Enemy Infestation\EI.EXE
 installer=D:\SETUP.EXE
@@ -512,11 +510,11 @@ Add `memsize=128` for a 3D game from 1998 on.
 `[launch]` names the game's program and its setup: rust-dos runs the setup
 from the CD while the game's program isn't on C:, then the game
 ([`[launch]`](CONFIGURATION.md#launch)). `game=` is the path the setup
-installs the program to, with its drive and the long names the setup
-shows, spaces included. The 8.3 names (`PROGRA~1` for `Program Files`)
-work too. The `SET TEMP` line in `[autoexec]` runs first and gives the
-setup a writable temporary folder: without it, a program that asks Windows
-for that folder gets the current one, the read-only CD. A setup that
+installs the program to, with its drive and the long names the setup shows,
+spaces included. The 8.3 names (`PROGRA~1` for `Program Files`) work too.
+The setup needs no `[autoexec]` lines: Windows programs get TMP and TEMP
+naming `C:\WINDOWS\TEMP`, as on Windows 98, so a setup that starts from the
+read-only CD still has a temporary folder it can write to. A setup that
 doesn't run on the built-in Windows can be unpacked instead, or the game
 copied from a PC where it is installed ([getting the game
 installed](CONFIGURATION.md#getting-the-game-installed)).
@@ -531,6 +529,88 @@ is 800x600).
 See: [Windows games](CONFIGURATION.md#windows-games),
 [builtin-windows.md](docs/builtin-windows.md).
 
+## A Windows game from its CD image, with the almanac's settings
+
+When [almanac.rust-dos.com](https://almanac.rust-dos.com) has the game,
+`rust-dos make-config` writes its profile from the CD image: the drives,
+the setup, and the settings other players found best for it. The
+almanac holds the machine's settings only, so the drives and the
+commands come from `make-config`. The settings window can't make a
+profile from a CD image yet, so this tutorial runs on the command line.
+
+1. Put the CD image in a folder named after the game and its year, such
+   as `~/game-files/Enemy Infestation (1998)/disc.iso`. `make-config`
+   looks the game up in the almanac by that name and year. A game on
+   several CDs keeps an image of each there: they go on D: in the order
+   of their names, and Ctrl+F4 puts the next one in when the setup asks
+   for it.
+2. See what it would write:
+
+   ```sh
+   rust-dos make-config rust-dos ~/game-files/"Enemy Infestation (1998)" --dry-run
+   ```
+
+   On Windows, write the folder as `"D:\Games\Enemy Infestation (1998)"`.
+   The profile it prints has the almanac's settings, with a comment at
+   the top naming the almanac's page and what players wrote about the
+   game. For a Windows game they go over the built-in Windows 98 SE, a
+   Pentium II with 128 MB and a Voodoo3. When several of the almanac's
+   games have the name, it lists them: give the one you mean with
+   `--slug`, the last part of its page's address. A game the almanac
+   doesn't have gets those defaults alone, and a line says so.
+3. Check the setup it picked, in the profile's last lines. It takes the
+   program the disc's `AUTORUN.INF` opens, else `SETUP.EXE` or
+   `INSTALL.EXE`. On many discs the autorun program is a menu (Enemy
+   Infestation's is `AUTO.EXE`): add `--installer 'D:\SETUP.EXE'` to the
+   command to run the setup itself.
+4. If you know where the setup puts the game's program, add it too, as
+   the emulated machine sees it:
+   `--game-program 'C:\Program Files\Enemy Infestation\EI.EXE'`. The
+   almanac's game page shows a version's program and setup when someone
+   has entered them. Rust-DOS doesn't fetch them yet, so copy them from
+   there. With both, the profile is complete: skip step 7.
+5. Write the profile, with the same options and without `--dry-run`. It
+   is `games/enemy-infestation.conf` in the configuration folder, and
+   `make-config` makes the empty `installed` folder beside the image,
+   which is drive C:.
+6. Start it with `rust-dos --game enemy-infestation`. The setup runs on
+   the built-in Windows: answer it as you would on a PC, and keep the
+   folder it offers. The profile has `overlay=true`, so what the setup
+   installs goes to `saves/enemy-infestation/C` in the configuration
+   folder, and `installed` stays empty. **R** on the Games page deletes
+   the install, and the next start runs the setup again.
+7. Find the game's program under `saves/enemy-infestation/C`
+   (`Program Files/Enemy Infestation/EI.EXE` here), and run
+   `make-config` again with it and `--force`:
+
+   ```sh
+   rust-dos make-config rust-dos ~/game-files/"Enemy Infestation (1998)" \
+       --installer 'D:\SETUP.EXE' \
+       --game-program 'C:\Program Files\Enemy Infestation\EI.EXE' --force
+   ```
+
+   It replaces the profile with one whose
+   [`[launch]`](CONFIGURATION.md#launch) section runs the setup only
+   while the program isn't on C:. The settings in the profile, those you
+   changed included, stay. Give `--installer` again if you gave it
+   before.
+
+From then on, `rust-dos --game enemy-infestation` starts the game.
+
+The almanac's settings came from the game's name, so they are those for
+the game as a whole. To use those reported for your version, press
+**Ctrl+F12** while the game plays and choose *Fetch settings from
+Almanac* on the Emulator page: a √ marks a game with a version that has
+this very program. **Enter** on it puts its settings in place, and
+**F2** saves them in the profile. Running `make-config` again doesn't
+do this, as the profile's own settings win over the almanac's. *Report
+settings to Almanac* on the same page tells the almanac how the game
+played, for the next player.
+
+See: [making a game's configuration](CONFIGURATION.md#making-a-games-configuration),
+[the almanac](docs/compatibility.md#the-almanac-first),
+[running the setup on first start](CONFIGURATION.md#running-the-setup-on-first-start).
+
 ## An installed Windows game (GOG, or a copied folder)
 
 A GOG Windows game:
@@ -540,14 +620,16 @@ rust-dos --import "C:\GOG Games\Some Game"
 ```
 
 makes a `windows=builtin` profile that runs the program GOG's launcher
-starts, with the game's folder as C:. The import writes no `[emulator]`
-section: open the profile in a text editor (it is in the `games` folder)
-and add the one from the tutorial above (`machine=svga_voodoo3`,
-`cpu=pentium_ii`, `win32_version=98se`). Take GOG's wrapper DLLs
-(`ddraw.dll`, `aqrit.cfg`, dgVoodoo's files and the like) out of the
-game's folder when it has them: they replace parts of Windows that
-Rust-DOS has its own of. [compatibility.md](docs/compatibility.md) has
-what particular GOG games need besides.
+starts, with the game's folder as C: and the Windows baseline settings
+(`machine=svga_voodoo3`, `cpu=pentium_ii`, `memsize=128`, `cycles=auto`,
+`win32_version=98se`). Edit the profile (in the `games` folder) when a
+game wants another card, such as `machine=svga_toadforce` on desktop
+OpenGL 3.2. If the game loads a GOG wrapper in place of a built-in
+component, move the wrapper files out of the game's folder. For example,
+the GOG release of Allods needs its DirectDraw wrapper files
+(`ddraw.dll` and `aqrit.cfg`) moved out. See
+[compatibility.md](docs/compatibility.md) for what particular GOG games
+need.
 
 A game copied from a PC where it is installed:
 
@@ -622,9 +704,6 @@ win32_version=98se
 [drives]
 C=~/game-files/zanzarah/installed
 D=~/game-files/zanzarah/disc.iso cdrom
-
-[autoexec]
-SET TEMP=C:\WINDOWS\TEMP
 
 [launch]
 game=C:\Program Files\Zanzarah\System\zanzarah.exe

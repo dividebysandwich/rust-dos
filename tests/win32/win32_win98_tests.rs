@@ -3183,6 +3183,70 @@ fn end_checks(a: &mut CodeAssembler, mut fail: CodeLabel) -> Result<(), IcedErro
     a.ret()
 }
 
+/// My Amazing Human Body's Java bootstrapper stops when GetProcAddress
+/// can't find this export. Windows 98 SE has a failing stub. See
+/// data/win98-descriptor-control.c and its results.
+#[test]
+fn get_security_descriptor_control_resolves_but_leaves_outputs_alone() {
+    let names: &[&str] = &[
+        "LoadLibraryA",
+        "GetProcAddress",
+        "SetLastError",
+        "GetLastError",
+    ];
+    let mut data = b"ADVAPI32.DLL\0".to_vec();
+    data.resize(16, 0);
+    data.extend_from_slice(b"GetSecurityDescriptorControl\0");
+    data.resize(80, 0);
+    data[48] = 1; // SECURITY_DESCRIPTOR_REVISION
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        a.push(l.at(16) as u32)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(edi, eax)?;
+        a.push(131)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 2)?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        for nulls in 0..8 {
+            a.mov(dword_ptr(l.at(68)), 2345)?;
+            a.mov(dword_ptr(l.at(72)), 123456)?;
+            a.push(1234)?;
+            a.call(l.import(2))?;
+            for (bit, offset) in [(4, 72), (2, 68), (1, 48)] {
+                a.push(if nulls & bit == 0 {
+                    l.at(offset) as u32
+                } else {
+                    0
+                })?;
+            }
+            a.call(edi)?;
+            expect_eax(a, fail, 3, 0)?;
+            a.call(l.import(3))?;
+            expect_eax(a, fail, 4, 120)?;
+            a.mov(ebx, 5)?;
+            a.cmp(word_ptr(l.at(68)), 2345)?;
+            a.jne(fail)?;
+            expect_dword(a, fail, 6, l.at(72), 123456)?;
+            for offset in [48, 52, 56, 60, 64] {
+                expect_dword(a, fail, 7, l.at(offset), u32::from(offset == 48))?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "descriptor_control", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
 /// Windows 98 SE has IsProcessorFeaturePresent as a stub: FALSE and
 /// ERROR_CALL_NOT_IMPLEMENTED for every feature, on a Pentium III with
 /// SSE too. The MSVC 7.1 runtime asks it for the Pentium's FDIV bug (0)
@@ -3554,11 +3618,428 @@ fn queue_user_apc_faults_for_a_handle_that_isnt_a_threads() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
-/// There are no pipes, and PeekNamedPipe fails for the handles that
-/// aren't, writing nothing, as Windows 98 SE does: ERROR_INVALID_HANDLE
-/// for a file, NULL, a handle that isn't open, INVALID_HANDLE_VALUE and
-/// the pseudo-handles of the thread and the process, and
-/// ERROR_ACCESS_DENIED for an event.
+/// A parent that closes its own writer must still get the child's data.
+/// Peek twice before the child drains its inherited input, then wait for
+/// the reply on a separate pipe.
+#[test]
+fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
+    let child = program(
+        &[(
+            "KERNEL32.DLL",
+            &[
+                "GetStdHandle",
+                "ReadFile",
+                "WriteFile",
+                "Sleep",
+                "CloseHandle",
+            ],
+        )],
+        &[0; 8],
+        |a, l| {
+            a.push(5)?;
+            a.call(l.import(3))?;
+            // The parent passed two handles of one writer. Closing
+            // stdout must not invalidate stderr.
+            a.push(-11)?;
+            a.call(l.import(0))?;
+            a.push(eax)?;
+            a.call(l.import(4))?;
+            for (i, std) in [-10, -12].into_iter().enumerate() {
+                a.push(std)?;
+                a.call(l.import(0))?;
+                a.push(0)?;
+                a.push(l.at(4) as u32)?;
+                a.push(4)?;
+                a.push(l.at(0) as u32)?;
+                a.push(eax)?;
+                a.call(l.import(i + 1))?;
+            }
+            a.ret()
+        },
+    );
+    let names: &[&str] = &[
+        "CreatePipe",
+        "WriteFile",
+        "PeekNamedPipe",
+        "GetFileType",
+        "CreateProcessA",
+        "CloseHandle",
+        "ReadFile",
+        "GetLastError",
+        "GetCurrentProcess",
+        "DuplicateHandle",
+    ];
+    let mut data = vec![0; 160];
+    data[16..20].copy_from_slice(b"ABCD");
+    data[32..38].copy_from_slice(b"C.EXE\0");
+    data[40] = 12; // SECURITY_ATTRIBUTES
+    data[48] = 1;
+    data[56] = 68; // STARTUPINFOA
+    data[56 + 45] = 1; // STARTF_USESTDHANDLES
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        for at in [0, 8] {
+            a.push(0)?;
+            a.push(l.at(40) as u32)?;
+            a.push(l.at(at + 4) as u32)?;
+            a.push(l.at(at) as u32)?;
+            a.call(f("CreatePipe"))?;
+            expect_eax(a, fail, 1, 1)?;
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(f("GetFileType"))?;
+            expect_eax(a, fail, 2, 3)?;
+        }
+        for at in [16, 18] {
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(2)?;
+            a.push(l.at(at) as u32)?;
+            a.push(dword_ptr(l.at(4)))?;
+            a.call(f("WriteFile"))?;
+            expect_eax(a, fail, 3, 1)?;
+            expect_dword(a, fail, 4, l.at(20), 2)?;
+        }
+        for _ in 0..2 {
+            a.push(l.at(28) as u32)?;
+            a.push(l.at(24) as u32)?;
+            a.push(l.at(20) as u32)?;
+            a.push(2)?;
+            a.push(l.at(144) as u32)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(f("PeekNamedPipe"))?;
+            expect_eax(a, fail, 5, 1)?;
+            expect_dword(a, fail, 6, l.at(144), 0x4241)?;
+            expect_dword(a, fail, 7, l.at(20), 2)?;
+            expect_dword(a, fail, 8, l.at(24), 4)?;
+            expect_dword(a, fail, 9, l.at(28), 0)?;
+        }
+        a.call(f("GetCurrentProcess"))?;
+        a.push(2)?; // DUPLICATE_SAME_ACCESS
+        a.push(1)?;
+        a.push(0)?; // desired access is ignored with DUPLICATE_SAME_ACCESS
+        a.push(l.at(116) as u32)?; // STARTUPINFOA.hStdOutput
+        a.push(eax)?;
+        a.push(dword_ptr(l.at(12)))?;
+        a.push(eax)?;
+        a.call(f("DuplicateHandle"))?;
+        expect_eax(a, fail, 18, 1)?;
+        for (src, dst) in [(0, 112), (12, 120)] {
+            a.mov(eax, dword_ptr(l.at(src)))?;
+            a.mov(dword_ptr(l.at(dst)), eax)?;
+        }
+        a.push(l.at(124) as u32)?;
+        a.push(l.at(56) as u32)?;
+        for value in [0, 0, 0, 1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(32) as u32)?;
+        a.call(f("CreateProcessA"))?;
+        expect_eax(a, fail, 10, 1)?;
+        for at in [12, 116] {
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(f("CloseHandle"))?;
+            expect_eax(a, fail, 11, 1)?;
+        }
+        for i in 0..2 {
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(8)?;
+            a.push(l.at(144) as u32)?;
+            a.push(dword_ptr(l.at(8)))?;
+            a.call(f("ReadFile"))?;
+            if i == 0 {
+                expect_eax(a, fail, 12, 1)?;
+                expect_dword(a, fail, 13, l.at(20), 4)?;
+                expect_dword(a, fail, 14, l.at(144), 0x4443_4241)?;
+            } else {
+                expect_eax(a, fail, 15, 0)?;
+                a.call(f("GetLastError"))?;
+                expect_eax(a, fail, 16, 109)?;
+                expect_dword(a, fail, 17, l.at(20), 0)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run_with(Win98Se, "pipe_child", exe, &[("C.EXE", child)]);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// Invalid handles and events clear the byte count even for overlapped
+/// I/O, but a valid event gives access denied, not invalid handle.
+#[test]
+fn invalid_file_io_clears_the_count() {
+    let names: &[&str] = &[
+        "ReadFile",
+        "WriteFile",
+        "WriteConsoleA",
+        "GetLastError",
+        "CreateEventA",
+    ];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 32], |a, l| {
+        let fail = a.create_label();
+        for value in [0, 0, 1, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(4))?;
+        a.mov(edi, eax)?;
+        for event in [false, true] {
+            for (i, ov) in [(0, false), (1, false), (0, true), (1, true), (2, false)] {
+                a.mov(dword_ptr(l.at(0)), 999)?;
+                a.push(if ov { l.at(8) as u32 } else { 0 })?;
+                a.push(l.at(0) as u32)?;
+                a.push(1)?;
+                a.push(l.at(4) as u32)?;
+                if event {
+                    a.push(edi)?;
+                } else {
+                    a.push(0x1234)?;
+                }
+                a.call(l.import(i))?;
+                expect_eax(a, fail, 1, 0)?;
+                a.call(l.import(3))?;
+                expect_eax(a, fail, 2, if event { 5 } else { 6 })?;
+                expect_dword(a, fail, 3, l.at(0), 0)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "invalid_io", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// Console and overlapped calls must not silently transfer pipe data.
+/// A NULL source, unlike a NULL destination, transfers one byte.
+#[test]
+fn pipe_io_distinguishes_console_and_overlapped_calls() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "ReadFile",
+        "WriteFile",
+        "ReadConsoleA",
+        "WriteConsoleA",
+        "GetLastError",
+    ];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 40], |a, l| {
+        let fail = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+        a.mov(dword_ptr(l.at(16)), 123)?;
+        for (i, at, ov, null, error) in [
+            (3, 0, false, false, 6),
+            (3, 4, false, false, 6),
+            (4, 0, false, false, 5),
+            (4, 4, false, false, 6),
+            (2, 4, true, false, 87),
+            (2, 0, true, false, 5),
+            (1, 4, true, false, 5),
+            (2, 0, false, true, 5),
+            (2, 4, true, true, 87),
+            (2, 0, true, true, 5),
+            (1, 0, true, true, 87),
+            (1, 4, true, true, 87),
+            (2, 4, false, true, 0),
+            (1, 0, false, true, 87),
+            (1, 4, false, true, 87),
+            (1, 0, true, false, 87),
+            (1, 0, false, false, 0),
+        ] {
+            a.mov(dword_ptr(l.at(8)), 999)?;
+            a.push(if ov { l.at(16) as u32 } else { 0 })?;
+            a.push(l.at(8) as u32)?;
+            a.push(1)?;
+            a.push(if null { 0 } else { l.at(12) as u32 })?;
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(l.import(i))?;
+            let ok = u32::from(error == 0);
+            expect_eax(a, fail, 2, ok)?;
+            if error != 0 {
+                a.call(l.import(5))?;
+                expect_eax(a, fail, 3, error)?;
+            }
+            expect_dword(a, fail, 4, l.at(8), if i == 3 { 999 } else { ok })?;
+            if ov && !null {
+                expect_dword(a, fail, 5, l.at(16), 123)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_io", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A blocked WriteFile must return the number of bytes accepted before
+/// the last reader closed, rather than losing the count to error 109.
+#[test]
+fn pipe_write_returns_a_short_count_when_the_reader_closes() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "WriteFile",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "CloseHandle",
+    ];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 144], |a, l| {
+        let fail = a.create_label();
+        a.push(64)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+        // CALL pushes the start address of the writer thread.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(0)?;
+        a.push(l.at(8) as u32)?;
+        a.push(128)?;
+        a.push(l.at(16) as u32)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.call(l.import(1))?;
+        a.mov(dword_ptr(l.at(12)), eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(2))?;
+        a.mov(esi, eax)?;
+        a.push(20)?;
+        a.call(l.import(3))?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 2, 258)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(l.import(5))?;
+        expect_eax(a, fail, 3, 1)?;
+        a.push(1000)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 4, 0)?;
+        expect_dword(a, fail, 5, l.at(12), 1)?;
+        expect_dword(a, fail, 6, l.at(8), 64)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_short", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A duplicate keeps the pipe alive. Reusing the closed writer's slot
+/// for another pipe must not reconnect either end to the old pipe.
+#[test]
+fn closing_the_last_pipe_writer_leaves_only_the_unread_bytes() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "GetCurrentProcess",
+        "DuplicateHandle",
+        "CloseHandle",
+        "ReadFile",
+        "WriteFile",
+        "PeekNamedPipe",
+        "GetLastError",
+        "WaitForSingleObject",
+    ];
+    let mut data = [0; 48];
+    data[24..28].copy_from_slice(b"ABCD");
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(f("CreatePipe"))?;
+        expect_eax(a, fail, 1, 1)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 5, u32::MAX)?;
+        a.call(f("GetLastError"))?;
+        expect_eax(a, fail, 6, 6)?;
+        a.call(f("GetCurrentProcess"))?;
+        a.push(2)?; // DUPLICATE_SAME_ACCESS
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(8) as u32)?;
+        a.push(eax)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.push(eax)?;
+        a.call(f("DuplicateHandle"))?;
+        expect_eax(a, fail, 2, 1)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.call(f("CloseHandle"))?;
+        expect_eax(a, fail, 3, 1)?;
+        for (i, (name, handle, size, error, count)) in [
+            ("ReadFile", 8, 1, 5, 0),
+            ("WriteFile", 0, 1, 5, 0),
+            ("WriteFile", 8, 4, 0, 4),
+            ("ReadFile", 0, 2, 0, 2),
+            ("ReadFile", 0, 8, 0, 2),
+            ("ReadFile", 0, 8, 109, 0),
+            ("WriteFile", 16, 0, 0, 0),
+            ("WriteFile", 16, 1, 109, 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // Close the duplicate just before draining the last bytes.
+            if i == 4 {
+                a.push(dword_ptr(l.at(8)))?;
+                a.call(f("CloseHandle"))?;
+                a.push(64)?;
+                a.push(0)?;
+                a.push(l.at(16) as u32)?;
+                a.push(l.at(12) as u32)?;
+                a.call(f("CreatePipe"))?;
+                expect_eax(a, fail, 4, 1)?;
+                a.push(dword_ptr(l.at(12)))?;
+                a.call(f("CloseHandle"))?;
+            }
+            let check = 10 * (i as i32 + 1);
+            a.mov(dword_ptr(l.at(20)), -1)?;
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(size)?;
+            a.push(l.at(if name == "WriteFile" { 24 } else { 32 }) as u32)?;
+            a.push(dword_ptr(l.at(handle)))?;
+            a.call(f(name))?;
+            expect_eax(a, fail, check, u32::from(error == 0))?;
+            if error != 0 {
+                a.call(f("GetLastError"))?;
+                expect_eax(a, fail, check + 1, error)?;
+            }
+            expect_dword(a, fail, check + 2, l.at(20), count)?;
+        }
+        expect_dword(a, fail, 90, l.at(32), 0x4443)?;
+        a.push(0)?;
+        a.push(l.at(20) as u32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(f("PeekNamedPipe"))?;
+        expect_eax(a, fail, 91, 1)?;
+        expect_dword(a, fail, 92, l.at(20), 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_duplicate", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// PeekNamedPipe on a non-pipe writes nothing. Windows 98 SE gives
+/// ERROR_INVALID_HANDLE for a file, NULL, a handle that isn't open,
+/// INVALID_HANDLE_VALUE and the thread and process pseudo-handles. An
+/// event gets ERROR_ACCESS_DENIED.
 #[test]
 fn peek_named_pipe_fails_for_handles_that_arent_pipes() {
     let names: &[&str] = &[

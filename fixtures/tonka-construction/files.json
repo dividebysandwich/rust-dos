@@ -1,0 +1,20 @@
+{
+  "args": {
+    "game": {
+      "WINDOWS/TONKA.INI": "3df6815bcc42f3707c31a360a26f55af",
+      "HASBRO/TONKA/save0.dat": null,
+      "HASBRO/TONKA/save1.dat": null,
+      "HASBRO/TONKA/save2.dat": null,
+      "HASBRO/TONKA/save3.dat": null,
+      "HASBRO/TONKA/save4.dat": null,
+      "HASBRO/TONKA/save5.dat": null,
+      "HASBRO/TONKA/save6.dat": null,
+      "HASBRO/TONKA/save7.dat": null,
+      "HASBRO/TONKA/save8.dat": null,
+      "HASBRO/TONKA/save9.dat": null
+    },
+    "disc": {
+      ".": "94b882c6f8bd770b9e50f732012d0e26"
+    }
+  }
+}

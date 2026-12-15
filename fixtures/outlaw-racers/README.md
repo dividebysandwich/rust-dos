@@ -187,3 +187,15 @@ run each, from power-on. All three gave this table.
 | 17000 | 17000000010 | 1296833 | `60897832fa643a3009749c58a4158d04` | `ff093b7b9119016c3e498d4e274afb4c` |
 | 30000 | 30000000010 | 57007924 | `aeca30fc41af3f81c2b81cec9ba88695` | `ff093b7b9119016c3e498d4e274afb4c` |
 | 40000 | 40000000010 | 57031018 | `aeca30fc41af3f81c2b81cec9ba88695` | `ff093b7b9119016c3e498d4e274afb4c` |
+
+### On the ToadForce
+
+The `toadforce` setup of `rain-race.plan.json` runs the scene on the
+ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with
+the ToadForce for the Voodoo3 and a 16-bit desktop (`win32_depth=16`),
+the Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
+reaches the palettized textures that #940 samples in place: at the last
+stop the branch of #940 had written 28 palettes and made no copy, where
+its first commit (the counters alone) had made 28 copies of 1,729,024
+bytes. Their pictures, instruction counts and audio are the same at
+every stop.

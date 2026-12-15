@@ -179,6 +179,13 @@ pub(crate) struct Args {
     #[arg(long)]
     pub(crate) deterministic: bool,
 
+    /// With --deterministic, run as fast as the host can rather than at
+    /// real time: each host frame runs one input tick (10 ms) of emulated
+    /// time and doesn't wait for the next. The run is the same; the sound
+    /// is muted
+    #[arg(long, requires = "deterministic")]
+    pub(crate) unpaced: bool,
+
     /// The date and time the clock starts at with --deterministic
     /// [default: 1995-04-11 12:34:56]
     #[arg(long, value_name = "YYYY-MM-DD HH:MM:SS", requires = "deterministic", value_parser = rust_dos::deterministic::parse_start)]

@@ -45,14 +45,27 @@ breakpoint, a reproduction boot, and a data unpack. "Heavy" in these
 docs means such a run. A reproduction boot that also logs how long
 something took takes the lock exclusive only if that time is quoted.
 
-Without `--wait SECONDS`, `rust-dos-lock` waits with no limit.
+Without `--wait SECONDS`, `rust-dos-lock` waits with no limit. An
+exclusive request keeps new shared jobs out while it waits for the
+running ones to end, so ask for one only when no emulator holds the
+lock, and with `--wait`. Exit code 3 then means the command did not
+run.
+
+Every rust-dos run takes the lock shared by itself, or exclusive with
+`--run-lock-exclusive`. `--no-run-lock` takes none.
+
+A timing pair counts when other processes, whichever they were, used at
+most half a core in its window. `tools/timing.py` measures that, records
+which processes ran, and runs a pair over the limit again ("Other
+processes" in [comparing-builds.md](comparing-builds.md)).
 
 ## Holds inside holds
 
 A program inside a wrapper inherits its hold through
 `RUST_DOS_RUN_LOCK_HELD` and `RUST_DOS_RUN_LOCK_DIR`. It needs both, and
 the second must name the folder it would lock itself. Shared inside
-either kind of hold, and exclusive inside exclusive, take nothing.
+either kind of hold, and exclusive inside exclusive, take nothing, so a
+script under `exclusive` may start emulators and wrappers.
 Exclusive inside shared exits with 3 instead of waiting for itself. A
 job that loses its environment on the way, such as one started over ssh,
 deadlocks. Its `run-lock: waiting for ...` line on stderr shows it.
@@ -128,6 +141,11 @@ replace each other's log.
 
 SDL's dummy audio driver doesn't keep real time and its rate changes
 from run to run, so the sound queue may run dry however well the host
-keeps up, or may not. The table in
+keeps up, or may not. So no measurement of any kind uses it. A timing
+run or an underrun count uses a real device, muted
+(`SDL_AUDIO_DRIVER=wasapi` and `--mute` on Windows), or
+`--audio-output null` on a machine without one. Other runs with no
+window need nothing. Check `audio_driver` in `/api/underruns` or
+`/api/stats` before quoting a result. The table in
 [llm-debugging.md](llm-debugging.md#1-start-the-emulator) says what each
 kind of run uses.

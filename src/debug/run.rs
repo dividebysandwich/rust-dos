@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -116,9 +117,10 @@ impl DebugHub {
         // A save state or speed request is carried out by the front end
         // after this, before any request behind it, so that requests take
         // effect in the order they came: those behind it wait a frame. After
-        // a quit nothing more is carried out.
+        // a quit nothing more is carried out. The request that ended the
+        // front end's wait for one (`wait_for_request`) came first.
         while self.state_requests.is_empty() && self.speed_requests.is_empty() && self.quit.is_none() {
-            let Ok(req) = rx.try_recv() else { break };
+            let Some(req) = self.woken.take().or_else(|| rx.try_recv().ok()) else { break };
             self.handle(cpu, req);
         }
         self.rx = Some(rx);
@@ -143,6 +145,26 @@ impl DebugHub {
                 "frame": {"width": mode.1.0, "height": mode.1.1},
             }));
             self.last_mode = Some(mode);
+        }
+    }
+
+    /// Wait up to `timeout` for the server's next request, which the next
+    /// `poll` takes first. An unpaced run's frame of a paused machine waits
+    /// here (`Pacer::wait_for_next_frame`), so that a script's request is
+    /// taken at once, and the front end sleeps rather than spins while
+    /// none comes. With a request already in hand it returns at once;
+    /// without a server, or once it has gone, it sleeps for `timeout`.
+    pub fn wait_for_request(&mut self, timeout: Duration) {
+        if self.woken.is_some() {
+            return;
+        }
+        let start = Instant::now();
+        match self.rx.as_ref().map(|rx| rx.recv_timeout(timeout)) {
+            Some(Ok(req)) => self.woken = Some(req),
+            Some(Err(mpsc::RecvTimeoutError::Timeout)) => {}
+            None | Some(Err(mpsc::RecvTimeoutError::Disconnected)) => {
+                std::thread::sleep(timeout.saturating_sub(start.elapsed()))
+            }
         }
     }
 

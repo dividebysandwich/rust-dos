@@ -19,6 +19,7 @@ mod memory;
 mod message;
 pub(super) mod module;
 pub(crate) mod path;
+pub(super) mod pipe;
 mod process;
 pub use process::ProgramInLine;
 mod profile;
@@ -42,7 +43,7 @@ pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_t
 pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
-pub(super) use process::{STARTUPINFO_SIZE, win_exec_step};
+pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, startup_handle, win_exec_step};
 pub(super) use file::{
     CREATE_ALWAYS, CREATE_NEW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE,
     OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, io_locked, new_file, open_file, open_of,
@@ -124,7 +125,7 @@ static APIS: &[Api] = &[
     stdcall("ExitProcess", 248, 1, exit_process),
     stdcall("GetStdHandle", 443, 1, get_std_handle),
     stdcall("WriteFile", 822, 5, file::write_file),
-    stdcall("WriteConsoleA", 813, 5, file::write_file),
+    stdcall("WriteConsoleA", 813, 5, file::write_console),
     stdcall("GetCommandLineA", 329, 0, get_command_line),
     stdcall("GetVersion", 476, 0, get_version),
     stdcall("GetModuleHandleA", 397, 1, get_module_handle),
@@ -1054,6 +1055,7 @@ static APIS: &[Api] = &[
     // Windows 98's ThunkInitLS, which it exports by ordinal only
     // (flat.rs).
     stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
+    stdcall("CreatePipe", 197, 4, pipe::create),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1329,8 +1331,8 @@ pub mod files {
 
     /// RemoveDirectoryA.
     pub fn remove_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::unmake_directory(cpu, &full)
+        let path = path::dos_path(name);
+        path::unmake_directory(cpu, &path)
     }
 
     /// DeleteFileA.
@@ -1712,6 +1714,7 @@ const TRUE: u32 = 1;
 const FALSE: u32 = 0;
 const INVALID_HANDLE_VALUE: u32 = 0xFFFF_FFFF;
 /// Error codes (GetLastError).
+const ERROR_INVALID_FUNCTION: u32 = 1;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_INVALID_HANDLE: u32 = 6;
@@ -1784,10 +1787,17 @@ fn exit_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// STD_INPUT_HANDLE, STD_OUTPUT_HANDLE and STD_ERROR_HANDLE (-10, -11
-/// and -12): handles of DOS's handles 0, 1 and 2.
+/// and -12): handles of DOS's handles 0, 1 and 2, or those the parent or
+/// SetStdHandle gave. A GUI program has none unless it was given them or
+/// made them with AllocConsole. For one it doesn't have, the call gives
+/// INVALID_HANDLE_VALUE and leaves the last error as it was, as on
+/// Windows 98 SE (fixtures/probe-gui-std-handles).
 fn get_std_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match args[0] as i32 {
-        n @ -12..=-10 => Some(super::process(cpu).std[(-10 - n) as usize]),
+        n @ -12..=-10 => match super::process(cpu).std[(-10 - n) as usize] {
+            0 => Some(INVALID_HANDLE_VALUE),
+            handle => Some(handle),
+        },
         _ => {
             set_error(cpu, ERROR_INVALID_HANDLE);
             Some(INVALID_HANDLE_VALUE)

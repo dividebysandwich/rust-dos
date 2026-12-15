@@ -78,3 +78,28 @@ window in the same order.
   are still lost. Restore now succeeds for each, and so do the fill,
   Blt and Flip: the program has to set its mode again itself.
 - **DDSCL_NORMAL** takes the window out of the topmost ones.
+
+## The run on an S3 ViRGE
+
+The same `DDACT.EXE`, built from this folder's source, ran unchanged
+for #4204 on the standard machine of `tools/guest_probe.py` (an AX6BC
+board, a Pentium II at 350 MHz, 128 MB, an S3 ViRGE with Windows 98
+SE's own driver, DirectX 6.1, the desktop at 640x480 and 256 colors):
+
+    python tools/guest_probe.py --kind windows --image IMAGE \
+        --put DDACT.EXE='C:\DDACT.EXE' --run 'C:\DDACT.EXE' \
+        --log 'C:\DDACT.TXT' --done done \
+        --out results-win98se-s3-86box.txt
+
+Its log is `results-win98se-s3-86box.txt`. Windows 98's Welcome window,
+which a first start opens and this probe doesn't close, took the
+activation before Notepad did, so the window was already minimized
+when Notepad started, and Notepad's closing gave the activation to the
+Welcome window and not to the probe's. While the window was away,
+GetDisplayMode gave the desktop's 640x480 at 8 bits, where the
+Voodoo3's gave the program's mode. After ShowWindow(SW_RESTORE) and
+SetForegroundWindow the S3's DirectDraw set the program's mode again:
+the window covered 800x600 and got WM_DISPLAYCHANGE (16 bits, 800x600)
+before WM_ACTIVATEAPP (TRUE), and the screen and GetDisplayMode gave
+800x600 at 16 bits. So whether the mode comes back depends on the
+display driver (#4204).

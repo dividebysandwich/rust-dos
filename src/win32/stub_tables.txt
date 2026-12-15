@@ -662,6 +662,7 @@ lstrlen
 TlsAllocInternal
 TlsFreeInternal
 ThunkInitLS
+CreatePipe
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -737,6 +738,7 @@ QueryServiceStatus
 StartServiceA
 ControlService
 GetServiceDisplayNameA
+GetSecurityDescriptorControl
 
 DLL MSVCRT.DLL
 __getmainargs

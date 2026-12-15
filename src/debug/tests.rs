@@ -293,6 +293,39 @@ fn a_count_shows_what_is_left_and_a_count_of_0_stops_the_trace() {
 }
 
 /// The reply to a command the hub answers at once.
+/// An unpaced run's frame of a paused machine waits in `wait_for_request`
+/// (`Pacer::wait_for_next_frame`): a request that comes during the wait
+/// ends it at once, and the next `poll` answers it. With none, the wait
+/// lasts its time, also once the server has gone, rather than return at
+/// once and leave the front end spinning.
+#[test]
+fn a_request_ends_the_wait_for_one_and_poll_answers_it() {
+    use std::time::{Duration, Instant};
+    let mut cpu = Cpu::new(".".into());
+    let (mut hub, tx) = DebugHub::for_tests_with_sender(&cpu);
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_millis(30));
+    assert!(start.elapsed() >= Duration::from_millis(30), "waited {:?}", start.elapsed());
+
+    let (request, mut answer) = hub.request(Cmd::Status { reset_peak: false });
+    let sender = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        tx.send(request).unwrap();
+        tx
+    });
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_secs(60));
+    assert!(start.elapsed() < Duration::from_secs(30), "waited {:?}", start.elapsed());
+    assert!(answer.try_recv().is_err(), "answered before the poll");
+    hub.poll(&mut cpu);
+    assert!(matches!(answer.try_recv().map(|a| a.reply), Ok(Reply::Json(_))));
+
+    drop(sender.join().unwrap());
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_millis(30));
+    assert!(start.elapsed() >= Duration::from_millis(30), "waited {:?}", start.elapsed());
+}
+
 fn reply(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd) -> Result<Value, (u16, String)> {
     match handle(cpu, hub, cmd) {
         Reply::Json(v) => Ok(v),
@@ -2093,6 +2126,7 @@ fn ddraw_without_a_program_has_no_surfaces() {
             "pipeline": 0,
             "pipeline_vertices": 0,
         },
+        "copies": {"made": 0, "bytes": 0, "palettes": 0},
         "gl_draws": {
             "card": 0,
             "card_vertices": 0,

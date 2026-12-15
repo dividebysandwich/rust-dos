@@ -228,7 +228,7 @@ impl Machine {
 
 /// The W32 section's version that added the DOS programs that wait for
 /// the Windows programs to block (`State::waiting`).
-pub const DOSVM_WAITING: u16 = 180;
+pub const DOSVM_WAITING: u16 = 184;
 
 /// The DOS program waiting for the service that started it to return,
 /// those that wait for no Windows thread to be able to run, in the order
