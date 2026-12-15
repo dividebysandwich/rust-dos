@@ -324,6 +324,64 @@ fn the_dac_level_held_fades_out_of_the_mix() {
     }
 }
 
+#[test]
+fn a_playing_transfers_level_is_not_faded_out_of_the_mix() {
+    // 1942: The Pacific Air War's sound driver plays an auto-init
+    // DMA stream whose buffer sits at zero (the DAC at full
+    // negative level) between its FM Morse beeps. Through the
+    // output capacitor every step to and from that level thumped
+    // for hundreds of milliseconds over the beeps; DOSBox passes
+    // the DAC's level during playback as it is (steady DC is
+    // inaudible). The capacitor belongs to a level left held
+    // after playback stops, as in
+    // `the_dac_level_held_fades_out_of_the_mix` above.
+    let mut bus = bus();
+    bus.set_mixer(unfiltered_with(|m| {
+        m.sb_filter = SbFilter::Off;
+        m.sb_coupling = true;
+    }));
+    bus.configure_sound(
+        Some(SbConfig {
+            model: SbModel::Sb16,
+            ..SbConfig::default()
+        }),
+        true,
+    );
+    bus.io_write(0x226, 1);
+    bus.io_write(0x226, 0);
+    let _ = bus.io_read(0x22A);
+    bus.io_write(0x22C, 0xD1); // speaker on
+    // Auto-init 8-bit DMA channel 1 from the zero-filled buffer at
+    // 2000:0000, blocks of 400h, as the game programs it.
+    bus.io_write(0x0A, 0x05);
+    bus.io_write(0x0C, 0x00);
+    bus.io_write(0x0B, 0x59);
+    bus.io_write(0x02, 0x00);
+    bus.io_write(0x02, 0x00);
+    bus.io_write(0x83, 0x02);
+    bus.io_write(0x03, 0xFF);
+    bus.io_write(0x03, 0x03);
+    bus.io_write(0x0A, 0x01);
+    bus.io_write(0x22C, 0x48);
+    bus.io_write(0x22C, 0xFF);
+    bus.io_write(0x22C, 0x03);
+    bus.io_write(0x22C, 0x1C);
+
+    let mut left = Vec::new();
+    let mut waited = 0;
+    while waited < 300 {
+        wait_ms(&mut bus, 10);
+        waited += 10;
+        left.extend(samples(&mut bus).chunks(2).map(|frame| frame[0]));
+    }
+    let tail = &left[left.len() - 4410..];
+    let mean = tail.iter().map(|s| *s as i32).sum::<i32>() / tail.len() as i32;
+    assert!(
+        mean < -8000,
+        "a playing transfer's level faded out of the mix: mean {mean}"
+    );
+}
+
 /// The left samples of the second after an FM note is stopped the way
 /// Covert Action's AdLib driver stops its sounds (issue 1689): the
 /// frequency set to 0 and the key released, with a release rate of 0.
