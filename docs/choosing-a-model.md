@@ -7,9 +7,7 @@ how easily the result can be checked.
 
 - Use a fast coding model, such as ChatGPT Sol, for a well-understood
   fix with a focused check, a routine merge conflict, or a mechanical
-  change. A save-state version collision can be routine when the
-  [documented renumbering steps](merging-main.md#save-state-versions)
-  resolve it and the layout check passes.
+  change.
 - Use a stronger reasoning model, such as ChatGPT Astra or Claude
   Fable, for complex technical design, especially when decisions span
   interacting subsystems or affect shared invariants. Switch to one
@@ -23,12 +21,12 @@ how easily the result can be checked.
 When you switch models, pass along the open question, the evidence
 you collected, and what you already tried.
 
-When assigning real-system probes, static analysis or reverse
-engineering to a subagent, name the legacy software or historical
-hardware under study and the behaviour to verify. State that the goal
-is to preserve old games and improve emulation accuracy. Limit the
-investigation to the compatibility behaviour of those legacy targets.
-Modern systems used to run the tools serve as hosts.
+When assigning legacy compatibility research to a subagent, name the
+historical software or hardware and the behaviour to verify. Scope
+real-system probes, static analysis and reverse engineering to those
+legacy targets. Explain that the work supports old game preservation
+and emulation accuracy. Modern systems used to run the tools serve
+as hosts.
 
 For review, follow [the pull request rules](pull-requests.md). Use a
 fresh reviewer who has no authoring context. Match the review model to
