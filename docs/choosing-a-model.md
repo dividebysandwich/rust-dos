@@ -5,18 +5,22 @@ has named an allowed model, use it for the work they assigned to it.
 Otherwise, choose an available model based on what can go wrong and
 how easily the result can be checked.
 
-- Use a fast coding model, such as ChatGPT Sol, for a well-understood
-  fix with a focused check, a routine merge conflict, or a mechanical
-  change.
+- Start with a fast coding model, such as ChatGPT Sol, for initial
+  reproduction and debugging through logs, traces or source code.
+  Use it for straightforward fixes once you isolate the cause and
+  have a focused way to check the change. It also suits routine merge
+  conflicts and mechanical changes.
+- Start with a model with strong visual and computer-use capabilities,
+  such as ChatGPT Terra, when you first need to play through a game,
+  operate the emulator UI or inspect what appears on screen. Pass
+  the reproduction steps and observations to the debugging model if
+  the next step is in the code. Apply the coding allowlist if the
+  visual model also edits code.
 - Use a stronger reasoning model, such as ChatGPT Astra or Claude
   Fable, for complex technical design, especially when decisions span
   interacting subsystems or affect shared invariants. Switch to one
-  when a faster model has stalled and progress requires deeper static
+  when an investigation stalls and progress requires deeper static
   analysis or reverse engineering.
-- When the main work is reading screens or operating an emulator UI,
-  favour a model with strong visual and computer-use capabilities,
-  such as ChatGPT Terra. Apply the same coding allowlist if that model
-  also edits code.
 
 When you switch models, pass along the open question, the evidence
 you collected, and what you already tried.
