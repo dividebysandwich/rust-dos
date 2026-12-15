@@ -782,6 +782,50 @@ to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
+* **Buckmasters Deer Hunting**: works on Windows 98 SE's 800x600
+  desktop, the default with `win32_version=98se`, as on Windows 98 SE. On
+  a 640x480 desktop (Windows 95's default, or `win32_desktop=640x480`)
+  the game fix `buckmasters-frame` makes it work there too. The game takes WS_CAPTION
+  off its 640x480 window and takes the screen with DirectDraw. On a
+  640x480 desktop DirectDraw's resize to the screen leaves the size as it
+  is, so on Windows 98 SE the window keeps its old frame and every click
+  reaches the game 24 pixels above and 5 to the left of the pointer:
+  Quick-Hunt opens Sponsors and Credits opens Help
+  ([probe](../fixtures/probe-ddraw-fullscreen-frame/README.md)). On a
+  larger desktop the resize recomputes the frame. The fix recomputes it
+  when the game changes its window's style, so the clicks land where the
+  pointer is at 640x480 as well. Both CD images go on D:, CD 1 first, and
+  C: is an empty folder before the first start. The first start runs CD
+  1's InstallShield setup: the Full install into its default folder, which
+  `game=` below names. Its DirectX 7.0a ends at once, as the built-in
+  Windows has a newer one. The game needs CD 2, the Multimedia CD: after
+  the install, put CD 2 first on the `D=` line ([running the setup on
+  first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+
+  ```ini
+  [game]
+  name=Buckmasters Deer Hunting
+  windows=builtin
+
+  [emulator]
+  machine=svga_voodoo3
+  cpu=pentium_ii
+  memsize=128
+  win32_version=98se
+
+  [drives]
+  C=~/game-files/buckmasters/installed
+  D=~/game-files/buckmasters/BDH_CD1.CUE ~/game-files/buckmasters/BDH_CD2.CUE cdrom
+
+  [autoexec]
+  SET TEMP=C:\WINDOWS\TEMP
+  SET TMP=C:\WINDOWS\TEMP
+
+  [launch]
+  game=C:\Program Files\Buckmasters Deer Hunting\Buckmasters Deer Hunting.exe
+  installer=D:\SETUP.EXE
+  ```
+
 * **Sid Meier's Civilization II** (the 1996 CD, a Windows 3.1 game):
   the CD image on D: and an empty folder as C:. The first start runs the
   CD's `SETUP.EXE`: take the full install, and accept the WinG and Video

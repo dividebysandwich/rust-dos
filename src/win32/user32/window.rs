@@ -18,6 +18,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{Rect, Region};
+use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
 
 pub const WS_OVERLAPPED: u32 = 0x0000_0000;
@@ -3009,6 +3010,13 @@ const MISC_CLOSE: u32 = 3;
 const MISC_SET_LONG: u32 = 4;
 const MISC_PLACEMENT: u32 = 5;
 
+/// The style bits that a window's frame, as WM_NCCALCSIZE computes it
+/// ([`client_for`]), depends on: its borders, caption and scroll bars,
+/// whether it is a child or a pop-up, and whether it is minimized
+/// (`Shim::FrameFollowsStyle`).
+const FRAME_STYLES: u32 =
+    WS_CAPTION | WS_THICKFRAME | WS_HSCROLL | WS_VSCROLL | WS_CHILD | WS_POPUP | WS_MINIMIZE;
+
 /// The small tasks' steps.
 pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.var(0) {
@@ -3057,6 +3065,25 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 super::paint::tree_changed(cpu);
                 send(cpu, hwnd, WM_STYLECHANGED, which, ss, 2)
+            }
+            // Windows 98 keeps the old frame until a SetWindowPos with
+            // SWP_FRAMECHANGED or a new size. A program given the shim
+            // gets that SetWindowPos here (`Shim::FrameFollowsStyle`),
+            // when a bit the frame depends on changed: a change of
+            // WS_VISIBLE alone sends no frame messages, as on Windows.
+            // A window that WM_STYLECHANGED destroyed gets nothing, and
+            // the last error stays as it was.
+            2 if t.var(2) as i32 == GWL_STYLE
+                && crate::win32::process(cpu)
+                    .shims
+                    .has(Shim::FrameFollowsStyle)
+                && user(cpu)
+                    .window(t.var(1))
+                    .is_some_and(|w| (w.style ^ t.var(3)) & FRAME_STYLES != 0) =>
+            {
+                let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+                let args = [t.var(1), 0, 0, 0, 0, 0, flags | SWP_FRAMECHANGED];
+                Next::call(address_of(cpu, "SetWindowPos"), &args, 3)
             }
             _ => Next::Done(t.var(3)),
         },

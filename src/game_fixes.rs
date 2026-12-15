@@ -1871,6 +1871,25 @@ pub const FIXES: &[Fix] = &[
             beside: Some("WVD.EXE"),
         },
     },
+    // Buckmasters takes WS_CAPTION off its 640x480 window with
+    // SetWindowLong and never asks for the frame to follow. On a 640x480
+    // desktop DirectDraw's resize to the screen keeps the size, so Windows
+    // 98 SE keeps the caption's frame too and every click lands 24 pixels
+    // above and 5 to the left of the pointer
+    // (`fixtures/probe-ddraw-fullscreen-frame`). On a larger desktop the
+    // resize recomputes the frame, which the shim does at the style change.
+    // No patch for the game is known: the fix is for the CD as it shipped.
+    Fix {
+        name: "buckmasters-frame",
+        game: "Buckmasters Deer Hunting",
+        reason: "on a 640x480 desktop its window keeps the frame of the caption it took off, \
+                 so every click lands 24 pixels above and 5 to the left of the pointer",
+        kind: Kind::Win32Shims {
+            program: "BUCKMASTERS DEER HUNTING.EXE",
+            size: 1_458_176,
+            shims: Shims::of(&[Shim::FrameFollowsStyle]),
+        },
+    },
 ];
 
 /// The fix called `name`.

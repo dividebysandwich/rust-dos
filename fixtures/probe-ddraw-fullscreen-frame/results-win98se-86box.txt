@@ -1,0 +1,97 @@
+GetVersion C0000A04
+screen at start 640x480, 8 bpp
+ddraw.dll 1, DirectDrawCreate 1
+== desktop 640x480
+ChangeDisplaySettings 0, screen 640x480
+CreateWindowEx
+  WM_NCCALCSIZE wparam 0: in 0,0 112,27
+    out  3,22 109,24
+after CreateWindowEx: window 0,0 112,27, client 0,0 106,2, client origin 3,22, style 04CA0121, screen 640x480
+MoveWindow 0,0 640x480
+  WM_WINDOWPOSCHANGING 0,0 640x480 flags 001C
+  WM_NCCALCSIZE wparam 1: in 0,0 640,480
+    out  5,24 635,475
+  WM_WINDOWPOSCHANGED 0,0 640x480 flags 001E
+  WM_MOVE 5,24
+  WM_SIZE 0 630x451
+after MoveWindow: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 04CA0121, screen 640x480
+ShowWindow, SetForegroundWindow
+  WM_WINDOWPOSCHANGING 0,0 0x0 flags 0043
+  WM_WINDOWPOSCHANGING 0,0 0x0 flags 0003
+  WM_WINDOWPOSCHANGED 0,0 640x480 flags 1843
+  WM_SIZE 0 630x451
+  WM_MOVE 5,24
+after ShowWindow: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 14CA0121, screen 640x480
+foreground is ours 1
+SetWindowLong GWL_STYLE 14000120
+  WM_STYLECHANGING -16 14CA0121 -> 14000120
+  WM_STYLECHANGED -16 14CA0121 -> 14000120
+after SetWindowLong: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 14000120, screen 640x480
+DirectDrawCreate 00000000
+SetCooperativeLevel EXCLUSIVE|FULLSCREEN
+  WM_WINDOWPOSCHANGING 0,0 640x480 flags 0014
+  WM_WINDOWPOSCHANGING 0,0 0x0 flags 0013
+  WM_WINDOWPOSCHANGED 0,0 640x480 flags 1813
+= 00000000
+after SetCooperativeLevel: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 14000120, screen 640x480
+SetDisplayMode 640x480x16
+  WM_WINDOWPOSCHANGING 0,0 640x480 flags 0014
+  WM_WINDOWPOSCHANGING 0,0 0x0 flags 0013
+  WM_DISPLAYCHANGE 16 bpp 640x480
+= 00000000
+after SetDisplayMode: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 14000120, screen 640x480
+Release
+  WM_DISPLAYCHANGE 8 bpp 640x480
+after Release: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 14000120, screen 640x480
+== desktop 800x600
+ChangeDisplaySettings 0, screen 800x600
+CreateWindowEx
+  WM_NCCALCSIZE wparam 0: in 0,0 112,27
+    out  3,22 109,24
+after CreateWindowEx: window 0,0 112,27, client 0,0 106,2, client origin 3,22, style 04CA0121, screen 800x600
+MoveWindow 0,0 640x480
+  WM_WINDOWPOSCHANGING 0,0 640x480 flags 001C
+  WM_NCCALCSIZE wparam 1: in 0,0 640,480
+    out  5,24 635,475
+  WM_WINDOWPOSCHANGED 0,0 640x480 flags 001E
+  WM_MOVE 5,24
+  WM_SIZE 0 630x451
+after MoveWindow: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 04CA0121, screen 800x600
+ShowWindow, SetForegroundWindow
+  WM_WINDOWPOSCHANGING 0,0 0x0 flags 0043
+  WM_WINDOWPOSCHANGING 0,0 0x0 flags 0003
+  WM_WINDOWPOSCHANGED 0,0 640x480 flags 1843
+  WM_SIZE 0 630x451
+  WM_MOVE 5,24
+after ShowWindow: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 14CA0121, screen 800x600
+foreground is ours 1
+SetWindowLong GWL_STYLE 14000120
+  WM_STYLECHANGING -16 14CA0121 -> 14000120
+  WM_STYLECHANGED -16 14CA0121 -> 14000120
+after SetWindowLong: window 0,0 640,480, client 0,0 630,451, client origin 5,24, style 14000120, screen 800x600
+DirectDrawCreate 00000000
+SetCooperativeLevel EXCLUSIVE|FULLSCREEN
+  WM_WINDOWPOSCHANGING 0,0 800x600 flags 0014
+  WM_NCCALCSIZE wparam 1: in 0,0 800,600
+    out  2,2 798,598
+  WM_WINDOWPOSCHANGED 0,0 800x600 flags 0016
+  WM_MOVE 2,2
+  WM_SIZE 0 796x596
+  WM_WINDOWPOSCHANGING 0,0 0x0 flags 0013
+  WM_WINDOWPOSCHANGED 0,0 800x600 flags 1813
+= 00000000
+after SetCooperativeLevel: window 0,0 800,600, client 0,0 796,596, client origin 2,2, style 14000120, screen 800x600
+SetDisplayMode 640x480x16
+  WM_WINDOWPOSCHANGING 0,0 640x480 flags 0014
+  WM_NCCALCSIZE wparam 1: in 0,0 640,480
+    out  2,2 638,478
+  WM_WINDOWPOSCHANGED 0,0 640x480 flags 1016
+  WM_SIZE 0 636x476
+  WM_WINDOWPOSCHANGING 0,0 0x0 flags 0013
+  WM_DISPLAYCHANGE 16 bpp 640x480
+= 00000000
+after SetDisplayMode: window 0,0 640,480, client 0,0 636,476, client origin 2,2, style 14000120, screen 640x480
+Release
+  WM_DISPLAYCHANGE 8 bpp 640x480
+after Release: window 0,0 640,480, client 0,0 636,476, client origin 2,2, style 14000120, screen 640x480
+done

@@ -1,6 +1,7 @@
 //! Compatibility shims: API behaviours of an older Windows that some
-//! programs need and Windows 98 no longer has. The built-in Windows behaves
-//! as Windows 98 does for every program but those a game fix names
+//! programs need and Windows 98 no longer has, and a few that a game needs
+//! and no Windows had ([`Shim::FrameFollowsStyle`]). The built-in Windows
+//! behaves as Windows 98 does for every program but those a game fix names
 //! (`game_fixes::Kind::Win32Shims`) and, with the `win32_shims` setting,
 //! every program a run starts: each of them gets a set of [`Shim`]s when it
 //! starts, which lives on its process, or for a Win16 program on its task
@@ -69,6 +70,15 @@ pub enum Shim {
     /// lower case ([`win31`]). Windows 98 shows the name as the program
     /// gave it, and leaves lpstrFile in upper case after Cancel.
     Win31FileDialog = 6,
+    /// SetWindowLong of a window's style that changes a bit its frame
+    /// depends on (its caption, borders or scroll bars, WS_CHILD,
+    /// WS_POPUP or WS_MINIMIZE) recomputes its frame, as SetWindowPos with
+    /// SWP_FRAMECHANGED does after it. Windows 98 keeps the old frame
+    /// until the program asks for that, or resizes the window
+    /// (`fixtures/probe-ddraw-fullscreen-frame`). Of no older Windows: a
+    /// game fix gives it to a game that takes its caption off and never
+    /// asks.
+    FrameFollowsStyle = 7,
 }
 
 impl Shim {
@@ -81,6 +91,7 @@ impl Shim {
         Shim::Win31Vmm,
         Shim::Win31Ticks,
         Shim::Win31FileDialog,
+        Shim::FrameFollowsStyle,
     ];
 
     /// What the shim does, in a few words, for the log.
@@ -97,6 +108,7 @@ impl Shim {
                 "Windows 3.1's GetTickCount, in steps of 54.925 ms, timeGetTime 4390 ms ahead"
             }
             Shim::Win31FileDialog => "Windows 3.1's file dialog, the name in lower case",
+            Shim::FrameFollowsStyle => "a window's frame recomputed when its style changes",
         }
     }
 
