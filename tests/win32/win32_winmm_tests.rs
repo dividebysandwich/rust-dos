@@ -3651,6 +3651,200 @@ fn mciwnd_plays_an_avi_file_in_a_child_window() {
     }
 }
 
+/// Direct CreateWindowExA("MCIWndClass", ..., lpParam = filename) opens the
+/// file on WM_CREATE (keeping the window when a file is missing), and the
+/// window answers MCIWNDM_GET_SOURCE/PUT_SOURCE, GET_DEST/PUT_DEST, and
+/// active/inactive timer messages as Windows 98 SE does
+/// (`fixtures/probe-mciwnd-create`).
+#[test]
+fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    const CHILD_STYLE: i32 = 0x4400_400A; // WS_CHILD | WS_CLIPSIBLINGS | NOPLAYBAR | NOMENU | NOERRORDLG
+    const MCIWNDM_GETDEVICEID: i32 = 0x0464;
+    const MCIWNDM_SETACTIVETIMER: i32 = 0x0482;
+    const MCIWNDM_SETINACTIVETIMER: i32 = 0x0483;
+    const MCIWNDM_GETACTIVETIMER: i32 = 0x0484;
+    const MCIWNDM_GETINACTIVETIMER: i32 = 0x0485;
+    const MCIWNDM_GET_SOURCE: i32 = 0x048C;
+    const MCIWNDM_PUT_SOURCE: i32 = 0x048D;
+    const MCIWNDM_GET_DEST: i32 = 0x048E;
+    const MCIWNDM_PUT_DEST: i32 = 0x048F;
+    const CLIP: u32 = 0x00;
+    const NOPE: u32 = 0x10;
+    const STATIC: u32 = 0x20;
+    const CLASS: u32 = 0x30;
+    const RECT_BUF: u32 = 0x40;
+
+    let mut data = vec![0u8; 0x60];
+    put(&mut data, CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, NOPE as usize, b"C:\\NOPE.AVI\0");
+    put(&mut data, STATIC as usize, b"Static\0");
+    put(&mut data, CLASS as usize, b"MCIWndClass\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndRegisterClass"]),
+        ("USER32.dll", &["CreateWindowExA", "SendMessageA", "DestroyWindow"]),
+    ];
+    let exe = build_exe(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        // Register MCIWndClass (cdecl, 0 args).
+        a.call(l.import(1))?;
+        // Parent Static window -> ESI.
+        let parent_args = [
+            0,
+            l.at(STATIC) as i32,
+            0,
+            WS_POPUP_VISIBLE,
+            0,
+            0,
+            200,
+            200,
+            0,
+            0,
+            0,
+            0,
+        ];
+        call(a, l.import(2), &parent_args)?;
+        a.mov(esi, eax)?;
+
+        // CreateWindowExA("MCIWndClass", ..., lpParam = "C:\\CLIP.AVI") -> EDI.
+        let wnd_args = [
+            0,
+            l.at(CLASS) as i32,
+            0,
+            CHILD_STYLE,
+            0,
+            0,
+            0,
+            0,
+            0, // parent patched via register below
+            0,
+            0,
+            l.at(CLIP) as i32,
+        ];
+        a.push(wnd_args[11])?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        for &v in wnd_args[0..8].iter().rev() {
+            a.push(v)?;
+        }
+        a.call(l.import(2))?;
+        a.mov(edi, eax)?;
+
+        let send = |a: &mut CodeAssembler, msg: i32, wp: i32, lp: i32| -> Result<(), IcedError> {
+            a.push(lp)?;
+            a.push(wp)?;
+            a.push(msg)?;
+            a.push(edi)?;
+            a.call(l.import(3))
+        };
+
+        // Bit 0: WM_CREATE opened C:\CLIP.AVI (device ID non-zero).
+        send(a, MCIWNDM_GETDEVICEID, 0, 0)?;
+        let mut no_dev = a.create_label();
+        a.test(eax, eax)?;
+        a.je(no_dev)?;
+        a.or(ebx, 1 << 0)?;
+        a.set_label(&mut no_dev)?;
+        a.nop()?;
+
+        // Bit 1: MCIWNDM_GET_SOURCE writes (0, 0, 32, 32) and returns 0.
+        send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
+        a.mov(ecx, dword_ptr(l.at(RECT_BUF + 8)))?;
+        a.shl(ecx, 16)?;
+        a.or(ecx, dword_ptr(l.at(RECT_BUF + 12)))?;
+        a.or(eax, ecx)?;
+        check_eax(a, (32 << 16) | 32, 1)?;
+
+        // Bit 2: MCIWNDM_GET_DEST writes (0, 0, 32, 32) and returns 0.
+        send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
+        a.mov(ecx, dword_ptr(l.at(RECT_BUF + 8)))?;
+        a.shl(ecx, 16)?;
+        a.or(ecx, dword_ptr(l.at(RECT_BUF + 12)))?;
+        a.or(eax, ecx)?;
+        check_eax(a, (32 << 16) | 32, 2)?;
+
+        // Bit 3: MCIWNDM_PUT_DEST(1, 2, 17, 14) then GET_DEST returns (1, 2, 17, 14).
+        a.mov(dword_ptr(l.at(RECT_BUF)), 1)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 4)), 2)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 8)), 17)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 12)), 14)?;
+        send(a, MCIWNDM_PUT_DEST, 0, l.at(RECT_BUF) as i32)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 8)), 0)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 12)), 0)?;
+        send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
+        a.mov(eax, dword_ptr(l.at(RECT_BUF + 8)))?;
+        a.shl(eax, 16)?;
+        a.or(eax, dword_ptr(l.at(RECT_BUF + 12)))?;
+        check_eax(a, (17 << 16) | 14, 3)?;
+
+        // Bit 4: MCIWNDM_PUT_SOURCE(2, 2, 10, 8) then GET_SOURCE returns (2, 2, 10, 8).
+        a.mov(dword_ptr(l.at(RECT_BUF)), 2)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 4)), 2)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 8)), 10)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 12)), 8)?;
+        send(a, MCIWNDM_PUT_SOURCE, 0, l.at(RECT_BUF) as i32)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 8)), 0)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 12)), 0)?;
+        send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
+        a.mov(eax, dword_ptr(l.at(RECT_BUF + 8)))?;
+        a.shl(eax, 16)?;
+        a.or(eax, dword_ptr(l.at(RECT_BUF + 12)))?;
+        check_eax(a, (10 << 16) | 8, 4)?;
+
+        // Bit 5: default timers are active=500, inactive=2000; SET updates both.
+        send(a, MCIWNDM_GETACTIVETIMER, 0, 0)?;
+        a.shl(eax, 16)?;
+        a.push(eax)?;
+        send(a, MCIWNDM_GETINACTIVETIMER, 0, 0)?;
+        a.pop(ecx)?;
+        a.or(eax, ecx)?;
+        check_eax(a, (500 << 16) | 2000, 5)?;
+
+        send(a, MCIWNDM_SETACTIVETIMER, 123, 0)?;
+        send(a, MCIWNDM_SETINACTIVETIMER, 456, 0)?;
+        send(a, MCIWNDM_GETACTIVETIMER, 0, 0)?;
+        a.shl(eax, 16)?;
+        a.push(eax)?;
+        send(a, MCIWNDM_GETINACTIVETIMER, 0, 0)?;
+        a.pop(ecx)?;
+        a.or(eax, ecx)?;
+        check_eax(a, (123 << 16) | 456, 6)?;
+
+        a.push(edi)?;
+        a.call(l.import(4))?;
+
+        // Bit 7: CreateWindowExA with missing file still returns valid HWND with dev=0.
+        a.push(l.at(NOPE) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        for &v in wnd_args[0..8].iter().rev() {
+            a.push(v)?;
+        }
+        a.call(l.import(2))?;
+        a.mov(edi, eax)?;
+        let mut no_hwnd = a.create_label();
+        a.test(edi, edi)?;
+        a.je(no_hwnd)?;
+        send(a, MCIWNDM_GETDEVICEID, 0, 0)?;
+        a.test(eax, eax)?;
+        a.jne(no_hwnd)?;
+        a.or(ebx, 1 << 7)?;
+        a.set_label(&mut no_hwnd)?;
+        a.nop()?;
+
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine("mciwnd_create_open", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0xFF, "{:?}", printed(&cpu));
+}
+
 /// Magic: The Gathering's intro (MTGSHELL) plays a movie in its window
 /// and waits for it in a loop that asks mciSendStringA("status m mode")
 /// and compares the answer with "stopped", with no message pump. The
