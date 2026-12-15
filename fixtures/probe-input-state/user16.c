@@ -32,6 +32,33 @@ static void sample(FILE *out, const char *name)
     fputc('\n', out);
 }
 
+/* A move and one key or button queued, a PM_NOREMOVE peek filtered to
+ * keys or buttons, then GetInputState twice. */
+static void filtered(FILE *out, const char *name, const char *inject,
+    UINT filter)
+{
+    MSG msg;
+    char line[32];
+    int got, first, second;
+    DWORD status;
+    static int x = 100;
+    x = x == 100 ? 104 : 100;
+    SetCursorPos(x, 100);
+    settle(100);
+    wsprintf(line, "C:\\INJECT.EXE %s", (LPSTR)inject);
+    WinExec(line, SW_HIDE);
+    settle(750);
+    got = PeekMessage(&msg, NULL, filter, filter, PM_NOREMOVE);
+    first = !!GetInputState();
+    second = !!GetInputState();
+    status = GetQueueStatus(QS_KEY | QS_MOUSE);
+    fprintf(out, "%s got=%d input=%d,%d queue=%08lx\n", name, got,
+        first, second, status);
+    WinExec("C:\\INJECT.EXE r", SW_HIDE);
+    settle(750);
+    drain();
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     DWORD start = GetTickCount();
@@ -66,6 +93,10 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     WinExec("C:\\INJECT.EXE r", SW_HIDE);
     settle(750);
     drain();
+    filtered(out, "move+key, key peek", "a", WM_KEYDOWN);
+    filtered(out, "move+button, button peek", "b", WM_LBUTTONDOWN);
+    filtered(out, "move+key, button peek", "a", WM_LBUTTONDOWN);
+    filtered(out, "move+button, key peek", "b", WM_KEYDOWN);
     fprintf(out, "done\n");
     fclose(out);
     return 0;

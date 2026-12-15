@@ -243,3 +243,61 @@ returns the input index at once, and the low word of GetQueueStatus
 shows the move. A peek for A filtered to WM_APP leaves the paint new and
 the move old. In the "seen" cases GetQueueStatus reads the status
 before the peek, and `before` is what it returned.
+
+## One look, then the wait
+
+`fresh.c` queues work, makes one PeekMessage or GetMessage call and then
+calls MsgWaitForMultipleObjects with a zero timeout once for each class.
+`new` holds the classes whose wait returned the input index and
+`status` is GetQueueStatus after the waits. Window A is under the
+cursor and has the focus, B is beside it. `routes3.c` reads queued keys
+and clicks: where a key goes as the focus moves, is destroyed or is
+none, and while another thread of the process has the foreground; the
+key state after input a hook or a scan threw away; the buttons of
+clicks queued before the first read; and children that answer
+WM_NCHITTEST with HTTRANSPARENT.
+
+```
+wcl386 -q -bt=nt -l=nt_win -fe=fresh.exe fresh.c
+wcl386 -q -bt=nt -l=nt_win -fe=routes3.exe routes3.c
+```
+
+Run each as `peekwait.exe` above, as `C:\PRB\PRB.EXE` with the log in
+`C:\PROBE.TXT`, and compare with fresh-win98se-86box.txt and
+routes3-win98se-86box.txt.
+
+- Every look makes a posted message old, one filtered to keys too, and
+  one whose range covers WM_PAINT or WM_TIMER makes the paint and the
+  due timers old, found or not and whatever window it is for, also -1.
+  A filter of -1 gets no WM_PAINT.
+- What a keyboard or mouse hook, or a WM_NCHITTEST handler, posts,
+  invalidates or sets during the look is new afterwards, also when the
+  hook throws the key away.
+- A look that finds B's posted message or key after A's move makes the
+  move old. A move the look returns, removed or not, stays new while
+  no mouse message is queued behind it, from an opaque window or through
+  a transparent popup; a click behind it makes it old. An empty look for
+  all messages then makes it old, and one for keys leaves it new.
+- GetMessage makes the same classes old as PeekMessage.
+- Paint's change bit goes when nothing is left to paint: UpdateWindow
+  leaves nothing to report, and invalidating after a validation makes
+  paint new again, while invalidating more of a window waiting to be
+  painted doesn't.
+- A queued key goes to the focus the thread has when it reads it, also
+  with another thread in the foreground; with no focus, to the active
+  window as WM_SYSKEYDOWN and WM_SYSKEYUP. A key for the thread's last
+  window, gone before the read, isn't returned, and GetKeyState has the
+  key down.
+- Keys and clicks a hook throws away move the key state. A click that a
+  transparent popup passes on to a disabled window is thrown away and
+  leaves it.
+- Clicks queued before the first read reach the window behind a
+  transparent popup with the buttons they were queued with, as on an
+  opaque window.
+- A child that answers HTTRANSPARENT passes the click on to its sibling
+  below, and with none there to its parent.
+
+The user16 probe adds four cases, with INJECT.EXE's `a` (a key) and
+`b` (a button): with a move queued, a PM_NOREMOVE peek filtered to keys
+or buttons that finds the key or button makes GetInputState return
+FALSE, and one that finds nothing leaves the key or button new.

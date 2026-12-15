@@ -1,0 +1,25 @@
+live A, focus B focus=B got=1 msg=0100 target=B state=ff81
+  then up focus=B got=1 msg=0101 target=B state=0001
+after destroy focus=R A destroyed with focus, focus C focus=C got=1 msg=0100 target=C state=ff80
+  then up focus=C got=1 msg=0101 target=C state=0000
+after destroy focus=R A destroyed with focus focus=R got=1 msg=0100 target=R state=ff81
+  then up focus=R got=1 msg=0101 target=R state=0001
+live A, no focus focus=0 got=1 msg=0104 target=R state=ff80
+  then up focus=0 got=1 msg=0105 target=R state=0000
+foreground=O live A, other thread in front focus=C got=1 msg=0100 target=C state=ff81
+  then up focus=C got=0 state=ff81
+foreground=O A destroyed, other thread in front focus=C got=1 msg=0100 target=C state=ff80
+  then up focus=C got=0 state=ff80
+key down rejected got=0 state=ff81 async=8000
+key up rejected got=0 state=0001 async=0000
+button down rejected got=0 state=ff81 async=8000
+button up rejected got=0 state=0001 async=0000
+opaque root buttons 1:0204/R/0002 1:0205/R/0000 1:0201/R/0001
+through popup buttons 1:0204/K/0002 1:0205/K/0000 1:0201/K/0001
+disabled behind popup, down got=0 state=0001 async=8000
+disabled behind popup, up got=0 state=0001 async=0000
+transparent child over sibling got=1 order=TU msg=0204 target=U lp=005a005a
+transparent child, no sibling got=1 order=TP msg=0204 target=P lp=00640064
+last window gone active=0 key for the last window focus=0 got=0 state=ff80
+  then up focus=0 got=0 state=ff80
+done
