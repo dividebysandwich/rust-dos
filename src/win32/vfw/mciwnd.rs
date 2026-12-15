@@ -353,6 +353,17 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             close(cpu, hwnd);
             defwnd::def_window_proc(cpu, args)
         }
+        // Pure queries never make USER32 calls; running them outside
+        // `mci::with_calls` keeps a nested query from a subclass's WM_SIZE
+        // handler from clearing an outer MCI_OPEN/MCIWNDM_SETZOOM call list.
+        MCIWNDM_GETDEVICEID
+        | MCIWNDM_GETPOSITIONA
+        | MCIWNDM_GETSTART
+        | MCIWNDM_GETLENGTH
+        | MCIWNDM_GETEND
+        | MCIWNDM_GETMODEA
+        | MCIWNDM_GETZOOM
+        | MCIWNDM_GETVOLUME => command(cpu, args),
         MCIWNDM_GETDEVICEID..=MCIWNDM_LAST | MCI_FIRST..=MCI_LAST => {
             mci::with_calls(cpu, |cpu| command(cpu, args))
         }
@@ -367,12 +378,7 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let Some(i) = device(cpu, hwnd) else {
         return Some(match msg {
-            MCIWNDM_GETDEVICEID | MCIWNDM_GETSTART | MCIWNDM_GETLENGTH | MCIWNDM_GETEND
-            | mci::MCI_CLOSE | mci::MCI_SEEK => 0,
-            MCIWNDM_GETPOSITIONA => {
-                give_text(cpu, lparam, wparam, "")?;
-                0
-            }
+            MCIWNDM_GETDEVICEID => 0,
             MCIWNDM_GETMODEA => {
                 give_text(cpu, lparam, wparam, "")?;
                 mci::MCI_MODE_NOT_READY

@@ -524,10 +524,16 @@ pub fn map_dll(cpu: &mut Cpu, index: u32) -> bool {
     !comctl32 || crate::win32::loader::map_builtin_named(cpu, "COMCTL32.DLL").is_some()
 }
 
-/// COMCTL32's classes are global classes its DLL registers, as on
-/// Windows, and say so: USER32's own system classes don't.
-fn comctl32_global(c: &Class) -> u32 {
-    if is_comctl32(c) { CS_GLOBALCLASS } else { 0 }
+/// The class's style as GetClassInfo and GetClassLong report it:
+/// global classes and COMCTL32's report CS_GLOBALCLASS, while USER32's
+/// own system classes and local classes don't.
+fn reported_style(c: &Class) -> u32 {
+    let global = if c.global && !c.system || is_comctl32(c) {
+        CS_GLOBALCLASS
+    } else {
+        0
+    };
+    c.style & !CS_GLOBALCLASS | global
 }
 
 /// GetClassInfoA(instance, name, class): TRUE, with the WNDCLASSA.
@@ -543,7 +549,7 @@ pub fn get_class_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let c = user(cpu).classes[index as usize].clone().unwrap();
     let words = [
-        c.style & !CS_GLOBALCLASS | comctl32_global(&c),
+        reported_style(&c),
         c.proc,
         c.extra.len() as u32,
         c.wnd_extra,
@@ -572,7 +578,7 @@ pub fn get_class_info_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let c = user(cpu).classes[index as usize].clone().unwrap();
     let words = [
         48,
-        c.style & !CS_GLOBALCLASS | comctl32_global(&c),
+        reported_style(&c),
         c.proc,
         c.extra.len() as u32,
         c.wnd_extra,
@@ -616,14 +622,7 @@ pub fn get_class_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         GCL_CBWNDEXTRA => c.wnd_extra,
         GCL_CBCLSEXTRA => c.extra.len() as u32,
         GCL_WNDPROC => c.proc,
-        GCL_STYLE => {
-            c.style & !CS_GLOBALCLASS
-                | if c.global && !c.system {
-                    CS_GLOBALCLASS
-                } else {
-                    comctl32_global(&c)
-                }
-        }
+        GCL_STYLE => reported_style(&c),
         GCW_ATOM => c.atom as u32,
         GCL_HICONSM => c.icon_small,
         i if i >= 0 && (i as usize + 4) <= c.extra.len() => {

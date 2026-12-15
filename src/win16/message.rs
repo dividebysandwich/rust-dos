@@ -357,19 +357,18 @@ fn control_msg16(cpu: &Cpu, hwnd: u32, msg: u32) -> u32 {
 /// Whether the message targets an MCIWndClass window or MCIWndProc
 /// (directly or through CallWindowProc from a 16-bit subclass).
 fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
+    let name = crate::win32::vfw::mciwnd::CLASS;
+    let user = &cpu.bus.win32.user;
     if target != 0
-        && cpu
-            .bus
-            .win32
-            .user
+        && user
             .classes
             .iter()
             .flatten()
-            .any(|c| c.proc == target && c.name.eq_ignore_ascii_case("MCIWndClass"))
+            .any(|c| c.proc == target && c.name.eq_ignore_ascii_case(name))
     {
         return true;
     }
-    class_name(cpu, hwnd) == "mciwndclass"
+    crate::win32::user32::class::of(user, hwnd).is_some_and(|c| c.name.eq_ignore_ascii_case(name))
 }
 
 /// MCIWnd messages whose 16-bit lParam carries a far pointer or RECT.
@@ -746,18 +745,24 @@ fn to32(
                 (msg, wp, 0)
             } else {
                 let r = stack.alloc(16);
+                // Seed from the caller's RECT so an unhandled or failing
+                // call leaves it intact when FIX_RECT writes back.
+                copy_ints(cpu, r16, r, 4, true);
                 data.extend([FIX_RECT, r, r16]);
                 (msg, wp, r)
             }
         }
         MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd, target) => {
             let r16 = flat(cpu, lp);
-            let r = stack.alloc(16);
-            if r16 != 0 {
+            if r16 == 0 {
+                data.push(FIX_NONE);
+                (msg, wp, 0)
+            } else {
+                let r = stack.alloc(16);
                 copy_ints(cpu, r16, r, 4, true);
+                data.push(FIX_NONE);
+                (msg, wp, r)
             }
-            data.push(FIX_NONE);
-            (msg, wp, if r16 == 0 { 0 } else { r })
         }
         _ => {
             data.push(FIX_NONE);
