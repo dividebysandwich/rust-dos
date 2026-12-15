@@ -2957,7 +2957,7 @@ fn msg_wait(
     let mut objects = Vec::new();
     for i in 0..count {
         let handle = cpu.bus.guest_read_32(handles + 4 * i);
-        match crate::win32::object::resolve(cpu, handle) {
+        match crate::win32::object::waitable(cpu, handle) {
             Some(id) => objects.push(id),
             None => {
                 if input_ready {
@@ -3390,7 +3390,7 @@ crate::state_fields!(Callback {
     data,
     result
 });
-pub const INPUT_STATUS_SAVED: u16 = 186;
+pub const INPUT_STATUS_SAVED: u16 = 187;
 
 crate::state_fields!(Queue {
     retained_input,
@@ -3411,7 +3411,7 @@ crate::state_fields!(Queue {
     last_pos,
     activation
 });
-pub const TIMER_STATUS_SAVED: u16 = 186;
+pub const TIMER_STATUS_SAVED: u16 = 187;
 
 crate::state_fields!(Timer {
     hwnd,
@@ -3424,7 +3424,7 @@ crate::state_fields!(Timer {
     seen
 });
 crate::state_fields!(Filter { hwnd, min, max });
-pub const WAIT_STATUS_SAVED: u16 = 186;
+pub const WAIT_STATUS_SAVED: u16 = 187;
 
 crate::state_fields!(QueueWait {
     mask,

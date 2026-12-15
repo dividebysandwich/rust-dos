@@ -39,6 +39,12 @@ const SI_CB_RESERVED2: u32 = 50;
 const SI_RESERVED2: u32 = 52;
 const SI_STD_INPUT: u32 = 56;
 
+/// The handle number the parent supplied for the given stream.
+pub(crate) fn startup_handle(startup: &[u8], stream: usize) -> u32 {
+    let at = SI_STD_INPUT as usize + stream * 4;
+    u32::from_le_bytes(startup[at..at + 4].try_into().unwrap())
+}
+
 /// The program a command line names first, as Windows finds it with no
 /// application name (`program_in_line`).
 pub struct ProgramInLine<'a> {
@@ -380,18 +386,18 @@ fn spawn_windows(
     let block = (startup.len() - STARTUPINFO_SIZE as usize) as u16;
     startup[SI_CB_RESERVED2 as usize..][..2].copy_from_slice(&block.to_le_bytes());
     let inherited: Vec<(u32, u32)> = if inherit {
-        process(cpu).handles.iter().collect()
+        process(cpu).handles.inheritable().collect()
     } else {
         Vec::new()
     };
     // The objects of the child's standard handles: with
     // STARTF_USESTDHANDLES, those STARTUPINFO names, and none for one that
-    // isn't open; without it, the parent's own, which only a console
-    // child takes (`create_process_from`). Windows 98 SE gives a GUI child
-    // none for a NULL, INVALID_HANDLE_VALUE or unknown handle with the
-    // flag, and none without it, even from a parent that has a console
-    // (fixtures/probe-gui-std-handles). Where there is none, the child
-    // gets its own: DOS's for a console program and none for a GUI one.
+    // isn't open. Without it the parent offers its own. A GUI child
+    // can take pipes but no console handles (`create_process_from`).
+    // Windows 98 SE gives a GUI child none for a NULL handle,
+    // INVALID_HANDLE_VALUE or an unknown handle with the flag
+    // (fixtures/probe-gui-std-handles). A console child falls back
+    // to DOS's handles.
     // Object 0 is an object like any other, the first program's process,
     // so it can't stand for none. The Win16 process passes none, though it
     // has DOS's handles: a Win32 GUI program that a Windows 3.1 task

@@ -898,6 +898,7 @@ Doesn't reach:
 | | Lemmings Paintball, two guests using [Start LAN](../fixtures/lemmings-paintball/README.md#two-players-on-lan) (#3544) | Discovers a peer, joins the same match and pauses it from either guest | `[W32]` `WSAAsyncSelect`, `sendto`, `recvfrom`, `recv`; `/api/net` relay frame counts | no |
 | IPX through the LAN relay | DOOM [two-player E1M1](../fixtures/doom/README.md#scene-two-players-over-ipx), 30000 (#3544) | Two guests reach and play a map using the DOS IPX driver and shared tunnel | `/api/net` IPX receives and relay frames | no |
 | DOS and Win32 file calls, overlay drives | Beetle Crazy Cup `urock-race`, 150000 (#2258) | `CreateFileA`, `GetFileSize`, `ReadFile`, a `WriteFile` into the overlay | `[DOS] Open File` and `[W32]` lines in the log | yes |
+| | Oni `fixtures/oni/training.plan.json`, setup `toadforce`, 200000 (#4245) | Invalid-handle writes with a byte count pointer during startup | `[W32]` `KERNEL32.WriteFile(FFFFFFFF,` returning zero | yes |
 | | Knights of Xentar `title-newgame.plan.json`, 20000 (#2258) | DOS opens, found and missing; `KXV_TEMP.$$$` rewritten while playing | as above | yes |
 | | Prince of Persia 3D (#2270) | the only `\\.\VWIN32` open | as above | yes |
 | | Civilization 474.03 (CD) `fixtures/civilization/cd-save.plan.json`, 10000 | a save on the CD-ROM drive: the create of `d:CIVIL0.map` is refused with 05h, the game says the map file couldn't be written and goes on, then saves on C: (a228473d) | `[DOS] Create File` lines in the log | yes |

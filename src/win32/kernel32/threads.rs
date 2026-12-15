@@ -544,7 +544,7 @@ pub(super) fn close_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// options): another handle of the object, in the process `to` names.
 /// The pseudo-handles of the process and thread give real ones.
 pub(super) fn duplicate_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[from, handle, to, new_at, _, _, options] = args else {
+    let &[from, handle, to, new_at, _, inherit, options] = args else {
         unreachable!()
     };
     let (Some(source), Some(target)) = (process_of(cpu, from), process_of(cpu, to)) else {
@@ -564,10 +564,17 @@ pub(super) fn duplicate_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let win32 = &mut cpu.bus.win32;
     win32.objects.hold(id);
     let new = win32.processes[target].handles.add(id);
+    let pipe = super::pipe::is_pipe(&win32.objects, id);
+    if inherit == 0 && pipe {
+        win32.processes[target].handles.exclude_from_inheritance(new);
+    }
     if options & DUPLICATE_CLOSE_SOURCE != 0
         && let Some(id) = win32.processes[source].handles.remove(handle)
     {
         win32.objects.release(id);
+        if pipe {
+            set_error(cpu, 0);
+        }
     }
     if new_at != 0 {
         cpu.bus.guest_write_32(new_at, new);

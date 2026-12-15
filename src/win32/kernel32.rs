@@ -19,6 +19,7 @@ mod memory;
 mod message;
 pub(super) mod module;
 pub(crate) mod path;
+pub(super) mod pipe;
 mod process;
 pub use process::ProgramInLine;
 mod profile;
@@ -43,7 +44,7 @@ pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_t
 pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
-pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, win_exec_step};
+pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, startup_handle, win_exec_step};
 pub(super) use file::{
     CREATE_ALWAYS, CREATE_NEW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE,
     OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, io_locked, new_file, open_file, open_of,
@@ -125,7 +126,7 @@ static APIS: &[Api] = &[
     stdcall("ExitProcess", 248, 1, exit_process),
     stdcall("GetStdHandle", 443, 1, get_std_handle),
     stdcall("WriteFile", 822, 5, file::write_file),
-    stdcall("WriteConsoleA", 813, 5, file::write_file),
+    stdcall("WriteConsoleA", 813, 5, file::write_console),
     stdcall("GetCommandLineA", 329, 0, get_command_line),
     stdcall("GetVersion", 476, 0, get_version),
     stdcall("GetModuleHandleA", 397, 1, get_module_handle),
@@ -1055,6 +1056,7 @@ static APIS: &[Api] = &[
     // Windows 98's ThunkInitLS, which it exports by ordinal only
     // (flat.rs).
     stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
+    stdcall("CreatePipe", 197, 4, pipe::create),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

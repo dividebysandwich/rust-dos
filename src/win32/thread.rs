@@ -927,6 +927,7 @@ fn signaled(objects: &Objects, id: u32, tid: u32) -> bool {
             exit_code.is_some()
         }
         Some(Kind::Dos { .. } | Kind::File { .. }) => true,
+        Some(Kind::PipeRead { .. } | Kind::PipeWrite { .. }) => false,
         Some(Kind::Change { signaled, .. }) => *signaled,
         Some(
             Kind::Mapping { .. } | Kind::Find { .. } | Kind::Snapshot { .. } | Kind::Vxd { .. },
