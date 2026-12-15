@@ -3813,7 +3813,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.set_label(&mut put_src_bad)?;
         a.nop()?;
 
-        // Null lParam on GET/PUT must fail with non-zero error without crashing.
+        // Null lParam on GET/PUT must return 0 cleanly without crashing.
         let mut null_bad = a.create_label();
         for msg in [
             MCIWNDM_GET_SOURCE,
@@ -3823,7 +3823,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         ] {
             send(a, msg, 0, 0)?;
             a.test(eax, eax)?;
-            a.je(null_bad)?;
+            a.jne(null_bad)?;
         }
 
         // Bit 5: default timers are active=500, inactive=2000; SET updates both.
@@ -3852,7 +3852,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.call(l.import(4))?;
 
         // Bit 7: CreateWindowExA with missing file still returns valid HWND with dev=0,
-        // and GET_SOURCE / GET_DEST fail with non-zero error leaving RECT_BUF untouched.
+        // and GET_SOURCE / GET_DEST return 0 leaving RECT_BUF untouched (matches Win98 SE).
         a.push(l.at(NOPE) as i32)?;
         a.push(0)?;
         a.push(0)?;
@@ -3871,12 +3871,12 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         poison_rect(a)?;
         send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
         a.test(eax, eax)?;
-        a.je(no_hwnd)?;
+        a.jne(no_hwnd)?;
         a.cmp(dword_ptr(l.at(RECT_BUF)), 0x1111_1111)?;
         a.jne(no_hwnd)?;
         send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
         a.test(eax, eax)?;
-        a.je(no_hwnd)?;
+        a.jne(no_hwnd)?;
         a.cmp(dword_ptr(l.at(RECT_BUF)), 0x1111_1111)?;
         a.jne(no_hwnd)?;
         a.or(ebx, 1 << 7)?;
