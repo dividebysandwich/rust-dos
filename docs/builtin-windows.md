@@ -129,7 +129,10 @@ brings what the built-in Windows lacks:
   install Video for Windows 1.1e if it offers to. A setup that compares
   versions finds the built-in files newer and keeps them, and a copy
   that replaces them isn't loaded either, so the 16-bit Indeo codecs it
-  brings aren't used (#2306).
+  brings aren't used (#2306). A Win16 program can register its own
+  callback with MSVIDEO.ICInstall, look it up, open it and send it
+  messages. Registering a driver by file name makes the name visible
+  to ICInfo but does not load a driver DLL.
 - **MSXML 3 (`msxml3.dll`):** let the setup install it. Under
   `win32_version=98` and `98se` the built-in Windows has the MSXML.DLL
   of Windows 98 SE's Internet Explorer 5, whose XML DOM document
@@ -358,6 +361,14 @@ the run, until the depth is set again: in the window, with
 the log.
 
 ### Text and dialogs
+
+When a standard dialog template specifies a font, Windows 3.x programs
+get it in bold. Programs made for Windows 4.0 or later get normal
+weight. With an extended template, Windows 3.x programs get the
+requested weight and later programs get normal weight. The dialog
+manager uses the stock GUI font for 8-point MS Sans Serif in later
+programs and falls back to the system font for a missing face. It
+scales the dialog and its controls with the selected font.
 
 MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in
 its style, with one-pixel strokes. The other fonts are the VGA's ROM glyphs,
