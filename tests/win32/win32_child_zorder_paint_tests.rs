@@ -63,9 +63,12 @@ const SWP_NOMOVE: u32 = 0x0002;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const SWP_IN_PLACE: u32 = SWP_NOSIZE | SWP_NOMOVE;
 
+const RDW_INVALIDATE: u32 = 0x0001;
+const RDW_ERASE: u32 = 0x0004;
 const RDW_VALIDATE: u32 = 0x0008;
 const RDW_NOINTERNALPAINT: u32 = 0x0010;
 const RDW_NOERASE: u32 = 0x0020;
+const RDW_FRAME: u32 = 0x0400;
 const RDW_NOFRAME: u32 = 0x0800;
 const RDW_ALLCHILDREN: u32 = 0x0080;
 const RDW_CLEAR_ALL: u32 =
@@ -79,16 +82,18 @@ const CLASS: u32 = 0x20;
 const P_HWND: u32 = 0x60;
 const A_HWND: u32 = 0x64;
 const B_HWND: u32 = 0x68;
+const T_HWND: u32 = 0x5C;
 const LOGGING: u32 = 0x6C;
 const PAINT_MODE: u32 = 0x70;
 const A_PAINTS: u32 = 0x74;
 const A_ERASE: u32 = 0x78;
 const A_NCPAINT: u32 = 0x7C;
+const P_ERASE: u32 = 0x58;
 const RECT_BUF: u32 = 0x80;
 const MSG_BUF: u32 = 0xA0;
 const PS_BUF: u32 = 0xC0;
 
-// Result bitmask flags.
+// Result bitmask flags (first test).
 const NO_CLIPSIB_BOTTOM: u32 = 1 << 0;
 const NO_CLIPSIB_TOP: u32 = 1 << 1;
 const WM_PAINT_RESTACK: u32 = 1 << 2;
@@ -98,7 +103,15 @@ const CLIPSIB_CLIPCHILD_TOP: u32 = 1 << 5;
 const CLIPSIB_TRANSPARENT: u32 = 1 << 6;
 const INVALIDATE_IN_PAINT: u32 = 1 << 7;
 
-fn program() -> Vec<u8> {
+// Result bitmask flags (second test).
+const UNCLIPPED_SIBLING_C5B: u32 = 1 << 0;
+const SYNC_ERASE_C3: u32 = 1 << 1;
+const SYNC_ERASE_C3B: u32 = 1 << 2;
+const PARTIAL_OVERLAP_C3P: u32 = 1 << 3;
+const NO_BEGINPAINT_C8B: u32 = 1 << 4;
+const TRANSPARENT_SIBLING_C12: u32 = 1 << 5;
+
+fn program(extra: bool) -> Vec<u8> {
     let mut data = vec![0u8; 0x140];
     data[NAME as usize..][..11].copy_from_slice(b"ChildZPrb!\0");
     let mut b = Builder::exe(BASE);
@@ -120,14 +133,27 @@ fn program() -> Vec<u8> {
 
     // Window procedure.
     let mut a = CodeAssembler::new(32).unwrap();
+    let mut check_a = a.create_label();
     let mut check_erase = a.create_label();
     let mut check_paint = a.create_label();
     let mut check_mode2 = a.create_label();
+    let mut check_mode3 = a.create_label();
     let mut end_paint_lbl = a.create_label();
     let mut def_proc = a.create_label();
 
-    // Only track messages for A.
+    // Track WM_ERASEBKGND on P when logging.
     a.mov(eax, dword_ptr(esp + 4)).unwrap();
+    a.cmp(eax, var(P_HWND)).unwrap();
+    a.jne(check_a).unwrap();
+    a.cmp(dword_ptr(esp + 8), WM_ERASEBKGND).unwrap();
+    a.jne(def_proc).unwrap();
+    a.cmp(var(LOGGING), 0).unwrap();
+    a.je(def_proc).unwrap();
+    a.inc(var(P_ERASE)).unwrap();
+    a.jmp(def_proc).unwrap();
+
+    // Track messages for A.
+    a.set_label(&mut check_a).unwrap();
     a.cmp(eax, var(A_HWND)).unwrap();
     a.jne(def_proc).unwrap();
 
@@ -154,6 +180,13 @@ fn program() -> Vec<u8> {
     a.jne(def_proc).unwrap();
     a.cmp(var(PAINT_MODE), 0).unwrap();
     a.je(def_proc).unwrap();
+    // Mode 3: return 0 without BeginPaint or ValidateRect
+    a.cmp(var(PAINT_MODE), 3).unwrap();
+    a.jne(check_mode3).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.ret_1(16).unwrap();
+
+    a.set_label(&mut check_mode3).unwrap();
     // BeginPaint(A, &PS)
     a.push((at + PS_BUF) as i32).unwrap();
     a.push(var(A_HWND)).unwrap();
@@ -380,6 +413,208 @@ fn program() -> Vec<u8> {
         a.mov(var(CLASS + 36), (at + NAME) as i32)?;
         call(a, "RegisterClassA", &[at + CLASS])?;
 
+        if extra {
+            // --- C5b: P=WS_CLIPCHILDREN, A=WS_CLIPSIBLINGS, B=0 ---
+            // Lowering A under unclipped opaque B invalidates both B and A (mask = 6)
+            // and runs synchronous frame repaint on A without erasing P.
+            make_pair(a, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, 0, 0)?;
+            a.mov(var(A_NCPAINT), 0)?;
+            a.mov(var(P_ERASE), 0)?;
+            a.mov(var(LOGGING), 1)?;
+            swp_a(a, HWND_BOTTOM)?;
+            a.mov(var(LOGGING), 0)?;
+            upd_mask(a)?;
+            {
+                let mut fail = a.create_label();
+                a.cmp(edi, 6)?;
+                a.jne(fail)?;
+                a.cmp(var(A_NCPAINT), 1)?;
+                a.jne(fail)?;
+                a.cmp(var(P_ERASE), 0)?;
+                a.jne(fail)?;
+                a.or(ebx, UNCLIPPED_SIBLING_C5B as i32)?;
+                a.set_label(&mut fail)?;
+            }
+            destroy_pair(a)?;
+
+            // --- C3 sync erase: P=0, A=WS_CLIPSIBLINGS, B=WS_CLIPSIBLINGS|WS_CLIPCHILDREN ---
+            // SetWindowPos(A, HWND_BOTTOM) sends WM_ERASEBKGND to P synchronously, not A.
+            make_pair(a, 0, WS_CLIPSIBLINGS, WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0)?;
+            a.mov(var(A_ERASE), 0)?;
+            a.mov(var(P_ERASE), 0)?;
+            a.mov(var(LOGGING), 1)?;
+            swp_a(a, HWND_BOTTOM)?;
+            a.mov(var(LOGGING), 0)?;
+            {
+                let mut fail = a.create_label();
+                a.cmp(var(P_ERASE), 1)?;
+                a.jne(fail)?;
+                a.cmp(var(A_ERASE), 0)?;
+                a.jne(fail)?;
+                a.or(ebx, SYNC_ERASE_C3 as i32)?;
+                a.set_label(&mut fail)?;
+            }
+            destroy_pair(a)?;
+
+            // --- C3b sync erase: P=WS_CLIPCHILDREN, A=WS_CLIPSIBLINGS, B=WS_CLIPSIBLINGS|WS_CLIPCHILDREN ---
+            // SetWindowPos(A, HWND_TOP) sends WM_ERASEBKGND to A synchronously, not P.
+            make_pair(
+                a,
+                WS_CLIPCHILDREN,
+                WS_CLIPSIBLINGS,
+                WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+                0,
+            )?;
+            swp_a(a, HWND_BOTTOM)?;
+            validate_all(a)?;
+            a.mov(var(A_ERASE), 0)?;
+            a.mov(var(P_ERASE), 0)?;
+            a.mov(var(LOGGING), 1)?;
+            swp_a(a, HWND_TOP)?;
+            a.mov(var(LOGGING), 0)?;
+            {
+                let mut fail = a.create_label();
+                a.cmp(var(A_ERASE), 1)?;
+                a.jne(fail)?;
+                a.cmp(var(P_ERASE), 0)?;
+                a.jne(fail)?;
+                a.or(ebx, SYNC_ERASE_C3B as i32)?;
+                a.set_label(&mut fail)?;
+            }
+            destroy_pair(a)?;
+
+            // --- C3p: partial overlap (A at 40,40..240,200; B moved to 120,80..320,240) ---
+            // Only the overlap (120,80,240,200) is invalidated on P.
+            make_pair(a, 0, WS_CLIPSIBLINGS, WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0)?;
+            for v in [SWP_NOACTIVATE, 160, 200, 80, 120, HWND_BOTTOM] {
+                a.push(v as i32)?;
+            }
+            a.push(var(B_HWND))?;
+            a.call(import("SetWindowPos"))?;
+            validate_all(a)?;
+            swp_a(a, HWND_BOTTOM)?;
+            a.push(0)?;
+            a.push((at + RECT_BUF) as i32)?;
+            a.push(var(P_HWND))?;
+            a.call(import("GetUpdateRect"))?;
+            {
+                let mut fail = a.create_label();
+                a.test(eax, eax)?;
+                a.je(fail)?;
+                a.cmp(var(RECT_BUF), 120)?;
+                a.jne(fail)?;
+                a.cmp(var(RECT_BUF + 4), 80)?;
+                a.jne(fail)?;
+                a.cmp(var(RECT_BUF + 8), 240)?;
+                a.jne(fail)?;
+                a.cmp(var(RECT_BUF + 12), 200)?;
+                a.jne(fail)?;
+                a.or(ebx, PARTIAL_OVERLAP_C3P as i32)?;
+                a.set_label(&mut fail)?;
+            }
+            destroy_pair(a)?;
+
+            // --- C8a2 & C8f: WM_PAINT returns 0 without BeginPaint ---
+            // Direct CallWindowProcA sends neither WM_NCPAINT nor WM_ERASEBKGND (C8f);
+            // DispatchMessageA(WM_PAINT) still runs pending WM_NCPAINT and WM_ERASEBKGND (C8a2).
+            make_pair(a, 0, 0, 0, 0)?;
+            a.mov(var(A_ERASE), 0)?;
+            a.mov(var(A_NCPAINT), 0)?;
+            a.mov(var(LOGGING), 1)?;
+            a.mov(var(PAINT_MODE), 3)?;
+            a.push((RDW_INVALIDATE | RDW_FRAME | RDW_ERASE) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(var(A_HWND))?;
+            a.call(import("RedrawWindow"))?;
+            // Direct CallWindowProcA (C8f): must not run pending frame/erase.
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_PAINT)?;
+            a.push(var(A_HWND))?;
+            a.push(start as i32)?;
+            a.call(import("CallWindowProcA"))?;
+            {
+                let mut fail = a.create_label();
+                a.cmp(var(A_NCPAINT), 0)?;
+                a.jne(fail)?;
+                a.cmp(var(A_ERASE), 0)?;
+                a.jne(fail)?;
+                // DispatchMessageA (C8a2): runs both pending WM_NCPAINT and WM_ERASEBKGND.
+                a.push(PM_REMOVE as i32)?;
+                a.push(WM_PAINT)?;
+                a.push(WM_PAINT)?;
+                a.push(var(A_HWND))?;
+                a.push((at + MSG_BUF) as i32)?;
+                a.call(import("PeekMessageA"))?;
+                call(a, "DispatchMessageA", &[at + MSG_BUF])?;
+                a.cmp(var(A_NCPAINT), 1)?;
+                a.jne(fail)?;
+                a.cmp(var(A_ERASE), 1)?;
+                a.jne(fail)?;
+                a.or(ebx, NO_BEGINPAINT_C8B as i32)?;
+                a.set_label(&mut fail)?;
+            }
+            destroy_pair(a)?;
+
+            // --- C12: P=CLIPCHILD, T=EX_TRANSPARENT (no CLIPSIB) above A=CLIPSIB above B=CLIPSIB ---
+            // Lowering A to HWND_BOTTOM invalidates T and B, NOT P or A.
+            make_pair(a, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_CLIPSIBLINGS, 0)?;
+            for v in [
+                0,
+                BASE,
+                3,
+                0,
+                200,
+                240,
+                20,
+                20,
+                WS_CHILD | WS_VISIBLE,
+                at + NAME,
+                at + NAME,
+                WS_EX_TRANSPARENT,
+            ] {
+                a.push(v as i32)?;
+            }
+            a.mov(eax, var(P_HWND))?;
+            a.mov(dword_ptr(esp + 32), eax)?;
+            a.call(import("CreateWindowExA"))?;
+            a.mov(var(T_HWND), eax)?;
+            for v in [SWP_IN_PLACE | SWP_NOACTIVATE, 0, 0, 0, 0, HWND_TOP] {
+                a.push(v as i32)?;
+            }
+            a.push(var(T_HWND))?;
+            a.call(import("SetWindowPos"))?;
+            validate_all(a)?;
+            a.push(RDW_CLEAR_ALL as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(var(T_HWND))?;
+            a.call(import("RedrawWindow"))?;
+            drain(a, 20)?;
+            swp_a(a, HWND_BOTTOM)?;
+            upd_mask(a)?;
+            a.push(0)?;
+            a.push((at + RECT_BUF) as i32)?;
+            a.push(var(T_HWND))?;
+            a.call(import("GetUpdateRect"))?;
+            {
+                let mut fail = a.create_label();
+                // upd_mask: P=0, A=0, B=1 -> 4; and T=1 -> eax != 0
+                a.cmp(edi, 4)?;
+                a.jne(fail)?;
+                a.test(eax, eax)?;
+                a.je(fail)?;
+                a.or(ebx, TRANSPARENT_SIBLING_C12 as i32)?;
+                a.set_label(&mut fail)?;
+            }
+            a.mov(var(T_HWND), 0)?;
+            destroy_pair(a)?;
+
+            a.push(ebx)?;
+            return a.call(import("ExitProcess"));
+        }
+
         // --- C1: P=0, A=0 (no WS_CLIPSIBLINGS), B=WS_CLIPSIBLINGS|WS_CLIPCHILDREN ---
         make_pair(a, 0, 0, WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0)?;
         swp_a(a, HWND_BOTTOM)?;
@@ -560,5 +795,16 @@ fn child_zorder_restack_and_wm_paint_pending_erase_match_win98() {
         | CLIPSIB_CLIPCHILD_TOP
         | CLIPSIB_TRANSPARENT
         | INVALIDATE_IN_PAINT;
-    assert_eq!(run("child_zorder", program()) as u32, all);
+    assert_eq!(run("child_zorder", program(false)) as u32, all);
+}
+
+#[test]
+fn child_zorder_unclipped_sibling_partial_sync_erase_and_no_beginpaint() {
+    let all = UNCLIPPED_SIBLING_C5B
+        | SYNC_ERASE_C3
+        | SYNC_ERASE_C3B
+        | PARTIAL_OVERLAP_C3P
+        | NO_BEGINPAINT_C8B
+        | TRANSPARENT_SIBLING_C12;
+    assert_eq!(run("child_zorder_extra", program(true)) as u32, all);
 }

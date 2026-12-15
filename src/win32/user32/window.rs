@@ -2893,6 +2893,54 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // ignores the erases that come while it changes screens,
                 // and from the first one on all later ones too; one left
                 // for its WM_PAINT went to its back buffer (#3321).
+                // A child window restacked in place erases synchronously
+                // what the restack invalidated before SetWindowPos returns:
+                // the parent alone when it lacks WS_CLIPCHILDREN, or the
+                // invalidated children when the parent has WS_CLIPCHILDREN
+                // (fixtures/probe-child-zorder, C3/C3b/C5/C5b/C3p/C3bp/C10-C14).
+                let parent = user(cpu).parent(hwnd);
+                let has_parent = !matches!(parent, 0 | DESKTOP);
+                let in_place_restack = has_parent
+                    && was_visible
+                    && user(cpu).is_visible(hwnd)
+                    && old == new
+                    && flags
+                        & (SWP_NOZORDER
+                            | SWP_NOREDRAW
+                            | SWP_DEFERERASE
+                            | SWP_HIDEWINDOW
+                            | SWP_SHOWWINDOW)
+                        == 0;
+                if in_place_restack {
+                    let state = user(cpu);
+                    let clips = state
+                        .window(parent)
+                        .is_some_and(|p| p.style & WS_CLIPCHILDREN != 0);
+                    if !clips {
+                        if state
+                            .window(parent)
+                            .is_some_and(|p| p.paint & super::paint::PAINT_ERASE != 0)
+                        {
+                            let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                            return Next::call(
+                                address_of(cpu, "RedrawWindow"),
+                                &[parent, 0, 0, erase],
+                                5,
+                            );
+                        }
+                    } else if pre_order(state, parent).into_iter().skip(1).any(|h| {
+                        state.window(h).is_some_and(|w| {
+                            w.paint & (super::paint::PAINT_ERASE | super::paint::PAINT_FRAME) != 0
+                        })
+                    }) {
+                        let erase = super::paint::RDW_ERASENOW | super::paint::RDW_ALLCHILDREN;
+                        return Next::call(
+                            address_of(cpu, "RedrawWindow"),
+                            &[parent, 0, 0, erase],
+                            5,
+                        );
+                    }
+                }
                 let erase_pending = user(cpu)
                     .window(hwnd)
                     .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
@@ -2900,6 +2948,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     && changes_something(flags)
                     && flags & (SWP_DEFERERASE | SWP_NOREDRAW) == 0
                     && !child
+                    && !has_parent
                     && user(cpu).is_visible(hwnd)
                 {
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;

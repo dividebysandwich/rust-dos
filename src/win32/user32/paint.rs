@@ -1133,9 +1133,10 @@ pub fn moved(
         let parent = state.parent(hwnd);
         if parent != DESKTOP && parent != 0 {
             // Lowering a WS_CLIPSIBLINGS child in place inside a
-            // WS_CLIPCHILDREN parent uncovers only the siblings that came
-            // above it, not the parent or the lowered child
-            // (fixtures/probe-child-zorder, C3b).
+            // WS_CLIPCHILDREN parent uncovers the siblings that came above
+            // it, not the parent; if any such sibling lacks
+            // WS_CLIPSIBLINGS, the lowered child is invalidated too
+            // (fixtures/probe-child-zorder, C3b/C5b/C3bp/C12/C13).
             if was_visible
                 && now_visible
                 && old == new
@@ -1147,16 +1148,27 @@ pub fn moved(
                     .window(parent)
                     .map(|p| p.children.clone())
                     .unwrap_or_default();
+                let mut lowered_under_unclipped = Region::new();
                 for s in siblings {
                     if s == hwnd {
                         break;
                     }
-                    if state.window(s).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+                    if let Some(sw) = state.window(s)
+                        && sw.style & WS_VISIBLE != 0
+                    {
                         let part = gone.and(&shown_region(state, s));
                         if !part.is_empty() {
+                            let unclipped_opaque = sw.style & WS_CLIPSIBLINGS == 0
+                                && sw.ex_style & WS_EX_TRANSPARENT == 0;
                             invalidate_screen(state, s, &part);
+                            if unclipped_opaque {
+                                lowered_under_unclipped = lowered_under_unclipped.or(&part);
+                            }
                         }
                     }
+                }
+                if !lowered_under_unclipped.is_empty() {
+                    invalidate_screen(state, hwnd, &lowered_under_unclipped);
                 }
             } else {
                 invalidate_screen(state, parent, &gone);

@@ -16,7 +16,8 @@ restacking and `InvalidateRect` during `WM_PAINT` do.
 `czprb.c` creates a 400x300 parent window `P` with two overlapping child
 windows: `A` (`WS_CHILD | WS_VISIBLE | WS_BORDER`, 200x160 at 40,40) and
 `B` (`WS_CHILD | WS_VISIBLE`, 360x240 at 0,0). For each style combination
-(`C1` through `C7`), it validates all windows, drains the queue, and tests:
+(`C1` through `C7`, including `C3b` and `C5b`), it validates all windows,
+drains the queue, and tests:
 
 1. `SetWindowPos(A, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE)`:
    logs `GetUpdateRect` for `P`, `A`, and `B` and the resulting
@@ -37,16 +38,47 @@ The style combinations are:
   `B=WS_CLIPSIBLINGS | WS_CLIPCHILDREN`
 - `C4`: `P=0`, `A=0`, `B=0`
 - `C5`: `P=0`, `A=WS_CLIPSIBLINGS`, `B=0`
+- `C5b`: `P=WS_CLIPCHILDREN`, `A=WS_CLIPSIBLINGS`, `B=0`
 - `C6`: `P=0`, `A=0`, `B=WS_EX_TRANSPARENT`
 - `C7`: `P=0`, `A=WS_CLIPSIBLINGS`, `B=WS_EX_TRANSPARENT`
 
-Two further cases run after the child pairs:
+Additional geometry, `WM_PAINT`, and hierarchy cases follow:
 
+- `C3p`, `C3bp`, `C3no`: partial overlap (`A` at 40,40..240,200, `B` at
+  120,80..320,240) with `P=0` and `P=WS_CLIPCHILDREN`, and non-overlapping
+  siblings (`A` at 10,10..110,110, `B` at 200,10..300,110).
 - `C8`: `A`'s `WM_PAINT` calls `BeginPaint`, `InvalidateRect(A, NULL, TRUE)`,
-  and `EndPaint`. Logs messages during the first `DispatchMessageA(WM_PAINT)`
-  and after it returns.
+  and `EndPaint`.
+- `C8a1`, `C8a2`: `WM_PAINT` returns 0 without calling `BeginPaint` or
+  `ValidateRect`, with `RDW_ERASE` (`C8a1`) and `RDW_FRAME | RDW_ERASE`
+  (`C8a2`).
+- `C8b`: `WM_PAINT` calls `ValidateRect(A, NULL)` without `BeginPaint`,
+  with `RDW_FRAME | RDW_ERASE`.
+- `C8c`: `WM_PAINT` calls `BeginPaint`, `RedrawWindow(RDW_INVALIDATE |
+  RDW_FRAME | RDW_ERASE)`, and `EndPaint`.
+- `C8d`: `WM_PAINT` calls `BeginPaint`, `EndPaint`, then
+  `InvalidateRect(A, NULL, TRUE)`.
+- `C8e`: `A` subclassed via `CallWindowProcA`, handler calls `BeginPaint`,
+  `InvalidateRect(A, NULL, TRUE)`, and `EndPaint`.
+- `C8f`: direct `CallWindowProcA(wnd_proc, A, WM_PAINT, 0, 0)` without
+  `BeginPaint`.
+- `C8g`: `UpdateWindow(A)` where `WM_PAINT` calls `BeginPaint`,
+  `InvalidateRect(A, NULL, TRUE)`, and `EndPaint`.
 - `C9`: Two overlapping top-level windows `T1` and `T2` restacked with
   `HWND_BOTTOM` and `HWND_TOP`.
+- `C10`: `A` and `B` with `WS_CLIPSIBLINGS` extending above `P`'s client top
+  (`y = -15`) into `P`'s non-client top frame.
+- `C11`: Restacked child `A` with `WS_CLIPSIBLINGS | WS_EX_TRANSPARENT` over
+  opaque `B` (`WS_CLIPSIBLINGS`).
+- `C12`: Three siblings under `P=WS_CLIPCHILDREN`: `T` (`WS_EX_TRANSPARENT`,
+  no `WS_CLIPSIBLINGS`) above `A` (`WS_CLIPSIBLINGS`) above `B`
+  (`WS_CLIPSIBLINGS`).
+- `C13`: Grandchild `G` inside `B` (`WS_CLIPSIBLINGS | WS_CLIPCHILDREN`)
+  under `P=WS_CLIPCHILDREN` when `A` lowers to `HWND_BOTTOM`.
+- `C14`: `WS_POPUP` window reparented into `P` via `SetParent`
+  (`CreateWindowExA` automatically sets `WS_CLIPSIBLINGS` on `WS_POPUP`).
+- `C15`: `BringWindowToTop` and `DeferWindowPos` on a child `A` without
+  `WS_CLIPSIBLINGS`.
 
 It writes `C:\CZPRB\CZPRB.TXT`. `build.cmd` builds `CZPRB.EXE` with Visual
 Studio 2019's x86 compiler without the C runtime and sets subsystem 4.0.
@@ -61,22 +93,41 @@ Windows of main (`c054321da`) ran the same program; its log is
 
 ## Results on Windows 98 SE
 
-- **Child without `WS_CLIPSIBLINGS` (`C1`, `C2`, `C4`, `C6`)**:
-  `SetWindowPos(A, HWND_BOTTOM)` and `SetWindowPos(A, HWND_TOP)` in place
-  invalidate none of `P`, `A`, or `B`. Restacking `HWND_BOTTOM` then
-  `HWND_TOP` inside `WM_PAINT` paints once (`a_paint_count=1`) with no
-  `WM_NCPAINT` or `WM_ERASEBKGND`.
-- **Child with `WS_CLIPSIBLINGS` and opaque sibling (`C3`, `C3b`, `C5`)**:
-  when `P` lacks `WS_CLIPCHILDREN` (`C3`, `C5`), both `HWND_BOTTOM` and
-  `HWND_TOP` invalidate `P`, `A`, and `B` over `A`'s area. When `P` has
-  `WS_CLIPCHILDREN` (`C3b`), `HWND_BOTTOM` invalidates only `B` and
-  `HWND_TOP` invalidates only `A`.
+- **Child without `WS_CLIPSIBLINGS` (`C1`, `C2`, `C4`, `C6`, `C15`)**:
+  `SetWindowPos(A, HWND_BOTTOM)`, `SetWindowPos(A, HWND_TOP)`,
+  `BringWindowToTop(A)`, and `DeferWindowPos` in place invalidate none of
+  `P`, `A`, or `B`. Restacking `HWND_BOTTOM` then `HWND_TOP` inside
+  `WM_PAINT` paints once (`a_paint_count=1`) with no `WM_NCPAINT` or
+  `WM_ERASEBKGND`.
+- **Child with `WS_CLIPSIBLINGS` and opaque sibling (`C3`, `C3b`, `C5`,
+  `C5b`, `C3p`, `C3bp`, `C3no`, `C10`, `C11`, `C12`, `C13`, `C14`)**:
+  - Invalidation is restricted to the overlapping region clipped to `P`'s
+    client area (`C3p`, `C3bp`, `C3no`, `C10`).
+  - When `P` lacks `WS_CLIPCHILDREN` (`C3`, `C5`, `C3p`, `C10`, `C11`,
+    `C14`), both `HWND_BOTTOM` and `HWND_TOP` invalidate `P`, `A`, and `B`
+    over the overlap and synchronously send `WM_ERASEBKGND` to `P` before
+    `SetWindowPos` returns.
+  - When `P` has `WS_CLIPCHILDREN`, `HWND_TOP` invalidates and synchronously
+    erases `A` (plus any `WS_EX_TRANSPARENT` sibling above it, `C12`).
+    `HWND_BOTTOM` invalidates and synchronously erases the siblings above
+    `A` and their children (`C3b`, `C3bp`, `C12`, `C13`), and also `A` when
+    an opaque sibling that came above it lacks `WS_CLIPSIBLINGS` (`C5b`).
 - **Child with `WS_EX_TRANSPARENT` sibling (`C6`, `C7`)**: neither
   `HWND_BOTTOM` nor `HWND_TOP` invalidates `P`, `A`, or `B`, whether or
   not `A` has `WS_CLIPSIBLINGS`.
-- **`InvalidateRect` inside `WM_PAINT` after `BeginPaint` (`C8`)**:
-  `DispatchMessageA(WM_PAINT)` does not immediately send `WM_ERASEBKGND`
-  after returning; `WM_ERASEBKGND` runs in the next `WM_PAINT`'s
-  `BeginPaint`.
-- **Top-level windows (`C9`)**: `HWND_BOTTOM` invalidates `T2` where `T1`
-  covered it; `HWND_TOP` invalidates `T1` where `T2` covered it.
+- **`WM_PAINT` post-dispatch `WM_NCPAINT`/`WM_ERASEBKGND` (`C8`–`C8g`)**:
+  - When `WM_PAINT` calls `BeginPaint` (whether invalidating before
+    `EndPaint` in `C8`/`C8c`, after `EndPaint` in `C8d`, through
+    `CallWindowProcA` in `C8e`, or via `UpdateWindow` in `C8g`),
+    `DispatchMessageA` does not immediately send `WM_NCPAINT` or
+    `WM_ERASEBKGND`; they run in the next `WM_PAINT`'s `BeginPaint`.
+  - When `DispatchMessageA(WM_PAINT)` does not call `BeginPaint` (`C8a1`,
+    `C8a2`, `C8b`), `DispatchMessageA` sends pending `WM_NCPAINT` and
+    `WM_ERASEBKGND` before returning.
+  - Direct `CallWindowProcA(wnd_proc, A, WM_PAINT, 0, 0)` without
+    `BeginPaint` (`C8f`) sends neither.
+- **Top-level windows (`C9`)**: `HWND_BOTTOM` invalidates and synchronously
+  erases `T2` where `T1` covered it; `HWND_TOP` invalidates and synchronously
+  erases `T1` where `T2` covered it. (Borderless `WM_NCPAINT`/`wp=rgn`
+  differences are tracked in #3824; top-level `HWND_BOTTOM` synchronous
+  erase of uncovered `T2` is pre-existing.)
