@@ -51,10 +51,28 @@ pub struct State {
     /// time it asked (`msvfw32::listed_ini_codecs`). A save state doesn't
     /// keep them: a restored process reads the file again.
     pub ini_codecs: Option<Vec<([u8; 4], String)>>,
-    /// Per-MCIWnd active/inactive timer intervals (hwnd, active_ms,
-    /// inactive_ms), defaulting to (500, 2000) when absent.
-    pub mciwnd_timers: Vec<(u32, u32, u32)>,
+    /// Per-MCIWnd active/inactive timer intervals, defaulting to
+    /// (500, 2000) when absent.
+    pub mciwnd_timers: crate::savestate::Since<{ MCIWND_TIMERS_SAVED }, Vec<MciWndTimer>>,
 }
+
+/// Active and inactive update timer intervals for an MCIWnd window.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MciWndTimer {
+    pub hwnd: u32,
+    pub active: u32,
+    pub inactive: u32,
+}
+
+crate::state_fields!(MciWndTimer {
+    hwnd,
+    active,
+    inactive
+});
+
+/// The W32 section's version that saves MCIWnd active/inactive timer
+/// intervals (`State::mciwnd_timers`).
+pub const MCIWND_TIMERS_SAVED: u16 = 184;
 
 /// The W32 section's version that saves the palettes the codecs were
 /// given (`State::palettes`). An older state's handles load with none,
@@ -77,11 +95,11 @@ crate::state_fields!(State {
     drawdibs,
     codecs,
     palettes,
-    keeps_transparent
+    keeps_transparent,
+    mciwnd_timers
 } skip {
     decoders,
-    ini_codecs,
-    mciwnd_timers
+    ini_codecs
 });
 
 /// The index of the first empty entry of `list`, which a new handle takes

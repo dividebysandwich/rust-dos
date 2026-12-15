@@ -64,7 +64,6 @@ const MCIWNDM_SETZOOM: u32 = message::WM_USER + 108;
 const MCIWNDM_GETZOOM: u32 = message::WM_USER + 109;
 const MCIWNDM_SETVOLUME: u32 = message::WM_USER + 110;
 const MCIWNDM_GETVOLUME: u32 = message::WM_USER + 111;
-const MCIWNDM_SETTIMERS: u32 = message::WM_USER + 129;
 const MCIWNDM_SETACTIVETIMER: u32 = message::WM_USER + 130;
 const MCIWNDM_SETINACTIVETIMER: u32 = message::WM_USER + 131;
 const MCIWNDM_GETACTIVETIMER: u32 = message::WM_USER + 132;
@@ -349,29 +348,30 @@ fn timers(cpu: &Cpu, hwnd: u32) -> (u32, u32) {
     crate::win32::process_ref(cpu)
         .vfw
         .mciwnd_timers
+        .0
         .iter()
-        .find(|&&(h, _, _)| h == hwnd)
+        .find(|t| t.hwnd == hwnd)
         .map_or(
             (DEFAULT_ACTIVE_TIMER, DEFAULT_INACTIVE_TIMER),
-            |&(_, a, i)| (a, i),
+            |t| (t.active, t.inactive),
         )
 }
 
 fn set_timers(cpu: &mut Cpu, hwnd: u32, active: Option<u32>, inactive: Option<u32>) {
-    let list = &mut crate::win32::process(cpu).vfw.mciwnd_timers;
-    if let Some(entry) = list.iter_mut().find(|e| e.0 == hwnd) {
+    let list = &mut crate::win32::process(cpu).vfw.mciwnd_timers.0;
+    if let Some(entry) = list.iter_mut().find(|e| e.hwnd == hwnd) {
         if let Some(a) = active {
-            entry.1 = a;
+            entry.active = a;
         }
         if let Some(i) = inactive {
-            entry.2 = i;
+            entry.inactive = i;
         }
     } else {
-        list.push((
+        list.push(super::MciWndTimer {
             hwnd,
-            active.unwrap_or(DEFAULT_ACTIVE_TIMER),
-            inactive.unwrap_or(DEFAULT_INACTIVE_TIMER),
-        ));
+            active: active.unwrap_or(DEFAULT_ACTIVE_TIMER),
+            inactive: inactive.unwrap_or(DEFAULT_INACTIVE_TIMER),
+        });
     }
 }
 
@@ -379,12 +379,19 @@ fn remove_timers(cpu: &mut Cpu, hwnd: u32) {
     crate::win32::process(cpu)
         .vfw
         .mciwnd_timers
-        .retain(|&(h, _, _)| h != hwnd);
+        .0
+        .retain(|t| t.hwnd != hwnd);
 }
 
-fn get_rect(cpu: &mut Cpu, i: usize, flag: u32, lparam: u32) -> u32 {
+fn get_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
+    let Some(i) = device(cpu, hwnd) else {
+        return Some(0);
+    };
     if lparam == 0 {
-        return 0;
+        return Some(0);
+    }
+    if !cpu.bus.guest_probe(lparam, 16, true) {
+        return None;
     }
     let mut p = Parms::default();
     let err = mci::device_command(cpu, i, video::MCI_WHERE, flag, &mut p);
@@ -394,35 +401,53 @@ fn get_rect(cpu: &mut Cpu, i: usize, flag: u32, lparam: u32) -> u32 {
             .into_iter()
             .enumerate()
         {
-            cpu.bus.guest_write_32(lparam + 4 * idx as u32, val as u32);
+            cpu.bus
+                .guest_write_32(lparam.wrapping_add(4 * idx as u32), val as u32);
         }
     }
-    err
+    Some(err)
 }
 
-fn put_rect(cpu: &mut Cpu, i: usize, flag: u32, lparam: u32) -> u32 {
+fn put_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
+    let Some(i) = device(cpu, hwnd) else {
+        return Some(0);
+    };
     if lparam == 0 {
-        return 0;
+        return Some(0);
+    }
+    if !cpu.bus.guest_probe(lparam, 16, false) {
+        return None;
     }
     let l = cpu.bus.guest_read_32(lparam) as i32;
-    let t = cpu.bus.guest_read_32(lparam + 4) as i32;
-    let r = cpu.bus.guest_read_32(lparam + 8) as i32;
-    let b = cpu.bus.guest_read_32(lparam + 12) as i32;
+    let t = cpu.bus.guest_read_32(lparam.wrapping_add(4)) as i32;
+    let r = cpu.bus.guest_read_32(lparam.wrapping_add(8)) as i32;
+    let b = cpu.bus.guest_read_32(lparam.wrapping_add(12)) as i32;
     let mut p = Parms {
         rect: [l, t, r.wrapping_sub(l), b.wrapping_sub(t)],
         ..Parms::default()
     };
-    mci::device_command(cpu, i, video::MCI_PUT, video::MCI_DGV_RECT | flag, &mut p)
+    Some(mci::device_command(
+        cpu,
+        i,
+        video::MCI_PUT,
+        video::MCI_DGV_RECT | flag,
+        &mut p,
+    ))
 }
 
 /// The window procedure.
 pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (hwnd, msg) = (args[0], args[1]);
+    let &[hwnd, msg, wparam, lparam] = args else {
+        unreachable!()
+    };
     match msg {
         message::WM_CREATE => {
-            if args[3] != 0 {
-                let lp_param = cpu.bus.guest_read_32(args[3]);
-                if lp_param != 0 {
+            if lparam != 0 {
+                if !cpu.bus.guest_probe(lparam, 4, false) {
+                    return None;
+                }
+                let lp_param = cpu.bus.guest_read_32(lparam);
+                if lp_param != 0 && lp_param != u32::MAX {
                     mci::with_calls(cpu, |cpu| {
                         let name = read_string(cpu, lp_param, 260)?;
                         if !name.is_empty() && open(cpu, hwnd, &name) == video::NEEDS_CALL {
@@ -443,6 +468,25 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             close(cpu, hwnd);
             defwnd::def_window_proc(cpu, args)
         }
+        // Pure queries and settings that never make nested USER32 calls run
+        // outside `mci::with_calls` so they cannot clobber an outer open's
+        // call state if invoked from a parent notification or hook.
+        MCIWNDM_GETDEVICEID => Some(device(cpu, hwnd).map_or(0, |i| mci::device(cpu, i).id)),
+        MCIWNDM_GETZOOM => Some(zoom(cpu, hwnd)),
+        MCIWNDM_SETACTIVETIMER => {
+            set_timers(cpu, hwnd, Some(wparam), None);
+            Some(0)
+        }
+        MCIWNDM_SETINACTIVETIMER => {
+            set_timers(cpu, hwnd, None, Some(wparam));
+            Some(0)
+        }
+        MCIWNDM_GETACTIVETIMER => Some(timers(cpu, hwnd).0),
+        MCIWNDM_GETINACTIVETIMER => Some(timers(cpu, hwnd).1),
+        MCIWNDM_GET_SOURCE => get_rect(cpu, hwnd, video::MCI_DGV_PUT_SOURCE, lparam),
+        MCIWNDM_PUT_SOURCE => put_rect(cpu, hwnd, video::MCI_DGV_PUT_SOURCE, lparam),
+        MCIWNDM_GET_DEST => get_rect(cpu, hwnd, video::MCI_DGV_PUT_DESTINATION, lparam),
+        MCIWNDM_PUT_DEST => put_rect(cpu, hwnd, video::MCI_DGV_PUT_DESTINATION, lparam),
         MCIWNDM_GETDEVICEID..=MCIWNDM_LAST | MCI_FIRST..=MCI_LAST => {
             mci::with_calls(cpu, |cpu| command(cpu, args))
         }
@@ -466,21 +510,6 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 set_extra(cpu, hwnd, ZOOM, lparam);
                 0
             }
-            MCIWNDM_SETTIMERS => {
-                set_timers(cpu, hwnd, Some(wparam), Some(lparam));
-                0
-            }
-            MCIWNDM_SETACTIVETIMER => {
-                set_timers(cpu, hwnd, Some(wparam), None);
-                0
-            }
-            MCIWNDM_SETINACTIVETIMER => {
-                set_timers(cpu, hwnd, None, Some(wparam));
-                0
-            }
-            MCIWNDM_GETACTIVETIMER => timers(cpu, hwnd).0,
-            MCIWNDM_GETINACTIVETIMER => timers(cpu, hwnd).1,
-            MCIWNDM_GET_SOURCE | MCIWNDM_PUT_SOURCE | MCIWNDM_GET_DEST | MCIWNDM_PUT_DEST => 0,
             MCIWNDM_OPENA => open_named(cpu, hwnd, lparam)?,
             MCIWNDM_GETDEVICEID..=MCIWNDM_LAST => {
                 log_unhandled(cpu, msg);
@@ -545,24 +574,6 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             mci::device_command(cpu, i, video::MCI_SETAUDIO, flags, &mut p)
         }
         MCIWNDM_GETVOLUME => status(cpu, hwnd, 0, MCI_DGV_STATUS_VOLUME).unwrap_or(0),
-        MCIWNDM_SETTIMERS => {
-            set_timers(cpu, hwnd, Some(wparam), Some(lparam));
-            0
-        }
-        MCIWNDM_SETACTIVETIMER => {
-            set_timers(cpu, hwnd, Some(wparam), None);
-            0
-        }
-        MCIWNDM_SETINACTIVETIMER => {
-            set_timers(cpu, hwnd, None, Some(wparam));
-            0
-        }
-        MCIWNDM_GETACTIVETIMER => timers(cpu, hwnd).0,
-        MCIWNDM_GETINACTIVETIMER => timers(cpu, hwnd).1,
-        MCIWNDM_GET_SOURCE => get_rect(cpu, i, video::MCI_DGV_PUT_SOURCE, lparam),
-        MCIWNDM_PUT_SOURCE => put_rect(cpu, i, video::MCI_DGV_PUT_SOURCE, lparam),
-        MCIWNDM_GET_DEST => get_rect(cpu, i, video::MCI_DGV_PUT_DESTINATION, lparam),
-        MCIWNDM_PUT_DEST => put_rect(cpu, i, video::MCI_DGV_PUT_DESTINATION, lparam),
         MCI_FIRST..=MCI_LAST => {
             log_unhandled(cpu, msg);
             mci::MCIERR_UNSUPPORTED_FUNCTION

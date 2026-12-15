@@ -1714,15 +1714,8 @@ fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// reads neither yet; one that does has to convert them here first.
 fn win_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, file, command, data) = (args[0], args[1], args[2], args[3]);
-    let pointer = matches!(
-        command & !0x8000,
-        0x0101 | 0x0102 | 0x0105 | 0x0201 | 0x0203
-    );
-    let data = if pointer {
-        super::linear(cpu, data)
-    } else {
-        data
-    };
+    let pointer = matches!(command & !0x8000, 0x0101 | 0x0102 | 0x0105 | 0x0201 | 0x0203);
+    let data = if pointer { super::linear(cpu, data) } else { data };
     go(cpu, "WinHelpA", &[hwnd, file, command, data])
 }
 

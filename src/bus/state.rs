@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 183;
-/// The W32 versions this rust-dos loads: 136 to 182 and its own (138's
+const WIN32_VERSION: u16 = 184;
+/// The W32 versions this rust-dos loads: 136 to 183 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -87,13 +87,14 @@ const WIN32_VERSION: u16 = 183;
 /// pending shortcut order, `comctl32::listview::LINKS_SAVED`, 181's
 /// no pipes or handles excluded from inheritance, `object::Handles`,
 /// and 182's no foreground permission for newly launched processes,
-/// `input::LAUNCHED_SAVED`).
+/// `input::LAUNCHED_SAVED`, and 183's no MCIWnd timer intervals,
+/// `vfw::MCIWND_TIMERS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 48] = [
+const WIN32_LOADS: [u16; 49] = [
     136,
     137,
     138,
@@ -141,6 +142,7 @@ const WIN32_LOADS: [u16; 48] = [
     180,
     181,
     182,
+    183,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1479,6 +1481,7 @@ mod tests {
         (181, 0x14E8_449B_62B9_6313), // pending Program Manager shortcuts
         (182, 0x9B79_A658_E113_48F2), // anonymous pipes and handle inheritance
         (183, 0x4FAF_95B9_88B7_D2EC), // foreground permission of launched processes
+        (184, 0x66F8_ED65_2E83_14D6), // MCIWnd active/inactive timer intervals
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

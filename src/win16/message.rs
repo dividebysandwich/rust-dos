@@ -63,13 +63,10 @@ const MCIWNDM_GET_DEST: u32 = WM_USER + 142;
 const MCIWNDM_PUT_DEST: u32 = WM_USER + 143;
 
 fn is_mciwnd(cpu: &Cpu, hwnd: u32) -> bool {
-    let user = &cpu.bus.win32.user;
-    user.window(hwnd)
-        .and_then(|w| crate::win32::user32::class::of(user, w.class))
-        .is_some_and(|c| {
-            c.name
-                .eq_ignore_ascii_case(crate::win32::vfw::mciwnd::CLASS)
-        })
+    crate::win32::user32::class::of(&cpu.bus.win32.user, hwnd).is_some_and(|c| {
+        c.name
+            .eq_ignore_ascii_case(crate::win32::vfw::mciwnd::CLASS)
+    })
 }
 
 /// The 16-bit and 32-bit numbers of the controls' messages: Windows 3.1
@@ -150,6 +147,9 @@ const FIX_BYTES: u32 = 10;
 /// the call returned the length of and the byte after it, which the edit
 /// control makes a NUL when the buffer has room.
 const FIX_LINE: u32 = 11;
+/// An output-only RECT written by a 16-bit window procedure: sign-extend
+/// the 4 16-bit fields directly into the 32-bit caller's RECT.
+const FIX_RECT_OUT: u32 = 12;
 
 fn lo(v: u32) -> u32 {
     v & 0xFFFF
@@ -616,11 +616,11 @@ fn to32(
             (msg, sx_wparam(msg, wp), r)
         }
         MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd) => {
-            if lp == 0 {
+            let r16 = if lp == 0 { 0 } else { flat(cpu, lp) };
+            if r16 == 0 {
                 data.push(FIX_NONE);
                 (msg, wp, 0)
             } else {
-                let r16 = flat(cpu, lp);
                 let r = stack.alloc(16);
                 copy_ints(cpu, r16, r, 4, true);
                 data.extend([FIX_RECT, r, r16]);
@@ -629,10 +629,10 @@ fn to32(
         }
         MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd) => {
             data.push(FIX_NONE);
-            if lp == 0 {
+            let r16 = if lp == 0 { 0 } else { flat(cpu, lp) };
+            if r16 == 0 {
                 (msg, wp, 0)
             } else {
-                let r16 = flat(cpu, lp);
                 let r = stack.alloc(16);
                 copy_ints(cpu, r16, r, 4, true);
                 (msg, wp, r)
@@ -1057,7 +1057,7 @@ pub(super) fn to16(
             } else {
                 let (seg, p16) = stack.alloc(8);
                 copy_ints(cpu, lp, p16, 4, false);
-                data.extend([FIX_RECT, lp, p16]);
+                data.extend([FIX_RECT_OUT, lp, p16]);
                 (msg, lo(wp), seg)
             }
         }
@@ -1132,6 +1132,7 @@ fn returned32(cpu: &mut Cpu, value: u32, data: &[u32], dialog: bool) -> u32 {
             FIX_MINMAX => copy_ints_back(cpu, p16, p, 10),
             FIX_WINDOWPOS => windowpos32(cpu, p16, p),
             FIX_RECT => copy_ints_back(cpu, p16, p, 4),
+            FIX_RECT_OUT => copy_ints(cpu, p16, p, 4, true),
             FIX_NCCALC => copy_ints_back(cpu, p16, p, 12),
             FIX_MEASURE => {
                 for i in 3..5 {

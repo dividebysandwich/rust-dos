@@ -3749,21 +3749,39 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.set_label(&mut no_dev)?;
         a.nop()?;
 
+        // Helper: fill RECT_BUF with non-zero sentinels before GET_* calls.
+        let poison_rect = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(RECT_BUF)), 0x1111_1111)?;
+            a.mov(dword_ptr(l.at(RECT_BUF + 4)), 0x2222_2222)?;
+            a.mov(dword_ptr(l.at(RECT_BUF + 8)), 0x3333_3333)?;
+            a.mov(dword_ptr(l.at(RECT_BUF + 12)), 0x4444_4444)
+        };
+        // Helper: check eax == 0 and RECT_BUF == [left, top, right, bottom]; set `bit` in ebx.
+        let check_rect = |a: &mut CodeAssembler,
+                          rect: [i32; 4],
+                          bit: u32|
+         -> Result<(), IcedError> {
+            let mut bad = a.create_label();
+            a.test(eax, eax)?;
+            a.jne(bad)?;
+            for (i, &val) in rect.iter().enumerate() {
+                a.cmp(dword_ptr(l.at(RECT_BUF + 4 * i as u32)), val)?;
+                a.jne(bad)?;
+            }
+            a.or(ebx, 1 << bit)?;
+            a.set_label(&mut bad)?;
+            a.nop()
+        };
+
         // Bit 1: MCIWNDM_GET_SOURCE writes (0, 0, 32, 32) and returns 0.
+        poison_rect(a)?;
         send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
-        a.mov(ecx, dword_ptr(l.at(RECT_BUF + 8)))?;
-        a.shl(ecx, 16)?;
-        a.or(ecx, dword_ptr(l.at(RECT_BUF + 12)))?;
-        a.or(eax, ecx)?;
-        check_eax(a, (32 << 16) | 32, 1)?;
+        check_rect(a, [0, 0, 32, 32], 1)?;
 
         // Bit 2: MCIWNDM_GET_DEST writes (0, 0, 32, 32) and returns 0.
+        poison_rect(a)?;
         send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
-        a.mov(ecx, dword_ptr(l.at(RECT_BUF + 8)))?;
-        a.shl(ecx, 16)?;
-        a.or(ecx, dword_ptr(l.at(RECT_BUF + 12)))?;
-        a.or(eax, ecx)?;
-        check_eax(a, (32 << 16) | 32, 2)?;
+        check_rect(a, [0, 0, 32, 32], 2)?;
 
         // Bit 3: MCIWNDM_PUT_DEST(1, 2, 17, 14) then GET_DEST returns (1, 2, 17, 14).
         a.mov(dword_ptr(l.at(RECT_BUF)), 1)?;
@@ -3771,13 +3789,14 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.mov(dword_ptr(l.at(RECT_BUF + 8)), 17)?;
         a.mov(dword_ptr(l.at(RECT_BUF + 12)), 14)?;
         send(a, MCIWNDM_PUT_DEST, 0, l.at(RECT_BUF) as i32)?;
-        a.mov(dword_ptr(l.at(RECT_BUF + 8)), 0)?;
-        a.mov(dword_ptr(l.at(RECT_BUF + 12)), 0)?;
+        let mut put_dest_bad = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(put_dest_bad)?;
+        poison_rect(a)?;
         send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
-        a.mov(eax, dword_ptr(l.at(RECT_BUF + 8)))?;
-        a.shl(eax, 16)?;
-        a.or(eax, dword_ptr(l.at(RECT_BUF + 12)))?;
-        check_eax(a, (17 << 16) | 14, 3)?;
+        check_rect(a, [1, 2, 17, 14], 3)?;
+        a.set_label(&mut put_dest_bad)?;
+        a.nop()?;
 
         // Bit 4: MCIWNDM_PUT_SOURCE(2, 2, 10, 8) then GET_SOURCE returns (2, 2, 10, 8).
         a.mov(dword_ptr(l.at(RECT_BUF)), 2)?;
@@ -3785,13 +3804,27 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.mov(dword_ptr(l.at(RECT_BUF + 8)), 10)?;
         a.mov(dword_ptr(l.at(RECT_BUF + 12)), 8)?;
         send(a, MCIWNDM_PUT_SOURCE, 0, l.at(RECT_BUF) as i32)?;
-        a.mov(dword_ptr(l.at(RECT_BUF + 8)), 0)?;
-        a.mov(dword_ptr(l.at(RECT_BUF + 12)), 0)?;
+        let mut put_src_bad = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(put_src_bad)?;
+        poison_rect(a)?;
         send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
-        a.mov(eax, dword_ptr(l.at(RECT_BUF + 8)))?;
-        a.shl(eax, 16)?;
-        a.or(eax, dword_ptr(l.at(RECT_BUF + 12)))?;
-        check_eax(a, (10 << 16) | 8, 4)?;
+        check_rect(a, [2, 2, 10, 8], 4)?;
+        a.set_label(&mut put_src_bad)?;
+        a.nop()?;
+
+        // Null lParam on GET/PUT must fail with non-zero error without crashing.
+        let mut null_bad = a.create_label();
+        for msg in [
+            MCIWNDM_GET_SOURCE,
+            MCIWNDM_GET_DEST,
+            MCIWNDM_PUT_SOURCE,
+            MCIWNDM_PUT_DEST,
+        ] {
+            send(a, msg, 0, 0)?;
+            a.test(eax, eax)?;
+            a.je(null_bad)?;
+        }
 
         // Bit 5: default timers are active=500, inactive=2000; SET updates both.
         send(a, MCIWNDM_GETACTIVETIMER, 0, 0)?;
@@ -3812,10 +3845,14 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.or(eax, ecx)?;
         check_eax(a, (123 << 16) | 456, 6)?;
 
+        a.set_label(&mut null_bad)?;
+        a.nop()?;
+
         a.push(edi)?;
         a.call(l.import(4))?;
 
-        // Bit 7: CreateWindowExA with missing file still returns valid HWND with dev=0.
+        // Bit 7: CreateWindowExA with missing file still returns valid HWND with dev=0,
+        // and GET_SOURCE / GET_DEST fail with non-zero error leaving RECT_BUF untouched.
         a.push(l.at(NOPE) as i32)?;
         a.push(0)?;
         a.push(0)?;
@@ -3830,6 +3867,17 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.je(no_hwnd)?;
         send(a, MCIWNDM_GETDEVICEID, 0, 0)?;
         a.test(eax, eax)?;
+        a.jne(no_hwnd)?;
+        poison_rect(a)?;
+        send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
+        a.test(eax, eax)?;
+        a.je(no_hwnd)?;
+        a.cmp(dword_ptr(l.at(RECT_BUF)), 0x1111_1111)?;
+        a.jne(no_hwnd)?;
+        send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
+        a.test(eax, eax)?;
+        a.je(no_hwnd)?;
+        a.cmp(dword_ptr(l.at(RECT_BUF)), 0x1111_1111)?;
         a.jne(no_hwnd)?;
         a.or(ebx, 1 << 7)?;
         a.set_label(&mut no_hwnd)?;
