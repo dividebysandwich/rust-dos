@@ -36,8 +36,9 @@ legacy targets. Explain that the work supports old game preservation
 and emulation accuracy. Modern systems used to run the tools serve
 as hosts.
 
-For review, follow [the pull request rules](pull-requests.md). Use a
-fresh reviewer who has no authoring context. Match the review model to
-the hardest decision in the diff and follow the review command's
-reasoning setting. Record the exact IDs of the models that wrote or
-reviewed the pull request.
+Use a fast coding model, such as ChatGPT Sol, for reviews to limit
+token spend. Reserve ChatGPT Astra and Claude Fable for design and
+investigation work. Follow [the pull request rules](pull-requests.md),
+including the review command's reasoning setting and the requirement
+for a fresh reviewer without authoring context. Record the exact IDs
+of the models that wrote or reviewed the pull request.
