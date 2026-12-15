@@ -624,11 +624,12 @@ starts, with the game's folder as C: and the Windows baseline settings
 (`machine=svga_voodoo3`, `cpu=pentium_ii`, `memsize=128`, `cycles=auto`,
 `win32_version=98se`). Edit the profile (in the `games` folder) when a
 game wants another card, such as `machine=svga_toadforce` on desktop
-OpenGL 3.2. Take GOG's wrapper DLLs (`ddraw.dll`, `aqrit.cfg`,
-dgVoodoo's files and the like) out of the game's folder when it has
-them: they replace parts of Windows that Rust-DOS has its own of.
-[compatibility.md](docs/compatibility.md) has what particular GOG games
-need besides.
+OpenGL 3.2. If the game loads a GOG wrapper in place of a built-in
+component, move the wrapper files out of the game's folder. For example,
+the GOG release of Allods needs its DirectDraw wrapper files
+(`ddraw.dll` and `aqrit.cfg`) moved out. See
+[compatibility.md](docs/compatibility.md) for what particular GOG games
+need.
 
 A game copied from a PC where it is installed:
 

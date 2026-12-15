@@ -316,13 +316,7 @@ fn import_windows(
     // Built-in Windows' baseline: a Voodoo3 gives built-in Glide (over
     // GOG's bundled wrappers like nGlide), a Direct3D HAL and OpenGL ES 3
     // acceleration on mobile and handheld hosts.
-    for (key, value) in [
-        ("machine", "svga_voodoo3"),
-        ("cpu", "pentium_ii"),
-        ("memsize", "128"),
-        ("cycles", "auto"),
-        ("win32_version", "98se"),
-    ] {
+    for (key, value) in crate::config::windows_profile_settings(None) {
         imported.set("emulator", key, value);
     }
     Ok(imported)

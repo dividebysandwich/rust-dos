@@ -76,13 +76,13 @@ impl Profile {
             out.push(Setting::new("emulator", "fullscreen", "false"));
         }
         if platform.starts_with("win") {
-            let machine = if self == Profile::Exo { "svga_toadforce" } else { "svga_voodoo3" };
-            out.push(Setting::new("emulator", "machine", machine));
-            out.push(Setting::new("emulator", "cpu", "pentium_ii"));
-            out.push(Setting::new("emulator", "memsize", "128"));
-            out.push(Setting::new("emulator", "cycles", "auto"));
+            let machine = (self == Profile::Exo).then_some("svga_toadforce");
+            out.extend(
+                crate::config::windows_profile_settings(machine)
+                    .into_iter()
+                    .map(|(key, value)| Setting::new("emulator", key, value)),
+            );
             out.push(Setting::new("emulator", "win32", "true"));
-            out.push(Setting::new("emulator", "win32_version", "98se"));
         }
         out
     }
