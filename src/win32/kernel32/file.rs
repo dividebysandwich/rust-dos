@@ -405,16 +405,29 @@ pub(super) fn read_console_line(cpu: &mut Cpu, n: u32) -> Option<Vec<u8>> {
     line
 }
 
-/// ReadFile's and WriteFile's answer to a buffer the program can't
-/// reach: nothing done, ERROR_INVALID_PARAMETER.
-fn bad_buffer(cpu: &mut Cpu, done: u32) -> Option<u32> {
+/// A bad buffer or invalid handle clears the byte count even when
+/// the caller gave an OVERLAPPED (fixtures/probe-win98-pipe).
+fn io_failure(cpu: &mut Cpu, done: u32, error: u32) -> Option<u32> {
     if done != 0 {
         cpu.bus.guest_write_32(done, 0);
         if cpu.bus.guest_faulted() {
             return None;
         }
     }
-    set_error(cpu, ERROR_INVALID_PARAMETER);
+    set_error(cpu, error);
+    Some(FALSE)
+}
+
+/// Windows 98 SE distinguishes an event from a stale handle. Both
+/// clear the count. Leave other objects on the existing error path.
+fn failed_open(cpu: &mut Cpu, handle: u32, done: u32) -> Option<u32> {
+    let Some(id) = object::resolve(cpu, handle).filter(|_| handle != INVALID_HANDLE_VALUE) else {
+        return io_failure(cpu, done, ERROR_INVALID_HANDLE);
+    };
+    if matches!(object::objects(cpu).get(id)?.kind, Kind::Event { .. }) {
+        return io_failure(cpu, done, ERROR_ACCESS_DENIED);
+    }
+    set_error(cpu, ERROR_INVALID_HANDLE);
     Some(FALSE)
 }
 
@@ -428,10 +441,13 @@ pub(super) fn read_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // Windows 9x checks the buffer first, without a page fault.
     if n != 0 && (buffer == 0 || !allows(cpu, buffer, n, true)) {
-        return bad_buffer(cpu, read);
+        return io_failure(cpu, read, ERROR_INVALID_PARAMETER);
     }
-    let Some(open) = open_or_fail(cpu, handle) else {
-        return Some(FALSE);
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        return super::pipe::transfer(cpu, id, args, super::pipe::Operation::Read);
+    }
+    let Some(open) = open_of(cpu, handle) else {
+        return failed_open(cpu, handle, read);
     };
     if open.access & GENERIC_READ == 0 {
         set_error(cpu, ERROR_ACCESS_DENIED);
@@ -510,14 +526,29 @@ fn read_open(cpu: &mut Cpu, open: Open, buffer: u32, n: u32) -> Option<(u32, Opt
     Some((count, None))
 }
 
-/// WriteFile and WriteConsoleA: `n` bytes at `buffer` to `handle`, the
-/// count written to `*written` (when it isn't NULL). Writing no bytes to
-/// a file sets its end where the file pointer is, as DOS does. A full
-/// disk writes fewer bytes, and succeeds.
+/// Windows 98 SE refuses a pipe even where WriteFile can write to it.
+/// Keep the existing file and console paths for all other handles.
+pub(super) fn write_console(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(id) = super::pipe::endpoint(cpu, args[0]) {
+        return super::pipe::transfer(cpu, id, args, super::pipe::Operation::Console);
+    }
+    write_file(cpu, args)
+}
+
+/// WriteFile: `n` bytes at `buffer` to `handle`, the count written to
+/// `*written` (when it isn't NULL). Writing no bytes to a file sets its
+/// end where the file pointer is, as DOS does. A full disk writes fewer
+/// bytes, and succeeds.
 pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, buffer, n, written, overlapped] = args else {
         unreachable!()
     };
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        if n != 0 && buffer != 0 && !allows(cpu, buffer, n, false) {
+            return io_failure(cpu, written, ERROR_INVALID_PARAMETER);
+        }
+        return super::pipe::transfer(cpu, id, args, super::pipe::Operation::Write);
+    }
     // Windows 9x checks the buffer first, without a page fault. It
     // reports writing all of a NULL buffer, and writes nothing here.
     if n != 0 && buffer == 0 && open_or_fail(cpu, handle).is_some() {
@@ -527,10 +558,10 @@ pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(TRUE);
     }
     if n != 0 && buffer != 0 && !allows(cpu, buffer, n, false) {
-        return bad_buffer(cpu, written);
+        return io_failure(cpu, written, ERROR_INVALID_PARAMETER);
     }
-    let Some(open) = open_or_fail(cpu, handle) else {
-        return Some(FALSE);
+    let Some(open) = open_of(cpu, handle) else {
+        return failed_open(cpu, handle, written);
     };
     if open.access & GENERIC_WRITE == 0 {
         set_error(cpu, ERROR_ACCESS_DENIED);
@@ -685,8 +716,11 @@ pub(super) fn get_file_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(size_of(&cpu.bus.disk, open.sft))
 }
 
-/// Disk files, and the character devices (the console, NUL, the ports).
+/// Disk files, character devices and anonymous pipes.
 pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if super::pipe::endpoint(cpu, args[0]).is_some() {
+        return Some(3); // FILE_TYPE_PIPE
+    }
     let Some(open) = open_or_fail(cpu, args[0]) else {
         return Some(FILE_TYPE_UNKNOWN);
     };
@@ -697,8 +731,7 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// PeekNamedPipe(handle, buffer, size, read, available, left): what a
-/// pipe holds, without taking it. There are no pipes here, so it fails
-/// and writes nothing, with the errors Windows 98 SE gives for handles
+/// pipe holds, without taking it. It fails and writes nothing for handles
 /// that aren't pipes (fixtures/probe-kernel32-win98): ERROR_INVALID_HANDLE
 /// for a file, the console, the pseudo-handles of GetCurrentThread and
 /// GetCurrentProcess and a handle that isn't open; ERROR_ACCESS_DENIED for
@@ -710,6 +743,9 @@ pub(super) fn get_file_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// and the others ERROR_ACCESS_DENIED.
 pub(super) fn peek_named_pipe(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
+    if let Some(id) = super::pipe::endpoint(cpu, handle) {
+        return super::pipe::peek(cpu, id, args);
+    }
     let pseudo = handle == object::CURRENT_PROCESS || handle == object::CURRENT_THREAD;
     let error = match object::kind_of(cpu, handle) {
         _ if pseudo => ERROR_INVALID_HANDLE,
