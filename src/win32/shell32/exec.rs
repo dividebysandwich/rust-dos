@@ -469,6 +469,16 @@ fn optional_string(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
     }
 }
 
+/// Open a shortcut with the shell's usual argument and directory rules.
+pub(super) fn open_shortcut(cpu: &mut Cpu, file: String) {
+    let request = Request {
+        file,
+        show: 1,
+        ..Request::default()
+    };
+    execute(cpu, request);
+}
+
 /// ShellExecuteA(window, verb, file, parameters, directory, show).
 pub fn shell_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [_, verb, file, parameters, directory, show] = args[..] else {

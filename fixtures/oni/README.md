@@ -39,3 +39,28 @@ checks `Oni.exe`, `binkw32.dll` and the disc image.
 Main at 9be8f12d and #2666 at 8664b2a6 gave the same pictures, emulated
 times, instruction counts and answers at all 23 stops. The instruction
 count is 23,399,919,004 at 180 s and 47,259,139,701 at 300 s.
+
+### Windows 98 SE pipe regression check (#4245)
+
+The full training plan reaches nine failed KERNEL32.WriteFile calls
+with INVALID_HANDLE_VALUE and a byte count pointer. At 30 seconds
+the first picture already differs between 1ad5abebc and 1aa9c7792.
+Both reach the same menu, start training and follow the same inputs.
+The intro and moving parts of the room are at different points in
+their animation.
+
+Use the same arguments and setup as training with
+`pipe-startup.plan.json` for just its first stop. To isolate the
+difference, apply each patch separately to a clean 3ff8c06fd with
+`git apply --unidiff-zero`, then build with
+`cargo build --release --bin rust-dos`. These are comparison builds
+only. Neither patch is in the emulator.
+
+- `write-count.patch` restores the old failed WriteFile path. This
+  leaves the branch picture and 3,719,047,995 instructions unchanged.
+- `omit-export.patch` omits only the new KERNEL32 export registration.
+  It restores main's picture and 3,722,973,542 instructions.
+
+Each unmodified build repeats its own first stop. Registering CreatePipe
+changes startup even in a program that never calls it. The comparison
+does not identify the internal cause of that change in the game.

@@ -156,6 +156,11 @@ pub fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hwnd, msg, wp, lp] = args else {
         return Some(0);
     };
+    // The DDE server belongs to the system. The folders sharing
+    // this procedure belong to the client that opened them.
+    if user(cpu).window(hwnd).is_some_and(|w| w.pid != 0) {
+        return super::group::wnd_proc(cpu, args);
+    }
     match msg {
         WM_DDE_INITIATE => initiate(cpu, hwnd, wp, lp),
         WM_DDE_TERMINATE..=WM_DDE_EXECUTE => posted(cpu, hwnd, msg, wp, lp),

@@ -645,7 +645,66 @@ pub fn missing_address(cpu: &mut Cpu, name: String) -> u32 {
     ((code.selector as u32) << 16) | ((stubs_in(kernel) + k) as u32 * STUB)
 }
 
-/// Mend the Win16 KERNEL of a state just loaded.
+/// Before the Win16 codec manager, both registration calls trapped as
+/// missing exports. Replace only those complete, unmodified stubs so a
+/// Pascal return pops the caller's arguments even in an older image.
+fn codec_stub(module: usize, i: usize, bytes: &[u8]) -> Option<[u8; STUB as usize]> {
+    let api = &MODULES[module].apis[i];
+    let trap = id(module, i);
+    (matches!(api.ordinal, 201 | 202) && bytes == missing_stub(trap as usize))
+        .then(|| stub(trap, api))
+}
+
+fn mend_codecs(bus: &mut crate::bus::Bus, process: &crate::win32::Process) {
+    let win16 = &bus.win32.win16;
+    let Some(m) = win16.modules.iter().find(|m| m.builtin.is_some() && m.name == "MSVIDEO") else {
+        return;
+    };
+    let module = m.builtin.unwrap() as usize;
+    let Some(code) = m.segments.first() else {
+        return;
+    };
+    let Some(arena) = win16.arena.get(&super::ldt::index(code.selector)) else {
+        return;
+    };
+    let base = arena.base;
+    let mut patches = Vec::new();
+    for (i, api) in MODULES[module].apis.iter().enumerate() {
+        if matches!(api.ordinal, 201 | 202)
+            && let Some(offset) = stub_offset(m, i)
+        {
+            let at = base.wrapping_add(offset as u32);
+            if let Some(bytes) = crate::win32::loader::peek(bus, &process.memory, at, STUB as usize)
+                && let Some(new) = codec_stub(module, i, &bytes)
+            {
+                patches.push((at, new));
+            }
+        }
+    }
+    for (at, bytes) in patches {
+        process.memory.write(bus, at, &bytes);
+    }
+}
+
+#[test]
+fn old_codec_stubs_pop_pascal_arguments_but_guest_edits_survive() {
+    let module = MODULES.iter().position(|m| m.name == "MSVIDEO").unwrap();
+    for (ordinal, pop) in [(201, 18), (202, 10)] {
+        let i = MODULES[module]
+            .apis
+            .iter()
+            .position(|a| a.ordinal == ordinal)
+            .unwrap();
+        let mut old = missing_stub(id(module, i) as usize);
+        let new = codec_stub(module, i, &old).unwrap();
+        assert_eq!(&new[TRAP_LEN..], &[0xCA, pop, 0]);
+        assert_eq!(codec_stub(module, i, &new), None);
+        old[TRAP_LEN + 1] = 0xCC;
+        assert_eq!(codec_stub(module, i, &old), None);
+    }
+}
+
+/// Mend the Win16 KERNEL and MSVIDEO of a state just loaded.
 ///
 /// In a state from before #1599, the stubs for imports nothing has
 /// follow KERNEL's own and trap with the ids of their places, which a
@@ -660,7 +719,10 @@ pub fn missing_address(cpu: &mut Cpu, name: String) -> u32 {
 /// A stub is rewritten only while it has its older id, and a place
 /// filled only while it is zeros, so a state the mended machine saves
 /// loads again as it was.
-pub(crate) fn mend(bus: &mut crate::bus::Bus) -> crate::savestate::Result<()> {
+pub(crate) fn mend(
+    bus: &mut crate::bus::Bus,
+    version: Option<u16>,
+) -> crate::savestate::Result<()> {
     let win16 = &bus.win32.win16;
     let Some(kernel) = win16.modules.iter().find(|m| m.builtin == Some(0)) else {
         return Ok(());
@@ -689,6 +751,9 @@ pub(crate) fn mend(bus: &mut crate::bus::Bus) -> crate::savestate::Result<()> {
         return Ok(());
     };
     let process = std::mem::take(&mut bus.win32.processes[index]);
+    if version.is_some_and(|v| v < super::icm::SAVED) {
+        mend_codecs(bus, &process);
+    }
     let at = |slot: usize| base + slot as u32 * STUB;
     let has = |bus: &crate::bus::Bus, slot: usize, bytes: &[u8]| {
         crate::win32::loader::peek(bus, &process.memory, at(slot), STUB as usize)

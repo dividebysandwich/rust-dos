@@ -1,0 +1,19 @@
+window=7
+ic=0 5x3 depth=8 used=256 core=0 dib=0 drv=0 failed
+private=1 dib=1 drv=1
+ic=0 5x3 depth=8 used=256 core=0 dib=1 drv=1 dib=1 drv=1 type=7 clip=2 5x3 res=5x3 first=1080 dib=1 drv=1
+ic=1 5x3 depth=1 used=2 core=0 dib=1 drv=1 dib=1 drv=1 type=8 clip=1 0x0 res=5x3
+0=768 2=1 4=240 6=180 8=5 10=3 12=1 14=1 16=-1 18=1280 20=0 22=0 24=256 26=48 28=0 30=0 32=8 34=8196 36=0 38=9913 40=36 42=36 44=51 88=96 90=96 104=0 106=0 108=0 116=0 117=0 118=0 bitmap=1 bpp=1 stride=2 dib=1 drv=1
+ic=1 5x3 depth=4 used=16 core=0 dib=1 drv=1 dib=1 drv=1 type=8 clip=1 0x0 res=5x3
+0=768 2=1 4=240 6=180 8=5 10=3 12=4 14=1 16=-1 18=1280 20=0 22=0 24=256 26=48 28=0 30=0 32=8 34=8196 36=0 38=9913 40=36 42=36 44=51 88=96 90=96 104=0 106=0 108=0 116=0 117=0 118=0 bitmap=1 bpp=4 stride=4 dib=1 drv=1
+ic=1 5x-3 depth=8 used=256 core=0 dib=1 drv=1 dib=1 drv=1 type=8 clip=1 0x0 res=5x-3
+0=768 2=1 4=240 6=180 8=5 10=-3 12=8 14=1 16=-1 18=1280 20=0 22=0 24=256 26=48 28=0 30=0 32=8 34=8196 36=0 38=9913 40=36 42=36 44=51 88=96 90=96 104=0 106=0 108=0 116=0 117=0 118=0 bitmap=1 bpp=8 stride=8 dib=1 drv=1
+ic=0 0x3 depth=8 used=256 core=0 dib=1 drv=1 dib=1 drv=1 type=7 clip=1 0x0 res=0x3 dib=1 drv=1
+ic=0 5x0 depth=8 used=256 core=0 dib=1 drv=1 dib=1 drv=1 type=7 clip=2 5x0 res=5x0 dib=1 drv=1
+ic=0 -5x3 depth=8 used=256 core=0 dib=1 drv=1 dib=1 drv=1 type=7 clip=1 0x0 res=-5x3 dib=1 drv=1
+ic=0 5x3 depth=8 used=257 core=0 dib=1 drv=1 dib=1 drv=1 type=7 clip=2 5x3 res=5x3 first=1084 dib=1 drv=1
+ic=0 5x3 depth=4 used=17 core=0 dib=1 drv=1 dib=1 drv=1 type=7 clip=2 5x3 res=5x3 first=116 dib=1 drv=1
+ic=0 5x3 depth=1 used=3 core=0 dib=1 drv=1 dib=1 drv=1 type=7 clip=2 5x3 res=5x3 first=60 dib=1 drv=1
+ic=0 5x3 depth=8 used=0 core=1 dib=1 drv=1 failed
+released dib=0 drv=0
+done
