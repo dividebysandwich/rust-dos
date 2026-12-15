@@ -10,20 +10,25 @@ how easily the result can be checked.
   change. A save-state version collision can be routine when the
   [documented renumbering steps](merging-main.md#save-state-versions)
   resolve it and the layout check passes.
-- Use a stronger reasoning model, such as ChatGPT Astra, when the
-  cause is unclear or a wrong decision can affect many callers.
-  Examples include a CPU or timing change, a save-state migration
-  with competing layouts, and emulated behaviour where traces and
-  documentation seem to disagree.
+- Use a stronger reasoning model, such as ChatGPT Astra or Claude
+  Fable, for complex technical design, especially when decisions span
+  interacting subsystems or affect shared invariants. Switch to one
+  when a faster model has stalled and progress requires deeper static
+  analysis or reverse engineering.
 - When the main work is reading screens or operating an emulator UI,
   favour a model with strong visual and computer-use capabilities,
   such as ChatGPT Terra. Apply the same coding allowlist if that model
   also edits code.
 
-Start with the model that fits the evidence you have. Switch if a
-routine task exposes a disputed invariant, repeated failed checks, or
-a tradeoff that affects callers outside the original scope. Give the
-next model the open question and the evidence already collected.
+When you switch models, pass along the open question, the evidence
+you collected, and what you already tried.
+
+When assigning real-system probes, static analysis or reverse
+engineering to a subagent, name the legacy software or historical
+hardware under study and the behaviour to verify. State that the goal
+is to preserve old games and improve emulation accuracy. Limit the
+investigation to the compatibility behaviour of those legacy targets.
+Modern systems used to run the tools serve as hosts.
 
 For review, follow [the pull request rules](pull-requests.md). Use a
 fresh reviewer who has no authoring context. Match the review model to
