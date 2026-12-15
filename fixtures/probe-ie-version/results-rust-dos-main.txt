@@ -1,0 +1,2 @@
+open HKLM\Software\Microsoft\Internet Explorer: 2
+done

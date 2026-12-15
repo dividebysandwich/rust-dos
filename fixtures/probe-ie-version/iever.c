@@ -65,7 +65,8 @@ void start(void)
         for (i = 0;; i++) {
             name_len = sizeof(name);
             size = sizeof(data);
-            r = RegEnumValueA(key, i, name, &name_len, NULL, &type, data, &size);
+            r = RegEnumValueA(key, i, name, &name_len, NULL, &type, data,
+                              &size);
             if (r != ERROR_SUCCESS) {
                 putf("value %lu: end %ld\r\n", i, r);
                 break;

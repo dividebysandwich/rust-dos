@@ -352,26 +352,46 @@ const MSXML_SEED: &str = r#"REGEDIT4
 @="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
 "#;
 
-/// The values of Internet Explorer's key as a fresh Windows 98 SE has
-/// them from its Internet Explorer 5, in the order RegEnumValue gives
-/// them there (fixtures/probe-ie-version). Programs read `Version` to
-/// find out whether Internet Explorer 4 or later is installed: Das
-/// Geheimnis der Ringe's quiz doesn't start without it (#4193). Both
-/// editions of Windows 98 get it, as they get the built-in DLLs of
-/// Internet Explorer 5 (SHLWAPI, SHFOLDER and MSXML); Windows 95 has
-/// none of those, nor the key. The key's subkeys, which hold Internet
-/// Explorer's own settings, aren't here. It goes in before the registry
-/// file, so that the file's values win.
-const INTERNET_EXPLORER_SEED: &str = r#"REGEDIT4
+/// Internet Explorer's key, where programs read `Version` to find out
+/// whether Internet Explorer 4 or later is installed: Das Geheimnis der
+/// Ringe's quiz doesn't start without it (#4193).
+const INTERNET_EXPLORER: &str = "Software\\Microsoft\\Internet Explorer";
 
-[HKEY_LOCAL_MACHINE\Software\Microsoft\Internet Explorer]
-"ChannelLocale"="0000"
-"Build"="52614.3500"
-"Version"="5.00.2614.3500"
-@=""
-"IntegratedBrowser"=dword:00000001
-"MkEnabled"="Yes"
-"#;
+/// A value of Internet Explorer's key: its name, type and data.
+type IeValue = (&'static str, u32, &'static [u8]);
+
+/// The values of Internet Explorer's key on a fresh Windows 95 OSR2.5,
+/// from the Internet Explorer 4 it installs (4.72.2106.8), in the order
+/// RegEnumValue gives them there (fixtures/probe-ie-version, in 86Box).
+/// `ProductID` is Internet Explorer's product id, which may come from the
+/// product key typed at setup: it holds the made-up id of the seed's
+/// `ProductId` instead. The built-in Windows 95 has none of Internet
+/// Explorer's DLLs (`loader::from_windows_98`): a program that loads one
+/// after reading the key fails as it would without the key.
+const INTERNET_EXPLORER_95: &[IeValue] = &[
+    ("Build", REG_SZ, b"42106.8\0"),
+    ("", REG_SZ, b"\0"),
+    ("IVer", REG_SZ, b"103\0"),
+    ("ProductID", REG_SZ, b"12345-OEM-0012345-12345\0"),
+    ("Version", REG_SZ, b"4.72.2106.8\0"),
+    ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
+    ("MkEnabled", REG_SZ, b"Yes\0"),
+];
+
+/// The values of Internet Explorer's key on a fresh Windows 98 SE, from
+/// its Internet Explorer 5, in the order RegEnumValue gives them there
+/// (fixtures/probe-ie-version, in 86Box). The built-in Windows 98 has
+/// them too, as it has Windows 98 SE's Internet Explorer 5 DLLs
+/// (SHLWAPI, WININET, SHFOLDER and MSXML, verdll.rs). No probe ran on
+/// the first edition, whose own Internet Explorer is older.
+const INTERNET_EXPLORER_98: &[IeValue] = &[
+    ("ChannelLocale", REG_SZ, b"0000\0"),
+    ("Build", REG_SZ, b"52614.3500\0"),
+    ("Version", REG_SZ, b"5.00.2614.3500\0"),
+    ("", REG_SZ, b"\0"),
+    ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
+    ("MkEnabled", REG_SZ, b"Yes\0"),
+];
 
 /// A named value. The default value of a key has the empty name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -473,14 +493,56 @@ impl Registry {
         registry.import(SEED);
         if version.is_98() {
             registry.import(MSXML_SEED);
-            registry.import(INTERNET_EXPLORER_SEED);
         }
         if let Some(text) = text {
             registry.import(text);
         }
         registry.import(&super::version::registry_values(version));
+        registry.follow_internet_explorer(version);
         registry.read_or_saved();
         registry
+    }
+
+    /// Give Internet Explorer's key the values of `version`'s Internet
+    /// Explorer (INTERNET_EXPLORER_95 and _98), over the registry file:
+    /// a value that is missing, or that holds what the seed gives another
+    /// version, gets this version's, and one that only another version
+    /// has goes. A value a program's setup wrote stays, so an Internet
+    /// Explorer installed in the machine keeps its own. A file saved under
+    /// one version then shows the other version's Internet Explorer when
+    /// the setting changes, as the version values do.
+    fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
+        let (own, other) = if version.is_98() {
+            (INTERNET_EXPLORER_98, INTERNET_EXPLORER_95)
+        } else {
+            (INTERNET_EXPLORER_95, INTERNET_EXPLORER_98)
+        };
+        let key = self.create(LOCAL_MACHINE, INTERNET_EXPLORER).0;
+        let seeded_for_other = |value: &Value| {
+            other.iter().any(|&(name, kind, data)| {
+                value.name.eq_ignore_ascii_case(name) && value.kind == kind && value.data == data
+            })
+        };
+        let stale: Vec<String> = self
+            .key(key)
+            .values
+            .iter()
+            .filter(|&v| seeded_for_other(v))
+            .map(|v| v.name.clone())
+            .collect();
+        for name in stale {
+            match own.iter().find(|(n, ..)| n.eq_ignore_ascii_case(&name)) {
+                Some(&(_, kind, data)) => self.set_value(key, &name, kind, data.to_vec()),
+                None => {
+                    self.delete_value(key, &name);
+                }
+            }
+        }
+        for &(name, kind, data) in own {
+            if self.value(key, name).is_none() {
+                self.set_value(key, name, kind, data.to_vec());
+            }
+        }
     }
 
     /// The printer registrations under HKCC and HKLM, as Windows 98 SE
@@ -1660,33 +1722,78 @@ mod tests {
         }
     }
 
+    /// Internet Explorer's values of a registry, with their types.
+    fn internet_explorer(registry: &Registry) -> Vec<(String, u32, Vec<u8>)> {
+        let key = registry
+            .find(LOCAL_MACHINE, INTERNET_EXPLORER)
+            .expect("the key");
+        let values = &registry.key(key).values;
+        values
+            .iter()
+            .map(|v| (v.name.clone(), v.kind, v.data.clone()))
+            .collect()
+    }
+
+    fn owned(values: &[IeValue]) -> Vec<(String, u32, Vec<u8>)> {
+        values
+            .iter()
+            .map(|&(n, k, d)| (n.to_string(), k, d.to_vec()))
+            .collect()
+    }
+
     /// Das Geheimnis der Ringe's quiz reads Internet Explorer's
     /// `Version` and asks for Internet Explorer 4 or later without it
-    /// (#4193). Both editions of Windows 98 have Windows 98 SE's values
-    /// (fixtures/probe-ie-version), in its order; Windows 95 has no key.
+    /// (#4193). Windows 95 OSR2.5 has its Internet Explorer 4's values
+    /// and Windows 98 SE its Internet Explorer 5's, in their order
+    /// (fixtures/probe-ie-version); both editions of 98 get 98 SE's.
     #[test]
-    fn windows_98_has_internet_explorers_version_and_95_hasnt() {
-        let path = "SOFTWARE\\Microsoft\\Internet Explorer";
-        let windows_95 = Registry::seeded(None, Win95);
-        assert!(windows_95.find(LOCAL_MACHINE, path).is_none());
-        for version in [Win98, Win98Se] {
+    fn internet_explorers_version_is_the_windows_versions() {
+        for (version, values) in [
+            (Win95, INTERNET_EXPLORER_95),
+            (Win98, INTERNET_EXPLORER_98),
+            (Win98Se, INTERNET_EXPLORER_98),
+        ] {
             let registry = Registry::seeded(None, version);
-            let key = registry.find(LOCAL_MACHINE, path).expect("the key");
-            let values: Vec<(&str, u32, &[u8])> = registry
-                .key(key)
-                .values
-                .iter()
-                .map(|v| (v.name.as_str(), v.kind, v.data.as_slice()))
-                .collect();
-            let expected: [(&str, u32, &[u8]); 6] = [
-                ("ChannelLocale", REG_SZ, b"0000\0"),
-                ("Build", REG_SZ, b"52614.3500\0"),
-                ("Version", REG_SZ, b"5.00.2614.3500\0"),
-                ("", REG_SZ, b"\0"),
-                ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
-                ("MkEnabled", REG_SZ, b"Yes\0"),
-            ];
-            assert_eq!(values, expected, "{version:?}");
+            assert_eq!(internet_explorer(&registry), owned(values), "{version:?}");
+        }
+        let version = |values: &[IeValue]| values.iter().find(|(n, ..)| *n == "Version").unwrap().2;
+        assert_eq!(version(INTERNET_EXPLORER_95), b"4.72.2106.8\0");
+        assert_eq!(version(INTERNET_EXPLORER_98), b"5.00.2614.3500\0");
+    }
+
+    /// The registry file holds the key too, so a file saved under one
+    /// version and read under the other gives that version's values,
+    /// both ways.
+    #[test]
+    fn internet_explorer_follows_the_setting_over_the_file() {
+        for (saved, read, values) in [
+            (Win98Se, Win95, INTERNET_EXPLORER_95),
+            (Win95, Win98Se, INTERNET_EXPLORER_98),
+        ] {
+            let file = Registry::seeded(None, saved).export();
+            let registry = Registry::seeded(Some(&file), read);
+            let mut got = internet_explorer(&registry);
+            let mut want = owned(values);
+            got.sort();
+            want.sort();
+            assert_eq!(got, want, "saved under {saved:?}, read under {read:?}");
+        }
+    }
+
+    /// An Internet Explorer that a setup installed keeps its own values,
+    /// and values of the key that no seed has stay.
+    #[test]
+    fn an_installed_internet_explorers_values_stay() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"Version\"=\"5.50.4134.0600\"\r\n\"Download Complete\"=\"Yes\"\r\n";
+        for version in [Win95, Win98Se] {
+            let registry = Registry::seeded(Some(file), version);
+            let key = registry.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+            let value = |name| registry.value(key, name).unwrap().data.clone();
+            assert_eq!(value("Version"), b"5.50.4134.0600\0", "{version:?}");
+            assert_eq!(value("Download Complete"), b"Yes\0", "{version:?}");
+            assert_eq!(value("MkEnabled"), b"Yes\0", "{version:?}");
         }
     }
 

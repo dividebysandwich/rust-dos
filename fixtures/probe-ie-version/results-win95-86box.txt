@@ -1,0 +1,26 @@
+open HKLM\Software\Microsoft\Internet Explorer: 0
+query Version: 0 type 1 size 12 "4.72.2106.8" hex:34,2e,37,32,2e,32,31,30,36,2e,38,00
+value 0: "Build" type 1 size 8 "42106.8" hex:34,32,31,30,36,2e,38,00
+value 1: "" type 1 size 1 "" hex:00
+value 2: "IVer" type 1 size 4 "103" hex:31,30,33,00
+value 3: "ProductID" type 1 size 24 (withheld: made from the installation's product id)
+value 4: "Version" type 1 size 12 "4.72.2106.8" hex:34,2e,37,32,2e,32,31,30,36,2e,38,00
+value 5: "IntegratedBrowser" type 4 size 4 hex:01,00,00,00
+value 6: "MkEnabled" type 1 size 4 "Yes" hex:59,65,73,00
+value 7: end 259
+subkey 0: "Main"
+subkey 1: "Document Caching"
+subkey 2: "Image Caching"
+subkey 3: "Plugins"
+subkey 4: "Styles"
+subkey 5: "PageSetup"
+subkey 6: "Security"
+subkey 7: "EmbedExtnToClsidMappings"
+subkey 8: "PrintAppletsOnFEWin95"
+subkey 9: "P3"
+subkey 10: "AboutURLs"
+subkey 11: "ActiveX Compatibility"
+subkey 12: "URL Compatibility"
+subkey 13: "AdvancedOptions"
+subkey 14: end 259
+done

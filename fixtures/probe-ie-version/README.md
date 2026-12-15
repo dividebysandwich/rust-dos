@@ -1,4 +1,4 @@
-# Internet Explorer's key on Windows 98 SE
+# Internet Explorer's key on Windows 95 OSR2.5 and Windows 98 SE
 
 This probe was for #4193: Das Geheimnis der Ringe's quiz (QUIZ.EXE)
 opens `HKLM\Software\Microsoft\Internet Explorer`, reads its `Version`
@@ -14,19 +14,26 @@ and, without it, asks for Internet Explorer 4 or later and quits.
 
 Strings are logged as text and as hex, terminator included, and DWORDs
 as hex. The log is `IEVER.TXT` beside the program, ending with `done`.
-No test reads the results; the test
-`windows_98_has_internet_explorers_version_and_95_hasnt` in
-`src/win32/registry.rs` checks the same values of the built-in Windows.
+
+No test reads the results. The tests of `INTERNET_EXPLORER_95` and
+`INTERNET_EXPLORER_98` in `src/win32/registry.rs` check the same values
+of the built-in Windows.
 
 `build.sh` builds `IEVER.EXE` with MinGW's 32-bit compiler, without the
-C runtime. Its subsystem version is then set to 4.0 with `subsys.py` of
-`probe-kernel32-win98`.
+C runtime, with the subsystem and OS version 4.0 that Windows 95 and 98
+need.
 
-## The runs
+## The runs in 86Box
 
-`tools/guest_probe.py --kind windows` ran the probe in 86Box, on the
-standard machine of `docs/guest-probes.md`, on a fresh English Windows
-98 SE installation with nothing else installed:
+`tools/guest_probe.py --kind windows` ran the probe in 86Box on the
+standard machine of `docs/guest-probes.md`, on two fresh English
+installations with nothing else installed:
+
+- Windows 98 SE;
+- Windows 95 OSR2.5, a typical setup, which runs its Internet Explorer
+  4.0 Active Setup at the first start. Its RealPlayer component stopped
+  responding there and was ended from the Close Program list; the rest
+  of the Internet Explorer setup finished.
 
 ```
 python tools/guest_probe.py --kind windows --image w98se.img \
@@ -35,13 +42,35 @@ python tools/guest_probe.py --kind windows --image w98se.img \
     --out fixtures/probe-ie-version/results-win98se-86box.txt
 ```
 
-The result is `results-win98se-86box.txt`. The key has six values: the
-strings `ChannelLocale` ("0000"), `Build` ("52614.3500") and `Version`
-("5.00.2614.3500"), an empty default value, the DWORD
-`IntegratedBrowser` (1) and the string `MkEnabled` ("Yes"), in that
-order, and 18 subkeys with Internet Explorer's own settings.
+and the same with `--image w95osr25.img` and
+`--out fixtures/probe-ie-version/results-win95-86box.txt`.
 
-`results-rust-dos.txt` is the same probe on the built-in Windows 98 SE
-of rust-dos, built from the branch of #4193. It has the six values, the
-same, in the same order, and no subkeys. On main, RegOpenKeyExA fails
-with 2 (ERROR_FILE_NOT_FOUND).
+On Windows 98 SE (`results-win98se-86box.txt`) the key has six values,
+from Internet Explorer 5: the strings `ChannelLocale` ("0000"), `Build`
+("52614.3500") and `Version` ("5.00.2614.3500"), an empty default
+value, the DWORD `IntegratedBrowser` (1) and the string `MkEnabled`
+("Yes"), in that order, and 18 subkeys of Internet Explorer's own
+settings.
+
+On Windows 95 OSR2.5 (`results-win95-86box.txt`) it has seven, from
+that Internet Explorer 4: the strings `Build` ("42106.8"), the empty
+default, `IVer` ("103"), `ProductID`, `Version` ("4.72.2106.8"), the
+DWORD `IntegratedBrowser` (1) and the string `MkEnabled` ("Yes"), in
+that order, and 14 subkeys. `ProductID` is Internet Explorer's product
+id. Its data is left out of the log, as it may come from the product key
+typed at setup.
+
+## The runs in rust-dos
+
+The same `IEVER.EXE` ran on rust-dos's built-in Windows, from a folder
+as drive C: with `machine=svga_voodoo3`, `cpu=pentium_ii`,
+`win32=true` and `win32_version=95` or `98se`, and
+`C:\PRB\IEVER.EXE` in `[autoexec]`. These show what the emulator gives
+and aren't evidence of the real system.
+
+- On main at c089430ea, under both versions, RegOpenKeyExA fails with
+  2 (ERROR_FILE_NOT_FOUND): `results-rust-dos-main.txt`.
+- On the branch of #4193, `results-rust-dos-95.txt` and
+  `results-rust-dos-98se.txt` have the values of the 86Box runs, the
+  same, in the same order, and no subkeys. `ProductID` holds the made-up
+  id that the built-in Windows gives as its own `ProductId`.
