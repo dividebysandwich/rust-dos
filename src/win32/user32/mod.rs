@@ -18,6 +18,7 @@ pub mod defwnd;
 pub mod dialog;
 pub mod dispdib;
 pub mod dlgdir;
+pub(crate) mod group;
 pub mod hook;
 pub mod input;
 mod marshal;

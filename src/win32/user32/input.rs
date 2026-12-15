@@ -44,7 +44,7 @@ pub const WIDE_CURSOR_COUNTS_SAVED: u16 = 159;
 /// The W32 version that saves the threads AttachThreadInput joined.
 pub const ATTACHED_SAVED: u16 = 165;
 /// The W32 version that saves the new processes allowed in front.
-pub const LAUNCHED_SAVED: u16 = 181;
+pub const LAUNCHED_SAVED: u16 = 182;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 

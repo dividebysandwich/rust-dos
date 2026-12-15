@@ -1177,7 +1177,7 @@ fn folder_size(cpu: &Cpu) -> (i32, i32) {
 }
 
 /// The open folder window titled `title`, if there is one.
-fn folder_window(cpu: &Cpu, title: &[u8]) -> Option<u32> {
+pub(super) fn folder_window(cpu: &Cpu, title: &[u8]) -> Option<u32> {
     let state = &cpu.bus.win32.user;
     state.top_levels().into_iter().find(|&h| {
         super::class::is_class(state, h, FOLDER_CLASS)
@@ -1232,7 +1232,10 @@ pub fn open_windows(cpu: &mut Cpu, titles: Vec<String>) -> Option<u32> {
 
 /// The task of `open_windows`: variable 0 the number of windows, 1 the
 /// size of the strings (the titles, then the class), the strings after.
-pub fn step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    if t.step != 0 && value != 0 && super::class::is_class(super::user(cpu), value, FOLDER_CLASS) {
+        super::group::opened(cpu, value);
+    }
     let count = t.var(0);
     let n = t.step as u32;
     if n >= count {
@@ -1251,6 +1254,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
     }
     let title = cpu.bus.guest_read_asciiz(at, 0x1000);
     if let Some(hwnd) = folder_window(cpu, &title) {
+        super::group::opened(cpu, hwnd);
         let foreground = super::address_of(cpu, "SetForegroundWindow");
         return Next::call(foreground, &[hwnd], t.step + 1);
     }
