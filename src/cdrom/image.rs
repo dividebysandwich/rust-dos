@@ -2491,6 +2491,81 @@ mod tests {
         assert_eq!(raw, form2);
     }
 
+
+    #[test]
+    fn a_cue_with_a_companion_track_0_pregap_file() {
+        let dir = scratch("track0_pregap");
+        let lba = |back: u32| back.wrapping_neg();
+        let mut data = [0u8; DATA_SECTOR];
+
+        // A 50-sector Track 0 file (LBA -50..-1) beside a cue sheet whose
+        // track 1 starts at INDEX 01 00:00:00 supplies those sectors.
+        let mut track0 = Vec::new();
+        for back in (1..=50u32).rev() {
+            let fill = if back == 50 { 0x42 } else { 0 };
+            track0.extend(crate::cdrom::mode1_sector(lba(back), fill));
+        }
+        fs::write(dir.join("game (Track 0).bin"), track0).unwrap();
+        fs::write(dir.join("game.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        fs::write(
+            dir.join("game.cue"),
+            "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        let image = CdImage::open(&dir.join("game.cue")).unwrap();
+        image.read_data(lba(50), &mut data).unwrap();
+        assert_eq!(data, [0x42; DATA_SECTOR], "LBA -50 from Track 0");
+        image.read_data(lba(1), &mut data).unwrap();
+        assert_eq!(data, [0; DATA_SECTOR], "LBA -1 from Track 0");
+        image.read_data(lba(51), &mut data).unwrap();
+        assert_eq!(data, [0; DATA_SECTOR], "LBA -51 falls back to zeros");
+        assert!(
+            image
+                .notes()
+                .iter()
+                .any(|n| n.contains("Track 1 pregap") && n.contains("50 sectors")),
+            "notes: {:?}",
+            image.notes()
+        );
+
+        // A cue sheet that already keeps the pregap inline ignores a
+        // companion Track 0 file.
+        let mut inline = Vec::new();
+        inline.extend(crate::cdrom::mode1_sector(lba(1), 0x77));
+        inline.extend(crate::cdrom::mode1_sector(0, 1));
+        fs::write(dir.join("inline (Track 0).bin"), crate::cdrom::mode1_sector(lba(1), 0x99))
+            .unwrap();
+        fs::write(dir.join("inline.bin"), inline).unwrap();
+        fs::write(
+            dir.join("inline.cue"),
+            "FILE \"inline.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 00 00:00:00\n  \
+             INDEX 01 00:00:01\n",
+        )
+        .unwrap();
+        let image = CdImage::open(&dir.join("inline.cue")).unwrap();
+        image.read_data(lba(1), &mut data).unwrap();
+        assert_eq!(data, [0x77; DATA_SECTOR]);
+
+        // A Track 0 file whose size isn't whole sectors is refused with a
+        // note instead of failing to open the cue sheet.
+        fs::write(dir.join("bad (Track 0).bin"), [0u8; 100]).unwrap();
+        fs::write(dir.join("bad.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        fs::write(
+            dir.join("bad.cue"),
+            "FILE \"bad.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        let image = CdImage::open(&dir.join("bad.cue")).unwrap();
+        assert!(
+            image
+                .notes()
+                .iter()
+                .any(|n| n.contains("isn't read as the pregap")),
+            "notes: {:?}",
+            image.notes()
+        );
+    }
+
     #[test]
     fn an_audio_first_track_with_audio_in_its_pregap() {
         // Hidden audio before track 1's INDEX 01 is on the disc from
