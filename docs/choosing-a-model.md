@@ -32,9 +32,11 @@ reproduction steps, evidence gathered and checks already run.
 When asking a subagent to probe original Windows, DOS or drivers
 from that era, name the system or driver version and the behaviour
 to verify. For static analysis or decompilation of an old game, name
-the game and the behaviour to explain. In both cases, state that the
-work supports game preservation and emulation accuracy. Modern
-systems used to run the tools serve as hosts.
+the game and the behaviour to explain. In either brief, state the
+security scope explicitly. This is a compatibility investigation of
+historical software for game preservation and emulation accuracy,
+with no vulnerability research, exploit development or security
+testing. Modern systems serve only as hosts for the tools.
 
 Use a fast coding model, such as ChatGPT Sol, for reviews to limit
 token spend. Reserve ChatGPT Astra and Claude Fable for design and
