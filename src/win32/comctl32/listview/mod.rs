@@ -393,7 +393,7 @@ pub struct ListView {
     pub pending_links: crate::savestate::Since<LINKS_SAVED, Vec<Vec<u8>>>,
 }
 
-pub const LINKS_SAVED: u16 = 180;
+pub const LINKS_SAVED: u16 = 181;
 
 crate::state_fields!(ListView {
     notify,
