@@ -224,6 +224,9 @@ fn sb16_driver_selects_its_resources_in_the_mixer() {
     bus.io_write(0x225, 0x22);
     assert_eq!(bus.io_read(0x225), 0x22);
     dsp_write(&mut bus, 0xF2);
+    // The DSP asserts the interrupt a little after the command, as it
+    // takes the card a moment to process it.
+    wait_ms(&mut bus, 1.0);
     assert_eq!(bus.pic_pending_irq(), Some(7));
     bus.io_read(0x22E);
     assert_eq!(bus.pic_pending_irq(), None);
@@ -342,6 +345,7 @@ fn force_irq_is_level_triggered_until_acknowledged() {
     let mut bus = sb16();
     reset_dsp(&mut bus);
     dsp_write(&mut bus, 0xF2);
+    wait_ms(&mut bus, 1.0);
     assert_eq!(bus.pic_pending_irq(), Some(7));
     bus.io_read(0x22E);
     assert_eq!(bus.pic_pending_irq(), None);
