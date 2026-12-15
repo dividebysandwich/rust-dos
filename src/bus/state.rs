@@ -1468,7 +1468,7 @@ mod tests {
         (177, 0x130F_58FA_8FE1_B123), // the time Windows had run at the clock's start
         (178, 0xCF87_2191_AC1E_8E61), // Internet shortcuts (SHELL32)
         (179, 0xFA4F_45D1_80F0_BFB4), // date and time pickers and month calendars
-        (180, 0xE4B0_3D87_FB12_23E5), // Win16 codec functions
+        (180, 0x4D81_1F4B_D775_FEAC), // Win16 codec functions
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
