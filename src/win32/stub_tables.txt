@@ -663,6 +663,7 @@ TlsAllocInternal
 TlsFreeInternal
 ThunkInitLS
 CreatePipe
+GetConsoleTitleA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
