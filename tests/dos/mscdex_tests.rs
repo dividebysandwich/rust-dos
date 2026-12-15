@@ -35,8 +35,17 @@ fn int2f(cpu: &mut Cpu, ax: u16, bx: u16, cx: u16) {
 fn not_installed_without_cd_drives() {
     let base = scratch("absent", &["c"]);
     let mut cpu = Cpu::new(base.join("c"));
-    int2f(&mut cpu, 0x1500, 0, 0);
-    assert_eq!((cpu.ax(), cpu.bx()), (0x1500, 0));
+    // AX=1500h with BX and CX preset: nothing changes without a
+    // CD-ROM drive, AL included (it stays 00h, not FFh), and DX
+    // and CF included.
+    cpu.set_cpu_flag(CpuFlags::CF, true);
+    cpu.set_dx(0x9ABC);
+    int2f(&mut cpu, 0x1500, 0x1234, 0x5678);
+    assert_eq!(
+        (cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()),
+        (0x1500, 0x1234, 0x5678, 0x9ABC)
+    );
+    assert!(cpu.get_cpu_flag(CpuFlags::CF));
     int2f(&mut cpu, 0x150B, 0, 3);
     assert_ne!(cpu.bx(), 0xADAD);
 
@@ -63,8 +72,15 @@ fn mscdex_reports_mounted_cd_drives() {
         .mount_drive(6, &base.join("cd2"), cdrom(), false)
         .unwrap();
 
-    int2f(&mut cpu, 0x1500, 0, 0);
-    assert_eq!((cpu.bx(), cpu.cx()), (2, 4));
+    // The install check (AX=1500h) answers AX=15FFh, BX = drive
+    // count, CX = first drive, whatever BX and CX held, and DX
+    // is left alone.
+    cpu.set_dx(0x9ABC);
+    int2f(&mut cpu, 0x1500, 0x1234, 0x5678);
+    assert_eq!(
+        (cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()),
+        (0x15FF, 2, 4, 0x9ABC)
+    );
 
     int2f(&mut cpu, 0x150B, 0, 4);
     assert_eq!(cpu.bx(), 0xADAD);
@@ -97,20 +113,28 @@ fn the_redirector_check_finds_mscdex_with_a_cd_drive() {
     let base = scratch("redirector", &["c", "cd"]);
     let mut cpu = Cpu::new(base.join("c"));
 
-    // Without a CD-ROM drive MSCDEX isn't there to answer.
+    // Without a CD-ROM drive MSCDEX isn't there to answer, CF
+    // included.
+    cpu.set_cpu_flag(CpuFlags::CF, true);
     assert_eq!(redirector_check(&mut cpu, 0xDADA), 0xDADA);
     assert_eq!(cpu.ax(), 0x1100);
+    assert!(cpu.get_cpu_flag(CpuFlags::CF));
 
     cpu.bus
         .mount_drive(3, &base.join("cd"), cdrom(), false)
         .unwrap();
+    cpu.set_cpu_flag(CpuFlags::CF, true);
     assert_eq!(redirector_check(&mut cpu, 0xDADA), 0xADAD);
-    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx()), (0x11FF, 0x1234, 0x5678));
+    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx()), (0x00FF, 0x1234, 0x5678));
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF));
 
-    // Without DADAh it is the redirector's own check, which stays
-    // unanswered (#1303).
+    // Without DADAh MSCDEX still answers AX=00FFh and leaves the
+    // caller's word alone (#1303, probed on the real one:
+    // `fixtures/probe-mscdex-install/`).
+    cpu.set_cpu_flag(CpuFlags::CF, true);
     assert_eq!(redirector_check(&mut cpu, 0x0000), 0x0000);
-    assert_eq!(cpu.ax(), 0x1100);
+    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx()), (0x00FF, 0x1234, 0x5678));
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF));
 }
 
 #[test]
