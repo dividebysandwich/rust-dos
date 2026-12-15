@@ -4236,7 +4236,7 @@ fn console_title_a_reads_the_title_set_by_the_guest() {
         a.call(l.import(5))?;
         expect_eax(a, fail, 17, 1)?;
         a.call(l.import(4))?;
-        expect_eax(a, fail, 18, 0)?;
+        expect_eax(a, fail, 18, 4660)?;
         a.push(-11)?;
         a.call(l.import(8))?;
         a.mov(ebx, 19)?;

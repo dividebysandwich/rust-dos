@@ -391,7 +391,7 @@ fn spawn_windows(
     startup[..4].copy_from_slice(&STARTUPINFO_SIZE.to_le_bytes());
     let block = (startup.len() - STARTUPINFO_SIZE as usize) as u16;
     startup[SI_CB_RESERVED2 as usize..][..2].copy_from_slice(&block.to_le_bytes());
-    let inherited: Vec<(u32, u32)> = if inherit {
+    let mut inherited: Vec<(u32, u32)> = if inherit {
         process(cpu).handles.inheritable().collect()
     } else {
         Vec::new()
@@ -408,13 +408,28 @@ fn spawn_windows(
     // so it can't stand for none. The Win16 process passes none, though it
     // has DOS's handles: a Win32 GUI program that a Windows 3.1 task
     // starts has none on Windows 98 SE (the probe's `win16` run).
-    let std = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
-        [0, 1, 2].map(|i: u32| object::resolve(cpu, field(SI_STD_INPUT + 4 * i)))
+    let separate_console = flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) != 0
+        && rust_dos_pe::Headers::parse(file)
+            .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
+    if separate_console {
+        inherited.retain(|&(handle, _)| super::console::console_of(cpu, handle).is_none());
+    }
+    let standards = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
+        [0, 1, 2].map(|i: u32| field(SI_STD_INPUT + 4 * i))
     } else if crate::win16::in_win16(cpu) {
-        [None; 3]
+        [0; 3]
     } else {
-        process(cpu).std.map(|handle| object::resolve(cpu, handle))
+        process(cpu).std
     };
+    // A separate or detached child keeps redirected streams. Only an
+    // inherited console passes down its console standard handles.
+    let std = standards.map(|handle| {
+        if separate_console && super::console::console_of(cpu, handle).is_some() {
+            None
+        } else {
+            object::resolve(cpu, handle)
+        }
+    });
     let suspended = flags & CREATE_SUSPENDED != 0;
     let console = if flags & DETACHED_PROCESS != 0 {
         ConsoleLaunch::Detached(field(SI_TITLE))

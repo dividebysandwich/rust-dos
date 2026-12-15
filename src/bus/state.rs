@@ -1481,7 +1481,7 @@ mod tests {
         (181, 0x14E8_449B_62B9_6313), // pending Program Manager shortcuts
         (182, 0x9B79_A658_E113_48F2), // anonymous pipes and handle inheritance
         (183, 0x4FAF_95B9_88B7_D2EC), // foreground permission of launched processes
-        (184, 0xF547_0E38_8D46_C3C8), // shared Win32 console titles
+        (184, 0x9FE8_2BB7_2E5F_2130), // shared Win32 console titles
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -402,6 +402,7 @@ pub struct Process {
     std: [u32; 3],
     /// The console object this process holds while attached.
     console: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<u32>>,
+    console_initialized: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, bool>,
     /// The caller's title, also used if the program later calls AllocConsole.
     console_startup_title:
         crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
@@ -2093,7 +2094,7 @@ pub(crate) fn create_process_from(
         | ConsoleLaunch::Detached(at) => at,
     };
     let title = if !win16 && title_at != 0 {
-        let title = cpu.bus.guest_read_asciiz(title_at, kernel32::console::TITLE_CAPACITY);
+        let title = cpu.bus.guest_read_asciiz(title_at, kernel32::console::STARTUP_TITLE_CAPACITY);
         if cpu.bus.guest_faulted() {
             return Err("The console title could not be read.".into());
         }
@@ -2155,7 +2156,7 @@ pub(crate) fn create_process_from(
     // fails for it. A console program and the Win16 process fall back
     // to DOS's handle (fixtures/probe-gui-std-handles).
     let explicit = kernel32::gives_std_handles(&process.startup);
-    let given = titled_console || win16 || process.startup.is_empty() || explicit;
+    let given = console || win16 || process.startup.is_empty() || explicit;
     // Windows 98 SE passes redirected pipes even to a GUI child without
     // STARTF_USESTDHANDLES. Use the exact handle when inherited, since
     // two handles can refer to the same writer. Otherwise each stream
@@ -2232,6 +2233,7 @@ pub(crate) fn create_process_from(
             objects.add(object::Kind::Console { title }, None)
         };
         process.console.0 = Some(console);
+        *process.console_initialized = true;
     }
     // KERNEL32's process start sets the inherited console's title and
     // runs the DLLs' entry points before the program's entry point in EAX.
@@ -2922,6 +2924,7 @@ crate::state_fields!(Process {
     d3dxof,
     msxml,
     console,
+    console_initialized,
     console_startup_title,
     pending_console_title,
 } skip {
