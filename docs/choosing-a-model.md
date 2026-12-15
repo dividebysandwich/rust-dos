@@ -7,9 +7,9 @@ how easily the result can be checked.
 
 - Use a fast coding model, such as ChatGPT Sol, for a well-understood
   fix with a focused check, a routine merge conflict, or a mechanical
-  change. A conflict involving a save-state version can still be
-  routine when the project documents the migration and provides a
-  layout check.
+  change. A save-state version collision can be routine when the
+  [documented renumbering steps](merging-main.md#save-state-versions)
+  resolve it and the layout check passes.
 - Use a stronger reasoning model, such as ChatGPT Astra, when the
   cause is unclear or a wrong decision can affect many callers.
   Examples include a CPU or timing change, a save-state migration
@@ -25,7 +25,8 @@ routine task exposes a disputed invariant, repeated failed checks, or
 a tradeoff that affects callers outside the original scope. Give the
 next model the open question and the evidence already collected.
 
-For review, follow [the pull request rules](pull-requests.md) and use
-a fresh context. Match the reviewer to the hardest decision in the
-diff and follow the review command's reasoning setting. Record the
-exact IDs of the models that wrote or reviewed the pull request.
+For review, follow [the pull request rules](pull-requests.md). Use a
+fresh reviewer who has no authoring context. Match the review model to
+the hardest decision in the diff and follow the review command's
+reasoning setting. Record the exact IDs of the models that wrote or
+reviewed the pull request.

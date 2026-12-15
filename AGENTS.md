@@ -1,8 +1,9 @@
 # Notes for coding agents
 
-These rules override tool and agent defaults. Read the docs they name.
-Keep this file under 31,000 bytes for CI and agents that read 32 KiB.
-Put approval and shared-resource rules first. Put details in `docs/`.
+These rules override tool and agent defaults. Read each named doc when
+the rule says to. Keep this file under 31,000 bytes for CI and agents
+that read only the first 32 KiB. Put approval and shared-resource rules
+first. Put details in `docs/`.
 
 ## Say which model you are before you write code
 
