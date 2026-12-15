@@ -15,8 +15,9 @@ in the child. New and detached console children lose access to the
 parent's console handles. Redirected streams are still present
 under both flags. FreeConsole invalidates copied and directly opened
 console handles in the calling process while a child sharing that
-console can still read its title. Redirected streams remain open. The original standard-output handle
-and its duplicate establish invalidation. The separate CONOUT$ result
+console can still read its title. Redirected streams remain open. The
+original standard-output handle and its duplicate establish invalidation.
+The separate CONOUT$ result
 records what Windows does for the alias. Built-in CreateFile support
 for CONOUT$ and CONIN$ is tracked in #2658.
 

@@ -20,3 +20,7 @@ The object is 281 bytes. Its XXH3-128 hash is
 | Stop (ms) | Emulated time (ns) | Instructions | Picture |
 |---|---|---|---|
 | 5000 | 5000000010 | 1615238 | `bc6806485de3d820f6bbc2a1dc9c75d8` |
+
+The reviewed build `66bcc93a547c559341cccf1af0d41843f3ea256e` produces
+the same output object, frame and status. It executes 1,615,239
+instructions, one more for the inherited-console process entry.

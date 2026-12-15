@@ -26,3 +26,12 @@ show the DOS prompt.
 |---|---|---|---|
 | 4000 | 4000000010 | 214667 | `4d48a3d7679a42fe0172e6331a6997d4` |
 | 10000 | 10000000010 | 222083 | `4d48a3d7679a42fe0172e6331a6997d4` |
+
+On reviewed build `66bcc93a547c559341cccf1af0d41843f3ea256e`, Longbow 2
+continues past GetConsoleTitleA and displays its intro at 640x480.
+The shell stays inactive at both stops.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture |
+|---|---|---|---|
+| 4000 | 4000000000 | 396793237 | `ac753ffb57061a8685701257d0d515d0` |
+| 10000 | 10000000000 | 994118051 | `809d6267300cc8139ce68ba8c0a9876e` |
