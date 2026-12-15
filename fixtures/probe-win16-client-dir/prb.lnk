@@ -1,0 +1,6 @@
+system nt_win
+file prb.obj
+name prb.exe
+library user32,kernel32
+import '_LoadLibrary16@4' KERNEL32.35
+import '_GetProcAddress16@8' KERNEL32.37

@@ -624,6 +624,11 @@ pub fn init(cpu: &mut Cpu) {
             },
         }),
     ];
+    // GetObject of the dialog fallback font on Windows 98 SE.
+    // Output and clip precisions, then quality.
+    if let Some(Kind::Font { font }) = &mut stock[SYSTEM_FONT as usize] {
+        font.log[24..27].copy_from_slice(&[1, 2, 2]);
+    }
     stock[DEFAULT_PALETTE as usize] = Some(Kind::Palette {
         palette: Palette {
             entries: STATIC_COLORS
