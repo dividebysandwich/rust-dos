@@ -173,11 +173,14 @@ pub struct CdImage {
     /// files keep none.
     sub_file: Option<SubFile>,
     /// What opening the image found that the user should hear of: the
-    /// subchannel file it reads, or why it reads none it found.
+    /// subchannel or Track 0 pregap file it reads, or why it reads none
+    /// it found.
     notes: Vec<String>,
     /// The sectors of the first track's pregap below sector 0 that the
     /// image keeps, if it keeps any.
     lead: Option<Lead>,
+    /// Companion Track 0 pregap file attached beside a CUE sheet, if any.
+    lead_file: Option<PathBuf>,
     /// The disc's first pregap can't be read (`-pregap unreadable`): the
     /// sectors of it that the image doesn't keep fail as sectors a drive
     /// can't read, where they otherwise read as a pressed disc's zeros.
@@ -735,91 +738,49 @@ impl CdImage {
             return;
         }
         let stride = track.mode.sector_size();
-        let Some(stem) = self
-            .path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-        else {
-            return;
-        };
-        let sheet_files: Vec<String> = files
-            .filter_map(|name| name.rsplit(['\\', '/']).next())
-            .map(|s| s.to_owned())
-            .collect();
-        let candidates = [
-            format!("{} (Track 0).bin", stem),
-            format!("{} (Track 00).bin", stem),
-        ];
-        let dir = dir_of(&self.path);
-        let mut listing: Option<Vec<PathBuf>> = None;
-        let mut found = None;
-        for name in &candidates {
-            if sheet_files.iter().any(|f| f.eq_ignore_ascii_case(name)) {
-                continue;
-            }
-            let exact = dir.join(name);
-            if hostfs::is_file(&exact) {
-                found = Some(exact);
-                break;
-            }
-            let listing = listing.get_or_insert_with(|| {
-                hostfs::read_dir(dir)
-                    .into_iter()
-                    .flatten()
-                    .map(|entry| entry.path)
-                    .collect()
-            });
-            if let Some(p) = listing.iter().find(|p| {
-                p.file_name()
-                    .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name))
-                    && hostfs::is_file(p)
-            }) {
-                found = Some(p.clone());
-                break;
-            }
-        }
-        let Some(path) = found else {
-            return;
-        };
         let shown = crate::mount::display_host_path;
-        let backing = match Backing::open(&path, FileFormat::Binary) {
-            Ok(b) => b,
-            Err(e) => {
+        for path in lead_file_paths(&self.path, files) {
+            let backing = match Backing::open(&path, FileFormat::Binary) {
+                Ok(b) => b,
+                Err(e) => {
+                    self.notes.push(format!(
+                        "{} isn't read as the pregap of {}: {}",
+                        shown(&path),
+                        shown(&self.path),
+                        e
+                    ));
+                    continue;
+                }
+            };
+            if backing.len == 0 || !backing.len.is_multiple_of(stride) {
                 self.notes.push(format!(
-                    "{} isn't read as the pregap of {}: {}",
+                    "{} isn't read as the pregap of {}: size {} isn't whole {}-byte sectors",
                     shown(&path),
                     shown(&self.path),
-                    e
+                    backing.len,
+                    stride
                 ));
-                return;
+                continue;
             }
-        };
-        if backing.len == 0 || !backing.len.is_multiple_of(stride) {
+            let count = (backing.len / stride).min(super::LBA_OFFSET as u64) as u32;
+            let offset = backing.len - count as u64 * stride;
+            let file = self.files.len();
+            self.files.push(backing);
+            self.lead = Some(Lead {
+                count,
+                file,
+                offset,
+                stride,
+            });
             self.notes.push(format!(
-                "{} isn't read as the pregap of {}: size {} isn't whole {}-byte sectors",
-                shown(&path),
+                "Track 1 pregap of {} from {} ({} sectors)",
                 shown(&self.path),
-                backing.len,
-                stride
+                shown(&path),
+                count
             ));
+            self.lead_file = Some(path);
             return;
         }
-        let count = (backing.len / stride).min(super::LBA_OFFSET as u64) as u32;
-        let offset = backing.len - count as u64 * stride;
-        let file = self.files.len();
-        self.files.push(backing);
-        self.lead = Some(Lead {
-            count,
-            file,
-            offset,
-            stride,
-        });
-        self.notes.push(format!(
-            "Track 1 pregap of {} from {} ({} sectors)",
-            shown(&self.path),
-            shown(&path),
-            count
-        ));
     }
 
     /// Read the subchannel of the sectors whose files keep none from the
@@ -908,8 +869,9 @@ impl CdImage {
     }
 
     /// What opening the image found that the user should hear of: the
-    /// subchannel file beside it that it reads, or why it reads none of
-    /// those it found. `protection_notes` has the disc's copy protection.
+    /// subchannel or Track 0 pregap file beside it that it reads, or why
+    /// it reads none of those it found. `protection_notes` has the disc's
+    /// copy protection.
     pub fn notes(&self) -> &[String] {
         &self.notes
     }
@@ -957,6 +919,7 @@ impl CdImage {
             sub_file: None,
             notes: Vec::new(),
             lead: None,
+            lead_file: None,
             pregap_unreadable: Cell::new(false),
         }
     }
@@ -2204,9 +2167,59 @@ fn sheet(path: &Path) -> Option<Result<CueSheet, String>> {
     (named || sheet.is_ok()).then_some(sheet)
 }
 
+/// Companion Track 0 pregap files beside a CUE sheet at `path` (`<stem>
+/// (Track 0).bin` and `<stem> (Track 00).bin`), skipping any name already
+/// listed among the sheet's track `files`.
+fn lead_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec<PathBuf> {
+    let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+        return Vec::new();
+    };
+    let sheet_files: Vec<String> = files
+        .filter_map(|name| name.rsplit(['\\', '/']).next())
+        .map(|s| s.to_owned())
+        .collect();
+    let candidates = [
+        format!("{} (Track 0).bin", stem),
+        format!("{} (Track 00).bin", stem),
+    ];
+    let dir = dir_of(path);
+    let mut listing: Option<Vec<PathBuf>> = None;
+    let mut found: Vec<PathBuf> = Vec::new();
+    for name in &candidates {
+        if sheet_files.iter().any(|f| f.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        let exact = dir.join(name);
+        let p = if hostfs::is_file(&exact) {
+            Some(exact)
+        } else {
+            let listing = listing.get_or_insert_with(|| {
+                hostfs::read_dir(dir)
+                    .into_iter()
+                    .flatten()
+                    .map(|entry| entry.path)
+                    .collect()
+            });
+            listing
+                .iter()
+                .find(|p| {
+                    p.file_name()
+                        .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name))
+                        && hostfs::is_file(p)
+                })
+                .cloned()
+        };
+        if let Some(p) = p.filter(|p| !found.contains(p)) {
+            found.push(p);
+        }
+    }
+    found
+}
+
 /// The files a CUE sheet or a BlindWrite, CloneCD or Alcohol 120%
 /// descriptor at `path` keeps its tracks in, those that are there, with
-/// the DPM file beside it; and the subchannel file beside it, or beside a
+/// the DPM file beside it; the companion Track 0 pregap file beside a
+/// CUE sheet, if read; and the subchannel file beside it, or beside a
 /// bare image at `path`, that the image reads. None if `path` isn't an
 /// image that `CdImage::open` reads.
 pub fn track_files(path: &Path) -> Vec<PathBuf> {
@@ -2237,12 +2250,26 @@ pub fn track_files(path: &Path) -> Vec<PathBuf> {
             .collect();
     }
     match sheet(path) {
-        Some(Ok(sheet)) => sheet
-            .files
-            .iter()
-            .filter_map(|f| find_file(dir_of(path), &f.name).ok())
-            .chain(side(&mut sheet.files.iter().map(|f| f.name.as_str())))
-            .collect(),
+        Some(Ok(sheet)) => {
+            let has_lead = !lead_file_paths(path, sheet.files.iter().map(|f| f.name.as_str()))
+                .is_empty();
+            let has_sub = !sub_file_paths(path, sheet.files.iter().map(|f| f.name.as_str()))
+                .is_empty();
+            let (lead, sub) = if has_lead || has_sub {
+                CdImage::open(path)
+                    .ok()
+                    .map_or((None, None), |img| (img.lead_file, img.sub_file.map(|s| s.path)))
+            } else {
+                (None, None)
+            };
+            sheet
+                .files
+                .iter()
+                .filter_map(|f| find_file(dir_of(path), &f.name).ok())
+                .chain(lead)
+                .chain(sub)
+                .collect()
+        }
         Some(Err(_)) => Vec::new(),
         // A bare image reads a file named as it.
         None if !is_chd(path) => side(&mut std::iter::empty()).into_iter().collect(),
@@ -2605,21 +2632,27 @@ mod tests {
         // track 1 starts at INDEX 01 00:00:00 supplies those sectors.
         let mut track0 = Vec::new();
         for back in (1..=50u32).rev() {
-            let fill = if back == 50 { 0x42 } else { 0 };
+            let fill = match back {
+                50 => 0x42,
+                1 => 0x24,
+                _ => 0,
+            };
             track0.extend(crate::cdrom::mode1_sector(lba(back), fill));
         }
-        fs::write(dir.join("game (Track 0).bin"), track0).unwrap();
+        let track0_path = dir.join("game (Track 0).bin");
+        fs::write(&track0_path, track0).unwrap();
         fs::write(dir.join("game.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        let game_cue = dir.join("game.cue");
         fs::write(
-            dir.join("game.cue"),
+            &game_cue,
             "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
         )
         .unwrap();
-        let image = CdImage::open(&dir.join("game.cue")).unwrap();
+        let image = CdImage::open(&game_cue).unwrap();
         image.read_data(lba(50), &mut data).unwrap();
         assert_eq!(data, [0x42; DATA_SECTOR], "LBA -50 from Track 0");
         image.read_data(lba(1), &mut data).unwrap();
-        assert_eq!(data, [0; DATA_SECTOR], "LBA -1 from Track 0");
+        assert_eq!(data, [0x24; DATA_SECTOR], "LBA -1 from Track 0");
         image.read_data(lba(51), &mut data).unwrap();
         assert_eq!(data, [0; DATA_SECTOR], "LBA -51 falls back to zeros");
         assert!(
@@ -2630,43 +2663,109 @@ mod tests {
             "notes: {:?}",
             image.notes()
         );
+        let has_file = |paths: &[PathBuf], target: &Path| {
+            let want = target.file_name().unwrap().to_string_lossy();
+            paths.iter().any(|p| {
+                p.file_name()
+                    .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(&want))
+            })
+        };
+        let tracked = track_files(&game_cue);
+        assert!(
+            has_file(&tracked, &track0_path),
+            "track_files should include attached Track 0: {:?}",
+            tracked
+        );
 
         // A cue sheet that already keeps the pregap inline ignores a
-        // companion Track 0 file.
+        // companion Track 0 file, and track_files omits it.
         let mut inline = Vec::new();
         inline.extend(crate::cdrom::mode1_sector(lba(1), 0x77));
         inline.extend(crate::cdrom::mode1_sector(0, 1));
-        fs::write(dir.join("inline (Track 0).bin"), crate::cdrom::mode1_sector(lba(1), 0x99))
-            .unwrap();
+        let inline_t0 = dir.join("inline (Track 0).bin");
+        fs::write(&inline_t0, crate::cdrom::mode1_sector(lba(1), 0x99)).unwrap();
         fs::write(dir.join("inline.bin"), inline).unwrap();
+        let inline_cue = dir.join("inline.cue");
         fs::write(
-            dir.join("inline.cue"),
+            &inline_cue,
             "FILE \"inline.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 00 00:00:00\n  \
              INDEX 01 00:00:01\n",
         )
         .unwrap();
-        let image = CdImage::open(&dir.join("inline.cue")).unwrap();
+        let image = CdImage::open(&inline_cue).unwrap();
         image.read_data(lba(1), &mut data).unwrap();
         assert_eq!(data, [0x77; DATA_SECTOR]);
+        assert!(!has_file(&track_files(&inline_cue), &inline_t0));
 
-        // A Track 0 file whose size isn't whole sectors is refused with a
-        // note instead of failing to open the cue sheet.
-        fs::write(dir.join("bad (Track 0).bin"), [0u8; 100]).unwrap();
-        fs::write(dir.join("bad.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        // A malformed Track 0 file is refused with a note, and opening
+        // falls through to a valid Track 00 candidate (matched
+        // case-insensitively).
+        fs::write(dir.join("fall (Track 0).bin"), [0u8; 100]).unwrap();
+        let fall_t00 = dir.join("FALL (TRACK 00).BIN");
+        fs::write(&fall_t00, crate::cdrom::mode1_sector(lba(1), 0x33)).unwrap();
+        fs::write(dir.join("fall.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        let fall_cue = dir.join("fall.cue");
         fs::write(
-            dir.join("bad.cue"),
-            "FILE \"bad.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
+            &fall_cue,
+            "FILE \"fall.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
         )
         .unwrap();
-        let image = CdImage::open(&dir.join("bad.cue")).unwrap();
-        assert!(
-            image
-                .notes()
-                .iter()
-                .any(|n| n.contains("isn't read as the pregap")),
-            "notes: {:?}",
-            image.notes()
-        );
+        let image = CdImage::open(&fall_cue).unwrap();
+        image.read_data(lba(1), &mut data).unwrap();
+        assert_eq!(data, [0x33; DATA_SECTOR]);
+        assert!(image.notes().iter().any(|n| n.contains("isn't read as the pregap")));
+        assert!(image.notes().iter().any(|n| n.contains("Track 1 pregap")));
+        let tracked = track_files(&fall_cue);
+        assert!(has_file(&tracked, &fall_t00));
+        assert!(!has_file(&tracked, &dir.join("fall (Track 0).bin")));
+
+        // A Track 0 file already referenced in the cue sheet isn't
+        // re-attached as lead, and an audio track 1 ignores Track 0.
+        let listed_t0 = dir.join("listed (Track 0).bin");
+        fs::write(&listed_t0, crate::cdrom::mode1_sector(0, 0x55)).unwrap();
+        let listed_cue = dir.join("listed.cue");
+        fs::write(
+            &listed_cue,
+            "FILE \"listed (Track 0).bin\" BINARY\n TRACK 01 MODE1/2352\n  \
+             INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        let image = CdImage::open(&listed_cue).unwrap();
+        image.read_data(lba(1), &mut data).unwrap();
+        assert_eq!(data, [0; DATA_SECTOR]);
+
+        fs::write(dir.join("aud (Track 0).bin"), [0xAAu8; RAW_SECTOR]).unwrap();
+        fs::write(dir.join("aud.bin"), [0xBBu8; RAW_SECTOR]).unwrap();
+        let aud_cue = dir.join("aud.cue");
+        fs::write(
+            &aud_cue,
+            "FILE \"aud.bin\" BINARY\n TRACK 01 AUDIO\n  INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        let image = CdImage::open(&aud_cue).unwrap();
+        assert!(image.notes().is_empty());
+
+        // A Track 0 file longer than 150 sectors keeps the trailing 150,
+        // while LBA -101..-150 still stays out of a drive's reach.
+        let mut long_t0 = Vec::new();
+        for i in 0..160u32 {
+            let back = 160 - i;
+            let fill = if back == 100 { 0x66 } else { 0 };
+            long_t0.extend(crate::cdrom::mode1_sector(lba(back), fill));
+        }
+        fs::write(dir.join("long (Track 0).bin"), long_t0).unwrap();
+        fs::write(dir.join("long.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        let long_cue = dir.join("long.cue");
+        fs::write(
+            &long_cue,
+            "FILE \"long.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        let image = CdImage::open(&long_cue).unwrap();
+        image.read_data(lba(100), &mut data).unwrap();
+        assert_eq!(data, [0x66; DATA_SECTOR]);
+        let e = image.read_data(lba(101), &mut data).unwrap_err();
+        assert_eq!(unreadable_kind(&e), Some(Unreadable::OutOfReach));
     }
 
     #[test]
