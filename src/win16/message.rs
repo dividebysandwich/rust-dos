@@ -155,6 +155,14 @@ fn is_mdiclient(cpu: &Cpu, hwnd: u32) -> bool {
         .is_some_and(|w| w.control.mdi.client)
 }
 
+fn is_mdichild(cpu: &Cpu, hwnd: u32) -> bool {
+    cpu.bus
+        .win32
+        .user
+        .window(hwnd)
+        .is_some_and(|w| w.ex_style & WS_EX_MDICHILD != 0 || is_mdiclient(cpu, w.parent))
+}
+
 fn lo(v: u32) -> u32 {
     v & 0xFFFF
 }
@@ -455,16 +463,18 @@ fn to32(
             data.push(FIX_NONE);
             (msg, wp, if mc16 == 0 { 0 } else { mc })
         }
-        WM_MDIACTIVATE => {
+        WM_MDIACTIVATE if is_mdiclient(cpu, hwnd) => {
             data.push(FIX_NONE);
-            if is_mdiclient(cpu, hwnd) {
-                (msg, lo(wp), lp)
-            } else {
-                // Sent to an MDI child (e.g. DefMDIChildProc / CallWindowProc):
-                // Win16 lParam = MAKELONG(hwndActivate, hwndDeactivate), while
-                // Win32 has wParam = hwndDeactivate, lParam = hwndActivate.
-                (msg, hi(lp), lo(lp))
-            }
+            (msg, lo(wp), lp)
+        }
+        WM_MDIACTIVATE if is_mdichild(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            // Sent to an MDI child (e.g. DefMDIChildProc / CallWindowProc):
+            // Win16 lParam = MAKELONG(hwndActivate, hwndDeactivate), while
+            // Win32 has wParam = hwndDeactivate, lParam = hwndActivate
+            // (Microsoft Win32 SDK, Multiple Document Interface Messages:
+            // WM_MDIACTIVATE; fixtures/probe-win16-mdi).
+            (msg, hi(lp), lo(lp))
         }
         WM_MDIGETACTIVE if is_mdiclient(cpu, hwnd) => {
             let zoomed = stack.alloc(4);
@@ -479,6 +489,10 @@ fn to32(
             } else {
                 (msg, menu32(lo(lp) as u16), menu32(hi(lp) as u16))
             }
+        }
+        WM_MDIREFRESHMENU if is_mdiclient(cpu, hwnd) => {
+            data.extend([FIX_MDISETMENU, 0, 0]);
+            (msg, 0, 0)
         }
         WM_GETMINMAXINFO => {
             let p16 = flat(cpu, lp);
@@ -1061,16 +1075,17 @@ pub(super) fn to16(
             data.extend([FIX_RANGE, wp, lp]);
             (control_msg16(cpu, hwnd, msg), 0, 0)
         }
-        WM_MDIACTIVATE => {
+        WM_MDIACTIVATE if is_mdiclient(cpu, hwnd) => {
             data.push(FIX_NONE);
-            if is_mdiclient(cpu, hwnd) {
-                (msg, lo(wp), lp)
-            } else {
-                // Win32 delivers wParam = hwndDeactivate, lParam = hwndActivate;
-                // Win16 expects wParam = (hwnd == hwndActivate),
-                // lParam = MAKELONG(hwndActivate, hwndDeactivate).
-                (msg, (hwnd != 0 && hwnd == lp) as u32, make_long(lp, wp))
-            }
+            (msg, lo(wp), lp)
+        }
+        WM_MDIACTIVATE if is_mdichild(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            // Win32 delivers wParam = hwndDeactivate, lParam = hwndActivate;
+            // Win16 expects wParam = (hwnd == hwndActivate),
+            // lParam = MAKELONG(hwndActivate, hwndDeactivate)
+            // (fixtures/probe-win16-mdi).
+            (msg, (hwnd != 0 && hwnd == lp) as u32, make_long(lp, wp))
         }
         WM_MDIGETACTIVE if is_mdiclient(cpu, hwnd) => {
             data.extend([FIX_MDIGETACTIVE, lp, 0]);
@@ -1082,7 +1097,7 @@ pub(super) fn to16(
         }
         WM_MDIREFRESHMENU if is_mdiclient(cpu, hwnd) => {
             data.extend([FIX_MDISETMENU, 0, 0]);
-            (WM_MDISETMENU, 1, 0)
+            (msg, 0, 0)
         }
         _ => {
             data.push(FIX_NONE);
@@ -1698,8 +1713,7 @@ pub(super) fn posted16(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> 
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
         | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY
-        | WM_MDIACTIVATE | WM_MDISETMENU | WM_MDIREFRESHMENU | EM_SETSEL | SBM_SETRANGE
-        | SBM_SETRANGEREDRAW => {
+        | WM_MDIACTIVATE | EM_SETSEL | SBM_SETRANGE | SBM_SETRANGEREDRAW => {
             let mut stack = Stack16 {
                 ss: 0,
                 base: 0,

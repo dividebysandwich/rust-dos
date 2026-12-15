@@ -750,7 +750,7 @@ fn set_menu(cpu: &mut Cpu, t: &mut Task, client: u32, frame_menu: u32, window_me
         return ops;
     };
     let frame = parent(cpu, client);
-    t.set(R_RESULT, 0);
+    t.set(R_RESULT, ci.frame_menu);
     if frame_menu != 0 {
         if frame_menu == ci.frame_menu {
             t.set(R_RESULT, frame_menu);

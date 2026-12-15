@@ -16,11 +16,20 @@ getactive_after_act_c1: active=c1 zoom=0
 act6: self=c1 wp=0 lo=c2 hi=c1 same_lo=0 same_hi=1
 act7: self=c2 wp=1 lo=c2 hi=c1 same_lo=1 same_hi=0
 getactive_c2_zoomed: active=c2 zoom=1
-setmenu_swap: ret_eq_main=1 cur_eq_alt=1
-setmenu_refresh: ret_eq_alt=1 cur_eq_alt=1
-setmenu_back: ret_eq_alt=1 cur_eq_main=1
--- destroy c2 --
+menus_before: win=4 altwin=1
+setmenu_swap: ret_eq_main=1 cur_eq_alt=1 win=1 altwin=4
+setmenu_refresh_nzlp: ret_eq_alt=1 cur_eq_alt=1 win=1 altwin=4
+setmenu_win_only: ret_zero=0 ret_eq_alt=1 cur_eq_alt=1 win=4 altwin=1
+setmenu_frame_only: ret_eq_alt=1 cur_eq_main=1 win=1 altwin=1
+client_sub: msg=0x0234 wp=0 lo=0 hi=0
+refresh_0234: ret_zero=0 ret_eq_main=1
+-- postmessage --
 act8: self=c2 wp=0 lo=c1 hi=c2 same_lo=0 same_hi=1
 act9: self=c1 wp=1 lo=c1 hi=c2 same_lo=1 same_hi=0
+getactive_after_post_c1: active=c1 zoom=1
+-- destroy c2 --
 getactive_after_destroy_c2: active=c1 zoom=1
+-- destroy c1 (last) --
+act10: self=c1 wp=0 lo=0 hi=c1 same_lo=0 same_hi=1
+getactive_after_destroy_c1: lo=0 hi=0
 done
