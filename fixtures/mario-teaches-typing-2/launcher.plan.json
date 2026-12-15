@@ -34,27 +34,27 @@
   "stops": [
     {"ms": 100,
      "input": [
-       {"type": "wait_frame", "label": "welcome", "hash": "db3fceb3c0fa843e1dcb29b1", "timeout_ms": 30000}]},
+       {"type": "wait_frame", "label": "welcome", "hash": "f97356c96e14c947460e189e", "timeout_ms": 30000}]},
     {"after": {"wait": "welcome", "ms": 500, "limit_ms": 31000},
      "shot": "welcome",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "directory", "hash": "0cd5f4e0f00c572827b43d4e", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "directory", "hash": "2663e174079887bd3137de6c", "timeout_ms": 8000}]},
     {"after": {"wait": "directory", "ms": 500, "limit_ms": 40000},
      "shot": "directory",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "group", "hash": "f75043664a35a357542f5b8c", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "group", "hash": "3f2428e715b96ba8e675cd56", "timeout_ms": 8000}]},
     {"after": {"wait": "group", "ms": 500, "limit_ms": 49000},
      "shot": "group",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "ready", "hash": "b99c219d0891a6e352e2769f", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "ready", "hash": "8d3ef6fdfab42a34cc0aa3ca", "timeout_ms": 8000}]},
     {"after": {"wait": "ready", "ms": 500, "limit_ms": 58000},
      "shot": "ready",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "finish", "hash": "500dc50e5f58b54f071c0a98", "timeout_ms": 32000}]},
+       {"type": "wait_frame", "label": "finish", "hash": "e7ee51ee732e8195a2fad0f1", "timeout_ms": 32000}]},
     {"after": {"wait": "finish", "ms": 500, "limit_ms": 90000},
      "shot": "finish",
      "input": [
@@ -79,12 +79,13 @@
      "shot": "students",
      "input": [
        {"type": "key", "key": "esc"},
-       {"type": "wait_frame", "label": "confirm", "hash": "56f1c0967b74a1a5fdae489a", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "confirm", "hash": "82aa82bfcff265d2edf60f87", "timeout_ms": 8000}]},
     {"after": {"wait": "confirm", "ms": 500, "limit_ms": 200000},
      "shot": "confirm",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_mode", "label": "dos", "width": 640, "height": 400, "timeout_ms": 40000}]},
+       {"type": "wait_mode", "label": "dos_mode", "width": 640, "height": 400, "timeout_ms": 40000},
+       {"type": "wait_text", "label": "dos", "text": "D:\\MARIO>", "timeout_ms": 5000}]},
     {"after": {"wait": "dos", "ms": 1000, "limit_ms": 245000},
      "shot": "done"}
   ]
