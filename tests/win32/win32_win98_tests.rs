@@ -3183,6 +3183,70 @@ fn end_checks(a: &mut CodeAssembler, mut fail: CodeLabel) -> Result<(), IcedErro
     a.ret()
 }
 
+/// My Amazing Human Body's Java bootstrapper stops when GetProcAddress
+/// can't find this export. Windows 98 SE has a failing stub. See
+/// data/win98-descriptor-control.c and its results.
+#[test]
+fn get_security_descriptor_control_resolves_but_leaves_outputs_alone() {
+    let names: &[&str] = &[
+        "LoadLibraryA",
+        "GetProcAddress",
+        "SetLastError",
+        "GetLastError",
+    ];
+    let mut data = b"ADVAPI32.DLL\0".to_vec();
+    data.resize(16, 0);
+    data.extend_from_slice(b"GetSecurityDescriptorControl\0");
+    data.resize(80, 0);
+    data[48] = 1; // SECURITY_DESCRIPTOR_REVISION
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        a.push(l.at(16) as u32)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(edi, eax)?;
+        a.push(131)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 2)?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        for nulls in 0..8 {
+            a.mov(dword_ptr(l.at(68)), 2345)?;
+            a.mov(dword_ptr(l.at(72)), 123456)?;
+            a.push(1234)?;
+            a.call(l.import(2))?;
+            for (bit, offset) in [(4, 72), (2, 68), (1, 48)] {
+                a.push(if nulls & bit == 0 {
+                    l.at(offset) as u32
+                } else {
+                    0
+                })?;
+            }
+            a.call(edi)?;
+            expect_eax(a, fail, 3, 0)?;
+            a.call(l.import(3))?;
+            expect_eax(a, fail, 4, 120)?;
+            a.mov(ebx, 5)?;
+            a.cmp(word_ptr(l.at(68)), 2345)?;
+            a.jne(fail)?;
+            expect_dword(a, fail, 6, l.at(72), 123456)?;
+            for offset in [48, 52, 56, 60, 64] {
+                expect_dword(a, fail, 7, l.at(offset), u32::from(offset == 48))?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "descriptor_control", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
 /// Windows 98 SE has IsProcessorFeaturePresent as a stub: FALSE and
 /// ERROR_CALL_NOT_IMPLEMENTED for every feature, on a Pentium III with
 /// SSE too. The MSVC 7.1 runtime asks it for the Pentium's FDIV bug (0)
