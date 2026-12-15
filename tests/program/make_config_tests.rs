@@ -87,3 +87,66 @@ fn a_windows_setup_given_on_the_disc_gets_windows_settings() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn replacing_a_generated_installer_does_not_launch_the_old_one_as_the_game() {
+    let root = game_folder("reselect");
+    let output = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+        .args(["make-config", "rust-dos"])
+        .arg(root.join("Some Game (1998)"))
+        .arg("--config-dir")
+        .arg(root.join("config"))
+        .arg("--offline")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = profile(&root, &["--installer", r"D:\SETUP.EXE"]);
+    assert!(text.contains("win32=true") && text.contains("SETUP.EXE"), "{text}");
+    assert!(!text.contains("AUTO.EXE") && !text.lines().any(|l| l == "[launch]"), "{text}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn remaking_a_profile_keeps_the_chosen_installer_and_detects_its_platform() {
+    let root = game_folder("keep-installer");
+    let output = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+        .args(["make-config", "rust-dos"])
+        .arg(root.join("Some Game (1998)"))
+        .arg("--config-dir")
+        .arg(root.join("config"))
+        .args(["--offline", "--installer", r"D:\SETUP.EXE"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let path = root.join("config/games/some-game.conf");
+    let mut saved = fs::read_to_string(&path).unwrap();
+    // Require detection from the saved choice, without an old emulator
+    // section to supply the Windows settings.
+    let start = saved.find("[emulator]").unwrap();
+    let end = saved.find("[drives]").unwrap();
+    saved.replace_range(start..end, "");
+    fs::write(&path, saved).unwrap();
+    let text = profile(&root, &["--force"]);
+    assert!(text.contains("win32=true") && text.contains("SETUP.EXE"), "{text}");
+    assert!(!text.contains("AUTO.EXE"), "{text}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_unreadable_image_is_reported_even_when_the_game_path_is_invalid() {
+    let root = game_folder("unreadable");
+    let game = root.join("Some Game (1998)");
+    fs::write(game.join("disc.iso"), b"").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+        .args(["make-config", "rust-dos"])
+        .arg(game)
+        .arg("--config-dir")
+        .arg(root.join("config"))
+        .args(["--offline", "--dry-run", "--game-program", "BAD.EXE"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(err.contains("disc.iso") && err.contains("BAD.EXE"), "{err}");
+    fs::remove_dir_all(root).unwrap();
+}

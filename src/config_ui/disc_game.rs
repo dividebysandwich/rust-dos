@@ -13,7 +13,7 @@ use super::draw::{self, Grid};
 use super::rooms::wrap;
 use super::{ConfigUi, Hit, Host, Target, UiKey, fit};
 use crate::almanac::GameSummary;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 /// What making a game's profile from its disc images asks of the host
@@ -46,8 +46,6 @@ pub struct DiscGame {
     /// The files to write, the profile first, and the folder that is C:.
     pub files: Vec<crate::make_config::File>,
     pub c_folder: Option<PathBuf>,
-    /// Whether the profile replaces one made for the folder before.
-    pub replaces: bool,
     /// What the player should know, as the window says it.
     pub notes: Vec<String>,
 }
@@ -58,14 +56,121 @@ impl DiscGame {
         let profile = self.files.first()?;
         Some(profile.path.file_stem()?.to_string_lossy().into_owned())
     }
+
+    /// Publish a complete new profile. Another preview may have taken
+    /// the same name while the player was deciding.
+    pub fn save(&self) -> Result<String, String> {
+        let id = self.id().ok_or("There is no profile to write")?;
+        let profile = &self.files[0];
+        let path = &profile.path;
+        let error = |e: std::io::Error| format!("{}: {}", path.display(), e);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(error)?;
+        }
+        if let Some(folder) = &self.c_folder {
+            std::fs::create_dir_all(folder).map_err(|e| format!("{}: {}", folder.display(), e))?;
+        }
+        create_profile(path, profile.text.as_bytes()).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => {
+                "Profile already exists. Cancel and check the Games list.".to_string()
+            }
+            _ => error(e),
+        })?;
+        Ok(id)
+    }
+}
+
+/// Finish writing beside the destination before exposing the profile
+/// to the Games list. Only clean up a temporary file we created.
+fn create_profile(path: &Path, text: &[u8]) -> std::io::Result<()> {
+    use std::fs;
+    use std::io::Write;
+
+    let id = crate::games::new_uuid().ok_or_else(|| std::io::Error::other("No temporary name"))?;
+    let temp = path.with_file_name(format!(".rust-dos-{id}.tmp"));
+    let mut file = fs::File::create_new(&temp)?;
+    let result = file.write_all(text).and_then(|()| file.sync_all());
+    drop(file);
+    let result = result.and_then(|()| publish_new(&temp, path));
+    let _ = fs::remove_file(temp);
+    result
+}
+
+/// Publish without replacement, even on a volume without hard links.
+/// Where exclusive rename is unavailable, creating a link also fails
+/// if the destination has been taken.
+#[cfg(not(windows))]
+fn publish_new(temp: &Path, path: &Path) -> std::io::Result<()> {
+    #[cfg(any(
+        target_os = "macos",
+        all(target_os = "linux", any(target_env = "gnu", target_env = "musl"))
+    ))]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+
+        let from = CString::new(temp.as_os_str().as_bytes())?;
+        let to = CString::new(path.as_os_str().as_bytes())?;
+        // SAFETY: Both strings are live and null-terminated.
+        #[cfg(target_os = "macos")]
+        let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
+        #[cfg(target_os = "linux")]
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            return Ok(());
+        }
+        let error = std::io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP) => {}
+            _ => return Err(error),
+        }
+    }
+    std::fs::hard_link(temp, path)
+}
+
+/// Windows supports a move without replacement even on FAT volumes,
+/// where a hard link would fail.
+#[cfg(windows)]
+fn publish_new(temp: &Path, path: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+
+    unsafe extern "system" {
+        fn MoveFileW(from: *const u16, to: *const u16) -> i32;
+    }
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    // canonicalize gives MoveFileW a verbatim path even beyond MAX_PATH.
+    // The staging file is a sibling. Reuse its resolved parent without
+    // opening the destination, which must still be absent.
+    let source = temp.canonicalize()?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| std::io::Error::other("Missing profile filename"))?;
+    let from = wide(&source);
+    let to = wide(&source.with_file_name(name));
+    // SAFETY: Both null-terminated buffers live through the call.
+    if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 /// What the host made of a `DiscRequest`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DiscAnswer {
     Made(DiscGame),
+    /// A profile for this folder is already in Games, by id.
+    Existing(String),
     /// The almanac has several games of the name: one is to be picked.
     Several(Vec<GameSummary>),
+    LookupFailed(String),
     Failed(String),
 }
 
@@ -94,6 +199,7 @@ pub struct DiscView {
     pub(super) asking: Option<Receiver<DiscAnswer>>,
     /// Why the last request made nothing.
     pub(super) failed: Option<String>,
+    can_use_local: bool,
     pub(super) focus: DiscRow,
 }
 
@@ -105,7 +211,7 @@ impl DiscView {
         if self.made.as_ref().is_some_and(|m| m.installers.len() > 1) {
             rows.push(DiscRow::Installer);
         }
-        if self.asking.is_none() && !self.several.is_empty() {
+        if self.asking.is_none() && (self.can_use_local || !self.several.is_empty()) {
             rows.extend((0..self.several.len()).map(DiscRow::Game));
             rows.push(DiscRow::OwnSettings);
         }
@@ -129,7 +235,7 @@ impl DiscView {
         self.focus = self
             .rows()
             .into_iter()
-            .find(|r| matches!(r, DiscRow::Game(_) | DiscRow::Create))
+            .find(|r| matches!(r, DiscRow::Game(_) | DiscRow::OwnSettings | DiscRow::Create))
             .unwrap_or(DiscRow::Cancel);
     }
 
@@ -154,6 +260,7 @@ impl ConfigUi {
             several: Vec::new(),
             asking: None,
             failed: None,
+            can_use_local: false,
             focus: DiscRow::Cancel,
         };
         ask(&mut view, host);
@@ -161,7 +268,7 @@ impl ConfigUi {
     }
 
     /// The host's answer, once it has one.
-    pub(super) fn poll_disc_game(&mut self) {
+    pub(super) fn poll_disc_game(&mut self, host: &dyn Host) {
         let Some(view) = &mut self.disc_game else {
             return;
         };
@@ -176,6 +283,17 @@ impl ConfigUi {
         view.asking = None;
         let on_installer = view.focus == DiscRow::Installer;
         match answer {
+            DiscAnswer::Existing(id) => {
+                self.disc_game = None;
+                self.refresh_games(host);
+                if let Some(i) = self.games.iter().position(|g| g.id == id) {
+                    self.row = i;
+                    self.info("Already listed. Enter starts it. F2 saves changes while playing.");
+                } else {
+                    self.error("The profile changed. Pick the folder again.");
+                }
+                return;
+            }
             DiscAnswer::Made(made) => {
                 view.several.clear();
                 view.made = Some(made);
@@ -183,6 +301,11 @@ impl ConfigUi {
             DiscAnswer::Several(games) => {
                 view.made = None;
                 view.several = games;
+            }
+            DiscAnswer::LookupFailed(e) => {
+                view.made = None;
+                view.failed = Some(e);
+                view.can_use_local = true;
             }
             DiscAnswer::Failed(e) => {
                 view.made = None;
@@ -216,9 +339,12 @@ impl ConfigUi {
                     .installers
                     .iter()
                     .position(|i| Some(i) == made.installer.as_ref())
-                    .unwrap_or(0) as isize;
-                let dir = if key == UiKey::Left { -1 } else { 1 };
-                let next = made.installers[(at + dir).rem_euclid(n) as usize].clone();
+                    .map(|i| i as isize);
+                let next = match key {
+                    UiKey::Left => at.unwrap_or(0) - 1,
+                    _ => at.unwrap_or(-1) + 1,
+                };
+                let next = made.installers[next.rem_euclid(n) as usize].clone();
                 // The game the almanac found stays, without searching again.
                 view.request.slug = view.request.slug.take().or(made.slug.clone());
                 view.request.installer = Some(next);
@@ -232,6 +358,7 @@ impl ConfigUi {
                 ask(view, host);
             }
             (UiKey::Enter, DiscRow::OwnSettings) => {
+                view.request.slug = None;
                 view.request.offline = true;
                 ask(view, host);
             }
@@ -246,16 +373,16 @@ impl ConfigUi {
                         if let Some(i) = self.games.iter().position(|g| g.id == id) {
                             self.row = i;
                         }
-                        let first = match &made.installer {
-                            Some(installer) => format!("its first start runs {}", installer),
-                            None => "it starts at the prompt".to_string(),
-                        };
-                        self.info(format!(
-                            "{} has its profile: Enter starts it, and {}",
-                            made.name, first
-                        ));
+                        let mut message = format!("{} has its profile: Enter starts it", made.name);
+                        if let Some(installer) = &made.installer {
+                            message.push_str(&format!(", and its first start runs {installer}"));
+                        }
+                        self.info(message);
                     }
-                    Err(e) => self.error(e),
+                    Err(e) => {
+                        self.refresh_games(host);
+                        self.error(e);
+                    }
                 }
             }
             _ => {}
@@ -373,10 +500,7 @@ impl ConfigUi {
             };
             field(g, &mut row, "Settings", &almanac, draw::TEXT);
             if let Some(profile) = made.files.first() {
-                let mut text = profile.path.display().to_string();
-                if made.replaces {
-                    text.push_str(" (replaces it)");
-                }
+                let text = profile.path.display().to_string();
                 field(g, &mut row, "Profile", &text, draw::TEXT);
             }
         }
@@ -412,17 +536,17 @@ impl ConfigUi {
                         Some(year) => format!("{} ({})", game.name, year),
                         None => game.name.clone(),
                     };
-                    (DiscRow::Game(i), text)
+                    (DiscRow::Game(i), format!("{}  [{}]", text, game.slug))
                 })
                 .collect();
             lines.push((
                 DiscRow::OwnSettings,
                 "None of these: Rust-DOS's own settings".to_string(),
             ));
-            for (target, text) in lines {
-                if row >= content.end.saturating_sub(3) {
-                    break;
-                }
+            let room = content.end.saturating_sub(row + 3);
+            let focus = lines.iter().position(|(r, _)| *r == view.focus).unwrap_or(0);
+            let first = (focus + 1).saturating_sub(room);
+            for (target, text) in lines.into_iter().skip(first).take(room) {
                 if view.focus == target {
                     g.background(4, row, end - 4, draw::SELECT);
                 }
@@ -456,12 +580,13 @@ impl ConfigUi {
         }
         // The buttons, under the rest or at the bottom.
         let row = (row + 1).min(content.end.saturating_sub(1));
-        let mut col = value_col;
+        let mut col = if view.can_use_local { 4 } else { value_col };
         let buttons: Vec<(DiscRow, &str)> = view
             .rows()
             .into_iter()
             .filter_map(|r| match r {
                 DiscRow::Create => Some((r, "[ Create ]")),
+                DiscRow::OwnSettings if view.can_use_local => Some((r, "[ Use local settings ]")),
                 DiscRow::Cancel => Some((r, "[ Cancel ]")),
                 _ => None,
             })
@@ -493,6 +618,7 @@ impl ConfigUi {
 /// own.
 fn ask(view: &mut DiscView, host: &mut dyn Host) {
     view.failed = None;
+    view.can_use_local = false;
     view.several.clear();
     let job = match host.disc_game(&view.request) {
         Ok(job) => job,
@@ -511,7 +637,10 @@ fn ask(view: &mut DiscView, host: &mut dyn Host) {
         });
     match spawned {
         Ok(_) => view.asking = Some(answer),
-        Err(e) => view.failed = Some(format!("Can't make the profile: {}", e)),
+        Err(e) => {
+            view.made = None;
+            view.failed = Some(format!("Can't make the profile: {}", e));
+        }
     }
     view.settle_focus();
 }

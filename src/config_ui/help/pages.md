@@ -150,8 +150,11 @@ game by that name. The profile mounts the images as D:, and the
   picks another program on the disc: the one the disc's autorun opens
   is often a menu, and `SETUP.EXE` the setup itself.
 - When the almanac has several games of the name, pick yours. *None of
-  these* uses Rust-DOS's own settings for the game.
-- **Create** writes the profile, which the Games page lists.
+  these* uses Rust-DOS's own settings for the game. If the lookup fails,
+  choose *Use local settings* to continue without the almanac.
+- **Create** writes a new profile. If the folder already has one, the
+  Games page selects it. Press **Enter** to start it and **F2** while
+  playing to save changes to that profile.
 
 Until the profile has a `[launch]` section that names the game's
 program, each start runs the setup.

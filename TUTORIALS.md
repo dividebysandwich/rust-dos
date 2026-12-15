@@ -611,13 +611,16 @@ The settings window makes the same profile without the command line:
    the game, its discs, the setup, the almanac's page its settings come
    from, and where the profile goes. When the almanac has several games
    of the name, it lists them: pick yours, or *None of these* for
-   Rust-DOS's own settings.
+   Rust-DOS's own settings. If the lookup fails, choose *Use local
+   settings* to continue without the almanac.
 4. On *Installer*, **Left** and **Right** pick another program on the
    disc, as `--installer` does in step 3. For Enemy Infestation, pick
    `D:\SETUP.EXE`.
 5. **Create** writes the profile and makes the empty `installed`
    folder, and the Games page lists it. **Enter** starts it, and the
-   setup runs as in step 6.
+   setup runs as in step 6. If the folder already has a profile, the
+   Games page selects it. Press **Enter** to start it and **F2** while
+   playing to save changes to that profile.
 
 The window doesn't ask for the game's program, so the profile runs the
 setup each time it starts. Once the game is installed, finish it as

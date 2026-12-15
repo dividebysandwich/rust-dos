@@ -4069,7 +4069,6 @@ fn enemy_infestation(installer: &str) -> DiscGame {
             text: format!("[autoexec]\n{}\n", installer),
         }],
         c_folder: Some("/games/Enemy Infestation (1998)/installed".into()),
-        replaces: false,
         notes: vec![format!(
             "The game's program isn't known yet, so the profile runs {}",
             installer
@@ -4230,6 +4229,95 @@ fn a_name_the_almanac_has_several_games_of_is_picked_or_left() {
     keys(&mut ui, &mut host, &[Down, Down, Enter]);
     let request = host.disc_requests.last().unwrap();
     assert!(request.offline && request.slug.is_none(), "{request:?}");
+}
+
+#[test]
+fn a_long_disc_game_list_shows_the_selected_slug_and_local_choice() {
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    let games = (0..30)
+        .map(|i| crate::almanac::GameSummary {
+            slug: format!("outlaws-{i}"),
+            name: "Outlaws".into(),
+            year: Some(1997),
+            rating: Default::default(),
+        })
+        .collect();
+    host.disc_answers = vec![
+        DiscAnswer::Several(games),
+        DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE")),
+    ];
+    ui.open_disc_game("/games/Outlaws".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    keys(&mut ui, &mut host, &[Up, Up]);
+    assert!(disc_screen(&mut ui).contains("None of these"));
+    ui.key(Up, &mut host);
+    assert!(disc_screen(&mut ui).contains("Outlaws (1997)  [outlaws-29]"));
+    ui.key(Enter, &mut host);
+    assert_eq!(
+        host.disc_requests.last().unwrap().slug.as_deref(),
+        Some("outlaws-29")
+    );
+    disc_settled(&mut ui, &mut host);
+}
+
+#[test]
+fn a_failed_lookup_allows_local_settings() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    host.disc_answers = vec![
+        DiscAnswer::LookupFailed("Network unavailable".into()),
+        DiscAnswer::Made(enemy_infestation("D:\\AUTO.EXE")),
+    ];
+    ui.open_disc_game("/games/Game".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    let shown = disc_screen(&mut ui);
+    assert!(shown.contains("Network unavailable") && shown.contains("[ Use local settings ]"));
+    ui.key(UiKey::Enter, &mut host);
+    assert!(host.disc_requests[1].offline);
+    disc_settled(&mut ui, &mut host);
+    let shown = disc_screen(&mut ui);
+    assert!(shown.contains("[ Create ]"), "{shown}");
+}
+
+#[test]
+fn a_folder_with_a_profile_selects_it_in_games_without_writing() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    for id in ["other", "mine"] {
+        host.games.push(GameEntry {
+            id: id.into(),
+            name: id.into(),
+            command: String::new(),
+        });
+    }
+    host.disc_answers = vec![DiscAnswer::Existing("mine".into())];
+    ui.open_disc_game("/games/Game".into(), &mut host);
+    disc_settled(&mut ui, &mut host);
+    assert!(ui.disc_game.is_none() && host.disc_added.is_empty());
+    assert_eq!(ui.games[ui.row].id, "mine");
+    assert!(status(&ui).0.contains("F2"));
+}
+
+#[test]
+fn a_disc_preview_never_overwrites_a_profile_created_in_the_meantime() {
+    use std::fs;
+    let mut profile = enemy_infestation("D:\\AUTO.EXE");
+    let dir = crate::test_dir::path("competing-previews");
+    let path = dir.join("new.conf");
+    profile.files[0].path = path.clone();
+    profile.c_folder = None;
+    let mut other = profile.clone();
+    other.files[0].text = "first writer".into();
+    assert_eq!(other.save().unwrap(), "new");
+    let error = profile.save().unwrap_err();
+    assert!(error.contains("Games list"), "{error}");
+    assert_eq!(fs::read_to_string(path).unwrap(), "first writer");
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
 }
 
 #[test]

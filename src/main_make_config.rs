@@ -130,7 +130,6 @@ pub(crate) struct Made {
     /// The folder that is C:, which has to be there.
     pub(crate) c_folder: Option<PathBuf>,
     pub(crate) outcome: Outcome,
-    pub(crate) notes: Vec<Note>,
 }
 
 /// Why `one` made nothing.
@@ -139,6 +138,7 @@ pub(crate) enum MakeError {
     /// The almanac has several games for the name: the message, and the
     /// games to pick one from (`--slug`).
     Several(String, Vec<almanac::GameSummary>),
+    Lookup(String),
     Failed(String),
 }
 
@@ -157,7 +157,10 @@ impl From<&str> for MakeError {
 impl std::fmt::Display for MakeError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            MakeError::Several(message, _) | MakeError::Failed(message) => f.write_str(message),
+            MakeError::Several(message, _) | MakeError::Lookup(message) => {
+                write!(f, "{} (--offline asks the almanac nothing)", message)
+            }
+            MakeError::Failed(message) => f.write_str(message),
         }
     }
 }
@@ -170,10 +173,12 @@ fn one_printed(
     dir: &Path,
     ask: bool,
 ) -> Result<Outcome, String> {
-    let made = one(config, make, dir, ask).map_err(|e| e.to_string())?;
-    for note in &made.notes {
+    let mut notes = Vec::new();
+    let result = one(config, make, dir, ask, &mut notes);
+    for note in notes {
         eprintln!("rust-dos make-config: {}", note.text());
     }
+    let made = result.map_err(|e| e.to_string())?;
     if make.dry_run {
         if !make.all {
             for file in &made.files {
@@ -243,12 +248,12 @@ pub(crate) fn one(
     make: &MakeConfigArgs,
     dir: &Path,
     ask: bool,
+    notes: &mut Vec<Note>,
 ) -> Result<Made, MakeError> {
     let dir = absolute(dir)?;
     if !dir.is_dir() {
         return Err(format!("{} isn't a folder", dir.display()).into());
     }
-    let mut notes = Vec::new();
     // A DOSBox game in the eXo layout: its dosbox.conf, imported.
     let dosbox = match make.profile == Profile::Exo && make_config::is_exo_dosbox(&dir) {
         true => Some(make_config::exo_dosbox(&dir)?),
@@ -299,7 +304,7 @@ pub(crate) fn one(
         },
         None => Vec::new(),
     };
-    let installer = match (&make.installer, game.discs.first()) {
+    let mut installer = match (&make.installer, game.discs.first()) {
         (Some(value), disc) => {
             let path = launch::dos_path(value)?;
             if let Some(disc) = disc {
@@ -316,7 +321,6 @@ pub(crate) fn one(
             path.clone()
         }),
     };
-    let installers: Vec<String> = found.into_iter().map(|(path, _)| path).collect();
     let mut slug = None;
     // The folder the game runs in, given: an empty one is the program's
     // own, and takes the place of one the lines or a [launch] there give.
@@ -364,19 +368,13 @@ pub(crate) fn one(
                 }
             }
             Ok(None) => notes.push(Note::NotInAlmanac { name: game.name.clone() }),
-            Err(MakeError::Several(e, games)) => {
-                let message = format!("{} (--offline asks the almanac nothing)", e);
-                return Err(MakeError::Several(message, games));
-            }
-            Err(e) => return Err(format!("{} (--offline asks the almanac nothing)", e).into()),
+            Err(MakeError::Failed(e)) => return Err(MakeError::Lookup(e)),
+            Err(e) => return Err(e),
         }
     }
     let windows = over.iter().any(|s| {
         s.key.eq_ignore_ascii_case("win32") && s.value.eq_ignore_ascii_case("true")
     });
-    if windows {
-        platform = "win32".to_string();
-    }
     // The folder that is C:, which the installer writes into, and which
     // has to be there. A DOSBox game's drives are the ones its dosbox.conf
     // mounts.
@@ -449,7 +447,17 @@ pub(crate) fn one(
             // the [autoexec] lines as they are.
             (Some(launch), None) => from_existing = Some(Ok(Split { setup: lines, launch })),
             (Some(_), Some(_)) => game.setup = lines,
-            (None, _) => commands = Some((path, lines)),
+            (None, _) => {
+                let saved = make_config::generated_installer(&text, &lines, &found);
+                if let Some((path, kind)) = saved {
+                    if make.installer.is_none() {
+                        installer = Some(path.clone());
+                        platform.clone_from(kind);
+                    }
+                } else {
+                    commands = Some((path, lines));
+                }
+            }
         }
     }
     if let Some((source, lines)) = commands.filter(|(_, lines)| !lines.is_empty()) {
@@ -466,6 +474,9 @@ pub(crate) fn one(
             (Ok(None), Some(_)) => notes.push(Note::OwnCommands { source }),
         }
     }
+    if windows {
+        platform = "win32".to_string();
+    }
     game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
 
     // Whether the game closes Rust-DOS when it ends, where nothing says:
@@ -475,7 +486,6 @@ pub(crate) fn one(
         Some(d) => d.exits,
         None => make.profile == Profile::Exo,
     };
-    let installer_taken = installer.clone();
     let (start, outcome) = match (from_existing, &make.game_program, installer) {
         (Some(Ok(split)), _, installer) => {
             game.setup = split.setup;
@@ -518,6 +528,11 @@ pub(crate) fn one(
         }
         (None, None, None) => (Start::Prompt, Outcome::Prompt),
     };
+    let installer_taken = match &start {
+        Start::Launch(launch) => launch.installer.clone(),
+        Start::Installer(path) => Some(path.clone()),
+        Start::Autoexec(_) | Start::Prompt => None,
+    };
     game.start = start;
 
     let files = match (make.profile, &dosbox, rust_dos_path) {
@@ -533,13 +548,12 @@ pub(crate) fn one(
     Ok(Made {
         name: game.name,
         discs: game.discs,
-        installers,
+        installers: found.into_iter().map(|(path, _)| path).collect(),
         installer: installer_taken,
         slug,
         files,
         c_folder,
         outcome,
-        notes,
     })
 }
 
@@ -583,6 +597,18 @@ fn ask_almanac(
 /// command's options, as the work to run on a thread of its own.
 pub(crate) fn disc_job(library: PathBuf, request: DiscRequest) -> DiscJob {
     Box::new(move || {
+        // An existing profile belongs to the Games list. Find it by
+        // its C: before asking the almanac or reading the disc.
+        if let Some(installed) = Profile::RustDos.c_folder(&request.dir, None)
+            && let Some(path) = make_config::existing_profile(&installed, &library)
+            && let Some(id) = path.file_stem().and_then(|s| s.to_str())
+        {
+            return DiscAnswer::Existing(id.to_string());
+        }
+        let discs = make_config::discs_in(&request.dir);
+        if discs.is_empty() {
+            return DiscAnswer::Failed(format!("{} has no disc images", request.dir.display()));
+        }
         let make = MakeConfigArgs {
             profile: Profile::RustDos,
             dir: request.dir.clone(),
@@ -591,7 +617,7 @@ pub(crate) fn disc_job(library: PathBuf, request: DiscRequest) -> DiscJob {
             slug: request.slug.clone(),
             program: None,
             offline: request.offline,
-            discs: Vec::new(),
+            discs,
             installed: None,
             game_program: None,
             game_folder: None,
@@ -603,8 +629,17 @@ pub(crate) fn disc_job(library: PathBuf, request: DiscRequest) -> DiscJob {
             all: false,
             dry_run: true,
         };
-        match one(None, &make, &request.dir, !request.offline) {
-            Ok(made) => DiscAnswer::Made(disc_game(made)),
+        let mut notes = Vec::new();
+        match one(None, &make, &request.dir, !request.offline, &mut notes) {
+            Ok(made) if made.outcome == Outcome::Prompt => DiscAnswer::Failed(
+                notes
+                    .iter()
+                    .find(|n| matches!(n, Note::Unreadable { .. }))
+                    .map(Note::text)
+                    .unwrap_or_else(|| "No installer found on the first disc".into()),
+            ),
+            Ok(made) => DiscAnswer::Made(disc_game(made, &notes)),
+            Err(MakeError::Lookup(e)) => DiscAnswer::LookupFailed(e),
             Err(MakeError::Several(_, games)) => DiscAnswer::Several(games),
             Err(MakeError::Failed(e)) => DiscAnswer::Failed(e),
         }
@@ -612,9 +647,8 @@ pub(crate) fn disc_job(library: PathBuf, request: DiscRequest) -> DiscJob {
 }
 
 /// What the window shows of `made`, its notes in the window's words.
-fn disc_game(made: Made) -> DiscGame {
-    let mut notes: Vec<String> = made
-        .notes
+fn disc_game(made: Made, found: &[Note]) -> DiscGame {
+    let mut notes: Vec<String> = found
         .iter()
         .map(|note| match note {
             Note::Unreadable { disc, error } => {
@@ -639,24 +673,59 @@ fn disc_game(made: Made) -> DiscGame {
              starts it",
             installer
         )),
-        Outcome::Prompt => notes.push(
-            "Neither the game's program nor an installer was found: the profile starts at \
-             the prompt"
-                .to_string(),
-        ),
+        Outcome::Prompt => unreachable!("a game profile needs a start"),
         Outcome::OwnStart => notes.extend(made.outcome.note()),
         Outcome::Launch => {}
     }
-    let replaces = made.files.first().is_some_and(|f| f.path.exists());
     DiscGame {
         name: made.name,
         discs: made.discs,
-        installers: made.installers,
+        installers: if made.outcome == Outcome::OwnStart {
+            Vec::new()
+        } else {
+            made.installers
+        },
         installer: made.installer,
         slug: made.slug,
         files: made.files,
         c_folder: made.c_folder,
-        replaces,
         notes,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disc_job_finds_the_existing_profile_by_drive_before_lookup() {
+        let dir = crate::test_dir::path("existing-disc-game");
+        let library = dir.join("config");
+        let games = library.join("games");
+        std::fs::create_dir_all(&games).unwrap();
+        let profile = games.join("different-name.conf");
+        let text = format!("[drives]\nC=\"{}\"\n", dir.join("installed").display());
+        std::fs::write(&profile, &text).unwrap();
+        let request = DiscRequest {
+            dir,
+            ..Default::default()
+        };
+        assert_eq!(disc_job(library, request)(), DiscAnswer::Existing("different-name".into()));
+        assert_eq!(std::fs::read_to_string(profile).unwrap(), text);
+    }
+
+    #[test]
+    fn disc_job_rejects_empty_folders_and_unreadable_images_without_a_start() {
+        let dir = crate::test_dir::path("empty-disc-folder");
+        std::fs::create_dir_all(&dir).unwrap();
+        let request = DiscRequest {
+            dir: dir.clone(),
+            offline: true,
+            ..Default::default()
+        };
+        let preview = || disc_job(dir.join("config"), request.clone())();
+        assert!(matches!(preview(), DiscAnswer::Failed(e) if e.contains("no disc images")));
+        std::fs::write(dir.join("broken.iso"), b"").unwrap();
+        assert!(matches!(preview(), DiscAnswer::Failed(e) if e.contains("broken.iso")));
     }
 }

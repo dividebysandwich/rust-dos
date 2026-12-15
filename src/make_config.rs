@@ -583,11 +583,7 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
     match &game.start {
         Start::Launch(launch) => out.push_str(&launch.to_section()),
         Start::Installer(installer) => {
-            out.push_str(
-                "# The game's program isn't known yet: after the install, put it in\n\
-                 # a [launch] section, with installer= this one, in place of these\n\
-                 # lines.\n",
-            );
+            out.push_str(INSTALLER_NOTE);
             out.push_str("[autoexec]\n");
             for line in installer_commands(installer) {
                 out.push_str(&line);
@@ -609,6 +605,23 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
         out.pop();
     }
     out
+}
+
+const INSTALLER_NOTE: &str = "# The game's program isn't known yet: after the install, put it in\n\
+    # a [launch] section, with installer= this one, in place of these\n\
+    # lines.\n";
+
+/// Recognize an untouched installer block and recover the choice and
+/// its platform. A hand-written start on D: may be the game itself.
+pub fn generated_installer<'a>(
+    text: &str,
+    lines: &[String],
+    installers: &'a [(String, String)],
+) -> Option<&'a (String, String)> {
+    if !text.replace("\r\n", "\n").contains(INSTALLER_NOTE) {
+        return None;
+    }
+    installers.iter().find(|(path, _)| installer_commands(path) == lines)
 }
 
 /// The commands that run the installer at `installer`, a DOS path, from
@@ -1340,12 +1353,28 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 /// replaces it, else `<id>.conf` with an id from the name that no file
 /// there has.
 pub fn rust_dos_path(name: &str, installed: &Path, config_dir: &Path) -> PathBuf {
-    let games = config_dir.join("games");
     let mut taken = Vec::new();
+    find_profile(installed, config_dir, |stem| taken.push(stem)).unwrap_or_else(|| {
+        config_dir.join("games").join(format!("{}.conf", crate::games::slug(name, &taken)))
+    })
+}
+
+/// The profile already using this C: folder. Finding it needs no
+/// game name or almanac lookup.
+pub fn existing_profile(installed: &Path, config_dir: &Path) -> Option<PathBuf> {
+    find_profile(installed, config_dir, |_| {})
+}
+
+fn find_profile(
+    installed: &Path,
+    config_dir: &Path,
+    mut taken: impl FnMut(String),
+) -> Option<PathBuf> {
+    let games = config_dir.join("games");
     if let Ok(entries) = std::fs::read_dir(&games) {
         for path in entries.flatten().map(|e| e.path()) {
             if let Some(stem) = path.file_stem() {
-                taken.push(stem.to_string_lossy().to_string());
+                taken(stem.to_string_lossy().to_string());
             }
             if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("conf")) {
                 continue;
@@ -1353,11 +1382,11 @@ pub fn rust_dos_path(name: &str, installed: &Path, config_dir: &Path) -> PathBuf
             let Ok(bytes) = std::fs::read(&path) else { continue };
             let config = crate::config::parse(&crate::dosstr::decode_cp437(&bytes), &games, None);
             if config.drive(2).is_some_and(|c| same_folder(&c.path, installed)) {
-                return path;
+                return Some(path);
             }
         }
     }
-    games.join(format!("{}.conf", crate::games::slug(name, &taken)))
+    None
 }
 
 /// The file of the `rust-dos` profile, at `path` (`rust_dos_path`).

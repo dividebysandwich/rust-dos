@@ -667,7 +667,7 @@ impl ConfigUi {
         self.poll_scenes(host);
         self.poll_phonebook();
         self.poll_almanac();
-        self.poll_disc_game();
+        self.poll_disc_game(host);
     }
 
     /// Download the AWE32's ROM on a thread of its own, into rust-dos's

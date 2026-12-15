@@ -1021,10 +1021,7 @@ impl Host for MainHost<'_, '_> {
     }
 
     fn add_disc_game(&mut self, game: &config_ui::DiscGame) -> Result<String, String> {
-        let id = game.id().ok_or("There is no profile to write")?;
-        // The window said when it replaces one made for the folder before.
-        rust_dos::make_config::write(&game.files, game.c_folder.as_deref(), true, |_| {})?;
-        Ok(id)
+        game.save()
     }
 
     fn current_directory(&self) -> String {
