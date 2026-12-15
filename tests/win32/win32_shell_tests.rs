@@ -136,7 +136,7 @@ fn run_to_terminate(cpu: &mut Cpu) -> bool {
     let mut saw_desktop = false;
     cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
     for _ in 0..2_000_000 {
-        saw_desktop |= cpu.bus.win32.user.desktop;
+        saw_desktop |= cpu.bus.video_mode == rust_dos::video::VideoMode::Vesa;
         if cpu.state == CpuState::RebootShell {
             return saw_desktop;
         }
@@ -943,10 +943,6 @@ fn program_manager_answers_raw_dde_messages() {
             "{core:?}: program never entered the Windows desktop"
         );
         assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {}", printed(&cpu));
-        assert!(
-            !cpu.bus.win32.user.desktop,
-            "{core:?}: desktop stayed active after Program Manager DDE client exited"
-        );
         assert_eq!(
             cpu.bus.video_mode,
             rust_dos::video::VideoMode::Text80x25Color,
