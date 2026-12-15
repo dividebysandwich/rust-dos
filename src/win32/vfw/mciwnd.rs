@@ -373,8 +373,8 @@ fn give_text(cpu: &mut Cpu, at: u32, size: u32, text: &str) -> Option<()> {
     write_text(cpu, at, size, text)
 }
 
-fn timers(cpu: &Cpu, hwnd: u32) -> (u32, u32) {
-    crate::win32::process_ref(cpu)
+fn timers(cpu: &mut Cpu, hwnd: u32) -> (u32, u32) {
+    crate::win32::process(cpu)
         .vfw
         .mciwnd_timers
         .0
