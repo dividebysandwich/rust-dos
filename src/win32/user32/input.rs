@@ -1331,9 +1331,15 @@ pub fn asks_hit_test(state: &State, m: &Msg) -> bool {
 }
 
 /// Retarget a mouse message whose original window passed the hit on.
-/// The new window can still put the hit elsewhere with WM_NCHITTEST.
+/// The new window can still put the hit elsewhere with WM_NCHITTEST. A
+/// client message keeps the buttons and keys it was queued with: on
+/// Windows 98 SE a right press, its release and a left press queued
+/// before the first read reach the window behind a transparent popup
+/// with MK_RBUTTON, nothing and MK_LBUTTON, as they reach an opaque window
+/// (probe-input-state/routes3.c, "through popup buttons").
 pub(super) fn retarget_mouse(state: &State, mut m: Msg, hwnd: u32) -> Msg {
-    let offset = m.message - if m.message >= WM_MOUSEMOVE {
+    let was_client = m.message >= WM_MOUSEMOVE;
+    let offset = m.message - if was_client {
         WM_MOUSEMOVE
     } else {
         WM_NCMOUSEMOVE
@@ -1343,7 +1349,9 @@ pub(super) fn retarget_mouse(state: &State, mut m: Msg, hwnd: u32) -> Msg {
     if hit == HTCLIENT {
         let (cx, cy) = state.client_origin(hwnd);
         m.message = WM_MOUSEMOVE + offset;
-        m.wparam = mk_flags(&state.input);
+        if !was_client {
+            m.wparam = mk_flags(&state.input);
+        }
         m.lparam = super::make_long(m.x - cx, m.y - cy);
     } else {
         m.message = WM_NCMOUSEMOVE + offset;
@@ -4473,9 +4481,11 @@ mod tests {
 
     /// A key queued for a window that is destroyed goes to the focus of
     /// its own thread's queue, also when another thread has the
-    /// foreground, as on Windows 98 SE (probe-input-state/queues.c,
-    /// "after destroy"). The key used to look for the foreground queue's
-    /// focus, and a thread in the background lost it.
+    /// foreground, as on Windows 98 SE (probe-input-state/routes3.c, "A
+    /// destroyed, other thread in front": target=C, the thread's focus,
+    /// with another thread's window in the foreground). The key used to
+    /// look for the foreground queue's focus, and a thread in the
+    /// background lost it.
     #[test]
     fn a_key_for_a_destroyed_window_goes_to_its_threads_focus() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -4487,9 +4497,13 @@ mod tests {
     }
 
     /// A key thrown away, as one for a destroyed window is once its
-    /// thread has no focus left, moves the key state as one a peek drops
-    /// does: a lost WM_KEYUP doesn't leave GetKeyState with the key held
-    /// down for good.
+    /// thread has no window to take it, moves the key state as one a
+    /// hook throws away does. On Windows 98 SE a key down queued for the
+    /// thread's last window, which went before the thread read it, isn't
+    /// returned, and GetKeyState then has the key down
+    /// (probe-input-state/routes3.c, "key for the last window": got=0
+    /// state=ff80). So a lost WM_KEYUP doesn't leave GetKeyState with the
+    /// key held down for good.
     #[test]
     fn a_key_up_thrown_away_lets_the_key_go() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -4501,6 +4515,101 @@ mod tests {
         assert_eq!(message::peek_message(&mut cpu, &args), Some(FALSE));
         assert!(user(&mut cpu).queue(2).is_some_and(|q| q.input.is_empty()));
         assert_eq!(user(&mut cpu).input.key(b'A' as usize) & 0x80, 0);
+    }
+
+    /// A thread with a root window and its children `a` and `b`, the
+    /// foreground, and a key for `a` queued, which the thread then reads.
+    /// The focus and active window are what `focus` and `active` say.
+    fn a_key_read_with(cpu: &mut Cpu, focus: usize, active: usize) -> (Vec<u32>, Msg) {
+        message::tests::process_with_threads(cpu, &[1]);
+        let state = user(cpu);
+        let window = |parent| window::Window {
+            tid: 1,
+            parent,
+            ..window::Window::default()
+        };
+        assert_eq!(state.new_window(window(0)), Some(DESKTOP));
+        let root = state.new_window(window(DESKTOP)).expect("a window");
+        let a = state.new_window(window(root)).expect("a window");
+        let b = state.new_window(window(root)).expect("a window");
+        let windows = vec![0, root, a, b];
+        state.desktop = true;
+        state.input.foreground = 1;
+        state.activation_mut(1).focus = windows[focus];
+        state.activation_mut(1).active = windows[active];
+        state.queue_mut(1).input.push_back(Msg {
+            hwnd: a,
+            message: WM_KEYDOWN,
+            wparam: b'A' as u32,
+            ..Msg::default()
+        });
+        let args = [0x10000, 0, 0, 0, 1];
+        assert_eq!(message::peek_message(cpu, &args), Some(TRUE));
+        let words: Vec<u32> = (0..7).map(|k| cpu.bus.guest_read_32(0x10000 + 4 * k)).collect();
+        (windows, Msg::from_words(&words))
+    }
+
+    /// Windows 98 SE gives a queued key to the focus the thread has when
+    /// it reads the key, though the window that had the focus when the
+    /// key came still lives (probe-input-state/routes3.c, "live A, focus
+    /// B": target=B; details.c, "live child": target=C). The key went to
+    /// the window it was queued for.
+    #[test]
+    fn a_key_goes_to_the_focus_the_thread_has_when_it_reads_it() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (windows, m) = a_key_read_with(&mut cpu, 3, 1);
+        assert_eq!((m.hwnd, m.message), (windows[3], WM_KEYDOWN));
+    }
+
+    /// With no focus, Windows 98 SE gives a queued key to the active
+    /// window as WM_SYSKEYDOWN (probe-input-state/routes3.c, "live A, no
+    /// focus": msg=0104 target=R), as Microsoft's documentation of
+    /// WM_SYSKEYDOWN says. It went to the window it was queued for as
+    /// WM_KEYDOWN.
+    #[test]
+    fn a_key_with_no_focus_goes_to_the_active_window_as_a_system_key() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (windows, m) = a_key_read_with(&mut cpu, 0, 1);
+        assert_eq!((m.hwnd, m.message), (windows[1], WM_SYSKEYDOWN));
+    }
+
+    /// A client click that a transparent popup passes on to the window
+    /// behind it keeps the buttons it was queued with: on Windows 98 SE a
+    /// right press, its release and a left press, queued before the
+    /// first read, reach that window with MK_RBUTTON, nothing and
+    /// MK_LBUTTON (probe-input-state/routes3.c, "through popup buttons").
+    /// The press took the buttons the devices had as the thread read it,
+    /// MK_LBUTTON from the left press behind it.
+    #[test]
+    fn a_click_passed_on_keeps_the_buttons_it_was_queued_with() {
+        use message::WM_RBUTTONDOWN;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let screen = Rect::new(0, 0, 640, 480);
+        let window = |parent| window::Window {
+            rect: screen,
+            client: screen,
+            style: WS_VISIBLE,
+            parent,
+            tid: 1,
+            ..window::Window::default()
+        };
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(window(0)), Some(DESKTOP));
+        let back = state.new_window(window(DESKTOP)).expect("a window");
+        state.desktop = true;
+        state.input.set_async(VK_LBUTTON, true);
+        let press = Msg {
+            message: WM_RBUTTONDOWN,
+            wparam: MK_RBUTTON,
+            x: 100,
+            y: 100,
+            ..Msg::default()
+        };
+        let passed = retarget_mouse(state, press, back);
+        assert_eq!(
+            (passed.hwnd, passed.message, passed.wparam),
+            (back, WM_RBUTTONDOWN, MK_RBUTTON)
+        );
     }
 
     #[test]

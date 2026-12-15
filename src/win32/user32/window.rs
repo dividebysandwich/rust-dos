@@ -3991,13 +3991,14 @@ fn child_at_in(state: &State, children: &[u32], x: i32, y: i32) -> Option<u32> {
 }
 
 /// Find the mouse target behind a transparent window: a top-level
-/// control, or a window the hit was passed on to that answered
-/// WM_NCHITTEST with HTTRANSPARENT. The search goes on among the
-/// window's siblings below it, and for a child ends at its parent, which
-/// holds the point, as Windows asks the windows at a point in z-order,
-/// children before their parent (Wine's WINPOS_WindowFromPoint). A
-/// window of another thread ends the search in this thread's queue. A
-/// disabled window blocks the search and is returned to the caller.
+/// control, or a window that answered WM_NCHITTEST with HTTRANSPARENT.
+/// The search goes on among the window's siblings below it, and for a
+/// child ends at its parent, which holds the point, as Windows 98 SE
+/// asks the windows at a point in z-order, children before their parent
+/// (probe-input-state/routes3.c, "transparent child over sibling":
+/// order=TU; "transparent child, no sibling": order=TP). A window of
+/// another thread ends the search in this thread's queue. A disabled
+/// window blocks the search and is returned to the caller.
 pub(super) fn behind_transparent(
     state: &State,
     mut hwnd: u32,
@@ -4513,13 +4514,13 @@ crate::state_fields!(Window {
 mod tests {
     use super::*;
 
-    /// A child that a click on a transparent popup was passed on to, and
-    /// that answers WM_NCHITTEST with HTTRANSPARENT, passes the click on
-    /// to its parent when no sibling below it is at the point, as Windows
-    /// asks the windows at a point in z-order, children before their
-    /// parent. The search used to look for the child among the desktop's
-    /// children, found nothing, and the click was thrown away. A
-    /// top-level window with nothing below it has nothing behind it.
+    /// A child that answers WM_NCHITTEST with HTTRANSPARENT passes the
+    /// click on to its parent when no sibling below it is at the point,
+    /// as Windows 98 SE does (probe-input-state/routes3.c, "transparent
+    /// child, no sibling": order=TP target=P). The search used to look for
+    /// the child among the desktop's children, found nothing, and the
+    /// click was thrown away. A top-level window with nothing below it
+    /// has nothing behind it.
     #[test]
     fn the_window_behind_a_transparent_child_is_its_parent() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
