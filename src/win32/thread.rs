@@ -1131,6 +1131,9 @@ pub fn hold_after_calls(cpu: &mut Cpu) {
 /// The running thread waits for `wait`, and another runs meanwhile. What
 /// the wait returns is in EAX when it goes on.
 pub fn block(cpu: &mut Cpu, wait: Wait) {
+    if wait.queue.is_none() {
+        super::user32::group::before_wait(cpu);
+    }
     for &id in &wait.objects {
         cpu.bus.win32.objects.hold(id);
     }

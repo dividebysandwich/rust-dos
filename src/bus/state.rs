@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 185;
-/// The W32 versions this rust-dos loads: 136 to 180 and its own (138's
+const WIN32_VERSION: u16 = 186;
+/// The W32 versions this rust-dos loads: 136 to 181 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -83,17 +83,18 @@ const WIN32_VERSION: u16 = 185;
 /// power-on, as they did when they were saved, 177's no Internet
 /// shortcuts, `shell32::SHORTCUT_SAVED`, 178's no date and time pickers or
 /// month calendars, `comctl32::DATETIME_SAVED`, 179's no Win16 codecs
-/// registered at run time, `win16::icm::SAVED`, and 180's no retained
-/// input status, record of which timers or waits the thread has seen,
-/// or APC re-entry for alertable message waits,
+/// registered at run time, `win16::icm::SAVED`, 180's no pending shortcut
+/// order, `comctl32::listview::LINKS_SAVED`, and 181's no retained input
+/// status, record of which timers or waits the thread has seen, or APC
+/// re-entry for alertable message waits,
 /// `user32::message::INPUT_STATUS_SAVED`).
-/// Versions 181 to 184 were used by drafts with different layouts.
+/// Versions 182 to 185 were used by drafts with different layouts.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 46] = [
+const WIN32_LOADS: [u16; 47] = [
     136,
     137,
     138,
@@ -139,6 +140,7 @@ const WIN32_LOADS: [u16; 46] = [
     178,
     179,
     180,
+    181,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1474,8 +1476,10 @@ mod tests {
         (178, 0xCF87_2191_AC1E_8E61), // Internet shortcuts (SHELL32)
         (179, 0xFA4F_45D1_80F0_BFB4), // date and time pickers and month calendars
         (180, 0x4D81_1F4B_D775_FEAC), // Win16 codec functions
+        (181, 0x14E8_449B_62B9_6313), // pending Program Manager shortcuts
         (184, 0x54C5_0649_2881_1F28), // per-queue paint status
         (185, 0xC438_10EF_A4F0_673A), // codecs and reviewed input queues
+        (186, 0xFA26_4F2D_DBB2_9D81), // pending shortcuts and input queues
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
