@@ -328,6 +328,9 @@ pub(super) fn alloc_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         let new = object::create(cpu, object::Kind::Dos { handle }, None);
         crate::win32::process(cpu).std[handle as usize] = new;
     }
+    let cp = crate::win32::nls::oem(cpu);
+    let process = crate::win32::process(cpu);
+    process.console_title.0 = Some(default_title(&process.name, cp));
     Some(TRUE)
 }
 
@@ -344,6 +347,7 @@ pub(super) fn free_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             crate::win32::process(cpu).std[i] = 0;
         }
     }
+    crate::win32::process(cpu).console_title.0 = None;
     Some(TRUE)
 }
 
@@ -507,7 +511,60 @@ pub(super) fn flush_console_input_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<
     Some(TRUE)
 }
 
-/// SetConsoleTitleA(title): there is no window to have it.
-pub(super) fn set_console_title(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// The W32 section that first keeps console titles and attachment.
+pub(in crate::win32) const TITLE_SAVED: u16 = 184;
+
+/// A console opens with the program name without its extension.
+pub(in crate::win32) fn default_title(name: &str, cp: crate::win32::nls::CodePage) -> Vec<u8> {
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    cp.encode(&stem.encode_utf16().collect::<Vec<_>>())
+}
+
+/// Older W32 sections kept the handles, but no console attachment.
+pub(in crate::win32) fn restore_titles(win32: &mut crate::win32::Win32) {
+    let cp = crate::win32::nls::of(win32.os_locale).oem();
+    for process in &mut win32.processes {
+        let had_console = process.std.iter().any(|&handle| {
+            process.handles.of(handle).is_some_and(|id| {
+                win32.objects.get(id).is_some_and(|object| {
+                    matches!(object.kind, object::Kind::Dos { handle: 0..=2 })
+                })
+            })
+        });
+        if had_console {
+            process.console_title.0 = Some(default_title(&process.name, cp));
+        }
+    }
+}
+
+/// Win98 SE copies all the bytes that fit, even if the buffer then
+/// has no room for a terminator. It returns the number copied.
+pub(super) fn get_console_title(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (buffer, size) = (args[0], args[1] as usize);
+    let Some(title) = crate::win32::process(cpu).console_title.0.as_ref() else {
+        set_error(cpu, ERROR_INVALID_FUNCTION);
+        return Some(0);
+    };
+    let len = title.len().min(size);
+    let mut bytes = title[..len].to_vec();
+    if len < size {
+        bytes.push(0);
+    }
+    cpu.bus.guest_write_bytes(buffer, &bytes);
+    Some(len as u32)
+}
+
+/// SetConsoleTitleA and GetConsoleTitleA use the console's code page.
+pub(super) fn set_console_title(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if crate::win32::process(cpu).console_title.0.is_none() {
+        set_error(cpu, ERROR_INVALID_FUNCTION);
+        return Some(FALSE);
+    }
+    // Win98 SE accepts longer strings and retains MAX_PATH - 1 bytes.
+    let title = cpu.bus.guest_read_asciiz(args[0], 259);
+    if cpu.bus.guest_faulted() {
+        return Some(FALSE);
+    }
+    crate::win32::process(cpu).console_title.0 = Some(title);
     Some(TRUE)
 }

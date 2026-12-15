@@ -4155,7 +4155,14 @@ fn a_directory_in_a_buffer_the_program_cant_reach_fails_the_call() {
 
 #[test]
 fn console_title_a_reads_the_title_set_by_the_guest() {
-    let names = ["SetConsoleTitleA", "GetConsoleTitleA"];
+    let names = [
+        "SetConsoleTitleA",
+        "GetConsoleTitleA",
+        "FreeConsole",
+        "SetLastError",
+        "GetLastError",
+        "AllocConsole",
+    ];
     let data = b"TitleProbe\0.............";
     let exe = program(&[("KERNEL32.DLL", &names)], data, |a, l| {
         let fail = a.create_label();
@@ -4170,6 +4177,34 @@ fn console_title_a_reads_the_title_set_by_the_guest() {
         expect_dword(a, fail, 3, l.at(11), u32::from_le_bytes(*b"Titl"))?;
         expect_dword(a, fail, 4, l.at(15), u32::from_le_bytes(*b"ePro"))?;
         expect_dword(a, fail, 5, l.at(19), u32::from_le_bytes(*b"be\0."))?;
+
+        // Win98 SE fills a short buffer without writing a terminator.
+        a.mov(dword_ptr(l.at(11)), 0x2e2e_2e2e)?;
+        a.push(3)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 6, 3)?;
+        expect_dword(a, fail, 7, l.at(11), u32::from_le_bytes(*b"Tit."))?;
+
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 8, 1)?;
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 9, 0)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 10, 1)?;
+        expect_dword(a, fail, 11, l.at(11), u32::from_le_bytes(*b"Tit."))?;
+
+        a.call(l.import(5))?;
+        expect_eax(a, fail, 12, 1)?;
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 13, 1)?;
+        expect_dword(a, fail, 14, l.at(11), u32::from_le_bytes(*b"T\0t."))?;
         end_checks(a, fail)
     });
     let (code, text) = run(Win98Se, "console_title_a", exe);

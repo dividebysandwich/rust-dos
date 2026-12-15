@@ -4,7 +4,7 @@
 pub(super) mod atom;
 pub(super) mod change;
 pub(crate) mod comm;
-mod console;
+pub(super) mod console;
 mod device;
 mod disk;
 pub(crate) use disk::{drives, free_space};
@@ -1056,6 +1056,7 @@ static APIS: &[Api] = &[
     // (flat.rs).
     stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
     stdcall("CreatePipe", 197, 4, pipe::create),
+    stdcall("GetConsoleTitleA", 340, 2, console::get_console_title),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

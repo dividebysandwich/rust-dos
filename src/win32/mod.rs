@@ -400,6 +400,8 @@ pub struct Process {
     /// Its handles, and those of standard input, output and error.
     handles: object::Handles,
     std: [u32; 3],
+    /// The console title in OEM bytes, present while it has a console.
+    console_title: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
     /// Its threads, and which of them runs, if the process does.
     pub(crate) threads: Vec<thread::Thread>,
     current: Option<usize>,
@@ -2104,7 +2106,12 @@ pub(crate) fn create_process_from(
     // event.
     let console = rust_dos_pe::Headers::parse(file)
         .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
-    if !console {
+    if console {
+        process.console_title.0 = Some(kernel32::console::default_title(
+            &process.name,
+            nls::of(win32.os_locale).oem(),
+        ));
+    } else {
         let idle = object::Kind::Event {
             manual: true,
             signaled: false,
@@ -2864,6 +2871,7 @@ crate::state_fields!(Process {
     winsock_startups,
     d3dxof,
     msxml,
+    console_title,
 } skip {
     file_apis_oem,
     older_images,
