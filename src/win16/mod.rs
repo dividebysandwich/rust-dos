@@ -30,6 +30,7 @@ mod kernel;
 pub(crate) mod ldt;
 mod local;
 mod lz;
+mod icm;
 mod mcidrv;
 mod message;
 mod misc;
@@ -117,6 +118,8 @@ pub struct State {
     pub wing_bitmaps: Vec<(u32, u32)>,
     /// MMSYSTEM's wave headers and callback calls (misc.rs).
     pub mmsystem: Mmsystem,
+    /// The callbacks and open codecs of MSVIDEO.
+    pub icm: crate::savestate::Since<{ icm::SAVED }, icm::Manager>,
     /// The blocks of linear memory DPMI function 0501h gave, by their
     /// addresses (their handles).
     pub dpmi_blocks: Vec<u32>,
@@ -806,7 +809,8 @@ crate::state_fields!(State {
     backs,
     exec32,
     win31_vmm,
-    last_task
+    last_task,
+    icm
 } skip {
     thhook_table
 });

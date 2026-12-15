@@ -1,0 +1,4 @@
+display=7 info=8 memory=7
+pen=1 brush=2 palette=4 font=3 bitmap=5 region=6 null=0
+clip=2 5x-3 set=FFFFFFFF read=FFFFFFFF rows=0/0/0
+done
