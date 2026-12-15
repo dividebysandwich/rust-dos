@@ -1,0 +1,115 @@
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+
+static FILE *log_file;
+
+static void query(const char *label, DWORD flags, const char *name,
+                  const char *windows, const char *app,
+                  UINT cur_size, UINT dest_size)
+{
+    char cur[128], dest[128];
+    DWORD result;
+    memset(cur, '.', sizeof(cur));
+    memset(dest, '.', sizeof(dest));
+    cur[sizeof(cur) - 1] = dest[sizeof(dest) - 1] = '\0';
+    result = VerFindFileA(flags, (LPSTR)name, (LPSTR)windows, (LPSTR)app,
+                          cur, &cur_size, dest, &dest_size);
+    cur[36] = dest[36] = '\0';
+    fprintf(log_file, "%s: flags=%lu cur=%u [%s] dest=%u [%s]\n",
+            label, (unsigned long)result, cur_size, cur, dest_size, dest);
+    fflush(log_file);
+}
+
+static HANDLE create(const char *path, DWORD share)
+{
+    return CreateFileA(path, GENERIC_WRITE, share, NULL, CREATE_NEW,
+                       FILE_ATTRIBUTE_NORMAL, NULL);
+}
+
+int main(void)
+{
+    const char *name = "VFP98.TMP";
+    const char *app = "C:\\PRB\\APP";
+    const char *win = "C:\\WINDOWS";
+    HANDLE file;
+    log_file = fopen("C:\\PRB\\PRB.TXT", "w");
+    if (!log_file)
+        return 1;
+    CreateDirectoryA(app, NULL);
+    CreateDirectoryA("C:\\PRB\\OTHER", NULL);
+    if (!SetCurrentDirectoryA("C:\\PRB\\OTHER"))
+        return 2;
+
+    query("shared absent", 1, name, win, app, 128, 128);
+    query("private absent", 0, name, win, app, 128, 128);
+    CreateDirectoryA("C:\\JANES", NULL);
+    CreateDirectoryA("C:\\JANES\\F15", NULL);
+    query("shared installer dir", 1, name, win, "C:\\Janes\\F15", 128, 128);
+    query("shared missing app", 1, name, win, "C:\\JANES\\NOEXIST", 128, 128);
+    query("private missing app", 0, name, win, "C:\\JANES\\NOEXIST", 128, 128);
+    query("private slash app", 0, name, win, "C:\\PRB\\APP\\", 128, 128);
+    query("shared cwd app", 1, name, win, ".", 128, 128);
+    query("private cwd app", 0, name, win, ".", 128, 128);
+    query("private empty app", 0, name, win, "", 128, 128);
+    query("shared empty app", 1, name, win, "", 128, 128);
+    query("private empty win", 0, name, "", app, 128, 128);
+    query("shared empty win", 1, name, "", app, 128, 128);
+    query("shared null win", 1, name, NULL, app, 128, 128);
+    query("private null win", 0, name, NULL, app, 128, 128);
+    query("shared null app", 1, name, win, NULL, 128, 128);
+    query("private null app", 0, name, win, NULL, 128, 128);
+    query("shared empty name", 1, "", win, app, 128, 128);
+    query("private empty name", 0, "", win, app, 128, 128);
+    query("shared null name", 1, NULL, win, app, 128, 128);
+    query("private null name", 0, NULL, win, app, 128, 128);
+    query("shared absent tiny", 1, name, win, app, 3, 5);
+    query("shared absent zero", 1, name, win, app, 0, 0);
+    query("shared default dirs", 1, name, NULL, NULL, 128, 128);
+    query("private default dirs", 0, name, NULL, NULL, 128, 128);
+    query("shared custom win", 1, name, app, "C:\\PRB", 128, 128);
+    query("private custom win", 0, name, app, "C:\\PRB", 128, 128);
+
+    file = create("C:\\PRB\\OTHER\\VFP98.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 3;
+    CloseHandle(file);
+    if (!SetCurrentDirectoryA("C:\\PRB\\OTHER"))
+        return 7;
+    query("shared cwd", 1, name, win, app, 128, 128);
+    query("private cwd", 0, name, win, app, 128, 128);
+
+    file = create("C:\\PRB\\APP\\VFP98.TMP", 0);
+    if (file == INVALID_HANDLE_VALUE)
+        return 4;
+    query("shared locked app", 1, name, win, app, 128, 128);
+    query("private locked app", 0, name, win, app, 128, 128);
+    CloseHandle(file);
+    file = CreateFileA("C:\\PRB\\APP\\VFP98.TMP", GENERIC_READ,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 6;
+    query("shared readable app", 1, name, win, app, 128, 128);
+    query("private readable app", 0, name, win, app, 128, 128);
+    CloseHandle(file);
+    query("shared unlocked app", 1, name, win, app, 128, 128);
+    query("private unlocked app", 0, name, win, app, 128, 128);
+
+    file = create("C:\\WINDOWS\\SYSTEM\\VFP98.TMP", 0);
+    if (file == INVALID_HANDLE_VALUE)
+        return 5;
+    query("shared locked system", 1, name, win, app, 128, 128);
+    query("private locked system", 0, name, win, app, 128, 128);
+    CloseHandle(file);
+    query("shared unlocked system", 1, name, win, app, 128, 128);
+    query("private unlocked system", 0, name, win, app, 128, 128);
+    query("shared exact", 1, name, win, app, 18, 18);
+    query("shared short cur", 1, name, win, app, 17, 18);
+    query("shared short dest", 1, name, win, app, 18, 17);
+    query("shared short", 1, name, win, app, 17, 17);
+
+    fputs("done\n", log_file);
+    fclose(log_file);
+    return 0;
+}

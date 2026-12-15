@@ -1073,25 +1073,29 @@ fn language_name(lang: u16) -> &'static str {
     }
 }
 
-/// VerFindFileA's flag, and its results.
+/// VerFindFileA's flag and return bits.
 const VFFF_ISSHAREDFILE: u32 = 1;
 const VFF_CURNEDEST: u32 = 1;
-const VFF_FILEINUSE: u32 = 2;
 const VFF_BUFFTOOSMALL: u32 = 4;
 
-/// The directory the file `name` is in where Windows looks for it: in
-/// `first`, then where OpenFile looks. "" when it isn't anywhere.
-fn current_location(cpu: &mut Cpu, name: &str, first: &str) -> String {
-    if !first.is_empty() {
-        let path = format!("{}\\{}", first.trim_end_matches('\\'), name);
+/// Look for a readable copy in the destination and application
+/// directories before searching the usual Windows locations.
+fn current_location(cpu: &mut Cpu, name: &str, dest: &str, app: &str) -> String {
+    for dir in std::iter::once(dest).chain((app != dest).then_some(app)) {
+        let path = format!("{}\\{}", dir.trim_end_matches('\\'), name);
         let full = kernel32::full_path(cpu, &path);
-        if cpu.bus.disk.is_file(&kernel32::dos_path(&full)) {
-            return first.trim_end_matches('\\').to_string();
+        if cpu.bus.disk.is_file(&kernel32::dos_path(&full))
+            && kernel32::path_allows_shared_read(cpu, &full)
+        {
+            return dir.to_string();
         }
     }
     let Some(found) = kernel32::search_file(cpu, name) else {
         return String::new();
     };
+    if !kernel32::path_allows_shared_read(cpu, &found) {
+        return String::new();
+    }
     match found.rfind('\\') {
         Some(2) => found[..3].to_string(),
         Some(i) => found[..i].to_string(),
@@ -1099,10 +1103,37 @@ fn current_location(cpu: &mut Cpu, name: &str, first: &str) -> String {
     }
 }
 
+/// Write one VerFindFileA directory only if its output buffer is large
+/// enough. The returned size includes the terminating NUL.
+fn find_file_directory(cpu: &mut Cpu, buffer: u32, len: u32, directory: &str) -> Option<bool> {
+    if buffer == 0 || len == 0 {
+        return Some(false);
+    }
+    if !cpu.bus.guest_probe(len, 4, true) {
+        return None;
+    }
+    let size = cpu.bus.guest_read_32(len);
+    let mut bytes = crate::dosstr::to_bytes(directory);
+    let required = bytes.len() as u32 + 1;
+    let fits = size >= required;
+    if fits {
+        if !matches!(bytes.as_slice(), [_, b':', b'\\']) {
+            while bytes.last() == Some(&b'\\') {
+                bytes.pop();
+            }
+        }
+        if !cpu.bus.guest_probe(buffer, bytes.len() + 1, true) {
+            return None;
+        }
+        super::user32::copy_out(cpu, buffer, size, &bytes);
+    }
+    cpu.bus.guest_write_32(len, required);
+    Some(fits)
+}
+
 /// VerFindFileA(flags, name, windows dir, app dir, cur, cur size, dest,
-/// dest size): where the file should go (the system directory for a
-/// shared file, the application's otherwise) and where a copy of it is
-/// now; VFF_CURNEDEST when the two differ.
+/// dest size): where a copy is now and where the installer should put
+/// it. Win98 SE requires an existing application directory.
 fn ver_find_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[flags, name, _, app, cur, cur_len, dest, dest_len] = args else {
         unreachable!()
@@ -1110,50 +1141,36 @@ fn ver_find_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (Ok(name), Ok(app)) = (opt_string(cpu, name), opt_string(cpu, app)) else {
         return None;
     };
-    let dest_dir = if flags & VFFF_ISSHAREDFILE != 0 {
-        super::loader::SYSTEM_DIR.to_string()
-    } else {
-        app.unwrap_or_default()
+    let Some(app) = app.filter(|path| !path.is_empty()) else {
+        return Some(VFF_BUFFTOOSMALL);
     };
-    let mut result = 0;
-    let cur_dir = match &name {
-        Some(name) if !name.is_empty() => {
-            let found = current_location(cpu, name, &dest_dir);
-            if !found.is_empty() {
-                let path = format!("{}\\{}", found.trim_end_matches('\\'), name);
-                if kernel32::path_in_use(cpu, &path) {
-                    result |= VFF_FILEINUSE;
-                }
-            }
-            found
-        }
+    let full_app = kernel32::full_path(cpu, &app);
+    if !cpu.bus.disk.is_directory(&kernel32::dos_path(&full_app)) {
+        return Some(VFF_BUFFTOOSMALL);
+    }
+    let dest_dir = if flags & VFFF_ISSHAREDFILE != 0 {
+        super::loader::SYSTEM_DIR
+    } else {
+        &app
+    };
+    let cur_dir = match name {
+        Some(name) if !name.is_empty() => current_location(cpu, &name, dest_dir, &app),
         _ => String::new(),
     };
-    if !cur_dir.is_empty() && !cur_dir.eq_ignore_ascii_case(dest_dir.trim_end_matches('\\')) {
-        result |= VFF_CURNEDEST;
+    let cur_fits = find_file_directory(cpu, cur, cur_len, &cur_dir)?;
+    let dest_fits = find_file_directory(cpu, dest, dest_len, dest_dir)?;
+    if !dest_fits {
+        return Some(VFF_BUFFTOOSMALL);
     }
-    for (buffer, len, text) in [(dest, dest_len, &dest_dir), (cur, cur_len, &cur_dir)] {
-        if buffer == 0 || len == 0 {
-            continue;
-        }
-        if !cpu.bus.guest_probe(len, 4, true) {
-            return None;
-        }
-        let size = cpu.bus.guest_read_32(len);
-        let bytes = crate::dosstr::to_bytes(text);
-        if size < bytes.len() as u32 + 1 {
-            result |= VFF_BUFFTOOSMALL;
-        }
-        if size > 0 {
-            if !cpu
-                .bus
-                .guest_probe(buffer, size.min(bytes.len() as u32 + 1) as usize, true)
-            {
-                return None;
-            }
-            super::user32::copy_out(cpu, buffer, size, &bytes);
-        }
-        cpu.bus.guest_write_32(len, bytes.len() as u32 + 1);
+    // A missing file and a current directory too short to return both
+    // compare as an empty current location against the destination.
+    let mut result = if cur_fits { 0 } else { VFF_BUFFTOOSMALL };
+    if !cur_fits
+        || !cur_dir
+            .trim_end_matches('\\')
+            .eq_ignore_ascii_case(dest_dir.trim_end_matches('\\'))
+    {
+        result |= VFF_CURNEDEST;
     }
     Some(result)
 }
