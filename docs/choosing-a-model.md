@@ -42,5 +42,6 @@ Use a fast coding model, such as ChatGPT Sol, for reviews to limit
 token spend. Reserve ChatGPT Astra and Claude Fable for design and
 investigation work. Follow [the pull request rules](pull-requests.md),
 including the review command's reasoning setting and the requirement
-for a fresh reviewer without authoring context. Record the exact IDs
-of the models that wrote or reviewed the pull request.
+for a fresh reviewer without authoring context. Name the models that
+wrote or reviewed the pull request, by ID or by the name their tool
+shows.

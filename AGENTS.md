@@ -287,9 +287,9 @@ coordinate the agents that do.**
   --body` and `--body-file` leave the template out. Keep every heading
   and box, and tick a box only while what it says is true of the
   branch's head.
-- Under "AI models", give the exact ID of each model that wrote any part
-  of the pull request or reviewed it, such as `claude-opus-5-5`. If you
-  can't find out your own, say so and don't guess.
+- Under "AI models", name each model that wrote or reviewed any part of
+  it by its ID or its tool's name for it, such as `claude-opus-5-5` or
+  Gemini 4 Neon. If you can't find out your own, say so; don't guess.
 - The description opens with what a user notices, in plain words: what
   happens on main, in which program with which settings, and what
   happens with the change. A change that no user notices, such as a

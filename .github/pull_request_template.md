@@ -60,10 +60,12 @@ The tier and why, and the other programs you ran on main and on the branch
 
 <!--
 Required if a model wrote any part of this pull request: code, tests,
-documentation or this text. Give the exact ID and version of each, and what
-it did, such as "claude-opus-5-5: the fix, its tests and this description".
-"Claude", "GPT" or "Copilot" alone isn't enough. Name the reviewing model
-too. If no model was used, write "None".
+documentation or this text. Name each by its API ID or by the name the
+tool that ran it shows, with its effort setting if you like, and say what
+it did, such as "claude-opus-5-5: the fix, its tests and this description"
+or "Gemini 4 Neon (Medium): the fix". "Claude", "GPT" or "Copilot" alone
+isn't enough. Name the reviewing model too. If no model was used, write
+"None".
 -->
 
 
