@@ -371,23 +371,12 @@ fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
     crate::win32::user32::class::of(user, hwnd).is_some_and(|c| c.name.eq_ignore_ascii_case(name))
 }
 
-/// MCIWnd messages whose 16-bit lParam carries a far pointer or RECT.
+/// MCIWnd messages handled by `win32::vfw::mciwnd` whose 16-bit lParam
+/// carries a far pointer (probed on Windows 98 SE in
+/// `fixtures/probe-win16-mciwnd`).
 const MCI_OPEN: u32 = 0x0803;
-const MCI_SAVE: u32 = 0x0813;
-const MCIWNDM_SENDSTRINGA: u32 = WM_USER + 101;
 const MCIWNDM_GETPOSITIONA: u32 = WM_USER + 102;
 const MCIWNDM_GETMODEA: u32 = WM_USER + 106;
-const MCIWNDM_SETTIMEFORMATA: u32 = WM_USER + 119;
-const MCIWNDM_GETTIMEFORMATA: u32 = WM_USER + 120;
-const MCIWNDM_GETFILENAMEA: u32 = WM_USER + 124;
-const MCIWNDM_GETDEVICEA: u32 = WM_USER + 125;
-const MCIWNDM_GETERRORA: u32 = WM_USER + 128;
-const MCIWNDM_NEWA: u32 = WM_USER + 134;
-const MCIWNDM_RETURNSTRINGA: u32 = WM_USER + 138;
-const MCIWNDM_GET_SOURCE: u32 = WM_USER + 140;
-const MCIWNDM_PUT_SOURCE: u32 = WM_USER + 141;
-const MCIWNDM_GET_DEST: u32 = WM_USER + 142;
-const MCIWNDM_PUT_DEST: u32 = WM_USER + 143;
 const MCIWNDM_OPENA: u32 = WM_USER + 153;
 /// Past MCIWNDM_LAST (WM_USER + 252) so DefWindowProc returns 0 silently.
 const MCIWNDM_IGNORED16: u32 = WM_USER + 253;
@@ -694,8 +683,10 @@ fn to32(
         }
         MCI_OPEN if is_mciwnd(cpu, hwnd, target) => {
             // Win16 MSVIDEO opens via MCI_OPEN (0x0803), whereas Win32
-            // MSVFW32 uses MCIWNDM_OPENA (WM_USER + 153); -1 asks for
-            // MCIWndOpenDialog (fixtures/probe-win16-mciwnd).
+            // MSVFW32 opens via MCIWNDM_OPENA (WM_USER + 153)
+            // (fixtures/probe-win16-mciwnd). Per Microsoft Video for
+            // Windows / Platform SDK (`vfw.h`, `MCIWndOpenDialog`),
+            // lParam == -1 requests the open dialog.
             let last = data.len() - 1;
             data[last] = MCIWNDM_OPENA;
             data.push(FIX_NONE);
@@ -714,55 +705,9 @@ fn to32(
             data.push(FIX_NONE);
             (MCIWNDM_IGNORED16, 0, 0)
         }
-        MCI_SAVE if is_mciwnd(cpu, hwnd, target) => {
-            data.push(FIX_NONE);
-            let path = if lp == u32::MAX {
-                u32::MAX
-            } else {
-                flat(cpu, lp)
-            };
-            (msg, wp, path)
-        }
-        MCIWNDM_SENDSTRINGA
-        | MCIWNDM_GETPOSITIONA
-        | MCIWNDM_GETMODEA
-        | MCIWNDM_SETTIMEFORMATA
-        | MCIWNDM_GETTIMEFORMATA
-        | MCIWNDM_GETFILENAMEA
-        | MCIWNDM_GETDEVICEA
-        | MCIWNDM_GETERRORA
-        | MCIWNDM_NEWA
-        | MCIWNDM_RETURNSTRINGA
-            if is_mciwnd(cpu, hwnd, target) =>
-        {
+        MCIWNDM_GETPOSITIONA | MCIWNDM_GETMODEA if is_mciwnd(cpu, hwnd, target) => {
             data.push(FIX_NONE);
             (msg, wp, flat(cpu, lp))
-        }
-        MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd, target) => {
-            let r16 = flat(cpu, lp);
-            if r16 == 0 {
-                data.push(FIX_NONE);
-                (msg, wp, 0)
-            } else {
-                let r = stack.alloc(16);
-                // Seed from the caller's RECT so an unhandled or failing
-                // call leaves it intact when FIX_RECT writes back.
-                copy_ints(cpu, r16, r, 4, true);
-                data.extend([FIX_RECT, r, r16]);
-                (msg, wp, r)
-            }
-        }
-        MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd, target) => {
-            let r16 = flat(cpu, lp);
-            if r16 == 0 {
-                data.push(FIX_NONE);
-                (msg, wp, 0)
-            } else {
-                let r = stack.alloc(16);
-                copy_ints(cpu, r16, r, 4, true);
-                data.push(FIX_NONE);
-                (msg, wp, r)
-            }
         }
         _ => {
             data.push(FIX_NONE);

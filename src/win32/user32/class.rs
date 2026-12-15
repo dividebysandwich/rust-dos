@@ -524,16 +524,19 @@ pub fn map_dll(cpu: &mut Cpu, index: u32) -> bool {
     !comctl32 || crate::win32::loader::map_builtin_named(cpu, "COMCTL32.DLL").is_some()
 }
 
-/// The class's style as GetClassInfo and GetClassLong report it:
-/// global classes and COMCTL32's report CS_GLOBALCLASS, while USER32's
-/// own system classes and local classes don't.
+/// The class's style as GetClassInfo, GetClassInfoEx and GetClassLong
+/// report it: USER32's own system classes strip CS_GLOBALCLASS,
+/// COMCTL32's report it, and non-system classes report their stored
+/// style as set by RegisterClass / SetClassLong
+/// (fixtures/probe-win16-mciwnd).
 fn reported_style(c: &Class) -> u32 {
-    let global = if c.global && !c.system || is_comctl32(c) {
-        CS_GLOBALCLASS
+    if is_comctl32(c) {
+        c.style | CS_GLOBALCLASS
+    } else if c.system {
+        c.style & !CS_GLOBALCLASS
     } else {
-        0
-    };
-    c.style & !CS_GLOBALCLASS | global
+        c.style
+    }
 }
 
 /// GetClassInfoA(instance, name, class): TRUE, with the WNDCLASSA.

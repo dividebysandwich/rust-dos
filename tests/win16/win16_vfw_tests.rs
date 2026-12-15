@@ -278,12 +278,13 @@ fn mciwnd_registers_opens_and_answers_win16_messages() {
     code.call("MSVIDEO", 251);
     expect_ax(&mut code, 1, 2);
 
-    // GetClassInfo(0, "MCIWndClass", &wc) -> nonzero, style=402Bh, bg=6
+    // GetClassInfo(0, "MCIWndClass", &wc) -> nonzero, style=402Bh, wndextra=4, bg=6
     code.push(0);
     let cls1 = code.here() + 2;
     code.push_far(0).emit(&[0x1E]).push(WC).call("USER", 404);
     code.emit(&[0x09, 0xC0, 0x75, 0x06, 0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
     expect_word(&mut code, WC, 0x402B, 4);
+    expect_word(&mut code, WC + 8, 4, 21);
     expect_word(&mut code, WC + 16, 6, 5);
 
     // CreateWindow("MCIWndClass", "", WS_OVERLAPPEDWINDOW, 0,0,100,100, ...)
@@ -317,7 +318,7 @@ fn mciwnd_registers_opens_and_answers_win16_messages() {
     expect_dx_ax(&mut code, 524, 7);
     expect_word(&mut code, TEXT, 0, 8);
 
-    // 16-bit MSVIDEO ignores WM_USER+153 (MCIWNDM_OPENA is Win32-only).
+    // 16-bit MSVIDEO ignores WM_USER+153 (fixtures/probe-win16-mciwnd).
     code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
         .push(MCIWNDM_OPENA)
         .push(0);

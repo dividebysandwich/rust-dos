@@ -1,12 +1,12 @@
 /* Observe Win16 MSVIDEO._MCIWndRegisterClass and _MCIWndCreate on
- * Windows 98 SE. Writes a tiny silent WAV file to test opening and
- * querying an MCIWnd window directly and through a 16-bit subclass.
+ * Windows 98 SE, then launch PRB32.EXE to observe 32-bit MSVFW32.DLL
+ * and USER32 GetClassInfoA/GetClassInfoExA/GetClassLongA on the same
+ * system. Writes a tiny silent WAV file; no game files are used.
  */
 #include <windows.h>
 #include <string.h>
 
 #define MCIWNDM_GETDEVICEID  (WM_USER + 100)
-#define MCIWNDM_SENDSTRING   (WM_USER + 101)
 #define MCIWNDM_GETPOSITION  (WM_USER + 102)
 #define MCIWNDM_GETSTART     (WM_USER + 103)
 #define MCIWNDM_GETLENGTH    (WM_USER + 104)
@@ -14,19 +14,22 @@
 #define MCIWNDM_GETMODE      (WM_USER + 106)
 #define MCIWNDM_SETZOOM      (WM_USER + 108)
 #define MCIWNDM_GETZOOM      (WM_USER + 109)
-#define MCIWNDM_OPEN         (WM_USER + 153)
+#define MCIWNDM_OPENA        (WM_USER + 153)
 
 #define MCI_OPEN             0x0803
 #define MCI_CLOSE            0x0804
 #define MCI_PLAY             0x0806
 #define MCI_SEEK             0x0807
 #define MCI_STOP             0x0808
+#define MCI_PAUSE            0x0809
+#define MCI_RESUME           0x0855
 #define MCIWND_START         ((LPARAM)-1L)
 #define MCIWND_END           ((LPARAM)-2L)
 #define MCIWNDF_NOPLAYBAR    0x0002
 #define MCIWNDF_NOERRORDLG   0x4000
 
 typedef BOOL (FAR __cdecl *REG0)(void);
+typedef BOOL (FAR __cdecl *REG1)(HINSTANCE);
 typedef HWND (FAR __cdecl *CREATE)(HWND, HINSTANCE, DWORD, LPCSTR);
 
 static char line[256];
@@ -56,12 +59,12 @@ static void write_wav(LPCSTR path)
     *(DWORD *)(wav + 4) = riff_len;
     memcpy(wav + 8, "WAVEfmt ", 8);
     *(DWORD *)(wav + 16) = 16;
-    *(WORD *)(wav + 20) = 1;      /* PCM */
-    *(WORD *)(wav + 22) = 1;      /* mono */
-    *(DWORD *)(wav + 24) = 11025; /* sample rate */
-    *(DWORD *)(wav + 28) = 11025; /* byte rate */
-    *(WORD *)(wav + 32) = 1;      /* block align */
-    *(WORD *)(wav + 34) = 8;      /* bits per sample */
+    *(WORD *)(wav + 20) = 1;
+    *(WORD *)(wav + 22) = 1;
+    *(DWORD *)(wav + 24) = 11025;
+    *(DWORD *)(wav + 28) = 11025;
+    *(WORD *)(wav + 32) = 1;
+    *(WORD *)(wav + 34) = 8;
     memcpy(wav + 36, "data", 4);
     *(DWORD *)(wav + 40) = data_len;
     f = OpenFile(path, &of, OF_CREATE | OF_WRITE);
@@ -73,7 +76,7 @@ static void write_wav(LPCSTR path)
 
 LRESULT FAR PASCAL _export sub_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
-    if (msg == MCIWNDM_GETMODE || msg == MCIWNDM_OPEN || msg == MCI_OPEN || msg == MCIWNDM_GETPOSITION)
+    if (msg == MCIWNDM_GETMODE || msg == MCIWNDM_OPENA || msg == MCI_OPEN || msg == MCIWNDM_GETPOSITION)
         ++sub_calls;
     return CallWindowProc((FARPROC)orig_proc, hwnd, msg, wp, lp);
 }
@@ -83,17 +86,26 @@ LRESULT FAR PASCAL _export host_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProc(hwnd, msg, wp, lp);
 }
 
+static void log_style(LPCSTR tag, HWND w)
+{
+    DWORD st = w ? (DWORD)GetWindowLong(w, GWL_STYLE) : 0;
+    wsprintf(line, "%s=%u style_hi=%04X style_lo=%04X\r\n",
+             tag, w != 0, (UINT)(st >> 16), (UINT)(st & 0xFFFF));
+    put(line);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     HINSTANCE lib;
     REG0 reg_ord, reg_name;
+    REG1 reg1;
     CREATE create_ord, create_name;
-    WNDCLASS wc;
+    WNDCLASS wc, wc2;
     BOOL ok, before, after_null, after_inst, after_lib;
-    HWND parent, w1, w2, w3, w4;
+    HWND parent, w1, w2, w3, w4, w5, w6, w7, w8;
+    HCURSOR arrow;
     char text[64];
-    LONG r;
-    DWORD st;
+    LONG r, r2;
 
     (void)prev;
     (void)cmd;
@@ -125,58 +137,100 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     ok = reg_ord();
     wsprintf(line, "reg1=%u\r\n", ok);
     put(line);
-    ok = reg_ord();
-    wsprintf(line, "reg2=%u\r\n", ok);
+    /* Calling through a 1-arg __cdecl prototype verifies RETF pops 0 bytes. */
+    reg1 = (REG1)reg_ord;
+    ok = reg1(inst);
+    wsprintf(line, "reg2_cdecl1=%u\r\n", ok);
     put(line);
 
+    arrow = LoadCursor(0, IDC_ARROW);
     memset(&wc, 0, sizeof(wc));
     after_null = GetClassInfo(0, "MCIWndClass", &wc);
-    wsprintf(line, "cls_null=%u style=%04X clsextra=%d wndextra=%d bg=%u\r\n",
+    wsprintf(line, "cls_null=%u style=%04X clsextra=%d wndextra=%d bg=%u icon=%u cur_arrow=%u menu=%u hinst_lib=%u\r\n",
              after_null != 0, wc.style, wc.cbClsExtra, wc.cbWndExtra,
-             (UINT)wc.hbrBackground);
+             (UINT)wc.hbrBackground, wc.hIcon != 0, wc.hCursor == arrow,
+             wc.lpszMenuName != 0, wc.hInstance == lib);
     put(line);
 
-    after_inst = GetClassInfo(inst, "MCIWndClass", &wc);
-    after_lib = GetClassInfo(lib, "MCIWndClass", &wc);
-    wsprintf(line, "cls_inst=%u cls_lib=%u\r\n", after_inst != 0, after_lib != 0);
+    memset(&wc2, 0, sizeof(wc2));
+    after_inst = GetClassInfo(inst, "MCIWndClass", &wc2);
+    wsprintf(line, "cls_inst=%u style=%04X\r\n", after_inst != 0, wc2.style);
+    put(line);
+    memset(&wc2, 0, sizeof(wc2));
+    after_lib = GetClassInfo(lib, "MCIWndClass", &wc2);
+    wsprintf(line, "cls_lib=%u style=%04X\r\n", after_lib != 0, wc2.style);
     put(line);
 
-    /* Parent window for child MCIWnd checks. */
+    /* Compare GetClassInfo style on local, app-global, and Button classes. */
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = host_proc;
     wc.hInstance = inst;
     wc.lpszClassName = "PrbHost";
     RegisterClass(&wc);
+    memset(&wc2, 0, sizeof(wc2));
+    GetClassInfo(inst, "PrbHost", &wc2);
+    wsprintf(line, "cls16_local style=%04X\r\n", wc2.style);
+    put(line);
+
+    memset(&wc, 0, sizeof(wc));
+    wc.style = CS_GLOBALCLASS | CS_DBLCLKS;
+    wc.lpfnWndProc = host_proc;
+    wc.hInstance = inst;
+    wc.lpszClassName = "PrbGlobal16";
+    RegisterClass(&wc);
+    memset(&wc2, 0, sizeof(wc2));
+    GetClassInfo(inst, "PrbGlobal16", &wc2);
+    wsprintf(line, "cls16_global style=%04X\r\n", wc2.style);
+    put(line);
+
+    memset(&wc2, 0, sizeof(wc2));
+    GetClassInfo(0, "Button", &wc2);
+    wsprintf(line, "cls16_button style=%04X\r\n", wc2.style);
+    put(line);
+
     parent = CreateWindow("PrbHost", "Host", WS_OVERLAPPEDWINDOW,
                           0, 0, 200, 200, NULL, NULL, inst, NULL);
 
     /* 1. Direct CreateWindow("MCIWndClass", ...), as Air Commanders does. */
     w1 = CreateWindow("MCIWndClass", "", WS_CHILD | MCIWNDF_NOPLAYBAR | MCIWNDF_NOERRORDLG,
                       0, 0, 100, 100, parent, NULL, inst, NULL);
-    wsprintf(line, "direct_create=%u\r\n", w1 != 0);
-    put(line);
+    log_style("direct_create", w1);
     if (w1) {
-        r = SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0);
-        wsprintf(line, "empty devid=%ld\r\n", r);
+        wsprintf(line, "empty devid=%ld zoom=%ld\r\n",
+                 SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0),
+                 SendMessage(w1, MCIWNDM_GETZOOM, 0, 0));
         put(line);
 
-        r = SendMessage(w1, MCIWNDM_GETZOOM, 0, 0);
-        wsprintf(line, "empty zoom=%ld\r\n", r);
-        put(line);
-
-        SendMessage(w1, MCIWNDM_SETZOOM, 0, 200);
-        r = SendMessage(w1, MCIWNDM_GETZOOM, 0, 0);
-        wsprintf(line, "setzoom200=%ld\r\n", r);
+        r = SendMessage(w1, MCIWNDM_SETZOOM, 0, 200);
+        wsprintf(line, "empty setzoom200_ret=%ld zoom=%ld\r\n",
+                 r, SendMessage(w1, MCIWNDM_GETZOOM, 0, 0));
         put(line);
 
         memset(text, 'X', sizeof(text));
         text[sizeof(text) - 1] = 0;
         r = SendMessage(w1, MCIWNDM_GETMODE, sizeof(text), (LPARAM)(LPSTR)text);
-        wsprintf(line, "empty mode=%ld text=%s\r\n", r, (LPSTR)text);
+        r2 = SendMessage(w1, MCIWNDM_GETMODE, 0, 0);
+        wsprintf(line, "empty mode=%ld text=%s mode_null=%ld\r\n", r, (LPSTR)text, r2);
         put(line);
 
-        r = SendMessage(w1, MCIWNDM_OPEN, 0, (LPARAM)(LPCSTR)"C:\\PRB\\TEST.WAV");
-        wsprintf(line, "open_153=%ld devid=%ld\r\n", r,
+        memset(text, 'X', sizeof(text));
+        text[sizeof(text) - 1] = 0;
+        r = SendMessage(w1, MCIWNDM_GETPOSITION, sizeof(text), (LPARAM)(LPSTR)text);
+        wsprintf(line, "empty pos=%ld text=%s start=%ld len=%ld end=%ld close=%ld\r\n",
+                 r, (LPSTR)text,
+                 SendMessage(w1, MCIWNDM_GETSTART, 0, 0),
+                 SendMessage(w1, MCIWNDM_GETLENGTH, 0, 0),
+                 SendMessage(w1, MCIWNDM_GETEND, 0, 0),
+                 SendMessage(w1, MCI_CLOSE, 0, 0));
+        put(line);
+
+        r = SendMessage(w1, MCIWNDM_OPENA, 0, (LPARAM)(LPCSTR)"C:\\PRB\\TEST.WAV");
+        wsprintf(line, "empty open_153=%ld devid=%ld\r\n", r,
+                 SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0));
+        put(line);
+
+        r = SendMessage(w1, MCI_OPEN, 0, 0);
+        wsprintf(line, "mci_open_null=%ld devid=%ld\r\n", r,
                  SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0));
         put(line);
 
@@ -188,11 +242,20 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         orig_proc = (WNDPROC)SetWindowLong(w1, GWL_WNDPROC, (LONG)sub_proc);
         sub_calls = 0;
         r = SendMessage(w1, MCI_OPEN, 0, (LPARAM)(LPCSTR)"C:\\PRB\\TEST.WAV");
-        wsprintf(line, "mci_open_wav=%ld sub=%u\r\n", r, sub_calls);
+        wsprintf(line, "mci_open_wav=%ld sub=%u devid_nz=%u\r\n",
+                 r, sub_calls, SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0) != 0);
         put(line);
 
-        r = SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0);
-        wsprintf(line, "wav devid_nz=%u\r\n", r != 0);
+        /* Re-opening over an open device closes the old one and succeeds. */
+        r = SendMessage(w1, MCI_OPEN, 0, (LPARAM)(LPCSTR)"C:\\PRB\\TEST.WAV");
+        wsprintf(line, "mci_reopen_wav=%ld devid_nz=%u\r\n",
+                 r, SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0) != 0);
+        put(line);
+
+        /* WM_USER+153 while open still returns 0 and leaves device open. */
+        r = SendMessage(w1, MCIWNDM_OPENA, 0, (LPARAM)(LPCSTR)"C:\\PRB\\NOFILE.WAV");
+        wsprintf(line, "open_153_while_open=%ld devid_nz=%u\r\n",
+                 r, SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0) != 0);
         put(line);
 
         memset(text, 'X', sizeof(text));
@@ -201,14 +264,17 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         wsprintf(line, "wav mode=%ld text=%s sub=%u\r\n", r, (LPSTR)text, sub_calls);
         put(line);
 
-        r = SendMessage(w1, MCIWNDM_GETSTART, 0, 0);
-        wsprintf(line, "wav start=%ld\r\n", r);
+        memset(text, 'X', sizeof(text));
+        text[4] = 0;
+        r = SendMessage(w1, MCIWNDM_GETMODE, 4, (LPARAM)(LPSTR)text);
+        r2 = SendMessage(w1, MCIWNDM_GETMODE, 0, 0);
+        wsprintf(line, "wav mode_small=%ld text=%s mode_null=%ld\r\n", r, (LPSTR)text, r2);
         put(line);
-        r = SendMessage(w1, MCIWNDM_GETLENGTH, 0, 0);
-        wsprintf(line, "wav length_pos=%u\r\n", r > 0);
-        put(line);
-        r = SendMessage(w1, MCIWNDM_GETEND, 0, 0);
-        wsprintf(line, "wav end_pos=%u\r\n", r > 0);
+
+        wsprintf(line, "wav start=%ld len_pos=%u end_pos=%u\r\n",
+                 SendMessage(w1, MCIWNDM_GETSTART, 0, 0),
+                 SendMessage(w1, MCIWNDM_GETLENGTH, 0, 0) > 0,
+                 SendMessage(w1, MCIWNDM_GETEND, 0, 0) > 0);
         put(line);
 
         memset(text, 'X', sizeof(text));
@@ -217,18 +283,21 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         wsprintf(line, "wav pos=%ld text=%s sub=%u\r\n", r, (LPSTR)text, sub_calls);
         put(line);
 
-        r = SendMessage(w1, MCI_SEEK, 0, MCIWND_END);
-        wsprintf(line, "seek_end=%ld\r\n", r);
+        wsprintf(line, "wav play=%ld pause=%ld resume=%ld stop=%ld\r\n",
+                 SendMessage(w1, MCI_PLAY, 0, 0),
+                 SendMessage(w1, MCI_PAUSE, 0, 0),
+                 SendMessage(w1, MCI_RESUME, 0, 0),
+                 SendMessage(w1, MCI_STOP, 0, 0));
         put(line);
-        r = SendMessage(w1, MCIWNDM_GETPOSITION, 0, 0);
-        wsprintf(line, "pos_after_end_pos=%u\r\n", r > 0);
+
+        r = SendMessage(w1, MCI_SEEK, 0, MCIWND_END);
+        wsprintf(line, "seek_end=%ld pos_pos=%u\r\n",
+                 r, SendMessage(w1, MCIWNDM_GETPOSITION, 0, 0) > 0);
         put(line);
 
         r = SendMessage(w1, MCI_SEEK, 0, MCIWND_START);
-        wsprintf(line, "seek_start=%ld\r\n", r);
-        put(line);
-        r = SendMessage(w1, MCIWNDM_GETPOSITION, 0, 0);
-        wsprintf(line, "pos_after_start=%ld\r\n", r);
+        wsprintf(line, "seek_start=%ld pos=%ld\r\n",
+                 r, SendMessage(w1, MCIWNDM_GETPOSITION, 0, 0));
         put(line);
 
         r = SendMessage(w1, MCI_CLOSE, 0, 0);
@@ -240,34 +309,52 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         DestroyWindow(w1);
     }
 
-    /* 2. _MCIWndCreate with style=0, no parent, no file. */
+    /* 2..8. _MCIWndCreate style, hInstance, and file variations. */
     w2 = create_ord(NULL, inst, 0, NULL);
-    st = w2 ? (DWORD)GetWindowLong(w2, GWL_STYLE) : 0;
-    wsprintf(line, "create_top=%u style_hi=%04X style_lo=%04X\r\n",
-             w2 != 0, (UINT)(st >> 16), (UINT)(st & 0xFFFF));
-    put(line);
+    log_style("create_top", w2);
     if (w2) DestroyWindow(w2);
 
-    /* 3. _MCIWndCreate with style=0, child of parent, no file. */
     w3 = create_ord(parent, inst, 0, NULL);
-    st = w3 ? (DWORD)GetWindowLong(w3, GWL_STYLE) : 0;
-    wsprintf(line, "create_child=%u style_hi=%04X style_lo=%04X\r\n",
-             w3 != 0, (UINT)(st >> 16), (UINT)(st & 0xFFFF));
-    put(line);
+    log_style("create_child", w3);
     if (w3) DestroyWindow(w3);
 
-    /* 4. _MCIWndCreate with file. */
     w4 = create_ord(parent, inst, WS_CHILD | MCIWNDF_NOPLAYBAR | MCIWNDF_NOERRORDLG,
                     "C:\\PRB\\TEST.WAV");
-    wsprintf(line, "create_wav=%u devid_nz=%u len_pos=%u\r\n",
-             w4 != 0,
+    log_style("create_wav", w4);
+    wsprintf(line, "create_wav_dev=%u len_pos=%u\r\n",
              w4 ? (SendMessage(w4, MCIWNDM_GETDEVICEID, 0, 0) != 0) : 0,
              w4 ? (SendMessage(w4, MCIWNDM_GETLENGTH, 0, 0) > 0) : 0);
     put(line);
     if (w4) DestroyWindow(w4);
 
+    w5 = create_ord(NULL, inst, MCIWNDF_NOPLAYBAR, NULL);
+    log_style("create_low_only", w5);
+    if (w5) DestroyWindow(w5);
+
+    w6 = create_ord(parent, 0, 0, NULL);
+    log_style("create_null_inst", w6);
+    if (w6) DestroyWindow(w6);
+
+    w7 = create_ord(parent, inst, WS_CHILD | MCIWNDF_NOPLAYBAR | MCIWNDF_NOERRORDLG,
+                    "C:\\PRB\\NOFILE.WAV");
+    wsprintf(line, "create_missing=%u devid=%ld\r\n",
+             w7 != 0, w7 ? SendMessage(w7, MCIWNDM_GETDEVICEID, 0, 0) : -1L);
+    put(line);
+    if (w7) DestroyWindow(w7);
+
+    w8 = create_ord(parent, inst, WS_CHILD | MCIWNDF_NOPLAYBAR | MCIWNDF_NOERRORDLG, "");
+    wsprintf(line, "create_empty_str=%u devid=%ld\r\n",
+             w8 != 0, w8 ? SendMessage(w8, MCIWNDM_GETDEVICEID, 0, 0) : -1L);
+    put(line);
+    if (w8) DestroyWindow(w8);
+
     if (parent) DestroyWindow(parent);
     FreeLibrary(lib);
-    put("done\r\n");
+
+    put("---win32---\r\n");
+    if (WinExec("C:\\PRB\\PRB32.EXE", SW_SHOWNORMAL) < 32) {
+        put("prb32_exec_failed\r\n");
+        put("done\r\n");
+    }
     return 0;
 }
