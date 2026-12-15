@@ -6406,6 +6406,114 @@ fn start_programs_using(
     cpu.errorlevel
 }
 
+/// Bob the Builder's launcher destroys its window, starts the game
+/// and waits. The game activates its hidden window before it acquires
+/// the mouse. The launcher can also leave its window up. In either
+/// case the child takes the foreground (fixtures/probe-ddraw-launcher).
+#[test]
+fn the_launched_game_takes_the_foreground_before_showing_its_window() {
+    for (destroy, key) in [(false, false), (true, false), (false, true)] {
+        for activate in ["SetActiveWindow", "SetFocus"] {
+            let imports: &[(&str, &[&str])] = &[
+                (
+                    "USER32.DLL",
+                    &[
+                        "CreateWindowExA",
+                        activate,
+                        "GetForegroundWindow",
+                        "keybd_event",
+                        "GetActiveWindow",
+                    ],
+                ),
+                ("KERNEL32.DLL", &["ExitProcess"]),
+            ];
+            let child = program(BASE, false, imports, b"STATIC\0", |a, l| {
+                // A hidden top-level window with WS_EX_TOPMOST.
+                for v in [0, 0, 0, 0, 480, 640, 0, 0, 0, 0, l.at(0) as i32, 8] {
+                    a.push(v)?;
+                }
+                a.call(l.import(0))?;
+                a.mov(esi, eax)?;
+                // A key queued for the waiting parent after launch
+                // ends the permission before it reads the message.
+                if key {
+                    for flags in [0, 2] {
+                        push_args(a, &[0x41, 0x1E, flags, 0])?;
+                        a.call(l.import(3))?;
+                    }
+                }
+                a.push(esi)?;
+                a.call(l.import(1))?;
+                a.call(l.import(2))?;
+                a.cmp(eax, esi)?;
+                a.sete(bl)?;
+                a.call(l.import(4))?;
+                a.cmp(eax, esi)?;
+                a.sete(al)?;
+                a.test(esi, esi)?;
+                a.setne(cl)?;
+                a.and(al, cl)?;
+                a.shl(al, 1)?;
+                a.or(al, bl)?;
+                a.movzx(eax, al)?;
+                a.push(eax)?;
+                a.call(l.import(5))?;
+                a.int3()
+            });
+            let imports: &[(&str, &[&str])] = &[
+                ("USER32.DLL", &["CreateWindowExA", "DestroyWindow"]),
+                (
+                    "KERNEL32.DLL",
+                    &[
+                        "CreateProcessA",
+                        "WaitForSingleObject",
+                        "GetExitCodeProcess",
+                        "ExitProcess",
+                    ],
+                ),
+            ];
+            let mut data = [0; 128];
+            data[..13].copy_from_slice(b"STATIC\0C.EXE\0");
+            data[16] = 68;
+            let parent = program(BASE, false, imports, &data, |a, l| {
+                for v in [0, 0, 0, 0, 240, 320, 0, 0, 0x9000_0000u32] {
+                    a.push(v as i32)?;
+                }
+                a.push(0)?;
+                a.push(l.at(0) as i32)?;
+                a.push(0)?;
+                a.call(l.import(0))?;
+                if destroy {
+                    a.push(eax)?;
+                    a.call(l.import(1))?;
+                }
+                // PROCESS_INFORMATION at 88, STARTUPINFO at 16.
+                a.push(l.at(88) as i32)?;
+                a.push(l.at(16) as i32)?;
+                for _ in 0..6 {
+                    a.push(0)?;
+                }
+                a.push(l.at(7) as i32)?;
+                a.push(0)?;
+                a.call(l.import(2))?;
+                a.push(-1)?;
+                a.push(dword_ptr(l.at(88)))?;
+                a.call(l.import(3))?;
+                a.push(l.at(104) as i32)?;
+                a.push(dword_ptr(l.at(88)))?;
+                a.call(l.import(4))?;
+                a.push(dword_ptr(l.at(104)))?;
+                a.call(l.import(5))?;
+                a.int3()
+            });
+            let mut cpu = machine_with("launcher_focus", &[("T.EXE", parent), ("C.EXE", child)]);
+            assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+            let expected = if key { 2 } else { 3 };
+            assert_eq!(cpu.errorlevel, expected, "{activate}, destroy={destroy}, key={key}");
+        }
+    }
+}
+
 #[test]
 fn a_program_starts_another_and_waits_for_its_exit_code() {
     let code = start_child("child_process", "C.EXE an argument", "C.EXE", &[]);
@@ -24300,88 +24408,80 @@ fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
 }
 
 #[test]
-fn a_window_made_active_behind_comes_to_the_foreground_when_shown() {
-    // T.EXE shows a window, starts C.EXE and waits for it. C.EXE's first
-    // window comes to the foreground; when C.EXE destroys it, the
-    // foreground goes back to T.EXE's window. C.EXE then makes a hidden
-    // window its queue's active one, behind the foreground, and shows
-    // it: the activation that showing it asks for brings it to the
-    // foreground, as T.EXE, which started C.EXE, is there. (This is how
-    // MechCommander's setup shows DirectX setup's message box, whose
-    // SetFocus on its button comes before its ShowWindow.)
+fn showing_the_active_window_of_a_background_queue_leaves_it_behind() {
+    // The parent takes a key and hides its window without deactivating
+    // it. The child comes to the foreground. Before the parent reads
+    // messages and loses activation, it shows its still active window.
+    // Even though the last input went to it, ShowWindow leaves it
+    // behind (fixtures/probe-ddraw-launcher, hidden parent).
     const SW_SHOWNORMAL: i32 = 1;
-    let child = {
-        let user32 = [
-            "CreateWindowExA",
-            "DestroyWindow",
-            "SetActiveWindow",
-            "ShowWindow",
-            "GetForegroundWindow",
-        ];
-        let data = child_data(&[(0, "One"), (0x10, "Static")]);
-        let kernel32 = ["ExitProcess"];
-        win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
-            let (class, title) = (l.at(0x10) as i32, l.at(0) as i32);
-            a.xor(ebx, ebx)?;
-            let style = WS_POPUP | WS_VISIBLE;
-            push_args(a, &[0, class, title, style, 0, 0, 50, 50, 0, 0, 0, 0])?;
-            a.call(f("CreateWindowExA"))?;
-            a.mov(esi, eax)?;
-            a.call(f("GetForegroundWindow"))?;
-            a.cmp(eax, esi)?;
-            bit_if(a, eq, 0)?;
-            push_args(a, &[0, 0, 0, 0])?;
-            push_args(a, &[0, class, title, WS_POPUP, 60, 0, 50, 50])?;
-            a.call(f("CreateWindowExA"))?;
-            a.mov(edi, eax)?;
-            a.push(esi)?;
-            a.call(f("DestroyWindow"))?;
-            a.call(f("GetForegroundWindow"))?;
-            a.cmp(eax, edi)?;
-            bit_if(a, ne, 1)?;
-            a.push(edi)?;
-            a.call(f("SetActiveWindow"))?;
-            a.push(SW_SHOWNORMAL)?;
-            a.push(edi)?;
-            a.call(f("ShowWindow"))?;
-            a.call(f("GetForegroundWindow"))?;
-            a.cmp(eax, edi)?;
-            bit_if(a, eq, 2)?;
-            a.push(ebx)?;
-            a.call(f("ExitProcess"))?;
-            a.int3()
-        })
-    };
-    let kernel32 = [
-        "CreateProcessA",
-        "WaitForSingleObject",
-        "GetExitCodeProcess",
-        "ExitProcess",
+    const KEYEVENTF_KEYUP: i32 = 2;
+    let kernel32 = ["CreateProcessA", "TerminateProcess", "ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "keybd_event",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "SetWindowPos",
+        "WaitForInputIdle",
+        "GetActiveWindow",
+        "GetForegroundWindow",
+        "IsWindowVisible",
+        "ShowWindow",
     ];
-    // The exit code at 0xC0.
     let data = child_data(&[(0, "C.EXE"), (0x10, "Static"), (0x20, "Parent")]);
-    let user32 = ["CreateWindowExA"];
     let parent = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
         let (class, title) = (l.at(0x10) as i32, l.at(0x20) as i32);
         let style = WS_POPUP | WS_VISIBLE;
         push_args(a, &[0, class, title, style, 100, 0, 50, 50, 0, 0, 0, 0])?;
         a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        for flags in [0, KEYEVENTF_KEYUP] {
+            push_args(a, &[0x41, 0, flags, 0])?;
+            a.call(f("keybd_event"))?;
+        }
+        pump(a, l, f, 0xC0)?;
+        push_args(a, &[0, 0, 0, 0, 0, 0, SWP_HIDE_ONLY])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("SetWindowPos"))?;
         create_child(a, l, f, 0)?;
-        a.push(-1)?;
+        idle(a, l, f, 5000)?;
+        a.call(f("GetForegroundWindow"))?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        bit_if(a, ne, 0)?;
+        a.cmp(edi, esi)?;
+        bit_if(a, ne, 1)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 2)?;
+        a.push(esi)?;
+        a.call(f("IsWindowVisible"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 3)?;
+        a.push(SW_SHOWNORMAL)?;
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.call(f("GetForegroundWindow"))?;
+        a.cmp(eax, edi)?;
+        bit_if(a, eq, 4)?;
+        a.push(esi)?;
+        a.call(f("IsWindowVisible"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 5)?;
+        a.push(0)?;
         a.push(dword_ptr(l.at(0x90)))?;
-        a.call(f("WaitForSingleObject"))?;
-        a.push(l.at(0xC0) as i32)?;
-        a.push(dword_ptr(l.at(0x90)))?;
-        a.call(f("GetExitCodeProcess"))?;
-        a.push(dword_ptr(l.at(0xC0)))?;
+        a.call(f("TerminateProcess"))?;
+        a.push(ebx)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
     let code = run_family(
         "shown_after_activated_behind",
-        &[("T.EXE", parent), ("C.EXE", child)],
+        &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
     );
-    assert_eq!(code, 0x7, "the checks that failed: {:03b}", !code & 0x7);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
 #[test]
