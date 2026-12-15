@@ -924,6 +924,7 @@ fn signaled(objects: &Objects, id: u32, tid: u32) -> bool {
             exit_code.is_some()
         }
         Some(Kind::Dos { .. } | Kind::File { .. }) => true,
+        Some(Kind::PipeRead { .. } | Kind::PipeWrite { .. }) => false,
         Some(Kind::Change { signaled, .. }) => *signaled,
         Some(
             Kind::Mapping { .. } | Kind::Find { .. } | Kind::Snapshot { .. } | Kind::Vxd { .. },
@@ -1128,6 +1129,9 @@ pub fn hold_after_calls(cpu: &mut Cpu) {
 /// The running thread waits for `wait`, and another runs meanwhile. What
 /// the wait returns is in EAX when it goes on.
 pub fn block(cpu: &mut Cpu, wait: Wait) {
+    if wait.queue.is_none() {
+        super::user32::group::before_wait(cpu);
+    }
     for &id in &wait.objects {
         cpu.bus.win32.objects.hold(id);
     }

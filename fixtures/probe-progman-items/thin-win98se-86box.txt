@@ -1,0 +1,17 @@
+start ok=1 loaded=0 folder=0 list=0 count=-1
+LoadLibrary ok=1 loaded=1 folder=0 list=0 count=-1
+FreeLibrary ok=1 loaded=0 folder=0 list=0 count=-1
+connected ok=1 loaded=0 folder=0 list=0 count=-1
+[CreateGroup(Demo Group)] ok=1 loaded=0 folder=0 list=0 count=-1
+after Sleep ok=1 loaded=0 folder=1 list=1 count=0
+[AddItem(C:\GROUP\THIN.EXE,First)] ok=1 loaded=0 folder=1 list=1 count=0
+after Sleep ok=1 loaded=0 folder=1 list=1 count=1
+LoadLibrary ok=1 loaded=1 folder=1 list=1 count=1
+FreeLibrary ok=1 loaded=0 folder=1 list=1 count=1
+closed ok=1 loaded=0 folder=0 list=0 count=-1
+[ShowGroup(Demo Group,1)] ok=1 loaded=0 folder=0 list=0 count=-1
+after Sleep ok=1 loaded=0 folder=0 list=0 count=-1
+[DeleteGroup(Demo Group)] ok=1 loaded=0 folder=0 list=0 count=-1
+after Sleep ok=1 loaded=0 folder=0 list=0 count=-1
+disconnected ok=1 loaded=0 folder=0 list=0 count=-1
+done

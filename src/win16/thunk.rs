@@ -130,6 +130,7 @@ pub static THENS: &[Then] = &[
     super::ole2::then_server,
     super::mcidrv::then,
     super::task::then_exec_booted,
+    super::icm::then,
 ];
 
 // Place 0 is then_keep, and 13 then_block, which no call names now.
@@ -155,6 +156,7 @@ pub const THEN_IO_PROC: u16 = 20;
 pub const THEN_OLE_SERVER: u16 = 21;
 pub const THEN_MCI_DRIVER: u16 = 22;
 pub const THEN_EXEC_BOOTED: u16 = 23;
+pub const THEN_ICM: u16 = 24;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)

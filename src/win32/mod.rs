@@ -2116,18 +2116,37 @@ pub(crate) fn create_process_from(
             objects.hold(id);
         }
     }
-    // A standard handle is a handle of the object `std` names for it. A
-    // GUI program takes it only where it was given it: by DOS, or with
-    // STARTF_USESTDHANDLES. Where it has none, a console program and the
-    // Win16 process have DOS's handle, and a GUI program none, as on
-    // Windows 98 SE, started from the shell, from a DOS box or by
-    // CreateProcess without the flag, from a parent with a console too
-    // (fixtures/probe-gui-std-handles): GetStdHandle fails for it.
-    let given = console
-        || win16
-        || process.startup.is_empty()
-        || kernel32::gives_std_handles(&process.startup);
+    // A GUI program takes a console handle only if DOS gave it one or
+    // STARTF_USESTDHANDLES says to. Where it has none, GetStdHandle
+    // fails for it. A console program and the Win16 process fall back
+    // to DOS's handle (fixtures/probe-gui-std-handles).
+    let explicit = kernel32::gives_std_handles(&process.startup);
+    let given = console || win16 || process.startup.is_empty() || explicit;
+    // Windows 98 SE passes redirected pipes even to a GUI child without
+    // STARTF_USESTDHANDLES. Use the exact handle when inherited, since
+    // two handles can refer to the same writer. Otherwise each stream
+    // gets a fresh handle, even when both were the same in the parent
+    // (fixtures/probe-win98-pipe). Look up all three before allocating
+    // any new handles, which could reuse the original numbers.
+    let inherited_pipe = [0, 1, 2].map(|i| {
+        let id = std[i]?;
+        if !kernel32::pipe::is_pipe(objects, id) {
+            return None;
+        }
+        let h = if explicit {
+            kernel32::startup_handle(&process.startup, i)
+        } else {
+            win32.processes.get(win32.running)?.std[i]
+        };
+        (process.handles.of(h) == Some(id)).then_some(h)
+    });
     process.std = [0, 1, 2].map(|i: u16| match std[i as usize] {
+        Some(id) if kernel32::pipe::is_pipe(objects, id) => {
+            inherited_pipe[i as usize].unwrap_or_else(|| {
+                objects.hold(id);
+                process.handles.add(id)
+            })
+        }
         Some(id) if given => {
             let found = process.handles.iter().find(|&(_, o)| o == id);
             if let Some((handle, _)) = found {
