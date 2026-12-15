@@ -381,25 +381,95 @@ fn bios_timer_handler_returns_with_the_interrupted_flags() {
     use rust_dos::cpu::CpuFlags;
     // A program's ISR chained to ours: the IRET must restore the flags of
     // the code the tick interrupted, whatever the handler left in them.
-    for (vector, service) in [(0x08, false), (0x09, false), (0x21, true)] {
+    // Service interrupts (10h, 21h) hand back the handler's CF/ZF
+    // instead, but DF comes back as the caller set it, set or clear
+    // (probes in fixtures/probe-int10-df/ and fixtures/probe-dos-df/).
+    for (vector, service) in [(0x08, false), (0x09, false), (0x10, true), (0x21, true)] {
+        for df in [true, false] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.set_ss(0x3000);
+            cpu.set_sp(0x0100);
+            let mut interrupted = CpuFlags::IF | CpuFlags::CF;
+            if df {
+                interrupted |= CpuFlags::DF;
+            }
+            cpu.set_cpu_flags(interrupted);
+            cpu.push(cpu.flags16());
+            cpu.push(0x1234);
+            cpu.push(0x0100);
+            cpu.set_cpu_flags(CpuFlags::ZF);
+
+            rust_dos::interrupts::return_from_hle(&mut cpu, vector);
+
+            assert_eq!((cpu.cs(), cpu.ip(), cpu.sp()), (0x1234, 0x0100, 0x0100));
+            assert!(cpu.get_cpu_flag(CpuFlags::IF));
+            assert_eq!(cpu.get_cpu_flag(CpuFlags::CF), !service, "CF, INT {vector:02X}h");
+            assert_eq!(cpu.get_cpu_flag(CpuFlags::ZF), service, "ZF, INT {vector:02X}h");
+            assert_eq!(cpu.get_cpu_flag(CpuFlags::DF), df, "DF, INT {vector:02X}h");
+        }
+    }
+}
+
+#[test]
+fn hle_service_return_keeps_df_in_v86_and_int25() {
+    use rust_dos::cpu::{CpuFlags, Seg};
+    // In v86 mode the service returns through the BIOS's IRET, with its
+    // CF/ZF results written into the flags the INT pushed. DF in that
+    // word is the caller's, set or clear.
+    for df in [true, false] {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.set_ss(0x3000);
         cpu.set_sp(0x0100);
-        let interrupted = CpuFlags::IF | CpuFlags::CF | CpuFlags::DF;
+        cpu.set_cpu_flag(CpuFlags::VM, true);
+        assert!(cpu.guest_v86());
+        let mut interrupted = CpuFlags::IF | CpuFlags::CF;
+        if df {
+            interrupted |= CpuFlags::DF;
+        }
         cpu.set_cpu_flags(interrupted);
-        cpu.push(cpu.flags16());
+        cpu.set_cpu_flag(CpuFlags::VM, true);
+        let stacked_flags = cpu.flags16();
+        cpu.push(stacked_flags);
         cpu.push(0x1234);
         cpu.push(0x0100);
         cpu.set_cpu_flags(CpuFlags::ZF);
+        cpu.set_cpu_flag(CpuFlags::VM, true);
 
-        rust_dos::interrupts::return_from_hle(&mut cpu, vector);
+        rust_dos::interrupts::return_from_hle(&mut cpu, 0x10);
 
-        assert_eq!((cpu.cs(), cpu.ip(), cpu.sp()), (0x1234, 0x0100, 0x0100));
-        assert!(cpu.get_cpu_flag(CpuFlags::IF));
-        // Services hand back their CF/ZF results and clear DF.
-        assert_eq!(cpu.get_cpu_flag(CpuFlags::CF), !service, "CF, INT {vector:02X}h");
-        assert_eq!(cpu.get_cpu_flag(CpuFlags::ZF), service, "ZF, INT {vector:02X}h");
-        assert_eq!(cpu.get_cpu_flag(CpuFlags::DF), !service, "DF, INT {vector:02X}h");
+        assert_eq!((cpu.cs(), cpu.ip()), (0xF000, rust_dos::bios::IRET_HANDLER));
+        let at = cpu.sp().wrapping_add(4);
+        let stacked = cpu.read_u16(Seg::SS, at as u32).expect("stacked flags");
+        let flags = CpuFlags::from_bits_truncate(stacked as u32);
+        assert_eq!(flags.contains(CpuFlags::DF), df, "stacked DF");
+        assert!(!flags.contains(CpuFlags::CF), "stacked CF is the handler's");
+        assert!(flags.contains(CpuFlags::ZF), "stacked ZF is the handler's");
+        assert!(flags.contains(CpuFlags::IF), "stacked IF is the caller's");
+    }
+    // INT 25h returns by RETF with the caller's flags still on the
+    // stack for it to pop; the DF in them is the caller's.
+    for df in [true, false] {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.set_ss(0x3000);
+        cpu.set_sp(0x0100);
+        let mut interrupted = CpuFlags::IF;
+        if df {
+            interrupted |= CpuFlags::DF;
+        }
+        cpu.set_cpu_flags(interrupted);
+        let stacked_flags = cpu.flags16();
+        cpu.push(stacked_flags);
+        cpu.push(0x1234);
+        cpu.push(0x0100);
+        cpu.set_cpu_flags(CpuFlags::CF);
+
+        rust_dos::interrupts::return_from_hle(&mut cpu, 0x25);
+
+        assert_eq!((cpu.cs(), cpu.ip(), cpu.sp()), (0x1234, 0x0100, 0x00FE));
+        assert_eq!(cpu.get_cpu_flag(CpuFlags::DF), df, "DF after INT 25h");
+        assert!(cpu.get_cpu_flag(CpuFlags::CF), "CF is the handler's");
+        let stacked = cpu.read_u16(Seg::SS, cpu.sp() as u32).expect("flags on stack");
+        assert_eq!(stacked, stacked_flags, "caller's flags left on the stack");
     }
 }
 
