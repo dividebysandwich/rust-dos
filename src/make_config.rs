@@ -640,7 +640,9 @@ pub fn installer_only(text: &str) -> Option<(Vec<String>, String)> {
     let [.., drive, cd, program] = written[..] else {
         return None;
     };
-    let unquoted = |s: &str| s.trim().trim_matches('"').to_string();
+    // Undo the batch escaping in Launch::commands before checking
+    // that the reconstructed path produces the same commands.
+    let unquoted = |s: &str| s.trim().trim_matches('"').replace("%%", "%");
     let folder = unquoted(lines[cd].trim().get(3..).filter(|_| first_word(&lines[cd]) == "CD")?);
     let name = lines[program].trim();
     let name = match first_word(name).as_str() {
@@ -2297,6 +2299,7 @@ mod tests {
             (r"D:\INSTALL\SETUP.EXE", "SETUP.EXE"),
             (r"D:\MY SETUP\SETUP.EXE", "SETUP.EXE"),
             (r"D:\INSTALL.BAT", "CALL INSTALL.BAT"),
+            (r"D:\100% FULL\SET%UP.EXE", "SET%%UP.EXE"),
         ] {
             let game = Game {
                 name: "Game".into(),

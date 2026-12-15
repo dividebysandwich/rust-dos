@@ -373,11 +373,7 @@ impl ConfigUi {
                         if let Some(i) = self.games.iter().position(|g| g.id == id) {
                             self.row = i;
                         }
-                        let mut message = format!("{} has its profile: Enter starts it", made.name);
-                        if let Some(installer) = &made.installer {
-                            message.push_str(&format!(", and its first start runs {installer}"));
-                        }
-                        self.info(message);
+                        self.info(format!("{} has its profile. Enter starts it.", made.name));
                     }
                     Err(e) => {
                         self.refresh_games(host);

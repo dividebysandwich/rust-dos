@@ -4242,10 +4242,7 @@ fn a_game_s_profile_is_made_from_the_folder_with_its_cd_images() {
     assert_eq!((ui.row, ui.games[0].id.as_str()), (0, "enemy-infestation"));
     assert_eq!(
         status(&ui),
-        (
-            "Enemy Infestation has its profile: Enter starts it, and its first start runs D:\\SETUP.EXE",
-            false
-        )
+        ("Enemy Infestation has its profile. Enter starts it.", false)
     );
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
