@@ -236,7 +236,11 @@ fn listed_ini_codecs(cpu: &mut Cpu) -> &[([u8; 4], String)] {
         let codecs = ini_codecs(cpu);
         crate::win32::process(cpu).vfw.ini_codecs = Some(codecs);
     }
-    crate::win32::process(cpu).vfw.ini_codecs.as_deref().unwrap_or_default()
+    crate::win32::process(cpu)
+        .vfw
+        .ini_codecs
+        .as_deref()
+        .unwrap_or_default()
 }
 
 /// An ICINFO at `at`: the codec `fourcc`'s type and handler, its flags
@@ -328,7 +332,12 @@ pub(crate) fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let fourcc = codec::upper(u32::from_le_bytes(**fourcc));
     let compresses = fourcc == MSVC && matches!(mode, ICMODE_COMPRESS | ICMODE_FASTCOMPRESS);
-    if !compresses && !matches!(mode, ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS | ICMODE_QUERY) {
+    if !compresses
+        && !matches!(
+            mode,
+            ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS | ICMODE_QUERY
+        )
+    {
         return Some(0);
     }
     Some(open(cpu, fourcc))
@@ -1125,7 +1134,13 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
         (super::indeo4::palette::palette_8(statics), 10..246)
     };
     let mut quads = [0u8; 4 * 256];
-    for (i, (q, c)) in quads.as_chunks_mut::<4>().0.iter_mut().zip(palette).enumerate() {
+    for (i, (q, c)) in quads
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(palette)
+        .enumerate()
+    {
         let [r, g, b, _] = c.to_le_bytes();
         let flags = if flagged.contains(&i) {
             PC_NOCOLLAPSE
@@ -1168,7 +1183,10 @@ const PC_NOCOLLAPSE: u8 = 4;
 /// whatever the palette.
 fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) -> u32 {
     let (own, first): (&[u32], usize) = match fourcc {
-        IV41 => (&super::indeo4::palette::COLOURS, super::indeo4::palette::FIRST),
+        IV41 => (
+            &super::indeo4::palette::COLOURS,
+            super::indeo4::palette::FIRST,
+        ),
         IV31 | IV32 => (&super::indeo3::COLOURS, super::indeo3::FIRST),
         IV50 => (
             &super::indeo5::COLOURS[..super::indeo5::WRITTEN],
@@ -1333,7 +1351,12 @@ fn decompress_picture(
     let indexes = layout == msvideo1::Output::Indexes;
     let indeo_3 = matches!(fourcc, IV31 | IV32);
     let indeo_5 = fourcc == IV50;
-    let given = crate::win32::process(cpu).vfw.palettes.get(slot).cloned().flatten();
+    let given = crate::win32::process(cpu)
+        .vfw
+        .palettes
+        .get(slot)
+        .cloned()
+        .flatten();
     let indeo_4_indexes = indexes && fourcc == IV41;
     let indeo_3_indexes = indexes && indeo_3 && given.is_none();
     let indeo_5_indexes = indexes && indeo_5 && given.is_none();
@@ -1857,18 +1880,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let d = dd(cpu, slot);
     let (width, height) = (d.width, d.height);
-    // -1 for a size is the source's own.
-    let (dxs, dys) = if dxs == u32::MAX {
-        (width, height)
-    } else {
-        (dxs, dys)
-    };
-    let (dxd, dyd) = if dxd == u32::MAX {
-        (dxs, dys)
-    } else {
-        (dxd, dyd)
-    };
-    let (src_info, src_bits, deep) = if d.buffer != 0 {
+    let (src_info, src_bits, deep, src_width, src_height) = if d.buffer != 0 {
         if flags & DDF_UPDATE == 0 && bits != 0 {
             decode(cpu, slot, info, bits);
         }
@@ -1877,18 +1889,27 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             write_picture(cpu, slot);
         }
         let d = dd(cpu, slot);
-        (d.buffer, d.buffer + HEADER, d.deep)
+        (d.buffer, d.buffer + HEADER, d.deep, width, height)
     } else {
         if flags & DDF_UPDATE == 0 {
             d.last = (info, bits);
         }
         let (at, bits) = d.last;
-        let deep = read_info(cpu, at).is_some_and(|i| i.bit_count > 8);
-        (at, bits, deep)
+        let hdr = read_info(cpu, at);
+        let deep = hdr.is_some_and(|i| i.bit_count > 8);
+        let (sw, sh) = hdr.map_or((width, height), |i| {
+            (i.width.unsigned_abs(), i.height.unsigned_abs())
+        });
+        (at, bits, deep, sw, sh)
     };
     if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
         return Some(1);
     }
+    // -1 for a size is the source's own, resolved independently per axis.
+    let dxs = if dxs == u32::MAX { src_width } else { dxs };
+    let dys = if dys == u32::MAX { src_height } else { dys };
+    let dxd = if dxd == u32::MAX { dxs } else { dxd };
+    let dyd = if dyd == u32::MAX { dys } else { dyd };
     let src_rect = (xs as i32, ys as i32, dxs as i32, dys as i32);
     let dst_rect = (xd as i32, yd as i32, dxd as i32, dyd as i32);
     let background = flags & DDF_BACKGROUNDPAL != 0;
@@ -1901,7 +1922,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let halftone = deep && crate::win32::gdi32::palette::palette_device(cpu);
     // DrawDibDraw measures ySrc from the top of the picture, while
     // StretchDIBits measures it from the bottom (fixtures/probe-drawdib-ysrc).
-    let y_src = (height as i32)
+    let y_src = (src_height as i32)
         .wrapping_sub(ys as i32)
         .wrapping_sub(dys as i32) as u32;
     let drawn = bitmap::stretch_dib(

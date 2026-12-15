@@ -292,7 +292,15 @@ fn new_ddb_in(
 /// A printer DC's page (print.rs): a bitmap of GDI's of `width` by
 /// `height` white pixels of 32 bits, 0 if it is too big.
 pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
-    let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
+    let page = new_ddb_in(
+        cpu,
+        width,
+        height,
+        32,
+        surface::default_masks(32),
+        false,
+        &[],
+    );
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
     }
@@ -661,8 +669,7 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         None
     };
-    if flags & CBM_INIT != 0 && bits != 0 && info.as_ref().is_some_and(DibInfo::rle_without_size)
-    {
+    if flags & CBM_INIT != 0 && bits != 0 && info.as_ref().is_some_and(DibInfo::rle_without_size) {
         return Some(0);
     }
     let mono = hdc == 0 || info.as_ref().is_some_and(black_and_white);
@@ -1339,7 +1346,7 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
         let (xs, ys, ws, hs) = (xs as i32, ys as i32, ws as i32, hs as i32);
         // The source's coordinates start at the DIB's bottom, even for a
         // DIB whose rows run top down.
-        let top = height - ys - hs;
+        let top = height.wrapping_sub(ys).wrapping_sub(hs);
         let mut rect = (xs, top, xs + ws, top + hs);
         // DrawDib stretches the picture to the destination and dithers
         // that, which is then drawn 1:1. A mirrored one (which DrawDib's
