@@ -5902,9 +5902,16 @@ game's settings, finding the game by `--slug`, by the checksums of an
 installed `--program`, or by its name and year, and puts them over the
 profile's own. With `--game-program`, the game starts from a
 [`[launch]`](#launch) section that runs the installer the first time.
-Without it, the configuration runs only the installer, and says so:
-make it again with `--game-program`, or write the `[launch]` section,
-once the install shows where the game's program is.
+Without it, the almanac's launch for the game, the program and installer
+its players gave, makes that section, and its installer takes the place
+of the one found on the disc. Without either, or with a program from the
+almanac that lacks the extension the install test needs, the configuration
+runs only the installer, and says so: make it again with `--game-program`,
+or write the `[launch]` section, once the install shows where the game's
+program is. Made again, a configuration that only ran the installer keeps
+those lines, or, once `--game-program` or the almanac gives the program,
+gets the `[launch]` in their place, with the installer they ran unless
+`--installer` or the almanac names another.
 
 The profile says where the files go and how they name the game's:
 
@@ -5987,7 +5994,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--installed DIR` | The folder that is C: (default: the profile's) |
 | `--game-program PATH` | The game's program once installed, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\GAME\GAME.EXE`, with long names or short ones ([`[launch]`](#launch) says more): `[launch]`'s `game=`. A path on your computer or one from the current folder (`GAME.EXE`, `..\GAME.EXE`) doesn't work |
 | `--game-folder PATH` | The folder that is current while the game runs, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\PREH` ([`[launch]`](#launch) says more): `[launch]`'s `folder=`. A path on your computer or one from the current folder (`PREH`, `..\PREH`) doesn't work. The game looks for the files it opens in this folder; give it when that isn't the folder its program is in. It replaces a folder that make-config found in the old commands or `[launch]`, and empty means the program's own folder |
-| `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (default: the one found on the first disc). A path on your computer or one from the current folder doesn't work |
+| `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (overrides the almanac's installer, a saved installer and the one found on the first disc). A path on your computer or one from the current folder doesn't work |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |

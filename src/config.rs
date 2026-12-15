@@ -39,8 +39,8 @@ mod settings;
 mod types;
 
 pub use edit::{
-    DriveChange, Saving, autoexec_lines, complete_text, load_autoexec, save, save_autoexec, update_text, with_autoexec,
-    with_entries,
+    DriveChange, Saving, autoexec_lines, complete_text, load_autoexec, replace_file, save,
+    save_autoexec, update_text, with_autoexec, with_entries,
 };
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
@@ -51,6 +51,19 @@ pub use types::{
     Mt32Model, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace,
     WindowsVersion,
 };
+
+/// Emulator settings for a generated built-in Windows game profile.
+pub(crate) fn windows_profile_settings(
+    machine: Option<&'static str>,
+) -> [(&'static str, &'static str); 5] {
+    [
+        ("machine", machine.unwrap_or("svga_voodoo3")),
+        ("cpu", "pentium_ii"),
+        ("memsize", "128"),
+        ("cycles", "auto"),
+        ("win32_version", "98se"),
+    ]
+}
 
 /// Written to the default location on first start.
 pub const TEMPLATE: &str = include_str!("../rust-dos.conf.example");

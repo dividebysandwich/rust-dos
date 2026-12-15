@@ -559,17 +559,16 @@ window](#in-the-settings-window), after them).
    games have the name, it lists them: give the one you mean with
    `--slug`, the last part of its page's address. A game the almanac
    doesn't have gets those defaults alone, and a line says so.
-3. Check the setup it picked, in the profile's last lines. It takes the
-   program the disc's `AUTORUN.INF` opens, else `SETUP.EXE` or
-   `INSTALL.EXE`. On many discs the autorun program is a menu (Enemy
-   Infestation's is `AUTO.EXE`): add `--installer 'D:\SETUP.EXE'` to the
-   command to run the setup itself.
-4. If you know where the setup puts the game's program, add it too, as
-   the emulated machine sees it:
-   `--game-program 'C:\Program Files\Enemy Infestation\EI.EXE'`. The
-   almanac's game page shows a version's program and setup when someone
-   has entered them. Rust-DOS doesn't fetch them yet, so copy them from
-   there. With both, the profile is complete: skip step 7.
+3. Check the setup it picked in the profile's last lines. Rust-DOS
+   uses the almanac's installer when available. Otherwise it takes the
+   program the disc's `AUTORUN.INF` opens, then looks for `SETUP.EXE`
+   or `INSTALL.EXE`. On Enemy Infestation's disc, `AUTO.EXE` opens a
+   menu. Add `--installer 'D:\SETUP.EXE'` to run the setup directly.
+4. Check whether the almanac supplied the game's program in the
+   `[launch]` section. To supply it yourself, add the path the emulated
+   machine sees, such as
+   `--game-program 'C:\Program Files\Enemy Infestation\EI.EXE'`.
+   With both the installer and the game's program, skip step 7.
 5. Write the profile, with the same options and without `--dry-run`. It
    is `games/enemy-infestation.conf` in the configuration folder, and
    `make-config` makes the empty `installed` folder beside the image,
@@ -593,8 +592,8 @@ window](#in-the-settings-window), after them).
    It replaces the profile with one whose
    [`[launch]`](CONFIGURATION.md#launch) section runs the setup only
    while the program isn't on C:. The settings in the profile, those you
-   changed included, stay. Give `--installer` again if you gave it
-   before.
+   changed included, stay. An installer-only profile keeps its setup
+   unless the almanac gives another. Use `--installer` to override it.
 
 From then on, `rust-dos --game enemy-infestation` starts the game.
 
@@ -622,9 +621,9 @@ The settings window makes the same profile without the command line:
    Games page selects it. Press **Enter** to start it and **F2** while
    playing to save changes to that profile.
 
-The window doesn't ask for the game's program, so the profile runs the
-setup each time it starts. Once the game is installed, finish it as
-step 7 says.
+When the almanac supplies the game's program, the profile starts it
+after installation. Otherwise each start runs the setup. Once the game
+is installed, finish the profile as step 7 says.
 
 The almanac's settings came from the game's name, so they are those for
 the game as a whole. To use those reported for your version, press
@@ -649,14 +648,16 @@ rust-dos --import "C:\GOG Games\Some Game"
 ```
 
 makes a `windows=builtin` profile that runs the program GOG's launcher
-starts, with the game's folder as C:. The import writes no `[emulator]`
-section: open the profile in a text editor (it is in the `games` folder)
-and add the one from the tutorial above (`machine=svga_voodoo3`,
-`cpu=pentium_ii`, `win32_version=98se`). Take GOG's wrapper DLLs
-(`ddraw.dll`, `aqrit.cfg`, dgVoodoo's files and the like) out of the
-game's folder when it has them: they replace parts of Windows that
-Rust-DOS has its own of. [compatibility.md](docs/compatibility.md) has
-what particular GOG games need besides.
+starts, with the game's folder as C: and the Windows baseline settings
+(`machine=svga_voodoo3`, `cpu=pentium_ii`, `memsize=128`, `cycles=auto`,
+`win32_version=98se`). Edit the profile (in the `games` folder) when a
+game wants another card, such as `machine=svga_toadforce` on desktop
+OpenGL 3.2. If the game loads a GOG wrapper in place of a built-in
+component, move the wrapper files out of the game's folder. For example,
+the GOG release of Allods needs its DirectDraw wrapper files
+(`ddraw.dll` and `aqrit.cfg`) moved out. See
+[compatibility.md](docs/compatibility.md) for what particular GOG games
+need.
 
 A game copied from a PC where it is installed:
 

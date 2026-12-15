@@ -156,8 +156,9 @@ game by that name. The profile mounts the images as D:, and the
   Games page selects it. Press **Enter** to start it and **F2** while
   playing to save changes to that profile.
 
-Until the profile has a `[launch]` section that names the game's
-program, each start runs the setup.
+When the almanac supplies the game's program, the profile starts it
+after installation. Otherwise each start runs the setup until you add
+a `[launch]` section that names the game's program.
 
 # States {#states}
 

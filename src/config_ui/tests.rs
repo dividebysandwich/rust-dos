@@ -77,6 +77,8 @@ struct FakeHost {
     reinserted: Vec<u8>,
     /// The program the almanac is asked about.
     almanac: Option<crate::almanac::Program>,
+    /// The almanac's launches the game's profile was given.
+    launches: Vec<crate::launch::Launch>,
     /// The note `apply` returns, as the real host's while a program runs.
     note: Option<String>,
     /// What Windows setups installed, the programs started from it and
@@ -139,6 +141,7 @@ impl FakeHost {
             synced: vec![],
             reinserted: vec![],
             almanac: None,
+            launches: vec![],
             note: None,
             installed: vec![],
             started: vec![],
@@ -333,6 +336,14 @@ impl Host for FakeHost {
 
     fn almanac_program(&mut self) -> Option<crate::almanac::Program> {
         self.almanac.clone()
+    }
+
+    fn almanac_save_launch(
+        &mut self,
+        launch: &crate::launch::Launch,
+    ) -> Result<Option<String>, String> {
+        self.launches.push(launch.clone());
+        Ok(Some("its profile starts EI.EXE from the next start".to_string()))
     }
 
     fn create_game(&mut self, game: &NewGame, _settings: &Settings) -> Result<String, String> {
@@ -3441,6 +3452,74 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
     );
     ui.text("93", &mut host);
     assert!(ui.almanac.as_ref().unwrap().about().is_err());
+}
+
+/// Enter on a game in *Fetch settings from Almanac* gives the profile
+/// playing the game's launch when the almanac has a structured one, with
+/// its settings, and says so; a custom one, which only has notes, isn't
+/// given to it, and a game without settings still gives its launch.
+#[test]
+fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
+    use crate::almanac::{Candidate, Ratings, Recommendation, Setting, Source, StoredLaunch};
+    use crate::launch::Launch;
+    let candidate = |settings: Vec<Setting>, launch: StoredLaunch| Candidate {
+        slug: "enemy-infestation".into(),
+        name: "Enemy Infestation".into(),
+        version: None,
+        hash_match: false,
+        ratings: Ratings::default(),
+        recommendation: Some(Recommendation {
+            source: Source::Consensus { reports: 1 },
+            rating: Ratings::default(),
+            settings,
+            notes: Vec::new(),
+            launch: Some(launch),
+        }),
+    };
+    let memsize =
+        || vec![Setting { section: "emulator".into(), key: "memsize".into(), value: "64".into() }];
+    let structured = StoredLaunch {
+        game: Some(r"C:\PROGRA~1\ENEMYI~1\EI.EXE".into()),
+        installer: Some(r"D:\SETUP.EXE".into()),
+        kind: Some("structured".into()),
+        notes: None,
+    };
+    let expected = Launch {
+        game: r"C:\PROGRA~1\ENEMYI~1\EI.EXE".into(),
+        installer: Some(r"D:\SETUP.EXE".into()),
+        ..Launch::default()
+    };
+
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), structured.clone())]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.launches, std::slice::from_ref(&expected));
+    assert_eq!(ui.settings.memsize, Some(64), "the settings are applied too");
+    let (text, error) = status(&ui);
+    assert!(!error && text.contains("its profile starts EI.EXE"), "{text}");
+
+    // A custom launch says what the game needs, and gives no section.
+    let custom = StoredLaunch {
+        kind: Some("custom".into()),
+        notes: Some("Start it from the CD's menu".into()),
+        ..StoredLaunch::default()
+    };
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), custom)]);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(host.launches.is_empty());
+
+    // No settings yet, but a launch: the profile still gets it.
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(Vec::new(), structured)]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.launches, [expected]);
 }
 
 /// The window on its Hotkeys page, with custom profiles kept in a folder
