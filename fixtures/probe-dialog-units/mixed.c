@@ -12,6 +12,16 @@ static struct {
     WCHAR face[32];
 } spec = {{WS_POPUP|WS_CAPTION|DS_SETFONT,0,0,10,10,227,174},
           0,0,0,8,L"Helv"};
+#ifdef EXTRA
+static struct {
+    WORD ver,mark;
+    DWORD help,ex,style;
+    WORD count,x,y,w,h,menu,cls,title,size,weight;
+    BYTE italic,charset;
+    WCHAR face[32];
+} ext = {1,65535,0,0,WS_POPUP|WS_CAPTION|DS_SETFONT,0,10,10,227,174,
+         0,0,0,8,400,0,204,L"Arial Cyr"};
+#endif
 #pragma pack(pop)
 #else
 #pragma pack(push,1)
@@ -75,6 +85,13 @@ static void check(HINSTANCE instance, DLGPROC proc, char *label, char *name)
     HDC dc;
     for(i=0;name[i];i++) spec.face[i]=name[i];
     spec.face[i]=0;
+#ifdef EXTRA
+    if(!strcmp(label,"extended")){
+        for(i=0;name[i];i++) ext.face[i]=name[i];
+        ext.face[i]=0;
+        dlg=CreateDialogIndirect(instance,(void FAR *)&ext,0,proc);
+    } else
+#endif
     dlg=CreateDialogIndirect(instance,(void FAR *)&spec,0,proc);
     if (!dlg) {fprintf(out,"%s failed\n",label);return;}
     SetRect(&r,0,0,158,25);
@@ -88,7 +105,17 @@ static void check(HINSTANCE instance, DLGPROC proc, char *label, char *name)
 
 int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
 {
+#ifdef EXTRA
+    HINSTANCE dll=LoadLibraryEx("C:\\TYPE\\OTHER.DLL",0,LOAD_LIBRARY_AS_DATAFILE);
+    DWORD error=GetLastError();
+    static struct { char *name; BYTE charset; } choices[]={
+        {"Arial Cyr",204},{"Arial",204},{"Arial CE",238},{"Arial Greek",161},
+        {"Arial Tur",162},{"Arial Baltic",186},{"Times New Roman Cyr",204},
+        {"Courier New Cyr",204},{"Arial Cyr",1}
+    };
+#else
     HINSTANCE dll=LoadLibrary("C:\\TYPE\\OTHER.DLL");
+#endif
     HDC dc=CreateCompatibleDC(0);
     HFONT f;
     int i;
@@ -107,7 +134,24 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
     if((UINT)dll>32){
         check(dll,proc,"dll","Helv");
         FreeLibrary(dll);
-    } else fprintf(out,"DLL load failed\n");
+    }
+#ifdef EXTRA
+    else fprintf(out,"datafile failed error=%lu\n",error);
+    dll=LoadLibrary("C:\\TYPE\\OTHER.DLL");
+    if (dll){
+        check(dll,proc,"normal", "Helv");
+        FreeLibrary(dll);
+    } else fprintf(out,"normal load failed\n");
+    for(i=0;i<sizeof(choices)/sizeof(choices[0]);i++){
+        char *name=choices[i].name;
+        ext.charset=choices[i].charset;
+        check(inst,proc,"extended",name);
+        f=CreateFont(-11,0,0,0,400,0,0,0,ext.charset,0,0,0,0,name);
+        describe(dc,"direct",f);
+        DeleteObject(f);
+    }
+#else
+    else fprintf(out,"DLL load failed\n");
     check(inst,proc,"exe","Arial Cyr");
     describe(dc,"stock",GetStockObject(SYSTEM_FONT));
     for(i=0;i<sizeof(direct)/sizeof(direct[0]);i++){
@@ -116,6 +160,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
         describe(dc,"direct",f);
         DeleteObject(f);
     }
+#endif
     DeleteDC(dc);
     fprintf(out,"done\n");
     fclose(out);

@@ -61,6 +61,20 @@ Both 375 and 376 pixels for the alphabet give the same seven-pixel
 dialog base unit. See #1335 for the remaining raster overhang
 difference and #4272 for other direct GDI metrics.
 
+The extra PE tests (res-pe-3 and res-pe-4) use a 4.0 program and a
+DLL containing a resource. Here the last digit names the DLL version.
+Loading it as data succeeded, but CreateDialogIndirect failed with
+that handle in both runs (dll failed). Loading it normally gave the
+expected 277 and 237 pixels respectively. The built-in system still
+accepts the data handle. These results establish version selection
+only for the ordinary load.
+
+In the same runs, direct Times New Roman Cyr with charset 204
+selected Times New Roman with charset 204. Even this matching base
+name and charset gave SYSTEM_FONT in the extended dialog. The other
+suffixed names did too. Plain Arial with charset 204 kept that face
+and charset both in the dialog and on a direct request.
+
 ## Repeating the check
 
 In a separate build directory, copy the sources here. For
@@ -115,3 +129,9 @@ and change the output name as described under mixed versions.
 --put 'build/mixed.exe=C:\TYPE\MIXED.EXE' \
 --put 'build/other.dll=C:\TYPE\OTHER.DLL' --run 'C:\TYPE\MIXED.EXE'
 ```
+
+For the extra tests rebuild the PE pair above, adding -dEXTRA to
+the mixed.c command. Bind the small resource to the DLL with
+`wrc -q -bt=nt other.rc other.dll` before setting the versions.
+Set mixed.exe to 4, then repeat the same guest runs with other.dll
+set first to 3 and then to 4.
