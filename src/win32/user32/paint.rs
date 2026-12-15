@@ -1785,9 +1785,7 @@ fn update_rect_result(cpu: &mut Cpu, hwnd: u32, rect: u32) -> u32 {
     let wr = state.screen_rect(hwnd);
     // The box of the whole region, clipped: only a frame left to paint
     // gives the whole client area here, and an empty GetUpdateRgn.
-    let update = state
-        .window(hwnd)
-        .map_or(Rect::default(), |w| w.update.bounds());
+    let update = state.window(hwnd).map_or(Rect::default(), |w| w.update.bounds());
     let any = !update.is_empty();
     if rect != 0 {
         let b = update
@@ -2503,10 +2501,7 @@ fn square_in(r: Rect) -> Rect {
 /// boxes and the minimize bar, and the close cross is 8 by 7, centered.
 fn caption_glyph(r: Rect, glyph: u32) -> Vec<(i32, i32, i32)> {
     let g = (r.height() - 5).max(3);
-    let (x0, y0) = (
-        r.left + (r.width() - g) / 2 - 1,
-        r.top + (r.height() - g) / 2,
-    );
+    let (x0, y0) = (r.left + (r.width() - g) / 2 - 1, r.top + (r.height() - g) / 2);
     // A box with a top two pixels thick.
     let boxed = |rows: &mut Vec<(i32, i32, i32)>, x: i32, y: i32, size: i32| {
         rows.push((y, x, x + size));
@@ -2959,12 +2954,7 @@ pub fn caption(cpu: &mut Cpu, hwnd: u32, hdc: u32, r: Rect, flags: u32) {
             // The caption font SPI_GETNONCLIENTMETRICS gives: 8-point MS
             // Sans Serif, bold.
             let log = sysparams::sans_serif(cpu, true);
-            let font = gdi32::add(
-                cpu,
-                gdi32::Kind::Font {
-                    font: gdi32::Font { log },
-                },
-            );
+            let font = gdi32::add(cpu, gdi32::Kind::Font { font: gdi32::Font { log } });
             let rgb = user(cpu).color(text_color);
             let saved = gdi32::dc::with(cpu, hdc, |d| {
                 let old = (d.attrs.font, d.attrs.text_color, d.attrs.bk_mode);
@@ -3242,10 +3232,7 @@ mod tests {
         // SE (fixtures/probe-child-invalidate). This test has no process
         // to send them to, so they go before BeginPaint.
         let w = state.window_mut(child).unwrap();
-        assert_eq!(
-            w.paint & (PAINT_FRAME | PAINT_ERASE),
-            PAINT_FRAME | PAINT_ERASE
-        );
+        assert_eq!(w.paint & (PAINT_FRAME | PAINT_ERASE), PAINT_FRAME | PAINT_ERASE);
         w.paint &= !(PAINT_FRAME | PAINT_ERASE);
         begin_paint(&mut cpu, &[child, 0x1000]);
         let state = user(&mut cpu);
@@ -3308,9 +3295,7 @@ mod tests {
                 g[y as usize][x as usize] = b'#';
             }
         }
-        g.into_iter()
-            .map(|r| String::from_utf8(r).unwrap())
-            .collect()
+        g.into_iter().map(|r| String::from_utf8(r).unwrap()).collect()
     }
 
     // Windows 98 SE's caption buttons, from screenshots of Shadowgate.
