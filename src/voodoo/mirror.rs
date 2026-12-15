@@ -5,8 +5,9 @@
 //! to do again with OpenGL, at a higher resolution, for the window:
 //! triangles as vertices carrying the values the card iterates, fastfills,
 //! the pixels frame buffer writes left, the textures the triangles use
-//! decoded to ARGB as the card reads them, and the buffers' pixels whenever
-//! their layout changes or a state loads.
+//! decoded as the card reads them into the RGBA bytes OpenGL uploads
+//! (`Level`), and the buffers' pixels whenever their layout changes or a
+//! state loads.
 
 use super::NONE;
 use super::raster::{RasterState, Stride, TmuRaster, TriParams, fetch_texel};
@@ -341,12 +342,41 @@ pub struct Snapshot {
     pub aux: Option<Vec<u16>>,
 }
 
-/// A mipmap level: its size and ARGB texels, row by row.
+/// A mipmap level: its size and texels, row by row, four bytes each in
+/// the order OpenGL's `RGBA` and `UNSIGNED_BYTE` read (red first), so the
+/// renderer uploads them as they are (#3148).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Level {
     pub width: u32,
     pub height: u32,
-    pub argb: Vec<u32>,
+    pub rgba: Vec<u8>,
+}
+
+impl Level {
+    /// A level of `width` by `height` texels of the ARGB colour `argb`.
+    #[cfg(test)]
+    pub fn solid(width: u32, height: u32, argb: u32) -> Level {
+        let rgba = rgba_bytes(argb).repeat((width * height) as usize);
+        Level {
+            width,
+            height,
+            rgba,
+        }
+    }
+
+    /// Texel `i` as an ARGB colour.
+    pub fn argb(&self, i: usize) -> u32 {
+        let (texels, _) = self.rgba.as_chunks::<4>();
+        let [r, g, b, a] = texels[i];
+        u32::from_be_bytes([a, r, g, b])
+    }
+}
+
+/// The ARGB colour `argb` as OpenGL's `RGBA` bytes.
+#[inline(always)]
+fn rgba_bytes(argb: u32) -> [u8; 4] {
+    let [a, r, g, b] = argb.to_be_bytes();
+    [r, g, b, a]
 }
 
 /// A texture, new or in place of the one with its number.
@@ -1252,13 +1282,19 @@ pub fn decode(t: &TmuRaster, first: i32, last: i32) -> Vec<Level> {
             let shift = source - level;
             let (smax, tmax) = (t.wmask >> source, t.hmask >> source);
             let texbase = t.lodoffset[source as usize];
-            let mut argb = Vec::with_capacity((width * height) as usize);
+            let mut rgba = Vec::with_capacity((width * height * 4) as usize);
             for tc in 0..height {
                 for s in 0..width {
-                    argb.push(fetch_texel(t, texbase, smax, (s >> shift) & smax, (tc >> shift) & tmax));
+                    let argb =
+                        fetch_texel(t, texbase, smax, (s >> shift) & smax, (tc >> shift) & tmax);
+                    rgba.extend_from_slice(&rgba_bytes(argb));
                 }
             }
-            Level { width: width as u32, height: height as u32, argb }
+            Level {
+                width: width as u32,
+                height: height as u32,
+                rgba,
+            }
         })
         .collect()
 }
@@ -1281,6 +1317,13 @@ mod tests {
         let mut color = [BufferKey::NONE; COLOR_BUFFERS];
         color[0] = BufferKey::new(0x1_0000, stride, 96);
         LayoutKey::new(40, color, BufferKey::new(0x4_0000, Stride::linear(64), 64))
+    }
+
+    #[test]
+    fn a_level_holds_its_texels_in_opengls_rgba_byte_order() {
+        let level = Level::solid(2, 1, 0x8011_2233);
+        assert_eq!(level.rgba, [0x11, 0x22, 0x33, 0x80, 0x11, 0x22, 0x33, 0x80]);
+        assert_eq!(level.argb(1), 0x8011_2233);
     }
 
     #[test]
