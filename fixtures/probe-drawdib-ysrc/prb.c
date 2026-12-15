@@ -6,9 +6,15 @@
 typedef HANDLE HDRAWDIB;
 typedef HDRAWDIB (WINAPI *PFN_DrawDibOpen)(void);
 typedef BOOL (WINAPI *PFN_DrawDibClose)(HDRAWDIB);
+typedef BOOL (WINAPI *PFN_DrawDibBegin)(
+    HDRAWDIB, HDC, int, int, LPBITMAPINFOHEADER, int, int, UINT);
 typedef BOOL (WINAPI *PFN_DrawDibDraw)(
     HDRAWDIB, HDC, int, int, int, int,
     LPBITMAPINFOHEADER, LPVOID, int, int, int, int, UINT);
+
+#define DDF_UPDATE_VAL    0x0002
+#define DDF_SAME_HDC_VAL  0x0004
+#define DDF_SAME_DRAW_VAL 0x0008
 
 static void log_px(FILE *f, const char *name, COLORREF c) {
     fprintf(f, "%s: R=%u G=%u B=%u\n", name,
@@ -19,19 +25,24 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     HMODULE mod;
     PFN_DrawDibOpen pOpen;
     PFN_DrawDibClose pClose;
+    PFN_DrawDibBegin pBegin;
     PFN_DrawDibDraw pDraw;
     FILE *f;
     HDC scr, dc;
     HBITMAP bmp, oldbmp;
-    HDRAWDIB hdd;
-    BITMAPINFOHEADER bih;
+    HDRAWDIB hdd, hdd_td, hdd_msvc;
+    BITMAPINFOHEADER bih, bih_short, bih_td;
     unsigned char bits24[16 * 16 * 3];
+    unsigned char bits_q[16 * 16 * 3];
+    unsigned char bits_short[16 * 8 * 3];
+    unsigned char bits_td[16 * 16 * 3];
     struct {
         BITMAPINFOHEADER h;
         RGBQUAD pal[256];
-    } bi8;
+    } bi8, bi_msvc;
     unsigned char bits8[16 * 16];
-    int x, y;
+    unsigned char msvc_frame[34];
+    int x, y, i;
     BOOL ok;
     (void)hInst; (void)hPrev; (void)lpCmd; (void)nShow;
 
@@ -41,6 +52,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     mod = LoadLibraryA("MSVFW32.DLL");
     pOpen = (PFN_DrawDibOpen)GetProcAddress(mod, "DrawDibOpen");
     pClose = (PFN_DrawDibClose)GetProcAddress(mod, "DrawDibClose");
+    pBegin = (PFN_DrawDibBegin)GetProcAddress(mod, "DrawDibBegin");
     pDraw = (PFN_DrawDibDraw)GetProcAddress(mod, "DrawDibDraw");
 
     scr = GetDC(NULL);
@@ -61,11 +73,40 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
         for (x = 0; x < 16; x++) {
             int off = (y * 16 + x) * 3;
             if (y < 8) {
-                /* bottom visually -> BLUE (BGR = 255, 0, 0) */
                 bits24[off + 0] = 255; bits24[off + 1] = 0; bits24[off + 2] = 0;
             } else {
-                /* top visually -> RED (BGR = 0, 0, 255) */
                 bits24[off + 0] = 0; bits24[off + 1] = 0; bits24[off + 2] = 255;
+            }
+        }
+    }
+
+    /* 4-quadrant bottom-up 24-bit 16x16:
+       top-left=RED, top-right=GREEN, bot-left=BLUE, bot-right=YELLOW. */
+    for (y = 0; y < 16; y++) {
+        for (x = 0; x < 16; x++) {
+            int off = (y * 16 + x) * 3;
+            if (y >= 8 && x < 8) {
+                bits_q[off + 0] = 0; bits_q[off + 1] = 0; bits_q[off + 2] = 255; /* RED */
+            } else if (y >= 8 && x >= 8) {
+                bits_q[off + 0] = 0; bits_q[off + 1] = 255; bits_q[off + 2] = 0; /* GREEN */
+            } else if (y < 8 && x < 8) {
+                bits_q[off + 0] = 255; bits_q[off + 1] = 0; bits_q[off + 2] = 0; /* BLUE */
+            } else {
+                bits_q[off + 0] = 0; bits_q[off + 1] = 255; bits_q[off + 2] = 255; /* YELLOW */
+            }
+        }
+    }
+
+    /* Bottom-up 24-bit 16x8: bottom 4 rows = RED, top 4 rows = GREEN. */
+    bih_short = bih;
+    bih_short.biHeight = 8;
+    for (y = 0; y < 8; y++) {
+        for (x = 0; x < 16; x++) {
+            int off = (y * 16 + x) * 3;
+            if (y < 4) {
+                bits_short[off + 0] = 0; bits_short[off + 1] = 0; bits_short[off + 2] = 255; /* RED */
+            } else {
+                bits_short[off + 0] = 0; bits_short[off + 1] = 255; bits_short[off + 2] = 0; /* GREEN */
             }
         }
     }
@@ -96,7 +137,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "dd_bu24_ysrc8_ok=%d\n", (int)ok);
     log_px(f, "dd_bu24_ysrc8", GetPixel(dc, 4, 4));
 
-    /* DrawDibDraw bottom-up 24-bit sub-rect ySrc=4, dySrc=8 (straddles middle: top 4 RED, bot 4 BLUE) */
+    /* DrawDibDraw bottom-up 24-bit sub-rect ySrc=4, dySrc=8 */
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
     ok = pDraw(hdd, dc, 0, 0, 16, 8, &bih, bits24, 0, 4, 16, 8, 0);
     fprintf(f, "dd_bu24_ysrc4_ok=%d\n", (int)ok);
@@ -127,36 +168,180 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "dd_bu8_ysrc8_ok=%d\n", (int)ok);
     log_px(f, "dd_bu8_ysrc8", GetPixel(dc, 4, 4));
 
-    /* DrawDibDraw with dxSrc=-1, dySrc=-1 and ySrc=0 vs ySrc=8 */
+    /* All -1 sizes */
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
     ok = pDraw(hdd, dc, 0, 0, -1, -1, &bih, bits24, 0, 0, -1, -1, 0);
     fprintf(f, "dd_bu24_neg1_ok=%d\n", (int)ok);
     log_px(f, "dd_bu24_neg1_top", GetPixel(dc, 4, 2));
     log_px(f, "dd_bu24_neg1_bot", GetPixel(dc, 4, 12));
 
-    /* Top-down 24-bit (biHeight = -16): rows 0..7 in memory (top) = GREEN, rows 8..15 (bottom) = YELLOW */
-    bih.biHeight = -16;
+    /* Independent per-axis -1 tests on 4-quadrant DIB */
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 8, 16, &bih, bits_q, 0, 0, 8, -1, 0);
+    fprintf(f, "neg1_dys_only_ok=%d\n", (int)ok);
+    log_px(f, "neg1_dys_only_tl", GetPixel(dc, 4, 2));
+    log_px(f, "neg1_dys_only_bl", GetPixel(dc, 4, 12));
+    log_px(f, "neg1_dys_only_tr", GetPixel(dc, 12, 2));
+
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 8, &bih, bits_q, 0, 0, -1, 8, 0);
+    fprintf(f, "neg1_dxs_only_ok=%d\n", (int)ok);
+    log_px(f, "neg1_dxs_only_tl", GetPixel(dc, 4, 4));
+    log_px(f, "neg1_dxs_only_tr", GetPixel(dc, 12, 4));
+    log_px(f, "neg1_dxs_only_bl", GetPixel(dc, 4, 12));
+
+    /* Partial src (8x8) with dxDst=-1, dyDst=-1: does dst become 8x8 or 16x16? */
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, -1, -1, &bih, bits_q, 0, 0, 8, 8, 0);
+    fprintf(f, "neg1_dst_both_partial_ok=%d\n", (int)ok);
+    log_px(f, "neg1_dst_both_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "neg1_dst_both_12_4", GetPixel(dc, 12, 4));
+    log_px(f, "neg1_dst_both_4_12", GetPixel(dc, 4, 12));
+
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, -1, &bih, bits_q, 0, 0, 8, 8, 0);
+    fprintf(f, "neg1_dyd_only_partial_ok=%d\n", (int)ok);
+    log_px(f, "neg1_dyd_only_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "neg1_dyd_only_12_4", GetPixel(dc, 12, 4));
+    log_px(f, "neg1_dyd_only_4_12", GetPixel(dc, 4, 12));
+
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, -1, 16, &bih, bits_q, 0, 0, 8, 8, 0);
+    fprintf(f, "neg1_dxd_only_partial_ok=%d\n", (int)ok);
+    log_px(f, "neg1_dxd_only_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "neg1_dxd_only_12_4", GetPixel(dc, 12, 4));
+    log_px(f, "neg1_dxd_only_4_12", GetPixel(dc, 4, 12));
+
+    /* DDF_SAME_HDC (0x0004), DDF_SAME_DRAW (0x0008), DDF_UPDATE (0x0002) with shorter 16x8 DIB */
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 0, 16, 4, DDF_SAME_HDC_VAL);
+    fprintf(f, "same_hdc_short_ys0_ok=%d\n", (int)ok);
+    log_px(f, "same_hdc_short_ys0", GetPixel(dc, 4, 2));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 4, 16, 4, DDF_SAME_HDC_VAL);
+    fprintf(f, "same_hdc_short_ys4_ok=%d\n", (int)ok);
+    log_px(f, "same_hdc_short_ys4", GetPixel(dc, 4, 2));
+
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 0, 16, 4, DDF_SAME_DRAW_VAL);
+    fprintf(f, "same_draw_short_ys0_ok=%d\n", (int)ok);
+    log_px(f, "same_draw_short_ys0", GetPixel(dc, 4, 2));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 4, 16, 4, DDF_SAME_DRAW_VAL);
+    fprintf(f, "same_draw_short_ys4_ok=%d\n", (int)ok);
+    log_px(f, "same_draw_short_ys4", GetPixel(dc, 4, 2));
+
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 8, NULL, NULL, 0, 0, 16, 8, DDF_UPDATE_VAL);
+    fprintf(f, "update_ys0_ok=%d\n", (int)ok);
+    log_px(f, "update_ys0", GetPixel(dc, 4, 4));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 8, NULL, NULL, 0, 8, 16, 8, DDF_UPDATE_VAL);
+    fprintf(f, "update_ys8_ok=%d\n", (int)ok);
+    log_px(f, "update_ys8", GetPixel(dc, 4, 4));
+
+    /* Fresh HDRAWDIB for top-down 24-bit DIB (biHeight = -16):
+       rows 0..7 in memory (top visually) = GREEN, rows 8..15 (bottom) = YELLOW. */
+    bih_td = bih;
+    bih_td.biHeight = -16;
     for (y = 0; y < 16; y++) {
         for (x = 0; x < 16; x++) {
             int off = (y * 16 + x) * 3;
             if (y < 8) {
-                /* GREEN (BGR = 0, 255, 0) */
-                bits24[off + 0] = 0; bits24[off + 1] = 255; bits24[off + 2] = 0;
+                bits_td[off + 0] = 0; bits_td[off + 1] = 255; bits_td[off + 2] = 0; /* GREEN */
             } else {
-                /* YELLOW (BGR = 0, 255, 255) */
-                bits24[off + 0] = 0; bits24[off + 1] = 255; bits24[off + 2] = 255;
+                bits_td[off + 0] = 0; bits_td[off + 1] = 255; bits_td[off + 2] = 255; /* YELLOW */
             }
         }
     }
+    hdd_td = pOpen();
+    ok = pBegin(hdd_td, dc, 16, 16, &bih_td, 16, 16, 0);
+    fprintf(f, "td_fresh_begin_ok=%d\n", (int)ok);
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
-    ok = pDraw(hdd, dc, 0, 0, 16, 8, &bih, bits24, 0, 0, 16, 8, 0);
-    fprintf(f, "dd_td24_ysrc0_ok=%d\n", (int)ok);
-    log_px(f, "dd_td24_ysrc0", GetPixel(dc, 4, 4));
+    ok = pDraw(hdd_td, dc, 0, 0, 16, 16, &bih_td, bits_td, 0, 0, 16, 16, 0);
+    fprintf(f, "td_fresh_full_ok=%d\n", (int)ok);
+    log_px(f, "td_fresh_full_top", GetPixel(dc, 4, 2));
+    log_px(f, "td_fresh_full_bot", GetPixel(dc, 4, 12));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd_td, dc, 0, 0, 16, 8, &bih_td, bits_td, 0, 0, 16, 8, 0);
+    fprintf(f, "td_fresh_ys0_ok=%d\n", (int)ok);
+    log_px(f, "td_fresh_ys0", GetPixel(dc, 4, 4));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd_td, dc, 0, 0, 16, 8, &bih_td, bits_td, 0, 8, 16, 8, 0);
+    fprintf(f, "td_fresh_ys8_ok=%d\n", (int)ok);
+    log_px(f, "td_fresh_ys8", GetPixel(dc, 4, 4));
+    pClose(hdd_td);
 
+    /* Compressed 16-bit Microsoft Video 1 (CRAM) 16x16 keyframe:
+       bottom 8 blocks = RGB555 BLUE (0x801F -> 1F 80), top 8 blocks = RGB555 RED (0xFC00 -> 00 FC). */
+    bi_msvc = bi8;
+    bi_msvc.h.biBitCount = 16;
+    bi_msvc.h.biClrUsed = 0;
+    bi_msvc.h.biCompression = 0x4D415243; /* 'CRAM' */
+    bi_msvc.h.biSizeImage = 34;
+    for (i = 0; i < 8; i++) {
+        msvc_frame[2 * i] = 0x1F;
+        msvc_frame[2 * i + 1] = 0x80;
+    }
+    for (i = 8; i < 16; i++) {
+        msvc_frame[2 * i] = 0x00;
+        msvc_frame[2 * i + 1] = 0xFC;
+    }
+    msvc_frame[32] = 0;
+    msvc_frame[33] = 0;
+    hdd_msvc = pOpen();
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
-    ok = pDraw(hdd, dc, 0, 0, 16, 8, &bih, bits24, 0, 8, 16, 8, 0);
-    fprintf(f, "dd_td24_ysrc8_ok=%d\n", (int)ok);
-    log_px(f, "dd_td24_ysrc8", GetPixel(dc, 4, 4));
+    ok = pDraw(hdd_msvc, dc, 0, 0, 16, 16, &bi_msvc.h, msvc_frame, 0, 0, 16, 16, 0);
+    fprintf(f, "cram16_full_ok=%d\n", (int)ok);
+    log_px(f, "cram16_full_top", GetPixel(dc, 4, 2));
+    log_px(f, "cram16_full_bot", GetPixel(dc, 4, 12));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd_msvc, dc, 0, 0, 16, 8, &bi_msvc.h, msvc_frame, 0, 0, 16, 8, 0);
+    fprintf(f, "cram16_ys0_ok=%d\n", (int)ok);
+    log_px(f, "cram16_ys0", GetPixel(dc, 4, 4));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd_msvc, dc, 0, 0, 16, 8, &bi_msvc.h, msvc_frame, 0, 8, 16, 8, 0);
+    fprintf(f, "cram16_ys8_ok=%d\n", (int)ok);
+    log_px(f, "cram16_ys8", GetPixel(dc, 4, 4));
+    pClose(hdd_msvc);
+
+    /* Compressed BI_RLE8 16x16: bottom 8 rows = index 2 (BLUE), top 8 rows = index 1 (RED). */
+    {
+        unsigned char rle[66];
+        int p = 0;
+        bi_msvc = bi8;
+        bi_msvc.h.biCompression = BI_RLE8;
+        bi_msvc.h.biSizeImage = 66;
+        for (y = 0; y < 16; y++) {
+            rle[p++] = 16;
+            rle[p++] = (y < 8) ? 2 : 1;
+            rle[p++] = 0;
+            rle[p++] = 0;
+        }
+        rle[p++] = 0;
+        rle[p++] = 1;
+        hdd_msvc = pOpen();
+        PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+        ok = pDraw(hdd_msvc, dc, 0, 0, 16, 16, &bi_msvc.h, rle, 0, 0, 16, 16, 0);
+        fprintf(f, "rle8_full_ok=%d\n", (int)ok);
+        log_px(f, "rle8_full_top", GetPixel(dc, 4, 2));
+        log_px(f, "rle8_full_bot", GetPixel(dc, 4, 12));
+        PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+        ok = pDraw(hdd_msvc, dc, 0, 0, 16, 8, &bi_msvc.h, rle, 0, 0, 16, 8, 0);
+        fprintf(f, "rle8_ys0_ok=%d\n", (int)ok);
+        log_px(f, "rle8_ys0", GetPixel(dc, 4, 4));
+        PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+        ok = pDraw(hdd_msvc, dc, 0, 0, 16, 8, &bi_msvc.h, rle, 0, 8, 16, 8, 0);
+        fprintf(f, "rle8_ys8_ok=%d\n", (int)ok);
+        log_px(f, "rle8_ys8", GetPixel(dc, 4, 4));
+        pClose(hdd_msvc);
+    }
 
     pClose(hdd);
     SelectObject(dc, oldbmp);

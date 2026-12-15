@@ -1896,6 +1896,12 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         let (at, bits) = d.last;
         let hdr = read_info(cpu, at);
+        // Windows 98 SE's DrawDibDraw returns TRUE without blitting for
+        // top-down DIBs (biHeight < 0), even on a fresh HDRAWDIB
+        // (fixtures/probe-drawdib-ysrc).
+        if hdr.is_some_and(|i| i.height < 0) {
+            return Some(1);
+        }
         let deep = hdr.is_some_and(|i| i.bit_count > 8);
         let (sw, sh) = hdr.map_or((width, height), |i| {
             (i.width.unsigned_abs(), i.height.unsigned_abs())

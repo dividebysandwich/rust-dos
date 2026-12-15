@@ -1,3 +1,4 @@
+=== PRBDD (32-bit MSVFW32.DLL) ===
 stretchdib_bu24_ysrc0: R=0 G=0 B=255
 dd_bu24_full_ok=1
 dd_bu24_full_top: R=255 G=0 B=0
@@ -16,8 +17,64 @@ dd_bu8_ysrc8: R=0 G=0 B=255
 dd_bu24_neg1_ok=1
 dd_bu24_neg1_top: R=255 G=0 B=0
 dd_bu24_neg1_bot: R=0 G=0 B=255
-dd_td24_ysrc0_ok=1
-dd_td24_ysrc0: R=0 G=0 B=0
-dd_td24_ysrc8_ok=1
-dd_td24_ysrc8: R=102 G=0 B=204
+neg1_dys_only_ok=1
+neg1_dys_only_tl: R=255 G=0 B=0
+neg1_dys_only_bl: R=0 G=0 B=255
+neg1_dys_only_tr: R=0 G=0 B=0
+neg1_dxs_only_ok=1
+neg1_dxs_only_tl: R=255 G=0 B=0
+neg1_dxs_only_tr: R=0 G=255 B=0
+neg1_dxs_only_bl: R=0 G=0 B=0
+neg1_dst_both_partial_ok=1
+neg1_dst_both_4_4: R=255 G=0 B=0
+neg1_dst_both_12_4: R=0 G=0 B=0
+neg1_dst_both_4_12: R=0 G=0 B=0
+neg1_dyd_only_partial_ok=1
+neg1_dyd_only_4_4: R=255 G=0 B=0
+neg1_dyd_only_12_4: R=255 G=0 B=0
+neg1_dyd_only_4_12: R=0 G=0 B=0
+neg1_dxd_only_partial_ok=1
+neg1_dxd_only_4_4: R=255 G=0 B=0
+neg1_dxd_only_12_4: R=0 G=0 B=0
+neg1_dxd_only_4_12: R=0 G=0 B=0
+same_hdc_short_ys0_ok=1
+same_hdc_short_ys0: R=0 G=255 B=0
+same_hdc_short_ys4_ok=1
+same_hdc_short_ys4: R=255 G=0 B=0
+same_draw_short_ys0_ok=1
+same_draw_short_ys0: R=0 G=0 B=0
+same_draw_short_ys4_ok=1
+same_draw_short_ys4: R=0 G=0 B=0
+update_ys0_ok=1
+update_ys0: R=255 G=0 B=0
+update_ys8_ok=1
+update_ys8: R=255 G=0 B=0
+td_fresh_begin_ok=1
+td_fresh_full_ok=1
+td_fresh_full_top: R=0 G=0 B=0
+td_fresh_full_bot: R=0 G=0 B=0
+td_fresh_ys0_ok=1
+td_fresh_ys0: R=0 G=0 B=0
+td_fresh_ys8_ok=1
+td_fresh_ys8: R=0 G=0 B=0
+cram16_full_ok=1
+cram16_full_top: R=255 G=0 B=0
+cram16_full_bot: R=0 G=0 B=255
+cram16_ys0_ok=1
+cram16_ys0: R=255 G=0 B=0
+cram16_ys8_ok=1
+cram16_ys8: R=0 G=0 B=255
+rle8_full_ok=1
+rle8_full_top: R=255 G=0 B=0
+rle8_full_bot: R=0 G=0 B=255
+rle8_ys0_ok=1
+rle8_ys0: R=255 G=0 B=0
+rle8_ys8_ok=1
+rle8_ys8: R=0 G=0 B=255
+done
+=== PRBDD16 (16-bit MSVIDEO.DLL) ===
+w16_dd_bu24_ysrc0_ok=1
+w16_dd_bu24_ysrc0: R=255 G=0 B=0
+w16_dd_bu24_ysrc8_ok=1
+w16_dd_bu24_ysrc8: R=0 G=0 B=255
 done

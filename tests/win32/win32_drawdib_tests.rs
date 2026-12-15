@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 const BASE: u32 = 0x40_0000;
 const BLACKNESS: i32 = 0x0000_0042;
-const DDF_SAME_HDC: i32 = 0x0002;
+const DDF_SAME_HDC: i32 = 0x0004;
 
 const HDD: u32 = 0x00;
 const DC: u32 = 0x04;
