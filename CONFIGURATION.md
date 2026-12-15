@@ -4390,16 +4390,17 @@ frame up to, and without, an ending one, where sector 0 is at 00:02:00.
 The first track's pregap, the two seconds before sector 0 (00:00:00 to
 00:01:74, LBA -150 to -1), reads as a real drive reads a pressed disc's.
 The drive doesn't reach its first 50 sectors, and reads the last 100. A
-CUE sheet that keeps sectors of the pregap before track 1's INDEX 01,
-and an Alcohol 120% or BlindWrite image that keeps them before sector 0,
-give the stored sectors; most images keep none of it, and then each of
-those 100 sectors reads as a sector of the track's mode with zero data,
-as they did from the pressed disc that a real drive was tested with. A
-disc can also hold sectors there that a drive can't read, and an image
-that leaves the pregap out doesn't show it. For such a disc, add
-`-pregap unreadable` to the drive's line (or to `MOUNT`): the sectors
-that the image doesn't keep then read as errors, as other sectors a
-drive can't read do.
+CUE sheet that keeps sectors of the pregap before track 1's INDEX 01, a
+CUE sheet with a companion `<stem> (Track 0).bin` or `<stem> (Track
+00).bin` file beside it (logged when opened), and an Alcohol 120% or
+BlindWrite image that keeps them before sector 0, give the stored
+sectors; most images keep none of it, and then each of those 100 sectors
+reads as a sector of the track's mode with zero data, as they did from
+the pressed disc that a real drive was tested with. A disc can also hold
+sectors there that a drive can't read, and an image that leaves the
+pregap out doesn't show it. For such a disc, add `-pregap unreadable` to
+the drive's line (or to `MOUNT`): the sectors that the image doesn't
+keep then read as errors, as other sectors a drive can't read do.
 
 ```ini
 [drives]
@@ -5902,9 +5903,16 @@ game's settings, finding the game by `--slug`, by the checksums of an
 installed `--program`, or by its name and year, and puts them over the
 profile's own. With `--game-program`, the game starts from a
 [`[launch]`](#launch) section that runs the installer the first time.
-Without it, the configuration runs only the installer, and says so:
-make it again with `--game-program`, or write the `[launch]` section,
-once the install shows where the game's program is.
+Without it, the almanac's launch for the game, the program and installer
+its players gave, makes that section, and its installer takes the place
+of the one found on the disc. Without either, or with a program from the
+almanac that lacks the extension the install test needs, the configuration
+runs only the installer, and says so: make it again with `--game-program`,
+or write the `[launch]` section, once the install shows where the game's
+program is. Made again, a configuration that only ran the installer keeps
+those lines, or, once `--game-program` or the almanac gives the program,
+gets the `[launch]` in their place, with the installer they ran unless
+`--installer` or the almanac names another.
 
 The profile says where the files go and how they name the game's:
 

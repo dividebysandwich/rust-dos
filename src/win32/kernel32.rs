@@ -1332,8 +1332,8 @@ pub mod files {
 
     /// RemoveDirectoryA.
     pub fn remove_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::unmake_directory(cpu, &full)
+        let path = path::dos_path(name);
+        path::unmake_directory(cpu, &path)
     }
 
     /// DeleteFileA.

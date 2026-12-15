@@ -2406,13 +2406,11 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // gets the caller's flags, and the child gets WM_CHILDACTIVATE unless
     // they hold SWP_NOACTIVATE or SWP_HIDEWINDOW (msg.c's
     // WmShowChildSeq_2 and WmReparentButtonSeq). A top-level window
-    // already active in the foreground isn't activated again. The active
-    // window of a queue in the background is: the activation brings it
-    // to the foreground if SetForegroundWindow may, as when a program's
-    // message box made active behind the foreground (its SetFocus came
-    // first) is then shown. Hiding it adds nothing: Windows passes the
-    // flags as they were (WM_WINDOWPOSCHANGING of Wine's
-    // WmHideOverlappedSeq and WmSWP_HideOverlappedSeq).
+    // already active in the foreground isn't activated again. Showing
+    // a window already active behind it leaves it there (step 3).
+    // Hiding it adds nothing: Windows passes the flags as they were
+    // (WM_WINDOWPOSCHANGING of Wine's WmHideOverlappedSeq and
+    // WmSWP_HideOverlappedSeq).
     if !is_child_style(style) && state.foreground_window() == hwnd && flags & SWP_HIDEWINDOW == 0 {
         flags |= SWP_NOACTIVATE;
     }
@@ -2749,7 +2747,12 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let child = user(cpu)
                     .window(hwnd)
                     .is_some_and(|w| is_child_style(w.style));
-                if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child {
+                // Windows 98 SE leaves the foreground alone when
+                // showing a window already active behind it, even
+                // when the process received the last key (the hidden
+                // parent of fixtures/probe-ddraw-launcher).
+                let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
+                if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
                     return Next::call(address_of(cpu, "SetForegroundWindow"), &[hwnd], 4);
                 }
                 // A child gets WM_CHILDACTIVATE instead, whether this

@@ -1945,7 +1945,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
 
 /// Whether `message` is a key or a mouse button going down: the input
 /// that lets the thread that takes it bring a window to the foreground.
-fn is_input(message: u32) -> bool {
+pub(super) fn is_input(message: u32) -> bool {
     // The downs and double clicks of the three buttons.
     let button = |first: u32| (first..first + 9).contains(&message) && (message - first) % 3 != 1;
     let key = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -3390,7 +3390,7 @@ crate::state_fields!(Callback {
     data,
     result
 });
-pub const INPUT_STATUS_SAVED: u16 = 187;
+pub const INPUT_STATUS_SAVED: u16 = 188;
 
 crate::state_fields!(Queue {
     retained_input,
@@ -3411,7 +3411,7 @@ crate::state_fields!(Queue {
     last_pos,
     activation
 });
-pub const TIMER_STATUS_SAVED: u16 = 187;
+pub const TIMER_STATUS_SAVED: u16 = 188;
 
 crate::state_fields!(Timer {
     hwnd,
@@ -3424,7 +3424,7 @@ crate::state_fields!(Timer {
     seen
 });
 crate::state_fields!(Filter { hwnd, min, max });
-pub const WAIT_STATUS_SAVED: u16 = 187;
+pub const WAIT_STATUS_SAVED: u16 = 188;
 
 crate::state_fields!(QueueWait {
     mask,
