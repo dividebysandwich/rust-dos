@@ -1,12 +1,9 @@
 # Notes for coding agents
 
-These rules win over a tool's or an agent's own defaults for code and
-documentation. The files in `docs/` that they name hold the details.
-Read each one when the rule says to.
-
-Keep this file under 31,000 bytes: some agents read only its first
-32 KiB, and CI checks the size. The rules that guard approvals and
-shared resources come first. Details go in the docs.
+These rules override tool and agent defaults. Read each named doc when
+the rule says to. Keep this file under 31,000 bytes for CI and agents
+that read only the first 32 KiB. Put approval and shared-resource rules
+first. Put details in `docs/`.
 
 ## Say which model you are before you write code
 
@@ -24,6 +21,9 @@ If you know only that you are ChatGPT or lack an exact model, ask the
 human to confirm it. Wait for the exact model before coding. If the
 model is outside the list, say so and decline coding. You may still
 edit docs, run tests, take measurements and run probes.
+
+When in doubt, pick by risk and uncertainty.
+See [Choosing a model](docs/choosing-a-model.md).
 
 ## Comments on issues: other people's issues need approval
 
