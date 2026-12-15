@@ -740,10 +740,39 @@ pub fn new_hidden(state: &mut State, class_name: &str, proc: u32, w: Window) -> 
 /// instance and procedure are set here, and it goes at the bottom of
 /// its parent's children.
 pub(super) fn new_system(state: &mut State, class_name: &str, proc: u32, w: Window) -> u32 {
-    use super::class::{self, CS_GLOBALCLASS, Class};
     if !state.is_window(w.parent) {
         return 0;
     }
+    make_system(state, class_name, proc, w)
+}
+
+/// Windows 98 SE links windows made with HWND_MESSAGE under a
+/// persistent hidden Message window outside the desktop's list
+/// (fixtures/probe-window-instance).
+fn message_parent(cpu: &mut Cpu) -> u32 {
+    let state = user(cpu);
+    if let Some(class) = super::class::find_system(state, "Message")
+        && let Some(i) = state.windows.iter().position(|slot| {
+            slot.as_ref()
+                .is_some_and(|w| w.class == class && w.pid == 0 && w.parent == 0)
+        })
+    {
+        return super::handle(i);
+    }
+    let proc = address_of(cpu, "DefWindowProcA");
+    make_system(
+        user(cpu),
+        "Message",
+        proc,
+        Window {
+            style: WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+            ..Window::default()
+        },
+    )
+}
+
+fn make_system(state: &mut State, class_name: &str, proc: u32, w: Window) -> u32 {
+    use super::class::{self, CS_GLOBALCLASS, Class};
     let class = match class::find_system(state, class_name) {
         Some(c) => c,
         None => {
@@ -856,8 +885,22 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
     let class_name = Name::read(cpu, class)?;
     let pid = current_pid(cpu);
-    let Some(class_index) = super::class::find(user(cpu), &class_name, instance, pid) else {
-        set_error(cpu, super::ERROR_CLASS_DOES_NOT_EXIST);
+    // Windows 98 SE puts the EXE in both GWL_HINSTANCE and CREATESTRUCT
+    // for a null instance (fixtures/probe-window-instance). F1 World
+    // Grand Prix's launcher loads its static bitmap through the latter.
+    let win16 = pid == cpu.bus.win32.win16.pid;
+    let instance = if instance == 0 && !win16 {
+        crate::win32::running(cpu).map_or(0, |p| p.image_base)
+    } else {
+        instance
+    };
+    // The same probe shows that Windows 98 SE refuses a local class
+    // of another module and leaves the last error alone on a miss.
+    let legacy = win16 || !crate::win32::version::is_98(cpu);
+    let Some(class_index) = super::class::find(user(cpu), &class_name, instance, pid, legacy) else {
+        if legacy {
+            set_error(cpu, super::ERROR_CLASS_DOES_NOT_EXIST);
+        }
         return Some(0);
     };
     if name != 0 && string_at(cpu, name).is_none() {
@@ -878,39 +921,48 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (style, x, y, cx, cy, menu)
     };
     let state = user(cpu);
-    // The CREATESTRUCT keeps the parent the window was given, also when
-    // that is a child window and the top-level window above it becomes
-    // the owner (G of fixtures/probe-child-popup).
-    let given_parent = parent;
-    let mut parent = parent;
-    let mut owner = 0;
-    if parent == HWND_MESSAGE {
-        set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+    // Windows 98 SE refuses a bad menu before HCBT_CREATEWND and
+    // preserves the last error. WS_CHILD exempts even a window that
+    // also has WS_POPUP (fixtures/probe-window-instance).
+    if !legacy && style & WS_CHILD == 0 && menu != 0 && !super::menu::exists(state, menu) {
         return Some(0);
     }
-    if is_child_style(style) {
+    // The creation messages get the parent argument, even when the
+    // window ends up owned by that parent's top-level window. On
+    // Windows 98 SE either spelling of HWND_MESSAGE arrives as FFFD
+    // (fixtures/probe-window-instance and fixtures/probe-child-popup).
+    let message = !legacy && matches!(parent, HWND_MESSAGE | 0xfffd);
+    let given_parent = if message { 0xfffd } else { parent };
+    let mut parent = parent;
+    let mut owner = 0;
+    if message {
+        parent = message_parent(cpu);
         if parent == 0 {
-            // Windows 9x leaves the last error as it was
-            // (fixtures/probe-child-popup and Wine's win.c
-            // test_parent_owner); NT sets ERROR_TLW_WITH_WSCHILD.
-            return Some(0);
-        }
-        if !state.is_window(parent) {
-            set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+            set_error(cpu, super::ERROR_NOT_ENOUGH_MEMORY);
             return Some(0);
         }
     } else {
-        if parent != 0 {
-            if !state.is_window(parent) {
+        if parent != 0 && !state.is_window(parent) {
+            if legacy {
                 set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+            }
+            return Some(0);
+        }
+        if is_child_style(style) {
+            if parent == 0 {
+                // Windows 9x leaves the last error as it was
+                // (fixtures/probe-child-popup and Wine's win.c
+                // test_parent_owner); NT sets ERROR_TLW_WITH_WSCHILD.
                 return Some(0);
             }
-            if parent != DESKTOP {
+        } else {
+            if parent != 0 && parent != DESKTOP {
                 owner = state.top_level(parent);
             }
+            parent = DESKTOP;
         }
-        parent = DESKTOP;
     }
+    let state = user(cpu);
     // The CREATESTRUCT has the style as it was given, and the extended
     // style for that.
     let given = (style, fix_ex_style(style, ex));
@@ -1006,10 +1058,10 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         param,
         instance,
         menu,
-        if parent == DESKTOP {
-            if owner != 0 { given_parent } else { 0 }
+        if legacy && parent == DESKTOP && owner == 0 {
+            0
         } else {
-            parent
+            given_parent
         },
         cy as u32,
         cx as u32,
