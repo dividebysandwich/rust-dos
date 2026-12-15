@@ -352,6 +352,27 @@ const MSXML_SEED: &str = r#"REGEDIT4
 @="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
 "#;
 
+/// The values of Internet Explorer's key as a fresh Windows 98 SE has
+/// them from its Internet Explorer 5, in the order RegEnumValue gives
+/// them there (fixtures/probe-ie-version). Programs read `Version` to
+/// find out whether Internet Explorer 4 or later is installed: Das
+/// Geheimnis der Ringe's quiz doesn't start without it (#4193). Both
+/// editions of Windows 98 get it, as they get the built-in DLLs of
+/// Internet Explorer 5 (SHLWAPI, SHFOLDER and MSXML); Windows 95 has
+/// none of those, nor the key. The key's subkeys, which hold Internet
+/// Explorer's own settings, aren't here. It goes in before the registry
+/// file, so that the file's values win.
+const INTERNET_EXPLORER_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Internet Explorer]
+"ChannelLocale"="0000"
+"Build"="52614.3500"
+"Version"="5.00.2614.3500"
+@=""
+"IntegratedBrowser"=dword:00000001
+"MkEnabled"="Yes"
+"#;
+
 /// A named value. The default value of a key has the empty name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Value {
@@ -452,6 +473,7 @@ impl Registry {
         registry.import(SEED);
         if version.is_98() {
             registry.import(MSXML_SEED);
+            registry.import(INTERNET_EXPLORER_SEED);
         }
         if let Some(text) = text {
             registry.import(text);
@@ -1635,6 +1657,36 @@ mod tests {
             let registry = Registry::seeded(None, version);
             let key = registry.find(LOCAL_MACHINE, "Software\\Classes\\Microsoft.XMLDOM");
             assert_eq!(key.is_some(), has, "{version:?}");
+        }
+    }
+
+    /// Das Geheimnis der Ringe's quiz reads Internet Explorer's
+    /// `Version` and asks for Internet Explorer 4 or later without it
+    /// (#4193). Both editions of Windows 98 have Windows 98 SE's values
+    /// (fixtures/probe-ie-version), in its order; Windows 95 has no key.
+    #[test]
+    fn windows_98_has_internet_explorers_version_and_95_hasnt() {
+        let path = "SOFTWARE\\Microsoft\\Internet Explorer";
+        let windows_95 = Registry::seeded(None, Win95);
+        assert!(windows_95.find(LOCAL_MACHINE, path).is_none());
+        for version in [Win98, Win98Se] {
+            let registry = Registry::seeded(None, version);
+            let key = registry.find(LOCAL_MACHINE, path).expect("the key");
+            let values: Vec<(&str, u32, &[u8])> = registry
+                .key(key)
+                .values
+                .iter()
+                .map(|v| (v.name.as_str(), v.kind, v.data.as_slice()))
+                .collect();
+            let expected: [(&str, u32, &[u8]); 6] = [
+                ("ChannelLocale", REG_SZ, b"0000\0"),
+                ("Build", REG_SZ, b"52614.3500\0"),
+                ("Version", REG_SZ, b"5.00.2614.3500\0"),
+                ("", REG_SZ, b"\0"),
+                ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
+                ("MkEnabled", REG_SZ, b"Yes\0"),
+            ];
+            assert_eq!(values, expected, "{version:?}");
         }
     }
 
