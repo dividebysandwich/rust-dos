@@ -692,9 +692,9 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 /// window before it ended leaves the other windows as they are.
 fn redraw_after(cpu: &mut Cpu, shown: &Region) {
     let state = user(cpu);
-    // System windows (pid == 0: Progman, Shell_TrayWnd, DdemlWnd and
-    // their children) are hidden shells that stay until the session ends;
-    // ignore them when deciding whether any program window remains.
+    // System windows (pid == 0: Progman with its desktop view children,
+    // and Message for HWND_MESSAGE) stay until the session ends; ignore
+    // them when deciding whether any program window remains.
     let empty = state
         .windows
         .iter()
@@ -1582,3 +1582,62 @@ crate::state_fields!(State {
     palette_exit,
     display_notice
 });
+
+#[cfg(test)]
+mod desktop_exit_tests {
+    use super::{DESKTOP, Window, process_ended, user};
+    use crate::cpu::Cpu;
+    use crate::video::VideoMode;
+
+    #[test]
+    fn process_ended_leaves_desktop_when_only_system_windows_remain() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        assert_eq!(user(&mut cpu).new_window(Window::default()), Some(DESKTOP));
+        // Hidden system windows (pid == 0), such as Progman and Message.
+        let system = user(&mut cpu)
+            .new_window(Window {
+                parent: DESKTOP,
+                ..Window::default()
+            })
+            .expect("system window");
+        let message = user(&mut cpu)
+            .new_window(Window::default())
+            .expect("message parent");
+        let app1 = user(&mut cpu)
+            .new_window(Window {
+                parent: DESKTOP,
+                pid: 1,
+                tid: 10,
+                ..Window::default()
+            })
+            .expect("app1 window");
+        let app2 = user(&mut cpu)
+            .new_window(Window {
+                parent: DESKTOP,
+                pid: 2,
+                tid: 20,
+                ..Window::default()
+            })
+            .expect("app2 window");
+        let state = user(&mut cpu);
+        state.window_mut(DESKTOP).unwrap().children = vec![app2, app1, system];
+        state.desktop = true;
+        cpu.bus.video_mode = VideoMode::Vesa;
+
+        // Ending one process while another still has a window keeps the
+        // desktop active.
+        process_ended(&mut cpu, 1, &[10]);
+        assert!(cpu.bus.win32.user.desktop);
+        assert_eq!(cpu.bus.video_mode, VideoMode::Vesa);
+        assert!(cpu.bus.win32.user.is_window(system));
+        assert!(cpu.bus.win32.user.is_window(message));
+
+        // Ending the last process leaves the desktop despite pid == 0
+        // system windows.
+        process_ended(&mut cpu, 2, &[20]);
+        assert!(!cpu.bus.win32.user.desktop);
+        assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
+        assert!(cpu.bus.win32.user.is_window(system));
+        assert!(cpu.bus.win32.user.is_window(message));
+    }
+}

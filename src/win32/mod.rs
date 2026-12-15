@@ -2365,7 +2365,8 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     }
 }
 
-/// The session's processes are gone: its memory, files and objects go.
+/// The session's processes are gone: the desktop, memory, files and
+/// objects go.
 fn release_session(cpu: &mut Cpu) {
     if cpu.bus.win32.user.desktop {
         user32::paint::leave_desktop(cpu);
@@ -3027,5 +3028,24 @@ mod shim_finder_tests {
         assert_eq!(ShimFinder::Win32.names(set), heap);
         assert_eq!(ShimFinder::Win16Task.names(set), version);
         assert_eq!(ShimFinder::Win16Process.names(set), format!("{heap}, {version}"));
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::release_session;
+    use crate::cpu::Cpu;
+    use crate::video::VideoMode;
+
+    #[test]
+    fn release_session_leaves_desktop_and_restores_text_mode() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.user.desktop = true;
+        cpu.bus.video_mode = VideoMode::Vesa;
+
+        release_session(&mut cpu);
+
+        assert!(!cpu.bus.win32.user.desktop);
+        assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
     }
 }
