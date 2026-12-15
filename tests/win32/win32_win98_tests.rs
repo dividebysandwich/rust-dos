@@ -4152,3 +4152,26 @@ fn a_directory_in_a_buffer_the_program_cant_reach_fails_the_call() {
     let (code, text) = run(Win98Se, "directory_buffer", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
+
+#[test]
+fn console_title_a_reads_the_title_set_by_the_guest() {
+    let names = ["SetConsoleTitleA", "GetConsoleTitleA"];
+    let data = b"TitleProbe\0.............";
+    let exe = program(&[("KERNEL32.DLL", &names)], data, |a, l| {
+        let fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 2, 10)?;
+        expect_dword(a, fail, 3, l.at(11), u32::from_le_bytes(*b"Titl"))?;
+        expect_dword(a, fail, 4, l.at(15), u32::from_le_bytes(*b"ePro"))?;
+        expect_dword(a, fail, 5, l.at(19), u32::from_le_bytes(*b"be\0."))?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "console_title_a", exe);
+    assert_eq!(code, 0, "console title check {code} failed: {text}");
+}
