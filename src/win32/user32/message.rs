@@ -1978,6 +1978,19 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let flags = t.var(GET_FLAGS);
                 let remove = flags & PM_REMOVE != 0;
                 if let Some((m, taken)) = take_message(cpu, tid, f, remove) {
+                    // Consume changes covered by the search before guest
+                    // hooks or hit tests can queue new work.
+                    let now = cpu.bus.clock.now_micros();
+                    let state = user(cpu);
+                    state.queue_mut(tid).changed &= QS_INPUT & !input_filter_mask(f);
+                    let mut seen = 0;
+                    if f.wants_message(WM_PAINT) {
+                        seen |= QS_PAINT;
+                    }
+                    if f.wants_message(WM_TIMER) {
+                        seen |= QS_TIMER;
+                    }
+                    mark_seen(state, tid, now, seen);
                     if matches!(m.message, WM_TIMER | WM_SYSTIMER) && flags & PM_NOYIELD == 0 {
                         input_idle(cpu);
                     }
@@ -2012,7 +2025,10 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     input_idle(cpu);
                 }
                 if flags & WAITS == 0 {
-                    // Peeking finds nothing.
+                    if f.wants_message(WM_PAINT) {
+                        let now = cpu.bus.clock.now_micros();
+                        mark_seen(user(cpu), tid, now, QS_PAINT);
+                    }
                     return Next::Done(FALSE);
                 }
                 let mut deadline = next_timer(user(cpu), tid);
@@ -2464,27 +2480,6 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
         q.last_time = m.time;
         q.last_pos = (m.x, m.y);
     }
-    // Finding a message makes every queued class that the filter covers
-    // old, whichever message it was: an unfiltered PM_NOREMOVE peek that
-    // returns a posted message leaves a key, a mouse move or a paint
-    // behind it unchanged for MsgWaitForMultipleObjects, and one filtered
-    // to the posted message's range leaves the key changed
-    // (probe-input-state, peekwait.c and edge.c).
-    let f = Filter {
-        hwnd: t.var(GET_HWND),
-        min: t.var(GET_MIN),
-        max: t.var(GET_MAX),
-    };
-    q.changed &= QS_INPUT & !input_filter_mask(f);
-    let mut old = 0;
-    if f.wants_message(WM_PAINT) {
-        old |= QS_PAINT;
-    }
-    if f.wants_message(WM_TIMER) {
-        old |= QS_TIMER;
-    }
-    let now = cpu.bus.clock.now_micros();
-    mark_seen(user(cpu), tid, now, old);
     let result = if flags & WAITS != 0 {
         (m.message != WM_QUIT) as u32
     } else {
@@ -2787,10 +2782,9 @@ pub(super) fn sync_paint(state: &mut State, tid: u32) {
 /// timers (QS_TIMER) old, so a wait for new messages doesn't count them.
 fn mark_seen(state: &mut State, tid: u32, now: u64, classes: u32) {
     if classes & QS_PAINT != 0 {
+        state.queue_mut(tid);
         sync_paint(state, tid);
-        if let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) {
-            *q.paint_changed = false;
-        }
+        *state.queue_mut(tid).paint_changed = false;
     }
     if classes & QS_TIMER != 0 {
         for t in state
@@ -4277,6 +4271,89 @@ pub(crate) mod tests {
         assert!(matches!(get_step(&mut cpu, &mut t, 1), Next::Done(FALSE)));
         assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
         assert_eq!(get_queue_status(&mut cpu, &[QS_KEY]), Some(0));
+    }
+
+    #[test]
+    fn a_keyboard_hook_can_post_fresh_work() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let args = [WH_KEYBOARD, 0x10000, 0, 1];
+        assert_ne!(
+            super::super::hook::set_windows_hook_ex(&mut cpu, &args),
+            Some(0)
+        );
+        let q = user(&mut cpu).queue_mut(1);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        let mut t = Task::default();
+        t.set(GET_MSG, 0x11000);
+        t.set(GET_FLAGS, PM_REMOVE);
+        let Next::Call { step, .. } = get_step(&mut cpu, &mut t, 0) else {
+            panic!("expected a keyboard hook");
+        };
+        post(
+            &mut cpu,
+            1,
+            Msg {
+                message: WM_USER,
+                ..Msg::default()
+            },
+        );
+        t.step = step;
+        assert!(matches!(get_step(&mut cpu, &mut t, 0), Next::Done(TRUE)));
+        assert_eq!(
+            msg_wait_for_multiple_objects(&mut cpu, &[0, 0, 0, 0, QS_POSTMESSAGE]),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn first_queue_queries_and_an_empty_window_peek_make_paint_old() {
+        use super::super::paint::PAINT_INTERNAL;
+        use super::super::window::{WS_VISIBLE, Window};
+
+        for query in 0..3 {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            process_with_threads(&mut cpu, &[1]);
+            let state = user(&mut cpu);
+            assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+            let window = Window {
+                tid: 1,
+                style: WS_VISIBLE,
+                ..Window::default()
+            };
+            let b = state.new_window(window.clone()).expect("window B");
+            let a = state
+                .new_window(Window {
+                    paint: PAINT_INTERNAL,
+                    ..window
+                })
+                .expect("window A");
+            state.window_mut(DESKTOP).unwrap().children = vec![a, b];
+            assert!(state.queue(1).is_none());
+            match query {
+                0 => assert_eq!(
+                    get_queue_status(&mut cpu, &[QS_PAINT]),
+                    Some(QS_PAINT << 16 | QS_PAINT)
+                ),
+                1 => assert_eq!(get_input_state(&mut cpu, &[]), Some(0)),
+                _ => assert_eq!(
+                    peek_message(&mut cpu, &[0x10000, b, 0, 0, PM_REMOVE]),
+                    Some(FALSE)
+                ),
+            }
+            assert_eq!(
+                msg_wait_for_multiple_objects(&mut cpu, &[0, 0, 0, 0, QS_PAINT]),
+                Some(thread::WAIT_TIMEOUT)
+            );
+            assert_eq!(
+                get_queue_status(&mut cpu, &[QS_PAINT]),
+                Some(QS_PAINT << 16)
+            );
+        }
     }
 
     #[test]
