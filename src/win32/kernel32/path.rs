@@ -553,9 +553,6 @@ pub(super) fn find_version_file(
         return readable(cpu, &full).then_some(full);
     }
 
-    // Windows accepts a dot as the private destination, but skips it
-    // in the explicit directory search.
-    let app = if app == "." { "" } else { app };
     let dirs = if shared {
         [WINDOWS, SYSTEM, app]
     } else {

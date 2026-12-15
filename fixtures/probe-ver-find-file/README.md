@@ -44,10 +44,9 @@ For a shared file in Win32, a readable Windows directory copy wins
 over the system and application directories. For a private file, the
 application directory wins over Windows and the system directory.
 The explicit directory checks skip copies that cannot be opened for
-shared reading. A dot can be the destination but is skipped during
-explicit lookup. The private lookup tries a named relative, rooted or
-drive-relative application path before Windows. An existing file path
-is also accepted as an application path. In the
+shared reading. A relative application path can be the destination
+without preceding Windows or System during lookup. An existing file
+path is also accepted as an application path. In the
 fallback, the current directory wins over the executable directory
 and PATH, in that order. A locked copy in the current directory
 stops that search before either later location.
@@ -68,3 +67,15 @@ directory even when it does not exist. An empty application directory
 writes an empty destination, and a NULL directory leaves the
 destination buffer alone and reports length 1. The Win16 forward-slash
 case retains the supplied spelling.
+
+`paths.c` has a separate Win32 run. It sets and verifies the current
+working directory, sets PATH, and gives conflicting copies distinct
+locations. Use the Win32 command above with `VFPPATH.EXE` as the host
+file and `results-paths-win98se-86box.txt` as the output.
+
+The private lookup tries the resolved application path before Windows,
+including dot, dot-slash, named relative, rooted and drive-relative
+paths. The destination keeps the caller's relative spelling and its
+reported length includes a final backslash. In the fallback search,
+an unreadable current directory copy takes precedence over readable
+copies in the executable directory and PATH.
