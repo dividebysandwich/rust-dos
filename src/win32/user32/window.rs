@@ -649,6 +649,11 @@ pub(crate) fn thread_expects_win3(cpu: &mut Cpu, hwnd: u32) -> bool {
     else {
         return false;
     };
+    expects_win3(cpu, pid, tid, instance)
+}
+
+/// The same version check before a dialog has a window of its own.
+pub(super) fn expects_win3(cpu: &Cpu, pid: u32, tid: u32, instance: u32) -> bool {
     if pid == cpu.bus.win32.win16.pid {
         return crate::win16::task_expects_win3(cpu, tid)
             .unwrap_or_else(|| crate::win16::expects_win3(cpu, pid, instance));

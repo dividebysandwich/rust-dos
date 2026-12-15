@@ -359,6 +359,14 @@ the log.
 
 ### Text and dialogs
 
+When a standard dialog template specifies a font, Windows 3.x programs
+get it in bold. Programs made for Windows 4.0 or later get normal
+weight. With an extended template, Windows 3.x programs get the
+requested weight and later programs get normal weight. The dialog
+manager uses the stock GUI font for 8-point MS Sans Serif in later
+programs and falls back to the system font for a missing face. It
+scales the dialog and its controls with the selected font.
+
 MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in
 its style, with one-pixel strokes. The other fonts are the VGA's ROM glyphs,
 scaled, with each character of the dialog fonts as wide as in Windows 98's.
