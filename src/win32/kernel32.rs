@@ -1268,10 +1268,14 @@ pub fn path_in_use(cpu: &mut Cpu, name: &str) -> bool {
     path::open_sharing(cpu, &full).is_some()
 }
 
-/// Whether open handles allow another reader of the Win32 path.
-pub(super) fn path_allows_shared_read(cpu: &mut Cpu, name: &str) -> bool {
-    let full = path::dos_path(&path::full_path(cpu, name));
-    path::open_sharing(cpu, &full).is_none_or(|share| share & FILE_SHARE_READ != 0)
+/// The current location of a file that VerFindFile is installing.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    path::find_version_file(cpu, name, app, shared)
 }
 
 /// The DOS path of the running program, as GetModuleFileNameA(NULL)

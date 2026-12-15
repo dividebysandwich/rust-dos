@@ -107,6 +107,7 @@ pub mod trace3d;
 pub mod user32;
 pub mod version;
 mod verdll;
+pub(crate) use verdll::ver_find_file16;
 mod vmm;
 mod vmmheap;
 mod vxdldr;

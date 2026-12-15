@@ -1076,48 +1076,46 @@ fn language_name(lang: u16) -> &'static str {
 /// VerFindFileA's flag and return bits.
 const VFFF_ISSHAREDFILE: u32 = 1;
 const VFF_CURNEDEST: u32 = 1;
+const VFF_FILEINUSE: u32 = 2;
 const VFF_BUFFTOOSMALL: u32 = 4;
 
-/// Look for a readable copy in the destination and application
-/// directories before searching the usual Windows locations.
-fn current_location(cpu: &mut Cpu, name: &str, dest: &str, app: &str) -> String {
-    for dir in std::iter::once(dest).chain((app != dest).then_some(app)) {
-        let path = format!("{}\\{}", dir.trim_end_matches('\\'), name);
-        let full = kernel32::full_path(cpu, &path);
-        if cpu.bus.disk.is_file(&kernel32::dos_path(&full))
-            && kernel32::path_allows_shared_read(cpu, &full)
-        {
-            return dir.to_string();
-        }
-    }
-    let Some(found) = kernel32::search_file(cpu, name) else {
-        return String::new();
-    };
-    if !kernel32::path_allows_shared_read(cpu, &found) {
-        return String::new();
-    }
-    match found.rfind('\\') {
-        Some(2) => found[..3].to_string(),
-        Some(i) => found[..i].to_string(),
-        None => String::new(),
-    }
+#[derive(Clone, Copy)]
+enum FindFileAbi {
+    Win16,
+    Win32,
 }
 
-/// Write one VerFindFileA directory only if its output buffer is large
-/// enough. The returned size includes the terminating NUL.
-fn find_file_directory(cpu: &mut Cpu, buffer: u32, len: u32, directory: &str) -> Option<bool> {
+/// Write one directory only if the caller's buffer is large enough.
+/// The returned size includes the terminating NUL and any final slash
+/// removed from the destination. A Win16 NULL application directory
+/// can leave the destination string alone while updating its size.
+fn find_file_directory(
+    cpu: &mut Cpu,
+    buffer: u32,
+    len: u32,
+    directory: Option<&str>,
+    destination: bool,
+    abi: FindFileAbi,
+) -> Option<bool> {
     if buffer == 0 || len == 0 {
         return Some(false);
     }
-    if !cpu.bus.guest_probe(len, 4, true) {
+    let len_width = match abi {
+        FindFileAbi::Win16 => 2,
+        FindFileAbi::Win32 => 4,
+    };
+    if !cpu.bus.guest_probe(len, len_width, true) {
         return None;
     }
-    let size = cpu.bus.guest_read_32(len);
-    let mut bytes = crate::dosstr::to_bytes(directory);
+    let size = match abi {
+        FindFileAbi::Win16 => u32::from(cpu.bus.guest_read_16(len)),
+        FindFileAbi::Win32 => cpu.bus.guest_read_32(len),
+    };
+    let mut bytes = crate::dosstr::to_bytes(directory.unwrap_or_default());
     let required = bytes.len() as u32 + 1;
     let fits = size >= required;
-    if fits {
-        if !matches!(bytes.as_slice(), [_, b':', b'\\']) {
+    if fits && directory.is_some() {
+        if destination {
             while bytes.last() == Some(&b'\\') {
                 bytes.pop();
             }
@@ -1127,7 +1125,10 @@ fn find_file_directory(cpu: &mut Cpu, buffer: u32, len: u32, directory: &str) ->
         }
         super::user32::copy_out(cpu, buffer, size, &bytes);
     }
-    cpu.bus.guest_write_32(len, required);
+    match abi {
+        FindFileAbi::Win16 => cpu.bus.guest_write_16(len, required as u16),
+        FindFileAbi::Win32 => cpu.bus.guest_write_32(len, required),
+    }
     Some(fits)
 }
 
@@ -1135,40 +1136,87 @@ fn find_file_directory(cpu: &mut Cpu, buffer: u32, len: u32, directory: &str) ->
 /// dest size): where a copy is now and where the installer should put
 /// it. Win98 SE requires an existing application directory.
 fn ver_find_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    find_file(cpu, args, FindFileAbi::Win32)
+}
+
+pub(crate) fn ver_find_file16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    find_file(cpu, args, FindFileAbi::Win16)
+}
+
+/// Preserve the existing Win16 destination-first lookup and spelling
+/// of the directory in a match there, then the usual file search.
+fn find_file16_location<'a>(
+    cpu: &mut Cpu,
+    name: &str,
+    dest: Option<&'a str>,
+) -> Option<(String, Option<&'a str>)> {
+    if let Some(dest) = dest.filter(|dest| !dest.is_empty()) {
+        let path = format!("{}\\{name}", dest.trim_end_matches('\\'));
+        let full = kernel32::full_path(cpu, &path);
+        if cpu.bus.disk.is_file(&kernel32::dos_path(&full)) {
+            return Some((full, Some(dest.trim_end_matches('\\'))));
+        }
+    }
+    kernel32::search_file(cpu, name).map(|path| (path, None))
+}
+
+fn find_file(cpu: &mut Cpu, args: &[u32], abi: FindFileAbi) -> Option<u32> {
     let &[flags, name, _, app, cur, cur_len, dest, dest_len] = args else {
         unreachable!()
     };
-    let (Ok(name), Ok(app)) = (opt_string(cpu, name), opt_string(cpu, app)) else {
+    let (Ok(name), Ok(mut app)) = (opt_string(cpu, name), opt_string(cpu, app)) else {
         return None;
     };
-    let Some(app) = app.filter(|path| !path.is_empty()) else {
-        return Some(VFF_BUFFTOOSMALL);
-    };
-    let full_app = kernel32::full_path(cpu, &app);
-    if !cpu.bus.disk.is_directory(&kernel32::dos_path(&full_app)) {
-        return Some(VFF_BUFFTOOSMALL);
+    if matches!(abi, FindFileAbi::Win32) {
+        let Some(app) = app.as_mut().filter(|path| !path.is_empty()) else {
+            return Some(VFF_BUFFTOOSMALL);
+        };
+        *app = app.replace('/', "\\");
+        let full_app = kernel32::full_path(cpu, app);
+        if !cpu.bus.disk.is_directory(&kernel32::dos_path(&full_app)) {
+            return Some(VFF_BUFFTOOSMALL);
+        }
     }
-    let dest_dir = if flags & VFFF_ISSHAREDFILE != 0 {
-        super::loader::SYSTEM_DIR
+    let shared = flags & VFFF_ISSHAREDFILE != 0;
+    let dest_dir = if shared {
+        Some(super::loader::SYSTEM_DIR)
     } else {
-        &app
+        app.as_deref()
     };
-    let cur_dir = match name {
-        Some(name) if !name.is_empty() => current_location(cpu, &name, dest_dir, &app),
-        _ => String::new(),
-    };
-    let cur_fits = find_file_directory(cpu, cur, cur_len, &cur_dir)?;
-    let dest_fits = find_file_directory(cpu, dest, dest_len, dest_dir)?;
+    let found = name
+        .filter(|name| !name.is_empty())
+        .and_then(|name| match abi {
+            FindFileAbi::Win16 => find_file16_location(cpu, &name, dest_dir),
+            FindFileAbi::Win32 => {
+                kernel32::find_version_file(cpu, &name, app.as_deref().unwrap_or_default(), shared)
+                    .map(|path| (path, None))
+            }
+        });
+    let cur_dir = found.as_ref().map_or("", |(path, stated_dir)| {
+        match (stated_dir, path.rfind('\\')) {
+            (Some(dir), _) => *dir,
+            (None, Some(2)) => &path[..3],
+            (None, Some(last)) => &path[..last],
+            (None, None) => "",
+        }
+    });
+    let cur_fits = find_file_directory(cpu, cur, cur_len, Some(cur_dir), false, abi)?;
+    let dest_fits = find_file_directory(cpu, dest, dest_len, dest_dir, true, abi)?;
     if !dest_fits {
         return Some(VFF_BUFFTOOSMALL);
     }
     // A missing file and a current directory too short to return both
     // compare as an empty current location against the destination.
     let mut result = if cur_fits { 0 } else { VFF_BUFFTOOSMALL };
+    if matches!(abi, FindFileAbi::Win16)
+        && found
+            .as_ref()
+            .is_some_and(|(path, _)| kernel32::path_in_use(cpu, path))
+    {
+        result |= VFF_FILEINUSE;
+    }
     if !cur_fits
-        || !cur_dir
-            .trim_end_matches('\\')
-            .eq_ignore_ascii_case(dest_dir.trim_end_matches('\\'))
+        || dest_dir.is_none_or(|dest| !cur_dir.eq_ignore_ascii_case(dest.trim_end_matches('\\')))
     {
         result |= VFF_CURNEDEST;
     }

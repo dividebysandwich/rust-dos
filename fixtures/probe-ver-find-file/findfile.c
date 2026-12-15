@@ -109,6 +109,113 @@ int main(void)
     query("shared short dest", 1, name, win, app, 18, 17);
     query("shared short", 1, name, win, app, 17, 17);
 
+
+    if (!CreateDirectoryA("C:\\PRB\\EXTRA", NULL) ||
+        !SetEnvironmentVariableA("PATH", "C:\\PRB\\EXTRA"))
+        return 12;
+    file = create("C:\\PRB\\EXTRA\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 13;
+    CloseHandle(file);
+    query("shared PATH only", 1, "VFFORDER.TMP", win, app, 128, 128);
+    query("private PATH only", 0, "VFFORDER.TMP", win, app, 128, 128);
+    file = create("C:\\WINDOWS\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 14;
+    CloseHandle(file);
+    query("shared Windows and PATH", 1, "VFFORDER.TMP", win, app, 128, 128);
+    file = create("C:\\PRB\\OTHER\\VFFORDER.TMP", 0);
+    if (file == INVALID_HANDLE_VALUE)
+        return 15;
+    query("shared locked CWD and Windows", 1, "VFFORDER.TMP", win, app, 128, 128);
+    query("private locked CWD and Windows", 0, "VFFORDER.TMP", win, app, 128, 128);
+    CloseHandle(file);
+    query("shared readable CWD and Windows", 1, "VFFORDER.TMP", win, app, 128, 128);
+    file = create("C:\\PRB\\VFFORDER.TMP", 0);
+    if (file == INVALID_HANDLE_VALUE)
+        return 16;
+    query("shared locked program dir and CWD", 1, "VFFORDER.TMP", win, app, 128, 128);
+    CloseHandle(file);
+    query("shared readable program dir and CWD", 1, "VFFORDER.TMP", win, app, 128, 128);
+    query("shared absolute name", 1, "C:\\WINDOWS\\VFFORDER.TMP", win, app, 128, 128);
+    query("private slash root", 0, "VFFABS.TMP", win, "C:\\", 128, 128);
+    query("private app forward slash", 0, "VFFABS.TMP", win, "C:/PRB/APP/", 128, 128);
+
+    file = create("C:\\PRB\\APP\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 17;
+    CloseHandle(file);
+    file = create("C:\\WINDOWS\\SYSTEM\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 18;
+    CloseHandle(file);
+    query("shared system, app and Windows", 1, "VFFORDER.TMP", win, app, 128, 128);
+    query("private system, app and Windows", 0, "VFFORDER.TMP", win, app, 128, 128);
+    if (!DeleteFileA("C:\\PRB\\APP\\VFFORDER.TMP"))
+        return 19;
+    query("private system and Windows", 0, "VFFORDER.TMP", win, app, 128, 128);
+    if (!DeleteFileA("C:\\WINDOWS\\SYSTEM\\VFFORDER.TMP"))
+        return 20;
+    file = CreateFileA("C:\\WINDOWS\\VFFORDER.TMP", GENERIC_READ, 0,
+                       NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 21;
+    query("shared locked Windows, readable program dir and CWD",
+          1, "VFFORDER.TMP", win, app, 128, 128);
+    CloseHandle(file);
+    if (!DeleteFileA("C:\\WINDOWS\\VFFORDER.TMP"))
+        return 22;
+    query("shared program dir and CWD", 1, "VFFORDER.TMP", win, app, 128, 128);
+    file = CreateFileA("C:\\PRB\\OTHER\\VFFORDER.TMP", GENERIC_READ, 0,
+                       NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 23;
+    query("shared locked CWD and readable program dir",
+          1, "VFFORDER.TMP", win, app, 128, 128);
+    if (!DeleteFileA("C:\\PRB\\VFFORDER.TMP"))
+        return 24;
+    query("shared locked CWD and readable PATH", 1, "VFFORDER.TMP", win, app, 128, 128);
+    CloseHandle(file);
+    query("shared CWD and PATH", 1, "VFFORDER.TMP", win, app, 128, 128);
+    file = create("C:\\VFFROOT.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 25;
+    CloseHandle(file);
+    query("private copy in root", 0, "VFFROOT.TMP", win, "C:\\", 128, 128);
+    query("private root 3 bytes", 0, "VFFROOT.TMP", win, "C:\\", 3, 3);
+    query("private slash in both", 0, name, win, "C:/PRB/APP/", 128, 128);
+
+    if (!DeleteFileA("C:\\PRB\\OTHER\\VFFORDER.TMP"))
+        return 26;
+    file = create("C:\\PRB\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 27;
+    CloseHandle(file);
+    query("shared readable program dir and PATH", 1, "VFFORDER.TMP", win, app, 128, 128);
+    if (!DeleteFileA("C:\\PRB\\EXTRA\\VFFORDER.TMP"))
+        return 28;
+    query("shared only readable program dir", 1, "VFFORDER.TMP", win, app, 128, 128);
+    file = create("C:\\PRB\\OTHER\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 29;
+    CloseHandle(file);
+    file = create("C:\\WINDOWS\\SYSTEM\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 30;
+    CloseHandle(file);
+    query("private system and CWD", 0, "VFFORDER.TMP", win, app, 128, 128);
+    file = create("C:\\PRB\\APP\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 31;
+    CloseHandle(file);
+    file = create("C:\\WINDOWS\\VFFORDER.TMP", FILE_SHARE_READ);
+    if (file == INVALID_HANDLE_VALUE)
+        return 32;
+    CloseHandle(file);
+    if (!DeleteFileA("C:\\WINDOWS\\SYSTEM\\VFFORDER.TMP"))
+        return 33;
+    query("shared app and Windows", 1, "VFFORDER.TMP", win, app, 128, 128);
+
     fputs("done\n", log_file);
     fclose(log_file);
     return 0;

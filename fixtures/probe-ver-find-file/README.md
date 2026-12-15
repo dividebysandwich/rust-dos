@@ -8,14 +8,15 @@ return bits, both output lengths, and the text or sentinel left in each
 buffer.
 
 The reference is Windows 98 SE on the standard 86Box Windows guest
-(AOpen AX6BC, Pentium II 350 MHz, 128 MB). Build the probe with Open
-Watcom 2.0 from this folder, with `WATCOM` set to its installation:
+(AOpen AX6BC, Pentium II 350 MHz, 128 MB). Build both probes with
+Open Watcom 2.0 from this folder, with `WATCOM` set to its installation:
 
 ```sh
 sh build.sh
 ```
 
-From the repository root, using an installed Windows 98 SE image:
+Run the probes from the repository root with an installed Windows 98 SE
+image:
 
 ```sh
 rust-dos-lock shared --name probe-ver-find-file -- \
@@ -23,6 +24,12 @@ rust-dos-lock shared --name probe-ver-find-file -- \
     --put 'fixtures/probe-ver-find-file/VFP.EXE=C:\PRB\VFP.EXE' \
     --run 'C:\PRB\VFP.EXE' --log 'C:\PRB\PRB.TXT' --done done \
     --out fixtures/probe-ver-find-file/results-win98se-86box.txt
+
+rust-dos-lock shared --name probe-ver-find-file16 -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put 'fixtures/probe-ver-find-file/VFP16.EXE=C:\PRB\VFP16.EXE' \
+    --run 'C:\PRB\VFP16.EXE' --log 'C:\PRB\PRB16.TXT' --done done \
+    --out fixtures/probe-ver-find-file/results-win16-win98se-86box.txt
 ```
 
 With a valid application directory and an absent file, the current
@@ -33,10 +40,27 @@ absent or invalid application directory returns `VFF_BUFFTOOSMALL`
 and leaves the caller's strings and lengths alone. The Windows
 directory argument does not affect the results in the cases exercised.
 
-A readable copy in the system directory takes precedence for a
-shared file. Otherwise the application directory and other search
-locations can supply it. An exclusive open disqualifies a copy.
+For a shared file in Win32, a readable Windows directory copy wins
+over the system and application directories. For a private file, the
+application directory wins over Windows and the system directory.
+The explicit directory checks skip exclusively opened copies. In the
+fallback, the current directory wins over the executable directory
+and PATH, in that order. A locked copy in the current directory
+stops that search before either later location.
+
 A short output buffer retains its contents and receives the required
 length. A short destination yields only `VFF_BUFFTOOSMALL`. A short
 current buffer with a usable destination adds `VFF_CURNEDEST`.
-The period-filled output shows bytes that the call left alone.
+The period-filled output shows bytes that the call left alone. The
+destination's reported length includes a final backslash even when
+the output omits it. The current directory of a file at the root
+retains its final backslash.
+
+`VER.DLL`'s 16-bit `VerFindFile` writes two-byte lengths, leaving the
+adjacent sentinel words alone. It uses the system destination for
+a shared file even when the application directory is missing or
+omitted. For a private file, it returns the supplied application
+directory even when it does not exist. An empty application directory
+writes an empty destination, and a NULL directory leaves the
+destination buffer alone and reports length 1. The Win16 forward-slash
+case retains the supplied spelling.
