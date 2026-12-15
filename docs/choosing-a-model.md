@@ -12,18 +12,22 @@ how easily the result can be checked.
   conflicts and mechanical changes.
 - Start with a model with strong visual and computer-use capabilities,
   such as ChatGPT Terra, when you first need to play through a game,
-  operate the emulator UI or inspect what appears on screen. Pass
-  the reproduction steps and observations to the debugging model if
-  the next step is in the code. Apply the coding allowlist if the
-  visual model also edits code.
+  operate the emulator UI or inspect what appears on screen. Record
+  the reproduction steps and observations for debugging. Apply the
+  coding allowlist if the visual model also edits code.
 - Use a stronger reasoning model, such as ChatGPT Astra or Claude
   Fable, for complex technical design, especially when decisions span
   interacting subsystems or affect shared invariants. Switch to one
   when an investigation stalls and progress requires deeper static
   analysis or reverse engineering.
 
-When you switch models, pass along the open question, the evidence
-you collected, and what you already tried.
+Keep the task in its current session while it can make progress.
+When delegation helps, reuse a small pool of subagents and give each
+one a distinct question or check. Reuse their context to limit token
+spend. Start a fresh subagent if the work needs a capability the pool
+lacks or the review rules call for independent context. When switching
+models, hand over the open question, reproduction steps, and the
+evidence and checks already collected.
 
 When assigning legacy compatibility research to a subagent, name the
 historical software or hardware and the behaviour to verify. Scope
