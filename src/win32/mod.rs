@@ -2367,6 +2367,9 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
 
 /// The session's processes are gone: its memory, files and objects go.
 fn release_session(cpu: &mut Cpu) {
+    if cpu.bus.win32.user.desktop {
+        user32::paint::leave_desktop(cpu);
+    }
     if let Some(pool) = cpu.bus.win32.pool.take() {
         pool.release(&mut cpu.bus);
     }

@@ -692,7 +692,14 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 /// window before it ended leaves the other windows as they are.
 fn redraw_after(cpu: &mut Cpu, shown: &Region) {
     let state = user(cpu);
-    let empty = state.windows.iter().skip(1).all(|w| w.is_none());
+    // System windows (pid == 0: Progman, Shell_TrayWnd, DdemlWnd and
+    // their children) are hidden shells that stay until the session ends;
+    // ignore them when deciding whether any program window remains.
+    let empty = state
+        .windows
+        .iter()
+        .skip(1)
+        .all(|w| w.as_ref().is_none_or(|w| w.pid == 0));
     if state.desktop {
         if empty {
             paint::leave_desktop(cpu);
