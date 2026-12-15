@@ -479,6 +479,7 @@ impl CdImage {
             image.files.push(backing);
         }
         image.mcn = sheet.catalog;
+        image.attach_lead_file(sheet.files.iter().map(|f| f.name.as_str()));
         image.attach_sub_file(sheet.files.iter().map(|f| f.name.as_str()));
         Ok(image)
     }
@@ -716,6 +717,109 @@ impl CdImage {
         let mut image = Self::bare(path, Backing::open(path, FileFormat::Binary)?)?;
         image.attach_sub_file(std::iter::empty());
         Ok(image)
+    }
+
+    /// Attach a companion Track 0 pregap file beside a cue sheet (`<stem>
+    /// (Track 0).bin` or `<stem> (Track 00).bin`), where the sheet doesn't
+    /// already keep track 1's pregap inline. Split dumpers store the
+    /// readable tail of track 1's two-second pregap (LBA -N..-1) in this
+    /// file because a cue sheet starts track 1 at sector 0.
+    fn attach_lead_file<'a>(&mut self, files: impl Iterator<Item = &'a str>) {
+        if self.lead.is_some() {
+            return;
+        }
+        let Some(track) = self.tracks.first() else {
+            return;
+        };
+        if track.number != 1 || track.start != 0 || track.mode.is_audio() {
+            return;
+        }
+        let stride = track.mode.sector_size();
+        let Some(stem) = self
+            .path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+        else {
+            return;
+        };
+        let sheet_files: Vec<String> = files
+            .filter_map(|name| name.rsplit(['\\', '/']).next())
+            .map(|s| s.to_owned())
+            .collect();
+        let candidates = [
+            format!("{} (Track 0).bin", stem),
+            format!("{} (Track 00).bin", stem),
+        ];
+        let dir = dir_of(&self.path);
+        let mut listing: Option<Vec<PathBuf>> = None;
+        let mut found = None;
+        for name in &candidates {
+            if sheet_files.iter().any(|f| f.eq_ignore_ascii_case(name)) {
+                continue;
+            }
+            let exact = dir.join(name);
+            if hostfs::is_file(&exact) {
+                found = Some(exact);
+                break;
+            }
+            let listing = listing.get_or_insert_with(|| {
+                hostfs::read_dir(dir)
+                    .into_iter()
+                    .flatten()
+                    .map(|entry| entry.path)
+                    .collect()
+            });
+            if let Some(p) = listing.iter().find(|p| {
+                p.file_name()
+                    .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name))
+                    && hostfs::is_file(p)
+            }) {
+                found = Some(p.clone());
+                break;
+            }
+        }
+        let Some(path) = found else {
+            return;
+        };
+        let shown = crate::mount::display_host_path;
+        let backing = match Backing::open(&path, FileFormat::Binary) {
+            Ok(b) => b,
+            Err(e) => {
+                self.notes.push(format!(
+                    "{} isn't read as the pregap of {}: {}",
+                    shown(&path),
+                    shown(&self.path),
+                    e
+                ));
+                return;
+            }
+        };
+        if backing.len == 0 || !backing.len.is_multiple_of(stride) {
+            self.notes.push(format!(
+                "{} isn't read as the pregap of {}: size {} isn't whole {}-byte sectors",
+                shown(&path),
+                shown(&self.path),
+                backing.len,
+                stride
+            ));
+            return;
+        }
+        let count = (backing.len / stride).min(super::LBA_OFFSET as u64) as u32;
+        let offset = backing.len - count as u64 * stride;
+        let file = self.files.len();
+        self.files.push(backing);
+        self.lead = Some(Lead {
+            count,
+            file,
+            offset,
+            stride,
+        });
+        self.notes.push(format!(
+            "Track 1 pregap of {} from {} ({} sectors)",
+            shown(&self.path),
+            shown(&path),
+            count
+        ));
     }
 
     /// Read the subchannel of the sectors whose files keep none from the
@@ -2490,7 +2594,6 @@ mod tests {
         image.read_raw(lba(1), &mut raw).unwrap();
         assert_eq!(raw, form2);
     }
-
 
     #[test]
     fn a_cue_with_a_companion_track_0_pregap_file() {
