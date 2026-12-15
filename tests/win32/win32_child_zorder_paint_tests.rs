@@ -235,56 +235,83 @@ fn program() -> Vec<u8> {
     };
 
     // Helper: create P, A, B with given styles and place A at HWND_TOP.
-    let make_pair = |a: &mut CodeAssembler, p_extra: u32, a_extra: u32, b_extra: u32, b_ex: u32| -> Asm {
-        a.mov(var(LOGGING), 0)?;
-        a.mov(var(PAINT_MODE), 0)?;
-        call(
-            a,
-            "CreateWindowExA",
-            &[
-                0,
-                at + NAME,
-                at + NAME,
-                WS_OVERLAPPEDWINDOW | WS_VISIBLE | p_extra,
-                40,
-                40,
-                400,
-                300,
-                0,
+    let make_pair =
+        |a: &mut CodeAssembler, p_extra: u32, a_extra: u32, b_extra: u32, b_ex: u32| -> Asm {
+            a.mov(var(LOGGING), 0)?;
+            a.mov(var(PAINT_MODE), 0)?;
+            call(
+                a,
+                "CreateWindowExA",
+                &[
+                    0,
+                    at + NAME,
+                    at + NAME,
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE | p_extra,
+                    40,
+                    40,
+                    400,
+                    300,
+                    0,
+                    0,
+                    BASE,
+                    0,
+                ],
+            )?;
+            a.mov(var(P_HWND), eax)?;
+            // Create A
+            for v in [
                 0,
                 BASE,
+                1,
                 0,
-            ],
-        )?;
-        a.mov(var(P_HWND), eax)?;
-        // Create A
-        for v in [0, BASE, 1, 0, 160, 200, 40, 40, WS_CHILD | WS_VISIBLE | WS_BORDER | a_extra, at + NAME, at + NAME, 0]
+                160,
+                200,
+                40,
+                40,
+                WS_CHILD | WS_VISIBLE | WS_BORDER | a_extra,
+                at + NAME,
+                at + NAME,
+                0,
+            ]
             .iter()
-        {
-            a.push(*v as i32)?;
-        }
-        a.mov(eax, var(P_HWND))?;
-        a.mov(dword_ptr(esp + 32), eax)?;
-        a.call(import("CreateWindowExA"))?;
-        a.mov(var(A_HWND), eax)?;
-        // Create B
-        for v in [0, BASE, 2, 0, 240, 360, 0, 0, WS_CHILD | WS_VISIBLE | b_extra, at + NAME, at + NAME, b_ex]
+            {
+                a.push(*v as i32)?;
+            }
+            a.mov(eax, var(P_HWND))?;
+            a.mov(dword_ptr(esp + 32), eax)?;
+            a.call(import("CreateWindowExA"))?;
+            a.mov(var(A_HWND), eax)?;
+            // Create B
+            for v in [
+                0,
+                BASE,
+                2,
+                0,
+                240,
+                360,
+                0,
+                0,
+                WS_CHILD | WS_VISIBLE | b_extra,
+                at + NAME,
+                at + NAME,
+                b_ex,
+            ]
             .iter()
-        {
-            a.push(*v as i32)?;
-        }
-        a.mov(eax, var(P_HWND))?;
-        a.mov(dword_ptr(esp + 32), eax)?;
-        a.call(import("CreateWindowExA"))?;
-        a.mov(var(B_HWND), eax)?;
-        // Put A on top of B
-        for v in [SWP_IN_PLACE | SWP_NOACTIVATE, 0, 0, 0, 0, HWND_TOP] {
-            a.push(v as i32)?;
-        }
-        a.push(var(A_HWND))?;
-        a.call(import("SetWindowPos"))?;
-        validate_all(a)
-    };
+            {
+                a.push(*v as i32)?;
+            }
+            a.mov(eax, var(P_HWND))?;
+            a.mov(dword_ptr(esp + 32), eax)?;
+            a.call(import("CreateWindowExA"))?;
+            a.mov(var(B_HWND), eax)?;
+            // Put A on top of B
+            for v in [SWP_IN_PLACE | SWP_NOACTIVATE, 0, 0, 0, 0, HWND_TOP] {
+                a.push(v as i32)?;
+            }
+            a.push(var(A_HWND))?;
+            a.call(import("SetWindowPos"))?;
+            validate_all(a)
+        };
 
     // Helper: compute 3-bit mask of GetUpdateRect(P), GetUpdateRect(A), GetUpdateRect(B) into edi.
     let upd_mask = |a: &mut CodeAssembler| -> Asm {

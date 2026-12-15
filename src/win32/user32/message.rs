@@ -2215,12 +2215,16 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !callable(proc) {
         return Some(0);
     }
-    task::start(
-        cpu,
-        TASK_DISPATCH,
-        vec![DISPATCH_NORMAL, proc, m.hwnd, m.message, m.wparam, m.lparam],
-        0,
-    )
+    let mut vars = vec![DISPATCH_NORMAL, proc, m.hwnd, m.message, m.wparam, m.lparam];
+    if m.message == WM_PAINT {
+        let prev = user(cpu).window_mut(m.hwnd).map_or(0, |w| {
+            let p = w.paint & super::paint::PAINT_BEGUN;
+            w.paint &= !super::paint::PAINT_BEGUN;
+            p
+        });
+        vars.push(prev);
+    }
+    task::start(cpu, TASK_DISPATCH, vars, 0)
 }
 
 /// DispatchMessageA's steps.
@@ -2239,10 +2243,19 @@ pub fn dispatch_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         1 => {
             let (hwnd, msg) = (args[0], args[1]);
             if msg == WM_PAINT {
+                let prev = t.var(DISPATCH_MSG + 5);
+                let begun = user(cpu).window_mut(hwnd).is_some_and(|w| {
+                    let b = w.paint & super::paint::PAINT_BEGUN != 0;
+                    w.paint = (w.paint & !super::paint::PAINT_BEGUN) | prev;
+                    b
+                });
                 // A window that painted without BeginPaint still gets
-                // WM_NCPAINT and WM_ERASEBKGND it needs.
+                // WM_NCPAINT and WM_ERASEBKGND it needs. If BeginPaint
+                // ran and the window invalidated itself afterwards,
+                // Windows 98 SE defers WM_ERASEBKGND to the next
+                // WM_PAINT (fixtures/probe-child-zorder, C8).
                 t.set(DISPATCH_MSG + 6, value);
-                if let Some(next) = super::paint::pending_erase(cpu, hwnd, 2) {
+                if !begun && let Some(next) = super::paint::pending_erase(cpu, hwnd, 2) {
                     return next;
                 }
             }

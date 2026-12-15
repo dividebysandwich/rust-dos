@@ -68,6 +68,10 @@ pub const PAINT_DELAYED_ERASE: u32 = 0x08;
 /// class brush away for BeginPaint, and the menus' animations invalidate
 /// without an erase.
 pub const PAINT_BEGIN_ERASE: u32 = 0x10;
+/// BeginPaint ran during the enclosing DispatchMessageA(WM_PAINT), so
+/// `pending_erase` does not immediately erase damage added afterwards
+/// (fixtures/probe-child-zorder, C8).
+pub const PAINT_BEGUN: u32 = 0x20;
 
 /// ScrollWindowEx's flags.
 const SW_SCROLLCHILDREN: u32 = 0x0001;
@@ -802,7 +806,7 @@ fn clear_updates(state: &mut State, hwnd: u32) {
     for h in super::window::pre_order(state, hwnd) {
         if let Some(w) = state.window_mut(h) {
             w.update = Region::new();
-            w.paint = 0;
+            w.paint &= PAINT_BEGUN;
         }
     }
 }
@@ -874,6 +878,22 @@ pub fn covered(state: &State, hwnd: u32) -> Cover {
 
 /// `covered`, leaving the sibling `but` out.
 pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
+    let Some(w) = state.window(hwnd) else {
+        return Cover {
+            any: Region::new(),
+            opaque: Region::new(),
+        };
+    };
+    let child = super::window::is_child_style(w.style);
+    // A child window without WS_CLIPSIBLINGS is not clipped by its
+    // siblings, so restacking it in place uncovers nothing on Windows
+    // 98 SE (fixtures/probe-child-zorder, C1/C2/C4/C6).
+    if child && w.style & WS_CLIPSIBLINGS == 0 {
+        return Cover {
+            any: Region::new(),
+            opaque: Region::new(),
+        };
+    }
     let siblings = state
         .window(state.parent(hwnd))
         .map_or(&[][..], |p| &p.children[..]);
@@ -881,9 +901,12 @@ pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
     let mut opaque = Region::new();
     for &h in siblings.iter().take_while(|&&h| h != hwnd) {
         if h != but && state.window(h).is_some_and(|w| w.style & WS_VISIBLE != 0) {
-            any = any.or(&shape(state, h));
             if clips_out(state, h) {
-                opaque = opaque.or(&shape(state, h));
+                let s = shape(state, h);
+                any = any.or(&s);
+                opaque = opaque.or(&s);
+            } else if !child {
+                any = any.or(&shape(state, h));
             }
         }
     }
@@ -914,7 +937,21 @@ pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Cover, but: u32) {
     let gone = before.opaque.diff(&now.opaque);
     let shown = before.any.diff(&now.any).or(&gone);
     if !shown.is_empty() {
-        invalidate_screen(state, hwnd, &shown);
+        let parent = state.parent(hwnd);
+        // On Windows 98 SE, raising a WS_CLIPSIBLINGS child over an
+        // opaque sibling invalidates the parent and its children when
+        // the parent lacks WS_CLIPCHILDREN, and only the raised child
+        // when the parent has WS_CLIPCHILDREN
+        // (fixtures/probe-child-zorder, C3/C3b/C5).
+        if state.is_child_window(hwnd)
+            && state
+                .window(parent)
+                .is_some_and(|p| p.style & WS_CLIPCHILDREN == 0)
+        {
+            invalidate_screen(state, parent, &shown);
+        } else {
+            invalidate_screen(state, hwnd, &shown);
+        }
         repaint_transparent_above(state, hwnd, &shown, None);
         thread::wake(cpu);
     }
@@ -1086,7 +1123,35 @@ pub fn moved(
         // there.
         let parent = state.parent(hwnd);
         if parent != DESKTOP && parent != 0 {
-            invalidate_screen(state, parent, &gone);
+            // Lowering a WS_CLIPSIBLINGS child in place inside a
+            // WS_CLIPCHILDREN parent uncovers only the siblings that came
+            // above it, not the parent or the lowered child
+            // (fixtures/probe-child-zorder, C3b).
+            if was_visible
+                && now_visible
+                && old == new
+                && state
+                    .window(parent)
+                    .is_some_and(|p| p.style & WS_CLIPCHILDREN != 0)
+            {
+                let siblings = state
+                    .window(parent)
+                    .map(|p| p.children.clone())
+                    .unwrap_or_default();
+                for s in siblings {
+                    if s == hwnd {
+                        break;
+                    }
+                    if state.window(s).is_some_and(|w| w.style & WS_VISIBLE != 0) {
+                        let part = gone.and(&shown_region(state, s));
+                        if !part.is_empty() {
+                            invalidate_screen(state, s, &part);
+                        }
+                    }
+                }
+            } else {
+                invalidate_screen(state, parent, &gone);
+            }
         } else {
             for top in state.top_levels() {
                 if top != hwnd && state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0) {
@@ -1133,6 +1198,12 @@ pub fn moved(
 /// already drew over it, and its pixels haven't changed.
 pub fn restacked(cpu: &mut Cpu, hwnd: u32, above_before: &[u32]) {
     let state = user(cpu);
+    // On Windows 98 SE, restacking a child window in place under a
+    // WS_EX_TRANSPARENT sibling invalidates nothing
+    // (fixtures/probe-child-zorder, C6/C7).
+    if state.is_child_window(hwnd) {
+        return;
+    }
     let shown = shown_region(state, hwnd);
     repaint_transparent_above(state, hwnd, &shown, Some(above_before));
     thread::wake(cpu);
@@ -1486,7 +1557,7 @@ pub fn begin_paint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     validate_parents(state, hwnd);
     if let Some(w) = state.window_mut(hwnd) {
         w.update = Region::new();
-        w.paint &= !PAINT_INTERNAL;
+        w.paint = (w.paint & !PAINT_INTERNAL) | PAINT_BEGUN;
     }
     let vars = vec![K_BEGIN, hwnd, 0, 0, hdc, ps, 0, hwnd];
     task::start(cpu, TASK_PAINT, vars, 0)
@@ -1714,7 +1785,9 @@ fn update_rect_result(cpu: &mut Cpu, hwnd: u32, rect: u32) -> u32 {
     let wr = state.screen_rect(hwnd);
     // The box of the whole region, clipped: only a frame left to paint
     // gives the whole client area here, and an empty GetUpdateRgn.
-    let update = state.window(hwnd).map_or(Rect::default(), |w| w.update.bounds());
+    let update = state
+        .window(hwnd)
+        .map_or(Rect::default(), |w| w.update.bounds());
     let any = !update.is_empty();
     if rect != 0 {
         let b = update
@@ -2430,7 +2503,10 @@ fn square_in(r: Rect) -> Rect {
 /// boxes and the minimize bar, and the close cross is 8 by 7, centered.
 fn caption_glyph(r: Rect, glyph: u32) -> Vec<(i32, i32, i32)> {
     let g = (r.height() - 5).max(3);
-    let (x0, y0) = (r.left + (r.width() - g) / 2 - 1, r.top + (r.height() - g) / 2);
+    let (x0, y0) = (
+        r.left + (r.width() - g) / 2 - 1,
+        r.top + (r.height() - g) / 2,
+    );
     // A box with a top two pixels thick.
     let boxed = |rows: &mut Vec<(i32, i32, i32)>, x: i32, y: i32, size: i32| {
         rows.push((y, x, x + size));
@@ -2883,7 +2959,12 @@ pub fn caption(cpu: &mut Cpu, hwnd: u32, hdc: u32, r: Rect, flags: u32) {
             // The caption font SPI_GETNONCLIENTMETRICS gives: 8-point MS
             // Sans Serif, bold.
             let log = sysparams::sans_serif(cpu, true);
-            let font = gdi32::add(cpu, gdi32::Kind::Font { font: gdi32::Font { log } });
+            let font = gdi32::add(
+                cpu,
+                gdi32::Kind::Font {
+                    font: gdi32::Font { log },
+                },
+            );
             let rgb = user(cpu).color(text_color);
             let saved = gdi32::dc::with(cpu, hdc, |d| {
                 let old = (d.attrs.font, d.attrs.text_color, d.attrs.bk_mode);
@@ -3161,7 +3242,10 @@ mod tests {
         // SE (fixtures/probe-child-invalidate). This test has no process
         // to send them to, so they go before BeginPaint.
         let w = state.window_mut(child).unwrap();
-        assert_eq!(w.paint & (PAINT_FRAME | PAINT_ERASE), PAINT_FRAME | PAINT_ERASE);
+        assert_eq!(
+            w.paint & (PAINT_FRAME | PAINT_ERASE),
+            PAINT_FRAME | PAINT_ERASE
+        );
         w.paint &= !(PAINT_FRAME | PAINT_ERASE);
         begin_paint(&mut cpu, &[child, 0x1000]);
         let state = user(&mut cpu);
@@ -3224,7 +3308,9 @@ mod tests {
                 g[y as usize][x as usize] = b'#';
             }
         }
-        g.into_iter().map(|r| String::from_utf8(r).unwrap()).collect()
+        g.into_iter()
+            .map(|r| String::from_utf8(r).unwrap())
+            .collect()
     }
 
     // Windows 98 SE's caption buttons, from screenshots of Shadowgate.
