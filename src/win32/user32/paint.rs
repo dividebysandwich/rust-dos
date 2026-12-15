@@ -70,8 +70,11 @@ pub const PAINT_DELAYED_ERASE: u32 = 0x08;
 pub const PAINT_BEGIN_ERASE: u32 = 0x10;
 /// BeginPaint ran during the enclosing DispatchMessageA(WM_PAINT), so
 /// `pending_erase` does not immediately erase damage added afterwards
-/// (fixtures/probe-child-zorder, C8).
+/// (fixtures/probe-child-zorder, C8). `PAINT_IN_DISPATCH` scopes it so
+/// `BeginPaint` outside `DispatchMessageA(WM_PAINT)` leaves neither flag
+/// set.
 pub const PAINT_BEGUN: u32 = 0x20;
+pub const PAINT_IN_DISPATCH: u32 = 0x40;
 
 /// ScrollWindowEx's flags.
 const SW_SCROLLCHILDREN: u32 = 0x0001;
@@ -806,7 +809,7 @@ fn clear_updates(state: &mut State, hwnd: u32) {
     for h in super::window::pre_order(state, hwnd) {
         if let Some(w) = state.window_mut(h) {
             w.update = Region::new();
-            w.paint &= PAINT_BEGUN;
+            w.paint &= PAINT_BEGUN | PAINT_IN_DISPATCH;
         }
     }
 }
@@ -884,7 +887,8 @@ pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
             opaque: Region::new(),
         };
     };
-    let child = super::window::is_child_style(w.style);
+    let parent = w.parent;
+    let child = !matches!(parent, DESKTOP | 0);
     // A child window without WS_CLIPSIBLINGS is not clipped by its
     // siblings, so restacking it in place uncovers nothing on Windows
     // 98 SE (fixtures/probe-child-zorder, C1/C2/C4/C6).
@@ -894,9 +898,7 @@ pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
             opaque: Region::new(),
         };
     }
-    let siblings = state
-        .window(state.parent(hwnd))
-        .map_or(&[][..], |p| &p.children[..]);
+    let siblings = state.window(parent).map_or(&[][..], |p| &p.children[..]);
     let mut any = Region::new();
     let mut opaque = Region::new();
     for &h in siblings.iter().take_while(|&&h| h != hwnd) {
@@ -910,7 +912,14 @@ pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
             }
         }
     }
-    let own = shape(state, hwnd);
+    let mut own = shape(state, hwnd);
+    if child {
+        let mut h = parent;
+        while !matches!(h, DESKTOP | 0) {
+            own = own.and_rect(&state.screen_client(h));
+            h = state.parent(h);
+        }
+    }
     Cover {
         any: any.and(&own),
         opaque: opaque.and(&own),
@@ -943,7 +952,7 @@ pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Cover, but: u32) {
         // the parent lacks WS_CLIPCHILDREN, and only the raised child
         // when the parent has WS_CLIPCHILDREN
         // (fixtures/probe-child-zorder, C3/C3b/C5).
-        if state.is_child_window(hwnd)
+        if !matches!(parent, DESKTOP | 0)
             && state
                 .window(parent)
                 .is_some_and(|p| p.style & WS_CLIPCHILDREN == 0)
@@ -1201,7 +1210,7 @@ pub fn restacked(cpu: &mut Cpu, hwnd: u32, above_before: &[u32]) {
     // On Windows 98 SE, restacking a child window in place under a
     // WS_EX_TRANSPARENT sibling invalidates nothing
     // (fixtures/probe-child-zorder, C6/C7).
-    if state.is_child_window(hwnd) {
+    if !matches!(state.parent(hwnd), DESKTOP | 0) {
         return;
     }
     let shown = shown_region(state, hwnd);
@@ -1557,7 +1566,10 @@ pub fn begin_paint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     validate_parents(state, hwnd);
     if let Some(w) = state.window_mut(hwnd) {
         w.update = Region::new();
-        w.paint = (w.paint & !PAINT_INTERNAL) | PAINT_BEGUN;
+        w.paint &= !PAINT_INTERNAL;
+        if w.paint & PAINT_IN_DISPATCH != 0 {
+            w.paint |= PAINT_BEGUN;
+        }
     }
     let vars = vec![K_BEGIN, hwnd, 0, 0, hdc, ps, 0, hwnd];
     task::start(cpu, TASK_PAINT, vars, 0)

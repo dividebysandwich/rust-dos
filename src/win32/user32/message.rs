@@ -2165,6 +2165,9 @@ const DISPATCH_NORMAL: u32 = 0;
 /// the callback with its result. Its variables after the kind: the
 /// window, the message, its parameters, the callback and its data.
 const DISPATCH_CALLBACK_NOW: u32 = 1;
+/// CallWindowProcA: call the window procedure directly, without
+/// DispatchMessageA's post-WM_PAINT handling.
+const DISPATCH_CALL_PROC: u32 = 2;
 
 /// DispatchMessageA(msg): the window procedure's result.
 pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2217,9 +2220,10 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut vars = vec![DISPATCH_NORMAL, proc, m.hwnd, m.message, m.wparam, m.lparam];
     if m.message == WM_PAINT {
+        let mask = super::paint::PAINT_IN_DISPATCH | super::paint::PAINT_BEGUN;
         let prev = user(cpu).window_mut(m.hwnd).map_or(0, |w| {
-            let p = w.paint & super::paint::PAINT_BEGUN;
-            w.paint &= !super::paint::PAINT_BEGUN;
+            let p = w.paint & mask;
+            w.paint = (w.paint & !mask) | super::paint::PAINT_IN_DISPATCH;
             p
         });
         vars.push(prev);
@@ -2229,7 +2233,8 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// DispatchMessageA's steps.
 pub fn dispatch_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
-    if t.var(DISPATCH_KIND) == DISPATCH_CALLBACK_NOW {
+    let kind = t.var(DISPATCH_KIND);
+    if kind == DISPATCH_CALLBACK_NOW {
         let [hwnd, msg, wp, lp, callback, data] = [1, 2, 3, 4, 5, 6].map(|i| t.var(i));
         return match t.step {
             0 => Next::call(address_of(cpu, "SendMessageA"), &[hwnd, msg, wp, lp], 1),
@@ -2242,11 +2247,12 @@ pub fn dispatch_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         0 => Next::call(t.var(DISPATCH_MSG), &args, 1),
         1 => {
             let (hwnd, msg) = (args[0], args[1]);
-            if msg == WM_PAINT {
+            if kind == DISPATCH_NORMAL && msg == WM_PAINT {
+                let mask = super::paint::PAINT_IN_DISPATCH | super::paint::PAINT_BEGUN;
                 let prev = t.var(DISPATCH_MSG + 5);
                 let begun = user(cpu).window_mut(hwnd).is_some_and(|w| {
                     let b = w.paint & super::paint::PAINT_BEGUN != 0;
-                    w.paint = (w.paint & !super::paint::PAINT_BEGUN) | prev;
+                    w.paint = (w.paint & !mask) | prev;
                     b
                 });
                 // A window that painted without BeginPaint still gets
@@ -2477,7 +2483,7 @@ pub fn call_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(
         cpu,
         TASK_DISPATCH,
-        vec![DISPATCH_NORMAL, args[0], args[1], args[2], args[3], args[4]],
+        vec![DISPATCH_CALL_PROC, args[0], args[1], args[2], args[3], args[4]],
         0,
     )
 }
