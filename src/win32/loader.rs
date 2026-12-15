@@ -115,6 +115,8 @@ pub(super) const GUEST: u32 = 0x40;
 /// A DLL whose DLL_PROCESS_DETACH has started. It stays if a load takes
 /// it again meanwhile, and isn't attached again.
 pub(super) const DETACHED: u32 = 0x80;
+/// A DLL targeting Windows before 4.0, for USER's dialog fonts.
+pub(super) const WIN3_DLL: u32 = 0x100;
 
 /// LoadLibraryExA's flags.
 pub(super) const DONT_RESOLVE_DLL_REFERENCES: u32 = 0x01;
@@ -1106,6 +1108,10 @@ pub(super) fn load_module(
         0
     };
     let mut module_flags = if l.static_load { STATIC } else { 0 };
+    let version = (image.headers.major_subsystem, image.headers.minor_subsystem);
+    if version != (0, 0) && version.0 < 4 {
+        module_flags |= WIN3_DLL;
+    }
     if !resolve {
         module_flags |= UNRESOLVED;
     }

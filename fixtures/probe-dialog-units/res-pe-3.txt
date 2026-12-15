@@ -1,0 +1,22 @@
+exe 237x41 Helv lf=MS Sans Serif,-11,400,0,0,0,0,0,0 face=MS Sans Serif,400,0,0 overhang=0 point=7,14,323 stock=gui
+dll failed
+normal 277x41 Helv lf=MS Sans Serif,-11,700,0,0,0,0,0,0 face=MS Sans Serif,700,0,0 overhang=1 point=9,17,376 stock=other
+extended 316x50 Arial Cyr lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 stock=system
+direct lf=Arial Cyr,-11,400,204,0,0,0,0,0 face=Times New Roman,400,0,204 overhang=0 point=8,16,325 stock=other
+extended 237x44 Arial lf=Arial,-11,400,204,0,0,0,0,0 face=Arial,400,0,204 overhang=0 point=8,16,322 stock=other
+direct lf=Arial,-11,400,204,0,0,0,0,0 face=Arial,400,0,204 overhang=0 point=8,16,322 stock=other
+extended 316x50 Arial CE lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 stock=system
+direct lf=Arial CE,-11,400,238,0,0,0,0,0 face=Times New Roman,400,0,238 overhang=0 point=8,16,325 stock=other
+extended 316x50 Arial Greek lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 stock=system
+direct lf=Arial Greek,-11,400,161,0,0,0,0,0 face=Times New Roman,400,0,161 overhang=0 point=8,16,325 stock=other
+extended 316x50 Arial Tur lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 stock=system
+direct lf=Arial Tur,-11,400,162,0,0,0,0,0 face=Times New Roman,400,0,162 overhang=0 point=8,16,325 stock=other
+extended 316x50 Arial Baltic lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 stock=system
+direct lf=Arial Baltic,-11,400,186,0,0,0,0,0 face=Times New Roman,400,0,186 overhang=0 point=8,16,325 stock=other
+extended 316x50 Times New Roman Cyr lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 stock=system
+direct lf=Times New Roman Cyr,-11,400,204,0,0,0,0,0 face=Times New Roman,400,0,204 overhang=0 point=8,16,325 stock=other
+extended 316x50 Courier New Cyr lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 stock=system
+direct lf=Courier New Cyr,-11,400,204,0,0,0,0,0 face=Times New Roman,400,0,204 overhang=0 point=8,16,325 stock=other
+extended 316x50 Arial Cyr lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 stock=system
+direct lf=Arial Cyr,-11,400,1,0,0,0,0,0 face=MS Serif,400,0,0 overhang=0 point=8,16,310 stock=other
+done

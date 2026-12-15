@@ -1,0 +1,8 @@
+#include <windows.h>
+101 BITMAP "own.bmp"
+
+110 DIALOG 0, 0, 40, 30
+STYLE WS_POPUP
+BEGIN
+    CONTROL 101, 200, "Static", SS_BITMAP | WS_CHILD | WS_VISIBLE, 0, 0, 20, 10
+END

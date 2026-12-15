@@ -1851,6 +1851,14 @@ fn realize_sized(cpu: &mut Cpu, log: &Log, height: i32, width: i32) -> Realized 
     realize_with(log, &sys, height, width, &mut |style| outlines::of(cpu, style))
 }
 
+/// The dialog manager compares the full name, including a suffix
+/// such as the " Cyr" in "Arial Cyr".
+pub(crate) fn keeps_face(cpu: &mut Cpu, log: &[u8]) -> bool {
+    let name = Log::of(log).face;
+    let selected = realize_log(cpu, log);
+    selected.face.eq_ignore_ascii_case(&name)
+}
+
 /// A new HFONT of the LOGFONTA `log` (60 bytes), for a built-in DLL.
 pub fn new_font(cpu: &mut Cpu, mut log: Vec<u8>) -> u32 {
     log.resize(60, 0);
