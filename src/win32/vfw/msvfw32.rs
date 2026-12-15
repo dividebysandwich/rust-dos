@@ -1899,6 +1899,11 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // the halftone palette. DrawDib asks the display, as GetDeviceCaps
     // tells every DC the display's depth.
     let halftone = deep && crate::win32::gdi32::palette::palette_device(cpu);
+    // DrawDibDraw measures ySrc from the top of the picture, while
+    // StretchDIBits measures it from the bottom (fixtures/probe-drawdib-ysrc).
+    let y_src = (height as i32)
+        .wrapping_sub(ys as i32)
+        .wrapping_sub(dys as i32) as u32;
     let drawn = bitmap::stretch_dib(
         cpu,
         &[
@@ -1908,7 +1913,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             dxd,
             dyd,
             xs,
-            ys,
+            y_src,
             dxs,
             dys,
             src_bits,
@@ -1926,7 +1931,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// palette, at twice the size when the whole picture is drawn at twice
 /// its size, and stretched to the destination `dst` (x, y, width,
 /// height) from the source rectangle `src` (x and y from the picture's
-/// bottom left). The codec's palette is selected into the DC and
+/// top left). The codec's palette is selected into the DC and
 /// realized for the drawing, so the pixels keep their indexes, which on
 /// Windows land on the same entries of the system palette. It is
 /// realized as a foreground palette unless `background`
@@ -1957,8 +1962,7 @@ fn draw_cinepak_8(
     if pw <= 0 || ph <= 0 || dxs <= 0 || dys <= 0 {
         return false;
     }
-    let top = h - ys - dys;
-    let from = (xs, top, xs + dxs, top + dys);
+    let from = (xs, ys, xs + dxs, ys + dys);
     let zoom = if from == (0, 0, w, h) && (pw, ph) == (2 * w, 2 * h) {
         2
     } else {

@@ -1,0 +1,23 @@
+stretchdib_bu24_ysrc0: R=0 G=0 B=255
+dd_bu24_full_ok=1
+dd_bu24_full_top: R=255 G=0 B=0
+dd_bu24_full_bot: R=0 G=0 B=255
+dd_bu24_ysrc0_ok=1
+dd_bu24_ysrc0: R=255 G=0 B=0
+dd_bu24_ysrc8_ok=1
+dd_bu24_ysrc8: R=0 G=0 B=255
+dd_bu24_ysrc4_ok=1
+dd_bu24_ysrc4_r1: R=255 G=0 B=0
+dd_bu24_ysrc4_r6: R=0 G=0 B=255
+dd_bu8_ysrc0_ok=1
+dd_bu8_ysrc0: R=255 G=0 B=0
+dd_bu8_ysrc8_ok=1
+dd_bu8_ysrc8: R=0 G=0 B=255
+dd_bu24_neg1_ok=1
+dd_bu24_neg1_top: R=255 G=0 B=0
+dd_bu24_neg1_bot: R=0 G=0 B=255
+dd_td24_ysrc0_ok=1
+dd_td24_ysrc0: R=0 G=0 B=0
+dd_td24_ysrc8_ok=1
+dd_td24_ysrc8: R=102 G=0 B=204
+done
