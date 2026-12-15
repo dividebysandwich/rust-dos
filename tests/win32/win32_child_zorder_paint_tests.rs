@@ -30,6 +30,8 @@ const USER32: &[&str] = &[
     "CreateWindowExA",
     "DestroyWindow",
     "DefWindowProcA",
+    "CallWindowProcA",
+    "SetWindowLongA",
     "SetWindowPos",
     "GetUpdateRect",
     "InvalidateRect",
@@ -39,6 +41,8 @@ const USER32: &[&str] = &[
     "PeekMessageA",
     "DispatchMessageA",
 ];
+
+const GWL_WNDPROC: i32 = -4;
 
 const WM_PAINT: i32 = 0x000F;
 const WM_ERASEBKGND: i32 = 0x0014;
@@ -194,6 +198,17 @@ fn program() -> Vec<u8> {
     a.jmp(import("DefWindowProcA")).unwrap();
 
     let mut code = a.assemble(start as u64).unwrap();
+    // Subclass proc: forwards all messages via CallWindowProcA(start, hwnd, msg, wp, lp).
+    let subproc = start + code.len() as u32;
+    let mut sub = CodeAssembler::new(32).unwrap();
+    sub.push(dword_ptr(esp + 16)).unwrap();
+    sub.push(dword_ptr(esp + 16)).unwrap();
+    sub.push(dword_ptr(esp + 16)).unwrap();
+    sub.push(dword_ptr(esp + 16)).unwrap();
+    sub.push(start as i32).unwrap();
+    sub.call(import("CallWindowProcA")).unwrap();
+    sub.ret_1(16).unwrap();
+    code.extend(sub.assemble(subproc as u64).unwrap());
     let main = start + code.len() as u32;
 
     let call = |a: &mut CodeAssembler, name: &str, args: &[u32]| -> Asm {
@@ -407,11 +422,23 @@ fn program() -> Vec<u8> {
         // --- C3: P=0, A=WS_CLIPSIBLINGS, B=WS_CLIPSIBLINGS|WS_CLIPCHILDREN ---
         make_pair(a, 0, WS_CLIPSIBLINGS, WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0)?;
         swp_a(a, HWND_BOTTOM)?;
+        upd_mask(a)?;
+        // P, A, and B all invalidated on HWND_BOTTOM (mask = 7)
+        a.push(edi)?;
         validate_all(a)?;
         swp_a(a, HWND_TOP)?;
         upd_mask(a)?;
-        // P, A, and B all invalidated (mask = 7)
-        set_if_edi_eq(a, 7, CLIPSIB_NOCLIPCHILD_TOP)?;
+        // P, A, and B all invalidated on HWND_TOP too (both masks = 7)
+        a.pop(ecx)?;
+        {
+            let mut fail = a.create_label();
+            a.cmp(ecx, 7)?;
+            a.jne(fail)?;
+            a.cmp(edi, 7)?;
+            a.jne(fail)?;
+            a.or(ebx, CLIPSIB_NOCLIPCHILD_TOP as i32)?;
+            a.set_label(&mut fail)?;
+        }
         destroy_pair(a)?;
 
         // --- C3b: P=WS_CLIPCHILDREN, A=WS_CLIPSIBLINGS, B=WS_CLIPSIBLINGS|WS_CLIPCHILDREN ---
@@ -446,8 +473,12 @@ fn program() -> Vec<u8> {
         set_if_edi_eq(a, 0, CLIPSIB_TRANSPARENT)?;
         destroy_pair(a)?;
 
-        // --- C8: InvalidateRect(A, NULL, TRUE) inside WM_PAINT after BeginPaint ---
+        // --- C8: InvalidateRect(A, NULL, TRUE) inside subclassed WM_PAINT (CallWindowProcA) ---
         make_pair(a, 0, 0, 0, 0)?;
+        a.push(subproc as i32)?;
+        a.push(GWL_WNDPROC)?;
+        a.push(var(A_HWND))?;
+        a.call(import("SetWindowLongA"))?;
         a.mov(var(A_PAINTS), 0)?;
         a.mov(var(A_ERASE), 0)?;
         a.mov(var(LOGGING), 1)?;

@@ -3382,4 +3382,60 @@ mod tests {
         ];
         assert_eq!(grid(DFCS_CAPTIONRESTORE), restore);
     }
+
+    #[test]
+    fn covered_but_clips_children_to_ancestor_client_rect() {
+        use super::super::window::WS_CHILD;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let parent = state
+            .new_window(Window {
+                style: WS_VISIBLE,
+                rect: Rect::new(0, 0, 200, 200),
+                client: Rect::new(10, 20, 190, 190),
+                ..Window::default()
+            })
+            .expect("a window");
+        let make_child = |state: &mut State, at: Rect| {
+            state
+                .new_window(Window {
+                    style: WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS,
+                    parent,
+                    rect: at,
+                    client: at,
+                    ..Window::default()
+                })
+                .expect("a window")
+        };
+        // Both children extend into the parent's top non-client area (y = -15..0 in
+        // client coordinates, i.e. screen y = 5..20) and overlap there and at x = 0..40.
+        let top_sib = make_child(state, Rect::new(0, -15, 40, 25));
+        let low_sib = make_child(state, Rect::new(0, -15, 40, 25));
+        if let Some(p) = state.window_mut(parent) {
+            p.children = vec![top_sib, low_sib];
+        }
+        let cov = covered_but(state, low_sib, 0);
+        // Overlap is clipped to parent's screen_client (top >= 20), never reaching frame.
+        assert_eq!(cov.any.bounds(), Rect::new(10, 20, 50, 45));
+        assert_eq!(cov.opaque.bounds(), Rect::new(10, 20, 50, 45));
+    }
+
+    #[test]
+    fn begin_paint_outside_dispatch_leaves_dispatch_flags_clear() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let hwnd = state
+            .new_window(Window {
+                style: WS_VISIBLE,
+                rect: Rect::new(0, 0, 100, 100),
+                client: Rect::new(0, 0, 100, 100),
+                ..Window::default()
+            })
+            .expect("a window");
+        begin_paint(&mut cpu, &[hwnd, 0x1000]);
+        let paint = user(&mut cpu).window(hwnd).expect("window").paint;
+        assert_eq!(paint & (PAINT_BEGUN | PAINT_IN_DISPATCH), 0);
+    }
 }
