@@ -376,7 +376,7 @@ fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
 
 /// MCIWnd messages handled by `win32::vfw::mciwnd` whose 16-bit lParam
 /// carries a far pointer (probed on Windows 98 SE in
-/// `fixtures/probe-win16-mciwnd`).
+/// `fixtures/probe-win16-mciwnd` and `fixtures/probe-mciwnd-create`).
 const MCI_OPEN: u32 = 0x0803;
 const MCIWNDM_GETPOSITIONA: u32 = WM_USER + 102;
 const MCIWNDM_GETMODEA: u32 = WM_USER + 106;

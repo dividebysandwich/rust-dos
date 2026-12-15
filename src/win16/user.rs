@@ -972,9 +972,9 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::write_32(cpu, top, menu);
         super::write_32(cpu, top + 4, first);
         params = top;
-    } else if params != 0 && is_mciwnd_class(cpu, args[1]) {
+    } else if params != 0 && params != u32::MAX && is_mciwnd_class(cpu, args[1]) {
         // MCIWndClass takes an optional filename string in lpCreateParams,
-        // which MSVFW32's WM_CREATE reads flat.
+        // which MSVFW32's WM_CREATE reads flat (-1 is the open-dialog sentinel).
         params = super::linear(cpu, params);
     }
     go_at(

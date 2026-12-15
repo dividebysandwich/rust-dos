@@ -3661,6 +3661,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
     const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
     const CHILD_STYLE: i32 = 0x4400_400A; // WS_CHILD | WS_CLIPSIBLINGS | NOPLAYBAR | NOMENU | NOERRORDLG
     const MCIWNDM_GETDEVICEID: i32 = 0x0464;
+    const MCIWNDM_SETTIMERS: i32 = 0x0481;
     const MCIWNDM_SETACTIVETIMER: i32 = 0x0482;
     const MCIWNDM_SETINACTIVETIMER: i32 = 0x0483;
     const MCIWNDM_GETACTIVETIMER: i32 = 0x0484;
@@ -3813,7 +3814,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.set_label(&mut put_src_bad)?;
         a.nop()?;
 
-        // Null lParam on GET/PUT must return 0 cleanly without crashing.
+        // Null lParam on GET/PUT is guarded safely (returns 0 without faulting).
         let mut null_bad = a.create_label();
         for msg in [
             MCIWNDM_GET_SOURCE,
@@ -3826,7 +3827,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
             a.jne(null_bad)?;
         }
 
-        // Bit 5: default timers are active=500, inactive=2000; SET updates both.
+        // Bit 5: default timers are active=500, inactive=2000.
         send(a, MCIWNDM_GETACTIVETIMER, 0, 0)?;
         a.shl(eax, 16)?;
         a.push(eax)?;
@@ -3835,15 +3836,21 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.or(eax, ecx)?;
         check_eax(a, (500 << 16) | 2000, 5)?;
 
+        // Bit 6: SETACTIVETIMER/SETINACTIVETIMER/SETTIMERS update non-zero intervals
+        // and leave 0 arguments unchanged (fixtures/probe-mciwnd-create).
         send(a, MCIWNDM_SETACTIVETIMER, 123, 0)?;
         send(a, MCIWNDM_SETINACTIVETIMER, 456, 0)?;
+        send(a, MCIWNDM_SETACTIVETIMER, 0, 0)?;
+        send(a, MCIWNDM_SETINACTIVETIMER, 0, 0)?;
+        send(a, MCIWNDM_SETTIMERS, 0, 3000)?;
+        send(a, MCIWNDM_SETTIMERS, 222, 0)?;
         send(a, MCIWNDM_GETACTIVETIMER, 0, 0)?;
         a.shl(eax, 16)?;
         a.push(eax)?;
         send(a, MCIWNDM_GETINACTIVETIMER, 0, 0)?;
         a.pop(ecx)?;
         a.or(eax, ecx)?;
-        check_eax(a, (123 << 16) | 456, 6)?;
+        check_eax(a, (222 << 16) | 3000, 6)?;
 
         a.set_label(&mut null_bad)?;
         a.nop()?;
@@ -3852,7 +3859,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.call(l.import(4))?;
 
         // Bit 7: CreateWindowExA with missing file still returns valid HWND with dev=0,
-        // and GET_SOURCE / GET_DEST return 0 leaving RECT_BUF untouched (matches Win98 SE).
+        // and GET_SOURCE / GET_DEST return 0 cleanly without overwriting RECT_BUF with garbage.
         a.push(l.at(NOPE) as i32)?;
         a.push(0)?;
         a.push(0)?;

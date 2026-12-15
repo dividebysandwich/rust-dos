@@ -1,9 +1,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <mmsystem.h>
 #include <stdio.h>
 #include <string.h>
 
 #define MCIWNDM_GETDEVICEID      (WM_USER + 100)
+#define MCIWNDM_SETTIMERS        (WM_USER + 129)
 #define MCIWNDM_SETACTIVETIMER   (WM_USER + 130)
 #define MCIWNDM_SETINACTIVETIMER (WM_USER + 131)
 #define MCIWNDM_GETACTIVETIMER   (WM_USER + 132)
@@ -12,9 +14,18 @@
 #define MCIWNDM_PUT_SOURCE       (WM_USER + 141)
 #define MCIWNDM_GET_DEST         (WM_USER + 142)
 #define MCIWNDM_PUT_DEST         (WM_USER + 143)
+#define MCIWNDF_NOAUTOSIZEWINDOW 0x0001
 #define MCIWNDF_NOPLAYBAR        0x0002
 #define MCIWNDF_NOMENU           0x0008
 #define MCIWNDF_NOERRORDLG       0x4000
+#define MCI_WHERE                0x0843
+#define MCI_DGV_WHERE_SOURCE     0x00020000UL
+#define MCI_DGV_WHERE_DEST       0x00040000UL
+
+typedef struct {
+    DWORD dwCallback;
+    RECT rc;
+} MY_MCI_DGV_RECT_PARMS;
 
 typedef BOOL (__cdecl *PFN_MCIWndReg)(void);
 
@@ -22,9 +33,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     FILE *f;
     HMODULE hMsv;
     PFN_MCIWndReg pReg;
-    HWND parent, w, w2, w3;
+    HWND parent, w, w2, w3, w4, w5;
     RECT rc, rsrc, rdst;
-    LRESULT ret;
+    MY_MCI_DGV_RECT_PARMS rp;
+    LRESULT ret, ret2;
+    DWORD merr;
     UINT dev, t1, t2;
     (void)hPrev; (void)lpCmd; (void)nShow;
 
@@ -51,14 +64,38 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     ret = SendMessageA(w, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
     fprintf(f, "w32_empty_dst: ret=%ld dst=%ld,%ld,%ld,%ld\n",
             (long)ret, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    rsrc.left = 0; rsrc.top = 0; rsrc.right = 10; rsrc.bottom = 10;
+    ret = SendMessageA(w, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
+    ret2 = SendMessageA(w, MCIWNDM_PUT_DEST, 0, (LPARAM)&rsrc);
+    fprintf(f, "w32_empty_put: src_ret=%ld dst_ret=%ld\n", (long)ret, (long)ret2);
     t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
     t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
     fprintf(f, "w32_timers_def: active=%u inactive=%u\n", t1, t2);
-    SendMessageA(w, MCIWNDM_SETACTIVETIMER, 123, 0);
-    SendMessageA(w, MCIWNDM_SETINACTIVETIMER, 456, 0);
+    ret = SendMessageA(w, MCIWNDM_SETACTIVETIMER, 123, 0);
+    ret2 = SendMessageA(w, MCIWNDM_SETINACTIVETIMER, 456, 0);
     t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
     t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
-    fprintf(f, "w32_timers_set: active=%u inactive=%u\n", t1, t2);
+    fprintf(f, "w32_timers_set: ret1=%ld ret2=%ld active=%u inactive=%u\n", (long)ret, (long)ret2, t1, t2);
+    SendMessageA(w, MCIWNDM_SETACTIVETIMER, 0, 0);
+    SendMessageA(w, MCIWNDM_SETINACTIVETIMER, 0, 0);
+    t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
+    t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    fprintf(f, "w32_timers_zero: active=%u inactive=%u\n", t1, t2);
+    SendMessageA(w, MCIWNDM_SETACTIVETIMER, 70000, 0);
+    t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
+    fprintf(f, "w32_timers_70000: active=%u\n", t1);
+    ret = SendMessageA(w, MCIWNDM_SETTIMERS, 150, 2500);
+    t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
+    t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    fprintf(f, "w32_settimers: ret=%ld active=%u inactive=%u\n", (long)ret, t1, t2);
+    SendMessageA(w, MCIWNDM_SETTIMERS, 0, 3000);
+    t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
+    t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    fprintf(f, "w32_settimers_0_3000: active=%u inactive=%u\n", t1, t2);
+    SendMessageA(w, MCIWNDM_SETTIMERS, 222, 0);
+    t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
+    t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    fprintf(f, "w32_settimers_222_0: active=%u inactive=%u\n", t1, t2);
     DestroyWindow(w);
 
     /* 2. Direct CreateWindowA with filename in lpParam */
@@ -85,25 +122,59 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     rdst.left = 1; rdst.top = 2; rdst.right = 17; rdst.bottom = 14;
     ret = SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rdst);
     fprintf(f, "w32_put_dst: ret=%ld\n", (long)ret);
+    memset(&rp, 0, sizeof(rp));
+    merr = mciSendCommandA(dev, MCI_WHERE, MCI_DGV_WHERE_DEST, (DWORD)&rp);
+    fprintf(f, "w32_mci_where_dst: err=%lu xywh=%ld,%ld,%ld,%ld\n",
+            (unsigned long)merr, rp.rc.left, rp.rc.top, rp.rc.right, rp.rc.bottom);
     rdst.left = rdst.top = rdst.right = rdst.bottom = 0;
     SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
     fprintf(f, "w32_after_put_dst: dst=%ld,%ld,%ld,%ld\n", rdst.left, rdst.top, rdst.right, rdst.bottom);
 
+    MoveWindow(w2, 0, 0, 40, 30, FALSE);
+    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_move_after_put_dst: dst=%ld,%ld,%ld,%ld\n", rdst.left, rdst.top, rdst.right, rdst.bottom);
+
     rsrc.left = 2; rsrc.top = 2; rsrc.right = 10; rsrc.bottom = 8;
     ret = SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
     fprintf(f, "w32_put_src: ret=%ld\n", (long)ret);
+    memset(&rp, 0, sizeof(rp));
+    merr = mciSendCommandA(dev, MCI_WHERE, MCI_DGV_WHERE_SOURCE, (DWORD)&rp);
+    fprintf(f, "w32_mci_where_src: err=%lu xywh=%ld,%ld,%ld,%ld\n",
+            (unsigned long)merr, rp.rc.left, rp.rc.top, rp.rc.right, rp.rc.bottom);
     rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 0;
     SendMessageA(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)&rsrc);
-    fprintf(f, "w32_after_put_src: src=%ld,%ld,%ld,%ld\n", rsrc.left, rsrc.top, rsrc.right, rsrc.bottom);
+    GetClientRect(w2, &rc);
+    fprintf(f, "w32_after_put_src: src=%ld,%ld,%ld,%ld cli=%ld,%ld\n",
+            rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, rc.right, rc.bottom);
+
+    /* Timer persistence across MCI_CLOSE */
+    SendMessageA(w2, MCIWNDM_SETACTIVETIMER, 333, 0);
+    SendMessageA(w2, MCI_CLOSE, 0, 0);
+    t1 = (UINT)SendMessageA(w2, MCIWNDM_GETACTIVETIMER, 0, 0);
+    fprintf(f, "w32_timer_after_close: active=%u\n", t1);
     DestroyWindow(w2);
 
-    /* 3. Direct CreateWindowA with missing filename in lpParam */
+    /* 3. Missing file, empty string, and NOAUTOSIZEWINDOW */
     w3 = CreateWindowA("MCIWndClass", "",
                        WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
                        0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\NOPE.AVI");
     dev = (UINT)SendMessageA(w3, MCIWNDM_GETDEVICEID, 0, 0);
     fprintf(f, "w32_create_missing: hwnd_nz=%d dev=%u\n", (int)(w3 != NULL), dev);
     if (w3) DestroyWindow(w3);
+
+    w4 = CreateWindowA("MCIWndClass", "",
+                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                       0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"");
+    dev = (UINT)SendMessageA(w4, MCIWNDM_GETDEVICEID, 0, 0);
+    fprintf(f, "w32_create_emptystr: hwnd_nz=%d dev=%u\n", (int)(w4 != NULL), dev);
+    if (w4) DestroyWindow(w4);
+
+    w5 = CreateWindowA("MCIWndClass", "",
+                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEWINDOW | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                       0, 0, 20, 20, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.AVI");
+    GetClientRect(w5, &rc);
+    fprintf(f, "w32_noautosize: cli=%ld,%ld\n", rc.right, rc.bottom);
+    if (w5) DestroyWindow(w5);
 
     DestroyWindow(parent);
     FreeLibrary(hMsv);

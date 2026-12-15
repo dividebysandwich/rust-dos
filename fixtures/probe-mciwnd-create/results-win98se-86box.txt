@@ -1,30 +1,53 @@
 === PRBMCI16 ===
 w16_reg=1
-w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,10740,2,15425
-w16_empty_dst: ret=0 dst=0,10740,2,15425
+w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,11900,2,16585
+w16_empty_dst: ret=0 dst=0,11900,2,16585
+w16_empty_put: src_ret=0 dst_ret=0
 w16_timers_def: active=500 inactive=2000
-w16_timers_set: active=123 inactive=456
+w16_timers_set: ret1=0 ret2=0 active=123 inactive=456
+w16_timers_zero: active=123 inactive=456
+w16_settimers: ret=0 active=150 inactive=2500
+w16_settimers_0_3000: active=150 inactive=3000
+w16_settimers_222_0: active=222 inactive=3000
 w16_create_avi: hwnd_nz=1 dev_nz=1 cli=104,12 getsrc_ret=0 src=0,0,16,12
 w16_create_avi_dst: ret=0 dst=0,0,104,12
 w16_after_move_dst: ret=0 dst=0,0,32,24
 w16_put_dst: ret=0
+w16_mci_where_dst: err=0 xywh=1,2,16,12
 w16_after_put_dst: dst=1,2,17,14
+w16_move_after_put_dst: dst=0,0,40,30
 w16_put_src: ret=0
-w16_after_put_src: src=2,2,10,8
+w16_mci_where_src: err=0 xywh=2,2,8,6
+w16_after_put_src: src=2,2,10,8 cli=40,30
+w16_timer_after_close: active=333
 w16_create_missing: hwnd_nz=1 dev=0
+w16_create_emptystr: hwnd_nz=1 dev=0
+w16_noautosize: cli=20,20
 done
 === PRBMCI32 ===
 w32_reg=1
 w32_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=97508,5308428,-1074343159,2041910473
 w32_empty_dst: ret=0 dst=97508,5308428,-1074343159,2041910473
+w32_empty_put: src_ret=0 dst_ret=0
 w32_timers_def: active=500 inactive=2000
-w32_timers_set: active=123 inactive=456
+w32_timers_set: ret1=0 ret2=0 active=123 inactive=456
+w32_timers_zero: active=123 inactive=456
+w32_timers_70000: active=70000
+w32_settimers: ret=0 active=150 inactive=2500
+w32_settimers_0_3000: active=150 inactive=3000
+w32_settimers_222_0: active=222 inactive=3000
 w32_create_avi: hwnd_nz=1 dev_nz=1 cli=104,12 getsrc_ret=0 src=0,0,16,12
 w32_create_avi_dst: ret=0 dst=0,0,104,12
 w32_after_move_dst: ret=0 dst=0,0,32,24
 w32_put_dst: ret=0
+w32_mci_where_dst: err=0 xywh=1,2,16,12
 w32_after_put_dst: dst=1,2,17,14
+w32_move_after_put_dst: dst=0,0,40,30
 w32_put_src: ret=0
-w32_after_put_src: src=2,2,10,8
+w32_mci_where_src: err=0 xywh=2,2,8,6
+w32_after_put_src: src=2,2,10,8 cli=40,30
+w32_timer_after_close: active=333
 w32_create_missing: hwnd_nz=1 dev=0
+w32_create_emptystr: hwnd_nz=1 dev=0
+w32_noautosize: cli=20,20
 done

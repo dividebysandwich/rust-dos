@@ -49,6 +49,7 @@ const MCIERR_MISSING_DEVICE_NAME: u32 = 292;
 
 /// The MCIWNDF_ styles, in the low word of the window's style.
 const MCIWNDF_NOAUTOSIZEWINDOW: u32 = 0x0001;
+const MCIWNDF_NOAUTOSIZEMOVIE: u32 = 0x0004;
 
 /// The window styles MCIWndCreate gives a window whose style has none:
 /// a child's, and a window's with no parent (the remarks of MSDN's
@@ -67,6 +68,7 @@ const MCIWNDM_SETZOOM: u32 = message::WM_USER + 108;
 const MCIWNDM_GETZOOM: u32 = message::WM_USER + 109;
 const MCIWNDM_SETVOLUME: u32 = message::WM_USER + 110;
 const MCIWNDM_GETVOLUME: u32 = message::WM_USER + 111;
+const MCIWNDM_SETTIMERS: u32 = message::WM_USER + 129;
 const MCIWNDM_SETACTIVETIMER: u32 = message::WM_USER + 130;
 const MCIWNDM_SETINACTIVETIMER: u32 = message::WM_USER + 131;
 const MCIWNDM_GETACTIVETIMER: u32 = message::WM_USER + 132;
@@ -490,6 +492,28 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         // The device draws its picture over the whole client area.
         message::WM_ERASEBKGND if device(cpu, hwnd).is_some_and(|i| is_video(cpu, i)) => Some(1),
+        // Resizing an MCIWnd resets its destination rectangle to the client
+        // area unless MCIWNDF_NOAUTOSIZEMOVIE is set (fixtures/probe-mciwnd-create).
+        message::WM_SIZE => {
+            if let Some(i) = device(cpu, hwnd)
+                && is_video(cpu, i)
+                && cpu
+                    .bus
+                    .win32
+                    .user
+                    .window(hwnd)
+                    .is_some_and(|w| w.style & MCIWNDF_NOAUTOSIZEMOVIE == 0)
+            {
+                mci::device_command(
+                    cpu,
+                    i,
+                    video::MCI_PUT,
+                    video::MCI_DGV_PUT_DESTINATION,
+                    &mut Parms::default(),
+                );
+            }
+            defwnd::def_window_proc(cpu, args)
+        }
         // The device draws its frame when its window is painted.
         message::WM_PAINT => video::window_proc(cpu, args),
         message::WM_DESTROY => {
@@ -509,12 +533,25 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         | MCIWNDM_GETMODEA
         | MCIWNDM_GETZOOM
         | MCIWNDM_GETVOLUME => command(cpu, args),
+        MCIWNDM_SETTIMERS => {
+            set_timers(
+                cpu,
+                hwnd,
+                (wparam != 0).then_some(wparam),
+                (lparam != 0).then_some(lparam),
+            );
+            Some(0)
+        }
         MCIWNDM_SETACTIVETIMER => {
-            set_timers(cpu, hwnd, Some(wparam), None);
+            if wparam != 0 {
+                set_timers(cpu, hwnd, Some(wparam), None);
+            }
             Some(0)
         }
         MCIWNDM_SETINACTIVETIMER => {
-            set_timers(cpu, hwnd, None, Some(wparam));
+            if wparam != 0 {
+                set_timers(cpu, hwnd, None, Some(wparam));
+            }
             Some(0)
         }
         MCIWNDM_GETACTIVETIMER => Some(timers(cpu, hwnd).0),
