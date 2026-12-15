@@ -120,12 +120,24 @@ pub fn labels() -> ShellLabels {
 /// Where the built-in DOS points INT 01h, 03h and 04h, as segment:offset:
 /// the IRET in the shell's code. MS-DOS's IO.SYS points them at an IRET
 /// in its own segment, 0070h (INTRET, in MSINIT.ASM of MS-DOS 4.0's
-/// source), which is the shell's segment here. A program that reads the
-/// vectors then finds 0070h as their segment, not the BIOS's F000h:
-/// Maelstrom takes INT 3's segment as the flags of a button it has no
-/// pointer to, and calls the button only while bit 4 of them is clear.
+/// source; the offset there is IO.SYS's own), which is the shell's
+/// segment here: a program that reads the vectors finds 0070h as their
+/// segment, not the BIOS's F000h. Maelstrom takes INT 3's segment as the
+/// flags of a button it has no pointer to, and calls the button only
+/// while bit 4 of them is clear. The byte sits in the shell's code
+/// image, in the band the loaders clear (0500h to the first MCB:
+/// `load_shell`, and `load_exe` for a program started from the
+/// shell), so `stamp_dos_iret` puts it back at every successful
+/// program load.
 pub fn dos_iret() -> u32 {
     (crate::cpu::SHELL_SEGMENT as u32) << 16 | labels().int_iret as u32
+}
+
+/// Stamp that IRET byte, as the guest sees it through its paging.
+pub fn stamp_dos_iret(bus: &mut crate::bus::Bus) {
+    let iret = dos_iret();
+    let at = ((iret >> 16) as usize) * 16 + (iret as u16) as usize;
+    bus.guest_write_bytes(at as u32, &[0xCF]);
 }
 
 /// INT 10h with these registers.
