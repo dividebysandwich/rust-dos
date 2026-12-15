@@ -1764,9 +1764,10 @@ fn take_queued_input(
     // class out of GetQueueStatus's low word (probe-input-state/queues.c,
     // "after wrong window"), and MsgWaitForMultipleObjects waits only for
     // input that came after the thread last checked the queue. So a
-    // change bit with no message behind it (`hit_answered`) lasts until
-    // the next look, and a message loop doesn't wake for it again. A move
-    // for another window that the search passes over is new again (below).
+    // change bit with no message behind it (a returned move, `found`)
+    // lasts until the next look, and a message loop doesn't wake for it
+    // again. A move for another window that the search passes over is new
+    // again (below).
     q.changed &= !mask;
     let scanning =
         *q.retained_input & mask != 0 || q.input.iter().any(|m| qs_of(m.message) & mask != 0);
@@ -2346,9 +2347,9 @@ fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Opti
 /// else its parent, which is asked in turn, as Windows 98 SE does
 /// (probe-input-state/routes3.c, "transparent child over sibling" and
 /// "transparent child, no sibling"). With none of the thread's windows
-/// there, or a disabled one, the message is thrown away unread, and the
-/// key state stays as it was (routes3.c, "disabled behind popup";
-/// queues.c, "foreign right").
+/// there, or a disabled one, the message is thrown away unread
+/// (queues.c, "foreign right"), and the key state stays as it was
+/// (routes3.c, "disabled behind popup").
 fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> Option<Next> {
     let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_TESTED + k));
     let m = Msg::from_words(&w);
