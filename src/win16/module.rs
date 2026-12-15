@@ -1152,6 +1152,9 @@ fn unload(cpu: &mut Cpu, index: usize) {
     if m.builtin.is_some() && m.name == "COMPOBJ" {
         super::ole2::unloaded(cpu);
     }
+    if m.builtin.is_some() && m.name == "MSVIDEO" {
+        super::icm::unload(cpu);
+    }
     if m.builtin.is_some() && m.name == "DISPDIB" {
         super::dispdib::unload(cpu);
     }
