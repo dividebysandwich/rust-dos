@@ -49,7 +49,6 @@ fn program(
     data: &[u8],
     f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
 ) -> Vec<u8> {
-    let mut b = Builder::exe(BASE);
     let lists: Vec<Vec<Imp>> = imports
         .iter()
         .map(|(_, names)| names.iter().map(|n| Imp::Name(n)).collect())
@@ -59,7 +58,16 @@ fn program(
         .zip(&lists)
         .map(|((dll, _), list)| (*dll, list.as_slice()))
         .collect();
-    let iat = b.imports(&dlls).concat();
+    program_with_imports(&dlls, data, f)
+}
+
+fn program_with_imports(
+    dlls: &[(&str, &[Imp])],
+    data: &[u8],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let mut b = Builder::exe(BASE);
+    let iat = b.imports(dlls).concat();
     let data_rva = b.section(
         ".data",
         data,
@@ -99,7 +107,7 @@ fn run_as(
 ) -> (u8, String) {
     let base = PathBuf::from("target/test_win32_universal").join(test);
     let _ = fs::remove_dir_all(&base);
-    fs::create_dir_all(&base).unwrap();
+    fs::create_dir_all(base.join(name).parent().unwrap()).unwrap();
     fs::write(base.join(name), program).unwrap();
     for (file, bytes) in more {
         fs::write(base.join(file), bytes).unwrap();
@@ -110,7 +118,7 @@ fn run_as(
     cpu.bus.game_fixes = fixes;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
-    assert!(cpu.load_executable(name, None));
+    assert!(cpu.load_executable(&name.replace('/', "\\"), None));
     let mut ended = false;
     for _ in 0..400 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
@@ -229,6 +237,70 @@ fn ut_dll16() -> Vec<u8> {
         b.export(name, ordinal, true);
     }
     b.build()
+}
+
+// LoadLibrary16 starts the Win32 program's client task. Calling
+// KERNEL.LoadLibrary through it must also search beside the Win32
+// executable, even after SetCurrentDirectoryA. See the Windows 98 SE
+// results in fixtures/probe-win16-client-dir.
+#[test]
+fn win16_load_library_through_a_thunk_finds_imports_beside_the_exe() {
+    let imports = [
+        Imp::Ordinal(35), // LoadLibrary16
+        Imp::Ordinal(37), // GetProcAddress16
+        Imp::Name("SetCurrentDirectoryA"),
+        Imp::Name("MapLS"),
+        Imp::Name("QT_Thunk"),
+        Imp::Name("ExitProcess"),
+    ];
+    let data = b"KRNL386.EXE\0LoadLibrary\0C:\\WINDOWS\0C:\\APP\\PARENT.DLL\0";
+    let exe = program_with_imports(&[("KERNEL32.DLL", &imports)], data, |a, l| {
+        let mut fail = a.create_label();
+        a.push(l.at(0))?;
+        a.call(l.import(0))?;
+        a.push(l.at(12))?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        a.jz(fail)?;
+        a.push(l.at(24))?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.push(l.at(35))?;
+        a.call(l.import(3))?;
+        // QT_Thunk copies the arguments below the 64-byte frame.
+        a.mov(ebp, esp)?;
+        a.sub(esp, 64)?;
+        a.push(eax)?;
+        a.mov(edx, esi)?;
+        a.call(l.import(4))?;
+        a.mov(esp, ebp)?;
+        a.movzx(eax, ax)?;
+        a.cmp(eax, 32)?;
+        a.jb(fail)?;
+        a.mov(eax, 42)?;
+        a.set_label(&mut fail)?;
+        a.push(eax)?;
+        a.call(l.import(5))?;
+        a.int3()
+    });
+    let mut parent = ne::Builder::new("PARENT", ne::LIBMODULE | ne::SINGLEDATA | ne::PROTMODE);
+    parent.import_module("UT16");
+    parent.segment(ne::SegmentSpec {
+        data: vec![0xcb], // retf
+        flags: 0,
+        alloc: 16,
+        relocations: Vec::new(),
+    });
+    // The guest root is on PATH. Keep both libraries off it.
+    let files = [
+        ("APP/PARENT.DLL", parent.build()),
+        ("APP/UT16.DLL", ut_dll16()),
+    ];
+    let (code, text) = run_as("client_dir", "APP/T.EXE", exe, &files, false);
+    assert_eq!(code, 42, "{text}");
 }
 
 /// The program's data: the names UTRegister takes, where the thunks'

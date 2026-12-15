@@ -245,7 +245,7 @@ pub struct Handles {
     handles: Vec<Option<u32>>,
     /// Pipe handles excluded from ordinary inheritance. Explicit standard
     /// handles follow STARTF_USESTDHANDLES independently on Windows 98.
-    private: crate::savestate::Since<181, Vec<u32>>,
+    private: crate::savestate::Since<182, Vec<u32>>,
 }
 
 impl Handles {

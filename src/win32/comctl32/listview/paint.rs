@@ -125,7 +125,10 @@ pub(super) fn paint(
 fn paint_ops(cpu: &mut Cpu, hwnd: u32, lv: &ListView, hdc: u32) -> Vec<Op> {
     let mut ops = Vec::new();
     let mut lv = lv.clone();
-    if lv.no_item_metrics && lv.count() > 0 {
+    // Removing the last group item also resets the scroll bars.
+    if lv.no_item_metrics
+        && (lv.count() > 0 || crate::win32::user32::group::is_host(cpu, lv.notify))
+    {
         lv.no_item_metrics = false;
         layout::update_item_size(cpu, hwnd, &mut lv);
         if lv.is_icon_view() {

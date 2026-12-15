@@ -453,6 +453,17 @@ pub fn extract_icon_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(make_icon(cpu, &icons, &icons.groups[start].1, cx, cy))
 }
 
+/// A large icon for a shortcut, owned by the caller.
+pub(super) fn shortcut_icon(cpu: &mut Cpu, name: &str, index: i32) -> Option<u32> {
+    let Source::Icons(icons) = read(cpu, name) else {
+        return None;
+    };
+    let start = icons.start(index)?;
+    let (cx, cy) = large();
+    let icon = make_icon(cpu, &icons, &icons.groups[start].1, cx, cy);
+    (icon != 0).then_some(icon)
+}
+
 /// The icon `index` of the file `file` (a PE or NE file, or an .ICO
 /// file), as `index` picks it for ExtractIconA, made 16 by 16 RGBA for
 /// the settings window: the group's 16 by 16 image if it has one, else
