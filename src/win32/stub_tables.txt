@@ -662,6 +662,7 @@ lstrlen
 TlsAllocInternal
 TlsFreeInternal
 ThunkInitLS
+CreatePipe
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

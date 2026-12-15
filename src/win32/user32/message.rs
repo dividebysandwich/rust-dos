@@ -2510,7 +2510,7 @@ fn msg_wait(
     let mut objects = Vec::new();
     for i in 0..count {
         let handle = cpu.bus.guest_read_32(handles + 4 * i);
-        match crate::win32::object::resolve(cpu, handle) {
+        match crate::win32::object::waitable(cpu, handle) {
             Some(id) => objects.push(id),
             None => {
                 set_error(cpu, super::ERROR_INVALID_HANDLE);
