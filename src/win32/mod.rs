@@ -1845,7 +1845,7 @@ fn create_process(
         startup,
         suspended,
         false,
-        ConsoleLaunch::Inherit(0),
+        ConsoleLaunch::Inherit(0, None),
     )
 }
 
@@ -2055,9 +2055,9 @@ pub(crate) fn fixed_shims(
 
 /// How the process starts, with the parent's pointer to the optional
 /// STARTUPINFOA console title.
-pub(crate) enum ConsoleLaunch {
-    Inherit(u32),
-    Allocate(u32),
+pub(crate) enum ConsoleLaunch<'a> {
+    Inherit(u32, Option<&'a str>),
+    Allocate(u32, &'a str),
     Detached(u32),
 }
 
@@ -2076,7 +2076,7 @@ pub(crate) fn create_process_from(
     startup: Vec<u8>,
     suspended: bool,
     win16: bool,
-    console_launch: ConsoleLaunch,
+    console_launch: ConsoleLaunch<'_>,
 ) -> Result<Created, String> {
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
@@ -2089,8 +2089,8 @@ pub(crate) fn create_process_from(
         .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
     let titled_console = console && !win16 && !matches!(console_launch, ConsoleLaunch::Detached(_));
     let title_at = match console_launch {
-        ConsoleLaunch::Inherit(at)
-        | ConsoleLaunch::Allocate(at)
+        ConsoleLaunch::Inherit(at, _)
+        | ConsoleLaunch::Allocate(at, _)
         | ConsoleLaunch::Detached(at) => at,
     };
     let title = if !win16 && title_at != 0 {
@@ -2216,10 +2216,16 @@ pub(crate) fn create_process_from(
     let objects = &mut win32.objects;
     if titled_console {
         let title = process.console_startup_title.0.clone().unwrap_or_else(|| {
-            kernel32::console::default_title(&process.name, nls::of(win32.os_locale).oem())
+            let name = match console_launch {
+                ConsoleLaunch::Inherit(_, Some(name)) | ConsoleLaunch::Allocate(_, name) => {
+                    name.rsplit(['\\', '/', ':']).next().unwrap_or(name)
+                }
+                _ => &process.name,
+            };
+            kernel32::console::default_title(name, nls::of(win32.os_locale).oem())
         });
         let inherited = match console_launch {
-            ConsoleLaunch::Inherit(_) => win32
+            ConsoleLaunch::Inherit(..) => win32
                 .processes
                 .get(win32.running)
                 .and_then(|parent| parent.console.0),

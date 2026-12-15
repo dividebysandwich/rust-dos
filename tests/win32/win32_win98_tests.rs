@@ -4305,7 +4305,7 @@ fn console_titles_follow_child_console_attachment() {
         "GetConsoleTitleA",
     ];
     let mut data = [0; 128];
-    data[..24].copy_from_slice(b"C.EXE\0N.EXE\0D.EXE\0New\0\0\0");
+    data[..24].copy_from_slice(b"c.EXE\0N.EXE\0D.EXE\0New\0\0\0");
     data[24..28].copy_from_slice(b"Dad\0");
     data[32] = 68; // STARTUPINFOA
     let exe = program(&[("KERNEL32.DLL", &names)], &data, |a, l| {
@@ -4362,7 +4362,7 @@ fn console_titles_follow_child_console_attachment() {
         end_checks(a, fail)
     });
     let children = [
-        ("C.EXE", child(b"C\0..", true)),
+        ("C.EXE", child(b"c\0..", true)),
         ("N.EXE", child(b"New\0", true)),
         ("D.EXE", child(b"....", false)),
     ];

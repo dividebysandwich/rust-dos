@@ -271,18 +271,18 @@ fn spawn_in(
         return Err(ERROR_DIRECTORY);
     }
     // The program, its command line and the arguments in that.
-    let (path, line, arguments) = match (app, line) {
+    let (path, line, arguments, launch_name) = match (app, line) {
         // Given the program, Windows passes the line on as it is.
         (Some(app), line) => {
             let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
             let arguments = line.map_or("", arguments_in);
             let line = line.map_or_else(|| path.clone(), str::to_string);
-            (path, line, arguments)
+            (path, line, arguments, app)
         }
         (None, Some(line)) => {
             let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
             let command_line = found.command_line(line);
-            (found.path, command_line, found.args)
+            (found.path, command_line, found.args, found.name)
         }
         (None, None) => return Err(ERROR_INVALID_PARAMETER),
     };
@@ -311,6 +311,7 @@ fn spawn_in(
             &path,
             &line,
             arguments,
+            launch_name,
             &file,
             environment,
             inherit,
@@ -326,6 +327,7 @@ fn spawn_in(
         &path,
         &line,
         arguments,
+        launch_name,
         &file,
         environment,
         inherit,
@@ -344,6 +346,7 @@ fn spawn_windows(
     path: &str,
     line: &str,
     arguments: &str,
+    launch_name: &str,
     file: &[u8],
     environment: Vec<String>,
     inherit: bool,
@@ -434,9 +437,9 @@ fn spawn_windows(
     let console = if flags & DETACHED_PROCESS != 0 {
         ConsoleLaunch::Detached(field(SI_TITLE))
     } else if flags & CREATE_NEW_CONSOLE != 0 {
-        ConsoleLaunch::Allocate(field(SI_TITLE))
+        ConsoleLaunch::Allocate(field(SI_TITLE), launch_name)
     } else {
-        ConsoleLaunch::Inherit(field(SI_TITLE))
+        ConsoleLaunch::Inherit(field(SI_TITLE), Some(launch_name))
     };
     let created = create_process_from(
         cpu,
