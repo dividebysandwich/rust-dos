@@ -354,6 +354,45 @@ fn control_msg16(cpu: &Cpu, hwnd: u32, msg: u32) -> u32 {
     }
 }
 
+/// Whether the message targets an MCIWndClass window or MCIWndProc
+/// (directly or through CallWindowProc from a 16-bit subclass).
+fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
+    if target != 0
+        && cpu
+            .bus
+            .win32
+            .user
+            .classes
+            .iter()
+            .flatten()
+            .any(|c| c.proc == target && c.name.eq_ignore_ascii_case("MCIWndClass"))
+    {
+        return true;
+    }
+    class_name(cpu, hwnd) == "mciwndclass"
+}
+
+/// MCIWnd messages whose 16-bit lParam carries a far pointer or RECT.
+const MCI_OPEN: u32 = 0x0803;
+const MCI_SAVE: u32 = 0x0813;
+const MCIWNDM_SENDSTRINGA: u32 = WM_USER + 101;
+const MCIWNDM_GETPOSITIONA: u32 = WM_USER + 102;
+const MCIWNDM_GETMODEA: u32 = WM_USER + 106;
+const MCIWNDM_SETTIMEFORMATA: u32 = WM_USER + 119;
+const MCIWNDM_GETTIMEFORMATA: u32 = WM_USER + 120;
+const MCIWNDM_GETFILENAMEA: u32 = WM_USER + 124;
+const MCIWNDM_GETDEVICEA: u32 = WM_USER + 125;
+const MCIWNDM_GETERRORA: u32 = WM_USER + 128;
+const MCIWNDM_NEWA: u32 = WM_USER + 134;
+const MCIWNDM_RETURNSTRINGA: u32 = WM_USER + 138;
+const MCIWNDM_GET_SOURCE: u32 = WM_USER + 140;
+const MCIWNDM_PUT_SOURCE: u32 = WM_USER + 141;
+const MCIWNDM_GET_DEST: u32 = WM_USER + 142;
+const MCIWNDM_PUT_DEST: u32 = WM_USER + 143;
+const MCIWNDM_OPENA: u32 = WM_USER + 153;
+/// Past MCIWNDM_LAST (WM_USER + 252) so DefWindowProc returns 0 silently.
+const MCIWNDM_IGNORED16: u32 = WM_USER + 253;
+
 /// A message 16-bit code sends or passes on, as 32-bit code gets it:
 /// (msg, wParam, lParam), the structures it points to copied to `stack`,
 /// and what to write back when it returns (`data` grows).
@@ -653,6 +692,72 @@ fn to32(
         STM_SETICON => {
             data.push(FIX_NONE);
             (msg, icon32(wp as u16), lp)
+        }
+        MCI_OPEN if is_mciwnd(cpu, hwnd, target) => {
+            // Win16 MSVIDEO opens via MCI_OPEN (0x0803), whereas Win32
+            // MSVFW32 uses MCIWNDM_OPENA (WM_USER + 153); -1 asks for
+            // MCIWndOpenDialog (fixtures/probe-win16-mciwnd).
+            let last = data.len() - 1;
+            data[last] = MCIWNDM_OPENA;
+            data.push(FIX_NONE);
+            let path = if lp == u32::MAX {
+                u32::MAX
+            } else {
+                flat(cpu, lp)
+            };
+            (MCIWNDM_OPENA, wp, path)
+        }
+        MCIWNDM_OPENA if is_mciwnd(cpu, hwnd, target) => {
+            // Win16 MSVIDEO ignores WM_USER + 153 (returns 0, opens
+            // nothing; fixtures/probe-win16-mciwnd).
+            let last = data.len() - 1;
+            data[last] = MCIWNDM_IGNORED16;
+            data.push(FIX_NONE);
+            (MCIWNDM_IGNORED16, 0, 0)
+        }
+        MCI_SAVE if is_mciwnd(cpu, hwnd, target) => {
+            data.push(FIX_NONE);
+            let path = if lp == u32::MAX {
+                u32::MAX
+            } else {
+                flat(cpu, lp)
+            };
+            (msg, wp, path)
+        }
+        MCIWNDM_SENDSTRINGA
+        | MCIWNDM_GETPOSITIONA
+        | MCIWNDM_GETMODEA
+        | MCIWNDM_SETTIMEFORMATA
+        | MCIWNDM_GETTIMEFORMATA
+        | MCIWNDM_GETFILENAMEA
+        | MCIWNDM_GETDEVICEA
+        | MCIWNDM_GETERRORA
+        | MCIWNDM_NEWA
+        | MCIWNDM_RETURNSTRINGA
+            if is_mciwnd(cpu, hwnd, target) =>
+        {
+            data.push(FIX_NONE);
+            (msg, wp, flat(cpu, lp))
+        }
+        MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd, target) => {
+            let r16 = flat(cpu, lp);
+            if r16 == 0 {
+                data.push(FIX_NONE);
+                (msg, wp, 0)
+            } else {
+                let r = stack.alloc(16);
+                data.extend([FIX_RECT, r, r16]);
+                (msg, wp, r)
+            }
+        }
+        MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd, target) => {
+            let r16 = flat(cpu, lp);
+            let r = stack.alloc(16);
+            if r16 != 0 {
+                copy_ints(cpu, r16, r, 4, true);
+            }
+            data.push(FIX_NONE);
+            (msg, wp, if r16 == 0 { 0 } else { r })
         }
         _ => {
             data.push(FIX_NONE);

@@ -1,0 +1,30 @@
+load=1
+proc reg_ord=1 reg_same=1 create_ord=1 create_same=1
+before_reg=0
+reg1=1
+reg2=1
+cls_null=1 style=402B clsextra=0 wndextra=4 bg=6
+cls_inst=1 cls_lib=1
+direct_create=1
+empty devid=0
+empty zoom=100
+setzoom200=200
+empty mode=524 text=
+open_153=0 devid=0
+mci_open_missing=1
+mci_open_wav=0 sub=1
+wav devid_nz=1
+wav mode=525 text=stopped sub=2
+wav start=0
+wav length_pos=1
+wav end_pos=1
+wav pos=0 text=0 sub=3
+seek_end=0
+pos_after_end_pos=1
+seek_start=0
+pos_after_start=0
+close=0 devid=0
+create_top=1 style_hi=16CF style_lo=0000
+create_child=1 style_hi=5680 style_lo=0000
+create_wav=1 devid_nz=1 len_pos=1
+done

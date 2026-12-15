@@ -119,13 +119,19 @@ fn register(cpu: &mut Cpu) {
     let made = Some(class::Class {
         atom,
         name: CLASS.to_string(),
-        style: class::CS_DBLCLKS | class::CS_GLOBALCLASS,
+        // Windows 98 SE registers MCIWndClass with style 402Bh and
+        // hbrBackground = COLOR_WINDOW + 1 (fixtures/probe-win16-mciwnd).
+        style: class::CS_VREDRAW
+            | class::CS_HREDRAW
+            | class::CS_DBLCLKS
+            | class::CS_OWNDC
+            | class::CS_GLOBALCLASS,
         proc,
         wnd_extra: EXTRA,
         instance: DLL.base,
         cursor,
-        // COLOR_BTNFACE + 1.
-        background: 16,
+        // COLOR_WINDOW + 1.
+        background: 6,
         global: true,
         pid,
         ..class::Class::default()
@@ -155,10 +161,13 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     register(cpu);
     let mut style = style;
     if style & 0xFFFF_0000 == 0 {
+        // Windows 98 SE adds WS_CLIPCHILDREN | WS_CLIPSIBLINGS as well
+        // (16CF0000h top-level, 56800000h child; probe-win16-mciwnd).
+        let clip = window::WS_CLIPCHILDREN | window::WS_CLIPSIBLINGS;
         style |= if parent != 0 {
-            window::WS_CHILD | window::WS_BORDER | window::WS_VISIBLE
+            window::WS_CHILD | window::WS_BORDER | window::WS_VISIBLE | clip
         } else {
-            WS_OVERLAPPEDWINDOW | window::WS_VISIBLE
+            WS_OVERLAPPEDWINDOW | window::WS_VISIBLE | clip
         };
     }
     // A child's place and size are its parent's to give: it takes the
@@ -358,8 +367,14 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let Some(i) = device(cpu, hwnd) else {
         return Some(match msg {
+            MCIWNDM_GETDEVICEID | MCIWNDM_GETSTART | MCIWNDM_GETLENGTH | MCIWNDM_GETEND
+            | mci::MCI_CLOSE | mci::MCI_SEEK => 0,
+            MCIWNDM_GETPOSITIONA => {
+                give_text(cpu, lparam, wparam, "")?;
+                0
+            }
             MCIWNDM_GETMODEA => {
-                give_text(cpu, lparam, wparam, "not ready")?;
+                give_text(cpu, lparam, wparam, "")?;
                 mci::MCI_MODE_NOT_READY
             }
             MCIWNDM_GETZOOM => zoom(cpu, hwnd),
