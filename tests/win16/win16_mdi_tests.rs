@@ -14,22 +14,29 @@ const WM_MDIMAXIMIZE: u16 = 0x0225;
 const WM_MDIGETACTIVE: u16 = 0x0229;
 const WM_MDISETMENU: u16 = 0x0230;
 
-// Data-segment offsets.
-const HINST: u16 = 0x0100;
-const FRAME: u16 = 0x0102;
-const CLIENT: u16 = 0x0104;
-const C1: u16 = 0x0106;
-const C2: u16 = 0x0108;
-const MAIN_MENU: u16 = 0x010A;
-const WIN_MENU: u16 = 0x010C;
-const ALT_MENU: u16 = 0x010E;
-const ALT_WIN: u16 = 0x0110;
-const WC: u16 = 0x0120; // 26 bytes
-const CCS: u16 = 0x0140; // 4 bytes
-const MCS: u16 = 0x0150; // 26 bytes
-const ACT_COUNT: u16 = 0x0180;
-/// Recorded WM_MDIACTIVATE deliveries: 4 words each (hwnd, wp, lp_lo, lp_hi).
-const ACT_LOG: u16 = 0x0182;
+// Data-segment offsets (kept below 0x0100, outside the task stack at 0x0100..0x0900).
+const HINST: u16 = 0x0020;
+const FRAME: u16 = 0x0022;
+const CLIENT: u16 = 0x0024;
+const C1: u16 = 0x0026;
+const C2: u16 = 0x0028;
+const MAIN_MENU: u16 = 0x002A;
+const WIN_MENU: u16 = 0x002C;
+const ALT_MENU: u16 = 0x002E;
+const ALT_WIN: u16 = 0x0030;
+const WC: u16 = 0x0034; // 26 bytes (0x0034..0x004E)
+const CCS: u16 = 0x0050; // 4 bytes (0x0050..0x0054)
+const MCS: u16 = 0x0054; // 26 bytes (0x0054..0x006E)
+const ACT_COUNT: u16 = 0x0070;
+/// Recorded WM_MDIACTIVATE deliveries (up to 8): 4 words each (hwnd, wp, lp_lo, lp_hi).
+const ACT_LOG: u16 = 0x0072; // 0x0072..0x00B2
+const ACT_CAP: u8 = 8;
+
+fn place_str(code: &mut Code, s: &[u8]) -> u16 {
+    let at = code.here();
+    code.emit(s).emit(&[0]);
+    at
+}
 
 fn lo(v: u16) -> u8 {
     v as u8
@@ -102,8 +109,8 @@ fn win16_mdi_activate_getactive_and_setmenu_translate() {
     // Save hInstance (DI at Win16 entry).
     code.emit(&[0x89, 0x3E, lo(HINST), hi(HINST)]);
 
-    // Register Frame class (WC: proc = frame_proc, hInst = [HINST], name = "F16").
-    // mov word [WC+4], cs; mov ax,[HINST]; mov [WC+10],ax; mov [WC+24],cs
+    // Register Frame class (WC: proc = frame_proc, hInst = DI, name = "F16").
+    // mov word [WC+4], cs; mov [WC+10], di; mov [WC+24], cs
     let frame_proc_patch = code.here() + 4;
     code.emit(&[0xC7, 0x06, lo(WC + 2), hi(WC + 2), 0, 0]);
     code.emit(&[0x8C, 0x0E, lo(WC + 4), hi(WC + 4)]);
@@ -309,7 +316,7 @@ fn win16_mdi_activate_getactive_and_setmenu_translate() {
 
     push_mem(&mut code, FRAME);
     code.call("USER", 53); // DestroyWindow
-    code.exit(1);
+    code.emit(&[0xB0, 1]).exit_al();
 
     // FrameProc(hwnd, msg, wp, lp) -> DefFrameProc(hwnd, [CLIENT], msg, wp, lp).
     let frame_proc = code.here();
@@ -331,8 +338,11 @@ fn win16_mdi_activate_getactive_and_setmenu_translate() {
     code.emit(&[0x81, 0x7E, 0x0C, lo(WM_MDIACTIVATE), hi(WM_MDIACTIVATE)]);
     let skip_patch = code.here() + 1;
     code.emit(&[0x75, 0x00]); // jne skip
-    // bx = [ACT_COUNT] * 8; inc [ACT_COUNT]
+    // bx = [ACT_COUNT]; if bx < ACT_CAP { inc [ACT_COUNT]; record }
     code.emit(&[0x8B, 0x1E, lo(ACT_COUNT), hi(ACT_COUNT)]);
+    code.emit(&[0x83, 0xFB, ACT_CAP]); // cmp bx, ACT_CAP
+    let cap_patch = code.here() + 1;
+    code.emit(&[0x73, 0x00]); // jae skip
     code.emit(&[0xFF, 0x06, lo(ACT_COUNT), hi(ACT_COUNT)]);
     code.emit(&[0xC1, 0xE3, 3]); // shl bx,3
     code.emit(&[0x8B, 0x46, 0x0E, 0x89, 0x87, lo(ACT_LOG), hi(ACT_LOG)]); // hwnd
@@ -365,6 +375,7 @@ fn win16_mdi_activate_getactive_and_setmenu_translate() {
     ]); // lp_hi
     let after_rec = code.here();
     code.bytes[skip_patch as usize] = (after_rec - (skip_patch + 1)) as u8;
+    code.bytes[cap_patch as usize] = (after_rec - (cap_patch + 1)) as u8;
     code.emit(&[0xFF, 0x76, 0x0E]); // hwnd
     code.emit(&[0xFF, 0x76, 0x0C]); // msg
     code.emit(&[0xFF, 0x76, 0x0A]); // wp
@@ -374,22 +385,22 @@ fn win16_mdi_activate_getactive_and_setmenu_translate() {
     code.emit(&[0x5D, 0xCA, 10, 0]);
 
     // Strings in CS.
-    let s_frame = code.string(b"F16");
+    let s_frame = place_str(&mut code, b"F16");
     code.patch(frame_cls_patch, s_frame);
     code.patch(frame_cls2_patch, s_frame);
-    let s_child = code.string(b"C16");
+    let s_child = place_str(&mut code, b"C16");
     code.patch(child_cls_patch, s_child);
     code.patch(child_cls2_patch, s_child);
-    let s_mdi = code.string(b"MDICLIENT");
+    let s_mdi = place_str(&mut code, b"MDICLIENT");
     code.patch(mdi_cls_patch, s_mdi);
-    let s_empty = code.string(b"");
+    let s_empty = place_str(&mut code, b"");
     code.patch(empty_patch1, s_empty);
     code.patch(empty_patch2, s_empty);
-    let s_win = code.string(b"&Window");
+    let s_win = place_str(&mut code, b"&Window");
     code.patch(win_lbl_patch, s_win);
-    let s_alt = code.string(b"&AltWin");
+    let s_alt = place_str(&mut code, b"&AltWin");
     code.patch(alt_lbl_patch, s_alt);
-    let s_c1 = code.string(b"C1");
+    let s_c1 = place_str(&mut code, b"C1");
     code.patch(c1_title_patch, s_c1);
 
     let (exit, log) = run_with("win16_mdi_messages", program(&code, CODE), |cpu, _| {

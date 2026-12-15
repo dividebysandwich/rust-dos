@@ -143,12 +143,16 @@ const FIX_LINE: u32 = 11;
 /// WM_MDIGETACTIVE: Win32 writes `fMaximized` to `*lParam` and returns
 /// `hwndActive`; Win16 returns `MAKELONG(hwndActive, fMaximized)`.
 const FIX_MDIGETACTIVE: u32 = 12;
+/// WM_MDISETMENU / WM_MDIREFRESHMENU on an MDIClient: convert the returned
+/// frame HMENU between 16-bit and 32-bit handles.
+const FIX_MDISETMENU: u32 = 13;
 
 fn is_mdiclient(cpu: &Cpu, hwnd: u32) -> bool {
-    let user = &cpu.bus.win32.user;
-    user.window(hwnd)
-        .and_then(|w| crate::win32::user32::class::of(user, w.class))
-        .is_some_and(|c| c.name.eq_ignore_ascii_case("MDIClient"))
+    cpu.bus
+        .win32
+        .user
+        .window(hwnd)
+        .is_some_and(|w| w.control.mdi.client)
 }
 
 fn lo(v: u32) -> u32 {
@@ -469,7 +473,7 @@ fn to32(
             (msg, 0, zoomed)
         }
         WM_MDISETMENU if is_mdiclient(cpu, hwnd) => {
-            data.push(FIX_NONE);
+            data.extend([FIX_MDISETMENU, 0, 0]);
             if wp != 0 {
                 (WM_MDIREFRESHMENU, 0, 0)
             } else {
@@ -789,12 +793,12 @@ fn returned16(cpu: &mut Cpu, value: u32, data: &[u32]) -> u32 {
                 let zoomed = (r32(cpu, p) != 0) as u32;
                 return make_long(value, zoomed);
             }
+            FIX_MDISETMENU => return menu16(value) as u32,
             _ => {}
         }
     }
     match msg {
         WM_GETICON | WM_QUERYDRAGICON | STM_SETICON | STM_GETICON => icon16(value) as u32,
-        WM_MDISETMENU | WM_MDIREFRESHMENU => menu16(value) as u32,
         _ => value,
     }
 }
@@ -1065,7 +1069,7 @@ pub(super) fn to16(
                 // Win32 delivers wParam = hwndDeactivate, lParam = hwndActivate;
                 // Win16 expects wParam = (hwnd == hwndActivate),
                 // lParam = MAKELONG(hwndActivate, hwndDeactivate).
-                (msg, (hwnd == lp) as u32, make_long(lp, wp))
+                (msg, (hwnd != 0 && hwnd == lp) as u32, make_long(lp, wp))
             }
         }
         WM_MDIGETACTIVE if is_mdiclient(cpu, hwnd) => {
@@ -1073,11 +1077,11 @@ pub(super) fn to16(
             (msg, 0, 0)
         }
         WM_MDISETMENU if is_mdiclient(cpu, hwnd) => {
-            data.push(FIX_NONE);
+            data.extend([FIX_MDISETMENU, 0, 0]);
             (msg, 0, make_long(menu16(wp) as u32, menu16(lp) as u32))
         }
         WM_MDIREFRESHMENU if is_mdiclient(cpu, hwnd) => {
-            data.push(FIX_NONE);
+            data.extend([FIX_MDISETMENU, 0, 0]);
             (WM_MDISETMENU, 1, 0)
         }
         _ => {
@@ -1185,6 +1189,7 @@ fn returned32(cpu: &mut Cpu, value: u32, data: &[u32], dialog: bool) -> u32 {
                 }
                 return lo(value);
             }
+            FIX_MDISETMENU => return menu32(value as u16),
             _ => {}
         }
     }
@@ -1195,7 +1200,6 @@ fn returned32(cpu: &mut Cpu, value: u32, data: &[u32], dialog: bool) -> u32 {
         WM_NCHITTEST => sx(value),
         WM_CTLCOLORMSGBOX..=WM_CTLCOLORSTATIC | WM_GETFONT => value & 0xFFFF,
         WM_QUERYDRAGICON | WM_GETICON | STM_SETICON | STM_GETICON => icon32(value as u16),
-        WM_MDISETMENU | WM_MDIREFRESHMENU => menu32(value as u16),
         WM_GETTEXT => value & 0xFFFF,
         _ => value,
     }
@@ -1690,17 +1694,12 @@ pub fn msg16(cpu: &mut Cpu, m: u32, m16: u32) {
 }
 
 /// A posted message (no structures) as 16-bit code gets it.
-pub(super) fn posted16(
-    cpu: &mut Cpu,
-    hwnd: u32,
-    msg: u32,
-    wp: u32,
-    lp: u32,
-) -> (u32, u32, u32) {
+pub(super) fn posted16(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> (u32, u32, u32) {
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
         | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY
-        | EM_SETSEL | SBM_SETRANGE | SBM_SETRANGEREDRAW => {
+        | WM_MDIACTIVATE | WM_MDISETMENU | WM_MDIREFRESHMENU | EM_SETSEL | SBM_SETRANGE
+        | SBM_SETRANGEREDRAW => {
             let mut stack = Stack16 {
                 ss: 0,
                 base: 0,
