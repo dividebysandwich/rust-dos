@@ -924,6 +924,20 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     create_window_ex(cpu, &all)
 }
 
+fn is_mciwnd_class(cpu: &Cpu, class: u32) -> bool {
+    if class >> 16 != 0 {
+        super::string(cpu, class).eq_ignore_ascii_case(crate::win32::vfw::mciwnd::CLASS)
+    } else if class != 0 {
+        cpu.bus.win32.user.classes.iter().flatten().any(|c| {
+            c.atom == class as u16
+                && c.name
+                    .eq_ignore_ascii_case(crate::win32::vfw::mciwnd::CLASS)
+        })
+    } else {
+        false
+    }
+}
+
 /// CreateWindowEx(ex style, class, name, style, x, y, cx, cy, parent,
 /// menu, instance, parameter).
 fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -958,6 +972,10 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::write_32(cpu, top, menu);
         super::write_32(cpu, top + 4, first);
         params = top;
+    } else if params != 0 && is_mciwnd_class(cpu, args[1]) {
+        // MCIWndClass takes an optional filename string in lpCreateParams,
+        // which MSVFW32's WM_CREATE reads flat.
+        params = super::linear(cpu, params);
     }
     go_at(
         cpu,
@@ -1696,8 +1714,15 @@ fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// reads neither yet; one that does has to convert them here first.
 fn win_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, file, command, data) = (args[0], args[1], args[2], args[3]);
-    let pointer = matches!(command & !0x8000, 0x0101 | 0x0102 | 0x0105 | 0x0201 | 0x0203);
-    let data = if pointer { super::linear(cpu, data) } else { data };
+    let pointer = matches!(
+        command & !0x8000,
+        0x0101 | 0x0102 | 0x0105 | 0x0201 | 0x0203
+    );
+    let data = if pointer {
+        super::linear(cpu, data)
+    } else {
+        data
+    };
     go(cpu, "WinHelpA", &[hwnd, file, command, data])
 }
 

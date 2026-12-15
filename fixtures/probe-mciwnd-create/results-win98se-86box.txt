@@ -1,0 +1,30 @@
+=== PRBMCI16 ===
+w16_reg=1
+w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,10740,2,15425
+w16_empty_dst: ret=0 dst=0,10740,2,15425
+w16_timers_def: active=500 inactive=2000
+w16_timers_set: active=123 inactive=456
+w16_create_avi: hwnd_nz=1 dev_nz=1 cli=104,12 getsrc_ret=0 src=0,0,16,12
+w16_create_avi_dst: ret=0 dst=0,0,104,12
+w16_after_move_dst: ret=0 dst=0,0,32,24
+w16_put_dst: ret=0
+w16_after_put_dst: dst=1,2,17,14
+w16_put_src: ret=0
+w16_after_put_src: src=2,2,10,8
+w16_create_missing: hwnd_nz=1 dev=0
+done
+=== PRBMCI32 ===
+w32_reg=1
+w32_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=97508,5308428,-1074343159,2041910473
+w32_empty_dst: ret=0 dst=97508,5308428,-1074343159,2041910473
+w32_timers_def: active=500 inactive=2000
+w32_timers_set: active=123 inactive=456
+w32_create_avi: hwnd_nz=1 dev_nz=1 cli=104,12 getsrc_ret=0 src=0,0,16,12
+w32_create_avi_dst: ret=0 dst=0,0,104,12
+w32_after_move_dst: ret=0 dst=0,0,32,24
+w32_put_dst: ret=0
+w32_after_put_dst: dst=1,2,17,14
+w32_put_src: ret=0
+w32_after_put_src: src=2,2,10,8
+w32_create_missing: hwnd_nz=1 dev=0
+done

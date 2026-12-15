@@ -57,6 +57,20 @@ const WM_MDICREATE: u32 = 0x0220;
 const WS_EX_MDICHILD: u32 = 0x0040;
 const WM_DESTROY: u32 = 0x0002;
 const WM_USER: u32 = 0x0400;
+const MCIWNDM_GET_SOURCE: u32 = WM_USER + 140;
+const MCIWNDM_PUT_SOURCE: u32 = WM_USER + 141;
+const MCIWNDM_GET_DEST: u32 = WM_USER + 142;
+const MCIWNDM_PUT_DEST: u32 = WM_USER + 143;
+
+fn is_mciwnd(cpu: &Cpu, hwnd: u32) -> bool {
+    let user = &cpu.bus.win32.user;
+    user.window(hwnd)
+        .and_then(|w| crate::win32::user32::class::of(user, w.class))
+        .is_some_and(|c| {
+            c.name
+                .eq_ignore_ascii_case(crate::win32::vfw::mciwnd::CLASS)
+        })
+}
 
 /// The 16-bit and 32-bit numbers of the controls' messages: Windows 3.1
 /// numbers them from WM_USER, Win32 below it.
@@ -601,6 +615,29 @@ fn to32(
             data.extend([FIX_RECT, r, r16]);
             (msg, sx_wparam(msg, wp), r)
         }
+        MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd) => {
+            if lp == 0 {
+                data.push(FIX_NONE);
+                (msg, wp, 0)
+            } else {
+                let r16 = flat(cpu, lp);
+                let r = stack.alloc(16);
+                copy_ints(cpu, r16, r, 4, true);
+                data.extend([FIX_RECT, r, r16]);
+                (msg, wp, r)
+            }
+        }
+        MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            if lp == 0 {
+                (msg, wp, 0)
+            } else {
+                let r16 = flat(cpu, lp);
+                let r = stack.alloc(16);
+                copy_ints(cpu, r16, r, 4, true);
+                (msg, wp, r)
+            }
+        }
         EM_SETRECT | EM_SETRECTNP => {
             let r16 = flat(cpu, lp);
             let r = stack.alloc(16);
@@ -1012,6 +1049,27 @@ pub(super) fn to16(
         SBM_GETRANGE if class_name(cpu, hwnd) == "scrollbar" => {
             data.extend([FIX_RANGE, wp, lp]);
             (control_msg16(cpu, hwnd, msg), 0, 0)
+        }
+        MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd) => {
+            if lp == 0 {
+                data.push(FIX_NONE);
+                (msg, lo(wp), 0)
+            } else {
+                let (seg, p16) = stack.alloc(8);
+                copy_ints(cpu, lp, p16, 4, false);
+                data.extend([FIX_RECT, lp, p16]);
+                (msg, lo(wp), seg)
+            }
+        }
+        MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            if lp == 0 {
+                (msg, lo(wp), 0)
+            } else {
+                let (seg, p16) = stack.alloc(8);
+                copy_ints(cpu, lp, p16, 4, false);
+                (msg, lo(wp), seg)
+            }
         }
         _ => {
             data.push(FIX_NONE);
@@ -1616,13 +1674,7 @@ pub fn msg16(cpu: &mut Cpu, m: u32, m16: u32) {
 }
 
 /// A posted message (no structures) as 16-bit code gets it.
-pub(super) fn posted16(
-    cpu: &mut Cpu,
-    hwnd: u32,
-    msg: u32,
-    wp: u32,
-    lp: u32,
-) -> (u32, u32, u32) {
+pub(super) fn posted16(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> (u32, u32, u32) {
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
         | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY

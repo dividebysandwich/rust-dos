@@ -51,6 +51,9 @@ pub struct State {
     /// time it asked (`msvfw32::listed_ini_codecs`). A save state doesn't
     /// keep them: a restored process reads the file again.
     pub ini_codecs: Option<Vec<([u8; 4], String)>>,
+    /// Per-MCIWnd active/inactive timer intervals (hwnd, active_ms,
+    /// inactive_ms), defaulting to (500, 2000) when absent.
+    pub mciwnd_timers: Vec<(u32, u32, u32)>,
 }
 
 /// The W32 section's version that saves the palettes the codecs were
@@ -77,7 +80,8 @@ crate::state_fields!(State {
     keeps_transparent
 } skip {
     decoders,
-    ini_codecs
+    ini_codecs,
+    mciwnd_timers
 });
 
 /// The index of the first empty entry of `list`, which a new handle takes
