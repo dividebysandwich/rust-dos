@@ -760,10 +760,11 @@ fn set_menu(cpu: &mut Cpu, t: &mut Task, client: u32, frame_menu: u32, window_me
             ops.op(I_RESTORE_MENU, &[frame, ci.maximized]);
         }
     }
-    if window_menu != 0 && window_menu != ci.window_menu {
+    if window_menu != ci.window_menu && (window_menu != 0 || frame_menu != 0) {
         if ci.window_menu != 0 && !ci.children.is_empty() {
-            // The children move from the old Window menu to the new.
             ops.op(I_REFRESH, &[client, ci.window_menu, 0]);
+        }
+        if window_menu != 0 && !ci.children.is_empty() {
             ops.op(I_REFRESH, &[client, window_menu, 1]);
         }
         with(cpu, client, |ci| ci.window_menu = window_menu);

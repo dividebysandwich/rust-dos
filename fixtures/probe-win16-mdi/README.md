@@ -27,7 +27,9 @@ rust-dos-lock shared --name probe-win16-mdi -- \
   child is being activated and `wParam = 0` when deactivated, with
   `LOWORD(lParam) = hwndActivate` and `HIWORD(lParam) = hwndDeactivate`
   (including destroying the last child, where `LOWORD(lParam) = 0`).
-  `PostMessage(client, WM_MDIACTIVATE, child, 0)` activates the child.
+  `PostMessage(client, WM_MDIACTIVATE, child, 0)` activates the child,
+  and `PostMessage(child, WM_MDIACTIVATE, 1, MAKELPARAM(c1, c2))`
+  delivers `(wp=1, lo=c1, hi=c2)` to the child.
 - `WM_MDIGETACTIVE` returns `MAKELONG(hwndActive, fMaximized)`: `0` when
   no child exists (including after destroying the last child), `HIWORD = 0`
   when normal/restored, and `HIWORD = 1` when maximized.
@@ -35,26 +37,42 @@ rust-dos-lock shared --name probe-win16-mdi -- \
   replaces the frame menu, moves the child window list from the previous
   Window popup menu to `hmenuWindow` (`win=4, altwin=1` -> `win=1, altwin=4`),
   and returns the previous frame menu handle.
-- `WM_MDISETMENU` with `wParam = 1` ignores a non-zero `lParam` (keeps the
-  current frame and Window menus) and returns the current frame menu handle.
-- Partial-NULL `WM_MDISETMENU(0, MAKELPARAM(0, hWinMenu))` keeps the current
-  frame menu, moves the Window menu items to `hWinMenu`, and returns the
-  current frame menu handle.
-- Sending `WM_MDIREFRESHMENU` (`0x0234`) from 16-bit code reaches a 16-bit
-  subclass of `MDIClient` as `0x0234` and returns the 16-bit current frame
+- `WM_MDISETMENU` with `wParam != 0` (tested with `wParam = 2` and a
+  non-zero `lParam`) ignores `lParam`, refreshes the current Window menu
+  (`altwin` 3 -> 6 after removing an item), and returns the current frame
   menu handle.
+- Partial-NULL `WM_MDISETMENU`:
+  - `MAKELPARAM(0, hWinMenu)` keeps the current frame menu, moves the
+    Window menu items to `hWinMenu`, and returns the current frame menu.
+  - `MAKELPARAM(hMainMenu, 0)` swaps the frame menu, removes the child
+    items from the old Window menu (`win` 6 -> 3), clears the Window menu
+    pointer (subsequent `WM_MDIREFRESHMENU` leaves `win=3`), and returns
+    the previous frame menu.
+  - `MAKELPARAM(0, 0)` keeps the current frame menu and returns it.
+- `WM_MDIREFRESHMENU` (`0x0234`) sent from 16-bit code refreshes the
+  Window menu (`win` 3 -> 6) and returns the 16-bit current frame menu.
+  During `WM_MDIDESTROY`, Windows 98 SE delivers `0x0234` (`wp=0, lp=0`)
+  to a 16-bit subclass of `MDIClient`.
+- On a non-MDI window (`g_plain`), `WM_MDIGETACTIVE` and
+  `WM_MDIREFRESHMENU` pass through untouched (`0x12345678` returned);
+  `WM_MDIACTIVATE` and `WM_MDISETMENU` with invalid handles (`11`/`22`,
+  `2`/`3`) are rejected by USER16's handle validation before reaching the
+  window procedure (returning `0`).
 
-## Win32 API references
+## API references
 
-Win32 layouts that `src/win16/message.rs` translates to/from are defined in
-Microsoft Platform SDK / Win32 API Reference, User Interface Services ->
-Windowing -> Multiple Document Interface -> Multiple Document Interface
-Reference -> Multiple Document Interface Messages:
-- `WM_MDIACTIVATE` (MDI client: `wParam = hwndChildAct`, `lParam = 0`;
-  MDI child: `wParam = hwndChildDeact`, `lParam = hwndChildAct`).
-- `WM_MDIGETACTIVE` (`wParam = 0`, `lParam = lpfMaximized`; returns active
-  child `HWND`).
-- `WM_MDISETMENU` (`wParam = hmenuFrame`, `lParam = hmenuWindow`; returns
-  previous frame `HMENU`).
-- `WM_MDIREFRESHMENU` (`0x0234`, `wParam = 0`, `lParam = 0`; returns
-  current frame `HMENU`).
+- Microsoft Windows 3.1 SDK Programmer's Reference, Volume 3: Messages,
+  Structures, and Macros: `WM_MDIACTIVATE`, `WM_MDIGETACTIVE`,
+  `WM_MDISETMENU` (Win16 `wParam = fRefresh`, `LOWORD(lParam) = hmenuFrame`,
+  `HIWORD(lParam) = hmenuWindow`).
+- Microsoft Platform SDK / Win32 API Reference, User Interface Services ->
+  Windowing -> Multiple Document Interface -> Multiple Document Interface
+  Reference -> Multiple Document Interface Messages:
+  - `WM_MDIACTIVATE` (MDI client: `wParam = hwndChildAct`, `lParam = 0`;
+    MDI child: `wParam = hwndChildDeact`, `lParam = hwndChildAct`).
+  - `WM_MDIGETACTIVE` (`wParam = 0`, `lParam = lpfMaximized`; returns
+    active child `HWND`).
+  - `WM_MDISETMENU` (`wParam = hmenuFrame`, `lParam = hmenuWindow`;
+    returns previous frame `HMENU`).
+  - `WM_MDIREFRESHMENU` (`0x0234`, `wParam = 0`, `lParam = 0`; returns
+    current frame `HMENU`).

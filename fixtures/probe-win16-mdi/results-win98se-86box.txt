@@ -1,3 +1,4 @@
+plain_hwnd_nz=1
 getactive_empty: lo=0 hi=0
 -- create c1 --
 act1: self=other wp=1 lo=other hi=0 same_lo=1 same_hi=0
@@ -18,18 +19,35 @@ act7: self=c2 wp=1 lo=c2 hi=c1 same_lo=1 same_hi=0
 getactive_c2_zoomed: active=c2 zoom=1
 menus_before: win=4 altwin=1
 setmenu_swap: ret_eq_main=1 cur_eq_alt=1 win=1 altwin=4
-setmenu_refresh_nzlp: ret_eq_alt=1 cur_eq_alt=1 win=1 altwin=4
-setmenu_win_only: ret_zero=0 ret_eq_alt=1 cur_eq_alt=1 win=4 altwin=1
-setmenu_frame_only: ret_eq_alt=1 cur_eq_main=1 win=1 altwin=1
+after_remove_altwin: altwin=3
+setmenu_refresh_w2: ret_eq_alt=1 cur_eq_alt=1 win=1 altwin=6
+setmenu_win_only: ret_zero=0 ret_eq_alt=1 cur_eq_alt=1 win=4 altwin=3
+after_remove_win: win=3
 client_sub: msg=0x0234 wp=0 lo=0 hi=0
-refresh_0234: ret_zero=0 ret_eq_main=1
+refresh_0234: ret_zero=0 ret_eq_alt=1 win=6
+setmenu_frame_only: ret_eq_alt=1 cur_eq_main=1 win=3 altwin=3
+after_frame_only_refresh: win=3 altwin=3
+setmenu_both_null: ret_zero=0 ret_eq_main=1 cur_eq_main=1 win=3
+-- plain window --
+plain_send_act_ret=0x00000000
+plain_msg: msg=0x0229 wp=3 lo=4 hi=5
+plain_send_get_ret=0x12345678
+plain_send_set_ret=0x00000000
+plain_msg: msg=0x0234 wp=8 lo=9 hi=10
+plain_send_ref_ret=0x12345678
+plain_post_act_ok=1
 -- postmessage --
+client_post_act_ok=1
+child_post_act_ok=1
 act8: self=c2 wp=0 lo=c1 hi=c2 same_lo=0 same_hi=1
 act9: self=c1 wp=1 lo=c1 hi=c2 same_lo=1 same_hi=0
+act10: self=c1 wp=1 lo=c1 hi=c2 same_lo=1 same_hi=0
 getactive_after_post_c1: active=c1 zoom=1
 -- destroy c2 --
+client_sub: msg=0x0234 wp=0 lo=0 hi=0
 getactive_after_destroy_c2: active=c1 zoom=1
 -- destroy c1 (last) --
-act10: self=c1 wp=0 lo=0 hi=c1 same_lo=0 same_hi=1
+act11: self=c1 wp=0 lo=0 hi=c1 same_lo=0 same_hi=1
+client_sub: msg=0x0234 wp=0 lo=0 hi=0
 getactive_after_destroy_c1: lo=0 hi=0
 done

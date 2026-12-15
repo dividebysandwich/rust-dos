@@ -41,11 +41,12 @@ LRESULT CALLBACK FrameProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 LRESULT CALLBACK PlainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_MDIACTIVATE) {
-        wsprintf(g_line, "plain_act: wp=%u lo=%u hi=%u\r\n",
-                 (unsigned)wp, (unsigned)LOWORD(lp), (unsigned)HIWORD(lp));
+    if (msg == WM_MDIACTIVATE || msg == WM_MDIGETACTIVE ||
+        msg == WM_MDISETMENU || msg == WM_MDIREFRESHMENU) {
+        wsprintf(g_line, "plain_msg: msg=0x%04X wp=%u lo=%u hi=%u\r\n",
+                 (unsigned)msg, (unsigned)wp, (unsigned)LOWORD(lp), (unsigned)HIWORD(lp));
         put(g_line);
-        return 0;
+        return 0x12345678L;
     }
     return DefWindowProc(hwnd, msg, wp, lp);
 }
@@ -84,7 +85,9 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     CLIENTCREATESTRUCT ccs;
     MDICREATESTRUCT mcs;
     DWORD r;
+    LRESULT lr;
     HMENU oldm;
+    BOOL pok;
     (void)hPrev;
     (void)lpCmd;
     (void)nShow;
@@ -128,6 +131,8 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
 
     g_plain = CreateWindow("PrbPlain", "Plain", WS_OVERLAPPEDWINDOW,
                            0, 0, 100, 100, NULL, NULL, hInst, NULL);
+    wsprintf(g_line, "plain_hwnd_nz=%d\r\n", (int)(g_plain != NULL));
+    put(g_line);
 
     ccs.hWindowMenu = hWinMenu;
     ccs.idFirstChild = 500;
@@ -193,9 +198,12 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
 
-    /* wParam != 0 (1 and 2) with non-zero lParam: should refresh, NOT replace frame menu. */
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 1, MAKELPARAM(hMainMenu, hWinMenu));
-    wsprintf(g_line, "setmenu_refresh_nzlp: ret_eq_alt=%d cur_eq_alt=%d win=%d altwin=%d\r\n",
+    /* Remove one child item from hAltWinMenu (4->3), then WM_MDISETMENU(2, non-zero lp) must refresh (3->4) without swapping. */
+    RemoveMenu(hAltWinMenu, 2, MF_BYPOSITION);
+    wsprintf(g_line, "after_remove_altwin: altwin=%d\r\n", GetMenuItemCount(hAltWinMenu));
+    put(g_line);
+    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 2, MAKELPARAM(hMainMenu, hWinMenu));
+    wsprintf(g_line, "setmenu_refresh_w2: ret_eq_alt=%d cur_eq_alt=%d win=%d altwin=%d\r\n",
              (int)(oldm == hAltMenu), (int)(GetMenu(frame) == hAltMenu),
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
@@ -207,32 +215,73 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
 
-    /* Partial-NULL: frame=hMainMenu, window=0 */
+    /* Remove one child item from hWinMenu (4->3), then WM_MDIREFRESHMENU (0x0234) refreshes (3->4). */
+    RemoveMenu(hWinMenu, 2, MF_BYPOSITION);
+    wsprintf(g_line, "after_remove_win: win=%d\r\n", GetMenuItemCount(hWinMenu));
+    put(g_line);
+    g_old_client = (WNDPROC)SetWindowLong(g_client, GWL_WNDPROC, (LONG)ClientSubProc);
+    g_log_client = 1;
+    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
+    wsprintf(g_line, "refresh_0234: ret_zero=%d ret_eq_alt=%d win=%d\r\n",
+             (int)(oldm == NULL), (int)(oldm == hAltMenu), GetMenuItemCount(hWinMenu));
+    put(g_line);
+
+    /* Partial-NULL: frame=hMainMenu, window=0, followed by refresh to see if window_menu was cleared to NULL. */
+    g_log_client = 0;
     oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, 0));
     wsprintf(g_line, "setmenu_frame_only: ret_eq_alt=%d cur_eq_main=%d win=%d altwin=%d\r\n",
              (int)(oldm == hAltMenu), (int)(GetMenu(frame) == hMainMenu),
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
-
-    /* Probe WM_MDIREFRESHMENU (0x0234) directly from 16-bit code and subclassed client. */
-    g_old_client = (WNDPROC)SetWindowLong(g_client, GWL_WNDPROC, (LONG)ClientSubProc);
-    g_log_client = 1;
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
-    wsprintf(g_line, "refresh_0234: ret_zero=%d ret_eq_main=%d\r\n",
-             (int)(oldm == NULL), (int)(oldm == hMainMenu));
+    SendMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
+    wsprintf(g_line, "after_frame_only_refresh: win=%d altwin=%d\r\n",
+             GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
-    g_log_client = 0;
-    SetWindowLong(g_client, GWL_WNDPROC, (LONG)g_old_client);
 
-    /* PostMessage tests: plain window, client activate, child activate. */
+    /* Both NULL: WM_MDISETMENU(0, 0) */
+    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, 0);
+    wsprintf(g_line, "setmenu_both_null: ret_zero=%d ret_eq_main=%d cur_eq_main=%d win=%d\r\n",
+             (int)(oldm == NULL), (int)(oldm == hMainMenu), (int)(GetMenu(frame) == hMainMenu),
+             GetMenuItemCount(hWinMenu));
+    put(g_line);
+
+    /* Restore hWinMenu for subsequent destroy test. */
+    SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(0, hWinMenu));
+
+    /* Non-MDI plain window tests: SendMessage and PostMessage. */
+    put("-- plain window --\r\n");
+    lr = SendMessage(g_plain, WM_MDIACTIVATE, 7, MAKELPARAM(11, 22));
+    wsprintf(g_line, "plain_send_act_ret=0x%08lX\r\n", (unsigned long)lr);
+    put(g_line);
+    lr = SendMessage(g_plain, WM_MDIGETACTIVE, 3, MAKELPARAM(4, 5));
+    wsprintf(g_line, "plain_send_get_ret=0x%08lX\r\n", (unsigned long)lr);
+    put(g_line);
+    lr = SendMessage(g_plain, WM_MDISETMENU, 1, MAKELPARAM(2, 3));
+    wsprintf(g_line, "plain_send_set_ret=0x%08lX\r\n", (unsigned long)lr);
+    put(g_line);
+    lr = SendMessage(g_plain, WM_MDIREFRESHMENU, 8, MAKELPARAM(9, 10));
+    wsprintf(g_line, "plain_send_ref_ret=0x%08lX\r\n", (unsigned long)lr);
+    put(g_line);
+    pok = PostMessage(g_plain, WM_MDIACTIVATE, 7, MAKELPARAM(11, 22));
+    wsprintf(g_line, "plain_post_act_ok=%d\r\n", (int)pok);
+    put(g_line);
+    pump();
+
+    /* PostMessage to client and directly to child. */
     put("-- postmessage --\r\n");
-    PostMessage(g_plain, WM_MDIACTIVATE, 7, MAKELPARAM(11, 22));
-    PostMessage(g_client, WM_MDIACTIVATE, (WPARAM)g_c1, 0);
+    pok = PostMessage(g_client, WM_MDIACTIVATE, (WPARAM)g_c1, 0);
+    wsprintf(g_line, "client_post_act_ok=%d\r\n", (int)pok);
+    put(g_line);
+    pok = PostMessage(g_c1, WM_MDIACTIVATE, 1, MAKELPARAM(g_c1, g_c2));
+    wsprintf(g_line, "child_post_act_ok=%d\r\n", (int)pok);
+    put(g_line);
     pump();
     r = (DWORD)SendMessage(g_client, WM_MDIGETACTIVE, 0, 0);
     wsprintf(g_line, "getactive_after_post_c1: active=%s zoom=%u\r\n", tag_hwnd((HWND)LOWORD(r)), (unsigned)HIWORD(r));
     put(g_line);
 
+    /* Keep ClientSubProc logging during WM_MDIDESTROY to see internal menu refresh messages. */
+    g_log_client = 1;
     put("-- destroy c2 --\r\n");
     SendMessage(g_client, WM_MDIDESTROY, (WPARAM)g_c2, 0);
     r = (DWORD)SendMessage(g_client, WM_MDIGETACTIVE, 0, 0);
@@ -244,6 +293,8 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     r = (DWORD)SendMessage(g_client, WM_MDIGETACTIVE, 0, 0);
     wsprintf(g_line, "getactive_after_destroy_c1: lo=%u hi=%u\r\n", (unsigned)LOWORD(r), (unsigned)HIWORD(r));
     put(g_line);
+    g_log_client = 0;
+    SetWindowLong(g_client, GWL_WNDPROC, (LONG)g_old_client);
 
     DestroyWindow(g_plain);
     DestroyWindow(frame);
