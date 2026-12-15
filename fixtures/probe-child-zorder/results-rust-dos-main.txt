@@ -1,0 +1,282 @@
+GetVersion=C0000A04
+=== C1: P=0 A=0 B=CLIPSIB|CLIPCHILD ===
+-- A to HWND_BOTTOM --
+  upd P=0
+  upd A=0
+  upd B=0
+-- A to HWND_TOP --
+  upd P=0
+  upd A=1 (0,0,198,158)
+  upd B=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+-- WM_PAINT restack (BOTTOM then TOP) --
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  a_paint_count=3
+  upd P=0
+  upd A=0
+  upd B=0
+=== C2: P=CLIPCHILD A=0 B=CLIPSIB|CLIPCHILD ===
+-- A to HWND_BOTTOM --
+  upd P=0
+  upd A=0
+  upd B=0
+-- A to HWND_TOP --
+  upd P=0
+  upd A=1 (0,0,198,158)
+  upd B=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+-- WM_PAINT restack (BOTTOM then TOP) --
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  a_paint_count=3
+  upd P=0
+  upd A=0
+  upd B=0
+=== C3: P=0 A=CLIPSIB B=CLIPSIB|CLIPCHILD ===
+-- A to HWND_BOTTOM --
+  upd P=1 (40,40,240,200)
+  upd A=1 (0,0,198,158)
+  upd B=1 (40,40,240,200)
+  msg P WM_ERASEBKGND
+  msg P WM_PAINT rc=(40,40,240,200) fErase=0
+  msg B WM_ERASEBKGND
+  msg B WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_PAINT rc=(0,0,0,0) fErase=0
+-- A to HWND_TOP --
+  upd P=0
+  upd A=1 (0,0,198,158)
+  upd B=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+-- WM_PAINT restack (BOTTOM then TOP) --
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_ERASEBKGND
+  msg P WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_ERASEBKGND
+  msg P WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_ERASEBKGND
+  msg P WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg B WM_PAINT rc=(0,0,0,0) fErase=0
+  a_paint_count=3
+  upd P=0
+  upd A=0
+  upd B=0
+=== C3b: P=CLIPCHILD A=CLIPSIB B=CLIPSIB|CLIPCHILD ===
+-- A to HWND_BOTTOM --
+  upd P=1 (40,40,240,200)
+  upd A=1 (0,0,198,158)
+  upd B=1 (40,40,240,200)
+  msg P WM_PAINT rc=(0,0,0,0) fErase=0
+  msg B WM_ERASEBKGND
+  msg B WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_PAINT rc=(0,0,0,0) fErase=0
+-- A to HWND_TOP --
+  upd P=0
+  upd A=1 (0,0,198,158)
+  upd B=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+-- WM_PAINT restack (BOTTOM then TOP) --
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_PAINT rc=(0,0,0,0) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_PAINT rc=(0,0,0,0) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_PAINT rc=(0,0,0,0) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg B WM_PAINT rc=(0,0,0,0) fErase=0
+  a_paint_count=3
+  upd P=0
+  upd A=0
+  upd B=0
+=== C4: P=0 A=0 B=0 ===
+-- A to HWND_BOTTOM --
+  upd P=0
+  upd A=0
+  upd B=0
+-- A to HWND_TOP --
+  upd P=0
+  upd A=1 (0,0,198,158)
+  upd B=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+-- WM_PAINT restack (BOTTOM then TOP) --
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  a_paint_count=3
+  upd P=0
+  upd A=0
+  upd B=0
+=== C5: P=0 A=CLIPSIB B=0 ===
+-- A to HWND_BOTTOM --
+  upd P=1 (40,40,240,200)
+  upd A=1 (0,0,198,158)
+  upd B=1 (40,40,240,200)
+  msg P WM_ERASEBKGND
+  msg P WM_PAINT rc=(40,40,240,200) fErase=0
+  msg B WM_ERASEBKGND
+  msg B WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_PAINT rc=(0,0,0,0) fErase=0
+-- A to HWND_TOP --
+  upd P=0
+  upd A=1 (0,0,198,158)
+  upd B=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+-- WM_PAINT restack (BOTTOM then TOP) --
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_ERASEBKGND
+  msg P WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_ERASEBKGND
+  msg P WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg P WM_ERASEBKGND
+  msg P WM_PAINT rc=(40,40,240,200) fErase=0
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg B WM_ERASEBKGND
+  msg B WM_PAINT rc=(40,40,240,200) fErase=0
+  a_paint_count=3
+  upd P=0
+  upd A=0
+  upd B=0
+=== C6: P=0 A=0 B=EX_TRANSPARENT ===
+-- A to HWND_BOTTOM --
+  upd P=0
+  upd A=0
+  upd B=1 (40,40,240,200)
+  msg B WM_ERASEBKGND
+  msg B WM_PAINT rc=(40,40,240,200) fErase=0
+-- A to HWND_TOP --
+  upd P=0
+  upd A=1 (0,0,198,158)
+  upd B=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+-- WM_PAINT restack (BOTTOM then TOP) --
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg B WM_ERASEBKGND
+  msg B WM_PAINT rc=(40,40,240,200) fErase=0
+  a_paint_count=3
+  upd P=0
+  upd A=0
+  upd B=0
+=== C7: P=0 A=CLIPSIB B=EX_TRANSPARENT ===
+-- A to HWND_BOTTOM --
+  upd P=0
+  upd A=0
+  upd B=1 (40,40,240,200)
+  msg B WM_ERASEBKGND
+  msg B WM_PAINT rc=(40,40,240,200) fErase=0
+-- A to HWND_TOP --
+  upd P=0
+  upd A=1 (0,0,198,158)
+  upd B=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+-- WM_PAINT restack (BOTTOM then TOP) --
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg A WM_NCPAINT wp=1
+  msg A WM_ERASEBKGND
+  msg A WM_PAINT rc=(0,0,198,158) fErase=0
+  msg B WM_ERASEBKGND
+  msg B WM_PAINT rc=(40,40,240,200) fErase=0
+  a_paint_count=3
+  upd P=0
+  upd A=0
+  upd B=0
+=== C8: InvalidateRect inside WM_PAINT ===
+  dispatching first msg=0000000F
+  msg A WM_PAINT rc=(0,0,148,98) fErase=0
+  msg A WM_ERASEBKGND
+  after first DispatchMessageA:
+  upd A=1 (0,0,148,98)
+  msg A WM_PAINT rc=(0,0,148,98) fErase=0
+=== C9: Top-level T1/T2 ===
+-- T1 to HWND_BOTTOM --
+  upd T1=0
+  upd T2=1 (0,0,156,87)
+  msg T2 WM_NCPAINT wp=1
+  msg T2 WM_ERASEBKGND
+  msg T2 WM_PAINT rc=(0,0,156,87) fErase=0
+-- T1 to HWND_TOP --
+  msg T1 WM_NCPAINT wp=1
+  msg T1 WM_ERASEBKGND
+  upd T1=1 (36,17,192,123)
+  upd T2=0
+  msg T1 WM_PAINT rc=(36,17,192,123) fErase=0
+done
