@@ -52,6 +52,19 @@ pub use types::{
     WindowsVersion,
 };
 
+/// Emulator settings for a generated built-in Windows game profile.
+pub(crate) fn windows_profile_settings(
+    machine: Option<&'static str>,
+) -> [(&'static str, &'static str); 5] {
+    [
+        ("machine", machine.unwrap_or("svga_voodoo3")),
+        ("cpu", "pentium_ii"),
+        ("memsize", "128"),
+        ("cycles", "auto"),
+        ("win32_version", "98se"),
+    ]
+}
+
 /// Written to the default location on first start.
 pub const TEMPLATE: &str = include_str!("../rust-dos.conf.example");
 
