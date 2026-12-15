@@ -553,15 +553,9 @@ pub(super) fn find_version_file(
         return readable(cpu, &full).then_some(full);
     }
 
-    // A relative application path can be the private destination. It
-    // doesn't give a directory precedence over Windows or System.
-    let app = if matches!(app.as_bytes(), [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic())
-        || app.starts_with("\\\\")
-    {
-        app
-    } else {
-        ""
-    };
+    // Windows accepts a dot as the private destination, but skips it
+    // in the explicit directory search.
+    let app = if app == "." { "" } else { app };
     let dirs = if shared {
         [WINDOWS, SYSTEM, app]
     } else {

@@ -259,6 +259,9 @@ int main(void)
     query("private file as app", 0, name, win, "C:\\PRB\\APP\\VFP98.TMP", 128, 128);
     if (!SetCurrentDirectoryA("C:\\PRB"))
         return 36;
+    query("private relative app and Windows", 0, "VFFORDER.TMP", win, "APP", 128, 128);
+    query("private rooted app and Windows", 0, "VFFORDER.TMP", win, "\\PRB\\APP", 128, 128);
+    query("private drive relative app and Windows", 0, "VFFORDER.TMP", win, "C:APP", 128, 128);
     query("private relative nested", 0, "APP\\VFP98.TMP", win, app, 128, 128);
     query("private qualified dot name", 0, ".\\APP\\VFP98.TMP", win, app, 128, 128);
     file = CreateFileA("C:\\PRB\\APP\\VFP98.TMP", GENERIC_READ,
