@@ -8,7 +8,7 @@ use crate::win32::directories::{self, Directories};
 use crate::win32::memory::{Memory, PAGE, PRIVATE, SYSTEM};
 use crate::win32::object;
 use crate::win32::task::{self, Next, Task};
-use crate::win32::{create_process_from, dosvm, launcher, process};
+use crate::win32::{ConsoleLaunch, create_process_from, dosvm, launcher, process};
 
 const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
@@ -16,6 +16,8 @@ const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
 
 const CREATE_SUSPENDED: u32 = 4;
+const DETACHED_PROCESS: u32 = 8;
+const CREATE_NEW_CONSOLE: u32 = 16;
 const STARTF_USESHOWWINDOW: u32 = 1;
 const STARTF_USESTDHANDLES: u32 = 0x100;
 const SW_SHOWNORMAL: u16 = 1;
@@ -160,6 +162,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     else {
         unreachable!()
     };
+    if flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) == DETACHED_PROCESS | CREATE_NEW_CONSOLE {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    }
     let app = match app_at {
         0 => None,
         at => Some(string_at(cpu, at)?),
@@ -410,6 +416,13 @@ fn spawn_windows(
         process(cpu).std.map(|handle| object::resolve(cpu, handle))
     };
     let suspended = flags & CREATE_SUSPENDED != 0;
+    let console = if flags & DETACHED_PROCESS != 0 {
+        ConsoleLaunch::Detached(field(SI_TITLE))
+    } else if flags & CREATE_NEW_CONSOLE != 0 {
+        ConsoleLaunch::Allocate(field(SI_TITLE))
+    } else {
+        ConsoleLaunch::Inherit(field(SI_TITLE))
+    };
     let created = create_process_from(
         cpu,
         &path,
@@ -421,6 +434,7 @@ fn spawn_windows(
         startup,
         suspended,
         false,
+        console,
     )
     .map_err(|message| {
         cpu.bus.log_string(&format!("[W32] {}", message));
