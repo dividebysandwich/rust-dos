@@ -46,7 +46,13 @@ rust-dos-lock shared --name guest-probe-chkesp -- \
 For the extended probe, change the host file in `--put` to
 `fixtures/probe-msvcrt-chkesp/chkframe.exe` and the output file in
 `--out` to `fixtures/probe-msvcrt-chkesp/results-frame-win98se-86box.txt`.
-Both logs have CRLF turned into LF.
+Both logs have CRLF turned into LF. To replay either probe in built-in
+Windows 98 SE, add `--no-86box --rust-dos RUST_DOS_EXE` and use
+`--rust-dos-out` for the output. The logs from release build
+`d704b9d2d` are `results-rust-dos-branch.txt` and
+`results-frame-rust-dos-branch.txt`. The branch uses the same measured
+frame and passes the ECX and flag edits back to the caller. Compare
+parity against the stack address from each run.
 
 The test `chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt`
 in `tests/win32/win32_tests.rs` checks the breakpoint, the context's
