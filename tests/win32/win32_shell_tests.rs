@@ -921,6 +921,15 @@ fn program_manager_answers_raw_dde_messages() {
         let mut cpu = machine("progman_raw", core, &[("T.EXE", code.clone())]);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {}", printed(&cpu));
+        assert!(
+            !cpu.bus.win32.user.desktop,
+            "{core:?}: desktop stayed active after Program Manager DDE client exited"
+        );
+        assert_eq!(
+            cpu.bus.video_mode,
+            rust_dos::video::VideoMode::Text80x25Color,
+            "{core:?}: video mode did not return to text mode"
+        );
         let item = "WINDOWS\\Start Menu\\Programs\\Games\\Test.lnk";
         let link = fs::read(host_file("progman_raw", item).expect(item)).unwrap();
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");
