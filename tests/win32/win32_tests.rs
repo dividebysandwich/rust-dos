@@ -17651,11 +17651,12 @@ fn a_program_catches_its_cxx_exceptions() {
 ///     filter takes before the code after the call runs
 /// 8   the context's ESP 24 bytes below the return address
 /// 16  the context's EBP 4 bytes below it
-/// 32  once the filter lets the program go on, the call returns with
-///     the registers and ESP kept
-/// 64  and with the arithmetic flags of `test` on the context's EBP: PF
-///     from its low byte, the others clear
-/// 128 the context's arithmetic flags are those too
+/// 32  after the filter continues, only its edit to ECX reaches the
+///     caller, and ESP stays the same on both calls
+/// 64  the call returns the context's arithmetic flags, including any
+///     edits by the filter
+/// 128 on entry to the filter the context has PF from its EBP's low
+///     byte and the other arithmetic flags are clear
 #[test]
 fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
     let imports: &[(&str, &[&str])] = &[
@@ -17671,13 +17672,16 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
         (edi, 0xD1D1_D1D1),
         (ebp, 0xE0E0_E0E0),
     ];
-    // CONTEXT's Ebp and Esp, and the arithmetic flags.
+    // The filter changes these six x86 CONTEXT registers on its second call.
+    const CONTEXT_REGS: [u32; 6] = [0x9C, 0xA0, 0xA4, 0xA8, 0xAC, 0xB0];
+    const EDITED_REG: u32 = 0x1234_5678;
+    const EDITED_FLAGS: i32 = 0x891;
     const CONTEXT_EBP: u32 = 0xB4;
     const CONTEXT_EFLAGS: u32 = 0xC0;
     const CONTEXT_ESP: u32 = 0xC4;
     const ARITHMETIC: i32 = 0x8D5;
-    let program = program(BASE, false, imports, &[0; 8], |a, l| {
-        let (bits, saved_esp) = (l.at(0), l.at(4));
+    let program = program(BASE, false, imports, &[0; 12], |a, l| {
+        let (bits, saved_esp, edit_context) = (l.at(0), l.at(4), l.at(8));
         // The arithmetic flags of `test` on the context's EBP, 8 bytes
         // below the saved ESP, in `register`.
         let expected_flags = |a: &mut CodeAssembler, register: AsmRegister32| {
@@ -17721,13 +17725,22 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
             a.or(dword_ptr(bits), bit)?;
             a.set_label(&mut skip)?;
         }
+        let mut continue_execution = a.create_label();
+        a.cmp(dword_ptr(edit_context), 0)?;
+        a.je(continue_execution)?;
+        for offset in CONTEXT_REGS {
+            a.mov(dword_ptr(edx + offset), EDITED_REG)?;
+        }
+        a.and(dword_ptr(edx + CONTEXT_EFLAGS), !ARITHMETIC)?;
+        a.or(dword_ptr(edx + CONTEXT_EFLAGS), EDITED_FLAGS)?;
+        a.set_label(&mut continue_execution)?;
         a.mov(eax, -1)?; // EXCEPTION_CONTINUE_EXECUTION
         a.ret_1(4)?;
         a.set_label(&mut over_filter)?;
         a.call(l.import(0))?;
-        // Each call: the registers loaded, the flags of `flags`, then
-        // bit `kept` when the registers and ESP come back as they were.
-        let call = |a: &mut CodeAssembler, zero: bool, kept: i32| {
+        // Save flags immediately, then check ESP and every register the
+        // caller sees, including the filter's edit to ECX when enabled.
+        let call = |a: &mut CodeAssembler, zero: bool, edited: bool, kept: i32| {
             a.push(ebp)?;
             a.mov(dword_ptr(saved_esp), esp)?;
             for (register, value) in KEPT {
@@ -17743,7 +17756,12 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
             a.pushfd()?;
             let mut changed = a.create_label();
             for (register, value) in KEPT {
-                a.cmp(register, value as i32)?;
+                let expected = if edited && register == ecx {
+                    EDITED_REG
+                } else {
+                    value
+                };
+                a.cmp(register, expected as i32)?;
                 a.jne(changed)?;
             }
             a.lea(eax, dword_ptr(esp + 4))?;
@@ -17753,7 +17771,7 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
             a.set_label(&mut changed)
         };
         // ZF set: it returns with the registers and flags as they were.
-        call(a, true, 1)?;
+        call(a, true, false, 1)?;
         let mut not_zero = a.create_label();
         a.popfd()?;
         a.jne(not_zero)?;
@@ -17761,7 +17779,7 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
         a.set_label(&mut not_zero)?;
         a.pop(ebp)?;
         // ZF clear: the breakpoint, the filter, then the return.
-        call(a, false, 32)?;
+        call(a, false, false, 32)?;
         let mut flags_wrong = a.create_label();
         expected_flags(a, ecx)?;
         a.mov(eax, dword_ptr(esp))?;
@@ -17772,6 +17790,25 @@ fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
         a.set_label(&mut flags_wrong)?;
         a.popfd()?;
         a.pop(ebp)?;
+
+        let mut exit = a.create_label();
+        a.cmp(dword_ptr(bits), 255)?;
+        a.jne(exit)?;
+        // Rerun the two return checks with context edits, after all
+        // checks from the first two calls have passed.
+        a.and(dword_ptr(bits), !(32 | 64))?;
+        a.mov(dword_ptr(edit_context), 1)?;
+        call(a, false, true, 32)?;
+        let mut edited_flags_wrong = a.create_label();
+        a.mov(eax, dword_ptr(esp))?;
+        a.and(eax, ARITHMETIC)?;
+        a.cmp(eax, EDITED_FLAGS)?;
+        a.jne(edited_flags_wrong)?;
+        a.or(dword_ptr(bits), 64)?;
+        a.set_label(&mut edited_flags_wrong)?;
+        a.popfd()?;
+        a.pop(ebp)?;
+        a.set_label(&mut exit)?;
         a.push(dword_ptr(bits))?;
         a.call(l.import(1))?;
         a.int3()

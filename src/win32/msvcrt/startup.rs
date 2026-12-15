@@ -1153,30 +1153,31 @@ pub const EH_PROLOG: &[u8] = &[
     0xC3, //                                     ret
 ];
 
-/// _chkesp(): what code built with Visual C++'s /GZ calls with the
-/// flags of a comparison of ESP with the value it should have. On
-/// Windows 98 SE, MSVCRT.DLL's (6.00.8397.0, ordinal 176) returns at once
-/// when ZF is set, with the registers, ESP and the arithmetic flags as
-/// they were. When ZF is clear, it raises EXCEPTION_BREAKPOINT in the
-/// program. A handler gets a context with EIP at the exception's
-/// address, ESP 24 bytes below the return address, EBP 4 bytes below it,
-/// and the arithmetic flags of a logic operation on that EBP: PF from
-/// its low byte, the others clear. If the handler lets the program go
-/// on, the call returns with the registers and ESP as they were and
-/// those flags (fixtures/probe-msvcrt-chkesp). This does the same: a
-/// frame of EBP and five registers around an INT 3, with the flags of
-/// `test ebp, ebp`. It runs after calls in /GZ code and raises its
-/// breakpoint in the program's own context, so it is x86 code
-/// (`Conv::Code`).
+/// In the tested Windows 98 SE cases, MSVCRT.DLL's `_chkesp`
+/// (6.00.8397.0, ordinal 176) returned with registers, ESP and arithmetic
+/// flags unchanged when ZF was set. With ZF clear it raised
+/// EXCEPTION_BREAKPOINT with EIP at the breakpoint, ESP 24 bytes below
+/// the return address, and EBP 4 bytes below it. The recorded arithmetic
+/// flags had PF from the parity of that EBP's low byte and the other
+/// arithmetic flags clear.
+///
+/// The probe found the caller's EDI, ESI, EBX, EDX, EAX and EBP in the
+/// frame. With the tested handler and filter continuing, only edits to
+/// ECX and arithmetic flags reached the caller. EBP retained its original
+/// value in these cases. See fixtures/probe-msvcrt-chkesp.
+///
+/// This implementation pops the six saved registers, including EBP,
+/// from the frame and raises the breakpoint in the program's own x86
+/// context (`Conv::Code`).
 pub const CHKESP: &[u8] = &[
     0x75, 0x01, //                   jnz the frame
     0xC3, //                         ret
     0x55, //                         push ebp
     0x8B, 0xEC, //                   mov ebp, esp
     0x85, 0xED, //                   test ebp, ebp
-    0x50, 0x51, 0x52, 0x56, 0x57, // push eax, ecx, edx, esi, edi
+    0x50, 0x52, 0x53, 0x56, 0x57, // push eax, edx, ebx, esi, edi
     0xCC, //                         int3
-    0x5F, 0x5E, 0x5A, 0x59, 0x58, // pop edi, esi, edx, ecx, eax
+    0x5F, 0x5E, 0x5B, 0x5A, 0x58, // pop edi, esi, ebx, edx, eax
     0x5D, //                         pop ebp
     0xC3, //                         ret
 ];

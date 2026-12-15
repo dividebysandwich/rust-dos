@@ -7,32 +7,26 @@ the function does with ZF set and with ZF clear.
 
 `chkesp.c` loads MSVCRT.DLL, finds `_chkesp` by name, checks that
 ordinal 176 is the same function and logs the DLL's file version. It
-then calls `_chkesp` three times, with known values in EAX, EBX, ECX,
-EDX, ESI, EDI and EBP, and CF set as a marker:
+calls `_chkesp` with ZF set, then with ZF clear under a frame-based
+exception handler at four stack positions, and finally with ZF clear
+under a top-level exception filter. That filter logs the exception
+and exits.
 
-- with ZF set (`cmp esi, esi`), and logs whether the registers and ESP
-  came back as they were, and the arithmetic flags (CF, PF, AF, ZF, SF
-  and OF) before and after;
-- with ZF clear (`test esp, esp`), under an exception handler of its
-  own on the FS:0 chain, four times, with ESP 4 bytes lower each time.
-  The handler logs ESP's low byte at the call, the exception, whether
-  its address is within 64 bytes of `_chkesp`, where the context's EIP
-  is, the context's ESP and EBP as offsets from ESP before the call
-  (the return address is at -4), and the context's arithmetic flags.
-  It lets the program go on with the
-  context as it is; if it were called again, it would step over the
-  breakpoint. The probe then logs the registers, ESP and the flags as
-  for the first call;
-- with ZF clear and no handler but an unhandled exception filter, and
-  logs the exception the filter gets and whether its address is in
-  `_chkesp`, or that the call returned.
+`chkframe.c` extends the check. It uses equal and unequal `cmp`
+instructions and sets patterns of arithmetic flags at a fixed stack
+position. It tests 33 stack offsets that cross a low-byte boundary,
+varies the caller's EBP independently, and identifies the original
+register values stored in the breakpoint frame. A frame-based handler
+and a top-level filter each continue once with the original context.
+Each also continues after setting EAX, EBX, ECX, EDX, ESI, EDI and the
+arithmetic flags in the supplied context. The caller records which
+changes reach it.
 
-The log is `C:\CHK\CHK.TXT`.
-
-`build.cmd` builds `CHKESP.EXE` with Visual Studio 2019's compiler
-(14.29) in an x86 developer command prompt, without the C runtime, and
-sets its subsystem version to 4.0 with
-`fixtures/probe-kernel32-win98/subsys.py`.
+Both probes write `C:\CHK\CHK.TXT`. In a Visual Studio 2019 x86
+developer command prompt, run `build.cmd` to build `CHKESP.EXE` or
+`build.cmd chkframe` to build `CHKFRAME.EXE`. The build links without a
+C runtime and uses `fixtures/probe-kernel32-win98/subsys.py` to set the
+subsystem version to 4.0.
 
 ## The runs
 
@@ -49,25 +43,40 @@ rust-dos-lock shared --name guest-probe-chkesp -- \
     --out fixtures/probe-msvcrt-chkesp/results-win98se-86box.txt
 ```
 
-The log is `results-win98se-86box.txt`, with CRLF turned into LF. The
-test `chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt` in
-`tests/win32/win32_tests.rs` checks rust-dos against these results. A
-build of rust-dos without `_chkesp` logs `_chkesp missing`.
+For the extended probe, change the host file in `--put` to
+`fixtures/probe-msvcrt-chkesp/chkframe.exe` and the output file in
+`--out` to `fixtures/probe-msvcrt-chkesp/results-frame-win98se-86box.txt`.
+Both logs have CRLF turned into LF.
+
+The test `chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt`
+in `tests/win32/win32_tests.rs` checks the breakpoint, the context's
+stack offsets and flags, and which register and flag changes the caller
+sees after the filter continues. A build without `_chkesp` logs
+`_chkesp missing`.
 
 ## Results
 
 - MSVCRT.DLL 6.00.8397.0 exports `_chkesp` as ordinal 176.
-- With ZF set it returns with every register, ESP and the arithmetic
-  flags as they were.
-- With ZF clear it raises EXCEPTION_BREAKPOINT (80000003h) at an
-  address in `_chkesp`, with EIP in the context at that address. The
-  context's ESP is 24 bytes below the return address and its EBP 4
-  bytes below it. The context's arithmetic flags are those of a logic
-  operation on that EBP: PF set when its low byte has an even number of
-  bits set, clear otherwise, and the others clear, whatever the flags
-  were before the call. In the log, ESP's low byte at the call is F4h,
-  F0h, ECh and E8h, so EBP's is ECh, E8h, E4h and E0h, and PF is clear,
-  set, set and clear (flags 000, 004, 004, 000). A handler
-  that lets the program go on is called once, and the call returns with
-  every register and ESP as they were, and the context's flags.
-- With no handler, the unhandled exception filter gets the breakpoint.
+- With ZF set, the call preserved the registers, ESP and arithmetic
+  flags in both tested cases. The equal `cmp` produced flags 044h.
+  The input with all six arithmetic bits set was 8D5h.
+- With ZF clear, the handler and the filter each received
+  EXCEPTION_BREAKPOINT (80000003h) within `_chkesp`. The context's EIP
+  pointed to that breakpoint, its ESP was 28 bytes below the
+  pre-call ESP, and its EBP was 8 bytes below it. The seven stack
+  words at offsets −28 through −4 held the caller's EDI, ESI, EBX,
+  EDX, EAX, EBP and the return address. The extended log encodes
+  these as `ISBDAPR`.
+- Across the stack sweep, the context's PF matched the parity of the
+  low byte of context EBP in all 33 cases. Other arithmetic flags
+  were clear. At pre-call ESP low E4h, the context's PF was clear.
+  Parity of EBP minus 16 would have set it. With pre-call ESP low E0h
+  the context's flags were 004h across incoming flag patterns
+  000h, 001h, 004h, 095h and 894h, and with the caller's EBP low byte
+  set to FCh, 00h or 04h.
+- When the handler or filter continued with the original context,
+  the call returned with all registers and ESP preserved and the
+  context's arithmetic flags. After either callback edited EAX,
+  EBX, ECX, EDX, ESI, EDI and the arithmetic flags, the caller saw
+  ECX change to 89ABCDEFh and the arithmetic flags to 891h. ESP and
+  the other registers kept their pre-call values.
