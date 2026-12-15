@@ -642,6 +642,20 @@ def cue_files(sheet):
         found[name.lower()] = path
     need(found, f"{sheet.name} names no files")
     no_subchannel_files(sheet, found)
+    # Companion Track 0 pregap files the emulator looks for beside a CUE
+    # sheet (lead_file_paths in src/cdrom/image.rs), skipping any already
+    # named in the sheet.
+    stem = sheet.name.rpartition(".")[0] or sheet.name
+    for suffix in (" (Track 0).bin", " (Track 00).bin"):
+        lead = f"{stem}{suffix}"
+        if lead.lower() in found:
+            continue
+        path = in_any_case(sheet.parent, lead, sheet.name)
+        exact = sheet.parent / lead
+        same = not exact.is_file() or (path and exact.samefile(path))
+        need(same, f"{sheet.name}: ambiguous name {lead}")
+        if path and path.is_file():
+            found[lead.lower()] = path
     return found
 
 

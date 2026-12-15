@@ -391,17 +391,23 @@ def cue_track(folder, name):
 # of these extensions.
 SUBCHANNEL_EXTENSIONS = ("sub", "subcode")
 
+# Companion Track 0 pregap files rust-dos reads beside a CUE sheet
+# (lead_file_paths in src/cdrom/image.rs).
+TRACK0_SUFFIXES = (" (Track 0).bin", " (Track 00).bin")
+
 
 def stage_cd(image, folder):
     """The path of the disc `image` to give both machines. A CUE sheet
     goes into `folder` under plain names that no FILE line has to quote:
     disc.cue, with its tracks as track01.bin and on and its FILE lines
-    rewritten, and the subchannel files beside it under the matching
-    names. Another image (an ISO, an Alcohol 120% .mds, a CHD) is used
-    where it is: no name in it needs rewriting, 86Box's configuration
-    takes a path as it is, and rust-dos's [drives] line quotes it, while
-    a copy would cost the disc's size on another drive and leave behind
-    the files that a descriptor names."""
+    rewritten, any companion Track 0 pregap file beside it as
+    `disc (Track 0).bin` / `disc (Track 00).bin`, and the subchannel
+    files beside it under the matching names. Another image (an ISO, an
+    Alcohol 120% .mds, a CHD) is used where it is: no name in it needs
+    rewriting, 86Box's configuration takes a path as it is, and
+    rust-dos's [drives] line quotes it, while a copy would cost the
+    disc's size on another drive and leave behind the files that a
+    descriptor names."""
     image = pathlib.Path(image)
     if not image.is_file():
         raise CdError(f"no CD image {image}")
@@ -410,12 +416,22 @@ def stage_cd(image, folder):
     folder.mkdir(parents=True, exist_ok=True)
     text, names = rewrite_cue(image.read_bytes().decode("latin-1"))
     stems = [(image.stem, "disc")]
+    listed_tracks = set()
     for old, new in names:
         src = cue_track(image.parent, old)
         if src is None:
             raise CdError(f"{image.name} names {host_names(old)[0]}, which isn't beside it")
         link_or_copy(src, folder / new)
         stems.append((src.stem, pathlib.PurePath(new).stem))
+        listed_tracks.add(host_names(old)[0].lower())
+    for suffix in TRACK0_SUFFIXES:
+        candidate = f"{image.stem}{suffix}"
+        if candidate.lower() in listed_tracks:
+            continue
+        src = find_in(image.parent, candidate)
+        dst = folder / f"disc{suffix}"
+        if src is not None and not dst.exists():
+            link_or_copy(src, dst)
     for old, new in stems:
         for extension in SUBCHANNEL_EXTENSIONS:
             src = find_in(image.parent, f"{old}.{extension}")
