@@ -29,12 +29,12 @@ lacks or the review rules call for independent context. When another
 model takes over the same investigation, pass along the open question,
 reproduction steps, evidence gathered and checks already run.
 
-When assigning legacy compatibility research to a subagent, name the
-historical software or hardware and the behaviour to verify. Scope
-real-system probes, static analysis and reverse engineering to those
-legacy targets. Explain that the work supports old game preservation
-and emulation accuracy. Modern systems used to run the tools serve
-as hosts.
+When asking a subagent to probe original Windows, DOS or drivers
+from that era, name the system or driver version and the behaviour
+to verify. For static analysis or decompilation of an old game, name
+the game and the behaviour to explain. In both cases, state that the
+work supports game preservation and emulation accuracy. Modern
+systems used to run the tools serve as hosts.
 
 Use a fast coding model, such as ChatGPT Sol, for reviews to limit
 token spend. Reserve ChatGPT Astra and Claude Fable for design and
