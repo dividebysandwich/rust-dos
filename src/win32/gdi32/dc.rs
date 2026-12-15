@@ -27,6 +27,15 @@ pub const INFO: u32 = 3;
 /// A DC or information context of the printer (print.rs).
 pub const PRINTER: u32 = 4;
 
+/// On a memory or information DC, the bitmap is the device itself
+/// and its bits belong to the caller of Win16 CreateDC or CreateIC.
+/// The low word holds the module handle to release with this DC.
+pub(super) const PACKED_DIB: u32 = 0x4000_0000;
+
+pub(super) fn packed(dc: &Dc) -> bool {
+    matches!(dc.kind, MEMORY | INFO) && dc.flags & PACKED_DIB != 0
+}
+
 /// GetDCEx's flags, which a window DC keeps.
 pub const DCX_WINDOW: u32 = 0x0001;
 pub const DCX_CACHE: u32 = 0x0002;
@@ -335,6 +344,9 @@ pub fn visible(cpu: &mut Cpu, dc: &Dc) -> (Region, (i32, i32)) {
         INFO => (Region::new(), (0, 0)),
         _ => {
             let (w, h) = device_size(cpu, dc);
+            if (w <= 0 || h <= 0) && packed(dc) {
+                return (Region::new(), (0, 0));
+            }
             (Region::from_rect(Rect::new(0, 0, w, h)), (0, 0))
         }
     }
@@ -653,6 +665,11 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     if kind == PRINTER {
         super::print::dc_deleted(cpu, hdc);
     }
+    if packed(&dc) {
+        // Discard the private bitmap without freeing the caller's rows.
+        super::delete_object_now(cpu, dc.attrs.bitmap);
+        crate::win16::module::release(cpu, dc.flags as u16);
+    }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
     TRUE
@@ -733,6 +750,31 @@ pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if let Some(p) = dc.print.as_ref() {
         return Some(super::print::device_cap(p, args[1]));
+    }
+    if packed(&dc) {
+        let bitmap = gdi(cpu).bitmap(dc.attrs.bitmap)?;
+        return Some(match args[1] {
+            // DIRDIB capabilities measured on Windows 98 SE.
+            // See more.c in fixtures/probe-win16-dib-driver.
+            0 => 0x300,
+            2 | 14 => 1,
+            4 => 240,
+            6 => 180,
+            8 => (*dc.attrs.bitmap_size)?.0 as u32,
+            10 => (*dc.attrs.bitmap_size)?.1 as u32,
+            BITSPIXEL => bitmap.bpp as u32,
+            16 => u32::MAX,
+            18 => 1280,
+            NUMCOLORS => 256,
+            26 => 48,
+            32 => 8,
+            34 => 8196,
+            RASTERCAPS => 9913,
+            40 | 42 => 36,
+            44 => 51,
+            88 | 90 => 96,
+            _ => 0,
+        });
     }
     let bpp = device_depth(cpu);
     match args[1] {
@@ -1113,7 +1155,7 @@ pub fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(select_clip(cpu, hdc, Some(region.clone()), RGN_COPY));
         }
         Kind::Bitmap { bitmap } => {
-            if dc.kind != MEMORY {
+            if dc.kind != MEMORY || packed(&dc) {
                 return Some(0);
             }
             // A bitmap goes into one DC at a time, except the stock 1x1
@@ -1286,6 +1328,17 @@ pub fn get_clip_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(ERROR);
     };
+    // DIRDIB reports a signed bottom even when no rows are drawable.
+    if dc.kind == MEMORY
+        && packed(&dc)
+        && dc.attrs.clip.is_none()
+        && let Some((w, h)) = *dc.attrs.bitmap_size
+        && w > 0
+        && h <= 0
+    {
+        Rect::new(0, 0, w, h).write(cpu, args[1]);
+        return Some(SIMPLEREGION);
+    }
     let (region, _) = effective_clip(cpu, &dc);
     let b = region.bounds();
     let (l, t) = dc.to_logical(b.left, b.top);
