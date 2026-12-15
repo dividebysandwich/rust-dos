@@ -87,6 +87,9 @@ doesn't switch profiles. Press **Enter** to start one.
 - *+ Import a game's package, a GOG game or DOSBox .conf*: turns a
   game's package, a game bought on GOG or one set up for DOSBox into a
   profile with its settings, CD and manuals.
+- *+ Make a game from its CD images*: makes a profile from a folder
+  with a game's CD images, with the settings the almanac has for it.
+  Its first start runs the setup.
 
 While a profile runs, **F2** saves changed settings to that profile.
 Otherwise it saves to the base file. **Del** deletes a profile and
@@ -135,6 +138,27 @@ Pick a game's package (a zip or 7z archive, or a folder with a
 `goggame-*.info` file), or a DOSBox `.conf` file. The game becomes a
 profile with its settings, drives, CD images and manuals, and **Enter**
 on the Games page launches it.
+
+# Make a game from its CD images {#disc-game}
+
+Pick the folder that holds the game's CD images, named after the game
+and its year, such as `Enemy Infestation (1998)`. The almanac finds the
+game by that name. The profile mounts the images as D:, and the
+`installed` folder it makes beside them as C:.
+
+- **Installer**: the setup its first start runs. **Left**/**Right**
+  picks another program on the disc: the one the disc's autorun opens
+  is often a menu, and `SETUP.EXE` the setup itself.
+- When the almanac has several games of the name, pick yours. *None of
+  these* uses Rust-DOS's own settings for the game. If the lookup fails,
+  choose *Use local settings* to continue without the almanac.
+- **Create** writes a new profile. If the folder already has one, the
+  Games page selects it. Press **Enter** to start it and **F2** while
+  playing to save changes to that profile.
+
+When the almanac supplies the game's program, the profile starts it
+after installation. Otherwise each start runs the setup until you add
+a `[launch]` section that names the game's program.
 
 # States {#states}
 

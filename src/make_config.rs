@@ -175,7 +175,7 @@ pub fn name_key(name: &str) -> String {
 /// order is taken: the CUE sheet, as Redump's dumps have it, then the
 /// other descriptors, the CHD, and the ISO, which holds the data track
 /// alone.
-const DISC_EXTENSIONS: [&str; 7] = ["cue", "ccd", "mds", "b6t", "b5t", "chd", "iso"];
+pub const DISC_EXTENSIONS: &[&str] = &["cue", "ccd", "mds", "b6t", "b5t", "chd", "iso"];
 
 /// The disc images in `dir`, by name: a CUE sheet, ISO, CHD or the
 /// descriptor of another format, not the track files a descriptor names,
@@ -247,41 +247,59 @@ impl DiscFiles {
 }
 
 /// The installer on a disc, as a DOS path on the drive `letter`: the
-/// program its `AUTORUN.INF` opens, else `SETUP.EXE` or another
-/// installer at its root (`almanac::is_installer`). With the program's
-/// platform (`almanac::platform_of`). The path is in the DOS names that
-/// MSCDEX shows, whatever case or long names `AUTORUN.INF` writes.
+/// first of [`disc_installers`]. With the program's platform
+/// (`almanac::platform_of`).
 pub fn disc_installer(disc: &Path, letter: char) -> Result<Option<(String, String)>, String> {
+    Ok(disc_installers(disc, letter)?.into_iter().next())
+}
+
+/// The programs on a disc that may be its installer, as DOS paths on the
+/// drive `letter`, each with its platform (`almanac::platform_of`): the
+/// program its `AUTORUN.INF` opens, then `SETUP.EXE`, `INSTALL.EXE` and
+/// the other installers at its root (`almanac::is_installer`), each once.
+/// The program `AUTORUN.INF` opens is often a menu that starts the setup
+/// (Enemy Infestation's `AUTO.EXE`), so the others are there to pick
+/// from. The paths are in the DOS names that MSCDEX shows, whatever case
+/// or long names `AUTORUN.INF` writes.
+pub fn disc_installers(disc: &Path, letter: char) -> Result<Vec<(String, String)>, String> {
     let files = DiscFiles::open(disc)?;
-    let mut program = files
+    let autorun = files
         .find("AUTORUN.INF")
         .and_then(|inf| files.read(&inf))
         .and_then(|inf| autorun_open(&String::from_utf8_lossy(&inf)))
         .and_then(|path| files.find(&path));
-    if program.is_none() {
-        let root: Vec<String> = files
-            .volume
-            .files
-            .list("")
-            .into_iter()
-            .filter(|(_, node)| node.is_some())
-            .map(|(name, _)| name.to_string())
-            .collect();
-        let pick = |wanted: &str| root.iter().find(|n| n.eq_ignore_ascii_case(wanted)).cloned();
-        program = pick("SETUP.EXE").or_else(|| pick("INSTALL.EXE")).or_else(|| {
-            root.iter()
-                .find(|n| {
-                    let lower = n.to_ascii_lowercase();
-                    lower.ends_with(".exe") && crate::almanac::is_installer(&lower)
-                })
-                .cloned()
-        });
+    let root: Vec<String> = files
+        .volume
+        .files
+        .list("")
+        .into_iter()
+        .filter(|(_, node)| node.is_some())
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let pick = |wanted: &str| root.iter().find(|n| n.eq_ignore_ascii_case(wanted)).cloned();
+    let others = root.iter().filter(|n| {
+        let lower = n.to_ascii_lowercase();
+        lower.ends_with(".exe") && crate::almanac::is_installer(&lower)
+    });
+    let mut programs: Vec<String> = Vec::new();
+    let candidates = autorun
+        .into_iter()
+        .chain(pick("SETUP.EXE"))
+        .chain(pick("INSTALL.EXE"))
+        .chain(others.cloned());
+    for program in candidates {
+        if !programs.iter().any(|p| p.eq_ignore_ascii_case(&program)) {
+            programs.push(program);
+        }
     }
-    Ok(program.map(|path| {
-        let platform = files.platform(&path);
-        let path = format!("{}:\\{}", letter.to_ascii_uppercase(), path.to_ascii_uppercase());
-        (path, platform)
-    }))
+    Ok(programs
+        .into_iter()
+        .map(|path| {
+            let platform = files.platform(&path);
+            let path = format!("{}:\\{}", letter.to_ascii_uppercase(), path.to_ascii_uppercase());
+            (path, platform)
+        })
+        .collect())
 }
 
 /// The platform (`almanac::platform_of`) of the program `path` names on
@@ -373,6 +391,34 @@ pub enum Start {
 pub struct File {
     pub path: PathBuf,
     pub text: String,
+}
+
+/// Write `files`, and make the folder that is C: (`c_folder`), calling
+/// `each` with each file written. A file that is there already is an
+/// error unless `force`, and then nothing is written.
+pub fn write(
+    files: &[File],
+    c_folder: Option<&Path>,
+    force: bool,
+    mut each: impl FnMut(&Path),
+) -> Result<(), String> {
+    for file in files {
+        if file.path.exists() && !force {
+            return Err(format!("{} is there already: --force replaces it", file.path.display()));
+        }
+    }
+    if let Some(folder) = c_folder {
+        std::fs::create_dir_all(folder).map_err(|e| format!("{}: {}", folder.display(), e))?;
+    }
+    for file in files {
+        if let Some(parent) = file.path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {}", parent.display(), e))?;
+        }
+        std::fs::write(&file.path, &file.text)
+            .map_err(|e| format!("{}: {}", file.path.display(), e))?;
+        each(&file.path);
+    }
+    Ok(())
 }
 
 /// The collections of the eXo layout's best-known tree, by their names,
@@ -594,7 +640,9 @@ pub fn installer_only(text: &str) -> Option<(Vec<String>, String)> {
     let [.., drive, cd, program] = written[..] else {
         return None;
     };
-    let unquoted = |s: &str| s.trim().trim_matches('"').to_string();
+    // Undo the batch escaping in Launch::commands before checking
+    // that the reconstructed path produces the same commands.
+    let unquoted = |s: &str| s.trim().trim_matches('"').replace("%%", "%");
     let folder = unquoted(lines[cd].trim().get(3..).filter(|_| first_word(&lines[cd]) == "CD")?);
     let name = lines[program].trim();
     let name = match first_word(name).as_str() {
@@ -1492,12 +1540,28 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 /// replaces it, else `<id>.conf` with an id from the name that no file
 /// there has.
 pub fn rust_dos_path(name: &str, installed: &Path, config_dir: &Path) -> PathBuf {
-    let games = config_dir.join("games");
     let mut taken = Vec::new();
+    find_profile(installed, config_dir, |stem| taken.push(stem)).unwrap_or_else(|| {
+        config_dir.join("games").join(format!("{}.conf", crate::games::slug(name, &taken)))
+    })
+}
+
+/// The profile already using this C: folder. Finding it needs no
+/// game name or almanac lookup.
+pub fn existing_profile(installed: &Path, config_dir: &Path) -> Option<PathBuf> {
+    find_profile(installed, config_dir, |_| {})
+}
+
+fn find_profile(
+    installed: &Path,
+    config_dir: &Path,
+    mut taken: impl FnMut(String),
+) -> Option<PathBuf> {
+    let games = config_dir.join("games");
     if let Ok(entries) = std::fs::read_dir(&games) {
         for path in entries.flatten().map(|e| e.path()) {
             if let Some(stem) = path.file_stem() {
-                taken.push(stem.to_string_lossy().to_string());
+                taken(stem.to_string_lossy().to_string());
             }
             if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("conf")) {
                 continue;
@@ -1505,11 +1569,11 @@ pub fn rust_dos_path(name: &str, installed: &Path, config_dir: &Path) -> PathBuf
             let Ok(bytes) = std::fs::read(&path) else { continue };
             let config = crate::config::parse(&crate::dosstr::decode_cp437(&bytes), &games, None);
             if config.drive(2).is_some_and(|c| same_folder(&c.path, installed)) {
-                return path;
+                return Some(path);
             }
         }
     }
-    games.join(format!("{}.conf", crate::games::slug(name, &taken)))
+    None
 }
 
 /// The file of the `rust-dos` profile, at `path` (`rust_dos_path`).
@@ -1548,6 +1612,76 @@ pub fn package_file(game: &Game, game_dir: &Path) -> File {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The smallest file `almanac::platform_of` takes for a Windows
+    /// program: an MZ header that points to a PE signature.
+    pub(crate) fn pe_stub() -> Vec<u8> {
+        let mut pe = vec![0u8; 0x44];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[0x3C] = 0x40;
+        pe[0x40..0x44].copy_from_slice(b"PE\0\0");
+        pe
+    }
+
+    /// An ISO in a new folder `name` under the temporary folder, with
+    /// `files` at its root, as `disc.iso`.
+    pub(crate) fn disc_with(name: &str, files: &[(&[u8], &[u8])]) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join(format!("rust-dos-make-config-{}-{}", name, std::process::id()))
+            .join("Game (1998)");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pvd = crate::cdrom::protection::safedisc::pvd_with(b"");
+        let iso = crate::cdrom::image::iso_with_root_files(pvd, files);
+        std::fs::write(dir.join("disc.iso"), iso).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_disc_lists_its_autorun_program_then_its_setups_once_each() {
+        let pe = pe_stub();
+        // The autorun opens a menu, in another case than the disc's name;
+        // SETUP.EXE is the setup itself, a Windows program.
+        let autorun: &[u8] = b"[autorun]\r\nopen=auto.exe /menu\r\nicon=ei.ico\r\n";
+        let dir = disc_with(
+            "installers",
+            &[
+                (b"AUTORUN.INF", autorun),
+                (b"AUTO.EXE", b"MZ menu"),
+                (b"INSTALL.EXE", b"MZ"),
+                (b"README.TXT", b"text"),
+                (b"SETUP.EXE", &pe),
+            ],
+        );
+        let disc = dir.join("disc.iso");
+        assert_eq!(
+            disc_installers(&disc, 'd').unwrap(),
+            [
+                ("D:\\AUTO.EXE".to_string(), "dos".to_string()),
+                ("D:\\SETUP.EXE".to_string(), "win32".to_string()),
+                ("D:\\INSTALL.EXE".to_string(), "dos".to_string()),
+            ]
+        );
+        // make-config's installer is the first of them.
+        assert_eq!(
+            disc_installer(&disc, 'D').unwrap(),
+            Some(("D:\\AUTO.EXE".to_string(), "dos".to_string()))
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+        // An autorun that opens the setup lists it once; a disc without
+        // an autorun lists its setups.
+        let dir = disc_with(
+            "autorun-setup",
+            &[(b"AUTORUN.INF", b"[autorun]\nopen=SETUP.EXE\n"), (b"SETUP.EXE", &pe)],
+        );
+        let found = disc_installers(&dir.join("disc.iso"), 'D').unwrap();
+        assert_eq!(found, [("D:\\SETUP.EXE".to_string(), "win32".to_string())]);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+        let dir = disc_with("no-setup", &[(b"GAME.EXE", b"MZ")]);
+        assert_eq!(disc_installers(&dir.join("disc.iso"), 'D').unwrap(), []);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
 
     #[test]
     fn folder_names() {
@@ -2165,6 +2299,7 @@ mod tests {
             (r"D:\INSTALL\SETUP.EXE", "SETUP.EXE"),
             (r"D:\MY SETUP\SETUP.EXE", "SETUP.EXE"),
             (r"D:\INSTALL.BAT", "CALL INSTALL.BAT"),
+            (r"D:\100% FULL\SET%UP.EXE", "SET%%UP.EXE"),
         ] {
             let game = Game {
                 name: "Game".into(),
