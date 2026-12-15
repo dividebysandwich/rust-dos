@@ -1134,7 +1134,7 @@ fn find_file_directory(
 
 /// VerFindFileA(flags, name, windows dir, app dir, cur, cur size, dest,
 /// dest size): where a copy is now and where the installer should put
-/// it. Win98 SE requires an existing application directory.
+/// it. Windows 98 SE requires an existing application path.
 fn ver_find_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     find_file(cpu, args, FindFileAbi::Win32)
 }
@@ -1173,7 +1173,7 @@ fn find_file(cpu: &mut Cpu, args: &[u32], abi: FindFileAbi) -> Option<u32> {
         };
         *app = app.replace('/', "\\");
         let full_app = kernel32::full_path(cpu, app);
-        if !cpu.bus.disk.is_directory(&kernel32::dos_path(&full_app)) {
+        if !cpu.bus.disk.exists(&kernel32::dos_path(&full_app)) {
             return Some(VFF_BUFFTOOSMALL);
         }
     }

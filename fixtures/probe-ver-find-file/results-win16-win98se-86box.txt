@@ -16,4 +16,5 @@ private null name: flags=1 cur=1/abcd [] dest=11/dcba [C:\WINDOWS]
 private system file, null app: flags=1 cur=18/abcd [C:\WINDOWS\SYSTEM] dest=1/dcba [....................................]
 shared short cur: flags=5 cur=18/abcd [....................................] dest=18/dcba [C:\WINDOWS\SYSTEM]
 shared short dest in system: flags=4 cur=18/abcd [C:\WINDOWS\SYSTEM] dest=18/dcba [....................................]
+private empty app short cur: flags=5 cur=1/abcd [....................................] dest=1/dcba []
 done

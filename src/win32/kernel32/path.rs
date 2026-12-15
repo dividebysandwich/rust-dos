@@ -543,16 +543,25 @@ pub(super) fn find_version_file(
     app: &str,
     shared: bool,
 ) -> Option<String> {
-    let readable = |cpu: &Cpu, full: &str| {
+    let readable = |cpu: &mut Cpu, full: &str| {
         let path = dos_path(full);
         cpu.bus.disk.is_file(&path)
-            && open_sharing(cpu, &path).is_none_or(|share| share & super::FILE_SHARE_READ != 0)
+            && !super::file::sharing_violation(cpu, &path, super::GENERIC_READ, super::FILE_SHARE_READ)
     };
     if names_directory(name) {
         let full = full_path(cpu, name);
         return readable(cpu, &full).then_some(full);
     }
 
+    // A relative application path can be the private destination. It
+    // doesn't give a directory precedence over Windows or System.
+    let app = if matches!(app.as_bytes(), [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic())
+        || app.starts_with("\\\\")
+    {
+        app
+    } else {
+        ""
+    };
     let dirs = if shared {
         [WINDOWS, SYSTEM, app]
     } else {

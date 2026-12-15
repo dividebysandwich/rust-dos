@@ -43,7 +43,10 @@ directory argument does not affect the results in the cases exercised.
 For a shared file in Win32, a readable Windows directory copy wins
 over the system and application directories. For a private file, the
 application directory wins over Windows and the system directory.
-The explicit directory checks skip exclusively opened copies. In the
+The explicit directory checks skip copies that cannot be opened for
+shared reading. A relative application path can be the destination
+without preceding Windows or System during lookup. An existing file
+path is also accepted as an application path. In the
 fallback, the current directory wins over the executable directory
 and PATH, in that order. A locked copy in the current directory
 stops that search before either later location.

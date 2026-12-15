@@ -60,6 +60,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     query("shared short cur", 1, "VER.DLL", "C:\\WINDOWS", 17, 18);
     query("shared short dest in system", 1, "VER.DLL", "C:\\WINDOWS", 18, 17);
 
+    query("private empty app short cur", 0, "VFFABS.TMP", "", 0, 128);
     fputs("done\n", log_file);
     fclose(log_file);
     return 0;

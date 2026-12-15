@@ -33,6 +33,7 @@ int main(void)
     const char *app = "C:\\PRB\\APP";
     const char *win = "C:\\WINDOWS";
     HANDLE file;
+    HMODULE module;
     log_file = fopen("C:\\PRB\\PRB.TXT", "w");
     if (!log_file)
         return 1;
@@ -215,6 +216,60 @@ int main(void)
     if (!DeleteFileA("C:\\WINDOWS\\SYSTEM\\VFFORDER.TMP"))
         return 33;
     query("shared app and Windows", 1, "VFFORDER.TMP", win, app, 128, 128);
+
+
+    file = CreateFileA("C:\\PRB\\APP\\VFP98.TMP", GENERIC_READ,
+                       FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                       FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 8;
+    query("private app no write share", 0, name, win, app, 128, 128);
+    CloseHandle(file);
+    file = CreateFileA("C:\\WINDOWS\\SYSTEM\\VFP98.TMP", GENERIC_READ,
+                       FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                       FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 9;
+    query("shared system no write share", 1, name, win, app, 128, 128);
+    CloseHandle(file);
+    query("shared loaded version", 1, "VERSION.DLL", win, app, 128, 128);
+    query("shared before explicit load", 1, "MSVFW32.DLL", win, app, 128, 128);
+    module = LoadLibraryA("MSVFW32.DLL");
+    if (!module)
+        return 10;
+    query("shared after explicit load", 1, "MSVFW32.DLL", win, app, 128, 128);
+    FreeLibrary(module);
+
+
+    file = CreateFileA("C:\\PRB\\APP\\VFP98.TMP", GENERIC_WRITE,
+                       FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                       FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 34;
+    query("private app write open", 0, name, win, app, 128, 128);
+    CloseHandle(file);
+    file = CreateFileA("C:\\WINDOWS\\SYSTEM\\VFP98.TMP", GENERIC_WRITE,
+                       FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                       FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 35;
+    query("shared system write open", 1, name, win, app, 128, 128);
+    CloseHandle(file);
+    query("private present dot app", 0, "VFFORDER.TMP", win, ".", 128, 128);
+    query("private file as app", 0, name, win, "C:\\PRB\\APP\\VFP98.TMP", 128, 128);
+    if (!SetCurrentDirectoryA("C:\\PRB"))
+        return 36;
+    query("private relative nested", 0, "APP\\VFP98.TMP", win, app, 128, 128);
+    query("private qualified dot name", 0, ".\\APP\\VFP98.TMP", win, app, 128, 128);
+    file = CreateFileA("C:\\PRB\\APP\\VFP98.TMP", GENERIC_READ,
+                       0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return 37;
+    query("private locked qualified name", 0, "C:\\PRB\\APP\\VFP98.TMP",
+          win, app, 128, 128);
+    query("private locked qualified dot name", 0, ".\\APP\\VFP98.TMP",
+          win, app, 128, 128);
+    CloseHandle(file);
 
     fputs("done\n", log_file);
     fclose(log_file);
