@@ -32,6 +32,7 @@ const CATEGORIES: [Category; 4] = [
         items: &[
             Item::Memsize,
             Item::Ems,
+            Item::Xms,
             Item::Umb,
             Item::DosHigh,
             Item::IdeHardDisks,

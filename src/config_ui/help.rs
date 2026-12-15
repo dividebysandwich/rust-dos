@@ -352,6 +352,7 @@ impl Item {
             ToadForceIdentity => "toadforce-identity",
             Memsize => "memsize",
             Ems => "ems",
+            Xms => "xms",
             Umb => "umb",
             DosHigh => "dos-high",
             Dpmi => "dpmi",

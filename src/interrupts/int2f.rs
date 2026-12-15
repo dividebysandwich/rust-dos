@@ -32,10 +32,12 @@ fn point_es_di(cpu: &mut Cpu, at: Option<usize>) {
 
 pub fn handle(cpu: &mut Cpu) {
     match cpu.ax() {
-        // XMS driver installation check: AL=80h.
-        0x4300 => cpu.set_ax(0x4380),
+        // XMS driver installation check: AL=80h. Hidden while a
+        // guest memory manager of its own (JEMMEX) is to take the
+        // role (`xms = off`): AL stays 00h, not installed.
+        0x4300 if cpu.bus.xms_visible => cpu.set_ax(0x4380),
         // XMS driver entry point in ES:BX.
-        0x4310 => {
+        0x4310 if cpu.bus.xms_visible => {
             cpu.set_es(dos_data::SEGMENT);
             cpu.set_bx(dos_data::XMS_ENTRY);
         }

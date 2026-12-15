@@ -50,6 +50,20 @@ fn not_installed_without_cd_drives() {
 }
 
 #[test]
+fn xms_install_check_answers_only_when_the_driver_is_visible() {
+    // With `xms = off` a guest memory manager of its own (JEMMEX)
+    // takes the role: INT 2Fh AX=4300h must not claim the driver
+    // installed, as on DOSBox with XMS off.
+    let base = scratch("xmsvis", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    int2f(&mut cpu, 0x4300, 0, 0);
+    assert_eq!(cpu.ax(), 0x4380, "installed by default");
+    cpu.bus.xms_visible = false;
+    int2f(&mut cpu, 0x4300, 0, 0);
+    assert_eq!(cpu.ax(), 0x4300, "not installed while hidden");
+}
+
+#[test]
 fn mscdex_reports_mounted_cd_drives() {
     let base = scratch("present", &["c", "cd1", "cd2", "d"]);
     let mut cpu = Cpu::new(base.join("c"));
