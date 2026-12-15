@@ -54,6 +54,10 @@ const WM_CTLCOLORMSGBOX: u32 = 0x0132;
 const WM_CTLCOLORSTATIC: u32 = 0x0138;
 const WM_PARENTNOTIFY: u32 = 0x0210;
 const WM_MDICREATE: u32 = 0x0220;
+const WM_MDIACTIVATE: u32 = 0x0222;
+const WM_MDIGETACTIVE: u32 = 0x0229;
+const WM_MDISETMENU: u32 = 0x0230;
+const WM_MDIREFRESHMENU: u32 = 0x0234;
 const WS_EX_MDICHILD: u32 = 0x0040;
 const WM_DESTROY: u32 = 0x0002;
 const WM_USER: u32 = 0x0400;
@@ -136,6 +140,16 @@ const FIX_BYTES: u32 = 10;
 /// the call returned the length of and the byte after it, which the edit
 /// control makes a NUL when the buffer has room.
 const FIX_LINE: u32 = 11;
+/// WM_MDIGETACTIVE: Win32 writes `fMaximized` to `*lParam` and returns
+/// `hwndActive`; Win16 returns `MAKELONG(hwndActive, fMaximized)`.
+const FIX_MDIGETACTIVE: u32 = 12;
+
+fn is_mdiclient(cpu: &Cpu, hwnd: u32) -> bool {
+    let user = &cpu.bus.win32.user;
+    user.window(hwnd)
+        .and_then(|w| crate::win32::user32::class::of(user, w.class))
+        .is_some_and(|c| c.name.eq_ignore_ascii_case("MDIClient"))
+}
 
 fn lo(v: u32) -> u32 {
     v & 0xFFFF
@@ -436,6 +450,31 @@ fn to32(
             }
             data.push(FIX_NONE);
             (msg, wp, if mc16 == 0 { 0 } else { mc })
+        }
+        WM_MDIACTIVATE => {
+            data.push(FIX_NONE);
+            if is_mdiclient(cpu, hwnd) {
+                (msg, lo(wp), lp)
+            } else {
+                // Sent to an MDI child (e.g. DefMDIChildProc / CallWindowProc):
+                // Win16 lParam = MAKELONG(hwndActivate, hwndDeactivate), while
+                // Win32 has wParam = hwndDeactivate, lParam = hwndActivate.
+                (msg, hi(lp), lo(lp))
+            }
+        }
+        WM_MDIGETACTIVE if is_mdiclient(cpu, hwnd) => {
+            let zoomed = stack.alloc(4);
+            w32(cpu, zoomed, 0);
+            data.extend([FIX_MDIGETACTIVE, zoomed, 0]);
+            (msg, 0, zoomed)
+        }
+        WM_MDISETMENU if is_mdiclient(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            if wp != 0 {
+                (WM_MDIREFRESHMENU, 0, 0)
+            } else {
+                (msg, menu32(lo(lp) as u16), menu32(hi(lp) as u16))
+            }
         }
         WM_GETMINMAXINFO => {
             let p16 = flat(cpu, lp);
@@ -746,11 +785,16 @@ fn returned16(cpu: &mut Cpu, value: u32, data: &[u32]) -> u32 {
                 copy_ints(cpu, p, p16, n.min(0x1000), false);
             }
             FIX_RANGE => return make_long(r32(cpu, p), r32(cpu, p16)),
+            FIX_MDIGETACTIVE => {
+                let zoomed = (r32(cpu, p) != 0) as u32;
+                return make_long(value, zoomed);
+            }
             _ => {}
         }
     }
     match msg {
         WM_GETICON | WM_QUERYDRAGICON | STM_SETICON | STM_GETICON => icon16(value) as u32,
+        WM_MDISETMENU | WM_MDIREFRESHMENU => menu16(value) as u32,
         _ => value,
     }
 }
@@ -1013,6 +1057,29 @@ pub(super) fn to16(
             data.extend([FIX_RANGE, wp, lp]);
             (control_msg16(cpu, hwnd, msg), 0, 0)
         }
+        WM_MDIACTIVATE => {
+            data.push(FIX_NONE);
+            if is_mdiclient(cpu, hwnd) {
+                (msg, lo(wp), lp)
+            } else {
+                // Win32 delivers wParam = hwndDeactivate, lParam = hwndActivate;
+                // Win16 expects wParam = (hwnd == hwndActivate),
+                // lParam = MAKELONG(hwndActivate, hwndDeactivate).
+                (msg, (hwnd == lp) as u32, make_long(lp, wp))
+            }
+        }
+        WM_MDIGETACTIVE if is_mdiclient(cpu, hwnd) => {
+            data.extend([FIX_MDIGETACTIVE, lp, 0]);
+            (msg, 0, 0)
+        }
+        WM_MDISETMENU if is_mdiclient(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            (msg, 0, make_long(menu16(wp) as u32, menu16(lp) as u32))
+        }
+        WM_MDIREFRESHMENU if is_mdiclient(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            (WM_MDISETMENU, 1, 0)
+        }
         _ => {
             data.push(FIX_NONE);
             let msg16 = control_msg16(cpu, hwnd, msg);
@@ -1112,6 +1179,12 @@ fn returned32(cpu: &mut Cpu, value: u32, data: &[u32], dialog: bool) -> u32 {
                     }
                 }
             }
+            FIX_MDIGETACTIVE => {
+                if p != 0 {
+                    w32(cpu, p, (hi(value) != 0) as u32);
+                }
+                return lo(value);
+            }
             _ => {}
         }
     }
@@ -1122,6 +1195,7 @@ fn returned32(cpu: &mut Cpu, value: u32, data: &[u32], dialog: bool) -> u32 {
         WM_NCHITTEST => sx(value),
         WM_CTLCOLORMSGBOX..=WM_CTLCOLORSTATIC | WM_GETFONT => value & 0xFFFF,
         WM_QUERYDRAGICON | WM_GETICON | STM_SETICON | STM_GETICON => icon32(value as u16),
+        WM_MDISETMENU | WM_MDIREFRESHMENU => menu32(value as u16),
         WM_GETTEXT => value & 0xFFFF,
         _ => value,
     }
