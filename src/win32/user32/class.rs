@@ -525,10 +525,10 @@ pub fn map_dll(cpu: &mut Cpu, index: u32) -> bool {
 }
 
 /// The class's style as GetClassInfo, GetClassInfoEx and GetClassLong
-/// report it: USER32's own system classes strip CS_GLOBALCLASS,
-/// COMCTL32's report it, and non-system classes report their stored
-/// style as set by RegisterClass / SetClassLong
-/// (fixtures/probe-win16-mciwnd).
+/// report it. USER32's own system classes strip CS_GLOBALCLASS while
+/// non-system classes report their stored style as set by RegisterClass
+/// or SetClassLong (fixtures/probe-win16-mciwnd). COMCTL32's classes
+/// keep their pre-existing CS_GLOBALCLASS bit.
 fn reported_style(c: &Class) -> u32 {
     if is_comctl32(c) {
         c.style | CS_GLOBALCLASS

@@ -2,7 +2,7 @@ load=1
 proc reg_ord=1 reg_same=1 create_ord=1 create_same=1
 before_reg=0
 reg1=1
-reg2_cdecl1=1
+reg2=1
 cls_null=1 style=402B clsextra=0 wndextra=4 bg=6 icon=0 cur_arrow=1 menu=0 hinst_lib=0
 cls_inst=1 style=402B
 cls_lib=1 style=402B
@@ -20,10 +20,11 @@ mci_open_missing=1
 mci_open_wav=0 sub=1 devid_nz=1
 mci_reopen_wav=0 devid_nz=1
 open_153_while_open=0 devid_nz=1
-wav mode=525 text=stopped sub=4
+mci_open_null_while_open=292 devid_nz=1
+wav mode=525 text=stopped sub=5
 wav mode_small=525 text=sto mode_null=525
 wav start=0 len_pos=1 end_pos=1
-wav pos=0 text=0 sub=7
+wav pos=0 text=0 sub=8
 wav play=0 pause=302 resume=302 stop=0
 seek_end=0 pos_pos=1
 seek_start=0 pos=0
@@ -45,10 +46,16 @@ cls32_button info=1/0000008B ex=1/0000008B gcl=0000008B wndextra=8 bg=0
 w32_load=1
 w32_reg=1
 w32_mciwnd_cls info=1/0000402B ex=1/0000402B gcl=0000402B wndextra=4 bg=6
+w32_mciwnd_extra clsextra=0 icon=0 cur_arrow=1 menu=0
 w32_direct=1 style=40004002
-w32_empty mode=524 text= devid=0 zoom=100
+w32_empty mode=524 text= mode_null=524 devid=0 zoom=100
+w32_empty setzoom200=0 zoom=200
+w32_empty pos=0 text= start=0 len=0 end=0 close=0
 w32_mci_open=0 devid=0
+w32_opena_null=292 devid=0
 w32_opena=0 devid_nz=1
+w32_mci_open_while_open=0 devid_nz=1
+w32_opena_null_while_open=292 devid_nz=1
 w32_create_top=1 style=16CF0000
 w32_create_child=1 style=56800000
 w32_create_low=1 style=16CF0002

@@ -428,6 +428,9 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(match msg {
         MCIWNDM_GETDEVICEID => mci::device(cpu, i).id,
         MCIWNDM_OPENA => open_named(cpu, hwnd, lparam)?,
+        // 32-bit MSVFW32 ignores MCI_OPEN both when empty and when open
+        // (fixtures/probe-win16-mciwnd).
+        mci::MCI_OPEN => 0,
         mci::MCI_CLOSE => {
             close(cpu, hwnd);
             0

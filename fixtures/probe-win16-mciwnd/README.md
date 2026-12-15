@@ -28,9 +28,9 @@ rust-dos-lock shared --name probe-win16-mciwnd -- \
 
 ### Win16 `MSVIDEO.DLL` (`prb.c`)
 - Exports `_MCIWndCreate` at ordinal 250 and `_MCIWndRegisterClass` at
-  ordinal 251, both `__cdecl` (calling ordinal 251 through a 1-arg
-  `__cdecl` prototype returns `1` with stack intact; calling ordinal 250
-  with 4 `__cdecl` arguments succeeds).
+  ordinal 251 (both `VFWAPIV` / `__cdecl` per Microsoft Video for Windows
+  / Platform SDK `vfw.h`; ordinal 250's 4-arg `__cdecl` calls succeed in
+  the probe).
 - Before `_MCIWndRegisterClass()`, `MCIWndClass` is not registered.
   Calling `_MCIWndRegisterClass()` returns `1`.
 - `GetClassInfo` finds `MCIWndClass` for `hInstance = 0`, the caller's
@@ -49,9 +49,10 @@ rust-dos-lock shared --name probe-win16-mciwnd -- \
 - `WM_USER + 153` (`MCIWNDM_OPENA`) returns `0` and does nothing in
   16-bit `MSVIDEO.DLL` (both when empty and while open).
 - `MCI_OPEN` (`0x0803`) returns `292` (`MCIERR_MISSING_DEVICE_NAME`) for
-  `lParam == 0`, nonzero for a missing file, and `0` for `C:\PRB\TEST.WAV`
-  (including through a 16-bit `CallWindowProc` subclass and when reopening
-  over an already open device).
+  `lParam == 0` (leaving any already-open device open), nonzero for a
+  missing file, and `0` for `C:\PRB\TEST.WAV` (including through a 16-bit
+  `CallWindowProc` subclass and when reopening over an already open
+  device).
 - Open WAV window: `MCIWNDM_GETDEVICEID` nonzero, `MCIWNDM_GETMODE`
   returns `525` (`MCI_MODE_STOP`) with `"stopped"` (truncated to `"sto"`
   for `wParam = 4`, `525` for `lParam = 0`), `MCIWNDM_GETSTART = 0`,
@@ -72,9 +73,17 @@ rust-dos-lock shared --name probe-win16-mciwnd -- \
   (`00000008` <-> `00004008`), while USER32 system classes (`Button`)
   omit `CS_GLOBALCLASS` (`0000008B`).
 - 32-bit `MSVFW32.DLL` matches 16-bit `MSVIDEO.DLL` on `MCIWndClass`
-  (`style = 402Bh`, `cbWndExtra = 4`, `bg = 6`), direct `CreateWindowA`
-  (`40004002h`), empty `MCIWNDM_GETMODEA` (`524`, `""`), and
+  (`style = 402Bh`, `cbClsExtra = 0`, `cbWndExtra = 4`, `bg = 6`,
+  `hIcon = 0`, `hCursor = IDC_ARROW`, `lpszMenuName = 0`), direct
+  `CreateWindowA` (`40004002h`), empty-window queries (`MCIWNDM_GETMODEA`
+  returns `524` with `""` and `524` for `lParam = 0`, `MCIWNDM_GETDEVICEID
+  = 0`, `MCIWNDM_GETZOOM = 100`, `MCIWNDM_SETZOOM(200) = 0`,
+  `MCIWNDM_GETPOSITIONA = 0` with `""`, `MCIWNDM_GETSTART = 0`,
+  `MCIWNDM_GETLENGTH = 0`, `MCIWNDM_GETEND = 0`, `MCI_CLOSE = 0`), and
   `MCIWndCreateA` styles (`16CF0000h`, `56800000h`, `16CF0002h`,
   `46004002h`).
 - Unlike 16-bit `MSVIDEO.DLL`, 32-bit `MSVFW32.DLL` ignores `MCI_OPEN`
-  (`w32_mci_open=0 devid=0`) and opens via `MCIWNDM_OPENA` (`WM_USER+153`).
+  both when empty (`w32_mci_open=0 devid=0`) and while open
+  (`w32_mci_open_while_open=0 devid_nz=1`), and opens via `MCIWNDM_OPENA`
+  (`WM_USER+153`), returning `292` for `lParam == 0` while leaving any
+  open device open.

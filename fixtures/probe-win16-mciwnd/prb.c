@@ -98,7 +98,6 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     HINSTANCE lib;
     REG0 reg_ord, reg_name;
-    REG1 reg1;
     CREATE create_ord, create_name;
     WNDCLASS wc, wc2;
     BOOL ok, before, after_null, after_inst, after_lib;
@@ -137,10 +136,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     ok = reg_ord();
     wsprintf(line, "reg1=%u\r\n", ok);
     put(line);
-    /* Calling through a 1-arg __cdecl prototype verifies RETF pops 0 bytes. */
-    reg1 = (REG1)reg_ord;
-    ok = reg1(inst);
-    wsprintf(line, "reg2_cdecl1=%u\r\n", ok);
+    ok = reg_ord();
+    wsprintf(line, "reg2=%u\r\n", ok);
     put(line);
 
     arrow = LoadCursor(0, IDC_ARROW);
@@ -257,6 +254,15 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         wsprintf(line, "open_153_while_open=%ld devid_nz=%u\r\n",
                  r, SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0) != 0);
         put(line);
+
+        /* MCI_OPEN(0, 0) while a device is already open. */
+        r = SendMessage(w1, MCI_OPEN, 0, 0);
+        wsprintf(line, "mci_open_null_while_open=%ld devid_nz=%u\r\n",
+                 r, SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0) != 0);
+        put(line);
+        if (SendMessage(w1, MCIWNDM_GETDEVICEID, 0, 0) == 0) {
+            SendMessage(w1, MCI_OPEN, 0, (LPARAM)(LPCSTR)"C:\\PRB\\TEST.WAV");
+        }
 
         memset(text, 'X', sizeof(text));
         text[sizeof(text) - 1] = 0;
