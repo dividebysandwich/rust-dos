@@ -60,6 +60,15 @@ int main(int argc, char **argv) {
     SetCurrentDirectoryA("C:\\RMDIRTST");
     RemoveDirectoryA("C:\\RMDIRTST\\SubOne");
 
+    /* 1b. Accented CP1252 folder name: Ü (0xDC) vs ü (0xFC). */
+    const char *acc_up = "C:\\RMDIRTST\\\xdc" "bung";
+    const char *acc_lo = "C:\\RMDIRTST\\\xfc" "bung";
+    CreateDirectoryA(acc_up, NULL);
+    SetCurrentDirectoryA(acc_up);
+    check_rm(f, "same_proc_cwd_accent_case", acc_lo, acc_up);
+    SetCurrentDirectoryA("C:\\RMDIRTST");
+    RemoveDirectoryA(acc_up);
+
     /* 2. Long GUID name with trailing slash (InstallShield 6 cleanup). */
     const char *guid =
         "C:\\RMDIRTST\\{55dcf5d5-5e4b-11d5-b6fd-0090271a6b38}";

@@ -672,7 +672,7 @@ pub(super) fn unmake_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     }
     let full = trim_slash(&full);
     let cwd = current_directory(cpu, cpu.bus.disk.get_current_drive());
-    if full.eq_ignore_ascii_case(trim_slash(&cwd)) {
+    if full.to_uppercase() == trim_slash(&cwd).to_uppercase() {
         return Err(ERROR_CURRENT_DIRECTORY);
     }
     let cleared = cpu

@@ -43,16 +43,22 @@ const KERNEL32: &[&str] = &[
 
 const MSVCRT: &[&str] = &["_rmdir", "_errno", "__doserrno"];
 
-/// Put a NUL-terminated ASCII string into `data` at the next aligned offset
+/// Put a NUL-terminated byte string into `data` at the next aligned offset
 /// and return its offset.
-fn put_str(data: &mut Vec<u8>, s: &str) -> u32 {
+fn put_bytes(data: &mut Vec<u8>, bytes: &[u8]) -> u32 {
     let at = data.len() as u32;
-    data.extend_from_slice(s.as_bytes());
+    data.extend_from_slice(bytes);
     data.push(0);
     while !data.len().is_multiple_of(4) {
         data.push(0);
     }
     at
+}
+
+/// Put a NUL-terminated ASCII string into `data` at the next aligned offset
+/// and return its offset.
+fn put_str(data: &mut Vec<u8>, s: &str) -> u32 {
+    put_bytes(data, s.as_bytes())
 }
 
 fn run_program(name: &str, exe: Vec<u8>, setup: impl FnOnce(&PathBuf)) -> (Box<Cpu>, PathBuf) {
@@ -141,7 +147,7 @@ fn remove_directory_matches_win98se_probe() {
     //   0x010: short1 buffer (260 bytes)
     //   0x120: short2 buffer (260 bytes)
     //   0x230: short3 buffer (260 bytes)
-    //   0x340: results array (30 cases * 2 dwords = 240 bytes)
+    //   0x340: results array (31 cases * 2 dwords = 248 bytes)
     let mut data = vec![0u8; 0x460];
     let s_out = put_str(&mut data, "C:\\OUT.BIN");
     let s_root = put_str(&mut data, "C:\\RMDIRTST");
@@ -152,6 +158,8 @@ fn remove_directory_matches_win98se_probe() {
     let s_sub1_dot = put_str(&mut data, "C:\\RMDIRTST\\SubOne.");
     let s_sub1_sp_dot = put_str(&mut data, "C:\\RMDIRTST\\SubOne\\. ");
     let s_dot_sp = put_str(&mut data, ". ");
+    let s_acc_up = put_bytes(&mut data, b"C:\\RMDIRTST\\\xdcbung");
+    let s_acc_lo = put_bytes(&mut data, b"C:\\RMDIRTST\\\xfcbung");
     let s_c_dotdot = put_str(&mut data, "C:..");
     let s_unc = put_str(&mut data, "\\\\server\\share");
     let s_guid = put_str(
@@ -225,6 +233,10 @@ fn remove_directory_matches_win98se_probe() {
     record_rm(&mut a, at(s_sub1_sp_dot));
     record_rm(&mut a, at(s_dot_sp));
 
+    // 5: accented CP1252 folder name (Ü vs ü)
+    set_cwd(&mut a, at(s_acc_up));
+    record_rm(&mut a, at(s_acc_lo));
+
     // 5..6: same_proc_cwd_guid_slash, after_chdir_guid_slash
     set_cwd(&mut a, at(s_guid));
     record_rm(&mut a, at(s_guid_slash));
@@ -284,7 +296,7 @@ fn remove_directory_matches_win98se_probe() {
     record_rm(&mut a, at(s_cd_file));
     record_rm(&mut a, at(s_cd_missing));
 
-    assert_eq!(slot, 30);
+    assert_eq!(slot, 31);
     emit_write_and_exit(&mut a, &f, at(s_out), at(0x340), at(0), (slot * 8) as i32);
 
     let code = a.assemble((BASE + code_rva) as u64).unwrap();
@@ -299,6 +311,7 @@ fn remove_directory_matches_win98se_probe() {
         let r = base.join("RMDIRTST");
         for sub in [
             "SubOne",
+            "\u{00dc}bung",
             "{55dcf5d5-5e4b-11d5-b6fd-0090271a6b38}",
             "LongFolderOne",
             "LongFolderTwo",
@@ -324,6 +337,7 @@ fn remove_directory_matches_win98se_probe() {
         ("same_proc_cwd_trailing_dot", 0, ERROR_CURRENT_DIRECTORY),
         ("same_proc_cwd_sp_dot", 0, ERROR_ACCESS_DENIED),
         ("same_proc_cwd_dot_sp", 0, ERROR_ACCESS_DENIED),
+        ("same_proc_cwd_accent_case", 0, ERROR_CURRENT_DIRECTORY),
         ("same_proc_cwd_guid_slash", 0, ERROR_CURRENT_DIRECTORY),
         ("after_chdir_guid_slash", 1, SENTINEL),
         ("cwd_long_rm_short", 1, SENTINEL),
@@ -360,6 +374,7 @@ fn remove_directory_matches_win98se_probe() {
 
     let r = base.join("RMDIRTST");
     assert!(r.join("SubOne").exists());
+    assert!(r.join("\u{00dc}bung").exists());
     assert!(!r.join("{55dcf5d5-5e4b-11d5-b6fd-0090271a6b38}").exists());
     assert!(!r.join("LongFolderOne").exists());
     assert!(!r.join("LongFolderTwo").exists());

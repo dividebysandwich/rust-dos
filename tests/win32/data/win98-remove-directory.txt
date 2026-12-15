@@ -3,6 +3,7 @@ same_proc_cwd_lower: ok=0 err=16 exists=1
 same_proc_cwd_trailing_dot: ok=0 err=16 exists=1
 same_proc_cwd_sp_dot: ok=0 err=5 exists=1
 same_proc_cwd_dot_sp: ok=0 err=5 exists=1
+same_proc_cwd_accent_case: ok=0 err=16 exists=1
 same_proc_cwd_guid_slash: ok=0 err=16 exists=1
 after_chdir_guid_slash: ok=1 err=305419896 exists=0
 cwd_long_rm_short: ok=1 err=305419896 exists=0
