@@ -227,6 +227,17 @@ pub trait Host {
         let _ = about;
         Ok(None)
     }
+    /// Give the profile of the game playing `launch`, the `[launch]` the
+    /// almanac has for the game, where the profile doesn't say how the
+    /// game starts (`make_config::with_launch`). What to tell the user,
+    /// or None while no game plays.
+    fn almanac_save_launch(
+        &mut self,
+        launch: &crate::launch::Launch,
+    ) -> Result<Option<String>, String> {
+        let _ = launch;
+        Ok(None)
+    }
     /// Tell RetroAchievements which version the game playing is: the zip
     /// or .dosz `archive` it came in, whose hash its profile keeps.
     /// Returns what to tell the user.
