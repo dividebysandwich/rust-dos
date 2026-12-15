@@ -25,9 +25,9 @@ Keep the task in its current session while it can make progress.
 When delegation helps, reuse a small pool of subagents and give each
 one a distinct question or check. Reuse their context to limit token
 spend. Start a fresh subagent if the work needs a capability the pool
-lacks or the review rules call for independent context. When switching
-models, hand over the open question, reproduction steps, and the
-evidence and checks already collected.
+lacks or the review rules call for independent context. When another
+model takes over the same investigation, pass along the open question,
+reproduction steps, evidence gathered and checks already run.
 
 When assigning legacy compatibility research to a subagent, name the
 historical software or hardware and the behaviour to verify. Scope
