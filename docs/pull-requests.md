@@ -41,11 +41,12 @@ every heading and box.
   doesn't apply, leave it unticked and add "N/A:" and why. Of the
   systems under "Evidence", tick those the change ran on.
 - Under "AI models", name each model that wrote any part of the pull
-  request or reviewed it, by its API ID, such as `claude-opus-5-5`, or
-  by the name the tool that ran it shows, such as Gemini 4 Neon. An
-  effort setting can follow in parentheses: Gemini 4 Neon (Medium).
-  "Claude" or "GPT" alone isn't enough, since it doesn't say which
-  model. If you can't find out your own, say so and don't guess.
+  request or reviewed it, by its ID, such as `claude-opus-5-5`, or by
+  the name the tool that ran it shows, such as Gemini 4 Neon. The name
+  has to say which model and which version: "Claude", "GPT", "Claude
+  Opus" or a tool's alias such as `opus` isn't enough. An effort
+  setting can follow in parentheses: Gemini 4 Neon (Medium). If you
+  can't find out your own, say so and don't guess.
 
 ## The review
 
