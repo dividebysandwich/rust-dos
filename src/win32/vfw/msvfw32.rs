@@ -1605,6 +1605,11 @@ const DDF_DONTDRAW: u32 = 0x0010;
 const DDF_BACKGROUNDPAL: u32 = 0x0200;
 
 const BI_RGB: u32 = 0;
+const BI_RLE8: u32 = 1;
+
+fn direct_gdi(compression: u32) -> bool {
+    matches!(compression, BI_RGB | BI_RLE8)
+}
 
 /// BITMAPINFOHEADER's size.
 const HEADER: u32 = 40;
@@ -1641,6 +1646,10 @@ pub struct DrawDib {
     /// The palette of a Cinepak picture's 8-bit colours, made when it is
     /// first drawn on a display of 256 colours (`draw_cinepak_8`).
     palette: u32,
+    /// The last non-DDF_UPDATE draw's resolved destination and source rects
+    /// (`[xd, yd, dxd, dyd]` and `[xs, ys, dxs, dys]`), which Windows 98 SE
+    /// replays on `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
+    last_rects: Option<([u32; 4], [u32; 4])>,
 }
 
 crate::state_fields!(DrawDib {
@@ -1654,7 +1663,8 @@ crate::state_fields!(DrawDib {
 } skip {
     codec,
     deep,
-    palette
+    palette,
+    last_rects
 });
 
 /// A BITMAPINFOHEADER's fields this needs.
@@ -1782,7 +1792,7 @@ fn begin(cpu: &mut Cpu, slot: usize, hdc: u32, at: u32) -> bool {
     let d = dd(cpu, slot);
     let same = d.compression == info.compression && d.width == width && d.height == height;
     d.hdc = hdc;
-    if same && (d.buffer != 0 || info.compression == BI_RGB) {
+    if same && (d.buffer != 0 || direct_gdi(info.compression)) {
         // The same codec and size can be another stream, with colours
         // of its own.
         if d.buffer != 0
@@ -1806,7 +1816,7 @@ fn begin(cpu: &mut Cpu, slot: usize, hdc: u32, at: u32) -> bool {
     d.compression = info.compression;
     d.width = width;
     d.height = height;
-    if info.compression == BI_RGB {
+    if direct_gdi(info.compression) {
         return true;
     }
     let Some(format) = read_format(cpu, at) else {
@@ -1869,8 +1879,11 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let d = dd(cpu, slot);
-    let same = flags & (DDF_SAME_HDC | DDF_SAME_DRAW) != 0 && d.hdc == hdc;
-    let set_up = d.buffer != 0 || (d.compression == BI_RGB && d.width != 0);
+    // DDF_SAME_DRAW promises format and parameters are unchanged, keeping
+    // the cached setup dimensions; DDF_SAME_HDC alone still re-reads `info`
+    // via `begin` (fixtures/probe-drawdib-ysrc).
+    let same = flags & DDF_SAME_DRAW != 0 && d.hdc == hdc;
+    let set_up = d.buffer != 0 || (direct_gdi(d.compression) && d.width != 0);
     if (!same || !set_up) && flags & DDF_UPDATE == 0 && !begin(cpu, slot, hdc, info) {
         return Some(0);
     }
@@ -1897,25 +1910,48 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let (at, bits) = d.last;
         let hdr = read_info(cpu, at);
         // Windows 98 SE's DrawDibDraw returns TRUE without blitting for
-        // top-down DIBs (biHeight < 0), even on a fresh HDRAWDIB
+        // uncompressed top-down DIBs (biHeight < 0), even on a fresh HDRAWDIB
         // (fixtures/probe-drawdib-ysrc).
         if hdr.is_some_and(|i| i.height < 0) {
             return Some(1);
         }
         let deep = hdr.is_some_and(|i| i.bit_count > 8);
-        let (sw, sh) = hdr.map_or((width, height), |i| {
-            (i.width.unsigned_abs(), i.height.unsigned_abs())
-        });
+        let (sw, sh) = if same && set_up {
+            (width, height)
+        } else {
+            hdr.map_or((width, height), |i| {
+                (i.width.unsigned_abs(), i.height.unsigned_abs())
+            })
+        };
         (at, bits, deep, sw, sh)
     };
     if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
         return Some(1);
     }
-    // -1 for a size is the source's own, resolved independently per axis.
-    let dxs = if dxs == u32::MAX { src_width } else { dxs };
-    let dys = if dys == u32::MAX { src_height } else { dys };
-    let dxd = if dxd == u32::MAX { dxs } else { dxd };
-    let dyd = if dyd == u32::MAX { dys } else { dyd };
+    // Resolve -1 sizes to match Windows 98 SE (fixtures/probe-drawdib-ysrc):
+    // dxSrc=-1 -> src_width, dySrc=-1 -> src_height; when dxDst=-1, dxDst
+    // takes dxSrc and dyDst does not stretch past dySrc (min(dyDst, dySrc));
+    // otherwise dyDst=-1 takes dySrc. On DDF_UPDATE, replay the previous
+    // draw's resolved rects when available.
+    let ([xd, yd, dxd, dyd], [xs, ys, dxs, dys]) =
+        if flags & DDF_UPDATE != 0
+            && let Some(prev) = dd(cpu, slot).last_rects
+        {
+            prev
+        } else {
+            let dxs = if dxs == u32::MAX { src_width } else { dxs };
+            let dys = if dys == u32::MAX { src_height } else { dys };
+            let (dxd, dyd) = if dxd == u32::MAX {
+                (dxs, if dyd == u32::MAX { dys } else { dyd.min(dys) })
+            } else if dyd == u32::MAX {
+                (dxd, dys)
+            } else {
+                (dxd, dyd)
+            };
+            let rects = ([xd, yd, dxd, dyd], [xs, ys, dxs, dys]);
+            dd(cpu, slot).last_rects = Some(rects);
+            rects
+        };
     let src_rect = (xs as i32, ys as i32, dxs as i32, dys as i32);
     let dst_rect = (xd as i32, yd as i32, dxd as i32, dyd as i32);
     let background = flags & DDF_BACKGROUNDPAL != 0;

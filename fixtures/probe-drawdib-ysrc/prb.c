@@ -212,6 +212,13 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     log_px(f, "neg1_dxd_only_12_4", GetPixel(dc, 12, 4));
     log_px(f, "neg1_dxd_only_4_12", GetPixel(dc, 4, 12));
 
+    /* Distinguish dxDst=-1 setting dyDst=dySrc vs clamping dyDst */
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, -1, 4, &bih, bits_q, 0, 0, 8, 8, 0);
+    fprintf(f, "neg1_dxd_dyd4_ok=%d\n", (int)ok);
+    log_px(f, "neg1_dxd_dyd4_4_2", GetPixel(dc, 4, 2));
+    log_px(f, "neg1_dxd_dyd4_4_6", GetPixel(dc, 4, 6));
+
     /* DDF_SAME_HDC (0x0004), DDF_SAME_DRAW (0x0008), DDF_UPDATE (0x0002) with shorter 16x8 DIB */
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
     pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
@@ -224,27 +231,36 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "same_hdc_short_ys4_ok=%d\n", (int)ok);
     log_px(f, "same_hdc_short_ys4", GetPixel(dc, 4, 2));
 
+    /* DDF_SAME_DRAW with same 16x16 DIB, and with shorter 16x8 DIB (and combined with DDF_SAME_HDC) */
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
     pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
-    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 0, 16, 4, DDF_SAME_DRAW_VAL);
-    fprintf(f, "same_draw_short_ys0_ok=%d\n", (int)ok);
-    log_px(f, "same_draw_short_ys0", GetPixel(dc, 4, 2));
+    ok = pDraw(hdd, dc, 0, 0, 16, 8, &bih, bits24, 0, 8, 16, 8, DDF_SAME_DRAW_VAL);
+    fprintf(f, "same_draw_16_ys8_ok=%d\n", (int)ok);
+    log_px(f, "same_draw_16_ys8", GetPixel(dc, 4, 4));
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
-    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 4, 16, 4, DDF_SAME_DRAW_VAL);
-    fprintf(f, "same_draw_short_ys4_ok=%d\n", (int)ok);
-    log_px(f, "same_draw_short_ys4", GetPixel(dc, 4, 2));
+    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 8, 16, 4, DDF_SAME_DRAW_VAL);
+    fprintf(f, "same_draw_short_ys8_ok=%d\n", (int)ok);
+    log_px(f, "same_draw_short_ys8", GetPixel(dc, 4, 2));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 0, 16, 4, DDF_SAME_DRAW_VAL | DDF_SAME_HDC_VAL);
+    fprintf(f, "same_draw_hdc_short_ys0_ok=%d\n", (int)ok);
+    log_px(f, "same_draw_hdc_short_ys0", GetPixel(dc, 4, 2));
 
+    /* DDF_UPDATE after full 16x16 draw and after partial ySrc=8 draw */
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
     pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
-    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
-    ok = pDraw(hdd, dc, 0, 0, 16, 8, NULL, NULL, 0, 0, 16, 8, DDF_UPDATE_VAL);
-    fprintf(f, "update_ys0_ok=%d\n", (int)ok);
-    log_px(f, "update_ys0", GetPixel(dc, 4, 4));
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
     ok = pDraw(hdd, dc, 0, 0, 16, 8, NULL, NULL, 0, 8, 16, 8, DDF_UPDATE_VAL);
-    fprintf(f, "update_ys8_ok=%d\n", (int)ok);
-    log_px(f, "update_ys8", GetPixel(dc, 4, 4));
+    fprintf(f, "update_after_full_ok=%d\n", (int)ok);
+    log_px(f, "update_after_full_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "update_after_full_4_12", GetPixel(dc, 4, 12));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    pDraw(hdd, dc, 0, 0, 16, 8, &bih, bits24, 0, 8, 16, 8, 0);
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 8, NULL, NULL, 0, 0, 16, 8, DDF_UPDATE_VAL);
+    fprintf(f, "update_after_ys8_ok=%d\n", (int)ok);
+    log_px(f, "update_after_ys8_4_4", GetPixel(dc, 4, 4));
 
     /* Fresh HDRAWDIB for top-down 24-bit DIB (biHeight = -16):
        rows 0..7 in memory (top visually) = GREEN, rows 8..15 (bottom) = YELLOW. */
