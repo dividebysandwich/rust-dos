@@ -428,7 +428,7 @@ pub fn sound_view(bus: &Bus, now: web_time::Instant) -> SoundView {
     SoundView {
         driver,
         underruns: bus.host_frames.underrun_events() - bus.host_frames.startup_underruns(),
-        dry_checks: bus.audio_underruns.saturating_sub(bus.host_frames.startup_underruns()),
+        dry_checks: bus.audio_underruns.saturating_sub(bus.host_frames.startup_checks()),
         drops,
         dropped_ms: (dropped as f32 * 1000.0 / rate) as u64,
         queued_ms,
