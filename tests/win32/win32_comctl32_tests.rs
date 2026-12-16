@@ -4133,6 +4133,62 @@ fn a_popup_that_saves_bits_has_what_changed_under_it_painted() {
     }
 }
 
+/// Windows 98 SE leaves a transparent child pending when it reaches
+/// the child before a sibling that needs painting beneath it. See
+/// `data/win98-updatewindow-transparent.c`.
+#[test]
+fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
+    use Arg::*;
+    const WS_EX_TRANSPARENT: u32 = 0x20;
+    let window = |ex, x| {
+        call(
+            "CreateWindowExA",
+            &[
+                I(ex),
+                At(S_STATIC),
+                I(0),
+                I(WS_CHILD | WS_VISIBLE),
+                I(x),
+                I(10),
+                I(80),
+                I(60),
+                Res(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        )
+    };
+    let calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(1)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(0), I(0), I(1)]),
+        call("ValidateRect", &[Res(2), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("update_transparent_child", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[6..8], &[1, 1], "both children start dirty");
+    assert_eq!(&r[9..11], &[1, 1], "a direct update defers the transparent child");
+    assert_eq!(&r[12..14], &[1, 0], "only the opaque child paints");
+    assert_eq!(r[17], 0, "a later update paints the transparent child");
+}
+
 /// An AVI file of 8-bit RLE8 `frames`, `width` by `height`, with the
 /// colours `palette` (blue, green, red), 100 ms a frame and no index.
 fn rle8_avi(width: u32, height: u32, palette: &[[u8; 3]], frames: &[Vec<u8>]) -> Vec<u8> {
