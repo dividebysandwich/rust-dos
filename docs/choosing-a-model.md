@@ -57,6 +57,6 @@ blits of an authored colour pattern in a private Windows 98 SE 86Box
 guest with the relevant Voodoo3 driver. Name the flags and inputs, and
 ask the worker to record the return values and destination pixels.
 
-Restate the game, reference system and scope when a review or an
-evidence pass asks for a follow-up probe. Include the earlier result
-and the new observation the worker needs to make.
+For every follow-up probe, restate the game, reference system and scope.
+Include any earlier result or blocker and the new observation the
+worker needs to make.
