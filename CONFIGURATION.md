@@ -2220,12 +2220,13 @@ order.
   " A " as its service pack), and what the registry's version values say,
   Internet Explorer's among them: 4.72.2106.8, Windows 95 OSR2.5's Internet
   Explorer 4, under `95`, and 5.00.2614.3500, Windows 98 SE's Internet
-  Explorer 5, under `98` and `98se`, unless a program changed those values,
-  as an Internet Explorer setup does: then the key stays as the program left
-  it under every setting, as long as it has a `Version`. Under `95` the DLLs
-  of that Internet Explorer 4 (SHLWAPI, WININET and MSXML) aren't there all
-  the same: a program that uses them needs `98`. Under `98` and `98se` the
-  built-in DLLs have the functions Windows 98 added, such as
+  Explorer 5, under `98se` and also under `98`, which no probe covers
+  (#4333), unless a program changed those values, such as an Internet
+  Explorer setup: then the key stays as the program left it under every
+  setting, as long as it has `Version`, `IVer` or `Build`. Under `95` the
+  DLLs of that Internet Explorer 4 (SHLWAPI, WININET and MSXML) aren't there
+  all the same: a program that uses them needs `98`. Under `98` and `98se`
+  the built-in DLLs have the functions Windows 98 added, such as
   MonitorFromWindow and GetFileAttributesExA, and there is MSIMG32.DLL, with
   AlphaBlend, GradientFill and TransparentBlt; under `95` a program that
   imports one of those doesn't start, as on Windows 95, and its message

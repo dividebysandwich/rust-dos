@@ -363,16 +363,21 @@ type IeValue = (&'static str, u32, &'static [u8]);
 /// The values of Internet Explorer's key on a fresh Windows 95 OSR2.5,
 /// from the Internet Explorer 4 it installs (4.72.2106.8), in the order
 /// RegEnumValue gives them there (fixtures/probe-ie-version, in 86Box).
-/// `ProductID` is Internet Explorer's product id, which may come from the
-/// product key typed at setup: it holds the made-up id of the seed's
-/// `ProductId` instead. The built-in Windows 95 has none of Internet
-/// Explorer's DLLs (`loader::from_windows_98`), with the key or without
-/// it: a program that loads one there needs `win32_version=98`.
+/// `ProductID` is Internet Explorer's own product id, in the form of the
+/// `ProductId` of Windows (`#####-OEM-#######-#####`) but not the same
+/// one; the probe logs its digits as `#`, and its digits here are made up
+/// as the seed's `ProductId`'s are. The built-in Windows 95 tells programs
+/// it is the first release (4.00.950) and gets OSR2.5's key all the same,
+/// as no probe ran on a first release with Internet Explorer 4 (#4332).
+/// It has none of the DLLs that Internet Explorer 4 brings there
+/// (SHLWAPI, WININET, MSXML, SHDOCVW, URLMON and MSHTML, in the probe's
+/// log; `loader::from_windows_98`), with the key or without it: a program
+/// that loads one there needs `win32_version=98`.
 const INTERNET_EXPLORER_95: &[IeValue] = &[
     ("Build", REG_SZ, b"42106.8\0"),
     ("", REG_SZ, b"\0"),
     ("IVer", REG_SZ, b"103\0"),
-    ("ProductID", REG_SZ, b"12345-OEM-0012345-12345\0"),
+    ("ProductID", REG_SZ, b"12345-OEM-0067890-12345\0"),
     ("Version", REG_SZ, b"4.72.2106.8\0"),
     ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
     ("MkEnabled", REG_SZ, b"Yes\0"),
@@ -383,7 +388,7 @@ const INTERNET_EXPLORER_95: &[IeValue] = &[
 /// (fixtures/probe-ie-version, in 86Box). The built-in Windows 98 has
 /// them too, as it has Windows 98 SE's Internet Explorer 5 DLLs
 /// (SHLWAPI, WININET, SHFOLDER and MSXML, verdll.rs). No probe ran on
-/// the first edition, whose own Internet Explorer is older.
+/// the first edition, so its values rest on no evidence yet (#4333).
 const INTERNET_EXPLORER_98: &[IeValue] = &[
     ("ChannelLocale", REG_SZ, b"0000\0"),
     ("Build", REG_SZ, b"52614.3500\0"),
@@ -505,19 +510,21 @@ impl Registry {
 
     /// Give Internet Explorer's key the values of `version`'s Internet
     /// Explorer (INTERNET_EXPLORER_95 and _98), over the registry file, as
-    /// the version values follow the setting. A key without `Version`, as
-    /// in a file saved before the key was seeded, gets the values it lacks
-    /// in the probe's order, before those a program wrote there. A key
+    /// the version values follow the setting. A key without `Version`,
+    /// `IVer` and `Build`, as in a file saved before the key was seeded,
+    /// gets the values it lacks in the probe's order, before those a
+    /// program wrote there. A key with `IVer` or `Build` and no `Version`,
+    /// as an older Internet Explorer could leave (not probed), stays. A key
     /// that holds all of the other version's values and none of the names
     /// that only this version's values have, as a file saved under the
     /// other setting does, gets this version's in their place, in that
     /// order, and keeps the values it has besides. Any other key is a
     /// program's doing, such as an Internet Explorer installed in the
-    /// machine or a value deleted, and stays as it is: Internet Explorer 5
-    /// set up under `95` can leave all of Windows 98 SE's values there,
-    /// beside the IVer and ProductID of Windows 95's. A `Version`, or the
-    /// whole key, that a program deleted comes back, as nothing tells it
-    /// from a file saved before the seeding.
+    /// machine or a value deleted, and stays as it is: an Internet
+    /// Explorer set up under `95` could leave all of Windows 98 SE's values
+    /// there beside the IVer and ProductID of Windows 95's (not probed).
+    /// A `Version`, or the whole key, that a program deleted comes back,
+    /// as nothing tells it from a file saved before the seeding.
     fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
         let (own, other) = if version.is_98() {
             (INTERNET_EXPLORER_98, INTERNET_EXPLORER_95)
@@ -536,9 +543,11 @@ impl Registry {
         };
         let saved_under_other =
             other.iter().all(holds) && values.iter().all(|v| named(other, v) || !named(own, v));
-        let unseeded = !values
-            .iter()
-            .any(|v| v.name.eq_ignore_ascii_case("Version"));
+        let unseeded = !values.iter().any(|v| {
+            ["Version", "IVer", "Build"]
+                .iter()
+                .any(|n| v.name.eq_ignore_ascii_case(n))
+        });
         if !unseeded && !saved_under_other {
             return;
         }
@@ -1766,8 +1775,8 @@ mod tests {
     /// and Windows 98 SE its Internet Explorer 5's, in their order
     /// (fixtures/probe-ie-version); both editions of 98 get 98 SE's. The
     /// expected values are the probe's logs, copied here, and not the
-    /// tables the seeding reads; Windows 95's `ProductID` is the seed's
-    /// made-up id, as the log withholds the real one.
+    /// tables the seeding reads; Windows 95's `ProductID` has the form the
+    /// log shows, with made-up digits, as the probe masks the real ones.
     #[test]
     fn internet_explorers_version_is_the_windows_versions() {
         let one = &[1, 0, 0, 0][..];
@@ -1775,7 +1784,7 @@ mod tests {
             ("Build", REG_SZ, b"42106.8\0"),
             ("", REG_SZ, b"\0"),
             ("IVer", REG_SZ, b"103\0"),
-            ("ProductID", REG_SZ, b"12345-OEM-0012345-12345\0"),
+            ("ProductID", REG_SZ, b"12345-OEM-0067890-12345\0"),
             ("Version", REG_SZ, b"4.72.2106.8\0"),
             ("IntegratedBrowser", REG_DWORD, one),
             ("MkEnabled", REG_SZ, b"Yes\0"),
@@ -1858,12 +1867,29 @@ mod tests {
         }
     }
 
-    /// Internet Explorer 5 set up under `95` writes Windows 98 SE's values
-    /// over the seed's and leaves its IVer and ProductID, and a program
-    /// under `98se` can add a ProductID, which only Windows 95's seed has.
-    /// Neither key is the other version's seed, so under `95` each stays
-    /// as the program left it, the first with its Internet Explorer 5,
-    /// and no value is there twice.
+    /// A key with `IVer` and `Build` but no `Version`, as an older
+    /// Internet Explorer could leave, stays as it is under every setting.
+    #[test]
+    fn a_key_with_iver_and_build_stays() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"IVer\"=\"103\"\r\n\"Build\"=\"1300\"\r\n";
+        let mut lines = Registry::empty();
+        lines.import(file);
+        for version in [Win95, Win98, Win98Se] {
+            let registry = Registry::seeded(Some(file), version);
+            let want = internet_explorer(&lines);
+            assert_eq!(internet_explorer(&registry), want, "{version:?}");
+        }
+    }
+
+    /// A program under `95` that writes all of Windows 98 SE's values over
+    /// the seed's leaves IVer and ProductID beside them, as an Internet
+    /// Explorer 5 setup could (not probed), and a program under `98se` can
+    /// add a ProductID, which only Windows 95's seed has. Neither key is
+    /// the other version's seed, so under `95` each stays as the program
+    /// left it, the first with its Internet Explorer 5, and no value is
+    /// there twice.
     #[test]
     fn a_key_with_values_only_this_versions_seed_has_stays() {
         let mut ie5 = Registry::seeded(None, Win95);
