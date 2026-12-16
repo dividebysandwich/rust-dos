@@ -431,7 +431,8 @@ pub(super) fn queue_user_apc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread::find(&cpu.bus.win32, id) else {
         return Some(FALSE);
     };
-    thread::queue_apc(&mut cpu.bus.win32, at, function, argument);
+    let now = cpu.bus.clock.now_micros();
+    thread::queue_apc(&mut cpu.bus.win32, at, function, argument, now);
     thread::schedule_waits(&mut cpu.bus);
     Some(TRUE)
 }

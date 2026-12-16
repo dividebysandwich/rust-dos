@@ -1,0 +1,24 @@
+Loader, scan first 0: 00000000
+SetObject alternate: 00000000
+Scan: 00000000
+Enum 0: 00000000 class=D2AC2882 object=01000001 flags=133 file=C:\DMSCAN\MUSIC\ALPHA.SGT
+Enum 1: 00000001
+SetObject style with same GUID: 00000000
+Enum 0: 00000001
+Guid lookup class D2AC2882: 00000000
+Guid lookup class D2AC288A: 00000000
+Guid lookup class D2AC2893: 88781186
+Enum 0: 00000001
+Loader, scan first 1: 00000000
+Scan: 00000000
+SetObject alternate: 00000000
+Enum 0: 00000000 class=D2AC2882 object=01000001 flags=33 file=C:\DMSCAN\SECOND.SGT
+Enum 1: 00000000 class=D2AC2882 object=01000001 flags=133 file=C:\DMSCAN\MUSIC\ALPHA.SGT
+Enum 2: 00000001
+SetObject style with same GUID: 00000000
+Enum 0: 00000001
+Guid lookup class D2AC2882: 00000000
+Guid lookup class D2AC288A: 00000000
+Guid lookup class D2AC2893: 88781186
+Enum 0: 00000001
+done

@@ -66,13 +66,21 @@ installs, runs or validates the game.
 ## Several games at once
 
 Given several games, polish each in a session of its own (a subagent per
-game), at most about three at once, and start the next game when one
-finishes. Every session plays the same commit, so build it once before
-the first session starts, as step 3 of Phase 0 describes, and give each
-session the build's folder instead of letting it build its own. Each
-session reads issues in Phase 2 and starts agents of its own, so give it
-the rules in "Links and attachments need approval" and "Outside code
-needs approval once per session" in `AGENTS.md` too.
+game). Use the requested concurrency, or up to three games at once by
+default.
+
+When a slot opens, finish the batch's open pull requests before starting
+another game. Take each draft through review, evidence and validation,
+and mark it ready when it meets the project's pull request lifecycle.
+If that lifecycle requires a pull request to stay in draft, record the
+blocker on the pull request before using the free slot for the next game.
+
+Every session plays the same commit, so build it once before the first
+session starts, as step 3 of Phase 0 describes, and give each session
+the build's folder instead of letting it build its own. Each session
+reads issues in Phase 2 and starts agents of its own, so give it the
+rules in "Links and attachments need approval" and "Outside code needs
+approval once per session" in `AGENTS.md` too.
 
 ## Phase 0: set up
 

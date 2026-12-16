@@ -29,15 +29,6 @@ lacks or the review rules call for independent context. When another
 model takes over the same investigation, pass along the open question,
 reproduction steps, evidence gathered and checks already run.
 
-When asking a subagent to probe original Windows, DOS or drivers
-from that era, name the system or driver version and the behaviour
-to verify. For static analysis or decompilation of an old game, name
-the game and the behaviour to explain. In either brief, state the
-security scope explicitly. This is a compatibility investigation of
-historical software for game preservation and emulation accuracy,
-with no vulnerability research, exploit development or security
-testing. Modern systems serve only as hosts for the tools.
-
 Use a fast coding model, such as ChatGPT Sol, for reviews to limit
 token spend. Reserve ChatGPT Astra and Claude Fable for design and
 investigation work. Follow [the pull request rules](pull-requests.md),
@@ -45,3 +36,27 @@ including the review command's reasoning setting and the requirement
 for a fresh reviewer without authoring context. Name the models that
 wrote or reviewed the pull request, with their versions, by ID or by
 the name their tool shows.
+
+## Briefing a probe subagent
+
+Name the game or program, what the player saw and what the probe needs
+to establish. Specify the original system and version, and the driver
+and hardware when they affect the result. Describe the operation and
+test inputs, how the worker should run it, and what to record. For static
+analysis or decompilation of an old game, name the game and the
+behaviour to explain.
+
+State the security scope explicitly. This is a compatibility
+investigation of historical software for game preservation and
+emulation accuracy, with no vulnerability research, exploit
+development or security testing. Modern systems serve only as hosts
+for the tools.
+
+For example, a DirectDraw probe can ask for ordinary and colour-keyed
+blits of an authored colour pattern in a private Windows 98 SE 86Box
+guest with the relevant Voodoo3 driver. Name the flags and inputs, and
+ask the worker to record the return values and destination pixels.
+
+For every follow-up probe, restate the game, reference system and scope.
+Include any earlier result or blocker and the new observation the
+worker needs to make.
