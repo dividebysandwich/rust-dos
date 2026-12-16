@@ -187,14 +187,18 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     wsprintf(g_line, "getactive_c2_zoomed: active=%s zoom=%u\r\n", tag_hwnd((HWND)LOWORD(r)), (unsigned)HIWORD(r));
     put(g_line);
 
+    wsprintf(g_line, "w16_handles: hMain=0x%04X hWin=0x%04X hAlt=0x%04X hAltWin=0x%04X\r\n",
+             (unsigned)hMainMenu, (unsigned)hWinMenu, (unsigned)hAltMenu, (unsigned)hAltWinMenu);
+    put(g_line);
     /* Menu counts before swap: hWinMenu has Cascade + sep + C1 + C2 (4), hAltWinMenu has Tile (1). */
     wsprintf(g_line, "menus_before: win=%d altwin=%d\r\n",
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
 
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hAltMenu, hAltWinMenu));
-    wsprintf(g_line, "setmenu_swap: ret_eq_main=%d cur_eq_alt=%d win=%d altwin=%d\r\n",
-             (int)(oldm == hMainMenu), (int)(GetMenu(frame) == hAltMenu),
+    r = (DWORD)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hAltMenu, hAltWinMenu));
+    oldm = (HMENU)LOWORD(r);
+    wsprintf(g_line, "setmenu_swap: raw=0x%08lX ret_eq_main=%d cur_eq_alt=%d win=%d altwin=%d\r\n",
+             r, (int)(oldm == hMainMenu), (int)(GetMenu(frame) == hAltMenu),
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
 
@@ -221,9 +225,10 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     put(g_line);
     g_old_client = (WNDPROC)SetWindowLong(g_client, GWL_WNDPROC, (LONG)ClientSubProc);
     g_log_client = 1;
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
-    wsprintf(g_line, "refresh_0234: ret_zero=%d ret_eq_alt=%d win=%d\r\n",
-             (int)(oldm == NULL), (int)(oldm == hAltMenu), GetMenuItemCount(hWinMenu));
+    r = (DWORD)SendMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
+    oldm = (HMENU)LOWORD(r);
+    wsprintf(g_line, "refresh_0234: raw=0x%08lX ret_zero=%d ret_eq_alt=%d win=%d\r\n",
+             r, (int)(oldm == NULL), (int)(oldm == hAltMenu), GetMenuItemCount(hWinMenu));
     put(g_line);
 
     /* Partial-NULL: frame=hMainMenu, window=0, followed by refresh to see if window_menu was cleared to NULL. */
@@ -309,16 +314,28 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
             put(g_line);
             SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, hWinMenu));
         }
+        RemoveMenu(hWinMenu, 2, MF_BYPOSITION);
+        wsprintf(g_line, "before_post_w1: win=%d\r\n", GetMenuItemCount(hWinMenu));
+        put(g_line);
         pok = PostMessage(g_client, WM_MDISETMENU, 1, MAKELPARAM(hAltMenu, hAltWinMenu));
         wsprintf(g_line, "client_post_setmenu_w1_ok=%d\r\n", (int)pok);
         put(g_line);
         if (PeekMessage(&pm, g_client, 0, 0, PM_REMOVE)) {
-            wsprintf(g_line, "peek_setmenu_w1: msg=0x%04X wp=%u lo=%u hi=%u\r\n",
+            wsprintf(g_line, "peek_setmenu_w1: msg=0x%04X wp=%u lo_eq_alt=%d hi_eq_altwin=%d\r\n",
                      (unsigned)pm.message, (unsigned)pm.wParam,
-                     (unsigned)LOWORD(pm.lParam), (unsigned)HIWORD(pm.lParam));
+                     (int)((HMENU)LOWORD(pm.lParam) == hAltMenu),
+                     (int)((HMENU)HIWORD(pm.lParam) == hAltWinMenu));
             put(g_line);
+            g_log_client = 1;
             DispatchMessage(&pm);
+            g_log_client = 0;
+            wsprintf(g_line, "after_dispatch_setmenu_w1: cur_eq_main=%d win=%d\r\n",
+                     (int)(GetMenu(frame) == hMainMenu), GetMenuItemCount(hWinMenu));
+            put(g_line);
         }
+        RemoveMenu(hWinMenu, 2, MF_BYPOSITION);
+        wsprintf(g_line, "before_post_ref: win=%d\r\n", GetMenuItemCount(hWinMenu));
+        put(g_line);
         pok = PostMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
         wsprintf(g_line, "client_post_ref_ok=%d\r\n", (int)pok);
         put(g_line);
@@ -327,7 +344,12 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                      (unsigned)pm.message, (unsigned)pm.wParam,
                      (unsigned)LOWORD(pm.lParam), (unsigned)HIWORD(pm.lParam));
             put(g_line);
+            g_log_client = 1;
             DispatchMessage(&pm);
+            g_log_client = 0;
+            wsprintf(g_line, "after_dispatch_ref: cur_eq_main=%d win=%d\r\n",
+                     (int)(GetMenu(frame) == hMainMenu), GetMenuItemCount(hWinMenu));
+            put(g_line);
         }
         pok = PostMessage(g_client, WM_MDIGETACTIVE, 0, 0);
         wsprintf(g_line, "client_post_get_ok=%d\r\n", (int)pok);

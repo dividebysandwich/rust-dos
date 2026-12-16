@@ -17,14 +17,15 @@ getactive_after_act_c1: active=c1 zoom=0
 act6: self=c1 wp=0 lo=c2 hi=c1 same_lo=0 same_hi=1
 act7: self=c2 wp=1 lo=c2 hi=c1 same_lo=1 same_hi=0
 getactive_c2_zoomed: active=c2 zoom=1
+w16_handles: hMain=0x00B0 hWin=0x00B4 hAlt=0x00B8 hAltWin=0x00BC
 menus_before: win=4 altwin=1
-setmenu_swap: ret_eq_main=1 cur_eq_alt=1 win=1 altwin=4
+setmenu_swap: raw=0x00B400B0 ret_eq_main=1 cur_eq_alt=1 win=1 altwin=4
 after_remove_altwin: altwin=3
 setmenu_refresh_w2: ret_eq_alt=1 cur_eq_alt=1 win=1 altwin=6
 setmenu_win_only: ret_zero=0 ret_eq_alt=1 cur_eq_alt=1 win=4 altwin=3
 after_remove_win: win=3
 client_sub: msg=0x0234 wp=0 lo=0 hi=0
-refresh_0234: ret_zero=0 ret_eq_alt=1 win=6
+refresh_0234: raw=0x000000B8 ret_zero=0 ret_eq_alt=1 win=6
 setmenu_frame_only: ret_eq_alt=1 cur_eq_main=1 win=3 altwin=3
 after_frame_only_refresh: win=3 altwin=3
 setmenu_both_null: ret_zero=0 ret_eq_main=1 cur_eq_main=1 win=3
@@ -33,13 +34,13 @@ setmenu_both_null_active: ret_eq_main=1 win=3
 setmenu_same_frame_newwin: ret_eq_main=1 win=3 altwin=6
 setmenu_same_frame_nullwin: ret_eq_main=1 win=3 altwin=3
 -- plain window --
-plain_msg: msg=0x0222 wp=1 lo=300 hi=304
+plain_msg: msg=0x0222 wp=1 lo=396 hi=400
 plain_send_act_valid_ret=0x12345678
 plain_msg: msg=0x0222 wp=0 lo=0 hi=0
 plain_send_act_zero_ret=0x12345678
 plain_msg: msg=0x0229 wp=3 lo=4 hi=5
 plain_send_get_ret=0x12345678
-plain_msg: msg=0x0230 wp=0 lo=152 hi=156
+plain_msg: msg=0x0230 wp=0 lo=176 hi=180
 plain_send_set_valid_ret=0x12345678
 plain_msg: msg=0x0230 wp=1 lo=0 hi=0
 plain_send_set_ref_ret=0x12345678
@@ -48,14 +49,20 @@ plain_send_set_zero_ret=0x12345678
 plain_msg: msg=0x0234 wp=8 lo=9 hi=10
 plain_send_ref_ret=0x12345678
 plain_post_act_valid_ok=1
-plain_msg: msg=0x0222 wp=1 lo=300 hi=304
+plain_msg: msg=0x0222 wp=1 lo=396 hi=400
 client_post_setmenu_ok=1
 peek_setmenu: wp=0 lo_eq_alt=1 hi_eq_altwin=1
 after_dispatch_setmenu: cur_eq_alt=1
+before_post_w1: win=5
 client_post_setmenu_w1_ok=1
-peek_setmenu_w1: msg=0x0230 wp=1 lo=160 hi=164
+peek_setmenu_w1: msg=0x0230 wp=1 lo_eq_alt=1 hi_eq_altwin=1
+client_sub: msg=0x0230 wp=1 lo=184 hi=188
+after_dispatch_setmenu_w1: cur_eq_main=1 win=5
+before_post_ref: win=4
 client_post_ref_ok=1
 peek_ref: msg=0x0234 wp=0 lo=0 hi=0
+client_sub: msg=0x0234 wp=0 lo=0 hi=0
+after_dispatch_ref: cur_eq_main=1 win=4
 client_post_get_ok=1
 -- postmessage --
 client_post_act_ok=1
@@ -73,11 +80,11 @@ client_sub: msg=0x0234 wp=0 lo=0 hi=0
 getactive_after_destroy_c1: lo=0 hi=0
 done
 === PRBMDI32 ===
-w32_handles: hMain=0xB0 hAlt=0xB8
+w32_handles: hMain=0xD8 hWin=0xDC hAlt=0xE0 hAltWin=0xE4
 w32_before: win=4 altwin=1
-w32_frame_nullwin: oldm=0xB400B0 cur_eq_alt=1 win=1 altwin=1
-w32_nullframe_win: oldm=0xB8 cur_eq_alt=1 win=1 altwin=4
-w32_both_null: oldm=0xBC00B8 cur_eq_alt=1 win=1 altwin=1
-w32_sameframe_newwin: oldm=0xBC00B8 win=4 altwin=1
-w32_sameframe_nullwin: oldm=0xB400B8 win=1 altwin=1
+w32_frame_nullwin: oldm=0xDC00D8 cur_eq_alt=1 win=1 altwin=1
+w32_nullframe_win: oldm=0xE0 cur_eq_alt=1 win=1 altwin=4
+w32_both_null: oldm=0xE400E0 cur_eq_alt=1 win=1 altwin=1
+w32_sameframe_newwin: oldm=0xE400E0 win=4 altwin=1
+w32_sameframe_nullwin: oldm=0xDC00E0 win=1 altwin=1
 done

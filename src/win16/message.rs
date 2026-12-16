@@ -1148,7 +1148,15 @@ pub(super) fn to16(
         }
         WM_MDISETMENU if is_mdiclient(cpu, hwnd) => {
             data.extend([FIX_MDISETMENU, 0, 0]);
-            (msg, 0, make_long(menu16(wp) as u32, menu16(lp) as u32))
+            if wp != 0 && hi(wp) == 0 {
+                // Win16 PostMessage / DispatchMessage with fRefresh != 0: keep
+                // Win16 wParam and lParam intact (32-bit HMENUs have MENU_BASE
+                // in hi(wp); fixtures/probe-win16-mdi: peek_setmenu_w1 and
+                // client_sub both see msg=0x0230, wp=1, lo=hAlt, hi=hAltWin).
+                (msg, lo(wp), lp)
+            } else {
+                (msg, 0, make_long(menu16(wp) as u32, menu16(lp) as u32))
+            }
         }
         WM_MDIREFRESHMENU if is_mdiclient(cpu, hwnd) => {
             data.extend([FIX_MDISETMENU, 0, 0]);
@@ -1746,7 +1754,18 @@ pub fn msg32(cpu: &mut Cpu, m16: u32, m: u32) -> u32 {
     let lp = r32(cpu, m16 + 6);
     let mut data = Vec::new();
     let mut stack = Stack32 { top: m };
-    let (msg, wp, lp) = to32(cpu, hwnd, msg, wp, lp, 0, &mut stack, &mut data);
+    let (msg, wp, lp) = if msg == WM_MDISETMENU
+        && is_mdiclient(cpu, hwnd)
+        && wp != 0
+        && window_proc16(cpu, hwnd).is_some()
+    {
+        // Keep Win16 fRefresh != 0 intact when dispatching to a 16-bit subclass
+        // of MDIClient (fixtures/probe-win16-mdi: client_sub sees 0x0230 wp=1);
+        // CallWindowProc to the 32-bit MDIClient proc translates it via to32.
+        (WM_MDISETMENU, wp, lp)
+    } else {
+        to32(cpu, hwnd, msg, wp, lp, 0, &mut stack, &mut data)
+    };
     let time = super::task_time32(cpu, r32(cpu, m16 + 10));
     let x = sx(r16(cpu, m16 + 14));
     let y = sx(r16(cpu, m16 + 16));
@@ -1777,11 +1796,6 @@ pub fn msg16(cpu: &mut Cpu, m: u32, m16: u32) {
 
 /// A posted message (no structures) as 16-bit code gets it.
 pub(super) fn posted16(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> (u32, u32, u32) {
-    if msg == WM_MDISETMENU && is_mdiclient(cpu, hwnd) && wp != 0 && hi(wp) == 0 {
-        // Queued from Win16 PostMessage with fRefresh != 0: return the Win16
-        // wParam and lParam as posted (32-bit HMENUs have MENU_BASE in hi(wp)).
-        return (msg, lo(wp), lp);
-    }
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
         | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY

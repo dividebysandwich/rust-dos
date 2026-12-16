@@ -29,7 +29,7 @@ rust-dos-lock shared --name probe-win32-mdi -- \
     --out results-win32.txt
 ```
 
-`results-win98se-86box.txt` concatenates both logs.
+`results-win98se-86box.txt` concatenates both logs verbatim.
 
 ## Results
 
@@ -45,10 +45,15 @@ rust-dos-lock shared --name probe-win32-mdi -- \
   when normal/restored, and `HIWORD = 1` when maximized.
 - `WM_MDISETMENU` with `wParam = 0, lParam = MAKELPARAM(hmenuFrame, hmenuWindow)`
   (and Win32 `WM_MDISETMENU(hmenuFrame, hmenuWindow)` in `prb32.c`):
-  - Always returns the previous (or current, when `hmenuFrame == 0` or
-    unchanged) frame menu handle (in `prb32.c`, `LOWORD(oldm)` matches
-    `hMain=0xB0` / `hAlt=0xB8`; the upper 16 bits carry Win9x's internal
-    16-bit thunk `DX` register).
+  - Returns the previous (or current, when `hmenuFrame == 0` or unchanged)
+    frame menu handle in `LOWORD(LRESULT)` (`setmenu_swap: raw=0x00B400B0`
+    with `hMain=0x00B0, hWin=0x00B4`; `prb32.c`: `0xDC00D8`, `0xE0`,
+    `0xE400E0`, `0xE400E0`, `0xDC00E0` with `hMain=0xD8, hWin=0xDC,
+    hAlt=0xE0, hAltWin=0xE4`). On Windows 98 SE, `HIWORD(LRESULT)` holds
+    the previous Window menu handle (or `0` when none was active);
+    `rust-dos` returns the frame `HMENU` cleanly per the Microsoft
+    Platform SDK (`ci.frame_menu`, which has `MENU_BASE = 0x0002_0000` in
+    the upper 16 bits, and `menu16(value) as u32` in Win16).
   - Replaces the frame menu only when `hmenuFrame != 0` and different from
     the current frame menu.
   - Always updates the Window popup menu to `hmenuWindow` (even when
@@ -64,17 +69,23 @@ rust-dos-lock shared --name probe-win32-mdi -- \
   (`altwin` 3 -> 6 after removing an item), and returns the current frame
   menu handle.
 - `WM_MDIREFRESHMENU` (`0x0234`) sent from 16-bit code refreshes the
-  Window menu (`win` 3 -> 6) and returns the 16-bit current frame menu.
-  During `WM_MDIDESTROY`, Windows 98 SE delivers `0x0234` (`wp=0, lp=0`)
-  to a 16-bit subclass of `MDIClient`.
-- `PostMessage(client, WM_MDISETMENU, 0, MAKELPARAM(hAltMenu, hAltWinMenu))`
-  returns `1`, `PeekMessage` reads `(wp=0, lo=hAltMenu, hi=hAltWinMenu)`,
-  and `DispatchMessage` switches the frame menu to `hAltMenu`.
-  `PostMessage(client, WM_MDISETMENU, 1, MAKELPARAM(hAltMenu, hAltWinMenu))`
-  returns `1` and `PeekMessage` reads `(msg=0x0230, wp=1, lo=hAltMenu, hi=hAltWinMenu)`.
-  `PostMessage(client, WM_MDIREFRESHMENU, 0, 0)` returns `1` and `PeekMessage`
-  reads `(msg=0x0234, wp=0, lo=0, hi=0)`. `PostMessage(client, WM_MDIGETACTIVE, 0, 0)`
-  returns `1`.
+  Window menu (`win` 3 -> 6) and returns the 16-bit current frame menu
+  with zero high word (`raw=0x000000B8`). During `WM_MDIDESTROY`,
+  Windows 98 SE delivers `0x0234` (`wp=0, lp=0`) to a 16-bit subclass of
+  `MDIClient`.
+- `PostMessage` + `PeekMessage` + `DispatchMessage` on `MDIClient`:
+  - `WM_MDISETMENU(0, MAKELPARAM(hAltMenu, hAltWinMenu))` returns `1`,
+    `PeekMessage` reads `(wp=0, lo_eq_alt=1, hi_eq_altwin=1)`, and
+    `DispatchMessage` switches the frame menu to `hAltMenu`.
+  - `WM_MDISETMENU(1, MAKELPARAM(hAltMenu, hAltWinMenu))` returns `1`,
+    `PeekMessage` reads `(msg=0x0230, wp=1, lo_eq_alt=1, hi_eq_altwin=1)`,
+    and `DispatchMessage` delivers `(msg=0x0230, wp=1, lo=184 [0xB8=hAlt],
+    hi=188 [0xBC=hAltWin])` to the 16-bit subclass `ClientSubProc` while
+    leaving the frame menu as `hMainMenu` (`cur_eq_main=1`).
+  - `WM_MDIREFRESHMENU(0, 0)` returns `1`, `PeekMessage` reads
+    `(msg=0x0234, wp=0, lo=0, hi=0)`, and `DispatchMessage` delivers
+    `(msg=0x0234, wp=0, lo=0, hi=0)` to `ClientSubProc` (`cur_eq_main=1`).
+  - `PostMessage(client, WM_MDIGETACTIVE, 0, 0)` returns `1`.
 - On a non-MDI window (`g_plain`), `SendMessage` (and `PostMessage` for
   `WM_MDIACTIVATE`) with valid or zero handles passes `WM_MDIACTIVATE`,
   `WM_MDIGETACTIVE`, `WM_MDISETMENU`, and `WM_MDIREFRESHMENU` through

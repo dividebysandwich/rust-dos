@@ -67,7 +67,9 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     mcs.szTitle = "C2";
     SendMessageA(g_client, WM_MDICREATE, 0, (LPARAM)&mcs);
 
-    fprintf(f, "w32_handles: hMain=0x%lX hAlt=0x%lX\n", (unsigned long)hMain, (unsigned long)hAlt);
+    fprintf(f, "w32_handles: hMain=0x%lX hWin=0x%lX hAlt=0x%lX hAltWin=0x%lX\n",
+            (unsigned long)hMain, (unsigned long)hWin,
+            (unsigned long)hAlt, (unsigned long)hAltWin);
     fprintf(f, "w32_before: win=%d altwin=%d\n", GetMenuItemCount(hWin), GetMenuItemCount(hAltWin));
 
     /* (hAlt, NULL) */
