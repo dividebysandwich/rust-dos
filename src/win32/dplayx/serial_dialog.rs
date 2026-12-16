@@ -21,7 +21,8 @@ const DPERR_USERCANCEL: u32 = 0x8877_0118;
 const OPEN: u32 = 0;
 const PROC: u32 = 1;
 
-const FIELDS: [(&str, &[(&str, u32)], usize); 5] = [
+type Field = (&'static str, &'static [(&'static str, u32)], usize);
+const FIELDS: [Field; 5] = [
     (
         "Port",
         &[("COM1", 1), ("COM2", 2), ("COM3", 3), ("COM4", 4)],

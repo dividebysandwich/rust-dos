@@ -99,7 +99,7 @@ impl Decoder {
 const TX_LIMIT: usize = 64 * 1024;
 const RX_LIMIT: usize = 32;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Channel {
     pub(super) owner: usize,
     pub(super) node: Mac,
