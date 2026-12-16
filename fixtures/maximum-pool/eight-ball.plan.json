@@ -39,11 +39,30 @@
  },
  "stops": [
   {
-   "ms": 27000,
+   "ms": 1000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "313591fbf7cb0c83c8edca47",
+     "label": "menu",
+     "timeout_ms": 65000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 70000
+   },
    "shot": "idle-menu-before"
   },
   {
-   "ms": 32000,
+   "after": {
+    "wait": "menu",
+    "ms": 6000,
+    "limit_ms": 75000
+   },
    "shot": "menu",
    "input": [
     {
@@ -51,11 +70,21 @@
      "action": "click",
      "x": 590,
      "y": 493
+    },
+    {
+     "type": "wait_frame",
+     "hash": "c7ac0ebcd7bbc37f8477c0cc",
+     "label": "quick-tip",
+     "timeout_ms": 35000
     }
    ]
   },
   {
-   "ms": 45000,
+   "after": {
+    "wait": "quick-tip",
+    "ms": 500,
+    "limit_ms": 115000
+   },
    "shot": "table-or-tip",
    "input": [
     {
@@ -63,11 +92,21 @@
      "action": "click",
      "x": 512,
      "y": 313
+    },
+    {
+     "type": "wait_frame",
+     "hash": "a0939749ba9467d222993fd4",
+     "label": "table",
+     "timeout_ms": 9000
     }
    ]
   },
   {
-   "ms": 47000,
+   "after": {
+    "wait": "table",
+    "ms": 1000,
+    "limit_ms": 130000
+   },
    "shot": "table",
    "input": [
     {
@@ -119,11 +158,19 @@
    ]
   },
   {
-   "ms": 48600,
+   "after": {
+    "wait": "table",
+    "ms": 2600,
+    "limit_ms": 135000
+   },
    "shot": "break"
   },
   {
-   "ms": 60000,
+   "after": {
+    "wait": "table",
+    "ms": 14000,
+    "limit_ms": 150000
+   },
    "shot": "settled"
   }
  ]

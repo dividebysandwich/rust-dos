@@ -21,11 +21,15 @@ breaks the rack. The stationary menu exercises the Win32 idle proof:
 it polls for messages, reads the active window and its minimized
 state, and checks the multimedia clock.
 
-On main 0385a72c0, the 27 to 32 s interval at the menu has 74,351,427
-unlinked recompiler exits and no successful idle proofs. The two
-menu captures have the same XXH3-128 hash
-`e1415777ca087546d27d274c0f643d97`. The table at 47 s is
-`ebb6532f60d2548b531e091334d7ece6`, the break at 48.6 s is
-`b3687597677e585cd97a543467c07f60` and the settled table at 60 s is
-`500ec4578cc6c5a45e20891a36799fde`. Win32 call totals include the
-passes that the idle evaluator accounts for when it skips them.
+The menu, Quick Tip and pre-break table waits use the stable frame
+hashes of the screens the player acts on. On main 0385a72c0, the
+waits were met at 9.544, 18.380 and 19.000 emulated seconds.
+
+Between one and six emulated seconds after the menu wait, main records
+74,351,499 unlinked recompiler exits and no successful idle proofs.
+The two menu captures have the same XXH3-128 hash
+`e1415777ca087546d27d274c0f643d97`. The table one second after its
+wait is `4f6c86a426b64e12064bddc6bd6be819`, the break after 2.6 s
+is `bbdc0c4bc62c2a6dfafd083ad5f1e3cc` and the settled table after
+14 s is `4ebaf98f6f564831d213de330abf6e57`. Win32 call totals include
+the passes that the idle evaluator accounts for when it skips them.
