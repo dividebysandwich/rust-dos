@@ -295,9 +295,14 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
             {"past_x_pos",  20,  2, 24,  6},
             {"neg_orig_z",  -2, -2, -2, -2},
             {"neg_orig_p",  -2, -2,  4,  4},
+            {"neg_off_lt",  -6, -6, -2, -2},
+            {"neg_off_eq",  -4, -4,  0,  0},
+            {"neg_neg_ext", -2, -2, -4, -4},
+            {"over_in",     10,  2, 20,  8},
+            {"over_neg",    -2, -2, 24, 20},
         };
         int ci;
-        for (ci = 0; ci < 12; ci++) {
+        for (ci = 0; ci < 17; ci++) {
             rsrc.left = 0; rsrc.top = 0; rsrc.right = 6; rsrc.bottom = 4;
             rdst.left = 1; rdst.top = 2; rdst.right = 26; rdst.bottom = 20;
             SendMessage(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
@@ -341,7 +346,7 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                      rdst.left, rdst.top, rdst.right, rdst.bottom);
             put(g_line);
         }
-        MoveWindow(w2, 0, 0, 40, 30, FALSE);
+        MoveWindow(w2, 0, 0, 44, 34, FALSE);
         memset(&rp, 0, sizeof(rp));
         rp.rc.left = 2; rp.rc.top = 2; rp.rc.right = -1; rp.rc.bottom = -1;
         merr = mciSendCommand(dev, MCI_PUT, MCI_DGV_RECT | MCI_DGV_PUT_DEST, (DWORD)(LPVOID)&rp);

@@ -57,22 +57,24 @@ rust-dos-lock shared --name probe-mciwnd-create -- \
   produce identical results in Win16 and Win32 (probing from distinct
   prior rects `src=0,0,6,4` in `16x12` AVI and `dst=1,2,26,20` [`25x18`]
   in `40x30` client):
-  - `MCI_DGV_PUT_SOURCE`: origins at or past media extent (`at_w_zero`
-    `16,0`, `at_w_pos` `16,0,4,4`, `at_h_pos` `0,12,4,4`, `past` `20,20`,
-    `past_pos` `20,20,4,4`, `past_x_pos` `20,2,4,4`) return `282`
-    (`MCIERR_OUTOFRANGE`) and keep `0,0,6,4`; negative origins clamp to
-    `0` (`neg_orig_z` `-2,-2,0,0` -> `0,0,16,12`; `neg_orig_p`
-    `-2,-2,6,6` -> `0,0,4,4`); otherwise non-positive width/height is
-    replaced per-axis with remaining media extent (`mw - x`, `mh - y`):
-    `inv` and `zero` -> `2,2,14,10`, `neg_h` -> `2,2,8,10`, `neg_w` ->
-    `2,2,14,6`.
+  - `MCI_DGV_PUT_SOURCE`: non-positive width/height extends to the media
+    right/bottom edge (`mw`, `mh`), then the rectangle is intersected with
+    `[0, 0, mw, mh]`; an empty intersection returns `282`
+    (`MCIERR_OUTOFRANGE`) and keeps `0,0,6,4` (`at_w_zero` `16,0`,
+    `at_w_pos` `16,0,4,4`, `at_h_pos` `0,12,4,4`, `past` `20,20`,
+    `past_pos` `20,20,4,4`, `past_x_pos` `20,2,4,4`, `neg_off_lt`
+    `-6,-6,4,4`, `neg_off_eq` `-4,-4,4,4`). Otherwise the intersected
+    rectangle is stored (`inv`/`zero` -> `2,2,14,10`, `neg_h` ->
+    `2,2,8,10`, `neg_w` -> `2,2,14,6`, `neg_orig_z`/`neg_neg_ext` ->
+    `0,0,16,12`, `neg_orig_p` `-2,-2,6,6` -> `0,0,4,4`, `over_in`
+    `10,2,10,6` -> `10,2,6,6`, `over_neg` `-2,-2,26,22` -> `0,0,16,12`).
   - `MCI_DGV_PUT_DESTINATION`: non-positive width/height is replaced
     per-axis with the current destination width/height (`25x18`, distinct
     from `16x12` media and `40x30` client): `inv` and `zero` ->
     `2,2,25,18`, `neg_h` -> `2,2,8,18`, `neg_w` -> `2,2,25,6`, `past` ->
-    `20,20,25,18`, `at_w_zero` -> `16,0,25,18`, `neg_orig_z` ->
-    `-2,-2,25,18`; `after_move` (when `MoveWindow` kept `40x30` and
-    previous dest was `6x6`) -> `2,2,6,6`.
+    `20,20,25,18`, `at_w_zero` -> `16,0,25,18`, `neg_orig_z`/`neg_neg_ext`
+    -> `-2,-2,25,18`; after resizing `w2` to `44x34` (`WM_SIZE` resets
+    `dest` to the client area), `after_move` -> `2,2,44,34`.
 - `MoveWindow` after `PUT_DEST` resets the destination rectangle to the
   client area (`0,0,40,30`), while `PUT_SOURCE` leaves client size
   unchanged (`cli=40,30`). With `MCIWNDF_NOAUTOSIZEMOVIE` (alone or

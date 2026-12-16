@@ -1343,27 +1343,22 @@ fn put(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         let whole = media(cpu, i).map_or([0; 4], |m| [0, 0, m.width as i32, m.height as i32]);
         video(cpu, i).source = match rect {
             Some([x, y, w, h]) if !is_mpeg(cpu, i) => {
-                // AVIVideo (Windows 98 SE MCIAVI): reject source origins at or
-                // past the media extent with MCIERR_OUTOFRANGE (282), clamp
-                // negative origins to 0 (reducing positive extents), and
-                // replace non-positive width/height with the remaining extent
+                // AVIVideo (Windows 98 SE MCIAVI): non-positive w/h reaches
+                // the media right/bottom edge, then intersect with [0,0,mw,mh];
+                // empty intersection returns MCIERR_OUTOFRANGE (282)
                 // (fixtures/probe-mciwnd-create). MPEGVideo wasn't probed and
                 // stores the rectangle as given.
                 let [_, _, mw, mh] = whole;
-                if x >= mw || y >= mh {
+                let right = if w <= 0 { mw } else { x.saturating_add(w) };
+                let bottom = if h <= 0 { mh } else { y.saturating_add(h) };
+                let x0 = x.max(0);
+                let y0 = y.max(0);
+                let x1 = right.min(mw);
+                let y1 = bottom.min(mh);
+                if x0 >= x1 || y0 >= y1 {
                     return MCIERR_OUTOFRANGE;
                 }
-                let (x, w) = if x < 0 {
-                    (0, if w <= 0 { mw } else { (x + w).max(0) })
-                } else {
-                    (x, if w <= 0 { mw - x } else { w })
-                };
-                let (y, h) = if y < 0 {
-                    (0, if h <= 0 { mh } else { (y + h).max(0) })
-                } else {
-                    (y, if h <= 0 { mh - y } else { h })
-                };
-                [x, y, w, h]
+                [x0, y0, x1 - x0, y1 - y0]
             }
             Some(r) => r,
             None => whole,

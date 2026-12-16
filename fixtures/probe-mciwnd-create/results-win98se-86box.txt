@@ -1,8 +1,8 @@
 === PRBMCI16 ===
 w16_sm_cxmin=112
 w16_reg=1
-w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,11764,2,16449
-w16_empty_dst: ret=0 dst=0,11764,2,16449
+w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,9460,2,14145
+w16_empty_dst: ret=0 dst=0,9460,2,14145
 w16_empty_put: src_ret=0 dst_ret=0
 w16_timers_def: active=500 inactive=2000
 w16_timers_set: ret1=0 ret2=0 active=123 inactive=456
@@ -57,7 +57,22 @@ w16_wndput_neg_orig_z: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,23,16
 w16_mciput_src_neg_orig_p: err=0 xywh=0,0,4,4
 w16_mciput_dst_neg_orig_p: err=0 xywh=-2,-2,6,6
 w16_wndput_neg_orig_p: sret=0 dret=0 src=0,0,4,4 dst=-2,-2,4,4
-w16_mciput_dst_after_move: err=0 xywh=2,2,6,6
+w16_mciput_src_neg_off_lt: err=282 xywh=0,0,6,4
+w16_mciput_dst_neg_off_lt: err=0 xywh=-6,-6,4,4
+w16_wndput_neg_off_lt: sret=282 dret=0 src=0,0,6,4 dst=-6,-6,-2,-2
+w16_mciput_src_neg_off_eq: err=282 xywh=0,0,6,4
+w16_mciput_dst_neg_off_eq: err=0 xywh=-4,-4,4,4
+w16_wndput_neg_off_eq: sret=282 dret=0 src=0,0,6,4 dst=-4,-4,0,0
+w16_mciput_src_neg_neg_ext: err=0 xywh=0,0,16,12
+w16_mciput_dst_neg_neg_ext: err=0 xywh=-2,-2,25,18
+w16_wndput_neg_neg_ext: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,23,16
+w16_mciput_src_over_in: err=0 xywh=10,2,6,6
+w16_mciput_dst_over_in: err=0 xywh=10,2,10,6
+w16_wndput_over_in: sret=0 dret=0 src=10,2,16,8 dst=10,2,20,8
+w16_mciput_src_over_neg: err=0 xywh=0,0,16,12
+w16_mciput_dst_over_neg: err=0 xywh=-2,-2,26,22
+w16_wndput_over_neg: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,24,20
+w16_mciput_dst_after_move: err=0 xywh=2,2,44,34
 w16_timer_after_close: active=333 inactive=444
 w16_border_avi: cli=104,12 win=106,14
 w16_border_zoom200: cli=208,24 win=210,26
@@ -139,7 +154,22 @@ w32_wndput_neg_orig_z: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,23,16
 w32_mciput_src_neg_orig_p: err=0 xywh=0,0,4,4
 w32_mciput_dst_neg_orig_p: err=0 xywh=-2,-2,6,6
 w32_wndput_neg_orig_p: sret=0 dret=0 src=0,0,4,4 dst=-2,-2,4,4
-w32_mciput_dst_after_move: err=0 xywh=2,2,6,6
+w32_mciput_src_neg_off_lt: err=282 xywh=0,0,6,4
+w32_mciput_dst_neg_off_lt: err=0 xywh=-6,-6,4,4
+w32_wndput_neg_off_lt: sret=282 dret=0 src=0,0,6,4 dst=-6,-6,-2,-2
+w32_mciput_src_neg_off_eq: err=282 xywh=0,0,6,4
+w32_mciput_dst_neg_off_eq: err=0 xywh=-4,-4,4,4
+w32_wndput_neg_off_eq: sret=282 dret=0 src=0,0,6,4 dst=-4,-4,0,0
+w32_mciput_src_neg_neg_ext: err=0 xywh=0,0,16,12
+w32_mciput_dst_neg_neg_ext: err=0 xywh=-2,-2,25,18
+w32_wndput_neg_neg_ext: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,23,16
+w32_mciput_src_over_in: err=0 xywh=10,2,6,6
+w32_mciput_dst_over_in: err=0 xywh=10,2,10,6
+w32_wndput_over_in: sret=0 dret=0 src=10,2,16,8 dst=10,2,20,8
+w32_mciput_src_over_neg: err=0 xywh=0,0,16,12
+w32_mciput_dst_over_neg: err=0 xywh=-2,-2,26,22
+w32_wndput_over_neg: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,24,20
+w32_mciput_dst_after_move: err=0 xywh=2,2,44,34
 w32_timer_after_close: active=333 inactive=444
 w32_border_avi: cli=104,12 win=106,14
 w32_border_zoom200: cli=208,24 win=210,26

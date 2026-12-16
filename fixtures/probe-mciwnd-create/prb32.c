@@ -176,9 +176,14 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
             {"past_x_pos",  20,  2, 24,  6},
             {"neg_orig_z",  -2, -2, -2, -2},
             {"neg_orig_p",  -2, -2,  4,  4},
+            {"neg_off_lt",  -6, -6, -2, -2},
+            {"neg_off_eq",  -4, -4,  0,  0},
+            {"neg_neg_ext", -2, -2, -4, -4},
+            {"over_in",     10,  2, 20,  8},
+            {"over_neg",    -2, -2, 24, 20},
         };
         int ci;
-        for (ci = 0; ci < 12; ci++) {
+        for (ci = 0; ci < 17; ci++) {
             rsrc.left = 0; rsrc.top = 0; rsrc.right = 6; rsrc.bottom = 4;
             rdst.left = 1; rdst.top = 2; rdst.right = 26; rdst.bottom = 20;
             SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
@@ -219,8 +224,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                     rsrc.left, rsrc.top, rsrc.right, rsrc.bottom,
                     rdst.left, rdst.top, rdst.right, rdst.bottom);
         }
-        /* Also test MCI_PUT dest non-positive right after MoveWindow (40x30) with no prior PUT_DEST */
-        MoveWindow(w2, 0, 0, 40, 30, FALSE);
+        /* Resize to 44x34 (distinct from 40x30) so WM_SIZE resets dest to client, then non-positive MCI_PUT */
+        MoveWindow(w2, 0, 0, 44, 34, FALSE);
         memset(&rp, 0, sizeof(rp));
         rp.rc.left = 2; rp.rc.top = 2; rp.rc.right = -1; rp.rc.bottom = -1;
         merr = mciSendCommandA(dev, MCI_PUT, MCI_DGV_RECT | MCI_DGV_PUT_DEST, (DWORD)&rp);
