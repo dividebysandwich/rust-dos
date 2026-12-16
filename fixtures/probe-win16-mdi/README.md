@@ -95,6 +95,37 @@ rust-dos-lock shared --name probe-win32-mdi -- \
   `WM_MDIGETACTIVE`, `WM_MDISETMENU`, and `WM_MDIREFRESHMENU` through
   untouched (`0x12345678` returned).
 
+## Switching maximized children
+
+`mdisw.c` makes two Win16 MDI children on stock Windows 98 SE in 86Box.
+It sends `WM_MDIMAXIMIZE`, `WM_MDIACTIVATE`, and `WM_MDINEXT` to the
+client, with the old child maximized, and records the child callbacks.
+The controls maximize a child that is already maximized and switch
+between children from normal state. The probe also queries
+`WM_MDIGETACTIVE` in each activation callback.
+
+Build with Open Watcom 2.0 and run against the standard probe machine:
+
+```sh
+sh build-switch.sh
+rust-dos-lock shared --name probe-win16-mdi-switch -- \
+    python ../../tools/guest_probe.py \
+    --kind windows --image w98se.img \
+    --put 'mdisw.exe=C:\PRB\MDISW.EXE' \
+    --run 'C:\PRB\MDISW.EXE' --log 'C:\PRB\MDISW.TXT' --done done \
+    --out results-switch-win98se-86box.txt
+```
+
+Every switch in `results-switch-win98se-86box.txt` delivers one
+`WM_MDIACTIVATE` to the old child, followed by a focus transfer and one
+`WM_MDIACTIVATE` to the new child. The old child still reads itself as
+active. When switching away from a maximized child with
+`WM_MDIACTIVATE` or `WM_MDINEXT`, the target receives a second
+`WM_CHILDACTIVATE` and already reads itself as active during it.
+Maximizing a different child produces one `WM_CHILDACTIVATE` in both
+the maximized and normal cases. Maximizing the already maximized
+active child produces neither activation message.
+
 ## API references
 
 - Microsoft Windows 3.1 SDK Programmer's Reference, Volume 3: Messages,

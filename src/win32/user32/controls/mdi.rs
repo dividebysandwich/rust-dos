@@ -704,7 +704,6 @@ fn child_activate(cpu: &mut Cpu, t: &mut Task, client: u32, child: u32) -> Ops {
         ops.send(cpu, prev, WM_MDIACTIVATE, prev, child);
     }
     ops.op(I_SWITCH, &[client, child, 0]);
-    ops.op(I_SET_ACTIVE, &[client, child]);
     ops.op(I_REFRESH_NOW, &[client]);
     if active_frame {
         ops.send(cpu, child, WM_NCACTIVATE, 1, 0);
@@ -727,10 +726,15 @@ fn switch_child(cpu: &mut Cpu, client: u32, to: u32, activate: bool) -> Ops {
         return ops;
     };
     let prev = ci.active;
+    if !activate {
+        // The old child has been notified. Publish the new active child
+        // before positioning can call its window procedure again.
+        ops.op(I_SET_ACTIVE, &[client, to]);
+    }
     if to == prev || to == 0 {
         return ops;
     }
-    let flags = SWP_NOMOVE | SWP_NOSIZE;
+    let flags = SWP_NOMOVE | SWP_NOSIZE | if activate { 0 } else { SWP_NOACTIVATE };
     if zoomed(cpu, prev) {
         ops.send(cpu, prev, WM_SETREDRAW, 0, 0);
         ops.call(cpu, "ShowWindow", &[prev, SW_RESTORE]);
@@ -738,7 +742,6 @@ fn switch_child(cpu: &mut Cpu, client: u32, to: u32, activate: bool) -> Ops {
         ops.call(cpu, "SetWindowPos", &[to, HWND_TOP, 0, 0, 0, 0, flags]);
         ops.call(cpu, "ShowWindow", &[to, SW_MAXIMIZE]);
     }
-    let flags = flags | if activate { 0 } else { SWP_NOACTIVATE };
     ops.call(cpu, "SetWindowPos", &[to, HWND_TOP, 0, 0, 0, 0, flags]);
     ops
 }

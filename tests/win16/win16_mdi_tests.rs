@@ -281,6 +281,35 @@ fn win16_mdi_activate_getactive_and_setmenu_translate() {
     check_act(&mut code, 3, C2, 0, C1, Some(C2), 32);
     check_act(&mut code, 4, C1, 1, C1, Some(C2), 36);
 
+    // Maximizing C2 while C1 is maximized delivers one deactivation
+    // and one activation, even if window positioning re-enters USER.
+    push_mem(&mut code, CLIENT);
+    code.push(WM_MDIMAXIMIZE);
+    push_mem(&mut code, C1);
+    code.push(0).push(0).call("USER", 111);
+    push_mem(&mut code, CLIENT);
+    code.push(WM_MDIMAXIMIZE);
+    push_mem(&mut code, C2);
+    code.push(0).push(0).call("USER", 111);
+    expect_mem_val(&mut code, ACT_COUNT, 7, 44);
+    check_act(&mut code, 5, C1, 0, C2, Some(C1), 45);
+    check_act(&mut code, 6, C2, 1, C2, Some(C1), 49);
+
+    // Directly activating C1 also switches a maximized pair once.
+    code.emit(&[0xC7, 0x06, lo(ACT_COUNT), hi(ACT_COUNT), 0, 0]);
+    push_mem(&mut code, CLIENT);
+    code.push(WM_MDIACTIVATE);
+    push_mem(&mut code, C1);
+    code.push(0).push(0).call("USER", 111);
+    expect_mem_val(&mut code, ACT_COUNT, 2, 53);
+    check_act(&mut code, 0, C2, 0, C1, Some(C2), 54);
+    check_act(&mut code, 1, C1, 1, C1, Some(C2), 58);
+
+    push_mem(&mut code, CLIENT);
+    code.push(WM_MDIRESTORE);
+    push_mem(&mut code, C1);
+    code.push(0).push(0).call("USER", 111);
+
     // WM_MDISETMENU swap: wParam=0, lParam=MAKELONG(ALT_MENU, ALT_WIN) -> returns MAIN_MENU.
     push_mem(&mut code, CLIENT);
     code.push(WM_MDISETMENU).push(0);
