@@ -97,6 +97,28 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     filtered(out, "move+button, button peek", "b", WM_LBUTTONDOWN);
     filtered(out, "move+key, button peek", "a", WM_LBUTTONDOWN);
     filtered(out, "move+button, key peek", "b", WM_KEYDOWN);
+    {
+        MSG msg;
+        int got;
+        HWND w2 = CreateWindow("STATIC", "Other", WS_VISIBLE | WS_POPUP,
+            0, 410, 100, 50, NULL, NULL, inst, NULL);
+        SetActiveWindow(w);
+        SetFocus(w);
+        drain();
+        WinExec("C:\\INJECT.EXE a", SW_HIDE);
+        settle(750);
+        SetFocus(w2);
+        got = PeekMessage(&msg, NULL, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE);
+        fprintf(out, "key, focus moved got=%d", got);
+        if (got)
+            fprintf(out, " msg=%04x target=%s", msg.message,
+                msg.hwnd == w2 ? "new" : msg.hwnd == w ? "old" : "other");
+        fputc('\n', out);
+        WinExec("C:\\INJECT.EXE r", SW_HIDE);
+        settle(750);
+        drain();
+        DestroyWindow(w2);
+    }
     fprintf(out, "done\n");
     fclose(out);
     return 0;

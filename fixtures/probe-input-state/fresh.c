@@ -458,6 +458,24 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         found = GetMessage(&m, NULL, 0, 0);
         report("move over B, get all", found, &m);
     }
+    {
+        MSG m;
+        BOOL found;
+        DWORD before, after;
+        queue(0);
+        before = GetQueueStatus(QS_ALLINPUT);
+        SetCursorPos(470, 100);
+        Sleep(80);
+        found = GetMessage(&m, NULL, 0, 0);
+        after = GetQueueStatus(QS_ALLINPUT);
+        fprintf(out, "timer check before=%08lx got=%04x after=%08lx",
+            before, found ? m.message : 0, after);
+        found = PeekMessage(&m, NULL, WM_TIMER, WM_TIMER, PM_REMOVE);
+        fprintf(out, " timer=%d", !!found);
+        if (found)
+            fprintf(out, ":%c/%lu", who(m.hwnd), m.wParam);
+        fprintf(out, " last=%08lx\n", GetQueueStatus(QS_ALLINPUT));
+    }
     drain();
     fprintf(out, "done\n");
     fclose(out);

@@ -7,4 +7,5 @@ move+key, key peek got=1 input=0,0 queue=00030000
 move+button, button peek got=1 input=0,0 queue=00060000
 move+key, button peek got=0 input=1,0 queue=00030000
 move+button, key peek got=0 input=1,0 queue=00060000
+key, focus moved got=1 msg=0100 target=new
 done

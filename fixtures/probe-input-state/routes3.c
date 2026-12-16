@@ -392,6 +392,109 @@ static void last_window_case(const char *label, int up)
     key_read("  again");
 }
 
+static unsigned key_state(void)
+{
+    return (unsigned)GetKeyState('A') & 0xffff;
+}
+
+/* A key read, its window goes as the thread's last, and the up comes
+ * with no window to take it; then a new window takes the foreground. */
+static void lost_up_case(void)
+{
+    MSG m;
+    root = CreateWindow("Route3", "Lost", WS_VISIBLE | WS_POPUP,
+        0, 0, 300, 200, NULL, NULL, instance, NULL);
+    SetForegroundWindow(root);
+    SetFocus(root);
+    drain();
+    keybd_event('A', 30, 0, 0);
+    Sleep(100);
+    key_read("lost up, down read");
+    DestroyWindow(root);
+    keybd_event('A', 30, KEYEVENTF_KEYUP, 0);
+    Sleep(100);
+    fprintf(out, "  gone=%04x async=%04x", key_state(),
+        (unsigned)GetAsyncKeyState('A') & 0x8000);
+    root = CreateWindow("Route3", "New", WS_VISIBLE | WS_POPUP,
+        0, 0, 300, 200, NULL, NULL, instance, NULL);
+    fprintf(out, " created=%04x", key_state());
+    SetForegroundWindow(root);
+    fprintf(out, " fg=%d now=%04x", GetForegroundWindow() == root,
+        key_state());
+    PeekMessage(&m, NULL, WM_USER, WM_USER, PM_NOREMOVE);
+    fprintf(out, " peeked=%04x\n", key_state());
+    DestroyWindow(root);
+    root = NULL;
+}
+
+/* A key for a window that then is hidden, so the thread has no active
+ * window and no focus while the window lives. */
+static void hidden_case(void)
+{
+    root = CreateWindow("Route3", "Hidden", WS_VISIBLE | WS_POPUP,
+        0, 0, 300, 200, NULL, NULL, instance, NULL);
+    SetForegroundWindow(root);
+    SetFocus(root);
+    drain();
+    keybd_event('A', 30, 0, 0);
+    Sleep(100);
+    ShowWindow(root, SW_HIDE);
+    fprintf(out, "hidden active=%c ", who(GetActiveWindow()));
+    key_read("key for a hidden window");
+    keybd_event('A', 30, KEYEVENTF_KEYUP, 0);
+    Sleep(80);
+    key_read("  then up");
+    DestroyWindow(root);
+    root = NULL;
+}
+
+static UINT recorded[4];
+static int records;
+
+static LRESULT CALLBACK record(int code, WPARAM wp, LPARAM lp)
+{
+    if (code == HC_ACTION) {
+        const EVENTMSG *e = (const EVENTMSG *)lp;
+        if (e->message >= WM_KEYFIRST && e->message <= WM_KEYLAST &&
+            records < 4)
+            recorded[records++] = e->message;
+    }
+    return CallNextHookEx(NULL, code, wp, lp);
+}
+
+/* What WH_JOURNALRECORD records for a key, with the focus on the
+ * window or on nothing. */
+static void journal_case(const char *label, int focus)
+{
+    MSG m;
+    HHOOK h;
+    int i;
+    root = CreateWindow("Route3", "Journal", WS_VISIBLE | WS_POPUP,
+        0, 0, 300, 200, NULL, NULL, instance, NULL);
+    SetForegroundWindow(root);
+    SetFocus(focus ? root : NULL);
+    drain();
+    records = 0;
+    h = SetWindowsHookEx(WH_JOURNALRECORD, record, instance, 0);
+    keybd_event('A', 30, 0, 0);
+    keybd_event('A', 30, KEYEVENTF_KEYUP, 0);
+    for (i = 0; i < 10; i++) {
+        PeekMessage(&m, NULL, WM_USER, WM_USER, PM_NOREMOVE);
+        Sleep(20);
+    }
+    if (h)
+        UnhookWindowsHookEx(h);
+    fprintf(out, "%s hook=%d records=%d", label, h != NULL, records);
+    for (i = 0; i < records; i++)
+        fprintf(out, " %04x", recorded[i]);
+    fprintf(out, " read");
+    while (PeekMessage(&m, NULL, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE))
+        fprintf(out, " %04x", m.message);
+    fputc('\n', out);
+    DestroyWindow(root);
+    root = NULL;
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     WNDCLASS wc;
@@ -526,6 +629,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     key_read("  then up");
     last_window_case("down, last window gone", 0);
     last_window_case("down and up, last window gone", 1);
+    lost_up_case();
+    hidden_case();
+    journal_case("journal, focus", 1);
+    journal_case("journal, no focus", 0);
     fprintf(out, "done\n");
     fclose(out);
     return 0;

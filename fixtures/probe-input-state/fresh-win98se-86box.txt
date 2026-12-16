@@ -1,5 +1,5 @@
 hook=1 worked=1 kbd hook posts, peek all found=1 msg=0100 hwnd=A new=0038 status=00380038
-hook=1 worked=1 kbd hook posts, peek keys found=1 msg=0100 hwnd=A new=0038 status=00380038
+hook=1 worked=1 kbd hook posts, peek keys found=1 msg=0100 hwnd=A new=0028 status=00280028
 hook=1 worked=1 kbd hook posts and rejects, peek keys found=0 new=0038 status=00380038
 hook=1 worked=1 mouse hook posts, peek all found=1 msg=0204 hwnd=A new=0038 status=00380038
 worked=1 hit test posts, peek all found=1 msg=0204 hwnd=A new=0038 status=00380038
@@ -53,4 +53,5 @@ move and click K, move over B, peek B once found=1 msg=0200 hwnd=B new=0002 stat
 move over B, key, read move found=1 msg=0200 hwnd=B new=0001 status=00030001
 nc move over B, read all found=1 msg=00a0 hwnd=B new=0002 status=00000002
 move over B, get all found=1 msg=0200 hwnd=B new=0002 status=00100002
+timer check before=00100000 got=0200 after=00100002 timer=0 last=00100000
 done

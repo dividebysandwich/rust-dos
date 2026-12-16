@@ -256,8 +256,12 @@ none, and while another thread of the process has the foreground; the
 key state after input a hook or a scan threw away; the buttons of
 clicks queued before the first read, in turn and out of order; clicks
 that no window of the thread can take, peeked and read; and children
-that answer WM_NCHITTEST with HTTRANSPARENT. A GetKeyState value's low
-bit is the key's toggle, which depends on the earlier cases.
+that answer WM_NCHITTEST with HTTRANSPARENT; the key state after a key
+up that came with no window to take it; and what WH_JOURNALRECORD
+records. A GetKeyState value's low bit is the key's toggle, which
+depends on the earlier cases. In fresh.c, whether the timer that "kbd
+hook posts, peek keys" sets is new depends on timing: one run gave
+0038, another 0028.
 
 ```
 wcl386 -q -bt=nt -l=nt_win -fe=fresh.exe fresh.c
@@ -293,7 +297,12 @@ routes3-win98se-86box.txt.
   for the new focus. A key for the thread's last window, gone before the
   read, isn't returned, and GetKeyState has the key down after the read
   but not right after DestroyWindow. A down and an up queued before the
-  window went leave the key up.
+  window went leave the key up. So is a key for a window that lives but
+  was hidden, leaving the thread with no active window. An up that
+  comes with no window of the thread leaves the key down, also once a
+  new window takes the foreground. No key reached WH_JOURNALRECORD's
+  hook; the reads that followed got WM_KEYDOWN with the focus on the
+  window and WM_SYSKEYDOWN with none.
 - Keys and clicks a hook throws away move the key state, and so do
   clicks through a transparent popup with no window of the thread below
   it, which a PM_NOREMOVE peek throws away too. A click for a disabled
@@ -302,6 +311,9 @@ routes3-win98se-86box.txt.
   click away and keeps its class in the high word of GetQueueStatus,
   and a PM_NOREMOVE peek leaves it queued, so it is read once the
   window is enabled.
+- "timer check" in fresh.c finds QS_TIMER in the high word of
+  GetQueueStatus after the earlier cases, with no WM_TIMER to read and
+  none of the probe's timers alive.
 - A click's wParam has the buttons of the thread's key state as the
   thread reads it: a PM_NOREMOVE peek gives none, and a left down read
   ahead of a right down queued before it gives MK_LBUTTON. So on an
@@ -313,4 +325,7 @@ routes3-win98se-86box.txt.
 The user16 probe adds four cases, with INJECT.EXE's `a` (a key) and
 `b` (a button): with a move queued, a PM_NOREMOVE peek filtered to keys
 or buttons that finds the key or button makes GetInputState return
-FALSE, and one that finds nothing leaves the key or button new.
+FALSE, and one that finds nothing leaves the key or button new. A fifth,
+"key, focus moved", queues a key and moves the focus to a second window
+before the read, which gets the key for the second window, as a Win32
+thread does.

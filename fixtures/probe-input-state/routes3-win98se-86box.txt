@@ -53,4 +53,10 @@ down, last window gone fg=1 before=0001 after=0001 read focus=0 got=0 state=ff80
   again focus=0 got=0 state=ff80
 down and up, last window gone fg=1 before=0000 after=0000 read focus=0 got=0 state=0001
   again focus=0 got=0 state=0001
+lost up, down read focus=R got=1 msg=0100 target=R state=ff80
+  gone=ff80 async=0000 created=ff80 fg=1 now=ff80 peeked=ff80
+hidden active=0 key for a hidden window focus=0 got=0 state=ff81
+  then up focus=0 got=0 state=ff81
+journal, focus hook=1 records=0 read 0100 0101
+journal, no focus hook=1 records=0 read 0104 0105
 done
