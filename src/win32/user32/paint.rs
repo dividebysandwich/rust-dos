@@ -21,8 +21,8 @@
 use super::message::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT};
 use super::sysparams::{self, COLOR_BACKGROUND, COLOR_BTNFACE, COLOR_WINDOW};
 use super::window::{
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD,
-    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CLIPCHILDREN,
+    WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
 };
 use super::{
     DESKTOP, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of, set_error, user,
@@ -1828,7 +1828,7 @@ fn begin_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// Either sibling may be transparent. Pending paints of a sibling's
 /// children don't defer this paint.
 fn synchronous_paint_blocked(state: &State, hwnd: u32, window: &Window) -> bool {
-    window.style & WS_CHILD != 0
+    state.is_child_window(hwnd)
         && window.ex_style & WS_EX_TRANSPARENT != 0
         && super::window::siblings_below(state, hwnd).iter().any(|&h| {
             state.window(h).is_some_and(|sibling| {
@@ -1870,7 +1870,7 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let needs = needs_paint(w);
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
             t.set(V_AT, at as u32 + 1);
-            // Windows 98 leaves a transparent window pending when a
+            // Windows 98 leaves a transparent child pending when a
             // sibling underneath it still needs painting. The walk
             // continues with the remaining windows without revisiting
             // the one it skipped, even if it then paints the sibling.

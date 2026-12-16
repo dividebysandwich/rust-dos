@@ -4141,7 +4141,9 @@ fn a_popup_that_saves_bits_has_what_changed_under_it_painted() {
 fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
     use Arg::*;
     const WS_EX_TRANSPARENT: u32 = 0x20;
+    const WS_POPUP: u32 = 0x8000_0000;
     const RDW_INVALIDATE: u32 = 0x0001;
+    const RDW_INTERNALPAINT: u32 = 0x0002;
     const RDW_NOCHILDREN: u32 = 0x0040;
     let window = |ex, x| {
         call(
@@ -4221,6 +4223,83 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
         let r = results(&cpu, at, calls.len());
         assert_eq!(&r[9..11], &[(dirty == 2) as u32, (dirty == 3) as u32]);
         assert_eq!(r[12], pending, "foreground paint with window {dirty} dirty");
+    }
+
+    // A lower sibling with only RDW_INTERNALPAINT (no update region)
+    // still defers the transparent child.
+    let internal_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("ValidateRect", &[Res(0), I(0)]),
+        call("ValidateRect", &[Res(1), I(0)]),
+        call("ValidateRect", &[Res(2), I(0)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("RedrawWindow", &[Res(2), I(0), I(0), I(RDW_INTERNALPAINT)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_internal_sibling", &d, &internal_calls);
+    let r = results(&cpu, at, internal_calls.len());
+    assert_eq!(r[8], 0, "lower sibling has no update region");
+    assert_eq!(r[10], 1, "RDW_INTERNALPAINT on lower sibling still defers");
+
+    // Top-level transparent windows (including WS_POPUP | WS_CHILD,
+    // which is a top-level popup parented to the desktop) are not
+    // deferred behind a dirty top-level sibling.
+    for style in [
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        WS_POPUP | WS_CHILD | WS_VISIBLE,
+    ] {
+        let top_calls = [
+            call(
+                "CreateWindowExA",
+                &[
+                    I(WS_EX_TRANSPARENT),
+                    At(S_STATIC),
+                    I(0),
+                    I(style),
+                    I(10),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+            call(
+                "CreateWindowExA",
+                &[
+                    I(0),
+                    At(S_STATIC),
+                    I(0),
+                    I(WS_OVERLAPPEDWINDOW | WS_VISIBLE),
+                    I(90),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+            call("InvalidateRect", &[Res(0), I(0), I(0)]),
+            call("InvalidateRect", &[Res(1), I(0), I(0)]),
+            call("UpdateWindow", &[Res(0)]),
+            call("GetUpdateRect", &[Res(0), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        ];
+        let (cpu, at) = run("update_transparent_toplevel", &d, &top_calls);
+        let r = results(&cpu, at, top_calls.len());
+        assert_eq!(
+            &r[5..7],
+            &[0, 1],
+            "top-level style {style:#x} is not deferred"
+        );
     }
 }
 
