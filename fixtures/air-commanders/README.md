@@ -50,3 +50,32 @@ The Windows test binary for `9a716765250d1f5f295658cb95fae354357507bf`
 also passed `the_graphs_last_release_destroys_its_video_window`, which
 exercises DirectShow's shared MCI continuation when it destroys the
 graph's video window.
+
+## Win16 MDI transition after the opening
+
+`intro-transition.plan.json` uses the same original installation and
+setup and extends the no-input replay until 60 emulated seconds. Run
+the command above with the new plan. The player finishes the narrated
+cover without input and tries to maximize its next MDI child.
+
+The prerequisite-assisted baseline was a Windows release of
+`c8c10aae1594977401dad1d6e712debbd0892cee`, current main
+`6c6b7754b1e8219132fa9987e0cdb862dc075765` with the Win16 USER
+ordinal 231 implementation from #4359. The baseline uses the MCIWnd
+code from #4305 already in main. It reproduced the Compact Multimedia
+Player error `Link ID "UNREQUESTED COMMIT (DOWN ASSUMED)" does not
+exist.` without a click. The trace shows two `WM_MDIMAXIMIZE` sends to
+the MDI client and a `WM_MDICREATE` for the second child. Its second
+maximize precedes the call to `USER.MessageBox`. Ordinal 231 returned
+zero on startup and `0x08` when the error dialog was active.
+
+| Requested stop (ms) | Emulated time (ns) | Decoded RGBA XXH3-128 | Guest instructions | Audio peak |
+|---:|---:|---|---:|---:|
+| 8000 | 8000000050 | `15ec489f66ab8a1da8dd4a86ecfe9f39` | 1418021 | 32768 |
+| 20000 | 20000000050 | `15ec489f66ab8a1da8dd4a86ecfe9f39` | 1459127 | 32768 |
+| 30000 | 30000000050 | `15ec489f66ab8a1da8dd4a86ecfe9f39` | 1494115 | 32768 |
+| 45000 | 45000000050 | `429028c2158503d95180e9b0ab8f19fd` | 2089446 | 32768 |
+| 60000 | 60000000050 | `429028c2158503d95180e9b0ab8f19fd` | 2141905 | 0 |
+
+The paired candidate uses the same startup prerequisites and adds
+#4304's Win16 MDI changes. Its live comparison is pending.
