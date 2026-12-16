@@ -1269,6 +1269,16 @@ pub fn path_in_use(cpu: &mut Cpu, name: &str) -> bool {
     path::open_sharing(cpu, &full).is_some()
 }
 
+/// The current location of a file that VerFindFile is installing.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    path::find_version_file(cpu, name, app, shared)
+}
+
 /// The DOS path of the running program, as GetModuleFileNameA(NULL)
 /// gives it.
 pub fn program_path(cpu: &mut Cpu) -> Option<String> {
