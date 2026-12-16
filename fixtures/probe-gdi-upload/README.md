@@ -1,0 +1,179 @@
+# SetDIBits and CreateDIBitmap(CBM_INIT) on Windows 95 and 98
+
+Probes of what SetDIBits and CreateDIBitmap(CBM_INIT) do on Windows
+98 SE, and how long they take, on each CPU family rust-dos has. The
+built-in GDI's cost table, `src/win32/gdi32/upload_costs.rs`, is made
+from the timing logs here by `costs.py`, and its behaviour follows the
+other probes' logs (#4236, #4248). Every probe builds its bitmaps from
+numbers. No game's data is in them.
+
+## The probes
+
+- `cal.c` times calls in a loop, each case for 500 ms twice, and logs
+  the least time a call took. It begins and ends with the same case, as
+  a check that the machine's state didn't drift, and times a game-like
+  loop (`bench`), whose passes a ms give the CPU's speed. The base build
+  (`CAL16.EXE`, `CAL32.EXE`) times RLE8 codes of every kind, sizes,
+  color tables, DC kinds, scan ranges, bitmap sizes, the other calls
+  and every uncompressed depth into a compatible bitmap. `CALX32.EXE`
+  adds RLE4, every source's sizes, new color tables, CBM_INIT and every
+  target: monochrome bitmaps, CreateBitmap of each depth and DIB
+  sections. `CALY32.EXE` times the DIB sections alone with a DC of
+  their own each (see "The DC" below), `CALF32.EXE` failing calls, and
+  `CALD32.EXE` and `CALS32.EXE` the base cases with checkpoints and the
+  screen DC's state between them.
+- `depth.c` (`DEPTH8.EXE` to `DEPTH32.EXE`) sets the desktop's depth,
+  then starts `C:\CAL.EXE`, the probe.
+- `ret.c` logs SetDIBits' return values and the bitmap's first and
+  last rows for scan ranges, line counts and bitmap sizes.
+- `rows.c` gives each of a DIB's 40 rows colors of its own and logs
+  the bitmap's rows after SetDIBits, so each can be traced to the DIB
+  row it came from (`decode_rows.py` prints them as ranges). `MORE`
+  (`ROWSM32.EXE`) adds line counts past 16 bits and RLE rows that leave
+  pixels out.
+- `mono.c` puts 256 colors into a monochrome bitmap from each source
+  format and logs which came out white.
+
+`build.sh` builds them all with Open Watcom (`WATCOM` set to it).
+
+## Running them
+
+`run98.sh NAME EXE BITS` runs `EXE.EXE` at a desktop of `BITS` bits on
+`tools/guest_probe.py`'s standard machine, a Pentium II 350 (AOpen
+AX6BC) with an S3 ViRGE, from the Windows 98 SE image `IMAGE`.
+`run_board.py NAME FOLDER EXE BITS` runs it on another board: `FOLDER`
+holds an 86Box machine with Windows 98 SE installed (`86box.cfg`, `nvr`
+and the image). `PROBE_LOG` names the probe's log, `CAL.LOG` unless
+set (`RET.LOG`, `ROWS.LOG`, `MONO.LOG`). Both write
+`results/NAME.txt`. A probe needs the machine to itself (run lock,
+docs/run-lock.md). For example:
+
+```sh
+IMAGE=w98se.img ./run98.sh pii350-virge-w32 CAL32 8
+./run_board.py 486-trio64-w32 machines/w98-486 CAL32 8
+PROBE_LOG=MONO.LOG ./run98.sh mono3-pii350-virge-w32-24 MONO32 24
+```
+
+The machines, all in 86Box 6.0 with Windows 98 SE at 640x480:
+
+| Family | Board | CPU | Memory | Cards |
+|---|---|---|---|---|
+| 486 | ls486e | 486DX2-66 | 32 MB | Trio64, ViRGE |
+| Pentium | p55t2p4 | Pentium 133 | 32 MB | ViRGE, Trio64 |
+| Pentium MMX | p55t2p4 | Pentium MMX 233 | 32 MB | ViRGE, Trio64 |
+| K6-2 | ficva503a | K6-2 300 | 64 MB | ViRGE, Trio64 |
+| Pentium Pro | vs440fx | Pentium Pro 200 | 64 MB | ViRGE, Trio64 |
+| Pentium II | ax6bc | Pentium II 266, 350, 450 | 128 MB | ViRGE, Trio64 |
+
+The ViRGE's driver has no 32-bit mode and the Trio64's no 24-bit one,
+so each family's 32-bit runs are on the Trio64 and its others on the
+ViRGE (the 486's on the Trio64 but for 24 bits). The Pentium MMX is the
+Pentium 133's board with the CPU set to a Pentium MMX at 3.5 × 66 MHz,
+and the Pentium II 266 and 450 the standard machine at 4 × 66 and 4.5
+× 100 MHz. The VS440FX stops at "NVRAM cleared, <ESC> to Boot" each
+start: `BOOT_ESC=1` presses Escape for its first minute. The K6-2's
+image needed its monitor installed once first, or the Add New Hardware
+Wizard waits at each start.
+
+## Results
+
+The files in `results/` are named by probe, family, card, Windows
+interface and depth: `pii350-virge-w32-16bpp.txt` is `CAL32.EXE` on the
+Pentium II 350's ViRGE at 16 bits; `x-`, `y-` and `f2-` are
+`CALX32.EXE`, `CALY32.EXE` and `CALF32.EXE`, at the depth at their end;
+`w16` is `CAL16.EXE`; `w95-` is Windows 95 OSR2.5 on the standard
+machine; `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-` the other
+probes'. The two `-partial` logs are Win16 runs that ended in a crash
+(below).
+
+### Time
+
+`costs.py` fits each family's logs, in nanoseconds:
+
+- Into a bitmap of the display's format, at each depth: RLE8 and RLE4
+  as a fixed cost and costs per color table entry, line end, encoded
+  pixel, run or delta, literal pixel and literal packet (`model.py`'s
+  walk, which `rle_work` in `src/win32/gdi32/upload.rs` is); the
+  uncompressed formats as a fixed cost and costs per line and pixel; a
+  new color table, of a fixed cost and one per entry, which costs most
+  at 8 bits (about 360 µs on the Pentium II, 8 ms on the 486) and
+  almost nothing at 16 and more; and what CreateDIBitmap(CBM_INIT)
+  takes over making the bitmap and a SetDIBits into it.
+- Into a monochrome bitmap and DIB sections of each depth, from each
+  source: a fixed cost and one per pixel. These don't depend on the
+  desktop's depth (within 2%). DIB sections are costly: 8-bit bits into
+  an 8-bit section take 4.6 ms on the Pentium II and 114 ms on the 486.
+- Into a bitmap of another depth than 1 or the display's, which fails,
+  and calls that fail on their scan range, the bitmap's size, or line
+  counts from 0x8000.
+
+It writes the fits as instructions: the time by the family's `bench`
+rate, in passes a ms, times the instructions rust-dos runs for a pass
+of the same loop (2606.1, from its own run of `CAL32.EXE`). Within a
+family the times went with the inverse of the clock (Pentium II 266,
+350 and 450 within 2%), so instructions hold for any clock of it. The
+divide-heavy loop makes a 486 7.6 times slower than a Pentium II.
+
+```sh
+python3 costs.py --check           # each case's measured and modelled time
+python3 costs.py --rust ../../src/win32/gdi32/upload_costs.rs
+```
+
+Most cases are within a few percent of the model. The largest misses
+over 200 µs are RLE8 with many short runs at 24 bits (up to 11.5% on
+the Pentium Pro, 8.7% on the Pentium II), CBM_INIT's extra on the 486
+(up to 325 µs either way of about 0.5 to 9 ms) and the Pentium's (90
+µs), and color tables changed for each 1x1 call. Windows 95 OSR2.5
+took the same times within 2% and returned the same values; its calls
+of 1x1 were about 12% (2 to 3 µs) faster.
+
+The 386 and the Pentium III weren't measured; rust-dos gives them the
+486's and the Pentium II's costs (#4349). Making a bitmap (#4347) and
+SetDIBitsToDevice and StretchDIBits (#4348) take time that rust-dos
+doesn't charge yet.
+
+### Behaviour
+
+From `ret2-`, `rows-`, `rowsm-` and `mono*-`, the same at 8 and 32
+bits:
+
+- The DIB's scan lines count from the bottom of its height at the top
+  of the bitmap, for either row order, and the bits or RLE codes go on
+  scan `start` onwards, the codes from their first row. A bitmap must
+  be as wide as the DIB and at least as tall; a taller one gets the DIB
+  in its top rows. A `start` past the last scan line fails.
+- `lines` is 16 bits (65576 is 40). From 0x8000, uncompressed bits set
+  nothing and SetDIBits returns 0, except that a top-down DIB from a
+  `start` past 0 sets the scan lines below where `start + lines` comes
+  to in 16 bits. RLE codes set their first row on scan `start` and
+  SetDIBits returns `lines` as a negative number: 0x9000 returns
+  -28672, 0xFFFE -2, and 0xFFFF 0; 0x8000 sets nothing and returns 0.
+- RLE codes into a monochrome bitmap or a 1-bit DIB section set all
+  their rows and return 1.
+- Into a monochrome bitmap, a color is white if R+2G+B is 508 or more,
+  or for 16-bit bits if that sum of the 5-bit channels is 60 or more.
+  RLE codes, and bits with a color table at an 8-bit desktop, go by
+  2R+5G+B from 1020 instead. The probe's colors leave the last steps
+  open: 507, 1018 and 1019.
+- Win16 placed the rows as Win32 did in every case it ran, and made
+  the same colors white.
+
+### The DC
+
+RLE codes into a 1-bit DIB section leave the DC given to SetDIBits
+making 1-bit bitmaps for CreateCompatibleBitmap, for as long as the DC
+lasts. GetDC(NULL) gives the same cached DC back after ReleaseDC, so
+this lasts for the screen's DC: `CALX32.EXE`'s later cases on the
+screen's DC were of 1-bit bitmaps, which `CALY32.EXE` avoids. RLE codes
+into a monochrome bitmap and uncompressed bits into either don't do
+it.
+
+### What breaks Windows
+
+- Win16 SetDIBits of uncompressed bits with 0x9000 lines or more ends
+  the probe with an invalid page fault in DIBENG.DLL (0005:2CE0). The
+  `-partial` logs end at the case before.
+- After Win32 SetDIBits of 8-bit bits with 0xFFFF lines into a 416x158
+  bitmap, which returns 0, every SetDIBits on the screen's DC failed, on
+  every family but the 486 and the Pentium (`f2-*.txt`,
+  `check_after_*`). rust-dos doesn't copy either.

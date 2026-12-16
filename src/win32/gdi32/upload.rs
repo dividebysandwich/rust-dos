@@ -1,0 +1,269 @@
+//! The time SetDIBits and CreateDIBitmap(CBM_INIT) take to convert a
+//! DIB into a bitmap, as Windows 95 and 98 SE took it on period PCs
+//! (fixtures/probe-gdi-upload). The built-in GDI converts on the host,
+//! in no emulated time at all, and a game that draws each frame of an
+//! animation by uploading it runs through the animation as fast as the
+//! host can: Konami's NFL Football showed one frame of its helmet
+//! animation of thirteen (#4236).
+//!
+//! The probe measured the conversion on each CPU family the emulator
+//! has (a 486DX2-66, a Pentium 133, a Pentium MMX 233, a K6-2 300, a
+//! Pentium Pro 200, Pentium IIs at 266, 350 and 450 MHz), and found its
+//! time within a family to be in inverse proportion to the clock. So
+//! the costs are in instructions: what the period CPU ran meanwhile, on
+//! the probe's game-like loop. Charged as those instructions' time at
+//! the emulated speed, an upload takes the share of a game's time it
+//! took on the period PC whatever `cycles` is.
+
+use super::bitmap::DibInfo;
+use super::gdi;
+use super::upload_costs::{COSTS, Costs, Device};
+use crate::cpu::{Cpu, CpuModel};
+
+const BI_RLE8: u32 = 1;
+const BI_RLE4: u32 = 2;
+
+/// The work RLE codes make: pixels of encoded runs, runs (with the
+/// deltas, which cost as much), pixels and packets of absolute (literal)
+/// runs, and line ends. A converter walks the codes this way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RleWork {
+    pub pixels: u64,
+    pub runs: u64,
+    pub literal: u64,
+    pub packets: u64,
+    pub lines: u64,
+}
+
+impl RleWork {
+    /// Pixels the codes set.
+    pub fn drawn(&self) -> u64 {
+        self.pixels + self.literal
+    }
+}
+
+/// The work of the RLE8 codes `codes` (RLE4 with `four`) on the scan
+/// lines `start` to `start + lines`, counted from the bottom.
+pub fn rle_work(codes: &[u8], four: bool, start: u64, lines: u64) -> RleWork {
+    let end = start + lines;
+    let mut w = RleWork::default();
+    let (mut i, mut y) = (0, 0u64);
+    while i + 1 < codes.len() {
+        let (n, v) = (codes[i], codes[i + 1]);
+        i += 2;
+        let inside = (start..end).contains(&y);
+        if n > 0 {
+            if inside {
+                w.pixels += u64::from(n);
+                w.runs += 1;
+            }
+            continue;
+        }
+        match v {
+            0 => {
+                if inside {
+                    w.lines += 1;
+                }
+                y += 1;
+            }
+            1 => break,
+            2 => {
+                if i + 1 >= codes.len() {
+                    break;
+                }
+                if inside {
+                    w.runs += 1;
+                }
+                y += u64::from(codes[i + 1]);
+                i += 2;
+            }
+            count => {
+                if inside {
+                    w.literal += u64::from(count);
+                    w.packets += 1;
+                }
+                let bytes = if four {
+                    usize::from(count).div_ceil(2)
+                } else {
+                    usize::from(count)
+                };
+                i += bytes.next_multiple_of(2);
+            }
+        }
+    }
+    w
+}
+
+/// What SetDIBits converts into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dest {
+    /// A bitmap in the display's format: CreateCompatibleBitmap's, or
+    /// CreateBitmap's of the display's depth.
+    Display,
+    /// A monochrome bitmap.
+    Mono,
+    /// A DIB section of so many bits a pixel.
+    Section(u32),
+    /// A bitmap of another depth than the display's and 1, which Windows
+    /// 9x makes but can't convert into: SetDIBits fails on it.
+    Other,
+}
+
+/// The costs of `model`'s family. The 386 runs neither Windows 95 nor
+/// 98 well enough to measure, and 86Box has no Pentium III: they take
+/// those of the closest family measured, the 486 and the Pentium II,
+/// whose core the Pentium III has (#4349).
+fn costs(model: CpuModel) -> &'static Costs {
+    let family = match model {
+        CpuModel::I386 | CpuModel::I486 => 0,
+        CpuModel::Pentium => 1,
+        CpuModel::PentiumMmx => 2,
+        CpuModel::K6_2 => 3,
+        CpuModel::PentiumPro => 4,
+        CpuModel::PentiumII | CpuModel::PentiumIII => 5,
+    };
+    &COSTS[family]
+}
+
+/// The display's costs at `bpp` bits a pixel.
+fn display(costs: &Costs, bpp: u32) -> &Device {
+    &costs.display[match bpp {
+        ..=8 => 0,
+        9..=16 => 1,
+        17..=24 => 2,
+        _ => 3,
+    }]
+}
+
+/// The source formats of `Costs::other`'s rows: uncompressed of 1, 4, 8,
+/// 16, 24 and 32 bits a pixel, RLE4, RLE8.
+fn source(info: &DibInfo) -> usize {
+    match (info.compression, info.bpp) {
+        (BI_RLE4, _) => 6,
+        (BI_RLE8, _) => 7,
+        (_, 1) => 0,
+        (_, 4) => 1,
+        (_, 8) => 2,
+        (_, 16) => 3,
+        (_, 24) => 4,
+        _ => 5,
+    }
+}
+
+/// The instructions converting the DIB `info` into `into` takes: its
+/// scan lines `start` to `start + lines`, with `codes` for an RLE DIB.
+/// `new_table` if its colors aren't those of the conversion before.
+#[allow(clippy::too_many_arguments)]
+pub fn instructions(
+    model: CpuModel,
+    screen_bpp: u32,
+    into: Dest,
+    info: &DibInfo,
+    codes: &[u8],
+    start: u32,
+    lines: u32,
+    new_table: bool,
+) -> f64 {
+    let costs = costs(model);
+    let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
+    let work = if rle {
+        rle_work(
+            codes,
+            info.compression == BI_RLE4,
+            start.into(),
+            lines.into(),
+        )
+    } else {
+        RleWork::default()
+    };
+    let pixels = if rle {
+        work.drawn()
+    } else {
+        info.width.max(0) as u64 * u64::from(lines)
+    } as f64;
+    let entries = info.colors.len() as f64;
+    match into {
+        Dest::Display => {
+            let d = display(costs, screen_bpp);
+            let call = if rle {
+                let t = if info.compression == BI_RLE4 {
+                    &d.rle4
+                } else {
+                    &d.rle8
+                };
+                t[0] + t[1] * entries
+                    + t[2] * work.lines as f64
+                    + t[3] * work.pixels as f64
+                    + t[4] * work.runs as f64
+                    + t[5] * work.literal as f64
+                    + t[6] * work.packets as f64
+            } else {
+                let [fixed, line, pixel] = d.rgb[source(info)];
+                fixed + line * f64::from(lines) + pixel * pixels
+            };
+            let table = if new_table && info.bpp <= 8 {
+                d.table[0] + d.table[1] * entries
+            } else {
+                0.0
+            };
+            call + table
+        }
+        Dest::Mono | Dest::Section(_) => {
+            let row = match into {
+                Dest::Mono => 0,
+                Dest::Section(bpp) => match bpp {
+                    1 => 1,
+                    4 => 2,
+                    8 => 3,
+                    16 => 4,
+                    24 => 5,
+                    _ => 6,
+                },
+                _ => unreachable!(),
+            };
+            let [fixed, pixel] = costs.other[row][source(info)];
+            fixed + pixel * pixels
+        }
+        Dest::Other => costs.refused[source(info)],
+    }
+}
+
+/// The instructions a SetDIBits of the DIB `info` takes that fails on
+/// its scan range or the bitmap's size, or for 16-bit `lines` past
+/// 0x7FFF (`wide`) sets nothing. The probe timed 8-bit bits, 24-bit bits
+/// and RLE8 codes; the others take the time of their kind.
+pub fn failed_instructions(model: CpuModel, info: &DibInfo, wide: bool) -> f64 {
+    let kind = match info.compression {
+        BI_RLE8 | BI_RLE4 => 2,
+        _ if info.bpp <= 8 => 0,
+        _ => 1,
+    };
+    costs(model).failed[wide as usize][kind]
+}
+
+/// The extra CreateDIBitmap(CBM_INIT) takes over a SetDIBits of its
+/// pixels into the bitmap it made, of `pixels` pixels.
+pub fn init_instructions(model: CpuModel, screen_bpp: u32, pixels: u64) -> f64 {
+    let [fixed, pixel] = display(costs(model), screen_bpp).init;
+    fixed + pixel * pixels as f64
+}
+
+/// Whether `colors` differ from those of the last conversion, which
+/// they become: converting through a new color table makes GDI build
+/// its translation again.
+pub fn new_table(cpu: &mut Cpu, colors: &[u32]) -> bool {
+    let kept = &mut gdi(cpu).upload_colors;
+    if kept.as_deref() == Some(colors) {
+        return false;
+    }
+    *kept = Some(colors.to_vec());
+    true
+}
+
+/// Let the time of `instructions` of the period CPU's pass: at the
+/// emulated speed, as many instructions' time.
+pub fn take(cpu: &mut Cpu, instructions: f64) {
+    let cycles = u64::from(cpu.bus.clock.cycles_per_ms()).max(1);
+    let ns = (instructions.max(0.0) * 1_000_000.0 / cycles as f64).round() as u64;
+    cpu.bus.clock.stall_offloaded(ns);
+}

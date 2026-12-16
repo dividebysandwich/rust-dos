@@ -1,8 +1,0 @@
-desktop=800x600 bpp=8
-before top=00ffffff bottom=00ffffff
-after top=00ffffff bottom=00ffffff
-rle8 416x158 runs=0 lines=158 returned=158 iterations=128 mm_ms=962 errors=0 pixel=00ffffff
-before top=00ffffff bottom=00ffffff
-after top=00ffffff bottom=00000000
-rle8 416x158 runs=28 lines=158 returned=158 iterations=128 mm_ms=2248 errors=0 pixel=00000000
-done

@@ -1,0 +1,918 @@
+/* Times GDI uploads of synthetic DIBs into a bitmap compatible with
+   the screen, for the RLE8 timing model: SetDIBits of RLE8 streams that
+   vary one property at a time (packet count, packet kind, coverage,
+   colour table, the DC's palette, the colour usage, the scan range, the
+   bitmap's size), and the calls that convert the same data another way
+   (CreateDIBitmap, uncompressed and RLE4 SetDIBits, SetDIBitsToDevice,
+   StretchDIBits). Each case runs twice, as many calls as fill about
+   half a second, after the system has settled. Built for Win16 and
+   Win32 from this one source. */
+#include <windows.h>
+#include <mmsystem.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifdef _WIN32
+#define HUGEP
+#define ALLOC_FLAGS GMEM_FIXED
+#else
+#define HUGEP __huge
+#define ALLOC_FLAGS GMEM_MOVEABLE
+#endif
+
+typedef BYTE HUGEP *HPB;
+
+#define W 416
+#define H 158
+#define TARGET_MS 500
+#define SETTLE_MS 30000L
+#define MAX_STREAM 270000L
+
+static struct {
+    BITMAPINFOHEADER header;
+    RGBQUAD colors[256];
+} dib;
+static HPB bits;
+static HFILE log_file;
+static HWND window;
+static HPALETTE game_palette, other_palette;
+/* Whether a call may flip the first run's colour (byte 1 of the
+   stream), so that no two calls in a row upload the same picture. */
+static int toggle = 1;
+
+static void say(const char *text)
+{
+    _lwrite(log_file, text, strlen(text));
+}
+
+/* The colour table: a ramp unlike the system palette, black at 0 and
+   white at 1. */
+static void make_table(unsigned used)
+{
+    unsigned i;
+    for (i = 0; i < 256; ++i) {
+        dib.colors[i].rgbRed = (BYTE)i;
+        dib.colors[i].rgbGreen = (BYTE)(i ^ 0x31);
+        dib.colors[i].rgbBlue = (BYTE)(255 - i);
+        dib.colors[i].rgbReserved = 0;
+    }
+    memset(&dib.colors[0], 0, sizeof(RGBQUAD));
+    dib.colors[1].rgbRed = dib.colors[1].rgbGreen = dib.colors[1].rgbBlue = 255;
+    dib.header.biClrUsed = used == 256 ? 0 : used;
+}
+
+static void header(unsigned width, unsigned height, unsigned bpp, DWORD compression)
+{
+    dib.header.biSize = sizeof(dib.header);
+    dib.header.biWidth = width;
+    dib.header.biHeight = height;
+    dib.header.biPlanes = 1;
+    dib.header.biBitCount = bpp;
+    dib.header.biCompression = compression;
+    dib.header.biXPelsPerMeter = dib.header.biYPelsPerMeter = 0;
+    dib.header.biClrImportant = 0;
+}
+
+/* Stream kinds for one RLE8 row of `width` pixels. */
+enum {
+    ENCODED,   /* `n` encoded runs that cover the row */
+    LITERAL,   /* absolute packets of `n` pixels each (even, >= 3) */
+    HALF_EOL,  /* one encoded run over the first half, then end of line */
+    HALF_DELTA /* runs of a quarter, a delta over a quarter, a run, a delta */
+};
+
+static DWORD rle8(unsigned width, unsigned rows, unsigned height, int kind, unsigned n,
+                  unsigned colors)
+{
+    HPB out = bits;
+    unsigned row, part, left, take, k;
+    for (row = 0; row < rows; ++row) {
+        switch (kind) {
+        case ENCODED:
+            for (part = 0; part < n; ++part) {
+                *out++ = (BYTE)(width / n + (part < width % n));
+                *out++ = (BYTE)((row + part * 7) % colors);
+            }
+            break;
+        case LITERAL:
+            for (left = width; left; left -= take) {
+                take = left < n ? left : n;
+                if (take < 3) {
+                    *out++ = (BYTE)take;
+                    *out++ = (BYTE)(row % colors);
+                    continue;
+                }
+                *out++ = 0;
+                *out++ = (BYTE)take;
+                for (k = 0; k < take; ++k)
+                    *out++ = (BYTE)((row + k) % colors);
+                if (take & 1)
+                    *out++ = 0;
+            }
+            break;
+        case HALF_EOL:
+            *out++ = (BYTE)(width / 2);
+            *out++ = (BYTE)(row % colors);
+            break;
+        case HALF_DELTA:
+            for (part = 0; part < 2; ++part) {
+                *out++ = (BYTE)(width / 4);
+                *out++ = (BYTE)((row + part) % colors);
+                if (part == 0) {
+                    *out++ = 0;
+                    *out++ = 2;
+                    *out++ = (BYTE)(width / 4);
+                    *out++ = 0;
+                }
+            }
+            break;
+        }
+        *out++ = 0;
+        *out++ = 0;
+    }
+    *out++ = 0;
+    *out++ = 1;
+    (void)height;
+    return (DWORD)(out - bits);
+}
+
+/* RLE4: `n` encoded runs a row, each of two alternating colours. */
+static DWORD rle4(unsigned width, unsigned height, unsigned n)
+{
+    HPB out = bits;
+    unsigned row, part;
+    for (row = 0; row < height; ++row) {
+        for (part = 0; part < n; ++part) {
+            *out++ = (BYTE)(width / n + (part < width % n));
+            *out++ = (BYTE)(((row + part) & 15) << 4 | ((row + part + 3) & 15));
+        }
+        *out++ = 0;
+        *out++ = 0;
+    }
+    *out++ = 0;
+    *out++ = 1;
+    return (DWORD)(out - bits);
+}
+
+#ifdef EXTRA
+/* RLE4 rows of `kind`, as rle8 makes them: two colours to a byte, and
+   an absolute packet's pixels packed two to a byte. */
+static DWORD rle4k(unsigned width, unsigned rows, unsigned height, int kind, unsigned n)
+{
+    HPB out = bits;
+    unsigned row, part, left, take, k;
+    for (row = 0; row < rows; ++row) {
+        switch (kind) {
+        case ENCODED:
+            for (part = 0; part < n; ++part) {
+                *out++ = (BYTE)(width / n + (part < width % n));
+                *out++ = (BYTE)(((row + part) & 15) << 4 | ((row + part + 3) & 15));
+            }
+            break;
+        case LITERAL:
+            for (left = width; left; left -= take) {
+                take = left < n ? left : n;
+                if (take < 3) {
+                    *out++ = (BYTE)take;
+                    *out++ = (BYTE)(row & 15) * 17;
+                    continue;
+                }
+                *out++ = 0;
+                *out++ = (BYTE)take;
+                for (k = 0; k < (take + 1) / 2; ++k)
+                    *out++ = (BYTE)(((row + 2 * k) & 15) << 4 | ((row + 2 * k + 1) & 15));
+                if (((take + 1) / 2) & 1)
+                    *out++ = 0;
+            }
+            break;
+        }
+        *out++ = 0;
+        *out++ = 0;
+    }
+    *out++ = 0;
+    *out++ = 1;
+    (void)height;
+    return (DWORD)(out - bits);
+}
+#endif
+
+/* Uncompressed rows of `bpp` bits a pixel. */
+static DWORD raw(unsigned width, unsigned height, unsigned bpp)
+{
+    DWORD stride = ((DWORD)width * bpp + 31) / 32 * 4, i, size = stride * height;
+    for (i = 0; i < size; ++i)
+        bits[i] = (BYTE)(i % 7 + (i / stride) % 3 + (i % 251));
+    return size;
+}
+
+enum {
+    SET,          /* SetDIBits into the bitmap */
+    CREATE_INIT,  /* CreateDIBitmap(CBM_INIT), then DeleteObject */
+    CREATE_EMPTY, /* CreateDIBitmap without CBM_INIT, then DeleteObject */
+    TO_DEVICE,    /* SetDIBitsToDevice into a memory DC holding the bitmap */
+    STRETCH,      /* StretchDIBits 1:1 into that memory DC */
+    TO_WINDOW,    /* SetDIBitsToDevice into the window's DC */
+    STRETCH_WINDOW /* StretchDIBits 1:1 into the window's DC */
+};
+
+struct run {
+    int call;
+    HDC dc;          /* the DC SetDIBits and CreateDIBitmap are given */
+    UINT usage;
+    UINT start, lines;
+    unsigned bw, bh; /* the bitmap's size */
+    int vary_table;  /* change one colour table entry before each call */
+    int target;      /* 0: compatible bitmap; 1: CreateBitmap of `tbpp`
+                        bits a pixel; 2: a DIB section of `tbpp` */
+    unsigned tbpp;
+};
+
+static int one(const struct run *r, HDC memory, HBITMAP image, unsigned i)
+{
+    HBITMAP made;
+    int result = 0;
+    if (r->vary_table && r->usage == DIB_RGB_COLORS)
+        dib.colors[dib.header.biClrUsed ? dib.header.biClrUsed - 1 : 200].rgbGreen = (BYTE)i;
+    if (toggle && dib.header.biCompression == BI_RLE8)
+        bits[1] = (BYTE)(bits[1] ^ 1);
+    switch (r->call) {
+    case SET:
+        result = SetDIBits(r->dc, image, r->start, r->lines, (void HUGEP *)bits,
+                           (BITMAPINFO FAR *)&dib, r->usage);
+        break;
+    case CREATE_INIT:
+    case CREATE_EMPTY:
+        made = CreateDIBitmap(r->dc, &dib.header, r->call == CREATE_INIT ? CBM_INIT : 0,
+                              (void HUGEP *)bits, (BITMAPINFO FAR *)&dib, r->usage);
+        result = made != 0;
+        if (made)
+            DeleteObject(made);
+        break;
+    case TO_DEVICE:
+        result = SetDIBitsToDevice(memory, 0, 0, (UINT)dib.header.biWidth,
+                                   (UINT)dib.header.biHeight, 0, 0, r->start, r->lines,
+                                   (void HUGEP *)bits, (BITMAPINFO FAR *)&dib, r->usage);
+        break;
+    case TO_WINDOW:
+        result = SetDIBitsToDevice(r->dc, 0, 0, (UINT)dib.header.biWidth,
+                                   (UINT)dib.header.biHeight, 0, 0, r->start, r->lines,
+                                   (void HUGEP *)bits, (BITMAPINFO FAR *)&dib, r->usage);
+        break;
+    case STRETCH_WINDOW:
+        result = StretchDIBits(r->dc, 0, 0, (int)dib.header.biWidth,
+                               (int)dib.header.biHeight, 0, 0, (int)dib.header.biWidth,
+                               (int)dib.header.biHeight, (void HUGEP *)bits,
+                               (BITMAPINFO FAR *)&dib, r->usage, SRCCOPY);
+        break;
+    case STRETCH:
+        result = StretchDIBits(memory, 0, 0, (int)dib.header.biWidth,
+                               (int)dib.header.biHeight, 0, 0, (int)dib.header.biWidth,
+                               (int)dib.header.biHeight, (void HUGEP *)bits,
+                               (BITMAPINFO FAR *)&dib, r->usage, SRCCOPY);
+        break;
+    }
+    return result;
+}
+
+static void pump(void)
+{
+    MSG msg;
+    while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&msg);
+        DispatchMessage(&msg);
+    }
+}
+
+static void timed(const char *name, const struct run *r)
+{
+    HDC memory;
+    HBITMAP image, old = 0;
+    DWORD start, elapsed;
+    unsigned long calls;
+    unsigned rep;
+    int result = 0;
+    char line[200];
+    COLORREF pixel = 0;
+
+    switch (r->target) {
+    case 1:
+        image = CreateBitmap(r->bw, r->bh, 1, r->tbpp, NULL);
+        break;
+#ifdef _WIN32
+    case 2: {
+        static struct {
+            BITMAPINFOHEADER header;
+            RGBQUAD colors[256];
+        } section;
+        void *pixels;
+        unsigned k;
+        memset(&section, 0, sizeof(section));
+        section.header.biSize = sizeof(section.header);
+        section.header.biWidth = r->bw;
+        section.header.biHeight = r->bh;
+        section.header.biPlanes = 1;
+        section.header.biBitCount = (WORD)r->tbpp;
+        for (k = 0; k < 256; ++k) {
+            section.colors[k].rgbRed = (BYTE)k;
+            section.colors[k].rgbGreen = (BYTE)(255 - k);
+            section.colors[k].rgbBlue = (BYTE)(k * 5);
+        }
+        image = CreateDIBSection(r->dc, (BITMAPINFO *)&section, DIB_RGB_COLORS, &pixels, NULL, 0);
+        break;
+    }
+#endif
+    default:
+        image = CreateCompatibleBitmap(r->dc, r->bw, r->bh);
+        break;
+    }
+    memory = CreateCompatibleDC(r->dc);
+    if (!image || !memory) {
+        sprintf(line, "%s failed to make its bitmap\r\n", name);
+        say(line);
+        return;
+    }
+    if (r->call == TO_DEVICE || r->call == STRETCH)
+        old = SelectObject(memory, image);
+    one(r, memory, image, 0);
+    for (rep = 0; rep < 2; ++rep) {
+        pump();
+        calls = 0;
+        start = timeGetTime();
+        do {
+            unsigned k;
+            for (k = 0; k < 4; ++k)
+                result = one(r, memory, image, (unsigned)calls++);
+            elapsed = timeGetTime() - start;
+        } while (elapsed < TARGET_MS && calls < 20000L);
+        if (r->call != TO_DEVICE && r->call != STRETCH) {
+            old = SelectObject(memory, image);
+            pixel = GetPixel(memory, 0, r->bh - 1);
+            SelectObject(memory, old);
+            old = 0;
+        } else {
+            pixel = GetPixel(memory, 0, r->bh - 1);
+        }
+        sprintf(line, "%s rep=%u calls=%lu ms=%lu ns_per_call=%lu returned=%d pixel=%08lx\r\n",
+                name, rep, calls, elapsed,
+                elapsed * 1000000UL / calls, result, pixel);
+        say(line);
+    }
+    if (old)
+        SelectObject(memory, old);
+    DeleteDC(memory);
+    DeleteObject(image);
+}
+
+static struct run base(HDC dc)
+{
+    struct run r;
+    r.call = SET;
+    r.dc = dc;
+    r.usage = DIB_RGB_COLORS;
+    r.start = 0;
+    r.lines = H;
+    r.bw = W;
+    r.bh = H;
+    r.vary_table = 0;
+    r.target = 0;
+    r.tbpp = 0;
+    return r;
+}
+
+static void encoded(HDC dc, const char *name, unsigned width, unsigned height, unsigned n)
+{
+    struct run r = base(dc);
+    make_table(256);
+    header(width, height, 8, BI_RLE8);
+    dib.header.biSizeImage = rle8(width, height, height, ENCODED, n, 256);
+    r.lines = height;
+    r.bw = width;
+    r.bh = height;
+    timed(name, &r);
+}
+
+/* A game-like loop, to compare machines in the terms of rust-dos's
+   cycles (instructions a ms): 16.16 fixed-point vertices turned by a
+   sine table, a perspective divide, a store, and a float multiply every
+   8 vertices. Passes a ms, each of 64 vertices. */
+static volatile long sink;
+static volatile float fsink;
+static long sines[256];
+static long out_xy[128];
+static void bench(void)
+{
+    long x, y, z, rx, rz, sx;
+    unsigned k, a = 0;
+    unsigned long passes = 0;
+    float f = 1.0f;
+    DWORD start, elapsed;
+    char line[100];
+    for (k = 0; k < 256; ++k)
+        sines[k] = (long)((k < 128 ? (long)k * (128 - k) : -(long)(k - 128) * (256 - k)) * 16L);
+    start = timeGetTime();
+    do {
+        for (k = 0; k < 64; ++k) {
+            x = (long)k << 12;
+            y = (long)(k * 3) << 10;
+            z = 0x40000L + ((long)k << 11);
+            rx = x + (sines[(a + k) & 255] >> 4);
+            rz = z + (sines[(a + k + 64) & 255] >> 4);
+            sx = rx / ((rz >> 8) | 1);
+            out_xy[(k * 2) & 127] = sx;
+            out_xy[(k * 2 + 1) & 127] = y / ((rz >> 8) | 1);
+            if ((k & 7) == 0)
+                f *= 1.0001f;
+        }
+        ++a;
+        ++passes;
+        elapsed = timeGetTime() - start;
+    } while (elapsed < 2000);
+    sink = out_xy[a & 127];
+    fsink = f;
+    sprintf(line, "bench passes=%lu ms=%lu\r\n", passes, elapsed);
+    say(line);
+}
+
+static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    return DefWindowProc(w, m, wp, lp);
+}
+
+static HPALETTE make_palette(int same)
+{
+    struct {
+        WORD version, count;
+        PALETTEENTRY e[256];
+    } lp;
+    unsigned i;
+    lp.version = 0x300;
+    lp.count = 256;
+    for (i = 0; i < 256; ++i) {
+        lp.e[i].peRed = same ? dib.colors[i].rgbRed : (BYTE)(255 - i);
+        lp.e[i].peGreen = same ? dib.colors[i].rgbGreen : (BYTE)(i * 3);
+        lp.e[i].peBlue = same ? dib.colors[i].rgbBlue : (BYTE)(i ^ 0x5a);
+        lp.e[i].peFlags = 0;
+    }
+    return CreatePalette((LOGPALETTE FAR *)&lp);
+}
+
+int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
+{
+    WNDCLASS wc;
+    HDC screen, wdc;
+    HPALETTE oldpal;
+    struct run r;
+    char line[200];
+    DWORD start;
+    HGLOBAL mem;
+    unsigned i;
+    (void)previous;
+    (void)cmd;
+    (void)show;
+
+    log_file = _lcreat("C:\\CAL.LOG", 0);
+    if (log_file == HFILE_ERROR)
+        return 4;
+    mem = GlobalAlloc(ALLOC_FLAGS, MAX_STREAM);
+    bits = mem ? (HPB)GlobalLock(mem) : 0;
+    if (!bits)
+        return 5;
+
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc = proc;
+    wc.hInstance = instance;
+    wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    wc.lpszClassName = "CalProbe";
+    RegisterClass(&wc);
+    window = CreateWindow("CalProbe", "cal", WS_POPUP | WS_VISIBLE, 0, 0, 640, 480, 0, 0,
+                          instance, 0);
+    UpdateWindow(window);
+
+    /* Let the system finish starting before anything is timed. */
+    start = timeGetTime();
+    while (timeGetTime() - start < SETTLE_MS)
+        pump();
+
+    screen = GetDC(NULL);
+    wdc = GetDC(window);
+#ifdef _WIN32
+    say("interface=win32\r\n");
+#else
+    say("interface=win16\r\n");
+#endif
+    sprintf(line, "desktop=%ux%u bpp=%u rastercaps=%04x sizepalette=%u\r\n",
+            GetDeviceCaps(screen, HORZRES), GetDeviceCaps(screen, VERTRES),
+            GetDeviceCaps(screen, PLANES) * GetDeviceCaps(screen, BITSPIXEL),
+            GetDeviceCaps(screen, RASTERCAPS), GetDeviceCaps(screen, SIZEPALETTE));
+    say(line);
+    timeBeginPeriod(1);
+    bench();
+
+#ifdef FAILS
+    /* Calls that fail, and RLE's 0x8000 lines and more: their time. The
+       ones of 16-bit lines past 0x7FFF come last, each with the
+       checkpoint after it, since rgb8's 0xFFFF lines leave the ViRGE's
+       driver failing every call after it. */
+    {
+        static const char *const kinds[3] = {"rgb8", "rgb24", "rle8"};
+        static const char *const ways[6] = {"start_past", "narrower", "shorter", "bitmap16",
+                                            "lines8000", "linesffff"};
+        unsigned k, way;
+        for (way = 0; way < 6; ++way) {
+            for (k = 0; k < 3; ++k) {
+                char name[60];
+                r = base(screen);
+                make_table(256);
+                if (k < 2) {
+                    header(W, H, k ? 24 : 8, BI_RGB);
+                    if (k)
+                        dib.header.biClrUsed = 0;
+                    dib.header.biSizeImage = raw(W, H, k ? 24 : 8);
+                } else {
+                    header(W, H, 8, BI_RLE8);
+                    dib.header.biSizeImage = rle8(W, H, H, ENCODED, 28, 256);
+                }
+                switch (way) {
+                case 0: r.start = H; break;
+                case 1: r.bw = W - 8; break;
+                case 2: r.bh = H - 8; break;
+                case 3: r.target = 1; r.tbpp = 16; break;
+                case 4: r.lines = 0x8000; break;
+                default: r.lines = 0xFFFF; break;
+                }
+                sprintf(name, "fail_%s_%s", kinds[k], ways[way]);
+                timed(name, &r);
+                if (way >= 4) {
+                    sprintf(name, "check_after_%s_%s", kinds[k], ways[way]);
+                    encoded(screen, name, W, H, 28);
+                }
+            }
+            if (way == 3)
+                encoded(screen, "check_after_sizes", W, H, 28);
+        }
+    }
+#elif defined(EXTRA)
+    {
+        static const unsigned runs[5] = {2, 8, 28, 104, 208};
+        static const unsigned lits[3] = {4, 16, 208};
+        static const unsigned depths[6] = {1, 4, 8, 16, 24, 32};
+        static const unsigned sizes[3][2] = {{1, 1}, {192, 96}, {W, H}};
+        static const unsigned entries[2] = {2, 16};
+        unsigned k, z, t, d;
+#ifndef SECTIONS
+        /* RLE4. */
+        for (k = 0; k < 5; ++k) {
+            r = base(screen);
+            make_table(16);
+            header(W, H, 4, BI_RLE4);
+            dib.header.biSizeImage = rle4k(W, H, H, ENCODED, runs[k]);
+            sprintf(line, "rle4_enc_runs%u", runs[k]);
+            timed(line, &r);
+        }
+        for (k = 0; k < 3; ++k) {
+            r = base(screen);
+            make_table(16);
+            header(W, H, 4, BI_RLE4);
+            dib.header.biSizeImage = rle4k(W, H, H, LITERAL, lits[k]);
+            sprintf(line, "rle4_lit_%u", lits[k]);
+            timed(line, &r);
+        }
+        for (z = 0; z < 2; ++z) {
+            r = base(screen);
+            make_table(16);
+            header(sizes[z][0], sizes[z][1], 4, BI_RLE4);
+            dib.header.biSizeImage = rle4k(sizes[z][0], sizes[z][1], sizes[z][1], ENCODED,
+                                           z ? 8 : 1);
+            r.lines = r.bh = sizes[z][1];
+            r.bw = sizes[z][0];
+            sprintf(line, "rle4_size_%ux%u", sizes[z][0], sizes[z][1]);
+            timed(line, &r);
+        }
+        r = base(screen);
+        make_table(16);
+        header(W, H, 4, BI_RLE4);
+        dib.header.biSizeImage = rle4k(W, H / 2, H, ENCODED, 28);
+        timed("rle4_cover_half_rows", &r);
+        /* Uncompressed at each size. */
+        for (k = 0; k < 6; ++k) {
+            for (z = 0; z < 2; ++z) {
+                r = base(screen);
+                make_table(depths[k] <= 8 ? 1u << depths[k] : 256);
+                header(sizes[z][0], sizes[z][1], depths[k], BI_RGB);
+                if (depths[k] > 8)
+                    dib.header.biClrUsed = 0;
+                dib.header.biSizeImage = raw(sizes[z][0], sizes[z][1], depths[k]);
+                r.lines = r.bh = sizes[z][1];
+                r.bw = sizes[z][0];
+                sprintf(line, "rgb%u_size_%ux%u", depths[k], sizes[z][0], sizes[z][1]);
+                timed(line, &r);
+            }
+        }
+        /* CreateDIBitmap with and without CBM_INIT at each size. */
+        for (z = 0; z < 3; ++z) {
+            for (k = 0; k < 3; ++k) {
+                static const char *const kinds[3] = {"rle8", "rgb8", "rgb24"};
+                r = base(screen);
+                make_table(256);
+                if (k == 0) {
+                    header(sizes[z][0], sizes[z][1], 8, BI_RLE8);
+                    dib.header.biSizeImage = rle8(sizes[z][0], sizes[z][1], sizes[z][1], ENCODED,
+                                                  z ? 28 : 1, 256);
+                } else {
+                    header(sizes[z][0], sizes[z][1], k == 1 ? 8 : 24, BI_RGB);
+                    if (k == 2)
+                        dib.header.biClrUsed = 0;
+                    dib.header.biSizeImage = raw(sizes[z][0], sizes[z][1], k == 1 ? 8 : 24);
+                }
+                r.lines = r.bh = sizes[z][1];
+                r.bw = sizes[z][0];
+                r.call = CREATE_INIT;
+                sprintf(line, "init_%s_%ux%u", kinds[k], sizes[z][0], sizes[z][1]);
+                timed(line, &r);
+                r.call = CREATE_EMPTY;
+                sprintf(line, "empty_%s_%ux%u", kinds[k], sizes[z][0], sizes[z][1]);
+                timed(line, &r);
+            }
+        }
+        /* A changing table of fewer entries. */
+        for (k = 0; k < 2; ++k) {
+            r = base(screen);
+            make_table(entries[k]);
+            header(1, 1, 8, BI_RLE8);
+            dib.header.biSizeImage = rle8(1, 1, 1, ENCODED, 1, entries[k]);
+            r.lines = r.bw = r.bh = 1;
+            sprintf(line, "table_%u_1x1", entries[k]);
+            timed(line, &r);
+            r.vary_table = 1;
+            sprintf(line, "table_%u_changing_1x1", entries[k]);
+            timed(line, &r);
+        }
+#endif
+        /* Every source format into bitmaps that aren't compatible ones:
+           CreateBitmap and DIB sections of each depth, full size and 1x1. */
+#ifdef SECTION_STATE
+        for (t = 2; t <= 2; ++t) {
+            for (d = 0; d < 1; ++d) {
+#elif defined(SECTIONS)
+        /* DIB sections only, each case given a fresh screen DC: RLE into
+           a 1-bit section leaves the DC SetDIBits was given making 1-bit
+           compatible bitmaps (`state` lines of CALS32). */
+        for (t = 2; t <= 2; ++t) {
+            for (d = 0; d < 6; ++d) {
+#else
+        for (t = 1; t <= 2; ++t) {
+            for (d = 0; d < 6; ++d) {
+#endif
+                for (k = 0; k < 8; ++k) {
+                    for (z = 0; z < 3; z += 2) {
+                        unsigned w = sizes[z][0], h = sizes[z][1];
+                        r = base(screen);
+                        r.target = (int)t;
+                        r.tbpp = depths[d];
+                        r.lines = r.bh = h;
+                        r.bw = w;
+                        if (k < 6) {
+                            make_table(depths[k] <= 8 ? 1u << depths[k] : 256);
+                            header(w, h, depths[k], BI_RGB);
+                            if (depths[k] > 8)
+                                dib.header.biClrUsed = 0;
+                            dib.header.biSizeImage = raw(w, h, depths[k]);
+                            sprintf(line, "to_%s%u_rgb%u_%ux%u", t == 1 ? "bitmap" : "section",
+                                    depths[d], depths[k], w, h);
+                        } else if (k == 6) {
+                            make_table(16);
+                            header(w, h, 4, BI_RLE4);
+                            dib.header.biSizeImage = rle4k(w, h, h, ENCODED, z ? 28 : 1);
+                            sprintf(line, "to_%s%u_rle4_%ux%u", t == 1 ? "bitmap" : "section",
+                                    depths[d], w, h);
+                        } else {
+                            make_table(256);
+                            header(w, h, 8, BI_RLE8);
+                            dib.header.biSizeImage = rle8(w, h, h, ENCODED, z ? 28 : 1, 256);
+                            sprintf(line, "to_%s%u_rle8_%ux%u", t == 1 ? "bitmap" : "section",
+                                    depths[d], w, h);
+                        }
+#ifdef SECTIONS
+                        r.dc = GetDC(NULL);
+                        timed(line, &r);
+                        ReleaseDC(NULL, r.dc);
+#else
+                        timed(line, &r);
+#endif
+#ifdef SECTION_STATE
+                        {
+                            HBITMAP probe = CreateCompatibleBitmap(screen, 8, 8);
+                            HDC fresh = GetDC(NULL);
+                            HBITMAP probe2 = CreateCompatibleBitmap(fresh, 8, 8);
+                            BITMAP info, info2;
+                            GetObject(probe, sizeof(info), &info);
+                            GetObject(probe2, sizeof(info2), &info2);
+                            sprintf(line,
+                                    "state screen=%p bits=%d compat=%d fresh=%p "
+                                    "compat_fresh=%d\r\n",
+                                    (void *)screen, GetDeviceCaps(screen, BITSPIXEL),
+                                    info.bmBitsPixel, (void *)fresh, info2.bmBitsPixel);
+                            say(line);
+                            DeleteObject(probe);
+                            DeleteObject(probe2);
+                            ReleaseDC(NULL, fresh);
+                        }
+#endif
+                    }
+                }
+#ifdef CHECKPOINTS
+                sprintf(line, "check_after_%s%u", t == 1 ? "bitmap" : "section", depths[d]);
+                encoded(screen, line, W, H, 28);
+#endif
+            }
+        }
+    }
+#else
+    /* Packet count at full coverage, 416x158 (65,728 pixels). */
+    encoded(screen, "enc_runs2", W, H, 2);
+    encoded(screen, "enc_runs8", W, H, 8);
+    encoded(screen, "enc_runs28", W, H, 28);
+    encoded(screen, "enc_runs104", W, H, 104);
+    encoded(screen, "enc_runs208", W, H, 208);
+    encoded(screen, "enc_runs416", W, H, 416);
+
+    /* Size at a fixed 8 runs a row. */
+    encoded(screen, "size_1x1", 1, 1, 1);
+    encoded(screen, "size_32x32", 32, 32, 8);
+    encoded(screen, "size_192x96", 192, 96, 8);
+    encoded(screen, "size_416x158", W, H, 8);
+    encoded(screen, "size_640x158", 640, H, 8);
+    encoded(screen, "size_416x316", W, 2 * H, 8);
+    encoded(screen, "size_416x1", W, 1, 8);
+    encoded(screen, "size_1x158", 1, H, 1);
+
+    /* Literal packets, full coverage. */
+    for (i = 0; i < 3; ++i) {
+        static const unsigned lit[3] = {4, 16, 208};
+        sprintf(line, "lit_%u", lit[i]);
+        r = base(screen);
+        make_table(256);
+        header(W, H, 8, BI_RLE8);
+        dib.header.biSizeImage = rle8(W, H, H, LITERAL, lit[i], 256);
+        toggle = 0;
+        timed(line, &r);
+        toggle = 1;
+    }
+
+    /* Coverage: half of each row by end of line or by deltas, the lower
+       half of the rows by an early end of bitmap, nothing at all. */
+    r = base(screen);
+    make_table(256);
+    header(W, H, 8, BI_RLE8);
+    dib.header.biSizeImage = rle8(W, H, H, HALF_EOL, 1, 256);
+    timed("cover_half_eol", &r);
+    dib.header.biSizeImage = rle8(W, H, H, HALF_DELTA, 1, 256);
+    timed("cover_half_delta", &r);
+    dib.header.biSizeImage = rle8(W, H / 2, H, ENCODED, 28, 256);
+    timed("cover_half_rows", &r);
+    bits[0] = 0;
+    bits[1] = 1;
+    dib.header.biSizeImage = 2;
+    toggle = 0;
+    timed("cover_empty", &r);
+    toggle = 1;
+
+    /* The colour table. */
+    for (i = 0; i < 4; ++i) {
+        static const unsigned used[4] = {2, 16, 256, 256};
+        r = base(screen);
+        make_table(used[i]);
+        header(W, H, 8, BI_RLE8);
+        dib.header.biSizeImage = rle8(W, H, H, ENCODED, 28, used[i]);
+        r.vary_table = i == 3;
+        sprintf(line, "table_%u%s", used[i], i == 3 ? "_changing" : "");
+        timed(line, &r);
+        header(1, 1, 8, BI_RLE8);
+        dib.header.biSizeImage = rle8(1, 1, 1, ENCODED, 1, used[i]);
+        r.lines = 1;
+        r.bw = r.bh = 1;
+        sprintf(line, "table_%u%s_1x1", used[i], i == 3 ? "_changing" : "");
+        timed(line, &r);
+    }
+
+    /* The window's DC, with its own palette selected and realized: one
+       equal to the colour table, one unlike it; then DIB_PAL_COLORS. */
+    make_table(256);
+    game_palette = make_palette(1);
+    other_palette = make_palette(0);
+    r = base(wdc);
+    header(W, H, 8, BI_RLE8);
+    dib.header.biSizeImage = rle8(W, H, H, ENCODED, 28, 256);
+    timed("dc_window_default", &r);
+    oldpal = SelectPalette(wdc, game_palette, FALSE);
+    sprintf(line, "realized=%u\r\n", RealizePalette(wdc));
+    say(line);
+    timed("dc_window_same_palette", &r);
+    SelectPalette(wdc, other_palette, FALSE);
+    sprintf(line, "realized=%u\r\n", RealizePalette(wdc));
+    say(line);
+    timed("dc_window_other_palette", &r);
+    SelectPalette(wdc, game_palette, FALSE);
+    RealizePalette(wdc);
+    {
+        WORD FAR *index = (WORD FAR *)dib.colors;
+        for (i = 0; i < 256; ++i)
+            index[i] = (WORD)i;
+    }
+    r.usage = DIB_PAL_COLORS;
+    timed("dc_window_pal_colors", &r);
+    SelectPalette(wdc, oldpal, FALSE);
+    RealizePalette(wdc);
+
+    /* The scan range and the bitmap's size. */
+    make_table(256);
+    header(W, H, 8, BI_RLE8);
+    dib.header.biSizeImage = rle8(W, H, H, ENCODED, 28, 256);
+    r = base(screen);
+    r.lines = H - 1;
+    timed("scan_lines_h-1", &r);
+    r.lines = H / 2;
+    timed("scan_lines_half", &r);
+    r.start = 1;
+    r.lines = H - 1;
+    timed("scan_start1", &r);
+    r.start = 0;
+    r.lines = 0xFFFF;
+    timed("scan_lines_ffff", &r);
+    r.lines = H + 1;
+    timed("scan_lines_h+1", &r);
+    r = base(screen);
+    r.bw = 400;
+    r.bh = 150;
+    timed("bitmap_smaller", &r);
+    r.bw = 640;
+    r.bh = 200;
+    timed("bitmap_larger", &r);
+
+    /* Other calls on the same RLE8 stream. */
+    r = base(screen);
+    r.call = CREATE_INIT;
+    timed("call_create_init", &r);
+    r.call = CREATE_EMPTY;
+    timed("call_create_empty", &r);
+    r.call = TO_DEVICE;
+    timed("call_to_device", &r);
+    r.call = STRETCH;
+    timed("call_stretch", &r);
+    r = base(wdc);
+    r.call = TO_WINDOW;
+    timed("call_to_window", &r);
+    r.call = STRETCH_WINDOW;
+    timed("call_stretch_window", &r);
+
+    /* Uncompressed 8-bit and RLE4 through SetDIBits. */
+    {
+        static const unsigned depths[6] = {1, 4, 8, 16, 24, 32};
+        for (i = 0; i < 6; ++i) {
+            r = base(screen);
+            make_table(depths[i] <= 8 ? 1u << depths[i] : 256);
+            if (depths[i] > 8)
+                dib.header.biClrUsed = 0;
+            header(W, H, depths[i], BI_RGB);
+            dib.header.biSizeImage = raw(W, H, depths[i]);
+            sprintf(line, "rgb%u_set", depths[i]);
+            timed(line, &r);
+        }
+    }
+    r = base(screen);
+    make_table(256);
+    header(W, H, 8, BI_RGB);
+    dib.header.biSizeImage = raw(W, H, 8);
+    r.call = TO_DEVICE;
+    timed("rgb8_to_device", &r);
+    r.call = CREATE_INIT;
+    timed("rgb8_create_init", &r);
+    r.call = SET;
+    r.vary_table = 1;
+    timed("rgb8_set_table_changing", &r);
+    r.vary_table = 0;
+    dib.header.biHeight = -(long)H;
+    timed("rgb8_set_topdown", &r);
+    r.lines = H / 2;
+    timed("rgb8_set_topdown_half", &r);
+    r = base(screen);
+    make_table(16);
+    header(W, H, 4, BI_RLE4);
+    dib.header.biSizeImage = rle4(W, H, 28);
+    timed("rle4_runs28", &r);
+    dib.header.biSizeImage = rle4(W, H, 104);
+    timed("rle4_runs104", &r);
+
+#endif
+    /* The first case again, to show the machine's state didn't drift. */
+    encoded(screen, "enc_runs28_again", W, H, 28);
+    bench();
+
+    timeEndPeriod(1);
+    ReleaseDC(window, wdc);
+    ReleaseDC(NULL, screen);
+    say("done\r\n");
+    _lclose(log_file);
+    DestroyWindow(window);
+    return 0;
+}

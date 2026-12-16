@@ -656,86 +656,237 @@ fn blits_take_the_time_a_period_pc_took() {
     assert!(within.abs_diff(12_500) < 200, "{within} ns");
 }
 
-/// An RLE8 upload into a palette device bitmap uses guest time for the
-/// conversion and produces the requested pixels.
-/// The timing bounds check the estimate. Partial scan requests keep
-/// the previous clock behavior, which the probe does not measure.
-#[test]
-fn rle8_uploads_to_device_bitmaps_take_guest_time() {
-    use crate::cpu::CpuModel;
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
-    let info = SCRATCH + 0x1000;
-    let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
-    let cases = [
-        (416, 158, CpuModel::I486, 28_000_000),
-        (192, 96, CpuModel::I486, 14_000_000),
-        (416, 158, CpuModel::PentiumII, 670_000),
-        (192, 96, CpuModel::PentiumII, 220_000),
-        (1, 1, CpuModel::I486, 7_500_000),
-        (1, 1, CpuModel::PentiumII, 24_000),
+/// The RLE8 codes the upload probe (fixtures/probe-gdi-upload) times:
+/// `runs` encoded runs a row that cover it, a line end after each row.
+fn probe_rle8(width: u32, height: u32, runs: u32) -> Vec<u8> {
+    let mut codes = Vec::new();
+    for row in 0..height {
+        for part in 0..runs {
+            let n = width / runs + u32::from(part < width % runs);
+            codes.extend_from_slice(&[n as u8, ((row + part * 7) % 256) as u8]);
+        }
+        codes.extend_from_slice(&[0, 0]);
+    }
+    codes.extend_from_slice(&[0, 1]);
+    codes
+}
+
+/// Put a BITMAPINFO of `width` by `height`, `bpp` bits a pixel and
+/// `compression`, with a color table of `colors` (256 if 0), at `info`,
+/// and `bits` at BITS.
+#[allow(clippy::too_many_arguments)]
+fn put_dib(
+    cpu: &mut Cpu,
+    info: u32,
+    width: u32,
+    height: u32,
+    bpp: u32,
+    compression: u32,
+    colors: u32,
+    bits: &[u8],
+) {
+    let header = [
+        40,
+        width,
+        height,
+        1 | (bpp << 16),
+        compression,
+        bits.len() as u32,
+        0,
+        0,
+        colors,
+        0,
     ];
-    for (width, height, model, expected) in cases {
+    for (i, &word) in header.iter().enumerate() {
+        cpu.bus.guest_write_32(info + 4 * i as u32, word);
+    }
+    for i in 0..256u32 {
+        cpu.bus
+            .guest_write_32(info + 40 + 4 * i, i | (i ^ 0x31) << 8 | (255 - i) << 16);
+    }
+    cpu.bus.guest_write_bytes(BITS, bits);
+}
+
+/// SetDIBits of the DIB at `info` into `bitmap`: its emulated time.
+fn upload_ns(cpu: &mut Cpu, screen: u32, bitmap: u32, info: u32, lines: u32) -> u64 {
+    emulated_ns(cpu, |cpu| {
+        let set = bitmap::set_di_bits(cpu, &[screen, bitmap, 0, lines, BITS, info, 0]);
+        assert_eq!(set, Some(lines));
+    })
+}
+
+/// Uploads take the time Windows 98 SE took for them on the period PC
+/// at the speed it ran the probe's game-like loop: these are the
+/// probe's times, on a Pentium II 350 and a 486DX2-66 at an 8-bit
+/// desktop (fixtures/probe-gdi-upload/results), within the model's
+/// error. The first upload of a color table also takes the time of
+/// building GDI's translation from it.
+#[test]
+fn uploads_take_the_time_windows_took_on_the_period_pc() {
+    use crate::cpu::CpuModel;
+    let (width, height) = (416, 158);
+    // Each model, the instructions a ms it ran the loop at, and the
+    // probe's times of 28 runs a row, 16-pixel literal packets,
+    // half of each row by deltas, and uncompressed 8 and 24 bits.
+    let cases = [
+        (
+            CpuModel::PentiumII,
+            102_494,
+            [642_307, 986_220, 249_500, 576_036, 1_291_237],
+        ),
+        (
+            CpuModel::I486,
+            13_569,
+            [6_921_052, 30_650_000, 1_865_671, 7_859_375, 37_250_000],
+        ),
+    ];
+    for (model, cycles, [encoded, literal, delta, rgb8, rgb24]) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = model;
+        cpu.bus.set_cycles_per_ms(cycles);
+        let info = SCRATCH + 0x1000;
+        let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, width, height]).unwrap();
+        let near = |ns: u64, measured: u64| {
+            assert!(
+                ns.abs_diff(measured) * 100 <= measured * 6,
+                "{model:?}: {ns} ns, measured {measured}"
+            );
+        };
+
+        let codes = probe_rle8(width, height, 28);
+        put_dib(&mut cpu, info, width, height, 8, 1, 0, &codes);
+        let first = upload_ns(&mut cpu, screen, bitmap, info, height);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), encoded);
+        assert!(first > encoded, "{model:?}: a new table takes longer");
+
         let mut codes = Vec::new();
-        for _ in 0..height {
-            let packets = width.min(28u32);
-            for packet in 0..packets {
-                let run = width / packets + u32::from(packet < width % packets);
-                codes.extend_from_slice(&[run as u8, 1]);
+        for row in 0..height {
+            for _ in 0..width / 16 {
+                codes.extend_from_slice(&[0, 16]);
+                codes.extend((0..16).map(|k| ((row + k) % 256) as u8));
             }
             codes.extend_from_slice(&[0, 0]);
         }
         codes.extend_from_slice(&[0, 1]);
-        let header = [
-            40, width, height, 1 | (8 << 16), 1, codes.len() as u32, 0, 0, 2, 0,
-        ];
-        for (i, &word) in header.iter().enumerate() {
-            cpu.bus.guest_write_32(info + 4 * i as u32, word);
+        put_dib(&mut cpu, info, width, height, 8, 1, 0, &codes);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), literal);
+
+        let mut codes = Vec::new();
+        for row in 0..height {
+            codes.extend_from_slice(&[
+                (width / 4) as u8,
+                (row % 256) as u8,
+                0,
+                2,
+                (width / 4) as u8,
+                0,
+            ]);
+            codes.extend_from_slice(&[(width / 4) as u8, ((row + 1) % 256) as u8, 0, 0]);
         }
-        cpu.bus.guest_write_32(info + 40, 0);
-        cpu.bus.guest_write_32(info + 44, 0x00FF_FFFF);
-        cpu.bus.guest_write_bytes(BITS, &codes);
-        let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, width, height]).unwrap();
-        let initial = dc::select_object(&mut cpu, &[mem, bitmap]).unwrap();
-        assert_eq!(draw::get_pixel(&mut cpu, &[mem, 0, 0]), Some(0));
-        dc::select_object(&mut cpu, &[mem, initial]);
+        codes.extend_from_slice(&[0, 1]);
+        put_dib(&mut cpu, info, width, height, 8, 1, 0, &codes);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), delta);
 
-        cpu.model = model;
-        let mut args = [screen, bitmap, 0, height, BITS, info, 0];
-        let elapsed = emulated_ns(&mut cpu, |cpu| {
-            assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height));
-        });
-        assert!(elapsed.abs_diff(expected) < expected / 10, "{model:?}: {elapsed} ns");
-
-        dc::select_object(&mut cpu, &[mem, bitmap]);
-        assert_eq!(draw::get_pixel(&mut cpu, &[mem, 0, 0]), Some(0x00FF_FFFF));
-        dc::select_object(&mut cpu, &[mem, initial]);
-        args[3] = height + 1;
-        let clamped = emulated_ns(&mut cpu, |cpu| {
-            assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height));
-        });
-        assert_eq!(clamped, elapsed);
-        if height == 1 {
-            continue;
-        }
-        args[3] = height - 1;
-        let partial = emulated_ns(&mut cpu, |cpu| {
-            assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height - 1));
-        });
-        assert_eq!(partial, 0);
-
-        cpu.bus.guest_write_bytes(BITS, &[0, 1]);
-        cpu.bus.guest_write_32(info + 20, 2);
-        args[3] = height;
-        let empty = emulated_ns(&mut cpu, |cpu| {
-            assert_eq!(bitmap::set_di_bits(cpu, &args), Some(height));
-        });
-        let fixed = if model == CpuModel::I486 {
-            7_500_000
-        } else {
-            24_000
-        };
-        assert_eq!(empty, fixed);
+        let raw = vec![7u8; (width * height) as usize];
+        put_dib(&mut cpu, info, width, height, 8, 0, 0, &raw);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), rgb8);
+        let raw = vec![7u8; (width * 3 * height) as usize];
+        put_dib(&mut cpu, info, width, height, 24, 0, 0, &raw);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), rgb24);
     }
+}
+
+/// An upload takes as many instructions' time whatever the emulated
+/// speed: its share of a game's time is the period PC's.
+#[test]
+fn uploads_take_the_same_instructions_at_any_speed() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    let info = SCRATCH + 0x1000;
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    put_dib(&mut cpu, info, 416, 158, 8, 1, 0, &probe_rle8(416, 158, 28));
+    upload_ns(&mut cpu, screen, bitmap, info, 158);
+    let mut instructions = Vec::new();
+    for cycles in [3_000, 52_800, 102_494, 400_000] {
+        cpu.bus.set_cycles_per_ms(cycles);
+        let ns = upload_ns(&mut cpu, screen, bitmap, info, 158);
+        instructions.push(ns * u64::from(cycles) / 1_000_000);
+    }
+    let (least, most) = (
+        instructions.iter().min().unwrap(),
+        instructions.iter().max().unwrap(),
+    );
+    assert!(most - least <= 2, "{instructions:?}");
+    assert!(instructions[0].abs_diff(65_800) < 3_300, "{instructions:?}");
+}
+
+/// Only a new color table makes GDI build its translation again: on an
+/// 8-bit desktop that took a Pentium II 350 about 360 us for 256
+/// entries (table_256_changing_1x1 less table_256_1x1).
+#[test]
+fn a_new_color_table_takes_its_translation_time_once() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 1, 1]).unwrap();
+    put_dib(&mut cpu, info, 1, 1, 8, 1, 0, &[1, 0, 0, 0, 0, 1]);
+    let first = upload_ns(&mut cpu, screen, bitmap, info, 1);
+    let same = upload_ns(&mut cpu, screen, bitmap, info, 1);
+    cpu.bus.guest_write_32(info + 40 + 4 * 200, 0x0012_3456);
+    let changed = upload_ns(&mut cpu, screen, bitmap, info, 1);
+    assert!(same.abs_diff(26_200) < 2_000, "{same} ns");
+    assert!((first - same).abs_diff(362_000) < 30_000, "{first} {same}");
+    assert_eq!(changed, first);
+}
+
+/// Into a DIB section or a monochrome bitmap the conversion took its
+/// own time: on a Pentium II 350, 4.6 ms for 8-bit pixels into an 8-bit
+/// section, 0.76 ms into a monochrome bitmap. CreateDIBitmap(CBM_INIT)
+/// takes that of its upload and more (call_create_init).
+#[test]
+fn uploads_into_other_bitmaps_take_their_own_time() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    let raw = vec![7u8; 416 * 158];
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &raw);
+    // A section of the same size and 8 bits, its own bits elsewhere.
+    let bitmap = Bitmap {
+        width: 416,
+        height: 158,
+        bpp: 8,
+        planes: 1,
+        stride: 416,
+        dib: Some(Dib {
+            bits: BITS + 0x4_0000,
+            header: vec![0; 40],
+            colors: game_colors(),
+            masks: [0; 3],
+            top_down: false,
+            compression: 0,
+            section: 0,
+            offset: 0,
+        }),
+        ..Bitmap::default()
+    };
+    let section = add(&mut cpu, Kind::Bitmap { bitmap });
+    upload_ns(&mut cpu, screen, section, info, 158);
+    let ns = upload_ns(&mut cpu, screen, section, info, 158);
+    assert!(ns.abs_diff(4_638_888) < 280_000, "section: {ns} ns");
+    let mono = bitmap::create_bitmap(&mut cpu, &[416, 158, 1, 1, 0]).unwrap();
+    let ns = upload_ns(&mut cpu, screen, mono, info, 158);
+    assert!(ns.abs_diff(756_024) < 45_000, "mono: {ns} ns");
+
+    put_dib(&mut cpu, info, 416, 158, 8, 1, 0, &probe_rle8(416, 158, 28));
+    let ns = emulated_ns(&mut cpu, |cpu| {
+        let made = bitmap::create_di_bitmap(cpu, &[screen, info, 4, BITS, info, 0]);
+        assert_ne!(made, Some(0));
+    });
+    // The probe's 753 us less the 54 us of making the bitmap, which
+    // takes no time here yet (#4347).
+    assert!(ns.abs_diff(753_012 - 53_949) < 42_000, "CBM_INIT: {ns} ns");
 }
 
 /// On a desktop of 16 bits a pixel, whose rows GDI works on at 32, a
@@ -1248,4 +1399,48 @@ fn rle_codes_of_no_size_draw_nothing() {
     const CBM_INIT: u32 = 4;
     let args = [mem, info, CBM_INIT, bits, info, 0];
     assert_eq!(bitmap::create_di_bitmap(&mut cpu, &args), Some(0));
+}
+
+/// A SetDIBits that fails takes the time Windows 98 SE took to refuse
+/// it on the Pentium II 350 (fixtures/probe-gdi-upload/results,
+/// f2-*.txt): the probe's 416x158 bits into a narrower bitmap, from
+/// past the last scan line and with 0x8000 lines.
+#[test]
+fn failed_uploads_take_the_time_windows_took_to_refuse_them() {
+    let (width, height) = (416, 158);
+    let cases = [
+        // 8-bit bits, 24-bit bits and RLE8, into a narrower bitmap.
+        (8, 0, width - 8, 0, height, 23_950),
+        (24, 0, width - 8, 0, height, 26_432),
+        (8, 1, width - 8, 0, height, 7_950),
+        // From past the last scan line.
+        (8, 0, width, height, height, 23_600),
+        (8, 1, width, height, height, 7_650),
+        // 0x8000 lines.
+        (8, 0, width, 0, 0x8000, 37_313),
+        (24, 0, width, 0, 0x8000, 29_384),
+        (8, 1, width, 0, 0x8000, 21_150),
+    ];
+    for (bpp, compression, bitmap_width, start, lines, measured) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = crate::cpu::CpuModel::PentiumII;
+        cpu.bus.set_cycles_per_ms(102_494);
+        let info = SCRATCH + 0x1000;
+        let bits = if compression == 1 {
+            probe_rle8(width, height, 28)
+        } else {
+            vec![7u8; (width * height * bpp / 8) as usize]
+        };
+        put_dib(&mut cpu, info, width, height, bpp, compression, 0, &bits);
+        let bitmap =
+            bitmap::create_compatible_bitmap(&mut cpu, &[screen, bitmap_width, height]).unwrap();
+        let ns = emulated_ns(&mut cpu, |cpu| {
+            let set = bitmap::set_di_bits(cpu, &[screen, bitmap, start, lines, BITS, info, 0]);
+            assert_eq!(set, Some(0));
+        });
+        assert!(
+            ns.abs_diff(measured) * 100 <= measured * 8,
+            "{bpp} bits, compression {compression}, {bitmap_width} wide, from {start}, {lines} lines: {ns} ns, measured {measured}"
+        );
+    }
 }

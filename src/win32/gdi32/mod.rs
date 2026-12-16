@@ -20,6 +20,8 @@ pub mod draw;
 mod draw_tests;
 #[cfg(test)]
 mod print_tests;
+#[cfg(test)]
+mod set_bits_tests;
 pub mod fnt;
 pub mod font;
 mod fot;
@@ -36,6 +38,8 @@ mod truetype;
 mod ttf;
 mod unhinted;
 pub mod surface;
+mod upload;
+mod upload_costs;
 
 pub use region::{Rect, Region};
 
@@ -325,6 +329,10 @@ pub struct State {
     /// palette device (`draw::Translate::kept`). Not saved: a blit
     /// uses it only when it is of the same colors through the same map.
     pub kept_table: Option<Box<draw::KeptTable>>,
+    /// The color table of the last DIB SetDIBits or CreateDIBitmap
+    /// converted (`upload::new_table`). Not saved: after a load the next
+    /// upload takes the time of a new table.
+    pub upload_colors: Option<Vec<u32>>,
 }
 
 /// The stock objects, by GetStockObject's index; the default bitmap
@@ -1893,7 +1901,8 @@ crate::state_fields!(State {
     primary_palette,
     last_realized
 } skip {
-    kept_table
+    kept_table,
+    upload_colors
 });
 super::state_variants!(Kind {
     Pen { pen },

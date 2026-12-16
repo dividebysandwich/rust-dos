@@ -140,7 +140,16 @@ pub struct Dc {
     pub path_state: u32,
     /// A printer DC's printer, None for any other DC.
     pub print: Since<{ super::print::PRINT_SAVED }, Option<super::print::Printing>>,
+    /// CreateCompatibleBitmap makes 1-bit bitmaps on this DC: on Windows
+    /// 95 and 98, once SetDIBits was given it to put RLE codes into a
+    /// 1-bit DIB section, for as long as the DC lasts, which for the
+    /// screen's cached DC is past ReleaseDC (fixtures/probe-gdi-upload,
+    /// rows.c).
+    pub one_bit: Since<{ ONE_BIT_SAVED }, bool>,
 }
+
+/// The W32 section's version that added `Dc::one_bit`.
+pub const ONE_BIT_SAVED: u16 = 190;
 
 impl Dc {
     pub fn new(kind: u32) -> Dc {
@@ -1820,5 +1829,6 @@ crate::state_fields!(Dc {
     bounds_on,
     path,
     path_state,
-    print
+    print,
+    one_bit
 });
