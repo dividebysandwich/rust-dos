@@ -1,0 +1,26 @@
+Windows 98 SE under 86Box, no installed modem
+
+EnumConnections flags 0:
+  IPX Connection For DirectPlay                   80 bytes
+  Internet TCP/IP Connection For DirectPlay       80 bytes
+  Modem Connection For DirectPlay                 80 bytes
+  Serial Connection For DirectPlay                80 bytes
+
+Initializations from the enumerated addresses:
+  IPX       887700FA
+  TCP/IP    00000000
+  Modem     887700FA
+  Serial    00000000
+
+Explicit serial COM1, 57600, one stop bit, no parity:
+  InitializeConnection: 00000000
+  CreateFileA(COM1) after InitializeConnection: succeeds
+  Open(CREATE): 00000000
+  CreateFileA(COM1) while the session is open: ERROR_ACCESS_DENIED (5)
+
+Default Serial address with no explicit COM settings:
+  InitializeConnection: 00000000
+  On Open(CREATE) and EnumSessions: Serial Connection dialog
+  Defaults: COM1, 57600 baud, one stop bit, no parity, RTS/DTR
+  Cancel: 88770118
+  CreateFileA(COM1) after Cancel: succeeds

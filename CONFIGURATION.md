@@ -5225,7 +5225,7 @@ DirectPlay, Windows' own multiplayer library, which the built-in Windows
 has: its sessions go through the room like the IPX driver's packets do.
 Join a room, start the game on each computer, and pick its network play:
 
-* The game lists two connections, **IPX Connection For DirectPlay** and
+* The LAN connections are **IPX Connection For DirectPlay** and
   **Internet TCP/IP Connection For DirectPlay**, as Windows 98 does with
   both protocols installed. Either works, and players may pick different
   ones: both are the room underneath. A host address the game asks for
@@ -5242,6 +5242,14 @@ Join a room, start the game on each computer, and pick its network play:
   `ipx=false` there is none, and the sessions stay in the instance.
 * Messages a game sends as guaranteed arrive in order, whatever the
   relay's UDP loses; the others are sent once, as on a real network.
+* For **Serial Connection For DirectPlay**, attach a null-modem cable to
+  the chosen COM port on each instance (for example
+  `serial1=nullmodem` in [serial]). Join the same LAN room, then choose
+  matching COM settings in the game's Serial Connection dialog. An
+  address supplied by the game can select those settings directly.
+  Serial sessions run over that cable and are separate from IPX and
+  TCP/IP sessions.
+
 * DirectPlay's protocol here is rust-dos's own: a game on a Windows 95 or
   98 image in another instance doesn't see these sessions, nor these
   games its. The lobby (games started by a lobby program such as the

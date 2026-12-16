@@ -156,7 +156,12 @@ pub fn initialize_connection(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // An address that names no provider names none there is.
     let provider = super::address::provider_of_address(cpu, connection).unwrap_or(com::GUID_NULL);
-    Some(super::initialize(cpu, id, &provider))
+    let result = super::initialize(cpu, id, &provider);
+    if result == DP_OK && provider == super::DPSPGUID_SERIAL {
+        let settings = super::serial::settings(cpu, connection);
+        *super::objects(cpu)[id].as_mut()?.serial_settings = settings;
+    }
+    Some(result)
 }
 
 /// EnumConnections(this, application, callback, context, flags): the
@@ -293,6 +298,12 @@ pub fn enumerate(
     if !callable(cpu, list.callback) {
         return Some(DPERR_INVALIDPARAMS);
     }
+    if super::serial_dialog::needed(cpu, id) {
+        return super::serial_dialog::choose(cpu, id);
+    }
+    if let Err(error) = super::serial::claim(cpu, id) {
+        return Some(error);
+    }
     net::poll(cpu);
     net::prepare(cpu, id);
     let t = now(cpu);
@@ -416,6 +427,12 @@ pub fn open_session(
     if p.session.is_some() && !joining {
         return Some(DPERR_ALREADYINITIALIZED);
     }
+    if super::serial_dialog::needed(cpu, id) {
+        return super::serial_dialog::choose(cpu, id);
+    }
+    if let Err(error) = super::serial::claim(cpu, id) {
+        return Some(error);
+    }
     net::poll(cpu);
     net::prepare(cpu, id);
     let t = now(cpu);
@@ -471,6 +488,7 @@ pub fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let t = now(cpu);
     play(cpu, id).close(t);
     net::after(cpu, id);
+    super::serial::release(cpu, id);
     Some(DP_OK)
 }
 

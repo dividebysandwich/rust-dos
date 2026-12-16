@@ -3157,6 +3157,7 @@ IDirectPlayLobbyX_ConnectEx
 IDirectPlayLobbyX_RegisterApplication
 IDirectPlayLobbyX_UnregisterApplication
 IDirectPlayLobbyX_WaitForConnectionSettings
+SerialConnectionDialogProc
 
 DLL SHELL32.DLL
 ShellExecuteA

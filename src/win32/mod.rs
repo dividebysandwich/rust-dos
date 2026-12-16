@@ -42,6 +42,7 @@ mod forwarders;
 mod dmusic;
 pub(crate) mod dosvm;
 mod dplayx;
+pub(crate) use dplayx::service_serial as service_directplay_serial;
 mod dpnet;
 mod dshow;
 mod dsound;

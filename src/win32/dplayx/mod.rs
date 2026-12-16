@@ -3,8 +3,7 @@
 //! IDirectPlay (DirectX 3) to IDirectPlay4A. DPLAY.DLL, DirectX 3's,
 //! is here as well, and its two functions are DPLAYX's.
 //!
-//! Two service providers are listed, IPX and TCP/IP, as on a Windows 98
-//! machine with both protocols. Both are the same connection underneath:
+//! The IPX and TCP/IP providers share the same connection underneath:
 //! the LAN room of rust-dos, which DirectPlay reaches through the
 //! built-in IPX driver (net.rs). Its packets go out as IPX frames, as a
 //! DOS game's do, so a session hosted on one member of a room is found by
@@ -13,6 +12,8 @@
 //! network, where a broadcast finds every session. The protocol between
 //! the objects is rust-dos's own (wire.rs), not Windows'; a program on a
 //! Windows 95 or 98 image in another instance doesn't hear it.
+//! Serial carries the same session protocol over the selected emulated
+//! null-modem UART, separately from IPX and TCP/IP.
 //!
 //! session.rs keeps an object's session: its members, players and groups,
 //! and the messages waiting for its players, which follow what DirectPlay
@@ -43,7 +44,15 @@ mod lobby;
 mod net;
 mod play;
 mod play1;
+mod serial;
+mod serial_dialog;
+pub(crate) use serial_dialog::step as serial_dialog_step;
 mod session;
+pub(crate) use serial::service as service_serial;
+
+pub(crate) fn serial_is_open(bus: &crate::bus::Bus, index: usize) -> bool {
+    bus.win32.dplay.serial.get(index).is_some_and(Option::is_some)
+}
 mod wire;
 
 pub use address::step as enum_step;
@@ -325,6 +334,7 @@ static APIS: &[Api] = &[
         2,
         lobby::wait_for_connection_settings,
     ),
+    stdcall("SerialConnectionDialogProc", 0, 4, serial_dialog::procedure),
 ];
 
 /// IDirectPlay4's methods in their order: IUnknown's 3, IDirectPlay2's
@@ -650,6 +660,14 @@ const MAX_DATA: u32 = 0x10_0000;
 /// The service providers, as `Play::provider` numbers them.
 const IPX: u8 = 1;
 const TCPIP: u8 = 2;
+const SERIAL: u8 = 3;
+const SERIAL_SAVED: u16 = 185;
+const DPSPGUID_SERIAL: Guid = Guid::new(
+    0x0F1D_6860,
+    0x88D9,
+    0x11CF,
+    [0x9C, 0x4E, 0x00, 0xA0, 0xC9, 0x05, 0x42, 0x5E],
+);
 pub(crate) const DPSPGUID_IPX: Guid = Guid::new(
     0x685B_C400,
     0x9D2C,
@@ -668,6 +686,7 @@ pub(crate) const DPSPGUID_TCPIP: Guid = Guid::new(
 const PROVIDERS: &[(Guid, &str)] = &[
     (DPSPGUID_IPX, "IPX Connection For DirectPlay"),
     (DPSPGUID_TCPIP, "Internet TCP/IP Connection For DirectPlay"),
+    (DPSPGUID_SERIAL, "Serial Connection For DirectPlay"),
 ];
 
 /// Where the GUID of the provider `index` is for the program: in
@@ -699,15 +718,16 @@ fn provider_code(guid: &Guid) -> Option<u8> {
     match *guid {
         DPSPGUID_IPX => Some(IPX),
         DPSPGUID_TCPIP => Some(TCPIP),
+        DPSPGUID_SERIAL => Some(SERIAL),
         _ => None,
     }
 }
 
 fn provider_of(code: u8) -> Guid {
-    if code == TCPIP {
-        DPSPGUID_TCPIP
-    } else {
-        DPSPGUID_IPX
+    match code {
+        TCPIP => DPSPGUID_TCPIP,
+        SERIAL => DPSPGUID_SERIAL,
+        _ => DPSPGUID_IPX,
     }
 }
 
@@ -717,7 +737,9 @@ fn initialize(cpu: &mut Cpu, id: usize, guid: &Guid) -> u32 {
     let Some(code) = provider_code(guid) else {
         return DPERR_UNAVAILABLE;
     };
-    net::connect(cpu);
+    if code != SERIAL {
+        net::connect(cpu);
+    }
     let p = play(cpu, id);
     p.provider = code;
     while p.endpoint == 0 {
@@ -753,6 +775,7 @@ pub struct Object {
     pub refs: Vec<u32>,
     /// A DirectPlay object's connection and session.
     pub play: session::Play,
+    serial_settings: crate::savestate::Since<SERIAL_SAVED, Option<[u32; 5]>>,
 }
 
 crate::state_fields!(Object {
@@ -760,7 +783,8 @@ crate::state_fields!(Object {
     lobby,
     interfaces,
     refs,
-    play
+    play,
+    serial_settings
 });
 
 /// DPLAYX's state: the objects, by their ids, and the packets between
@@ -769,9 +793,10 @@ crate::state_fields!(Object {
 pub struct State {
     objects: Vec<Option<Object>>,
     local: net::Local,
+    serial: crate::savestate::Since<SERIAL_SAVED, [Option<serial::Channel>; 4]>,
 }
 
-crate::state_fields!(State { objects } skip { local });
+crate::state_fields!(State { objects, serial } skip { local });
 
 fn objects(cpu: &mut Cpu) -> &mut Vec<Option<Object>> {
     &mut cpu.bus.win32.dplay.objects
@@ -781,6 +806,10 @@ fn objects(cpu: &mut Cpu) -> &mut Vec<Option<Object>> {
 /// found.
 fn play(cpu: &mut Cpu, id: usize) -> &mut session::Play {
     &mut objects(cpu)[id].as_mut().expect("a live object").play
+}
+
+fn serial_dialog_address() -> u32 {
+    super::stubs::stub_address(dll_index(), APIS.len() - 1)
 }
 
 fn dll_index() -> usize {
@@ -809,6 +838,7 @@ fn new_object(cpu: &mut Cpu, vtable: usize) -> Option<u32> {
         interfaces: vec![0; VTABLES.len()],
         refs: vec![0; VTABLES.len()],
         play: session::Play::default(),
+        serial_settings: Default::default(),
     };
     let list = objects(cpu);
     let id = match list.iter().position(Option::is_none) {
@@ -904,6 +934,7 @@ fn leave(cpu: &mut Cpu, id: usize) {
     p.close(now);
     p.flush(now);
     net::settle(cpu);
+    serial::release(cpu, id);
 }
 
 /// Make an object of the vtable `iid` asks for, of a lobby or of
