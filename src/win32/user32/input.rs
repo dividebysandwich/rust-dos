@@ -1863,6 +1863,10 @@ pub fn get_focus(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// GetActiveWindow: the running thread's queue's active window.
 pub fn get_active_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // This only reads the input queue and the window list. Operations
+    // that change either end the idle proof.
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
     let active = active(cpu);
     Some(if user(cpu).is_window(active) {
         active

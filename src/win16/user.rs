@@ -944,6 +944,24 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     create_window_ex(cpu, &all)
 }
 
+fn is_mciwnd_class(cpu: &Cpu, class: u32, instance: u32) -> bool {
+    use crate::win32::{user32, vfw::mciwnd};
+
+    let user = &cpu.bus.win32.user;
+    let proc = mciwnd::proc_address(cpu);
+    if proc == 0 {
+        return false;
+    }
+    let name = if class >> 16 == 0 {
+        user32::Name::Id(class as u16)
+    } else {
+        user32::Name::Text(super::string(cpu, class))
+    };
+    user32::class::find(user, &name, instance, user32::current_pid(cpu), true)
+        .and_then(|index| user.classes[index as usize].as_ref())
+        .is_some_and(|class| class.proc == proc)
+}
+
 /// CreateWindowEx(ex style, class, name, style, x, y, cx, cy, parent,
 /// menu, instance, parameter).
 fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -978,6 +996,11 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::write_32(cpu, top, menu);
         super::write_32(cpu, top + 4, first);
         params = top;
+    } else if params != 0 && params != u32::MAX && is_mciwnd_class(cpu, args[1], instance) {
+        // MCIWndClass takes an optional filename string in lpCreateParams,
+        // which MSVFW32's WM_CREATE reads flat (-1 guarded by analogy with
+        // MCIWNDM_OPEN; unprobed, tracked in #4312).
+        params = super::linear(cpu, params);
     }
     go_at(
         cpu,

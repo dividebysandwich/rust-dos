@@ -46,9 +46,14 @@ const DEVICE: usize = 0;
 const ZOOM: usize = 4;
 const EXTRA: u32 = 4;
 const MCIERR_MISSING_DEVICE_NAME: u32 = 292;
+/// Minimum autosized client width before zoom on Windows 98 SE
+/// (fixtures/probe-mciwnd-create: 16x12 -> 104x12, zoom 200% -> 208x24,
+/// 160x2 -> 160x2).
+const MIN_AUTOSIZE_WIDTH: i32 = 104;
 
 /// The MCIWNDF_ styles, in the low word of the window's style.
 const MCIWNDF_NOAUTOSIZEWINDOW: u32 = 0x0001;
+const MCIWNDF_NOAUTOSIZEMOVIE: u32 = 0x0004;
 
 /// The window styles MCIWndCreate gives a window whose style has none:
 /// a child's, and a window's with no parent (the remarks of MSDN's
@@ -67,7 +72,20 @@ const MCIWNDM_SETZOOM: u32 = message::WM_USER + 108;
 const MCIWNDM_GETZOOM: u32 = message::WM_USER + 109;
 const MCIWNDM_SETVOLUME: u32 = message::WM_USER + 110;
 const MCIWNDM_GETVOLUME: u32 = message::WM_USER + 111;
+const MCIWNDM_SETTIMERS: u32 = message::WM_USER + 129;
+const MCIWNDM_SETACTIVETIMER: u32 = message::WM_USER + 130;
+const MCIWNDM_SETINACTIVETIMER: u32 = message::WM_USER + 131;
+const MCIWNDM_GETACTIVETIMER: u32 = message::WM_USER + 132;
+const MCIWNDM_GETINACTIVETIMER: u32 = message::WM_USER + 133;
+const MCIWNDM_GET_SOURCE: u32 = message::WM_USER + 140;
+const MCIWNDM_PUT_SOURCE: u32 = message::WM_USER + 141;
+const MCIWNDM_GET_DEST: u32 = message::WM_USER + 142;
+const MCIWNDM_PUT_DEST: u32 = message::WM_USER + 143;
 const MCIWNDM_OPENA: u32 = message::WM_USER + 153;
+/// Default active and inactive update timer intervals in milliseconds
+/// (fixtures/probe-mciwnd-create).
+const DEFAULT_ACTIVE_TIMER: u32 = 500;
+const DEFAULT_INACTIVE_TIMER: u32 = 2000;
 /// The last of them: the Unicode ones run from WM_USER + 201
 /// (MCIWNDM_SENDSTRINGW) to WM_USER + 252 (MCIWNDM_OPENW). The
 /// notifications MCIWNDM_NOTIFYMODE and on share those numbers, but the
@@ -98,7 +116,7 @@ fn dll_index() -> usize {
 }
 
 /// The window procedure's address, in the running process's image.
-fn proc_address(cpu: &Cpu) -> u32 {
+pub(crate) fn proc_address(cpu: &Cpu) -> u32 {
     let index = super::msvfw32::api_index("MCIWndProc");
     crate::win32::stub_tables::address(cpu, dll_index(), index)
 }
@@ -192,7 +210,7 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if file != 0 {
         let name = read_string(cpu, file, 260)?;
-        if open(cpu, hwnd, &name) == video::NEEDS_CALL {
+        if open(cpu, hwnd, &name, true) == video::NEEDS_CALL {
             return Some(video::NEEDS_CALL);
         }
     }
@@ -252,7 +270,7 @@ fn device(cpu: &Cpu, hwnd: u32) -> Option<usize> {
 }
 
 /// Open `name` in the window: its device closes first. An error, or 0.
-fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
+fn open(cpu: &mut Cpu, hwnd: u32, name: &str, no_parent_notify: bool) -> u32 {
     // The command runs again after each call it makes, so the device
     // that was there goes only on its first run, and the new one opens
     // once.
@@ -264,6 +282,7 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
             element: name.to_string(),
             style: window::WS_CHILD,
             parent: hwnd,
+            no_parent_notify,
             ..Parms::default()
         };
         let flags = mci::MCI_OPEN_ELEMENT | video::MCI_DGV_OPEN_PARENT | video::MCI_DGV_OPEN_WS;
@@ -284,7 +303,43 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
             }
         }
     }
-    autosize(cpu, hwnd)
+    let res = autosize(cpu, hwnd);
+    if res != 0 {
+        return res;
+    }
+    if cpu
+        .bus
+        .win32
+        .user
+        .window(hwnd)
+        .is_some_and(|w| w.style & MCIWNDF_NOAUTOSIZEMOVIE != 0)
+    {
+        put_zoomed_dest(cpu, hwnd);
+    }
+    0
+}
+
+/// Set the destination rect to the zoomed movie size
+/// (fixtures/probe-mciwnd-create: open() sets it when MCIWNDF_NOAUTOSIZEMOVIE
+/// is set, and MCIWNDM_SETZOOM always sets it regardless of flags or whether
+/// the window resized).
+fn put_zoomed_dest(cpu: &mut Cpu, hwnd: u32) {
+    if let Some(i) = device(cpu, hwnd)
+        && mci::device(cpu, i).kind == video::AVI_VIDEO
+        && let Some((cw, ch)) = movie_client_size(cpu, hwnd, i)
+    {
+        let mut p = Parms {
+            rect: [0, 0, cw, ch],
+            ..Parms::default()
+        };
+        mci::device_command(
+            cpu,
+            i,
+            video::MCI_PUT,
+            video::MCI_DGV_RECT | video::MCI_DGV_PUT_DESTINATION,
+            &mut p,
+        );
+    }
 }
 
 /// Whether the device `i` shows pictures.
@@ -303,6 +358,32 @@ fn close(cpu: &mut Cpu, hwnd: u32) {
     set_extra(cpu, hwnd, DEVICE, 0);
 }
 
+/// The zoomed client size of a video device. AVIVideo applies Windows
+/// 98 SE's 104-px width floor (fixtures/probe-mciwnd-create).
+fn movie_client_size(cpu: &mut Cpu, hwnd: u32, i: usize) -> Option<(i32, i32)> {
+    let avi = mci::device(cpu, i).kind == video::AVI_VIDEO;
+    let (w, h) = if avi {
+        // Win98 SE zoom uses the AVI's full size after PUT_SOURCE.
+        let media = video::media(cpu, i)?;
+        (media.width as i32, media.height as i32)
+    } else {
+        let [_, _, w, h] = mci::device(cpu, i).video.source;
+        (w, h)
+    };
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    // A zoom of 0 or less is 100, and a large one MAX_ZOOM, so the size
+    // stays in range.
+    let zoom = match zoom(cpu, hwnd) as i32 as i64 {
+        z if z <= 0 => 100,
+        z => z.min(MAX_ZOOM),
+    };
+    let scaled = |n: i32| (n as i64 * zoom / 100) as i32;
+    let w = if avi { w.max(MIN_AUTOSIZE_WIDTH) } else { w };
+    Some((scaled(w), scaled(h)))
+}
+
 /// Size the window to its picture at its zoom, unless its style says
 /// not to, or it has no picture. An error, or 0.
 fn autosize(cpu: &mut Cpu, hwnd: u32) -> u32 {
@@ -312,23 +393,18 @@ fn autosize(cpu: &mut Cpu, hwnd: u32) -> u32 {
     if !is_video(cpu, i) {
         return 0;
     }
-    let [_, _, w, h] = mci::device(cpu, i).video.source;
+    let Some((cw, ch)) = movie_client_size(cpu, hwnd, i) else {
+        return 0;
+    };
     let Some(win) = cpu.bus.win32.user.window(hwnd) else {
         return 0;
     };
     let (style, ex) = (win.style, win.ex_style);
     let now = (win.rect.width(), win.rect.height());
-    if style & MCIWNDF_NOAUTOSIZEWINDOW != 0 || w <= 0 || h <= 0 {
+    if style & MCIWNDF_NOAUTOSIZEWINDOW != 0 {
         return 0;
     }
-    // A zoom of 0 or less is 100, and a large one MAX_ZOOM, so the size
-    // stays in range.
-    let zoom = match zoom(cpu, hwnd) as i32 as i64 {
-        z if z <= 0 => 100,
-        z => z.min(MAX_ZOOM),
-    };
-    let scaled = |n: i32| (n as i64 * zoom / 100) as i32;
-    let client = Rect::sized(0, 0, scaled(w), scaled(h));
+    let client = Rect::sized(0, 0, cw, ch);
     let r = window::adjust(client, style, ex, false);
     if (r.width(), r.height()) == now {
         return 0;
@@ -361,21 +437,167 @@ fn give_text(cpu: &mut Cpu, at: u32, size: u32, text: &str) -> Option<()> {
     write_text(cpu, at, size, text)
 }
 
+fn timers(cpu: &mut Cpu, hwnd: u32) -> (u32, u32) {
+    crate::win32::process(cpu)
+        .vfw
+        .mciwnd_timers
+        .0
+        .iter()
+        .find(|t| t.hwnd == hwnd)
+        .map_or(
+            (DEFAULT_ACTIVE_TIMER, DEFAULT_INACTIVE_TIMER),
+            |t| (t.active, t.inactive),
+        )
+}
+
+fn set_timers(cpu: &mut Cpu, hwnd: u32, active: Option<u32>, inactive: Option<u32>) {
+    let list = &mut crate::win32::process(cpu).vfw.mciwnd_timers.0;
+    if let Some(entry) = list.iter_mut().find(|e| e.hwnd == hwnd) {
+        if let Some(a) = active {
+            entry.active = a;
+        }
+        if let Some(i) = inactive {
+            entry.inactive = i;
+        }
+    } else {
+        list.push(super::MciWndTimer {
+            hwnd,
+            active: active.unwrap_or(DEFAULT_ACTIVE_TIMER),
+            inactive: inactive.unwrap_or(DEFAULT_INACTIVE_TIMER),
+        });
+    }
+}
+
+fn remove_timers(cpu: &mut Cpu, hwnd: u32) {
+    crate::win32::process(cpu)
+        .vfw
+        .mciwnd_timers
+        .0
+        .retain(|t| t.hwnd != hwnd);
+}
+
+fn get_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
+    // Windows 98 SE unconditionally dereferences lParam (faults on NULL even
+    // when no device is open; fixtures/probe-mciwnd-create). Always call
+    // guest_probe so NULL raises a real guest fault.
+    if !cpu.bus.guest_probe(lparam, 16, true) {
+        return None;
+    }
+    // Win98 SE writes the RECT on an empty window, but its values have
+    // no defined geometry. Use an empty rectangle, also the result
+    // probed for open non-video devices (fixtures/probe-mciwnd-create).
+    let Some(i) = device(cpu, hwnd).filter(|&i| is_video(cpu, i)) else {
+        for idx in 0..4u32 {
+            cpu.bus.guest_write_32(lparam.wrapping_add(4 * idx), 0);
+        }
+        return Some(0);
+    };
+    let mut p = Parms::default();
+    let err = mci::device_command(cpu, i, video::MCI_WHERE, flag, &mut p);
+    if err == 0 {
+        let [x, y, w, h] = p.rect;
+        for (idx, val) in [x, y, x.wrapping_add(w), y.wrapping_add(h)]
+            .into_iter()
+            .enumerate()
+        {
+            cpu.bus
+                .guest_write_32(lparam.wrapping_add(4 * idx as u32), val as u32);
+        }
+    }
+    Some(err)
+}
+
+fn put_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
+    if !cpu.bus.guest_probe(lparam, 16, false) {
+        return None;
+    }
+    let Some(i) = device(cpu, hwnd) else {
+        return Some(0);
+    };
+    // Non-video devices return MCIERR_UNRECOGNIZED_COMMAND (261) on PUT
+    // (fixtures/probe-mciwnd-create).
+    if !is_video(cpu, i) {
+        return Some(mci::MCIERR_UNRECOGNIZED_COMMAND);
+    }
+    let l = cpu.bus.guest_read_32(lparam) as i32;
+    let t = cpu.bus.guest_read_32(lparam.wrapping_add(4)) as i32;
+    let r = cpu.bus.guest_read_32(lparam.wrapping_add(8)) as i32;
+    let b = cpu.bus.guest_read_32(lparam.wrapping_add(12)) as i32;
+    let mut p = Parms {
+        rect: [l, t, r.wrapping_sub(l), b.wrapping_sub(t)],
+        ..Parms::default()
+    };
+    Some(mci::device_command(
+        cpu,
+        i,
+        video::MCI_PUT,
+        video::MCI_DGV_RECT | flag,
+        &mut p,
+    ))
+}
+
 /// The window procedure.
 pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (hwnd, msg) = (args[0], args[1]);
+    let &[hwnd, msg, wparam, lparam] = args else {
+        unreachable!()
+    };
     match msg {
+        message::WM_CREATE => {
+            if lparam != 0 {
+                if !cpu.bus.guest_probe(lparam, 4, false) {
+                    return None;
+                }
+                let lp_param = cpu.bus.guest_read_32(lparam);
+                if lp_param != 0 && lp_param != u32::MAX {
+                    mci::with_calls(cpu, |cpu| {
+                        let name = read_string(cpu, lp_param, 260)?;
+                        // Native Windows notifies the parent about the
+                        // MCIWnd control, while its internal child stays
+                        // private (fixtures/probe-mciwnd-create).
+                        if !name.is_empty() && open(cpu, hwnd, &name, true) == video::NEEDS_CALL {
+                            return Some(video::NEEDS_CALL);
+                        }
+                        Some(0)
+                    })?;
+                }
+            }
+            defwnd::def_window_proc(cpu, args)
+        }
         // The device draws its picture over the whole client area.
         message::WM_ERASEBKGND if device(cpu, hwnd).is_some_and(|i| is_video(cpu, i)) => Some(1),
+        // Resizing an MCIWnd resets its destination rectangle to the client
+        // area unless MCIWNDF_NOAUTOSIZEMOVIE is set (fixtures/probe-mciwnd-create).
+        message::WM_SIZE => {
+            if let Some(i) = device(cpu, hwnd)
+                && mci::device(cpu, i).kind == video::AVI_VIDEO
+                && cpu
+                    .bus
+                    .win32
+                    .user
+                    .window(hwnd)
+                    .is_some_and(|w| w.style & MCIWNDF_NOAUTOSIZEMOVIE == 0)
+            {
+                mci::device_command(
+                    cpu,
+                    i,
+                    video::MCI_PUT,
+                    video::MCI_DGV_PUT_DESTINATION,
+                    &mut Parms::default(),
+                );
+            }
+            defwnd::def_window_proc(cpu, args)
+        }
         // The device draws its frame when its window is painted.
         message::WM_PAINT => video::window_proc(cpu, args),
         message::WM_DESTROY => {
+            remove_timers(cpu, hwnd);
             close(cpu, hwnd);
             defwnd::def_window_proc(cpu, args)
         }
-        // Pure queries never make USER32 calls; running them outside
-        // `mci::with_calls` keeps a nested query from a subclass's WM_SIZE
-        // handler from clearing an outer MCI_OPEN/MCIWNDM_SETZOOM call list.
+        // Pure queries and settings never make USER32 calls; running them
+        // outside `mci::with_calls` keeps a nested query from a subclass's
+        // WM_SIZE handler from clearing an outer MCI_OPEN/MCIWNDM_SETZOOM
+        // call list.
         MCIWNDM_GETDEVICEID
         | MCIWNDM_GETPOSITIONA
         | MCIWNDM_GETSTART
@@ -384,6 +606,33 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         | MCIWNDM_GETMODEA
         | MCIWNDM_GETZOOM
         | MCIWNDM_GETVOLUME => command(cpu, args),
+        MCIWNDM_SETTIMERS => {
+            set_timers(
+                cpu,
+                hwnd,
+                (wparam != 0).then_some(wparam),
+                (lparam != 0).then_some(lparam),
+            );
+            Some(0)
+        }
+        MCIWNDM_SETACTIVETIMER => {
+            if wparam != 0 {
+                set_timers(cpu, hwnd, Some(wparam), None);
+            }
+            Some(0)
+        }
+        MCIWNDM_SETINACTIVETIMER => {
+            if wparam != 0 {
+                set_timers(cpu, hwnd, None, Some(wparam));
+            }
+            Some(0)
+        }
+        MCIWNDM_GETACTIVETIMER => Some(timers(cpu, hwnd).0),
+        MCIWNDM_GETINACTIVETIMER => Some(timers(cpu, hwnd).1),
+        MCIWNDM_GET_SOURCE => get_rect(cpu, hwnd, video::MCI_DGV_PUT_SOURCE, lparam),
+        MCIWNDM_PUT_SOURCE => put_rect(cpu, hwnd, video::MCI_DGV_PUT_SOURCE, lparam),
+        MCIWNDM_GET_DEST => get_rect(cpu, hwnd, video::MCI_DGV_PUT_DESTINATION, lparam),
+        MCIWNDM_PUT_DEST => put_rect(cpu, hwnd, video::MCI_DGV_PUT_DESTINATION, lparam),
         MCIWNDM_GETDEVICEID..=MCIWNDM_LAST | MCI_FIRST..=MCI_LAST => {
             mci::with_calls(cpu, |cpu| command(cpu, args))
         }
@@ -473,7 +722,11 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         MCIWNDM_SETZOOM => {
             set_extra(cpu, hwnd, ZOOM, lparam);
-            autosize(cpu, hwnd)
+            let res = autosize(cpu, hwnd);
+            if res == 0 {
+                put_zoomed_dest(cpu, hwnd);
+            }
+            res
         }
         MCIWNDM_GETZOOM => zoom(cpu, hwnd),
         MCIWNDM_SETVOLUME => {
@@ -507,7 +760,7 @@ fn open_named(cpu: &mut Cpu, hwnd: u32, at: u32) -> Option<u32> {
         return Some(0);
     }
     let name = read_string(cpu, at, 260)?;
-    Some(open(cpu, hwnd, &name))
+    Some(open(cpu, hwnd, &name, false))
 }
 
 /// A message the window doesn't answer goes in the log.
