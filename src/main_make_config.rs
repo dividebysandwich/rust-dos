@@ -194,6 +194,8 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
 
     game.comments.push(format!("Made by rust-dos make-config {}.", env!("CARGO_PKG_VERSION")));
     let mut over: Vec<Setting> = Vec::new();
+    // How the almanac says the game starts, a [launch] it has for it.
+    let mut stored: Option<Launch> = None;
     if ask {
         match ask_almanac(make, &game) {
             Ok(Some((info, recommendation))) => {
@@ -229,6 +231,16 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                 if !notes.is_empty() {
                     game.comments.push(format!("Players' notes: {}", notes));
                 }
+                if let Some(launch) = &recommendation.launch {
+                    stored = launch.structured();
+                    let custom = launch.custom_notes();
+                    if !custom.is_empty() {
+                        game.comments.push(
+                            "The almanac says the game starts in a way of its own:".to_string(),
+                        );
+                        game.comments.extend(custom);
+                    }
+                }
             }
             Ok(None) => eprintln!(
                 "rust-dos make-config: {} doesn't have {}: the profile's own settings are used",
@@ -238,6 +250,25 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             Err(e) => return Err(format!("{} (--offline asks the almanac nothing)", e)),
         }
     }
+    // The almanac's installer, over the one found on the disc: a disc's
+    // AUTORUN.INF often opens a menu program rather than the setup. The
+    // settings start from its platform, which can be another than the
+    // menu program's.
+    let installer = match (&make.installer, stored.as_ref().and_then(|l| l.installer.clone())) {
+        (None, Some(theirs)) => {
+            if installer.as_ref() != Some(&theirs)
+                && let Some(disc) = game.discs.first()
+            {
+                match make_config::disc_program_platform(disc, 'D', &theirs) {
+                    Ok(Some(found)) => platform = found,
+                    Ok(None) => {}
+                    Err(e) => eprintln!("rust-dos make-config: {}: {}", disc.display(), e),
+                }
+            }
+            Some(theirs)
+        }
+        _ => installer,
+    };
     let windows = over.iter().any(|s| {
         s.key.eq_ignore_ascii_case("win32") && s.value.eq_ignore_ascii_case("true")
     });
@@ -284,6 +315,9 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         (None, Profile::RustDos) => rust_dos_path.clone(),
     };
     let mut from_existing = None;
+    // The lines of an earlier run that only run the installer, with the
+    // lines before them (make_config::installer_only).
+    let mut earlier = None;
     // Commands to split into setup lines and a [launch], with the file
     // they come from.
     let mut commands = None;
@@ -298,6 +332,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         over = make_config::layer(over, &make_config::settings_of(&text));
         game.game_extra = make_config::game_settings_of(&text);
         let lines = rust_dos::config::autoexec_lines(&text);
+        earlier = make_config::installer_only(&text);
         let base_dir = path.parent().unwrap_or(Path::new(""));
         let parsed = rust_dos::config::parse(&text, base_dir, None);
         // A [launch] with a mistake reads as none: its [autoexec] lines
@@ -318,24 +353,43 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             (None, _) => commands = Some((path, lines)),
         }
     }
+    // The installer that an earlier run's lines name, when they only run
+    // it: kept, unless --installer or the almanac gives another.
+    let mut earlier_installer = None;
     if let Some((source, lines)) = commands.filter(|(_, lines)| !lines.is_empty()) {
-        match (make_config::split_autoexec(&lines), &make.game_program) {
-            (Ok(Some(split)), None) => from_existing = Some(Ok(split)),
-            (Ok(None), None) => from_existing = Some(Err(lines)),
-            (Err(e), None) => {
-                return Err(format!("{}: {} (--game-program says which)", source.display(), e));
+        // Lines that only run the installer, as make-config writes them
+        // while the game's program isn't known: the lines before them
+        // stay, and a [launch] from --game-program or the almanac takes
+        // their place, or, with neither, the installer's lines again.
+        // Read as commands, they would make a [launch] that starts the
+        // installer as the game, which a later launch couldn't replace.
+        if let Some((setup, installer)) = earlier {
+            game.setup = setup;
+            earlier_installer = Some(installer);
+        } else {
+            match (make_config::split_autoexec(&lines), &make.game_program) {
+                (Ok(Some(split)), None) => from_existing = Some(Ok(split)),
+                (Ok(None), None) => from_existing = Some(Err(lines)),
+                (Err(e), None) => {
+                    return Err(format!("{}: {} (--game-program says which)", source.display(), e));
+                }
+                // --game-program says what starts the game: the lines before
+                // the commands that started it stay.
+                (Ok(Some(split)), Some(_)) => game.setup = split.setup,
+                (Err(mismatch), Some(_)) => game.setup = mismatch.setup,
+                (Ok(None), Some(_)) => eprintln!(
+                    "rust-dos make-config: {}'s commands start the game in a way of their own: \
+                     --game-program's [launch] takes their place",
+                    source.display()
+                ),
             }
-            // --game-program says what starts the game: the lines before
-            // the commands that started it stay.
-            (Ok(Some(split)), Some(_)) => game.setup = split.setup,
-            (Err(mismatch), Some(_)) => game.setup = mismatch.setup,
-            (Ok(None), Some(_)) => eprintln!(
-                "rust-dos make-config: {}'s commands start the game in a way of their own: \
-                 --game-program's [launch] takes their place",
-                source.display()
-            ),
         }
     }
+    let theirs = stored.as_ref().is_some_and(|l| l.installer.is_some());
+    let installer = match (&make.installer, earlier_installer) {
+        (None, Some(earlier)) if !theirs => Some(earlier),
+        _ => installer,
+    };
     game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
 
     // Whether the game closes Rust-DOS when it ends, where nothing says:
@@ -381,6 +435,42 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                 exit: make.exit.unwrap_or(exits),
             };
             (Start::Launch(launch), Outcome::Launch)
+        }
+        // The almanac's [launch], with the installer chosen above, where
+        // the two read as one: a program without its extension can't take
+        // an installer, as its install test would never find it. Then the
+        // installer runs alone.
+        (None, None, installer) if stored.is_some() => {
+            let stored = stored.unwrap_or_default();
+            let what = match (&stored.installer, &make.installer) {
+                (Some(_), None) => "the game's program and its installer",
+                _ => "the game's program",
+            };
+            let launch = Launch {
+                game: stored.game,
+                folder: game_folder.flatten(),
+                installer,
+                args: make.game_args.clone().filter(|a| !a.is_empty()),
+                exit: make.exit.unwrap_or(exits),
+            };
+            match make_config::launch_problem(&launch) {
+                None => {
+                    game.comments
+                        .push(format!("[launch]: {} from {}.", what, almanac::SITE));
+                    (Start::Launch(launch), Outcome::Launch)
+                }
+                Some(problem) => {
+                    eprintln!(
+                        "rust-dos make-config: {}'s launch for the game isn't used: {}",
+                        almanac::SITE,
+                        problem
+                    );
+                    match launch.installer {
+                        Some(i) => (Start::Installer(i.clone()), Outcome::InstallerOnly(i)),
+                        None => (Start::Prompt, Outcome::Prompt),
+                    }
+                }
+            }
         }
         (None, None, Some(installer)) => {
             (Start::Installer(installer.clone()), Outcome::InstallerOnly(installer))

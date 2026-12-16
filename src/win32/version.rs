@@ -105,6 +105,9 @@ pub fn loaded(win32: &mut super::Win32, version: u16) {
     if version < super::wsock32::ANSWER_BLOCK_SAVED {
         super::wsock32::restore_answer_blocks(win32);
     }
+    if version < super::kernel32::console::TITLE_SAVED {
+        super::kernel32::console::restore_titles(win32);
+    }
 }
 
 /// The first program starts: the settings become the version the

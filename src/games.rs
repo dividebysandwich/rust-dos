@@ -943,7 +943,7 @@ pub fn package_extras(root: &Path) -> Vec<crate::manuals::Manual> {
 }
 
 /// `text` without the sections `names` (in lower case).
-fn without_sections(text: &str, names: &[&str]) -> String {
+pub(crate) fn without_sections(text: &str, names: &[&str]) -> String {
     let mut out = String::new();
     let mut skip = false;
     for line in text.lines() {

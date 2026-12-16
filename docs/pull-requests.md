@@ -40,10 +40,13 @@ every heading and box.
   head, and untick it when a later commit changes that. Where one
   doesn't apply, leave it unticked and add "N/A:" and why. Of the
   systems under "Evidence", tick those the change ran on.
-- Under "AI models", give the exact ID of each model that wrote any part
-  of the pull request or reviewed it, such as `claude-opus-5-5`. "Claude"
-  or "GPT" alone isn't enough. If you can't find out your own, say so
-  and don't guess.
+- Under "AI models", name each model that wrote any part of the pull
+  request or reviewed it, by its ID, such as `claude-opus-5-5`, or by
+  the name the tool that ran it shows, such as Gemini 4 Neon. The name
+  has to say which model and which version: "Claude", "GPT", "Claude
+  Opus" or a tool's alias such as `opus` isn't enough. An effort
+  setting can follow in parentheses: Gemini 4 Neon (Medium). If you
+  can't find out your own, say so and don't guess.
 
 ## The review
 

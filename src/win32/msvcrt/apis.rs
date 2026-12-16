@@ -750,4 +750,12 @@ pub static APIS: &[Api] = &[
     thiscall("iostream: doallocate", 0, 0, iostream::buf_doallocate),
     // Drives: _getdiskfree (io.rs).
     cdecl("_getdiskfree", 252, 2, io::getdiskfree),
+    // The stack check of code built with /GZ (startup.rs).
+    Api {
+        name: "_chkesp",
+        ordinal: 176,
+        args: 0,
+        conv: Conv::Code(startup::CHKESP),
+        handler: stubs::never_a_trap,
+    },
 ];

@@ -380,6 +380,33 @@ fn control_msg16(cpu: &Cpu, hwnd: u32, msg: u32) -> u32 {
     }
 }
 
+/// Whether the message targets an MCIWndClass window or MCIWndProc
+/// (directly or through CallWindowProc from a 16-bit subclass).
+fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
+    let name = crate::win32::vfw::mciwnd::CLASS;
+    let user = &cpu.bus.win32.user;
+    if target != 0
+        && user
+            .classes
+            .iter()
+            .flatten()
+            .any(|c| c.proc == target && c.name.eq_ignore_ascii_case(name))
+    {
+        return true;
+    }
+    crate::win32::user32::class::of(user, hwnd).is_some_and(|c| c.name.eq_ignore_ascii_case(name))
+}
+
+/// MCIWnd messages handled by `win32::vfw::mciwnd` whose 16-bit lParam
+/// carries a far pointer (probed on Windows 98 SE in
+/// `fixtures/probe-win16-mciwnd`).
+const MCI_OPEN: u32 = 0x0803;
+const MCIWNDM_GETPOSITIONA: u32 = WM_USER + 102;
+const MCIWNDM_GETMODEA: u32 = WM_USER + 106;
+const MCIWNDM_OPENA: u32 = WM_USER + 153;
+/// Past MCIWNDM_LAST (WM_USER + 252) so DefWindowProc returns 0 silently.
+const MCIWNDM_IGNORED16: u32 = WM_USER + 253;
+
 /// A message 16-bit code sends or passes on, as 32-bit code gets it:
 /// (msg, wParam, lParam), the structures it points to copied to `stack`,
 /// and what to write back when it returns (`data` grows).
@@ -710,6 +737,34 @@ fn to32(
         STM_SETICON => {
             data.push(FIX_NONE);
             (msg, icon32(wp as u16), lp)
+        }
+        MCI_OPEN if is_mciwnd(cpu, hwnd, target) => {
+            // Win16 MSVIDEO opens via MCI_OPEN (0x0803), whereas Win32
+            // MSVFW32 opens via MCIWNDM_OPENA (WM_USER + 153)
+            // (fixtures/probe-win16-mciwnd). Per Microsoft Video for
+            // Windows / Platform SDK (`vfw.h`, `MCIWndOpenDialog`),
+            // lParam == -1 requests the open dialog.
+            let last = data.len() - 1;
+            data[last] = MCIWNDM_OPENA;
+            data.push(FIX_NONE);
+            let path = if lp == u32::MAX {
+                u32::MAX
+            } else {
+                flat(cpu, lp)
+            };
+            (MCIWNDM_OPENA, wp, path)
+        }
+        MCIWNDM_OPENA if is_mciwnd(cpu, hwnd, target) => {
+            // Win16 MSVIDEO ignores WM_USER + 153 (returns 0, opens
+            // nothing; fixtures/probe-win16-mciwnd).
+            let last = data.len() - 1;
+            data[last] = MCIWNDM_IGNORED16;
+            data.push(FIX_NONE);
+            (MCIWNDM_IGNORED16, 0, 0)
+        }
+        MCIWNDM_GETPOSITIONA | MCIWNDM_GETMODEA if is_mciwnd(cpu, hwnd, target) => {
+            data.push(FIX_NONE);
+            (msg, wp, flat(cpu, lp))
         }
         _ => {
             data.push(FIX_NONE);
