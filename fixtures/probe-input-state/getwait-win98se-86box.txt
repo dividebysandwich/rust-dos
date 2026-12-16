@@ -1,0 +1,2 @@
+get ok=1 injected-after-entry=1 before-fallback=1 target=1 msg=00a4 wp=2 lp=00640064 hits=1
+done

@@ -636,7 +636,28 @@ pub fn window_from_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Change the update regions of `hwnd` and its children by RedrawWindow's
 /// `flags`, over `area` (screen coordinates).
 fn redraw_tree(state: &mut State, hwnd: u32, area: &Region, flags: u32) {
-    redraw_in(state, hwnd, area, flags, false, false);
+    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, false));
+}
+
+/// Run `change` on the update regions of `hwnd` and its children, and
+/// keep the QS_PAINT change bit of each thread they belong to up to date
+/// across it (`message::sync_paint`).
+fn with_paint_status(state: &mut State, hwnd: u32, change: impl FnOnce(&mut State)) {
+    let mut tids = Vec::new();
+    for h in super::window::pre_order(state, hwnd) {
+        if let Some(w) = state.window(h)
+            && !tids.contains(&w.tid)
+        {
+            tids.push(w.tid);
+        }
+    }
+    for &tid in &tids {
+        super::message::sync_paint(state, tid);
+    }
+    change(state);
+    for &tid in &tids {
+        super::message::sync_paint(state, tid);
+    }
 }
 
 /// redraw_tree for `hwnd`; `from_parent` when its parent's area spreads
@@ -800,7 +821,7 @@ fn parent_dc(state: &State, hwnd: u32) -> bool {
 /// with its frame and to be erased: for what a change uncovered.
 fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
     let flags = RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN;
-    redraw_in(state, hwnd, area, flags, false, true);
+    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, true));
 }
 
 /// What a window that is hidden needs painted goes: a window shows
@@ -3415,6 +3436,57 @@ mod tests {
             "................",
         ];
         assert_eq!(grid(DFCS_CAPTIONRESTORE), restore);
+    }
+
+    /// QS_PAINT's change bit belongs to the queue. It comes when the
+    /// thread goes from no window to paint to some, so a second window
+    /// to paint isn't new once the first was read (Windows 98 SE:
+    /// probe-input-state/details.c, "new dirty window"). Painting or
+    /// validating the first window without reading the queue leaves the
+    /// second one new: a message loop that waits with
+    /// MsgWaitForMultipleObjects wakes for it. A per-window mark took
+    /// the second window as read, and the loop slept with it unpainted.
+    #[test]
+    fn validating_the_first_window_to_paint_leaves_the_others_new() {
+        use super::super::message::{QS_PAINT, get_queue_status, msg_wait_for_multiple_objects_ex};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::message::tests::process_with_threads(&mut cpu, &[1]);
+        let state = user(&mut cpu);
+        let desktop = Window {
+            style: WS_VISIBLE,
+            ..Window::default()
+        };
+        assert_eq!(state.new_window(desktop), Some(DESKTOP));
+        let top = Window {
+            style: WS_VISIBLE,
+            tid: 1,
+            parent: DESKTOP,
+            ..Window::default()
+        };
+        let a = state.new_window(top.clone()).expect("a window");
+        let b = state.new_window(top).expect("a window");
+        state.window_mut(DESKTOP).unwrap().children = vec![a, b];
+        state.queue_mut(1);
+        let internal = |cpu: &mut Cpu, hwnd, flags| {
+            redraw_tree(user(cpu), hwnd, &Region::new(), flags);
+        };
+        let wait = |cpu: &mut Cpu| msg_wait_for_multiple_objects_ex(cpu, &[0, 0, 0, QS_PAINT, 0]);
+        let status = |cpu: &mut Cpu| get_queue_status(cpu, &[QS_PAINT]);
+
+        internal(&mut cpu, a, RDW_INTERNALPAINT);
+        internal(&mut cpu, b, RDW_INTERNALPAINT);
+        internal(&mut cpu, a, RDW_NOINTERNALPAINT);
+        assert_eq!(wait(&mut cpu), Some(0), "b is new after a is validated");
+        assert_eq!(status(&mut cpu), Some(QS_PAINT << 16 | QS_PAINT));
+        assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT), "read");
+
+        // The probe's order: the first window is new, the second isn't.
+        internal(&mut cpu, b, RDW_NOINTERNALPAINT);
+        assert_eq!(status(&mut cpu), Some(0));
+        internal(&mut cpu, a, RDW_INTERNALPAINT);
+        assert_eq!(status(&mut cpu), Some(QS_PAINT << 16 | QS_PAINT));
+        internal(&mut cpu, b, RDW_INTERNALPAINT);
+        assert_eq!(status(&mut cpu), Some(QS_PAINT << 16));
     }
 
     #[test]

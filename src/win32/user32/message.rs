@@ -279,6 +279,17 @@ pub struct Callback {
 /// A thread's message queue.
 #[derive(Clone, Debug, Default)]
 pub struct Queue {
+    /// Input classes still reported by GetQueueStatus after removal.
+    pub retained_input: Since<INPUT_STATUS_SAVED, u32>,
+    /// QS_PAINT's change bit: the thread went from no window to paint to
+    /// some since GetQueueStatus, GetInputState or a look for WM_PAINT
+    /// last made its paints old. One bit for the queue, as Windows keeps
+    /// it, so painting or validating one window leaves the others as new
+    /// as they were (`sync_paint`).
+    pub paint_changed: Since<INPUT_STATUS_SAVED, bool>,
+    /// Whether the thread had a window to paint when `paint_changed` was
+    /// last brought up to date.
+    pub paint_pending: Since<INPUT_STATUS_SAVED, bool>,
     pub tid: u32,
     pub posted: VecDeque<Msg>,
     /// Keyboard and mouse messages for the thread's windows.
@@ -304,7 +315,8 @@ pub struct Queue {
     /// handled is here and no longer in `sent`, where a wait of the
     /// thread's own (for a reply, or a modal loop) would take it again.
     pub in_send: Vec<Option<Sent>>,
-    /// The queue status bits that came since GetQueueStatus last looked.
+    /// Queue changes still unread by GetQueueStatus, GetInputState or the
+    /// thread's message loop.
     pub changed: u32,
     /// The last message's time and place, for GetMessageTime and
     /// GetMessagePos.
@@ -314,6 +326,19 @@ pub struct Queue {
     /// for messages (input::take_activation): what, the window, the
     /// thread on the other side and the input queue; zeros for nothing.
     pub activation: [u32; 4],
+}
+
+impl Queue {
+    // A normal removal clears the input status bits together when the
+    // last message goes. Until then even the removed class still shows
+    // up in the high word (fixtures/probe-input-state/edge.c).
+    fn input_removed(&mut self, message: u32) {
+        if self.input.is_empty() {
+            *self.retained_input = 0;
+        } else {
+            *self.retained_input |= qs_of(message);
+        }
+    }
 }
 
 /// A timer of SetTimer.
@@ -329,6 +354,8 @@ pub struct Timer {
     pub proc: u32,
     /// A system timer (SetSystemTimer: WM_SYSTIMER).
     pub system: bool,
+    /// The thread has seen this timer's pending message.
+    pub seen: Since<TIMER_STATUS_SAVED, bool>,
 }
 
 /// A message filter: the window (and its children), and the range of
@@ -342,19 +369,14 @@ pub struct Filter {
 
 impl Filter {
     fn wants(&self, state: &super::State, msg: &Msg) -> bool {
-        let in_range = if self.min == 0 && self.max == 0 {
-            true
-        } else if self.min <= self.max {
-            (self.min..=self.max).contains(&msg.message)
-        } else {
-            // A reversed range takes what is outside it.
-            msg.message >= self.min || msg.message <= self.max
-        };
-        let window = self.hwnd == 0
-            || msg.hwnd == self.hwnd
-            || (self.hwnd == 0xFFFF_FFFF && msg.hwnd == 0)
-            || state.is_descendant(self.hwnd, msg.hwnd);
-        in_range && window
+        self.wants_message(msg.message) && self.wants_window(state, msg.hwnd)
+    }
+
+    fn wants_window(&self, state: &super::State, hwnd: u32) -> bool {
+        self.hwnd == 0
+            || hwnd == self.hwnd
+            || (self.hwnd == 0xFFFF_FFFF && hwnd == 0)
+            || state.is_descendant(self.hwnd, hwnd)
     }
 
     fn wants_message(&self, message: u32) -> bool {
@@ -375,6 +397,12 @@ pub struct QueueWait {
     pub mask: u32,
     pub filter: Filter,
     pub reply: u32,
+    /// Use the queue's change bits for input and posted messages.
+    new_only: Since<WAIT_STATUS_SAVED, bool>,
+    /// Input status can outlive the last message of an input class.
+    retained: Since<WAIT_STATUS_SAVED, bool>,
+    /// What a successful WaitMessage returns when the queue wakes it.
+    pub(crate) wake_result: Since<WAIT_STATUS_SAVED, Option<u32>>,
 }
 
 /// The milliseconds since Windows started, as GetTickCount and message
@@ -413,6 +441,9 @@ pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: 
     if mask & QS_SENDMESSAGE != 0 && (!q.sent.is_empty() || !q.callbacks.is_empty()) {
         return true;
     }
+    if *wait.new_only && q.changed & mask != 0 {
+        return true;
+    }
     // The foreground came or went: a thread that waits for posted
     // messages looks for them, and does what it has to on the way. (One
     // that waits only for sent ones, as WaitForInputIdle does, wouldn't
@@ -421,16 +452,29 @@ pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: 
         return true;
     }
     let f = &wait.filter;
-    if mask & QS_POSTMESSAGE != 0
+    if !*wait.new_only
+        && mask & QS_POSTMESSAGE != 0
         && (q.posted.iter().any(|m| f.wants(state, m)) || q.quit.is_some())
     {
         return true;
     }
-    if mask & QS_INPUT != 0
-        && q.input
-            .iter()
-            .any(|m| f.wants(state, m) && mask & qs_of(m.message) != 0)
+    // A key goes where the focus of the thread's own input queue is when
+    // the thread reads it, as `take_queued_input` gives it.
+    let key_queue = if q.input.iter().any(|m| qs_of(m.message) == QS_KEY) {
+        let pid = thread::find(win32, tid).map_or(0, |(p, _)| win32.processes[p].id);
+        state.queue_key(pid, tid)
+    } else {
+        0
+    };
+    if !*wait.new_only
+        && mask & QS_INPUT != 0
+        && q.input.iter().any(|m| {
+            mask & qs_of(m.message) != 0 && input_may_match(state, tid, key_queue, f, m)
+        })
     {
+        return true;
+    }
+    if *wait.retained && *q.retained_input & mask != 0 {
         return true;
     }
     // Its journal playback hook has the next event to give.
@@ -439,15 +483,18 @@ pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: 
     }
     if mask & QS_PAINT != 0
         && f.wants_message(WM_PAINT)
+        && (!*wait.new_only || *q.paint_changed || !*q.paint_pending)
         && paint_window(state, tid, f.hwnd).is_some()
     {
         return true;
     }
     if mask & QS_TIMER != 0
-        && state
-            .timers
-            .iter()
-            .any(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, f))
+        && state.timers.iter().any(|t| {
+            t.tid == tid
+                && t.due <= now
+                && (!*wait.new_only || !*t.seen)
+                && timer_wanted(state, t, f)
+        })
     {
         return true;
     }
@@ -479,6 +526,16 @@ fn next_timer(state: &super::State, tid: u32) -> Option<u64> {
         .min()
 }
 
+/// When WaitMessage should check again for an unread timer.
+pub(crate) fn next_unseen_timer(state: &State, tid: u32) -> Option<u64> {
+    state
+        .timers
+        .iter()
+        .filter(|t| t.tid == tid && !*t.seen)
+        .map(|t| t.due)
+        .min()
+}
+
 /// The first window of `tid` (under `hwnd`, if it isn't 0) that needs
 /// painting: parents before their children, the top of the z-order
 /// first. A WS_EX_TRANSPARENT window waits for the siblings beneath it
@@ -486,11 +543,12 @@ fn next_timer(state: &super::State, tid: u32) -> Option<u64> {
 /// `hwnd` names it: its siblings are then outside the filter. (Wine looks from the desktop
 /// and, when the window it finds isn't under the filter, gives none.)
 pub fn paint_window(state: &super::State, tid: u32, hwnd: u32) -> Option<u32> {
-    let root = if hwnd == 0 || hwnd == 0xFFFF_FFFF {
-        DESKTOP
-    } else {
-        hwnd
-    };
+    // A filter of -1 takes only the messages posted to no window, so
+    // never a WM_PAINT (probe-input-state/fresh.c, "paint A, peek -1").
+    if hwnd == 0xFFFF_FFFF {
+        return None;
+    }
+    let root = if hwnd == 0 { DESKTOP } else { hwnd };
     let order = super::window::pre_order(state, root);
     let found = order.into_iter().find(|&h| {
         h != DESKTOP
@@ -952,8 +1010,8 @@ fn reply_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     timeout_result: thread::WAIT_TIMEOUT,
                     queue: Some(QueueWait {
                         mask: QS_SENDMESSAGE,
-                        filter: Filter::default(),
                         reply: id,
+                        ..QueueWait::default()
                     }),
                     ..Wait::default()
                 };
@@ -1282,7 +1340,7 @@ pub(in crate::win32) fn queue_window_notification(state: &mut State, mut msg: Ms
 }
 
 /// The time and cursor position a message posted now has.
-pub(in crate::win32) fn stamp(cpu: &Cpu, mut msg: Msg) -> Msg {
+pub(crate) fn stamp(cpu: &Cpu, mut msg: Msg) -> Msg {
     msg.time = now_ms(cpu);
     let (x, y) = cpu.bus.win32.user.input.cursor;
     msg.x = x;
@@ -1413,6 +1471,20 @@ const GET_HOOKED: usize = 10;
 /// WM_NCHITTEST, its seven words, and then its place in the input queue.
 const GET_TESTED: usize = 17;
 const GET_TESTED_AT: usize = 24;
+const GET_RETARGETED: usize = 25;
+/// Whether the call has made what its filter covers old (`look_starts`).
+const GET_LOOKED: usize = 26;
+/// The input classes of the clicks for a disabled window that the call
+/// threw away after asking WM_NCHITTEST, which stay in the high word of
+/// GetQueueStatus though its next scan finds the queue empty
+/// (`hit_answered`).
+const GET_RETAIN: usize = 27;
+/// How many mouse messages the call asked WM_NCHITTEST about and passed
+/// over as its filter didn't want them, and their words, seven each,
+/// from GET_ASKED + 1 (`asked`). Past ASKED_MAX the call keeps no more,
+/// and asks about no message its filter doesn't want as queued.
+const GET_ASKED: usize = 28;
+const ASKED_MAX: u32 = 8;
 const WAITS: u32 = 0x8000_0000;
 
 /// GetMessageA(msg, hwnd, min, max).
@@ -1512,6 +1584,7 @@ pub fn peek_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 struct Quiet {
     activation: [u32; 4],
     changed: u32,
+    retained_input: u32,
     lengths: [usize; 7],
     seen: super::input::Seen,
     idle: Option<bool>,
@@ -1529,6 +1602,7 @@ fn quiet(cpu: &mut Cpu) -> Option<Quiet> {
     Some(Quiet {
         activation: q.activation,
         changed: q.changed,
+        retained_input: *q.retained_input,
         lengths: [
             q.posted.len(),
             q.input.len(),
@@ -1549,20 +1623,16 @@ pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     input_idle(cpu);
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();
-    let state = user(cpu);
-    let q = state.queue_mut(tid);
-    if std::mem::take(&mut q.changed) != 0 {
-        return Some(TRUE);
-    }
     let wait = QueueWait {
         mask: QS_ALLINPUT,
-        filter: Filter::default(),
-        reply: 0,
+        new_only: Since(true),
+        wake_result: Since(Some(TRUE)),
+        ..QueueWait::default()
     };
     if wait_ready(&cpu.bus.win32, tid, &wait, now) {
         return Some(TRUE);
     }
-    let deadline = next_timer(user(cpu), tid);
+    let deadline = next_unseen_timer(user(cpu), tid);
     thread::block(
         cpu,
         Wait {
@@ -1572,7 +1642,6 @@ pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             ..Wait::default()
         },
     );
-    // What the wait returns doesn't matter: TRUE.
     None
 }
 
@@ -1582,15 +1651,275 @@ enum Taken {
     /// A message the thread's queue held, or a WM_TIMER.
     Queued,
     /// The devices' input, at this place in the input queue.
-    Input(usize),
+    Input(ScannedInput),
     /// A WM_PAINT for a window that needs painting, or PostQuitMessage's
     /// WM_QUIT, which Windows makes as the thread takes it.
     Made,
 }
 
+/// Which classes of input the filter can make Windows look through.
+fn input_filter_mask(f: Filter) -> u32 {
+    let overlaps = |first, last| {
+        f.wants_message(first) || f.wants_message(last) || (first..=last).contains(&f.min)
+    };
+    let mut mask = 0;
+    if overlaps(WM_KEYDOWN, WM_SYSDEADCHAR) {
+        mask |= QS_KEY;
+    }
+    if f.wants_message(WM_MOUSEMOVE) || f.wants_message(WM_NCMOUSEMOVE) {
+        mask |= QS_MOUSEMOVE;
+    }
+    if overlaps(WM_LBUTTONDOWN, WM_MOUSEMOVE + 10)
+        || overlaps(WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE + 9)
+    {
+        mask |= QS_MOUSEBUTTON;
+    }
+    mask
+}
+
+/// An uncaptured click on a transparent system control can go past
+/// the thread's windows. A subclass can answer the hit test itself.
+fn transparent_target(state: &State, m: &Msg) -> bool {
+    super::input::asks_hit_test(state, m)
+        && super::controls::builtin_hit_transparent(state, m.hwnd)
+}
+
+/// A filtered GetMessage can wake for a mouse message whose definitive
+/// client or non-client ID depends on the replacement window's reply. It
+/// matches what `take_queued_input` takes: no click for a window that
+/// takes none, and a move for a disabled window as it was retargeted,
+/// since that window isn't asked.
+fn input_may_match(state: &State, tid: u32, key_queue: u32, f: &Filter, m: &Msg) -> bool {
+    if qs_of(m.message) == QS_KEY {
+        // A key no window takes is still there until a read throws it
+        // away (`key_target`).
+        return match key_target(state, tid, key_queue, m) {
+            Some((hwnd, message)) => f.wants_window(state, hwnd) && f.wants_message(message),
+            None => f.wants_message(m.message),
+        };
+    }
+    if *f == Filter::default() || !transparent_target(state, m) {
+        return f.wants(state, m);
+    }
+    let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y) else {
+        return false;
+    };
+    let target = super::input::retarget_mouse(state, m.clone(), hwnd);
+    if qs_of(target.message) == QS_MOUSEBUTTON && super::input::takes_no_clicks(state, hwnd) {
+        return false;
+    }
+    let asks = super::input::asks_hit_test(state, &target);
+    f.wants_window(state, hwnd) && wants_input_message(f, target.message, asks)
+}
+
+// A raw key whose original window was destroyed still belongs to the
+// thread's input queue. It gets its new HWND when the thread reads it.
+const DEFERRED_KEY_HWND: u32 = u32::MAX;
+
+/// The window and the message that the key `m` in the queue of the thread
+/// `tid` goes to as the thread reads it, with `queue` its input queue.
+/// Windows 98 SE gives a queued key to the queue's focus at that time,
+/// not to the window that had the focus when the key came, also while
+/// that window lives and while another thread has the foreground
+/// (probe-input-state/details.c, "live child"; routes3.c, "live A, focus
+/// B" and "A destroyed, other thread in front"). With no focus it goes to
+/// the active window as WM_SYSKEYDOWN or WM_SYSKEYUP (routes3.c, "live A,
+/// no focus"), as Microsoft's documentation of WM_SYSKEYDOWN says. Where
+/// the thread has neither, the key keeps the window it was queued for;
+/// None where that window went (`kill_window_timers`), and the read
+/// throws the key away (routes3.c, "key for the last window"). Windows
+/// 98 SE throws it away also while the window lives ("key for a hidden
+/// window"). rust-dos keeps it there, as it clears a thread's focus and
+/// active window when another thread takes the foreground, which
+/// Windows 98 SE keeps, and keeps one key state for the machine, so
+/// "other thread in front" there reads the key elsewhere (issue #4307).
+/// Throwing the key away would lose the keys of such a thread.
+fn key_target(state: &State, tid: u32, queue: u32, m: &Msg) -> Option<(u32, u32)> {
+    let own = |hwnd: u32| state.window(hwnd).is_some_and(|w| w.tid == tid);
+    let a = state.activation(queue);
+    if own(a.focus) {
+        return Some((a.focus, m.message));
+    }
+    if !state.is_window(a.focus) && own(a.active) {
+        let message = match m.message {
+            WM_KEYDOWN => WM_SYSKEYDOWN,
+            WM_KEYUP => WM_SYSKEYUP,
+            message => message,
+        };
+        return Some((a.active, message));
+    }
+    (m.hwnd != DEFERRED_KEY_HWND).then_some((m.hwnd, m.message))
+}
+
+fn wants_input_message(f: &Filter, message: u32, retargeted: bool) -> bool {
+    f.wants_message(message)
+        || (retargeted && f.wants_message(super::input::other_mouse_area(message)))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ScannedInput {
+    at: usize,
+    retargeted: bool,
+}
+
+fn take_queued_input(
+    state: &mut State,
+    tid: u32,
+    pid: u32,
+    f: Filter,
+    remove: bool,
+    asked: Option<&[Msg]>,
+) -> Option<(Msg, ScannedInput)> {
+    // A filtered search can encounter an undeliverable mouse message
+    // even when looking for keys. Without a matching status bit Windows
+    // skips the search. Capture keeps the mouse in this queue.
+    let queue = state.queues.iter().position(|q| q.tid == tid)?;
+    let key_queue = state.queue_key(pid, tid);
+    let q = &mut state.queues[queue];
+    let mut i = 0;
+    let mask = input_filter_mask(f);
+    // Looking makes the input the filter covers old, found or not: on
+    // Windows 98 SE a peek that skips a key for another window leaves its
+    // class out of GetQueueStatus's low word (probe-input-state/queues.c,
+    // "after wrong window"), and MsgWaitForMultipleObjects waits only for
+    // input that came after the thread last checked the queue. So a
+    // change bit with no message behind it (a returned move, `found`)
+    // lasts until the next look, and a message loop doesn't wake for it
+    // again. A move for another window that the search passes over is new
+    // again (below).
+    q.changed &= !mask;
+    let scanning =
+        *q.retained_input & mask != 0 || q.input.iter().any(|m| qs_of(m.message) & mask != 0);
+    if scanning && q.input.is_empty() {
+        *q.retained_input = 0;
+    }
+    if !scanning {
+        return None;
+    }
+    while let Some(m) = state.queues[queue].input.get(i) {
+        let key = if qs_of(m.message) == QS_KEY {
+            let Some((hwnd, message)) = key_target(state, tid, key_queue, m) else {
+                let q = &mut state.queues[queue];
+                let dropped = q.input.remove(i).unwrap();
+                q.input_removed(dropped.message);
+                super::input::message_taken(state, &dropped);
+                continue;
+            };
+            Some(Msg {
+                hwnd,
+                message,
+                ..m.clone()
+            })
+        } else {
+            None
+        };
+        let target = if transparent_target(state, m) {
+            let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y)
+            else {
+                // With no window of the thread there, a look throws the
+                // click away, one that leaves messages in the queue too,
+                // and the key state takes it as if read
+                // (probe-input-state/routes3.c, "desktop below, peek,
+                // window, read" and "foreign below, read").
+                let q = &mut state.queues[queue];
+                let dropped = q.input.remove(i).unwrap();
+                q.input_removed(dropped.message);
+                super::input::message_taken(state, &dropped);
+                continue;
+            };
+            Some(super::input::retarget_mouse(state, m.clone(), hwnd))
+        } else {
+            None
+        };
+        let retargeted = target.is_some();
+        let candidate = key.as_ref().or(target.as_ref()).unwrap_or(m);
+        let class = qs_of(candidate.message);
+        // A replacement window can turn a client message into a
+        // non-client message, or the reverse, when asked to hit-test, and
+        // so can the message's own window: Windows 98 SE asks it first,
+        // so a filter for client clicks gets a click on a caption that
+        // the program says is client area (probe-input-state/routes3.c,
+        // "wp caption as client, left first"). A message the call asked
+        // about already and passed over isn't asked again (`asked`). A
+        // disabled window isn't asked, so a move retargeted to one keeps
+        // the part `retarget_mouse` found.
+        let asks = super::input::asks_hit_test(state, candidate);
+        let ask_first = asks && asked.is_some_and(|asked| !asked.contains(candidate));
+        if !wants_input_message(&f, candidate.message, (retargeted && asks) || ask_first) {
+            i += 1;
+            continue;
+        }
+        if !f.wants_window(state, candidate.hwnd) {
+            // On Windows 98 SE a look that passes over a key or a button
+            // for another window makes it old, but one that passes over
+            // a mouse move makes the move new again, even after
+            // GetQueueStatus made it old (probe-input-state/queues.c,
+            // "after wrong window", and hwndpeek.c). Wine's user32 win.c
+            // peeks for one window and then waits for new input to drain
+            // the queue: it relies on the move waking that wait.
+            if class == QS_MOUSEMOVE {
+                state.queues[queue].changed |= QS_MOUSEMOVE;
+            } else {
+                state.queues[queue].changed &= !class;
+            }
+            i += 1;
+            continue;
+        }
+        if class == QS_MOUSEBUTTON
+            && candidate.hwnd != state.input.capture
+            && super::input::takes_no_clicks(state, candidate.hwnd)
+        {
+            // A click for a disabled window: a look that leaves messages
+            // in the queue leaves it there for when the window is
+            // enabled, and one that removes them throws it away, keeps
+            // its class in the high word of GetQueueStatus and leaves the
+            // key state as it was (probe-input-state/routes3.c,
+            // "disabled, peek, enable, read" and "disabled behind popup";
+            // queues.c, "disabled right"). A button's release thrown away
+            // lets the button go (`release_dropped`).
+            if remove {
+                let q = &mut state.queues[queue];
+                let dropped = q.input.remove(i).unwrap();
+                *q.retained_input |= class;
+                release_dropped(state, &dropped);
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        let q = &mut state.queues[queue];
+        if let Some(resolved) = target {
+            q.input[i] = resolved;
+        }
+        let m = if remove {
+            q.input.remove(i).unwrap()
+        } else {
+            q.input[i].clone()
+        };
+        // A key's window and message are worked out at each read
+        // (`key_target`), so a peek that leaves the key in the queue
+        // leaves it as it came.
+        let m = key.unwrap_or(m);
+        // A mouse message is taken once its window has said which part
+        // of it the message is in (`hit_answered`), which can make it one
+        // the filter doesn't want.
+        if remove && !super::input::is_hit_tested(m.message) {
+            input_taken(state, tid, pid, &m);
+        }
+        return Some((m, ScannedInput { at: i, retargeted }));
+    }
+    None
+}
+
 /// Take the message the filter `f` wants from the thread `tid`'s queue,
 /// if one is there, and where it was; `remove` takes it out.
-fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg, Taken)> {
+fn take_message(
+    cpu: &mut Cpu,
+    tid: u32,
+    f: Filter,
+    remove: bool,
+    asked: Option<&[Msg]>,
+) -> Option<(Msg, Taken)> {
     // What the devices did since they were last read comes first: a move
     // replaces the one SetCursorPos queued, which the program's next
     // SetCursorPos would otherwise undo before any poll saw it.
@@ -1633,22 +1962,8 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         };
         return Some((m, Taken::Made));
     }
-    // Input.
-    let q = state.queue(tid)?;
-    if let Some(i) = q.input.iter().position(|m| f.wants(state, m)) {
-        let q = state.queue_mut(tid);
-        let m = if remove {
-            q.input.remove(i).unwrap()
-        } else {
-            q.input[i].clone()
-        };
-        // A mouse message is taken once its window has said which part
-        // of it the message is in (`hit_answered`), which can make it one
-        // the filter doesn't want.
-        if remove && !super::input::is_hit_tested(m.message) {
-            input_taken(state, pid, &m);
-        }
-        return Some((m, Taken::Input(i)));
+    if let Some((m, scanned)) = take_queued_input(state, tid, pid, f, remove, asked) {
+        return Some((m, Taken::Input(scanned)));
     }
     // WM_PAINT.
     if f.wants_message(WM_PAINT)
@@ -1659,8 +1974,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         // window procedure that paints without BeginPaint doesn't get it
         // again and again. Microsoft's documentation of WM_PAINT says
         // so: "The system sends an internal WM_PAINT message only once."
-        if remove
-            && let Some(w) = state.window_mut(hwnd)
+        if let Some(w) = state.window_mut(hwnd)
             && w.update.is_empty()
         {
             w.paint &= !super::paint::PAINT_INTERNAL;
@@ -1681,13 +1995,12 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         .timers
         .iter()
         .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
-    if remove {
-        let elapse = state.timers[i].elapse;
-        let due = timer_due(cpu, tid, now, elapse);
-        user(cpu).timers[i].due = due;
-    }
+    let elapse = state.timers[i].elapse;
+    let due = timer_due(cpu, tid, now, elapse);
     let state = user(cpu);
-    let t = &state.timers[i];
+    let t = &mut state.timers[i];
+    t.due = due;
+    *t.seen = false;
     let (x, y) = state.input.cursor;
     let m = Msg {
         hwnd: t.hwnd,
@@ -1699,7 +2012,44 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         y,
         ..Msg::default()
     };
+    if !remove {
+        // A non-removing peek materializes the timer as an already-read
+        // post. It can still be removed after KillTimer.
+        state.queue_mut(tid).posted.push_back(m.clone());
+    }
     Some((m, Taken::Queued))
+}
+
+/// What a call of GetMessage or PeekMessage makes old as it starts
+/// looking, for MsgWaitForMultipleObjects and the low word of
+/// GetQueueStatus, whether it finds a message or not and whichever window
+/// it looks for. On Windows 98 SE every look makes a posted message old,
+/// one filtered to keys too, and one that covers WM_PAINT or WM_TIMER
+/// makes the thread's paint and due timers old (probe-input-state/fresh.c:
+/// "post A, peek B", "post A, peek -1", "key, post B timer B, peek keys",
+/// "timer A, peek B", "paint A, peek B noremove", "timer A, post B, peek
+/// B" and "timer A behind post A, peek posted"; GetMessage alike, "get
+/// keys, post A queued" and "get all, timer A behind post A"). What a hook
+/// or a hit test of the same call posts, paints or sets is new afterwards
+/// ("kbd hook posts and rejects, peek keys", "hit test posts, peek all"),
+/// and so is what a message another thread sent posts, paints or sets as
+/// the call handles it ("sent B posts, peek A"). So this runs as the call
+/// starts, before it handles sent messages, and not after a hook. A
+/// GetMessage that waits starts over when it wakes (`Task::retry`), and
+/// so runs this again; no probe shows what a GetMessage that waited
+/// makes old.
+fn look_starts(cpu: &mut Cpu, tid: u32, f: Filter) {
+    let now = cpu.bus.clock.now_micros();
+    let state = user(cpu);
+    state.queue_mut(tid).changed &= QS_INPUT;
+    let mut seen = 0;
+    if f.wants_message(WM_PAINT) {
+        seen |= QS_PAINT;
+    }
+    if f.wants_message(WM_TIMER) {
+        seen |= QS_TIMER;
+    }
+    mark_seen(state, tid, now, seen);
 }
 
 /// Whether `message` is a key or a mouse button going down: the input
@@ -1717,6 +2067,15 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     loop {
         match t.step {
             0 => {
+                let f = Filter {
+                    hwnd: t.var(GET_HWND),
+                    min: t.var(GET_MIN),
+                    max: t.var(GET_MAX),
+                };
+                if t.var(GET_LOOKED) == 0 {
+                    t.set(GET_LOOKED, 1);
+                    look_starts(cpu, tid, f);
+                }
                 // Messages other threads sent come first.
                 if let Some(next) = handle_sent(cpu, 1) {
                     return next;
@@ -1726,17 +2085,24 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if let Some(next) = super::input::take_activation(cpu, 4) {
                     return next;
                 }
-                let f = Filter {
-                    hwnd: t.var(GET_HWND),
-                    min: t.var(GET_MIN),
-                    max: t.var(GET_MAX),
-                };
                 if let Some(next) = journal_next(cpu, t, tid, &f) {
                     return next;
                 }
                 let flags = t.var(GET_FLAGS);
                 let remove = flags & PM_REMOVE != 0;
-                if let Some((m, taken)) = take_message(cpu, tid, f, remove) {
+                let asked = asked(t);
+                let taken = take_message(cpu, tid, f, remove, asked.as_deref());
+                if t.var(GET_RETAIN) != 0 {
+                    *user(cpu).queue_mut(tid).retained_input |= t.var(GET_RETAIN);
+                }
+                if let Some((m, taken)) = taken {
+                    // Make the input the filter covers old before guest
+                    // hooks or hit tests can queue new work. A look that
+                    // finds another window's message after passing over
+                    // a move for A leaves the move old
+                    // (probe-input-state/fresh.c, "move A, key B, peek B
+                    // once" and "move A, post B, peek B once").
+                    user(cpu).queue_mut(tid).changed &= !input_filter_mask(f);
                     if matches!(m.message, WM_TIMER | WM_SYSTIMER) && flags & PM_NOYIELD == 0 {
                         input_idle(cpu);
                     }
@@ -1745,18 +2111,19 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     // a mouse message is in, before anything else sees
                     // the message. One whose window isn't asked keeps
                     // the part it was queued with.
-                    if let Taken::Input(at) = taken
+                    if let Taken::Input(ScannedInput { at, retargeted }) = taken
                         && super::input::is_hit_tested(m.message)
                     {
                         for (k, w) in m.words().into_iter().enumerate() {
                             t.set(GET_TESTED + k, w);
                         }
                         t.set(GET_TESTED_AT, at as u32);
+                        t.set(GET_RETARGETED, retargeted as u32);
                         if super::input::asks_hit_test(user(cpu), &m) {
                             let lp = super::make_long(m.x, m.y);
                             return super::window::send(cpu, m.hwnd, WM_NCHITTEST, 0, lp, 8);
                         }
-                        if let Some(next) = hit_answered(cpu, t, tid, super::input::HTTRANSPARENT) {
+                        if let Some(next) = hit_answered(cpu, t, tid, None) {
                             return next;
                         }
                         continue;
@@ -1770,7 +2137,6 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     input_idle(cpu);
                 }
                 if flags & WAITS == 0 {
-                    // Peeking finds nothing.
                     return Next::Done(FALSE);
                 }
                 let mut deadline = next_timer(user(cpu), tid);
@@ -1785,7 +2151,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     queue: Some(QueueWait {
                         mask: QS_ALLINPUT,
                         filter: f,
-                        reply: 0,
+                        ..QueueWait::default()
                     }),
                     ..Wait::default()
                 };
@@ -1836,7 +2202,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             8 => {
                 // The window's answer to WM_NCHITTEST.
-                if let Some(next) = hit_answered(cpu, t, tid, value) {
+                if let Some(next) = hit_answered(cpu, t, tid, Some(value)) {
                     return next;
                 }
             }
@@ -1866,16 +2232,29 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // What the keyboard's or the mouse's hook returned.
                 let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_HOOKED + k));
                 let m = Msg::from_words(&w);
+                let remove = t.var(GET_REMOVE) != 0;
+                if remove {
+                    user(cpu).queue_mut(tid).input_removed(m.message);
+                }
                 if value != 0 {
                     // Thrown away, also by a peek that leaves messages
                     // in the queue: the thread looks for the next one.
-                    if t.var(GET_REMOVE) == 0 {
-                        drop_input(cpu, tid, &m);
+                    if !remove {
+                        drop_input(cpu, tid, &m, true);
                     }
                     t.step = 0;
                     continue;
                 }
-                if let Some(next) = found(cpu, t, tid, &m, Taken::Input(0)) {
+                if let Some(next) = found(
+                    cpu,
+                    t,
+                    tid,
+                    &m,
+                    Taken::Input(ScannedInput {
+                        at: 0,
+                        retargeted: false,
+                    }),
+                ) {
                     return next;
                 }
             }
@@ -1997,11 +2376,18 @@ const HC_NOREMOVE: u32 = 3;
 /// on at the step this sets.
 fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option<Next> {
     let input = matches!(taken, Taken::Input(_));
+    // Even a hook that swallows this message has seen its input class.
+    if input {
+        user(cpu).queue_mut(tid).changed &= !qs_of(m.message);
+    }
     if input && let Some((kind, wp, lp)) = input_hook(cpu, t, m) {
         for (k, w) in m.words().into_iter().enumerate() {
             t.set(GET_HOOKED + k, w);
         }
         let code = if t.var(GET_REMOVE) != 0 {
+            // Inside a removing hook the input is no longer new, but
+            // Windows still reports its class in the high word.
+            *user(cpu).queue_mut(tid).retained_input |= qs_of(m.message);
             HC_ACTION
         } else {
             HC_NOREMOVE
@@ -2011,20 +2397,77 @@ fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Opti
     found(cpu, t, tid, m, taken)
 }
 
-/// The window's answer `hit` to WM_NCHITTEST for the devices' mouse
-/// message the thread found (GET_TESTED), or HTTRANSPARENT where the
-/// window wasn't asked: the message as the answer makes it
-/// (`input::hit_tested`). A peek that leaves it in the queue leaves it
-/// there as it now is. One the filter doesn't want as it now is stays
-/// where it was in the queue, as Windows leaves a message the filter
-/// skips there, and the thread looks for another. What comes next, if it
-/// calls into the program; otherwise the task goes on at the step this
-/// sets.
-fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next> {
+/// The window's answer to WM_NCHITTEST for the devices' mouse message
+/// the thread found (GET_TESTED), or None where the window wasn't asked,
+/// which keeps the part the message was queued with: the message as the
+/// answer makes it (`input::hit_tested`). A peek that leaves it in the
+/// queue leaves it there as it now is. One the filter doesn't want as it
+/// now is stays where it was in the queue, as Windows leaves a message
+/// the filter skips there, and the thread looks for another. What comes
+/// next, if it calls into the program; otherwise the task goes on at the
+/// step this sets.
+///
+/// A window that answers HTTRANSPARENT passes the message on to the
+/// thread's window below it at the point: a child's sibling below it,
+/// else its parent, which is asked in turn, as Windows 98 SE does
+/// (probe-input-state/routes3.c, "transparent child over sibling" and
+/// "transparent child, no sibling"). A click for a disabled window there
+/// goes as `take_queued_input` says (routes3.c, "own transparent over
+/// disabled"). A move for a disabled window there goes to it unasked, as
+/// one over it does: a disabled window ends the search and isn't asked
+/// (`input::asks_hit_test`). With none of the thread's windows there, the
+/// message is thrown away, also by a peek that leaves messages in the
+/// queue, and the key state takes it as if read (queues.c, "foreign
+/// right"; routes3.c, "foreign below, peek, read").
+fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> Option<Next> {
     let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_TESTED + k));
     let m = Msg::from_words(&w);
     let pid = super::current_pid(cpu);
     let state = user(cpu);
+    let remove = t.var(GET_REMOVE) != 0;
+    let retargeted = t.var(GET_RETARGETED) != 0;
+    let hit = answer.unwrap_or(super::input::HTTRANSPARENT);
+    if answer == Some(super::input::HTTRANSPARENT) {
+        let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y) else {
+            if remove {
+                state.queue_mut(tid).input_removed(m.message);
+                super::input::message_taken(state, &m);
+            } else {
+                drop_input(cpu, tid, &m, true);
+            }
+            t.step = 0;
+            return None;
+        };
+        let next = super::input::retarget_mouse(state, m.clone(), hwnd);
+        if !remove
+            && let Some(queued) = state.queue_mut(tid).input.iter_mut().find(|x| **x == m)
+        {
+            *queued = next.clone();
+        }
+        let class = qs_of(m.message);
+        if class == QS_MOUSEBUTTON && super::input::takes_no_clicks(state, hwnd) {
+            // A peek that leaves messages in the queue leaves it there for
+            // that window, where the next scan passes over it; a removing
+            // read has thrown it away, and a release lets its button go
+            // (`release_dropped`).
+            if remove {
+                t.set(GET_RETAIN, t.var(GET_RETAIN) | class);
+                release_dropped(state, &m);
+            }
+            t.step = 0;
+            return None;
+        }
+        let asks = super::input::asks_hit_test(state, &next);
+        for (k, word) in next.words().into_iter().enumerate() {
+            t.set(GET_TESTED + k, word);
+        }
+        t.set(GET_RETARGETED, 1);
+        if !asks {
+            return hit_answered(cpu, t, tid, None);
+        }
+        let lp = super::make_long(m.x, m.y);
+        return Some(super::window::send(cpu, hwnd, WM_NCHITTEST, 0, lp, 8));
+    }
     let tested = super::input::hit_tested(state, &m, hit);
     let f = Filter {
         hwnd: t.var(GET_HWND),
@@ -2032,31 +2475,119 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next>
         max: t.var(GET_MAX),
     };
     let wanted = f.wants(state, &tested);
-    if t.var(GET_REMOVE) == 0 {
+    if !remove {
         let q = state.queue_mut(tid);
         if let Some(queued) = q.input.iter_mut().find(|x| **x == m) {
             *queued = tested.clone();
         }
     } else if wanted {
-        input_taken(state, pid, &tested);
+        input_taken(state, tid, pid, &tested);
     } else {
         let q = state.queue_mut(tid);
         let at = (t.var(GET_TESTED_AT) as usize).min(q.input.len());
         q.input.insert(at, tested.clone());
     }
     if !wanted {
+        let n = t.var(GET_ASKED);
+        if n < ASKED_MAX {
+            for (k, word) in tested.words().into_iter().enumerate() {
+                t.set(GET_ASKED + 1 + 7 * n as usize + k, word);
+            }
+        }
+        t.set(GET_ASKED, n.saturating_add(1));
         t.step = 0;
         return None;
     }
+    let visible = mouse_message_for_delivery(state, &tested);
     let at = t.var(GET_TESTED_AT) as usize;
-    deliver(cpu, t, tid, &tested, Taken::Input(at))
+    deliver(
+        cpu,
+        t,
+        tid,
+        &visible,
+        Taken::Input(ScannedInput { at, retargeted }),
+    )
+}
+
+/// A mouse button's release `m` thrown away unread lets the button go in
+/// the key state, as one read does, so a button pressed over a window
+/// that is then disabled or destroyed isn't held down for good, and
+/// later moves don't carry it in wParam (`mouse_message_for_delivery`).
+/// A press thrown away keeps the rules of where it was dropped. The
+/// captures agree: a release thrown away behind a transparent popup
+/// leaves the button up (probe-input-state/routes3.c, "disabled behind
+/// popup, up": state=0001).
+fn release_dropped(state: &mut super::State, m: &Msg) {
+    let offset = if m.message >= WM_MOUSEMOVE {
+        m.message - WM_MOUSEMOVE
+    } else {
+        m.message.wrapping_sub(WM_NCMOUSEMOVE)
+    };
+    if matches!(offset, 2 | 5 | 8) {
+        let up = Msg {
+            message: WM_MOUSEMOVE + offset,
+            ..m.clone()
+        };
+        super::input::message_taken(state, &up);
+    }
+}
+
+/// The mouse messages the call asked WM_NCHITTEST about and passed over
+/// (GET_ASKED), or None once there were too many to keep.
+fn asked(t: &Task) -> Option<Vec<Msg>> {
+    let n = t.var(GET_ASKED);
+    (n <= ASKED_MAX).then(|| {
+        (0..n as usize)
+            .map(|i| {
+                let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_ASKED + 1 + 7 * i + k));
+                Msg::from_words(&w)
+            })
+            .collect()
+    })
+}
+
+/// The client mouse message `m` as the program gets it: Windows 98 SE
+/// works out its buttons and keys from the thread's key state as the
+/// thread reads it, after a read that removes it has taken the message
+/// in, before one that leaves it. Right down, left down and right up,
+/// queued before the first read, give MK_RBUTTON, both and MK_LBUTTON
+/// read in turn, and MK_LBUTTON, both and MK_LBUTTON with the left down
+/// read first; a PM_NOREMOVE peek gives none. It is so on an opaque
+/// window, through a transparent popup and on a caption the program
+/// says is client area (probe-input-state/routes3.c, "wp opaque", "wp
+/// through popup" and "wp caption as client"; routes2.c, "caption
+/// becomes client, peek").
+fn mouse_message_for_delivery(state: &State, m: &Msg) -> Msg {
+    let mut visible = m.clone();
+    if (WM_MOUSEMOVE..=WM_MOUSEMOVE + 9).contains(&m.message) {
+        visible.wparam = super::input::queued_mouse_flags(&state.input);
+    }
+    visible
+}
+
+/// Whether the queued message `queued` is the one `m` a look found:
+/// `m` has the window and the message a key got as it was read
+/// (`key_target`), and a client mouse message's buttons and keys as
+/// they were then (`mouse_message_for_delivery`).
+fn same_input(queued: &Msg, m: &Msg) -> bool {
+    if qs_of(m.message) == QS_KEY {
+        let key = |k: &Msg| (k.wparam, k.lparam, k.time, k.x, k.y);
+        return qs_of(queued.message) == QS_KEY && key(queued) == key(m);
+    }
+    if (WM_MOUSEMOVE..=WM_MOUSEMOVE + 9).contains(&m.message) {
+        let mut original = queued.clone();
+        original.wparam = m.wparam;
+        return original == *m;
+    }
+    queued == m
 }
 
 /// The thread took the devices' message `m` out of its queue: the key
 /// state follows it, and a key or button the user pressed lets its
 /// process `pid` bring a window to the foreground. A message a program
 /// posts, even one of these, doesn't count.
-fn input_taken(state: &mut super::State, pid: u32, m: &Msg) {
+fn input_taken(state: &mut super::State, tid: u32, pid: u32, m: &Msg) {
+    state.queue_mut(tid).input_removed(m.message);
     super::input::message_taken(state, m);
     if is_input(m.message) {
         state.input.last_input = pid;
@@ -2096,14 +2627,23 @@ fn input_hook(cpu: &mut Cpu, t: &mut Task, m: &Msg) -> Option<(u32, u32, u32)> {
     Some((WH_MOUSE, m.message, at))
 }
 
-/// Take the devices' message `m`, which a hook threw away, out of the
-/// thread `tid`'s queue, where a peek left it.
-fn drop_input(cpu: &mut Cpu, tid: u32, m: &Msg) {
+/// Take the devices' message `m`, which a hook threw away (`read`) or
+/// which no window of the thread takes, out of the thread `tid`'s queue,
+/// where a peek left it. Input a hook threw away moves the key state as
+/// input read does (probe-input-state/routes3.c, "key down rejected" and
+/// "button down rejected"); input no window took leaves it.
+fn drop_input(cpu: &mut Cpu, tid: u32, m: &Msg, read: bool) {
     let state = user(cpu);
-    let q = state.queue_mut(tid);
-    if let Some(i) = q.input.iter().position(|x| x == m) {
+    let index = state.queue(tid).and_then(|q| {
+        q.input.iter().position(|queued| same_input(queued, m))
+    });
+    if let Some(i) = index {
+        let q = state.queue_mut(tid);
         q.input.remove(i);
-        super::input::message_taken(state, m);
+        q.input_removed(m.message);
+        if read {
+            super::input::message_taken(state, m);
+        }
     }
 }
 
@@ -2127,7 +2667,26 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
         q.last_time = m.time;
         q.last_pos = (m.x, m.y);
     }
-    q.changed = 0;
+    // A mouse move the call returns, client or non-client, removed or
+    // not, from an opaque window or through a transparent popup, by
+    // PeekMessage or GetMessage, stays new for MsgWaitForMultipleObjects
+    // and GetQueueStatus while no input is queued behind it, until the
+    // next look that covers moves finds none. A click or a key queued
+    // behind the move makes it old (probe-input-state/fresh.c: "move over
+    // B, wait", "move over B, read all", "nc move over B, read all",
+    // "move over B, get all", "move through popup, read all", "move over
+    // B, peek move noremove", "move and click K, move over B, peek B
+    // once" and "move over B, empty peek, wait"; against "move over B,
+    // click B, read move", "move over B, key, read move" and "move A,
+    // key A, click B, peek B once"). GET_TESTED_AT is where the move was
+    // in the queue.
+    if matches!(taken, Taken::Input(_)) && qs_of(m.message) == QS_MOUSEMOVE {
+        let after = t.var(GET_TESTED_AT) as usize + usize::from(!remove);
+        let input = QS_KEY | QS_MOUSEMOVE | QS_MOUSEBUTTON;
+        if !q.input.iter().skip(after).any(|x| qs_of(x.message) & input != 0) {
+            q.changed |= QS_MOUSEMOVE;
+        }
+    }
     let result = if flags & WAITS != 0 {
         (m.message != WM_QUIT) as u32
     } else {
@@ -2382,6 +2941,7 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let now = cpu.bus.clock.now_micros();
     let mask = args[0];
     let mut have = 0;
+    let mut changed = 0;
     for bit in [
         QS_KEY,
         QS_MOUSEMOVE,
@@ -2391,27 +2951,93 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         QS_PAINT,
         QS_SENDMESSAGE,
     ] {
+        if mask & bit == 0 {
+            continue;
+        }
         let wait = QueueWait {
             mask: bit,
-            filter: Filter::default(),
-            reply: 0,
+            ..QueueWait::default()
         };
         if wait_ready(&cpu.bus.win32, tid, &wait, now) {
             have |= bit;
+            if matches!(bit, QS_PAINT | QS_TIMER) {
+                let fresh = QueueWait {
+                    new_only: Since(true),
+                    ..wait
+                };
+                if wait_ready(&cpu.bus.win32, tid, &fresh, now) {
+                    changed |= bit;
+                }
+            }
         }
     }
-    let q = user(cpu).queue_mut(tid);
-    let changed = q.changed & mask;
+    let state = user(cpu);
+    mark_seen(state, tid, now, have & (QS_PAINT | QS_TIMER));
+    let q = state.queue_mut(tid);
+    have |= *q.retained_input;
+    changed |= q.changed & mask;
     q.changed &= !mask;
     Some((have & mask) << 16 | changed)
 }
 
-/// GetInputState: whether keyboard or mouse input waits.
+/// Bring the thread `tid`'s QS_PAINT change bit up to date: it is set
+/// when the thread goes from no window to paint to some, and cleared when
+/// none is left, as Windows 98 SE sets and clears QS_PAINT's bits with
+/// the queue's count of windows to paint. Invalidating a second window
+/// while one waits doesn't make paint new again
+/// (probe-input-state/details.c, "new dirty window"). Every change to the
+/// update regions calls this before and after (`paint::redraw_tree`);
+/// a window that comes to need painting otherwise, as one that shows
+/// with its region, counts as new until this next runs, since
+/// `paint_pending` didn't know of it.
+pub(super) fn sync_paint(state: &mut State, tid: u32) {
+    let pending = paint_window(state, tid, 0).is_some();
+    let Some(q) = state.queues.iter_mut().find(|q| q.tid == tid) else {
+        return;
+    };
+    if pending && !*q.paint_pending {
+        *q.paint_changed = true;
+    }
+    if !pending {
+        *q.paint_changed = false;
+    }
+    *q.paint_pending = pending;
+}
+
+/// Make the thread's pending paints (QS_PAINT in `classes`) and due
+/// timers (QS_TIMER) old, so a wait for new messages doesn't count them.
+fn mark_seen(state: &mut State, tid: u32, now: u64, classes: u32) {
+    if classes & QS_PAINT != 0 {
+        state.queue_mut(tid);
+        sync_paint(state, tid);
+        *state.queue_mut(tid).paint_changed = false;
+    }
+    if classes & QS_TIMER != 0 {
+        for t in state
+            .timers
+            .iter_mut()
+            .filter(|t| t.tid == tid && t.due <= now)
+        {
+            *t.seen = true;
+        }
+    }
+}
+
+/// Windows 98 SE reports unread key or button changes together, leaving
+/// the messages queued (fixtures/probe-input-state). NFL Football checks
+/// this in a loop that never removes mouse moves. The call makes all
+/// that is queued old for MsgWaitForMultipleObjects and WaitMessage,
+/// posted messages and paints included, but not a due timer
+/// (fixtures/probe-input-state/peekwait.c).
 pub fn get_input_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     super::input::poll(cpu);
     let tid = current_tid(cpu);
-    let any = user(cpu).queue(tid).is_some_and(|q| !q.input.is_empty());
-    Some(any as u32)
+    let now = cpu.bus.clock.now_micros();
+    let state = user(cpu);
+    mark_seen(state, tid, now, QS_PAINT);
+    let q = state.queue_mut(tid);
+    let changed = std::mem::take(&mut q.changed);
+    Some((changed & (QS_KEY | QS_MOUSEBUTTON) != 0) as u32)
 }
 
 pub fn get_message_pos(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -2500,38 +3126,63 @@ pub fn register_window_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// MsgWaitForMultipleObjects(count, handles, all, timeout, mask).
 pub fn msg_wait_for_multiple_objects(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    msg_wait(cpu, args[0], args[1], args[2] != 0, args[3], args[4])
+    let flags = u32::from(args[2] != 0);
+    msg_wait(cpu, args[0], args[1], args[3], args[4], flags)
 }
 
 /// MsgWaitForMultipleObjectsEx(count, handles, timeout, mask, flags).
 pub fn msg_wait_for_multiple_objects_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let all = args[4] & 1 != 0;
-    msg_wait(cpu, args[0], args[1], all, args[2], args[3])
+    msg_wait(cpu, args[0], args[1], args[2], args[3], args[4])
 }
+
+const MWMO_WAITALL: u32 = 0x0001;
+const MWMO_ALERTABLE: u32 = 0x0002;
+const MWMO_INPUTAVAILABLE: u32 = 0x0004;
 
 fn msg_wait(
     cpu: &mut Cpu,
     count: u32,
     handles: u32,
-    all: bool,
     timeout: u32,
     mask: u32,
+    flags: u32,
 ) -> Option<u32> {
+    let alertable = flags & MWMO_ALERTABLE != 0;
+    if alertable
+        && thread::take_apc_reentry(cpu)
+        && crate::win32::kernel32::run_apcs(cpu)
+    {
+        return None;
+    }
     super::input::poll(cpu);
     input_idle(cpu);
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();
+    let all = flags & MWMO_WAITALL != 0;
     let wait = QueueWait {
         mask,
-        filter: Filter::default(),
-        reply: 0,
+        new_only: Since(flags & MWMO_INPUTAVAILABLE == 0),
+        retained: Since(flags & MWMO_INPUTAVAILABLE != 0),
+        ..QueueWait::default()
     };
+    let input_ready = wait_ready(&cpu.bus.win32, tid, &wait, now);
+    let check_waitall_objects =
+        all && flags & MWMO_INPUTAVAILABLE != 0 && !alertable;
+    // Windows 98 can return ready input even when a handle is invalid.
+    // Non-alertable WAITALL with INPUTAVAILABLE takes signaled objects
+    // before input.
+    if input_ready && !check_waitall_objects {
+        return Some(count);
+    }
     let mut objects = Vec::new();
     for i in 0..count {
         let handle = cpu.bus.guest_read_32(handles + 4 * i);
         match crate::win32::object::waitable(cpu, handle) {
             Some(id) => objects.push(id),
             None => {
+                if input_ready {
+                    return Some(count);
+                }
                 set_error(cpu, super::ERROR_INVALID_HANDLE);
                 return Some(0xFFFF_FFFF);
             }
@@ -2542,29 +3193,21 @@ fn msg_wait(
         all,
         deadline: None,
         timeout_result: thread::WAIT_TIMEOUT,
+        alertable: Since(crate::win32::kernel32::past_trap(cpu, alertable)),
         ..Wait::default()
     };
-    // The input is the last of the things waited for, so an object that
-    // is signaled comes before it, as in WaitForMultipleObjects: a
-    // program that waits for a process it started, and only peeks at
-    // its messages, sees the process end (Rage Rally's setup waiting for
-    // INSTMSIA.EXE). Waiting for all the objects, input alone still ends
-    // it here, where Windows waits for both (#2164).
-    if !all && let Some(result) = thread::wait_now(cpu, &w) {
-        return Some(result);
-    }
-    // Input that came since the queue was last looked at ends it at once,
-    // as do a window to paint and a timer due, which Windows counts as
-    // new whenever they are there.
-    let changed = user(cpu).queue(tid).map_or(0, |q| q.changed) & mask;
-    let standing = QueueWait {
-        mask: mask & (QS_SENDMESSAGE | QS_PAINT | QS_TIMER),
-        ..wait.clone()
-    };
-    if changed != 0 || (standing.mask != 0 && wait_ready(&cpu.bus.win32, tid, &standing, now)) {
+    if input_ready {
+        if check_waitall_objects
+            && let Some(result) = thread::wait_now(cpu, &w)
+        {
+            return Some(result);
+        }
         return Some(count);
     }
-    if all && let Some(result) = thread::wait_now(cpu, &w) {
+    if alertable && crate::win32::kernel32::run_apcs(cpu) {
+        return None;
+    }
+    if !all && let Some(result) = thread::wait_now(cpu, &w) {
         return Some(result);
     }
     if timeout == 0 {
@@ -2586,6 +3229,7 @@ fn msg_wait(
 /// (the answers Wine's tests take as theirs) and ReactOS: else a program
 /// that only peeks would make WinExec wait out its time-out.
 fn input_idle(cpu: &mut Cpu) {
+    let now = cpu.bus.clock.now_micros();
     let Some(id) = crate::win32::running(cpu).and_then(|p| p.idle_event) else {
         return;
     };
@@ -2595,7 +3239,7 @@ fn input_idle(cpu: &mut Cpu) {
         _ => return,
     }
     // A thread that waits for it goes on now, not at the next tick.
-    thread::object_changed(win32, id);
+    thread::object_changed(win32, id, now);
 }
 
 const WAIT_FAILED: u32 = 0xFFFF_FFFF;
@@ -2816,6 +3460,7 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         due,
         proc,
         system,
+        seen: Since(false),
     };
     match state
         .timers
@@ -2855,6 +3500,7 @@ fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) 
         due,
         proc: 0,
         system,
+        seen: Since(false),
     };
     let win32 = &mut cpu.bus.win32;
     let Some(queue) = win32
@@ -2912,10 +3558,32 @@ pub fn kill_window_timers(cpu: &mut Cpu, hwnd: u32) {
     let state = user(cpu);
     state.timers.retain(|t| t.hwnd != hwnd);
     let mut dde = Vec::new();
+    let mut dropped = Vec::new();
     for q in state.queues.iter_mut() {
         dde.extend(q.posted.iter().filter(|m| m.hwnd == hwnd).map(|m| *m.dde));
         q.posted.retain(|m| m.hwnd != hwnd);
-        q.input.retain(|m| m.hwnd != hwnd);
+        // Such a key stays queued for the thread, which gives it to its
+        // focus or its active window as it reads it, or throws it away
+        // then and moves the key state as a key read does, where it has
+        // neither (`key_target`): on Windows 98 SE GetKeyState right after
+        // DestroyWindow is as before (probe-input-state/routes3.c, "down,
+        // last window gone" and "down and up, last window gone").
+        q.input.retain_mut(|m| {
+            if m.hwnd != hwnd {
+                return true;
+            }
+            let class = qs_of(m.message);
+            if class == QS_KEY {
+                m.hwnd = DEFERRED_KEY_HWND;
+                return true;
+            }
+            *q.retained_input |= class;
+            dropped.push(m.clone());
+            false
+        });
+    }
+    for m in &dropped {
+        release_dropped(state, m);
     }
     super::ddelparam::dropped(cpu, &dde);
 }
@@ -2949,7 +3617,12 @@ crate::state_fields!(Callback {
     data,
     result
 });
+pub const INPUT_STATUS_SAVED: u16 = 189;
+
 crate::state_fields!(Queue {
+    retained_input,
+    paint_changed,
+    paint_pending,
     tid,
     posted,
     input,
@@ -2965,6 +3638,8 @@ crate::state_fields!(Queue {
     last_pos,
     activation
 });
+pub const TIMER_STATUS_SAVED: u16 = 189;
+
 crate::state_fields!(Timer {
     hwnd,
     id,
@@ -2972,13 +3647,19 @@ crate::state_fields!(Timer {
     elapse,
     due,
     proc,
-    system
+    system,
+    seen
 });
 crate::state_fields!(Filter { hwnd, min, max });
+pub const WAIT_STATUS_SAVED: u16 = 189;
+
 crate::state_fields!(QueueWait {
     mask,
     filter,
-    reply
+    reply,
+    new_only,
+    retained,
+    wake_result
 });
 
 #[cfg(test)]
@@ -2998,7 +3679,7 @@ pub(crate) mod tests {
 
     /// The next message for `tid`, taken: its message and lParam.
     fn take(cpu: &mut Cpu, tid: u32) -> Option<(u32, u32)> {
-        take_message(cpu, tid, Filter::default(), true).map(|(m, _)| (m.message, m.lparam))
+        take_message(cpu, tid, Filter::default(), true, None).map(|(m, _)| (m.message, m.lparam))
     }
 
     /// A hook's DLL that waits to go isn't a hook: none would run, and a
@@ -3209,6 +3890,39 @@ pub(crate) mod tests {
         assert!(got.contains(&WM_LBUTTONUP), "{got:X?}");
     }
 
+    /// Windows 98 SE works out a click's buttons from the thread's key
+    /// state as the thread reads it: with right down, left down and right
+    /// up queued, a PM_NOREMOVE peek gives none, and reading the left
+    /// down first gives MK_LBUTTON, then both, then MK_LBUTTON
+    /// (probe-input-state/routes3.c, "wp opaque, left first"). The left
+    /// down had the buttons held as it was queued, both.
+    #[test]
+    fn a_click_gets_the_buttons_of_the_key_state_as_it_is_read() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let tid = captured(&mut cpu);
+        input::set_cursor_pos(&mut cpu, &[100, 100]);
+        assert_eq!(take(&mut cpu, tid), Some((WM_MOUSEMOVE, 100 << 16 | 100)));
+        cpu.bus.mouse.button_down(1);
+        input::set_cursor_pos(&mut cpu, &[100, 100]);
+        cpu.bus.mouse.button_down(0);
+        input::set_cursor_pos(&mut cpu, &[100, 100]);
+        cpu.bus.mouse.button_up(1);
+        input::set_cursor_pos(&mut cpu, &[100, 100]);
+        let mut peek = |message: u32, flags: u32| {
+            let args = [0x10000, 0, message, message, flags];
+            (peek_message(&mut cpu, &args) == Some(TRUE)).then(|| {
+                let words: Vec<u32> =
+                    (0..3).map(|k| cpu.bus.guest_read_32(0x10000 + 4 * k)).collect();
+                (words[1], words[2])
+            })
+        };
+        let (left, right) = (0x0001, 0x0002);
+        assert_eq!(peek(WM_LBUTTONDOWN, 0), Some((WM_LBUTTONDOWN, 0)));
+        assert_eq!(peek(WM_LBUTTONDOWN, 1), Some((WM_LBUTTONDOWN, left)));
+        assert_eq!(peek(WM_RBUTTONDOWN, 1), Some((WM_RBUTTONDOWN, left | right)));
+        assert_eq!(peek(WM_RBUTTONUP, 1), Some((WM_RBUTTONUP, left)));
+    }
+
     /// A click the mouse made before the program put the cursor back is
     /// where the mouse was, not where the cursor went.
     #[test]
@@ -3247,8 +3961,8 @@ pub(crate) mod tests {
         user(&mut cpu).queue_mut(me).sent.push_back(sent(1));
         let send_wait = QueueWait {
             mask: QS_SENDMESSAGE,
-            filter: Filter::default(),
             reply: 2,
+            ..QueueWait::default()
         };
         user(&mut cpu).queue_mut(me).changed |= QS_SENDMESSAGE;
         assert!(wait_ready(&cpu.bus.win32, me, &send_wait, 0));
@@ -3339,7 +4053,7 @@ pub(crate) mod tests {
 
     /// A process with the threads `tids`, the first of which is the
     /// running one.
-    fn process_with_threads(cpu: &mut Cpu, tids: &[u32]) {
+    pub(crate) fn process_with_threads(cpu: &mut Cpu, tids: &[u32]) {
         let win32 = &mut cpu.bus.win32;
         let mut process = crate::win32::Process {
             id: 0x50,
@@ -3769,16 +4483,841 @@ pub(crate) mod tests {
         assert_eq!(in_send_message(&mut cpu, &[]), Some(FALSE));
     }
 
-    /// GetQueueStatus and GetInputState see a move the mouse made since
-    /// the devices were last read, as a program asks before it peeks.
     #[test]
     fn queue_status_sees_a_fresh_move() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         captured(&mut cpu);
-        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
         cpu.bus.mouse.move_by(10.0, 0.0);
         let status = get_queue_status(&mut cpu, &[QS_MOUSEMOVE]);
         assert_eq!(status, Some(QS_MOUSEMOVE << 16 | QS_MOUSEMOVE));
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+    }
+
+    #[test]
+    fn peeking_a_key_leaves_the_button_fresh() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let tid = captured(&mut cpu);
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed |= QS_KEY;
+        cpu.bus.mouse.button_down(0);
+        let args = [0x10000, 0, WM_KEYDOWN, WM_KEYDOWN, 0];
+        assert_eq!(peek_message(&mut cpu, &args), Some(TRUE));
+        assert_eq!(
+            user(&mut cpu).queue_mut(tid).changed & QS_INPUT,
+            QS_MOUSEBUTTON
+        );
         assert_eq!(get_input_state(&mut cpu, &[]), Some(1));
+        assert_eq!(get_queue_status(&mut cpu, &[QS_KEY]), Some(QS_KEY << 16));
+    }
+
+    #[test]
+    fn a_key_rejected_by_a_hook_is_no_longer_fresh() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let args = [WH_KEYBOARD, 0x10000, 0, 1];
+        let hook = super::super::hook::set_windows_hook_ex(&mut cpu, &args);
+        assert_ne!(hook, Some(0));
+        let q = user(&mut cpu).queue_mut(1);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed |= QS_KEY;
+        let mut t = Task::default();
+        t.set(GET_FLAGS, PM_REMOVE);
+        let Next::Call { step, .. } = get_step(&mut cpu, &mut t, 0) else {
+            panic!("expected a keyboard hook");
+        };
+        assert_eq!(get_queue_status(&mut cpu, &[QS_KEY]), Some(QS_KEY << 16));
+        t.step = step;
+        assert!(matches!(get_step(&mut cpu, &mut t, 1), Next::Done(FALSE)));
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(get_queue_status(&mut cpu, &[QS_KEY]), Some(0));
+    }
+
+    /// What a keyboard hook posts while PeekMessage asks it about a key is
+    /// new once the peek returns the key, as on Windows 98 SE
+    /// (probe-input-state/fresh.c, "kbd hook posts, peek all": new=0038,
+    /// the post, the timer and the paint the hook made). The look makes
+    /// what was there old before it calls the hook (`look_starts`).
+    #[test]
+    fn a_keyboard_hook_can_post_fresh_work() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let args = [WH_KEYBOARD, 0x10000, 0, 1];
+        assert_ne!(
+            super::super::hook::set_windows_hook_ex(&mut cpu, &args),
+            Some(0)
+        );
+        let q = user(&mut cpu).queue_mut(1);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        let mut t = Task::default();
+        t.set(GET_MSG, 0x11000);
+        t.set(GET_FLAGS, PM_REMOVE);
+        let Next::Call { step, .. } = get_step(&mut cpu, &mut t, 0) else {
+            panic!("expected a keyboard hook");
+        };
+        post(
+            &mut cpu,
+            1,
+            Msg {
+                message: WM_USER,
+                ..Msg::default()
+            },
+        );
+        t.step = step;
+        assert!(matches!(get_step(&mut cpu, &mut t, 0), Next::Done(TRUE)));
+        assert_eq!(
+            msg_wait_for_multiple_objects(&mut cpu, &[0, 0, 0, 0, QS_POSTMESSAGE]),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn first_queue_queries_and_an_empty_window_peek_make_paint_old() {
+        use super::super::paint::PAINT_INTERNAL;
+        use super::super::window::{WS_VISIBLE, Window};
+
+        for query in 0..4 {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            process_with_threads(&mut cpu, &[1]);
+            let state = user(&mut cpu);
+            assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+            let window = Window {
+                tid: 1,
+                style: WS_VISIBLE,
+                ..Window::default()
+            };
+            let b = state.new_window(window.clone()).expect("window B");
+            let a = state
+                .new_window(Window {
+                    paint: PAINT_INTERNAL,
+                    ..window
+                })
+                .expect("window A");
+            state.window_mut(DESKTOP).unwrap().children = vec![a, b];
+            assert!(state.queue(1).is_none());
+            match query {
+                0 => assert_eq!(
+                    get_queue_status(&mut cpu, &[QS_PAINT]),
+                    Some(QS_PAINT << 16 | QS_PAINT)
+                ),
+                1 => assert_eq!(get_input_state(&mut cpu, &[]), Some(0)),
+                2 => assert_eq!(
+                    peek_message(&mut cpu, &[0x10000, b, 0, 0, PM_REMOVE]),
+                    Some(FALSE)
+                ),
+                // A filter of -1 gets no WM_PAINT and makes paint old
+                // (probe-input-state/fresh.c, "paint A, peek -1":
+                // found=0 new=0000). It used to return A's WM_PAINT.
+                _ => assert_eq!(
+                    peek_message(&mut cpu, &[0x10000, u32::MAX, 0, 0, PM_REMOVE]),
+                    Some(FALSE),
+                    "a peek for -1"
+                ),
+            }
+            assert_eq!(
+                msg_wait_for_multiple_objects(&mut cpu, &[0, 0, 0, 0, QS_PAINT]),
+                Some(thread::WAIT_TIMEOUT)
+            );
+            assert_eq!(
+                get_queue_status(&mut cpu, &[QS_PAINT]),
+                Some(QS_PAINT << 16)
+            );
+        }
+    }
+
+    #[test]
+    fn wait_message_leaves_fresh_posted_status_available() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let tid = current_tid(&cpu);
+        post(
+            &mut cpu,
+            tid,
+            Msg {
+                message: WM_USER,
+                ..Msg::default()
+            },
+        );
+        assert_eq!(wait_message(&mut cpu, &[]), Some(TRUE));
+        assert_eq!(
+            get_queue_status(&mut cpu, &[QS_POSTMESSAGE]),
+            Some(QS_POSTMESSAGE << 16 | QS_POSTMESSAGE)
+        );
+    }
+
+    #[test]
+    fn peeking_a_posted_message_leaves_button_input_fresh() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let tid = captured(&mut cpu);
+        cpu.bus.mouse.button_down(0);
+        super::super::input::poll(&mut cpu);
+        let msg = Msg {
+            message: WM_USER,
+            ..Msg::default()
+        };
+        post(&mut cpu, tid, msg);
+        let args = [0x10000, 0, WM_USER, WM_USER, PM_REMOVE];
+        assert_eq!(peek_message(&mut cpu, &args), Some(TRUE));
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(1));
+    }
+
+    #[test]
+    fn input_state_reports_new_buttons_once_and_leaves_messages_queued() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        captured(&mut cpu);
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+        cpu.bus.mouse.move_by(10.0, 0.0);
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(
+            get_queue_status(&mut cpu, &[QS_INPUT]),
+            Some(QS_MOUSEMOVE << 16)
+        );
+        cpu.bus.mouse.move_by(10.0, 0.0);
+        cpu.bus.mouse.button_down(0);
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(1));
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(
+            get_queue_status(&mut cpu, &[QS_INPUT]),
+            Some(QS_MOUSE << 16)
+        );
+    }
+
+    #[test]
+    fn input_available_waits_see_a_key_after_get_input_state() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        captured(&mut cpu);
+        let tid = current_tid(&cpu);
+        let hwnd = user(&mut cpu).input.capture;
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.push_back(Msg {
+            hwnd,
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(TRUE));
+        let wait_for_new =
+            |cpu: &mut Cpu| msg_wait_for_multiple_objects_ex(cpu, &[0, 0, 0, QS_KEY, 0]);
+        let wait_for_any = |cpu: &mut Cpu| {
+            msg_wait_for_multiple_objects_ex(cpu, &[0, 0, 0, QS_KEY, MWMO_INPUTAVAILABLE])
+        };
+        assert_eq!(wait_for_new(&mut cpu), Some(thread::WAIT_TIMEOUT));
+        assert_eq!(wait_for_any(&mut cpu), Some(0));
+        kill_window_timers(&mut cpu, hwnd);
+        assert_eq!(wait_for_any(&mut cpu), Some(0));
+        assert_eq!(
+            peek_message(&mut cpu, &[0x10000, 0, 0, 0, PM_REMOVE]),
+            Some(FALSE)
+        );
+        assert_eq!(wait_for_any(&mut cpu), Some(thread::WAIT_TIMEOUT));
+    }
+
+    #[test]
+    fn ready_waitall_objects_win_only_with_inputavailable() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+
+        let handle = crate::win32::object::create(
+            &mut cpu,
+            Kind::Event {
+                manual: false,
+                signaled: false,
+            },
+            None,
+        );
+        cpu.bus.guest_write_32(0x10000, handle);
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[1, 0x10000, 0, QS_KEY, MWMO_WAITALL | MWMO_INPUTAVAILABLE],
+            ),
+            Some(1)
+        );
+        let id = crate::win32::object::resolve(&mut cpu, handle).unwrap();
+        assert_eq!(
+            cpu.bus.win32.objects.get(id).unwrap().kind,
+            Kind::Event {
+                manual: false,
+                signaled: false
+            }
+        );
+        cpu.bus.win32.objects.get_mut(id).unwrap().kind = Kind::Event {
+            manual: false,
+            signaled: true,
+        };
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[1, 0x10000, 0, QS_KEY, MWMO_WAITALL]
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            cpu.bus.win32.objects.get(id).unwrap().kind,
+            Kind::Event {
+                manual: false,
+                signaled: true
+            }
+        );
+        cpu.bus.win32.objects.get_mut(id).unwrap().kind = Kind::Event {
+            manual: false,
+            signaled: true,
+        };
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[1, 0x10000, 0, QS_KEY, MWMO_WAITALL | MWMO_INPUTAVAILABLE],
+            ),
+            Some(thread::WAIT_OBJECT_0)
+        );
+        assert_eq!(
+            cpu.bus.win32.objects.get(id).unwrap().kind,
+            Kind::Event {
+                manual: false,
+                signaled: false
+            }
+        );
+        assert_eq!(user(&mut cpu).queue(tid).unwrap().input.len(), 1);
+    }
+
+    #[test]
+    fn ready_input_still_wins_over_an_invalid_waitall_handle() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        cpu.bus.guest_write_32(0x10000, 0xFFFF_FFFC);
+
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[1, 0x10000, 0, QS_KEY, MWMO_WAITALL | MWMO_INPUTAVAILABLE],
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            msg_wait_for_multiple_objects_ex(
+                &mut cpu,
+                &[
+                    1,
+                    0x10000,
+                    0,
+                    QS_KEY,
+                    MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE,
+                ],
+            ),
+            Some(1)
+        );
+    }
+
+    /// A look at the queue makes the input classes its filter covers old,
+    /// whether it finds a message or not, as MsgWaitForMultipleObjects
+    /// waits only for input that came after the thread last checked the
+    /// queue. A move read leaves QS_MOUSEMOVE's change bit with no move
+    /// queued (`found`). On Windows 98 SE, with nothing between the read
+    /// and the next look, a look for keys leaves it new and an empty look
+    /// for all makes it old (probe-input-state/fresh.c, "move through
+    /// popup, key peek, wait": new=0002; "move through popup, empty
+    /// peek, wait": new=0000). Kept until a message turned up, it made a
+    /// loop of MsgWaitForMultipleObjects and PeekMessage spin without
+    /// ever waiting.
+    #[test]
+    fn an_empty_peek_makes_what_it_covers_old() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        user(&mut cpu).queue_mut(1).changed = QS_MOUSEMOVE;
+        let wait = |cpu: &mut Cpu| msg_wait_for_multiple_objects(cpu, &[0, 0, 0, 0, QS_ALLINPUT]);
+        let keys = [0x10000, 0, WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE];
+        assert_eq!(peek_message(&mut cpu, &keys), Some(FALSE));
+        assert_eq!(wait(&mut cpu), Some(0), "a peek for keys leaves the move new");
+        let all = [0x10000, 0, 0, 0, PM_REMOVE];
+        assert_eq!(peek_message(&mut cpu, &all), Some(FALSE));
+        assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT));
+    }
+
+    /// Two windows of one thread, A and B, on a desktop, as
+    /// probe-input-state/fresh.c has them.
+    fn windows_a_and_b(cpu: &mut Cpu) -> (u32, u32) {
+        use super::super::window::Window;
+        process_with_threads(cpu, &[1]);
+        let state = user(cpu);
+        assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+        let window = || Window {
+            tid: 1,
+            style: super::super::window::WS_VISIBLE,
+            ..Window::default()
+        };
+        let a = state.new_window(window()).expect("window A");
+        let b = state.new_window(window()).expect("window B");
+        state.window_mut(DESKTOP).unwrap().children = vec![a, b];
+        (a, b)
+    }
+
+    /// A look for window B that finds nothing makes A's posted message
+    /// and A's due timer old, in both remove modes, as on Windows 98 SE
+    /// (probe-input-state/fresh.c, "post A, peek B", "post A, peek B
+    /// noremove", "timer A, peek B" and "timer A, peek B noremove": all
+    /// new=0000). An empty look used to leave both new, so a loop of
+    /// PeekMessage for one window and MsgWaitForMultipleObjects never
+    /// waited.
+    #[test]
+    fn an_empty_look_for_another_window_makes_posts_and_timers_old() {
+        for flags in [PM_REMOVE, 0] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let (a, b) = windows_a_and_b(&mut cpu);
+            let msg = Msg {
+                hwnd: a,
+                message: WM_USER,
+                ..Msg::default()
+            };
+            post(&mut cpu, 1, msg);
+            user(&mut cpu).timers.push(Timer {
+                hwnd: a,
+                id: 1,
+                tid: 1,
+                elapse: 300,
+                ..Timer::default()
+            });
+            let wait =
+                |cpu: &mut Cpu, mask| msg_wait_for_multiple_objects(cpu, &[0, 0, 0, 0, mask]);
+            assert_eq!(wait(&mut cpu, QS_POSTMESSAGE), Some(0), "the post is new");
+            assert_eq!(wait(&mut cpu, QS_TIMER), Some(0), "the timer is new");
+            let peek_b = [0x10000, b, 0, 0, flags];
+            assert_eq!(peek_message(&mut cpu, &peek_b), Some(FALSE));
+            let timeout = Some(thread::WAIT_TIMEOUT);
+            assert_eq!(wait(&mut cpu, QS_POSTMESSAGE), timeout, "flags {flags}");
+            assert_eq!(wait(&mut cpu, QS_TIMER), timeout, "flags {flags}");
+        }
+    }
+
+    /// A move PeekMessage returns stays new while nothing of the mouse is
+    /// queued behind it, removed or not; a click queued behind it makes
+    /// it old, as on Windows 98 SE (probe-input-state/fresh.c, "move over
+    /// B, wait": new=0002, "move over B, peek move noremove": new=0002;
+    /// "move over B, click B, read move": new=0004). A move read from an
+    /// opaque window used to be old at once.
+    #[test]
+    fn a_move_peek_returns_stays_new_unless_a_click_follows() {
+        for (flags, click) in [(PM_REMOVE, false), (0, false), (PM_REMOVE, true)] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            process_with_threads(&mut cpu, &[1]);
+            captured(&mut cpu);
+            let hwnd = user(&mut cpu).input.capture;
+            let q = user(&mut cpu).queue_mut(1);
+            for message in [WM_MOUSEMOVE, WM_RBUTTONDOWN].into_iter().take(1 + click as usize) {
+                q.input.push_back(Msg {
+                    hwnd,
+                    message,
+                    ..Msg::default()
+                });
+            }
+            let peek = [0x10000, 0, WM_MOUSEMOVE, WM_MOUSEMOVE, flags];
+            assert_eq!(peek_message(&mut cpu, &peek), Some(TRUE));
+            let wait = msg_wait_for_multiple_objects(&mut cpu, &[0, 0, 0, 0, QS_MOUSEMOVE]);
+            let new = if click { thread::WAIT_TIMEOUT } else { 0 };
+            assert_eq!(wait, Some(new), "flags {flags}, click {click}");
+        }
+    }
+
+    /// A child that answers WM_NCHITTEST with HTTRANSPARENT passes the
+    /// click on to its sibling below at the point, and with none there to
+    /// its parent, which are asked in turn, as on Windows 98 SE
+    /// (probe-input-state/routes3.c, "transparent child over sibling":
+    /// order=TU target=U; "transparent child, no sibling": order=TP
+    /// target=P). A top-level window that passes it on to a disabled one
+    /// below takes the click away unread, keeps its class in the high
+    /// word of GetQueueStatus, and the key state stays as it was
+    /// (routes3.c, "own transparent over disabled, read": read=0
+    /// status=00040000 state=0000). One with only another thread's window
+    /// below throws the click away too, and the key state takes it
+    /// ("foreign below, read": read=0 status=00000000 state=ff80). The
+    /// window that answered HTTRANSPARENT got the click, and the class
+    /// went from the high word.
+    #[test]
+    fn a_transparent_window_passes_the_click_to_the_window_below() {
+        use super::super::input::HTTRANSPARENT;
+        use super::super::window::{WS_CHILD, WS_DISABLED, WS_VISIBLE, Window};
+        use crate::win32::gdi32::Rect;
+        // A sibling below the child, none, or a disabled or another
+        // thread's top-level window below a top-level one.
+        for case in ["sibling", "parent", "disabled", "foreign"] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            process_with_threads(&mut cpu, &[1]);
+            let screen = Rect::new(0, 0, 400, 350);
+            let window = |parent, style| Window {
+                rect: screen,
+                client: screen,
+                style: WS_VISIBLE | style,
+                parent,
+                tid: 1,
+                ..Window::default()
+            };
+            let state = user(&mut cpu);
+            assert_eq!(state.new_window(window(0, 0)), Some(DESKTOP));
+            let parent = state.new_window(window(DESKTOP, 0)).expect("a window");
+            let (top, expected) = if case == "disabled" || case == "foreign" {
+                let top = state.new_window(window(DESKTOP, 0)).expect("a window");
+                if case == "disabled" {
+                    state.window_mut(parent).unwrap().style |= WS_DISABLED;
+                } else {
+                    state.window_mut(parent).unwrap().tid = 2;
+                }
+                state.window_mut(DESKTOP).unwrap().children = vec![top, parent];
+                (top, None)
+            } else {
+                let top = state.new_window(window(parent, WS_CHILD)).expect("a child");
+                let mut children = vec![top];
+                let mut expected = Some(parent);
+                if case == "sibling" {
+                    let under = state.new_window(window(parent, WS_CHILD));
+                    expected = under;
+                    children.push(under.expect("a child"));
+                }
+                state.window_mut(DESKTOP).unwrap().children = vec![parent];
+                state.window_mut(parent).unwrap().children = children;
+                (top, expected)
+            };
+            state.desktop = true;
+            state.queue_mut(1).input.push_back(Msg {
+                hwnd: top,
+                message: WM_RBUTTONDOWN,
+                wparam: 2,
+                x: 100,
+                y: 100,
+                ..Msg::default()
+            });
+            let mut t = Task::default();
+            t.set(GET_MSG, 0x11000);
+            t.set(GET_FLAGS, PM_REMOVE);
+            let asked = |next: Next| match next {
+                Next::Call { args, step, .. } if args[1] == WM_NCHITTEST => Some((args[0], step)),
+                _ => None,
+            };
+            let Some((hwnd, step)) = asked(get_step(&mut cpu, &mut t, 0)) else {
+                panic!("{case}: the window at the point is asked first");
+            };
+            assert_eq!(hwnd, top, "{case}");
+            t.step = step;
+            let next = asked(get_step(&mut cpu, &mut t, HTTRANSPARENT));
+            assert_eq!(next.map(|(h, _)| h), expected, "{case}");
+            if expected.is_none() {
+                let state = user(&mut cpu);
+                let q = state.queue(1).unwrap();
+                assert!(q.input.is_empty(), "{case}: the click is gone");
+                let kept = (case == "disabled") as u32 * QS_MOUSEBUTTON;
+                assert_eq!(*q.retained_input, kept, "{case}: the high word");
+                let down = (case == "foreign") as u8 * 0x80;
+                assert_eq!(state.input.key(0x02) & 0x80, down, "{case}: the key state");
+            }
+        }
+    }
+
+    /// A move that a window passes on with HTTRANSPARENT to a disabled
+    /// window of the thread below it goes to that window unasked, as a
+    /// move over the disabled window does: the search for the window
+    /// below ends at a disabled one (`window::behind_transparent`), which
+    /// isn't asked about the point (`input::asks_hit_test`). The disabled
+    /// window was asked.
+    #[test]
+    fn a_transparent_window_passes_a_move_to_a_disabled_window_unasked() {
+        use super::super::input::HTTRANSPARENT;
+        use super::super::window::{WS_DISABLED, WS_VISIBLE, Window};
+        use crate::win32::gdi32::Rect;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let screen = Rect::new(0, 0, 400, 350);
+        let window = |parent, style| Window {
+            rect: screen,
+            client: screen,
+            style: WS_VISIBLE | style,
+            parent,
+            tid: 1,
+            ..Window::default()
+        };
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(window(0, 0)), Some(DESKTOP));
+        let below = state.new_window(window(DESKTOP, 0)).expect("a window");
+        let top = state.new_window(window(DESKTOP, 0)).expect("a window");
+        state.window_mut(below).unwrap().style |= WS_DISABLED;
+        state.window_mut(DESKTOP).unwrap().children = vec![top, below];
+        state.desktop = true;
+        state.queue_mut(1).input.push_back(Msg {
+            hwnd: top,
+            message: WM_MOUSEMOVE,
+            x: 100,
+            y: 100,
+            ..Msg::default()
+        });
+        let mut t = Task::default();
+        t.set(GET_MSG, 0x11000);
+        t.set(GET_FLAGS, PM_REMOVE);
+        let asked = |next: &Next| match next {
+            Next::Call { args, step, .. } if args[1] == WM_NCHITTEST => Some((args[0], *step)),
+            _ => None,
+        };
+        let Some((hwnd, step)) = asked(&get_step(&mut cpu, &mut t, 0)) else {
+            panic!("the window at the point is asked first");
+        };
+        assert_eq!(hwnd, top);
+        t.step = step;
+        let next = get_step(&mut cpu, &mut t, HTTRANSPARENT);
+        assert_eq!(asked(&next), None, "the disabled window isn't asked");
+        assert_eq!(cpu.bus.guest_read_32(0x11000), below, "the move's window");
+        assert_eq!(cpu.bus.guest_read_32(0x11004), WM_MOUSEMOVE);
+    }
+
+    /// A peek filtered to WM_LBUTTONDOWN asks the window of a click
+    /// queued as WM_NCLBUTTONDOWN, and gets it where the window says the
+    /// point is client area, as on Windows 98 SE (probe-input-state/
+    /// routes3.c, "wp caption as client, left first": read
+    /// 1:0201/Y/0001). Where the window says caption, the call passes the
+    /// click over without asking again and leaves it queued. The filter
+    /// passed the click over unasked.
+    #[test]
+    fn a_filtered_peek_asks_about_a_click_queued_as_non_client() {
+        use super::super::input::HTCLIENT;
+        use super::super::window::{WS_VISIBLE, Window};
+        use crate::win32::gdi32::Rect;
+        for answer in [HTCLIENT, 2] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            process_with_threads(&mut cpu, &[1]);
+            let screen = Rect::new(0, 0, 400, 350);
+            let window = |parent| Window {
+                rect: screen,
+                client: screen,
+                style: WS_VISIBLE,
+                parent,
+                tid: 1,
+                ..Window::default()
+            };
+            let state = user(&mut cpu);
+            assert_eq!(state.new_window(window(0)), Some(DESKTOP));
+            let top = state.new_window(window(DESKTOP)).expect("a window");
+            state.desktop = true;
+            state.queue_mut(1).input.push_back(Msg {
+                hwnd: top,
+                message: WM_NCLBUTTONDOWN,
+                wparam: 2,
+                x: 100,
+                y: 10,
+                ..Msg::default()
+            });
+            let mut t = Task::default();
+            t.set(GET_MSG, 0x11000);
+            t.set(GET_MIN, WM_LBUTTONDOWN);
+            t.set(GET_MAX, WM_LBUTTONDOWN);
+            t.set(GET_FLAGS, PM_REMOVE);
+            let asked = |next: &Next| match next {
+                Next::Call { args, step, .. } if args[1] == WM_NCHITTEST => Some(*step),
+                _ => None,
+            };
+            let next = get_step(&mut cpu, &mut t, 0);
+            let Some(step) = asked(&next) else {
+                panic!("{answer}: the click's window is asked");
+            };
+            t.step = step;
+            let next = get_step(&mut cpu, &mut t, answer);
+            assert_eq!(asked(&next), None, "{answer}: asked once");
+            if answer == HTCLIENT {
+                assert_eq!(cpu.bus.guest_read_32(0x11004), WM_LBUTTONDOWN);
+            } else {
+                assert!(matches!(next, Next::Done(FALSE)), "{answer}: not found");
+                let q = user(&mut cpu).queue(1).unwrap();
+                assert_eq!(q.input.front().map(|m| m.message), Some(WM_NCLBUTTONDOWN));
+            }
+        }
+    }
+
+    /// A left button pressed over a window that its WM_LBUTTONDOWN then
+    /// disables, as a click that opens a modal dialog does, or destroys,
+    /// with the release still queued: the release thrown away lets the
+    /// button go, so GetKeyState and later moves' MK_LBUTTON don't keep it
+    /// held. The button stayed down.
+    #[test]
+    fn a_release_thrown_away_lets_the_button_go() {
+        use super::super::window::{WS_DISABLED, WS_VISIBLE, Window};
+        for how in ["disabled", "destroyed"] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            process_with_threads(&mut cpu, &[1]);
+            let window = |parent| Window {
+                style: WS_VISIBLE,
+                parent,
+                tid: 1,
+                ..Window::default()
+            };
+            let state = user(&mut cpu);
+            assert_eq!(state.new_window(window(0)), Some(DESKTOP));
+            let w = state.new_window(window(DESKTOP)).expect("a window");
+            let press = Msg {
+                message: WM_LBUTTONDOWN,
+                ..Msg::default()
+            };
+            input::message_taken(state, &press);
+            state.queue_mut(1).input.push_back(Msg {
+                hwnd: w,
+                message: WM_LBUTTONUP,
+                x: 10,
+                y: 10,
+                ..Msg::default()
+            });
+            if how == "disabled" {
+                state.window_mut(w).unwrap().style |= WS_DISABLED;
+                let args = [0x10000, 0, 0, 0, PM_REMOVE];
+                assert_eq!(peek_message(&mut cpu, &args), Some(FALSE), "{how}");
+            } else {
+                kill_window_timers(&mut cpu, w);
+            }
+            let state = user(&mut cpu);
+            assert!(state.queue(1).unwrap().input.is_empty(), "{how}");
+            assert_eq!(state.input.key(0x01) & 0x80, 0, "{how}: the button is up");
+        }
+    }
+
+    /// A peek for window B that passes over a mouse move for window A
+    /// makes the move new for MsgWaitForMultipleObjects, even when it was
+    /// old, and one that passes over a key for A makes the key old, as on
+    /// Windows 98 SE (probe-input-state/hwndpeek.c and queues.c). Wine's
+    /// user32 win.c drains a move left from such peeks only once a wait
+    /// for new input wakes for it.
+    #[test]
+    fn a_peek_for_another_window_makes_a_move_new_and_a_key_old() {
+        use super::super::window::Window;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+        let window = || Window {
+            tid,
+            style: super::super::window::WS_VISIBLE,
+            ..Window::default()
+        };
+        let a = state.new_window(window()).expect("window A");
+        let b = state.new_window(window()).expect("window B");
+        let q = state.queue_mut(tid);
+        q.input.push_back(Msg {
+            hwnd: a,
+            message: WM_MOUSEMOVE,
+            ..Msg::default()
+        });
+        q.changed = 0;
+        let wait = |cpu: &mut Cpu| msg_wait_for_multiple_objects(cpu, &[0, 0, 0, 0, QS_ALLINPUT]);
+        assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT), "the move is old");
+        let peek_b = [0x10000, b, 0, 0, PM_REMOVE];
+        assert_eq!(peek_message(&mut cpu, &peek_b), Some(FALSE));
+        assert_eq!(user(&mut cpu).queue(tid).unwrap().input.len(), 1);
+        assert_eq!(wait(&mut cpu), Some(0), "passing over the move makes it new");
+
+        let q = user(&mut cpu).queue_mut(tid);
+        q.input.clear();
+        q.input.push_back(Msg {
+            hwnd: a,
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        assert_eq!(peek_message(&mut cpu, &peek_b), Some(FALSE));
+        assert_eq!(wait(&mut cpu), Some(thread::WAIT_TIMEOUT), "the key is old");
+    }
+
+    /// An APC that comes to an alertable WAITALL message wait while its
+    /// queue is ready leaves it waiting, so that a ready object can win
+    /// first. Once the queue isn't ready, the next wake ends the wait for
+    /// the APC with WAIT_IO_COMPLETION, as nothing else would: an
+    /// INFINITE wait kept its APC queued for good.
+    #[test]
+    fn an_alertable_message_waitall_runs_its_apc_once_the_queue_is_not_ready() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 2]);
+        let event = Kind::Event {
+            manual: false,
+            signaled: false,
+        };
+        let event = object::create(&mut cpu, event, None);
+        let id = object::resolve(&mut cpu, event).expect("an event");
+        let msg = Msg {
+            message: WM_USER,
+            ..Msg::default()
+        };
+        post(&mut cpu, 2, msg);
+        let past_trap = 0x1000;
+        let waiter = &mut cpu.bus.win32.processes[0].threads[1];
+        waiter.ctx.eip = past_trap;
+        waiter.wait = Some(Wait {
+            objects: vec![id],
+            all: true,
+            queue: Some(QueueWait {
+                mask: QS_POSTMESSAGE,
+                ..QueueWait::default()
+            }),
+            alertable: Since(past_trap),
+            ..Wait::default()
+        });
+        thread::queue_apc(&mut cpu.bus.win32, (0, 1), 0x2000, 0, 0);
+        let waiter = &cpu.bus.win32.processes[0].threads[1];
+        assert!(waiter.wait.is_some(), "the queue is ready");
+        user(&mut cpu).queue_mut(2).posted.clear();
+        thread::wake(&mut cpu);
+        let waiter = &cpu.bus.win32.processes[0].threads[1];
+        assert!(waiter.wait.is_none(), "the APC ends the wait");
+        let result = waiter.ctx.gpr[crate::win32::EAX];
+        assert_eq!(result, thread::WAIT_IO_COMPLETION);
+    }
+
+    /// A timed alertable wait with an APC queued, whose context
+    /// SetThreadContext replaced, ends at its deadline with
+    /// WAIT_IO_COMPLETION and goes on where its context says. It isn't
+    /// called again to run the APC, so the thread's next alertable
+    /// MsgWaitForMultipleObjectsEx looks at its input first and returns
+    /// for the key, as Windows 98 SE does
+    /// (probe-input-state/waits.c, "alertable APC with input").
+    #[test]
+    fn a_moved_alertable_wait_leaves_the_next_wait_to_its_input() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 2]);
+        let waiter = &mut cpu.bus.win32.processes[0].threads[1];
+        waiter.ctx.eip = 0x3000;
+        waiter.apcs.push((0x2000, 0));
+        waiter.wait = Some(Wait {
+            deadline: Some(0),
+            alertable: Since(0x1000),
+            ..Wait::default()
+        });
+        thread::wake(&mut cpu);
+        let waiter = &cpu.bus.win32.processes[0].threads[1];
+        assert!(waiter.wait.is_none(), "the deadline ends the wait");
+        assert_eq!(waiter.ctx.gpr[crate::win32::EAX], thread::WAIT_IO_COMPLETION);
+        assert_eq!(waiter.ctx.eip, 0x3000);
+        cpu.bus.win32.processes[0].current = Some(1);
+        let q = user(&mut cpu).queue_mut(2);
+        q.input.push_back(Msg {
+            message: WM_KEYDOWN,
+            ..Msg::default()
+        });
+        q.changed = QS_KEY;
+        let args = [0, 0, 0, QS_KEY, MWMO_ALERTABLE];
+        assert_eq!(msg_wait_for_multiple_objects_ex(&mut cpu, &args), Some(0));
     }
 }

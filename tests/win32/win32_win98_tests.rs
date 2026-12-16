@@ -3553,6 +3553,537 @@ fn queue_user_apc_wakes_a_thread_that_sleeps_alertably() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
+/// Alertable waits run APCs before signaled objects; ready input still
+/// wins over queued APCs and objects.
+#[test]
+fn msg_wait_alertable_runs_apcs_before_ready_conditions() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "GetCurrentThread",
+        "CreateEventA",
+        "WaitForSingleObject",
+        "SetEvent",
+        "GetCurrentThreadId",
+        "MsgWaitForMultipleObjectsEx",
+        "PostThreadMessageA",
+        "PeekMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..6]),
+        ("USER32.DLL", &names[6..]),
+    ];
+    const EVENT: u32 = 0x20;
+    const MSG: u32 = 0x30;
+    const WM_USER: u32 = 0x0400;
+    const QS_ALLINPUT: u32 = 0x00FF;
+    const MWMO_ALERTABLE: u32 = 0x0002;
+    const MWMO_INPUTAVAILABLE: u32 = 0x0004;
+    const MWMO_WAITALL: u32 = 0x0001;
+    let exe = program(imports, &[0; 0x40], |a, l| {
+        let f = |name: &str| {
+            l.import(names.iter().position(|n| *n == name).unwrap())
+        };
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        // An auto-reset event, initially unsignaled.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        a.call(f("GetCurrentThread"))?;
+        a.mov(esi, eax)?;
+        let queue_apc = |a: &mut CodeAssembler, argument: u32| {
+            a.push(argument as i32)?;
+            a.push(esi)?;
+            a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+            a.call(f("QueueUserAPC"))
+        };
+
+        queue_apc(a, 0x1234)?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(MWMO_ALERTABLE as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 2, 0xC0)?;
+        expect_dword(a, fail, 3, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 4, l.at(APC_PARAM), 0x1234)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 5, 0x102)?;
+
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        queue_apc(a, 0x2345)?;
+        a.mov(ebx, 6)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 7, 0xC0)?;
+        expect_dword(a, fail, 8, l.at(APC_COUNT), 2)?;
+        expect_dword(a, fail, 9, l.at(APC_PARAM), 0x2345)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 10, 0)?;
+
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(eax)?;
+        a.call(f("PostThreadMessageA"))?;
+        a.mov(ebx, 11)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        queue_apc(a, 0x3456)?;
+        a.mov(ebx, 12)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_ALLINPUT as i32)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 13, 1)?;
+        expect_dword(a, fail, 14, l.at(APC_COUNT), 2)?;
+        expect_dword(a, fail, 15, l.at(APC_PARAM), 0x2345)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 16, 0)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 17, 1)?;
+        a.push(MWMO_ALERTABLE as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 18, 0xC0)?;
+        expect_dword(a, fail, 19, l.at(APC_COUNT), 3)?;
+        expect_dword(a, fail, 20, l.at(APC_PARAM), 0x3456)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "msg_wait_alertable_apc", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// An APC queued from another thread wakes an alertable message wait.
+#[test]
+fn msg_wait_alertable_runs_apc_queued_while_blocked() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "GetCurrentThreadId",
+        "MsgWaitForMultipleObjectsEx",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..5]),
+        ("USER32.DLL", &names[5..]),
+    ];
+    const RESULT: u32 = 0x14;
+    const THREAD_ID: u32 = 0x18;
+    const MWMO_ALERTABLE: u32 = 0x0002;
+    let exe = program(imports, &[0; 0x20], |a, l| {
+        let f = |name: &str| {
+            l.import(names.iter().position(|n| *n == name).unwrap())
+        };
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        // The worker blocks in MsgWaitForMultipleObjectsEx.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(dword_ptr(l.at(THREAD_ID)), eax)?;
+        a.push(MWMO_ALERTABLE as i32)?;
+        a.push(0)?;
+        a.push(-1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        a.mov(dword_ptr(l.at(RESULT)), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        a.push(20)?;
+        a.call(f("Sleep"))?;
+        a.push(0x5678)?;
+        a.push(esi)?;
+        a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+        a.call(f("QueueUserAPC"))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(1000)?;
+        a.push(esi)?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 2, 0)?;
+        expect_dword(a, fail, 3, l.at(RESULT), 0xC0)?;
+        expect_dword(a, fail, 4, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 5, l.at(APC_PARAM), 0x5678)?;
+        a.mov(ebx, 6)?;
+        a.mov(eax, dword_ptr(l.at(APC_THREAD)))?;
+        a.cmp(eax, dword_ptr(l.at(THREAD_ID)))?;
+        a.jne(fail)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "msg_wait_alertable_blocked_apc", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A blocked alertable WAITALL ends on its event, leaving input queued.
+#[test]
+fn msg_wait_alertable_waitall_keeps_blocked_object_order() {
+    let names: &[&str] = &[
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "GetCurrentThreadId",
+        "CreateEventA",
+        "SetEvent",
+        "PostThreadMessageA",
+        "MsgWaitForMultipleObjectsEx",
+        "PeekMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..6]),
+        ("USER32.DLL", &names[6..]),
+    ];
+    const EVENT: u32 = 0x20;
+    const THREAD: u32 = 0x24;
+    const TID: u32 = 0x28;
+    const MSG: u32 = 0x30;
+    const WM_USER: u32 = 0x0400;
+    const QS_ALLINPUT: u32 = 0x00FF;
+    const MWMO_ALERTABLE: u32 = 0x0002;
+    const MWMO_INPUTAVAILABLE: u32 = 0x0004;
+    const MWMO_WAITALL: u32 = 0x0001;
+    let exe = program(imports, &[0; 0x40], |a, l| {
+        let f = |name: &str| {
+            l.import(names.iter().position(|n| *n == name).unwrap())
+        };
+        let fail = a.create_label();
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(dword_ptr(l.at(TID)), eax)?;
+        // Create an unsignaled auto-reset event.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        // The worker posts input and sets the event after the wait starts.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(20)?;
+        a.call(f("Sleep"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_USER as i32)?;
+        a.push(dword_ptr(l.at(TID)))?;
+        a.call(f("PostThreadMessageA"))?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_ALLINPUT as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 1, 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 2, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 3, 1)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 4, 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "msg_wait_alertable_blocked_input", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A blocked alertable message WAITALL waits for its input and event even
+/// after an APC is queued, then leaves that APC for the next alertable wait.
+#[test]
+fn msg_wait_alertable_waitall_defers_blocked_apc_until_ready() {
+    let names: &[&str] = &[
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "GetCurrentThreadId",
+        "GetCurrentProcess",
+        "GetCurrentThread",
+        "DuplicateHandle",
+        "QueueUserAPC",
+        "CreateEventA",
+        "SetEvent",
+        "PostThreadMessageA",
+        "MsgWaitForMultipleObjectsEx",
+        "PeekMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..10]),
+        ("USER32.DLL", &names[10..]),
+    ];
+    const EVENT: u32 = 0x20;
+    const THREAD: u32 = 0x24;
+    const TID: u32 = 0x28;
+    const THREAD_HANDLE: u32 = 0x2C;
+    const MSG: u32 = 0x30;
+    const WORKER_START: u32 = 0x50;
+    const NO_EVENT: u32 = 0x54;
+    const WM_USER: u32 = 0x0400;
+    const QS_POSTMESSAGE: u32 = 0x0008;
+    const MWMO_ALERTABLE: u32 = 0x0002;
+    const MWMO_INPUTAVAILABLE: u32 = 0x0004;
+    const MWMO_WAITALL: u32 = 0x0001;
+    let exe = program(imports, &[0; 0x60], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(dword_ptr(l.at(TID)), eax)?;
+        // Give the worker a real handle to the waiting thread.
+        a.call(f("GetCurrentProcess"))?;
+        a.mov(esi, eax)?;
+        a.call(f("GetCurrentThread"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0x10)?;
+        a.push(l.at(THREAD_HANDLE) as i32)?;
+        a.push(esi)?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("DuplicateHandle"))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        // Create an unsignaled auto-reset event.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        // The worker posts, queues an APC, then signals the event.
+        let mut start = a.create_label();
+        let mut skip_event = a.create_label();
+        a.call(start)?;
+        a.push(20)?;
+        a.call(f("Sleep"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_USER as i32)?;
+        a.push(dword_ptr(l.at(TID)))?;
+        a.call(f("PostThreadMessageA"))?;
+        a.push(0x6789)?;
+        a.push(dword_ptr(l.at(THREAD_HANDLE)))?;
+        a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+        a.call(f("QueueUserAPC"))?;
+        a.mov(eax, dword_ptr(l.at(NO_EVENT)))?;
+        let mut delayed_event = a.create_label();
+        let mut signal_event = a.create_label();
+        a.cmp(eax, 2)?;
+        a.je(delayed_event)?;
+        a.jmp(signal_event)?;
+        a.set_label(&mut delayed_event)?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        a.set_label(&mut signal_event)?;
+        a.mov(eax, dword_ptr(l.at(NO_EVENT)))?;
+        a.cmp(eax, 1)?;
+        a.je(skip_event)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        a.set_label(&mut skip_event)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(WORKER_START)), eax)?;
+        a.mov(dword_ptr(l.at(NO_EVENT)), 0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_POSTMESSAGE as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 1, 0)?;
+        expect_dword(a, fail, 2, l.at(APC_COUNT), 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 3, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 4, 1)?;
+        a.push(MWMO_ALERTABLE as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 5, 0xC0)?;
+        expect_dword(a, fail, 6, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 7, l.at(APC_PARAM), 0x6789)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 8, 0)?;
+
+        // Without the event, the ready message doesn't mask an APC on the
+        // next scheduler wake. The event stays unsignaled.
+        a.mov(dword_ptr(l.at(NO_EVENT)), 1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(dword_ptr(l.at(WORKER_START)))?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_POSTMESSAGE as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        let mut got_apc = a.create_label();
+        a.cmp(eax, 0xC0)?;
+        a.je(got_apc)?;
+        a.mov(ebx, eax)?;
+        a.add(ebx, 20)?;
+        a.jmp(fail)?;
+        a.set_label(&mut got_apc)?;
+        expect_dword(a, fail, 10, l.at(APC_COUNT), 2)?;
+        expect_dword(a, fail, 11, l.at(APC_PARAM), 0x6789)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 12, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 13, 1)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 14, 0)?;
+
+        // If the worker doesn't signal until after the APC wakes the wait,
+        // WAIT_IO_COMPLETION wins and the later event remains signaled.
+        a.mov(dword_ptr(l.at(NO_EVENT)), 2)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(dword_ptr(l.at(WORKER_START)))?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_POSTMESSAGE as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 15, 0xC0)?;
+        expect_dword(a, fail, 16, l.at(APC_COUNT), 3)?;
+        expect_dword(a, fail, 17, l.at(APC_PARAM), 0x6789)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 18, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 19, 1)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 20, 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 21, 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "msg_wait_alertable_waitall_apc", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
 /// Windows 98 SE's QueueUserAPC faults inside KERNEL32, reading at 54h,
 /// for a handle that isn't a thread's: an event's, NULL. The program gets
 /// the access violation, and nothing is queued.

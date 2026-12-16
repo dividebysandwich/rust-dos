@@ -4035,7 +4035,11 @@ pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
 /// theirs, as `window_at` finds it, or None if none of them is there.
 fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
     let w = state.window(parent)?;
-    for &child in &w.children {
+    child_at_in(state, &w.children, x, y)
+}
+
+fn child_at_in(state: &State, children: &[u32], x: i32, y: i32) -> Option<u32> {
+    for &child in children {
         let Some(c) = state.window(child) else {
             continue;
         };
@@ -4063,6 +4067,46 @@ fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
         return Some(child);
     }
     None
+}
+
+/// Find the mouse target behind a transparent window: a top-level
+/// control, or a window that answered WM_NCHITTEST with HTTRANSPARENT.
+/// The search goes on among the window's siblings below it, and for a
+/// child ends at its parent, which holds the point, as Windows 98 SE
+/// asks the windows at a point in z-order, children before their parent
+/// (probe-input-state/routes3.c, "transparent child over sibling":
+/// order=TU; "transparent child, no sibling": order=TP). A window of
+/// another thread ends the search in this thread's queue. A disabled
+/// window blocks the search and is returned to the caller.
+pub(super) fn behind_transparent(
+    state: &State,
+    mut hwnd: u32,
+    tid: u32,
+    x: i32,
+    y: i32,
+) -> Option<u32> {
+    loop {
+        let w = state.window(hwnd)?;
+        let parent = if is_child_style(w.style) {
+            w.parent
+        } else {
+            DESKTOP
+        };
+        let siblings = &state.window(parent)?.children;
+        let at = siblings.iter().position(|&w| w == hwnd)?;
+        hwnd = match child_at_in(state, &siblings[at + 1..], x, y) {
+            Some(below) => below,
+            None if parent != DESKTOP => parent,
+            None => return None,
+        };
+        let w = state.window(hwnd)?;
+        if w.tid != tid {
+            return None;
+        }
+        if w.style & WS_DISABLED != 0 || !super::controls::builtin_hit_transparent(state, hwnd) {
+            return Some(hwnd);
+        }
+    }
 }
 
 /// WindowFromPoint(x, y).
@@ -4548,6 +4592,47 @@ crate::state_fields!(Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A child that answers WM_NCHITTEST with HTTRANSPARENT passes the
+    /// click on to its parent when no sibling below it is at the point,
+    /// as Windows 98 SE does (probe-input-state/routes3.c, "transparent
+    /// child, no sibling": order=TP target=P). The search used to look for
+    /// the child among the desktop's children, found nothing, and the
+    /// click was thrown away. A top-level window with nothing below it
+    /// has nothing behind it.
+    #[test]
+    fn the_window_behind_a_transparent_child_is_its_parent() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let state = user(&mut cpu);
+        let tid = 7;
+        let desktop = Window {
+            style: WS_VISIBLE,
+            ..Window::default()
+        };
+        assert_eq!(state.new_window(desktop), Some(DESKTOP));
+        let top = Window {
+            style: WS_VISIBLE,
+            tid,
+            parent: DESKTOP,
+            ..Window::default()
+        };
+        let back = state.new_window(top).expect("a window");
+        let child = Window {
+            style: WS_CHILD | WS_VISIBLE,
+            tid,
+            parent: back,
+            ..Window::default()
+        };
+        let first = state.new_window(child.clone()).expect("a window");
+        // A sibling below it that isn't at the point.
+        let second = state.new_window(child).expect("a window");
+        state.window_mut(DESKTOP).unwrap().children = vec![back];
+        state.window_mut(back).unwrap().children = vec![first, second];
+        assert_eq!(behind_transparent(state, first, tid, 5, 5), Some(back));
+        assert_eq!(behind_transparent(state, back, tid, 5, 5), None);
+        // A parent of another thread ends the search in this queue.
+        assert_eq!(behind_transparent(state, first, tid + 1, 5, 5), None);
+    }
 
     /// WS_POPUP with WS_CHILD makes a top-level popup, which clips its
     /// siblings and gets WS_EX_WINDOWEDGE with a caption, as Windows 98
