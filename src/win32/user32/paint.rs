@@ -1823,6 +1823,19 @@ fn begin_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     Next::Done(hdc)
 }
 
+/// Windows 98 SE defers a synchronous transparent paint behind a
+/// visible sibling of the same thread that has a paint of its own.
+/// Either sibling may be transparent. Pending paints of a sibling's
+/// children don't defer this paint.
+fn synchronous_paint_blocked(state: &State, hwnd: u32, window: &Window) -> bool {
+    window.ex_style & WS_EX_TRANSPARENT != 0
+        && super::window::siblings_below(state, hwnd).iter().any(|&h| {
+            state.window(h).is_some_and(|sibling| {
+                sibling.tid == window.tid && sibling.style & WS_VISIBLE != 0 && needs_paint(sibling)
+            })
+        })
+}
+
 /// RedrawWindow's RDW_ERASENOW and RDW_UPDATENOW: the windows in the
 /// list erased, or sent WM_PAINT, each once.
 fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -1860,7 +1873,7 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // sibling underneath it still needs painting. The walk
             // continues with the remaining windows without revisiting
             // the one it skipped, even if it then paints the sibling.
-            if needs && super::message::sibling_below_to_paint(state, w.tid, hwnd).is_none() {
+            if needs && !synchronous_paint_blocked(state, hwnd, w) {
                 // UpdateWindow sends an internal paint's WM_PAINT once
                 // too, as GetMessage gives it (`take_message`).
                 if let Some(w) = user(cpu).window_mut(hwnd)

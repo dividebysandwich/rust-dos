@@ -4184,9 +4184,38 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
     let (cpu, at) = run("update_transparent_child", &d, &calls);
     let r = results(&cpu, at, calls.len());
     assert_eq!(&r[6..8], &[1, 1], "both children start dirty");
-    assert_eq!(&r[9..11], &[1, 1], "a direct update defers the transparent child");
+    assert_eq!(
+        &r[9..11],
+        &[1, 1],
+        "a direct update defers the transparent child"
+    );
     assert_eq!(&r[12..14], &[1, 0], "only the opaque child paints");
     assert_eq!(r[17], 0, "a later update paints the transparent child");
+
+    // The sibling's own pending paint counts even if it is
+    // transparent. A pending paint deeper in its subtree does not.
+    // See data/win98-updatewindow-transparent-siblings.c.
+    for (ex, dirty, pending) in [(WS_EX_TRANSPARENT, 2, 1), (0, 3, 0)] {
+        let calls = [
+            parent(),
+            window(WS_EX_TRANSPARENT, 10),
+            window(ex, 90),
+            child(S_STATIC, 0, 20, 20, 2, 3),
+            call("InvalidateRect", &[Res(0), I(0), I(0)]),
+            call("ValidateRect", &[Res(2), I(0)]),
+            call("ValidateRect", &[Res(3), I(0)]),
+            call("InvalidateRect", &[Res(1), I(0), I(0)]),
+            call("InvalidateRect", &[Res(dirty), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+            call("UpdateWindow", &[Res(0)]),
+            call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        ];
+        let (cpu, at) = run("update_transparent_sibling", &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!(&r[9..11], &[(dirty == 2) as u32, (dirty == 3) as u32]);
+        assert_eq!(r[12], pending, "foreground paint with window {dirty} dirty");
+    }
 }
 
 /// An AVI file of 8-bit RLE8 `frames`, `width` by `height`, with the

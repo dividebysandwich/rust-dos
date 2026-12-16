@@ -1735,6 +1735,17 @@ fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     }
 }
 
+/// The windows below `hwnd` in its parent's Z order, from top to bottom.
+pub(super) fn siblings_below(state: &State, hwnd: u32) -> &[u32] {
+    let Some(parent) = state.window(hwnd).and_then(|w| state.window(w.parent)) else {
+        return &[];
+    };
+    match parent.children.iter().position(|&h| h == hwnd) {
+        Some(at) => &parent.children[at + 1..],
+        None => &[],
+    }
+}
+
 /// `hwnd` and its descendants, each before its own children.
 pub fn pre_order(state: &State, hwnd: u32) -> Vec<u32> {
     let mut out = Vec::new();
