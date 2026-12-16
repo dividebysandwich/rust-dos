@@ -1,0 +1,19 @@
+interface=win16
+desktop=640x480 bpp=8
+load_bitmap_RLE8 rep=0 calls=53 ms=501 ns_per_call=9452830
+load_bitmap_RLE8 rep=1 calls=53 ms=500 ns_per_call=9433962
+resource_RLE8 rep=0 calls=433 ms=500 ns_per_call=1154734
+resource_RLE8 rep=1 calls=444 ms=501 ns_per_call=1128378
+create_init_RLE8 rep=0 calls=55 ms=502 ns_per_call=9127272
+create_init_RLE8 rep=1 calls=55 ms=502 ns_per_call=9127272
+compatible_set_RLE8 rep=0 calls=55 ms=502 ns_per_call=9127272
+compatible_set_RLE8 rep=1 calls=55 ms=502 ns_per_call=9127272
+load_bitmap_RGB8 rep=0 calls=35 ms=503 ns_per_call=14371428
+load_bitmap_RGB8 rep=1 calls=35 ms=503 ns_per_call=14371428
+resource_RGB8 rep=0 calls=95 ms=502 ns_per_call=5284210
+resource_RGB8 rep=1 calls=95 ms=503 ns_per_call=5294736
+create_init_RGB8 rep=0 calls=36 ms=508 ns_per_call=14111111
+create_init_RGB8 rep=1 calls=36 ms=508 ns_per_call=14111111
+compatible_set_RGB8 rep=0 calls=36 ms=507 ns_per_call=14083333
+compatible_set_RGB8 rep=1 calls=36 ms=507 ns_per_call=14083333
+done

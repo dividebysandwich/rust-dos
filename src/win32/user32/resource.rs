@@ -1181,7 +1181,20 @@ fn bitmap_from_parts(
         return Some(h);
     }
     let screen = super::paint::window_dc(cpu, super::DESKTOP, 0, None);
+    // USER makes it on a DC of its own: LoadBitmap's bitmap has the
+    // display's depth after SetDIBits of RLE codes into a 1-bit section
+    // left the screen's DC making 1-bit bitmaps (`Dc::one_bit`), though
+    // CreateDIBitmap on that DC makes a 1-bit one
+    // (fixtures/probe-gdi-upload/edge.c).
+    let marked = gdi32::gdi(cpu)
+        .dc_mut(screen)
+        .map(|dc| std::mem::replace(&mut *dc.one_bit, false));
     let h = bitmap::create_di_bitmap(cpu, &[screen, at, 4, bits, at, 0]);
+    if let Some(marked) = marked
+        && let Some(dc) = gdi32::gdi(cpu).dc_mut(screen)
+    {
+        *dc.one_bit = marked;
+    }
     super::paint::release_dc(cpu, &[0, screen]);
     h
 }
@@ -2016,6 +2029,34 @@ crate::state_fields!(Accel { virt, key, cmd });
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// LoadBitmap's bitmap has the display's depth though SetDIBits of
+    /// RLE codes into a 1-bit section left the screen's DC making 1-bit
+    /// bitmaps, and the DC keeps doing so, as on Windows 98 SE
+    /// (fixtures/probe-gdi-upload/edge.c).
+    #[test]
+    fn load_bitmap_keeps_the_displays_depth_on_a_marked_dc() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor32;
+        super::super::paint::ensure_desktop(&mut cpu);
+        let screen = super::super::paint::window_dc(&mut cpu, super::super::DESKTOP, 0, None);
+        *gdi32::gdi(&mut cpu).dc_mut(screen).unwrap().one_bit = true;
+        super::super::paint::release_dc(&mut cpu, &[0, screen]);
+        // A packed 8x8 DIB of 8 bits a pixel, two colors.
+        let at = 0x1_0000;
+        let header = [40u32, 8, 8, 1 | 8 << 16, 0, 64, 0, 0, 2, 0];
+        for (i, &w) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, w);
+        }
+        cpu.bus.guest_write_32(at + 40, 0);
+        cpu.bus.guest_write_32(at + 44, 0xFF_FFFF);
+        cpu.bus.guest_write_bytes(at + 48, &[1; 64]);
+        let made = bitmap_from_dib(&mut cpu, at, at + 48 + 64, None, 0, (0, 0)).unwrap();
+        assert_eq!(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp, 32);
+        let again = super::super::paint::window_dc(&mut cpu, super::super::DESKTOP, 0, None);
+        assert_eq!(again, screen);
+        assert!(*gdi32::gdi(&mut cpu).dc(again).unwrap().one_bit, "the DC stays marked");
+    }
 
     /// The count of a directory's entries is its third word: entries
     /// after it aren't looked at, though they'd fit better.

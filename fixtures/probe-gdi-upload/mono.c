@@ -3,7 +3,9 @@
    palette, then 236 others spread over the RGB cube. It goes into a
    monochrome bitmap from 24-bit bits, from 8-bit bits with that colour
    table, and from RLE8 codes with it, and the log has each row's colour
-   and whether it came out white. Built for Win16 and Win32. */
+   and whether it came out white. Built for Win16 and Win32; with MORE
+   (MONOM16.EXE, MONOM32.EXE), also RLE4 codes, 5:6:5 bits and 1-bit
+   bits of tables other than black and white. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +19,10 @@
 #endif
 
 typedef BYTE HUGEP *HPB;
+
+#ifndef BI_BITFIELDS
+#define BI_BITFIELDS 3L
+#endif
 
 #define W 8
 #define H 256
@@ -214,6 +220,125 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
         SelectObject(memory, old);
         DeleteObject(image);
     }
+#ifdef MORE
+    /* RLE4 codes, 16 colours at a time, into a bitmap of 16 rows: RLE
+       codes into a monochrome bitmap return 1. */
+    say("rle4 returned=1\r\n");
+    for (kind = 0; kind < H / 16; ++kind) {
+        HPB out = bits;
+        image = CreateBitmap(W, 16, 1, 1, NULL);
+        memset(&dib, 0, sizeof(dib));
+        dib.header.biSize = sizeof(dib.header);
+        dib.header.biWidth = W;
+        dib.header.biHeight = 16;
+        dib.header.biPlanes = 1;
+        dib.header.biBitCount = 4;
+        dib.header.biCompression = BI_RLE4;
+        dib.header.biClrUsed = 16;
+        for (row = 0; row < 16; ++row) {
+            dib.colors[row].rgbRed = rgb[16 * kind + row][0];
+            dib.colors[row].rgbGreen = rgb[16 * kind + row][1];
+            dib.colors[row].rgbBlue = rgb[16 * kind + row][2];
+            *out++ = W;
+            *out++ = (BYTE)(row * 17);
+            *out++ = 0;
+            *out++ = 0;
+        }
+        *out++ = 0;
+        *out++ = 1;
+        dib.header.biSizeImage = (DWORD)(out - bits);
+        result = SetDIBits(screen, image, 0, 16, (void HUGEP *)bits, (BITMAPINFO FAR *)&dib,
+                           DIB_RGB_COLORS);
+        old = SelectObject(memory, image);
+        for (row = 0; row < 16; ++row) {
+            unsigned r = 16 * kind + row;
+            COLORREF c = GetPixel(memory, 3, 15 - row);
+            sprintf(line, "  %u %02x%02x%02x %s\r\n", r, rgb[r][0], rgb[r][1], rgb[r][2],
+                    result != 1 ? "failed"
+                    : c == RGB(255, 255, 255) ? "white" : c == 0 ? "black" : "other");
+            say(line);
+        }
+        SelectObject(memory, old);
+        DeleteObject(image);
+    }
+    /* 16-bit bits of 5:6:5 masks (BI_BITFIELDS). */
+    {
+        struct {
+            BITMAPINFOHEADER header;
+            DWORD masks[3];
+        } f;
+        HPB out = bits;
+        memset(&f, 0, sizeof(f));
+        f.header.biSize = sizeof(f.header);
+        f.header.biWidth = W;
+        f.header.biHeight = H;
+        f.header.biPlanes = 1;
+        f.header.biBitCount = 16;
+        f.header.biCompression = BI_BITFIELDS;
+        f.masks[0] = 0xF800;
+        f.masks[1] = 0x07E0;
+        f.masks[2] = 0x001F;
+        for (row = 0; row < H; ++row)
+            for (x = 0; x < W; ++x) {
+                WORD v = (WORD)((rgb[row][0] >> 3) << 11 | (rgb[row][1] >> 2) << 5 |
+                                rgb[row][2] >> 3);
+                *out++ = (BYTE)v;
+                *out++ = (BYTE)(v >> 8);
+            }
+        image = CreateBitmap(W, H, 1, 1, NULL);
+        result = SetDIBits(screen, image, 0, H, (void HUGEP *)bits, (BITMAPINFO FAR *)&f,
+                           DIB_RGB_COLORS);
+        sprintf(line, "rgb565 returned=%d\r\n", result);
+        say(line);
+        old = SelectObject(memory, image);
+        for (row = 0; row < H; ++row) {
+            COLORREF c = GetPixel(memory, 3, H - 1 - row);
+            sprintf(line, "  %u %02x%02x%02x %s\r\n", row, rgb[row][0], rgb[row][1],
+                    rgb[row][2],
+                    c == RGB(255, 255, 255) ? "white" : c == 0 ? "black" : "other");
+            say(line);
+        }
+        SelectObject(memory, old);
+        DeleteObject(image);
+    }
+    /* 1-bit bits of two colours a call, row 0 of colour 0 and row 1 of
+       colour 1: each colour as the first and as the second of a table
+       with the next one. */
+    say("rgb1 returned=2\r\n");
+    for (kind = 0; kind < H; ++kind) {
+        unsigned other = (kind + 1) % H, k;
+        image = CreateBitmap(W, 2, 1, 1, NULL);
+        memset(&dib, 0, sizeof(dib));
+        dib.header.biSize = sizeof(dib.header);
+        dib.header.biWidth = W;
+        dib.header.biHeight = 2;
+        dib.header.biPlanes = 1;
+        dib.header.biBitCount = 1;
+        dib.header.biClrUsed = 2;
+        for (k = 0; k < 2; ++k) {
+            unsigned c = k ? other : (unsigned)kind;
+            dib.colors[k].rgbRed = rgb[c][0];
+            dib.colors[k].rgbGreen = rgb[c][1];
+            dib.colors[k].rgbBlue = rgb[c][2];
+        }
+        for (k = 0; k < 8; ++k)
+            bits[k] = (BYTE)(k < 4 ? 0 : 0xFF);
+        result = SetDIBits(screen, image, 0, 2, (void HUGEP *)bits, (BITMAPINFO FAR *)&dib,
+                           DIB_RGB_COLORS);
+        old = SelectObject(memory, image);
+        for (k = 0; k < 2; ++k) {
+            unsigned c = k ? other : (unsigned)kind;
+            COLORREF p = GetPixel(memory, 3, 1 - k);
+            sprintf(line, "  %u %02x%02x%02x %s %s\r\n", c, rgb[c][0], rgb[c][1], rgb[c][2],
+                    result != 2 ? "failed"
+                    : p == RGB(255, 255, 255) ? "white" : p == 0 ? "black" : "other",
+                    k ? "second" : "first");
+            say(line);
+        }
+        SelectObject(memory, old);
+        DeleteObject(image);
+    }
+#endif
     DeleteDC(memory);
     ReleaseDC(NULL, screen);
     say("done\r\n");

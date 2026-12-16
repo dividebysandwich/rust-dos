@@ -103,6 +103,32 @@ def walk(codes, four, start, lines):
     return w
 
 
+def rle_streams():
+    """The RLE8 codes of each of `rle_cases`' cases."""
+    c = {}
+    for n in (2, 8, 28, 104, 208, 416):
+        c[f"enc_runs{n}"] = rle8(W, H, ENCODED, n, 256)
+    for w, h, n in ((1, 1, 1), (32, 32, 8), (192, 96, 8), (W, H, 8), (640, H, 8),
+                    (W, 2 * H, 8), (W, 1, 8), (1, H, 1)):
+        c[f"size_{w}x{h}"] = rle8(w, h, ENCODED, n, 256)
+    for n in (4, 16, 208):
+        c[f"lit_{n}"] = rle8(W, H, LITERAL, n, 256)
+    c["cover_half_eol"] = rle8(W, H, HALF_EOL, 1, 256)
+    c["cover_half_delta"] = rle8(W, H, HALF_DELTA, 1, 256)
+    c["cover_half_rows"] = rle8(W, H // 2, ENCODED, 28, 256)
+    c["cover_empty"] = b"\0\1"
+    for e in (2, 16, 256):
+        c[f"table_{e}"] = rle8(W, H, ENCODED, 28, e)
+        c[f"table_{e}_1x1"] = rle8(1, 1, ENCODED, 1, e)
+    base = rle8(W, H, ENCODED, 28, 256)
+    for k in ("dc_window_default", "dc_window_same_palette", "dc_window_other_palette",
+              "dc_window_pal_colors", "scan_lines_h-1", "scan_lines_half", "scan_start1",
+              "scan_lines_h+1", "scan_lines_ffff", "bitmap_smaller", "bitmap_larger",
+              "enc_runs28_again"):
+        c[k] = base
+    return c
+
+
 def rle_case(codes, entries, start=0, lines=H, four=False):
     return dict(walk(codes, four, start, lines), entries=entries, fixed=1)
 

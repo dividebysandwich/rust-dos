@@ -21,7 +21,9 @@ numbers. No game's data is in them.
   sections. `CALY32.EXE` times the DIB sections alone with a DC of
   their own each (see "The DC" below), `CALF32.EXE` failing calls, and
   `CALD32.EXE` and `CALS32.EXE` the base cases with checkpoints and the
-  screen DC's state between them.
+  screen DC's state between them. `CALF16.EXE` times Win16's failing
+  calls, and `CALM16.EXE` and `CALM32.EXE` CBM_INIT of a monochrome
+  bitmap.
 - `depth.c` (`DEPTH8.EXE` to `DEPTH32.EXE`) sets the desktop's depth,
   then starts `C:\CAL.EXE`, the probe.
 - `ret.c` logs SetDIBits' return values and the bitmap's first and
@@ -32,7 +34,22 @@ numbers. No game's data is in them.
   (`ROWSM32.EXE`) adds line counts past 16 bits and RLE rows that leave
   pixels out.
 - `mono.c` puts 256 colors into a monochrome bitmap from each source
-  format and logs which came out white.
+  format and logs which came out white. `MORE` (`MONOM16.EXE`,
+  `MONOM32.EXE`) adds RLE4, 5:6:5 masks and 1-bit tables.
+- `load.c` times LoadBitmap against the calls it might make: loading
+  the resource, CreateDIBitmap(CBM_INIT) and CreateCompatibleBitmap with
+  SetDIBits. Its pictures, and `edge.c`'s, are `genbmp.py`'s, which
+  `load.rc` builds in.
+- `huge.c` (`HUGE32.EXE`) gives SetDIBits line counts from 0x8000 with
+  known memory after the bits, and checks that SetDIBits still works
+  after each on the same DC, a new DC and a new process.
+- `edge.c` (`EDGE16.EXE`, `EDGE32.EXE`) logs what the others leave
+  open: line counts from 0x8000 into 1-bit bitmaps, bitmaps of another
+  size than the DIB, starts past scan 0, CreateDIBitmap without a DC,
+  and LoadBitmap and CreateDIBitmap on a DC that the 1-bit quirk (below)
+  marked. `CLEAR` (`CLEAR32.EXE`) logs what clears that mark, RLE
+  codes from scans past 0 through a marked DC and a clean one, and the
+  colours 24-bit bits get in an 8-bit section.
 
 `build.sh` builds them all with Open Watcom (`WATCOM` set to it).
 
@@ -44,7 +61,8 @@ AX6BC) with an S3 ViRGE, from the Windows 98 SE image `IMAGE`.
 `run_board.py NAME FOLDER EXE BITS` runs it on another board: `FOLDER`
 holds an 86Box machine with Windows 98 SE installed (`86box.cfg`, `nvr`
 and the image). `PROBE_LOG` names the probe's log, `CAL.LOG` unless
-set (`RET.LOG`, `ROWS.LOG`, `MONO.LOG`). Both write
+set (`RET.LOG`, `ROWS.LOG`, `MONO.LOG`, `LOAD.LOG`, `HUGE.LOG`,
+`EDGE.LOG`, the last also for `CLEAR32.EXE`). Both write
 `results/NAME.txt`. A probe needs the machine to itself (run lock,
 docs/run-lock.md). For example:
 
@@ -82,9 +100,10 @@ interface and depth: `pii350-virge-w32-16bpp.txt` is `CAL32.EXE` on the
 Pentium II 350's ViRGE at 16 bits; `x-`, `y-` and `f2-` are
 `CALX32.EXE`, `CALY32.EXE` and `CALF32.EXE`, at the depth at their end;
 `w16` is `CAL16.EXE`; `w95-` is Windows 95 OSR2.5 on the standard
-machine; `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-` the other
-probes'. The two `-partial` logs are Win16 runs that ended in a crash
-(below).
+machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
+`ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
+`huge2-`, `edge-` and `clear-` the other probes'. The `-partial` logs
+are Win16 runs that ended in a crash (below).
 
 ### Time
 
@@ -106,6 +125,15 @@ probes'. The two `-partial` logs are Win16 runs that ended in a crash
 - Into a bitmap of another depth than 1 or the display's, which fails,
   and calls that fail on their scan range, the bitmap's size, or line
   counts from 0x8000.
+- CBM_INIT of a monochrome bitmap, from 1-bit bits of a black and
+  white table (`m-`): a fixed cost and one per pixel, at each depth.
+  The largest miss is 39 µs, the 486's 1x1 case.
+- Win16 (`w16`, `f16-`): the Win32 time less a saving of a fixed part,
+  one for an image up to 64 KB and one past it, and a part each RLE
+  run, fitted per family on the relative error. Every case is within
+  5% in every family, most within 2%. Its failing calls are measured
+  on their own: 2.8 µs on the Pentium II, where Win32's take 7.7 to 26
+  µs. CBM_INIT's extra is Win32's.
 
 It writes the fits as instructions: the time by the family's `bench`
 rate, in passes a ms, times the instructions rust-dos runs for a pass
@@ -127,6 +155,14 @@ the Pentium Pro, 8.7% on the Pentium II), CBM_INIT's extra on the 486
 took the same times within 2% and returned the same values; its calls
 of 1x1 were about 12% (2 to 3 µs) faster.
 
+LoadBitmap (`load-`) took more than the CreateDIBitmap(CBM_INIT) it
+makes in Win32: for the 416x158 RLE8 picture 9.65 against 8.21 ms on
+the 486 and 975 against 764 µs on the Pentium II, and for the 8-bit
+one 16.4 against 9.16 ms and 1867 against 710 µs. In Win16 it took
+0.3 ms more than CBM_INIT on the 486, less than finding, loading and
+locking the resource took the probe (1.15 and 5.28 ms). rust-dos
+charges LoadBitmap the CreateDIBitmap it makes (#4367).
+
 The 386 and the Pentium III weren't measured; rust-dos gives them the
 486's and the Pentium II's costs (#4349). Making a bitmap (#4347) and
 SetDIBitsToDevice and StretchDIBits (#4348) take time that rust-dos
@@ -134,8 +170,8 @@ doesn't charge yet.
 
 ### Behaviour
 
-From `ret2-`, `rows-`, `rowsm-` and `mono*-`, the same at 8 and 32
-bits:
+From `ret2-`, `rows-`, `rowsm-`, `mono*-`, `edge-` and `clear-`, the
+same at each depth but where it says:
 
 - The DIB's scan lines count from the bottom of its height at the top
   of the bitmap, for either row order, and the bits or RLE codes go on
@@ -149,12 +185,23 @@ bits:
   SetDIBits returns `lines` as a negative number: 0x9000 returns
   -28672, 0xFFFE -2, and 0xFFFF 0; 0x8000 sets nothing and returns 0.
 - RLE codes into a monochrome bitmap or a 1-bit DIB section set all
-  their rows and return 1.
+  their rows and return 1. From 0x8000 lines, or from a scan line past
+  0, they set nothing and return 0, but from scan 1 at an 8-bit
+  desktop it returned 1, and from scan 2 it faulted (below).
+- A bitmap narrower, wider or shorter than the DIB gets nothing, of
+  every format into every target.
+- CreateDIBitmap without a DC makes nothing, in Win32 and Win16.
 - Into a monochrome bitmap, a color is white if R+2G+B is 508 or more,
   or for 16-bit bits if that sum of the 5-bit channels is 60 or more.
   RLE codes, and bits with a color table at an 8-bit desktop, go by
   2R+5G+B from 1020 instead. The probe's colors leave the last steps
-  open: 507, 1018 and 1019.
+  open: 507, 1018 and 1019. Bits of 5:6:5 masks are read at 5:5:5's
+  places, red with the six bits from bit 10, and go white if R+4G+2B
+  is 120 or more (`monom-`, all 256 colours).
+- 24-bit bits in an 8-bit DIB section of a grey table took the colours
+  of an inverse table, not the nearest: black went to entry 4 (4, 4, 4)
+  and white to entry 252, though entries 0 and 1 were black and white
+  (`clear-`). rust-dos takes the nearest (#4366).
 - Win16 placed the rows as Win32 did in every case it ran, and made
   the same colors white.
 
@@ -166,14 +213,32 @@ lasts. GetDC(NULL) gives the same cached DC back after ReleaseDC, so
 this lasts for the screen's DC: `CALX32.EXE`'s later cases on the
 screen's DC were of 1-bit bitmaps, which `CALY32.EXE` avoids. RLE codes
 into a monochrome bitmap and uncompressed bits into either don't do
-it.
+it. CreateDIBitmap on such a DC makes 1-bit bitmaps too, but
+LoadBitmap makes the display's (`edge-`). No SetDIBits through a
+marked DC, into any target, cleared its mark (`clear-`). The cache
+holds a few DCs that other programs use too: once, on the 8-bit
+desktop, GetDC(NULL) gave an unmarked one.
 
 ### What breaks Windows
+
+SetDIBits reads past the bits with line counts from 0x8000 and with
+RLE codes into 1-bit bitmaps from a scan past 0. What it does then
+depends on the memory there:
 
 - Win16 SetDIBits of uncompressed bits with 0x9000 lines or more ends
   the probe with an invalid page fault in DIBENG.DLL (0005:2CE0). The
   `-partial` logs end at the case before.
+- Win32 faulted on uncompressed bits into a 1-bit section with 0x9000
+  lines or more, and on RLE8 codes into a monochrome bitmap from scan
+  2; Win16 on RLE codes into a monochrome bitmap from scan 20 or the
+  last. `edge.c` leaves out the cases that faulted; the `clear-` logs
+  end at the one that did.
 - After Win32 SetDIBits of 8-bit bits with 0xFFFF lines into a 416x158
-  bitmap, which returns 0, every SetDIBits on the screen's DC failed, on
-  every family but the 486 and the Pentium (`f2-*.txt`,
-  `check_after_*`). rust-dos doesn't copy either.
+  bitmap, every SetDIBits on the screen's DC failed, on every family
+  but the 486 and the Pentium (`f2-*.txt`, `check_after_*`). With the
+  memory after the bits known (`huge2-`), it never did: the memory
+  `CALF32.EXE` left after them did that. What such calls return and
+  set went with that memory, the depth and the width.
+
+rust-dos does there what "Behaviour" above gives, and never faults
+(#4365).

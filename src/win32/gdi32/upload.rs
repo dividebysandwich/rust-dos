@@ -14,6 +14,13 @@
 //! the probe's game-like loop. Charged as those instructions' time at
 //! the emulated speed, an upload takes the share of a game's time it
 //! took on the period PC whatever `cycles` is.
+//!
+//! A Win16 program's call takes the Win32 time less a saving fitted
+//! per family (`Costs::win16`): a part for an image up to 64 KB or
+//! past it, and a part each RLE run; its failing calls have their own
+//! costs (`Costs::failed16`). CreateDIBitmap(CBM_INIT) adds the time
+//! of making the bitmap from the bits, by the pixel, its own for a
+//! monochrome bitmap (`Device::init_mono`).
 
 use super::bitmap::DibInfo;
 use super::gdi;
@@ -150,9 +157,24 @@ fn source(info: &DibInfo) -> usize {
     }
 }
 
+/// What a Win16 program's call with the DIB `info` takes less than a
+/// Win32 one's: Win32's GDI hands the 16-bit one its image, at a higher
+/// cost past 64 KB, where it takes more than one segment (the whole
+/// image counts, also for a call of fewer lines), and the Pentium and
+/// Pentium Pro walk RLE codes' `runs` faster for a Win16 program.
+fn win16_saving(costs: &Costs, info: &DibInfo, runs: u64) -> f64 {
+    let size = if info.image_size != 0 {
+        u64::from(info.image_size)
+    } else {
+        info.stride() as u64 * info.abs_height() as u64
+    };
+    costs.win16[usize::from(size > 0x1_0000)] + costs.win16[2] * runs as f64
+}
+
 /// The instructions converting the DIB `info` into `into` takes: its
 /// scan lines `start` to `start + lines`, with `codes` for an RLE DIB.
-/// `new_table` if its colors aren't those of the conversion before.
+/// `new_table` if its colors aren't those of the conversion before,
+/// `win16` for a Win16 program's call.
 #[allow(clippy::too_many_arguments)]
 pub fn instructions(
     model: CpuModel,
@@ -163,6 +185,7 @@ pub fn instructions(
     start: u32,
     lines: u32,
     new_table: bool,
+    win16: bool,
 ) -> f64 {
     let costs = costs(model);
     let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
@@ -176,6 +199,25 @@ pub fn instructions(
     } else {
         RleWork::default()
     };
+    let saved = if win16 {
+        win16_saving(costs, info, work.runs)
+    } else {
+        0.0
+    };
+    (win32_instructions(costs, screen_bpp, into, info, &work, lines, new_table) - saved).max(0.0)
+}
+
+/// `instructions` of a Win32 program's call, of the RLE codes' `work`.
+fn win32_instructions(
+    costs: &Costs,
+    screen_bpp: u32,
+    into: Dest,
+    info: &DibInfo,
+    work: &RleWork,
+    lines: u32,
+    new_table: bool,
+) -> f64 {
+    let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
     let pixels = if rle {
         work.drawn()
     } else {
@@ -230,21 +272,35 @@ pub fn instructions(
 
 /// The instructions a SetDIBits of the DIB `info` takes that fails on
 /// its scan range or the bitmap's size, or for 16-bit `lines` past
-/// 0x7FFF (`wide`) sets nothing. The probe timed 8-bit bits, 24-bit bits
-/// and RLE8 codes; the others take the time of their kind.
-pub fn failed_instructions(model: CpuModel, info: &DibInfo, wide: bool) -> f64 {
+/// 0x7FFF (`wide`) sets nothing; `win16` for a Win16 program's call. The
+/// probe timed 8-bit bits, 24-bit bits and RLE8 codes; the others take
+/// the time of their kind.
+pub fn failed_instructions(model: CpuModel, info: &DibInfo, wide: bool, win16: bool) -> f64 {
     let kind = match info.compression {
         BI_RLE8 | BI_RLE4 => 2,
         _ if info.bpp <= 8 => 0,
         _ => 1,
     };
-    costs(model).failed[wide as usize][kind]
+    let costs = costs(model);
+    let table = if win16 {
+        &costs.failed16
+    } else {
+        &costs.failed
+    };
+    table[usize::from(wide)][kind]
 }
 
 /// The extra CreateDIBitmap(CBM_INIT) takes over a SetDIBits of its
-/// pixels into the bitmap it made, of `pixels` pixels.
-pub fn init_instructions(model: CpuModel, screen_bpp: u32, pixels: u64) -> f64 {
-    let [fixed, pixel] = display(costs(model), screen_bpp).init;
+/// pixels into the bitmap it made, of `pixels` pixels, `mono` if that is
+/// monochrome. It depends on the desktop's depth either way, and a Win16
+/// program's takes as long.
+pub fn init_instructions(model: CpuModel, screen_bpp: u32, pixels: u64, mono: bool) -> f64 {
+    let device = display(costs(model), screen_bpp);
+    let [fixed, pixel] = if mono {
+        device.init_mono
+    } else {
+        device.init
+    };
     fixed + pixel * pixels as f64
 }
 
@@ -252,7 +308,7 @@ pub fn init_instructions(model: CpuModel, screen_bpp: u32, pixels: u64) -> f64 {
 /// they become: converting through a new color table makes GDI build
 /// its translation again.
 pub fn new_table(cpu: &mut Cpu, colors: &[u32]) -> bool {
-    let kept = &mut gdi(cpu).upload_colors;
+    let kept = &mut *gdi(cpu).upload_colors;
     if kept.as_deref() == Some(colors) {
         return false;
     }

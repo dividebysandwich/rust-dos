@@ -201,13 +201,14 @@ fn set_di_bits_puts_rows_where_windows_does() {
         let got = set(kind, coded, bh, start, lines);
         let want = (returned, expand(rows));
         if got != want {
+            let name = match kind {
+                Rle8 => "rle8",
+                Rgb8 => "rgb8",
+                Rgb8TopDown => "rgb8td",
+            };
             wrong.push(format!(
-                "{} coded={coded} bitmap=64x{bh} start={start} lines={lines}: got {got:?}, Windows {want:?}",
-                match kind {
-                    Rle8 => "rle8",
-                    Rgb8 => "rgb8",
-                    Rgb8TopDown => "rgb8td",
-                }
+                "{name} coded={coded} bitmap=64x{bh} start={start} lines={lines}: \
+                 got {got:?}, Windows {want:?}"
             ));
         }
     }
@@ -273,7 +274,8 @@ fn one_bit_section(cpu: &mut Cpu) -> u32 {
 
 /// RLE codes into a monochrome bitmap or a 1-bit DIB section return 1
 /// and the bits' rows; into the section, they leave the DC passed
-/// making 1-bit compatible bitmaps from then on, as Windows 98 SE did.
+/// making 1-bit compatible bitmaps from then on, past ReleaseDC and
+/// GetDC(NULL) again, as Windows 98 SE did (ret2-pii350-w32.txt).
 /// Uncompressed bits do neither.
 #[test]
 fn rle_into_one_bit_returns_one_and_the_section_marks_the_dc() {
@@ -295,13 +297,61 @@ fn rle_into_one_bit_returns_one_and_the_section_marks_the_dc() {
             Some(if rle8 { 1 } else { 40 }),
             "section={into_section} rle8={rle8}"
         );
+        let want = if into_section && rle8 { 1 } else { 32 };
         let compatible = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 8, 8]).unwrap();
         let bpp = gdi(&mut cpu).bitmap(compatible).unwrap().bpp;
-        assert_eq!(
-            bpp,
-            if into_section && rle8 { 1 } else { 32 },
-            "section={into_section} rle8={rle8}"
-        );
+        assert_eq!(bpp, want, "section={into_section} rle8={rle8}");
+        crate::win32::user32::paint::release_dc(&mut cpu, &[0, screen]);
+        let again = get_dc(&mut cpu, &[0]).unwrap();
+        assert_eq!(again, screen, "the cache's DC again");
+        let compatible = bitmap::create_compatible_bitmap(&mut cpu, &[again, 8, 8]).unwrap();
+        let bpp = gdi(&mut cpu).bitmap(compatible).unwrap().bpp;
+        assert_eq!(bpp, want, "after ReleaseDC: section={into_section} rle8={rle8}");
+    }
+}
+
+/// RLE codes into a monochrome bitmap or a 1-bit DIB section of 0x8000
+/// lines and more set nothing and return 0; of 0x7FFF they set their
+/// rows and return 1, as Windows 98 SE did
+/// (edge-pii350-virge-w32-8-partial.txt).
+#[test]
+fn rle_into_one_bit_past_0x7fff_lines_sets_nothing() {
+    const WHITENESS: u32 = 0x00FF_0062;
+    for into_section in [false, true] {
+        for (lines, want) in [(0x7FFF, 1), (0x8000, 0), (0x8001, 0), (0xFFFE, 0), (0xFFFF, 0)] {
+            let (mut cpu, screen) = machine();
+            let bitmap = if into_section {
+                one_bit_section(&mut cpu)
+            } else {
+                bitmap::create_bitmap(&mut cpu, &[64, 40, 1, 1, 0]).unwrap()
+            };
+            let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+            let old = dc::select_object(&mut cpu, &[mem, bitmap]).unwrap();
+            draw::pat_blt(&mut cpu, &[mem, 0, 0, 64, 40, WHITENESS]);
+            dc::select_object(&mut cpu, &[mem, old]);
+            // Every row of colours that go black.
+            put(&mut cpu, 64, 40, BI_RLE8, &rle(40));
+            let returned =
+                bitmap::set_di_bits(&mut cpu, &[screen, bitmap, 0, lines, BITS, INFO, 0]);
+            let case = format!("section={into_section} lines={lines:#x}");
+            assert_eq!(returned, Some(want), "{case}");
+            dc::select_object(&mut cpu, &[mem, bitmap]);
+            let bottom = draw::get_pixel(&mut cpu, &[mem, 3, 39]).unwrap();
+            let white = bottom & 0xFF_FFFF == 0xFF_FFFF;
+            assert_eq!(white, want == 0, "{case}: the bottom row");
+        }
+    }
+}
+
+/// CreateDIBitmap makes nothing without a DC, with CBM_INIT or without,
+/// as Windows 98 SE did (edge-pii350-virge-w16-8.txt and the Win32 logs).
+#[test]
+fn create_di_bitmap_without_a_dc_makes_nothing() {
+    let (mut cpu, _) = machine();
+    put(&mut cpu, 64, 40, 0, &raw(40));
+    for init in [0, 4] {
+        let made = bitmap::create_di_bitmap(&mut cpu, &[0, INFO, init, BITS, INFO, 0]);
+        assert_eq!(made, Some(0), "flags {init}");
     }
 }
 
@@ -360,6 +410,44 @@ fn mono_whites(depth: DesktopDepth, colors: &[u32], bpp: u32, rle8: bool) -> Vec
         .collect()
 }
 
+/// Bits of 5:6:5 masks go white in a monochrome bitmap as in mono.c's
+/// MORE log (monom-pii350-virge-w32-8.txt), which no sum of their own
+/// channels gives: GDI reads them at 5:5:5's places, red with the
+/// six bits from bit 10.
+#[test]
+fn bits_of_565_masks_go_white_as_windows_makes_them() {
+    let (mut cpu, screen) = machine();
+    // Colour and whether it went white.
+    let colors = [
+        (0x95B5CC, true),
+        (0xD2365D, true),
+        (0x68BA8E, false),
+        (0xA0A0A4, false),
+        (0x808080, false),
+        (0x606060, true),
+    ];
+    let rows = colors.len() as u32;
+    let bitmap = bitmap::create_bitmap(&mut cpu, &[8, rows, 1, 1, 0]).unwrap();
+    let mut bits = Vec::new();
+    for &(c, _) in &colors {
+        let (r, g, b) = (c >> 16, (c >> 8) & 0xFF, c & 0xFF);
+        let v = (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+        bits.extend((0..8).flat_map(|_| (v as u16).to_le_bytes()));
+    }
+    let header = [40, 8, rows, 1 | 16 << 16, 3, bits.len() as u32, 0, 0, 0, 0];
+    for (i, &word) in header.iter().chain(&[0xF800, 0x07E0, 0x001F]).enumerate() {
+        cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+    }
+    cpu.bus.guest_write_bytes(BITS, &bits);
+    bitmap::set_di_bits(&mut cpu, &[screen, bitmap, 0, rows, BITS, INFO, 0]);
+    let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    dc::select_object(&mut cpu, &[mem, bitmap]);
+    for (row, &(c, white)) in colors.iter().enumerate() {
+        let got = draw::get_pixel(&mut cpu, &[mem, 3, rows - 1 - row as u32]).unwrap();
+        assert_eq!(got == 0xFF_FFFF, white, "{c:06x}");
+    }
+}
+
 /// Colours go white in a monochrome bitmap as in mono.c's log: bits of
 /// colours by R+2G+B of 508 and more, RLE codes and a colour table at an
 /// 8-bit desktop by 2R+5G+B of 1020 and more, 16-bit bits by the sum
@@ -403,4 +491,212 @@ fn set_di_bits_makes_mono_white_as_windows_does() {
             "{depth:?} rgb8"
         );
     }
+}
+
+/// edge.c's DIB of `kind` at INFO and BITS: 64x40, row r from the first
+/// in memory light (white in a monochrome bitmap) when r is odd, in a
+/// table that is a ramp but for colour 0 black and colour 1 white.
+fn edge_dib(cpu: &mut Cpu, kind: &str) {
+    let (bpp, compression, height) = match kind {
+        "rle8" => (8, BI_RLE8, 40i32),
+        "rle4" => (4, 2, 40),
+        "rgb8" => (8, 0, 40),
+        "rgb8td" => (8, 0, -40),
+        _ => (24, 0, 40),
+    };
+    let mut bits = Vec::new();
+    if compression != 0 {
+        for row in 0..40u8 {
+            let c = if row & 1 == 0 { 0 } else if bpp == 8 { 1 } else { 0x11 };
+            bits.extend_from_slice(&[64, c, 0, 0]);
+        }
+        bits.extend_from_slice(&[0, 1]);
+    } else {
+        let stride = 64 * bpp / 8;
+        for row in 0..40u8 {
+            let c = if bpp == 24 { (row & 1) * 255 } else { row & 1 };
+            bits.extend(std::iter::repeat_n(c, stride as usize));
+        }
+    }
+    let used = if bpp == 4 { 16 } else { 0 };
+    let header = [
+        40,
+        64,
+        height as u32,
+        1 | bpp << 16,
+        compression,
+        bits.len() as u32,
+        0,
+        0,
+        used,
+        0,
+    ];
+    for (i, &word) in header.iter().enumerate() {
+        cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+    }
+    for i in 0..256u32 {
+        let (r, g, b) = match i {
+            0 => (0, 0, 0),
+            1 => (255, 255, 255),
+            _ => (i, i / 2, i / 4),
+        };
+        cpu.bus.guest_write_32(INFO + 40 + 4 * i, b | g << 8 | r << 16);
+    }
+    cpu.bus.guest_write_bytes(BITS, &bits);
+}
+
+/// edge.c's target: a monochrome bitmap, or a DIB section of `bpp` bits
+/// of a grey ramp but for colour 1 white.
+fn edge_target(cpu: &mut Cpu, dc: u32, target: &str, w: u32, h: u32) -> u32 {
+    let bpp = match target {
+        "mono" => return bitmap::create_bitmap(cpu, &[w, h, 1, 1, 0]).unwrap(),
+        "section1" => 1,
+        "section8" => 8,
+        _ => 24,
+    };
+    let _ = dc;
+    let stride = (w * bpp).div_ceil(32) * 4;
+    // Its bits, cleared, past the DIB's.
+    let bits = BITS + 0x10_0000;
+    cpu.bus.guest_write_bytes(bits, &vec![0; (stride * h) as usize]);
+    let colors = match bpp {
+        24 => Vec::new(),
+        _ => (0..1u32 << bpp)
+            .map(|k| if k == 1 { 0xFF_FFFF } else { k * 0x01_0101 })
+            .collect(),
+    };
+    let bitmap = Bitmap {
+        width: w as i32,
+        height: h as i32,
+        bpp: bpp as u16,
+        planes: 1,
+        stride,
+        bits: Vec::new(),
+        dib: Some(Dib {
+            bits,
+            header: vec![0; 40],
+            colors,
+            masks: [0; 3],
+            top_down: false,
+            compression: 0,
+            section: 0,
+            offset: 0,
+        }),
+        dc: 0,
+        dimension: (0, 0),
+        ..Bitmap::default()
+    };
+    add(cpu, Kind::Bitmap { bitmap })
+}
+
+/// SetDIBits returns, and sets the rows of, every case of edge.c's logs,
+/// Win32's and Win16's, as Windows 98 SE did, in the order the probe ran
+/// them through GetDC(NULL)'s DC, which RLE codes into a 1-bit section
+/// mark.
+#[test]
+fn set_di_bits_does_edge_cs_cases_as_windows_does() {
+    let logs = [
+        (
+            DesktopDepth::Palette,
+            include_str!("../../../fixtures/probe-gdi-upload/results/edge-pii350-virge-w32-8.txt"),
+        ),
+        (
+            DesktopDepth::TrueColor24,
+            include_str!("../../../fixtures/probe-gdi-upload/results/edge-pii350-virge-w32-24.txt"),
+        ),
+        // Win16's, which has the monochrome bitmaps alone.
+        (
+            DesktopDepth::Palette,
+            include_str!("../../../fixtures/probe-gdi-upload/results/edge-pii350-virge-w16-8.txt"),
+        ),
+    ];
+    let mut misses = Vec::new();
+    for (depth, log) in logs {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // The probe's ViRGE, whose True Color is 24 bits.
+        *cpu.bus.vga.adapter = crate::video::adapter::Adapter::S3Virge;
+        cpu.bus.win32.desktop_depth = depth;
+        crate::win32::user32::paint::ensure_desktop(&mut cpu);
+        let screen = get_dc(&mut cpu, &[0]).unwrap();
+        let memory = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+        crate::win32::user32::paint::release_dc(&mut cpu, &[0, screen]);
+        // Whether GetDC(NULL)'s DC is marked, as the log last showed it,
+        // also by the probe's LoadBitmap block (not "the first screen
+        // dc", another DC). Windows 98's GetDC(NULL) gives one of a few
+        // cached DCs, which other programs use too: on the 8-bit
+        // desktop it once gave an unmarked one, where rust-dos gives
+        // the same DC each time. No SetDIBits through a marked DC
+        // cleared its mark (clear-*.txt), so each case starts as the
+        // log left the DC, and a case that shows it unmarked after it
+        // was marked shows that other DC.
+        let mut marked = false;
+        let mut lines = log.lines();
+        while let Some(line) = lines.next() {
+            if !line.contains(" into ") && !line.starts_with("the first screen dc") {
+                if let Some((_, bits)) = line.split_once("dc_compat_bits=") {
+                    marked = bits.trim() == "1";
+                }
+                continue;
+            }
+            let Some((kind, rest)) = line.split_once(" into ") else { continue };
+            if !rest.contains(" returned=") || !rest.contains(" bitmap=") {
+                continue;
+            }
+            let field = |name: &str| -> &str {
+                rest.split(' ').find_map(|f| f.strip_prefix(name)).unwrap()
+            };
+            let target = rest.split(' ').next().unwrap();
+            let (w, h) = field("bitmap=").split_once('x').unwrap();
+            let (w, h): (u32, u32) = (w.parse().unwrap(), h.parse().unwrap());
+            let start: u32 = field("start=").parse().unwrap();
+            let count: u32 = field("lines=").parse().unwrap();
+            let want = (
+                field("returned=").parse::<i32>().unwrap(),
+                field("dc_compat_bits=").parse::<u16>().unwrap(),
+                lines.next().unwrap().trim().strip_prefix("rows:").unwrap().to_string(),
+            );
+            let dc = get_dc(&mut cpu, &[0]).unwrap();
+            let other_dc = marked && want.1 != 1;
+            *gdi(&mut cpu).dc_mut(dc).unwrap().one_bit = marked && !other_dc;
+            marked = want.1 == 1;
+            let image = edge_target(&mut cpu, dc, target, w, h);
+            let old = dc::select_object(&mut cpu, &[memory, image]).unwrap();
+            draw::pat_blt(&mut cpu, &[memory, 0, 0, w, h, 0x00FF_0062]);
+            dc::select_object(&mut cpu, &[memory, old]);
+            edge_dib(&mut cpu, kind);
+            let returned =
+                bitmap::set_di_bits(&mut cpu, &[dc, image, start, count, BITS, INFO, 0]).unwrap();
+            let probe = bitmap::create_compatible_bitmap(&mut cpu, &[dc, 8, 8]).unwrap();
+            let compat = gdi(&mut cpu).bitmap(probe).unwrap().bpp;
+            let old = dc::select_object(&mut cpu, &[memory, image]).unwrap();
+            let rows: String = (0..h)
+                .map(|y| match draw::get_pixel(&mut cpu, &[memory, 1, y]).unwrap() & 0xFF_FFFF {
+                    0xFF_FFFF => 'w',
+                    0 => 'b',
+                    _ => 'x',
+                })
+                .collect();
+            dc::select_object(&mut cpu, &[memory, old]);
+            crate::win32::user32::paint::release_dc(&mut cpu, &[0, dc]);
+            let got = (returned as i32, compat, rows);
+            // Two differences rust-dos keeps, each with an issue: RLE
+            // codes from scan 1 into a 1-bit bitmap returned 1 at an
+            // 8-bit desktop, where Windows reads past what it should
+            // (from scan 2 it faulted, #4365); and 24-bit bits in an
+            // 8-bit section get the colours of Windows' inverse table,
+            // not its nearest ones (#4366).
+            let from_scan_1 = depth == DesktopDepth::Palette && start == 1 && want.0 == 1;
+            let inverse = kind == "rgb24" && target == "section8";
+            if from_scan_1 && got.0 == 0 && got.1 == want.1 && got.2 == want.2 {
+                continue;
+            }
+            if inverse && got.0 == want.0 && got.1 == want.1 {
+                continue;
+            }
+            if got != want {
+                misses.push(format!("{depth:?} {line}\n  got {got:?}\n want {want:?}"));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{} cases differ:\n{}", misses.len(), misses.join("\n"));
 }

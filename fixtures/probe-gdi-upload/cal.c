@@ -40,9 +40,16 @@ static HPALETTE game_palette, other_palette;
    stream), so that no two calls in a row upload the same picture. */
 static int toggle = 1;
 
+/* Win16 closes the log after each line, so that it keeps what came
+   before a call that ends the program. */
 static void say(const char *text)
 {
     _lwrite(log_file, text, strlen(text));
+#ifndef _WIN32
+    _lclose(log_file);
+    log_file = _lopen("C:\\CAL.LOG", OF_WRITE);
+    _llseek(log_file, 0, 2);
+#endif
 }
 
 /* The colour table: a ramp unlike the system palette, black at 0 and
@@ -512,7 +519,8 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     /* Calls that fail, and RLE's 0x8000 lines and more: their time. The
        ones of 16-bit lines past 0x7FFF come last, each with the
        checkpoint after it, since rgb8's 0xFFFF lines leave the ViRGE's
-       driver failing every call after it. */
+       driver failing every call after it. Win16 leaves out uncompressed
+       bits' 0xFFFF lines, which end the program. */
     {
         static const char *const kinds[3] = {"rgb8", "rgb24", "rle8"};
         static const char *const ways[6] = {"start_past", "narrower", "shorter", "bitmap16",
@@ -532,6 +540,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
                     header(W, H, 8, BI_RLE8);
                     dib.header.biSizeImage = rle8(W, H, H, ENCODED, 28, 256);
                 }
+#ifndef _WIN32
+                if (way == 5 && k < 2)
+                    continue;
+#endif
                 switch (way) {
                 case 0: r.start = H; break;
                 case 1: r.bw = W - 8; break;
@@ -549,6 +561,52 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
             }
             if (way == 3)
                 encoded(screen, "check_after_sizes", W, H, 28);
+        }
+    }
+#elif defined(INIT_MONO)
+    /* CreateDIBitmap(CBM_INIT) of a monochrome bitmap, with and without
+       CBM_INIT, and SetDIBits into a monochrome bitmap of the same: a
+       1-bit DIB of a black and white table on the screen's DC, and 8-bit
+       bits and RLE8 codes on no DC. */
+    {
+        static const unsigned sizes[3][2] = {{1, 1}, {192, 96}, {W, H}};
+        static const char *const kinds[3] = {"rgb1", "rgb8_nodc", "rle8_nodc"};
+        static const int calls[3] = {CREATE_INIT, CREATE_EMPTY, SET};
+        static const char *const call_names[3] = {"init", "empty", "set"};
+        unsigned k, z, c;
+        for (k = 0; k < 3; ++k) {
+            for (z = 0; z < 3; ++z) {
+                for (c = 0; c < 3; ++c) {
+                    char name[60];
+                    r = base(screen);
+                    if (k == 0) {
+                        make_table(2);
+                        header(sizes[z][0], sizes[z][1], 1, BI_RGB);
+                        dib.header.biSizeImage = raw(sizes[z][0], sizes[z][1], 1);
+                    } else if (k == 1) {
+                        make_table(256);
+                        header(sizes[z][0], sizes[z][1], 8, BI_RGB);
+                        dib.header.biSizeImage = raw(sizes[z][0], sizes[z][1], 8);
+                    } else {
+                        make_table(256);
+                        header(sizes[z][0], sizes[z][1], 8, BI_RLE8);
+                        dib.header.biSizeImage = rle8(sizes[z][0], sizes[z][1], sizes[z][1],
+                                                      ENCODED, z ? 28 : 1, 256);
+                    }
+                    r.lines = r.bh = sizes[z][1];
+                    r.bw = sizes[z][0];
+                    r.call = calls[c];
+                    if (c == 2) {
+                        r.target = 1;
+                        r.tbpp = 1;
+                    } else if (k > 0) {
+                        r.dc = NULL;
+                    }
+                    sprintf(name, "mono_%s_%s_%ux%u", call_names[c], kinds[k], sizes[z][0],
+                            sizes[z][1]);
+                    timed(name, &r);
+                }
+            }
         }
     }
 #elif defined(EXTRA)

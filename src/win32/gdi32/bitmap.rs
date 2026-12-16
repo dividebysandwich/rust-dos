@@ -639,12 +639,14 @@ fn black_and_white(info: &DibInfo) -> bool {
     info.bpp == 1 && info.colors.len() == 2 && info.colors[0] == 0 && info.colors[1] == 0xFFFFFF
 }
 
-/// CreateDIBitmap(hdc, header, init, bits, info, usage).
+/// CreateDIBitmap(hdc, header, init, bits, info, usage). Windows 98 SE
+/// makes nothing without a DC, from Win16 or Win32
+/// (fixtures/probe-gdi-upload/edge.c).
 pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, header, flags, bits, at, usage) =
         (args[0], args[1], args[2], args[3], args[4], args[5]);
     init(cpu);
-    if header == 0 {
+    if header == 0 || hdc == 0 {
         return Some(0);
     }
     let size = cpu.bus.guest_read_32(header);
@@ -671,7 +673,7 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(0);
     }
-    let mono = hdc == 0 || info.as_ref().is_some_and(black_and_white);
+    let mono = info.as_ref().is_some_and(black_and_white);
     let handle = if width == 0 || height == 0 {
         default_bitmap(cpu)
     } else if mono {
@@ -683,15 +685,21 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         h
     };
     if handle != 0 && flags & CBM_INIT != 0 && bits != 0 && at != 0 {
-        set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
+        let set = set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
         // CBM_INIT takes longer than making the bitmap and a SetDIBits
         // into it (fixtures/probe-gdi-upload).
-        let ins = upload::init_instructions(
-            cpu.model,
-            dc::device_depth(cpu),
-            width as u64 * height as u64,
-        );
-        upload::take(cpu, ins);
+        if set.is_some() && !cpu.bus.guest_faulted() {
+            let made_mono = gdi(cpu)
+                .bitmap(handle)
+                .is_some_and(|b| upload_dest(b) == upload::Dest::Mono);
+            let ins = upload::init_instructions(
+                cpu.model,
+                dc::device_depth(cpu),
+                width as u64 * height as u64,
+                made_mono,
+            );
+            upload::take(cpu, ins);
+        }
     }
     Some(handle)
 }
@@ -998,7 +1006,8 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Set rows of the bitmap `handle` from the DIB at `bits` with the header
 /// at `at`: `lines` scan lines from `start`, which `bits` begins with.
-/// What SetDIBits returns. Windows 95 and 98 do it this way for every
+/// What SetDIBits returns, None if it fails or sets nothing (as it
+/// returns 0). Windows 95 and 98 do it this way for every
 /// format (fixtures/probe-gdi-upload, rows.c and ret.c):
 ///
 /// - The scan lines count from the bottom of the DIB's height at the top
@@ -1018,7 +1027,11 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   `start` past 0 go on the scan lines below where `start + lines`
 ///   comes to in 16 bits, if that is under 0x8000.
 /// - RLE codes into a monochrome bitmap or a 1-bit DIB section set all
-///   their rows, and it returns 1.
+///   their rows, and it returns 1; of 0x8000 lines and more, or from a
+///   scan line past 0, they set nothing, and it returns 0 (edge.c).
+///   Windows reads past what it should there: from scan 2 it faulted,
+///   and from scan 1 it returned 1 at an 8-bit desktop and in Win16
+///   (#4365).
 #[allow(clippy::too_many_arguments)]
 fn set_bits(
     cpu: &mut Cpu,
@@ -1029,23 +1042,25 @@ fn set_bits(
     at: u32,
     usage: u32,
     hdc: u32,
-) -> u32 {
+) -> Option<u32> {
     let Some(info) = read_info(cpu, at, usage, hdc) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
-        return 0;
+        return None;
     };
-    let Some(header) = gdi(cpu).bitmap(handle).map(|b| b.clone_header()) else {
-        return 0;
-    };
+    // The size the surface loads with below (`header`): the rows set
+    // must be within it.
+    let header = header(cpu, handle)?;
     let dest = upload_dest(&header);
     let height = info.abs_height();
     let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
     let lines = lines as u16;
+    let one_bit = matches!(dest, upload::Dest::Mono | upload::Dest::Section(1));
     // The scan line the rows set begin on, how many, and what it returns.
     let placed = if dest == upload::Dest::Other
         || info.width != header.width
         || header.height < height
         || start >= height as u32
+        || (rle && one_bit && start > 0)
     {
         None
     } else if lines < 0x8000 {
@@ -1053,6 +1068,7 @@ fn set_bits(
         Some((start, n, n))
     } else if rle {
         let returned = match lines {
+            _ if one_bit => None,
             0x8000 => None,
             0xFFFF => Some(0),
             n => Some(n as i16 as i32 as u32),
@@ -1064,6 +1080,7 @@ fn set_bits(
             .then(|| (0, u32::from(end).min(height as u32), 0))
     };
     let Some((first, n, mut returned)) = placed else {
+        let win16 = crate::win16::in_win16(cpu);
         let ins = if dest == upload::Dest::Other {
             upload::instructions(
                 cpu.model,
@@ -1074,20 +1091,27 @@ fn set_bits(
                 0,
                 0,
                 false,
+                win16,
             )
         } else {
-            upload::failed_instructions(cpu.model, &info, lines >= 0x8000)
+            upload::failed_instructions(cpu.model, &info, lines >= 0x8000, win16)
         };
         upload::take(cpu, ins);
-        return 0;
+        return None;
     };
-    let Some(mut dst) = bitmap_surface(cpu, handle) else {
-        return 0;
-    };
+    let mut dst = bitmap_surface(cpu, handle)?;
     // Rows from the first in the bits or codes: for RLE, as decoded from
     // their bottom row; for bits, the first `n` rows.
-    let Some((src, drawn)) = read_dib_drawn(cpu, &info, bits, 0, n) else {
-        return 0;
+    let (src, drawn, codes) = if rle {
+        if info.rle_without_size() {
+            return None;
+        }
+        let codes = read_rle_codes(cpu, &info, bits);
+        let (s, d) = rle_surface(&info, &codes, 0, n);
+        (s, Some(d), codes)
+    } else {
+        let (s, d) = read_dib_drawn(cpu, &info, bits, 0, n)?;
+        (s, d, Vec::new())
     };
     let map = dst.device.then(|| {
         let hpal = gdi(cpu).dc(hdc).map_or(0, |d| d.attrs.palette);
@@ -1111,7 +1135,7 @@ fn set_bits(
             let nv = if dst.mono && src.bpp == 1 && src.colors == [0, 0xFFFFFF] {
                 v
             } else if dst.mono {
-                mono.white(src.color_of(v)) as u32
+                mono.white(src.color_of(v), v) as u32
             } else {
                 xlat.get(&src, v, &dst)
             };
@@ -1129,9 +1153,9 @@ fn set_bits(
         *dc.one_bit = true;
     }
     if !cpu.bus.guest_faulted() {
-        take_upload_time(cpu, dest, &info, bits, 0, n);
+        take_upload_time(cpu, dest, &info, &codes, 0, n);
     }
-    returned
+    Some(returned)
 }
 
 /// How SetDIBits makes a DIB's colours black or white in a monochrome
@@ -1146,12 +1170,17 @@ enum MonoRule {
     /// Bits of 16 bits a pixel: the same sum of their 5-bit channels
     /// from 60 up.
     Sum5,
+    /// Bits of 5:6:5 masks: read at 5:5:5's places but red of the six
+    /// bits from bit 10, R+4G+2B from 120 up (mono.c's MORE).
+    Masks565,
 }
 
 impl MonoRule {
     fn of(info: &DibInfo, desktop_bits: u32) -> MonoRule {
         if matches!(info.compression, BI_RLE8 | BI_RLE4) || (info.bpp <= 8 && desktop_bits == 8) {
             MonoRule::Luma
+        } else if info.bpp == 16 && info.masks == [0xF800, 0x07E0, 0x001F] {
+            MonoRule::Masks565
         } else if info.bpp == 16 {
             MonoRule::Sum5
         } else {
@@ -1159,15 +1188,17 @@ impl MonoRule {
         }
     }
 
-    /// Whether the colour `c`, a COLORREF, goes white. The probe's
-    /// colours leave the thresholds' last steps open: R+2G+B of 507,
-    /// 2R+5G+B of 1018 and 1019, and 5-bit sums from 487 to 491 as 8 bits.
-    fn white(self, c: u32) -> bool {
+    /// Whether the colour `c`, a COLORREF, goes white: the pixel `v` of
+    /// the bits for `Masks565`. The probe's colours leave the
+    /// thresholds' last steps open: R+2G+B of 507, 2R+5G+B of 1018 and
+    /// 1019, and 5-bit sums from 487 to 491 as 8 bits.
+    fn white(self, c: u32, v: u32) -> bool {
         let (r, g, b) = (c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF);
         match self {
             MonoRule::Luma => 2 * r + 5 * g + b >= 1020,
             MonoRule::Sum => r + 2 * g + b >= 508,
             MonoRule::Sum5 => (r >> 3) + 2 * (g >> 3) + (b >> 3) >= 60,
+            MonoRule::Masks565 => ((v >> 10) & 63) + 4 * ((v >> 5) & 31) + 2 * (v & 31) >= 120,
         }
     }
 }
@@ -1201,31 +1232,27 @@ pub fn read_dib(
 }
 
 /// Let the time pass that Windows took to convert `lines` scan lines of
-/// the DIB `info` into `dest`, its bits at `bits`, its RLE codes from
-/// scan `start` (`upload`).
+/// the DIB `info` into `dest`, its RLE codes `codes` from scan `start`
+/// (`upload`).
 fn take_upload_time(
     cpu: &mut Cpu,
     dest: upload::Dest,
     info: &DibInfo,
-    bits: u32,
+    codes: &[u8],
     start: u32,
     lines: u32,
 ) {
-    let codes = if matches!(info.compression, BI_RLE8 | BI_RLE4) {
-        read_rle_codes(cpu, info, bits)
-    } else {
-        Vec::new()
-    };
     let new_table = info.bpp <= 8 && upload::new_table(cpu, &info.colors);
     let ins = upload::instructions(
         cpu.model,
         dc::device_depth(cpu),
         dest,
         info,
-        &codes,
+        codes,
         start,
         lines,
         new_table,
+        crate::win16::in_win16(cpu),
     );
     upload::take(cpu, ins);
 }
@@ -1248,30 +1275,13 @@ pub fn read_dib_drawn(
     if info.rle_without_size() {
         return None;
     }
-    let mut s = Surface::memory(info.width, lines, info.bpp, info.colors.clone(), info.masks);
-    s.pal_indices = info.pal_indices.clone();
     if info.compression == BI_RLE8 || info.compression == BI_RLE4 {
         let codes = read_rle_codes(cpu, info, bits);
-        let full = decode_rle(&codes, info);
-        let width = info.width.max(0) as usize;
-        let all = rle_drawn(&codes, width, height as usize, info.compression == BI_RLE4);
-        let mut drawn = vec![false; width * lines as usize];
-        // `full` has the scan lines from the bottom; `s` has them from
-        // the last one wanted, as for bits that aren't compressed.
-        let stride = s.stride;
-        for i in 0..lines as usize {
-            let scan = start as usize + i;
-            let at = scan * stride;
-            let row = lines as usize - 1 - i;
-            if at + stride <= full.len() {
-                s.data[row * stride..row * stride + stride].copy_from_slice(&full[at..at + stride]);
-            }
-            if let Some(from) = all.get(scan * width..scan * width + width) {
-                drawn[row * width..row * width + width].copy_from_slice(from);
-            }
-        }
+        let (s, drawn) = rle_surface(info, &codes, start, lines as u32);
         return Some((s, Some(drawn)));
     }
+    let mut s = Surface::memory(info.width, lines, info.bpp, info.colors.clone(), info.masks);
+    s.pal_indices = info.pal_indices.clone();
     let stride = s.stride;
     let mut data = vec![0u8; stride * lines as usize];
     cpu.bus.guest_read_bytes(bits, &mut data);
@@ -1290,6 +1300,35 @@ pub fn read_dib_drawn(
         }
     }
     Some((s, None))
+}
+
+/// `read_dib_drawn` of the RLE DIB `info` of the codes `codes`: its scan
+/// lines `start` to `start + lines`, which are within its height.
+fn rle_surface(info: &DibInfo, codes: &[u8], start: u32, lines: u32) -> (Surface, Vec<bool>) {
+    let height = info.abs_height() as usize;
+    let lines = lines as usize;
+    let colors = info.colors.clone();
+    let mut s = Surface::memory(info.width, lines as i32, info.bpp, colors, info.masks);
+    s.pal_indices = info.pal_indices.clone();
+    let full = decode_rle(codes, info);
+    let width = info.width.max(0) as usize;
+    let all = rle_drawn(codes, width, height, info.compression == BI_RLE4);
+    let mut drawn = vec![false; width * lines];
+    // `full` has the scan lines from the bottom; `s` has them from the
+    // last one wanted, as for bits that aren't compressed.
+    let stride = s.stride;
+    for i in 0..lines {
+        let scan = start as usize + i;
+        let at = scan * stride;
+        let row = lines - 1 - i;
+        if at + stride <= full.len() {
+            s.data[row * stride..row * stride + stride].copy_from_slice(&full[at..at + stride]);
+        }
+        if let Some(from) = all.get(scan * width..scan * width + width) {
+            drawn[row * width..row * width + width].copy_from_slice(from);
+        }
+    }
+    (s, drawn)
 }
 
 /// The RLE8 or RLE4 DIB `info`'s codes at `bits`, unpacked into plain
@@ -1424,7 +1463,7 @@ pub fn set_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
-    Some(set_bits(cpu, handle, start, lines, bits, at, usage, hdc))
+    Some(set_bits(cpu, handle, start, lines, bits, at, usage, hdc).unwrap_or(0))
 }
 
 /// SetDIBitsToDevice(hdc, xdst, ydst, width, height, xsrc, ysrc, start,

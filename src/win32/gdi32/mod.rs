@@ -51,6 +51,8 @@ use crate::win32::task::{Next, Task};
 
 /// The W32 version whose sections have a bitmap's `masks` and `display`.
 pub const DDB_FORMAT_SAVED: u16 = 104;
+/// The W32 version that added `State::upload_colors`.
+pub const UPLOAD_COLORS_SAVED: u16 = 190;
 
 pub static DLL: Dll = Dll {
     name: "GDI32.DLL",
@@ -330,9 +332,10 @@ pub struct State {
     /// uses it only when it is of the same colors through the same map.
     pub kept_table: Option<Box<draw::KeptTable>>,
     /// The color table of the last DIB SetDIBits or CreateDIBitmap
-    /// converted (`upload::new_table`). Not saved: after a load the next
-    /// upload takes the time of a new table.
-    pub upload_colors: Option<Vec<u32>>,
+    /// converted (`upload::new_table`). Saved, as it decides the time of
+    /// the next upload: a load, as libretro's run-ahead makes each frame,
+    /// would otherwise charge that a new table's.
+    pub upload_colors: Since<{ UPLOAD_COLORS_SAVED }, Option<Vec<u32>>>,
 }
 
 /// The stock objects, by GetStockObject's index; the default bitmap
@@ -1899,10 +1902,10 @@ crate::state_fields!(State {
     system_owner,
     static_use,
     primary_palette,
-    last_realized
-} skip {
-    kept_table,
+    last_realized,
     upload_colors
+} skip {
+    kept_table
 });
 super::state_variants!(Kind {
     Pen { pen },

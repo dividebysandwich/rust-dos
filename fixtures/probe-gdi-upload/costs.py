@@ -12,15 +12,21 @@ instructions the family ran meanwhile on the probe's game-like loop:
       table       a new color table: fixed, an entry
       init        CreateDIBitmap(CBM_INIT) over making the bitmap and a
                   SetDIBits into it: fixed, a pixel
+      init_mono   the same of a monochrome bitmap (CALM32.EXE)
   other[kind][source]  fixed and a pixel, into a monochrome bitmap and
                   DIB sections of 1 to 32 bits, for each source format
   refused[source]  SetDIBits into a bitmap Windows 9x can't convert into
   failed          SetDIBits that fails on its scan range or the bitmap's
                   size, then with 16-bit lines from 0x8000: of 8-bit bits,
                   24-bit bits and RLE8 (CALF32.EXE on the Trio64)
+  win16           what a Win16 program's SetDIBits takes less than a
+                  Win32 one's (CAL16.EXE against CAL32.EXE): for an image
+                  of up to 64 KB, of more, and an RLE run
+  failed16        `failed` for a Win16 program (CALF16.EXE)
 --check prints each case's measured and modelled time.
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -188,7 +194,21 @@ def _display(fam, card, depth, checks):
     init, pred = lstsq(rows, ys, relative=False)
     for (_, px), y, p in zip(rows, ys, pred):
         checks[f"CBM_INIT extra {px} px"] = (y, p)
-    return dict(rle8=rle8, rle4=rle4, rgb=rgb, table=table, init=init), bench
+    # CBM_INIT of a monochrome bitmap, from 1-bit bits of a black and
+    # white table (CALM32.EXE): over making it and a SetDIBits of the
+    # same bits into a monochrome bitmap, both measured.
+    mono, _ = read(OUT / f"m-{fam}-{card}-w32-{depth}.txt")
+    rows, ys = [], []
+    for w, h in ((1, 1), (192, 96), (W, H)):
+        k = f"rgb1_{w}x{h}"
+        if mono and all(f"mono_{c}_{k}" in mono for c in ("init", "empty", "set")):
+            rows.append([1, w * h])
+            ys.append(mono[f"mono_init_{k}"] - mono[f"mono_empty_{k}"] - mono[f"mono_set_{k}"])
+    init_mono, pred = lstsq(rows, ys, relative=False)
+    for (_, px), y, p in zip(rows, ys, pred):
+        checks[f"CBM_INIT monochrome extra {px} px"] = (y, p)
+    return dict(rle8=rle8, rle4=rle4, rgb=rgb, table=table, init=init,
+                init_mono=init_mono), bench
 
 
 def failed(fam):
@@ -201,6 +221,55 @@ def failed(fam):
              for k in kinds]
     lines = [float(f[f"fail_{k}_lines8000"]) for k in kinds]
     return [sizes, lines]
+
+
+def failed16(fam):
+    """`failed` of a Win16 program. Its uncompressed bits of 0xFFFF lines
+    end the program, so the line counts past 0x7FFF are 0x8000's, as
+    `failed`'s are."""
+    f, _ = read(OUT / f"f16-{fam}-trio64-8.txt")
+    kinds = ("rgb8", "rgb24", "rle8")
+    sizes = [float(np.mean([f[f"fail_{k}_{w}"] for w in ("start_past", "narrower", "shorter")]))
+             for k in kinds]
+    lines = [float(f[f"fail_{k}_lines8000"]) for k in kinds]
+    return [sizes, lines]
+
+
+def image_sizes():
+    """The bytes of each base case's image, its RLE codes or its bits:
+    SetDIBits', the other calls left out."""
+    c = {}
+    for k, codes in model.rle_streams().items():
+        c[k] = len(codes)
+    c["rle4_runs28"] = len(model.rle4(W, H, 28))
+    c["rle4_runs104"] = len(model.rle4(W, H, 104))
+    for d in (1, 4, 8, 16, 24, 32):
+        c[f"rgb{d}_set"] = (W * d + 31) // 32 * 4 * H
+    for k in ("rgb8_set_table_changing", "rgb8_set_topdown", "rgb8_set_topdown_half"):
+        c[k] = (W * 8 + 31) // 32 * 4 * H
+    return c
+
+
+def win16(fam, card, checks):
+    """What a Win16 program's SetDIBits takes less than a Win32 one's, in
+    each family's base cases: a constant for images up to 64 KB, a larger
+    one past that, where Win32 hands GDI more than one 64 KB segment (the
+    whole image counts, also for a call of fewer lines), and an amount an
+    RLE run or delta, which the Pentium and Pentium Pro show."""
+    w16, _ = read(OUT / f"{fam}-{card}-w16.txt")
+    w32, _ = read(OUT / f"{fam}-{card}-w32.txt")
+    sizes = image_sizes()
+    feats = {**model.rle_cases(), **rle4_cases()}
+    names = [k for k in sizes if k in w16 and k in w32]
+    rows = [[float(sizes[k] <= 0x10000), float(sizes[k] > 0x10000),
+             float(feats[k]["run"]) if k in feats else 0.0] for k in names]
+    # Least squares on the error relative to each case's Win16 time.
+    a = np.array(rows) / np.array([[w16[k]] for k in names])
+    y = np.array([(w32[k] - w16[k]) / w16[k] for k in names])
+    saved = [max(0.0, float(v)) for v in np.linalg.lstsq(a, y, rcond=None)[0]]
+    for k, r in zip(names, rows):
+        checks[f"win16 {k}"] = (w16[k], w32[k] - sum(c * x for c, x in zip(saved, r)))
+    return saved
 
 
 def other(fam, checks):
@@ -251,7 +320,8 @@ def main():
         if not disp:
             continue
         oth, refused = other(fam, checks)
-        families.append((title, fam, cards, bench8, disp, oth, refused, failed(fam)))
+        families.append((title, fam, cards, bench8, disp, oth, refused, failed(fam),
+                         win16(fam, cards[8], checks), failed16(fam)))
         if check:
             print(f"== {title}: bench {bench8:.2f} passes/ms = "
                   f"{bench8 * pass_ins:,.0f} instructions/ms")
@@ -286,6 +356,8 @@ def write_rust(path, families):
            "    pub table: [f64; 2],",
            "    /// CreateDIBitmap(CBM_INIT) over its bitmap and upload: fixed, a pixel.",
            "    pub init: [f64; 2],",
+           "    /// The same of a monochrome bitmap.",
+           "    pub init_mono: [f64; 2],",
            "}",
            "",
            "pub struct Costs {",
@@ -302,11 +374,16 @@ def write_rust(path, families):
            "    /// then one of 16-bit lines past 0x7FFF that sets nothing: from",
            "    /// bits of up to 8 bits a pixel, of more, and RLE codes.",
            "    pub failed: [[f64; 3]; 2],",
+           "    /// What a Win16 program's call takes less: for an image of up to",
+           "    /// 64 KB, of more, and an RLE run or delta.",
+           "    pub win16: [f64; 3],",
+           "    /// `failed` for a Win16 program.",
+           "    pub failed16: [[f64; 3]; 2],",
            "}",
            "",
            "/// I486, Pentium, PentiumMmx, K6_2, PentiumPro, PentiumII.",
            "pub const COSTS: [Costs; 6] = ["]
-    for title, fam, cards, bench, disp, oth, refused, fail in families:
+    for title, fam, cards, bench, disp, oth, refused, fail, saved16, fail16 in families:
         k = bench * pass_ins / 1e6  # instructions a ns
         out.append(f"    // {title}: {bench * pass_ins:,.0f} instructions a ms.")
         out.append("    Costs {")
@@ -323,6 +400,8 @@ def write_rust(path, families):
             out.append("                ],")
             out.append(f"                table: [{', '.join(fmt(c * k) for c in m['table'])}],")
             out.append(f"                init: [{', '.join(fmt(c * k) for c in m['init'])}],")
+            out.append("                init_mono: ["
+                       f"{', '.join(fmt(c * k) for c in m['init_mono'])}],")
             out.append("            },")
         out.append("        ],")
         out.append("        other: [")
@@ -334,9 +413,14 @@ def write_rust(path, families):
         out.append(f"        refused: [{', '.join(fmt(r * k) for r in refused)}],")
         out.append("        failed: [" + ", ".join(
             "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail) + "],")
+        out.append(f"        win16: [{', '.join(fmt(v * k) for v in saved16)}],")
+        out.append("        failed16: [" + ", ".join(
+            "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail16) + "],")
         out.append("    },")
     out.append("];")
     Path(path).write_text("\n".join(out) + "\n")
+    # In rustfmt's layout, as a new Rust file has to be (AGENTS.md).
+    subprocess.run(["rustfmt", "--edition", "2024", path], check=True)
 
 
 if __name__ == "__main__":

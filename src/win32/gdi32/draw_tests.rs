@@ -889,6 +889,77 @@ fn uploads_into_other_bitmaps_take_their_own_time() {
     assert!(ns.abs_diff(753_012 - 53_949) < 42_000, "CBM_INIT: {ns} ns");
 }
 
+/// Make the running process the Win16 one: a Win16 program's calls come
+/// from it.
+fn run_as_win16(cpu: &mut Cpu) {
+    cpu.bus.win32.processes.push(Default::default());
+    let at = cpu.bus.win32.processes.len() - 1;
+    cpu.bus.win32.processes[at].id = 0x50;
+    cpu.bus.win32.win16.pid = 0x50;
+    cpu.bus.win32.running = at;
+}
+
+/// A Win16 program's SetDIBits takes less than a Win32 one's, by the
+/// probe's Pentium II 350 at an 8-bit desktop (pii350-virge-w16.txt,
+/// f16-pii350-trio64-8.txt in fixtures/probe-gdi-upload/results): about
+/// 23 us less for 8-bit bits of 416x158, past 64 KB, and a call that
+/// fails on the bitmap's size took 2.8 us, not 7.7.
+#[test]
+fn a_win16_programs_uploads_take_its_own_time() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let raw = vec![7u8; 416 * 158];
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &raw);
+    upload_ns(&mut cpu, screen, bitmap, info, 158);
+    let win32 = upload_ns(&mut cpu, screen, bitmap, info, 158);
+    let smaller = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 400, 150]).unwrap();
+    put_dib(&mut cpu, info, 416, 158, 8, 1, 0, &probe_rle8(416, 158, 28));
+    let failed = |cpu: &mut Cpu| {
+        emulated_ns(cpu, |cpu| {
+            let set = bitmap::set_di_bits(cpu, &[screen, smaller, 0, 158, BITS, info, 0]);
+            assert_eq!(set, Some(0));
+        })
+    };
+    let failed32 = failed(&mut cpu);
+    assert!(failed32.abs_diff(7_700) < 500, "Win32's failing call: {failed32} ns");
+
+    run_as_win16(&mut cpu);
+    assert!(failed(&mut cpu).abs_diff(2_800) < 300, "Win16's failing call");
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &raw);
+    let win16 = upload_ns(&mut cpu, screen, bitmap, info, 158);
+    assert!(
+        (win32 - win16).abs_diff(23_400) < 1_000,
+        "Win32 {win32} ns, Win16 {win16} ns"
+    );
+}
+
+/// CreateDIBitmap(CBM_INIT) of a monochrome bitmap, from 1-bit bits of a
+/// black and white table, takes longer than a SetDIBits into one: on the
+/// probe's Pentium II 350 at an 8-bit desktop, 374 us for 416x158
+/// (m-pii350-virge-w32-8.txt), of which making the bitmap took 54 us,
+/// which takes no time here yet (#4347).
+#[test]
+fn cbm_init_of_a_monochrome_bitmap_takes_its_own_time() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    let bits: Vec<u8> = (0..52 * 158).map(|i| (i * 7) as u8).collect();
+    put_dib(&mut cpu, info, 416, 158, 1, 0, 2, &bits);
+    cpu.bus.guest_write_32(info + 40, 0);
+    cpu.bus.guest_write_32(info + 44, 0xFF_FFFF);
+    let ns = emulated_ns(&mut cpu, |cpu| {
+        let made = bitmap::create_di_bitmap(cpu, &[screen, info, 4, BITS, info, 0]).unwrap();
+        let b = gdi(cpu).bitmap(made).unwrap();
+        assert_eq!((b.bpp, b.planes), (1, 1));
+    });
+    let want = 374_065 - 54_229;
+    assert!(ns.abs_diff(want) < want / 20, "{ns} ns, {want} wanted");
+}
+
 /// On a desktop of 16 bits a pixel, whose rows GDI works on at 32, a
 /// copy from memory takes the time of the mode's 2 bytes a pixel.
 #[test]

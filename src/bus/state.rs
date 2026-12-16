@@ -36,8 +36,8 @@ const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
 const WIN32_VERSION: u16 = 190;
-/// The W32 versions this rust-dos loads: 136 to 184 and its own (138's
-/// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
+/// The W32 versions this rust-dos loads: 136 to 184, 189 and its own
+/// (138's have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
 /// `dshow::renderer::SAVED`, 142's no AVI files open to write,
@@ -91,8 +91,9 @@ const WIN32_VERSION: u16 = 190;
 /// 184's no retained input status, record of which timers or waits the
 /// thread has seen, or APC re-entry for alertable message waits,
 /// `user32::message::INPUT_STATUS_SAVED`, and 189's no DCs that make
-/// monochrome compatible bitmaps, `gdi32::dc::ONE_BIT_SAVED`). Versions
-/// 185 to 188 were used by drafts with different layouts.
+/// monochrome compatible bitmaps, `gdi32::dc::ONE_BIT_SAVED`, or colour
+/// table of the last upload, `gdi32::UPLOAD_COLORS_SAVED`). Versions 185
+/// to 188 were used by drafts with different layouts.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1489,7 +1490,7 @@ mod tests {
         (183, 0x4FAF_95B9_88B7_D2EC), // foreground permission of launched processes
         (184, 0x9FE8_2BB7_2E5F_2130), // shared Win32 console titles
         (189, 0xAAED_22F2_D397_0C06), // retained input queue status
-        (190, 0x5238_00D6_63CC_C5B6), // DCs that make monochrome compatible bitmaps
+        (190, 0xB27B_C5E0_20A9_B330), // DCs that make 1-bit bitmaps, the last upload's colors
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

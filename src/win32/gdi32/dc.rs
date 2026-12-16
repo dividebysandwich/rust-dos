@@ -142,9 +142,9 @@ pub struct Dc {
     pub print: Since<{ super::print::PRINT_SAVED }, Option<super::print::Printing>>,
     /// CreateCompatibleBitmap makes 1-bit bitmaps on this DC: on Windows
     /// 95 and 98, once SetDIBits was given it to put RLE codes into a
-    /// 1-bit DIB section, for as long as the DC lasts, which for the
-    /// screen's cached DC is past ReleaseDC (fixtures/probe-gdi-upload,
-    /// rows.c).
+    /// 1-bit DIB section, for as long as the DC lasts, which for a DC of
+    /// USER's cache is past ReleaseDC (`park_window_dc`;
+    /// fixtures/probe-gdi-upload, rows.c and ret2-pii350-w32.txt).
     pub one_bit: Since<{ ONE_BIT_SAVED }, bool>,
 }
 
@@ -512,10 +512,11 @@ pub fn park_window_dc(cpu: &mut Cpu, hdc: u32) -> u32 {
     release_objects(cpu, hdc);
     with(cpu, hdc, |dc| {
         let region = dc.extra_rgn;
-        let (hwnd, flags) = (dc.hwnd, dc.flags);
+        let (hwnd, flags, one_bit) = (dc.hwnd, dc.flags, dc.one_bit);
         *dc = Dc::new(WINDOW);
         dc.hwnd = hwnd;
         dc.flags = flags | DCX_RELEASED;
+        dc.one_bit = one_bit;
         region
     })
     .unwrap_or(0)
