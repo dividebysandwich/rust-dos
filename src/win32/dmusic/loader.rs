@@ -203,14 +203,11 @@ fn find(cpu: &mut Cpu, id: u32, mut d: Desc, at: u32) -> Result<u32, u32> {
     let scan_class = l.scan_classes.0.contains(&d.class)
         || l.scanned.0.iter().any(|k| k.class == d.class);
     let all_with_scans = all(&d.class) && !l.scan_classes.0.is_empty();
-    let scanned = if d.valid & (DMUS_OBJ_MEMORY | DMUS_OBJ_STREAM) == 0 {
-        l.scanned
-            .0
-            .iter()
-            .find(|k| d.class == k.class && same(k, &d))
-    } else {
-        None
-    };
+    let scanned = l
+        .scanned
+        .0
+        .iter()
+        .find(|k| d.class == k.class && same(k, &d));
     let from_scan = scanned.is_some();
     let known = scanned.or_else(|| {
         l.known
@@ -468,14 +465,33 @@ pub fn set_search_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DMUS_E_LOADER_BADPATH);
     }
     let full = crate::win32::kernel32::full_path(cpu, &dir);
+    let cwd = crate::win32::kernel32::full_path(cpu, ".");
     let l = loader(cpu, id)?;
     let same = l
         .dirs
         .iter()
         .any(|d| d.0 == class.0 && d.1.eq_ignore_ascii_case(&full));
     if clear != 0 {
-        l.scanned.0.retain(|d| !all(&class.0) && d.class != class.0);
-        clear_cache_of(cpu, id, &class.0);
+        if l.scan_classes.0.is_empty() {
+            clear_cache_of(cpu, id, &class.0);
+        } else {
+            // A search-path change removes unloaded registrations.
+            // Objects already loaded from those paths stay cached.
+            let cached = &l.cache;
+            l.scanned.0.retain(|d| {
+                if !all(&class.0) && d.class != class.0 {
+                    return true;
+                }
+                let filename = if d.file.contains('\\') {
+                    d.file.clone()
+                } else {
+                    format!("{}\\{}", cwd.trim_end_matches('\\'), d.file)
+                };
+                cached
+                    .iter()
+                    .any(|c| c.class == d.class && c.file.eq_ignore_ascii_case(&filename))
+            });
+        }
     }
     if same {
         return Some(S_FALSE);
@@ -512,9 +528,9 @@ pub fn scan_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !l.scan_classes.0.contains(&class.0) {
         l.scan_classes.0.insert(0, class.0);
     }
-    let dir = l
-        .dir(&class.0)
-        .map(str::to_string)
+    let search_dir = l.dir(&class.0).map(str::to_string);
+    let dir = search_dir
+        .clone()
         .unwrap_or_else(|| crate::win32::kernel32::full_path(cpu, "."));
     let pattern = format!("*.{extension}");
     let found = crate::win32::kernel32::path::find_entries(cpu, &dir, &pattern);
@@ -525,11 +541,16 @@ pub fn scan_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             continue;
         }
         let file = format!("{}\\{}", dir.trim_end_matches('\\'), entry.name);
+        let registered_name = if search_dir.is_some() {
+            file.as_str()
+        } else {
+            entry.name.as_str()
+        };
         if loader(cpu, id)?
             .scanned
             .0
             .iter()
-            .any(|k| k.class == class.0 && k.file.eq_ignore_ascii_case(&file))
+            .any(|k| k.class == class.0 && k.file.eq_ignore_ascii_case(registered_name))
         {
             continue;
         }
@@ -537,7 +558,7 @@ pub fn scan_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         else {
             continue;
         };
-        desc.file = file;
+        desc.file = registered_name.to_string();
         desc.valid |= DMUS_OBJ_FILENAME | DMUS_OBJ_FULLPATH | DMUS_OBJ_DATE;
         desc.date = crate::win32::convert::dos_to_ticks(entry.date, entry.time).unwrap_or(0);
         scanned.push(desc);
@@ -741,7 +762,7 @@ pub fn enum_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             d.class = c.class;
             d.valid |= DMUS_OBJ_CLASS;
             if let Some(scanned) = list[..scanned_count].iter_mut().find(|k| {
-                k.class == d.class && (same(k, &d) || k.file.eq_ignore_ascii_case(&c.file))
+                same_path(k, &d) || (k.class == d.class && k.file.eq_ignore_ascii_case(&c.file))
             }) {
                 scanned.valid |= DMUS_OBJ_LOADED;
             } else {
@@ -754,7 +775,7 @@ pub fn enum_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .iter()
         .filter(|k| all(&class.0) || k.class == class.0)
     {
-        if !list.iter().any(|d| d.class == k.class && same(d, k)) {
+        if !list.iter().any(|d| same(d, k)) {
             list.push(k.clone());
         }
     }

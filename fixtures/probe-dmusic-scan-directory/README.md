@@ -37,6 +37,23 @@ The old loader enumerates and resolves the GUID under the specific
 class. The All Types selector returns no entries in this Win98 SE
 DirectX 7 test.
 
+The metadata probe (`DMDEEP.EXE`) distinguishes creation, access and
+last-write times. The recorded descriptor contains the last-write
+FILETIME. It also registers independently generated style, band, chord
+map, DLS and MIDI files. Two authored segment lengths distinguish
+whether GUID and name lookup selects a scanned file, a SetObject
+registration, a memory buffer or a stream. Native Windows prefers a
+matching same-class registration even when the caller provides memory
+or a stream, and the winning registration changes with scan order.
+
+The lifetime probe (`DMLIFE.EXE`) checks fallback to the current
+directory before SetSearchDirectory, including the bare filenames and
+the order returned by that guest's FindFirstFile. It checks separate
+paths sharing a GUID, invalid or preexisting cache files, and which
+objects survive a search directory change. Clearing preserves objects
+the loader already cached and removes unloaded scan and SetObject
+registrations.
+
 Run the additional probes like DMSCAN, substituting their executable
 names in `--put` and `--run`. Their native and built-in Windows outputs
 are recorded beside the source.

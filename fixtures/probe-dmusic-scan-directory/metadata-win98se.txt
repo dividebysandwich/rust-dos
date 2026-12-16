@@ -1,0 +1,32 @@
+SetFileTime: 1
+Segment scan: 00000000
+Date: hr=00000000 flags=137 value=01BF6F6BF1E28000
+Date matches creation=0 access=0 write=1
+Style scan: 00000000
+Enum: 00000000 flags=133 object=01000001 file=C:\DMSCAN\MUSIC\STYLE.STY
+Band scan: 00000000
+Enum: 00000000 flags=133 object=01000001 file=C:\DMSCAN\MUSIC\BAND.BND
+Chord map scan: 00000000
+Enum: 00000000 flags=133 object=01000001 file=C:\DMSCAN\MUSIC\CHORD.CDM
+DLS scan: 00000000
+Enum: 00000000 flags=133 object=01000001 file=C:\DMSCAN\MUSIC\BANK.DLS
+MIDI scan: 00000000
+Enum: 00000000 flags=132 object=00000000 file=C:\DMSCAN\MUSIC\SONG.MID
+Preload: 0
+Segment scan: 00000000
+GUID and stream: 00000000, length=768
+GUID and memory: 00000000, length=768
+Name and memory: 00000000, length=768
+GUID after: 00000000, length=768
+Preload: 1
+Segment scan: 00000000
+GUID preload: 00000000, length=768
+GUID and stream: 00000000, length=768
+GUID and memory: 00000000, length=768
+Name and memory: 00000000, length=768
+GUID after: 00000000, length=768
+Segment scan: 00000000
+GUID scan later: 00000000, length=768
+Segment scan: 00000000
+GUID SetObject later: 00000000, length=1536
+done

@@ -6,7 +6,9 @@
 use super::guids::*;
 use super::riff::{self, Chunk, f64_at, i32_at, items, u16_at, u32_at};
 use super::style;
-use super::{DMUS_OBJ_CATEGORY, DMUS_OBJ_CLASS, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT, DMUS_OBJ_VERSION, Desc};
+use super::{
+    DMUS_OBJ_CATEGORY, DMUS_OBJ_CLASS, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT, DMUS_OBJ_VERSION, Desc,
+};
 
 /// Ticks of a quarter note in music time (DMUS_PPQ).
 pub const PPQ: i32 = 768;
