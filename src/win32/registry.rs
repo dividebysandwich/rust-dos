@@ -1758,20 +1758,34 @@ mod tests {
     /// `Version` and asks for Internet Explorer 4 or later without it
     /// (#4193). Windows 95 OSR2.5 has its Internet Explorer 4's values
     /// and Windows 98 SE its Internet Explorer 5's, in their order
-    /// (fixtures/probe-ie-version); both editions of 98 get 98 SE's.
+    /// (fixtures/probe-ie-version); both editions of 98 get 98 SE's. The
+    /// expected values are the probe's logs, copied here, and not the
+    /// tables the seeding reads; Windows 95's `ProductID` is the seed's
+    /// made-up id, as the log withholds the real one.
     #[test]
     fn internet_explorers_version_is_the_windows_versions() {
-        for (version, values) in [
-            (Win95, INTERNET_EXPLORER_95),
-            (Win98, INTERNET_EXPLORER_98),
-            (Win98Se, INTERNET_EXPLORER_98),
-        ] {
+        let one = &[1, 0, 0, 0][..];
+        let ie4: &[IeValue] = &[
+            ("Build", REG_SZ, b"42106.8\0"),
+            ("", REG_SZ, b"\0"),
+            ("IVer", REG_SZ, b"103\0"),
+            ("ProductID", REG_SZ, b"12345-OEM-0012345-12345\0"),
+            ("Version", REG_SZ, b"4.72.2106.8\0"),
+            ("IntegratedBrowser", REG_DWORD, one),
+            ("MkEnabled", REG_SZ, b"Yes\0"),
+        ];
+        let ie5: &[IeValue] = &[
+            ("ChannelLocale", REG_SZ, b"0000\0"),
+            ("Build", REG_SZ, b"52614.3500\0"),
+            ("Version", REG_SZ, b"5.00.2614.3500\0"),
+            ("", REG_SZ, b"\0"),
+            ("IntegratedBrowser", REG_DWORD, one),
+            ("MkEnabled", REG_SZ, b"Yes\0"),
+        ];
+        for (version, values) in [(Win95, ie4), (Win98, ie5), (Win98Se, ie5)] {
             let registry = Registry::seeded(None, version);
             assert_eq!(internet_explorer(&registry), owned(values), "{version:?}");
         }
-        let version = |values: &[IeValue]| values.iter().find(|(n, ..)| *n == "Version").unwrap().2;
-        assert_eq!(version(INTERNET_EXPLORER_95), b"4.72.2106.8\0");
-        assert_eq!(version(INTERNET_EXPLORER_98), b"5.00.2614.3500\0");
     }
 
     /// The registry file holds the key too, so a file saved under one
