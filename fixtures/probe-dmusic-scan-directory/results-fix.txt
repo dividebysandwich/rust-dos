@@ -19,5 +19,5 @@ Enum 3: 00000001
 All classes: 80040154
 Leading dot: 00000001
 Report file: 00000001
-Report exists: 0
+Report exists: 1
 done

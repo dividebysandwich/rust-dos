@@ -20,8 +20,23 @@ ones. A nonexistent extension, a class mismatch, and a leading dot
 in the extension register nothing. GUID_DirectMusicAllTypes cannot be
 used as the class to scan.
 
-The probe also asks Windows to use the optional persistent scan cache.
-Windows creates the requested file even when there are no new objects.
-The LEGOLAND call supplies a null cache filename. This change covers
-that path. The path that takes a cache file retains its existing
-S_FALSE response and does not create the file.
+The cache probe (`DMCACHE.EXE`) checks relative and absolute cache
+names, a missing parent directory, empty filenames, repeated scans,
+and scans from a new loader before and after a source file is deleted.
+It reports file sizes and hashes for the cache files it asks the loader
+to write. DirectX 7 writes a RIFF DMLC list of classes even when a scan
+finds no new files. On reuse it still consults the current directory
+contents. The probe also confirms that changing the search directory
+preserves the old scan's objects when clear is FALSE and discards
+the unloaded registrations when clear is TRUE.
+
+The registration probe (`DMREG.EXE`) compares SetObject before and
+after a scan, using files with the same object GUID in different
+paths. It also checks two distinct classes with the same object GUID.
+The old loader enumerates and resolves the GUID under the specific
+class. The All Types selector returns no entries in this Win98 SE
+DirectX 7 test.
+
+Run the additional probes like DMSCAN, substituting their executable
+names in `--put` and `--run`. Their native and built-in Windows outputs
+are recorded beside the source.

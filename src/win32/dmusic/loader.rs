@@ -21,6 +21,7 @@ use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
 
 pub const SCANS_SAVED: u16 = 190;
+pub const SCAN_CLASSES_SAVED: u16 = 191;
 
 pub const DMUS_E_UNSUPPORTED_STREAM: u32 = dmus_e(0x150);
 pub const DMUS_E_LOADER_NOCLASSID: u32 = dmus_e(0x180);
@@ -28,6 +29,7 @@ pub const DMUS_E_LOADER_BADPATH: u32 = dmus_e(0x181);
 pub const DMUS_E_LOADER_FAILEDOPEN: u32 = dmus_e(0x182);
 pub const DMUS_E_LOADER_FORMATNOTSUPPORTED: u32 = dmus_e(0x183);
 pub const DMUS_E_LOADER_OBJECTNOTFOUND: u32 = dmus_e(0x185);
+const DMUS_E_LOADER_NOFILENAME: u32 = dmus_e(0x186);
 
 /// The most a file can have that the loader, or Load from a program's
 /// stream, reads.
@@ -53,6 +55,7 @@ pub struct Loader {
     pub uncached: Vec<[u8; 16]>,
     pub known: Vec<Desc>,
     pub scanned: Since<SCANS_SAVED, Vec<Desc>>,
+    pub scan_classes: Since<SCAN_CLASSES_SAVED, Vec<[u8; 16]>>,
 }
 
 impl Loader {
@@ -197,16 +200,23 @@ pub fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn find(cpu: &mut Cpu, id: u32, mut d: Desc, at: u32) -> Result<u32, u32> {
     // What SetObject said of the object adds to what the program gives.
     let l = loader(cpu, id).ok_or(E_INVALIDARG)?;
+    let scan_class = l.scan_classes.0.contains(&d.class)
+        || l.scanned.0.iter().any(|k| k.class == d.class);
+    let all_with_scans = all(&d.class) && !l.scan_classes.0.is_empty();
     let scanned = if d.valid & (DMUS_OBJ_MEMORY | DMUS_OBJ_STREAM) == 0 {
         l.scanned
             .0
             .iter()
-            .find(|k| (all(&d.class) || d.class == k.class) && same(k, &d))
+            .find(|k| d.class == k.class && same(k, &d))
     } else {
         None
     };
     let from_scan = scanned.is_some();
-    let known = scanned.or_else(|| l.known.iter().find(|k| same(k, &d)));
+    let known = scanned.or_else(|| {
+        l.known
+            .iter()
+            .find(|k| (!(scan_class || all_with_scans) || d.class == k.class) && same(k, &d))
+    });
     let known = known.cloned();
     if let Some(k) = known {
         let mut merged = k;
@@ -240,7 +250,7 @@ fn find(cpu: &mut Cpu, id: u32, mut d: Desc, at: u32) -> Result<u32, u32> {
         .cache
         .iter()
         .find(|c| {
-            (all(&d.class) || c.class == d.class)
+            ((all(&d.class) && !all_with_scans) || c.class == d.class)
                 && ((d.valid & DMUS_OBJ_OBJECT != 0 && c.object == d.object)
                     || path.as_ref().is_some_and(|p| *p == c.file)
                     || (d.valid & DMUS_OBJ_NAME != 0
@@ -290,7 +300,11 @@ fn find(cpu: &mut Cpu, id: u32, mut d: Desc, at: u32) -> Result<u32, u32> {
                 cpu.bus.guest_read_bytes(from, &mut data);
                 data
             } else {
-                return Err(DMUS_E_LOADER_OBJECTNOTFOUND);
+                return Err(if scan_class || all_with_scans {
+                    DMUS_E_LOADER_NOFILENAME
+                } else {
+                    DMUS_E_LOADER_OBJECTNOTFOUND
+                });
             };
             match files::class_of(&data) {
                 Some(class) if all(&d.class) || class == d.class => {}
@@ -367,6 +381,26 @@ fn files_class(cpu: &mut Cpu, id: u32) -> [u8; 16] {
     class.0
 }
 
+/// Resolve a registered filename through the same guest directory
+/// rules as GetObject.
+fn registration_path(cpu: &mut Cpu, id: u32, desc: &Desc) -> Option<String> {
+    let path = if desc.valid & DMUS_OBJ_FULLPATH != 0 {
+        desc.file.clone()
+    } else {
+        match loader(cpu, id)?.dir(&desc.class) {
+            Some(dir) => format!("{}\\{}", dir.trim_end_matches('\\'), desc.file),
+            None => desc.file.clone(),
+        }
+    };
+    Some(crate::win32::kernel32::full_path(cpu, &path))
+}
+
+fn same_path(a: &Desc, b: &Desc) -> bool {
+    a.class == b.class
+        && a.valid & b.valid & DMUS_OBJ_FILENAME != 0
+        && a.file.eq_ignore_ascii_case(&b.file)
+}
+
 /// Whether two descriptions are of one object: by GUID, or else by file
 /// or name.
 fn same(a: &Desc, b: &Desc) -> bool {
@@ -389,6 +423,19 @@ pub fn set_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let d = Desc::read(cpu, args[1]);
+    let l = loader(cpu, id)?;
+    if d.valid & DMUS_OBJ_FILENAME != 0 && !l.scan_classes.0.is_empty() {
+        let path = registration_path(cpu, id, &d)?;
+        if let Some(mut found) = read_file(cpu, &path).and_then(|f| files::describe(&f, &d.class)) {
+            found.merge(&d);
+            found.file = path;
+            found.valid |= DMUS_OBJ_FILENAME | DMUS_OBJ_FULLPATH;
+            let registered = &mut loader(cpu, id)?.scanned.0;
+            registered.retain(|d| !same_path(d, &found));
+            registered.insert(0, found);
+            return Some(S_OK);
+        }
+    }
     let l = loader(cpu, id)?;
     match l.known.iter_mut().find(|k| same(k, &d)) {
         Some(k) => k.merge(&d),
@@ -427,6 +474,7 @@ pub fn set_search_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .iter()
         .any(|d| d.0 == class.0 && d.1.eq_ignore_ascii_case(&full));
     if clear != 0 {
+        l.scanned.0.retain(|d| !all(&class.0) && d.class != class.0);
         clear_cache_of(cpu, id, &class.0);
     }
     if same {
@@ -453,10 +501,6 @@ pub fn scan_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if extension == 0 {
         return Some(E_POINTER);
     }
-    // The optional on-disk scan cache is still unsupported.
-    if log != 0 {
-        return Some(S_FALSE);
-    }
     if !matches!(
         class,
         CLSID_SEGMENT | CLSID_COLLECTION | CLSID_BAND | CLSID_STYLE | CLSID_CHORD_MAP
@@ -464,21 +508,31 @@ pub fn scan_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(com::REGDB_E_CLASSNOTREG);
     }
     let extension = read_wide(cpu, extension, MAX_PATH);
-    let Some(dir) = loader(cpu, id)?.dir(&class.0).map(str::to_string) else {
-        return Some(S_FALSE);
-    };
+    let l = loader(cpu, id)?;
+    if !l.scan_classes.0.contains(&class.0) {
+        l.scan_classes.0.insert(0, class.0);
+    }
+    let dir = l
+        .dir(&class.0)
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::win32::kernel32::full_path(cpu, "."));
     let pattern = format!("*.{extension}");
     let found = crate::win32::kernel32::path::find_entries(cpu, &dir, &pattern);
     cpu.bus.log_listing_notes();
-    let Ok(found) = found else {
-        return Some(S_FALSE);
-    };
     let mut scanned = Vec::new();
-    for entry in found {
+    for entry in found.unwrap_or_default() {
         if entry.attributes & 0x10 != 0 {
             continue;
         }
         let file = format!("{}\\{}", dir.trim_end_matches('\\'), entry.name);
+        if loader(cpu, id)?
+            .scanned
+            .0
+            .iter()
+            .any(|k| k.class == class.0 && k.file.eq_ignore_ascii_case(&file))
+        {
+            continue;
+        }
         let Some(mut desc) = read_file(cpu, &file).and_then(|data| files::describe(&data, &class.0))
         else {
             continue;
@@ -486,23 +540,68 @@ pub fn scan_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         desc.file = file;
         desc.valid |= DMUS_OBJ_FILENAME | DMUS_OBJ_FULLPATH | DMUS_OBJ_DATE;
         desc.date = crate::win32::convert::dos_to_ticks(entry.date, entry.time).unwrap_or(0);
-        let l = loader(cpu, id)?;
-        if l.scanned
-            .0
-            .iter()
-            .chain(&l.known)
-            .chain(&scanned)
-            .any(|k| k.class == desc.class && same(k, &desc))
-        {
-            continue;
-        }
         scanned.push(desc);
     }
-    if scanned.is_empty() {
-        return Some(S_FALSE);
+    let result = if scanned.is_empty() { S_FALSE } else { S_OK };
+
+    // An earlier SetObject may name the same object at another path.
+    // Once scanned, the registration uses the directory entry.
+    if !scanned.is_empty() {
+        let known = loader(cpu, id)?.known.clone();
+        let duplicates: Vec<_> = known
+            .iter()
+            .enumerate()
+            .filter_map(|(i, k)| {
+                if k.class != class.0 || k.valid & DMUS_OBJ_FILENAME == 0 {
+                    return None;
+                }
+                let path = registration_path(cpu, id, k)?;
+                let desc = read_file(cpu, &path).and_then(|data| files::describe(&data, &k.class))?;
+                scanned.iter().any(|d| same(d, &desc)).then_some(i)
+            })
+            .collect();
+        let l = loader(cpu, id)?;
+        for i in duplicates.into_iter().rev() {
+            l.known.remove(i);
+        }
+        l.scanned.0.splice(..0, scanned);
     }
-    loader(cpu, id)?.scanned.0.splice(..0, scanned);
-    Some(S_OK)
+    if log != 0 {
+        let file = read_wide(cpu, log, MAX_PATH);
+        let classes = loader(cpu, id)?.scan_classes.0.clone();
+        write_scan_cache(cpu, &file, classes);
+    }
+    Some(result)
+}
+
+/// DirectX 7's DMLC scan file records the classes selected for the cache.
+/// On reopening, ScanDirectory still consults the current files.
+fn write_scan_cache(cpu: &mut Cpu, file: &str, mut classes: Vec<[u8; 16]>) {
+    if file.is_empty() {
+        return;
+    }
+    if !classes.contains(&CLSID_COLLECTION.0) {
+        classes.push(CLSID_COLLECTION.0);
+    }
+    let list_size = 4 + 26 * classes.len() as u32;
+    let riff_size = 12 + list_size;
+    let mut data = b"RIFF".to_vec();
+    data.extend(riff_size.to_le_bytes());
+    data.extend(b"DMLCLIST");
+    data.extend(list_size.to_le_bytes());
+    data.extend(b"clsl");
+    for class in classes {
+        data.extend(b"clsh");
+        data.extend(18u32.to_le_bytes());
+        data.extend(16u16.to_le_bytes());
+        data.extend(class);
+    }
+
+    use crate::win32::kernel32;
+    if let Ok(handle) = kernel32::open_handle(cpu, file, 0x4000_0000, 0, 2) {
+        let _ = kernel32::write_file(cpu, handle, &data);
+        crate::win32::object::close(cpu, handle);
+    }
 }
 
 /// IDirectMusicLoader::CacheObject(this, object): S_FALSE when it is in
@@ -622,6 +721,9 @@ pub fn enum_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let l = loader(cpu, id)?.clone();
+    if all(&class.0) && !l.scan_classes.0.is_empty() {
+        return Some(S_FALSE);
+    }
     let mut list: Vec<Desc> = l
         .scanned
         .0
@@ -652,7 +754,7 @@ pub fn enum_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .iter()
         .filter(|k| all(&class.0) || k.class == class.0)
     {
-        if !list.iter().any(|d| same(d, k)) {
+        if !list.iter().any(|d| d.class == k.class && same(d, k)) {
             list.push(k.clone());
         }
     }
@@ -678,5 +780,6 @@ crate::state_fields!(Loader {
     cache,
     uncached,
     known,
-    scanned
+    scanned,
+    scan_classes
 });

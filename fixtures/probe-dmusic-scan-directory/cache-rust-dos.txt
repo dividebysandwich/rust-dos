@@ -1,0 +1,45 @@
+Loader: 00000000
+Fresh cache without matches: 00000001
+C:\DMSCAN\MISS.DAT size=76 fnv1a=0974A9AA
+Fresh cache with matches: 00000000
+C:\DMSCAN\INDEX.DAT size=76 fnv1a=0974A9AA
+C:\DMSCAN\MUSIC\INDEX.DAT absent
+Enum 0: 00000000 flags=133 object=01000001 file=C:\DMSCAN\MUSIC\ALPHA.SGT get=00000000
+Enum 1: 00000000 flags=133 object=01000002 file=C:\DMSCAN\MUSIC\BETA.SGT get=00000000
+Enum 2: 00000001
+Repeat same cache: 00000001
+C:\DMSCAN\INDEX.DAT size=76 fnv1a=0974A9AA
+Different filename with no new objects: 00000001
+C:\DMSCAN\NEW.DAT size=76 fnv1a=0974A9AA
+Style class without matches: 00000001
+C:\DMSCAN\STYLE.DAT size=102 fnv1a=911D412C
+Invalid parent: 00000001
+Empty cache filename: 00000001
+Second loader: 00000000
+Reuse cache with source files present: 00000000
+Enum 0: 00000000 flags=133 object=01000001 file=C:\DMSCAN\MUSIC\ALPHA.SGT get=00000000
+Enum 1: 00000000 flags=133 object=01000002 file=C:\DMSCAN\MUSIC\BETA.SGT get=00000000
+Enum 2: 00000001
+Reuse cache after deleting source: 00000000
+Enum 0: 00000000 flags=133 object=01000001 file=C:\DMSCAN\MUSIC\ALPHA.SGT get=00000000
+Enum 1: 00000001
+C:\DMSCAN\INDEX.DAT size=76 fnv1a=0974A9AA
+Directory change clear=0, loader=00000000
+Scan original: 00000000
+Change directory: 00000000
+Lookup old GUID: 00000000
+Enum 0: 00000000 flags=333 object=01000001 file=C:\DMSCAN\MUSIC\ALPHA.SGT get=00000000
+Enum 1: 00000001
+Scan new directory: 00000000
+Enum 0: 00000000 flags=133 object=01000004 file=C:\DMSCAN\NEW\DELTA.SGT get=00000000
+Enum 1: 00000000 flags=333 object=01000001 file=C:\DMSCAN\MUSIC\ALPHA.SGT get=00000000
+Enum 2: 00000001
+Directory change clear=1, loader=00000000
+Scan original: 00000000
+Change directory: 00000000
+Lookup old GUID: 88781186
+Enum 0: 00000001
+Scan new directory: 00000000
+Enum 0: 00000000 flags=133 object=01000004 file=C:\DMSCAN\NEW\DELTA.SGT get=00000000
+Enum 1: 00000001
+done
