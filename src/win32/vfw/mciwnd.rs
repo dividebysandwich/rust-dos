@@ -360,7 +360,14 @@ fn close(cpu: &mut Cpu, hwnd: u32) {
 /// The zoomed client size of a video device, applying Windows 98 SE's
 /// 104-px minimum width floor before zoom (fixtures/probe-mciwnd-create).
 fn movie_client_size(cpu: &mut Cpu, hwnd: u32, i: usize) -> Option<(i32, i32)> {
-    let [_, _, w, h] = mci::device(cpu, i).video.source;
+    let (w, h) = if mci::device(cpu, i).kind == video::AVI_VIDEO {
+        // Win98 SE zoom uses the AVI's full size after PUT_SOURCE.
+        let media = video::media(cpu, i)?;
+        (media.width as i32, media.height as i32)
+    } else {
+        let [_, _, w, h] = mci::device(cpu, i).video.source;
+        (w, h)
+    };
     if w <= 0 || h <= 0 {
         return None;
     }

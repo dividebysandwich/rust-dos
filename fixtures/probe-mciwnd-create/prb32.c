@@ -66,11 +66,14 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 77;
     rdst.left = rdst.top = rdst.right = rdst.bottom = 88;
     ret = SendMessageA(w, MCIWNDM_GET_SOURCE, 0, (LPARAM)&rsrc);
-    fprintf(f, "w32_empty: hwnd_nz=%d dev=%u getsrc_ret=%ld src=%ld,%ld,%ld,%ld\n",
-            (int)(w != NULL), dev, (long)ret, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom);
+    fprintf(f, "w32_empty: hwnd_nz=%d dev=%u getsrc_ret=%ld "
+            "src_changed=%d\n",
+            (int)(w != NULL), dev, (long)ret,
+             rsrc.left != 77 || rsrc.top != 77 || rsrc.right != 77 || rsrc.bottom != 77);
     ret = SendMessageA(w, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
-    fprintf(f, "w32_empty_dst: ret=%ld dst=%ld,%ld,%ld,%ld\n",
-            (long)ret, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    fprintf(f, "w32_empty_dst: ret=%ld dst_changed=%d\n",
+            (long)ret,
+             rdst.left != 88 || rdst.top != 88 || rdst.right != 88 || rdst.bottom != 88);
     rsrc.left = 0; rsrc.top = 0; rsrc.right = 10; rsrc.bottom = 10;
     ret = SendMessageA(w, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
     ret2 = SendMessageA(w, MCIWNDM_PUT_DEST, 0, (LPARAM)&rsrc);
@@ -320,6 +323,28 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
     fprintf(f, "w32_wide_avi_zoom50: cli=%ld,%ld dst=%ld,%ld,%ld,%ld\n",
             rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    /* Check whether zoom uses the cropped source or the full AVI. */
+    rsrc.left = 0;
+    rsrc.top = 0;
+    rsrc.right = 80;
+    rsrc.bottom = 2;
+    ret = SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
+    fprintf(f, "w32_crop_put: ret=%ld\n", (long)ret);
+    {
+        int zoom;
+        for (zoom = 200; zoom >= 100; zoom -= 100) {
+            SendMessageA(w2, MCIWNDM_SETZOOM, 0, zoom);
+            GetClientRect(w2, &rc);
+            SendMessageA(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)&rsrc);
+            SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+            fprintf(f,
+                     "w32_crop_zoom%d: cli=%ld,%ld dst=%ld,%ld,%ld,%ld "
+                     "src=%ld,%ld,%ld,%ld\n",
+                     zoom, rc.right, rc.bottom,
+                     rdst.left, rdst.top, rdst.right, rdst.bottom,
+                     rsrc.left, rsrc.top, rsrc.right, rsrc.bottom);
+        }
+    }
     DestroyWindow(w2);
 
     w2 = CreateWindowA("MCIWndClass", "",
@@ -398,12 +423,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
         int k;
         for (k = 0; k < 4; k++) {
             int faulted = 0;
-            LRESULT r = -1;
-            __try { r = SendMessageA(we, msgs[k], 0, 0); } __except (1) { faulted = 1; }
-            fprintf(f, "w32_null_empty_%s: fault=%d ret=%ld\n", names[k], faulted, (long)r);
-            faulted = 0; r = -1;
-            __try { r = SendMessageA(wo, msgs[k], 0, 0); } __except (1) { faulted = 1; }
-            fprintf(f, "w32_null_open_%s: fault=%d ret=%ld\n", names[k], faulted, (long)r);
+            __try { SendMessageA(we, msgs[k], 0, 0); } __except (1) { faulted = 1; }
+            fprintf(f, "w32_null_empty_%s: fault=%d\n", names[k], faulted);
+            faulted = 0;
+            __try { SendMessageA(wo, msgs[k], 0, 0); } __except (1) { faulted = 1; }
+            fprintf(f, "w32_null_open_%s: fault=%d\n", names[k], faulted);
         }
         DestroyWindow(we);
         DestroyWindow(wo);

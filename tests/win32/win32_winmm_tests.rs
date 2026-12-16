@@ -3663,6 +3663,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
     const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
     const CHILD_STYLE: i32 = 0x4400_400A; // WS_CHILD | WS_CLIPSIBLINGS | NOPLAYBAR | NOMENU | NOERRORDLG
     const MCIWNDM_GETDEVICEID: i32 = 0x0464;
+    const MCIWNDM_SETZOOM: i32 = 0x046C;
     const MCIWNDM_SETTIMERS: i32 = 0x0481;
     const MCIWNDM_SETACTIVETIMER: i32 = 0x0482;
     const MCIWNDM_SETINACTIVETIMER: i32 = 0x0483;
@@ -3810,6 +3811,17 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         let mut put_src_bad = a.create_label();
         a.test(eax, eax)?;
         a.jne(put_src_bad)?;
+        // Zoom uses the whole 32x32 AVI, even after cropping it.
+        for (zoom, width, height) in [(200, 208, 64), (100, 104, 32)] {
+            send(a, MCIWNDM_SETZOOM, 0, zoom)?;
+            send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
+            a.test(eax, eax)?;
+            a.jne(put_src_bad)?;
+            for (offset, expected) in [(0, 0), (4, 0), (8, width), (12, height)] {
+                a.cmp(dword_ptr(l.at(RECT_BUF + offset)), expected)?;
+                a.jne(put_src_bad)?;
+            }
+        }
         poison_rect(a)?;
         send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
         check_rect(a, [2, 2, 10, 8], 4)?;

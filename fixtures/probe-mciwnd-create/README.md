@@ -27,7 +27,14 @@ rust-dos-lock shared --name probe-mciwnd-create -- \
 
 `prb16.c` writes minimal valid `16x12` (`C:\PRB\T.AVI`), `160x2`
 (`C:\PRB\W.AVI`), and PCM `.WAV` (`C:\PRB\T.WAV`) files before testing.
-`results-win98se-86box.txt` concatenates both logs verbatim.
+`results-win98se-86box.txt` records observations from both logs.
+
+To repeat the cropped-source Win32 check, build the Win16 helper with
+`-dRUN_WIN32_PROBE` and stage both helpers as shown above. Set
+`--run 'C:\PRB\PRBMCI16.EXE'`, `--log 'C:\PRB\PRBMCI32.TXT'`, and
+`--done done`. The Win16 helper writes the test media and runs the
+Win32 helper in the same guest. For the Win16 check, build without the
+define and read `C:\PRB\PRBMCI16.TXT`.
 
 ## Results
 
@@ -90,13 +97,18 @@ rust-dos-lock shared --name probe-mciwnd-create -- \
   dst=0,0,208,24`, `noautosize_zoom200: cli=20,20 dst=0,0,208,24`,
   `noautosize_both_zoom200: cli=40,30 dst=0,0,208,24`, identical in Win16
   and Win32).
+- Cropping the `160x2` AVI to `0,0,80,2` and setting zoom to 200% and
+  then 100% sizes the client and destination to `320x4` and `160x2`
+  respectively. The source rectangle stays at `0,0,80,2` throughout.
+  This matches in Win16 and Win32
+  (`results-crop-zoom-win98se-86box.txt`).
+
 - On an open non-video `.WAV` device, `GET_SOURCE` and `GET_DEST` both
   zero the caller's `RECT` (`0,0,0,0`) and return `0`, while `PUT_SOURCE`
   and `PUT_DEST` both return `261` (`MCIERR_UNRECOGNIZED_COMMAND`).
 - On an empty window (`dev=0`), `GET_SOURCE`/`GET_DEST` return `0` and
-  overwrite the caller's `RECT` with uninitialized stack data (so callers
-  cannot rely on the output buffer when no device is open; `rust-dos`
-  returns `0` without writing garbage); `PUT_SOURCE`/`PUT_DEST` return `0`.
+  change the caller's sentinel rectangle. rust-dos returns 0 and keeps
+  that rectangle intact. `PUT_SOURCE`/`PUT_DEST` return `0`.
 - Passing `lParam == 0` (`NULL`) to `MCIWNDM_GET_SOURCE`, `PUT_SOURCE`,
   `GET_DEST`, or `PUT_DEST` faults (`fault=1` under SEH in `prb32.c`) on
   both empty and open windows.

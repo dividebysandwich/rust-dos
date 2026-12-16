@@ -1,8 +1,8 @@
 === PRBMCI16 ===
 w16_sm_cxmin=112
 w16_reg=1
-w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,9460,2,14145
-w16_empty_dst: ret=0 dst=0,9460,2,14145
+w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src_changed=1
+w16_empty_dst: ret=0 dst_changed=1
 w16_empty_put: src_ret=0 dst_ret=0
 w16_timers_def: active=500 inactive=2000
 w16_timers_set: ret1=0 ret2=0 active=123 inactive=456
@@ -97,8 +97,8 @@ w16_noautosize_both_zoom200: cli=40,30 dst=0,0,208,24
 done
 === PRBMCI32 ===
 w32_reg=1
-w32_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=97508,5308428,-1074343159,2041910473
-w32_empty_dst: ret=0 dst=97508,5308428,-1074343159,2041910473
+w32_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src_changed=1
+w32_empty_dst: ret=0 dst_changed=1
 w32_empty_put: src_ret=0 dst_ret=0
 w32_timers_def: active=500 inactive=2000
 w32_timers_set: ret1=0 ret2=0 active=123 inactive=456
@@ -191,12 +191,12 @@ w32_noautosize_zoom200: cli=20,20 dst=0,0,208,24
 w32_noautosize_both: cli=20,20 dst=0,0,104,12
 w32_noautosize_both_move: dst=0,0,104,12
 w32_noautosize_both_zoom200: cli=40,30 dst=0,0,208,24
-w32_null_empty_getsrc: fault=1 ret=6552560
-w32_null_open_getsrc: fault=1 ret=6552560
-w32_null_empty_putsrc: fault=1 ret=6552560
-w32_null_open_putsrc: fault=1 ret=6552560
-w32_null_empty_getdst: fault=1 ret=6552560
-w32_null_open_getdst: fault=1 ret=6552560
-w32_null_empty_putdst: fault=1 ret=6552560
-w32_null_open_putdst: fault=1 ret=6552560
+w32_null_empty_getsrc: fault=1
+w32_null_open_getsrc: fault=1
+w32_null_empty_putsrc: fault=1
+w32_null_open_putsrc: fault=1
+w32_null_empty_getdst: fault=1
+w32_null_open_getdst: fault=1
+w32_null_empty_putdst: fault=1
+w32_null_open_putdst: fault=1
 done

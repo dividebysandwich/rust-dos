@@ -169,12 +169,15 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 77;
     rdst.left = rdst.top = rdst.right = rdst.bottom = 88;
     ret = SendMessage(w, MCIWNDM_GET_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
-    wsprintf(g_line, "w16_empty: hwnd_nz=%d dev=%u getsrc_ret=%ld src=%d,%d,%d,%d\r\n",
-             (int)(w != NULL), dev, ret, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom);
+    wsprintf(g_line, "w16_empty: hwnd_nz=%d dev=%u getsrc_ret=%ld "
+             "src_changed=%d\r\n",
+             (int)(w != NULL), dev, ret,
+             rsrc.left != 77 || rsrc.top != 77 || rsrc.right != 77 || rsrc.bottom != 77);
     put(g_line);
     ret = SendMessage(w, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
-    wsprintf(g_line, "w16_empty_dst: ret=%ld dst=%d,%d,%d,%d\r\n",
-             ret, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    wsprintf(g_line, "w16_empty_dst: ret=%ld dst_changed=%d\r\n",
+             ret,
+             rdst.left != 88 || rdst.top != 88 || rdst.right != 88 || rdst.bottom != 88);
     put(g_line);
     rsrc.left = 0; rsrc.top = 0; rsrc.right = 10; rsrc.bottom = 10;
     ret = SendMessage(w, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
@@ -453,6 +456,30 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     wsprintf(g_line, "w16_wide_avi_zoom50: cli=%d,%d dst=%d,%d,%d,%d\r\n",
              rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     put(g_line);
+    /* Check whether zoom uses the cropped source or the full AVI. */
+    rsrc.left = 0;
+    rsrc.top = 0;
+    rsrc.right = 80;
+    rsrc.bottom = 2;
+    ret = SendMessage(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
+    wsprintf(g_line, "w16_crop_put: ret=%ld\r\n", ret);
+    put(g_line);
+    {
+        int zoom;
+        for (zoom = 200; zoom >= 100; zoom -= 100) {
+            SendMessage(w2, MCIWNDM_SETZOOM, 0, zoom);
+            GetClientRect(w2, &rc);
+            SendMessage(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
+            SendMessage(w2, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+            wsprintf(g_line,
+                     "w16_crop_zoom%d: cli=%d,%d dst=%d,%d,%d,%d "
+                     "src=%d,%d,%d,%d\r\n",
+                     zoom, rc.right, rc.bottom,
+                     rdst.left, rdst.top, rdst.right, rdst.bottom,
+                     rsrc.left, rsrc.top, rsrc.right, rsrc.bottom);
+            put(g_line);
+        }
+    }
     DestroyWindow(w2);
 
     w2 = CreateWindow("MCIWndClass", "",
@@ -531,5 +558,8 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     FreeLibrary(hMsv);
     put("done\r\n");
     _lclose(g_hf);
+#ifdef RUN_WIN32_PROBE
+    WinExec("C:\\PRB\\PRBMCI32.EXE", SW_SHOWNORMAL);
+#endif
     return 0;
 }
