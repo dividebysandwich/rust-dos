@@ -65,6 +65,10 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
         "audio_driver": audio_driver(cpu),
         "events": host.underrun_events(),
         "dry_checks": cpu.bus.audio_underruns,
+        // The pumps that dropped sound that came too late for the queue,
+        // after a slow frame, and how much they dropped.
+        "drops": host.drops().0,
+        "dropped_ms": queue_ms(host.drops().1 as usize),
         // What the queue keeps on top of its target since the host ran it
         // dry (`audio::Feed`); each record's `target_ms` includes it.
         "queue_growth_ms": queue_ms(cpu.bus.audio_feed.extra_frames()),

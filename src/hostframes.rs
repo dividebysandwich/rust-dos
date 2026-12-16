@@ -21,6 +21,8 @@ use web_time::Instant;
 pub const FRAME_WINDOW: usize = 1024;
 /// The underruns kept.
 pub const UNDERRUN_LOG: usize = 32;
+/// The least time between two lines about underruns and drops in the log.
+pub const LOG_EVERY: Duration = Duration::from_secs(1);
 
 /// The kinds of work a frame's time goes to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +67,9 @@ pub struct Pump {
     pub target: usize,
     /// The emulated time.
     pub emulated_ns: u64,
+    /// The stereo frames of sound that came too late for the queue and
+    /// were dropped, after a slow frame.
+    pub dropped: usize,
 }
 
 /// An underrun: a stretch of pumps in a row that found the queue empty.
@@ -129,6 +134,23 @@ pub struct HostFrames {
     /// The last pump found the queue empty.
     dry: bool,
     events: u64,
+    /// The pumps that dropped late sound, and its stereo frames.
+    drops: u64,
+    dropped_frames: u64,
+    /// When a pump last found the queue empty, leaving out the start's
+    /// underrun, and when the latest drop came, by the wall clock. Each
+    /// dry pump of an underrun is a gap of its own, so a long underrun
+    /// keeps the time recent.
+    last_underrun: Option<Instant>,
+    last_drop: Option<Instant>,
+    /// The underruns and drops that `pump_audio` has written to the log.
+    logged: (u64, u64, u64),
+    /// When it last wrote a line about them.
+    logged_at: Option<Instant>,
+    /// The pumps in a row from the first that found the queue empty, as
+    /// the first does on any device: the start's underrun, which is no
+    /// gap anyone hears.
+    startup_checks: u64,
     speed: f32,
     cycles_per_ms: u32,
     log: VecDeque<Underrun>,
@@ -153,6 +175,13 @@ impl HostFrames {
             idle: false,
             dry: false,
             events: 0,
+            drops: 0,
+            dropped_frames: 0,
+            last_underrun: None,
+            last_drop: None,
+            logged: (0, 0, 0),
+            logged_at: None,
+            startup_checks: 0,
             speed: 0.0,
             cycles_per_ms: 0,
             log: VecDeque::with_capacity(UNDERRUN_LOG),
@@ -212,6 +241,16 @@ impl HostFrames {
 
     /// `pump_audio` looked at the queue.
     pub fn pump(&mut self, pump: Pump) {
+        self.pump_at(pump, Instant::now());
+    }
+
+    /// `pump` at the wall time `now`.
+    pub fn pump_at(&mut self, pump: Pump, now: Instant) {
+        if pump.dropped != 0 {
+            self.drops += 1;
+            self.dropped_frames += pump.dropped as u64;
+            self.last_drop = Some(now);
+        }
         let split = std::mem::take(&mut self.split);
         let previous = self.previous.replace(pump);
         if pump.queued != 0 || self.idle {
@@ -224,10 +263,25 @@ impl HostFrames {
                 underrun.dry_checks += 1;
                 underrun.stretch += gap;
             }
+            if self.events > self.startup_underruns() {
+                self.last_underrun = Some(now);
+            } else {
+                // Still the start's underrun: no news for the log either.
+                self.startup_checks += 1;
+                self.logged.1 += 1;
+            }
             return;
         }
         self.dry = true;
         self.events += 1;
+        if previous.is_none() {
+            // The first pump finds the queue empty on any device: counted,
+            // as `Bus::audio_underruns` counts it, but no news for the log.
+            self.logged = (self.events, self.logged.1 + 1, self.logged.2);
+            self.startup_checks = 1;
+        } else {
+            self.last_underrun = Some(now);
+        }
         let (Some(start), Some(last)) = (self.start, self.last) else {
             return;
         };
@@ -257,6 +311,75 @@ impl HostFrames {
     /// `Bus::audio_underruns` counts each pump of.
     pub fn underrun_events(&self) -> u64 {
         self.events
+    }
+
+    /// The pumps that dropped sound that came too late for the queue, and
+    /// the stereo frames they dropped.
+    pub fn drops(&self) -> (u64, u64) {
+        (self.drops, self.dropped_frames)
+    }
+
+    /// The underruns of `underrun_events` that came at the start, when
+    /// the queue is empty on any device: 1 or 0.
+    pub fn startup_underruns(&self) -> u64 {
+        u64::from(self.startup_checks > 0)
+    }
+
+    /// The dry pumps of `Bus::audio_underruns` that the start's underrun
+    /// took.
+    pub fn startup_checks(&self) -> u64 {
+        self.startup_checks
+    }
+
+    /// When a pump last found the queue empty, the start's underrun left
+    /// out, and when the latest drop came.
+    pub fn last_events(&self) -> (Option<Instant>, Option<Instant>) {
+        (self.last_underrun, self.last_drop)
+    }
+
+    /// A line for the log about the underruns and drops since the last
+    /// one, at most one every `LOG_EVERY` (so a host that stalls each
+    /// frame doesn't fill the log): the underruns, the pumps that found
+    /// the queue empty (`dry_checks`, which `Bus::audio_underruns`
+    /// counts), and the sound dropped, at `rate` frames a second. None
+    /// while there are none, or the last line was too recent.
+    pub fn log_line(&mut self, dry_checks: u64, rate: u32, now: Instant) -> Option<String> {
+        let counts = (self.events, dry_checks, self.dropped_frames);
+        if counts == self.logged || self.logged_at.is_some_and(|at| now - at < LOG_EVERY) {
+            return None;
+        }
+        let (events, checks, dropped) = (
+            counts.0 - self.logged.0,
+            counts.1 - self.logged.1,
+            counts.2 - self.logged.2,
+        );
+        self.logged = counts;
+        self.logged_at = Some(now);
+        let mut parts = Vec::new();
+        let plural = |n: u64| if n == 1 { "" } else { "s" };
+        if events != 0 {
+            parts.push(format!(
+                "the sound device ran dry {} time{} ({} empty check{})",
+                events,
+                plural(events),
+                checks,
+                plural(checks),
+            ));
+        } else if checks != 0 {
+            // The underrun the last line told of went on.
+            parts.push(format!(
+                "the sound device stayed dry for {} more empty check{}",
+                checks,
+                plural(checks),
+            ));
+        }
+        if dropped != 0 {
+            parts.push(format!(
+                "{} ms of sound came too late and was dropped",
+                dropped * 1000 / rate.max(1) as u64
+            ));
+        }
+        Some(format!("[AUDIO] {}", parts.join("; ")))
     }
 
     /// The latest underruns, oldest first.
@@ -367,6 +490,7 @@ mod tests {
                 after: queued + 700,
                 target: 1400,
                 emulated_ns,
+                dropped: 0,
             });
         }
     }
@@ -439,6 +563,76 @@ mod tests {
         rig.frames.set_idle(false);
         rig.pump(0);
         assert_eq!(rig.frames.underrun_events(), 2);
+    }
+
+    /// The log hears of new underruns and drops, but at most once a
+    /// second, so a host that stalls every frame doesn't flood it.
+    #[test]
+    fn underruns_and_drops_reach_the_log_at_most_once_a_second() {
+        let mut frames = HostFrames::new();
+        let t0 = Instant::now();
+        // The first pumps find the queue empty on any device.
+        frames.pump(Pump::default());
+        frames.pump(Pump::default());
+        assert_eq!(frames.log_line(2, 44_100, t0), None, "the start's underrun is no news");
+        assert_eq!((frames.startup_underruns(), frames.startup_checks()), (1, 2));
+        frames.pump(Pump { queued: 100, ..Pump::default() });
+        frames.pump(Pump::default());
+        frames.pump(Pump::default());
+        frames.pump(Pump { queued: 100, dropped: 441, ..Pump::default() });
+        assert_eq!(
+            frames.log_line(4, 44_100, t0).as_deref(),
+            Some(concat!(
+                "[AUDIO] the sound device ran dry 1 time (2 empty checks); ",
+                "10 ms of sound came too late and was dropped"
+            ))
+        );
+        frames.pump(Pump { queued: 100, dropped: 882, ..Pump::default() });
+        assert_eq!(frames.log_line(4, 44_100, t0 + Duration::from_millis(500)), None, "too soon");
+        assert_eq!(
+            frames.log_line(4, 44_100, t0 + Duration::from_millis(1000)).as_deref(),
+            Some("[AUDIO] 20 ms of sound came too late and was dropped"),
+            "only what is new"
+        );
+        frames.pump(Pump::default());
+        frames.pump(Pump::default());
+        assert_eq!(
+            frames.log_line(6, 44_100, t0 + Duration::from_secs(2)).as_deref(),
+            Some("[AUDIO] the sound device ran dry 1 time (2 empty checks)"),
+        );
+        frames.pump(Pump::default());
+        assert_eq!(
+            frames.log_line(7, 44_100, t0 + Duration::from_secs(3)).as_deref(),
+            Some("[AUDIO] the sound device stayed dry for 1 more empty check"),
+            "the same underrun went on"
+        );
+        assert_eq!(frames.drops(), (2, 1323));
+        assert_eq!(frames.underrun_events(), 3);
+        assert_eq!(frames.log_line(7, 44_100, t0 + Duration::from_secs(5)), None, "nothing new");
+    }
+
+    /// Each dry pump of an underrun is a gap, so the latest gap's time
+    /// moves with them: the sound overlay shows a long underrun as recent
+    /// for as long as it lasts. The start's doesn't count.
+    #[test]
+    fn every_dry_pump_of_an_underrun_is_the_latest_gap() {
+        let mut frames = HostFrames::new();
+        let t0 = Instant::now();
+        let second = Duration::from_secs(1);
+        frames.pump_at(Pump::default(), t0);
+        frames.pump_at(Pump::default(), t0 + second);
+        assert_eq!(frames.last_events().0, None, "the start's underrun");
+        frames.pump_at(
+            Pump {
+                queued: 100,
+                ..Pump::default()
+            },
+            t0 + 2 * second,
+        );
+        frames.pump_at(Pump::default(), t0 + 3 * second);
+        frames.pump_at(Pump::default(), t0 + 30 * second);
+        assert_eq!(frames.underrun_events(), 2, "one underrun after the start's");
+        assert_eq!(frames.last_events().0, Some(t0 + 30 * second));
     }
 
     #[test]
