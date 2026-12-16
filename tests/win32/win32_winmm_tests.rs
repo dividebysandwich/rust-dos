@@ -3688,7 +3688,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         ("MSVFW32.dll", &["MCIWndRegisterClass"]),
         ("USER32.dll", &["CreateWindowExA", "SendMessageA", "DestroyWindow"]),
     ];
-    let exe = build_exe(imports, &data, |a, l| {
+    let exe = program(imports, &data, |a, l| {
         a.xor(ebx, ebx)?;
         // Register MCIWndClass (cdecl, 0 args).
         a.call(l.import(1))?;
