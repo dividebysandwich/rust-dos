@@ -1,0 +1,43 @@
+{
+  "cycles": 100000,
+  "start_time": "1998-06-01 12:00:00",
+  "drives": {
+    "C": {"arg": "install", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "builtin": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.opengl", false],
+      "answers": {
+        "/api/status": [
+          "shell_idle", "video.voodoo.triangles", "video.voodoo.bus_writes"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {"ms": 4000, "shot": "intro", "input": [
+      {"type": "key", "key": "esc", "hold_ms": 150}
+    ]},
+    {"ms": 8000, "shot": "early", "input": [
+      {"type": "key", "key": "esc", "hold_ms": 150}
+    ]},
+    {"ms": 12000, "shot": "menu", "input": [
+      {"type": "mouse", "action": "click", "x": 240, "y": 193}
+    ]},
+    {"ms": 55000, "shot": "training", "input": [
+      {"type": "mouse", "action": "click", "x": 594, "y": 394}
+    ]},
+    {"ms": 65000, "shot": "briefing", "input": [
+      {"type": "mouse", "action": "click", "x": 590, "y": 390}
+    ]},
+    {"ms": 110000, "shot": "cockpit", "input": [
+      {"type": "key", "key": "f5", "hold_ms": 150}
+    ]},
+    {"ms": 120000, "shot": "side-view"},
+    {"ms": 130000, "shot": "result"}
+  ],
+  "click_settle_ms": 50
+}
