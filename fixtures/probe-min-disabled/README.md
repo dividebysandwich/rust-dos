@@ -67,3 +67,30 @@ built-in Windows of main (`c054321da`) ran the same program; its log is
   `SW_PARENTOPENING`).
 - **Clicking a restored disabled owner (`P4`)**: sends `WM_SETCURSOR`
   with `HTERROR` (`0xFFFE`) and leaves `OTHER` active.
+
+## Edge-case follow-up (`mdprb2.c`, `results-edges-win98se-86box.txt`)
+
+- **Minimized bare windows (`E1a`-`E1c`)**: `WM_PRINT` on a minimized
+  bare `WS_POPUP | WS_VISIBLE` paints all 3840 pixels of the 160x24 box
+  with the 3D frame (`00C0C0C0` / `00FFFFFF`) and caption fill
+  (`00000080`). `SetWindowTextA` does not trigger `WM_NCPAINT` on
+  minimized bare windows (with or without `WS_SYSMENU`). With
+  `WS_SYSMENU` (`E1b`), `WM_NCHITTEST` returns `HTSYSMENU` (3) at left,
+  `HTCAPTION` (2) in the middle, and `HTCLOSE` (20) at right. With
+  `WS_EX_TOOLWINDOW` (`E1c`), the minimized rect is 160x24 and returns
+  `HTCAPTION` across the bar.
+- **Activation fallback priority (`E2a`-`E2c`)**: destroying an active
+  owned popup activates its minimized enabled `OWNER` even over an
+  unrelated non-minimized window (`E2a`) or a higher-Z minimized window
+  (`E2b`); a minimized enabled `WS_EX_TOOLWINDOW` is activated when it
+  is the only remaining window (`E2c`).
+- **`GetLastActivePopup` (`E3a`-`E3c`)**: tracked on the root owner
+  only (`A -> B -> C` with `C` active gives `lap(A)=C`, `lap(B)=B`,
+  `lap(C)=C`); destroying the active owned popup resets `lap(A)` to `A`
+  rather than an earlier popup; fresh `ShowWindow(OWNER, SW_RESTORE)`
+  resets `lap(OWNER)` from `DLG` to `OWNER` while restoring `OWNER` and
+  showing `DLG`.
+- **Minimized activation/deactivation `wParam` (`E4`)**: both
+  `WM_NCACTIVATE` and `WM_ACTIVATE` carry `0x0020` in the high word on
+  activation (`0x00200001`) and deactivation (`0x00200000`) of a
+  minimized window.

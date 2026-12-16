@@ -220,7 +220,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_NCACTIVATE => {
             let state = user(cpu);
             if let Some(w) = state.window_mut(hwnd) {
-                if wp != 0 {
+                if wp & 0xFFFF != 0 {
                     w.flags |= NC_ACTIVE;
                 } else {
                     w.flags &= !NC_ACTIVE;
@@ -258,7 +258,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if let Some(w) = state.window_mut(hwnd) {
                 w.text = text;
             }
-            if caption_rect(state, hwnd).is_some() && state.is_visible(hwnd) {
+            if style_of(state, hwnd) & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
                 return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)

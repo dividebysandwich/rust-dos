@@ -2217,9 +2217,14 @@ fn activation_changes(from: u32, queue: u32, hwnd: u32, previous: u32, flags: u3
 }
 
 fn iconic(state: &State, hwnd: u32) -> u32 {
-    state
+    if state
         .window(hwnd)
-        .is_some_and(|w| w.style & WS_MINIMIZE != 0) as u32
+        .is_some_and(|w| w.style & WS_MINIMIZE != 0)
+    {
+        0x20
+    } else {
+        0
+    }
 }
 
 /// An activation message for `hwnd`: sent, or to another thread's window
@@ -2332,7 +2337,8 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return Next::Done(previous);
                 }
                 if previous != hwnd && user(cpu).is_window(previous) {
-                    return activate_send(cpu, previous, WM_NCACTIVATE, FALSE, hwnd, 1);
+                    let wp = FALSE | iconic(user(cpu), previous) << 16;
+                    return activate_send(cpu, previous, WM_NCACTIVATE, wp, hwnd, 1);
                 }
                 t.step = 2;
             }
@@ -2351,18 +2357,21 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 state.activation_mut(queue).active = hwnd;
                 if hwnd != 0 {
-                    // Track the most recently activated popup along the
-                    // owner chain for GetLastActivePopup
-                    // (fixtures/probe-min-disabled, P2b/P3c).
-                    let mut cur = hwnd;
+                    // Track the most recently activated popup on the
+                    // root owner for GetLastActivePopup
+                    // (fixtures/probe-min-disabled, P2b/P3c/E3a/E3c).
+                    let mut root = hwnd;
                     let mut depth = 0;
-                    while cur != 0 && depth < 32 {
-                        let next = state.window(cur).map_or(0, |w| w.owner);
-                        if let Some(w) = state.window_mut(cur) {
-                            w.last_popup = hwnd;
+                    while depth < 32 {
+                        let next = state.window(root).map_or(0, |w| w.owner);
+                        if next == 0 {
+                            break;
                         }
-                        cur = next;
+                        root = next;
                         depth += 1;
+                    }
+                    if let Some(w) = state.window_mut(root) {
+                        w.last_popup = hwnd;
                     }
                 }
                 // In the foreground the window comes to the top.
@@ -2442,7 +2451,8 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let state = user(cpu);
                 if state.is_window(hwnd) {
                     let foreground = (state.input.foreground == queue) as u32;
-                    return activate_send(cpu, hwnd, WM_NCACTIVATE, foreground, previous, 6);
+                    let wp = foreground | iconic(state, hwnd) << 16;
+                    return activate_send(cpu, hwnd, WM_NCACTIVATE, wp, previous, 6);
                 }
                 t.step = 7;
             }
@@ -2507,7 +2517,8 @@ fn deactivate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let active = state.activation(queue).active;
                 t.set(D_ACTIVE, active);
                 if state.is_window(active) {
-                    return activate_send(cpu, active, WM_NCACTIVATE, FALSE, 0, 1);
+                    let wp = FALSE | iconic(state, active) << 16;
+                    return activate_send(cpu, active, WM_NCACTIVATE, wp, 0, 1);
                 }
                 t.step = 2;
             }
@@ -2698,13 +2709,13 @@ fn can_activate(state: &State, h: u32) -> bool {
     })
 }
 
-/// Same as `can_activate`, allowing minimized windows as a fallback when
-/// no non-minimized window can be activated (fixtures/probe-min-disabled, P2a).
+/// Same as `can_activate`, allowing minimized windows (including tool
+/// windows) as a fallback when no non-minimized window can be activated,
+/// or when activating a destroyed popup's minimized owner
+/// (fixtures/probe-min-disabled, P2a/E2a/E2b/E2c).
 fn can_activate_minimized(state: &State, h: u32) -> bool {
     state.window(h).is_some_and(|w| {
-        w.style & (WS_VISIBLE | WS_DISABLED) == WS_VISIBLE
-            && w.ex_style & WS_EX_TOOLWINDOW == 0
-            && !window::is_child_style(w.style)
+        w.style & (WS_VISIBLE | WS_DISABLED) == WS_VISIBLE && !window::is_child_style(w.style)
     })
 }
 
@@ -2796,12 +2807,10 @@ pub fn other_window(cpu: &Cpu, hwnd: u32) -> u32 {
     };
     let owner = state.window(hwnd).map_or(0, |w| w.owner);
     let tops = state.top_levels();
-    if owner != 0 && usable(owner) {
+    if owner != 0 && usable_min(owner) {
         owner
     } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
         h
-    } else if owner != 0 && usable_min(owner) {
-        owner
     } else {
         tops.iter().copied().find(|&h| usable_min(h)).unwrap_or(0)
     }
@@ -2824,12 +2833,10 @@ pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
         |h: u32| h != hwnd && can_activate_minimized(state, h) && state.window_queue(h) == queue;
     let owner = state.window(hwnd).map_or(0, |w| w.owner);
     let tops = state.top_levels();
-    let next = if usable(owner) {
+    let next = if usable_min(owner) {
         owner
     } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
         h
-    } else if usable_min(owner) {
-        owner
     } else {
         tops.iter().copied().find(|&h| usable_min(h)).unwrap_or(0)
     };
