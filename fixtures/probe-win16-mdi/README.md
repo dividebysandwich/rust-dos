@@ -33,31 +33,34 @@ rust-dos-lock shared --name probe-win16-mdi -- \
 - `WM_MDIGETACTIVE` returns `MAKELONG(hwndActive, fMaximized)`: `0` when
   no child exists (including after destroying the last child), `HIWORD = 0`
   when normal/restored, and `HIWORD = 1` when maximized.
-- `WM_MDISETMENU` with `wParam = 0, lParam = MAKELPARAM(hmenuFrame, hmenuWindow)`
-  replaces the frame menu, moves the child window list from the previous
-  Window popup menu to `hmenuWindow` (`win=4, altwin=1` -> `win=1, altwin=4`),
-  and returns the previous frame menu handle.
+- `WM_MDISETMENU` with `wParam = 0, lParam = MAKELPARAM(hmenuFrame, hmenuWindow)`:
+  - Always returns the previous (or current, when `hmenuFrame == 0` or
+    unchanged) frame menu handle.
+  - Replaces the frame menu only when `hmenuFrame != 0` and different from
+    the current frame menu.
+  - Always updates the Window popup menu to `hmenuWindow` (even when
+    `hmenuFrame == 0` or `hmenuFrame == current_frame`): a non-NULL
+    `hmenuWindow` receives the child window list (`win=4 -> 1, altwin=1 -> 4`),
+    and `hmenuWindow == 0` (including `WM_MDISETMENU(0, 0)` while a Window
+    menu is active, `before_both_null_active: win=6` -> `win=3`, and
+    `setmenu_same_frame_nullwin`) removes the child items from the old
+    Window menu and clears the Window menu pointer.
 - `WM_MDISETMENU` with `wParam != 0` (tested with `wParam = 2` and a
   non-zero `lParam`) ignores `lParam`, refreshes the current Window menu
   (`altwin` 3 -> 6 after removing an item), and returns the current frame
   menu handle.
-- Partial-NULL `WM_MDISETMENU`:
-  - `MAKELPARAM(0, hWinMenu)` keeps the current frame menu, moves the
-    Window menu items to `hWinMenu`, and returns the current frame menu.
-  - `MAKELPARAM(hMainMenu, 0)` swaps the frame menu, removes the child
-    items from the old Window menu (`win` 6 -> 3), clears the Window menu
-    pointer (subsequent `WM_MDIREFRESHMENU` leaves `win=3`), and returns
-    the previous frame menu.
-  - `MAKELPARAM(0, 0)` keeps the current frame menu and returns it.
 - `WM_MDIREFRESHMENU` (`0x0234`) sent from 16-bit code refreshes the
   Window menu (`win` 3 -> 6) and returns the 16-bit current frame menu.
   During `WM_MDIDESTROY`, Windows 98 SE delivers `0x0234` (`wp=0, lp=0`)
   to a 16-bit subclass of `MDIClient`.
-- On a non-MDI window (`g_plain`), `WM_MDIGETACTIVE` and
-  `WM_MDIREFRESHMENU` pass through untouched (`0x12345678` returned);
-  `WM_MDIACTIVATE` and `WM_MDISETMENU` with invalid handles (`11`/`22`,
-  `2`/`3`) are rejected by USER16's handle validation before reaching the
-  window procedure (returning `0`).
+- `PostMessage(client, WM_MDISETMENU, 0, MAKELPARAM(hAltMenu, hAltWinMenu))`
+  returns `1`, `PeekMessage` reads `(wp=0, lo=hAltMenu, hi=hAltWinMenu)`,
+  and `DispatchMessage` switches the frame menu to `hAltMenu`.
+  `PostMessage` of `WM_MDIREFRESHMENU` and `WM_MDIGETACTIVE` return `1`.
+- On a non-MDI window (`g_plain`), `SendMessage` (and `PostMessage` for
+  `WM_MDIACTIVATE`) with valid or zero handles passes `WM_MDIACTIVATE`,
+  `WM_MDIGETACTIVE`, `WM_MDISETMENU`, and `WM_MDIREFRESHMENU` through
+  untouched (`0x12345678` returned).
 
 ## API references
 

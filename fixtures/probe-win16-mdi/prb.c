@@ -245,27 +245,78 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
              GetMenuItemCount(hWinMenu));
     put(g_line);
 
-    /* Restore hWinMenu for subsequent destroy test. */
+    /* Restore hWinMenu, then test WM_MDISETMENU(0, 0) while hWinMenu is active. */
+    SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(0, hWinMenu));
+    wsprintf(g_line, "before_both_null_active: win=%d\r\n", GetMenuItemCount(hWinMenu));
+    put(g_line);
+    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, 0);
+    wsprintf(g_line, "setmenu_both_null_active: ret_eq_main=%d win=%d\r\n",
+             (int)(oldm == hMainMenu), GetMenuItemCount(hWinMenu));
+    put(g_line);
+
+    /* Same frame_menu (hMainMenu) with different window_menu (hAltWinMenu), then with window_menu=0. */
+    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, hAltWinMenu));
+    wsprintf(g_line, "setmenu_same_frame_newwin: ret_eq_main=%d win=%d altwin=%d\r\n",
+             (int)(oldm == hMainMenu), GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
+    put(g_line);
+    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, 0));
+    wsprintf(g_line, "setmenu_same_frame_nullwin: ret_eq_main=%d win=%d altwin=%d\r\n",
+             (int)(oldm == hMainMenu), GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
+    put(g_line);
     SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(0, hWinMenu));
 
-    /* Non-MDI plain window tests: SendMessage and PostMessage. */
+    /* Non-MDI plain window tests with valid and zero handles. */
     put("-- plain window --\r\n");
-    lr = SendMessage(g_plain, WM_MDIACTIVATE, 7, MAKELPARAM(11, 22));
-    wsprintf(g_line, "plain_send_act_ret=0x%08lX\r\n", (unsigned long)lr);
+    lr = SendMessage(g_plain, WM_MDIACTIVATE, 1, MAKELPARAM(g_c1, g_c2));
+    wsprintf(g_line, "plain_send_act_valid_ret=0x%08lX\r\n", (unsigned long)lr);
+    put(g_line);
+    lr = SendMessage(g_plain, WM_MDIACTIVATE, 0, 0);
+    wsprintf(g_line, "plain_send_act_zero_ret=0x%08lX\r\n", (unsigned long)lr);
     put(g_line);
     lr = SendMessage(g_plain, WM_MDIGETACTIVE, 3, MAKELPARAM(4, 5));
     wsprintf(g_line, "plain_send_get_ret=0x%08lX\r\n", (unsigned long)lr);
     put(g_line);
-    lr = SendMessage(g_plain, WM_MDISETMENU, 1, MAKELPARAM(2, 3));
-    wsprintf(g_line, "plain_send_set_ret=0x%08lX\r\n", (unsigned long)lr);
+    lr = SendMessage(g_plain, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, hWinMenu));
+    wsprintf(g_line, "plain_send_set_valid_ret=0x%08lX\r\n", (unsigned long)lr);
+    put(g_line);
+    lr = SendMessage(g_plain, WM_MDISETMENU, 1, 0);
+    wsprintf(g_line, "plain_send_set_ref_ret=0x%08lX\r\n", (unsigned long)lr);
+    put(g_line);
+    lr = SendMessage(g_plain, WM_MDISETMENU, 0, 0);
+    wsprintf(g_line, "plain_send_set_zero_ret=0x%08lX\r\n", (unsigned long)lr);
     put(g_line);
     lr = SendMessage(g_plain, WM_MDIREFRESHMENU, 8, MAKELPARAM(9, 10));
     wsprintf(g_line, "plain_send_ref_ret=0x%08lX\r\n", (unsigned long)lr);
     put(g_line);
-    pok = PostMessage(g_plain, WM_MDIACTIVATE, 7, MAKELPARAM(11, 22));
-    wsprintf(g_line, "plain_post_act_ok=%d\r\n", (int)pok);
+    pok = PostMessage(g_plain, WM_MDIACTIVATE, 1, MAKELPARAM(g_c1, g_c2));
+    wsprintf(g_line, "plain_post_act_valid_ok=%d\r\n", (int)pok);
     put(g_line);
     pump();
+
+    /* PostMessage to client: WM_MDISETMENU, WM_MDIREFRESHMENU, WM_MDIGETACTIVE */
+    {
+        MSG pm;
+        pok = PostMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hAltMenu, hAltWinMenu));
+        wsprintf(g_line, "client_post_setmenu_ok=%d\r\n", (int)pok);
+        put(g_line);
+        if (PeekMessage(&pm, g_client, WM_MDISETMENU, WM_MDISETMENU, PM_REMOVE)) {
+            wsprintf(g_line, "peek_setmenu: wp=%u lo_eq_alt=%d hi_eq_altwin=%d\r\n",
+                     (unsigned)pm.wParam, (int)((HMENU)LOWORD(pm.lParam) == hAltMenu),
+                     (int)((HMENU)HIWORD(pm.lParam) == hAltWinMenu));
+            put(g_line);
+            DispatchMessage(&pm);
+            wsprintf(g_line, "after_dispatch_setmenu: cur_eq_alt=%d\r\n", (int)(GetMenu(frame) == hAltMenu));
+            put(g_line);
+            SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, hWinMenu));
+        }
+        pok = PostMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
+        wsprintf(g_line, "client_post_ref_ok=%d\r\n", (int)pok);
+        put(g_line);
+        pok = PostMessage(g_client, WM_MDIGETACTIVE, 0, 0);
+        wsprintf(g_line, "client_post_get_ok=%d\r\n", (int)pok);
+        put(g_line);
+        pump();
+    }
 
     /* PostMessage to client and directly to child. */
     put("-- postmessage --\r\n");

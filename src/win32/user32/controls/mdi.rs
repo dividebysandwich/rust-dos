@@ -751,16 +751,11 @@ fn set_menu(cpu: &mut Cpu, t: &mut Task, client: u32, frame_menu: u32, window_me
     };
     let frame = parent(cpu, client);
     t.set(R_RESULT, ci.frame_menu);
-    if frame_menu != 0 {
-        if frame_menu == ci.frame_menu {
-            t.set(R_RESULT, frame_menu);
-            return ops;
-        }
-        if ci.maximized != 0 {
-            ops.op(I_RESTORE_MENU, &[frame, ci.maximized]);
-        }
+    let swap_frame = frame_menu != 0 && frame_menu != ci.frame_menu;
+    if swap_frame && ci.maximized != 0 {
+        ops.op(I_RESTORE_MENU, &[frame, ci.maximized]);
     }
-    if window_menu != ci.window_menu && (window_menu != 0 || frame_menu != 0) {
+    if window_menu != ci.window_menu {
         if ci.window_menu != 0 && !ci.children.is_empty() {
             ops.op(I_REFRESH, &[client, ci.window_menu, 0]);
         }
@@ -769,15 +764,12 @@ fn set_menu(cpu: &mut Cpu, t: &mut Task, client: u32, frame_menu: u32, window_me
         }
         with(cpu, client, |ci| ci.window_menu = window_menu);
     }
-    if frame_menu != 0 {
+    if swap_frame {
         ops.call(cpu, "SetMenu", &[frame, frame_menu]);
         with(cpu, client, |ci| ci.frame_menu = frame_menu);
         if ci.maximized != 0 {
             ops.op(I_AUGMENT, &[frame, ci.maximized]);
         }
-        t.set(R_RESULT, ci.frame_menu);
-    } else if ci.maximized != 0 {
-        ops.op(I_AUGMENT, &[frame, ci.maximized]);
     }
     ops
 }

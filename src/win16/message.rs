@@ -1611,9 +1611,15 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut stack = Stack32 {
         top: thunk::scratch32(cpu, 0x400),
     };
-    let (msg, wp, lp) = to32(
-        cpu, args[0], args[1], args[2], args[3], 0, &mut stack, &mut data,
-    );
+    let (msg, wp, lp) = if args[1] == WM_MDIGETACTIVE && is_mdiclient(cpu, args[0]) {
+        // PostMessage returns immediately, so do not queue a temporary scratch
+        // pointer for lpfMaximized (fixtures/probe-win16-mdi).
+        (WM_MDIGETACTIVE, 0, 0)
+    } else {
+        to32(
+            cpu, args[0], args[1], args[2], args[3], 0, &mut stack, &mut data,
+        )
+    };
     let target = user32(cpu, "PostMessageA");
     let ctx = Context::of(cpu);
     thunk::enter32_at(
@@ -1713,7 +1719,8 @@ pub(super) fn posted16(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> 
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
         | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY
-        | WM_MDIACTIVATE | EM_SETSEL | SBM_SETRANGE | SBM_SETRANGEREDRAW => {
+        | WM_MDIACTIVATE | WM_MDISETMENU | WM_MDIREFRESHMENU | EM_SETSEL | SBM_SETRANGE
+        | SBM_SETRANGEREDRAW => {
             let mut stack = Stack16 {
                 ss: 0,
                 base: 0,
