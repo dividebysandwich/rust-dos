@@ -1052,17 +1052,6 @@ const M_DIRECT: u32 = 16;
 /// DefDlgProcA's step after a message box's button called EndDialog.
 const BUTTON_END: u16 = 302;
 
-/// A live modal dialog in the current process. Modeless creation uses
-/// the same task kind without M_MODAL.
-pub(crate) fn modal_dialog_running(cpu: &Cpu) -> bool {
-    let state = &cpu.bus.win32.user;
-    task::any_running(cpu, TASK_DIALOG, |vars| {
-        vars.first() == Some(&K_CREATE)
-            && vars.get(C_MODE).is_some_and(|mode| mode & M_MODAL != 0)
-            && vars.get(V_HWND).is_some_and(|&hwnd| state.is_window(hwnd))
-    })
-}
-
 // DefDlgProcA's variables: the message, the dialog procedure's result
 // and a value a branch keeps.
 const D_MSG: usize = 2;

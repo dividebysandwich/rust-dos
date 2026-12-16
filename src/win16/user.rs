@@ -489,14 +489,20 @@ static APIS: &[Api16] = &[
     rust("GetSystemDebugState", 231, "", get_system_debug_state),
 ];
 
-/// GetSystemDebugState: Windows 98 SE reports the caller's menu loop
-/// and modal dialogs shared by Win16 tasks (probe-win16-system-debug-state).
+/// Win98 SE reports the caller's menu loop and the shared input queue's
+/// active dialog, as seen in fixtures/probe-win16-system-debug-state.
 fn get_system_debug_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    use crate::win32::user32::{dialog, input, menu, window::DESTROYING};
+
     let mut state = 0;
-    if crate::win32::user32::menu::tracking_on_current_thread(cpu) {
+    if menu::tracking_on_current_thread(cpu) {
         state |= 0x01; // SDS_MENU
     }
-    if crate::win32::user32::dialog::modal_dialog_running(cpu) {
+    let user = &cpu.bus.win32.user;
+    let active = input::active(cpu);
+    if dialog::is_dialog(user, active)
+        && user.window(active).is_some_and(|window| window.flags & DESTROYING == 0)
+    {
         state |= 0x08; // SDS_DIALOG
     }
     Some(state)

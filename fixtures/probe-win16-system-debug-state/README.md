@@ -48,9 +48,32 @@ rust-dos-lock shared --name probe-win16-debug-state-scope -- \
     --out results-cross-win98se-86box.txt
 ```
 
-The implementation reads menu tracking on the calling thread and
-modal dialog creation in the shared Win16 process. A modeless
-creation does not qualify as a modal dialog. Explicit Win16
-system-modal windows remain unsupported and are tracked in #4360.
-Task queue absence is unmeasured, and the task-lock control above
-does not establish any nonzero task-lock return.
+## Menu exit, active dialogs, and explicit system modality
+
+A third probe checks the state during popup exit, the initialization
+and destruction of modal and modeless dialogs, and explicit
+system-modal window assignment.
+
+```sh
+rust-dos-lock shared --name probe-win16-debug-state-boundaries -- \
+    python ../../tools/guest_probe.py \
+    --kind windows --image w98se.img \
+    --put 'dbgmore.exe=C:\PRB\DBGMORE.EXE' \
+    --run 'C:\PRB\DBGMORE.EXE' --log 'C:\PRB\DBGMORE.TXT' --done done \
+    --out results-boundary-win98se-86box.txt
+```
+
+The menu flag is set during initialization and idle and clear by
+`WM_EXITMENULOOP`. Both dialogs have a clear flag during
+`WM_INITDIALOG` and `WM_DESTROY`. An active modeless dialog and the
+modal dialog's `WM_CLOSE` handler report `SDS_DIALOG`. The built-in
+implementation uses the caller's menu tracking state and the active
+dialog in the shared Win16 input queue.
+
+Explicit system-modal assignment returns the prior window, activates
+and focuses the selected window, and clears on its destruction.
+A same-task sibling still receives direct and posted messages but
+loses pointer delivery in the probe. A second task can observe the
+modal assignment. Supporting this UI state is tracked in #4360.
+Task queue absence, a nonzero task-lock state, and
+`MB_SYSTEMMODAL` message-box behavior remain unmeasured.

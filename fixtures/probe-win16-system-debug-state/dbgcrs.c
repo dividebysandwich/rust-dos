@@ -29,15 +29,19 @@ static void record(LPCSTR name) {
     put(line);
 }
 
+static void observe_menu(LPCSTR phase) {
+    menu_seen = TRUE;
+    record(phase);
+    WinExec("C:\\PRB\\DBGHELP.EXE menu", SW_HIDE);
+    record("menu-after-helper");
+}
+
 LRESULT CALLBACK _export frame_proc(HWND hwnd, UINT msg, WPARAM wp,
                                            LPARAM lp) {
     if (msg == WM_INITMENUPOPUP) record("menu-init");
     if (msg == WM_ENTERIDLE && wp == MSGF_MENU && !menu_seen) {
         HWND menu = (HWND)LOWORD(lp);
-        menu_seen = TRUE;
-        record("menu-owner");
-        WinExec("C:\\PRB\\DBGHELP.EXE menu", SW_HIDE);
-        record("menu-after-helper");
+        observe_menu("menu-owner");
         if (menu) PostMessage(menu, WM_KEYDOWN, VK_ESCAPE, 0x00010001L);
         PostMessage(hwnd, WM_CANCELMODE, 0, 0);
     }
@@ -53,8 +57,7 @@ void CALLBACK _export close_box(HWND hwnd, UINT msg, UINT id,
     if (!dialog_state) {
         KillTimer(NULL, id);
         if (!menu_seen) {
-            menu_seen = TRUE;
-            record("menu-timer");
+            observe_menu("menu-timer");
         }
         SendMessage(owner, WM_CANCELMODE, 0, 0);
         PostMessage(owner, WM_KEYDOWN, VK_ESCAPE, 0x00010001L);
