@@ -21,8 +21,8 @@
 use super::message::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT};
 use super::sysparams::{self, COLOR_BACKGROUND, COLOR_BTNFACE, COLOR_WINDOW};
 use super::window::{
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
 };
 use super::{
     DESKTOP, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of, set_error, user,
@@ -1823,12 +1823,13 @@ fn begin_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     Next::Done(hdc)
 }
 
-/// Windows 98 SE defers a synchronous transparent paint behind a
-/// visible sibling of the same thread that has a paint of its own.
+/// Windows 98 SE defers a synchronous transparent child paint behind
+/// a visible sibling of the same thread that has a paint of its own.
 /// Either sibling may be transparent. Pending paints of a sibling's
 /// children don't defer this paint.
 fn synchronous_paint_blocked(state: &State, hwnd: u32, window: &Window) -> bool {
-    window.ex_style & WS_EX_TRANSPARENT != 0
+    window.style & WS_CHILD != 0
+        && window.ex_style & WS_EX_TRANSPARENT != 0
         && super::window::siblings_below(state, hwnd).iter().any(|&h| {
             state.window(h).is_some_and(|sibling| {
                 sibling.tid == window.tid && sibling.style & WS_VISIBLE != 0 && needs_paint(sibling)
