@@ -1360,7 +1360,19 @@ pub fn get_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDPARAMS);
     };
     let (vtable, id) = hr!(ddraw_of(cpu, this));
-    let size = hr!(surface::desc_size(cpu, desc, super::version(vtable)));
+    if desc == 0 || !cpu.bus.guest_probe(desc, 4, false) {
+        return Some(DDERR_INVALIDPARAMS);
+    }
+    let size = cpu.bus.guest_read_32(desc);
+    if !matches!(size, 108 | 124) {
+        return Some(DDERR_INVALIDPARAMS);
+    }
+    // Windows writes the caller's buffer size, while dwSize reports
+    // the structure size associated with the interface version.
+    let reported_size = if super::version(vtable) >= 4 { 124 } else { 108 };
+    if !cpu.bus.guest_probe(desc, size as usize, true) {
+        return Some(DDERR_INVALIDPARAMS);
+    }
     let (w, h, bpp, pitch) = if is_card(cpu, id) {
         voodoo::current(cpu)
     } else {
@@ -1381,6 +1393,7 @@ pub fn get_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ..surface::Desc::default()
     };
     d.write(cpu, desc, size);
+    cpu.bus.guest_write_32(desc, reported_size);
     Some(DD_OK)
 }
 

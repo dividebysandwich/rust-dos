@@ -72,7 +72,7 @@ crate::state_fields!(MciWndTimer {
 
 /// The W32 section's version that saves MCIWnd active/inactive timer
 /// intervals (`State::mciwnd_timers`).
-pub const MCIWND_TIMERS_SAVED: u16 = 185;
+pub const MCIWND_TIMERS_SAVED: u16 = 192;
 
 /// The W32 section's version that saves the palettes the codecs were
 /// given (`State::palettes`). An older state's handles load with none,
