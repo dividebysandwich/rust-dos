@@ -1685,7 +1685,10 @@ fn transparent_target(state: &State, m: &Msg) -> bool {
 }
 
 /// A filtered GetMessage can wake for a mouse message whose definitive
-/// client or non-client ID depends on the replacement window's reply.
+/// client or non-client ID depends on the replacement window's reply. It
+/// matches what `take_queued_input` takes: no click for a window that
+/// takes none, and a move for a disabled window as it was retargeted,
+/// since that window isn't asked.
 fn input_may_match(state: &State, tid: u32, key_queue: u32, f: &Filter, m: &Msg) -> bool {
     if qs_of(m.message) == QS_KEY {
         // A key no window takes is still there until a read throws it
@@ -1701,13 +1704,12 @@ fn input_may_match(state: &State, tid: u32, key_queue: u32, f: &Filter, m: &Msg)
     let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y) else {
         return false;
     };
-    if state
-        .window(hwnd)
-        .is_some_and(|w| w.style & super::window::WS_DISABLED != 0)
-    {
+    let target = super::input::retarget_mouse(state, m.clone(), hwnd);
+    if qs_of(target.message) == QS_MOUSEBUTTON && super::input::takes_no_clicks(state, hwnd) {
         return false;
     }
-    f.wants_window(state, hwnd) && wants_input_message(f, m.message, true)
+    let asks = super::input::asks_hit_test(state, &target);
+    f.wants_window(state, hwnd) && wants_input_message(f, target.message, asks)
 }
 
 // A raw key whose original window was destroyed still belongs to the
@@ -1838,13 +1840,12 @@ fn take_queued_input(
         // so a filter for client clicks gets a click on a caption that
         // the program says is client area (probe-input-state/routes3.c,
         // "wp caption as client, left first"). A message the call asked
-        // about already and passed over isn't asked again (`asked`).
-        let ask_first = asked.is_some_and(|asked| {
-            super::input::is_hit_tested(candidate.message)
-                && super::input::asks_hit_test(state, candidate)
-                && !asked.contains(candidate)
-        });
-        if !wants_input_message(&f, candidate.message, retargeted || ask_first) {
+        // about already and passed over isn't asked again (`asked`). A
+        // disabled window isn't asked, so a move retargeted to one keeps
+        // the part `retarget_mouse` found.
+        let asks = super::input::asks_hit_test(state, candidate);
+        let ask_first = asks && asked.is_some_and(|asked| !asked.contains(candidate));
+        if !wants_input_message(&f, candidate.message, (retargeted && asks) || ask_first) {
             i += 1;
             continue;
         }
@@ -2410,10 +2411,12 @@ fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Opti
 /// (probe-input-state/routes3.c, "transparent child over sibling" and
 /// "transparent child, no sibling"). A click for a disabled window there
 /// goes as `take_queued_input` says (routes3.c, "own transparent over
-/// disabled"). With none of the thread's windows there, the message is
-/// thrown away, also by a peek that leaves messages in the queue, and
-/// the key state takes it as if read (queues.c, "foreign right";
-/// routes3.c, "foreign below, peek, read").
+/// disabled"). A move for a disabled window there goes to it unasked, as
+/// one over it does: a disabled window ends the search and isn't asked
+/// (`input::asks_hit_test`). With none of the thread's windows there, the
+/// message is thrown away, also by a peek that leaves messages in the
+/// queue, and the key state takes it as if read (queues.c, "foreign
+/// right"; routes3.c, "foreign below, peek, read").
 fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> Option<Next> {
     let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_TESTED + k));
     let m = Msg::from_words(&w);
@@ -2422,7 +2425,7 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> O
     let remove = t.var(GET_REMOVE) != 0;
     let retargeted = t.var(GET_RETARGETED) != 0;
     let hit = answer.unwrap_or(super::input::HTTRANSPARENT);
-    if hit == super::input::HTTRANSPARENT && (answer.is_some() || retargeted) {
+    if answer == Some(super::input::HTTRANSPARENT) {
         let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y) else {
             if remove {
                 state.queue_mut(tid).input_removed(m.message);
@@ -2449,10 +2452,14 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> O
             t.step = 0;
             return None;
         }
+        let asks = super::input::asks_hit_test(state, &next);
         for (k, word) in next.words().into_iter().enumerate() {
             t.set(GET_TESTED + k, word);
         }
         t.set(GET_RETARGETED, 1);
+        if !asks {
+            return hit_answered(cpu, t, tid, None);
+        }
         let lp = super::make_long(m.x, m.y);
         return Some(super::window::send(cpu, hwnd, WM_NCHITTEST, 0, lp, 8));
     }
@@ -4973,6 +4980,60 @@ pub(crate) mod tests {
                 assert_eq!(state.input.key(0x02) & 0x80, down, "{case}: the key state");
             }
         }
+    }
+
+    /// A move that a window passes on with HTTRANSPARENT to a disabled
+    /// window of the thread below it goes to that window unasked, as a
+    /// move over the disabled window does: the search for the window
+    /// below ends at a disabled one (`window::behind_transparent`), which
+    /// isn't asked about the point (`input::asks_hit_test`). The disabled
+    /// window was asked.
+    #[test]
+    fn a_transparent_window_passes_a_move_to_a_disabled_window_unasked() {
+        use super::super::input::HTTRANSPARENT;
+        use super::super::window::{WS_DISABLED, WS_VISIBLE, Window};
+        use crate::win32::gdi32::Rect;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1]);
+        let screen = Rect::new(0, 0, 400, 350);
+        let window = |parent, style| Window {
+            rect: screen,
+            client: screen,
+            style: WS_VISIBLE | style,
+            parent,
+            tid: 1,
+            ..Window::default()
+        };
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(window(0, 0)), Some(DESKTOP));
+        let below = state.new_window(window(DESKTOP, 0)).expect("a window");
+        let top = state.new_window(window(DESKTOP, 0)).expect("a window");
+        state.window_mut(below).unwrap().style |= WS_DISABLED;
+        state.window_mut(DESKTOP).unwrap().children = vec![top, below];
+        state.desktop = true;
+        state.queue_mut(1).input.push_back(Msg {
+            hwnd: top,
+            message: WM_MOUSEMOVE,
+            x: 100,
+            y: 100,
+            ..Msg::default()
+        });
+        let mut t = Task::default();
+        t.set(GET_MSG, 0x11000);
+        t.set(GET_FLAGS, PM_REMOVE);
+        let asked = |next: &Next| match next {
+            Next::Call { args, step, .. } if args[1] == WM_NCHITTEST => Some((args[0], *step)),
+            _ => None,
+        };
+        let Some((hwnd, step)) = asked(&get_step(&mut cpu, &mut t, 0)) else {
+            panic!("the window at the point is asked first");
+        };
+        assert_eq!(hwnd, top);
+        t.step = step;
+        let next = get_step(&mut cpu, &mut t, HTTRANSPARENT);
+        assert_eq!(asked(&next), None, "the disabled window isn't asked");
+        assert_eq!(cpu.bus.guest_read_32(0x11000), below, "the move's window");
+        assert_eq!(cpu.bus.guest_read_32(0x11004), WM_MOUSEMOVE);
     }
 
     /// A peek filtered to WM_LBUTTONDOWN asks the window of a click
