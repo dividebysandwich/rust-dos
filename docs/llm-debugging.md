@@ -107,13 +107,14 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
 
 **Use release.** Build with `cargo build --release` and run
 `$CARGO_TARGET_DIR/release/rust-dos`. The game check (step 3 in
-AGENTS.md), comparisons and timings always use release.
+AGENTS.md), comparisons, timings and the probe runs whose results go
+into a pull request always use release.
 
 While you reproduce a bug and iterate on a fix, you may use dev
 (`cargo build --bin rust-dos`) instead, but only if all four answers
-below are yes. Ask them at the start, and again after your third
-release rebuild for the same bug. Never build or run both profiles to
-compare them.
+below are yes. Ask them at the start, again when you begin a loop that
+edits the code and reruns a probe, and after your third release rebuild
+for the same bug. Never build or run both profiles to compare them.
 
 1. **Is dev cheap to build?** Yes if you already ran
    `cargo build --bin rust-dos` in this slot during this task: the
@@ -123,15 +124,18 @@ compare them.
    repay the first dev build, which compiles every dependency (3 to 11
    minutes). Otherwise no. Don't go by the files in `debug/`: `cargo
    test` puts a test build of `rust-dos` there too.
-2. **Can dev keep up with this program?** It depends on how busy the
-   guest keeps the host, not on the system it runs. Yes for a program
-   that mostly waits, such as a probe on the built-in Windows or DOS,
-   for a protected-mode DOS program (it runs on the recompiler) and for
-   a real-mode program at low fixed cycles, about 10,000. No for a
-   program that calls the built-in Windows in a tight loop or does real
-   game work on it, for software 3dfx or ToadForce drawing, and for a
-   real-mode program at high cycles. Where you can't tell, run the
-   keep-up check below once before you rely on dev. This holds with
+2. **Can dev keep up with this program?** It turns on how much work the
+   emulator's own Rust code does for it (the interpreter, the built-in
+   Windows and software drawing), whichever system it runs on. Yes for
+   a program that mostly waits, sleeping, yielding or blocked in a
+   message wait between its steps, as the probes on the built-in
+   Windows in the second study below do; for a protected-mode DOS
+   program (it runs on the recompiler); and for a real-mode program at
+   low fixed cycles, about 10,000. No for a program that calls the
+   built-in Windows in a loop that doesn't wait, as NFL Football did in
+   that study, or that does game work on it, even at a menu (Wages of
+   War's in the first study); for software 3dfx or ToadForce drawing;
+   and for a real-mode program at high cycles. This holds with
    `--deterministic` too: a slow run there still shows the bug, but
    every replay takes as many times longer.
 3. **Does the bug avoid code that dev runs differently?** Dev panics on
@@ -155,6 +159,11 @@ You may also use dev when you need a debugger with full symbols.
   emulated time is less than 0.95 of the wall time, dev falls behind.
   Don't check under `cycles=auto`: `auto` slows the guest down to match
   the host, so the ratio looks fine even when dev is too slow.
+  `tools/guest_probe.py` runs rust-dos at `auto` with no debug server,
+  so check a probe once by hand: start dev with the probe's files as
+  its drive, its line in `[autoexec]`, the settings that the script
+  gives rust-dos (`RUST_DOS_EMULATOR`), a fixed `--cycles` and
+  `--debug-server 127.0.0.1:0`.
 - If it falls behind, switch to release and stay there. A run that falls
   behind gives the program other timing, so a sound or timer bug can
   hide and a broken fix can look like it works.
@@ -208,18 +217,19 @@ figure is the lowest ratio of emulated to wall time over windows of
 | `fixtures/probe-input-state` `routes3.c` (Win32) | 0.99 | 1.00 |
 | `fixtures/probe-input-state` `user16.c` (Win16) | 0.97 | 1.00 |
 | `fixtures/probe-ddraw-coop-level` (DirectDraw) | 0.97 | 1.00 |
-| NFL Football for Windows, its `GetInputState` loop on main | 0.004 | 0.066 |
+| NFL Football for Windows, its `GetInputState` loop before #4013 | 0.004 | 0.066 |
 
 An AVI probe (`fixtures/probe-avi-read-convenient`) and a DOS probe
-(`fixtures/probe-delete-running-program`) finished in the same wall
-time in both builds. Every probe printed the same output in both. The
-probes wait on timers and messages, so dev used 2 to 9 s of processor
-time over runs of 45 to 86 s; NFL's loop, about 3 million calls a
-second into the built-in Windows, kept the host busy in both. A full
-dev build, dependencies included, took 240 s, and after a one-line
-change to `src/win32/user32/message.rs` dev rebuilt in 27 s and release
-in 327 s. So a probe loop saves about 5 minutes on each rebuild and
-pays for the first dev build after one change.
+(`fixtures/probe-delete-running-program`) ended after 1.6 and 0.5 s in
+both builds, too soon for a window of 5 seconds. Every probe printed
+the same output in both. The probes wait on timers and messages, so
+dev used 2 to 9 s of processor time over runs of 45 to 86 s; NFL's loop,
+about 3 million `GetInputState` calls for each second of emulated time,
+kept the host busy in both. A full dev build, dependencies included,
+took 240 s, and after a one-line change to `src/win32/user32/message.rs`
+dev rebuilt in 27 s and release in 327 s. So a probe loop saves about
+5 minutes on each rebuild and pays for the first dev build after one
+change.
 
 All examples below use `H=localhost:8086` and `J='-H content-type:application/json'`.
 
