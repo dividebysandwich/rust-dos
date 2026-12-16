@@ -1108,13 +1108,15 @@ and Smart Steps 1st to 4th Grade.
   videos don't play. The game needs no registry keys: it starts at
   800x600 in 16 bits without them, and its Options set the rest. On the
   ToadForce it plays the first island, and saves and loads.
-* **Fields of Fire: War Along the Mohawk**: an 800x600 desktop, the default,
-  for the setup as well as the game, which checks the desktop's size. The
-  disc image goes on D:, and C: is an empty folder before the first start.
-  The disc's `SETUP.EXE` (InstallShield) runs on the built-in Windows: pick
-  the Complete install into its default folder, which `game=` below names,
-  and untick the readme and DirectX 5 at the end ([running the setup on
-  first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`, the
+  default, for the setup as well as the game, which checks the desktop's
+  size; the profile's line keeps it over a `640x480` the configuration file
+  may have. The disc image goes on D:, and C: is an empty folder before the
+  first start. The disc's `SETUP.EXE` (InstallShield) runs on the built-in
+  Windows: pick the Complete install into its default folder, which `game=`
+  below names, and untick the readme and DirectX 5 at the end
+  ([running the setup on first
+  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -1126,6 +1128,7 @@ and Smart Steps 1st to 4th Grade.
   cpu=pentium_ii
   memsize=64
   win32_version=98se
+  win32_desktop=800x600
 
   [drives]
   C=~/game-files/fields-of-fire/installed
@@ -1136,7 +1139,7 @@ and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
-* **Future Cop: L.A.P.D.**: `win32_depth=16`, and an 800x600 desktop.
+* **Future Cop: L.A.P.D.**: `win32_depth=16` and `win32_desktop=800x600`.
   The menu draws in a window, in the desktop's format, and its picture
   loader takes only 16 bits a pixel: on a deeper desktop, such as the 32
   bits of the [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes
@@ -1163,6 +1166,7 @@ and Smart Steps 1st to 4th Grade.
   memsize=128
   win32_version=98se
   win32_depth=16
+  win32_desktop=800x600
 
   [drives]
   C=~/game-files/future-cop/installed

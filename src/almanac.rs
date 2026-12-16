@@ -658,20 +658,21 @@ pub fn with_drives_pregap<'a>(
 /// size where it is the recommended version's (`DesktopSize::for_version`).
 ///
 /// A recommended 640x480 beside Windows 95 is left out, and the desktop
-/// is `base`'s: until 800x600 became Windows 95's default, after 1.10.2,
-/// every report sent the 640x480 it had, so nearly all of these are that
-/// old default, not a size the game needed. A game that needs 640x480
-/// under 95 sets it in its profile.
+/// is `base`'s (`without_old_desktop`). A game that needs 640x480 under
+/// 95 sets it in its profile.
 pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Settings {
+    let clean = |t: &str| !t.is_empty() && !t.contains(['\n', '\r', '[', ']', '=']);
+    let taken = settings
+        .iter()
+        .copied()
+        .filter(|s| known(&s.section, &s.key) && clean(&s.value))
+        .collect();
     let mut sections: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for s in settings {
-        let clean = |t: &str| !t.is_empty() && !t.contains(['\n', '\r', '[', ']', '=']);
-        if known(&s.section, &s.key) && clean(&s.value) {
-            sections
-                .entry(s.section.as_str())
-                .or_default()
-                .push(format!("{}={}", s.key, s.value.trim()));
-        }
+    for s in without_old_desktop(taken, base.win32_version) {
+        sections
+            .entry(s.section.as_str())
+            .or_default()
+            .push(format!("{}={}", s.key, s.value.trim()));
     }
     let mut text = config::update_text("", &Settings::default(), base, &[], home);
     for (section, lines) in sections {
@@ -686,22 +687,55 @@ pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Set
     {
         layered.memsize = None;
     }
-    let old_default = settings
-        .iter()
-        .rev()
-        .find(|s| {
-            s.section.trim().eq_ignore_ascii_case("emulator")
-                && config::renamed(&s.section, s.key.trim()).eq_ignore_ascii_case("win32_desktop")
-        })
-        .is_some_and(|s| config::DesktopSize::parse(&s.value) == Some(config::DesktopSize::Vga));
-    if old_default && layered.win32_version == config::WindowsVersion::Win95 {
-        layered.win32_desktop = base.win32_desktop;
-    }
     let version_size = config::DesktopSize::for_version(layered.win32_version);
     if base.win32_desktop.is_none() && layered.win32_desktop == Some(version_size) {
         layered.win32_desktop = None;
     }
     layered
+}
+
+/// `settings`, a recommendation's, without their desktop's size where it
+/// is 640x480 beside Windows 95: until 800x600 became Windows 95's
+/// default, after 1.10.2, every report sent the 640x480 it had, so
+/// nearly all of these are that old default, not a size the game needed.
+/// The size and the version are each the last of their lines that the
+/// configuration's parser takes, as in a file; `version` is the one the
+/// game runs under where no line names one. Whatever takes an almanac's
+/// settings goes through this: `layer`, and make-config, which writes
+/// them into a profile, where a 640x480 would pin the old size.
+pub fn without_old_desktop(
+    settings: Vec<&Setting>,
+    version: config::WindowsVersion,
+) -> Vec<&Setting> {
+    fn is(s: &Setting, key: &str) -> bool {
+        s.section.trim().eq_ignore_ascii_case("emulator")
+            && config::renamed(&s.section, s.key.trim()).eq_ignore_ascii_case(key)
+    }
+    let version = settings
+        .iter()
+        .rev()
+        .filter(|s| is(s, "win32_version"))
+        .find_map(|s| config::WindowsVersion::parse(&s.value))
+        .unwrap_or(version);
+    // `auto` is a size the parser takes too: the version's.
+    let desktop = settings
+        .iter()
+        .rev()
+        .filter(|s| is(s, "win32_desktop"))
+        .find_map(|s| match config::DesktopSize::parse(&s.value) {
+            Some(size) => Some(Some(size)),
+            None if s.value.trim().eq_ignore_ascii_case("auto") => Some(None),
+            None => None,
+        });
+    let old = desktop == Some(Some(config::DesktopSize::Vga));
+    if old && version == config::WindowsVersion::Win95 {
+        settings
+            .into_iter()
+            .filter(|s| !is(s, "win32_desktop"))
+            .collect()
+    } else {
+        settings
+    }
 }
 
 /// How long a program waits for the almanac at most, in the host's time:
@@ -1621,6 +1655,49 @@ mod tests {
         };
         let layered = layer(&base, &[&win98se, &svga], None);
         assert_eq!(layered.win32_desktop, Some(DesktopSize::Svga));
+    }
+
+    /// make-config writes an almanac's settings into a profile without
+    /// `layer`: Windows 95's old 640x480 is left out there too, by the
+    /// recommended version, else the one given, and by the last line the
+    /// configuration's parser takes of each.
+    #[test]
+    fn the_old_windows_95_desktop_is_left_out_of_a_recommendation() {
+        use crate::config::WindowsVersion::{Win95, Win98Se};
+        let setting = |key: &str, value: &str| Setting {
+            section: "emulator".into(),
+            key: key.into(),
+            value: value.into(),
+        };
+        let lines = |settings: Vec<&Setting>| -> Vec<String> {
+            settings
+                .iter()
+                .map(|s| format!("{}={}", s.key, s.value))
+                .collect()
+        };
+        let (win95, win98se) = (
+            setting("win32_version", "95"),
+            setting("win32_version", "98se"),
+        );
+        let vga = setting("win32_desktop", "640x480");
+        let cpu = setting("cpu", "pentium");
+        let kept = without_old_desktop(vec![&win95, &vga, &cpu], Win98Se);
+        assert_eq!(lines(kept), ["win32_version=95", "cpu=pentium"]);
+        assert_eq!(without_old_desktop(vec![&win98se, &vga], Win95).len(), 2);
+        // No version line: the one given.
+        assert!(without_old_desktop(vec![&vga], Win95).is_empty());
+        assert_eq!(without_old_desktop(vec![&vga], Win98Se).len(), 1);
+        // A value the parser doesn't take leaves the line before it.
+        let huge = setting("win32_desktop", "huge");
+        assert!(without_old_desktop(vec![&vga, &huge], Win95).is_empty());
+        let nt = setting("win32_version", "nt");
+        assert_eq!(
+            without_old_desktop(vec![&win98se, &nt, &vga], Win95).len(),
+            3
+        );
+        // auto after it is the version's size, not 640x480.
+        let auto = setting("win32_desktop", "auto");
+        assert_eq!(without_old_desktop(vec![&vga, &auto], Win95).len(), 2);
     }
 
     /// A recommendation that sets the CPU or the display adapter and no
