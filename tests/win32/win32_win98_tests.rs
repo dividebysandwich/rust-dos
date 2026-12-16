@@ -4152,3 +4152,220 @@ fn a_directory_in_a_buffer_the_program_cant_reach_fails_the_call() {
     let (code, text) = run(Win98Se, "directory_buffer", exe);
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
+
+#[test]
+fn console_title_a_reads_the_title_set_by_the_guest() {
+    let names = [
+        "SetConsoleTitleA",
+        "GetConsoleTitleA",
+        "FreeConsole",
+        "SetLastError",
+        "GetLastError",
+        "AllocConsole",
+        "CreateFileA",
+        "SetStdHandle",
+        "GetStdHandle",
+        "GetConsoleMode",
+    ];
+    let data = b"TitleProbe\0.............NUL\0";
+    let exe = program(&[("KERNEL32.DLL", &names)], data, |a, l| {
+        let fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 2, 10)?;
+        expect_dword(a, fail, 3, l.at(11), u32::from_le_bytes(*b"Titl"))?;
+        expect_dword(a, fail, 4, l.at(15), u32::from_le_bytes(*b"ePro"))?;
+        expect_dword(a, fail, 5, l.at(19), u32::from_le_bytes(*b"be\0."))?;
+
+        // Win98 SE fills a short buffer without writing a terminator.
+        a.mov(dword_ptr(l.at(11)), 0x2e2e_2e2e)?;
+        a.push(3)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 6, 3)?;
+        expect_dword(a, fail, 7, l.at(11), u32::from_le_bytes(*b"Tit."))?;
+
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 8, 1)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 9, 0)?;
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 10, 0)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 11, 1)?;
+        expect_dword(a, fail, 12, l.at(11), u32::from_le_bytes(*b"Tit."))?;
+
+        // Redirected standard output does not attach a console.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(3)?;
+        a.push(0)?;
+        a.push(3)?;
+        a.push(0xc000_0000u32)?;
+        a.push(l.at(24) as u32)?;
+        a.call(l.import(6))?;
+        a.mov(ebx, 13)?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.mov(esi, eax)?;
+        a.push(eax)?;
+        a.push(-11)?;
+        a.call(l.import(7))?;
+        expect_eax(a, fail, 14, 1)?;
+
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 15, 0)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 16, 1)?;
+
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.call(l.import(5))?;
+        expect_eax(a, fail, 17, 1)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 18, 4660)?;
+        a.push(-11)?;
+        a.call(l.import(8))?;
+        a.mov(ebx, 19)?;
+        a.cmp(eax, esi)?;
+        a.jne(fail)?;
+        a.push(l.at(11) as u32)?;
+        a.push(eax)?;
+        a.call(l.import(9))?;
+        expect_eax(a, fail, 20, 0)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 21, 6)?;
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 22, 1)?;
+        expect_dword(a, fail, 23, l.at(11), u32::from_le_bytes(*b"T\0t."))?;
+
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 24, 1)?;
+        a.push(-11)?;
+        a.call(l.import(8))?;
+        a.mov(ebx, 25)?;
+        a.cmp(eax, esi)?;
+        a.jne(fail)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "console_title_a", exe);
+    assert_eq!(code, 0, "console title check {code} failed: {text}");
+}
+
+/// A console child changes its parent's title only if it shares the
+/// console. A suspended child does not change it until it runs.
+#[test]
+fn console_titles_follow_child_console_attachment() {
+    let child_names = ["GetConsoleTitleA", "SetConsoleTitleA", "GetLastError"];
+    let child = |title: &[u8; 4], attached: bool| {
+        let data = b"Kid\0....";
+        program(&[("KERNEL32.DLL", &child_names)], data, |a, l| {
+            let fail = a.create_label();
+            a.push(4)?;
+            a.push(l.at(4) as u32)?;
+            a.call(l.import(0))?;
+            let len = if attached {
+                title.iter().position(|&byte| byte == 0).unwrap() as u32
+            } else {
+                0
+            };
+            expect_eax(a, fail, 1, len)?;
+            expect_dword(a, fail, 2, l.at(4), u32::from_le_bytes(*title))?;
+            a.push(l.at(0) as u32)?;
+            a.call(l.import(1))?;
+            expect_eax(a, fail, 3, u32::from(attached))?;
+            if !attached {
+                a.call(l.import(2))?;
+                expect_eax(a, fail, 4, 1)?;
+            }
+            end_checks(a, fail)
+        })
+    };
+    let names = [
+        "CreateProcessA",
+        "ResumeThread",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "SetConsoleTitleA",
+        "GetConsoleTitleA",
+    ];
+    let mut data = [0; 128];
+    data[..24].copy_from_slice(b"c.EXE\0N.EXE\0D.EXE\0New\0\0\0");
+    data[24..28].copy_from_slice(b"Dad\0");
+    data[32] = 68; // STARTUPINFOA
+    let exe = program(&[("KERNEL32.DLL", &names)], &data, |a, l| {
+        let fail = a.create_label();
+        let read_title = |a: &mut CodeAssembler, check, title| {
+            a.push(4)?;
+            a.push(l.at(28) as u32)?;
+            a.call(l.import(5))?;
+            expect_eax(a, fail, check, 3)?;
+            expect_dword(a, fail, check, l.at(28), u32::from_le_bytes(title))
+        };
+        for (check, name, flags, expected) in [
+            (10, 0, 4, *b"Kid\0"),  // CREATE_SUSPENDED
+            (20, 6, 16, *b"Dad\0"), // CREATE_NEW_CONSOLE
+            (30, 12, 8, *b"Dad\0"), // DETACHED_PROCESS
+        ] {
+            a.push(l.at(24) as u32)?;
+            a.call(l.import(4))?;
+            expect_eax(a, fail, check, 1)?;
+            if flags == 16 {
+                a.mov(dword_ptr(l.at(44)), l.at(18) as u32)?; // lpTitle
+            } else {
+                a.mov(dword_ptr(l.at(44)), 0)?;
+            }
+            a.push(l.at(100) as u32)?; // PROCESS_INFORMATION
+            a.push(l.at(32) as u32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(flags)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(l.at(name) as u32)?;
+            a.call(l.import(0))?;
+            expect_eax(a, fail, check + 1, 1)?;
+            if flags == 4 {
+                read_title(a, check + 2, *b"Dad\0")?;
+                a.push(dword_ptr(l.at(104)))?;
+                a.call(l.import(1))?;
+                expect_eax(a, fail, check + 3, 1)?;
+            }
+            a.push(-1)?;
+            a.push(dword_ptr(l.at(100)))?;
+            a.call(l.import(2))?;
+            expect_eax(a, fail, check + 4, 0)?;
+            a.push(l.at(116) as u32)?;
+            a.push(dword_ptr(l.at(100)))?;
+            a.call(l.import(3))?;
+            expect_eax(a, fail, check + 5, 1)?;
+            expect_dword(a, fail, check + 6, l.at(116), 0)?;
+            read_title(a, check + 7, expected)?;
+        }
+        end_checks(a, fail)
+    });
+    let children = [
+        ("C.EXE", child(b"c\0..", true)),
+        ("N.EXE", child(b"New\0", true)),
+        ("D.EXE", child(b"....", false)),
+    ];
+    let (code, text) = run_with(Win98Se, "console_title_child", exe, &children);
+    assert_eq!(code, 0, "console title child check {code} failed: {text}");
+}

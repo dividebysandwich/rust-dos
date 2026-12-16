@@ -118,6 +118,10 @@ pub enum Kind {
         reader: Option<u32>,
         pending: Vec<(u32, u32)>,
     },
+    /// A console's title, held by each attached process.
+    Console {
+        title: Vec<u8>,
+    },
 }
 
 /// A file or directory a search found, as WIN32_FIND_DATA has it.
@@ -409,7 +413,7 @@ pub fn resolve(cpu: &mut Cpu, handle: u32) -> Option<u32> {
 pub fn waitable(cpu: &mut Cpu, handle: u32) -> Option<u32> {
     let id = resolve(cpu, handle)?;
     match objects(cpu).get(id)?.kind {
-        Kind::PipeRead { .. } | Kind::PipeWrite { .. } => None,
+        Kind::PipeRead { .. } | Kind::PipeWrite { .. } | Kind::Console { .. } => None,
         _ => Some(id),
     }
 }
@@ -452,6 +456,7 @@ crate::win32::state_variants!(Kind {
     Vxd { name, unload },
     PipeRead { writer, capacity, data, head },
     PipeWrite { reader, pending },
+    Console { title },
 });
 crate::state_fields!(FindEntry {
     attributes,

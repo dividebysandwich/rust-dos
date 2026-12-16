@@ -211,6 +211,7 @@ fn done(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) {
 /// entry points: each learns that the process starts, those a DLL
 /// imports from before it, then the program's entry point (in EAX) runs.
 pub(super) fn process_start(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    super::console::apply_startup_title(cpu);
     let entry = cpu.eax();
     let bases: Vec<u32> = process(cpu)
         .modules
