@@ -25,20 +25,36 @@ and accelerates through the opening of the race. Deterministic mode
 draws the Voodoo3 in software. It covers the startup mode query and
 opening race. The final stop is during the opening lap.
 
+The launcher and renderer selection waits use their stable frame hashes.
+The later waits follow the release's guest code at the notice's keyboard
+poll, menu cursor recentering and race CD playback. The installed EXE
+hash identifies the addresses used by those waits.
+
 In `c0a480b40b797dd6dcec3bd8985be846c580b4a1`, the game makes one
 `IDirectDraw4::GetDisplayMode` query with a 108-byte description
 (#4336, #4339). The Win32 log shows success, then
 `IDirect3DDevice2_DrawPrimitive` and `Surface_Flip` calls. The
-`activity.flips` counter adds 11 between 150 s and 156 s, reaching
-822 from power-on. The merge build and the separately built reviewed
-head of #4339 match at every stop.
+`activity.flips` counter adds 12 between six and twelve emulated
+seconds after race music starts, reaching 521 from power-on. The
+merge build and the separately built reviewed head of #4339 match at
+every stop. Earlier main from before #4339 exits at renderer startup.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 6000 | 6000000000 | 359901024 | `1353e98ad9947426454b34dabb1dc701` | `54cfcec428f64e2a71bfe6567e6ce747` | 0 |
-| 9000 | 9000000016 | 366541420 | `1aa86a492465824a3b34e773fd2e2e37` | `e6cd9d53e2ef354a113d502736e32726` | 0 |
-| 16000 | 16000000016 | 366754834 | `b51a10493295171c22c46cedc2200d9a` | `b23b1d0fd93c364764b5f20cde2b5e95` | 32767 |
-| 100000 | 100000000000 | 4807235793 | `d296094aa8fbbd4ee5160cbb41882cc7` | `a8cab9de5a39c5ed9b2a90bfa6864ef2` | 32768 |
-| 120000 | 120000000000 | 6005566747 | `479d53bbe656179e5333ce2b86714f56` | `b283da6b21b1966308de01d793acf388` | 19938 |
-| 150000 | 150000000000 | 7786413214 | `2b73b099d8a205bc6e1e678aa4c73812` | `180ae03f333d09556db4a9a20aa28ae3` | 32768 |
-| 156000 | 156000000000 | 8145037728 | `2655a6d4499244dbee64d063c88fe394` | `8822712dd9eba91c0c72bbaa2fbf100a` | 25949 |
+| 1000 | 1000000000 | 59905119 | none | `c719daf1000aa1d609f023a81c6fb062` | 0 |
+| launcher+500 | 1510000000 | 90504714 | `1353e98ad9947426454b34dabb1dc701` | `c85e6dda3d09f854e8158a2b1351e4a4` | 0 |
+| renderer+500 | 2130000016 | 97139645 | `1aa86a492465824a3b34e773fd2e2e37` | `90a0228a59783b20f6591811c157d5aa` | 0 |
+| fullscreen+1500 | 3750000016 | 97332130 | `b51a10493295171c22c46cedc2200d9a` | `f0b79b48eb9d952ce8e831255c4b8ca2` | 11855 |
+| notice-input+8000 | 70510000000 | 3181160796 | `a7ca56226fdab91ca097e38c1baeb5cc` | `97391d7dc85dacd6c4f8de531fdb200e` | 32768 |
+| menu-cursor+3500 | 76560000000 | 3542642312 | `752052133c3b68595633a9fc2391f48c` | `08968cb6956645ae305b21f850733342` | 22001 |
+| race-music+6000 | 88830000000 | 4263531935 | `70d48a86f451e7782d2dca26216736fd` | `a4e02f5af5ae1b5ee1c679146e3d3e92` | 32768 |
+| race-music+12000 | 94830000000 | 4622013691 | `2eed75f9e5db9fd49a4140c5ac7e985c` | `d27a74c2b98db57afccf90889f7c0304` | 29329 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| launcher | wait_frame | 1010000000 | 60505119 | 0 |
+| renderer | wait_frame | 1630000016 | 97138492 | 10 |
+| fullscreen | wait_mode | 2250000000 | 97300012 | 9 |
+| notice-input | wait_address | 62510000000 | 2701190625 | 58749 |
+| menu-cursor | wait_address | 73060000000 | 3332680042 | 2470 |
+| race-music | wait_address | 82830000000 | 3904912455 | 6190 |
