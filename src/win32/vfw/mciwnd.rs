@@ -306,19 +306,25 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
     if res != 0 {
         return res;
     }
-    put_zoomed_dest(cpu, hwnd);
+    if cpu
+        .bus
+        .win32
+        .user
+        .window(hwnd)
+        .is_some_and(|w| w.style & MCIWNDF_NOAUTOSIZEMOVIE != 0)
+    {
+        put_zoomed_dest(cpu, hwnd);
+    }
     0
 }
 
-/// Set the destination rect to the zoomed movie size when
-/// MCIWNDF_NOAUTOSIZEMOVIE is set (fixtures/probe-mciwnd-create:
-/// open() and MCIWNDM_SETZOOM both apply the zoomed dest size even when
-/// MCIWNDF_NOAUTOSIZEMOVIE and MCIWNDF_NOAUTOSIZEWINDOW are set).
+/// Set the destination rect to the zoomed movie size
+/// (fixtures/probe-mciwnd-create: open() sets it when MCIWNDF_NOAUTOSIZEMOVIE
+/// is set, and MCIWNDM_SETZOOM always sets it regardless of flags or whether
+/// the window resized).
 fn put_zoomed_dest(cpu: &mut Cpu, hwnd: u32) {
     if let Some(i) = device(cpu, hwnd)
         && is_video(cpu, i)
-        && let Some(win) = cpu.bus.win32.user.window(hwnd)
-        && win.style & MCIWNDF_NOAUTOSIZEMOVIE != 0
         && let Some((cw, ch)) = movie_client_size(cpu, hwnd, i)
     {
         let mut p = Parms {

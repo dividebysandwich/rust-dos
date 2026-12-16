@@ -5,8 +5,9 @@ window directly via `CreateWindow("MCIWndClass", ..., lpParam = filename)`
 instead of `MCIWndCreate`, then queries `MCIWNDM_GETDEVICEID`,
 `MCIWNDM_GET_SOURCE`, `MCIWNDM_GET_DEST`, and the active/inactive update
 timers. This probe verifies `WM_CREATE`, autosizing, zoom, rect messages
-(and direct `MCI_PUT` on non-positive extents), and update timer messages
-in both 16-bit (`prb16.c`) and 32-bit (`prb32.c`) Windows 98 SE.
+(and direct `MCI_PUT` on non-positive/out-of-range/negative origins), and
+update timer messages in both 16-bit (`prb16.c`) and 32-bit (`prb32.c`)
+Windows 98 SE.
 
 ## Repeating the reference run
 
@@ -51,29 +52,42 @@ rust-dos-lock shared --name probe-mciwnd-create -- \
   `xywh=1,2,16,12` and `GET_DEST` reports `1,2,17,14`; after
   `PUT_SOURCE(2, 2, 10, 8)`, `MCI_WHERE` reports `xywh=2,2,8,6` and
   `GET_SOURCE` reports `2,2,10,8`.
-- Non-positive extents in direct `mciSendCommand(dev, MCI_PUT, ...)` and
-  `MCIWNDM_PUT_SOURCE`/`PUT_DEST` produce identical results in Win16 and
-  Win32 (probing from distinct prior rects `src=0,0,6,4` in `16x12` AVI
-  and `dst=1,2,17,14` in `40x30` client):
-  - `MCI_DGV_PUT_SOURCE`: origins at or past media extent (`20,20`) return
-    `282` (`MCIERR_OUTOFRANGE`) and keep `0,0,6,4`; otherwise non-positive
-    width/height is replaced per-axis with remaining media extent (`mw - x`,
-    `mh - y`): `inv` `(2,2,-1,-1)` and `zero` `(2,2,0,0)` -> `2,2,14,10`,
-    `neg_h` `(2,2,8,-1)` -> `2,2,8,10`, `neg_w` `(2,2,-1,6)` -> `2,2,14,6`.
+- Non-positive extents and boundary/negative origins in direct
+  `mciSendCommand(dev, MCI_PUT, ...)` and `MCIWNDM_PUT_SOURCE`/`PUT_DEST`
+  produce identical results in Win16 and Win32 (probing from distinct
+  prior rects `src=0,0,6,4` in `16x12` AVI and `dst=1,2,26,20` [`25x18`]
+  in `40x30` client):
+  - `MCI_DGV_PUT_SOURCE`: origins at or past media extent (`at_w_zero`
+    `16,0`, `at_w_pos` `16,0,4,4`, `at_h_pos` `0,12,4,4`, `past` `20,20`,
+    `past_pos` `20,20,4,4`, `past_x_pos` `20,2,4,4`) return `282`
+    (`MCIERR_OUTOFRANGE`) and keep `0,0,6,4`; negative origins clamp to
+    `0` (`neg_orig_z` `-2,-2,0,0` -> `0,0,16,12`; `neg_orig_p`
+    `-2,-2,6,6` -> `0,0,4,4`); otherwise non-positive width/height is
+    replaced per-axis with remaining media extent (`mw - x`, `mh - y`):
+    `inv` and `zero` -> `2,2,14,10`, `neg_h` -> `2,2,8,10`, `neg_w` ->
+    `2,2,14,6`.
   - `MCI_DGV_PUT_DESTINATION`: non-positive width/height is replaced
-    per-axis with the current destination width/height (`16x12`):
-    `inv` and `zero` -> `2,2,16,12`, `neg_h` -> `2,2,8,12`, `neg_w` ->
-    `2,2,16,6`, `past` `(20,20,-10,-10)` -> `20,20,16,12`.
+    per-axis with the current destination width/height (`25x18`, distinct
+    from `16x12` media and `40x30` client): `inv` and `zero` ->
+    `2,2,25,18`, `neg_h` -> `2,2,8,18`, `neg_w` -> `2,2,25,6`, `past` ->
+    `20,20,25,18`, `at_w_zero` -> `16,0,25,18`, `neg_orig_z` ->
+    `-2,-2,25,18`; `after_move` (when `MoveWindow` kept `40x30` and
+    previous dest was `6x6`) -> `2,2,6,6`.
 - `MoveWindow` after `PUT_DEST` resets the destination rectangle to the
   client area (`0,0,40,30`), while `PUT_SOURCE` leaves client size
   unchanged (`cli=40,30`). With `MCIWNDF_NOAUTOSIZEMOVIE` (alone or
-  combined with `MCIWNDF_NOAUTOSIZEWINDOW`), `open()` and `MCIWNDM_SETZOOM`
-  both set the destination rect to the zoomed min-floored movie size
-  (`0,0,104,12` at 100%, `0,0,208,24` at 200% both before `MCIWNDM_OPENA`
-  in Win32 and after open in Win16/Win32, including `cli=40,30 dst=0,0,208,24`
-  with both flags set), while `MoveWindow` keeps the destination rectangle
-  fixed both before (`0,0,104,12`) and after (`1,2,17,14`) an explicit
-  `PUT_DEST`.
+  combined with `MCIWNDF_NOAUTOSIZEWINDOW`), `open()` sets the initial
+  destination rect to the zoomed min-floored movie size (`0,0,104,12` at
+  100%, `0,0,208,24` at 200% before `MCI_OPEN` in Win16 and `MCIWNDM_OPENA`
+  in Win32), and `MoveWindow` keeps the destination rectangle fixed both
+  before (`0,0,104,12`) and after (`1,2,17,14`) an explicit `PUT_DEST`.
+- `MCIWNDM_SETZOOM` always sets the destination rect to the zoomed
+  min-floored movie size regardless of `MCIWNDF_NOAUTOSIZEMOVIE`,
+  `MCIWNDF_NOAUTOSIZEWINDOW`, or whether the window resized
+  (`samesize_zoom100: dst=0,0,104,12`, `noautosizemovie_samesize_zoom200:
+  dst=0,0,208,24`, `noautosize_zoom200: cli=20,20 dst=0,0,208,24`,
+  `noautosize_both_zoom200: cli=40,30 dst=0,0,208,24`, identical in Win16
+  and Win32).
 - On an open non-video `.WAV` device, `GET_SOURCE` and `GET_DEST` both
   zero the caller's `RECT` (`0,0,0,0`) and return `0`, while `PUT_SOURCE`
   and `PUT_DEST` both return `261` (`MCIERR_UNRECOGNIZED_COMMAND`).

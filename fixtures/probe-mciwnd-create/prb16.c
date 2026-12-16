@@ -280,19 +280,26 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
              rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, rc.right, rc.bottom);
     put(g_line);
 
-    /* Non-positive rects: compare direct MCI_PUT vs MCIWNDM_PUT_SOURCE/PUT_DEST */
+    /* Non-positive rects & range checks: compare direct MCI_PUT vs MCIWNDM_PUT_SOURCE/PUT_DEST */
     {
         static const struct { const char *name; int l, t, r, b; } cases[] = {
-            {"inv",   2,  2,  1,  1},
-            {"zero",  2,  2,  2,  2},
-            {"neg_h", 2,  2, 10,  1},
-            {"neg_w", 2,  2,  1,  8},
-            {"past", 20, 20, 10, 10},
+            {"inv",          2,  2,  1,  1},
+            {"zero",         2,  2,  2,  2},
+            {"neg_h",        2,  2, 10,  1},
+            {"neg_w",        2,  2,  1,  8},
+            {"past",        20, 20, 10, 10},
+            {"at_w_zero",   16,  0, 16,  0},
+            {"at_w_pos",    16,  0, 20,  4},
+            {"at_h_pos",     0, 12,  4, 16},
+            {"past_pos",    20, 20, 24, 24},
+            {"past_x_pos",  20,  2, 24,  6},
+            {"neg_orig_z",  -2, -2, -2, -2},
+            {"neg_orig_p",  -2, -2,  4,  4},
         };
         int ci;
-        for (ci = 0; ci < 5; ci++) {
+        for (ci = 0; ci < 12; ci++) {
             rsrc.left = 0; rsrc.top = 0; rsrc.right = 6; rsrc.bottom = 4;
-            rdst.left = 1; rdst.top = 2; rdst.right = 17; rdst.bottom = 14;
+            rdst.left = 1; rdst.top = 2; rdst.right = 26; rdst.bottom = 20;
             SendMessage(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
             SendMessage(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)(LPRECT)&rdst);
 
@@ -319,7 +326,7 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
             put(g_line);
 
             rsrc.left = 0; rsrc.top = 0; rsrc.right = 6; rsrc.bottom = 4;
-            rdst.left = 1; rdst.top = 2; rdst.right = 17; rdst.bottom = 14;
+            rdst.left = 1; rdst.top = 2; rdst.right = 26; rdst.bottom = 20;
             SendMessage(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
             SendMessage(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)(LPRECT)&rdst);
             rsrc.left = cases[ci].l; rsrc.top = cases[ci].t;
@@ -334,6 +341,15 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                      rdst.left, rdst.top, rdst.right, rdst.bottom);
             put(g_line);
         }
+        MoveWindow(w2, 0, 0, 40, 30, FALSE);
+        memset(&rp, 0, sizeof(rp));
+        rp.rc.left = 2; rp.rc.top = 2; rp.rc.right = -1; rp.rc.bottom = -1;
+        merr = mciSendCommand(dev, MCI_PUT, MCI_DGV_RECT | MCI_DGV_PUT_DEST, (DWORD)(LPVOID)&rp);
+        memset(&rp, 0, sizeof(rp));
+        mciSendCommand(dev, MCI_WHERE, MCI_DGV_WHERE_DEST, (DWORD)(LPVOID)&rp);
+        wsprintf(g_line, "w16_mciput_dst_after_move: err=%lu xywh=%d,%d,%d,%d\r\n",
+                 merr, rp.rc.left, rp.rc.top, rp.rc.right, rp.rc.bottom);
+        put(g_line);
     }
 
     /* Timer persistence across MCI_CLOSE (both active and inactive) */
@@ -367,6 +383,14 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     wsprintf(g_line, "w16_border_zoom50: cli=%d,%d dst=%d,%d,%d,%d\r\n",
              rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     put(g_line);
+    SendMessage(w2, MCIWNDM_SETZOOM, 0, 100);
+    rdst.left = 1; rdst.top = 2; rdst.right = 26; rdst.bottom = 10;
+    SendMessage(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    SendMessage(w2, MCIWNDM_SETZOOM, 0, 100);
+    SendMessage(w2, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_samesize_zoom100: dst=%d,%d,%d,%d\r\n",
+             rdst.left, rdst.top, rdst.right, rdst.bottom);
+    put(g_line);
     DestroyWindow(w2);
 
     /* MCIWNDF_NOAUTOSIZEMOVIE: open -> MoveWindow, PUT_DEST -> MoveWindow, zoom != 100 */
@@ -389,14 +413,21 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     wsprintf(g_line, "w16_noautosizemovie_zoom200_after: cli=%d,%d dst=%d,%d,%d,%d\r\n",
              rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     put(g_line);
+    rdst.left = 1; rdst.top = 2; rdst.right = 26; rdst.bottom = 10;
+    SendMessage(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    SendMessage(w2, MCIWNDM_SETZOOM, 0, 200);
+    SendMessage(w2, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_noautosizemovie_samesize_zoom200: dst=%d,%d,%d,%d\r\n",
+             rdst.left, rdst.top, rdst.right, rdst.bottom);
+    put(g_line);
     DestroyWindow(w2);
 
-    /* MCIWNDF_NOAUTOSIZEMOVIE: SETZOOM(200) before open */
+    /* MCIWNDF_NOAUTOSIZEMOVIE: SETZOOM(200) before Win16 MCI_OPEN (0x0803) */
     w2 = CreateWindow("MCIWndClass", "",
                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEMOVIE | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
                       0, 0, 0, 0, parent, NULL, hInst, NULL);
     SendMessage(w2, MCIWNDM_SETZOOM, 0, 200);
-    SendMessage(w2, MCIWNDM_OPEN, 0, (LPARAM)(LPSTR)"C:\\PRB\\T.AVI");
+    SendMessage(w2, MCI_OPEN, 0, (LPARAM)(LPSTR)"C:\\PRB\\T.AVI");
     GetClientRect(w2, &rc);
     SendMessage(w2, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
     wsprintf(g_line, "w16_noautosizemovie_zoom200_before: cli=%d,%d dst=%d,%d,%d,%d\r\n",
@@ -460,6 +491,12 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     GetClientRect(w5, &rc);
     SendMessage(w5, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
     wsprintf(g_line, "w16_noautosize: cli=%d,%d dst=%d,%d,%d,%d\r\n",
+             rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    put(g_line);
+    SendMessage(w5, MCIWNDM_SETZOOM, 0, 200);
+    GetClientRect(w5, &rc);
+    SendMessage(w5, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_noautosize_zoom200: cli=%d,%d dst=%d,%d,%d,%d\r\n",
              rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     put(g_line);
     if (w5) DestroyWindow(w5);

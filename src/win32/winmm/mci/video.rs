@@ -1342,27 +1342,42 @@ fn put(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     if flags & MCI_DGV_PUT_SOURCE != 0 {
         let whole = media(cpu, i).map_or([0; 4], |m| [0, 0, m.width as i32, m.height as i32]);
         video(cpu, i).source = match rect {
-            Some([x, y, w, h]) => {
-                // Windows 98 SE MCIAVI rejects source origins at or past the
-                // media extent with MCIERR_OUTOFRANGE (282) and replaces
-                // non-positive width/height with the remaining extent
-                // (fixtures/probe-mciwnd-create).
+            Some([x, y, w, h]) if !is_mpeg(cpu, i) => {
+                // AVIVideo (Windows 98 SE MCIAVI): reject source origins at or
+                // past the media extent with MCIERR_OUTOFRANGE (282), clamp
+                // negative origins to 0 (reducing positive extents), and
+                // replace non-positive width/height with the remaining extent
+                // (fixtures/probe-mciwnd-create). MPEGVideo wasn't probed and
+                // stores the rectangle as given.
                 let [_, _, mw, mh] = whole;
                 if x >= mw || y >= mh {
                     return MCIERR_OUTOFRANGE;
                 }
-                let w = if w <= 0 { mw - x } else { w };
-                let h = if h <= 0 { mh - y } else { h };
+                let (x, w) = if x < 0 {
+                    (0, if w <= 0 { mw } else { (x + w).max(0) })
+                } else {
+                    (x, if w <= 0 { mw - x } else { w })
+                };
+                let (y, h) = if y < 0 {
+                    (0, if h <= 0 { mh } else { (y + h).max(0) })
+                } else {
+                    (y, if h <= 0 { mh - y } else { h })
+                };
                 [x, y, w, h]
             }
+            Some(r) => r,
             None => whole,
         };
     }
     if flags & MCI_DGV_PUT_DESTINATION != 0 {
+        let avi = !is_mpeg(cpu, i);
         video(cpu, i).dest = rect.map(|[x, y, w, h]| {
-            // Windows 98 SE MCIAVI replaces non-positive destination
-            // width/height with the current destination extent
-            // (fixtures/probe-mciwnd-create).
+            if !avi {
+                return [x, y, w, h];
+            }
+            // AVIVideo (Windows 98 SE MCIAVI): replace non-positive
+            // destination width/height with the current destination extent
+            // (fixtures/probe-mciwnd-create). MPEGVideo wasn't probed.
             let [_, _, cur_w, cur_h] = video(cpu, i).dest.unwrap_or_else(|| client(cpu, i));
             let w = if w <= 0 { cur_w } else { w };
             let h = if h <= 0 { cur_h } else { h };
