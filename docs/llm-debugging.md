@@ -345,6 +345,15 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   window counts as neither and ends a stretch. The first check after the
   start finds the queue empty, so `events` starts at 1.
 
+  The other way the sound breaks up is a skip: a frame after a stall
+  brings more than two frames' sound beyond the target, and the oldest
+  of it is dropped. `drops` counts the checks that dropped sound and
+  `dropped_ms` how much (in `/api/status`, `audio.drops` and
+  `audio.dropped_frames`). Neither shows in `/ws/audio` or recordings,
+  which get the sound before the queue. The log has an `[AUDIO]` line
+  about new gaps and drops at most once a second, and the sound overlay
+  (Ctrl+Shift+A) shows the counts on the picture.
+
   The first check of a stretch after the device played sound keeps the
   queue 10 ms longer from then on, up to 60 ms over `blocksize` and
   `prebuffer`, and a minute without a dry check takes 10 ms of that off

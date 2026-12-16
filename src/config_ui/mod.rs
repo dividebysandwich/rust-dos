@@ -475,6 +475,10 @@ pub struct ConfigUi {
     /// Whether the performance overlay shows over the picture while the
     /// window is closed.
     overlay: bool,
+    /// Whether the sound overlay shows (Ctrl+Shift+A), and what it shows
+    /// (`set_sound_view`).
+    sound_overlay: bool,
+    sound_view: Option<crate::audio::SoundView>,
     /// The States page: the slots, whether there is anywhere to keep
     /// states, and the pictures the last frame drew in pixels (the cell
     /// of their top left corner).
@@ -601,6 +605,8 @@ impl ConfigUi {
             stats: None,
             plots: Vec::new(),
             overlay: false,
+            sound_overlay: false,
+            sound_view: None,
             states: Vec::new(),
             states_available: false,
             pictures: Vec::new(),

@@ -2855,6 +2855,17 @@ key turns it back on.
   long enough to run the device dry, the queue is kept 10 ms longer from
   then on, up to 60 ms more, and it comes back down by 10 ms after each
   minute without a gap.
+* When the host holds the emulator up, the sound breaks up in one of two
+  ways. The device runs dry and plays silence until the next sound comes:
+  a gap. Or the frame after the stall brings more sound than the queue
+  keeps, and the oldest of it, now too late, is dropped: a skip. The log
+  has a line about them at most once a second, such as `[AUDIO] the
+  sound device ran dry 1 time (2 empty checks); 35 ms of sound came too
+  late and was dropped`. The sound overlay (Ctrl+Shift+A) counts both,
+  with how long ago the latest was, and shows the queue at the bottom
+  left of the picture, so a gap or skip you hear can be matched with
+  what the host did. The emulator's own sound, in recordings and the
+  debug server's audio stream, has neither: a gap or skip is the host's.
 * The `MIXER` command shows the mixer and changes it at the prompt, or
   from `[autoexec]`, in DOSBox Staging's syntax:
   `MIXER [CHANNEL] COMMANDS [/NOSHOW]`. The channels are `MASTER`,
@@ -3256,6 +3267,7 @@ The actions, with their keys in the `rust-dos` profile:
 | `settings_window` | Open or close the settings window | Ctrl+F12 |
 | `save_states_page` | Open the settings window on the save states | Ctrl+F9 |
 | `performance_overlay` | Show or hide the performance overlay | Ctrl+Shift+F12 |
+| `sound_overlay` | Show or hide the sound overlay | Ctrl+Shift+A |
 | `sound_visualizer` | Show or hide the sound visualizer | Ctrl+Shift+S |
 | `manuals` | Show or hide the game's manuals | Ctrl+Shift+M |
 | `save_state` | Save to the current slot | Ctrl+F1 |
