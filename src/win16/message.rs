@@ -383,26 +383,24 @@ fn control_msg16(cpu: &Cpu, hwnd: u32, msg: u32) -> u32 {
 /// Whether the message targets an MCIWndClass window or MCIWndProc
 /// (directly or through CallWindowProc from a 16-bit subclass).
 fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
-    let name = crate::win32::vfw::mciwnd::CLASS;
-    let user = &cpu.bus.win32.user;
-    if target != 0
-        && user
-            .classes
-            .iter()
-            .flatten()
-            .any(|c| c.proc == target && c.name.eq_ignore_ascii_case(name))
-    {
-        return true;
-    }
-    crate::win32::user32::class::of(user, hwnd).is_some_and(|c| c.name.eq_ignore_ascii_case(name))
+    let proc = crate::win32::vfw::mciwnd::proc_address(cpu);
+    proc != 0
+        && (target == proc
+            || crate::win32::user32::class::of(&cpu.bus.win32.user, hwnd)
+                .is_some_and(|class| class.proc == proc))
 }
 
 /// MCIWnd messages handled by `win32::vfw::mciwnd` whose 16-bit lParam
 /// carries a far pointer (probed on Windows 98 SE in
-/// `fixtures/probe-win16-mciwnd`).
+/// `fixtures/probe-win16-mciwnd` and `fixtures/probe-mciwnd-create`).
 const MCI_OPEN: u32 = 0x0803;
 const MCIWNDM_GETPOSITIONA: u32 = WM_USER + 102;
 const MCIWNDM_GETMODEA: u32 = WM_USER + 106;
+const MCIWNDM_SETTIMERS: u32 = WM_USER + 129;
+const MCIWNDM_GET_SOURCE: u32 = WM_USER + 140;
+const MCIWNDM_PUT_SOURCE: u32 = WM_USER + 141;
+const MCIWNDM_GET_DEST: u32 = WM_USER + 142;
+const MCIWNDM_PUT_DEST: u32 = WM_USER + 143;
 const MCIWNDM_OPENA: u32 = WM_USER + 153;
 /// Past MCIWNDM_LAST (WM_USER + 252) so DefWindowProc returns 0 silently.
 const MCIWNDM_IGNORED16: u32 = WM_USER + 253;
@@ -694,6 +692,34 @@ fn to32(
             let r = stack.alloc(16);
             data.extend([FIX_RECT, r, r16]);
             (msg, sx_wparam(msg, wp), r)
+        }
+        MCIWNDM_SETTIMERS if is_mciwnd(cpu, hwnd, target) => {
+            // 16-bit MSVIDEO truncates lParam to 16 bits (fixtures/probe-mciwnd-create).
+            data.push(FIX_NONE);
+            (msg, lo(wp), lo(lp))
+        }
+        MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd, target) => {
+            let r16 = if lp == 0 { 0 } else { flat(cpu, lp) };
+            if r16 == 0 {
+                data.push(FIX_NONE);
+                (msg, wp, 0)
+            } else {
+                let r = stack.alloc(16);
+                copy_ints(cpu, r16, r, 4, true);
+                data.extend([FIX_RECT, r, r16]);
+                (msg, wp, r)
+            }
+        }
+        MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd, target) => {
+            data.push(FIX_NONE);
+            let r16 = if lp == 0 { 0 } else { flat(cpu, lp) };
+            if r16 == 0 {
+                (msg, wp, 0)
+            } else {
+                let r = stack.alloc(16);
+                copy_ints(cpu, r16, r, 4, true);
+                (msg, wp, r)
+            }
         }
         EM_SETRECT | EM_SETRECTNP => {
             let r16 = flat(cpu, lp);
