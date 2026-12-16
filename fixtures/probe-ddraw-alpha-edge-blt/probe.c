@@ -175,6 +175,7 @@ void entry(void)
                       NULL, CREATE_ALWAYS, 0, NULL);
     if (log != INVALID_HANDLE_VALUE) {
         WriteFile(log, out, next - out, &written, NULL);
+        FlushFileBuffers(log);
         CloseHandle(log);
     }
     ExitProcess(0);
