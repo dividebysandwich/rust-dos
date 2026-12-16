@@ -45,15 +45,17 @@ rust-dos-lock shared --name probe-win32-mdi -- \
   when normal/restored, and `HIWORD = 1` when maximized.
 - `WM_MDISETMENU` with `wParam = 0, lParam = MAKELPARAM(hmenuFrame, hmenuWindow)`
   (and Win32 `WM_MDISETMENU(hmenuFrame, hmenuWindow)` in `prb32.c`):
-  - Returns the previous (or current, when `hmenuFrame == 0` or unchanged)
-    frame menu handle in `LOWORD(LRESULT)` (`setmenu_swap: raw=0x00B400B0`
-    with `hMain=0x00B0, hWin=0x00B4`; `prb32.c`: `0xDC00D8`, `0xE0`,
-    `0xE400E0`, `0xE400E0`, `0xDC00E0` with `hMain=0xD8, hWin=0xDC,
-    hAlt=0xE0, hAltWin=0xE4`). On Windows 98 SE, `HIWORD(LRESULT)` holds
-    the previous Window menu handle (or `0` when none was active);
-    `rust-dos` returns the frame `HMENU` cleanly per the Microsoft
-    Platform SDK (`ci.frame_menu`, which has `MENU_BASE = 0x0002_0000` in
-    the upper 16 bits, and `menu16(value) as u32` in Win16).
+  - Returns `MAKELONG(old_frame_menu, old_window_menu)` (with `HIWORD = 0`
+    when no Window menu was active) on Windows 98 SE in both Win16
+    (`setmenu_swap: raw=0x00B400B0`, `setmenu_win_only: raw=0x00BC00B8`,
+    `setmenu_frame_only: raw=0x00B400B8`, `setmenu_both_null: raw=0x000000B0`,
+    `setmenu_both_null_active: raw=0x00B400B0` with `hMain=0x00B0, hWin=0x00B4,
+    hAlt=0x00B8, hAltWin=0x00BC`) and Win32 (`prb32.c`: `0xDC00D8`, `0xE0`,
+    `0xE400E0`, `0xE400E0`, `0xDC00E0`). `src/win16/message.rs` matches this
+    exact `MAKELONG(old_frame, old_win)` return for Win16 `WM_MDISETMENU`;
+    Win32 `mdi.rs` returns the documented Platform SDK frame `HMENU`
+    (`ci.frame_menu`, which carries `MENU_BASE = 0x0002_0000` in its upper
+    16 bits).
   - Replaces the frame menu only when `hmenuFrame != 0` and different from
     the current frame menu.
   - Always updates the Window popup menu to `hmenuWindow` (even when
@@ -66,13 +68,12 @@ rust-dos-lock shared --name probe-win32-mdi -- \
     from the old Window menu and clears the Window menu pointer.
 - `WM_MDISETMENU` with `wParam != 0` (tested with `wParam = 2` and a
   non-zero `lParam`) ignores `lParam`, refreshes the current Window menu
-  (`altwin` 3 -> 6 after removing an item), and returns the current frame
-  menu handle.
+  (`altwin` 3 -> 6 after removing an item), and returns
+  `MAKELONG(cur_frame_menu, cur_window_menu)` (`raw=0x00BC00B8`).
 - `WM_MDIREFRESHMENU` (`0x0234`) sent from 16-bit code refreshes the
-  Window menu (`win` 3 -> 6) and returns the 16-bit current frame menu
-  with zero high word (`raw=0x000000B8`). During `WM_MDIDESTROY`,
-  Windows 98 SE delivers `0x0234` (`wp=0, lp=0`) to a 16-bit subclass of
-  `MDIClient`.
+  Window menu (`win` 3 -> 6) and returns `MAKELONG(cur_frame_menu, 0)`
+  (`raw=0x000000B8`). During `WM_MDIDESTROY`, Windows 98 SE delivers
+  `0x0234` (`wp=0, lp=0`) to a 16-bit subclass of `MDIClient`.
 - `PostMessage` + `PeekMessage` + `DispatchMessage` on `MDIClient`:
   - `WM_MDISETMENU(0, MAKELPARAM(hAltMenu, hAltWinMenu))` returns `1`,
     `PeekMessage` reads `(wp=0, lo_eq_alt=1, hi_eq_altwin=1)`, and
@@ -80,11 +81,14 @@ rust-dos-lock shared --name probe-win32-mdi -- \
   - `WM_MDISETMENU(1, MAKELPARAM(hAltMenu, hAltWinMenu))` returns `1`,
     `PeekMessage` reads `(msg=0x0230, wp=1, lo_eq_alt=1, hi_eq_altwin=1)`,
     and `DispatchMessage` delivers `(msg=0x0230, wp=1, lo=184 [0xB8=hAlt],
-    hi=188 [0xBC=hAltWin])` to the 16-bit subclass `ClientSubProc` while
-    leaving the frame menu as `hMainMenu` (`cur_eq_main=1`).
+    hi=188 [0xBC=hAltWin])` to the 16-bit subclass `ClientSubProc`,
+    leaving the frame menu as `hMainMenu` (`cur_eq_main=1`) and refreshing
+    the Window menu (`win` 5 -> 8 after removing item `500`).
   - `WM_MDIREFRESHMENU(0, 0)` returns `1`, `PeekMessage` reads
     `(msg=0x0234, wp=0, lo=0, hi=0)`, and `DispatchMessage` delivers
-    `(msg=0x0234, wp=0, lo=0, hi=0)` to `ClientSubProc` (`cur_eq_main=1`).
+    `(msg=0x0234, wp=0, lo=0, hi=0)` to `ClientSubProc`, keeping
+    `hMainMenu` (`cur_eq_main=1`) and refreshing the Window menu (`win`
+    7 -> 10 after removing item `500`).
   - `PostMessage(client, WM_MDIGETACTIVE, 0, 0)` returns `1`.
 - On a non-MDI window (`g_plain`), `SendMessage` (and `PostMessage` for
   `WM_MDIACTIVATE`) with valid or zero handles passes `WM_MDIACTIVATE`,

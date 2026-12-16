@@ -21,16 +21,16 @@ w16_handles: hMain=0x00B0 hWin=0x00B4 hAlt=0x00B8 hAltWin=0x00BC
 menus_before: win=4 altwin=1
 setmenu_swap: raw=0x00B400B0 ret_eq_main=1 cur_eq_alt=1 win=1 altwin=4
 after_remove_altwin: altwin=3
-setmenu_refresh_w2: ret_eq_alt=1 cur_eq_alt=1 win=1 altwin=6
-setmenu_win_only: ret_zero=0 ret_eq_alt=1 cur_eq_alt=1 win=4 altwin=3
+setmenu_refresh_w2: raw=0x00BC00B8 ret_eq_alt=1 cur_eq_alt=1 win=1 altwin=6
+setmenu_win_only: raw=0x00BC00B8 ret_zero=0 ret_eq_alt=1 cur_eq_alt=1 win=4 altwin=3
 after_remove_win: win=3
 client_sub: msg=0x0234 wp=0 lo=0 hi=0
 refresh_0234: raw=0x000000B8 ret_zero=0 ret_eq_alt=1 win=6
-setmenu_frame_only: ret_eq_alt=1 cur_eq_main=1 win=3 altwin=3
+setmenu_frame_only: raw=0x00B400B8 ret_eq_alt=1 cur_eq_main=1 win=3 altwin=3
 after_frame_only_refresh: win=3 altwin=3
-setmenu_both_null: ret_zero=0 ret_eq_main=1 cur_eq_main=1 win=3
+setmenu_both_null: raw=0x000000B0 ret_zero=0 ret_eq_main=1 cur_eq_main=1 win=3
 before_both_null_active: win=6
-setmenu_both_null_active: ret_eq_main=1 win=3
+setmenu_both_null_active: raw=0x00B400B0 ret_eq_main=1 win=3
 setmenu_same_frame_newwin: ret_eq_main=1 win=3 altwin=6
 setmenu_same_frame_nullwin: ret_eq_main=1 win=3 altwin=3
 -- plain window --
@@ -57,12 +57,12 @@ before_post_w1: win=5
 client_post_setmenu_w1_ok=1
 peek_setmenu_w1: msg=0x0230 wp=1 lo_eq_alt=1 hi_eq_altwin=1
 client_sub: msg=0x0230 wp=1 lo=184 hi=188
-after_dispatch_setmenu_w1: cur_eq_main=1 win=5
-before_post_ref: win=4
+after_dispatch_setmenu_w1: cur_eq_main=1 win=8
+before_post_ref: win=7
 client_post_ref_ok=1
 peek_ref: msg=0x0234 wp=0 lo=0 hi=0
 client_sub: msg=0x0234 wp=0 lo=0 hi=0
-after_dispatch_ref: cur_eq_main=1 win=4
+after_dispatch_ref: cur_eq_main=1 win=10
 client_post_get_ok=1
 -- postmessage --
 client_post_act_ok=1

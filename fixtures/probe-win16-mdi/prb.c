@@ -202,24 +202,26 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
 
-    /* Remove one child item from hAltWinMenu (4->3), then WM_MDISETMENU(2, non-zero lp) must refresh (3->4) without swapping. */
+    /* Remove one child item from hAltWinMenu (4->3), then WM_MDISETMENU(2, non-zero lp) refreshes (3->6) without swapping. */
     RemoveMenu(hAltWinMenu, 2, MF_BYPOSITION);
     wsprintf(g_line, "after_remove_altwin: altwin=%d\r\n", GetMenuItemCount(hAltWinMenu));
     put(g_line);
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 2, MAKELPARAM(hMainMenu, hWinMenu));
-    wsprintf(g_line, "setmenu_refresh_w2: ret_eq_alt=%d cur_eq_alt=%d win=%d altwin=%d\r\n",
-             (int)(oldm == hAltMenu), (int)(GetMenu(frame) == hAltMenu),
+    r = (DWORD)SendMessage(g_client, WM_MDISETMENU, 2, MAKELPARAM(hMainMenu, hWinMenu));
+    oldm = (HMENU)LOWORD(r);
+    wsprintf(g_line, "setmenu_refresh_w2: raw=0x%08lX ret_eq_alt=%d cur_eq_alt=%d win=%d altwin=%d\r\n",
+             r, (int)(oldm == hAltMenu), (int)(GetMenu(frame) == hAltMenu),
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
 
     /* Partial-NULL: frame=0, window=hWinMenu */
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(0, hWinMenu));
-    wsprintf(g_line, "setmenu_win_only: ret_zero=%d ret_eq_alt=%d cur_eq_alt=%d win=%d altwin=%d\r\n",
-             (int)(oldm == NULL), (int)(oldm == hAltMenu), (int)(GetMenu(frame) == hAltMenu),
+    r = (DWORD)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(0, hWinMenu));
+    oldm = (HMENU)LOWORD(r);
+    wsprintf(g_line, "setmenu_win_only: raw=0x%08lX ret_zero=%d ret_eq_alt=%d cur_eq_alt=%d win=%d altwin=%d\r\n",
+             r, (int)(oldm == NULL), (int)(oldm == hAltMenu), (int)(GetMenu(frame) == hAltMenu),
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
 
-    /* Remove one child item from hWinMenu (4->3), then WM_MDIREFRESHMENU (0x0234) refreshes (3->4). */
+    /* Remove one child item from hWinMenu (4->3), then WM_MDIREFRESHMENU (0x0234) refreshes (3->6). */
     RemoveMenu(hWinMenu, 2, MF_BYPOSITION);
     wsprintf(g_line, "after_remove_win: win=%d\r\n", GetMenuItemCount(hWinMenu));
     put(g_line);
@@ -233,9 +235,10 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
 
     /* Partial-NULL: frame=hMainMenu, window=0, followed by refresh to see if window_menu was cleared to NULL. */
     g_log_client = 0;
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, 0));
-    wsprintf(g_line, "setmenu_frame_only: ret_eq_alt=%d cur_eq_main=%d win=%d altwin=%d\r\n",
-             (int)(oldm == hAltMenu), (int)(GetMenu(frame) == hMainMenu),
+    r = (DWORD)SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, 0));
+    oldm = (HMENU)LOWORD(r);
+    wsprintf(g_line, "setmenu_frame_only: raw=0x%08lX ret_eq_alt=%d cur_eq_main=%d win=%d altwin=%d\r\n",
+             r, (int)(oldm == hAltMenu), (int)(GetMenu(frame) == hMainMenu),
              GetMenuItemCount(hWinMenu), GetMenuItemCount(hAltWinMenu));
     put(g_line);
     SendMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
@@ -244,9 +247,10 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     put(g_line);
 
     /* Both NULL: WM_MDISETMENU(0, 0) */
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, 0);
-    wsprintf(g_line, "setmenu_both_null: ret_zero=%d ret_eq_main=%d cur_eq_main=%d win=%d\r\n",
-             (int)(oldm == NULL), (int)(oldm == hMainMenu), (int)(GetMenu(frame) == hMainMenu),
+    r = (DWORD)SendMessage(g_client, WM_MDISETMENU, 0, 0);
+    oldm = (HMENU)LOWORD(r);
+    wsprintf(g_line, "setmenu_both_null: raw=0x%08lX ret_zero=%d ret_eq_main=%d cur_eq_main=%d win=%d\r\n",
+             r, (int)(oldm == NULL), (int)(oldm == hMainMenu), (int)(GetMenu(frame) == hMainMenu),
              GetMenuItemCount(hWinMenu));
     put(g_line);
 
@@ -254,9 +258,10 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(0, hWinMenu));
     wsprintf(g_line, "before_both_null_active: win=%d\r\n", GetMenuItemCount(hWinMenu));
     put(g_line);
-    oldm = (HMENU)(UINT)SendMessage(g_client, WM_MDISETMENU, 0, 0);
-    wsprintf(g_line, "setmenu_both_null_active: ret_eq_main=%d win=%d\r\n",
-             (int)(oldm == hMainMenu), GetMenuItemCount(hWinMenu));
+    r = (DWORD)SendMessage(g_client, WM_MDISETMENU, 0, 0);
+    oldm = (HMENU)LOWORD(r);
+    wsprintf(g_line, "setmenu_both_null_active: raw=0x%08lX ret_eq_main=%d win=%d\r\n",
+             r, (int)(oldm == hMainMenu), GetMenuItemCount(hWinMenu));
     put(g_line);
 
     /* Same frame_menu (hMainMenu) with different window_menu (hAltWinMenu), then with window_menu=0. */
@@ -314,7 +319,7 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
             put(g_line);
             SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, hWinMenu));
         }
-        RemoveMenu(hWinMenu, 2, MF_BYPOSITION);
+        RemoveMenu(hWinMenu, 500, MF_BYCOMMAND);
         wsprintf(g_line, "before_post_w1: win=%d\r\n", GetMenuItemCount(hWinMenu));
         put(g_line);
         pok = PostMessage(g_client, WM_MDISETMENU, 1, MAKELPARAM(hAltMenu, hAltWinMenu));
@@ -333,7 +338,7 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                      (int)(GetMenu(frame) == hMainMenu), GetMenuItemCount(hWinMenu));
             put(g_line);
         }
-        RemoveMenu(hWinMenu, 2, MF_BYPOSITION);
+        RemoveMenu(hWinMenu, 500, MF_BYCOMMAND);
         wsprintf(g_line, "before_post_ref: win=%d\r\n", GetMenuItemCount(hWinMenu));
         put(g_line);
         pok = PostMessage(g_client, WM_MDIREFRESHMENU, 0, 0);

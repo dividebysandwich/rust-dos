@@ -510,7 +510,17 @@ fn to32(
             (msg, 0, zoomed)
         }
         WM_MDISETMENU if is_mdiclient(cpu, hwnd) => {
-            data.extend([FIX_MDISETMENU, 0, 0]);
+            // Windows 98 SE returns MAKELONG(old_frame_menu, old_window_menu)
+            // for Win16 WM_MDISETMENU (both wParam == 0 and wParam != 0),
+            // whereas WM_MDIREFRESHMENU (0x0234) returns HIWORD = 0
+            // (fixtures/probe-win16-mdi).
+            let old_win = cpu
+                .bus
+                .win32
+                .user
+                .window(hwnd)
+                .map_or(0, |w| w.control.mdi.window_menu);
+            data.extend([FIX_MDISETMENU, old_win, 0]);
             if wp != 0 {
                 (WM_MDIREFRESHMENU, 0, 0)
             } else {
@@ -862,7 +872,10 @@ fn returned16(cpu: &mut Cpu, value: u32, data: &[u32]) -> u32 {
                 let zoomed = (r32(cpu, p) != 0) as u32;
                 return make_long(value, zoomed);
             }
-            FIX_MDISETMENU => return menu16(value) as u32,
+            FIX_MDISETMENU => {
+                let hi_menu = if p != 0 { menu16(p) as u32 } else { 0 };
+                return make_long(menu16(value) as u32, hi_menu);
+            }
             _ => {}
         }
     }
