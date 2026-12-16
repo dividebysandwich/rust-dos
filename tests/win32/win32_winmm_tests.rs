@@ -3910,9 +3910,10 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
     const CLASS: u32 = 0x00;
     const STATIC: u32 = 0x10;
     const CLIP: u32 = 0x20;
-    const COUNT: u32 = 0x30;
-    const INNER: u32 = 0x34;
-    const OUTER: u32 = 0x38;
+    const NESTED_CLIP: u32 = 0x30;
+    const COUNT: u32 = 0x40;
+    const INNER: u32 = 0x44;
+    const OUTER: u32 = 0x48;
     const WM_PARENTNOTIFY: i32 = 0x0210;
     const WM_CREATE: i32 = 1;
     const MCIWNDM_GETDEVICEID: i32 = 0x0464;
@@ -3920,22 +3921,23 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
     const WS_CHILD: i32 = 0x4000_0000;
     const STYLE: i32 = 0x400A;
 
-    let mut data = vec![0; 0x3C];
+    let mut data = vec![0; 0x4C];
     put(&mut data, CLASS as usize, b"MCIWndClass\0");
     put(&mut data, STATIC as usize, b"Static\0");
     put(&mut data, CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, NESTED_CLIP as usize, b"C:\\NESTED.AVI\0");
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         ("MSVFW32.dll", &["MCIWndRegisterClass"]),
         ("USER32.dll", &["CreateWindowExA", "SetWindowLongA", "SendMessageA"]),
     ];
     let exe = program(imports, &data, |a, l| {
-        let create_mciwnd = |a: &mut CodeAssembler, style, parent, id| {
-            a.push(l.at(CLIP) as i32)?;
+        let open_nested = |a: &mut CodeAssembler| {
+            a.push(l.at(NESTED_CLIP) as i32)?;
             a.push(0)?;
-            a.push(id)?;
-            a.push(parent)?;
-            for value in [32, 32, 0, 0, style, 0, l.at(CLASS) as i32, 0] {
+            a.push(0)?;
+            a.push(0)?;
+            for value in [32, 32, 0, 0, WS_POPUP | STYLE, 0, l.at(CLASS) as i32, 0] {
                 a.push(value)?;
             }
             a.call(l.import(2))
@@ -3952,7 +3954,7 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
         a.inc(dword_ptr(l.at(COUNT)))?;
         a.cmp(dword_ptr(l.at(COUNT)), 1)?;
         a.jne(return_zero)?;
-        create_mciwnd(a, WS_POPUP | STYLE, 0, 0)?;
+        open_nested(a)?;
         a.mov(dword_ptr(l.at(INNER)), eax)?;
         a.set_label(&mut return_zero)?;
         a.xor(eax, eax)?;
@@ -4004,7 +4006,11 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
         call(a, l.import(0), &[1])?;
         a.int3()
     });
-    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let files = [
+        ("T.EXE", exe),
+        ("CLIP.AVI", avi_clip()),
+        ("NESTED.AVI", avi_clip()),
+    ];
     let mut cpu = machine("mciwnd_nested_create", CORES[0], &files, |_| {});
     run_to_exit(&mut cpu, 20_000, |_| {});
     assert_eq!(cpu.errorlevel, 0, "{:?}", printed(&cpu));
