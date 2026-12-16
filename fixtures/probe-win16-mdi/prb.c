@@ -309,9 +309,26 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
             put(g_line);
             SendMessage(g_client, WM_MDISETMENU, 0, MAKELPARAM(hMainMenu, hWinMenu));
         }
+        pok = PostMessage(g_client, WM_MDISETMENU, 1, MAKELPARAM(hAltMenu, hAltWinMenu));
+        wsprintf(g_line, "client_post_setmenu_w1_ok=%d\r\n", (int)pok);
+        put(g_line);
+        if (PeekMessage(&pm, g_client, 0, 0, PM_REMOVE)) {
+            wsprintf(g_line, "peek_setmenu_w1: msg=0x%04X wp=%u lo=%u hi=%u\r\n",
+                     (unsigned)pm.message, (unsigned)pm.wParam,
+                     (unsigned)LOWORD(pm.lParam), (unsigned)HIWORD(pm.lParam));
+            put(g_line);
+            DispatchMessage(&pm);
+        }
         pok = PostMessage(g_client, WM_MDIREFRESHMENU, 0, 0);
         wsprintf(g_line, "client_post_ref_ok=%d\r\n", (int)pok);
         put(g_line);
+        if (PeekMessage(&pm, g_client, 0, 0, PM_REMOVE)) {
+            wsprintf(g_line, "peek_ref: msg=0x%04X wp=%u lo=%u hi=%u\r\n",
+                     (unsigned)pm.message, (unsigned)pm.wParam,
+                     (unsigned)LOWORD(pm.lParam), (unsigned)HIWORD(pm.lParam));
+            put(g_line);
+            DispatchMessage(&pm);
+        }
         pok = PostMessage(g_client, WM_MDIGETACTIVE, 0, 0);
         wsprintf(g_line, "client_post_get_ok=%d\r\n", (int)pok);
         put(g_line);

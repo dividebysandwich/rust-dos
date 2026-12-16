@@ -1615,6 +1615,12 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // PostMessage returns immediately, so do not queue a temporary scratch
         // pointer for lpfMaximized (fixtures/probe-win16-mdi).
         (WM_MDIGETACTIVE, 0, 0)
+    } else if args[1] == WM_MDISETMENU && is_mdiclient(cpu, args[0]) && lo(args[2]) != 0 {
+        // Preserve Win16 fRefresh != 0 and lParam through PeekMessage
+        // (fixtures/probe-win16-mdi: peek_setmenu_w1 reads msg=0x0230, wp=1,
+        // lo=hAlt, hi=hAltWin); DispatchMessage's msg32/to32 converts it to
+        // WM_MDIREFRESHMENU when dispatched.
+        (WM_MDISETMENU, lo(args[2]), args[3])
     } else {
         to32(
             cpu, args[0], args[1], args[2], args[3], 0, &mut stack, &mut data,
@@ -1716,6 +1722,11 @@ pub fn msg16(cpu: &mut Cpu, m: u32, m16: u32) {
 
 /// A posted message (no structures) as 16-bit code gets it.
 pub(super) fn posted16(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> (u32, u32, u32) {
+    if msg == WM_MDISETMENU && is_mdiclient(cpu, hwnd) && wp != 0 && hi(wp) == 0 {
+        // Queued from Win16 PostMessage with fRefresh != 0: return the Win16
+        // wParam and lParam as posted (32-bit HMENUs have MENU_BASE in hi(wp)).
+        return (msg, lo(wp), lp);
+    }
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
         | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY

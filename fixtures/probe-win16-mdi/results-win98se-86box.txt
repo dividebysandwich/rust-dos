@@ -52,7 +52,10 @@ plain_msg: msg=0x0222 wp=1 lo=300 hi=304
 client_post_setmenu_ok=1
 peek_setmenu: wp=0 lo_eq_alt=1 hi_eq_altwin=1
 after_dispatch_setmenu: cur_eq_alt=1
+client_post_setmenu_w1_ok=1
+peek_setmenu_w1: msg=0x0230 wp=1 lo=160 hi=164
 client_post_ref_ok=1
+peek_ref: msg=0x0234 wp=0 lo=0 hi=0
 client_post_get_ok=1
 -- postmessage --
 client_post_act_ok=1
@@ -68,4 +71,13 @@ getactive_after_destroy_c2: active=c1 zoom=1
 act11: self=c1 wp=0 lo=0 hi=c1 same_lo=0 same_hi=1
 client_sub: msg=0x0234 wp=0 lo=0 hi=0
 getactive_after_destroy_c1: lo=0 hi=0
+done
+=== PRBMDI32 ===
+w32_handles: hMain=0xB0 hAlt=0xB8
+w32_before: win=4 altwin=1
+w32_frame_nullwin: oldm=0xB400B0 cur_eq_alt=1 win=1 altwin=1
+w32_nullframe_win: oldm=0xB8 cur_eq_alt=1 win=1 altwin=4
+w32_both_null: oldm=0xBC00B8 cur_eq_alt=1 win=1 altwin=1
+w32_sameframe_newwin: oldm=0xBC00B8 win=4 altwin=1
+w32_sameframe_nullwin: oldm=0xB400B8 win=1 altwin=1
 done

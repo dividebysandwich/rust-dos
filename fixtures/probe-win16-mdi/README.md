@@ -4,22 +4,32 @@ Air Commanders (1995) (`PLAYER07.EXE`, Win16) navigates between sections
 by opening and activating MDI child windows and depends on Win16
 `WM_MDIACTIVATE`, `WM_MDIGETACTIVE`, `WM_MDISETMENU`, and
 `WM_MDIREFRESHMENU` layouts. This probe observes those messages in a
-16-bit MDI application on Windows 98 SE.
+16-bit MDI application (`prb.c`) and Win32 `WM_MDISETMENU` null-argument
+behaviour in a 32-bit MDI application (`prb32.c`) on Windows 98 SE.
 
 ## Repeating the reference run
 
-Build `prb.c` with Open Watcom 2.0 (`wcl -bt=windows -l=windows -zW prb.c`)
-and run it on Windows 98 SE in 86Box via `tools/guest_probe.py`:
+Build `prb.c` (Win16) and `prb32.c` (Win32) with Open Watcom 2.0 and run
+each on Windows 98 SE in 86Box via `tools/guest_probe.py`:
 
 ```sh
 wcl -bt=windows -l=windows -zW prb.c
+wcl386 -bt=nt -l=nt_win prb32.c
 rust-dos-lock shared --name probe-win16-mdi -- \
     python ../../tools/guest_probe.py \
     --kind windows --image w98se.img \
     --put 'prb.exe=C:\PRB\PRBMDI.EXE' \
     --run 'C:\PRB\PRBMDI.EXE' --log 'C:\PRB\PRBMDI.TXT' --done done \
-    --out results-win98se-86box.txt
+    --out results-win16.txt
+rust-dos-lock shared --name probe-win32-mdi -- \
+    python ../../tools/guest_probe.py \
+    --kind windows --image w98se.img \
+    --put 'prb32.exe=C:\PRB\PRBMDI32.EXE' \
+    --run 'C:\PRB\PRBMDI32.EXE' --log 'C:\PRB\PRBMDI32.TXT' --done done \
+    --out results-win32.txt
 ```
+
+`results-win98se-86box.txt` concatenates both logs.
 
 ## Results
 
@@ -33,18 +43,22 @@ rust-dos-lock shared --name probe-win16-mdi -- \
 - `WM_MDIGETACTIVE` returns `MAKELONG(hwndActive, fMaximized)`: `0` when
   no child exists (including after destroying the last child), `HIWORD = 0`
   when normal/restored, and `HIWORD = 1` when maximized.
-- `WM_MDISETMENU` with `wParam = 0, lParam = MAKELPARAM(hmenuFrame, hmenuWindow)`:
+- `WM_MDISETMENU` with `wParam = 0, lParam = MAKELPARAM(hmenuFrame, hmenuWindow)`
+  (and Win32 `WM_MDISETMENU(hmenuFrame, hmenuWindow)` in `prb32.c`):
   - Always returns the previous (or current, when `hmenuFrame == 0` or
-    unchanged) frame menu handle.
+    unchanged) frame menu handle (in `prb32.c`, `LOWORD(oldm)` matches
+    `hMain=0xB0` / `hAlt=0xB8`; the upper 16 bits carry Win9x's internal
+    16-bit thunk `DX` register).
   - Replaces the frame menu only when `hmenuFrame != 0` and different from
     the current frame menu.
   - Always updates the Window popup menu to `hmenuWindow` (even when
     `hmenuFrame == 0` or `hmenuFrame == current_frame`): a non-NULL
     `hmenuWindow` receives the child window list (`win=4 -> 1, altwin=1 -> 4`),
     and `hmenuWindow == 0` (including `WM_MDISETMENU(0, 0)` while a Window
-    menu is active, `before_both_null_active: win=6` -> `win=3`, and
-    `setmenu_same_frame_nullwin`) removes the child items from the old
-    Window menu and clears the Window menu pointer.
+    menu is active, `before_both_null_active: win=6` -> `win=3`,
+    `setmenu_same_frame_nullwin`, and Win32 `w32_frame_nullwin`,
+    `w32_both_null`, and `w32_sameframe_nullwin`) removes the child items
+    from the old Window menu and clears the Window menu pointer.
 - `WM_MDISETMENU` with `wParam != 0` (tested with `wParam = 2` and a
   non-zero `lParam`) ignores `lParam`, refreshes the current Window menu
   (`altwin` 3 -> 6 after removing an item), and returns the current frame
@@ -56,7 +70,11 @@ rust-dos-lock shared --name probe-win16-mdi -- \
 - `PostMessage(client, WM_MDISETMENU, 0, MAKELPARAM(hAltMenu, hAltWinMenu))`
   returns `1`, `PeekMessage` reads `(wp=0, lo=hAltMenu, hi=hAltWinMenu)`,
   and `DispatchMessage` switches the frame menu to `hAltMenu`.
-  `PostMessage` of `WM_MDIREFRESHMENU` and `WM_MDIGETACTIVE` return `1`.
+  `PostMessage(client, WM_MDISETMENU, 1, MAKELPARAM(hAltMenu, hAltWinMenu))`
+  returns `1` and `PeekMessage` reads `(msg=0x0230, wp=1, lo=hAltMenu, hi=hAltWinMenu)`.
+  `PostMessage(client, WM_MDIREFRESHMENU, 0, 0)` returns `1` and `PeekMessage`
+  reads `(msg=0x0234, wp=0, lo=0, hi=0)`. `PostMessage(client, WM_MDIGETACTIVE, 0, 0)`
+  returns `1`.
 - On a non-MDI window (`g_plain`), `SendMessage` (and `PostMessage` for
   `WM_MDIACTIVATE`) with valid or zero handles passes `WM_MDIACTIVATE`,
   `WM_MDIGETACTIVE`, `WM_MDISETMENU`, and `WM_MDIREFRESHMENU` through
