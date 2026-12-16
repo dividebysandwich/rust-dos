@@ -51,8 +51,8 @@ directory before SetSearchDirectory, including the bare filenames and
 the order returned by that guest's FindFirstFile. It checks separate
 paths sharing a GUID, invalid or preexisting cache files, and which
 objects survive a search directory change. Clearing preserves objects
-the loader already cached and removes unloaded scan and SetObject
-registrations.
+the loader already cached and removes unloaded scan registrations
+and the unloaded SetObject registration made after scanning.
 
 Run the additional probes like DMSCAN, substituting their executable
 names in `--put` and `--run`. Their native and built-in Windows outputs

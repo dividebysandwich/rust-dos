@@ -94,7 +94,17 @@ pub fn create(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
 
 fn loader(cpu: &mut Cpu, id: u32) -> Option<&mut Loader> {
     match &mut state(cpu).get_mut(id)?.kind {
-        Kind::Loader { l } => Some(l),
+        Kind::Loader { l } => {
+            // Version 190 kept the descriptions but not the class list.
+            if l.scan_classes.0.is_empty() {
+                for desc in &l.scanned.0 {
+                    if !l.scan_classes.0.contains(&desc.class) {
+                        l.scan_classes.0.push(desc.class);
+                    }
+                }
+            }
+            Some(l)
+        }
         _ => None,
     }
 }
@@ -804,3 +814,44 @@ crate::state_fields!(Loader {
     scanned,
     scan_classes
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::savestate::{Reader, State, Writer};
+
+    #[test]
+    fn a_version_190_loader_restores_its_scan_classes() {
+        let scanned: Vec<_> = [CLSID_STYLE, CLSID_SEGMENT, CLSID_STYLE]
+            .into_iter()
+            .map(|class| Desc {
+                class: class.0,
+                valid: DMUS_OBJ_CLASS,
+                ..Desc::default()
+            })
+            .collect();
+        let old = Loader {
+            scanned: Since(scanned),
+            ..Loader::default()
+        };
+        let mut writer = Writer::new();
+        writer.section(b"W32 ", SCANS_SAVED, |writer| {
+            old.dirs.save(writer);
+            old.cache.save(writer);
+            old.uncached.save(writer);
+            old.known.save(writer);
+            old.scanned.save(writer);
+        });
+        let mut reader = Reader::new(&writer.buf);
+        let mut section = reader.section(b"W32 ", SCANS_SAVED).unwrap();
+        let mut restored = Loader::default();
+        restored.load(&mut section).unwrap();
+        assert!(section.is_empty());
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let id = add(&mut cpu, Kind::Loader { l: restored });
+        let classes = [CLSID_STYLE.0, CLSID_SEGMENT.0];
+        assert_eq!(loader(&mut cpu, id).unwrap().scan_classes.0, classes);
+        assert_eq!(loader(&mut cpu, id).unwrap().scan_classes.0, classes);
+    }
+}
