@@ -1618,9 +1618,9 @@ pub struct DrawDib {
     /// The palette of a Cinepak picture's 8-bit colours, made when it is
     /// first drawn on a display of 256 colours (`draw_cinepak_8`).
     palette: u32,
-    /// The last non-DDF_UPDATE draw's resolved source rect `(xs, ys, dxs, dys)`,
+    /// The last non-DDF_UPDATE draw's resolved `([dxd, dyd], [xs, ys, dxs, dys])`,
     /// replayed by `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
-    last_src: Option<[u32; 4]>,
+    last_rects: Option<([u32; 2], [u32; 4])>,
 }
 
 crate::state_fields!(DrawDib {
@@ -1635,7 +1635,7 @@ crate::state_fields!(DrawDib {
     codec,
     deep,
     palette,
-    last_src
+    last_rects
 });
 
 /// A BITMAPINFOHEADER's fields this needs.
@@ -1850,7 +1850,10 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let d = dd(cpu, slot);
-    let same = flags & (DDF_SAME_HDC | DDF_SAME_DRAW) != 0 && d.hdc == hdc;
+    // DDF_SAME_DRAW skips setup and keeps cached dimensions, whereas
+    // DDF_SAME_HDC alone still re-runs setup for a new DIB size
+    // (fixtures/probe-drawdib-ysrc).
+    let same = flags & DDF_SAME_DRAW != 0 && d.hdc == hdc;
     let set_up = d.buffer != 0 || (d.compression == BI_RGB && d.width != 0);
     if (!same || !set_up) && flags & DDF_UPDATE == 0 && !begin(cpu, slot, hdc, info) {
         return Some(0);
@@ -1861,7 +1864,8 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let d = dd(cpu, slot);
     let (width, height) = (d.width, d.height);
-    let (src_info, src_bits, deep, src_width, src_height) = if d.buffer != 0 {
+    let compressed = d.buffer != 0;
+    let (src_info, src_bits, deep) = if compressed {
         if flags & DDF_UPDATE == 0 && bits != 0 {
             decode(cpu, slot, info, bits);
         }
@@ -1870,48 +1874,47 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             write_picture(cpu, slot);
         }
         let d = dd(cpu, slot);
-        (d.buffer, d.buffer + HEADER, d.deep, width, height)
+        (d.buffer, d.buffer + HEADER, d.deep)
     } else {
         if flags & DDF_UPDATE == 0 {
             d.last = (info, bits);
         }
         let (at, bits) = d.last;
-        let hdr = read_info(cpu, at);
-        let deep = hdr.is_some_and(|i| i.bit_count > 8);
-        // DDF_SAME_DRAW keeps the cached setup dimensions, while DDF_SAME_HDC
-        // alone reads the new header's size (fixtures/probe-drawdib-ysrc).
-        let (sw, sh) = if flags & DDF_SAME_DRAW != 0 {
-            (width, height)
-        } else {
-            hdr.map_or((width, height), |i| {
-                (i.width.unsigned_abs(), i.height.unsigned_abs())
-            })
-        };
-        (at, bits, deep, sw, sh)
+        let deep = read_info(cpu, at).is_some_and(|i| i.bit_count > 8);
+        (at, bits, deep)
     };
-    let [xs, ys, dxs, dys] = if flags & DDF_UPDATE != 0
-        && let Some(prev) = dd(cpu, slot).last_src
+    let ([dxd, dyd], [xs, ys, dxs, dys]) = if flags & DDF_UPDATE != 0
+        && let Some((dst, src)) = dd(cpu, slot).last_rects
     {
-        prev
+        // On Windows 98 SE, DDF_UPDATE replays the previous draw's destination
+        // size and source rect for uncompressed DIBs (including after
+        // DDF_DONTDRAW), and replays from (0, 0) for compressed buffers
+        // (fixtures/probe-drawdib-ysrc).
+        let src = if compressed {
+            [0, 0, src[2], src[3]]
+        } else {
+            src
+        };
+        (dst, src)
     } else {
         // -1 for a size is the source's own.
         let (dxs, dys) = if dxs == u32::MAX {
-            (src_width, src_height)
+            (width, height)
         } else {
             (dxs, dys)
         };
-        let src = [xs, ys, dxs, dys];
-        dd(cpu, slot).last_src = Some(src);
-        src
+        let (dxd, dyd) = if dxd == u32::MAX {
+            (dxs, dys)
+        } else {
+            (dxd, dyd)
+        };
+        let rects = ([dxd, dyd], [xs, ys, dxs, dys]);
+        dd(cpu, slot).last_rects = Some(rects);
+        rects
     };
     if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
         return Some(1);
     }
-    let (dxd, dyd) = if dxd == u32::MAX {
-        (dxs, dys)
-    } else {
-        (dxd, dyd)
-    };
     let src_rect = (xs as i32, ys as i32, dxs as i32, dys as i32);
     let dst_rect = (xd as i32, yd as i32, dxd as i32, dyd as i32);
     let background = flags & DDF_BACKGROUNDPAL != 0;
@@ -1924,7 +1927,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let halftone = deep && crate::win32::gdi32::palette::palette_device(cpu);
     // DrawDibDraw measures ySrc from the top of the picture, while
     // StretchDIBits measures it from the bottom (fixtures/probe-drawdib-ysrc).
-    let y_src = (src_height as i32)
+    let y_src = (height as i32)
         .wrapping_sub(ys as i32)
         .wrapping_sub(dys as i32) as u32;
     let drawn = bitmap::stretch_dib(

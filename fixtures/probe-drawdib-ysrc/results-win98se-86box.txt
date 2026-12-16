@@ -16,18 +16,47 @@ dd_bu8_ysrc8: R=0 G=0 B=255
 dd_bu24_neg1_ok=1
 dd_bu24_neg1_top: R=255 G=0 B=0
 dd_bu24_neg1_bot: R=0 G=0 B=255
-same_hdc_short_ys0_ok=1
-same_hdc_short_ys0: R=0 G=255 B=0
-same_hdc_short_ys4_ok=1
-same_hdc_short_ys4: R=255 G=0 B=0
-same_draw_short_ys8_ok=1
-same_draw_short_ys8: R=0 G=255 B=0
-same_draw_short_ys0_ok=1
-same_draw_short_ys0: R=0 G=0 B=0
-update_ys0_ok=1
-update_ys0: R=0 G=0 B=255
-update_ys8_ok=1
-update_ys8: R=0 G=0 B=255
+same_hdc_12x8_ys0_ok=1
+same_hdc_12x8_ys0: R=0 G=255 B=0
+same_hdc_12x8_ys4_ok=1
+same_hdc_12x8_ys4: R=255 G=0 B=0
+same_hdc_12x8_neg1_ok=1
+same_hdc_12x8_neg1_10_2: R=0 G=255 B=0
+same_hdc_12x8_neg1_14_2: R=255 G=255 B=255
+same_hdc_12x8_neg1_4_6: R=255 G=0 B=0
+same_hdc_12x8_neg1_4_10: R=255 G=255 B=255
+same_draw_after_hdc_ys0_ok=1
+same_draw_after_hdc_ys0: R=0 G=255 B=0
+same_draw_after_hdc_ys4_ok=1
+same_draw_after_hdc_ys4: R=255 G=0 B=0
+same_draw_12x8_ys8_ok=1
+same_draw_12x8_ys8: R=0 G=255 B=0
+same_draw_12x8_ys12_ok=1
+same_draw_12x8_ys12: R=255 G=0 B=0
+same_draw_12x8_ys0_ok=1
+same_draw_12x8_ys0: R=0 G=255 B=255
+same_draw_12x8_neg1_ok=1
+same_draw_12x8_neg1_4_2: R=0 G=255 B=255
+same_draw_12x8_neg1_14_2: R=255 G=255 B=255
+same_draw_12x8_neg1_4_10: R=255 G=255 B=255
+same_draw_12x8_neg1_4_14: R=255 G=255 B=255
+upd_4q_diffsrc_ok=1
+upd_4q_diffsrc: R=255 G=255 B=0
+upd_4q_zeros_ok=1
+upd_4q_zeros_4_4: R=255 G=255 B=0
+upd_4q_zeros_12_12: R=255 G=255 B=255
+upd_4q_bigdst_ok=1
+upd_4q_bigdst_4_4: R=255 G=255 B=0
+upd_4q_bigdst_12_12: R=255 G=255 B=255
+upd_after_dontdraw_ok=1
+upd_after_dontdraw: R=255 G=0 B=0
+td24_full_ok=1
+td24_full_top: R=222 G=90 B=8
+td24_full_bot: R=74 G=33 B=8
+td24_ys0_ok=1
+td24_ys0: R=0 G=0 B=0
+td24_ys8_ok=1
+td24_ys8: R=74 G=33 B=8
 cram16_full_ok=1
 cram16_full_top: R=255 G=0 B=0
 cram16_full_bot: R=0 G=0 B=255
@@ -35,6 +64,10 @@ cram16_ys0_ok=1
 cram16_ys0: R=255 G=0 B=0
 cram16_ys8_ok=1
 cram16_ys8: R=0 G=0 B=255
+cram16_upd_ys0_ok=1
+cram16_upd_ys0: R=255 G=0 B=0
+cram16_upd_zeros_ok=1
+cram16_upd_zeros: R=255 G=0 B=0
 done
 w16_dd_bu24_ysrc0_ok=1
 w16_dd_bu24_ysrc0: R=255 G=0 B=0

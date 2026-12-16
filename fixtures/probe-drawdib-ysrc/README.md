@@ -3,10 +3,11 @@
 Air Commanders (1995) (`PLAYER07.EXE`, Win16) draws partial sub-rectangles
 of bottom-up DIBs through `MSVIDEO.DrawDibDraw` (which forwards to
 `MSVFW32.DrawDibDraw`). This probe verifies `ySrc` coordinate orientation,
-`-1` full-image size resolution, `DDF_SAME_HDC` vs `DDF_SAME_DRAW` height
-lookup, `DDF_UPDATE` source-rect replay, compressed 16-bit Microsoft
-Video 1 (`CRAM`) sub-rectangles, and 16-bit `MSVIDEO.DrawDibDraw` on real
-Windows 98 SE.
+`-1` full-image size resolution, `DDF_SAME_HDC` vs `DDF_SAME_DRAW` setup
+caching, `DDF_UPDATE` replay (uncompressed, after `DDF_DONTDRAW`, and
+compressed `CRAM`), top-down DIB (`biHeight < 0`) behaviour, compressed
+16-bit Microsoft Video 1 (`CRAM`) sub-rectangles, and 16-bit
+`MSVIDEO.DrawDibDraw` on real Windows 98 SE.
 
 ## Repeating the reference run
 
@@ -45,19 +46,36 @@ with `done`).
 - 16-bit `MSVIDEO.DrawDibDraw` (`prb16.c`) on 24-bit `BI_RGB` with
   `ySrc = 0, dySrc = 8` draws red and `ySrc = 8, dySrc = 8` draws blue.
 - All-`-1` sizes (`dxSrc = dySrc = dxDst = dyDst = -1`) at `ySrc = 0`
-  draw the full 16x16 image (top red, bottom blue).
-- `DDF_SAME_HDC` (`0x0004`) alone with a shorter 16x8 DIB uses the new
-  DIB's height (8): `ySrc = 0, dySrc = 4` draws green (top) and `ySrc = 4,
-  dySrc = 4` draws red (bottom).
-- `DDF_SAME_DRAW` (`0x0008`) with a shorter 16x8 DIB keeps the cached
-  16x16 setup height (16): `ySrc = 8, dySrc = 4` (`16 - 8 - 4 = 4`) draws
-  green while `ySrc = 0, dySrc = 4` (`16 - 0 - 4 = 12`, out of bounds)
-  draws black.
-- `DDF_UPDATE` (`0x0002`) with `lpbi = NULL, lpBits = NULL` after a
-  `ySrc = 8, dySrc = 8` draw replays the cached `ySrc = 8` (blue) source
-  rectangle whether the `DDF_UPDATE` call passes `ySrc = 0` or `ySrc = 8`.
-- Top-down uncompressed DIBs (`biHeight < 0`) are unchanged from `main`
-  and not probed here (tracked in #4322).
+  draw the full image (`16x16` red/blue; `12x8` under `DDF_SAME_HDC`
+  draws `(10,2)` green, `(14,2)` white, `(4,6)` red, `(4,10)` white).
+- `DDF_SAME_HDC` (`0x0004`) alone re-runs setup for a new DIB size (`12x8`
+  after `16x16`): `ySrc = 0, dySrc = 4` draws green, `ySrc = 4, dySrc = 4`
+  draws red, `-1` sizes draw `12x8`, and an immediately following
+  `DDF_SAME_DRAW` inherits the updated `12x8` cached dimensions (`ys0`
+  green, `ys4` red).
+- `DDF_SAME_DRAW` (`0x0008`) right after a `16x16` setup skips setup and
+  keeps the cached `16x16` height: on a `12x8` DIB, `ySrc = 8, dySrc = 4`
+  (`16 - 8 - 4 = 4`) draws green and `ySrc = 12, dySrc = 4` (`16 - 12 - 4
+  = 0`) draws red. On `ySrc = 0, dySrc = 4` (`y_src = 12 >= 8`) and `-1`
+  sizes, Windows 98 SE reuses its cached 16-row header and reads past
+  `short_buf.bits` into the cyan `short_buf.guard` buffer (`R=0 G=255
+  B=255`); `rust-dos` passes the caller's `BITMAPINFOHEADER` to
+  `StretchDIBits`, clipping out-of-bounds rows safely rather than
+  over-reading guest memory.
+- `DDF_UPDATE` (`0x0002`) with `lpbi = NULL, lpBits = NULL`:
+  - On a 4-quadrant uncompressed DIB after drawing BR `(8,8,8,8)` (yellow)
+    at `(0,0,8,8)`, `DDF_UPDATE` replays both destination size `8x8` and
+    source rect `(8,8,8,8)` whether called with `(0,0,8,8)`, `(0,0,0,0)`,
+    or `(0,0,16,16)` (`(4,4)` yellow, `(12,12)` white). After
+    `DDF_DONTDRAW` of TL `(0,0,8,8)` (red), `DDF_UPDATE` draws red.
+  - On compressed `CRAM` after `cram16_ys8` (blue), `DDF_UPDATE` with
+    either `ySrc = 0` or `0,0,0,0` draws red (replaying from `(0, 0)` of
+    the decoded buffer).
+- Top-down DIBs (`biHeight = -16`, `td24_*`): Windows 98 SE returns `1`
+  but reads out-of-bounds memory completely outside `td_buf` (producing
+  non-test colors `R=222 G=90 B=8` and `R=74 G=33 B=8` even with guard
+  buffers before and after `td_buf.bits`). `rust-dos` keeps safe
+  `unsigned_abs()` bounds instead of reproducing the out-of-bounds read.
 
 ## API references
 
