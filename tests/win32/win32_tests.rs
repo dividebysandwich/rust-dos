@@ -3342,6 +3342,42 @@ fn a_peek_message_loop_that_looks_for_a_window_is_skipped() {
     assert!(stats.skipped > 40 * ms, "{stats:?}");
 }
 
+/// Maximum Pool waits for its next menu frame by peeking at messages,
+/// reading the active window and its minimized state, and reading the
+/// multimedia clock. These reads allow the idle proof to skip passes.
+/// Compare with the same loop run without skips.
+#[test]
+fn a_peek_message_loop_that_checks_the_active_window_is_skipped() {
+    let user32: &[&str] = &["PeekMessageA", "GetActiveWindow", "IsIconic"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user32), ("WINMM.DLL", &["timeGetTime"])];
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        let mut spin = a.create_label();
+        let mut fail = a.create_label();
+        let time = l.import(3);
+        a.call(time)?;
+        a.mov(ebx, eax)?;
+        a.set_label(&mut spin)?;
+        push_args(a, &[l.data as i32, 0, 0, 0, 1])?;
+        a.call(l.import(0))?;
+        a.call(l.import(1))?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.call(time)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()?;
+        a.set_label(&mut fail)?;
+        a.xor(eax, eax)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_active_window", image);
+    assert!(stats.skipped > 40 * ms, "{stats:?}");
+}
+
 /// The window Monster Truck Madness's setup waits for comes (#3197): a
 /// thread looks for a STATIC window with FindWindowA and PeekMessageA in
 /// every pass, as in the loop above, while the main thread sleeps 30 ms
@@ -16112,18 +16148,15 @@ fn the_wide_resource_functions_find_and_enumerate_resources() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b} {text}", !code);
 }
 
-/// MsgWaitForMultipleObjects returns the index of a signaled object
-/// before the input: the input is the last of the things waited for, and
-/// as in WaitForMultipleObjects the first one ready is the answer. Rage
-/// Rally's setup waits this way for INSTMSIA.EXE to end, peeking at its
-/// messages without taking them, and waited for ever when the message
-/// it left in the queue came first.
+/// MsgWaitForMultipleObjects returns ready input before a signaled object
+/// when both are ready on entry, leaving the event signaled. Rage Rally's
+/// setup waits this way for INSTMSIA.EXE to end while peeking at messages.
 #[test]
-fn msg_wait_gives_a_signaled_object_before_the_input() {
+fn msg_wait_keeps_a_signaled_object_when_input_is_ready() {
     use Arg::I;
     let names: &[&str] = &[
         "CreateEventA",
-        "ResetEvent",
+        "WaitForSingleObject",
         "GetCurrentThreadId",
         "PeekMessageA",
         "PostThreadMessageA",
@@ -16152,19 +16185,116 @@ fn msg_wait_gives_a_signaled_object_before_the_input() {
         check(a, true, 0)?;
         let wait = [I(1), I(at(0)), I(0), I(0), I(QS_ALLINPUT)];
         call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
-        a.test(eax, eax)?;
+        a.cmp(eax, 1)?;
         check(a, false, 1)?;
-        // With the event reset, the message ends the wait.
+        // The wait leaves its event signaled and the message queued.
+        a.push(0)?;
         a.push(dword_ptr(at(0) as u64))?;
-        a.call(f("ResetEvent"))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.test(eax, eax)?;
+        check(a, false, 2)?;
         call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
         a.cmp(eax, 1)?;
-        check(a, false, 2)?;
+        check(a, false, 3)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
-    let (code, text) = run_files("msg_wait_object_first", &[("T.EXE", program)]);
-    assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
+    let (code, text) = run_files(
+        "msg_wait_ready_input",
+        &[("T.EXE", program)],
+    );
+    assert_eq!(code, 15, "the checks that failed: {:04b} {text}", !code & 15);
+}
+
+/// A peek that finds a message makes the input its filter covers old for
+/// MsgWaitForMultipleObjects, even when the message it returns is a posted
+/// one with a key behind it, so the wait then answers with its signaled
+/// object. A peek filtered to the posted message alone leaves the key
+/// new. Windows 98 SE does both (fixtures/probe-input-state/peekwait.c).
+/// Rage Rally's setup waits for INSTMSIA.EXE in such a loop, peeking
+/// with PM_NOREMOVE, and waited for ever when the key stayed new.
+#[test]
+fn a_peek_makes_the_input_it_covers_old_for_msg_wait() {
+    use Arg::I;
+    let names: &[&str] = &[
+        "CreateEventA",
+        "GetCurrentThreadId",
+        "CreateWindowExA",
+        "SetForegroundWindow",
+        "keybd_event",
+        "PeekMessageA",
+        "PostThreadMessageA",
+        "MsgWaitForMultipleObjects",
+        "DispatchMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &names[..2]), ("USER32.DLL", &names[2..])];
+    const WM_USER: u32 = 0x0400;
+    const QS_ALLINPUT: u32 = 0xFF;
+    const PM_REMOVE: u32 = 1;
+    const VK_A: u32 = 0x41;
+    // The event's handle at 0, the class name at 20h, a MSG at 30h.
+    let mut data = [0; 0x60];
+    put(&mut data, 0x20, b"Static\0");
+    let program = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as u32;
+        let style = (WS_POPUP | WS_VISIBLE) as u32;
+        a.xor(ebx, ebx)?;
+        // A manual-reset event, signaled.
+        call_with(a, f("CreateEventA"), &[I(0), I(1), I(1), I(0)])?;
+        a.mov(dword_ptr(at(0) as u64), eax)?;
+        let window = [
+            I(0),
+            I(at(0x20)),
+            I(0),
+            I(style),
+            I(0),
+            I(0),
+            I(100),
+            I(100),
+            I(0),
+            I(0),
+            I(0),
+            I(0),
+        ];
+        call_with(a, f("CreateWindowExA"), &window)?;
+        a.push(eax)?;
+        a.call(f("SetForegroundWindow"))?;
+        let wait = [I(1), I(at(0)), I(0), I(0), I(QS_ALLINPUT)];
+        // A key, then a posted message ahead of it in what a peek takes.
+        for (bit, filter) in [(0, 0), (2, WM_USER)] {
+            call_with(a, f("keybd_event"), &[I(VK_A), I(0), I(0), I(0)])?;
+            call_with(a, f("GetCurrentThreadId"), &[])?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_USER as i32)?;
+            a.push(eax)?;
+            a.call(f("PostThreadMessageA"))?;
+            let peek = [I(at(0x30)), I(0), I(filter), I(filter), I(0)];
+            call_with(a, f("PeekMessageA"), &peek)?;
+            a.cmp(dword_ptr(at(0x34) as u64), WM_USER as i32)?;
+            check(a, false, bit)?;
+            call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
+            // Unfiltered: the object. Filtered to WM_USER: the new key.
+            a.cmp(eax, if filter == 0 { 0 } else { 1 })?;
+            check(a, false, bit + 1)?;
+            // Empty the queue for the next case. The window's WM_PAINT goes
+            // only once it is dispatched.
+            let mut more = a.create_label();
+            let mut empty = a.create_label();
+            a.set_label(&mut more)?;
+            call_with(a, f("PeekMessageA"), &[I(at(0x30)), I(0), I(0), I(0), I(PM_REMOVE)])?;
+            a.test(eax, eax)?;
+            a.je(empty)?;
+            call_with(a, f("DispatchMessageA"), &[I(at(0x30))])?;
+            a.jmp(more)?;
+            a.set_label(&mut empty)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run_files("peek_makes_input_old", &[("T.EXE", program)]);
+    assert_eq!(code, 15, "the checks that failed: {:04b} {text}", !code & 15);
 }
 
 /// LoadImageA with LR_CREATEDIBSECTION of an RLE8 bitmap gives a DIB
@@ -23703,6 +23833,7 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
     const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
     const HTCLIENT: i32 = 1;
     const PM_NOREMOVE: i32 = 0;
+    const SS_NOTIFY: i32 = 0x0100;
     let kernel32 = ["GetCurrentThreadId", "ExitProcess"];
     let user32 = [
         "CreateWindowExA",
@@ -23765,7 +23896,9 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
         a.set_label(&mut start)?;
         a.xor(ebx, ebx)?;
         let class = l.at(0x10) as i32;
-        let style = WS_POPUP | WS_VISIBLE;
+        // An ordinary Static is transparent to mouse input. Give
+        // this window SS_NOTIFY so the test has a click target.
+        let style = WS_POPUP | WS_VISIBLE | SS_NOTIFY;
         push_args(a, &[0, class, class, style, 0, 0, 200, 100, 0, 0, 0, 0])?;
         a.call(f("CreateWindowExA"))?;
         a.mov(esi, eax)?;

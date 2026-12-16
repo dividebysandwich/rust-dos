@@ -177,6 +177,9 @@ pub struct Thread {
     /// The VxD control procedure it called at level 0 and what goes on
     /// when that returns (vxdldr.rs).
     pub vxd_call: Since<{ super::vxdldr::VXD_SAVED }, Option<super::vxdldr::VxdCall>>,
+    /// An alertable wait was ended for an APC and is being retried to run
+    /// it before checking the wait's other conditions.
+    pub apc_reentry: Since<{ super::user32::message::WAIT_STATUS_SAVED }, bool>,
     /// This thread's HOSTENT and inet_ntoa text, once either is needed.
     pub(crate) winsock_block: Since<{ super::wsock32::ANSWER_BLOCK_SAVED }, Option<u32>>,
     /// This thread's SERVENT and PROTOENT, once either is needed.
@@ -924,7 +927,7 @@ fn signaled(objects: &Objects, id: u32, tid: u32) -> bool {
             exit_code.is_some()
         }
         Some(Kind::Dos { .. } | Kind::File { .. }) => true,
-        Some(Kind::PipeRead { .. } | Kind::PipeWrite { .. }) => false,
+        Some(Kind::PipeRead { .. } | Kind::PipeWrite { .. } | Kind::Console { .. }) => false,
         Some(Kind::Change { signaled, .. }) => *signaled,
         Some(
             Kind::Mapping { .. } | Kind::Find { .. } | Kind::Snapshot { .. } | Kind::Vxd { .. },
@@ -1166,29 +1169,57 @@ pub(crate) fn schedule_waits(bus: &mut Bus) {
     bus.reschedule_timers();
 }
 
-/// Queue the APC `function(argument)` for the thread `at`. A thread that
-/// waits alertably stops waiting and calls the function it waits in
-/// again, which runs the APC and returns WAIT_IO_COMPLETION: its context
-/// is still just past that function's trap, which it goes back to. It
-/// doesn't wait again, as the APCs it finds are run first. A thread whose
-/// context SetThreadContext replaced while it waited goes on where that
-/// context says, with WAIT_IO_COMPLETION in EAX, and its APCs stay queued
-/// for its next alertable wait.
-pub fn queue_apc(win32: &mut Win32, at: At, function: u32, argument: u32) {
+/// Queue the APC `function(argument)` for the thread `at`. An alertable
+/// wait stops for it and calls the function it waits in again, which runs
+/// the APC and returns WAIT_IO_COMPLETION. A message WAITALL needs both
+/// its queue condition and objects. If the queue is already ready, it
+/// lets a ready object win before a later wake delivers the APC. A thread
+/// whose context SetThreadContext replaced while it waited goes on where
+/// that context says, with WAIT_IO_COMPLETION in EAX, and its APCs stay
+/// queued for its next wait.
+pub fn queue_apc(win32: &mut Win32, at: At, function: u32, argument: u32, now: u64) {
     let (p, t) = at;
     let running = current(win32) == Some(at);
     let thread = &mut win32.processes[p].threads[t];
     thread.apcs.push((function, argument));
-    let Some(past_trap) = thread.wait.as_ref().map(|w| *w.alertable).filter(|&a| a != 0) else {
+    let (tid, wait) = (thread.id, thread.wait.clone());
+    let Some(wait) = wait.filter(|w| *w.alertable != 0) else {
         return;
     };
     if running {
         return;
     }
+    // A message wait with WAITALL needs both its queue condition and its
+    // objects. If the queue is already ready, let the next wake choose
+    // between an object signal and the pending APC. If it is not ready,
+    // the APC ends the wait as usual.
+    if wait.all && wait.queue.is_some() && !wait.objects.is_empty() {
+        let queue = queue_result(win32, tid, &wait, now);
+        if queue.is_some() {
+            if let Some(result) = try_wake(&mut win32.objects, tid, &wait, queue) {
+                end_wait(win32, at, result);
+            }
+            return;
+        }
+    }
+    let past_trap = *wait.alertable;
+    let thread = &mut win32.processes[p].threads[t];
     if thread.ctx.eip == past_trap {
         thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+        thread.apc_reentry = Since(true);
     }
     end_wait(win32, at, WAIT_IO_COMPLETION);
+}
+
+/// Whether the running thread is re-entering an alertable wait to run its
+/// APCs before checking the conditions that woke it.
+pub fn take_apc_reentry(cpu: &mut Cpu) -> bool {
+    let Some(thread) = process(cpu).current_thread_mut() else {
+        return false;
+    };
+    let reentry = *thread.apc_reentry;
+    thread.apc_reentry = Since(false);
+    reentry
 }
 
 /// End the wait of the thread `at`, which returns `result`.
@@ -1216,7 +1247,7 @@ pub fn end_wait(win32: &mut Win32, (p, t): At, result: u32) {
 /// every thread's wait at each SetEvent and ReleaseMutex, which made
 /// ReleaseMutex cost the host as much as two other calls (#1222).
 /// Whether it ended a wait.
-pub fn object_changed(win32: &mut Win32, id: u32) -> bool {
+pub fn object_changed(win32: &mut Win32, id: u32, now: u64) -> bool {
     let running = current(win32);
     let mut ended = false;
     for p in 0..win32.processes.len() {
@@ -1228,13 +1259,29 @@ pub fn object_changed(win32: &mut Win32, id: u32) -> bool {
             let Some(wait) = thread.wait.as_ref().filter(|w| w.objects.contains(&id)) else {
                 continue;
             };
-            if let Some(result) = try_wait(&mut win32.objects, thread.id, wait) {
+            let queue = queue_result(win32, thread.id, wait, now);
+            if let Some(result) = try_wake(&mut win32.objects, thread.id, wait, queue) {
                 end_wait(win32, (p, t), result);
                 ended = true;
             }
         }
     }
     ended
+}
+
+fn queue_result(win32: &Win32, tid: u32, wait: &Wait, now: u64) -> Option<u32> {
+    let queue = wait.queue.as_ref()?;
+    super::user32::message::wait_ready(win32, tid, queue, now)
+        .then(|| queue.wake_result.unwrap_or(wait.objects.len() as u32))
+}
+
+fn try_wake(objects: &mut Objects, tid: u32, wait: &Wait, queue: Option<u32>) -> Option<u32> {
+    if wait.all && wait.queue.is_some() && !wait.objects.is_empty() {
+        queue?;
+        try_wait(objects, tid, wait)
+    } else {
+        queue.or_else(|| try_wait(objects, tid, wait))
+    }
 }
 
 /// End the waits that can end now. The threads whose waits timed out.
@@ -1253,6 +1300,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
     let win32 = &mut cpu.bus.win32;
     let running = current(win32);
     let mut timed_out = Vec::new();
+    let mut reschedule = false;
     for p in 0..win32.processes.len() {
         for t in 0..win32.processes[p].threads.len() {
             let thread = &win32.processes[p].threads[t];
@@ -1263,21 +1311,62 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                 continue;
             }
             let tid = thread.id;
-            let result = try_wait(&mut win32.objects, tid, &wait)
+            let pending_apc = !thread.apcs.is_empty();
+            let queue = queue_result(win32, tid, &wait, now);
+            let result = try_wake(&mut win32.objects, tid, &wait, queue)
                 .or_else(|| {
-                    let queue = wait.queue.as_ref()?;
-                    super::user32::message::wait_ready(win32, tid, queue, now)
-                        .then_some(wait.objects.len() as u32)
-                })
-                .or_else(|| {
+                    // An alertable message WAITALL that didn't end runs
+                    // its APC now. `queue_apc` left it waiting only so a
+                    // ready object could win first: once the queue isn't
+                    // ready, nothing else would end it for the APC.
+                    if wait.all
+                        && wait.queue.is_some()
+                        && !wait.objects.is_empty()
+                        && *wait.alertable != 0
+                        && pending_apc
+                    {
+                        let past_trap = *wait.alertable;
+                        let thread = &mut win32.processes[p].threads[t];
+                        if thread.ctx.eip == past_trap {
+                            thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+                            thread.apc_reentry = Since(true);
+                        }
+                        return Some(WAIT_IO_COMPLETION);
+                    }
                     wait.deadline.filter(|&d| now >= d)?;
-                    timed_out.push((p, t));
-                    Some(wait.timeout_result)
+                    if wait.queue.as_ref().is_some_and(|q| q.wake_result.is_some()) {
+                        // WaitMessage has no timeout. A timer may have
+                        // been canceled or moved since it blocked.
+                        let due = super::user32::message::next_unseen_timer(&win32.user, tid);
+                        if let Some(wait) = &mut win32.processes[p].threads[t].wait {
+                            wait.deadline = due;
+                        }
+                        reschedule = true;
+                        return None;
+                    }
+                    if *wait.alertable != 0 && pending_apc {
+                        let past_trap = *wait.alertable;
+                        let thread = &mut win32.processes[p].threads[t];
+                        // A thread that SetThreadContext moved goes on
+                        // where its context says, and its next alertable
+                        // wait looks at its input first.
+                        if thread.ctx.eip == past_trap {
+                            thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+                            thread.apc_reentry = Since(true);
+                        }
+                        Some(WAIT_IO_COMPLETION)
+                    } else {
+                        timed_out.push((p, t));
+                        Some(wait.timeout_result)
+                    }
                 });
             if let Some(result) = result {
                 end_wait(win32, (p, t), result);
             }
         }
+    }
+    if reschedule {
+        schedule_waits(&mut cpu.bus);
     }
     timed_out
 }
@@ -1520,7 +1609,8 @@ crate::state_fields!(Thread {
     run_micros,
     vxd_call,
     winsock_block,
-    winsock_database
+    winsock_database,
+    apc_reentry
 });
 
 #[cfg(test)]

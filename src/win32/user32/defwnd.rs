@@ -258,7 +258,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if let Some(w) = state.window_mut(hwnd) {
                 w.text = text;
             }
-            if style_of(state, hwnd) & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
+            if caption_rect(state, hwnd).is_some() && state.is_visible(hwnd) {
                 return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
@@ -652,7 +652,7 @@ fn caption_buttons(state: &State, hwnd: u32) -> Vec<(u32, Rect)> {
         return Vec::new();
     };
     let (style, ex) = (w.style, w.ex_style);
-    if style & WS_CAPTION != WS_CAPTION || style & WS_SYSMENU == 0 {
+    if style & WS_SYSMENU == 0 {
         return Vec::new();
     }
     let Some(cap) = caption_rect(state, hwnd) else {
@@ -681,10 +681,10 @@ fn caption_buttons(state: &State, hwnd: u32) -> Vec<(u32, Rect)> {
 fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
     let (style, ex) = (w.style, w.ex_style);
-    let minimized_bare = style & WS_MINIMIZE != 0 && style & WS_CAPTION != WS_CAPTION;
-    if style & WS_CAPTION != WS_CAPTION && !minimized_bare {
+    if style & WS_CAPTION != WS_CAPTION && style & WS_MINIMIZE == 0 {
         return None;
     }
+    let minimized_bare = style & WS_CAPTION != WS_CAPTION;
     let r = Rect::new(0, 0, w.rect.width(), w.rect.height());
     let (fx, fy) = if minimized_bare {
         (metric(7), metric(8))
@@ -856,7 +856,11 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
         let height = if tool { m(51) } else { m(4) };
         let bar = if minimized_bare {
             let b = Rect::new(r.left, r.top, r.right, r.bottom.min(r.top + height - 1));
-            r.top = b.bottom;
+            if b.bottom < r.bottom {
+                let rest = Rect::new(r.left, b.bottom, r.right, r.bottom);
+                paint::fill_color(cpu, hdc, rest, sysparams::COLOR_BTNFACE);
+            }
+            r.top = r.bottom;
             b
         } else {
             let cap = Rect::new(r.left, r.top, r.right, r.top + height);

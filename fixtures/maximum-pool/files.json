@@ -1,0 +1,30 @@
+{
+ "args": {
+  "installed": {
+   "Sierra/MaximumPool/pool.exe": "bca073180a902d83bfe82191d3112c5a",
+   "Sierra/MaximumPool/gamelogic/EightBall.dll": "f3c5c270b5c9690c9dfbf2a77984d52a",
+   "Sierra/MaximumPool/volumes/eightball.tbv": "ae2a6c8dc081647106c4cf793b3a7b0b",
+   "Sierra/MaximumPool/volumes/COMMON.TBV": "f285ff8c18c3962518570e782213d3f6",
+   "REGISTRY.REG": "6561ba785bbf833752fa978e9158d120",
+   "Sierra/MaximumPool/volumes/games.tbv": "206d9052fa9c957f2bb54b9bdaca9fba",
+   "Sierra/MaximumPool/volumes/icons.tbv": "1bf95a53fe1e0ba44f47d4ae6c00c292",
+   "Sierra/MaximumPool/volumes/shell.tbv": "eeeab34ba48ca502dbac99b9be91021f",
+   "Sierra/MaximumPool/volumes/skins.tbv": "653c1906d53cba6f7843219d4537b078",
+   "Sierra/MaximumPool/volumes/sound.tbv": "108af88413ef4fe4bf660682e96598de",
+   "Sierra/MaximumPool/volumes/voice.tbv": "4fe40608acca089e3cca655c914b2fe6",
+   "Sierra/MaximumPool/Data/music/sx_4001.wav": "305a6bcbe1ce19971d9c46d5415dd0de",
+   "Sierra/MaximumPool/Data/music/sx_4003.wav": "d7d47a9837c46a0ad3135f775a0ce74e",
+   "Sierra/MaximumPool/Data/music/sx_4008.wav": "d7e339b3aa94ec550d95863107b98b0e",
+   "Sierra/MaximumPool/Data/music/sx_4009.wav": "be1bb0a5ac3e59c589ea3ce7b2647ed9",
+   "Sierra/MaximumPool/Data/music/sx_4010.wav": "ac6aad38cf2ba6e32ef5429f291b5d17",
+   "Sierra/MaximumPool/Data/music/sx_4011.wav": "59e4b103e255d058405ef1a82c1d3686",
+   "Sierra/MaximumPool/Data/music/sx_4012.wav": "e6d3bbc28fe3e27b42e6fe5741d8722e",
+   "Sierra/MaximumPool/Data/music/sx_4014.wav": "2dc90af76fa0a4da6fe4086e0acff45b",
+   "Sierra/MaximumPool/Data/music/sx_4015.wav": "ad2ad4d33562bae12209cbed903dcc65",
+   "Sierra/MaximumPool/pool.ini": null
+  },
+  "disc": {
+   ".": "ef498e7f05623836c3e395abf39eaeed"
+  }
+ }
+}

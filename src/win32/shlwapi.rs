@@ -1,8 +1,11 @@
-//! SHLWAPI.DLL: the shell's light-weight helpers, which Internet
-//! Explorer 4 brought and Windows 98 has (version 5.00.2614.3500 in
-//! Windows 98 SE, from Internet Explorer 5). Windows 95 has it only once
-//! Internet Explorer 4 is installed, so it is there under Windows 98
-//! alone, as MSIMG32 is (`loader::from_windows_98`).
+//! SHLWAPI.DLL: the shell's light-weight helpers, which Internet Explorer 4
+//! brought and Windows 98 has (version 5.00.2614.3500 in Windows 98 SE,
+//! from Internet Explorer 5). Windows 95 has it only once Internet Explorer
+//! 4 is installed, so it is there under Windows 98 alone, as MSIMG32 is
+//! (`loader::from_windows_98`). The built-in Windows 95 has Internet
+//! Explorer 4's registry key all the same
+//! (`registry::INTERNET_EXPLORER_95`), so a program can find Internet
+//! Explorer there and still not load the DLL.
 //!
 //! EA's installers of 2004, The Sims 2's among them, and DirectX 9's
 //! DSETUP32.DLL import a few of its path and registry functions, and

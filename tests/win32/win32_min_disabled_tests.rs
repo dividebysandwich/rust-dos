@@ -75,6 +75,7 @@ const P3D_SHOWWINDOW_RESTORES: u32 = 1 << 3;
 const MIN_BARE_POPUP_PAINTED: u32 = 1 << 4;
 const DBLCLK_RESTORES_DISABLED_OWNER: u32 = 1 << 5;
 const DBLCLK_NO_POPUP_STAYS_MINIMIZED: u32 = 1 << 6;
+const DBLCLK_DISABLED_POPUP_STAYS_MINIMIZED: u32 = 1 << 7;
 
 fn program() -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
@@ -386,17 +387,24 @@ fn program() -> Vec<u8> {
             a.set_label(&mut fail)?;
         }
 
-        // --- P3d: ShowWindow(OWNER, SW_RESTORE) restores OWNER, shows DLG, sets lap=OWNER ---
+        // --- P3d: ShowWindow(OWNER, SW_RESTORE) restores OWNER, shows DLG, resets lap from DLG to OWNER ---
+        a.push(var(DLG))?;
+        a.call(import("SetActiveWindow"))?;
+        drain(a, 10)?;
         a.push(SW_SHOWMINNOACTIVE as i32)?;
-        a.push(var(OWNER))?;
-        a.call(import("ShowWindow"))?;
-        drain(a, 20)?;
-        a.push(SW_RESTORE as i32)?;
         a.push(var(OWNER))?;
         a.call(import("ShowWindow"))?;
         drain(a, 20)?;
         {
             let mut fail = a.create_label();
+            a.push(var(OWNER))?;
+            a.call(import("GetLastActivePopup"))?;
+            a.cmp(eax, var(DLG))?;
+            a.jne(fail)?;
+            a.push(SW_RESTORE as i32)?;
+            a.push(var(OWNER))?;
+            a.call(import("ShowWindow"))?;
+            drain(a, 20)?;
             a.push(var(OWNER))?;
             a.call(import("IsIconic"))?;
             a.test(eax, eax)?;
@@ -410,6 +418,25 @@ fn program() -> Vec<u8> {
             a.cmp(eax, var(OWNER))?;
             a.jne(fail)?;
             a.or(ebx, P3D_SHOWWINDOW_RESTORES as i32)?;
+            a.set_label(&mut fail)?;
+        }
+
+        // --- Double-clicking a minimized disabled window whose owned popup is disabled stays minimized ---
+        a.push(0)?;
+        a.push(var(DLG))?;
+        a.call(import("EnableWindow"))?;
+        a.push(SW_SHOWMINNOACTIVE as i32)?;
+        a.push(var(OWNER))?;
+        a.call(import("ShowWindow"))?;
+        drain(a, 20)?;
+        dblclk_owner(a)?;
+        {
+            let mut fail = a.create_label();
+            a.push(var(OWNER))?;
+            a.call(import("IsIconic"))?;
+            a.test(eax, eax)?;
+            a.je(fail)?;
+            a.or(ebx, DBLCLK_DISABLED_POPUP_STAYS_MINIMIZED as i32)?;
             a.set_label(&mut fail)?;
         }
 
@@ -476,6 +503,7 @@ fn minimized_disabled_owner_activation_restore_and_caption_match_win98() {
         | P3D_SHOWWINDOW_RESTORES
         | MIN_BARE_POPUP_PAINTED
         | DBLCLK_RESTORES_DISABLED_OWNER
-        | DBLCLK_NO_POPUP_STAYS_MINIMIZED;
+        | DBLCLK_NO_POPUP_STAYS_MINIMIZED
+        | DBLCLK_DISABLED_POPUP_STAYS_MINIMIZED;
     assert_eq!(run("min_disabled", program()) as u32, all);
 }
