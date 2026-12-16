@@ -33,18 +33,26 @@ rust-dos --game doom
 You type it in a terminal and press Enter. On Windows, open the Start
 menu, type `PowerShell` or `Terminal` and open it. The Windows
 installer (the `.msi`) puts `rust-dos` on the PATH, so the command works
-from any folder. If Windows says it doesn't know `rust-dos`, or you
-unpacked Rust-DOS from a zip, type the program's full path instead:
+from any folder. If Windows says it doesn't know `rust-dos`, type the
+program's full path in its place. After the installer, that is:
 
 ```sh
 & "C:\Program Files\rust-dos\rust-dos.exe" --game doom
 ```
 
-`&` is needed in PowerShell only; leave it out in Command Prompt. On
-Linux and macOS, use the terminal; with the AppImage, type its path in
-place of `rust-dos`. You can also put the part after `rust-dos` in a
-desktop shortcut: right-click the shortcut, choose Properties, and add
-it to the end of **Target**, after the closing quote.
+If you unpacked Rust-DOS from a zip, use the folder you unpacked it to
+instead, such as `& "D:\Tools\rust-dos\rust-dos.exe" --game doom`.
+`&` is needed in PowerShell only; leave it out in Command Prompt.
+
+On Linux, only the `.deb` package puts `rust-dos` on the PATH. With the
+`.tar.gz`, type `./rust-dos` in the folder you unpacked it to, and with
+the AppImage, type its path. On macOS, type the path of the program
+inside the app: `/Applications/rust-dos.app/Contents/MacOS/rust-dos`,
+or wherever you put `rust-dos.app`.
+
+You can also put the part after `rust-dos` in a desktop shortcut on
+Windows: right-click the shortcut, choose Properties, and add it to the
+end of **Target**, after the closing quote.
 
 **A block of settings**, which starts with a line in square brackets:
 
@@ -59,11 +67,13 @@ file: here `doom.conf` in the `games` folder of Rust-DOS's
 configuration folder. On Windows, that is
 `%APPDATA%\rust-dos\games\doom.conf`. To get there, press **Win+R**,
 type `%APPDATA%\rust-dos` and press Enter. Create the `games` folder
-if it isn't there. Make the file in Notepad, paste the text, and in
-**Save as** set **Save as type** to **All files**, so Notepad doesn't
-add `.txt` to the name. You write a profile only once: after that, you
-start the game with `rust-dos --game doom`, or from the **Games** page
-of the settings window (**Ctrl+F12**).
+if it isn't there. Make the file in Notepad and paste the text. In
+**Save as**, set **Save as type** to **All files**, so Notepad doesn't
+add `.txt` to the name, and **Encoding** to **UTF-8**: Rust-DOS skips a
+profile in another encoding that has a letter such as `ü` in it. You
+write a profile only once: after that, you start the game with
+`rust-dos --game doom`, or from the **Games** page of the settings
+window (**Ctrl+F12**).
 
 **A path**, such as `~/game-files/doom/installed` or
 `C:\GOG Games\Some Game`. These are examples: replace each with the
@@ -735,6 +745,12 @@ installed, and use the folder you copied it into in step 2.
    game's folder itself as C: works for most games too, with the game
    at `C:\`, but a few, such as Rage of Mages II, stop at start when
    their files are in the root of C:.
+
+   Never give a whole drive as C:, such as `C=C:\` for a game in
+   `C:\FS98`. The emulator would then find your own Windows folder, and
+   the built-in Windows would run programs from it in place of its own.
+   For a game in the root of a drive, use the game's own folder as C:,
+   or copy the game into a folder of its own, such as `C:\Games\FS98`.
 
 3. **Write the game's profile.** Make the file
    `%APPDATA%\rust-dos\games\fs98.conf`, as
