@@ -1856,7 +1856,11 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let needs = needs_paint(w);
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
             t.set(V_AT, at as u32 + 1);
-            if needs {
+            // Windows 98 leaves a transparent window pending when a
+            // sibling underneath it still needs painting. The walk
+            // continues with the remaining windows without revisiting
+            // the one it skipped, even if it then paints the sibling.
+            if needs && super::message::sibling_below_to_paint(state, w.tid, hwnd).is_none() {
                 // UpdateWindow sends an internal paint's WM_PAINT once
                 // too, as GetMessage gives it (`take_message`).
                 if let Some(w) = user(cpu).window_mut(hwnd)

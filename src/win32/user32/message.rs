@@ -518,7 +518,7 @@ pub fn paint_window(state: &super::State, tid: u32, hwnd: u32) -> Option<u32> {
 /// dialog lie under the full-screen transparent popup of STORM.DLL. A
 /// child found there that is transparent itself waits for the siblings
 /// beneath it in turn.
-fn sibling_below_to_paint(state: &super::State, tid: u32, hwnd: u32) -> Option<u32> {
+pub(super) fn sibling_below_to_paint(state: &super::State, tid: u32, hwnd: u32) -> Option<u32> {
     use super::window::{WS_EX_TRANSPARENT, WS_VISIBLE};
     let w = state.window(hwnd)?;
     if w.ex_style & WS_EX_TRANSPARENT == 0 {
