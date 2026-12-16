@@ -29,4 +29,14 @@ Segment scan: 00000000
 GUID scan later: 00000000, length=768
 Segment scan: 00000000
 GUID SetObject later: 00000000, length=1536
+New loader class D2AC2882: scan=00000000
+Cache bytes=76 fnv1a=0974A9AA
+New loader class D2AC288A: scan=00000000
+Cache bytes=76 fnv1a=3E2AFDB2
+New loader class D2AC288A: scan=00000001
+Cache bytes=76 fnv1a=3E2AFDB2
+Segment scan: 00000000
+Cold GUID and memory: 00000000, length=768
+Segment scan: 00000000
+Cold name and memory: 00000000, length=768
 done

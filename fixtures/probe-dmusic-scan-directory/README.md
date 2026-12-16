@@ -42,17 +42,19 @@ last-write times. The recorded descriptor contains the last-write
 FILETIME. It also registers independently generated style, band, chord
 map, DLS and MIDI files. Two authored segment lengths distinguish
 whether GUID lookup after a scan or SetObject selects the matching
-file. On the first GUID lookup with an explicit stream, native Windows
-selects the scanned segment. The later memory lookups also return
-that segment once it is cached.
+file. Fresh loaders select the scanned segment on GUID lookup with a
+stream, GUID lookup with memory, and name lookup with memory. Another
+case opens a named cache that a first loader made while scanning
+segments. A fresh loader scanning styles replaces that file with its
+style and default collection class records. The same cache bytes are
+written when a later style scan finds no matches.
 
 The lifetime probe (`DMLIFE.EXE`) checks fallback to the current
 directory before SetSearchDirectory, including the bare filenames and
 the order returned by that guest's FindFirstFile. It checks enumeration
 and successful loading for separate paths sharing a GUID, invalid or
 preexisting cache files, and which objects survive a search directory
-change. The duplicate-path check does not distinguish the objects
-returned by GetObject. Clearing preserves objects the loader already
+change. The duplicate-path check records the GetObject return codes. Clearing preserves objects the loader already
 cached and removes unloaded scan registrations and the unloaded
 SetObject registration made after scanning.
 

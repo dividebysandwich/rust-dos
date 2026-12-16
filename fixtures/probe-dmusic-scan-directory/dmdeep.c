@@ -194,6 +194,49 @@ static void registration(BOOL scan_first)
     ((release_fn)VT(loader, 2))(loader);
 }
 
+static void describe_cache(void)
+{
+    FILE *f = fopen("C:\\DMSCAN\\HISTORY.DAT", "rb");
+    DWORD hash = 2166136261UL;
+    long size = 0;
+    int ch;
+    if (!f) {
+        fputs("Cache absent\n", log_file);
+        return;
+    }
+    while ((ch = fgetc(f)) != EOF) {
+        hash = (hash ^ (BYTE)ch) * 16777619UL;
+        ++size;
+    }
+    fprintf(log_file, "Cache bytes=%ld fnv1a=%08lX\n", size, hash);
+    fclose(f);
+}
+
+static void cache_history(const GUID *class_id, const WCHAR *ext)
+{
+    void *loader = new_loader();
+    HRESULT hr;
+    if (!loader)
+        return;
+    hr = ((scan_fn)VT(loader, 6))(loader, class_id, ext,
+                                 L"C:\\DMSCAN\\HISTORY.DAT");
+    fprintf(log_file, "New loader class %08lX: scan=%08lX\n",
+            class_id->Data1, (unsigned long)hr);
+    describe_cache();
+    ((release_fn)VT(loader, 2))(loader);
+}
+
+static void cold_memory(BYTE *bytes, size_t size, DWORD flags)
+{
+    void *loader = new_loader();
+    if (!loader)
+        return;
+    scan(loader, "Segment", &cls_segment, L"sgt");
+    get(loader, flags & 1 ? "Cold GUID and memory" : "Cold name and memory",
+        flags, bytes, size, NULL);
+    ((release_fn)VT(loader, 2))(loader);
+}
+
 int main(void)
 {
     BYTE data[128];
@@ -237,6 +280,12 @@ int main(void)
     sources(data, size, TRUE);
     registration(FALSE);
     registration(TRUE);
+
+    cache_history(&cls_segment, L"sgt");
+    cache_history(&cls_style, L"sty");
+    cache_history(&cls_style, L"empty");
+    cold_memory(data, size, 0x401);
+    cold_memory(data, size, 0x404);
     CoUninitialize();
     fputs("done\n", log_file);
     fclose(log_file);
