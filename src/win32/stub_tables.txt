@@ -8046,7 +8046,7 @@ VARS DDRAW.DLL
 IsLostCache 4096
 
 VARS DPLAYX.DLL
-providerGuids 32
+providerGuids 48
 
 VARS GLIDE3X.DLL
 context 64
