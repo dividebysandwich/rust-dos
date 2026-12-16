@@ -2214,35 +2214,43 @@ order.
   makes shortcuts, the settings window opens at them on the Games page
   ([a setup typed at the prompt](#a-setup-typed-at-the-prompt)): `true`
   (the default) or `false`. The page lists them either way.
-* `win32_version` is the version of Windows the built-in Windows is:
-  `95` (the default), `98` or `98se` (Windows 98 Second Edition). It is
-  what GetVersion and GetVersionEx say (4.00.950, 4.10.1998 or 4.10.2222
-  with " A " as its service pack), and what the registry's version
-  values say. Under `98` and `98se` the built-in DLLs have the functions
-  Windows 98 added, such as MonitorFromWindow and GetFileAttributesExA,
-  and there is MSIMG32.DLL, with AlphaBlend, GradientFill and
-  TransparentBlt; under `95` a program that imports one of those
-  doesn't start, as on Windows 95, and its message names the setting.
-  These include USER32's GetAncestor, SendInput, TrackMouseEvent and
-  GetWindowInfo, which earlier releases of rust-dos had under Windows 95
-  too, so a program that imports them needs `98`. COMCTL32's
-  _TrackMouseEvent is there under every setting. The built-in DirectX
-  is the same under every setting (DirectDraw 7, D3D8, D3D9 and
+* `win32_version` is the version of Windows the built-in Windows is: `95`
+  (the default), `98` or `98se` (Windows 98 Second Edition). It is what
+  GetVersion and GetVersionEx say (4.00.950, 4.10.1998 or 4.10.2222 with
+  " A " as its service pack), and what the registry's version values say,
+  Internet Explorer's among them: 4.72.2106.8, Windows 95 OSR2.5's Internet
+  Explorer 4, under `95`, and 5.00.2614.3500, Windows 98 SE's Internet
+  Explorer 5, under `98se` and also under `98`, which no probe covers
+  (#4333), unless a program changed those values, such as an Internet
+  Explorer setup: then the key stays as the program left it under every
+  setting, as long as it has `Version`, `IVer` or `Build` and doesn't hold
+  all of the other setting's values without a name that only this setting's
+  have (#4334). The values are those of English editions (#4335). Under `95`
+  the DLLs of that Internet Explorer 4 (SHLWAPI, WININET and MSXML) aren't
+  there all the same: a program that uses them needs `98`. Under `98` and
+  `98se` the built-in DLLs have the functions Windows 98 added, such as
+  MonitorFromWindow and GetFileAttributesExA, and there is MSIMG32.DLL, with
+  AlphaBlend, GradientFill and TransparentBlt; under `95` a program that
+  imports one of those doesn't start, as on Windows 95, and its message
+  names the setting. These include USER32's GetAncestor, SendInput,
+  TrackMouseEvent and GetWindowInfo, which earlier releases of rust-dos had
+  under Windows 95 too, so a program that imports them needs `98`.
+  COMCTL32's _TrackMouseEvent is there under every setting. The built-in
+  DirectX is the same under every setting (DirectDraw 7, D3D8, D3D9 and
   DINPUT8), so it answers QueryInterface for IDirectDrawSurface7 and
-  IDirectDraw7. What a program reads of its version is that of the
-  newest DirectX each Windows could have: 8.0a under `95`, which 8.1
-  and 9 don't support, and 9.0c under `98` and `98se`. The registry's
+  IDirectDraw7. What a program reads of its version is that of the newest
+  DirectX each Windows could have: 8.0a under `95`, which 8.1 and 9 don't
+  support, and 9.0c under `98` and `98se`. The registry's
   `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 and
   `InstalledVersion` 8.0 under `95`, and `Version` 4.09.00.0904 and no
-  `InstalledVersion` under `98` and `98se`, as 9.0c's setup writes
-  them, with `RC` and `Debug` 0 under every setting. The version
-  resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, D3D9, DINPUT8
-  and the DirectMusic DLLs, which GetFileVersionInfo reads, say the
-  same.
-  MSVFW32's VideoForWindowsVersion returns its value only under `98se`.
-  The values of the other two versions aren't known, so under `95` and
-  `98` a program that calls it ends, and its message names the setting.
-  A change takes effect for the next program that starts when none runs.
+  `InstalledVersion` under `98` and `98se`, as 9.0c's setup writes them,
+  with `RC` and `Debug` 0 under every setting. The version resources of
+  DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, D3D9, DINPUT8 and the
+  DirectMusic DLLs, which GetFileVersionInfo reads, say the same. MSVFW32's
+  VideoForWindowsVersion returns its value only under `98se`. The values of
+  the other two versions aren't known, so under `95` and `98` a program that
+  calls it ends, and its message names the setting. A change takes effect
+  for the next program that starts when none runs.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:

@@ -1966,8 +1966,8 @@ fn msimg32_dll_comes_with_windows_98() {
 }
 
 /// SHLWAPI.DLL is part of Windows 98, and of Windows 95 only once
-/// Internet Explorer 4 is installed, which the built-in Windows 95 has
-/// not.
+/// Internet Explorer 4 is installed. The built-in Windows 95 has its
+/// registry key (src/win32/registry.rs), but not its DLLs.
 #[test]
 fn shlwapi_dll_comes_with_windows_98() {
     let finds = || finds_system_dll("SHLWAPI.DLL", "PathFindFileNameA");
@@ -2162,8 +2162,9 @@ fn riched20_dll_comes_with_windows_98() {
 }
 
 /// WININET.DLL is part of Windows 98 SE, from Internet Explorer 5, and
-/// of Windows 95 only once Internet Explorer is installed, which the
-/// built-in Windows 95 has not.
+/// of Windows 95 only once Internet Explorer is installed. The built-in
+/// Windows 95 has its registry key (src/win32/registry.rs), but not its
+/// DLLs.
 #[test]
 fn wininet_dll_comes_with_windows_98() {
     let finds = || finds_system_dll("WININET.DLL", "InternetGetConnectedState");
