@@ -58,6 +58,14 @@ case2_clean_fg update_fg first=foreground
 case2_clean_fg rdw_fg_allchildren first=foreground
   before parent=1 foreground=0 fg_child=1 sibling=1
   after parent=1 foreground=0 fg_child=1 sibling=1
+case2_clean_fg rdw_fg_updatenow_only first=foreground
+  before parent=1 foreground=0 fg_child=1 sibling=1
+  after parent=1 foreground=0 fg_child=1 sibling=1
+case2_clean_fg_clean_sib update_fg first=foreground
+  before parent=1 foreground=0 fg_child=1 sibling=0
+  paint fg_child
+  ncpaint fg_child
+  after parent=1 foreground=0 fg_child=0 sibling=0
 case2_clean_opaque update_fg first=foreground
   before parent=1 foreground=0 fg_child=1 sibling=1
   paint fg_child

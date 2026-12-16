@@ -124,7 +124,7 @@ static void case1(HINSTANCE inst, const char *label, int on_parent, UINT flags)
 
 /* Case 2: Dirty child inside a deferred WS_EX_TRANSPARENT child */
 static void case2_impl(HINSTANCE inst, const char *prefix, const char *label,
-                       unsigned op, int clean_fg, DWORD fg_ex_style)
+                       unsigned op, int clean_fg, int clean_sib, DWORD fg_ex_style)
 {
     reset_globals();
     g_parent = CreateWindowA("UPETEST", "Parent", WS_OVERLAPPEDWINDOW,
@@ -152,7 +152,11 @@ static void case2_impl(HINSTANCE inst, const char *prefix, const char *label,
         InvalidateRect(g_foreground, NULL, FALSE);
     }
     InvalidateRect(g_fg_child, NULL, FALSE);
-    InvalidateRect(g_sibling, NULL, FALSE);
+    if (clean_sib) {
+        ValidateRect(g_sibling, NULL);
+    } else {
+        InvalidateRect(g_sibling, NULL, FALSE);
+    }
 
     put("%s %s first=%s\r\n", prefix, label, wnd_name(GetWindow(g_parent, GW_CHILD)));
     put("  before parent=%u foreground=%u fg_child=%u sibling=%u\r\n",
@@ -165,8 +169,10 @@ static void case2_impl(HINSTANCE inst, const char *prefix, const char *label,
         RedrawWindow(g_parent, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
     else if (op == 2)
         UpdateWindow(g_foreground);
-    else
+    else if (op == 3)
         RedrawWindow(g_foreground, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
+    else
+        RedrawWindow(g_foreground, NULL, NULL, RDW_UPDATENOW);
     recording = 0;
     put("  after parent=%u foreground=%u fg_child=%u sibling=%u\r\n",
         is_dirty(g_parent), is_dirty(g_foreground),
@@ -178,17 +184,22 @@ static void case2_impl(HINSTANCE inst, const char *prefix, const char *label,
 
 static void case2(HINSTANCE inst, const char *label, unsigned op)
 {
-    case2_impl(inst, "case2", label, op, 0, WS_EX_TRANSPARENT);
+    case2_impl(inst, "case2", label, op, 0, 0, WS_EX_TRANSPARENT);
 }
 
 static void case2_clean_fg(HINSTANCE inst, const char *label, unsigned op)
 {
-    case2_impl(inst, "case2_clean_fg", label, op, 1, WS_EX_TRANSPARENT);
+    case2_impl(inst, "case2_clean_fg", label, op, 1, 0, WS_EX_TRANSPARENT);
+}
+
+static void case2_clean_fg_clean_sib(HINSTANCE inst, const char *label, unsigned op)
+{
+    case2_impl(inst, "case2_clean_fg_clean_sib", label, op, 1, 1, WS_EX_TRANSPARENT);
 }
 
 static void case2_clean_opaque(HINSTANCE inst, const char *label, unsigned op)
 {
-    case2_impl(inst, "case2_clean_opaque", label, op, 1, 0);
+    case2_impl(inst, "case2_clean_opaque", label, op, 1, 0, 0);
 }
 
 static unsigned is_below(HWND upper, HWND lower)
@@ -423,6 +434,8 @@ void __stdcall start(void)
     case2_clean_fg(inst, "rdw_parent_allchildren", 1);
     case2_clean_fg(inst, "update_fg", 2);
     case2_clean_fg(inst, "rdw_fg_allchildren", 3);
+    case2_clean_fg(inst, "rdw_fg_updatenow_only", 4);
+    case2_clean_fg_clean_sib(inst, "update_fg", 2);
     case2_clean_opaque(inst, "update_fg", 2);
 
     /* Case 3 */
