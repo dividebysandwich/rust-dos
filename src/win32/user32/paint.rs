@@ -1823,13 +1823,12 @@ fn begin_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     Next::Done(hdc)
 }
 
-/// Windows 98 SE defers a synchronous transparent child paint behind
-/// a visible sibling of the same thread that has a paint of its own.
-/// Either sibling may be transparent. Pending paints of a sibling's
-/// children don't defer this paint.
+/// Windows 98 SE defers a synchronous transparent window paint (child
+/// or top-level) behind a visible sibling of the same thread that has a
+/// paint of its own. Either sibling may be transparent. Pending paints
+/// of a sibling's children don't defer this paint.
 fn synchronous_paint_blocked(state: &State, hwnd: u32, window: &Window) -> bool {
-    state.is_child_window(hwnd)
-        && window.ex_style & WS_EX_TRANSPARENT != 0
+    window.ex_style & WS_EX_TRANSPARENT != 0
         && super::window::siblings_below(state, hwnd).iter().any(|&h| {
             state.window(h).is_some_and(|sibling| {
                 sibling.tid == window.tid && sibling.style & WS_VISIBLE != 0 && needs_paint(sibling)
@@ -1869,12 +1868,23 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let paint = w.paint;
         let needs = needs_paint(w);
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
+            // Windows 98 leaves a transparent window and its
+            // descendants pending when a visible sibling underneath it
+            // still needs painting. The walk continues with the
+            // remaining windows without revisiting the skipped subtree,
+            // even if it then paints the sibling.
+            if synchronous_paint_blocked(state, hwnd, w) {
+                let mut next = at + 1;
+                while let Some(&desc) = t.vars.get(V_LIST + next)
+                    && state.is_descendant(hwnd, desc)
+                {
+                    next += 1;
+                }
+                t.set(V_AT, next as u32);
+                continue;
+            }
             t.set(V_AT, at as u32 + 1);
-            // Windows 98 leaves a transparent child pending when a
-            // sibling underneath it still needs painting. The walk
-            // continues with the remaining windows without revisiting
-            // the one it skipped, even if it then paints the sibling.
-            if needs && !synchronous_paint_blocked(state, hwnd, w) {
+            if needs {
                 // UpdateWindow sends an internal paint's WM_PAINT once
                 // too, as GetMessage gives it (`take_message`).
                 if let Some(w) = user(cpu).window_mut(hwnd)

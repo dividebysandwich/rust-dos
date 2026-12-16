@@ -30,11 +30,18 @@ lower transparent sibling a dirty region, give a child of a clean
 lower sibling a dirty region, and give the lower sibling an internal
 paint, respectively.
 
-Windows 98 leaves the transparent foreground pending if a sibling
-below it has a paint of its own. This includes transparent siblings
-and internal paints. A paint pending only on the sibling's child
-doesn't defer the foreground. An update of the parent continues on
-to the lower sibling without revisiting the foreground in that call.
+Windows 98 leaves a transparent window (child or top-level) and its
+descendants pending in `UpdateWindow` and `RedrawWindow` with
+`RDW_UPDATENOW` (including `RDW_UPDATENOW | RDW_ERASENOW`) if a visible
+sibling below it has a paint of its own. This includes transparent
+siblings and internal paints, and preserves an internal paint on the
+deferred transparent window. A paint pending only on the lower sibling's
+child, a hidden lower sibling, a dirty sibling above the transparent
+window, or `RedrawWindow` with `RDW_ERASENOW` alone doesn't defer it.
+An update of the parent continues on to the lower sibling without
+revisiting the skipped subtree in that call.
+`win98-updatewindow-transparent-edges.c` / `.txt` covers these edge
+cases on the same Windows 98 SE AX6BC 86Box guest.
 The [Extended Window Styles reference][styles] specifies the
 same-thread restriction in its `WS_EX_TRANSPARENT` entry.
 

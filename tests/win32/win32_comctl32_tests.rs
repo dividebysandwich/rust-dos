@@ -4245,31 +4245,18 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
     assert_eq!(r[8], 0, "lower sibling has no update region");
     assert_eq!(r[10], 1, "RDW_INTERNALPAINT on lower sibling still defers");
 
-    // Top-level transparent windows (including WS_POPUP | WS_CHILD,
-    // which is a top-level popup parented to the desktop) are not
-    // deferred behind a dirty top-level sibling.
+    // Top-level transparent windows (WS_OVERLAPPEDWINDOW, WS_POPUP,
+    // and WS_POPUP | WS_CHILD) are also deferred behind a visible
+    // dirty top-level sibling on Windows 98 SE. See
+    // data/win98-updatewindow-transparent-edges.c.
     for style in [
         WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        WS_POPUP | WS_VISIBLE,
         WS_POPUP | WS_CHILD | WS_VISIBLE,
     ] {
+        // Create the lower sibling first so the transparent top-level
+        // window (created second) sits above it in Z-order.
         let top_calls = [
-            call(
-                "CreateWindowExA",
-                &[
-                    I(WS_EX_TRANSPARENT),
-                    At(S_STATIC),
-                    I(0),
-                    I(style),
-                    I(10),
-                    I(10),
-                    I(80),
-                    I(60),
-                    I(0),
-                    I(0),
-                    I(0),
-                    I(0),
-                ],
-            ),
             call(
                 "CreateWindowExA",
                 &[
@@ -4287,20 +4274,85 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
                     I(0),
                 ],
             ),
+            call(
+                "CreateWindowExA",
+                &[
+                    I(WS_EX_TRANSPARENT),
+                    At(S_STATIC),
+                    I(0),
+                    I(style),
+                    I(10),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
             call("InvalidateRect", &[Res(0), I(0), I(0)]),
             call("InvalidateRect", &[Res(1), I(0), I(0)]),
-            call("UpdateWindow", &[Res(0)]),
-            call("GetUpdateRect", &[Res(0), I(0), I(0)]),
+            call("UpdateWindow", &[Res(1)]),
             call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(0), I(0), I(0)]),
         ];
         let (cpu, at) = run("update_transparent_toplevel", &d, &top_calls);
         let r = results(&cpu, at, top_calls.len());
         assert_eq!(
             &r[5..7],
-            &[0, 1],
-            "top-level style {style:#x} is not deferred"
+            &[1, 1],
+            "top-level style {style:#x} is deferred behind a dirty sibling"
         );
     }
+
+    // A dirty child inside a deferred transparent child is also
+    // skipped during UpdateWindow(parent) and UpdateWindow(foreground),
+    // while the lower sibling still paints.
+    let subtree_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        child(S_STATIC, 0, 20, 20, 1, 2),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(0)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_subtree", &d, &subtree_calls);
+    let r = results(&cpu, at, subtree_calls.len());
+    assert_eq!(
+        &r[9..11],
+        &[1, 1],
+        "direct UpdateWindow skips the deferred transparent child's child"
+    );
+    assert_eq!(
+        &r[12..15],
+        &[1, 1, 0],
+        "UpdateWindow(parent) skips the deferred subtree and paints the sibling"
+    );
+
+    // A hidden lower sibling does not defer the transparent child.
+    let hidden_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("ShowWindow", &[Res(2), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_hidden_sibling", &d, &hidden_calls);
+    let r = results(&cpu, at, hidden_calls.len());
+    assert_eq!(r[7], 0, "hidden lower sibling does not defer paint");
 }
 
 /// An AVI file of 8-bit RLE8 `frames`, `width` by `height`, with the
