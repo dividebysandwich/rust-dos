@@ -1576,7 +1576,6 @@ fn make_nearest_table(colours: &[[u8; 3]]) -> Vec<u8> {
 
 /// DrawDibDraw's flags.
 const DDF_UPDATE: u32 = 0x0002;
-const DDF_SAME_HDC: u32 = 0x0004;
 const DDF_SAME_DRAW: u32 = 0x0008;
 const DDF_DONTDRAW: u32 = 0x0010;
 const DDF_BUFFER: u32 = 0x0040;
@@ -1593,6 +1592,8 @@ const DIB_RGB_COLORS: u32 = 0;
 /// DrawDibProfileDisplay's PD_CAN_DRAW_DIB and PD_CAN_STRETCHDIB.
 const PD_CAN_DRAW_DIB: u32 = 0x0001;
 const PD_CAN_STRETCHDIB: u32 = 0x0002;
+
+const DRAW_RECTS_SAVED: u16 = 195;
 
 /// A DrawDib handle's state.
 #[derive(Clone, Debug, Default)]
@@ -1622,7 +1623,7 @@ pub struct DrawDib {
     palette: u32,
     /// The last non-DDF_UPDATE draw's resolved `([dxd, dyd], [xs, ys, dxs, dys])`,
     /// replayed by `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
-    last_rects: Option<([u32; 2], [u32; 4])>,
+    last_rects: crate::savestate::Since<DRAW_RECTS_SAVED, Option<([u32; 2], [u32; 4])>>,
 }
 
 crate::state_fields!(DrawDib {
@@ -1632,12 +1633,12 @@ crate::state_fields!(DrawDib {
     height,
     buffer,
     dirty,
-    last
+    last,
+    last_rects
 } skip {
     codec,
     deep,
-    palette,
-    last_rects
+    palette
 });
 
 /// A BITMAPINFOHEADER's fields this needs.
@@ -1901,7 +1902,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (at, bits, deep, hdr_size)
     };
     let ([dxd, dyd], [xs, ys, dxs, dys]) = if flags & DDF_UPDATE != 0
-        && let Some((dst, src)) = dd(cpu, slot).last_rects
+        && let Some((dst, src)) = *dd(cpu, slot).last_rects
     {
         // On Windows 98 SE, DDF_UPDATE draws at the caller's (xd, yd) with
         // the previous draw's destination/source sizes; uncompressed DIBs
@@ -1921,7 +1922,9 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let dxd = if dxd == u32::MAX { dxs } else { dxd };
         let dyd = if dyd == u32::MAX { dys } else { dyd };
         let rects = ([dxd, dyd], [xs, ys, dxs, dys]);
-        dd(cpu, slot).last_rects = Some(rects);
+        if flags & DDF_UPDATE == 0 {
+            *dd(cpu, slot).last_rects = Some(rects);
+        }
         rects
     };
     if (compressed && flags & DDF_DONTDRAW != 0) || src_bits == 0 {

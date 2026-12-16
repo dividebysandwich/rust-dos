@@ -5,13 +5,15 @@
 use iced_x86::code_asm::*;
 use rust_dos::config::DesktopDepth;
 use rust_dos::cpu::{Cpu, HostConsole};
-use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::exec::{ExecHook, NoHook, StopReason, run_batch};
+use rust_dos::savestate::machine;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
 
 const BASE: u32 = 0x40_0000;
 const BLACKNESS: i32 = 0x0000_0042;
+const REPLAY_READY: i32 = 0x2144_4942;
 const DDF_UPDATE: i32 = 0x0002;
 const DDF_DONTDRAW: i32 = 0x0010;
 const DDF_BUFFER: i32 = 0x0040;
@@ -187,6 +189,29 @@ fn run(test: &str, exe: Vec<u8>) -> u8 {
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
+
+    struct BeforeReplay;
+    impl ExecHook for BeforeReplay {
+        fn before_exec(&mut self, cpu: &Cpu, _: usize, _: &[u8]) -> bool {
+            cpu.edi() == REPLAY_READY as u32
+        }
+    }
+
+    let mut at_replay = false;
+    for _ in 0..1000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        match run_batch(&mut cpu, &mut BeforeReplay, true) {
+            StopReason::Paused => {
+                let state = machine::save(&cpu);
+                machine::load(&mut cpu, &state).unwrap();
+                at_replay = true;
+                break;
+            }
+            StopReason::BatchEnd => {}
+            stop => panic!("DrawDib test stopped before its replay: {stop:?}"),
+        }
+    }
+    assert!(at_replay, "DrawDib test did not reach its replay");
     for _ in 0..1000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
@@ -351,6 +376,17 @@ fn drawdib_draw_uses_top_down_ysrc_for_bottom_up_dibs() {
     get_pixel(&mut a, &l, 4, 4);
     mask_and_check(&mut a, red, 65536);
 
+    // 18 & 19. After restoring, UPDATE keeps the earlier blue source
+    // crop and its 8x8 destination despite the zero sizes in the call.
+    draw_dib(&mut a, &l, BI24, BITS24, 8, 8, 8, 8, 8, 0);
+    clear_dc(&mut a, &l);
+    a.mov(edi, REPLAY_READY).unwrap();
+    draw_dib(&mut a, &l, 0, 0, 0, 0, 0, 0, 0, DDF_UPDATE);
+    get_pixel(&mut a, &l, 4, 4);
+    mask_and_check(&mut a, blue, 131_072);
+    get_pixel(&mut a, &l, 10, 4);
+    mask_and_check(&mut a, 0, 262_144);
+
     a.push(dword_ptr(l.at(HDD))).unwrap();
     a.call(l.f("DrawDibClose")).unwrap();
     a.push(dword_ptr(l.at(OLD))).unwrap();
@@ -364,7 +400,7 @@ fn drawdib_draw_uses_top_down_ysrc_for_bottom_up_dibs() {
     a.push(0).unwrap();
     a.call(l.f("ReleaseDC")).unwrap();
 
-    let all = 131_071i32;
+    let all = 524_287i32;
     let mut done = a.create_label();
     a.mov(eax, ebx).unwrap();
     a.xor(eax, all).unwrap();
