@@ -1875,11 +1875,13 @@ fn take_queued_input(
             // its class in the high word of GetQueueStatus and leaves the
             // key state as it was (probe-input-state/routes3.c,
             // "disabled, peek, enable, read" and "disabled behind popup";
-            // queues.c, "disabled right").
+            // queues.c, "disabled right"). A button's release thrown away
+            // lets the button go (`release_dropped`).
             if remove {
                 let q = &mut state.queues[queue];
-                q.input.remove(i);
+                let dropped = q.input.remove(i).unwrap();
                 *q.retained_input |= class;
+                release_dropped(state, &dropped);
             } else {
                 i += 1;
             }
@@ -2444,10 +2446,13 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> O
         }
         let class = qs_of(m.message);
         if class == QS_MOUSEBUTTON && super::input::takes_no_clicks(state, hwnd) {
-            // Left in the queue for that window, where the next scan
-            // passes over it.
+            // A peek that leaves messages in the queue leaves it there for
+            // that window, where the next scan passes over it; a removing
+            // read has thrown it away, and a release lets its button go
+            // (`release_dropped`).
             if remove {
                 t.set(GET_RETAIN, t.var(GET_RETAIN) | class);
+                release_dropped(state, &m);
             }
             t.step = 0;
             return None;
@@ -2502,6 +2507,29 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> O
         &visible,
         Taken::Input(ScannedInput { at, retargeted }),
     )
+}
+
+/// A mouse button's release `m` thrown away unread lets the button go in
+/// the key state, as one read does, so a button pressed over a window
+/// that is then disabled or destroyed isn't held down for good, and
+/// later moves don't carry it in wParam (`mouse_message_for_delivery`).
+/// A press thrown away keeps the rules of where it was dropped. The
+/// captures agree: a release thrown away behind a transparent popup
+/// leaves the button up (probe-input-state/routes3.c, "disabled behind
+/// popup, up": state=0001).
+fn release_dropped(state: &mut super::State, m: &Msg) {
+    let offset = if m.message >= WM_MOUSEMOVE {
+        m.message - WM_MOUSEMOVE
+    } else {
+        m.message.wrapping_sub(WM_NCMOUSEMOVE)
+    };
+    if matches!(offset, 2 | 5 | 8) {
+        let up = Msg {
+            message: WM_MOUSEMOVE + offset,
+            ..m.clone()
+        };
+        super::input::message_taken(state, &up);
+    }
 }
 
 /// The mouse messages the call asked WM_NCHITTEST about and passed over
@@ -3511,6 +3539,7 @@ pub fn kill_window_timers(cpu: &mut Cpu, hwnd: u32) {
     let state = user(cpu);
     state.timers.retain(|t| t.hwnd != hwnd);
     let mut dde = Vec::new();
+    let mut dropped = Vec::new();
     for q in state.queues.iter_mut() {
         dde.extend(q.posted.iter().filter(|m| m.hwnd == hwnd).map(|m| *m.dde));
         q.posted.retain(|m| m.hwnd != hwnd);
@@ -3530,8 +3559,12 @@ pub fn kill_window_timers(cpu: &mut Cpu, hwnd: u32) {
                 return true;
             }
             *q.retained_input |= class;
+            dropped.push(m.clone());
             false
         });
+    }
+    for m in &dropped {
+        release_dropped(state, m);
     }
     super::ddelparam::dropped(cpu, &dde);
 }
@@ -5095,6 +5128,51 @@ pub(crate) mod tests {
                 let q = user(&mut cpu).queue(1).unwrap();
                 assert_eq!(q.input.front().map(|m| m.message), Some(WM_NCLBUTTONDOWN));
             }
+        }
+    }
+
+    /// A left button pressed over a window that its WM_LBUTTONDOWN then
+    /// disables, as a click that opens a modal dialog does, or destroys,
+    /// with the release still queued: the release thrown away lets the
+    /// button go, so GetKeyState and later moves' MK_LBUTTON don't keep it
+    /// held. The button stayed down.
+    #[test]
+    fn a_release_thrown_away_lets_the_button_go() {
+        use super::super::window::{WS_DISABLED, WS_VISIBLE, Window};
+        for how in ["disabled", "destroyed"] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            process_with_threads(&mut cpu, &[1]);
+            let window = |parent| Window {
+                style: WS_VISIBLE,
+                parent,
+                tid: 1,
+                ..Window::default()
+            };
+            let state = user(&mut cpu);
+            assert_eq!(state.new_window(window(0)), Some(DESKTOP));
+            let w = state.new_window(window(DESKTOP)).expect("a window");
+            let press = Msg {
+                message: WM_LBUTTONDOWN,
+                ..Msg::default()
+            };
+            input::message_taken(state, &press);
+            state.queue_mut(1).input.push_back(Msg {
+                hwnd: w,
+                message: WM_LBUTTONUP,
+                x: 10,
+                y: 10,
+                ..Msg::default()
+            });
+            if how == "disabled" {
+                state.window_mut(w).unwrap().style |= WS_DISABLED;
+                let args = [0x10000, 0, 0, 0, PM_REMOVE];
+                assert_eq!(peek_message(&mut cpu, &args), Some(FALSE), "{how}");
+            } else {
+                kill_window_timers(&mut cpu, w);
+            }
+            let state = user(&mut cpu);
+            assert!(state.queue(1).unwrap().input.is_empty(), "{how}");
+            assert_eq!(state.input.key(0x01) & 0x80, 0, "{how}: the button is up");
         }
     }
 
