@@ -45,8 +45,8 @@ The style combinations are:
 Additional geometry, `WM_PAINT`, and hierarchy cases follow:
 
 - `C3p`, `C3bp`, `C3no`: partial overlap (`A` at 40,40..240,200, `B` at
-  120,80..320,240) with `P=0` and `P=WS_CLIPCHILDREN`, and non-overlapping
-  siblings (`A` at 10,10..110,110, `B` at 200,10..300,110).
+  120,80..360,240) with `P=0` and `P=WS_CLIPCHILDREN`, and non-overlapping
+  siblings (`A` at 10,10..100,100, `B` at 150,10..250,100).
 - `C8`: `A`'s `WM_PAINT` calls `BeginPaint`, `InvalidateRect(A, NULL, TRUE)`,
   and `EndPaint`.
 - `C8a1`, `C8a2`: `WM_PAINT` returns 0 without calling `BeginPaint` or
