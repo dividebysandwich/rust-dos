@@ -359,14 +359,23 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
         {
             eprintln!("[AUDIO] Queue error: {}", e);
         }
-        bus.host_frames.pump(crate::hostframes::Pump {
+        // Fast forward and an unpaced run bring more sound than plays, on
+        // purpose, and the device gets silence for it: what goes then is
+        // no skip anyone hears, nor a sign that the host fell behind.
+        let skipped = if bus.mixer.fast_forward || bus.mixer.unpaced {
+            0
+        } else {
+            drop
+        };
+        let now = web_time::Instant::now();
+        let pump = crate::hostframes::Pump {
             queued,
             after: device.queued_frames(),
             target,
             emulated_ns: bus.clock.now_ns(),
-            dropped: drop,
-        });
-        let now = web_time::Instant::now();
+            dropped: skipped,
+        };
+        bus.host_frames.pump_at(pump, now);
         if let Some(line) = bus.host_frames.log_line(bus.audio_underruns, rate as u32, now) {
             bus.log_string(&line);
         }
@@ -559,6 +568,30 @@ mod tests {
             lines.iter().any(|l| l.contains("100 ms of sound came too late and was dropped")),
             "{lines:?}"
         );
+    }
+
+    /// Fast forward and an unpaced run bring more sound than plays, on
+    /// purpose: what goes then is no skip, and counting it would show
+    /// skips (and log a line a second) while the host keeps up.
+    #[test]
+    fn sound_dropped_while_fast_forwarding_is_no_skip() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let device = Device {
+            queued: 0,
+            target: 1400,
+            played: Vec::new(),
+        };
+        let device = std::rc::Rc::new(std::cell::RefCell::new(device));
+        bus.audio_device = Some(Box::new(device.clone()));
+        pump(&mut bus, &device, 735, 0);
+        bus.mixer.fast_forward = true;
+        pump(&mut bus, &device, 735 * 8, 735);
+        bus.mixer.fast_forward = false;
+        bus.mixer.unpaced = true;
+        pump(&mut bus, &device, 735 * 8, 735);
+        assert_eq!(device.borrow().queued, 1400 + 735, "the sound still went");
+        assert_eq!(bus.host_frames.drops(), (0, 0));
+        assert_eq!(sound_view(&bus, web_time::Instant::now()).since_drop, None);
     }
 
     #[test]

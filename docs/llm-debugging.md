@@ -349,10 +349,12 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   brings more than two frames' sound beyond the target, and the oldest
   of it is dropped. `drops` counts the checks that dropped sound and
   `dropped_ms` how much (in `/api/status`, `audio.drops` and
-  `audio.dropped_frames`). Neither shows in `/ws/audio` or recordings,
-  which get the sound before the queue. The log has an `[AUDIO]` line
-  about new gaps and drops at most once a second, and the sound overlay
-  (Ctrl+Shift+A) shows the counts on the picture.
+  `audio.dropped_frames`). They leave out what fast forward and
+  `--unpaced` drop: those bring more sound than plays on purpose, and the
+  device gets silence for it. Gaps and skips don't show in `/ws/audio`
+  or recordings, which get the sound before the queue. The log has an
+  `[AUDIO]` line about new gaps and drops at most once a second, and the
+  sound overlay (Ctrl+Shift+A) shows the counts on the picture.
 
   The first check of a stretch after the device played sound keeps the
   queue 10 ms longer from then on, up to 60 ms over `blocksize` and
