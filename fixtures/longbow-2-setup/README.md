@@ -19,3 +19,9 @@ On main at c089430eab251d4586f99391cd877ff05a02ff43, Setup received
 1 from `VerFindFileA`, and `MoveFileA` succeeded. The result screen
 shows “Components Installed, No Errors.” Its XXH3-128 is
 `252b9f6d1156cfdd00ce025126945697` at emulated time 527220000050 ns.
+
+On 55a78b5d741b5258259554f321eb769410057bad, both calls gave the
+same values. The formal comparison found identical pictures, emulated
+times, instruction counts and named answers at all four stops.
+The older main build c054321da7f1d85ddf40f819ab8c291cc77e9ef4 also
+matched those checkpoints and waits.
