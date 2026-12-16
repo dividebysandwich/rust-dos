@@ -366,8 +366,8 @@ type IeValue = (&'static str, u32, &'static [u8]);
 /// `ProductID` is Internet Explorer's product id, which may come from the
 /// product key typed at setup: it holds the made-up id of the seed's
 /// `ProductId` instead. The built-in Windows 95 has none of Internet
-/// Explorer's DLLs (`loader::from_windows_98`): a program that loads one
-/// after reading the key fails as it would without the key.
+/// Explorer's DLLs (`loader::from_windows_98`), with the key or without
+/// it: a program that loads one there needs `win32_version=98`.
 const INTERNET_EXPLORER_95: &[IeValue] = &[
     ("Build", REG_SZ, b"42106.8\0"),
     ("", REG_SZ, b"\0"),
@@ -504,13 +504,16 @@ impl Registry {
     }
 
     /// Give Internet Explorer's key the values of `version`'s Internet
-    /// Explorer (INTERNET_EXPLORER_95 and _98), over the registry file:
-    /// a value that is missing, or that holds what the seed gives another
-    /// version, gets this version's, and one that only another version
-    /// has goes. A value a program's setup wrote stays, so an Internet
-    /// Explorer installed in the machine keeps its own. A file saved under
-    /// one version then shows the other version's Internet Explorer when
-    /// the setting changes, as the version values do.
+    /// Explorer (INTERNET_EXPLORER_95 and _98), over the registry file, as
+    /// the version values follow the setting. A key that has no values,
+    /// as in a file saved before the key was seeded, gets them in the
+    /// probe's order. A key that holds all of the other version's values,
+    /// as a file saved under the other setting does, gets this version's
+    /// in their place, in that order, and keeps the values it has besides.
+    /// Any other key is a program's doing, such as an Internet Explorer
+    /// installed in the machine or a value deleted, and stays as it is. A
+    /// key deleted whole comes back, as nothing tells it from one that a
+    /// file saved before the seeding lacks.
     fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
         let (own, other) = if version.is_98() {
             (INTERNET_EXPLORER_98, INTERNET_EXPLORER_95)
@@ -518,31 +521,28 @@ impl Registry {
             (INTERNET_EXPLORER_95, INTERNET_EXPLORER_98)
         };
         let key = self.create(LOCAL_MACHINE, INTERNET_EXPLORER).0;
-        let seeded_for_other = |value: &Value| {
-            other.iter().any(|&(name, kind, data)| {
-                value.name.eq_ignore_ascii_case(name) && value.kind == kind && value.data == data
-            })
+        let values = &self.key(key).values;
+        let holds = |&(name, kind, data): &IeValue| {
+            values
+                .iter()
+                .any(|v| v.name.eq_ignore_ascii_case(name) && v.kind == kind && v.data == data)
         };
-        let stale: Vec<String> = self
-            .key(key)
-            .values
+        if !values.is_empty() && !other.iter().all(holds) {
+            return;
+        }
+        let is_other = |v: &Value| other.iter().any(|(n, ..)| v.name.eq_ignore_ascii_case(n));
+        let besides: Vec<Value> = values.iter().filter(|v| !is_other(v)).cloned().collect();
+        let mut values: Vec<Value> = own
             .iter()
-            .filter(|&v| seeded_for_other(v))
-            .map(|v| v.name.clone())
+            .map(|&(name, kind, data)| Value {
+                name: name.to_string(),
+                kind,
+                data: data.to_vec(),
+            })
             .collect();
-        for name in stale {
-            match own.iter().find(|(n, ..)| n.eq_ignore_ascii_case(&name)) {
-                Some(&(_, kind, data)) => self.set_value(key, &name, kind, data.to_vec()),
-                None => {
-                    self.delete_value(key, &name);
-                }
-            }
-        }
-        for &(name, kind, data) in own {
-            if self.value(key, name).is_none() {
-                self.set_value(key, name, kind, data.to_vec());
-            }
-        }
+        values.extend(besides);
+        self.key_mut(key).values = values;
+        self.changed();
     }
 
     /// The printer registrations under HKCC and HKLM, as Windows 98 SE
@@ -1762,39 +1762,51 @@ mod tests {
     }
 
     /// The registry file holds the key too, so a file saved under one
-    /// version and read under the other gives that version's values,
-    /// both ways.
+    /// version and read under the other gives that version's values, in
+    /// the probe's order, both ways, and keeps a value a program added.
     #[test]
     fn internet_explorer_follows_the_setting_over_the_file() {
         for (saved, read, values) in [
             (Win98Se, Win95, INTERNET_EXPLORER_95),
             (Win95, Win98Se, INTERNET_EXPLORER_98),
         ] {
-            let file = Registry::seeded(None, saved).export();
-            let registry = Registry::seeded(Some(&file), read);
-            let mut got = internet_explorer(&registry);
+            let mut registry = Registry::seeded(None, saved);
+            let key = registry.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+            registry.set_value(key, "Download Complete", REG_SZ, b"Yes\0".to_vec());
+            let registry = Registry::seeded(Some(&registry.export()), read);
             let mut want = owned(values);
-            got.sort();
-            want.sort();
+            want.push(("Download Complete".to_string(), REG_SZ, b"Yes\0".to_vec()));
+            let got = internet_explorer(&registry);
             assert_eq!(got, want, "saved under {saved:?}, read under {read:?}");
         }
     }
 
     /// An Internet Explorer that a setup installed keeps its own values,
-    /// and values of the key that no seed has stay.
+    /// also where they equal some of the other version's, and a value a
+    /// program deleted stays deleted.
     #[test]
     fn an_installed_internet_explorers_values_stay() {
-        let file = "REGEDIT4\r\n\r\n\
+        let ie5 = "REGEDIT4\r\n\r\n\
+                   [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                   \"Version\"=\"5.00.2614.3500\"\r\n\"Build\"=\"52614.3500\"\r\n";
+        let ie55 = "REGEDIT4\r\n\r\n\
                     [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
-                    \"Version\"=\"5.50.4134.0600\"\r\n\"Download Complete\"=\"Yes\"\r\n";
-        for version in [Win95, Win98Se] {
+                    \"Version\"=\"5.50.4134.0600\"\r\n";
+        let installed = |file: &str| -> Vec<(String, u32, Vec<u8>)> {
+            let mut lines = Registry::empty();
+            lines.import(file);
+            internet_explorer(&lines)
+        };
+        for (file, version) in [(ie5, Win95), (ie55, Win95), (ie55, Win98Se)] {
             let registry = Registry::seeded(Some(file), version);
-            let key = registry.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
-            let value = |name| registry.value(key, name).unwrap().data.clone();
-            assert_eq!(value("Version"), b"5.50.4134.0600\0", "{version:?}");
-            assert_eq!(value("Download Complete"), b"Yes\0", "{version:?}");
-            assert_eq!(value("MkEnabled"), b"Yes\0", "{version:?}");
+            assert_eq!(internet_explorer(&registry), installed(file), "{version:?}");
         }
+        let mut registry = Registry::seeded(None, Win98Se);
+        let key = registry.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        registry.delete_value(key, "ChannelLocale");
+        let again = Registry::seeded(Some(&registry.export()), Win98Se);
+        let key = again.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        assert!(again.value(key, "ChannelLocale").is_none());
     }
 
     #[test]
