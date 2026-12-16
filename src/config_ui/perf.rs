@@ -148,46 +148,72 @@ fn event_color(count: u64, since: Option<f32>) -> Rgb {
     }
 }
 
-/// The sound overlay's lines: label, value and its colour.
-fn sound_lines(view: &crate::audio::SoundView) -> Vec<(&'static str, String, Rgb)> {
+/// The sound overlay's lines: label, value and its colour. `short` has
+/// shorter labels and leaves "ago" out, for a narrow picture.
+fn sound_lines(view: &crate::audio::SoundView, short: bool) -> Vec<(&'static str, String, Rgb)> {
     let count = |n: u64, since: Option<f32>| match since {
+        Some(s) if n > 0 && short => format!("{} ({})", n, ago(s)),
         Some(s) if n > 0 => format!("{} ({} ago)", n, ago(s)),
         _ => n.to_string(),
     };
+    let label = |long: &'static str, brief: &'static str| if short { brief } else { long };
     vec![
-        ("Sound", view.driver.clone().unwrap_or_else(|| "no device".into()), draw::TEXT),
+        (
+            label("Sound", "Out"),
+            view.driver.clone().unwrap_or_else(|| "no device".into()),
+            draw::TEXT,
+        ),
         (
             "Gaps",
             count(view.underruns, view.since_underrun),
             event_color(view.underruns, view.since_underrun),
         ),
-        ("Empty checks", view.dry_checks.to_string(), draw::TEXT),
+        (label("Empty checks", "Empty"), view.dry_checks.to_string(), draw::TEXT),
         ("Skips", count(view.drops, view.since_drop), event_color(view.drops, view.since_drop)),
-        ("Dropped", format!("{} ms", view.dropped_ms), draw::TEXT),
+        (label("Dropped", "Lost"), format!("{} ms", view.dropped_ms), draw::TEXT),
         ("Queue", format!("{:.0}/{:.0} ms", view.queued_ms, view.target_ms), draw::TEXT),
     ]
+}
+
+/// The columns a panel of `lines` takes: a margin, the widest label, a
+/// gap, the widest value and a margin.
+fn sound_cols(lines: &[(&'static str, String, Rgb)]) -> usize {
+    let label = lines.iter().map(|l| l.0.len()).max().unwrap_or(0);
+    let value = lines.iter().map(|l| l.1.chars().count()).max().unwrap_or(0);
+    label + value + 3
 }
 
 /// Draw the sound overlay at the bottom left of `frame`: how often the
 /// host's sound device ran dry (a gap in the sound each time) and how
 /// often sound came too late after a slow frame and was dropped (a skip),
 /// with how long ago the latest was, and the queue, on a panel like the
-/// performance overlay's at the other corner.
+/// performance overlay's at the other corner. It keeps to the left half,
+/// as the performance overlay keeps to the right half on a picture 320
+/// pixels wide or more: where the long labels don't fit, it takes the
+/// short ones, and cuts a value that is still too long.
 fn draw_sound_overlay(frame: &mut Frame, view: &crate::audio::SoundView) {
     let (width, height) = (frame.width as usize, frame.height as usize);
     let cell_h = if height >= 300 { 16 } else { 8 };
-    let lines = sound_lines(view);
+    let most = (width / 2).saturating_sub(16) / 8;
+    let long = sound_lines(view, false);
+    let lines = if sound_cols(&long) <= most {
+        long
+    } else {
+        sound_lines(view, true)
+    };
     let label_w = lines.iter().map(|l| l.0.len()).max().unwrap_or(0);
-    let value_w = lines.iter().map(|l| l.1.len()).max().unwrap_or(0);
-    let (cols, rows) = (label_w + value_w + 3, lines.len());
-    if cols * 8 + 16 > width || (rows + 1) * cell_h > height {
+    let (cols, rows) = (sound_cols(&lines).min(most), lines.len());
+    // Room for a few characters of each value at least.
+    if most < label_w + 3 + 4 || (rows + 1) * cell_h > height {
         return;
     }
+    let room = cols - label_w - 3;
     let layout = Layout { x: 8, y: height - rows * cell_h - cell_h / 2, cell_h, cols, rows };
     let mut grid = Grid::new(cols, rows);
     for (row, (label, value, color)) in lines.iter().enumerate() {
+        let value: String = value.chars().take(room).collect();
         grid.text(1, row, label, draw::TEXT);
-        grid.text(cols - 1 - value.len(), row, value, *color);
+        grid.text(cols - 1 - value.chars().count(), row, &value, *color);
     }
     draw::render_blended(&grid, &layout, frame, draw::PANEL_ALPHA / 2);
 }
@@ -577,7 +603,7 @@ mod tests {
             since_underrun: Some(45.0),
             since_drop: Some(4.2),
         };
-        let lines = sound_lines(&view);
+        let lines = sound_lines(&view, false);
         let values: Vec<&str> = lines.iter().map(|l| l.1.as_str()).collect();
         assert_eq!(values, ["wasapi", "3 (45s ago)", "7", "2 (4s ago)", "120 ms", "38/40 ms"]);
         assert_eq!(lines[3].2, draw::ERROR, "a skip seconds ago shows red");
@@ -594,5 +620,41 @@ mod tests {
             .collect();
         assert!(!drawn.is_empty());
         assert!(drawn.iter().all(|&(x, y)| x < 320 && y >= 240), "only the bottom left");
+    }
+
+    /// On a picture 320 pixels wide, where the performance overlay takes
+    /// the right half, the sound overlay's long labels would run into it:
+    /// the short ones keep it to the left half.
+    #[test]
+    fn the_sound_overlay_keeps_clear_of_the_performance_overlay_when_narrow() {
+        let view = crate::audio::SoundView {
+            driver: Some("wasapi".into()),
+            underruns: 3,
+            dry_checks: 7,
+            drops: 2,
+            dropped_ms: 120,
+            queued_ms: 38.4,
+            target_ms: 40.0,
+            since_underrun: Some(45.0),
+            since_drop: Some(4.2),
+        };
+        let lines = sound_lines(&view, true);
+        let values: Vec<&str> = lines.iter().map(|l| l.1.as_str()).collect();
+        assert_eq!(values, ["wasapi", "3 (45s)", "7", "2 (4s)", "120 ms", "38/40 ms"]);
+
+        let mut ui = ConfigUi::new();
+        ui.toggle_overlay();
+        ui.set_stats(StatsView::default());
+        ui.set_sound_view(view);
+        let mut alone = Frame::new(320, 200);
+        ui.draw_overlay(&mut alone);
+        ui.toggle_sound_overlay();
+        let mut both = Frame::new(320, 200);
+        ui.draw_overlay(&mut both);
+        let sound: Vec<usize> = (0..320 * 200)
+            .filter(|&i| both.rgba[i * 4..][..4] != alone.rgba[i * 4..][..4])
+            .collect();
+        assert!(!sound.is_empty());
+        assert!(sound.iter().all(|&i| i % 320 < 160), "only the left half");
     }
 }
