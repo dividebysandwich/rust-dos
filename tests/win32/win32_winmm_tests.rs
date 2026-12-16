@@ -3914,7 +3914,8 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
     const COUNT: u32 = 0x40;
     const INNER: u32 = 0x44;
     const OUTER: u32 = 0x48;
-    const CLASS_BUF: u32 = 0x4C;
+    const CLASS_BUF: u32 = 0x50;
+    const VIDEO_NOTIFIES: u32 = 0x4C;
     const WM_PARENTNOTIFY: i32 = 0x0210;
     const WM_CREATE: i32 = 1;
     const MCIWNDM_GETDEVICEID: i32 = 0x0464;
@@ -3922,7 +3923,7 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
     const WS_CHILD: i32 = 0x4000_0000;
     const STYLE: i32 = 0x400A;
 
-    let mut data = vec![0; 0x6C];
+    let mut data = vec![0; 0x70];
     put(&mut data, CLASS as usize, b"MCIWndClass\0");
     put(&mut data, STATIC as usize, b"Static\0");
     put(&mut data, CLIP as usize, b"C:\\CLIP.AVI\0");
@@ -3948,25 +3949,29 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
         };
         let mut after_proc = a.create_label();
         let mut return_zero = a.create_label();
+        let mut video_notification = a.create_label();
         a.call(after_proc)?;
         // The call above pushes the address of this stdcall WndProc.
         a.cmp(dword_ptr(esp + 8), WM_PARENTNOTIFY)?;
         a.jne(return_zero)?;
         a.cmp(dword_ptr(esp + 12), WM_CREATE)?;
         a.jne(return_zero)?;
-        // Ignore the internal video window, which has a different class.
+        // Count any notification from a class other than MCIWnd.
         a.mov(eax, dword_ptr(esp + 16))?;
         a.push(32)?;
         a.push(l.at(CLASS_BUF) as i32)?;
         a.push(eax)?;
         a.call(l.import(6))?;
         a.cmp(dword_ptr(l.at(CLASS_BUF)), i32::from_le_bytes(*b"MCIW"))?;
-        a.jne(return_zero)?;
+        a.jne(video_notification)?;
         a.inc(dword_ptr(l.at(COUNT)))?;
         a.cmp(dword_ptr(l.at(COUNT)), 1)?;
         a.jne(return_zero)?;
         open_nested(a)?;
         a.mov(dword_ptr(l.at(INNER)), eax)?;
+        a.jmp(return_zero)?;
+        a.set_label(&mut video_notification)?;
+        a.inc(dword_ptr(l.at(VIDEO_NOTIFIES)))?;
         a.set_label(&mut return_zero)?;
         a.xor(eax, eax)?;
         a.ret_1(16)?;
@@ -3998,6 +4003,8 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
         a.je(fail)?;
         a.mov(dword_ptr(l.at(OUTER)), eax)?;
         a.cmp(dword_ptr(l.at(COUNT)), 1)?;
+        a.jne(fail)?;
+        a.cmp(dword_ptr(l.at(VIDEO_NOTIFIES)), 0)?;
         a.jne(fail)?;
         for window in [INNER, OUTER] {
             a.mov(ecx, dword_ptr(l.at(window)))?;

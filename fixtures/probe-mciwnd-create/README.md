@@ -148,8 +148,8 @@ class and nested-control cases without the cross-bitness RECT check.
 - A Win32 sender's GET_DEST and PUT_DEST each reach the Win16 subclass
   once. The receiver checks the pointer before accessing a rectangle
   and returns its authored sentinel 9320 because the parameter is not
-  writable as a Win16 RECT. The sender's rectangle and guard values
-  remain intact.
+  writable as a Win16 RECT. The sender does not get the requested
+  geometry, and the surrounding guard values remain intact.
 - The Win32 parent receives one WM_PARENTNOTIFY for the control
   created by MCIWndCreateA and receives zero notifications for internal
   video children. Its control notification handler opens a second

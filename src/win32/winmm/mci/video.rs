@@ -275,17 +275,25 @@ pub(super) fn calls(cpu: &mut Cpu) -> &mut Calls {
 fn calls_at(cpu: &mut Cpu, stack: u32) -> &mut Calls {
     let tid = user32::current_tid(cpu);
     let list = &mut mci(cpu).calls;
-    let k = match list.iter().position(|c| c.tid == tid && *c.stack == stack) {
-        Some(k) => k,
-        None => {
-            list.push(Calls {
-                tid,
-                stack: Since(stack),
-                ..Calls::default()
-            });
-            list.len() - 1
-        }
-    };
+    let existing = list.iter().position(|c| c.tid == tid && *c.stack == stack);
+    if let Some(k) = existing {
+        return &mut list[k];
+    }
+    // A pre-193 state can be saved after the task returned and before
+    // the command runs again. Its completed call has no task to key it.
+    if let Some(k) = list.iter().position(|c| {
+        c.tid == tid && *c.stack == 0 && c.next.is_none() && !c.made.is_empty()
+    }) {
+        *list[k].stack = stack;
+        return &mut list[k];
+    }
+
+    list.push(Calls {
+        tid,
+        stack: Since(stack),
+        ..Calls::default()
+    });
+    let k = list.len() - 1;
     &mut list[k]
 }
 
@@ -592,7 +600,7 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         calls(cpu).media = Some((element.clone(), m.clone()));
     }
     // The class and the caption are the second and third arguments.
-    let ex_style = if p.no_parent_notify {
+    let ex_style = if p.no_parent_notify && !is_mpeg(cpu, i) {
         window::WS_EX_NOPARENTNOTIFY
     } else {
         0
@@ -1776,6 +1784,40 @@ crate::state_fields!(Calls {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_mci_continuation_reuses_a_completed_call_after_restore() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.set_esp(0x8000);
+        let tid = user32::current_tid(&cpu);
+        let call = Call {
+            target: 0x1234,
+            args: vec![7],
+            strings: Vec::new(),
+        };
+        mci(&mut cpu).calls.push(Calls {
+            tid,
+            made: vec![(call.clone(), 42)],
+            ..Calls::default()
+        });
+
+        assert_eq!(made_at(&mut cpu, 0x1234, &[7], &[]), Some(42));
+        assert_eq!(mci(&mut cpu).calls.len(), 1);
+        assert_eq!(*mci(&mut cpu).calls[0].stack, 0x8000);
+        command_done(&mut cpu);
+        assert!(mci(&mut cpu).calls.is_empty());
+
+        mci(&mut cpu).calls.push(Calls {
+            tid,
+            next: Some(call),
+            ..Calls::default()
+        });
+        assert_eq!(made_at(&mut cpu, 0xABCD, &[], &[]), None);
+        let calls = &mci(&mut cpu).calls;
+        assert_eq!(calls.len(), 2);
+        assert_eq!(*calls[0].stack, 0);
+        assert_eq!(calls[0].next.as_ref().unwrap().target, 0x1234);
+    }
 
     /// A device playing a film of 136 frames at 15 a second into a
     /// window, from 0, started at 1 s, with the frame `drawn` drawn.

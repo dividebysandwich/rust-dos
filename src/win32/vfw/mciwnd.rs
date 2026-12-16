@@ -210,7 +210,7 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if file != 0 {
         let name = read_string(cpu, file, 260)?;
-        if open(cpu, hwnd, &name, false) == video::NEEDS_CALL {
+        if open(cpu, hwnd, &name, true) == video::NEEDS_CALL {
             return Some(video::NEEDS_CALL);
         }
     }
