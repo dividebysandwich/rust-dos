@@ -10,10 +10,17 @@ directory. The CD argument is the mixed-mode CUE sheet.
 
 The plan starts the game from power-on on a Voodoo3, with the
 host software renderer, 100000 cycles and a fixed start time.
-It accepts the default Direct3D choice at 3000 ms, skips the
-opening at 7000 ms and enters the animated title at 12000 ms.
-It captures the main menu at 19000 and 23000 ms. On a working
-build the photographs, buttons and pointer are visible.
+It waits for the renderer dialog before accepting Direct3D, for an
+intro video update before skipping, and for the start of the title
+scene before pressing Enter. The menu's CD playback call anchors
+both captures, 2500 and 6500 emulated ms later. This event is reached
+even on a build that draws the corrupt menu.
+
+Both menu captures were at 8490 and 12490 emulated ms on main
+`8bf9b4592` and the fixed runtime `c75a2d219`. Their picture hash was
+`5b850c6ddd465f4a88415ec71e13bd0d` on main and
+`1b077dfa526b5f18c99d2723362ac890` on the fixed runtime. The fixed
+menu shows its photographs, buttons and pointer.
 
 The log confirms that it reached the relevant path with
 `Surface_Blt` calls using flag `00000010` and a null DDBLTFX.
