@@ -4,6 +4,7 @@
 #include <string.h>
 
 #define MCIWNDM_GETDEVICEID      (WM_USER + 100)
+#define MCIWNDM_SETZOOM          (WM_USER + 108)
 #define MCIWNDM_SETTIMERS        (WM_USER + 129)
 #define MCIWNDM_SETACTIVETIMER   (WM_USER + 130)
 #define MCIWNDM_SETINACTIVETIMER (WM_USER + 131)
@@ -274,18 +275,43 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
              rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, rc.right, rc.bottom);
     put(g_line);
 
-    /* Invalid/inverted rect on open AVI */
+    /* Invalid/inverted rect on open AVI + readback */
     rsrc.left = 10; rsrc.top = 10; rsrc.right = 2; rsrc.bottom = 2;
     ret = SendMessage(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
     ret2 = SendMessage(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)(LPRECT)&rsrc);
-    wsprintf(g_line, "w16_inv_rect: putsrc=%ld putdst=%ld\r\n", ret, ret2);
+    rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 99;
+    rdst.left = rdst.top = rdst.right = rdst.bottom = 99;
+    SendMessage(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
+    SendMessage(w2, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_inv_rect: putsrc=%ld putdst=%ld src=%d,%d,%d,%d dst=%d,%d,%d,%d\r\n",
+             ret, ret2, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom,
+             rdst.left, rdst.top, rdst.right, rdst.bottom);
     put(g_line);
 
-    /* Timer persistence across MCI_CLOSE */
+    /* Timer persistence across MCI_CLOSE (both active and inactive) */
     SendMessage(w2, MCIWNDM_SETACTIVETIMER, 333, 0);
+    SendMessage(w2, MCIWNDM_SETINACTIVETIMER, 444, 0);
     SendMessage(w2, MCI_CLOSE, 0, 0);
     t1 = (UINT)SendMessage(w2, MCIWNDM_GETACTIVETIMER, 0, 0);
-    wsprintf(g_line, "w16_timer_after_close: active=%u\r\n", t1);
+    t2 = (UINT)SendMessage(w2, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    wsprintf(g_line, "w16_timer_after_close: active=%u inactive=%u\r\n", t1, t2);
+    put(g_line);
+    DestroyWindow(w2);
+
+    /* WS_BORDER autosize + MCIWNDM_SETZOOM(200) */
+    w2 = CreateWindow("MCIWndClass", "",
+                      WS_CHILD | WS_BORDER | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                      0, 0, 0, 0, parent, NULL, hInst, (LPSTR)"C:\\PRB\\T.AVI");
+    GetClientRect(w2, &rc);
+    GetWindowRect(w2, &rdst);
+    wsprintf(g_line, "w16_border_avi: cli=%d,%d win=%d,%d\r\n",
+             rc.right, rc.bottom, rdst.right - rdst.left, rdst.bottom - rdst.top);
+    put(g_line);
+    SendMessage(w2, MCIWNDM_SETZOOM, 0, 200);
+    GetClientRect(w2, &rc);
+    GetWindowRect(w2, &rdst);
+    wsprintf(g_line, "w16_border_zoom200: cli=%d,%d win=%d,%d\r\n",
+             rc.right, rc.bottom, rdst.right - rdst.left, rdst.bottom - rdst.top);
     put(g_line);
     DestroyWindow(w2);
 
@@ -305,7 +331,7 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     put(g_line);
     DestroyWindow(w2);
 
-    /* Wide 160x2 AVI autosize and non-video WAV GET/PUT rect */
+    /* Wide 160x2 AVI autosize and non-video WAV GET/PUT source+dest */
     w2 = CreateWindow("MCIWndClass", "",
                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
                       0, 0, 0, 0, parent, NULL, hInst, (LPSTR)"C:\\PRB\\W.AVI");
@@ -319,10 +345,16 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                       0, 0, 0, 0, parent, NULL, hInst, (LPSTR)"C:\\PRB\\T.WAV");
     dev = (UINT)SendMessage(w2, MCIWNDM_GETDEVICEID, 0, 0);
     rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 77;
+    rdst.left = rdst.top = rdst.right = rdst.bottom = 88;
     ret = SendMessage(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
     ret2 = SendMessage(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
-    wsprintf(g_line, "w16_wav: dev_nz=%d getsrc=%ld src=%d,%d,%d,%d putsrc=%ld\r\n",
+    wsprintf(g_line, "w16_wav_src: dev_nz=%d getsrc=%ld src=%d,%d,%d,%d putsrc=%ld\r\n",
              (int)(dev != 0), ret, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, ret2);
+    put(g_line);
+    ret = SendMessage(w2, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    ret2 = SendMessage(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_wav_dst: getdst=%ld dst=%d,%d,%d,%d putdst=%ld\r\n",
+             ret, rdst.left, rdst.top, rdst.right, rdst.bottom, ret2);
     put(g_line);
     DestroyWindow(w2);
 
@@ -347,7 +379,24 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEWINDOW | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
                       0, 0, 20, 20, parent, NULL, hInst, (LPSTR)"C:\\PRB\\T.AVI");
     GetClientRect(w5, &rc);
-    wsprintf(g_line, "w16_noautosize: cli=%d,%d\r\n", rc.right, rc.bottom);
+    SendMessage(w5, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_noautosize: cli=%d,%d dst=%d,%d,%d,%d\r\n",
+             rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    put(g_line);
+    if (w5) DestroyWindow(w5);
+
+    w5 = CreateWindow("MCIWndClass", "",
+                      WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEWINDOW | MCIWNDF_NOAUTOSIZEMOVIE | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                      0, 0, 20, 20, parent, NULL, hInst, (LPSTR)"C:\\PRB\\T.AVI");
+    GetClientRect(w5, &rc);
+    SendMessage(w5, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_noautosize_both: cli=%d,%d dst=%d,%d,%d,%d\r\n",
+             rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    put(g_line);
+    MoveWindow(w5, 0, 0, 40, 30, FALSE);
+    SendMessage(w5, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_noautosize_both_move: dst=%d,%d,%d,%d\r\n",
+             rdst.left, rdst.top, rdst.right, rdst.bottom);
     put(g_line);
     if (w5) DestroyWindow(w5);
 

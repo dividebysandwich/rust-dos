@@ -1,8 +1,8 @@
 === PRBMCI16 ===
 w16_sm_cxmin=112
 w16_reg=1
-w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,10796,2,15481
-w16_empty_dst: ret=0 dst=0,10796,2,15481
+w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,11872,2,16557
+w16_empty_dst: ret=0 dst=0,11872,2,16557
 w16_empty_put: src_ret=0 dst_ret=0
 w16_timers_def: active=500 inactive=2000
 w16_timers_set: ret1=0 ret2=0 active=123 inactive=456
@@ -21,15 +21,20 @@ w16_move_after_put_dst: dst=0,0,40,30
 w16_put_src: ret=0
 w16_mci_where_src: err=0 xywh=2,2,8,6
 w16_after_put_src: src=2,2,10,8 cli=40,30
-w16_inv_rect: putsrc=0 putdst=0
-w16_timer_after_close: active=333
+w16_inv_rect: putsrc=0 putdst=0 src=10,10,16,12 dst=10,10,50,40
+w16_timer_after_close: active=333 inactive=444
+w16_border_avi: cli=104,12 win=106,14
+w16_border_zoom200: cli=208,24 win=210,26
 w16_noautosizemovie_move1: dst=0,0,104,12
 w16_noautosizemovie_move2: dst=1,2,17,14
 w16_wide_avi: cli=160,2
-w16_wav: dev_nz=1 getsrc=0 src=0,0,0,0 putsrc=261
+w16_wav_src: dev_nz=1 getsrc=0 src=0,0,0,0 putsrc=261
+w16_wav_dst: getdst=0 dst=0,0,0,0 putdst=261
 w16_create_missing: hwnd_nz=1 dev=0
 w16_create_emptystr: hwnd_nz=1 dev=0
-w16_noautosize: cli=20,20
+w16_noautosize: cli=20,20 dst=0,0,20,20
+w16_noautosize_both: cli=20,20 dst=0,0,104,12
+w16_noautosize_both_move: dst=0,0,104,12
 done
 === PRBMCI32 ===
 w32_reg=1
@@ -39,7 +44,8 @@ w32_empty_put: src_ret=0 dst_ret=0
 w32_timers_def: active=500 inactive=2000
 w32_timers_set: ret1=0 ret2=0 active=123 inactive=456
 w32_timers_zero: active=123 inactive=456
-w32_timers_70000: active=70000
+w32_timers_70000: active=70000 inactive=70001
+w32_settimers_70000: active=70002 inactive=70003
 w32_settimers: ret=0 active=150 inactive=2500
 w32_settimers_0_3000: active=150 inactive=3000
 w32_settimers_222_0: active=222 inactive=3000
@@ -53,13 +59,26 @@ w32_move_after_put_dst: dst=0,0,40,30
 w32_put_src: ret=0
 w32_mci_where_src: err=0 xywh=2,2,8,6
 w32_after_put_src: src=2,2,10,8 cli=40,30
-w32_inv_rect: putsrc=0 putdst=0
-w32_timer_after_close: active=333
+w32_inv_rect: putsrc=0 putdst=0 src=10,10,16,12 dst=10,10,50,40
+w32_timer_after_close: active=333 inactive=444
+w32_border_avi: cli=104,12 win=106,14
+w32_border_zoom200: cli=208,24 win=210,26
 w32_noautosizemovie_move1: dst=0,0,104,12
 w32_noautosizemovie_move2: dst=1,2,17,14
 w32_wide_avi: cli=160,2
-w32_wav: dev_nz=1 getsrc=0 src=0,0,0,0 putsrc=261
+w32_wav_src: dev_nz=1 getsrc=0 src=0,0,0,0 putsrc=261
+w32_wav_dst: getdst=0 dst=0,0,0,0 putdst=261
 w32_create_missing: hwnd_nz=1 dev=0
 w32_create_emptystr: hwnd_nz=1 dev=0
-w32_noautosize: cli=20,20
+w32_noautosize: cli=20,20 dst=0,0,20,20
+w32_noautosize_both: cli=20,20 dst=0,0,104,12
+w32_noautosize_both_move: dst=0,0,104,12
+w32_null_empty_getsrc: fault=1 ret=6552564
+w32_null_open_getsrc: fault=1 ret=6552564
+w32_null_empty_putsrc: fault=1 ret=6552564
+w32_null_open_putsrc: fault=1 ret=6552564
+w32_null_empty_getdst: fault=1 ret=6552564
+w32_null_open_getdst: fault=1 ret=6552564
+w32_null_empty_putdst: fault=1 ret=6552564
+w32_null_open_putdst: fault=1 ret=6552564
 done

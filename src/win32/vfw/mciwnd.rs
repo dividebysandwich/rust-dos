@@ -45,10 +45,10 @@ pub const CLASS: &str = "MCIWndClass";
 const DEVICE: usize = 0;
 const ZOOM: usize = 4;
 const EXTRA: u32 = 4;
-const MCIERR_UNRECOGNIZED_KEYWORD: u32 = 261;
 const MCIERR_MISSING_DEVICE_NAME: u32 = 292;
-/// Minimum autosized client width on Windows 98 SE (fixtures/probe-mciwnd-create:
-/// 16x12 AVI -> 104x12, 160x2 AVI -> 160x2, SM_CXMIN = 112).
+/// Minimum autosized client width before zoom on Windows 98 SE
+/// (fixtures/probe-mciwnd-create: 16x12 -> 104x12, zoom 200% -> 208x24,
+/// 160x2 -> 160x2).
 const MIN_AUTOSIZE_WIDTH: i32 = 104;
 
 /// The MCIWNDF_ styles, in the low word of the window's style.
@@ -307,16 +307,16 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
         return res;
     }
     // With MCIWNDF_NOAUTOSIZEMOVIE, lock the initial destination rect to
-    // the client area on open so later MoveWindow calls keep it fixed
-    // (fixtures/probe-mciwnd-create).
+    // the zoomed/min-floored movie size on open so later MoveWindow calls
+    // keep it fixed (fixtures/probe-mciwnd-create).
     if let Some(i) = device(cpu, hwnd)
         && is_video(cpu, i)
         && let Some(win) = cpu.bus.win32.user.window(hwnd)
         && win.style & MCIWNDF_NOAUTOSIZEMOVIE != 0
+        && let Some((cw, ch)) = movie_client_size(cpu, hwnd, i)
     {
-        let cli = win.client();
         let mut p = Parms {
-            rect: [0, 0, cli.width(), cli.height()],
+            rect: [0, 0, cw, ch],
             ..Parms::default()
         };
         mci::device_command(
@@ -346,6 +346,23 @@ fn close(cpu: &mut Cpu, hwnd: u32) {
     set_extra(cpu, hwnd, DEVICE, 0);
 }
 
+/// The zoomed client size of a video device, applying Windows 98 SE's
+/// 104-px minimum width floor before zoom (fixtures/probe-mciwnd-create).
+fn movie_client_size(cpu: &mut Cpu, hwnd: u32, i: usize) -> Option<(i32, i32)> {
+    let [_, _, w, h] = mci::device(cpu, i).video.source;
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    // A zoom of 0 or less is 100, and a large one MAX_ZOOM, so the size
+    // stays in range.
+    let zoom = match zoom(cpu, hwnd) as i32 as i64 {
+        z if z <= 0 => 100,
+        z => z.min(MAX_ZOOM),
+    };
+    let scaled = |n: i32| (n as i64 * zoom / 100) as i32;
+    Some((scaled(w.max(MIN_AUTOSIZE_WIDTH)), scaled(h)))
+}
+
 /// Size the window to its picture at its zoom, unless its style says
 /// not to, or it has no picture. An error, or 0.
 fn autosize(cpu: &mut Cpu, hwnd: u32) -> u32 {
@@ -355,23 +372,18 @@ fn autosize(cpu: &mut Cpu, hwnd: u32) -> u32 {
     if !is_video(cpu, i) {
         return 0;
     }
-    let [_, _, w, h] = mci::device(cpu, i).video.source;
+    let Some((cw, ch)) = movie_client_size(cpu, hwnd, i) else {
+        return 0;
+    };
     let Some(win) = cpu.bus.win32.user.window(hwnd) else {
         return 0;
     };
     let (style, ex) = (win.style, win.ex_style);
     let now = (win.rect.width(), win.rect.height());
-    if style & MCIWNDF_NOAUTOSIZEWINDOW != 0 || w <= 0 || h <= 0 {
+    if style & MCIWNDF_NOAUTOSIZEWINDOW != 0 {
         return 0;
     }
-    // A zoom of 0 or less is 100, and a large one MAX_ZOOM, so the size
-    // stays in range.
-    let zoom = match zoom(cpu, hwnd) as i32 as i64 {
-        z if z <= 0 => 100,
-        z => z.min(MAX_ZOOM),
-    };
-    let scaled = |n: i32| (n as i64 * zoom / 100) as i32;
-    let client = Rect::sized(0, 0, scaled(w).max(MIN_AUTOSIZE_WIDTH), scaled(h));
+    let client = Rect::sized(0, 0, cw, ch);
     let r = window::adjust(client, style, ex, false);
     if (r.width(), r.height()) == now {
         return 0;
@@ -444,15 +456,14 @@ fn remove_timers(cpu: &mut Cpu, hwnd: u32) {
 }
 
 fn get_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
+    // Windows 98 SE unconditionally dereferences lParam (faults on NULL even
+    // when no device is open; fixtures/probe-mciwnd-create).
+    if lparam == 0 || !cpu.bus.guest_probe(lparam, 16, true) {
+        return None;
+    }
     let Some(i) = device(cpu, hwnd) else {
         return Some(0);
     };
-    if lparam == 0 {
-        return Some(0);
-    }
-    if !cpu.bus.guest_probe(lparam, 16, true) {
-        return None;
-    }
     // Non-video devices (e.g. waveaudio) zero the caller's RECT and return 0
     // (fixtures/probe-mciwnd-create).
     if !is_video(cpu, i) {
@@ -477,26 +488,48 @@ fn get_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
 }
 
 fn put_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
+    if lparam == 0 || !cpu.bus.guest_probe(lparam, 16, false) {
+        return None;
+    }
     let Some(i) = device(cpu, hwnd) else {
         return Some(0);
     };
-    if lparam == 0 {
-        return Some(0);
-    }
-    if !cpu.bus.guest_probe(lparam, 16, false) {
-        return None;
-    }
-    // Non-video devices return MCIERR_UNRECOGNIZED_KEYWORD (261) on PUT
+    // Non-video devices return MCIERR_UNRECOGNIZED_COMMAND (261) on PUT
     // (fixtures/probe-mciwnd-create).
     if !is_video(cpu, i) {
-        return Some(MCIERR_UNRECOGNIZED_KEYWORD);
+        return Some(mci::MCIERR_UNRECOGNIZED_COMMAND);
     }
     let l = cpu.bus.guest_read_32(lparam) as i32;
     let t = cpu.bus.guest_read_32(lparam.wrapping_add(4)) as i32;
     let r = cpu.bus.guest_read_32(lparam.wrapping_add(8)) as i32;
     let b = cpu.bus.guest_read_32(lparam.wrapping_add(12)) as i32;
+    // Non-positive width/height falls back to remaining source extent or
+    // client size (fixtures/probe-mciwnd-create: inverted (10,10,2,2) ->
+    // src=(10,10,16,12), dst=(10,10,50,40)).
+    let (fb_w, fb_h) = if flag == video::MCI_DGV_PUT_SOURCE {
+        let mut max_p = Parms::default();
+        mci::device_command(
+            cpu,
+            i,
+            video::MCI_WHERE,
+            video::MCI_DGV_PUT_SOURCE | video::MCI_DGV_WHERE_MAX,
+            &mut max_p,
+        );
+        (
+            max_p.rect[2].saturating_sub(l).max(0),
+            max_p.rect[3].saturating_sub(t).max(0),
+        )
+    } else {
+        cpu.bus
+            .win32
+            .user
+            .window(hwnd)
+            .map_or((0, 0), |w| (w.client().width(), w.client().height()))
+    };
+    let w = if r > l { r.wrapping_sub(l) } else { fb_w };
+    let h = if b > t { b.wrapping_sub(t) } else { fb_h };
     let mut p = Parms {
-        rect: [l, t, r.wrapping_sub(l), b.wrapping_sub(t)],
+        rect: [l, t, w, h],
         ..Parms::default()
     };
     Some(mci::device_command(
@@ -691,32 +724,7 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         MCIWNDM_SETZOOM => {
             set_extra(cpu, hwnd, ZOOM, lparam);
-            let res = autosize(cpu, hwnd);
-    if res != 0 {
-        return res;
-    }
-    // With MCIWNDF_NOAUTOSIZEMOVIE, lock the initial destination rect to
-    // the client area on open so later MoveWindow calls keep it fixed
-    // (fixtures/probe-mciwnd-create).
-    if let Some(i) = device(cpu, hwnd)
-        && is_video(cpu, i)
-        && let Some(win) = cpu.bus.win32.user.window(hwnd)
-        && win.style & MCIWNDF_NOAUTOSIZEMOVIE != 0
-    {
-        let cli = win.client();
-        let mut p = Parms {
-            rect: [0, 0, cli.width(), cli.height()],
-            ..Parms::default()
-        };
-        mci::device_command(
-            cpu,
-            i,
-            video::MCI_PUT,
-            video::MCI_DGV_RECT | video::MCI_DGV_PUT_DESTINATION,
-            &mut p,
-        );
-    }
-    0
+            autosize(cpu, hwnd)
         }
         MCIWNDM_GETZOOM => zoom(cpu, hwnd),
         MCIWNDM_SETVOLUME => {

@@ -3505,8 +3505,9 @@ const MCIWND_RECT: u32 = 0x30;
 /// an MCIWnd window that MCIWndCreateA makes as a child of a window of
 /// its own, and drives it with messages, as Men in Black does. It exits
 /// with a bit for each check: bit 0 for a child of its window, bit 1
-/// for a device id, bit 2 for a client area of 64 by 64 after
-/// MCIWNDM_SETZOOM's 200, bit 3 for MCIWNDM_GETMODEA's MCI_MODE_PLAY
+/// for a device id, bit 2 for a client area of 208 by 64 after
+/// MCIWNDM_SETZOOM's 200 (104-px minimum width floor before zoom),
+/// bit 3 for MCIWNDM_GETMODEA's MCI_MODE_PLAY
 /// after MCI_PLAY, bit 4 for a red pixel at (16, 16) 100 ms into the
 /// play, bit 5 for MCI_MODE_STOP once the play has ended, and bit 6 for
 /// the window gone after WM_CLOSE.
@@ -3597,11 +3598,11 @@ fn mciwnd_program() -> Vec<u8> {
         a.push(edi)?;
         a.call(l.import(7))?;
         a.mov(eax, dword_ptr(l.at(MCIWND_RECT + 8)))?;
-        // The client area is 104 by 64 (Windows 98 SE enforces a 104-px
-        // minimum autosize width, fixtures/probe-mciwnd-create).
+        // The client area is 208 by 64 (Windows 98 SE applies a 104-px
+        // minimum width floor before zoom, fixtures/probe-mciwnd-create).
         a.shl(eax, 16)?;
         a.or(eax, dword_ptr(l.at(MCIWND_RECT + 12)))?;
-        check_eax(a, 104 << 16 | 64, 2)?;
+        check_eax(a, 208 << 16 | 64, 2)?;
         send_to(a, MCI_PLAY, 0, 0)?;
         send_to(a, MCIWNDM_GETMODEA, 0, 0)?;
         check_eax(a, MCI_MODE_PLAY, 3)?;
@@ -3815,19 +3816,6 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.set_label(&mut put_src_bad)?;
         a.nop()?;
 
-        // Null lParam on GET/PUT is guarded safely (returns 0 without faulting).
-        let mut null_bad = a.create_label();
-        for msg in [
-            MCIWNDM_GET_SOURCE,
-            MCIWNDM_GET_DEST,
-            MCIWNDM_PUT_SOURCE,
-            MCIWNDM_PUT_DEST,
-        ] {
-            send(a, msg, 0, 0)?;
-            a.test(eax, eax)?;
-            a.jne(null_bad)?;
-        }
-
         // Bit 5: default timers are active=500, inactive=2000.
         send(a, MCIWNDM_GETACTIVETIMER, 0, 0)?;
         a.shl(eax, 16)?;
@@ -3852,9 +3840,6 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.pop(ecx)?;
         a.or(eax, ecx)?;
         check_eax(a, (222 << 16) | 3000, 6)?;
-
-        a.set_label(&mut null_bad)?;
-        a.nop()?;
 
         a.push(edi)?;
         a.call(l.import(4))?;

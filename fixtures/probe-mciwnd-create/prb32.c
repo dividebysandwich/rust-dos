@@ -5,6 +5,7 @@
 #include <string.h>
 
 #define MCIWNDM_GETDEVICEID      (WM_USER + 100)
+#define MCIWNDM_SETZOOM          (WM_USER + 108)
 #define MCIWNDM_SETTIMERS        (WM_USER + 129)
 #define MCIWNDM_SETACTIVETIMER   (WM_USER + 130)
 #define MCIWNDM_SETINACTIVETIMER (WM_USER + 131)
@@ -83,8 +84,14 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
     fprintf(f, "w32_timers_zero: active=%u inactive=%u\n", t1, t2);
     SendMessageA(w, MCIWNDM_SETACTIVETIMER, 70000, 0);
+    SendMessageA(w, MCIWNDM_SETINACTIVETIMER, 70001, 0);
     t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
-    fprintf(f, "w32_timers_70000: active=%u\n", t1);
+    t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    fprintf(f, "w32_timers_70000: active=%u inactive=%u\n", t1, t2);
+    SendMessageA(w, MCIWNDM_SETTIMERS, 70002, 70003);
+    t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
+    t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    fprintf(f, "w32_settimers_70000: active=%u inactive=%u\n", t1, t2);
     ret = SendMessageA(w, MCIWNDM_SETTIMERS, 150, 2500);
     t1 = (UINT)SendMessageA(w, MCIWNDM_GETACTIVETIMER, 0, 0);
     t2 = (UINT)SendMessageA(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
@@ -148,17 +155,40 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "w32_after_put_src: src=%ld,%ld,%ld,%ld cli=%ld,%ld\n",
             rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, rc.right, rc.bottom);
 
-    /* Invalid/inverted rect on open AVI */
+    /* Invalid/inverted rect on open AVI + readback */
     rsrc.left = 10; rsrc.top = 10; rsrc.right = 2; rsrc.bottom = 2;
     ret = SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
     ret2 = SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rsrc);
-    fprintf(f, "w32_inv_rect: putsrc=%ld putdst=%ld\n", (long)ret, (long)ret2);
+    rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 99;
+    rdst.left = rdst.top = rdst.right = rdst.bottom = 99;
+    SendMessageA(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)&rsrc);
+    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_inv_rect: putsrc=%ld putdst=%ld src=%ld,%ld,%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+            (long)ret, (long)ret2, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom,
+            rdst.left, rdst.top, rdst.right, rdst.bottom);
 
-    /* Timer persistence across MCI_CLOSE */
+    /* Timer persistence across MCI_CLOSE (both active and inactive) */
     SendMessageA(w2, MCIWNDM_SETACTIVETIMER, 333, 0);
+    SendMessageA(w2, MCIWNDM_SETINACTIVETIMER, 444, 0);
     SendMessageA(w2, MCI_CLOSE, 0, 0);
     t1 = (UINT)SendMessageA(w2, MCIWNDM_GETACTIVETIMER, 0, 0);
-    fprintf(f, "w32_timer_after_close: active=%u\n", t1);
+    t2 = (UINT)SendMessageA(w2, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    fprintf(f, "w32_timer_after_close: active=%u inactive=%u\n", t1, t2);
+    DestroyWindow(w2);
+
+    /* WS_BORDER autosize + MCIWNDM_SETZOOM(200) */
+    w2 = CreateWindowA("MCIWndClass", "",
+                       WS_CHILD | WS_BORDER | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                       0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.AVI");
+    GetClientRect(w2, &rc);
+    GetWindowRect(w2, &rdst);
+    fprintf(f, "w32_border_avi: cli=%ld,%ld win=%ld,%ld\n",
+            rc.right, rc.bottom, rdst.right - rdst.left, rdst.bottom - rdst.top);
+    SendMessageA(w2, MCIWNDM_SETZOOM, 0, 200);
+    GetClientRect(w2, &rc);
+    GetWindowRect(w2, &rdst);
+    fprintf(f, "w32_border_zoom200: cli=%ld,%ld win=%ld,%ld\n",
+            rc.right, rc.bottom, rdst.right - rdst.left, rdst.bottom - rdst.top);
     DestroyWindow(w2);
 
     /* MCIWNDF_NOAUTOSIZEMOVIE */
@@ -175,7 +205,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "w32_noautosizemovie_move2: dst=%ld,%ld,%ld,%ld\n", rdst.left, rdst.top, rdst.right, rdst.bottom);
     DestroyWindow(w2);
 
-    /* Wide 160x2 AVI autosize and non-video WAV GET/PUT rect */
+    /* Wide 160x2 AVI autosize and non-video WAV GET/PUT source+dest */
     w2 = CreateWindowA("MCIWndClass", "",
                        WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
                        0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\W.AVI");
@@ -188,10 +218,15 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                        0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.WAV");
     dev = (UINT)SendMessageA(w2, MCIWNDM_GETDEVICEID, 0, 0);
     rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 77;
+    rdst.left = rdst.top = rdst.right = rdst.bottom = 88;
     ret = SendMessageA(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)&rsrc);
     ret2 = SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
-    fprintf(f, "w32_wav: dev_nz=%d getsrc=%ld src=%ld,%ld,%ld,%ld putsrc=%ld\n",
+    fprintf(f, "w32_wav_src: dev_nz=%d getsrc=%ld src=%ld,%ld,%ld,%ld putsrc=%ld\n",
             (int)(dev != 0), (long)ret, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, (long)ret2);
+    ret = SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    ret2 = SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_wav_dst: getdst=%ld dst=%ld,%ld,%ld,%ld putdst=%ld\n",
+            (long)ret, rdst.left, rdst.top, rdst.right, rdst.bottom, (long)ret2);
     DestroyWindow(w2);
 
     /* 3. Missing file, empty string, and NOAUTOSIZEWINDOW */
@@ -213,8 +248,47 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
                        WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEWINDOW | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
                        0, 0, 20, 20, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.AVI");
     GetClientRect(w5, &rc);
-    fprintf(f, "w32_noautosize: cli=%ld,%ld\n", rc.right, rc.bottom);
+    SendMessageA(w5, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_noautosize: cli=%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+            rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     if (w5) DestroyWindow(w5);
+
+    w5 = CreateWindowA("MCIWndClass", "",
+                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEWINDOW | MCIWNDF_NOAUTOSIZEMOVIE | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                       0, 0, 20, 20, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.AVI");
+    GetClientRect(w5, &rc);
+    SendMessageA(w5, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_noautosize_both: cli=%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+            rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    MoveWindow(w5, 0, 0, 40, 30, FALSE);
+    SendMessageA(w5, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_noautosize_both_move: dst=%ld,%ld,%ld,%ld\n",
+            rdst.left, rdst.top, rdst.right, rdst.bottom);
+    if (w5) DestroyWindow(w5);
+
+    /* SEH check of lParam == 0 on empty and open AVI windows */
+    {
+        HWND we = CreateWindowA("MCIWndClass", "",
+                                WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                                0, 0, 0, 0, parent, NULL, hInst, NULL);
+        HWND wo = CreateWindowA("MCIWndClass", "",
+                                WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                                0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.AVI");
+        UINT msgs[4] = { MCIWNDM_GET_SOURCE, MCIWNDM_PUT_SOURCE, MCIWNDM_GET_DEST, MCIWNDM_PUT_DEST };
+        const char *names[4] = { "getsrc", "putsrc", "getdst", "putdst" };
+        int k;
+        for (k = 0; k < 4; k++) {
+            int faulted = 0;
+            LRESULT r = -1;
+            __try { r = SendMessageA(we, msgs[k], 0, 0); } __except (1) { faulted = 1; }
+            fprintf(f, "w32_null_empty_%s: fault=%d ret=%ld\n", names[k], faulted, (long)r);
+            faulted = 0; r = -1;
+            __try { r = SendMessageA(wo, msgs[k], 0, 0); } __except (1) { faulted = 1; }
+            fprintf(f, "w32_null_open_%s: fault=%d ret=%ld\n", names[k], faulted, (long)r);
+        }
+        DestroyWindow(we);
+        DestroyWindow(wo);
+    }
 
     DestroyWindow(parent);
     FreeLibrary(hMsv);
