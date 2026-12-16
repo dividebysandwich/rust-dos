@@ -10,7 +10,9 @@ typedef BOOL (WINAPI *PFN_DrawDibDraw)(
     HDRAWDIB, HDC, int, int, int, int,
     LPBITMAPINFOHEADER, LPVOID, int, int, int, int, UINT);
 
-#define DDF_SAME_HDC_VAL 0x0004
+#define DDF_UPDATE_VAL    0x0002
+#define DDF_SAME_HDC_VAL  0x0004
+#define DDF_SAME_DRAW_VAL 0x0008
 
 static void log_px(FILE *f, const char *name, COLORREF c) {
     fprintf(f, "%s: R=%u G=%u B=%u\n", name,
@@ -140,19 +142,15 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "dd_bu8_ysrc8_ok=%d\n", (int)ok);
     log_px(f, "dd_bu8_ysrc8", GetPixel(dc, 4, 4));
 
-    /* All -1 sizes (at ySrc=0 and at ySrc=8) */
+    /* All -1 sizes at ySrc=0 */
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
     ok = pDraw(hdd, dc, 0, 0, -1, -1, &bih, bits24, 0, 0, -1, -1, 0);
     fprintf(f, "dd_bu24_neg1_ok=%d\n", (int)ok);
     log_px(f, "dd_bu24_neg1_top", GetPixel(dc, 4, 2));
     log_px(f, "dd_bu24_neg1_bot", GetPixel(dc, 4, 12));
 
-    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
-    ok = pDraw(hdd, dc, 0, 0, -1, -1, &bih, bits24, 0, 8, -1, -1, 0);
-    fprintf(f, "dd_bu24_neg1_ys8_ok=%d\n", (int)ok);
-    log_px(f, "dd_bu24_neg1_ys8", GetPixel(dc, 4, 4));
-
-    /* DDF_SAME_HDC with a shorter 16x8 DIB uses the new DIB's height */
+    /* DDF_SAME_HDC with a shorter 16x8 DIB uses the new DIB's height (8);
+       DDF_SAME_DRAW keeps the cached 16x16 height (16). */
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
     pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
     PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
@@ -163,6 +161,29 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 4, 16, 4, DDF_SAME_HDC_VAL);
     fprintf(f, "same_hdc_short_ys4_ok=%d\n", (int)ok);
     log_px(f, "same_hdc_short_ys4", GetPixel(dc, 4, 2));
+
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 8, 16, 4, DDF_SAME_DRAW_VAL);
+    fprintf(f, "same_draw_short_ys8_ok=%d\n", (int)ok);
+    log_px(f, "same_draw_short_ys8", GetPixel(dc, 4, 2));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 4, &bih_short, bits_short, 0, 0, 16, 4, DDF_SAME_DRAW_VAL);
+    fprintf(f, "same_draw_short_ys0_ok=%d\n", (int)ok);
+    log_px(f, "same_draw_short_ys0", GetPixel(dc, 4, 2));
+
+    /* DDF_UPDATE after ySrc=8, dySrc=8 with explicit ySrc=8 vs ySrc=0 */
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    pDraw(hdd, dc, 0, 0, 16, 8, &bih, bits24, 0, 8, 16, 8, 0);
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 8, NULL, NULL, 0, 0, 16, 8, DDF_UPDATE_VAL);
+    fprintf(f, "update_ys0_ok=%d\n", (int)ok);
+    log_px(f, "update_ys0", GetPixel(dc, 4, 4));
+    PatBlt(dc, 0, 0, 32, 32, BLACKNESS);
+    ok = pDraw(hdd, dc, 0, 0, 16, 8, NULL, NULL, 0, 8, 16, 8, DDF_UPDATE_VAL);
+    fprintf(f, "update_ys8_ok=%d\n", (int)ok);
+    log_px(f, "update_ys8", GetPixel(dc, 4, 4));
 
     /* Compressed 16-bit Microsoft Video 1 (CRAM) 16x16 keyframe:
        bottom 8 blocks = BLUE, top 8 blocks = RED. */

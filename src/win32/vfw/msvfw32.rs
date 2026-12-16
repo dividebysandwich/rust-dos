@@ -1618,6 +1618,9 @@ pub struct DrawDib {
     /// The palette of a Cinepak picture's 8-bit colours, made when it is
     /// first drawn on a display of 256 colours (`draw_cinepak_8`).
     palette: u32,
+    /// The last non-DDF_UPDATE draw's resolved source rect `(xs, ys, dxs, dys)`,
+    /// replayed by `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
+    last_src: Option<[u32; 4]>,
 }
 
 crate::state_fields!(DrawDib {
@@ -1631,7 +1634,8 @@ crate::state_fields!(DrawDib {
 } skip {
     codec,
     deep,
-    palette
+    palette,
+    last_src
 });
 
 /// A BITMAPINFOHEADER's fields this needs.
@@ -1874,20 +1878,35 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let (at, bits) = d.last;
         let hdr = read_info(cpu, at);
         let deep = hdr.is_some_and(|i| i.bit_count > 8);
-        let (sw, sh) = hdr.map_or((width, height), |i| {
-            (i.width.unsigned_abs(), i.height.unsigned_abs())
-        });
+        // DDF_SAME_DRAW keeps the cached setup dimensions, while DDF_SAME_HDC
+        // alone reads the new header's size (fixtures/probe-drawdib-ysrc).
+        let (sw, sh) = if flags & DDF_SAME_DRAW != 0 {
+            (width, height)
+        } else {
+            hdr.map_or((width, height), |i| {
+                (i.width.unsigned_abs(), i.height.unsigned_abs())
+            })
+        };
         (at, bits, deep, sw, sh)
+    };
+    let [xs, ys, dxs, dys] = if flags & DDF_UPDATE != 0
+        && let Some(prev) = dd(cpu, slot).last_src
+    {
+        prev
+    } else {
+        // -1 for a size is the source's own.
+        let (dxs, dys) = if dxs == u32::MAX {
+            (src_width, src_height)
+        } else {
+            (dxs, dys)
+        };
+        let src = [xs, ys, dxs, dys];
+        dd(cpu, slot).last_src = Some(src);
+        src
     };
     if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
         return Some(1);
     }
-    // -1 for a size is the source's own.
-    let (dxs, dys) = if dxs == u32::MAX {
-        (src_width.saturating_sub(xs), src_height.saturating_sub(ys))
-    } else {
-        (dxs, dys)
-    };
     let (dxd, dyd) = if dxd == u32::MAX {
         (dxs, dys)
     } else {

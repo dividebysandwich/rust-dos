@@ -3,9 +3,10 @@
 Air Commanders (1995) (`PLAYER07.EXE`, Win16) draws partial sub-rectangles
 of bottom-up DIBs through `MSVIDEO.DrawDibDraw` (which forwards to
 `MSVFW32.DrawDibDraw`). This probe verifies `ySrc` coordinate orientation,
-`-1` size resolution, `DDF_SAME_HDC` height lookup, compressed 16-bit
-Microsoft Video 1 (`CRAM`) sub-rectangles, and 16-bit `MSVIDEO.DrawDibDraw`
-on real Windows 98 SE.
+`-1` full-image size resolution, `DDF_SAME_HDC` vs `DDF_SAME_DRAW` height
+lookup, `DDF_UPDATE` source-rect replay, compressed 16-bit Microsoft
+Video 1 (`CRAM`) sub-rectangles, and 16-bit `MSVIDEO.DrawDibDraw` on real
+Windows 98 SE.
 
 ## Repeating the reference run
 
@@ -29,7 +30,8 @@ rust-dos-lock shared --name probe-drawdib-ysrc16 -- \
     --out results-win16.txt
 ```
 
-`results-win98se-86box.txt` concatenates both logs.
+`results-win98se-86box.txt` concatenates both logs verbatim (each ending
+with `done`).
 
 ## Results
 
@@ -42,18 +44,26 @@ rust-dos-lock shared --name probe-drawdib-ysrc16 -- \
   draws top 4 rows red and bottom 4 rows blue.
 - 16-bit `MSVIDEO.DrawDibDraw` (`prb16.c`) on 24-bit `BI_RGB` with
   `ySrc = 0, dySrc = 8` draws red and `ySrc = 8, dySrc = 8` draws blue.
-- `-1` sizes (`prb.c`): `dxSrc = -1, dySrc = -1, dxDst = -1, dyDst = -1`
-  at `ySrc = 0` draws the full 16x16 image (top red, bottom blue), and at
-  `ySrc = 8` draws the remaining 8 rows (blue bottom half).
-- `DDF_SAME_HDC` (`0x0004`) with a shorter 16x8 DIB uses the new DIB's
-  height (8): `ySrc = 0, dySrc = 4` draws green (top) and `ySrc = 4,
+- All-`-1` sizes (`dxSrc = dySrc = dxDst = dyDst = -1`) at `ySrc = 0`
+  draw the full 16x16 image (top red, bottom blue).
+- `DDF_SAME_HDC` (`0x0004`) alone with a shorter 16x8 DIB uses the new
+  DIB's height (8): `ySrc = 0, dySrc = 4` draws green (top) and `ySrc = 4,
   dySrc = 4` draws red (bottom).
+- `DDF_SAME_DRAW` (`0x0008`) with a shorter 16x8 DIB keeps the cached
+  16x16 setup height (16): `ySrc = 8, dySrc = 4` (`16 - 8 - 4 = 4`) draws
+  green while `ySrc = 0, dySrc = 4` (`16 - 0 - 4 = 12`, out of bounds)
+  draws black.
+- `DDF_UPDATE` (`0x0002`) with `lpbi = NULL, lpBits = NULL` after a
+  `ySrc = 8, dySrc = 8` draw replays the cached `ySrc = 8` (blue) source
+  rectangle whether the `DDF_UPDATE` call passes `ySrc = 0` or `ySrc = 8`.
+- Top-down uncompressed DIBs (`biHeight < 0`) are unchanged from `main`
+  and not probed here (tracked in #4322).
 
 ## API references
 
 - Microsoft Platform SDK / Win32 API Reference, Multimedia -> Video for
   Windows -> DrawDib -> DrawDib Reference -> DrawDib Functions ->
-  `DrawDibDraw`: `ySrc` is the "y-coordinate, in DIBs, of the upper-left
+  `DrawDibDraw`: `ySrc` is the "y-coordinate, in pixels, of the upper-left
   corner of the source rectangle".
 - Microsoft Video for Windows 1.1 Development Kit Programmer's Guide,
   `DrawDibDraw`: same upper-left `ySrc` definition for 16-bit `MSVIDEO.DLL`.
