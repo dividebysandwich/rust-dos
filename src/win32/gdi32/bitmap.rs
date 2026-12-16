@@ -292,15 +292,7 @@ fn new_ddb_in(
 /// A printer DC's page (print.rs): a bitmap of GDI's of `width` by
 /// `height` white pixels of 32 bits, 0 if it is too big.
 pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
-    let page = new_ddb_in(
-        cpu,
-        width,
-        height,
-        32,
-        surface::default_masks(32),
-        false,
-        &[],
-    );
+    let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
     }
@@ -669,7 +661,8 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         None
     };
-    if flags & CBM_INIT != 0 && bits != 0 && info.as_ref().is_some_and(DibInfo::rle_without_size) {
+    if flags & CBM_INIT != 0 && bits != 0 && info.as_ref().is_some_and(DibInfo::rle_without_size)
+    {
         return Some(0);
     }
     let mono = hdc == 0 || info.as_ref().is_some_and(black_and_white);
