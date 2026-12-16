@@ -50,13 +50,14 @@ style and default collection class records. The same cache bytes are
 written when a later style scan finds no matches.
 
 The lifetime probe (`DMLIFE.EXE`) checks fallback to the current
-directory before SetSearchDirectory, including the bare filenames and
-the order returned by that guest's FindFirstFile. It checks enumeration
+directory before SetSearchDirectory, including bare filenames and
+the order returned by the guest's FindFirstFile. It checks enumeration
 and successful loading for separate paths sharing a GUID, invalid or
 preexisting cache files, and which objects survive a search directory
-change. The duplicate-path check records the GetObject return codes. Clearing preserves objects the loader already
-cached and removes unloaded scan registrations and the unloaded
-SetObject registration made after scanning.
+change. The duplicate-path check records the GetObject return codes.
+Clearing preserves objects the loader already cached and removes
+unloaded scan registrations and the unloaded SetObject registration
+made after scanning.
 
 Run the additional probes like DMSCAN, substituting their executable
 names in `--put` and `--run`. Their native and built-in Windows outputs
