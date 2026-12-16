@@ -2,7 +2,7 @@
  * Version value that a program reads to find Internet Explorer's version
  * (RegOpenKeyExA, RegQueryValueExA), then each of the key's values with
  * its type and data, and the names of its subkeys. Writes IEVER.TXT
- * beside the program and ends with "done". */
+ * in the current directory and ends with "done". */
 #include <windows.h>
 
 static HANDLE out;
@@ -56,6 +56,7 @@ void start(void)
     putf("open HKLM\\%s: %ld\r\n", path, r);
     if (r == ERROR_SUCCESS) {
         size = sizeof(data);
+        type = 0;
         r = RegQueryValueExA(key, "Version", NULL, &type, data, &size);
         putf("query Version: %ld type %lu size %lu", r, type, size);
         if (r == ERROR_SUCCESS)

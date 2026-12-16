@@ -13,7 +13,8 @@ and, without it, asks for Internet Explorer 4 or later and quits.
 - each subkey RegEnumKeyExA gives, by name, until the call fails.
 
 Strings are logged as text and as hex, terminator included, and DWORDs
-as hex. The log is `IEVER.TXT` beside the program, ending with `done`.
+as hex. The log is `IEVER.TXT` in the current directory, ending with
+`done`.
 
 No test reads the results. The tests of `INTERNET_EXPLORER_95` and
 `INTERNET_EXPLORER_98` in `src/win32/registry.rs` check the same values
@@ -63,10 +64,27 @@ typed at setup.
 ## The runs in rust-dos
 
 The same `IEVER.EXE` ran on rust-dos's built-in Windows, from a folder
-as drive C: with `machine=svga_voodoo3`, `cpu=pentium_ii`,
-`win32=true` and `win32_version=95` or `98se`, and
-`C:\PRB\IEVER.EXE` in `[autoexec]`. These show what the emulator gives
-and aren't evidence of the real system.
+with `PRB\IEVER.EXE` in it as drive C:, with this configuration and
+`win32_version=98se` or `95`, and the log was then read from the
+folder's `PRB\IEVER.TXT`. These show what the emulator gives and aren't
+evidence of the real system.
+
+```
+[emulator]
+machine=svga_voodoo3
+cpu=pentium_ii
+win32=true
+win32_version=98se
+
+[drives]
+C=<the folder>
+
+[autoexec]
+C:
+CD \PRB
+C:\PRB\IEVER.EXE
+EXIT
+```
 
 - On main at c089430ea, under both versions, RegOpenKeyExA fails with
   2 (ERROR_FILE_NOT_FOUND): `results-rust-dos-main.txt`.
