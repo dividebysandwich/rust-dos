@@ -55,6 +55,14 @@ case2_clean_fg rdw_parent_allchildren first=foreground
 case2_clean_fg update_fg first=foreground
   before parent=1 foreground=0 fg_child=1 sibling=1
   after parent=1 foreground=0 fg_child=1 sibling=1
+case2_clean_fg rdw_fg_allchildren first=foreground
+  before parent=1 foreground=0 fg_child=1 sibling=1
+  after parent=1 foreground=0 fg_child=1 sibling=1
+case2_clean_opaque update_fg first=foreground
+  before parent=1 foreground=0 fg_child=1 sibling=1
+  paint fg_child
+  ncpaint fg_child
+  after parent=1 foreground=0 fg_child=0 sibling=1
 case3 overlapped_update created=1 sib_below_fg=1 fg_vis=1 sib_vis=1
   before top_fg=1 top_sib=1
   after top_fg=1 top_sib=1

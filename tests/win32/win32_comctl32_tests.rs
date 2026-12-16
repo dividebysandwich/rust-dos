@@ -4339,8 +4339,9 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
         "UpdateWindow(parent) skips the deferred subtree and paints the sibling"
     );
 
-    // When the transparent child itself is clean, UpdateWindow(parent)
-    // still descends to paint its dirty child.
+    // When the transparent child itself is clean, UpdateWindow(foreground)
+    // still defers its dirty child, while UpdateWindow(parent) descends
+    // to paint its dirty child.
     let clean_fg_calls = [
         parent(),
         window(WS_EX_TRANSPARENT, 10),
@@ -4350,6 +4351,8 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
         call("ValidateRect", &[Res(1), I(0)]),
         call("InvalidateRect", &[Res(2), I(0), I(0)]),
         call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
         call("UpdateWindow", &[Res(0)]),
         call("GetUpdateRect", &[Res(1), I(0), I(0)]),
         call("GetUpdateRect", &[Res(2), I(0), I(0)]),
@@ -4358,7 +4361,11 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
     let (cpu, at) = run("update_clean_transparent_subtree", &d, &clean_fg_calls);
     let r = results(&cpu, at, clean_fg_calls.len());
     assert_eq!(
-        &r[9..12],
+        r[9], 1,
+        "direct UpdateWindow on clean transparent root still defers its dirty child"
+    );
+    assert_eq!(
+        &r[11..14],
         &[0, 0, 0],
         "clean transparent child does not block its dirty child during UpdateWindow(parent)"
     );

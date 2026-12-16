@@ -36,10 +36,12 @@ its descendants pending in `UpdateWindow` and `RedrawWindow` with
 below it has a paint of its own. This includes transparent siblings,
 internal paints, and a lower sibling whose `WS_VISIBLE` bit was cleared
 without validating its update region (`SetWindowLongA`), and preserves
-an internal paint on the deferred transparent window. When the
-transparent window itself is clean, `UpdateWindow(parent)` and
+an internal paint on the deferred transparent window. When the transparent window itself is clean, `UpdateWindow(parent)` and
 `RedrawWindow(parent, ..., RDW_UPDATENOW | RDW_ALLCHILDREN)` still
-descend to paint its dirty children. A paint pending only on the lower
+descend to paint its dirty children, whereas `UpdateWindow(foreground)`
+and `RedrawWindow(foreground, ..., RDW_UPDATENOW | RDW_ALLCHILDREN)`
+directly on the clean transparent root still defer its subtree (while
+`UpdateWindow` on a clean opaque root paints its dirty child). A paint pending only on the lower
 sibling's child, a lower sibling hidden via `ShowWindow(SW_HIDE)` (which
 clears its pending paint), a dirty sibling above the transparent window,
 or `RedrawWindow` with `RDW_ERASENOW` alone doesn't defer it.

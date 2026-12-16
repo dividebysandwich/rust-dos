@@ -1841,6 +1841,7 @@ fn synchronous_paint_blocked(state: &State, hwnd: u32, window: &Window) -> bool 
 /// RedrawWindow's RDW_ERASENOW and RDW_UPDATENOW: the windows in the
 /// list erased, or sent WM_PAINT, each once.
 fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let root = t.var(V_HWND);
     let flags = t.var(V_FLAGS);
     loop {
         if t.step >= STEP_ERASE {
@@ -1870,14 +1871,16 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let paint = w.paint;
         let needs = needs_paint(w);
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
-            // Windows 98 leaves a dirty transparent window and its
+            // Windows 98 leaves a transparent window and its
             // descendants pending when a sibling underneath it still
-            // needs painting. The walk continues with the remaining
-            // windows without revisiting the skipped subtree, even if
-            // it then paints the sibling. When the transparent window
-            // itself is clean, the walk still descends into its
-            // children.
-            if needs && synchronous_paint_blocked(state, hwnd, w) {
+            // needs painting, both when the transparent window itself
+            // is dirty and when it is the root of UpdateWindow or
+            // RedrawWindow(RDW_UPDATENOW). The walk continues with the
+            // remaining windows without revisiting the skipped subtree,
+            // even if it then paints the sibling. When a parent walk
+            // visits a clean transparent child, it still descends into
+            // that child's descendants.
+            if (needs || hwnd == root) && synchronous_paint_blocked(state, hwnd, w) {
                 let mut next = at + 1;
                 while let Some(&desc) = t.vars.get(V_LIST + next)
                     && state.is_descendant(hwnd, desc)

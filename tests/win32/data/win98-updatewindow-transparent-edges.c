@@ -124,12 +124,12 @@ static void case1(HINSTANCE inst, const char *label, int on_parent, UINT flags)
 
 /* Case 2: Dirty child inside a deferred WS_EX_TRANSPARENT child */
 static void case2_impl(HINSTANCE inst, const char *prefix, const char *label,
-                       unsigned op, int clean_fg)
+                       unsigned op, int clean_fg, DWORD fg_ex_style)
 {
     reset_globals();
     g_parent = CreateWindowA("UPETEST", "Parent", WS_OVERLAPPEDWINDOW,
                              20, 20, 300, 240, NULL, NULL, inst, NULL);
-    g_foreground = CreateWindowExA(WS_EX_TRANSPARENT, "UPETEST", "Foreground",
+    g_foreground = CreateWindowExA(fg_ex_style, "UPETEST", "Foreground",
                                    WS_CHILD | WS_VISIBLE,
                                    10, 10, 100, 90, g_parent, NULL, inst, NULL);
     g_fg_child = CreateWindowA("UPETEST", "FgChild", WS_CHILD | WS_VISIBLE,
@@ -163,8 +163,10 @@ static void case2_impl(HINSTANCE inst, const char *prefix, const char *label,
         UpdateWindow(g_parent);
     else if (op == 1)
         RedrawWindow(g_parent, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
-    else
+    else if (op == 2)
         UpdateWindow(g_foreground);
+    else
+        RedrawWindow(g_foreground, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
     recording = 0;
     put("  after parent=%u foreground=%u fg_child=%u sibling=%u\r\n",
         is_dirty(g_parent), is_dirty(g_foreground),
@@ -176,12 +178,17 @@ static void case2_impl(HINSTANCE inst, const char *prefix, const char *label,
 
 static void case2(HINSTANCE inst, const char *label, unsigned op)
 {
-    case2_impl(inst, "case2", label, op, 0);
+    case2_impl(inst, "case2", label, op, 0, WS_EX_TRANSPARENT);
 }
 
 static void case2_clean_fg(HINSTANCE inst, const char *label, unsigned op)
 {
-    case2_impl(inst, "case2_clean_fg", label, op, 1);
+    case2_impl(inst, "case2_clean_fg", label, op, 1, WS_EX_TRANSPARENT);
+}
+
+static void case2_clean_opaque(HINSTANCE inst, const char *label, unsigned op)
+{
+    case2_impl(inst, "case2_clean_opaque", label, op, 1, 0);
 }
 
 static unsigned is_below(HWND upper, HWND lower)
@@ -415,6 +422,8 @@ void __stdcall start(void)
     case2_clean_fg(inst, "update_parent", 0);
     case2_clean_fg(inst, "rdw_parent_allchildren", 1);
     case2_clean_fg(inst, "update_fg", 2);
+    case2_clean_fg(inst, "rdw_fg_allchildren", 3);
+    case2_clean_opaque(inst, "update_fg", 2);
 
     /* Case 3 */
     case3(inst, "overlapped_update", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0);
