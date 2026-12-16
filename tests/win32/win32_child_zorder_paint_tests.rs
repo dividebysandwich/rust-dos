@@ -108,8 +108,9 @@ const UNCLIPPED_SIBLING_C5B: u32 = 1 << 0;
 const SYNC_ERASE_C3: u32 = 1 << 1;
 const SYNC_ERASE_C3B: u32 = 1 << 2;
 const PARTIAL_OVERLAP_C3P: u32 = 1 << 3;
-const NO_BEGINPAINT_C8B: u32 = 1 << 4;
+const NO_BEGINPAINT_C8A2_C8F: u32 = 1 << 4;
 const TRANSPARENT_SIBLING_C12: u32 = 1 << 5;
+const NO_PREEXISTING_ERASE_FLUSH: u32 = 1 << 6;
 
 fn program(extra: bool) -> Vec<u8> {
     let mut data = vec![0u8; 0x140];
@@ -552,7 +553,7 @@ fn program(extra: bool) -> Vec<u8> {
                 a.jne(fail)?;
                 a.cmp(var(A_ERASE), 1)?;
                 a.jne(fail)?;
-                a.or(ebx, NO_BEGINPAINT_C8B as i32)?;
+                a.or(ebx, NO_BEGINPAINT_C8A2_C8F as i32)?;
                 a.set_label(&mut fail)?;
             }
             destroy_pair(a)?;
@@ -609,6 +610,46 @@ fn program(extra: bool) -> Vec<u8> {
                 a.set_label(&mut fail)?;
             }
             a.mov(var(T_HWND), 0)?;
+            destroy_pair(a)?;
+
+            // --- Pre-existing dirty parent is NOT flushed by WS_CLIPCHILDREN child restack
+            //     or by a no-op restack of a child without WS_CLIPSIBLINGS ---
+            make_pair(
+                a,
+                WS_CLIPCHILDREN,
+                WS_CLIPSIBLINGS,
+                WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+                0,
+            )?;
+            a.push(1)?;
+            a.push(0)?;
+            a.push(var(P_HWND))?;
+            a.call(import("InvalidateRect"))?;
+            a.mov(var(P_ERASE), 0)?;
+            a.mov(var(LOGGING), 1)?;
+            swp_a(a, HWND_BOTTOM)?;
+            a.mov(var(LOGGING), 0)?;
+            a.push(var(P_ERASE))?;
+            destroy_pair(a)?;
+
+            make_pair(a, 0, 0, WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0)?;
+            a.push(1)?;
+            a.push(0)?;
+            a.push(var(P_HWND))?;
+            a.call(import("InvalidateRect"))?;
+            a.mov(var(P_ERASE), 0)?;
+            a.mov(var(LOGGING), 1)?;
+            swp_a(a, HWND_BOTTOM)?;
+            a.mov(var(LOGGING), 0)?;
+            a.pop(ecx)?;
+            a.or(ecx, var(P_ERASE))?;
+            {
+                let mut fail = a.create_label();
+                a.test(ecx, ecx)?;
+                a.jne(fail)?;
+                a.or(ebx, NO_PREEXISTING_ERASE_FLUSH as i32)?;
+                a.set_label(&mut fail)?;
+            }
             destroy_pair(a)?;
 
             a.push(ebx)?;
@@ -804,7 +845,8 @@ fn child_zorder_unclipped_sibling_partial_sync_erase_and_no_beginpaint() {
         | SYNC_ERASE_C3
         | SYNC_ERASE_C3B
         | PARTIAL_OVERLAP_C3P
-        | NO_BEGINPAINT_C8B
-        | TRANSPARENT_SIBLING_C12;
+        | NO_BEGINPAINT_C8A2_C8F
+        | TRANSPARENT_SIBLING_C12
+        | NO_PREEXISTING_ERASE_FLUSH;
     assert_eq!(run("child_zorder_extra", program(true)) as u32, all);
 }

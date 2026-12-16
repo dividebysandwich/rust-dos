@@ -927,9 +927,10 @@ pub fn covered_but(state: &State, hwnd: u32, but: u32) -> Cover {
 }
 
 /// SetWindowPos brought `hwnd` above siblings that covered `before` of
-/// it: what they no longer cover needs painting.
-pub fn raised(cpu: &mut Cpu, hwnd: u32, before: &Cover) {
-    raised_but(cpu, hwnd, before, 0);
+/// it: what they no longer cover needs painting. Returns the root windows
+/// invalidated when `hwnd` is a child window.
+pub fn raised(cpu: &mut Cpu, hwnd: u32, before: &Cover) -> Vec<u32> {
+    raised_but(cpu, hwnd, before, 0)
 }
 
 /// `raised`, for `before` from `covered_but` with the sibling `but` left
@@ -940,11 +941,12 @@ pub fn raised(cpu: &mut Cpu, hwnd: u32, before: &Cover) {
 /// above it that it doesn't rise over drew over what it showed before,
 /// so it doesn't repaint there for that alone; where it does repaint, the
 /// transparent windows above it paint over it again.
-pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Cover, but: u32) {
+pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Cover, but: u32) -> Vec<u32> {
     let state = user(cpu);
     let now = covered_but(state, hwnd, but);
     let gone = before.opaque.diff(&now.opaque);
     let shown = before.any.diff(&now.any).or(&gone);
+    let mut targets = Vec::new();
     if !shown.is_empty() {
         let parent = state.parent(hwnd);
         // On Windows 98 SE, raising a WS_CLIPSIBLINGS child over an
@@ -952,18 +954,26 @@ pub fn raised_but(cpu: &mut Cpu, hwnd: u32, before: &Cover, but: u32) {
         // the parent lacks WS_CLIPCHILDREN, and only the raised child
         // when the parent has WS_CLIPCHILDREN
         // (fixtures/probe-child-zorder, C3/C3b/C5).
-        if !matches!(parent, DESKTOP | 0)
+        let is_child = !matches!(parent, DESKTOP | 0);
+        if is_child
             && state
                 .window(parent)
                 .is_some_and(|p| p.style & WS_CLIPCHILDREN == 0)
         {
             invalidate_screen(state, parent, &shown);
+            repaint_transparent_above(state, hwnd, &shown, None);
+            targets.push(parent);
         } else {
             invalidate_screen(state, hwnd, &shown);
+            let transparent = repaint_transparent_above(state, hwnd, &shown, None);
+            if is_child {
+                targets.extend(transparent);
+                targets.push(hwnd);
+            }
         }
-        repaint_transparent_above(state, hwnd, &shown, None);
         thread::wake(cpu);
     }
+    targets
 }
 
 /// What of the screen the window `hwnd` shows, frame and children
@@ -1067,7 +1077,8 @@ pub fn lowered(cpu: &mut Cpu, hwnd: u32, before: &Region, above_before: &[u32]) 
 /// SetWindowPos moved, sized, showed, hid or restacked `hwnd`, which
 /// showed `old_shown` of the screen (`shown_region`) at `old` before:
 /// what it uncovered shows what is under it, and the window needs
-/// painting where it is.
+/// painting where it is. Returns the root windows invalidated by an
+/// in-place child restack (`old == new`, visible before and after).
 pub fn moved(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -1076,7 +1087,7 @@ pub fn moved(
     was_visible: bool,
     now_visible: bool,
     flags: u32,
-) {
+) -> Vec<u32> {
     if now_visible && !user(cpu).desktop {
         ensure_desktop(cpu);
     }
@@ -1103,7 +1114,7 @@ pub fn moved(
         state.saved_bits.retain(|s| s.hwnd != hwnd);
     }
     if flags & SWP_NOREDRAW != 0 && flags & SWP_HIDEWINDOW == 0 {
-        return;
+        return Vec::new();
     }
     // A top-level window of a class with CS_SAVEBITS that hides gives the
     // screen back what was under it: the windows there paint only what
@@ -1127,19 +1138,19 @@ pub fn moved(
     if let Some(stale) = &stale {
         gone = gone.and(stale);
     }
+    let mut restack_targets = Vec::new();
     if !gone.is_empty() {
         // What is under it: its parent, or the desktop and the windows
         // there.
         let parent = state.parent(hwnd);
         if parent != DESKTOP && parent != 0 {
+            let in_place = was_visible && now_visible && old == new;
             // Lowering a WS_CLIPSIBLINGS child in place inside a
             // WS_CLIPCHILDREN parent uncovers the siblings that came above
             // it, not the parent; if any such sibling lacks
             // WS_CLIPSIBLINGS, the lowered child is invalidated too
             // (fixtures/probe-child-zorder, C3b/C5b/C3bp/C12/C13).
-            if was_visible
-                && now_visible
-                && old == new
+            if in_place
                 && state
                     .window(parent)
                     .is_some_and(|p| p.style & WS_CLIPCHILDREN != 0)
@@ -1161,6 +1172,7 @@ pub fn moved(
                             let unclipped_opaque = sw.style & WS_CLIPSIBLINGS == 0
                                 && sw.ex_style & WS_EX_TRANSPARENT == 0;
                             invalidate_screen(state, s, &part);
+                            restack_targets.push(s);
                             if unclipped_opaque {
                                 lowered_under_unclipped = lowered_under_unclipped.or(&part);
                             }
@@ -1169,9 +1181,13 @@ pub fn moved(
                 }
                 if !lowered_under_unclipped.is_empty() {
                     invalidate_screen(state, hwnd, &lowered_under_unclipped);
+                    restack_targets.push(hwnd);
                 }
             } else {
                 invalidate_screen(state, parent, &gone);
+                if in_place {
+                    restack_targets.push(parent);
+                }
             }
         } else {
             for top in state.top_levels() {
@@ -1210,6 +1226,7 @@ pub fn moved(
         repaint_transparent_above(state, hwnd, &shown, None);
     }
     thread::wake(cpu);
+    restack_targets
 }
 
 /// SetWindowPos changed the place of `hwnd` among its siblings and left
@@ -1268,9 +1285,10 @@ fn repaint_transparent_above(
     hwnd: u32,
     shown: &Region,
     above_before: Option<&[u32]>,
-) {
+) -> Vec<u32> {
+    let mut direct = Vec::new();
     if shown.is_empty() {
-        return;
+        return direct;
     }
     let mut h = hwnd;
     loop {
@@ -1281,6 +1299,9 @@ fn repaint_transparent_above(
             let area = shown.and(&shape(state, s));
             if !area.is_empty() {
                 invalidate_screen(state, s, &area);
+                if h == hwnd {
+                    direct.push(s);
+                }
             }
         }
         let parent = state.parent(h);
@@ -1289,6 +1310,7 @@ fn repaint_transparent_above(
         }
         h = parent;
     }
+    direct
 }
 
 /// Put the desktop on the screen, if it isn't: the VBE mode, the

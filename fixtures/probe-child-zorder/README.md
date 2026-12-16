@@ -128,6 +128,15 @@ Windows of main (`c054321da`) ran the same program; its log is
     `BeginPaint` (`C8f`) sends neither.
 - **Top-level windows (`C9`)**: `HWND_BOTTOM` invalidates and synchronously
   erases `T2` where `T1` covered it; `HWND_TOP` invalidates and synchronously
-  erases `T1` where `T2` covered it. (Borderless `WM_NCPAINT`/`wp=rgn`
-  differences are tracked in #3824; top-level `HWND_BOTTOM` synchronous
-  erase of uncovered `T2` is pre-existing.)
+  erases `T1` where `T2` covered it.
+
+## Tracked pre-existing departures
+
+- Borderless child `WM_NCPAINT` and `wp=rgn` vs `wp=1` across `C3` to `C14`
+  (#3824).
+- Top-level `SetWindowPos(HWND_BOTTOM)` synchronous erase of uncovered `T2`
+  in `C9` (#4306).
+- Synchronous `WM_ERASEBKGND` on a fully covered `WS_CLIPSIBLINGS` child
+  lowered under an unclipped opaque sibling in `C5b` (#4308).
+- `DispatchMessageA(WM_PAINT)` sending `WM_ERASEBKGND` after `ValidateRect`
+  without `BeginPaint` in `C8b` (#4309).
