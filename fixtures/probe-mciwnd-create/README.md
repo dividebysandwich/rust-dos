@@ -46,16 +46,18 @@ rust-dos-lock shared --name probe-mciwnd-create -- \
   `mciSendCommand(dev, MCI_WHERE, MCI_DGV_WHERE_DESTINATION, ...)` reports
   `xywh=1,2,16,12` and `GET_DEST` reports `1,2,17,14`; after
   `PUT_SOURCE(2, 2, 10, 8)`, `MCI_WHERE` reports `xywh=2,2,8,6` and
-  `GET_SOURCE` reports `2,2,10,8`. Inverted rects (`10,10,2,2`) return `0`
-  and fall back to remaining source extent (`10,10,16,12`) or client size
-  (`10,10,50,40`).
+  `GET_SOURCE` reports `2,2,10,8`. For inverted rects (`10,10,2,2`),
+  `MCIAVI` substitutes positive extents (`src=10,10,16,12`, `dst=10,10,50,40`);
+  `MCIWndProc` itself forwards `[l, t, r - l, b - t]` to `MCI_PUT`, and
+  `MCIAVI`'s non-positive `MCI_PUT` clamping belongs in `mci::video::put`
+  rather than `MCIWndProc`.
 - `MoveWindow` after `PUT_DEST` resets the destination rectangle to the
   client area (`0,0,40,30`), while `PUT_SOURCE` leaves client size
   unchanged (`cli=40,30`). With `MCIWNDF_NOAUTOSIZEMOVIE` (alone or
-  combined with `MCIWNDF_NOAUTOSIZEWINDOW`), `open()` locks the initial
-  destination rect to `0,0,104,12`, and `MoveWindow` keeps the destination
-  rectangle fixed both before (`0,0,104,12`) and after (`1,2,17,14`) an
-  explicit `PUT_DEST`.
+  combined with `MCIWNDF_NOAUTOSIZEWINDOW`, probed at default 100% zoom),
+  `open()` locks the initial destination rect to `0,0,104,12`, and `MoveWindow`
+  keeps the destination rectangle fixed both before (`0,0,104,12`) and after
+  (`1,2,17,14`) an explicit `PUT_DEST`.
 - On an open non-video `.WAV` device, `GET_SOURCE` and `GET_DEST` both
   zero the caller's `RECT` (`0,0,0,0`) and return `0`, while `PUT_SOURCE`
   and `PUT_DEST` both return `261` (`MCIERR_UNRECOGNIZED_COMMAND`).

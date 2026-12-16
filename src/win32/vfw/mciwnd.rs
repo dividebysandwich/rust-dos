@@ -306,26 +306,28 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
     if res != 0 {
         return res;
     }
-    // With MCIWNDF_NOAUTOSIZEMOVIE, lock the initial destination rect to
-    // the zoomed/min-floored movie size on open so later MoveWindow calls
-    // keep it fixed (fixtures/probe-mciwnd-create).
+    // With MCIWNDF_NOAUTOSIZEMOVIE, lock the initial destination rect on open
+    // to the movie's min-floored size so later MoveWindow calls keep it fixed
+    // (fixtures/probe-mciwnd-create: probed at default 100% zoom).
     if let Some(i) = device(cpu, hwnd)
         && is_video(cpu, i)
         && let Some(win) = cpu.bus.win32.user.window(hwnd)
         && win.style & MCIWNDF_NOAUTOSIZEMOVIE != 0
-        && let Some((cw, ch)) = movie_client_size(cpu, hwnd, i)
     {
-        let mut p = Parms {
-            rect: [0, 0, cw, ch],
-            ..Parms::default()
-        };
-        mci::device_command(
-            cpu,
-            i,
-            video::MCI_PUT,
-            video::MCI_DGV_RECT | video::MCI_DGV_PUT_DESTINATION,
-            &mut p,
-        );
+        let [_, _, w, h] = mci::device(cpu, i).video.source;
+        if w > 0 && h > 0 {
+            let mut p = Parms {
+                rect: [0, 0, w.max(MIN_AUTOSIZE_WIDTH), h],
+                ..Parms::default()
+            };
+            mci::device_command(
+                cpu,
+                i,
+                video::MCI_PUT,
+                video::MCI_DGV_RECT | video::MCI_DGV_PUT_DESTINATION,
+                &mut p,
+            );
+        }
     }
     0
 }
@@ -457,8 +459,9 @@ fn remove_timers(cpu: &mut Cpu, hwnd: u32) {
 
 fn get_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
     // Windows 98 SE unconditionally dereferences lParam (faults on NULL even
-    // when no device is open; fixtures/probe-mciwnd-create).
-    if lparam == 0 || !cpu.bus.guest_probe(lparam, 16, true) {
+    // when no device is open; fixtures/probe-mciwnd-create). Always call
+    // guest_probe so NULL raises a real guest fault.
+    if !cpu.bus.guest_probe(lparam, 16, true) {
         return None;
     }
     let Some(i) = device(cpu, hwnd) else {
@@ -488,7 +491,7 @@ fn get_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
 }
 
 fn put_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
-    if lparam == 0 || !cpu.bus.guest_probe(lparam, 16, false) {
+    if !cpu.bus.guest_probe(lparam, 16, false) {
         return None;
     }
     let Some(i) = device(cpu, hwnd) else {
@@ -503,33 +506,8 @@ fn put_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
     let t = cpu.bus.guest_read_32(lparam.wrapping_add(4)) as i32;
     let r = cpu.bus.guest_read_32(lparam.wrapping_add(8)) as i32;
     let b = cpu.bus.guest_read_32(lparam.wrapping_add(12)) as i32;
-    // Non-positive width/height falls back to remaining source extent or
-    // client size (fixtures/probe-mciwnd-create: inverted (10,10,2,2) ->
-    // src=(10,10,16,12), dst=(10,10,50,40)).
-    let (fb_w, fb_h) = if flag == video::MCI_DGV_PUT_SOURCE {
-        let mut max_p = Parms::default();
-        mci::device_command(
-            cpu,
-            i,
-            video::MCI_WHERE,
-            video::MCI_DGV_PUT_SOURCE | video::MCI_DGV_WHERE_MAX,
-            &mut max_p,
-        );
-        (
-            max_p.rect[2].saturating_sub(l).max(0),
-            max_p.rect[3].saturating_sub(t).max(0),
-        )
-    } else {
-        cpu.bus
-            .win32
-            .user
-            .window(hwnd)
-            .map_or((0, 0), |w| (w.client().width(), w.client().height()))
-    };
-    let w = if r > l { r.wrapping_sub(l) } else { fb_w };
-    let h = if b > t { b.wrapping_sub(t) } else { fb_h };
     let mut p = Parms {
-        rect: [l, t, w, h],
+        rect: [l, t, r.wrapping_sub(l), b.wrapping_sub(t)],
         ..Parms::default()
     };
     Some(mci::device_command(
