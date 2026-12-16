@@ -208,10 +208,11 @@ like these are estimates for this choice, not timings: never quote them
 as evidence.
 
 A second study (commit 749a56897, `-j 2`, another job running at times)
-ran probes and one game at 100,000 fixed cycles in both builds, on the
-built-in Windows 98 SE and DOS that `tools/guest_probe.py` sets up. Each
-figure is the lowest ratio of emulated to wall time over windows of
-5 seconds or more, so 1.00 keeps up.
+ran probes and one game at 100,000 fixed cycles in both builds. The
+probes ran on the built-in Windows 98 SE and DOS with the settings that
+`tools/guest_probe.py` gives rust-dos, and the game with a Voodoo3
+card at 8-bit color. Each figure is the lowest ratio of emulated to
+wall time over windows of 5 seconds or more, so 1.00 keeps up.
 
 | Program | Dev | Release |
 | --- | ---: | ---: |
@@ -219,7 +220,7 @@ figure is the lowest ratio of emulated to wall time over windows of
 | `fixtures/probe-input-state` `routes3.c` (Win32) | 0.99 | 1.00 |
 | `fixtures/probe-input-state` `user16.c` (Win16) | 0.97 | 1.00 |
 | `fixtures/probe-ddraw-coop-level` (DirectDraw) | 0.97 | 1.00 |
-| NFL Football for Windows, its `GetInputState` loop before #4013 | 0.004 | 0.066 |
+| NFL Football for Windows, its `GetInputState` loop before #4013 | 0.004 | 0.065 |
 
 An AVI probe (`fixtures/probe-avi-read-convenient`) and a DOS probe
 (`fixtures/probe-delete-running-program`) ended after 1.6 and 0.5 s in
