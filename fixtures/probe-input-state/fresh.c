@@ -26,8 +26,8 @@
 static HWND a, b, front, back;
 static FILE *out;
 static int moves, sent_seen, hit_work, worked;
-static int hook_mode;
-static LRESULT back_hit = HTCLIENT;
+static int hook_mode, send_work;
+static LRESULT back_hit = HTCLIENT, b_hit = HTCLIENT;
 static HANDLE send_ready;
 
 static void work(void)
@@ -52,9 +52,11 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     if (msg == WM_NCHITTEST) {
         if (hit_work && hwnd == a)
             work();
-        return hwnd == back ? back_hit : HTCLIENT;
+        return hwnd == back ? back_hit : hwnd == b ? b_hit : HTCLIENT;
     }
     if (msg == WM_APP + 1) {
+        if (send_work)
+            work();
         sent_seen++;
         return 0;
     }
@@ -204,7 +206,8 @@ static DWORD WINAPI sender(LPVOID unused)
     return 0;
 }
 
-static void sent_case(const char *label, UINT flags)
+static void sent_case(const char *label, HWND hwnd, UINT min, UINT max,
+    UINT flags)
 {
     MSG m;
     BOOL found;
@@ -215,8 +218,8 @@ static void sent_case(const char *label, UINT flags)
     thread = CreateThread(NULL, 0, sender, NULL, 0, &id);
     WaitForSingleObject(send_ready, 1000);
     Sleep(100);
-    found = PeekMessage(&m, b, 0, 0, flags);
-    fprintf(out, "handled=%d ", sent_seen);
+    found = PeekMessage(&m, hwnd, min, max, flags);
+    fprintf(out, "handled=%d worked=%d ", sent_seen, worked);
     report(label, found, &m);
     WaitForSingleObject(thread, 2000);
     CloseHandle(thread);
@@ -255,7 +258,8 @@ static void move_read_case(const char *label, int x, int y, UINT min,
 
 /* Which reads of a move leave it new: `before` queues a key (1) or a
  * click through the popup at (103, 100) after a move there (2) ahead of
- * the move to B; `after` queues a click on B behind it. */
+ * the move to B; `after` queues a click on B (1) or a key (2) behind
+ * it. */
 static void move_order_case(const char *label, int before, int after,
     HWND hwnd, UINT min, UINT max)
 {
@@ -270,10 +274,13 @@ static void move_order_case(const char *label, int before, int after,
         mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
     }
     Sleep(80);
-    SetCursorPos(450 + 2 * before + after, 100);
+    SetCursorPos(450 + 3 * before + after, 100);
     Sleep(80);
-    if (after) {
+    if (after == 1) {
         mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
+        Sleep(80);
+    } else if (after == 2) {
+        keybd_event('A', 30, 0, 0);
         Sleep(80);
     }
     found = PeekMessage(&m, hwnd, min, max, PM_REMOVE);
@@ -364,8 +371,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     peek_case("timer A, peek B", TIMER_A, b, 0, 0, PM_REMOVE);
     peek_case("timer A, peek B noremove", TIMER_A, b, 0, 0, PM_NOREMOVE);
     peek_case("timer A, no peek", TIMER_A, NULL, 0, 0, NO_PEEK);
-    sent_case("sent B, peek B", PM_REMOVE);
-    sent_case("sent B, peek B noremove", PM_NOREMOVE);
+    peek_case("paint A, peek timers", PAINT_A, NULL, WM_TIMER, WM_TIMER,
+        PM_REMOVE);
+    peek_case("timer A, peek up to paint", TIMER_A, NULL, 0, WM_PAINT,
+        PM_REMOVE);
+    peek_case("timer A, peek -1", TIMER_A, (HWND)-1, 0, 0, PM_REMOVE);
+    sent_case("sent B, peek B", b, 0, 0, PM_REMOVE);
+    sent_case("sent B, peek B noremove", b, 0, 0, PM_NOREMOVE);
+    send_work = 1;
+    sent_case("sent B posts, peek A", a, 0, 0, PM_REMOVE);
+    sent_case("sent B posts, peek keys", NULL, WM_KEYFIRST, WM_KEYLAST,
+        PM_REMOVE);
+    send_work = 0;
 
     /* A found message and the due timers. */
     peek_case("timer A behind post A, peek all", TIMER_A | POST_A, NULL, 0, 0,
@@ -427,6 +444,20 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         WM_MOUSEMOVE, WM_MOUSEMOVE);
     move_order_case("move and click K, move over B, peek B once", 2, 0, b, 0,
         0);
+    move_order_case("move over B, key, read move", 0, 2, NULL,
+        WM_MOUSEMOVE, WM_MOUSEMOVE);
+    b_hit = HTCAPTION;
+    move_read_case("nc move over B, read all", 460, 100, 0, 0, PM_REMOVE);
+    b_hit = HTCLIENT;
+    {
+        MSG m;
+        BOOL found;
+        queue(0);
+        SetCursorPos(465, 100);
+        Sleep(80);
+        found = GetMessage(&m, NULL, 0, 0);
+        report("move over B, get all", found, &m);
+    }
     drain();
     fprintf(out, "done\n");
     fclose(out);

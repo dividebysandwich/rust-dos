@@ -18,8 +18,13 @@ post A, peek -1 found=0 new=0000 status=00080000
 timer A, peek B found=0 new=0000 status=00100000
 timer A, peek B noremove found=0 new=0000 status=00100000
 timer A, no peek found=0 new=0010 status=00100010
-handled=1 sent B, peek B found=0 new=0000 status=00000000
-handled=1 sent B, peek B noremove found=0 new=0000 status=00000000
+paint A, peek timers found=0 new=0020 status=00200020
+timer A, peek up to paint found=0 new=0010 status=00100010
+timer A, peek -1 found=0 new=0000 status=00100000
+handled=1 worked=0 sent B, peek B found=0 new=0000 status=00000000
+handled=1 worked=0 sent B, peek B noremove found=0 new=0000 status=00000000
+handled=1 worked=1 sent B posts, peek A found=0 new=0038 status=00380038
+handled=1 worked=1 sent B posts, peek keys found=0 new=0038 status=00380038
 timer A behind post A, peek all found=1 msg=8000 hwnd=A new=0000 status=00100000
 timer A behind post A, peek all noremove found=1 msg=8000 hwnd=A new=0000 status=00180000
 timer A, post B, peek B found=1 msg=8000 hwnd=B new=0000 status=00100000
@@ -45,4 +50,7 @@ move over B, peek B once found=1 msg=0200 hwnd=B new=0002 status=00000002
 key, move over B, read move found=1 msg=0200 hwnd=B new=0003 status=00030003
 move over B, click B, read move found=1 msg=0200 hwnd=B new=0004 status=00060004
 move and click K, move over B, peek B once found=1 msg=0200 hwnd=B new=0002 status=00060002
+move over B, key, read move found=1 msg=0200 hwnd=B new=0001 status=00030001
+nc move over B, read all found=1 msg=00a0 hwnd=B new=0002 status=00000002
+move over B, get all found=1 msg=0200 hwnd=B new=0002 status=00100002
 done

@@ -8,7 +8,8 @@
 
 static FILE *out;
 static HINSTANCE instance;
-static HWND root, a, b, c, front, back, parent, top, under, other;
+static HWND root, a, b, c, front, back, parent, top, under, other, cap,
+    foreign;
 static HANDLE ready, quit;
 static char order[16];
 static unsigned hits;
@@ -34,7 +35,8 @@ static char who(HWND hwnd)
     return hwnd == NULL ? '0' : hwnd == root ? 'R' : hwnd == a ? 'A' :
         hwnd == b ? 'B' : hwnd == c ? 'C' : hwnd == back ? 'K' :
         hwnd == front ? 'F' : hwnd == parent ? 'P' : hwnd == top ? 'T' :
-        hwnd == under ? 'U' : hwnd == other ? 'O' : '?';
+        hwnd == under ? 'U' : hwnd == other ? 'O' : hwnd == cap ? 'Y' :
+        hwnd == foreign ? 'G' : '?';
 }
 
 static void drain(void)
@@ -259,6 +261,137 @@ static void dropped_click(void)
     state_line("disabled behind popup, up", VK_RBUTTON, got);
 }
 
+/* A key queued with no focus, peeked with PM_NOREMOVE, then read after B
+ * gets the focus. */
+static void noremove_focus_case(void)
+{
+    MSG m;
+    BOOL got;
+    SetFocus(a);
+    drain();
+    SetFocus(NULL);
+    keybd_event('A', 30, 0, 0);
+    Sleep(100);
+    got = PeekMessage(&m, NULL, WM_KEYFIRST, WM_KEYLAST, PM_NOREMOVE);
+    fprintf(out, "no focus, peek got=%d", !!got);
+    if (got)
+        fprintf(out, " msg=%04x target=%c", m.message, who(m.hwnd));
+    fputc('\n', out);
+    SetFocus(b);
+    key_read("  then focus B, read");
+    keybd_event('A', 30, KEYEVENTF_KEYUP, 0);
+    Sleep(80);
+    key_read("  then up");
+}
+
+static void print_msg(const char *what, BOOL got, const MSG *m)
+{
+    fprintf(out, " %s%d", what, !!got);
+    if (got)
+        fprintf(out, ":%04x/%c/%04lx", m->message, who(m->hwnd), m->wParam);
+}
+
+/* Right down, left down and right up queued before the first read.
+ * `left` 0 peeks with PM_NOREMOVE, then reads them in turn; 1 peeks for
+ * the left down, reads it first, then the rest. */
+static void wparam_case(const char *label, int left)
+{
+    MSG m;
+    BOOL got;
+    int i;
+    UINT filter = left ? WM_LBUTTONDOWN : 0;
+    drain();
+    mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0);
+    Sleep(100);
+    fprintf(out, "%s", label);
+    got = PeekMessage(&m, NULL, filter, filter, PM_NOREMOVE);
+    print_msg("peek ", got, &m);
+    got = PeekMessage(&m, NULL, filter, filter, PM_REMOVE);
+    print_msg("read ", got, &m);
+    for (i = 0; i < 3; i++) {
+        got = PeekMessage(&m, NULL, 0, 0, PM_REMOVE);
+        if (!got)
+            break;
+        print_msg("", got, &m);
+    }
+    fputc('\n', out);
+    drain();
+}
+
+/* A right click that no window of the thread takes: peeked with
+ * PM_NOREMOVE if `peek`, then `then` runs, then it is read. The status
+ * is GetQueueStatus(QS_MOUSEBUTTON) after each look. `then` 1 enables
+ * Back; 2 puts a new Back under the popup. */
+static void drop_case(const char *label, int peek, int then)
+{
+    MSG m;
+    BOOL got;
+    drain();
+    mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
+    Sleep(100);
+    fprintf(out, "%s", label);
+    if (peek) {
+        got = PeekMessage(&m, NULL, WM_RBUTTONDOWN, WM_RBUTTONDOWN, PM_NOREMOVE);
+        print_msg("peek=", got, &m);
+        fprintf(out, " status=%08lx", GetQueueStatus(QS_MOUSEBUTTON));
+    }
+    if (then == 1)
+        EnableWindow(back, TRUE);
+    if (then == 2) {
+        back = CreateWindow("Route3", "Back", WS_VISIBLE | WS_POPUP,
+            20, 20, 400, 350, NULL, NULL, instance, NULL);
+        SetWindowPos(back, front, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    got = PeekMessage(&m, NULL, WM_RBUTTONDOWN, WM_RBUTTONDOWN, PM_REMOVE);
+    print_msg("read=", got, &m);
+    fprintf(out, " status=%08lx state=%04x async=%04x\n",
+        GetQueueStatus(QS_MOUSEBUTTON),
+        (unsigned)GetKeyState(VK_RBUTTON) & 0xffff,
+        (unsigned)GetAsyncKeyState(VK_RBUTTON) & 0x8000);
+    mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0);
+    Sleep(100);
+    got = PeekMessage(&m, NULL, WM_RBUTTONUP, WM_RBUTTONUP, PM_REMOVE);
+    state_line("  then up", VK_RBUTTON, got);
+}
+
+static DWORD WINAPI foreign_thread(LPVOID unused)
+{
+    foreign = CreateWindow("Route3", "Foreign", WS_VISIBLE | WS_POPUP,
+        20, 20, 400, 350, NULL, NULL, instance, NULL);
+    SetWindowPos(foreign, front, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetEvent(ready);
+    WaitForSingleObject(quit, 10000);
+    DestroyWindow(foreign);
+    foreign = NULL;
+    return 0;
+}
+
+/* A key down, and an up if `up`, queued for the thread's only window,
+ * which then goes; the key state before and right after it goes. */
+static void last_window_case(const char *label, int up)
+{
+    root = CreateWindow("Route3", "Last", WS_VISIBLE | WS_POPUP,
+        0, 0, 300, 200, NULL, NULL, instance, NULL);
+    SetForegroundWindow(root);
+    SetFocus(root);
+    drain();
+    keybd_event('A', 30, 0, 0);
+    if (up)
+        keybd_event('A', 30, KEYEVENTF_KEYUP, 0);
+    Sleep(100);
+    fprintf(out, "%s fg=%d before=%04x", label, GetForegroundWindow() == root,
+        (unsigned)GetKeyState('A') & 0xffff);
+    DestroyWindow(root);
+    root = NULL;
+    fprintf(out, " after=%04x ", (unsigned)GetKeyState('A') & 0xffff);
+    key_read("read");
+    key_read("  again");
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     WNDCLASS wc;
@@ -284,6 +417,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     focus_case("A destroyed with focus, focus C", 1);
     focus_case("A destroyed with focus", 2);
     focus_case("live A, no focus", 3);
+    noremove_focus_case();
     background_case("live A, other thread in front", 0);
     background_case("A destroyed, other thread in front", 1);
     rejected_key();
@@ -292,6 +426,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     /* Clicks on an opaque window, then through a transparent popup. */
     SetCursorPos(400, 200);
     buttons_case("opaque root buttons");
+    wparam_case("wp opaque, in order", 0);
+    wparam_case("wp opaque, left first", 1);
     DestroyWindow(root);
     root = a = b = c = NULL;
     back = CreateWindow("Route3", "Back", WS_VISIBLE | WS_POPUP,
@@ -303,12 +439,58 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SetCursorPos(100, 100);
     buttons_case("through popup buttons");
+    wparam_case("wp through popup, in order", 0);
+    wparam_case("wp through popup, left first", 1);
     EnableWindow(back, FALSE);
     dropped_click();
+    drop_case("disabled, peek, read", 1, 0);
+    drop_case("disabled, peek, enable, read", 1, 1);
+    EnableWindow(back, FALSE);
+    top = CreateWindow("Route3", "Pass", WS_VISIBLE | WS_POPUP,
+        0, 0, 400, 350, NULL, NULL, inst, NULL);
+    SetWindowPos(top, HWND_TOP, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    drop_case("own transparent over disabled, read", 0, 0);
+    drop_case("own transparent over disabled, peek, read", 1, 0);
+    DestroyWindow(top);
+    top = NULL;
     EnableWindow(back, TRUE);
-    DestroyWindow(front);
     DestroyWindow(back);
-    front = back = NULL;
+    back = NULL;
+
+    /* Clicks through the popup with no window of the thread below it,
+     * then with another thread's window below it. */
+    drop_case("desktop below, read", 0, 0);
+    drop_case("desktop below, peek, read", 1, 0);
+    drop_case("desktop below, peek, window, read", 1, 2);
+    DestroyWindow(back);
+    back = NULL;
+    ready = CreateEvent(NULL, FALSE, FALSE, NULL);
+    quit = CreateEvent(NULL, FALSE, FALSE, NULL);
+    {
+        DWORD id;
+        HANDLE thread = CreateThread(NULL, 0, foreign_thread, NULL, 0, &id);
+        WaitForSingleObject(ready, 2000);
+        drop_case("foreign below, read", 0, 0);
+        drop_case("foreign below, peek, read", 1, 0);
+        SetEvent(quit);
+        WaitForSingleObject(thread, 3000);
+        CloseHandle(thread);
+    }
+    CloseHandle(ready);
+    CloseHandle(quit);
+    DestroyWindow(front);
+    front = NULL;
+
+    /* Clicks on a caption the program says is client area. */
+    cap = CreateWindow("Route3", "Cap", WS_VISIBLE | WS_POPUP | WS_CAPTION,
+        20, 20, 400, 350, NULL, NULL, inst, NULL);
+    SetForegroundWindow(cap);
+    SetCursorPos(100, 25);
+    wparam_case("wp caption as client, in order", 0);
+    wparam_case("wp caption as client, left first", 1);
+    DestroyWindow(cap);
+    cap = NULL;
 
     /* Children that pass the hit on. */
     parent = CreateWindow("Route3", "Parent", WS_VISIBLE | WS_POPUP,
@@ -342,6 +524,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     keybd_event('A', 30, KEYEVENTF_KEYUP, 0);
     Sleep(80);
     key_read("  then up");
+    last_window_case("down, last window gone", 0);
+    last_window_case("down and up, last window gone", 1);
     fprintf(out, "done\n");
     fclose(out);
     return 0;

@@ -254,8 +254,10 @@ cursor and has the focus, B is beside it. `routes3.c` reads queued keys
 and clicks: where a key goes as the focus moves, is destroyed or is
 none, and while another thread of the process has the foreground; the
 key state after input a hook or a scan threw away; the buttons of
-clicks queued before the first read; and children that answer
-WM_NCHITTEST with HTTRANSPARENT.
+clicks queued before the first read, in turn and out of order; clicks
+that no window of the thread can take, peeked and read; and children
+that answer WM_NCHITTEST with HTTRANSPARENT. A GetKeyState value's low
+bit is the key's toggle, which depends on the earlier cases.
 
 ```
 wcl386 -q -bt=nt -l=nt_win -fe=fresh.exe fresh.c
@@ -266,18 +268,19 @@ Run each as `peekwait.exe` above, as `C:\PRB\PRB.EXE` with the log in
 `C:\PROBE.TXT`, and compare with fresh-win98se-86box.txt and
 routes3-win98se-86box.txt.
 
-- Every look makes a posted message old, one filtered to keys too, and
-  one whose range covers WM_PAINT or WM_TIMER makes the paint and the
-  due timers old, found or not and whatever window it is for, also -1.
-  A filter of -1 gets no WM_PAINT.
-- What a keyboard or mouse hook, or a WM_NCHITTEST handler, posts,
-  invalidates or sets during the look is new afterwards, also when the
-  hook throws the key away.
+- Every look makes a posted message old, one filtered to keys too. One
+  whose range covers WM_PAINT makes the paint old, and one whose range
+  covers WM_TIMER the due timers, each on its own, found or not and
+  whatever window it is for, also -1. A filter of -1 gets no WM_PAINT.
+- What a keyboard or mouse hook, a WM_NCHITTEST handler or a message
+  another thread sent posts, invalidates or sets during the look is new
+  afterwards, also when the hook throws the key away.
 - A look that finds B's posted message or key after A's move makes the
-  move old. A move the look returns, removed or not, stays new while
-  no mouse message is queued behind it, from an opaque window or through
-  a transparent popup; a click behind it makes it old. An empty look for
-  all messages then makes it old, and one for keys leaves it new.
+  move old. A move the look returns, client or non-client, removed or
+  not, by PeekMessage or GetMessage, stays new while no input is queued
+  behind it, from an opaque window or through a transparent popup; a
+  click or a key behind it makes it old. An empty look for all messages
+  then makes it old, and one for keys leaves it new.
 - GetMessage makes the same classes old as PeekMessage.
 - Paint's change bit goes when nothing is left to paint: UpdateWindow
   leaves nothing to report, and invalidating after a validation makes
@@ -285,15 +288,25 @@ routes3-win98se-86box.txt.
   painted doesn't.
 - A queued key goes to the focus the thread has when it reads it, also
   with another thread in the foreground; with no focus, to the active
-  window as WM_SYSKEYDOWN and WM_SYSKEYUP. A key for the thread's last
-  window, gone before the read, isn't returned, and GetKeyState has the
-  key down.
-- Keys and clicks a hook throws away move the key state. A click that a
-  transparent popup passes on to a disabled window is thrown away and
-  leaves it.
-- Clicks queued before the first read reach the window behind a
-  transparent popup with the buttons they were queued with, as on an
-  opaque window.
+  window as WM_SYSKEYDOWN and WM_SYSKEYUP. A PM_NOREMOVE peek with no
+  focus sees WM_SYSKEYDOWN, and the read after SetFocus gets WM_KEYDOWN
+  for the new focus. A key for the thread's last window, gone before the
+  read, isn't returned, and GetKeyState has the key down after the read
+  but not right after DestroyWindow. A down and an up queued before the
+  window went leave the key up.
+- Keys and clicks a hook throws away move the key state, and so do
+  clicks through a transparent popup with no window of the thread below
+  it, which a PM_NOREMOVE peek throws away too. A click for a disabled
+  window behind a transparent popup, or behind the thread's own window
+  that answers HTTRANSPARENT, leaves it: a PM_REMOVE peek throws the
+  click away and keeps its class in the high word of GetQueueStatus,
+  and a PM_NOREMOVE peek leaves it queued, so it is read once the
+  window is enabled.
+- A click's wParam has the buttons of the thread's key state as the
+  thread reads it: a PM_NOREMOVE peek gives none, and a left down read
+  ahead of a right down queued before it gives MK_LBUTTON. So on an
+  opaque window, through a transparent popup and on a caption the
+  program says is client area.
 - A child that answers HTTRANSPARENT passes the click on to its sibling
   below, and with none there to its parent.
 
