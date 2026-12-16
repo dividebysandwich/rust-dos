@@ -379,13 +379,14 @@ pub enum DesktopSize {
 impl DesktopSize {
     pub const ALL: [Self; 3] = [Self::Vga, Self::Svga, Self::Xga];
 
-    /// The desktop of `version` when `win32_desktop` isn't set: 640x480
-    /// for Windows 95, 800x600 for Windows 98 and 98 SE, whose games
-    /// more often ask for 800x600.
+    /// The desktop of `version` when `win32_desktop` isn't set: 800x600
+    /// under every version. It holds a 640x480 window with its frame, and
+    /// a window of 800x600 such as Das Geheimnis der Ringe's launcher,
+    /// which doesn't change the screen's size. A game that fills the
+    /// screen only in a 640x480 window sets `win32_desktop=640x480`.
     pub const fn for_version(version: WindowsVersion) -> Self {
         match version {
-            WindowsVersion::Win95 => Self::Vga,
-            WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
+            WindowsVersion::Win95 | WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
         }
     }
 

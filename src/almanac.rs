@@ -656,6 +656,12 @@ pub fn with_drives_pregap<'a>(
 /// `base` doesn't set it and the recommended model is the default for the
 /// recommended display adapter (`default_cpu`), and so does the desktop's
 /// size where it is the recommended version's (`DesktopSize::for_version`).
+///
+/// A recommended 640x480 beside Windows 95 is left out, and the desktop
+/// is `base`'s: until 800x600 became Windows 95's default, after 1.10.2,
+/// every report sent the 640x480 it had, so nearly all of these are that
+/// old default, not a size the game needed. A game that needs 640x480
+/// under 95 sets it in its profile.
 pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Settings {
     let mut sections: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for s in settings {
@@ -679,6 +685,17 @@ pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Set
         && layered.memsize == Some(config::default_memsize(layered.cpu_model(), layered.machine))
     {
         layered.memsize = None;
+    }
+    let old_default = settings
+        .iter()
+        .rev()
+        .find(|s| {
+            s.section.trim().eq_ignore_ascii_case("emulator")
+                && config::renamed(&s.section, s.key.trim()).eq_ignore_ascii_case("win32_desktop")
+        })
+        .is_some_and(|s| config::DesktopSize::parse(&s.value) == Some(config::DesktopSize::Vga));
+    if old_default && layered.win32_version == config::WindowsVersion::Win95 {
+        layered.win32_desktop = base.win32_desktop;
     }
     let version_size = config::DesktopSize::for_version(layered.win32_version);
     if base.win32_desktop.is_none() && layered.win32_desktop == Some(version_size) {
@@ -1522,14 +1539,20 @@ mod tests {
         assert_eq!(report_settings(&pentium_ii, 16, None)["emulator"]["memsize"], "16");
         assert_eq!(report_settings(&pentium_ii, 64, None)["emulator"]["memsize"], "64");
         // The desktop's size the built-in Windows has, also where
-        // win32_desktop isn't set: 640x480 under 95, 800x600 under 98 SE.
-        assert_eq!(settings["emulator"]["win32_desktop"], "640x480");
+        // win32_desktop isn't set: 800x600 under 95 and 98 SE.
+        assert_eq!(settings["emulator"]["win32_desktop"], "800x600");
         let win98se = Settings {
             win32_version: crate::config::WindowsVersion::Win98Se,
             ..Settings::default()
         };
         let reported = report_settings(&win98se, 16, None);
         assert_eq!(reported["emulator"]["win32_desktop"], "800x600");
+        let vga = Settings {
+            win32_desktop: Some(crate::config::DesktopSize::Vga),
+            ..Settings::default()
+        };
+        let reported = report_settings(&vga, 16, None);
+        assert_eq!(reported["emulator"]["win32_desktop"], "640x480");
     }
 
     /// A recommended desktop size that is the recommended version's leaves
@@ -1554,6 +1577,44 @@ mod tests {
         // An older report's 640x480 beside 98 SE: what the game ran with.
         let layered = layer(&unset, &[&win98se, &vga], None);
         assert_eq!(layered.win32_desktop, Some(DesktopSize::Vga));
+        // Windows 95's 800x600 is its own size and stays unset. A 640x480
+        // beside it is the default it had until after 1.10.2 and is left out:
+        // the desktop is the configuration's, unset or set.
+        let layered = layer(&unset, &[&svga], None);
+        assert_eq!(layered.win32_desktop, None);
+        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
+        let layered = layer(&unset, &[&vga], None);
+        assert_eq!(layered.win32_desktop, None);
+        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
+        let win95 = setting("win32_version", "95");
+        let layered = layer(&unset, &[&win95, &vga], None);
+        assert_eq!(layered.win32_desktop, None);
+        let xga = Settings { win32_desktop: Some(DesktopSize::Xga), ..Settings::default() };
+        assert_eq!(layer(&xga, &[&vga], None).win32_desktop, Some(DesktopSize::Xga));
+        // The configuration's own 640x480 stays when the recommendation
+        // says nothing of the desktop.
+        let own_vga = Settings { win32_desktop: Some(DesktopSize::Vga), ..Settings::default() };
+        assert_eq!(layer(&own_vga, &[&win95], None).win32_desktop, Some(DesktopSize::Vga));
+        // A recommendation of 98 SE over a configuration of 95 keeps
+        // its 640x480 (above), and one of 95 over a configuration of
+        // 98 SE leaves it out.
+        let base98 = Settings {
+            win32_version: crate::config::WindowsVersion::Win98Se,
+            ..Settings::default()
+        };
+        let layered = layer(&base98, &[&win95, &vga], None);
+        assert_eq!(layered.win32_desktop, None);
+        // Spelled in capitals, as the configuration's parser takes it too.
+        let shouted = Setting {
+            section: "Emulator".into(),
+            key: "WIN32_DESKTOP".into(),
+            value: "640x480".into(),
+        };
+        assert_eq!(layer(&unset, &[&shouted], None).win32_desktop, None);
+        // The last line is the one that counts, as in a file.
+        let xga_line = setting("win32_desktop", "1024x768");
+        let layered = layer(&unset, &[&vga, &xga_line], None);
+        assert_eq!(layered.win32_desktop, Some(DesktopSize::Xga));
         let base = Settings {
             win32_desktop: Some(DesktopSize::Vga),
             ..Settings::default()
