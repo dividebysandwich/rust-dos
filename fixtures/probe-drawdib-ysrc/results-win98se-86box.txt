@@ -38,8 +38,20 @@ neg1_dxd_only_4_4: R=255 G=0 B=0
 neg1_dxd_only_12_4: R=0 G=0 B=0
 neg1_dxd_only_4_12: R=0 G=0 B=0
 neg1_dxd_dyd4_ok=1
-neg1_dxd_dyd4_4_2: R=255 G=0 B=0
-neg1_dxd_dyd4_4_6: R=0 G=0 B=0
+neg1_dxd_dyd4_4_1: R=255 G=0 B=0
+neg1_dxd_dyd4_4_3: R=0 G=0 B=255
+neg1_dxd_dyd4_7_1: R=255 G=0 B=0
+neg1_dxd_dyd4_8_1: R=0 G=0 B=0
+neg1_dxd_dyd4_4_5: R=0 G=0 B=0
+neg1_dxd_dyd12_ok=1
+neg1_dxd_dyd12_4_1: R=255 G=0 B=0
+neg1_dxd_dyd12_4_7: R=0 G=0 B=255
+neg1_dxd_dyd12_4_8: R=0 G=0 B=255
+neg1_dxd_dyd12_4_10: R=0 G=0 B=255
+neg1_dxs_xs8_ok=1
+neg1_dxs_xs8_4_4: R=0 G=255 B=0
+neg1_dys_ys8_ok=1
+neg1_dys_ys8_4_4: R=0 G=0 B=255
 same_hdc_short_ys0_ok=1
 same_hdc_short_ys0: R=0 G=255 B=0
 same_hdc_short_ys4_ok=1
@@ -50,19 +62,24 @@ same_draw_short_ys8_ok=1
 same_draw_short_ys8: R=0 G=255 B=0
 same_draw_hdc_short_ys0_ok=1
 same_draw_hdc_short_ys0: R=0 G=0 B=0
+same_draw_dc2_ys0_ok=1
+same_draw_dc2_ys0: R=0 G=0 B=0
 update_after_full_ok=1
 update_after_full_4_4: R=255 G=0 B=0
 update_after_full_4_12: R=0 G=0 B=255
-update_after_ys8_ok=1
-update_after_ys8_4_4: R=0 G=0 B=255
+update_moved_ok=1
+update_moved_4_4: R=0 G=0 B=0
+update_moved_12_12: R=0 G=0 B=255
+update_after_dontdraw_ok=1
+update_after_dontdraw_12_12: R=255 G=0 B=0
 td_fresh_begin_ok=1
 td_fresh_full_ok=1
-td_fresh_full_top: R=0 G=0 B=0
-td_fresh_full_bot: R=0 G=0 B=0
+td_fresh_full_top: R=255 G=0 B=0
+td_fresh_full_bot: R=0 G=0 B=255
 td_fresh_ys0_ok=1
-td_fresh_ys0: R=0 G=0 B=0
+td_fresh_ys0: R=255 G=0 B=0
 td_fresh_ys8_ok=1
-td_fresh_ys8: R=0 G=0 B=0
+td_fresh_ys8: R=0 G=0 B=255
 cram16_full_ok=1
 cram16_full_top: R=255 G=0 B=0
 cram16_full_bot: R=0 G=0 B=255
@@ -70,6 +87,8 @@ cram16_ys0_ok=1
 cram16_ys0: R=255 G=0 B=0
 cram16_ys8_ok=1
 cram16_ys8: R=0 G=0 B=255
+cram16_update_ok=1
+cram16_update_12_12: R=255 G=0 B=0
 rle8_full_ok=1
 rle8_full_top: R=255 G=0 B=0
 rle8_full_bot: R=0 G=0 B=255
@@ -77,6 +96,16 @@ rle8_ys0_ok=1
 rle8_ys0: R=255 G=0 B=0
 rle8_ys8_ok=1
 rle8_ys8: R=0 G=0 B=255
+rle8_sz0_ok=1
+rle8_sz0: R=255 G=0 B=0
+rle4_ys0_ok=0
+rle4_ys0: R=0 G=0 B=0
+rle4_ys8_ok=0
+rle4_ys8: R=0 G=0 B=0
+bf565_ys0_ok=0
+bf565_ys0: R=0 G=0 B=0
+bf565_ys8_ok=0
+bf565_ys8: R=0 G=0 B=0
 done
 === PRBDD16 (16-bit MSVIDEO.DLL) ===
 w16_dd_bu24_ysrc0_ok=1

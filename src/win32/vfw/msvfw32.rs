@@ -236,11 +236,7 @@ fn listed_ini_codecs(cpu: &mut Cpu) -> &[([u8; 4], String)] {
         let codecs = ini_codecs(cpu);
         crate::win32::process(cpu).vfw.ini_codecs = Some(codecs);
     }
-    crate::win32::process(cpu)
-        .vfw
-        .ini_codecs
-        .as_deref()
-        .unwrap_or_default()
+    crate::win32::process(cpu).vfw.ini_codecs.as_deref().unwrap_or_default()
 }
 
 /// An ICINFO at `at`: the codec `fourcc`'s type and handler, its flags
@@ -332,12 +328,7 @@ pub(crate) fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let fourcc = codec::upper(u32::from_le_bytes(**fourcc));
     let compresses = fourcc == MSVC && matches!(mode, ICMODE_COMPRESS | ICMODE_FASTCOMPRESS);
-    if !compresses
-        && !matches!(
-            mode,
-            ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS | ICMODE_QUERY
-        )
-    {
+    if !compresses && !matches!(mode, ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS | ICMODE_QUERY) {
         return Some(0);
     }
     Some(open(cpu, fourcc))
@@ -1134,13 +1125,7 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
         (super::indeo4::palette::palette_8(statics), 10..246)
     };
     let mut quads = [0u8; 4 * 256];
-    for (i, (q, c)) in quads
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(palette)
-        .enumerate()
-    {
+    for (i, (q, c)) in quads.as_chunks_mut::<4>().0.iter_mut().zip(palette).enumerate() {
         let [r, g, b, _] = c.to_le_bytes();
         let flags = if flagged.contains(&i) {
             PC_NOCOLLAPSE
@@ -1183,10 +1168,7 @@ const PC_NOCOLLAPSE: u8 = 4;
 /// whatever the palette.
 fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) -> u32 {
     let (own, first): (&[u32], usize) = match fourcc {
-        IV41 => (
-            &super::indeo4::palette::COLOURS,
-            super::indeo4::palette::FIRST,
-        ),
+        IV41 => (&super::indeo4::palette::COLOURS, super::indeo4::palette::FIRST),
         IV31 | IV32 => (&super::indeo3::COLOURS, super::indeo3::FIRST),
         IV50 => (
             &super::indeo5::COLOURS[..super::indeo5::WRITTEN],
@@ -1351,12 +1333,7 @@ fn decompress_picture(
     let indexes = layout == msvideo1::Output::Indexes;
     let indeo_3 = matches!(fourcc, IV31 | IV32);
     let indeo_5 = fourcc == IV50;
-    let given = crate::win32::process(cpu)
-        .vfw
-        .palettes
-        .get(slot)
-        .cloned()
-        .flatten();
+    let given = crate::win32::process(cpu).vfw.palettes.get(slot).cloned().flatten();
     let indeo_4_indexes = indexes && fourcc == IV41;
     let indeo_3_indexes = indexes && indeo_3 && given.is_none();
     let indeo_5_indexes = indexes && indeo_5 && given.is_none();
@@ -1646,10 +1623,10 @@ pub struct DrawDib {
     /// The palette of a Cinepak picture's 8-bit colours, made when it is
     /// first drawn on a display of 256 colours (`draw_cinepak_8`).
     palette: u32,
-    /// The last non-DDF_UPDATE draw's resolved destination and source rects
-    /// (`[xd, yd, dxd, dyd]` and `[xs, ys, dxs, dys]`), which Windows 98 SE
-    /// replays on `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
-    last_rects: Option<([u32; 4], [u32; 4])>,
+    /// The last non-DDF_UPDATE draw's resolved sizes and source rect
+    /// (`([dxd, dyd], [xs, ys, dxs, dys])`), which Windows 98 SE replays
+    /// on `DDF_UPDATE` at the caller's new `(xd, yd)` (fixtures/probe-drawdib-ysrc).
+    last_rects: Option<([u32; 2], [u32; 4])>,
 }
 
 crate::state_fields!(DrawDib {
@@ -1880,9 +1857,9 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let d = dd(cpu, slot);
     // DDF_SAME_DRAW promises format and parameters are unchanged, keeping
-    // the cached setup dimensions; DDF_SAME_HDC alone still re-reads `info`
-    // via `begin` (fixtures/probe-drawdib-ysrc).
-    let same = flags & DDF_SAME_DRAW != 0 && d.hdc == hdc;
+    // the cached setup dimensions even on a different DC; DDF_SAME_HDC alone
+    // still re-reads `info` via `begin` (fixtures/probe-drawdib-ysrc).
+    let same = flags & DDF_SAME_DRAW != 0;
     let set_up = d.buffer != 0 || (direct_gdi(d.compression) && d.width != 0);
     if (!same || !set_up) && flags & DDF_UPDATE == 0 && !begin(cpu, slot, hdc, info) {
         return Some(0);
@@ -1909,12 +1886,6 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         let (at, bits) = d.last;
         let hdr = read_info(cpu, at);
-        // Windows 98 SE's DrawDibDraw returns TRUE without blitting for
-        // uncompressed top-down DIBs (biHeight < 0), even on a fresh HDRAWDIB
-        // (fixtures/probe-drawdib-ysrc).
-        if hdr.is_some_and(|i| i.height < 0) {
-            return Some(1);
-        }
         let deep = hdr.is_some_and(|i| i.bit_count > 8);
         let (sw, sh) = if same && set_up {
             (width, height)
@@ -1925,33 +1896,47 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         (at, bits, deep, sw, sh)
     };
-    if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
-        return Some(1);
-    }
     // Resolve -1 sizes to match Windows 98 SE (fixtures/probe-drawdib-ysrc):
-    // dxSrc=-1 -> src_width, dySrc=-1 -> src_height; when dxDst=-1, dxDst
-    // takes dxSrc and dyDst does not stretch past dySrc (min(dyDst, dySrc));
-    // otherwise dyDst=-1 takes dySrc. On DDF_UPDATE, replay the previous
-    // draw's resolved rects when available.
-    let ([xd, yd, dxd, dyd], [xs, ys, dxs, dys]) =
+    // dxSrc=-1 -> src_width - xs, dySrc=-1 -> src_height - ys; dxDst=-1 -> dxs
+    // (and when dyDst == src_height with dxDst == -1, Windows 98 SE's 1:1
+    // SetDIBitsToDevice path draws dys rows); dyDst=-1 -> dys. Record before
+    // DDF_DONTDRAW so a following DDF_UPDATE replays the sizes and source rect
+    // at the caller's new (xd, yd).
+    let ([dxd, dyd], [xs, ys, dxs, dys]) =
         if flags & DDF_UPDATE != 0
             && let Some(prev) = dd(cpu, slot).last_rects
         {
             prev
         } else {
-            let dxs = if dxs == u32::MAX { src_width } else { dxs };
-            let dys = if dys == u32::MAX { src_height } else { dys };
+            let dxs = if dxs == u32::MAX {
+                src_width.saturating_sub(xs)
+            } else {
+                dxs
+            };
+            let dys = if dys == u32::MAX {
+                src_height.saturating_sub(ys)
+            } else {
+                dys
+            };
             let (dxd, dyd) = if dxd == u32::MAX {
-                (dxs, if dyd == u32::MAX { dys } else { dyd.min(dys) })
+                let dyd = if dyd == u32::MAX || dyd == src_height {
+                    dys
+                } else {
+                    dyd
+                };
+                (dxs, dyd)
             } else if dyd == u32::MAX {
                 (dxd, dys)
             } else {
                 (dxd, dyd)
             };
-            let rects = ([xd, yd, dxd, dyd], [xs, ys, dxs, dys]);
+            let rects = ([dxd, dyd], [xs, ys, dxs, dys]);
             dd(cpu, slot).last_rects = Some(rects);
             rects
         };
+    if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
+        return Some(1);
+    }
     let src_rect = (xs as i32, ys as i32, dxs as i32, dys as i32);
     let dst_rect = (xd as i32, yd as i32, dxd as i32, dyd as i32);
     let background = flags & DDF_BACKGROUNDPAL != 0;
@@ -1986,7 +1971,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ],
         halftone,
     )?;
-    Some((drawn != 0) as u32)
+    Some((drawn != 0 && drawn != u32::MAX) as u32)
 }
 
 /// On a display of 256 colours, draws the picture of a Cinepak source as
