@@ -157,6 +157,52 @@ and `W` is the white target sentinel.
   UPDATE replayed the new green frame, distinct from the initial red
   frame.
 
+## Air Commanders menu replay
+
+The [hover plan](../air-commanders/drawdib-hover.plan.json) uses the
+original CD, installation and setup described in the
+[Air Commanders fixture](../air-commanders/README.md). The plan waits
+through the narration to 60 seconds, moves onto the helicopter, then
+moves away 500 ms later.
+The helicopter shows SPECIAL OPERATIONS & COMBAT RESCUE. The last
+sample is at 61 seconds, after the label has been erased.
+
+```sh
+python fixtures/run.py fixtures/air-commanders/drawdib-hover.plan.json --setup voodoo3 --exe RUST-DOS --work WORK --name NAME --arg game=DIR --arg disc=ISO
+```
+
+The two private Windows release builds share the fixes from #4359 and
+#4304, so the original launch reaches the menu on both sides. The
+baseline was `1bb519edc61095ac64e76e9fca466ea7827b00ff` and the
+candidate `82a9b4bb976daf0acae748b15ff1e16d78c06456` adds the
+published DrawDib change. Both call `MSVFW32.DrawDibDraw` successfully
+to restore the source and destination rectangle `(232,173,241,32)`
+with flags `0x0200`.
+
+Compared with each build's own clean menu, moving off changes
+7,096 of the 7,712 pixels in the baseline's rectangle and zero in
+the candidate's. The candidate's only remaining before-to-after
+differences are 210 pointer pixels outside the rectangle. Both builds
+recorded the same emulated stop times, guest instruction counts, input
+send and delivery times, named answers and audio peaks.
+
+Across builds, 19 of 22 pictures differ. The first difference is at
+59,899,116 ns, immediately after the draw requests a 640×439 source at
+`(0,0)`. The cover aligns 41 source rows apart in the overlapping
+interior checked, with only pointer pixels differing there after
+alignment. In the clean menu, sampled background regions align one
+row apart and the sampled interior of the 295-pixel-wide star overlay
+matches at the same coordinates. The toolbar first differs directly
+after its own 640×40 draw from `(0,0)`, consistent with the new source
+origin choosing different rows for it as well.
+
+The separate nominal opening pair used main `6c6b7754b` and
+the DrawDib branch at `2be683329` with no extra fixes. Both runs
+reached two DrawDib calls before the missing USER ordinal 231 ended the
+player. The only sampled picture differences were the two early
+opening draws. The emulated stop times, guest instruction counts,
+named answers and audio peaks matched at all 16 stops.
+
 ## API references
 
 - Microsoft Platform SDK / Win32 API Reference, Multimedia -> Video for
