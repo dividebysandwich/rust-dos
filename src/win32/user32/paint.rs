@@ -1824,16 +1824,18 @@ fn begin_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 /// Windows 98 SE defers a synchronous transparent window paint (child
-/// or top-level) behind a visible sibling of the same thread that has a
-/// paint of its own. Either sibling may be transparent. Pending paints
-/// of a sibling's children don't defer this paint.
+/// or top-level) behind a sibling of the same thread that has a paint
+/// of its own. Either sibling may be transparent. Pending paints of a
+/// sibling's children don't defer this paint.
 fn synchronous_paint_blocked(state: &State, hwnd: u32, window: &Window) -> bool {
     window.ex_style & WS_EX_TRANSPARENT != 0
-        && super::window::siblings_below(state, hwnd).iter().any(|&h| {
-            state.window(h).is_some_and(|sibling| {
-                sibling.tid == window.tid && sibling.style & WS_VISIBLE != 0 && needs_paint(sibling)
+        && super::window::siblings_below(state, hwnd)
+            .iter()
+            .any(|&h| {
+                state
+                    .window(h)
+                    .is_some_and(|sibling| sibling.tid == window.tid && needs_paint(sibling))
             })
-        })
 }
 
 /// RedrawWindow's RDW_ERASENOW and RDW_UPDATENOW: the windows in the
@@ -1868,12 +1870,14 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let paint = w.paint;
         let needs = needs_paint(w);
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
-            // Windows 98 leaves a transparent window and its
-            // descendants pending when a visible sibling underneath it
-            // still needs painting. The walk continues with the
-            // remaining windows without revisiting the skipped subtree,
-            // even if it then paints the sibling.
-            if synchronous_paint_blocked(state, hwnd, w) {
+            // Windows 98 leaves a dirty transparent window and its
+            // descendants pending when a sibling underneath it still
+            // needs painting. The walk continues with the remaining
+            // windows without revisiting the skipped subtree, even if
+            // it then paints the sibling. When the transparent window
+            // itself is clean, the walk still descends into its
+            // children.
+            if needs && synchronous_paint_blocked(state, hwnd, w) {
                 let mut next = at + 1;
                 while let Some(&desc) = t.vars.get(V_LIST + next)
                     && state.is_descendant(hwnd, desc)

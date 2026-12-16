@@ -30,14 +30,19 @@ lower transparent sibling a dirty region, give a child of a clean
 lower sibling a dirty region, and give the lower sibling an internal
 paint, respectively.
 
-Windows 98 leaves a transparent window (child or top-level) and its
-descendants pending in `UpdateWindow` and `RedrawWindow` with
-`RDW_UPDATENOW` (including `RDW_UPDATENOW | RDW_ERASENOW`) if a visible
-sibling below it has a paint of its own. This includes transparent
-siblings and internal paints, and preserves an internal paint on the
-deferred transparent window. A paint pending only on the lower sibling's
-child, a hidden lower sibling, a dirty sibling above the transparent
-window, or `RedrawWindow` with `RDW_ERASENOW` alone doesn't defer it.
+Windows 98 leaves a dirty transparent window (child or top-level) and
+its descendants pending in `UpdateWindow` and `RedrawWindow` with
+`RDW_UPDATENOW` (including `RDW_UPDATENOW | RDW_ERASENOW`) if a sibling
+below it has a paint of its own. This includes transparent siblings,
+internal paints, and a lower sibling whose `WS_VISIBLE` bit was cleared
+without validating its update region (`SetWindowLongA`), and preserves
+an internal paint on the deferred transparent window. When the
+transparent window itself is clean, `UpdateWindow(parent)` and
+`RedrawWindow(parent, ..., RDW_UPDATENOW | RDW_ALLCHILDREN)` still
+descend to paint its dirty children. A paint pending only on the lower
+sibling's child, a lower sibling hidden via `ShowWindow(SW_HIDE)` (which
+clears its pending paint), a dirty sibling above the transparent window,
+or `RedrawWindow` with `RDW_ERASENOW` alone doesn't defer it.
 An update of the parent continues on to the lower sibling without
 revisiting the skipped subtree in that call.
 `win98-updatewindow-transparent-edges.c` / `.txt` covers these edge

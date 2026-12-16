@@ -4339,7 +4339,32 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
         "UpdateWindow(parent) skips the deferred subtree and paints the sibling"
     );
 
-    // A hidden lower sibling does not defer the transparent child.
+    // When the transparent child itself is clean, UpdateWindow(parent)
+    // still descends to paint its dirty child.
+    let clean_fg_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        child(S_STATIC, 0, 20, 20, 1, 2),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(0)]),
+        call("ValidateRect", &[Res(1), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_clean_transparent_subtree", &d, &clean_fg_calls);
+    let r = results(&cpu, at, clean_fg_calls.len());
+    assert_eq!(
+        &r[9..12],
+        &[0, 0, 0],
+        "clean transparent child does not block its dirty child during UpdateWindow(parent)"
+    );
+
+    // Hiding a lower sibling via ShowWindow(SW_HIDE) clears its
+    // pending paint, so it no longer defers the transparent child.
     let hidden_calls = [
         parent(),
         window(WS_EX_TRANSPARENT, 10),
@@ -4352,7 +4377,7 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
     ];
     let (cpu, at) = run("update_transparent_hidden_sibling", &d, &hidden_calls);
     let r = results(&cpu, at, hidden_calls.len());
-    assert_eq!(r[7], 0, "hidden lower sibling does not defer paint");
+    assert_eq!(r[7], 0, "ShowWindow(SW_HIDE) on lower sibling clears its paint");
 }
 
 /// An AVI file of 8-bit RLE8 `frames`, `width` by `height`, with the

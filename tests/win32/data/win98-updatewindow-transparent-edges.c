@@ -123,7 +123,8 @@ static void case1(HINSTANCE inst, const char *label, int on_parent, UINT flags)
 }
 
 /* Case 2: Dirty child inside a deferred WS_EX_TRANSPARENT child */
-static void case2(HINSTANCE inst, const char *label, unsigned op)
+static void case2_impl(HINSTANCE inst, const char *prefix, const char *label,
+                       unsigned op, int clean_fg)
 {
     reset_globals();
     g_parent = CreateWindowA("UPETEST", "Parent", WS_OVERLAPPEDWINDOW,
@@ -145,11 +146,15 @@ static void case2(HINSTANCE inst, const char *label, unsigned op)
     ValidateRect(g_sibling, NULL);
 
     InvalidateRect(g_parent, NULL, FALSE);
-    InvalidateRect(g_foreground, NULL, FALSE);
+    if (clean_fg) {
+        ValidateRect(g_foreground, NULL);
+    } else {
+        InvalidateRect(g_foreground, NULL, FALSE);
+    }
     InvalidateRect(g_fg_child, NULL, FALSE);
     InvalidateRect(g_sibling, NULL, FALSE);
 
-    put("case2 %s first=%s\r\n", label, wnd_name(GetWindow(g_parent, GW_CHILD)));
+    put("%s %s first=%s\r\n", prefix, label, wnd_name(GetWindow(g_parent, GW_CHILD)));
     put("  before parent=%u foreground=%u fg_child=%u sibling=%u\r\n",
         is_dirty(g_parent), is_dirty(g_foreground),
         is_dirty(g_fg_child), is_dirty(g_sibling));
@@ -167,6 +172,16 @@ static void case2(HINSTANCE inst, const char *label, unsigned op)
 
     DestroyWindow(g_parent);
     pump();
+}
+
+static void case2(HINSTANCE inst, const char *label, unsigned op)
+{
+    case2_impl(inst, "case2", label, op, 0);
+}
+
+static void case2_clean_fg(HINSTANCE inst, const char *label, unsigned op)
+{
+    case2_impl(inst, "case2_clean_fg", label, op, 1);
 }
 
 static unsigned is_below(HWND upper, HWND lower)
@@ -223,7 +238,7 @@ static void case3(HINSTANCE inst, const char *label, DWORD fg_style, int use_rdw
 }
 
 /* Case 4: Hidden (!WS_VISIBLE) dirty lower sibling */
-static void case4(HINSTANCE inst, const char *label, int internal_paint)
+static void case4(HINSTANCE inst, const char *label, int mode)
 {
     reset_globals();
     g_parent = CreateWindowA("UPETEST", "Parent", WS_OVERLAPPEDWINDOW,
@@ -241,14 +256,23 @@ static void case4(HINSTANCE inst, const char *label, int internal_paint)
     ValidateRect(g_foreground, NULL);
     ValidateRect(g_sibling, NULL);
 
-    if (!internal_paint) {
+    if (mode == 0) {
         InvalidateRect(g_foreground, NULL, FALSE);
         InvalidateRect(g_sibling, NULL, FALSE);
         ShowWindow(g_sibling, SW_HIDE);
-    } else {
+    } else if (mode == 1) {
         ShowWindow(g_sibling, SW_HIDE);
         InvalidateRect(g_foreground, NULL, FALSE);
         RedrawWindow(g_sibling, NULL, NULL, RDW_INTERNALPAINT | RDW_NOCHILDREN);
+    } else if (mode == 2) {
+        InvalidateRect(g_foreground, NULL, FALSE);
+        InvalidateRect(g_sibling, NULL, FALSE);
+        SetWindowLongA(g_sibling, GWL_STYLE,
+                       GetWindowLongA(g_sibling, GWL_STYLE) & ~WS_VISIBLE);
+    } else {
+        InvalidateRect(g_foreground, NULL, FALSE);
+        RedrawWindow(g_sibling, NULL, NULL, RDW_INTERNALPAINT | RDW_NOCHILDREN);
+        ShowWindow(g_sibling, SW_HIDE);
     }
 
     put("case4 %s sib_vis=%u\r\n", label, IsWindowVisible(g_sibling) ? 1 : 0);
@@ -259,6 +283,17 @@ static void case4(HINSTANCE inst, const char *label, int internal_paint)
     recording = 0;
     put("  after foreground=%u sibling=%u\r\n",
         is_dirty(g_foreground), is_dirty(g_sibling));
+
+    if (mode == 3) {
+        ShowWindow(g_sibling, SW_SHOW);
+        put("  after_show sibling=%u\r\n", is_dirty(g_sibling));
+        ValidateRect(g_sibling, NULL);
+        put("  after_val sibling=%u\r\n", is_dirty(g_sibling));
+        recording = 1;
+        UpdateWindow(g_sibling);
+        recording = 0;
+        put("  after_update_sib sibling=%u\r\n", is_dirty(g_sibling));
+    }
 
     DestroyWindow(g_parent);
     pump();
@@ -377,6 +412,9 @@ void __stdcall start(void)
     case2(inst, "update_parent", 0);
     case2(inst, "rdw_parent_allchildren", 1);
     case2(inst, "update_fg", 2);
+    case2_clean_fg(inst, "update_parent", 0);
+    case2_clean_fg(inst, "rdw_parent_allchildren", 1);
+    case2_clean_fg(inst, "update_fg", 2);
 
     /* Case 3 */
     case3(inst, "overlapped_update", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0);
@@ -387,6 +425,8 @@ void __stdcall start(void)
     /* Case 4 */
     case4(inst, "hidden_invalidated", 0);
     case4(inst, "hidden_internalpaint", 1);
+    case4(inst, "hidden_style_dirty", 2);
+    case4(inst, "hidden_internal_before_hide", 3);
 
     /* Case 5 */
     case5(inst);

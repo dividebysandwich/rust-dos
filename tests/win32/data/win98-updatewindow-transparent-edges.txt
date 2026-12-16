@@ -32,6 +32,29 @@ case2 rdw_parent_allchildren first=foreground
 case2 update_fg first=foreground
   before parent=1 foreground=1 fg_child=1 sibling=1
   after parent=1 foreground=1 fg_child=1 sibling=1
+case2_clean_fg update_parent first=foreground
+  before parent=1 foreground=0 fg_child=1 sibling=1
+  paint parent
+  ncpaint foreground
+  paint fg_child
+  ncpaint fg_child
+  paint sibling
+  ncpaint sibling
+  erase sibling
+  after parent=0 foreground=0 fg_child=0 sibling=0
+case2_clean_fg rdw_parent_allchildren first=foreground
+  before parent=1 foreground=0 fg_child=1 sibling=1
+  paint parent
+  ncpaint foreground
+  paint fg_child
+  ncpaint fg_child
+  paint sibling
+  ncpaint sibling
+  erase sibling
+  after parent=0 foreground=0 fg_child=0 sibling=0
+case2_clean_fg update_fg first=foreground
+  before parent=1 foreground=0 fg_child=1 sibling=1
+  after parent=1 foreground=0 fg_child=1 sibling=1
 case3 overlapped_update created=1 sib_below_fg=1 fg_vis=1 sib_vis=1
   before top_fg=1 top_sib=1
   after top_fg=1 top_sib=1
@@ -52,6 +75,16 @@ case4 hidden_internalpaint sib_vis=0
   before foreground=1 sibling=0
   paint foreground
   after foreground=0 sibling=0
+case4 hidden_style_dirty sib_vis=0
+  before foreground=1 sibling=1
+  after foreground=1 sibling=1
+case4 hidden_internal_before_hide sib_vis=0
+  before foreground=1 sibling=0
+  paint foreground
+  after foreground=0 sibling=0
+  after_show sibling=1
+  after_val sibling=0
+  after_update_sib sibling=0
 case5 internal_paint_only first=foreground
   before1 foreground=0 sibling=1
   after1 foreground=0 sibling=1
