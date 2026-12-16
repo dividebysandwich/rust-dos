@@ -35,3 +35,27 @@ The shell stays inactive at both stops.
 |---|---|---|---|
 | 4000 | 4000000000 | 396793237 | `ac753ffb57061a8685701257d0d515d0` |
 | 10000 | 10000000000 | 994118051 | `809d6267300cc8139ce68ba8c0a9876e` |
+
+## Instant Action
+
+This scene needs the console title support from #4298. It uses the same
+stock install, first disc and setup as the startup scene. It skips the
+intro, dismisses the welcome message, opens Instant Action directly
+from the base, and switches from cockpit to chase view.
+
+```sh
+python fixtures/run.py fixtures/longbow-2/instant-action.plan.json --setup builtin \
+    --exe RUST_DOS --work OUTPUT_DIRECTORY --name instant-action \
+    --arg install=INSTALLED_C --arg disc1=DISC_1_ISO
+```
+
+On the reviewed build at `66bcc93a`, the Voodoo3 draws 638,074
+triangles and makes 428,869 bus writes from 55 to 75 emulated seconds
+at 100,000 fixed cycles. Look for `GLIDE2X._grDrawPolygonVertexList`,
+`GLIDE2X._grDrawLine` and `GLIDE2X._grFogTable` in the Win32 log.
+
+| Stop (ms) | View | Picture |
+|---|---|---|
+| 55000 | Cockpit | `2beb613fd973da33e8d757f64cbac332` |
+| 65000 | Chase | `5e1b0fa10711dc06fe018b2330fcd658` |
+| 75000 | Chase | `9b78321c14bb3e849211ef44574d3639` |
