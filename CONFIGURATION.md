@@ -2223,10 +2223,11 @@ order.
   Explorer 5, under `98se` and also under `98`, which no probe covers
   (#4333), unless a program changed those values, such as an Internet
   Explorer setup: then the key stays as the program left it under every
-  setting, as long as it has `Version`, `IVer` or `Build`. Under `95` the
-  DLLs of that Internet Explorer 4 (SHLWAPI, WININET and MSXML) aren't there
-  all the same: a program that uses them needs `98`. Under `98` and `98se`
-  the built-in DLLs have the functions Windows 98 added, such as
+  setting, as long as it has `Version`, `IVer` or `Build` and doesn't hold
+  exactly the other setting's values (#4334). Under `95` the DLLs of that
+  Internet Explorer 4 (SHLWAPI, WININET and MSXML) aren't there all the
+  same: a program that uses them needs `98`. Under `98` and `98se` the
+  built-in DLLs have the functions Windows 98 added, such as
   MonitorFromWindow and GetFileAttributesExA, and there is MSIMG32.DLL, with
   AlphaBlend, GradientFill and TransparentBlt; under `95` a program that
   imports one of those doesn't start, as on Windows 95, and its message

@@ -513,18 +513,16 @@ impl Registry {
     /// the version values follow the setting. A key without `Version`,
     /// `IVer` and `Build`, as in a file saved before the key was seeded,
     /// gets the values it lacks in the probe's order, before those a
-    /// program wrote there. A key with `IVer` or `Build` and no `Version`,
-    /// as an older Internet Explorer could leave (not probed), stays. A key
-    /// that holds all of the other version's values and none of the names
-    /// that only this version's values have, as a file saved under the
-    /// other setting does, gets this version's in their place, in that
-    /// order, and keeps the values it has besides. Any other key is a
-    /// program's doing, such as an Internet Explorer installed in the
-    /// machine or a value deleted, and stays as it is: an Internet
-    /// Explorer set up under `95` could leave all of Windows 98 SE's values
-    /// there beside the IVer and ProductID of Windows 95's (not probed).
-    /// A `Version`, or the whole key, that a program deleted comes back,
-    /// as nothing tells it from a file saved before the seeding.
+    /// program wrote there. A key that holds all of the other version's
+    /// values and none of the names that only this version's values have,
+    /// as a file saved under the other setting does, gets this version's
+    /// in their place, in that order, and keeps the values it has besides.
+    /// Any other key is a program's doing and stays as it is. A program
+    /// that leaves the key in one of the first two forms finds it changed
+    /// at the next start, as nothing in the file tells its key from a
+    /// seeded one: one that deletes the key or `Version` gets the seed
+    /// back, and one that writes exactly the other version's values gets
+    /// this version's (#4334).
     fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
         let (own, other) = if version.is_98() {
             (INTERNET_EXPLORER_98, INTERNET_EXPLORER_95)
@@ -1823,12 +1821,12 @@ mod tests {
         }
     }
 
-    /// An Internet Explorer that a setup installed keeps its own values,
+    /// A key whose values a program set stays as the program left it,
     /// also where they equal some of the other version's, and a value a
     /// program deleted stays deleted.
     #[test]
     fn an_installed_internet_explorers_values_stay() {
-        let ie5 = "REGEDIT4\r\n\r\n\
+        let some = "REGEDIT4\r\n\r\n\
                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
                    \"Version\"=\"5.00.2614.3500\"\r\n\"Build\"=\"52614.3500\"\r\n";
         let ie55 = "REGEDIT4\r\n\r\n\
@@ -1839,7 +1837,7 @@ mod tests {
             lines.import(file);
             internet_explorer(&lines)
         };
-        for (file, version) in [(ie5, Win95), (ie55, Win95), (ie55, Win98Se)] {
+        for (file, version) in [(some, Win95), (ie55, Win95), (ie55, Win98Se)] {
             let registry = Registry::seeded(Some(file), version);
             assert_eq!(internet_explorer(&registry), installed(file), "{version:?}");
         }
@@ -1867,8 +1865,8 @@ mod tests {
         }
     }
 
-    /// A key with `IVer` and `Build` but no `Version`, as an older
-    /// Internet Explorer could leave, stays as it is under every setting.
+    /// A key with `IVer` and `Build` but no `Version` is a program's doing
+    /// and stays as it is under every setting.
     #[test]
     fn a_key_with_iver_and_build_stays() {
         let file = "REGEDIT4\r\n\r\n\
@@ -1884,24 +1882,26 @@ mod tests {
     }
 
     /// A program under `95` that writes all of Windows 98 SE's values over
-    /// the seed's leaves IVer and ProductID beside them, as an Internet
-    /// Explorer 5 setup could (not probed), and a program under `98se` can
-    /// add a ProductID, which only Windows 95's seed has. Neither key is
-    /// the other version's seed, so under `95` each stays as the program
-    /// left it, the first with its Internet Explorer 5, and no value is
-    /// there twice.
+    /// the seed's leaves IVer and ProductID beside them, and a program
+    /// under `98se` can add a ProductID, which only Windows 95's seed has.
+    /// Neither key is the other version's seed, so under `95` each stays
+    /// as the program left it, the first with Version 5.00.2614.3500, and
+    /// no value is there twice.
     #[test]
     fn a_key_with_values_only_this_versions_seed_has_stays() {
-        let mut ie5 = Registry::seeded(None, Win95);
-        let key = ie5.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        let mut over = Registry::seeded(None, Win95);
+        let key = over.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
         for &(name, kind, data) in INTERNET_EXPLORER_98 {
-            ie5.set_value(key, name, kind, data.to_vec());
+            over.set_value(key, name, kind, data.to_vec());
         }
         let mut added = Registry::seeded(None, Win98Se);
         let key = added.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
         let id = b"54321-OEM-0054321-54321\0".to_vec();
         added.set_value(key, "ProductID", REG_SZ, id);
-        for (what, registry) in [("IE 5 under 95", ie5), ("ProductID under 98 SE", added)] {
+        for (what, registry) in [
+            ("98 SE's over 95's", over),
+            ("ProductID under 98 SE", added),
+        ] {
             let again = Registry::seeded(Some(&registry.export()), Win95);
             let left = internet_explorer(&registry);
             assert_eq!(internet_explorer(&again), left, "{what}");
