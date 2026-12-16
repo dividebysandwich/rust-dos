@@ -2036,6 +2036,11 @@ const K_TRACK: u32 = 1;
 /// owner-drawn items (`paint_owner_drawn_bar`).
 const K_BAR: u32 = 2;
 
+/// A menu tracking loop on the calling thread, including initialization.
+pub(crate) fn tracking_on_current_thread(cpu: &Cpu) -> bool {
+    task::any_running_on_current_thread(cpu, TASK_MENU, |vars| vars.first() == Some(&K_TRACK))
+}
+
 /// The steps of tracking: going on with what is to do, and going on after
 /// CreateWindowExA, showing a popup, GetMessageA and WM_MENUCHAR.
 const S_RUN: u16 = 1;

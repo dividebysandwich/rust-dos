@@ -6857,6 +6857,7 @@ EscapeCommFunction
 FlushComm
 ExitWindowsExec
 InSendMessage
+GetSystemDebugState
 
 MODULE GDI
 SetBkColor

@@ -30,3 +30,27 @@ an ordinary visible window. The probe observes these nonzero states.
 Each condition returns to zero after its matching cleanup. The probe
 does not exercise a task without a queue or the distinct behavior of
 an `MB_SYSTEMMODAL` message box.
+
+## Scope across Win16 tasks
+
+The second probe starts a windowless Win16 helper during the owner's
+modal dialog and menu loop. The helper sees `0x08` in the other task's
+dialog, but sees zero in the other task's menu loop. The owner still
+sees its original bit after the helper returns.
+
+```sh
+rust-dos-lock shared --name probe-win16-debug-state-scope -- \
+    python ../../tools/guest_probe.py \
+    --kind windows --image w98se.img \
+    --put 'dbgcrs.exe=C:\PRB\DBGCRS.EXE' \
+    --put 'dbghelp.exe=C:\PRB\DBGHELP.EXE' \
+    --run 'C:\PRB\DBGCRS.EXE' --log 'C:\PRB\DBGCRS.TXT' --done done \
+    --out results-cross-win98se-86box.txt
+```
+
+The implementation reads menu tracking on the calling thread and
+modal dialog creation in the shared Win16 process. A modeless
+creation does not qualify as a modal dialog. Explicit Win16
+system-modal windows remain unsupported and are tracked in #4360.
+Task queue absence is unmeasured, and the task-lock control above
+does not establish any nonzero task-lock return.

@@ -486,7 +486,21 @@ static APIS: &[Api16] = &[
     // outside the call that handles it, it stays nonzero until the task
     // ends.
     win32("InSendMessage", 192, "", U, "InSendMessage", b'b'),
+    rust("GetSystemDebugState", 231, "", get_system_debug_state),
 ];
+
+/// GetSystemDebugState: Windows 98 SE reports the caller's menu loop
+/// and modal dialogs shared by Win16 tasks (probe-win16-system-debug-state).
+fn get_system_debug_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let mut state = 0;
+    if crate::win32::user32::menu::tracking_on_current_thread(cpu) {
+        state |= 0x01; // SDS_MENU
+    }
+    if crate::win32::user32::dialog::modal_dialog_running(cpu) {
+        state |= 0x08; // SDS_DIALOG
+    }
+    Some(state)
+}
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)

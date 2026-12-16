@@ -29,6 +29,7 @@ const DEF_WINDOW_PROC: u16 = 107;
 const SET_WINDOWS_HOOK_EX: u16 = 291;
 const POST_QUIT_MESSAGE: u16 = 6;
 const GET_DLG_ITEM_INT: u16 = 95;
+const GET_SYSTEM_DEBUG_STATE: u16 = 231;
 const GET_MESSAGE: u16 = 108;
 const PEEK_MESSAGE: u16 = 109;
 const POST_MESSAGE: u16 = 110;
@@ -51,6 +52,24 @@ const BS_GROUPBOX: u32 = 0x0007;
 
 /// SBM_GETRANGE as Windows 3.1 numbers it.
 const SBM_GETRANGE16: u16 = 0x0403;
+
+#[test]
+fn get_system_debug_state_ordinal_returns_zero_when_idle() {
+    // Stock Windows 98 SE returns zero in DX:AX before creating a window.
+    let mut code = Code::new();
+    code.call("USER", GET_SYSTEM_DEBUG_STATE)
+        .emit(&[
+            0x09, 0xC2, // or dx,ax
+            0xB0, 0x01, // mov al,1
+            0x74, 0x02, // jz end
+            0xB0, 0x02, // mov al,2
+        ])
+        .exit_al();
+    let (exit, log) = run_with("user_debug_state", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    });
+    assert_eq!(exit, 1, "{log}");
+}
 
 /// A program's code, and the strings that go after it.
 #[derive(Default)]
