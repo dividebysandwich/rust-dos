@@ -24,6 +24,10 @@ character for a hidden page on the page on the screen.
 
 ## Sources of evidence
 
+When another agent runs a probe, use the
+[probe briefing guidance](choosing-a-model.md#briefing-a-probe-subagent)
+for the initial assignment and any follow-up.
+
 These count as evidence of what the real system does, best first:
 
 1. A probe on the real system: a real PC, or real Windows.
