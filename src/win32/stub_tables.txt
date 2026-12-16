@@ -3157,6 +3157,7 @@ IDirectPlayLobbyX_ConnectEx
 IDirectPlayLobbyX_RegisterApplication
 IDirectPlayLobbyX_UnregisterApplication
 IDirectPlayLobbyX_WaitForConnectionSettings
+SerialConnectionDialogProc
 
 DLL SHELL32.DLL
 ShellExecuteA
@@ -8045,7 +8046,7 @@ VARS DDRAW.DLL
 IsLostCache 4096
 
 VARS DPLAYX.DLL
-providerGuids 32
+providerGuids 48
 
 VARS GLIDE3X.DLL
 context 64

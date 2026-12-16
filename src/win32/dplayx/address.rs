@@ -68,7 +68,7 @@ const DPAID_MODEM_W: Guid = Guid::new(
     0x11D0,
     [0x9C, 0x4F, 0x00, 0xA0, 0xC9, 0x05, 0x42, 0x5E],
 );
-const DPAID_COM_PORT: Guid = Guid::new(
+pub(super) const DPAID_COM_PORT: Guid = Guid::new(
     0xF2F0_CE00,
     0xE0AF,
     0x11CF,
@@ -310,6 +310,17 @@ pub(super) fn of_provider(provider: &Guid) -> Vec<u8> {
 /// its DPAID_TotalSize chunk spans, or the first chunk when there is no
 /// such size. None if it names none or can't be read.
 pub(super) fn provider_of_address(cpu: &mut Cpu, at: u32) -> Option<Guid> {
+    let at = chunk_of_address(cpu, at, DPAID_SERVICE_PROVIDER, 16)?;
+    Guid::read(cpu, at)
+}
+
+/// The data address of the first chunk with the requested kind and size.
+pub(super) fn chunk_of_address(
+    cpu: &mut Cpu,
+    at: u32,
+    wanted: Guid,
+    wanted_len: u32,
+) -> Option<u32> {
     if at == 0 || !cpu.bus.guest_probe(at, CHUNK_HEADER as usize, false) {
         return None;
     }
@@ -327,8 +338,8 @@ pub(super) fn provider_of_address(cpu: &mut Cpu, at: u32) -> Option<Guid> {
         let chunk = at + offset;
         let kind = Guid::read(cpu, chunk)?;
         let len = cpu.bus.guest_read_32(chunk + 16);
-        if kind == DPAID_SERVICE_PROVIDER && len == 16 && offset + CHUNK_HEADER + 16 <= size {
-            return Guid::read(cpu, chunk + CHUNK_HEADER);
+        if kind == wanted && len == wanted_len && len <= size - offset - CHUNK_HEADER {
+            return Some(chunk + CHUNK_HEADER);
         }
         offset = offset.checked_add(CHUNK_HEADER)?.checked_add(len)?;
     }

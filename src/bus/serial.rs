@@ -136,6 +136,7 @@ impl Bus {
             {
                 p.advance(now);
                 self.sync_serial(n);
+                crate::win32::service_directplay_serial(self, n);
             }
         }
     }

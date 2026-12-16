@@ -59,7 +59,7 @@ fn place(cpu: &Cpu) -> (Mac, u32) {
 fn plays(cpu: &mut Cpu) -> impl Iterator<Item = &mut Play> {
     let objects = cpu.bus.win32.dplay.objects.iter_mut().flatten();
     objects
-        .filter(|o| o.play.provider != 0)
+        .filter(|o| o.play.provider != 0 && o.play.provider != super::SERIAL)
         .map(|o| &mut o.play)
 }
 
@@ -67,6 +67,9 @@ fn plays(cpu: &mut Cpu) -> impl Iterator<Item = &mut Play> {
 pub fn prepare(cpu: &mut Cpu, id: usize) {
     let (node, room) = place(cpu);
     if let Some(Some(o)) = cpu.bus.win32.dplay.objects.get_mut(id) {
+        if o.play.provider == super::SERIAL {
+            return;
+        }
         o.play.node = node;
         o.play.room = room;
     }
@@ -75,32 +78,28 @@ pub fn prepare(cpu: &mut Cpu, id: usize) {
 /// Hand the objects the packets that came, let time pass for them, and
 /// send what they have to send.
 pub fn poll(cpu: &mut Cpu) {
-    if !cpu
-        .bus
-        .win32
-        .dplay
-        .objects
-        .iter()
-        .flatten()
-        .any(|o| o.play.provider != 0)
-    {
+    let network = plays(cpu).next().is_some();
+    if !network && !cpu.bus.win32.dplay.serial.iter().any(Option::is_some) {
         return;
     }
-    let packets: Vec<(Mac, Vec<u8>)> = match cpu.bus.net.ipx.as_mut() {
-        Some(ipx) => {
-            // The driver drops its sockets when no program is left; the
-            // socket opens again for those that go on.
-            ipx.open_host_socket(SOCKET);
-            let mut packets = Vec::new();
-            ipx.host_inbox.retain_mut(|p| {
-                if p.socket == SOCKET {
-                    packets.push((p.from, std::mem::take(&mut p.data)));
-                }
-                p.socket != SOCKET
-            });
-            packets
+    let packets: Vec<(Mac, Vec<u8>)> = if network {
+        match cpu.bus.net.ipx.as_mut() {
+            Some(ipx) => {
+                // The driver drops its sockets when no program is left.
+                ipx.open_host_socket(SOCKET);
+                let mut packets = Vec::new();
+                ipx.host_inbox.retain_mut(|p| {
+                    if p.socket == SOCKET {
+                        packets.push((p.from, std::mem::take(&mut p.data)));
+                    }
+                    p.socket != SOCKET
+                });
+                packets
+            }
+            None => cpu.bus.win32.dplay.local.packets.drain(..).collect(),
         }
-        None => cpu.bus.win32.dplay.local.packets.drain(..).collect(),
+    } else {
+        Vec::new()
     };
     let (node, room) = place(cpu);
     let now = cpu.bus.clock.now_micros();
@@ -109,6 +108,18 @@ pub fn poll(cpu: &mut Cpu) {
         play.room = room;
         for (from, packet) in &packets {
             play.handle(*from, packet, now);
+        }
+        play.tick(now);
+        play.flush(now);
+    }
+    let state = &mut cpu.bus.win32.dplay;
+    for channel in state.serial.iter_mut().flatten() {
+        let Some(Some(owner)) = state.objects.get_mut(channel.owner) else {
+            continue;
+        };
+        let play = &mut owner.play;
+        for (from, packet) in channel.packets() {
+            play.handle(from, &packet, now);
         }
         play.tick(now);
         play.flush(now);
@@ -134,11 +145,25 @@ pub fn settle(cpu: &mut Cpu) {
     let mut packets = Vec::new();
     let mut signal = Vec::new();
     let mut released = Vec::new();
-    for o in cpu.bus.win32.dplay.objects.iter_mut().flatten() {
+    let state = &mut cpu.bus.win32.dplay;
+    for (id, object) in state.objects.iter_mut().enumerate() {
+        let Some(o) = object else { continue };
+        if o.play.provider == super::SERIAL {
+            if let Some(channel) = state.serial.iter_mut().flatten().find(|c| c.owner == id) {
+                for (_, data) in o.play.outbox.drain(..) {
+                    channel.send(&data);
+                }
+            } else {
+                o.play.outbox.clear();
+            }
+        }
         packets.append(&mut o.play.outbox);
         signal.append(&mut o.play.signal);
         let pid = o.pid;
         released.extend(o.play.released.drain(..).map(|(e, h)| (pid, e, h)));
+    }
+    for port in 0..4 {
+        super::serial::service(&mut cpu.bus, port);
     }
     let (node, _) = place(cpu);
     match cpu.bus.net.ipx.as_mut() {

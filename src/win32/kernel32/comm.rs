@@ -171,6 +171,7 @@ crate::state_fields!(Waiting {
 /// Whether a Win32 program has port `n` open.
 pub(crate) fn is_open(bus: &Bus, n: usize) -> bool {
     bus.win32.comm.iter().any(|p| p.id as usize == n)
+        || crate::win32::dplayx::serial_is_open(bus, n)
 }
 
 /// Whether CreateFileA may open port `n`: the error it fails with, for a
