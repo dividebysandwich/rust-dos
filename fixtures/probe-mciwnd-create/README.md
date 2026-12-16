@@ -1,16 +1,17 @@
-# MCIWnd CreateWindow lpParam, source/dest rects, and timers on Windows 98 SE
+# MCIWnd WM_CREATE lpCreateParams, rect, and timer messages on Windows 98 SE
 
-Air Commanders (1995) (`PLAYER07.EXE`, Win16) creates `MCIWndClass`
-windows directly with `CreateWindow("MCIWndClass", ..., lpParam = filename)`
-and drives playback with `MCIWNDM_GET_SOURCE`, `MCIWNDM_PUT_SOURCE`,
-`MCIWNDM_GET_DEST`, `MCIWNDM_PUT_DEST`, and the active/inactive timer
-messages. These probes observe both 16-bit (`MSVIDEO.DLL`) and 32-bit
-(`MSVFW32.DLL`) behaviour on Windows 98 SE.
+Air Commanders (1995) (`PLAYER07.EXE`, Win16) creates its intro video
+window directly via `CreateWindow("MCIWndClass", ..., lpParam = filename)`
+instead of `MCIWndCreate`, then queries `MCIWNDM_GETDEVICEID`,
+`MCIWNDM_GET_SOURCE`, `MCIWNDM_GET_DEST`, and the active/inactive update
+timers. This probe verifies `WM_CREATE`, autosizing, zoom, rect messages
+(and direct `MCI_PUT` on non-positive extents), and update timer messages
+in both 16-bit (`prb16.c`) and 32-bit (`prb32.c`) Windows 98 SE.
 
 ## Repeating the reference run
 
-Build `prb16.c` (16-bit) and `prb32.c` (32-bit) with Open Watcom 2.0 and
-run both on Windows 98 SE in 86Box via `tools/guest_probe.py`:
+Build `prb16.c` (Win16) and `prb32.c` (Win32) with Open Watcom 2.0 and run
+each on Windows 98 SE in 86Box via `tools/guest_probe.py`:
 
 ```sh
 wcl -bt=windows -l=windows -zW prb16.c mmsystem.lib
@@ -20,13 +21,12 @@ rust-dos-lock shared --name probe-mciwnd-create -- \
     --kind windows --image w98se.img \
     --put 'prb16.exe=C:\PRB\PRBMCI16.EXE' \
     --put 'prb32.exe=C:\PRB\PRBMCI32.EXE' \
-    --run 'C:\PRB\PRBMCI16.EXE' --log 'C:\PRB\PRBMCI16.TXT' --done done \
-    --out results-win98se-86box.txt
+    ...
 ```
 
-(Run `PRBMCI32.EXE` in the same session after `PRBMCI16.EXE` writes
-`C:\PRB\T.AVI`, `W.AVI`, and `T.WAV`, or via a launcher that appends
-`PRBMCI16.TXT` and `PRBMCI32.TXT` into one file.)
+`prb16.c` writes minimal valid `16x12` (`C:\PRB\T.AVI`), `160x2`
+(`C:\PRB\W.AVI`), and PCM `.WAV` (`C:\PRB\T.WAV`) files before testing.
+`results-win98se-86box.txt` concatenates both logs verbatim.
 
 ## Results
 
@@ -34,30 +34,46 @@ rust-dos-lock shared --name probe-mciwnd-create -- \
   opens `T.AVI` during `WM_CREATE` in both Win16 and Win32 (`dev_nz=1`,
   `src=0,0,16,12`). A missing file (`NOPE.AVI`) or empty string (`""`)
   still returns a valid `HWND` with `dev=0`.
-- Autosizing: opening a narrow `16x12` AVI without `MCIWNDF_NOAUTOSIZEWINDOW`
-  applies a 104-px minimum client width floor before zoom (borderless
-  `cli=104,12`; `WS_BORDER` `cli=104,12, win=106,14`; `MCIWNDM_SETZOOM(200)`
-  scales to `cli=208,24, win=210,26`), while a wider `160x2` AVI yields
-  `cli=160,2`, and `MCIWNDF_NOAUTOSIZEWINDOW` keeps the caller's size
-  (`cli=20,20, dst=0,0,20,20`).
+- Autosizing and zoom: opening a narrow `16x12` AVI without
+  `MCIWNDF_NOAUTOSIZEWINDOW` applies a 104-px minimum client width floor
+  before zoom only (not re-applied after zoom):
+  - `T.AVI` (`16x12`) at 100%: borderless `cli=104,12`, `WS_BORDER`
+    `cli=104,12, win=106,14`.
+  - `T.AVI` at 200%: `cli=208,24, win=210,26`.
+  - `T.AVI` at 50%: `cli=52,6, dst=0,0,52,6`.
+  - `W.AVI` (`160x2`) at 100%: `cli=160,2`; at 50%: `cli=80,1, dst=0,0,80,1`.
+  - `MCIWNDF_NOAUTOSIZEWINDOW` keeps the caller's size (`cli=20,20,
+    dst=0,0,20,20`).
 - `MCIWNDM_GET_SOURCE` and `MCIWNDM_GET_DEST` return `0` and fill a
   `RECT` (`[left, top, right, bottom]`), converting to/from MCI's
   `[x, y, width, height]`: after `PUT_DEST(1, 2, 17, 14)`,
   `mciSendCommand(dev, MCI_WHERE, MCI_DGV_WHERE_DESTINATION, ...)` reports
   `xywh=1,2,16,12` and `GET_DEST` reports `1,2,17,14`; after
   `PUT_SOURCE(2, 2, 10, 8)`, `MCI_WHERE` reports `xywh=2,2,8,6` and
-  `GET_SOURCE` reports `2,2,10,8`. For inverted rects (`10,10,2,2`),
-  `MCIAVI` substitutes positive extents (`src=10,10,16,12`, `dst=10,10,50,40`);
-  `MCIWndProc` itself forwards `[l, t, r - l, b - t]` to `MCI_PUT`, and
-  `MCIAVI`'s non-positive `MCI_PUT` clamping belongs in `mci::video::put`
-  rather than `MCIWndProc`.
+  `GET_SOURCE` reports `2,2,10,8`.
+- Non-positive extents in direct `mciSendCommand(dev, MCI_PUT, ...)` and
+  `MCIWNDM_PUT_SOURCE`/`PUT_DEST` produce identical results in Win16 and
+  Win32 (probing from distinct prior rects `src=0,0,6,4` in `16x12` AVI
+  and `dst=1,2,17,14` in `40x30` client):
+  - `MCI_DGV_PUT_SOURCE`: origins at or past media extent (`20,20`) return
+    `282` (`MCIERR_OUTOFRANGE`) and keep `0,0,6,4`; otherwise non-positive
+    width/height is replaced per-axis with remaining media extent (`mw - x`,
+    `mh - y`): `inv` `(2,2,-1,-1)` and `zero` `(2,2,0,0)` -> `2,2,14,10`,
+    `neg_h` `(2,2,8,-1)` -> `2,2,8,10`, `neg_w` `(2,2,-1,6)` -> `2,2,14,6`.
+  - `MCI_DGV_PUT_DESTINATION`: non-positive width/height is replaced
+    per-axis with the current destination width/height (`16x12`):
+    `inv` and `zero` -> `2,2,16,12`, `neg_h` -> `2,2,8,12`, `neg_w` ->
+    `2,2,16,6`, `past` `(20,20,-10,-10)` -> `20,20,16,12`.
 - `MoveWindow` after `PUT_DEST` resets the destination rectangle to the
   client area (`0,0,40,30`), while `PUT_SOURCE` leaves client size
   unchanged (`cli=40,30`). With `MCIWNDF_NOAUTOSIZEMOVIE` (alone or
-  combined with `MCIWNDF_NOAUTOSIZEWINDOW`, probed at default 100% zoom),
-  `open()` locks the initial destination rect to `0,0,104,12`, and `MoveWindow`
-  keeps the destination rectangle fixed both before (`0,0,104,12`) and after
-  (`1,2,17,14`) an explicit `PUT_DEST`.
+  combined with `MCIWNDF_NOAUTOSIZEWINDOW`), `open()` and `MCIWNDM_SETZOOM`
+  both set the destination rect to the zoomed min-floored movie size
+  (`0,0,104,12` at 100%, `0,0,208,24` at 200% both before `MCIWNDM_OPENA`
+  in Win32 and after open in Win16/Win32, including `cli=40,30 dst=0,0,208,24`
+  with both flags set), while `MoveWindow` keeps the destination rectangle
+  fixed both before (`0,0,104,12`) and after (`1,2,17,14`) an explicit
+  `PUT_DEST`.
 - On an open non-video `.WAV` device, `GET_SOURCE` and `GET_DEST` both
   zero the caller's `RECT` (`0,0,0,0`) and return `0`, while `PUT_SOURCE`
   and `PUT_DEST` both return `261` (`MCIERR_UNRECOGNIZED_COMMAND`).
@@ -80,12 +96,9 @@ rust-dos-lock shared --name probe-mciwnd-create -- \
 ## API references
 
 - Microsoft Platform SDK / Win32 API Reference, Multimedia -> Video for
-  Windows -> MCIWnd Window Class -> MCIWnd Reference: `MCIWNDM_OPEN` /
-  `MCIWndOpenDialog` (`-1` open-dialog sentinel), `MCIWNDM_GET_SOURCE`,
-  `MCIWNDM_PUT_SOURCE`, `MCIWNDM_GET_DEST`, `MCIWNDM_PUT_DEST`,
-  `MCIWNDM_SETTIMERS`, `MCIWNDM_SETACTIVETIMER`,
-  `MCIWNDM_SETINACTIVETIMER`, `MCIWNDM_GETACTIVETIMER`,
-  `MCIWNDM_GETINACTIVETIMER`, `MCIWNDF_NOAUTOSIZEMOVIE`, and
-  `MCI_DGV_RECT_PARMS`.
-- Unprobed edge case (`lpCreateParams == -1` on `WM_CREATE`, guarded by
-  analogy with `MCIWNDM_OPEN`) is tracked in #4312.
+  Windows -> MCIWnd Window Class -> MCIWnd Reference (`MCIWNDM_OPEN`,
+  `MCIWndOpenDialog`, `MCIWNDM_GET_SOURCE`, `MCIWNDM_PUT_SOURCE`,
+  `MCIWNDM_GET_DEST`, `MCIWNDM_PUT_DEST`, `MCIWNDM_SETTIMERS`,
+  `MCIWNDM_SETACTIVETIMER`, `MCIWNDM_SETINACTIVETIMER`,
+  `MCIWNDM_GETACTIVETIMER`, `MCIWNDM_GETINACTIVETIMER`,
+  `MCIWNDF_NOAUTOSIZEMOVIE`, `MCI_DGV_RECT_PARMS`).

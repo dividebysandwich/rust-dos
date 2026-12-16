@@ -15,12 +15,17 @@
 #define MCIWNDM_PUT_SOURCE       (WM_USER + 141)
 #define MCIWNDM_GET_DEST         (WM_USER + 142)
 #define MCIWNDM_PUT_DEST         (WM_USER + 143)
+#define MCIWNDM_OPENA            (WM_USER + 153)
 #define MCIWNDF_NOAUTOSIZEWINDOW 0x0001
 #define MCIWNDF_NOPLAYBAR        0x0002
 #define MCIWNDF_NOAUTOSIZEMOVIE  0x0004
 #define MCIWNDF_NOMENU           0x0008
 #define MCIWNDF_NOERRORDLG       0x4000
+#define MCI_PUT                  0x0842
 #define MCI_WHERE                0x0843
+#define MCI_DGV_RECT             0x00010000UL
+#define MCI_DGV_PUT_SOURCE       0x00020000UL
+#define MCI_DGV_PUT_DEST         0x00040000UL
 #define MCI_DGV_WHERE_SOURCE     0x00020000UL
 #define MCI_DGV_WHERE_DEST       0x00040000UL
 
@@ -155,17 +160,59 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "w32_after_put_src: src=%ld,%ld,%ld,%ld cli=%ld,%ld\n",
             rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, rc.right, rc.bottom);
 
-    /* Invalid/inverted rect on open AVI + readback */
-    rsrc.left = 10; rsrc.top = 10; rsrc.right = 2; rsrc.bottom = 2;
-    ret = SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
-    ret2 = SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rsrc);
-    rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 99;
-    rdst.left = rdst.top = rdst.right = rdst.bottom = 99;
-    SendMessageA(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)&rsrc);
-    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
-    fprintf(f, "w32_inv_rect: putsrc=%ld putdst=%ld src=%ld,%ld,%ld,%ld dst=%ld,%ld,%ld,%ld\n",
-            (long)ret, (long)ret2, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom,
-            rdst.left, rdst.top, rdst.right, rdst.bottom);
+    /* Non-positive rects: compare direct MCI_PUT vs MCIWNDM_PUT_SOURCE/PUT_DEST
+       after distinct prior rects: src=(0,0,6,4) in 16x12 AVI, dst=(1,2,17,14) in 40x30 client. */
+    {
+        static const struct { const char *name; int l, t, r, b; } cases[] = {
+            {"inv",   2,  2,  1,  1},
+            {"zero",  2,  2,  2,  2},
+            {"neg_h", 2,  2, 10,  1},
+            {"neg_w", 2,  2,  1,  8},
+            {"past", 20, 20, 10, 10},
+        };
+        int ci;
+        for (ci = 0; ci < 5; ci++) {
+            rsrc.left = 0; rsrc.top = 0; rsrc.right = 6; rsrc.bottom = 4;
+            rdst.left = 1; rdst.top = 2; rdst.right = 17; rdst.bottom = 14;
+            SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
+            SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rdst);
+
+            memset(&rp, 0, sizeof(rp));
+            rp.rc.left = cases[ci].l; rp.rc.top = cases[ci].t;
+            rp.rc.right = cases[ci].r - cases[ci].l;
+            rp.rc.bottom = cases[ci].b - cases[ci].t;
+            merr = mciSendCommandA(dev, MCI_PUT, MCI_DGV_RECT | MCI_DGV_PUT_SOURCE, (DWORD)&rp);
+            memset(&rp, 0, sizeof(rp));
+            mciSendCommandA(dev, MCI_WHERE, MCI_DGV_WHERE_SOURCE, (DWORD)&rp);
+            fprintf(f, "w32_mciput_src_%s: err=%lu xywh=%ld,%ld,%ld,%ld\n",
+                    cases[ci].name, (unsigned long)merr, rp.rc.left, rp.rc.top, rp.rc.right, rp.rc.bottom);
+
+            memset(&rp, 0, sizeof(rp));
+            rp.rc.left = cases[ci].l; rp.rc.top = cases[ci].t;
+            rp.rc.right = cases[ci].r - cases[ci].l;
+            rp.rc.bottom = cases[ci].b - cases[ci].t;
+            merr = mciSendCommandA(dev, MCI_PUT, MCI_DGV_RECT | MCI_DGV_PUT_DEST, (DWORD)&rp);
+            memset(&rp, 0, sizeof(rp));
+            mciSendCommandA(dev, MCI_WHERE, MCI_DGV_WHERE_DEST, (DWORD)&rp);
+            fprintf(f, "w32_mciput_dst_%s: err=%lu xywh=%ld,%ld,%ld,%ld\n",
+                    cases[ci].name, (unsigned long)merr, rp.rc.left, rp.rc.top, rp.rc.right, rp.rc.bottom);
+
+            rsrc.left = 0; rsrc.top = 0; rsrc.right = 6; rsrc.bottom = 4;
+            rdst.left = 1; rdst.top = 2; rdst.right = 17; rdst.bottom = 14;
+            SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
+            SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rdst);
+            rsrc.left = cases[ci].l; rsrc.top = cases[ci].t;
+            rsrc.right = cases[ci].r; rsrc.bottom = cases[ci].b;
+            ret = SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
+            ret2 = SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rsrc);
+            SendMessageA(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)&rsrc);
+            SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+            fprintf(f, "w32_wndput_%s: sret=%ld dret=%ld src=%ld,%ld,%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+                    cases[ci].name, (long)ret, (long)ret2,
+                    rsrc.left, rsrc.top, rsrc.right, rsrc.bottom,
+                    rdst.left, rdst.top, rdst.right, rdst.bottom);
+        }
+    }
 
     /* Timer persistence across MCI_CLOSE (both active and inactive) */
     SendMessageA(w2, MCIWNDM_SETACTIVETIMER, 333, 0);
@@ -189,9 +236,14 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     GetWindowRect(w2, &rdst);
     fprintf(f, "w32_border_zoom200: cli=%ld,%ld win=%ld,%ld\n",
             rc.right, rc.bottom, rdst.right - rdst.left, rdst.bottom - rdst.top);
+    SendMessageA(w2, MCIWNDM_SETZOOM, 0, 50);
+    GetClientRect(w2, &rc);
+    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_border_zoom50: cli=%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+            rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     DestroyWindow(w2);
 
-    /* MCIWNDF_NOAUTOSIZEMOVIE */
+    /* MCIWNDF_NOAUTOSIZEMOVIE: open -> MoveWindow, PUT_DEST -> MoveWindow, and zoom != 100 */
     w2 = CreateWindowA("MCIWndClass", "",
                        WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEMOVIE | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
                        0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.AVI");
@@ -203,14 +255,36 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     MoveWindow(w2, 0, 0, 50, 40, FALSE);
     SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
     fprintf(f, "w32_noautosizemovie_move2: dst=%ld,%ld,%ld,%ld\n", rdst.left, rdst.top, rdst.right, rdst.bottom);
+    SendMessageA(w2, MCIWNDM_SETZOOM, 0, 200);
+    GetClientRect(w2, &rc);
+    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_noautosizemovie_zoom200_after: cli=%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+            rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     DestroyWindow(w2);
 
-    /* Wide 160x2 AVI autosize and non-video WAV GET/PUT source+dest */
+    /* MCIWNDF_NOAUTOSIZEMOVIE: SETZOOM(200) before open */
+    w2 = CreateWindowA("MCIWndClass", "",
+                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEMOVIE | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                       0, 0, 0, 0, parent, NULL, hInst, NULL);
+    SendMessageA(w2, MCIWNDM_SETZOOM, 0, 200);
+    SendMessageA(w2, MCIWNDM_OPENA, 0, (LPARAM)"C:\\PRB\\T.AVI");
+    GetClientRect(w2, &rc);
+    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_noautosizemovie_zoom200_before: cli=%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+            rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
+    DestroyWindow(w2);
+
+    /* Wide 160x2 AVI autosize (100% and 50%) and non-video WAV GET/PUT source+dest */
     w2 = CreateWindowA("MCIWndClass", "",
                        WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
                        0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\W.AVI");
     GetClientRect(w2, &rc);
     fprintf(f, "w32_wide_avi: cli=%ld,%ld\n", rc.right, rc.bottom);
+    SendMessageA(w2, MCIWNDM_SETZOOM, 0, 50);
+    GetClientRect(w2, &rc);
+    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_wide_avi_zoom50: cli=%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+            rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     DestroyWindow(w2);
 
     w2 = CreateWindowA("MCIWndClass", "",
@@ -264,6 +338,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     SendMessageA(w5, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
     fprintf(f, "w32_noautosize_both_move: dst=%ld,%ld,%ld,%ld\n",
             rdst.left, rdst.top, rdst.right, rdst.bottom);
+    SendMessageA(w5, MCIWNDM_SETZOOM, 0, 200);
+    GetClientRect(w5, &rc);
+    SendMessageA(w5, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_noautosize_both_zoom200: cli=%ld,%ld dst=%ld,%ld,%ld,%ld\n",
+            rc.right, rc.bottom, rdst.left, rdst.top, rdst.right, rdst.bottom);
     if (w5) DestroyWindow(w5);
 
     /* SEH check of lParam == 0 on empty and open AVI windows */

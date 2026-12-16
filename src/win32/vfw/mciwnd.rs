@@ -306,30 +306,33 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
     if res != 0 {
         return res;
     }
-    // With MCIWNDF_NOAUTOSIZEMOVIE, lock the initial destination rect on open
-    // to the movie's min-floored size so later MoveWindow calls keep it fixed
-    // (fixtures/probe-mciwnd-create: probed at default 100% zoom).
+    put_zoomed_dest(cpu, hwnd);
+    0
+}
+
+/// Set the destination rect to the zoomed movie size when
+/// MCIWNDF_NOAUTOSIZEMOVIE is set (fixtures/probe-mciwnd-create:
+/// open() and MCIWNDM_SETZOOM both apply the zoomed dest size even when
+/// MCIWNDF_NOAUTOSIZEMOVIE and MCIWNDF_NOAUTOSIZEWINDOW are set).
+fn put_zoomed_dest(cpu: &mut Cpu, hwnd: u32) {
     if let Some(i) = device(cpu, hwnd)
         && is_video(cpu, i)
         && let Some(win) = cpu.bus.win32.user.window(hwnd)
         && win.style & MCIWNDF_NOAUTOSIZEMOVIE != 0
+        && let Some((cw, ch)) = movie_client_size(cpu, hwnd, i)
     {
-        let [_, _, w, h] = mci::device(cpu, i).video.source;
-        if w > 0 && h > 0 {
-            let mut p = Parms {
-                rect: [0, 0, w.max(MIN_AUTOSIZE_WIDTH), h],
-                ..Parms::default()
-            };
-            mci::device_command(
-                cpu,
-                i,
-                video::MCI_PUT,
-                video::MCI_DGV_RECT | video::MCI_DGV_PUT_DESTINATION,
-                &mut p,
-            );
-        }
+        let mut p = Parms {
+            rect: [0, 0, cw, ch],
+            ..Parms::default()
+        };
+        mci::device_command(
+            cpu,
+            i,
+            video::MCI_PUT,
+            video::MCI_DGV_RECT | video::MCI_DGV_PUT_DESTINATION,
+            &mut p,
+        );
     }
-    0
 }
 
 /// Whether the device `i` shows pictures.
@@ -702,7 +705,11 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         MCIWNDM_SETZOOM => {
             set_extra(cpu, hwnd, ZOOM, lparam);
-            autosize(cpu, hwnd)
+            let res = autosize(cpu, hwnd);
+            if res == 0 {
+                put_zoomed_dest(cpu, hwnd);
+            }
+            res
         }
         MCIWNDM_GETZOOM => zoom(cpu, hwnd),
         MCIWNDM_SETVOLUME => {

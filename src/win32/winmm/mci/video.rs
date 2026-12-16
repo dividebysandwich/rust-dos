@@ -1341,10 +1341,33 @@ fn put(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     }
     if flags & MCI_DGV_PUT_SOURCE != 0 {
         let whole = media(cpu, i).map_or([0; 4], |m| [0, 0, m.width as i32, m.height as i32]);
-        video(cpu, i).source = rect.unwrap_or(whole);
+        video(cpu, i).source = match rect {
+            Some([x, y, w, h]) => {
+                // Windows 98 SE MCIAVI rejects source origins at or past the
+                // media extent with MCIERR_OUTOFRANGE (282) and replaces
+                // non-positive width/height with the remaining extent
+                // (fixtures/probe-mciwnd-create).
+                let [_, _, mw, mh] = whole;
+                if x >= mw || y >= mh {
+                    return MCIERR_OUTOFRANGE;
+                }
+                let w = if w <= 0 { mw - x } else { w };
+                let h = if h <= 0 { mh - y } else { h };
+                [x, y, w, h]
+            }
+            None => whole,
+        };
     }
     if flags & MCI_DGV_PUT_DESTINATION != 0 {
-        video(cpu, i).dest = rect;
+        video(cpu, i).dest = rect.map(|[x, y, w, h]| {
+            // Windows 98 SE MCIAVI replaces non-positive destination
+            // width/height with the current destination extent
+            // (fixtures/probe-mciwnd-create).
+            let [_, _, cur_w, cur_h] = video(cpu, i).dest.unwrap_or_else(|| client(cpu, i));
+            let w = if w <= 0 { cur_w } else { w };
+            let h = if h <= 0 { cur_h } else { h };
+            [x, y, w, h]
+        });
     }
     video(cpu, i).drawn = None;
     0
