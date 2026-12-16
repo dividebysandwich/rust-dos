@@ -542,3 +542,101 @@ fn mciwnd_create_window_opens_lpparam_and_thunks_rects() {
     );
     assert_eq!(exit, 1, "{log}");
 }
+
+/// A private class may shadow the built-in MCIWnd class. Its create
+/// parameter and application message must retain the caller's values.
+#[test]
+fn local_mciwnd_name_preserves_win16_parameters() {
+    let mut code = Code::new();
+
+    code.emit(&[
+        0x83, 0xEC, 0x1A, // sub sp,26: WNDCLASS
+        0x8B, 0xDC, // mov bx,sp
+        0x36, 0xC7, 0x07, 0, 0, // style: local class
+    ]);
+    let proc = code.here() + 4;
+    code.emit(&[
+        0x36, 0xC7, 0x47, 0x02, 0, 0, // proc offset
+        0x36, 0x8C, 0x4F, 0x04, // proc segment: CS
+        0x36, 0x89, 0x7F, 0x0A, // instance: DI
+    ]);
+    for offset in [6, 8, 12, 14, 16, 18, 20] {
+        code.emit(&[0x36, 0xC7, 0x47, offset, 0, 0]);
+    }
+    let registered_name = code.here() + 4;
+    code.emit(&[
+        0x36, 0xC7, 0x47, 0x16, 0, 0, // name offset
+        0x36, 0x8C, 0x4F, 0x18, // name segment: CS
+        0x16, 0x53, // push ss; push bx
+    ]);
+    code.call("USER", 57).emit(&[0x83, 0xC4, 0x1A]); // RegisterClass
+    code.emit(&[0x09, 0xC0, 0x75, 0x06, 0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0xA3, lo(FILE), hi(FILE)]); // save the atom
+    code.call("MSVIDEO", 251);
+    expect_ax(&mut code, 1, 2);
+
+    let name = code.here() + 2;
+    for by_atom in [false, true] {
+        if by_atom {
+            code.push(0).emit(&[0xFF, 0x36, lo(FILE), hi(FILE)]);
+        } else {
+            code.push_far(0);
+        }
+        code.push(0).push(0).push(0x8000).push(0); // title, WS_POPUP
+        for value in [0, 0, 10, 10, 0, 0] {
+            code.push(value); // position, size, parent, menu
+        }
+        code.emit(&[0x57]) // instance: DI
+            .push(0x1234)
+            .push(0x5678)
+            .call("USER", 41); // CreateWindow
+        code.emit(&[0x09, 0xC0, 0x75, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
+        code.emit(&[0x50, 0x50]) // keep one copy of the window handle
+            .push(0x0481)
+            .push(0)
+            .push(0xABCD)
+            .push(0xEF01)
+            .call("USER", 111); // SendMessage
+        expect_dx_ax(&mut code, 0xABCD_EF01, 5);
+        code.call("USER", 53); // DestroyWindow
+    }
+    code.emit(&[0xB0, 1]).exit_al();
+
+    let name_at = code.here();
+    code.emit(b"MCIWndClass\0");
+    code.patch(registered_name, name_at);
+    code.patch(name, name_at);
+    code.patch(proc, code.here());
+    code.emit(&[
+        0x55, 0x8B, 0xEC, // push bp; mov bp,sp
+        0x83, 0x7E, 0x0C, 0x01, // WM_CREATE?
+        0x74, 0x17, // yes: check CREATESTRUCT
+        0x81, 0x7E, 0x0C, 0x81, 0x04, // private message?
+        0x75, 0x0A, // no: DefWindowProc
+        0x8B, 0x46, 0x06, 0x8B, 0x56, 0x08, // return lParam in DX:AX
+        0x5D, 0xCA, 0x0A, 0,
+        0x5D, // pop bp
+    ]);
+    let user = code.module("USER");
+    let at = code.here() + 1;
+    code.emit(&[0xEA, 0xFF, 0xFF, 0, 0]); // jmp far DefWindowProc
+    code.fixup(
+        at,
+        rust_dos_ne::ADDR_FARPTR,
+        rust_dos_ne::Target::Ordinal { module: user, ordinal: 107 },
+    );
+    code.emit(&[
+        0xC4, 0x5E, 0x06, // les bx,[bp+6]: CREATESTRUCT
+        0x26, 0x81, 0x3F, 0x78, 0x56, // low word of lpCreateParams
+        0x75, 0x10,
+        0x26, 0x81, 0x7F, 0x02, 0x34, 0x12, // high word
+        0x75, 0x08,
+        0x31, 0xC0, 0x31, 0xD2, 0x5D, 0xCA, 0x0A, 0, // return 0
+        0xB8, 0xFF, 0xFF, 0x99, 0x5D, 0xCA, 0x0A, 0, // fail creation
+    ]);
+
+    let (exit, log) = run_with("vfw16_mciwnd_local", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+    });
+    assert_eq!(exit, 1, "{log}");
+}

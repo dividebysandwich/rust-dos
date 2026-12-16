@@ -116,7 +116,7 @@ fn dll_index() -> usize {
 }
 
 /// The window procedure's address, in the running process's image.
-fn proc_address(cpu: &Cpu) -> u32 {
+pub(crate) fn proc_address(cpu: &Cpu) -> u32 {
     let index = super::msvfw32::api_index("MCIWndProc");
     crate::win32::stub_tables::address(cpu, dll_index(), index)
 }
@@ -324,7 +324,7 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
 /// the window resized).
 fn put_zoomed_dest(cpu: &mut Cpu, hwnd: u32) {
     if let Some(i) = device(cpu, hwnd)
-        && is_video(cpu, i)
+        && mci::device(cpu, i).kind == video::AVI_VIDEO
         && let Some((cw, ch)) = movie_client_size(cpu, hwnd, i)
     {
         let mut p = Parms {
@@ -357,10 +357,11 @@ fn close(cpu: &mut Cpu, hwnd: u32) {
     set_extra(cpu, hwnd, DEVICE, 0);
 }
 
-/// The zoomed client size of a video device, applying Windows 98 SE's
-/// 104-px minimum width floor before zoom (fixtures/probe-mciwnd-create).
+/// The zoomed client size of a video device. AVIVideo applies Windows
+/// 98 SE's 104-px width floor (fixtures/probe-mciwnd-create).
 fn movie_client_size(cpu: &mut Cpu, hwnd: u32, i: usize) -> Option<(i32, i32)> {
-    let (w, h) = if mci::device(cpu, i).kind == video::AVI_VIDEO {
+    let avi = mci::device(cpu, i).kind == video::AVI_VIDEO;
+    let (w, h) = if avi {
         // Win98 SE zoom uses the AVI's full size after PUT_SOURCE.
         let media = video::media(cpu, i)?;
         (media.width as i32, media.height as i32)
@@ -378,7 +379,8 @@ fn movie_client_size(cpu: &mut Cpu, hwnd: u32, i: usize) -> Option<(i32, i32)> {
         z => z.min(MAX_ZOOM),
     };
     let scaled = |n: i32| (n as i64 * zoom / 100) as i32;
-    Some((scaled(w.max(MIN_AUTOSIZE_WIDTH)), scaled(h)))
+    let w = if avi { w.max(MIN_AUTOSIZE_WIDTH) } else { w };
+    Some((scaled(w), scaled(h)))
 }
 
 /// Size the window to its picture at its zoom, unless its style says
@@ -480,17 +482,15 @@ fn get_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
     if !cpu.bus.guest_probe(lparam, 16, true) {
         return None;
     }
-    let Some(i) = device(cpu, hwnd) else {
-        return Some(0);
-    };
-    // Non-video devices (e.g. waveaudio) zero the caller's RECT and return 0
-    // (fixtures/probe-mciwnd-create).
-    if !is_video(cpu, i) {
+    // Win98 SE writes the RECT on an empty window, but its values have
+    // no defined geometry. Use an empty rectangle, also the result
+    // probed for open non-video devices (fixtures/probe-mciwnd-create).
+    let Some(i) = device(cpu, hwnd).filter(|&i| is_video(cpu, i)) else {
         for idx in 0..4u32 {
             cpu.bus.guest_write_32(lparam.wrapping_add(4 * idx), 0);
         }
         return Some(0);
-    }
+    };
     let mut p = Parms::default();
     let err = mci::device_command(cpu, i, video::MCI_WHERE, flag, &mut p);
     if err == 0 {
@@ -565,7 +565,7 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // area unless MCIWNDF_NOAUTOSIZEMOVIE is set (fixtures/probe-mciwnd-create).
         message::WM_SIZE => {
             if let Some(i) = device(cpu, hwnd)
-                && is_video(cpu, i)
+                && mci::device(cpu, i).kind == video::AVI_VIDEO
                 && cpu
                     .bus
                     .win32

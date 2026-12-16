@@ -26,11 +26,11 @@
 //! SetWindowTextA, MoveWindow) send its window procedures messages, so
 //! a command that makes one returns `NEEDS_CALL`; the function that ran
 //! it makes the call (`call_step`) and runs again, and the command then
-//! finds what the call returned (`made`). Each thread keeps its own
-//! calls. The open of a device that reads its file with mmio makes calls
-//! into WINMM the same way, to read it through the program's I/O
-//! procedure (`read_element`). Closing posts the window WM_CLOSE, which
-//! destroys it.
+//! finds what the call returned (`made`). Each invocation keeps its
+//! own calls, even when a window procedure calls MCI again. A device
+//! that opens a file through mmio calls WINMM the same way to use the
+//! program's I/O procedure (`read_element`). Closing posts WM_CLOSE to
+//! destroy the window.
 //!
 //! A save state keeps where the device is, not the file: it is read
 //! again when it is next wanted. A file the program's I/O procedure read
@@ -253,7 +253,11 @@ pub struct Calls {
     /// and its bytes, kept from when mmioOpenA read them until the
     /// command runs again after its mmioClose (`super::read_element`).
     pub element: Since<{ super::PROCEDURE_SAVED }, Option<(String, Arc<Vec<u8>>)>>,
+    stack: Since<CALL_STACK_SAVED, u32>,
 }
+
+/// The save format that records the invocation's stack address.
+pub const CALL_STACK_SAVED: u16 = 193;
 
 /// The bytes of a call's scratch space for its strings.
 const SCRATCH: u32 = 1024;
@@ -262,15 +266,20 @@ fn video(cpu: &mut Cpu, i: usize) -> &mut Video {
     &mut device(cpu, i).video
 }
 
-/// The running thread's calls, made empty if it has none.
+/// The current invocation's calls, made empty if it has none.
 pub(super) fn calls(cpu: &mut Cpu) -> &mut Calls {
+    calls_at(cpu, cpu.esp())
+}
+
+fn calls_at(cpu: &mut Cpu, stack: u32) -> &mut Calls {
     let tid = user32::current_tid(cpu);
     let list = &mut mci(cpu).calls;
-    let k = match list.iter().position(|c| c.tid == tid) {
+    let k = match list.iter().position(|c| c.tid == tid && *c.stack == stack) {
         Some(k) => k,
         None => {
             list.push(Calls {
                 tid,
+                stack: Since(stack),
                 ..Calls::default()
             });
             list.len() - 1
@@ -309,25 +318,51 @@ pub fn made_any(cpu: &mut Cpu) -> bool {
     !calls(cpu).made.is_empty()
 }
 
-/// The running thread's command is done: the calls it made are
-/// forgotten.
+/// Forget only the completed invocation's calls.
 pub fn command_done(cpu: &mut Cpu) {
+    command_done_at(cpu, cpu.esp());
+}
+
+/// Drop the invocation even after a call has set up a different stack.
+pub(super) fn command_done_at(cpu: &mut Cpu, stack: u32) {
     let tid = user32::current_tid(cpu);
-    mci(cpu).calls.retain(|c| c.tid != tid);
+    mci(cpu).calls.retain(|c| c.tid != tid || *c.stack != stack);
 }
 
 /// The function that ran a command that returned NEEDS_CALL makes the
 /// call (its handler returns this), and then runs again.
 pub fn make_call(cpu: &mut Cpu) -> Option<u32> {
-    task::start(cpu, task::MCI_CALL, Vec::new(), SCRATCH)
+    let stack = cpu.esp();
+    let result = task::start(cpu, task::MCI_CALL, vec![stack], SCRATCH);
+    if cpu.bus.guest_faulted() {
+        command_done_at(cpu, stack);
+    }
+    result
 }
 
 /// The task of `make_call`.
 pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let stack = if let Some(&stack) = t.vars.first() {
+        stack
+    } else {
+        // Old states kept only one continuation per thread. Its task
+        // still records the original stack, so recover the key here.
+        let stack = t.resume.1;
+        let tid = user32::current_tid(cpu);
+        if let Some(calls) = mci(cpu)
+            .calls
+            .iter_mut()
+            .find(|c| c.tid == tid && *c.stack == 0)
+        {
+            *calls.stack = stack;
+        }
+        t.set(0, stack);
+        stack
+    };
     match t.step {
         0 => {
-            let Some(call) = calls(cpu).next.clone() else {
-                command_done(cpu);
+            let Some(call) = calls_at(cpu, stack).next.clone() else {
+                command_done_at(cpu, stack);
                 return Next::Done(MCIERR_INTERNAL);
             };
             // The strings go to the scratch space, one after another.
@@ -337,7 +372,7 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             for (k, s) in &call.strings {
                 let len = (s.len() as u32 + 1).min(room);
                 if write_text(cpu, at, len, s).is_none() {
-                    command_done(cpu);
+                    command_done_at(cpu, stack);
                     return Next::Done(MCIERR_INTERNAL);
                 }
                 if let Some(a) = args.get_mut(*k as usize) {
@@ -348,7 +383,7 @@ pub fn call_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::call(call.target, &args, 1)
         }
         _ => {
-            let calls = calls(cpu);
+            let calls = calls_at(cpu, stack);
             if let Some(call) = calls.next.take() {
                 calls.made.push((call, value));
             }
@@ -1725,7 +1760,8 @@ crate::state_fields!(Calls {
     tid,
     made,
     next,
-    element
+    element,
+    stack
 } skip {
     media
 });

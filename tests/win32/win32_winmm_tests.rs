@@ -3857,7 +3857,7 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         a.call(l.import(4))?;
 
         // Bit 7: CreateWindowExA with missing file still returns valid HWND with dev=0,
-        // and GET_SOURCE / GET_DEST return 0 cleanly without overwriting RECT_BUF with garbage.
+        // and GET_SOURCE / GET_DEST return an empty rectangle.
         a.push(l.at(NOPE) as i32)?;
         a.push(0)?;
         a.push(0)?;
@@ -3877,13 +3877,18 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
         a.test(eax, eax)?;
         a.jne(no_hwnd)?;
-        a.cmp(dword_ptr(l.at(RECT_BUF)), 0x1111_1111)?;
-        a.jne(no_hwnd)?;
+        for offset in [0, 4, 8, 12] {
+            a.cmp(dword_ptr(l.at(RECT_BUF + offset)), 0)?;
+            a.jne(no_hwnd)?;
+        }
+        poison_rect(a)?;
         send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
         a.test(eax, eax)?;
         a.jne(no_hwnd)?;
-        a.cmp(dword_ptr(l.at(RECT_BUF)), 0x1111_1111)?;
-        a.jne(no_hwnd)?;
+        for offset in [0, 4, 8, 12] {
+            a.cmp(dword_ptr(l.at(RECT_BUF + offset)), 0)?;
+            a.jne(no_hwnd)?;
+        }
         a.or(ebx, 1 << 7)?;
         a.set_label(&mut no_hwnd)?;
         a.nop()?;
@@ -3896,6 +3901,113 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
     let mut cpu = machine("mciwnd_create_open", CORES[0], &files, |_| {});
     run_to_exit(&mut cpu, 20_000, |_| {});
     assert_eq!(cpu.errorlevel, 0xFF, "{:?}", printed(&cpu));
+}
+
+/// While a movie opens, creating its child video window notifies the
+/// parent. That handler can open another MCIWnd on the same thread.
+#[test]
+fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
+    const CLASS: u32 = 0x00;
+    const STATIC: u32 = 0x10;
+    const CLIP: u32 = 0x20;
+    const COUNT: u32 = 0x30;
+    const INNER: u32 = 0x34;
+    const OUTER: u32 = 0x38;
+    const WM_PARENTNOTIFY: i32 = 0x0210;
+    const WM_CREATE: i32 = 1;
+    const MCIWNDM_GETDEVICEID: i32 = 0x0464;
+    const WS_POPUP: i32 = 0x8000_0000_u32 as i32;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const STYLE: i32 = 0x400A;
+
+    let mut data = vec![0; 0x3C];
+    put(&mut data, CLASS as usize, b"MCIWndClass\0");
+    put(&mut data, STATIC as usize, b"Static\0");
+    put(&mut data, CLIP as usize, b"C:\\CLIP.AVI\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndRegisterClass"]),
+        ("USER32.dll", &["CreateWindowExA", "SetWindowLongA", "SendMessageA"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        let create_mciwnd = |a: &mut CodeAssembler, style, parent, id| {
+            a.push(l.at(CLIP) as i32)?;
+            a.push(0)?;
+            a.push(id)?;
+            a.push(parent)?;
+            for value in [32, 32, 0, 0, style, 0, l.at(CLASS) as i32, 0] {
+                a.push(value)?;
+            }
+            a.call(l.import(2))
+        };
+        let mut after_proc = a.create_label();
+        let mut return_zero = a.create_label();
+        a.call(after_proc)?;
+        // The call above pushes the address of this stdcall WndProc.
+        a.cmp(dword_ptr(esp + 8), WM_PARENTNOTIFY)?;
+        a.jne(return_zero)?;
+        // The inner video window has ID 0. Our outer MCIWnd has ID 7.
+        a.cmp(dword_ptr(esp + 12), WM_CREATE)?;
+        a.jne(return_zero)?;
+        a.inc(dword_ptr(l.at(COUNT)))?;
+        a.cmp(dword_ptr(l.at(COUNT)), 1)?;
+        a.jne(return_zero)?;
+        create_mciwnd(a, WS_POPUP | STYLE, 0, 0)?;
+        a.mov(dword_ptr(l.at(INNER)), eax)?;
+        a.set_label(&mut return_zero)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+
+        a.set_label(&mut after_proc)?;
+        a.pop(ebx)?;
+        a.call(l.import(1))?;
+        call(
+            a,
+            l.import(2),
+            &[0, l.at(STATIC) as i32, 0, WS_POPUP, 0, 0, 320, 240, 0, 0, 0, 0],
+        )?;
+        let mut fail = a.create_label();
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(esi, eax)?;
+        a.push(ebx)?;
+        a.push(-4)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        a.push(l.at(CLIP) as i32)?;
+        a.push(0)?;
+        a.push(7)?;
+        a.push(esi)?;
+        for value in [32, 32, 0, 0, WS_CHILD | STYLE, 0, l.at(CLASS) as i32, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(dword_ptr(l.at(OUTER)), eax)?;
+        a.cmp(dword_ptr(l.at(COUNT)), 1)?;
+        a.jne(fail)?;
+        for window in [INNER, OUTER] {
+            a.mov(ecx, dword_ptr(l.at(window)))?;
+            a.test(ecx, ecx)?;
+            a.je(fail)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(MCIWNDM_GETDEVICEID)?;
+            a.push(ecx)?;
+            a.call(l.import(4))?;
+            a.test(eax, eax)?;
+            a.je(fail)?;
+        }
+        call(a, l.import(0), &[0])?;
+        a.set_label(&mut fail)?;
+        call(a, l.import(0), &[1])?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine("mciwnd_nested_create", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0, "{:?}", printed(&cpu));
 }
 
 /// Magic: The Gathering's intro (MTGSHELL) plays a movie in its window

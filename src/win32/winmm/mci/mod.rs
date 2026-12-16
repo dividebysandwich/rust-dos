@@ -953,10 +953,11 @@ pub fn mci_send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// made, the call is made and the function runs again; else what it
 /// returns.
 pub fn with_calls(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> Option<u32>) -> Option<u32> {
+    let stack = cpu.esp();
     match f(cpu) {
         Some(video::NEEDS_CALL) => video::make_call(cpu),
         r => {
-            video::command_done(cpu);
+            video::command_done_at(cpu, stack);
             r
         }
     }

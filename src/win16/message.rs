@@ -360,18 +360,11 @@ fn control_msg16(cpu: &Cpu, hwnd: u32, msg: u32) -> u32 {
 /// Whether the message targets an MCIWndClass window or MCIWndProc
 /// (directly or through CallWindowProc from a 16-bit subclass).
 fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
-    let name = crate::win32::vfw::mciwnd::CLASS;
-    let user = &cpu.bus.win32.user;
-    if target != 0
-        && user
-            .classes
-            .iter()
-            .flatten()
-            .any(|c| c.proc == target && c.name.eq_ignore_ascii_case(name))
-    {
-        return true;
-    }
-    crate::win32::user32::class::of(user, hwnd).is_some_and(|c| c.name.eq_ignore_ascii_case(name))
+    let proc = crate::win32::vfw::mciwnd::proc_address(cpu);
+    proc != 0
+        && (target == proc
+            || crate::win32::user32::class::of(&cpu.bus.win32.user, hwnd)
+                .is_some_and(|class| class.proc == proc))
 }
 
 /// MCIWnd messages handled by `win32::vfw::mciwnd` whose 16-bit lParam

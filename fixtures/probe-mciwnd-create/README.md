@@ -107,8 +107,9 @@ define and read `C:\PRB\PRBMCI16.TXT`.
   zero the caller's `RECT` (`0,0,0,0`) and return `0`, while `PUT_SOURCE`
   and `PUT_DEST` both return `261` (`MCIERR_UNRECOGNIZED_COMMAND`).
 - On an empty window (`dev=0`), `GET_SOURCE`/`GET_DEST` return `0` and
-  change the caller's sentinel rectangle. rust-dos returns 0 and keeps
-  that rectangle intact. `PUT_SOURCE`/`PUT_DEST` return `0`.
+  change the caller's sentinel rectangle. rust-dos returns success and
+  writes an empty rectangle because there is no defined geometry.
+  `PUT_SOURCE`/`PUT_DEST` return `0`.
 - Passing `lParam == 0` (`NULL`) to `MCIWNDM_GET_SOURCE`, `PUT_SOURCE`,
   `GET_DEST`, or `PUT_DEST` faults (`fault=1` under SEH in `prb32.c`) on
   both empty and open windows.
