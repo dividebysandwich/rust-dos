@@ -130,6 +130,23 @@ pub const fn win32(
     }
 }
 
+pub const fn win32_cdecl(
+    name: &'static str,
+    ordinal: u16,
+    args: &'static str,
+    dll: &'static str,
+    function: &'static str,
+    ret: u8,
+) -> Api16 {
+    Api16 {
+        name,
+        ordinal,
+        args,
+        conv: Conv16::Cdecl,
+        run: Run::Win32(dll, function, ret),
+    }
+}
+
 pub const fn value(name: &'static str, ordinal: u16, f: fn(&Cpu) -> u16) -> Api16 {
     Api16 {
         name,

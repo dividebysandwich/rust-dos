@@ -38,11 +38,14 @@ use crate::win32::winmm::{read_string, write_text};
 /// The class's name.
 pub const CLASS: &str = "MCIWndClass";
 
-/// The window's extra bytes: the device's id (0 for none) and the zoom in
-/// percent (0 until the window is set up, which reads as 100).
+/// The window's extra bytes: Windows 98 SE's MCIWndClass has 4 bytes
+/// (fixtures/probe-win16-mciwnd), so new windows pack device id (u16)
+/// and zoom (u16) into 4 bytes while older 8-byte save states keep
+/// their two dwords at offsets 0 and 4.
 const DEVICE: usize = 0;
 const ZOOM: usize = 4;
-const EXTRA: u32 = 8;
+const EXTRA: u32 = 4;
+const MCIERR_MISSING_DEVICE_NAME: u32 = 292;
 
 /// The MCIWNDF_ styles, in the low word of the window's style.
 const MCIWNDF_NOAUTOSIZEWINDOW: u32 = 0x0001;
@@ -119,13 +122,19 @@ fn register(cpu: &mut Cpu) {
     let made = Some(class::Class {
         atom,
         name: CLASS.to_string(),
-        style: class::CS_DBLCLKS | class::CS_GLOBALCLASS,
+        // Windows 98 SE registers MCIWndClass with style 402Bh and
+        // hbrBackground = COLOR_WINDOW + 1 (fixtures/probe-win16-mciwnd).
+        style: class::CS_VREDRAW
+            | class::CS_HREDRAW
+            | class::CS_DBLCLKS
+            | class::CS_OWNDC
+            | class::CS_GLOBALCLASS,
         proc,
         wnd_extra: EXTRA,
         instance: DLL.base,
         cursor,
-        // COLOR_BTNFACE + 1.
-        background: 16,
+        // COLOR_WINDOW + 1.
+        background: 6,
         global: true,
         pid,
         ..class::Class::default()
@@ -161,6 +170,10 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             WS_OVERLAPPEDWINDOW | window::WS_VISIBLE
         };
     }
+    // Both 16-bit MSVIDEO._MCIWndCreate and 32-bit MSVFW32.MCIWndCreateA
+    // unconditionally add WS_CLIPCHILDREN | WS_CLIPSIBLINGS, unlike direct
+    // CreateWindow("MCIWndClass", ...) (fixtures/probe-win16-mciwnd).
+    style |= window::WS_CLIPCHILDREN | window::WS_CLIPSIBLINGS;
     // A child's place and size are its parent's to give: it takes the
     // picture's size once the file is open.
     let place = if style & window::WS_CHILD != 0 {
@@ -186,22 +199,38 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(hwnd)
 }
 
-/// A dword of the window's extra bytes.
+/// Read a field (`DEVICE` or `ZOOM`) from the window's extra bytes:
+/// 2-byte slots in 4-byte extra data, or 4-byte slots in older 8-byte
+/// save states.
 fn extra(cpu: &Cpu, hwnd: u32, at: usize) -> u32 {
-    cpu.bus
-        .win32
-        .user
-        .window(hwnd)
-        .and_then(|w| w.extra.get(at..at + 4))
-        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    let Some(w) = cpu.bus.win32.user.window(hwnd) else {
+        return 0;
+    };
+    if w.extra.len() >= 8 {
+        w.extra
+            .get(at..at + 4)
+            .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    } else {
+        let off = if at == DEVICE { 0 } else { 2 };
+        w.extra
+            .get(off..off + 2)
+            .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]) as u32)
+    }
 }
 
 fn set_extra(cpu: &mut Cpu, hwnd: u32, at: usize, value: u32) {
-    if let Some(b) = user32::user(cpu)
-        .window_mut(hwnd)
-        .and_then(|w| w.extra.get_mut(at..at + 4))
-    {
-        b.copy_from_slice(&value.to_le_bytes());
+    let Some(w) = user32::user(cpu).window_mut(hwnd) else {
+        return;
+    };
+    if w.extra.len() >= 8 {
+        if let Some(b) = w.extra.get_mut(at..at + 4) {
+            b.copy_from_slice(&value.to_le_bytes());
+        }
+    } else {
+        let off = if at == DEVICE { 0 } else { 2 };
+        if let Some(b) = w.extra.get_mut(off..off + 2) {
+            b.copy_from_slice(&(value as u16).to_le_bytes());
+        }
     }
 }
 
@@ -344,6 +373,17 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             close(cpu, hwnd);
             defwnd::def_window_proc(cpu, args)
         }
+        // Pure queries never make USER32 calls; running them outside
+        // `mci::with_calls` keeps a nested query from a subclass's WM_SIZE
+        // handler from clearing an outer MCI_OPEN/MCIWNDM_SETZOOM call list.
+        MCIWNDM_GETDEVICEID
+        | MCIWNDM_GETPOSITIONA
+        | MCIWNDM_GETSTART
+        | MCIWNDM_GETLENGTH
+        | MCIWNDM_GETEND
+        | MCIWNDM_GETMODEA
+        | MCIWNDM_GETZOOM
+        | MCIWNDM_GETVOLUME => command(cpu, args),
         MCIWNDM_GETDEVICEID..=MCIWNDM_LAST | MCI_FIRST..=MCI_LAST => {
             mci::with_calls(cpu, |cpu| command(cpu, args))
         }
@@ -358,8 +398,17 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let Some(i) = device(cpu, hwnd) else {
         return Some(match msg {
+            // Probed on Windows 98 SE (fixtures/probe-win16-mciwnd):
+            // empty MCIWnd returns 0 for device id, start, length, end,
+            // close, and Win32 MCI_OPEN; empty string for position/mode.
+            MCIWNDM_GETDEVICEID | MCIWNDM_GETSTART | MCIWNDM_GETLENGTH | MCIWNDM_GETEND
+            | mci::MCI_CLOSE | mci::MCI_OPEN => 0,
+            MCIWNDM_GETPOSITIONA => {
+                give_text(cpu, lparam, wparam, "")?;
+                0
+            }
             MCIWNDM_GETMODEA => {
-                give_text(cpu, lparam, wparam, "not ready")?;
+                give_text(cpu, lparam, wparam, "")?;
                 mci::MCI_MODE_NOT_READY
             }
             MCIWNDM_GETZOOM => zoom(cpu, hwnd),
@@ -379,6 +428,9 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(match msg {
         MCIWNDM_GETDEVICEID => mci::device(cpu, i).id,
         MCIWNDM_OPENA => open_named(cpu, hwnd, lparam)?,
+        // 32-bit MSVFW32 ignores MCI_OPEN both when empty and when open
+        // (fixtures/probe-win16-mciwnd).
+        mci::MCI_OPEN => 0,
         mci::MCI_CLOSE => {
             close(cpu, hwnd);
             0
@@ -446,6 +498,9 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// asks for an open dialog, which this window doesn't show: it opens
 /// nothing, as a cancelled dialog does, and the log says so.
 fn open_named(cpu: &mut Cpu, hwnd: u32, at: u32) -> Option<u32> {
+    if at == 0 {
+        return Some(MCIERR_MISSING_DEVICE_NAME);
+    }
     if at == u32::MAX {
         cpu.bus
             .log_string("[W32] MCIWnd: no open dialog is shown; nothing is opened");

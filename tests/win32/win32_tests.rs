@@ -17862,6 +17862,181 @@ fn a_program_catches_its_cxx_exceptions() {
     assert_eq!(code, 0);
 }
 
+/// MSVCRT's `_chkesp`, as code built with Visual C++'s /GZ calls it,
+/// with the flags of a comparison of ESP. A bit each in the exit code,
+/// as Windows 98 SE does (fixtures/probe-msvcrt-chkesp):
+/// 1   with ZF set, EAX, EBX, ECX, EDX, ESI, EDI, EBP and ESP kept
+/// 2   with ZF set, ZF still set after it
+/// 4   with ZF clear, EXCEPTION_BREAKPOINT, which the unhandled exception
+///     filter takes before the code after the call runs
+/// 8   the context's ESP 24 bytes below the return address
+/// 16  the context's EBP 4 bytes below it
+/// 32  after the filter continues, only its edit to ECX reaches the
+///     caller, and ESP stays the same on both calls
+/// 64  the call returns the context's arithmetic flags, including any
+///     edits by the filter
+/// 128 on entry to the filter the context has PF from its EBP's low
+///     byte and the other arithmetic flags are clear
+#[test]
+fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["SetUnhandledExceptionFilter", "ExitProcess"]),
+        ("MSVCRT.dll", &["_chkesp"]),
+    ];
+    const KEPT: [(AsmRegister32, u32); 7] = [
+        (eax, 0xA0A0_A0A0),
+        (ebx, 0xB0B0_B0B0),
+        (ecx, 0xC0C0_C0C0),
+        (edx, 0xD0D0_D0D0),
+        (esi, 0x5151_5151),
+        (edi, 0xD1D1_D1D1),
+        (ebp, 0xE0E0_E0E0),
+    ];
+    // The filter changes these six x86 CONTEXT registers on its second call.
+    const CONTEXT_REGS: [u32; 6] = [0x9C, 0xA0, 0xA4, 0xA8, 0xAC, 0xB0];
+    const EDITED_REG: u32 = 0x1234_5678;
+    const EDITED_FLAGS: i32 = 0x891;
+    const CONTEXT_EBP: u32 = 0xB4;
+    const CONTEXT_EFLAGS: u32 = 0xC0;
+    const CONTEXT_ESP: u32 = 0xC4;
+    const ARITHMETIC: i32 = 0x8D5;
+    let program = program(BASE, false, imports, &[0; 12], |a, l| {
+        let (bits, saved_esp, edit_context) = (l.at(0), l.at(4), l.at(8));
+        // The arithmetic flags of `test` on the context's EBP, 8 bytes
+        // below the saved ESP, in `register`.
+        let expected_flags = |a: &mut CodeAssembler, register: AsmRegister32| {
+            a.mov(register, dword_ptr(saved_esp))?;
+            a.sub(register, 8)?;
+            a.test(register, register)?;
+            a.pushfd()?;
+            a.pop(register)?;
+            a.and(register, ARITHMETIC)
+        };
+        let mut over_filter = a.create_label();
+        // The filter, whose address the CALL over it pushes as
+        // SetUnhandledExceptionFilter's argument. It checks the
+        // exception and the context and lets the program go on.
+        a.call(over_filter)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(ecx, dword_ptr(eax))?;
+        a.mov(edx, dword_ptr(eax + 4))?;
+        for (check, bit) in [(0, 4), (1, 8), (2, 16), (3, 128)] {
+            let mut skip = a.create_label();
+            match check {
+                0 => a.cmp(dword_ptr(ecx), 0x8000_0003u32 as i32)?,
+                1 => {
+                    a.mov(eax, dword_ptr(saved_esp))?;
+                    a.sub(eax, 28)?;
+                    a.cmp(dword_ptr(edx + CONTEXT_ESP), eax)?
+                }
+                2 => {
+                    a.mov(eax, dword_ptr(saved_esp))?;
+                    a.sub(eax, 8)?;
+                    a.cmp(dword_ptr(edx + CONTEXT_EBP), eax)?
+                }
+                _ => {
+                    expected_flags(a, ecx)?;
+                    a.mov(eax, dword_ptr(edx + CONTEXT_EFLAGS))?;
+                    a.and(eax, ARITHMETIC)?;
+                    a.cmp(eax, ecx)?
+                }
+            }
+            a.jne(skip)?;
+            a.or(dword_ptr(bits), bit)?;
+            a.set_label(&mut skip)?;
+        }
+        let mut continue_execution = a.create_label();
+        a.cmp(dword_ptr(edit_context), 0)?;
+        a.je(continue_execution)?;
+        for offset in CONTEXT_REGS {
+            a.mov(dword_ptr(edx + offset), EDITED_REG)?;
+        }
+        a.and(dword_ptr(edx + CONTEXT_EFLAGS), !ARITHMETIC)?;
+        a.or(dword_ptr(edx + CONTEXT_EFLAGS), EDITED_FLAGS)?;
+        a.set_label(&mut continue_execution)?;
+        a.mov(eax, -1)?; // EXCEPTION_CONTINUE_EXECUTION
+        a.ret_1(4)?;
+        a.set_label(&mut over_filter)?;
+        a.call(l.import(0))?;
+        // Save flags immediately, then check ESP and every register the
+        // caller sees, including the filter's edit to ECX when enabled.
+        let call = |a: &mut CodeAssembler, zero: bool, edited: bool, kept: i32| {
+            a.push(ebp)?;
+            a.mov(dword_ptr(saved_esp), esp)?;
+            for (register, value) in KEPT {
+                a.mov(register, value)?;
+            }
+            if zero {
+                a.cmp(esi, esi)?;
+            } else {
+                a.test(esp, esp)?;
+                a.stc()?;
+            }
+            a.call(l.import(2))?;
+            a.pushfd()?;
+            let mut changed = a.create_label();
+            for (register, value) in KEPT {
+                let expected = if edited && register == ecx {
+                    EDITED_REG
+                } else {
+                    value
+                };
+                a.cmp(register, expected as i32)?;
+                a.jne(changed)?;
+            }
+            a.lea(eax, dword_ptr(esp + 4))?;
+            a.cmp(eax, dword_ptr(saved_esp))?;
+            a.jne(changed)?;
+            a.or(dword_ptr(bits), kept)?;
+            a.set_label(&mut changed)
+        };
+        // ZF set: it returns with the registers and flags as they were.
+        call(a, true, false, 1)?;
+        let mut not_zero = a.create_label();
+        a.popfd()?;
+        a.jne(not_zero)?;
+        a.or(dword_ptr(bits), 2)?;
+        a.set_label(&mut not_zero)?;
+        a.pop(ebp)?;
+        // ZF clear: the breakpoint, the filter, then the return.
+        call(a, false, false, 32)?;
+        let mut flags_wrong = a.create_label();
+        expected_flags(a, ecx)?;
+        a.mov(eax, dword_ptr(esp))?;
+        a.and(eax, ARITHMETIC)?;
+        a.cmp(eax, ecx)?;
+        a.jne(flags_wrong)?;
+        a.or(dword_ptr(bits), 64)?;
+        a.set_label(&mut flags_wrong)?;
+        a.popfd()?;
+        a.pop(ebp)?;
+
+        let mut exit = a.create_label();
+        a.cmp(dword_ptr(bits), 255)?;
+        a.jne(exit)?;
+        // Rerun the two return checks with context edits, after all
+        // checks from the first two calls have passed.
+        a.and(dword_ptr(bits), !(32 | 64))?;
+        a.mov(dword_ptr(edit_context), 1)?;
+        call(a, false, true, 32)?;
+        let mut edited_flags_wrong = a.create_label();
+        a.mov(eax, dword_ptr(esp))?;
+        a.and(eax, ARITHMETIC)?;
+        a.cmp(eax, EDITED_FLAGS)?;
+        a.jne(edited_flags_wrong)?;
+        a.or(dword_ptr(bits), 64)?;
+        a.set_label(&mut edited_flags_wrong)?;
+        a.popfd()?;
+        a.pop(ebp)?;
+        a.set_label(&mut exit)?;
+        a.push(dword_ptr(bits))?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let (code, text) = run("chkesp", program);
+    assert_eq!(code, 255, "the checks that failed: {:08b} {}", !code, text);
+}
+
 /// A program whose functions make their frames with MSVCRT's
 /// `_EH_prolog`, as Visual C++ 6 builds them. It prints in hex the bits
 /// of what held:

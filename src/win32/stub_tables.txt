@@ -663,6 +663,7 @@ TlsAllocInternal
 TlsFreeInternal
 ThunkInitLS
 CreatePipe
+GetConsoleTitleA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -1344,6 +1345,7 @@ iostream: underflow
 iostream: pbackfail
 iostream: doallocate
 _getdiskfree
+_chkesp
 
 DLL USER32.DLL
 RegisterClassA
