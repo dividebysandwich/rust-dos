@@ -209,6 +209,18 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "same_draw_after_hdc_ys4_ok=%d\n", (int)ok);
     log_px(f, "same_draw_after_hdc_ys4", GetPixel(dc, 4, 2));
 
+    /* DDF_SAME_DRAW right after 16x16 setup: test -1 first (before any 12x4 call) */
+    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
+    pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
+    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
+    ok = pDraw(hdd, dc, 0, 0, -1, -1, &bih_12x8, short_buf.bits, 0, 0, -1, -1, DDF_SAME_DRAW_VAL);
+    fprintf(f, "same_draw_12x8_neg1_first_ok=%d\n", (int)ok);
+    log_px(f, "same_draw_12x8_neg1_first_4_2", GetPixel(dc, 4, 2));
+    log_px(f, "same_draw_12x8_neg1_first_4_6", GetPixel(dc, 4, 6));
+    log_px(f, "same_draw_12x8_neg1_first_14_2", GetPixel(dc, 14, 2));
+    log_px(f, "same_draw_12x8_neg1_first_4_10", GetPixel(dc, 4, 10));
+    log_px(f, "same_draw_12x8_neg1_first_4_14", GetPixel(dc, 4, 14));
+
     /* DDF_SAME_DRAW right after 16x16 setup with 12x8 DIB on WHITE dc + CYAN guard */
     PatBlt(dc, 0, 0, 32, 32, WHITENESS);
     pDraw(hdd, dc, 0, 0, 16, 16, &bih, bits24, 0, 0, 16, 16, 0);
@@ -228,6 +240,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     ok = pDraw(hdd, dc, 0, 0, -1, -1, &bih_12x8, short_buf.bits, 0, 0, -1, -1, DDF_SAME_DRAW_VAL);
     fprintf(f, "same_draw_12x8_neg1_ok=%d\n", (int)ok);
     log_px(f, "same_draw_12x8_neg1_4_2", GetPixel(dc, 4, 2));
+    log_px(f, "same_draw_12x8_neg1_4_6", GetPixel(dc, 4, 6));
     log_px(f, "same_draw_12x8_neg1_14_2", GetPixel(dc, 14, 2));
     log_px(f, "same_draw_12x8_neg1_4_10", GetPixel(dc, 4, 10));
     log_px(f, "same_draw_12x8_neg1_4_14", GetPixel(dc, 4, 14));
@@ -255,6 +268,20 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     ok = pDraw(hdd, dc, 0, 0, 0, 0, NULL, NULL, 0, 0, 0, 0, DDF_UPDATE_VAL);
     fprintf(f, "upd_after_dontdraw_ok=%d\n", (int)ok);
     log_px(f, "upd_after_dontdraw", GetPixel(dc, 4, 4));
+    /* DDF_UPDATE destination origin (xDst, yDst): draw BR at (8,8,8,8), then update at (0,0) and (16,0) */
+    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
+    pDraw(hdd, dc, 8, 8, 8, 8, &bih, bits4q, 8, 8, 8, 8, 0);
+    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
+    ok = pDraw(hdd, dc, 0, 0, 0, 0, NULL, NULL, 0, 0, 0, 0, DDF_UPDATE_VAL);
+    fprintf(f, "upd_org_0_0_ok=%d\n", (int)ok);
+    log_px(f, "upd_org_0_0_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "upd_org_0_0_12_12", GetPixel(dc, 12, 12));
+    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
+    ok = pDraw(hdd, dc, 16, 0, 0, 0, NULL, NULL, 0, 0, 0, 0, DDF_UPDATE_VAL);
+    fprintf(f, "upd_org_16_0_ok=%d\n", (int)ok);
+    log_px(f, "upd_org_16_0_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "upd_org_16_0_12_12", GetPixel(dc, 12, 12));
+    log_px(f, "upd_org_16_0_20_4", GetPixel(dc, 20, 4));
 
     /* Top-down DIB (biHeight = -16): pre=YELLOW, bits top 8=GREEN, bot 8=MAGENTA, post=CYAN */
     memset(&bih_td, 0, sizeof(bih_td));
@@ -291,7 +318,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     log_px(f, "td24_ys8", GetPixel(dc, 4, 4));
     pClose(hdd_td);
 
-    /* Compressed 16-bit Microsoft Video 1 (CRAM) 16x16 keyframe + DDF_UPDATE */
+    /* Compressed 16-bit Microsoft Video 1 (CRAM) 16x16 keyframe + 4-quadrant DDF_UPDATE */
     bi_cram = bi8;
     bi_cram.h.biBitCount = 16;
     bi_cram.h.biClrUsed = 0;
@@ -321,14 +348,43 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     ok = pDraw(hdd_cram, dc, 0, 0, 16, 8, &bi_cram.h, cram_frame, 0, 8, 16, 8, 0);
     fprintf(f, "cram16_ys8_ok=%d\n", (int)ok);
     log_px(f, "cram16_ys8", GetPixel(dc, 4, 4));
+    /* 4-quadrant 16x16 CRAM frame (4x4 blocks, bottom-up):
+       rows 0..1 cols 0..1 = BL BLUE (0x801F), cols 2..3 = BR YELLOW (0xFFE0),
+       rows 2..3 cols 0..1 = TL RED  (0xFC00), cols 2..3 = TR GREEN  (0x83E0). */
+    for (y = 0; y < 4; y++) {
+        for (x = 0; x < 4; x++) {
+            unsigned short c;
+            int bi_idx = y * 4 + x;
+            if (y < 2 && x < 2)      c = 0x801F; /* BL BLUE */
+            else if (y < 2)          c = 0xFFE0; /* BR YELLOW */
+            else if (x < 2)          c = 0xFC00; /* TL RED */
+            else                     c = 0x83E0; /* TR GREEN */
+            cram_frame[2 * bi_idx]     = (unsigned char)(c & 0xFF);
+            cram_frame[2 * bi_idx + 1] = (unsigned char)(c >> 8);
+        }
+    }
     PatBlt(dc, 0, 0, 32, 32, WHITENESS);
-    ok = pDraw(hdd_cram, dc, 0, 0, 16, 8, NULL, NULL, 0, 0, 16, 8, DDF_UPDATE_VAL);
-    fprintf(f, "cram16_upd_ys0_ok=%d\n", (int)ok);
-    log_px(f, "cram16_upd_ys0", GetPixel(dc, 4, 4));
+    pDraw(hdd_cram, dc, 0, 0, 8, 8, &bi_cram.h, cram_frame, 8, 8, 8, 8, 0);
+    log_px(f, "cram4q_br_draw", GetPixel(dc, 4, 4));
     PatBlt(dc, 0, 0, 32, 32, WHITENESS);
     ok = pDraw(hdd_cram, dc, 0, 0, 0, 0, NULL, NULL, 0, 0, 0, 0, DDF_UPDATE_VAL);
-    fprintf(f, "cram16_upd_zeros_ok=%d\n", (int)ok);
-    log_px(f, "cram16_upd_zeros", GetPixel(dc, 4, 4));
+    fprintf(f, "cram4q_upd_zeros_ok=%d\n", (int)ok);
+    log_px(f, "cram4q_upd_zeros_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "cram4q_upd_zeros_12_4", GetPixel(dc, 12, 4));
+    log_px(f, "cram4q_upd_zeros_4_12", GetPixel(dc, 4, 12));
+    log_px(f, "cram4q_upd_zeros_12_12", GetPixel(dc, 12, 12));
+    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
+    ok = pDraw(hdd_cram, dc, 0, 0, 16, 16, NULL, NULL, 8, 8, 8, 8, DDF_UPDATE_VAL);
+    fprintf(f, "cram4q_upd_args_ok=%d\n", (int)ok);
+    log_px(f, "cram4q_upd_args_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "cram4q_upd_args_12_12", GetPixel(dc, 12, 12));
+    /* DDF_DONTDRAW on CRAM (TR = GREEN at (8,0,8,8)) -> DDF_UPDATE */
+    pDraw(hdd_cram, dc, 0, 0, 8, 8, &bi_cram.h, cram_frame, 8, 0, 8, 8, DDF_DONTDRAW_VAL);
+    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
+    ok = pDraw(hdd_cram, dc, 0, 0, 0, 0, NULL, NULL, 0, 0, 0, 0, DDF_UPDATE_VAL);
+    fprintf(f, "cram4q_upd_dontdraw_ok=%d\n", (int)ok);
+    log_px(f, "cram4q_upd_dontdraw_4_4", GetPixel(dc, 4, 4));
+    log_px(f, "cram4q_upd_dontdraw_12_4", GetPixel(dc, 12, 4));
     pClose(hdd_cram);
 
     pClose(hdd);

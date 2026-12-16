@@ -1865,7 +1865,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let d = dd(cpu, slot);
     let (width, height) = (d.width, d.height);
     let compressed = d.buffer != 0;
-    let (src_info, src_bits, deep) = if compressed {
+    let (src_info, src_bits, deep, hdr_size) = if compressed {
         if flags & DDF_UPDATE == 0 && bits != 0 {
             decode(cpu, slot, info, bits);
         }
@@ -1874,32 +1874,37 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             write_picture(cpu, slot);
         }
         let d = dd(cpu, slot);
-        (d.buffer, d.buffer + HEADER, d.deep)
+        (d.buffer, d.buffer + HEADER, d.deep, (width, height))
     } else {
         if flags & DDF_UPDATE == 0 {
             d.last = (info, bits);
         }
         let (at, bits) = d.last;
-        let deep = read_info(cpu, at).is_some_and(|i| i.bit_count > 8);
-        (at, bits, deep)
+        let hdr = read_info(cpu, at);
+        let deep = hdr.is_some_and(|i| i.bit_count > 8);
+        let hdr_size = hdr.map_or((width, height), |i| {
+            (i.width.unsigned_abs(), i.height.unsigned_abs())
+        });
+        (at, bits, deep, hdr_size)
     };
     let ([dxd, dyd], [xs, ys, dxs, dys]) = if flags & DDF_UPDATE != 0
         && let Some((dst, src)) = dd(cpu, slot).last_rects
     {
-        // On Windows 98 SE, DDF_UPDATE replays the previous draw's destination
-        // size and source rect for uncompressed DIBs (including after
-        // DDF_DONTDRAW), and replays from (0, 0) for compressed buffers
-        // (fixtures/probe-drawdib-ysrc).
+        // On Windows 98 SE, DDF_UPDATE draws at the caller's (xd, yd) with
+        // the previous draw's destination/source sizes; uncompressed DIBs
+        // also replay the previous (xs, ys), while compressed streams use
+        // the DDF_UPDATE call's (xs, ys) (fixtures/probe-drawdib-ysrc).
         let src = if compressed {
-            [0, 0, src[2], src[3]]
+            [xs, ys, src[2], src[3]]
         } else {
             src
         };
         (dst, src)
     } else {
-        // -1 for a size is the source's own.
+        // -1 for a size resolves to the current DIB header's dimensions
+        // (fixtures/probe-drawdib-ysrc: same_draw_12x8_neg1 draws 12x8).
         let (dxs, dys) = if dxs == u32::MAX {
-            (width, height)
+            hdr_size
         } else {
             (dxs, dys)
         };

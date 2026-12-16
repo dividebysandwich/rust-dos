@@ -29,6 +29,12 @@ same_draw_after_hdc_ys0_ok=1
 same_draw_after_hdc_ys0: R=0 G=255 B=0
 same_draw_after_hdc_ys4_ok=1
 same_draw_after_hdc_ys4: R=255 G=0 B=0
+same_draw_12x8_neg1_first_ok=1
+same_draw_12x8_neg1_first_4_2: R=0 G=255 B=255
+same_draw_12x8_neg1_first_4_6: R=0 G=255 B=255
+same_draw_12x8_neg1_first_14_2: R=255 G=255 B=255
+same_draw_12x8_neg1_first_4_10: R=255 G=255 B=255
+same_draw_12x8_neg1_first_4_14: R=255 G=255 B=255
 same_draw_12x8_ys8_ok=1
 same_draw_12x8_ys8: R=0 G=255 B=0
 same_draw_12x8_ys12_ok=1
@@ -37,6 +43,7 @@ same_draw_12x8_ys0_ok=1
 same_draw_12x8_ys0: R=0 G=255 B=255
 same_draw_12x8_neg1_ok=1
 same_draw_12x8_neg1_4_2: R=0 G=255 B=255
+same_draw_12x8_neg1_4_6: R=0 G=255 B=255
 same_draw_12x8_neg1_14_2: R=255 G=255 B=255
 same_draw_12x8_neg1_4_10: R=255 G=255 B=255
 same_draw_12x8_neg1_4_14: R=255 G=255 B=255
@@ -50,13 +57,20 @@ upd_4q_bigdst_4_4: R=255 G=255 B=0
 upd_4q_bigdst_12_12: R=255 G=255 B=255
 upd_after_dontdraw_ok=1
 upd_after_dontdraw: R=255 G=0 B=0
+upd_org_0_0_ok=1
+upd_org_0_0_4_4: R=255 G=255 B=0
+upd_org_0_0_12_12: R=255 G=255 B=255
+upd_org_16_0_ok=1
+upd_org_16_0_4_4: R=255 G=255 B=255
+upd_org_16_0_12_12: R=255 G=255 B=255
+upd_org_16_0_20_4: R=255 G=255 B=0
 td24_full_ok=1
-td24_full_top: R=222 G=90 B=8
-td24_full_bot: R=74 G=33 B=8
+td24_full_top: R=51 G=0 B=51
+td24_full_bot: R=0 G=0 B=51
 td24_ys0_ok=1
 td24_ys0: R=0 G=0 B=0
 td24_ys8_ok=1
-td24_ys8: R=74 G=33 B=8
+td24_ys8: R=0 G=0 B=51
 cram16_full_ok=1
 cram16_full_top: R=255 G=0 B=0
 cram16_full_bot: R=0 G=0 B=255
@@ -64,10 +78,18 @@ cram16_ys0_ok=1
 cram16_ys0: R=255 G=0 B=0
 cram16_ys8_ok=1
 cram16_ys8: R=0 G=0 B=255
-cram16_upd_ys0_ok=1
-cram16_upd_ys0: R=255 G=0 B=0
-cram16_upd_zeros_ok=1
-cram16_upd_zeros: R=255 G=0 B=0
+cram4q_br_draw: R=255 G=255 B=0
+cram4q_upd_zeros_ok=1
+cram4q_upd_zeros_4_4: R=255 G=0 B=0
+cram4q_upd_zeros_12_4: R=255 G=255 B=255
+cram4q_upd_zeros_4_12: R=255 G=255 B=255
+cram4q_upd_zeros_12_12: R=255 G=255 B=255
+cram4q_upd_args_ok=1
+cram4q_upd_args_4_4: R=255 G=255 B=0
+cram4q_upd_args_12_12: R=255 G=255 B=255
+cram4q_upd_dontdraw_ok=1
+cram4q_upd_dontdraw_4_4: R=255 G=0 B=0
+cram4q_upd_dontdraw_12_4: R=255 G=255 B=255
 done
 w16_dd_bu24_ysrc0_ok=1
 w16_dd_bu24_ysrc0: R=255 G=0 B=0

@@ -4,10 +4,10 @@ Air Commanders (1995) (`PLAYER07.EXE`, Win16) draws partial sub-rectangles
 of bottom-up DIBs through `MSVIDEO.DrawDibDraw` (which forwards to
 `MSVFW32.DrawDibDraw`). This probe verifies `ySrc` coordinate orientation,
 `-1` full-image size resolution, `DDF_SAME_HDC` vs `DDF_SAME_DRAW` setup
-caching, `DDF_UPDATE` replay (uncompressed, after `DDF_DONTDRAW`, and
-compressed `CRAM`), top-down DIB (`biHeight < 0`) behaviour, compressed
-16-bit Microsoft Video 1 (`CRAM`) sub-rectangles, and 16-bit
-`MSVIDEO.DrawDibDraw` on real Windows 98 SE.
+caching, `DDF_UPDATE` replay (uncompressed, non-zero `(xDst, yDst)`,
+after `DDF_DONTDRAW`, and 4-quadrant compressed `CRAM`), top-down DIB
+(`biHeight < 0`) behaviour, compressed 16-bit Microsoft Video 1 (`CRAM`)
+sub-rectangles, and 16-bit `MSVIDEO.DrawDibDraw` on real Windows 98 SE.
 
 ## Repeating the reference run
 
@@ -46,8 +46,11 @@ with `done`).
 - 16-bit `MSVIDEO.DrawDibDraw` (`prb16.c`) on 24-bit `BI_RGB` with
   `ySrc = 0, dySrc = 8` draws red and `ySrc = 8, dySrc = 8` draws blue.
 - All-`-1` sizes (`dxSrc = dySrc = dxDst = dyDst = -1`) at `ySrc = 0`
-  draw the full image (`16x16` red/blue; `12x8` under `DDF_SAME_HDC`
-  draws `(10,2)` green, `(14,2)` white, `(4,6)` red, `(4,10)` white).
+  draw the caller's `BITMAPINFOHEADER` size (`16x16` red/blue; `12x8`
+  under `DDF_SAME_HDC` draws `(10,2)` green, `(14,2)` white, `(4,6)` red,
+  `(4,10)` white; `12x8` under `DDF_SAME_DRAW` both before and after
+  `12x4` calls paints `(4,2)` and `(4,6)` cyan from `short_buf.guard`
+  while leaving `(14,2)`, `(4,10)`, and `(4,14)` white).
 - `DDF_SAME_HDC` (`0x0004`) alone re-runs setup for a new DIB size (`12x8`
   after `16x16`): `ySrc = 0, dySrc = 4` draws green, `ySrc = 4, dySrc = 4`
   draws red, `-1` sizes draw `12x8`, and an immediately following
@@ -57,23 +60,33 @@ with `done`).
   keeps the cached `16x16` height: on a `12x8` DIB, `ySrc = 8, dySrc = 4`
   (`16 - 8 - 4 = 4`) draws green and `ySrc = 12, dySrc = 4` (`16 - 12 - 4
   = 0`) draws red. On `ySrc = 0, dySrc = 4` (`y_src = 12 >= 8`) and `-1`
-  sizes, Windows 98 SE reuses its cached 16-row header and reads past
+  sizes (`12x8`, `y_src = 8 >= 8`), Windows 98 SE reads past
   `short_buf.bits` into the cyan `short_buf.guard` buffer (`R=0 G=255
-  B=255`); `rust-dos` passes the caller's `BITMAPINFOHEADER` to
-  `StretchDIBits`, clipping out-of-bounds rows safely rather than
-  over-reading guest memory.
+  B=255`) while leaving `(14,2)`, `(4,10)`, and `(4,14)` white; `rust-dos`
+  resolves `-1` to `lpbi`'s `12x8` (so `(14,2)`, `(4,10)`, and `(4,14)`
+  stay white) and passes `lpbi` to `StretchDIBits`, clipping out-of-bounds
+  rows safely rather than over-reading guest memory.
 - `DDF_UPDATE` (`0x0002`) with `lpbi = NULL, lpBits = NULL`:
+  - Draws at the `DDF_UPDATE` call's `(xDst, yDst)` (`upd_org_0_0`:
+    `(4,4)` yellow, `(12,12)` white; `upd_org_16_0`: `(20,4)` yellow,
+    `(4,4)` and `(12,12)` white, after drawing at `(8,8,8,8)`).
   - On a 4-quadrant uncompressed DIB after drawing BR `(8,8,8,8)` (yellow)
     at `(0,0,8,8)`, `DDF_UPDATE` replays both destination size `8x8` and
     source rect `(8,8,8,8)` whether called with `(0,0,8,8)`, `(0,0,0,0)`,
     or `(0,0,16,16)` (`(4,4)` yellow, `(12,12)` white). After
     `DDF_DONTDRAW` of TL `(0,0,8,8)` (red), `DDF_UPDATE` draws red.
-  - On compressed `CRAM` after `cram16_ys8` (blue), `DDF_UPDATE` with
-    either `ySrc = 0` or `0,0,0,0` draws red (replaying from `(0, 0)` of
-    the decoded buffer).
+  - On a 4-quadrant compressed `CRAM` frame after drawing BR `(8,8,8,8)`
+    (yellow) at `(0,0,8,8)`, `DDF_UPDATE` replays the `8x8` destination
+    and source sizes while using the `DDF_UPDATE` call's `(xSrc, ySrc)`:
+    `cram4q_upd_zeros` (`0,0,0,0`) draws TL red at `(4,4)` and leaves
+    `(12,4)/(4,12)/(12,12)` white; `cram4q_upd_args` (`dxd=16, dyd=16,
+    xs=8, ys=8, dxs=8, dys=8`) draws BR yellow at `(4,4)` and leaves
+    `(12,12)` white; `cram4q_upd_dontdraw` (`DDF_DONTDRAW` TR green then
+    `DDF_UPDATE` `0,0,0,0`) draws TL red at `(4,4)` and leaves `(12,4)`
+    white.
 - Top-down DIBs (`biHeight = -16`, `td24_*`): Windows 98 SE returns `1`
   but reads out-of-bounds memory completely outside `td_buf` (producing
-  non-test colors `R=222 G=90 B=8` and `R=74 G=33 B=8` even with guard
+  non-test colors `R=51 G=0 B=51` and `R=0 G=0 B=51` even with guard
   buffers before and after `td_buf.bits`). `rust-dos` keeps safe
   `unsigned_abs()` bounds instead of reproducing the out-of-bounds read.
 
