@@ -15,15 +15,17 @@ use super::dxt_blt::{self, Plan};
 use super::surface::{self, KEY_DEST_BLT, KEY_SRC_BLT, Surface, surface_of};
 use super::{
     DD_OK, DDERR_BLTFASTCANTCLIP, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS,
-    DDERR_INVALIDPIXELFORMAT, DDERR_INVALIDRECT, DDERR_NOALPHAHW, DDERR_NORASTEROPHW,
+    DDERR_INVALIDPIXELFORMAT, DDERR_INVALIDRECT, DDERR_NORASTEROPHW,
     DDERR_NOROTATIONHW, DDERR_NOZBUFFERHW, DDERR_SURFACEBUSY, DDERR_SURFACELOST, DDERR_UNSUPPORTED,
     state,
 };
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{Rect, Region};
 
-const DDBLT_ALPHA: u32 = 0x1FF;
-const DDBLT_ALPHAEDGEBLEND: u32 = 0x10;
+const DDBLT_ALPHADESTCONSTOVERRIDE: u32 = 0x02;
+const DDBLT_ALPHADESTSURFACEOVERRIDE: u32 = 0x08;
+const DDBLT_ALPHASRCCONSTOVERRIDE: u32 = 0x40;
+const DDBLT_ALPHASRCSURFACEOVERRIDE: u32 = 0x100;
 const DDBLT_COLORFILL: u32 = 0x400;
 const DDBLT_DDFX: u32 = 0x800;
 const DDBLT_DDROPS: u32 = 0x1000;
@@ -658,8 +660,8 @@ fn draw(cpu: &mut Cpu, dst_id: u32, op: &Op) -> Result<u64, u32> {
 }
 
 /// The surface `this` is, if a blit can draw on it or read it.
-fn ready(cpu: &mut Cpu, this: u32) -> Result<(usize, u32, Surface), u32> {
-    let (vtable, id) = surface_of(cpu, this)?;
+fn ready(cpu: &mut Cpu, this: u32) -> Result<(u32, Surface), u32> {
+    let (_, id) = surface_of(cpu, this)?;
     // What Direct3D drew in a 16-bit shadow of it, first.
     super::d3d::shadow::expose(cpu, id);
     let s = state(cpu).surface(id).cloned().ok_or(DDERR_INVALIDOBJECT)?;
@@ -669,7 +671,7 @@ fn ready(cpu: &mut Cpu, this: u32) -> Result<(usize, u32, Surface), u32> {
     if s.locked || s.dc != 0 {
         return Err(DDERR_SURFACEBUSY);
     }
-    Ok((vtable, id, s))
+    Ok((id, s))
 }
 
 /// Read a COLORKEY at `at`.
@@ -682,35 +684,31 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, dst_rect, src, src_rect, flags, fx] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    let (vtable, dst_id, d) = hr!(ready(cpu, this));
+    let (dst_id, d) = hr!(ready(cpu, this));
     if flags & DDBLT_KEYSRC != 0 && flags & DDBLT_KEYSRCOVERRIDE != 0
         || flags & DDBLT_KEYDEST != 0 && flags & DDBLT_KEYDESTOVERRIDE != 0
     {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let needs_fx = DDBLT_KEYSRCOVERRIDE
+    // Win98 SE ignores the alpha effects after checking the FX
+    // structure. The four alpha overrides still require one.
+    let needs_fx = DDBLT_ALPHADESTCONSTOVERRIDE
+        | DDBLT_ALPHADESTSURFACEOVERRIDE
+        | DDBLT_ALPHASRCCONSTOVERRIDE
+        | DDBLT_ALPHASRCSURFACEOVERRIDE
+        | DDBLT_KEYSRCOVERRIDE
         | DDBLT_KEYDESTOVERRIDE
         | DDBLT_DDFX
         | DDBLT_ROP
         | DDBLT_COLORFILL
         | DDBLT_DEPTHFILL
         | DDBLT_ROTATIONANGLE;
-    if flags & needs_fx != 0
-        && (fx == 0
-            || !cpu.bus.guest_probe(fx, FX_SIZE as usize, false)
-            || cpu.bus.guest_read_32(fx) != FX_SIZE)
+    if fx == 0 && flags & needs_fx != 0
+        || fx != 0
+            && (!cpu.bus.guest_probe(fx, FX_SIZE as usize, false)
+                || cpu.bus.guest_read_32(fx) != FX_SIZE)
     {
         return Some(DDERR_INVALIDPARAMS);
-    }
-    // Win98 SE's original surface interface copies with this flag,
-    // including when the caller provides no DDBLTFX.
-    let alpha = if vtable == super::V_SURFACE1 {
-        flags & (DDBLT_ALPHA & !DDBLT_ALPHAEDGEBLEND)
-    } else {
-        flags & DDBLT_ALPHA
-    };
-    if alpha != 0 {
-        return Some(DDERR_NOALPHAHW);
     }
     if flags & DDBLT_ZBUFFER != 0 {
         return Some(DDERR_NOZBUFFERHW);
@@ -781,7 +779,7 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if cpu.bus.guest_faulted() {
             return None;
         }
-        let (_, src_id, s) = match ready(cpu, src) {
+        let (src_id, s) = match ready(cpu, src) {
             Ok(v) => v,
             Err(DDERR_SURFACEBUSY) if surface_of(cpu, src).is_ok_and(|(_, i)| i == dst_id) => {
                 return Some(DDERR_SURFACEBUSY);
@@ -860,14 +858,14 @@ pub fn blt_fast(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, x, y, src, src_rect, flags] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    let (_, dst_id, d) = hr!(ready(cpu, this));
+    let (dst_id, d) = hr!(ready(cpu, this));
     if src == 0 {
         return Some(DDERR_INVALIDPARAMS);
     }
     if flags & DDBLTFAST_SRCCOLORKEY != 0 && flags & DDBLTFAST_DESTCOLORKEY != 0 {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let (_, src_id, s) = hr!(ready(cpu, src));
+    let (src_id, s) = hr!(ready(cpu, src));
     if d.clipper != 0 {
         return Some(DDERR_BLTFASTCANTCLIP);
     }

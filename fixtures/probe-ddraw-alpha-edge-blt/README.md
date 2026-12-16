@@ -1,18 +1,25 @@
-# Legacy DirectDraw alpha edge flag
+# DirectDraw Blt alpha flags
 
-On Windows 98 SE with DirectX 7, a legacy IDirectDrawSurface blit
-with DDBLT_ALPHAEDGEBLEND copied both test words from system
-memory to video memory and from system memory to system memory.
-Both surfaces inherited the RGB555 display format from the S3 ViRGE.
-The source words were F81F and 07E0 and the destination started
-with 001F in both positions.
+The Windows 98 SE DirectX 7 probe uses the S3 ViRGE PCI in 86Box.
+Both surfaces inherit the RGB555 display format. The source is in
+system memory, and the destination is tested in both video memory
+(caps 00004000) and system memory (caps 00000800).
 
-For each destination, the first two rows use the edge flag with
-and without DDBLT_WAIT and pass a null DDBLTFX. The third is a
-plain DDBLT_WAIT control. The fourth and fifth use DDBLTFX with
-an 8-bit edge blend value of 128, first on the full surface and
-then on only the two test pixels. The last three rows probe the
-adjacent alpha flags as controls.
+For each pair the probe calls Blt on IDirectDrawSurface and revisions
+2, 3, 4 and 7. The result columns are the effects case, Blt flags,
+Blt HRESULT, read-back HRESULT and the two destination words. Case 0
+passes no DDBLTFX, case 1 supplies the correct size, case 2 sets
+dwSize to zero, and case 3 adds surface pointers to the correctly
+sized structure for flags that specify a surface override.
+
+For every revision and both destination memory types, the individual
+and combined alpha flags tested copy the source words F81F and 07E0
+with a correctly sized DDBLTFX. With a null DDBLTFX, each of the four
+override bits (02, 08, 40 and 100 hex) requires it. Other alpha flags,
+including 10 hex on its own or with WAIT, copy with a null pointer.
+A supplied DDBLTFX with size zero fails even for the plain WAIT blit.
+Validation failures return 80070057 and leave both destination words
+at their initialized value 001F.
 
 Build the C probe with Open Watcom on Windows, with WATCOM and
 INCLUDE set for the Windows compiler and headers.

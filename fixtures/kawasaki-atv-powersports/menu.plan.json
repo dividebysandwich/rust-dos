@@ -1,0 +1,75 @@
+{
+  "cycles": 100000,
+  "start_time": "2000-01-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.opengl", false],
+      "answers": {
+        "/api/status": [
+          "program"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 1000,
+      "shot": "choice-early"
+    },
+    {
+      "ms": 3000,
+      "shot": "choice",
+      "input": [
+        {
+          "type": "key",
+          "action": "press",
+          "key": "enter"
+        }
+      ]
+    },
+    {
+      "ms": 7000,
+      "shot": "opening",
+      "input": [
+        {
+          "type": "key",
+          "action": "press",
+          "key": "esc"
+        }
+      ]
+    },
+    {
+      "ms": 12000,
+      "shot": "title",
+      "input": [
+        {
+          "type": "key",
+          "action": "press",
+          "key": "enter"
+        }
+      ]
+    },
+    {
+      "ms": 19000,
+      "shot": "menu"
+    },
+    {
+      "ms": 23000,
+      "shot": "menu-later"
+    }
+  ]
+}
