@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 189;
+const WIN32_VERSION: u16 = 190;
 /// The W32 versions this rust-dos loads: 136 to 184 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
@@ -91,13 +91,14 @@ const WIN32_VERSION: u16 = 189;
 /// 184's no retained input status, record of which timers or waits the
 /// thread has seen, or APC re-entry for alertable message waits,
 /// `user32::message::INPUT_STATUS_SAVED`). Versions 185 to 188 were used
-/// by drafts with different layouts.
+/// by drafts with different layouts. 189 has no DirectMusic directory
+/// scans, `dmusic::loader::SCANS_SAVED`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 50] = [
+const WIN32_LOADS: [u16; 51] = [
     136,
     137,
     138,
@@ -147,6 +148,7 @@ const WIN32_LOADS: [u16; 50] = [
     182,
     183,
     184,
+    189,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1487,6 +1489,7 @@ mod tests {
         (183, 0x4FAF_95B9_88B7_D2EC), // foreground permission of launched processes
         (184, 0x9FE8_2BB7_2E5F_2130), // shared Win32 console titles
         (189, 0xAAED_22F2_D397_0C06), // retained input queue status
+        (190, 0x4973_E4A9_801A_64FE), // DirectMusic directory scans
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

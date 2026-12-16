@@ -1,0 +1,23 @@
+Loader: 00000000
+Before search directory: 00000001
+SetSearchDirectory: 00000000
+No extension matches: 00000001
+Wrong class: 00000001
+Segments: 00000000
+Enum 0: 00000000 flags=133 object=01000001 file=C:\DMSCAN\MUSIC\ALPHA.SGT get=00000000
+Enum 1: 00000000 flags=133 object=01000002 file=C:\DMSCAN\MUSIC\BETA.SGT get=00000000
+Enum 2: 00000001
+Repeat: 00000001
+Enum 0: 00000000 flags=333 object=01000001 file=C:\DMSCAN\MUSIC\ALPHA.SGT get=00000000
+Enum 1: 00000000 flags=333 object=01000002 file=C:\DMSCAN\MUSIC\BETA.SGT get=00000000
+Enum 2: 00000001
+Wildcard: 00000000
+Enum 0: 00000000 flags=133 object=01000003 file=C:\DMSCAN\MUSIC\GAMMA.OTH get=00000000
+Enum 1: 00000000 flags=333 object=01000001 file=C:\DMSCAN\MUSIC\ALPHA.SGT get=00000000
+Enum 2: 00000000 flags=333 object=01000002 file=C:\DMSCAN\MUSIC\BETA.SGT get=00000000
+Enum 3: 00000001
+All classes: 80040154
+Leading dot: 00000001
+Report file: 00000001
+Report exists: 0
+done

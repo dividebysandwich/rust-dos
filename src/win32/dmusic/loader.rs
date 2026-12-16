@@ -6,19 +6,21 @@
 //!
 //! The GUID of the default collection gives the General MIDI
 //! instruments. Objects a file only refers to (a style's or a band's in
-//! a segment) are not loaded, and ScanDirectory finds nothing.
+//! a segment) can be registered through ScanDirectory.
 
 use super::files::{self, Content};
 use super::guids::*;
 use super::{
-    DESC_MEM_DATA, DESC_MEM_LENGTH, DESC_SIZE, DESC_STREAM, DMUS_OBJ_CLASS, DMUS_OBJ_FILENAME,
-    DMUS_OBJ_FULLPATH, DMUS_OBJ_LOADED, DMUS_OBJ_MEMORY, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT,
-    DMUS_OBJ_STREAM, Desc, E_INVALIDARG, E_POINTER, Kind, LOADER, S_FALSE, S_OK, add, dmus_e,
-    drop_ref, give_new, hold, object_of, read_u64, read_wide, state, this_of,
+    DESC_MEM_DATA, DESC_MEM_LENGTH, DESC_SIZE, DESC_STREAM, DMUS_OBJ_CLASS, DMUS_OBJ_DATE,
+    DMUS_OBJ_FILENAME, DMUS_OBJ_FULLPATH, DMUS_OBJ_LOADED, DMUS_OBJ_MEMORY, DMUS_OBJ_NAME,
+    DMUS_OBJ_OBJECT, DMUS_OBJ_STREAM, Desc, E_INVALIDARG, E_POINTER, Kind, LOADER, S_FALSE, S_OK,
+    add, dmus_e, drop_ref, give_new, hold, object_of, read_u64, read_wide, state, this_of,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
+
+pub const SCANS_SAVED: u16 = 190;
 
 pub const DMUS_E_UNSUPPORTED_STREAM: u32 = dmus_e(0x150);
 pub const DMUS_E_LOADER_NOCLASSID: u32 = dmus_e(0x180);
@@ -50,6 +52,7 @@ pub struct Loader {
     pub cache: Vec<Cached>,
     pub uncached: Vec<[u8; 16]>,
     pub known: Vec<Desc>,
+    pub scanned: Since<SCANS_SAVED, Vec<Desc>>,
 }
 
 impl Loader {
@@ -193,14 +196,24 @@ pub fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// neither), with a reference for the caller: its id, or the error.
 fn find(cpu: &mut Cpu, id: u32, mut d: Desc, at: u32) -> Result<u32, u32> {
     // What SetObject said of the object adds to what the program gives.
-    let known = loader(cpu, id)
-        .ok_or(E_INVALIDARG)?
-        .known
-        .iter()
-        .find(|k| same(k, &d))
-        .cloned();
+    let l = loader(cpu, id).ok_or(E_INVALIDARG)?;
+    let scanned = if d.valid & (DMUS_OBJ_MEMORY | DMUS_OBJ_STREAM) == 0 {
+        l.scanned
+            .0
+            .iter()
+            .find(|k| (all(&d.class) || d.class == k.class) && same(k, &d))
+    } else {
+        None
+    };
+    let from_scan = scanned.is_some();
+    let known = scanned.or_else(|| l.known.iter().find(|k| same(k, &d)));
+    let known = known.cloned();
     if let Some(k) = known {
         let mut merged = k;
+        if from_scan && d.valid & DMUS_OBJ_FILENAME != 0 {
+            merged.valid &= !DMUS_OBJ_FULLPATH;
+            merged.valid |= d.valid & DMUS_OBJ_FULLPATH;
+        }
         merged.merge(&d);
         d = merged;
     }
@@ -425,16 +438,71 @@ pub fn set_search_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
-/// IDirectMusicLoader::ScanDirectory(this, class, extension, log): no
-/// files are looked at, so none is found.
+/// IDirectMusicLoader::ScanDirectory(this, class, extension, log).
+/// Register matching file descriptions for EnumObject and GetObject.
 pub fn scan_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if this_loader(cpu, args[0]).is_none() {
+    let [this, class, extension, log] = args[..] else {
         return Some(E_INVALIDARG);
-    }
-    if args[1] == 0 || args[2] == 0 {
+    };
+    let Some(id) = this_loader(cpu, this) else {
+        return Some(E_INVALIDARG);
+    };
+    let Some(class) = Guid::read(cpu, class) else {
+        return Some(E_POINTER);
+    };
+    if extension == 0 {
         return Some(E_POINTER);
     }
-    Some(S_FALSE)
+    // The optional on-disk scan cache is still unsupported.
+    if log != 0 {
+        return Some(S_FALSE);
+    }
+    if !matches!(
+        class,
+        CLSID_SEGMENT | CLSID_COLLECTION | CLSID_BAND | CLSID_STYLE | CLSID_CHORD_MAP
+    ) {
+        return Some(com::REGDB_E_CLASSNOTREG);
+    }
+    let extension = read_wide(cpu, extension, MAX_PATH);
+    let Some(dir) = loader(cpu, id)?.dir(&class.0).map(str::to_string) else {
+        return Some(S_FALSE);
+    };
+    let pattern = format!("*.{extension}");
+    let found = crate::win32::kernel32::path::find_entries(cpu, &dir, &pattern);
+    cpu.bus.log_listing_notes();
+    let Ok(found) = found else {
+        return Some(S_FALSE);
+    };
+    let mut scanned = Vec::new();
+    for entry in found {
+        if entry.attributes & 0x10 != 0 {
+            continue;
+        }
+        let file = format!("{}\\{}", dir.trim_end_matches('\\'), entry.name);
+        let Some(mut desc) = read_file(cpu, &file).and_then(|data| files::describe(&data, &class.0))
+        else {
+            continue;
+        };
+        desc.file = file;
+        desc.valid |= DMUS_OBJ_FILENAME | DMUS_OBJ_FULLPATH | DMUS_OBJ_DATE;
+        desc.date = crate::win32::convert::dos_to_ticks(entry.date, entry.time).unwrap_or(0);
+        let l = loader(cpu, id)?;
+        if l.scanned
+            .0
+            .iter()
+            .chain(&l.known)
+            .chain(&scanned)
+            .any(|k| k.class == desc.class && same(k, &desc))
+        {
+            continue;
+        }
+        scanned.push(desc);
+    }
+    if scanned.is_empty() {
+        return Some(S_FALSE);
+    }
+    loader(cpu, id)?.scanned.0.splice(..0, scanned);
+    Some(S_OK)
 }
 
 /// IDirectMusicLoader::CacheObject(this, object): S_FALSE when it is in
@@ -554,7 +622,13 @@ pub fn enum_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let l = loader(cpu, id)?.clone();
-    let mut list: Vec<Desc> = Vec::new();
+    let mut list: Vec<Desc> = l
+        .scanned
+        .0
+        .into_iter()
+        .filter(|d| all(&class.0) || d.class == class.0)
+        .collect();
+    let scanned_count = list.len();
     for c in l
         .cache
         .iter()
@@ -564,7 +638,13 @@ pub fn enum_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let mut d = o.desc.clone();
             d.class = c.class;
             d.valid |= DMUS_OBJ_CLASS;
-            list.push(d);
+            if let Some(scanned) = list[..scanned_count].iter_mut().find(|k| {
+                k.class == d.class && (same(k, &d) || k.file.eq_ignore_ascii_case(&c.file))
+            }) {
+                scanned.valid |= DMUS_OBJ_LOADED;
+            } else {
+                list.push(d);
+            }
         }
     }
     for k in l
@@ -597,5 +677,6 @@ crate::state_fields!(Loader {
     dirs,
     cache,
     uncached,
-    known
+    known,
+    scanned
 });
