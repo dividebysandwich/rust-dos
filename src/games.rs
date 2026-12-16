@@ -189,18 +189,64 @@ pub fn slug(name: &str, taken: &[String]) -> String {
     id
 }
 
+/// A DOS directory's drive letter, upper case, if it names one, and the
+/// rest of it.
+fn split_directory(dir: &str) -> (Option<char>, &str) {
+    let dir = dir.trim();
+    match dir.split_once(':') {
+        Some((drive, path)) if drive.len() == 1 && drive.chars().all(|c| c.is_ascii_alphabetic()) => {
+            (drive.chars().next().map(|c| c.to_ascii_uppercase()), path)
+        }
+        _ => (None, dir),
+    }
+}
+
+/// The drive `new`'s directory is on (0 for A:): the one it names, or
+/// `current`, the drive at the prompt, for a directory without one.
+pub fn directory_drive(new: &NewGame, current: u8) -> u8 {
+    match split_directory(&new.directory) {
+        (Some(letter), _) => letter as u8 - b'A',
+        (None, _) => current,
+    }
+}
+
+/// The drives a new profile records: `changes`, those that changed since
+/// the configuration was read or saved, then each drive of `keep` as
+/// `mounted` has it now, also where the configuration mounts it the
+/// same, so the game plays with it whatever the configuration mounts
+/// later. A folder or image given as a relative path gets its full path,
+/// as the profile's folder isn't the one it was relative to.
+pub fn profile_drives(
+    mut changes: Vec<DriveChange>,
+    mounted: &std::collections::BTreeMap<u8, MountSpec>,
+    keep: impl IntoIterator<Item = u8>,
+) -> Vec<DriveChange> {
+    for drive in keep {
+        if !changes.iter().any(|(d, _)| *d == drive)
+            && let Some(spec) = mounted.get(&drive)
+        {
+            changes.push((drive, Some(spec.clone())));
+        }
+    }
+    for (_, spec) in changes.iter_mut() {
+        if let Some(spec) = spec
+            && spec.path.is_relative()
+            && let Ok(full) = std::path::absolute(&spec.path)
+        {
+            spec.path = full;
+        }
+    }
+    changes
+}
+
 /// The commands that start `new`: to its drive and directory, then the
 /// program.
 fn commands(new: &NewGame) -> Vec<String> {
     let mut lines = Vec::new();
-    let dir = new.directory.trim();
-    let path = match dir.split_once(':') {
-        Some((drive, path)) if drive.len() == 1 && drive.chars().all(|c| c.is_ascii_alphabetic()) => {
-            lines.push(format!("{}:", drive.to_ascii_uppercase()));
-            path
-        }
-        _ => dir,
-    };
+    let (drive, path) = split_directory(&new.directory);
+    if let Some(letter) = drive {
+        lines.push(format!("{}:", letter));
+    }
     let path = path.trim().trim_end_matches('\\');
     if !path.is_empty() {
         let path = if path.starts_with('\\') { path.to_string() } else { format!("\\{}", path) };
@@ -1638,6 +1684,53 @@ mod tests {
         );
         assert!(profile_text(&NewGame { name: " ".into(), ..keen() }, &base, &base, &[], None).is_err());
         assert!(profile_text(&NewGame { command: "".into(), ..keen() }, &base, &base, &[], None).is_err());
+    }
+
+    /// A game folder given with `-d` is C: from the start, so it isn't a
+    /// drive change; nor is one in the configuration, or saved with F2.
+    /// The profile still gets C:, the drive of its directory and the CDs,
+    /// as mounted now, and the changed drives as they are, or it would
+    /// start without its game.
+    #[test]
+    fn a_new_profile_has_the_drives_its_game_is_on_even_if_unchanged() {
+        use crate::disk::{DriveKind, MountOptions};
+        let root = std::env::temp_dir();
+        let spec = |drive, path: PathBuf, kind| MountSpec {
+            drive,
+            path,
+            opts: MountOptions { kind, ..Default::default() },
+        };
+        let mounted = std::collections::BTreeMap::from([
+            (2, spec(2, root.join("keen"), DriveKind::HardDisk)),
+            (3, spec(3, root.join("keen.iso"), DriveKind::CdRom)),
+            (4, spec(4, root.join("tools"), DriveKind::HardDisk)),
+            (5, spec(5, PathBuf::from("rel"), DriveKind::HardDisk)),
+        ]);
+        let keep_for = |new: &NewGame, current| {
+            let cds = [3u8];
+            std::iter::once(2u8).chain(Some(directory_drive(new, current))).chain(cds)
+        };
+
+        // Nothing changed since the start: C: and the CD, not E:.
+        let drives = profile_drives(Vec::new(), &mounted, keep_for(&keen(), 4));
+        let text = profile_text(&keen(), &Settings::default(), &Settings::default(), &drives, None)
+            .unwrap();
+        let config = config::parse(&text, Path::new("/"), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        let have: Vec<(u8, PathBuf)> =
+            config.drives.iter().map(|s| (s.drive, s.path.clone())).collect();
+        assert_eq!(have, [(2, root.join("keen")), (3, root.join("keen.iso"))], "{}", text);
+
+        // A directory with no drive is on the drive at the prompt (F:);
+        // a changed drive (E: unmounted) goes in as it is; a relative
+        // folder gets its full path.
+        let new = NewGame { directory: "\\KEEN4".into(), ..keen() };
+        let drives = profile_drives(vec![(4, None)], &mounted, keep_for(&new, 5));
+        let letters: Vec<u8> = drives.iter().map(|(d, _)| *d).collect();
+        assert_eq!(letters, [4, 2, 5, 3]);
+        let f = drives[2].1.as_ref().unwrap();
+        assert!(f.path.is_absolute() && f.path.ends_with("rel"), "{:?}", f.path);
+        assert_eq!(directory_drive(&NewGame { directory: "d:\\".into(), ..keen() }, 2), 3);
     }
 
     #[test]
