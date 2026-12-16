@@ -1,0 +1,130 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-09-11 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/stats": [
+     "win32_calls.calls",
+     "idle_skip.failures",
+     "idle_skip.proofs",
+     "idle_skip.skipped",
+     "dynrec.exits.unlinked",
+     "dynrec.return_misses"
+    ],
+    "/api/status": [
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 27000,
+   "shot": "idle-menu-before"
+  },
+  {
+   "ms": 32000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 590,
+     "y": 493
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "table-or-tip",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 512,
+     "y": 313
+    }
+   ]
+  },
+  {
+   "ms": 47000,
+   "shot": "table",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 770,
+     "y": 182
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 770,
+     "y": 182
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 770,
+     "y": 300
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 770,
+     "y": 420
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 770,
+     "y": 420
+    }
+   ]
+  },
+  {
+   "ms": 48600,
+   "shot": "break"
+  },
+  {
+   "ms": 60000,
+   "shot": "settled"
+  }
+ ]
+}
