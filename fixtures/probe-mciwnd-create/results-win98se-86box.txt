@@ -1,7 +1,8 @@
 === PRBMCI16 ===
+w16_sm_cxmin=112
 w16_reg=1
-w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,11900,2,16585
-w16_empty_dst: ret=0 dst=0,11900,2,16585
+w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src=0,10796,2,15481
+w16_empty_dst: ret=0 dst=0,10796,2,15481
 w16_empty_put: src_ret=0 dst_ret=0
 w16_timers_def: active=500 inactive=2000
 w16_timers_set: ret1=0 ret2=0 active=123 inactive=456
@@ -9,6 +10,7 @@ w16_timers_zero: active=123 inactive=456
 w16_settimers: ret=0 active=150 inactive=2500
 w16_settimers_0_3000: active=150 inactive=3000
 w16_settimers_222_0: active=222 inactive=3000
+w16_settimers_70000: inactive=4464
 w16_create_avi: hwnd_nz=1 dev_nz=1 cli=104,12 getsrc_ret=0 src=0,0,16,12
 w16_create_avi_dst: ret=0 dst=0,0,104,12
 w16_after_move_dst: ret=0 dst=0,0,32,24
@@ -19,7 +21,12 @@ w16_move_after_put_dst: dst=0,0,40,30
 w16_put_src: ret=0
 w16_mci_where_src: err=0 xywh=2,2,8,6
 w16_after_put_src: src=2,2,10,8 cli=40,30
+w16_inv_rect: putsrc=0 putdst=0
 w16_timer_after_close: active=333
+w16_noautosizemovie_move1: dst=0,0,104,12
+w16_noautosizemovie_move2: dst=1,2,17,14
+w16_wide_avi: cli=160,2
+w16_wav: dev_nz=1 getsrc=0 src=0,0,0,0 putsrc=261
 w16_create_missing: hwnd_nz=1 dev=0
 w16_create_emptystr: hwnd_nz=1 dev=0
 w16_noautosize: cli=20,20
@@ -46,7 +53,12 @@ w32_move_after_put_dst: dst=0,0,40,30
 w32_put_src: ret=0
 w32_mci_where_src: err=0 xywh=2,2,8,6
 w32_after_put_src: src=2,2,10,8 cli=40,30
+w32_inv_rect: putsrc=0 putdst=0
 w32_timer_after_close: active=333
+w32_noautosizemovie_move1: dst=0,0,104,12
+w32_noautosizemovie_move2: dst=1,2,17,14
+w32_wide_avi: cli=160,2
+w32_wav: dev_nz=1 getsrc=0 src=0,0,0,0 putsrc=261
 w32_create_missing: hwnd_nz=1 dev=0
 w32_create_emptystr: hwnd_nz=1 dev=0
 w32_noautosize: cli=20,20

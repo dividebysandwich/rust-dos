@@ -3597,10 +3597,11 @@ fn mciwnd_program() -> Vec<u8> {
         a.push(edi)?;
         a.call(l.import(7))?;
         a.mov(eax, dword_ptr(l.at(MCIWND_RECT + 8)))?;
-        // The client area is 64 by 64: its width in the high word.
+        // The client area is 104 by 64 (Windows 98 SE enforces a 104-px
+        // minimum autosize width, fixtures/probe-mciwnd-create).
         a.shl(eax, 16)?;
         a.or(eax, dword_ptr(l.at(MCIWND_RECT + 12)))?;
-        check_eax(a, 64 << 16 | 64, 2)?;
+        check_eax(a, 104 << 16 | 64, 2)?;
         send_to(a, MCI_PLAY, 0, 0)?;
         send_to(a, MCIWNDM_GETMODEA, 0, 0)?;
         check_eax(a, MCI_MODE_PLAY, 3)?;
@@ -3779,10 +3780,10 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
         send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
         check_rect(a, [0, 0, 32, 32], 1)?;
 
-        // Bit 2: MCIWNDM_GET_DEST writes (0, 0, 32, 32) and returns 0.
+        // Bit 2: MCIWNDM_GET_DEST writes (0, 0, 104, 32) (104-px minimum autosize width) and returns 0.
         poison_rect(a)?;
         send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
-        check_rect(a, [0, 0, 32, 32], 2)?;
+        check_rect(a, [0, 0, 104, 32], 2)?;
 
         // Bit 3: MCIWNDM_PUT_DEST(1, 2, 17, 14) then GET_DEST returns (1, 2, 17, 14).
         a.mov(dword_ptr(l.at(RECT_BUF)), 1)?;

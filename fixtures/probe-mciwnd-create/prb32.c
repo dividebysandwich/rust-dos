@@ -16,6 +16,7 @@
 #define MCIWNDM_PUT_DEST         (WM_USER + 143)
 #define MCIWNDF_NOAUTOSIZEWINDOW 0x0001
 #define MCIWNDF_NOPLAYBAR        0x0002
+#define MCIWNDF_NOAUTOSIZEMOVIE  0x0004
 #define MCIWNDF_NOMENU           0x0008
 #define MCIWNDF_NOERRORDLG       0x4000
 #define MCI_WHERE                0x0843
@@ -147,11 +148,50 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     fprintf(f, "w32_after_put_src: src=%ld,%ld,%ld,%ld cli=%ld,%ld\n",
             rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, rc.right, rc.bottom);
 
+    /* Invalid/inverted rect on open AVI */
+    rsrc.left = 10; rsrc.top = 10; rsrc.right = 2; rsrc.bottom = 2;
+    ret = SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
+    ret2 = SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rsrc);
+    fprintf(f, "w32_inv_rect: putsrc=%ld putdst=%ld\n", (long)ret, (long)ret2);
+
     /* Timer persistence across MCI_CLOSE */
     SendMessageA(w2, MCIWNDM_SETACTIVETIMER, 333, 0);
     SendMessageA(w2, MCI_CLOSE, 0, 0);
     t1 = (UINT)SendMessageA(w2, MCIWNDM_GETACTIVETIMER, 0, 0);
     fprintf(f, "w32_timer_after_close: active=%u\n", t1);
+    DestroyWindow(w2);
+
+    /* MCIWNDF_NOAUTOSIZEMOVIE */
+    w2 = CreateWindowA("MCIWndClass", "",
+                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEMOVIE | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                       0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.AVI");
+    MoveWindow(w2, 0, 0, 40, 30, FALSE);
+    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_noautosizemovie_move1: dst=%ld,%ld,%ld,%ld\n", rdst.left, rdst.top, rdst.right, rdst.bottom);
+    rdst.left = 1; rdst.top = 2; rdst.right = 17; rdst.bottom = 14;
+    SendMessageA(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)&rdst);
+    MoveWindow(w2, 0, 0, 50, 40, FALSE);
+    SendMessageA(w2, MCIWNDM_GET_DEST, 0, (LPARAM)&rdst);
+    fprintf(f, "w32_noautosizemovie_move2: dst=%ld,%ld,%ld,%ld\n", rdst.left, rdst.top, rdst.right, rdst.bottom);
+    DestroyWindow(w2);
+
+    /* Wide 160x2 AVI autosize and non-video WAV GET/PUT rect */
+    w2 = CreateWindowA("MCIWndClass", "",
+                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                       0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\W.AVI");
+    GetClientRect(w2, &rc);
+    fprintf(f, "w32_wide_avi: cli=%ld,%ld\n", rc.right, rc.bottom);
+    DestroyWindow(w2);
+
+    w2 = CreateWindowA("MCIWndClass", "",
+                       WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                       0, 0, 0, 0, parent, NULL, hInst, (LPVOID)"C:\\PRB\\T.WAV");
+    dev = (UINT)SendMessageA(w2, MCIWNDM_GETDEVICEID, 0, 0);
+    rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 77;
+    ret = SendMessageA(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)&rsrc);
+    ret2 = SendMessageA(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)&rsrc);
+    fprintf(f, "w32_wav: dev_nz=%d getsrc=%ld src=%ld,%ld,%ld,%ld putsrc=%ld\n",
+            (int)(dev != 0), (long)ret, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, (long)ret2);
     DestroyWindow(w2);
 
     /* 3. Missing file, empty string, and NOAUTOSIZEWINDOW */

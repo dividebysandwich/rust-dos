@@ -15,6 +15,7 @@
 #define MCIWNDM_PUT_DEST         (WM_USER + 143)
 #define MCIWNDF_NOAUTOSIZEWINDOW 0x0001
 #define MCIWNDF_NOPLAYBAR        0x0002
+#define MCIWNDF_NOAUTOSIZEMOVIE  0x0004
 #define MCIWNDF_NOMENU           0x0008
 #define MCIWNDF_NOERRORDLG       0x4000
 #define MCI_WHERE                0x0843
@@ -47,59 +48,83 @@ static void w16le(unsigned char *p, unsigned int v) {
     p[1] = (unsigned char)((v >> 8) & 0xFF);
 }
 
-static void write_avi(LPCSTR path) {
-    int img_sz = 16 * 12 * 3;
+static void write_wav(LPCSTR path) {
+    unsigned char wav[52];
+    HFILE f;
+    memset(wav, 0, sizeof(wav));
+    memcpy(wav + 0, "RIFF", 4); w32le(wav + 4, 44);
+    memcpy(wav + 8, "WAVEfmt ", 8); w32le(wav + 16, 16);
+    w16le(wav + 20, 1); w16le(wav + 22, 1);
+    w32le(wav + 24, 11025); w32le(wav + 28, 11025);
+    w16le(wav + 32, 1); w16le(wav + 34, 8);
+    memcpy(wav + 36, "data", 4); w32le(wav + 40, 8);
+    memset(wav + 44, 0x80, 8);
+    f = _lcreat(path, 0);
+    if (f != HFILE_ERROR) {
+        _lwrite(f, (LPCSTR)wav, 52);
+        _lclose(f);
+    }
+}
+
+static void write_avi_wh(LPCSTR path, int w, int h) {
+    int img_sz = w * h * 3;
     int hdrl_sz, strl_sz, movi_sz, riff_sz, pos = 0;
     HFILE f;
+    static unsigned char big[2048];
+    unsigned char *buf = (img_sz + 256 <= (int)sizeof(g_avi)) ? g_avi : big;
 
-    memset(g_avi, 0, sizeof(g_avi));
+    memset(buf, 0, (size_t)(img_sz + 256));
     strl_sz = 4 + (8 + 56) + (8 + 40);
     hdrl_sz = 4 + (8 + 56) + (8 + strl_sz);
     movi_sz = 4 + (8 + img_sz);
     riff_sz = 4 + (8 + hdrl_sz) + (8 + movi_sz);
 
-    memcpy(g_avi + pos, "RIFF", 4); w32le(g_avi + pos + 4, (unsigned long)riff_sz); pos += 8;
-    memcpy(g_avi + pos, "AVI ", 4); pos += 4;
-    memcpy(g_avi + pos, "LIST", 4); w32le(g_avi + pos + 4, (unsigned long)hdrl_sz); pos += 8;
-    memcpy(g_avi + pos, "hdrl", 4); pos += 4;
-    memcpy(g_avi + pos, "avih", 4); w32le(g_avi + pos + 4, 56); pos += 8;
-    w32le(g_avi + pos + 0, 100000UL);
-    w32le(g_avi + pos + 16, 1);
-    w32le(g_avi + pos + 24, 1);
-    w32le(g_avi + pos + 28, (unsigned long)img_sz);
-    w32le(g_avi + pos + 32, 16);
-    w32le(g_avi + pos + 36, 12);
+    memcpy(buf + pos, "RIFF", 4); w32le(buf + pos + 4, (unsigned long)riff_sz); pos += 8;
+    memcpy(buf + pos, "AVI ", 4); pos += 4;
+    memcpy(buf + pos, "LIST", 4); w32le(buf + pos + 4, (unsigned long)hdrl_sz); pos += 8;
+    memcpy(buf + pos, "hdrl", 4); pos += 4;
+    memcpy(buf + pos, "avih", 4); w32le(buf + pos + 4, 56); pos += 8;
+    w32le(buf + pos + 0, 100000UL);
+    w32le(buf + pos + 16, 1);
+    w32le(buf + pos + 24, 1);
+    w32le(buf + pos + 28, (unsigned long)img_sz);
+    w32le(buf + pos + 32, (unsigned long)w);
+    w32le(buf + pos + 36, (unsigned long)h);
     pos += 56;
-    memcpy(g_avi + pos, "LIST", 4); w32le(g_avi + pos + 4, (unsigned long)strl_sz); pos += 8;
-    memcpy(g_avi + pos, "strl", 4); pos += 4;
-    memcpy(g_avi + pos, "strh", 4); w32le(g_avi + pos + 4, 56); pos += 8;
-    memcpy(g_avi + pos + 0, "vids", 4);
-    memcpy(g_avi + pos + 4, "DIB ", 4);
-    w32le(g_avi + pos + 20, 1);
-    w32le(g_avi + pos + 24, 10);
-    w32le(g_avi + pos + 32, 1);
-    w32le(g_avi + pos + 36, (unsigned long)img_sz);
-    w16le(g_avi + pos + 52, 16);
-    w16le(g_avi + pos + 54, 12);
+    memcpy(buf + pos, "LIST", 4); w32le(buf + pos + 4, (unsigned long)strl_sz); pos += 8;
+    memcpy(buf + pos, "strl", 4); pos += 4;
+    memcpy(buf + pos, "strh", 4); w32le(buf + pos + 4, 56); pos += 8;
+    memcpy(buf + pos + 0, "vids", 4);
+    memcpy(buf + pos + 4, "DIB ", 4);
+    w32le(buf + pos + 20, 1);
+    w32le(buf + pos + 24, 10);
+    w32le(buf + pos + 32, 1);
+    w32le(buf + pos + 36, (unsigned long)img_sz);
+    w16le(buf + pos + 52, (unsigned int)w);
+    w16le(buf + pos + 54, (unsigned int)h);
     pos += 56;
-    memcpy(g_avi + pos, "strf", 4); w32le(g_avi + pos + 4, 40); pos += 8;
-    w32le(g_avi + pos + 0, 40);
-    w32le(g_avi + pos + 4, 16);
-    w32le(g_avi + pos + 8, 12);
-    w16le(g_avi + pos + 12, 1);
-    w16le(g_avi + pos + 14, 24);
-    w32le(g_avi + pos + 20, (unsigned long)img_sz);
+    memcpy(buf + pos, "strf", 4); w32le(buf + pos + 4, 40); pos += 8;
+    w32le(buf + pos + 0, 40);
+    w32le(buf + pos + 4, (unsigned long)w);
+    w32le(buf + pos + 8, (unsigned long)h);
+    w16le(buf + pos + 12, 1);
+    w16le(buf + pos + 14, 24);
+    w32le(buf + pos + 20, (unsigned long)img_sz);
     pos += 40;
-    memcpy(g_avi + pos, "LIST", 4); w32le(g_avi + pos + 4, (unsigned long)movi_sz); pos += 8;
-    memcpy(g_avi + pos, "movi", 4); pos += 4;
-    memcpy(g_avi + pos, "00db", 4); w32le(g_avi + pos + 4, (unsigned long)img_sz); pos += 8;
-    memset(g_avi + pos, 0x80, (size_t)img_sz); pos += img_sz;
+    memcpy(buf + pos, "LIST", 4); w32le(buf + pos + 4, (unsigned long)movi_sz); pos += 8;
+    memcpy(buf + pos, "movi", 4); pos += 4;
+    memcpy(buf + pos, "00db", 4); w32le(buf + pos + 4, (unsigned long)img_sz); pos += 8;
+    memset(buf + pos, 0x80, (size_t)img_sz); pos += img_sz;
 
     f = _lcreat(path, 0);
     if (f != HFILE_ERROR) {
-        _lwrite(f, (LPCSTR)g_avi, (UINT)pos);
+        _lwrite(f, (LPCSTR)buf, (UINT)pos);
         _lclose(f);
     }
+}
+
+static void write_avi(LPCSTR path) {
+    write_avi_wh(path, 16, 12);
 }
 
 int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
@@ -117,6 +142,10 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     if (g_hf == HFILE_ERROR) return 1;
 
     write_avi("C:\\PRB\\T.AVI");
+    write_avi_wh("C:\\PRB\\W.AVI", 160, 2);
+    write_wav("C:\\PRB\\T.WAV");
+    wsprintf(g_line, "w16_sm_cxmin=%d\r\n", GetSystemMetrics(SM_CXMIN));
+    put(g_line);
 
     hMsv = LoadLibrary("MSVIDEO.DLL");
     pReg = (PFN_MCIWndReg)GetProcAddress(hMsv, MAKEINTRESOURCE(251));
@@ -178,6 +207,10 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     t1 = (UINT)SendMessage(w, MCIWNDM_GETACTIVETIMER, 0, 0);
     t2 = (UINT)SendMessage(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
     wsprintf(g_line, "w16_settimers_222_0: active=%u inactive=%u\r\n", t1, t2);
+    put(g_line);
+    SendMessage(w, MCIWNDM_SETTIMERS, 150, 70000L);
+    ret = SendMessage(w, MCIWNDM_GETINACTIVETIMER, 0, 0);
+    wsprintf(g_line, "w16_settimers_70000: inactive=%ld\r\n", ret);
     put(g_line);
     DestroyWindow(w);
 
@@ -241,11 +274,55 @@ int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
              rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, rc.right, rc.bottom);
     put(g_line);
 
+    /* Invalid/inverted rect on open AVI */
+    rsrc.left = 10; rsrc.top = 10; rsrc.right = 2; rsrc.bottom = 2;
+    ret = SendMessage(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
+    ret2 = SendMessage(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)(LPRECT)&rsrc);
+    wsprintf(g_line, "w16_inv_rect: putsrc=%ld putdst=%ld\r\n", ret, ret2);
+    put(g_line);
+
     /* Timer persistence across MCI_CLOSE */
     SendMessage(w2, MCIWNDM_SETACTIVETIMER, 333, 0);
     SendMessage(w2, MCI_CLOSE, 0, 0);
     t1 = (UINT)SendMessage(w2, MCIWNDM_GETACTIVETIMER, 0, 0);
     wsprintf(g_line, "w16_timer_after_close: active=%u\r\n", t1);
+    put(g_line);
+    DestroyWindow(w2);
+
+    /* MCIWNDF_NOAUTOSIZEMOVIE: open -> MoveWindow, then PUT_DEST -> MoveWindow */
+    w2 = CreateWindow("MCIWndClass", "",
+                      WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOAUTOSIZEMOVIE | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                      0, 0, 0, 0, parent, NULL, hInst, (LPSTR)"C:\\PRB\\T.AVI");
+    MoveWindow(w2, 0, 0, 40, 30, FALSE);
+    SendMessage(w2, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_noautosizemovie_move1: dst=%d,%d,%d,%d\r\n", rdst.left, rdst.top, rdst.right, rdst.bottom);
+    put(g_line);
+    rdst.left = 1; rdst.top = 2; rdst.right = 17; rdst.bottom = 14;
+    SendMessage(w2, MCIWNDM_PUT_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    MoveWindow(w2, 0, 0, 50, 40, FALSE);
+    SendMessage(w2, MCIWNDM_GET_DEST, 0, (LPARAM)(LPRECT)&rdst);
+    wsprintf(g_line, "w16_noautosizemovie_move2: dst=%d,%d,%d,%d\r\n", rdst.left, rdst.top, rdst.right, rdst.bottom);
+    put(g_line);
+    DestroyWindow(w2);
+
+    /* Wide 160x2 AVI autosize and non-video WAV GET/PUT rect */
+    w2 = CreateWindow("MCIWndClass", "",
+                      WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                      0, 0, 0, 0, parent, NULL, hInst, (LPSTR)"C:\\PRB\\W.AVI");
+    GetClientRect(w2, &rc);
+    wsprintf(g_line, "w16_wide_avi: cli=%d,%d\r\n", rc.right, rc.bottom);
+    put(g_line);
+    DestroyWindow(w2);
+
+    w2 = CreateWindow("MCIWndClass", "",
+                      WS_CHILD | WS_CLIPSIBLINGS | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU | MCIWNDF_NOERRORDLG,
+                      0, 0, 0, 0, parent, NULL, hInst, (LPSTR)"C:\\PRB\\T.WAV");
+    dev = (UINT)SendMessage(w2, MCIWNDM_GETDEVICEID, 0, 0);
+    rsrc.left = rsrc.top = rsrc.right = rsrc.bottom = 77;
+    ret = SendMessage(w2, MCIWNDM_GET_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
+    ret2 = SendMessage(w2, MCIWNDM_PUT_SOURCE, 0, (LPARAM)(LPRECT)&rsrc);
+    wsprintf(g_line, "w16_wav: dev_nz=%d getsrc=%ld src=%d,%d,%d,%d putsrc=%ld\r\n",
+             (int)(dev != 0), ret, rsrc.left, rsrc.top, rsrc.right, rsrc.bottom, ret2);
     put(g_line);
     DestroyWindow(w2);
 

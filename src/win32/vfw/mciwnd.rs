@@ -45,7 +45,11 @@ pub const CLASS: &str = "MCIWndClass";
 const DEVICE: usize = 0;
 const ZOOM: usize = 4;
 const EXTRA: u32 = 4;
+const MCIERR_UNRECOGNIZED_KEYWORD: u32 = 261;
 const MCIERR_MISSING_DEVICE_NAME: u32 = 292;
+/// Minimum autosized client width on Windows 98 SE (fixtures/probe-mciwnd-create:
+/// 16x12 AVI -> 104x12, 160x2 AVI -> 160x2, SM_CXMIN = 112).
+const MIN_AUTOSIZE_WIDTH: i32 = 104;
 
 /// The MCIWNDF_ styles, in the low word of the window's style.
 const MCIWNDF_NOAUTOSIZEWINDOW: u32 = 0x0001;
@@ -298,7 +302,32 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
             }
         }
     }
-    autosize(cpu, hwnd)
+    let res = autosize(cpu, hwnd);
+    if res != 0 {
+        return res;
+    }
+    // With MCIWNDF_NOAUTOSIZEMOVIE, lock the initial destination rect to
+    // the client area on open so later MoveWindow calls keep it fixed
+    // (fixtures/probe-mciwnd-create).
+    if let Some(i) = device(cpu, hwnd)
+        && is_video(cpu, i)
+        && let Some(win) = cpu.bus.win32.user.window(hwnd)
+        && win.style & MCIWNDF_NOAUTOSIZEMOVIE != 0
+    {
+        let cli = win.client();
+        let mut p = Parms {
+            rect: [0, 0, cli.width(), cli.height()],
+            ..Parms::default()
+        };
+        mci::device_command(
+            cpu,
+            i,
+            video::MCI_PUT,
+            video::MCI_DGV_RECT | video::MCI_DGV_PUT_DESTINATION,
+            &mut p,
+        );
+    }
+    0
 }
 
 /// Whether the device `i` shows pictures.
@@ -342,7 +371,7 @@ fn autosize(cpu: &mut Cpu, hwnd: u32) -> u32 {
         z => z.min(MAX_ZOOM),
     };
     let scaled = |n: i32| (n as i64 * zoom / 100) as i32;
-    let client = Rect::sized(0, 0, scaled(w), scaled(h));
+    let client = Rect::sized(0, 0, scaled(w).max(MIN_AUTOSIZE_WIDTH), scaled(h));
     let r = window::adjust(client, style, ex, false);
     if (r.width(), r.height()) == now {
         return 0;
@@ -424,6 +453,14 @@ fn get_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
     if !cpu.bus.guest_probe(lparam, 16, true) {
         return None;
     }
+    // Non-video devices (e.g. waveaudio) zero the caller's RECT and return 0
+    // (fixtures/probe-mciwnd-create).
+    if !is_video(cpu, i) {
+        for idx in 0..4u32 {
+            cpu.bus.guest_write_32(lparam.wrapping_add(4 * idx), 0);
+        }
+        return Some(0);
+    }
     let mut p = Parms::default();
     let err = mci::device_command(cpu, i, video::MCI_WHERE, flag, &mut p);
     if err == 0 {
@@ -448,6 +485,11 @@ fn put_rect(cpu: &mut Cpu, hwnd: u32, flag: u32, lparam: u32) -> Option<u32> {
     }
     if !cpu.bus.guest_probe(lparam, 16, false) {
         return None;
+    }
+    // Non-video devices return MCIERR_UNRECOGNIZED_KEYWORD (261) on PUT
+    // (fixtures/probe-mciwnd-create).
+    if !is_video(cpu, i) {
+        return Some(MCIERR_UNRECOGNIZED_KEYWORD);
     }
     let l = cpu.bus.guest_read_32(lparam) as i32;
     let t = cpu.bus.guest_read_32(lparam.wrapping_add(4)) as i32;
@@ -649,7 +691,32 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         MCIWNDM_SETZOOM => {
             set_extra(cpu, hwnd, ZOOM, lparam);
-            autosize(cpu, hwnd)
+            let res = autosize(cpu, hwnd);
+    if res != 0 {
+        return res;
+    }
+    // With MCIWNDF_NOAUTOSIZEMOVIE, lock the initial destination rect to
+    // the client area on open so later MoveWindow calls keep it fixed
+    // (fixtures/probe-mciwnd-create).
+    if let Some(i) = device(cpu, hwnd)
+        && is_video(cpu, i)
+        && let Some(win) = cpu.bus.win32.user.window(hwnd)
+        && win.style & MCIWNDF_NOAUTOSIZEMOVIE != 0
+    {
+        let cli = win.client();
+        let mut p = Parms {
+            rect: [0, 0, cli.width(), cli.height()],
+            ..Parms::default()
+        };
+        mci::device_command(
+            cpu,
+            i,
+            video::MCI_PUT,
+            video::MCI_DGV_RECT | video::MCI_DGV_PUT_DESTINATION,
+            &mut p,
+        );
+    }
+    0
         }
         MCIWNDM_GETZOOM => zoom(cpu, hwnd),
         MCIWNDM_SETVOLUME => {

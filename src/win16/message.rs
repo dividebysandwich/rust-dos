@@ -380,6 +380,7 @@ fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
 const MCI_OPEN: u32 = 0x0803;
 const MCIWNDM_GETPOSITIONA: u32 = WM_USER + 102;
 const MCIWNDM_GETMODEA: u32 = WM_USER + 106;
+const MCIWNDM_SETTIMERS: u32 = WM_USER + 129;
 const MCIWNDM_GET_SOURCE: u32 = WM_USER + 140;
 const MCIWNDM_PUT_SOURCE: u32 = WM_USER + 141;
 const MCIWNDM_GET_DEST: u32 = WM_USER + 142;
@@ -634,6 +635,11 @@ fn to32(
             let r = stack.alloc(16);
             data.extend([FIX_RECT, r, r16]);
             (msg, sx_wparam(msg, wp), r)
+        }
+        MCIWNDM_SETTIMERS if is_mciwnd(cpu, hwnd, target) => {
+            // 16-bit MSVIDEO truncates lParam to 16 bits (fixtures/probe-mciwnd-create).
+            data.push(FIX_NONE);
+            (msg, lo(wp), lo(lp))
         }
         MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd, target) => {
             let r16 = if lp == 0 { 0 } else { flat(cpu, lp) };
