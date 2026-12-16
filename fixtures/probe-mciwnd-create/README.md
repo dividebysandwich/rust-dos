@@ -90,14 +90,13 @@ define and read `C:\PRB\PRBMCI16.TXT`.
   100%, `0,0,208,24` at 200% before `MCI_OPEN` in Win16 and `MCIWNDM_OPENA`
   in Win32), and `MoveWindow` keeps the destination rectangle fixed both
   before (`0,0,104,12`) and after (`1,2,17,14`) an explicit `PUT_DEST`.
-- For the tested AVI windows, `MCIWNDM_SETZOOM` sets the destination
-  rectangle to the zoomed min-floored movie size regardless of
-  `MCIWNDF_NOAUTOSIZEMOVIE`,
-  `MCIWNDF_NOAUTOSIZEWINDOW`, or whether the window resized
-  (`samesize_zoom100: dst=0,0,104,12`, `noautosizemovie_samesize_zoom200:
-  dst=0,0,208,24`, `noautosize_zoom200: cli=20,20 dst=0,0,208,24`,
-  `noautosize_both_zoom200: cli=40,30 dst=0,0,208,24`, identical in Win16
-  and Win32).
+- For the tested AVI windows, `MCIWNDM_SETZOOM` updates the
+  destination to the zoomed movie size with the minimum width applied
+  before zoom. This holds when the window stays the same size and in
+  the tested combinations of `MCIWNDF_NOAUTOSIZEMOVIE` and
+  `MCIWNDF_NOAUTOSIZEWINDOW`. The latter keeps the client size while
+  zoom still gives a destination of `0,0,208,24` at 200%. The Win16
+  and Win32 results agree.
 - Cropping the `160x2` AVI to `0,0,80,2` and setting zoom to 200% and
   then 100% sizes the client and destination to `320x4` and `160x2`
   respectively. The source rectangle stays at `0,0,80,2` throughout.
@@ -111,9 +110,9 @@ define and read `C:\PRB\PRBMCI16.TXT`.
   change the caller's sentinel rectangle. rust-dos returns success and
   writes an empty rectangle because there is no defined geometry.
   `PUT_SOURCE`/`PUT_DEST` return `0`.
-- Passing `lParam == 0` (`NULL`) to `MCIWNDM_GET_SOURCE`, `PUT_SOURCE`,
-  `GET_DEST`, or `PUT_DEST` faults (`fault=1` under SEH in `prb32.c`) on
-  both empty and open windows.
+- The Win32 SEH cases in `prb32.c` record a fault when a null pointer
+  is passed to `MCIWNDM_GET_SOURCE`, `PUT_SOURCE`, `GET_DEST`, or
+  `PUT_DEST`. They cover an empty window and an open AVI window.
 - Default update timers are `active=500`, `inactive=2000`.
   `MCIWNDM_SETACTIVETIMER`, `MCIWNDM_SETINACTIVETIMER`, and
   `MCIWNDM_SETTIMERS` (`WM_USER + 129`, `wParam = active`,
