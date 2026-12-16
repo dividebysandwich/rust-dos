@@ -126,6 +126,38 @@ Maximizing a different child produces one `WM_CHILDACTIVATE` in both
 the maximized and normal cases. Maximizing the already maximized
 active child produces neither activation message.
 
+## Win16 post to a Win32 MDI message loop
+
+`mdipost.c` makes a Win32 MDI client and two alternate menus.
+`mdisend.c` posts `WM_MDISETMENU` to that client with each refresh flag
+(1 and 2) and the alternate menu pair packed in `lParam`. The host
+removes the original Window menu's child item before dispatch and
+checks whether it returns. As a control, the host sends each
+received tuple directly with `SendMessageA` after removing the item
+again. All window and menu handles are reported as symbolic labels.
+
+```sh
+sh build-post.sh
+rust-dos-lock shared --name probe-win16-mdi-post -- \
+    python ../../tools/guest_probe.py \
+    --kind windows --image w98se.img \
+    --put 'mdipost.exe=C:\PRB\MDIPOST.EXE' \
+    --put 'mdisend.exe=C:\PRB\MDISEND.EXE' \
+    --run 'C:\PRB\MDIPOST.EXE' --log 'C:\PRB\MDIPOST.TXT' --done done \
+    --out results-post-win98se-86box.txt
+```
+
+On stock Windows 98 SE in 86Box, `GetMessageA` receives
+`WM_MDISETMENU` with the flag in `HIWORD(wParam)`, the alternate
+frame-menu word in `LOWORD(wParam)`, and the alternate Window menu in
+`lParam`. Both dispatch and a direct send restore the child item in
+the original Window menu and keep the original frame menu.
+
+On rust-dos at `abf1ac5b0`, `GetMessageA` receives the original Win16
+parameters, and the child item remains absent. The flag-2 tuple
+overlaps the emulator's full Win32 frame `HMENU` representation.
+Issue #4358 tracks this separately from the MDI activation change.
+
 ## API references
 
 - Microsoft Windows 3.1 SDK Programmer's Reference, Volume 3: Messages,
