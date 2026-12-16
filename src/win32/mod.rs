@@ -400,6 +400,15 @@ pub struct Process {
     /// Its handles, and those of standard input, output and error.
     handles: object::Handles,
     std: [u32; 3],
+    /// The console object this process holds while attached.
+    console: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<u32>>,
+    console_initialized: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, bool>,
+    /// The caller's title, also used if the program later calls AllocConsole.
+    console_startup_title:
+        crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
+    /// A shared console takes its new title when this process first runs.
+    pending_console_title:
+        crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
     /// Its threads, and which of them runs, if the process does.
     pub(crate) threads: Vec<thread::Thread>,
     current: Option<usize>,
@@ -1836,6 +1845,7 @@ fn create_process(
         startup,
         suspended,
         false,
+        ConsoleLaunch::Inherit(0, None),
     )
 }
 
@@ -2043,6 +2053,14 @@ pub(crate) fn fixed_shims(
     all
 }
 
+/// How the process starts, with the parent's pointer to the optional
+/// STARTUPINFOA console title.
+pub(crate) enum ConsoleLaunch<'a> {
+    Inherit(u32, Option<&'a str>),
+    Allocate(u32, &'a str),
+    Detached(u32),
+}
+
 /// `create_process` with the program's file `file`, read already (or
 /// made, as the Win16 process's is, which `win16` says: its memory
 /// keeps Windows 3.1's VMM's place free, `loader::WIN31_VMM`).
@@ -2058,6 +2076,7 @@ pub(crate) fn create_process_from(
     startup: Vec<u8>,
     suspended: bool,
     win16: bool,
+    console_launch: ConsoleLaunch<'_>,
 ) -> Result<Created, String> {
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
@@ -2066,8 +2085,26 @@ pub(crate) fn create_process_from(
     // Test Drive 4's race camera).
     let patched = patch_at_load(cpu, path, file);
     let file = patched.as_deref().unwrap_or(file);
+    let console = rust_dos_pe::Headers::parse(file)
+        .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
+    let titled_console = console && !win16 && !matches!(console_launch, ConsoleLaunch::Detached(_));
+    let title_at = match console_launch {
+        ConsoleLaunch::Inherit(at, _)
+        | ConsoleLaunch::Allocate(at, _)
+        | ConsoleLaunch::Detached(at) => at,
+    };
+    let title = if !win16 && title_at != 0 {
+        let title = cpu.bus.guest_read_asciiz(title_at, kernel32::console::STARTUP_TITLE_CAPACITY);
+        if cpu.bus.guest_faulted() {
+            return Err("The console title could not be read.".into());
+        }
+        Some(title)
+    } else {
+        None
+    };
     let loaded = loader::load(cpu, path, line, file, environment, win16)?;
     let mut process = loaded.process;
+    process.console_startup_title.0 = title;
     // A program that a game fix gives an older Windows's behaviours
     // (Lunicus's, Win32s's).
     *process.shims = shims_at_load(cpu, path, file, win16);
@@ -2102,8 +2139,6 @@ pub(crate) fn create_process_from(
     );
     // As in Wine, every program but a console one gets an input idle
     // event.
-    let console = rust_dos_pe::Headers::parse(file)
-        .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
     if !console {
         let idle = object::Kind::Event {
             manual: true,
@@ -2155,7 +2190,7 @@ pub(crate) fn create_process_from(
             objects.hold(id);
             process.handles.add(id)
         }
-        _ if console || win16 => {
+        _ if titled_console || win16 => {
             let id = objects.add(object::Kind::Dos { handle: i }, None);
             process.handles.add(id)
         }
@@ -2179,10 +2214,37 @@ pub(crate) fn create_process_from(
     }
     let win32 = &mut cpu.bus.win32;
     let objects = &mut win32.objects;
-    // The main thread, which runs the program's entry point, after the
-    // entry points of the DLLs it came with when there are any: from
-    // KERNEL32's process start, with the entry point in EAX.
-    let attach = process.modules.iter().any(|m| m.entry != 0);
+    if titled_console {
+        let title = process.console_startup_title.0.clone().unwrap_or_else(|| {
+            let name = match console_launch {
+                ConsoleLaunch::Inherit(_, Some(name)) | ConsoleLaunch::Allocate(_, name) => {
+                    name.rsplit(['\\', '/', ':']).next().unwrap_or(name)
+                }
+                _ => &process.name,
+            };
+            kernel32::console::default_title(name, nls::of(win32.os_locale).oem())
+        });
+        let inherited = match console_launch {
+            ConsoleLaunch::Inherit(..) => win32
+                .processes
+                .get(win32.running)
+                .and_then(|parent| parent.console.0),
+            _ => None,
+        };
+        let console = if let Some(id) = inherited {
+            process.pending_console_title.0 = Some(title);
+            objects.hold(id);
+            id
+        } else {
+            objects.add(object::Kind::Console { title }, None)
+        };
+        process.console.0 = Some(console);
+        *process.console_initialized = true;
+    }
+    // KERNEL32's process start sets the inherited console's title and
+    // runs the DLLs' entry points before the program's entry point in EAX.
+    let attach =
+        process.pending_console_title.0.is_some() || process.modules.iter().any(|m| m.entry != 0);
     let mut ctx = Context {
         eip: if attach {
             kernel32::process_start_address()
@@ -2421,6 +2483,9 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
         crate::win16::dos::free_pdbs(cpu);
     }
     let process = cpu.bus.win32.processes.remove(index);
+    if let Some(console) = process.console.0 {
+        cpu.bus.win32.objects.release(console);
+    }
     // Its views of file mappings go with it.
     cpu.bus.win32.mappings_due = true;
     process.memory.release(&mut cpu.bus);
@@ -2864,6 +2929,10 @@ crate::state_fields!(Process {
     winsock_startups,
     d3dxof,
     msxml,
+    console,
+    console_initialized,
+    console_startup_title,
+    pending_console_title,
 } skip {
     file_apis_oem,
     older_images,

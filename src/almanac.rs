@@ -20,6 +20,7 @@
 
 use crate::config::{self, Settings};
 use crate::cpu::Cpu;
+use crate::launch::Launch;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -433,6 +434,57 @@ pub struct Recommendation {
     /// one's, or those of the reports the consensus counts, red ones too.
     #[serde(default)]
     pub notes: Vec<Note>,
+    /// How the game starts: the launch of the version asked for, or,
+    /// asked without one, the launch that every version with one has.
+    /// None when nobody entered one, or when the versions differ.
+    #[serde(default)]
+    pub launch: Option<StoredLaunch>,
+}
+
+/// A version's launch as the almanac keeps it (`launch` in
+/// `GET /games/{slug}/config`): the DOS paths of the game's program and
+/// its installer, for a `[launch]` section, or notes for a game that
+/// starts in a way of its own. The almanac checks the paths as
+/// `launch::dos_path` does, and keeps no arguments.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct StoredLaunch {
+    #[serde(default)]
+    pub game: Option<String>,
+    #[serde(default)]
+    pub installer: Option<String>,
+    /// `structured` (the two paths are enough), `custom` (the game needs
+    /// commands of its own, which the notes describe), or none (nobody
+    /// said whether the paths are enough).
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+impl StoredLaunch {
+    /// The `[launch]` it gives, for a structured one whose paths read as
+    /// a `[launch]` section's: None for a custom one, one whose kind
+    /// nobody gave, or one a `[launch]` would refuse.
+    pub fn structured(&self) -> Option<Launch> {
+        if !self.kind.as_deref().is_some_and(|k| k.eq_ignore_ascii_case("structured")) {
+            return None;
+        }
+        let mut lines = vec![("game".to_string(), self.game.clone()?)];
+        if let Some(installer) = self.installer.clone().filter(|i| !i.trim().is_empty()) {
+            lines.push(("installer".to_string(), installer));
+        }
+        let (launch, _, errors) = crate::launch::parse(&lines);
+        launch.filter(|_| errors.is_empty())
+    }
+
+    /// What the notes of a custom one say the game needs, one line each.
+    pub fn custom_notes(&self) -> Vec<String> {
+        if !self.kind.as_deref().is_some_and(|k| k.eq_ignore_ascii_case("custom")) {
+            return Vec::new();
+        }
+        let notes = self.notes.as_deref().unwrap_or("");
+        notes.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()
+    }
 }
 
 impl Recommendation {
@@ -1237,6 +1289,68 @@ mod tests {
     use super::*;
     use crate::frame_cap::Cap;
 
+    /// The recommendation's `launch`, as the almanac's API sends it
+    /// (rust-dos-almanac#3: `GET /games/{slug}/config`), read into the
+    /// `[launch]` a profile gets: a structured one's two paths, with no
+    /// launch for a custom one, one whose kind nobody gave, one without
+    /// it, or one whose paths a `[launch]` refuses.
+    #[test]
+    fn the_almanac_s_launch_gives_a_launch_section() {
+        let read = |launch: &str| -> Recommendation {
+            let json = format!(
+                r#"{{"source": {{"kind": "none"}}, "settings": [],
+                    "launch": {}, "launch_version_id": 1}}"#,
+                launch
+            );
+            serde_json::from_str(&json).unwrap()
+        };
+        let r = read(
+            r#"{"game": "C:\\PROGRA~1\\MICROS~1\\MONSTE~1\\MONSTER.EXE",
+                "installer": "D:\\SETUP.EXE", "kind": "structured", "notes": null}"#,
+        );
+        let launch = r.launch.as_ref().and_then(StoredLaunch::structured).unwrap();
+        assert_eq!(launch.game, r"C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE");
+        assert_eq!(launch.installer.as_deref(), Some(r"D:\SETUP.EXE"));
+        assert_eq!(
+            launch.to_section(),
+            "[launch]\ngame=C:\\PROGRA~1\\MICROS~1\\MONSTE~1\\MONSTER.EXE\n\
+             installer=D:\\SETUP.EXE\n\n"
+        );
+
+        // No installer: the game alone.
+        let r = read(r#"{"game": "C:\\GAME\\GAME.EXE", "kind": "structured"}"#);
+        let launch = r.launch.as_ref().and_then(StoredLaunch::structured).unwrap();
+        assert_eq!((launch.game.as_str(), launch.installer), (r"C:\GAME\GAME.EXE", None));
+
+        // A custom one has notes, and no section.
+        let r = read(
+            r#"{"game": null, "installer": null, "kind": "custom",
+                "notes": "Start it from the CD's AUTOPLAY.EXE menu\n\nthen pick Play"}"#,
+        );
+        let stored = r.launch.unwrap();
+        assert_eq!(stored.structured(), None);
+        assert_eq!(
+            stored.custom_notes(),
+            ["Start it from the CD's AUTOPLAY.EXE menu", "then pick Play"]
+        );
+
+        // Paths with nobody saying they are enough, and none at all.
+        let r = read(r#"{"game": "C:\\GAME\\GAME.EXE", "kind": null}"#);
+        assert_eq!(r.launch.as_ref().and_then(StoredLaunch::structured), None);
+        assert!(r.launch.unwrap().custom_notes().is_empty());
+        let r = read("null");
+        assert_eq!(r.launch, None);
+        let r: Recommendation =
+            serde_json::from_str(r#"{"source": {"kind": "none"}, "settings": []}"#).unwrap();
+        assert_eq!(r.launch, None, "an almanac from before launches");
+
+        // A program without its extension can't take an install test.
+        let r = read(
+            r#"{"game": "C:\\GAME\\GAME", "installer": "D:\\SETUP.EXE", "kind": "structured"}"#,
+        );
+        assert_eq!(r.launch.as_ref().and_then(StoredLaunch::structured), None);
+    }
+
     #[test]
     fn a_profile_keeps_what_the_report_says_of_its_game() {
         let old = "[game]\nname=Keen\nnotes=Old notes\noverlay=true\n\n[autoexec]\nKEEN4E\n";
@@ -1587,6 +1701,7 @@ mod tests {
             rating: Ratings::default(),
             settings: vec![setting("voodoo_fps_cap", "60")],
             notes: Vec::new(),
+            launch: None,
         };
         assert_eq!(r.usable().len(), 1, "the old name is the setting's");
     }
@@ -1624,6 +1739,7 @@ mod tests {
             rating: Ratings::default(),
             settings: vec![setting("opengl")],
             notes: Vec::new(),
+            launch: None,
         };
         assert_eq!(r.usable().len(), 1);
     }
@@ -1710,6 +1826,7 @@ mod tests {
                     value: "8".into(),
                 }],
                 notes: Vec::new(),
+                launch: None,
             }),
         };
         let list = [

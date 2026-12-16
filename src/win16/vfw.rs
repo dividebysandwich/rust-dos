@@ -20,7 +20,7 @@
 //! editing functions, the clipboard's and the capture functions
 //! (videoOpen and the rest) aren't there yet.
 
-use super::builtin::{Def, cdecl, missing, rust, variable, win32};
+use super::builtin::{Def, cdecl, missing, rust, variable, win32, win32_cdecl};
 use super::icm;
 use super::ole2::ole_guid;
 use crate::cpu::{Cpu, Seg};
@@ -223,8 +223,15 @@ pub static MSVIDEO: Def = Def {
         missing("ICSeqCompressFrameStart", 244),
         missing("ICSeqCompressFrameEnd", 245),
         missing("ICSeqCompressFrame", 246),
-        missing("_MCIWndCreate", 250),
-        missing("_MCIWndRegisterClass", 251),
+        win32_cdecl("_MCIWndCreate", 250, "wnlp", V, "MCIWndCreateA", b'w'),
+        win32_cdecl(
+            "_MCIWndRegisterClass",
+            251,
+            "",
+            V,
+            "MCIWndRegisterClass",
+            b'b',
+        ),
         missing("GetOpenFileNamePreview", 252),
         missing("GetSaveFileNamePreview", 253),
     ],
