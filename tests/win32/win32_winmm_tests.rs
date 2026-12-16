@@ -3903,8 +3903,8 @@ fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
     assert_eq!(cpu.errorlevel, 0xFF, "{:?}", printed(&cpu));
 }
 
-/// While a movie opens, creating its child video window notifies the
-/// parent. That handler can open another MCIWnd on the same thread.
+/// MCIWndCreateA notifies the parent while creating its control. That
+/// handler can open another MCIWnd on the same thread.
 #[test]
 fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
     const CLASS: u32 = 0x00;
@@ -3914,6 +3914,7 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
     const COUNT: u32 = 0x40;
     const INNER: u32 = 0x44;
     const OUTER: u32 = 0x48;
+    const CLASS_BUF: u32 = 0x4C;
     const WM_PARENTNOTIFY: i32 = 0x0210;
     const WM_CREATE: i32 = 1;
     const MCIWNDM_GETDEVICEID: i32 = 0x0464;
@@ -3921,15 +3922,18 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
     const WS_CHILD: i32 = 0x4000_0000;
     const STYLE: i32 = 0x400A;
 
-    let mut data = vec![0; 0x4C];
+    let mut data = vec![0; 0x6C];
     put(&mut data, CLASS as usize, b"MCIWndClass\0");
     put(&mut data, STATIC as usize, b"Static\0");
     put(&mut data, CLIP as usize, b"C:\\CLIP.AVI\0");
     put(&mut data, NESTED_CLIP as usize, b"C:\\NESTED.AVI\0");
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
-        ("MSVFW32.dll", &["MCIWndRegisterClass"]),
-        ("USER32.dll", &["CreateWindowExA", "SetWindowLongA", "SendMessageA"]),
+        ("MSVFW32.dll", &["MCIWndRegisterClass", "MCIWndCreateA"]),
+        (
+            "USER32.dll",
+            &["CreateWindowExA", "SetWindowLongA", "SendMessageA", "GetClassNameA"],
+        ),
     ];
     let exe = program(imports, &data, |a, l| {
         let open_nested = |a: &mut CodeAssembler| {
@@ -3940,7 +3944,7 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
             for value in [32, 32, 0, 0, WS_POPUP | STYLE, 0, l.at(CLASS) as i32, 0] {
                 a.push(value)?;
             }
-            a.call(l.import(2))
+            a.call(l.import(3))
         };
         let mut after_proc = a.create_label();
         let mut return_zero = a.create_label();
@@ -3948,8 +3952,15 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
         // The call above pushes the address of this stdcall WndProc.
         a.cmp(dword_ptr(esp + 8), WM_PARENTNOTIFY)?;
         a.jne(return_zero)?;
-        // The inner video window has ID 0. Our outer MCIWnd has ID 7.
         a.cmp(dword_ptr(esp + 12), WM_CREATE)?;
+        a.jne(return_zero)?;
+        // Ignore the internal video window, which has a different class.
+        a.mov(eax, dword_ptr(esp + 16))?;
+        a.push(32)?;
+        a.push(l.at(CLASS_BUF) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(6))?;
+        a.cmp(dword_ptr(l.at(CLASS_BUF)), i32::from_le_bytes(*b"MCIW"))?;
         a.jne(return_zero)?;
         a.inc(dword_ptr(l.at(COUNT)))?;
         a.cmp(dword_ptr(l.at(COUNT)), 1)?;
@@ -3965,7 +3976,7 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
         a.call(l.import(1))?;
         call(
             a,
-            l.import(2),
+            l.import(3),
             &[0, l.at(STATIC) as i32, 0, WS_POPUP, 0, 0, 320, 240, 0, 0, 0, 0],
         )?;
         let mut fail = a.create_label();
@@ -3975,15 +3986,14 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
         a.push(ebx)?;
         a.push(-4)?;
         a.push(esi)?;
-        a.call(l.import(3))?;
+        a.call(l.import(4))?;
+        // MCIWndCreateA is cdecl, unlike USER's window creation API.
         a.push(l.at(CLIP) as i32)?;
+        a.push(WS_CHILD | STYLE)?;
         a.push(0)?;
-        a.push(7)?;
         a.push(esi)?;
-        for value in [32, 32, 0, 0, WS_CHILD | STYLE, 0, l.at(CLASS) as i32, 0] {
-            a.push(value)?;
-        }
         a.call(l.import(2))?;
+        a.add(esp, 16)?;
         a.test(eax, eax)?;
         a.je(fail)?;
         a.mov(dword_ptr(l.at(OUTER)), eax)?;
@@ -3997,7 +4007,7 @@ fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
             a.push(0)?;
             a.push(MCIWNDM_GETDEVICEID)?;
             a.push(ecx)?;
-            a.call(l.import(4))?;
+            a.call(l.import(5))?;
             a.test(eax, eax)?;
             a.je(fail)?;
         }

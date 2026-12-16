@@ -210,7 +210,7 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if file != 0 {
         let name = read_string(cpu, file, 260)?;
-        if open(cpu, hwnd, &name) == video::NEEDS_CALL {
+        if open(cpu, hwnd, &name, false) == video::NEEDS_CALL {
             return Some(video::NEEDS_CALL);
         }
     }
@@ -270,7 +270,7 @@ fn device(cpu: &Cpu, hwnd: u32) -> Option<usize> {
 }
 
 /// Open `name` in the window: its device closes first. An error, or 0.
-fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
+fn open(cpu: &mut Cpu, hwnd: u32, name: &str, no_parent_notify: bool) -> u32 {
     // The command runs again after each call it makes, so the device
     // that was there goes only on its first run, and the new one opens
     // once.
@@ -282,6 +282,7 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str) -> u32 {
             element: name.to_string(),
             style: window::WS_CHILD,
             parent: hwnd,
+            no_parent_notify,
             ..Parms::default()
         };
         let flags = mci::MCI_OPEN_ELEMENT | video::MCI_DGV_OPEN_PARENT | video::MCI_DGV_OPEN_WS;
@@ -550,7 +551,10 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if lp_param != 0 && lp_param != u32::MAX {
                     mci::with_calls(cpu, |cpu| {
                         let name = read_string(cpu, lp_param, 260)?;
-                        if !name.is_empty() && open(cpu, hwnd, &name) == video::NEEDS_CALL {
+                        // Native Windows notifies the parent about the
+                        // MCIWnd control, while its internal child stays
+                        // private (fixtures/probe-mciwnd-create).
+                        if !name.is_empty() && open(cpu, hwnd, &name, true) == video::NEEDS_CALL {
                             return Some(video::NEEDS_CALL);
                         }
                         Some(0)
@@ -756,7 +760,7 @@ fn open_named(cpu: &mut Cpu, hwnd: u32, at: u32) -> Option<u32> {
         return Some(0);
     }
     let name = read_string(cpu, at, 260)?;
-    Some(open(cpu, hwnd, &name))
+    Some(open(cpu, hwnd, &name, false))
 }
 
 /// A message the window doesn't answer goes in the log.

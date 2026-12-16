@@ -131,3 +131,28 @@ define and read `C:\PRB\PRBMCI16.TXT`.
   `MCIWNDM_SETACTIVETIMER`, `MCIWNDM_SETINACTIVETIMER`,
   `MCIWNDM_GETACTIVETIMER`, `MCIWNDM_GETINACTIVETIMER`,
   `MCIWNDF_NOAUTOSIZEMOVIE`, `MCI_DGV_RECT_PARMS`).
+
+## Class identity and callback results
+
+Build `bridge16.c` and `bridge32.c` with the same Watcom flags as the
+original Win16 and Win32 helpers. Stage them as `C:\PRB\BR16.EXE` and
+`C:\PRB\BR32.EXE`. Run the Win16 helper and read `C:\PRB\BR16.TXT`
+with `--done done`. The bridge helper reuses the authored AVI writer.
+Building both helpers with `-dPROBE_NEW_CASES_ONLY` selects the local
+class and nested-control cases without the cross-bitness RECT check.
+
+- Win16 `CreateWindow` opens the built-in class by name and by the atom
+  read with `GetClassWord`. A private class of the same name preserves
+  its own creation parameter and application message parameter for
+  both forms.
+- A Win32 sender's GET_DEST and PUT_DEST each reach the Win16 subclass
+  once. The receiver checks the pointer before accessing a rectangle
+  and returns its authored sentinel 9320 because the parameter is not
+  writable as a Win16 RECT. The sender's rectangle and guard values
+  remain intact.
+- The Win32 parent receives one WM_PARENTNOTIFY for the control
+  created by MCIWndCreateA and receives zero notifications for internal
+  video children. Its control notification handler opens a second
+  MCIWnd. Both controls report a nonzero device ID.
+
+The selected observations are in `results-bridge-win98se-86box.txt`.

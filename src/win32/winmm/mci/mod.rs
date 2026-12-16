@@ -254,6 +254,8 @@ pub struct Parms {
     /// of a DirectShow graph whose pictures go to the program's own
     /// renderer (dshow/filter.rs), which plays only the sound.
     pub windowless: bool,
+    /// Suppress notifications for an internal child video window.
+    pub no_parent_notify: bool,
     /// What it returns: a number, how it reads, or text.
     pub ret: u32,
     pub ret_kind: Ret,

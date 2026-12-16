@@ -136,9 +136,6 @@ const FIX_BYTES: u32 = 10;
 /// the call returned the length of and the byte after it, which the edit
 /// control makes a NUL when the buffer has room.
 const FIX_LINE: u32 = 11;
-/// An output-only RECT written by a 16-bit window procedure: sign-extend
-/// the 4 16-bit fields directly into the 32-bit caller's RECT.
-const FIX_RECT_OUT: u32 = 12;
 
 fn lo(v: u32) -> u32 {
     v & 0xFFFF
@@ -1097,27 +1094,6 @@ pub(super) fn to16(
             data.extend([FIX_RANGE, wp, lp]);
             (control_msg16(cpu, hwnd, msg), 0, 0)
         }
-        MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd, 0) => {
-            if lp == 0 {
-                data.push(FIX_NONE);
-                (msg, lo(wp), 0)
-            } else {
-                let (seg, p16) = stack.alloc(8);
-                copy_ints(cpu, lp, p16, 4, false);
-                data.extend([FIX_RECT_OUT, lp, p16]);
-                (msg, lo(wp), seg)
-            }
-        }
-        MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd, 0) => {
-            data.push(FIX_NONE);
-            if lp == 0 {
-                (msg, lo(wp), 0)
-            } else {
-                let (seg, p16) = stack.alloc(8);
-                copy_ints(cpu, lp, p16, 4, false);
-                (msg, lo(wp), seg)
-            }
-        }
         _ => {
             data.push(FIX_NONE);
             let msg16 = control_msg16(cpu, hwnd, msg);
@@ -1179,7 +1155,6 @@ fn returned32(cpu: &mut Cpu, value: u32, data: &[u32], dialog: bool) -> u32 {
             FIX_MINMAX => copy_ints_back(cpu, p16, p, 10),
             FIX_WINDOWPOS => windowpos32(cpu, p16, p),
             FIX_RECT => copy_ints_back(cpu, p16, p, 4),
-            FIX_RECT_OUT => copy_ints(cpu, p16, p, 4, true),
             FIX_NCCALC => copy_ints_back(cpu, p16, p, 12),
             FIX_MEASURE => {
                 for i in 3..5 {

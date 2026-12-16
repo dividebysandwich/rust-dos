@@ -592,8 +592,13 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         calls(cpu).media = Some((element.clone(), m.clone()));
     }
     // The class and the caption are the second and third arguments.
+    let ex_style = if p.no_parent_notify {
+        window::WS_EX_NOPARENTNOTIFY
+    } else {
+        0
+    };
     let args = [
-        0,
+        ex_style,
         0,
         0,
         style,
