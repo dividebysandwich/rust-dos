@@ -360,9 +360,10 @@ const INTERNET_EXPLORER: &str = "Software\\Microsoft\\Internet Explorer";
 /// A value of Internet Explorer's key: its name, type and data.
 type IeValue = (&'static str, u32, &'static [u8]);
 
-/// The values of Internet Explorer's key on a fresh Windows 95 OSR2.5,
-/// from the Internet Explorer 4 it installs (4.72.2106.8), in the order
-/// RegEnumValue gives them there (fixtures/probe-ie-version, in 86Box).
+/// The values of Internet Explorer's key on a fresh English Windows 95
+/// OSR2.5, from the Internet Explorer 4 it installs (4.72.2106.8), in the
+/// order RegEnumValue gives them there (fixtures/probe-ie-version, in
+/// 86Box; other languages: #4335).
 /// `ProductID` is Internet Explorer's own product id, in the form of the
 /// `ProductId` of Windows (`#####-OEM-#######-#####`) but not the same
 /// one; the probe logs its digits as `#`, and its digits here are made up
@@ -383,12 +384,13 @@ const INTERNET_EXPLORER_95: &[IeValue] = &[
     ("MkEnabled", REG_SZ, b"Yes\0"),
 ];
 
-/// The values of Internet Explorer's key on a fresh Windows 98 SE, from
-/// its Internet Explorer 5, in the order RegEnumValue gives them there
-/// (fixtures/probe-ie-version, in 86Box). The built-in Windows 98 has
-/// them too, as it has Windows 98 SE's Internet Explorer 5 DLLs
-/// (SHLWAPI, WININET, SHFOLDER and MSXML, verdll.rs). No probe ran on
-/// the first edition, so its values rest on no evidence yet (#4333).
+/// The values of Internet Explorer's key on a fresh English Windows 98
+/// SE, from its Internet Explorer 5, in the order RegEnumValue gives
+/// them there (fixtures/probe-ie-version, in 86Box; other languages:
+/// #4335). The built-in Windows 98 has them too, as it has Windows 98
+/// SE's Internet Explorer 5 DLLs (SHLWAPI, WININET, SHFOLDER and MSXML,
+/// verdll.rs). No probe ran on the first edition, so its values rest on
+/// no evidence yet (#4333).
 const INTERNET_EXPLORER_98: &[IeValue] = &[
     ("ChannelLocale", REG_SZ, b"0000\0"),
     ("Build", REG_SZ, b"52614.3500\0"),
@@ -520,9 +522,10 @@ impl Registry {
     /// Any other key is a program's doing and stays as it is. A program
     /// that leaves the key in one of the first two forms finds it changed
     /// at the next start, as nothing in the file tells its key from a
-    /// seeded one: one that deletes the key or `Version` gets the seed
-    /// back, and one that writes exactly the other version's values gets
-    /// this version's (#4334).
+    /// seeded one: one that deletes the key, or each of `Version`, `IVer`
+    /// and `Build`, gets the seed back, and one that leaves all of the
+    /// other version's values and none of the names only this version's
+    /// have gets this version's (#4334).
     fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
         let (own, other) = if version.is_98() {
             (INTERNET_EXPLORER_98, INTERNET_EXPLORER_95)

@@ -408,16 +408,19 @@ against that DLL's results in `undname_vc6.txt`).
   over `C:\REGISTRY.REG`: Windows 95 OSR2.5's Internet Explorer 4
   (4.72.2106.8) under 95 and Windows 98 SE's Internet Explorer 5
   (5.00.2614.3500) under 98 SE (`fixtures/probe-ie-version`), and 98 SE's
-  under 98 too, which no probe covers (#4333), unless a program changed the
-  key. Under 95 the built-in Windows still has none of the DLLs that
-  OSR2.5's Internet Explorer 4 brings. Under 98 the built-in DLLs also
-  export the functions Windows 98 added that games use (`version.rs` lists
-  them: USER32's monitor functions, `AnimateWindow`, `GetCursorInfo`,
-  KERNEL32's `IsDebuggerPresent`, `InterlockedCompareExchange`,
-  `GetFileAttributesExA`, `GetLongPathNameA` and others); under 95 a program
-  that imports one doesn't load, as on Windows 95, and `GetProcAddress`
-  doesn't find it. The setting is read when the first process starts, and
-  kept in save states.
+  under 98 too, which no probe covers (#4333), all from English editions
+  (#4335). A key a program changed stays, unless it has none of `Version`,
+  `IVer` and `Build`, which gets the seed back, or holds all of the other
+  setting's values and none of the names only this setting's have, which
+  gets this setting's (#4334). Under 95 the built-in Windows still has none
+  of the DLLs that OSR2.5's Internet Explorer 4 brings. Under 98 the
+  built-in DLLs also export the functions Windows 98 added that games use
+  (`version.rs` lists them: USER32's monitor functions, `AnimateWindow`,
+  `GetCursorInfo`, KERNEL32's `IsDebuggerPresent`,
+  `InterlockedCompareExchange`, `GetFileAttributesExA`, `GetLongPathNameA`
+  and others); under 95 a program that imports one doesn't load, as on
+  Windows 95, and `GetProcAddress` doesn't find it. The setting is read when
+  the first process starts, and kept in save states.
 - The system locale is `win32_locale`'s (`nls.rs`): US English by
   default, or one of the other European language editions of Windows
   98 (31 locales of code pages 1250 to 1254 and 1257). One table gives
