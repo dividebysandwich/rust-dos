@@ -37,6 +37,8 @@ static LRESULT CALLBACK child_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CHILDACTIVATE: event = "CHILDACTIVATE"; break;
         case WM_SETFOCUS: event = "SETFOCUS"; break;
         case WM_KILLFOCUS: event = "KILLFOCUS"; break;
+        case WM_DESTROY: event = "DESTROY"; break;
+        case WM_NCDESTROY: event = "NCDESTROY"; break;
         case WM_WINDOWPOSCHANGING: event = "WINDOWPOSCHANGING"; break;
         case WM_WINDOWPOSCHANGED: event = "WINDOWPOSCHANGED"; break;
         }
@@ -78,11 +80,19 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show) 
     CLIENTCREATESTRUCT ccs;
     MDICREATESTRUCT create;
     HWND frame;
+#ifdef PROBE_DESTROY
+    HMENU frame_menu, window_menu;
+    char line[128];
+#endif
     (void)previous;
     (void)cmd;
     (void)show;
 
+#ifdef PROBE_DESTROY
+    log_file = _lcreat("C:\\PRB\\MDIDEL.TXT", 0);
+#else
     log_file = _lcreat("C:\\PRB\\MDISW.TXT", 0);
+#endif
     if (log_file == HFILE_ERROR) return 1;
 
     memset(&wc, 0, sizeof(wc));
@@ -94,10 +104,22 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show) 
     wc.lpszClassName = "MdiSwitchChild";
     if (!RegisterClass(&wc)) return 3;
 
+#ifdef PROBE_DESTROY
+    frame_menu = CreateMenu();
+    window_menu = CreatePopupMenu();
+    AppendMenu(window_menu, MF_STRING, 200, "Control");
+    AppendMenu(frame_menu, MF_POPUP, (UINT)window_menu, "Window");
+    frame = CreateWindow("MdiSwitchFrame", "Probe", WS_OVERLAPPEDWINDOW,
+                         10, 10, 400, 300, NULL, frame_menu, instance, NULL);
+#else
     frame = CreateWindow("MdiSwitchFrame", "Probe", WS_OVERLAPPEDWINDOW,
                          10, 10, 400, 300, NULL, NULL, instance, NULL);
+#endif
     memset(&ccs, 0, sizeof(ccs));
     ccs.idFirstChild = 100;
+#ifdef PROBE_DESTROY
+    ccs.hWindowMenu = window_menu;
+#endif
     client = CreateWindow("MDICLIENT", "", WS_CHILD | WS_CLIPCHILDREN |
                           WS_VISIBLE, 0, 0, 380, 260, frame, (HMENU)1,
                           instance, (LPSTR)&ccs);
@@ -119,6 +141,19 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show) 
 
     SendMessage(client, WM_MDIACTIVATE, (WPARAM)first, 0);
     SendMessage(client, WM_MDIMAXIMIZE, (WPARAM)first, 0);
+#ifdef PROBE_DESTROY
+    wsprintf(line, "before alive=%u,%u items=%u\r\n",
+             (unsigned)IsWindow(first), (unsigned)IsWindow(second),
+             (unsigned)GetMenuItemCount(window_menu));
+    put(line);
+    observe("-- destroy active maximized first with second alive --\r\n",
+            WM_MDIDESTROY, first);
+    wsprintf(line, "after alive=%u,%u items=%u frame-menu=%u\r\n",
+             (unsigned)IsWindow(first), (unsigned)IsWindow(second),
+             (unsigned)GetMenuItemCount(window_menu),
+             (unsigned)(GetMenu(frame) == frame_menu));
+    put(line);
+#else
     observe("-- maximize second while first is maximized --\r\n",
             WM_MDIMAXIMIZE, second);
     observe("-- activate first while second is maximized --\r\n",
@@ -132,6 +167,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show) 
             WM_MDIACTIVATE, first);
     observe("-- maximize second from normal first --\r\n",
             WM_MDIMAXIMIZE, second);
+#endif
 
     put("done\r\n");
     _lclose(log_file);

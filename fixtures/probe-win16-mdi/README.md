@@ -126,6 +126,47 @@ Maximizing a different child produces one `WM_CHILDACTIVATE` in both
 the maximized and normal cases. Maximizing the already maximized
 active child produces neither activation message.
 
+The release output in `results-switch-rust-dos.txt` comes from
+`1526504f336ba78d885524b769e24655d73bebf7`. All six switch cases match
+the native activation pairs, active-child state in those callbacks,
+focus transfer and final state. The normal activate, normal maximize
+and already-maximized controls have identical recorded traces.
+
+Maximizing a different child from a maximized state delivers one
+`WM_CHILDACTIVATE`; explicit activation delivers two. During the
+explicit switch's second callback the new child is already active,
+before the focus transfer, as on Windows 98 SE. Position callbacks
+differ: the previous child is restored earlier in rust-dos, and the
+target has an extra `WM_WINDOWPOSCHANGING`. During `WM_MDINEXT`
+Windows delivers two `WM_CHILDACTIVATE` callbacks before focus moves.
+rust-dos delivers three, two after focus moves. The `WM_MDINEXT` trace
+was identical on the earlier draft and the new release.
+
+## Destroying the active maximized child
+
+`build-switch.sh` also builds `mdidel.exe` from the same probe.
+It destroys the active maximized child while a sibling survives.
+The probe compares activation, focus, child lifetime and Window menu
+item count.
+
+```sh
+rust-dos-lock shared --name probe-win16-mdi-destroy -- \
+    python ../../tools/guest_probe.py \
+    --kind windows --image w98se.img \
+    --put 'mdidel.exe=C:\PRB\MDIDEL.EXE' \
+    --run 'C:\PRB\MDIDEL.EXE' --log 'C:\PRB\MDIDEL.TXT' --done done \
+    --out results-destroy-win98se-86box.txt
+```
+
+Both traces deliver one MDI deactivation and one activation, with
+focus transferred in between. The old child is destroyed and the
+survivor becomes maximized, active and focused. The frame keeps its
+menu and the child list loses one entry. Windows delivers two
+`WM_CHILDACTIVATE` callbacks before focus moves. The rust-dos release
+trace is byte-identical to the earlier draft `abf1ac5b0`: it delivers
+three, two after focus, and has different position callbacks from
+Windows.
+
 ## Win16 post to a Win32 MDI message loop
 
 `mdipost.c` makes a Win32 MDI client and two alternate menus.
