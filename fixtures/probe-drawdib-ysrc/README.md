@@ -152,7 +152,7 @@ and `W` is the white target sentinel.
 
 - Both Cinepak modes returned success, showing dark in the ordinary
   top crop and light in UPDATE. UPDATE honored the new source origin
-  and replayed the previous 8x8 size.
+  and replayed the previous 8x8 destination size.
 - CRAM DONTDRAW returned success and left the target white. The next
   UPDATE replayed the new green frame, distinct from the initial red
   frame.
