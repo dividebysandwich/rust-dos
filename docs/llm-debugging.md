@@ -163,7 +163,9 @@ You may also use dev when you need a debugger with full symbols.
   so check a probe once by hand: start dev with the probe's files as
   its drive, its line in `[autoexec]`, the settings that the script
   gives rust-dos (`RUST_DOS_EMULATOR`), a fixed `--cycles` and
-  `--debug-server 127.0.0.1:0`.
+  `--debug-server 127.0.0.1:0`. A probe that ends within five seconds
+  can't be checked: run it in dev only if nothing it reports depends on
+  time, such as a clock reading, a timer or a wait with a timeout.
 - If it falls behind, switch to release and stay there. A run that falls
   behind gives the program other timing, so a sound or timer bug can
   hide and a broken fix can look like it works.
