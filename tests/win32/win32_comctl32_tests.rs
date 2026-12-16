@@ -179,6 +179,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "UpdateWindow",
             "WindowFromPoint",
             "ChildWindowFromPointEx",
+            "RedrawWindow",
         ],
     ),
     ("GDI32.DLL", &["PatBlt", "GetPixel"]),
@@ -4140,6 +4141,8 @@ fn a_popup_that_saves_bits_has_what_changed_under_it_painted() {
 fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
     use Arg::*;
     const WS_EX_TRANSPARENT: u32 = 0x20;
+    const RDW_INVALIDATE: u32 = 0x0001;
+    const RDW_NOCHILDREN: u32 = 0x0040;
     let window = |ex, x| {
         call(
             "CreateWindowExA",
@@ -4205,7 +4208,10 @@ fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
             call("ValidateRect", &[Res(2), I(0)]),
             call("ValidateRect", &[Res(3), I(0)]),
             call("InvalidateRect", &[Res(1), I(0), I(0)]),
-            call("InvalidateRect", &[Res(dirty), I(0), I(0)]),
+            call(
+                "RedrawWindow",
+                &[Res(dirty), I(0), I(0), I(RDW_INVALIDATE | RDW_NOCHILDREN)],
+            ),
             call("GetUpdateRect", &[Res(2), I(0), I(0)]),
             call("GetUpdateRect", &[Res(3), I(0), I(0)]),
             call("UpdateWindow", &[Res(0)]),
