@@ -1,0 +1,8 @@
+bridge run:
+builtin_win16: name_device=1 atom_device=1
+cross_win32: bridge=1 put=9320 get=9320 geometry=0 guards=1
+subclass_win16: get=1 put=1
+
+local-atom and control-notification run:
+local_win16: name=1 atom=1
+nested_win32: video_child=0 control=1 outer_device=1 nested_device=1

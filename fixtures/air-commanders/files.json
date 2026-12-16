@@ -1,0 +1,17 @@
+{
+  "args": {
+    "game": {
+      "REGISTRY.REG": null,
+      "AIRCOM/PLAYER07.EXE": "9ce09caf97af5d01ac8d58a28afd2798",
+      "AIRCOM/AIRCOM.ICO": "f26ab1dd04f4bb13d12e7f609244b810",
+      "WINDOWS/SYSTEM/CTL3DV2.DLL": "336e99317936be525d5c55b01b537618",
+      "WINDOWS/SYSTEM/BTTNCUR.DLL": "c5a0e083edf2477ba2d4ebeb8047039d",
+      "WINDOWS/SYSTEM/DIB.DRV": "f9a67bc4ee187f2fdca40fec72e0091f",
+      "WINDOWS/WIN.INI": "55ea84f79bef6fddc51d914d80de3022"
+    },
+    "disc": {
+      ".": "ee48dc78b15319a4501f0895baed9b9c"
+    }
+  },
+  "glide": {}
+}
