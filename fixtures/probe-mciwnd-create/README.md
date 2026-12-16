@@ -90,8 +90,9 @@ define and read `C:\PRB\PRBMCI16.TXT`.
   100%, `0,0,208,24` at 200% before `MCI_OPEN` in Win16 and `MCIWNDM_OPENA`
   in Win32), and `MoveWindow` keeps the destination rectangle fixed both
   before (`0,0,104,12`) and after (`1,2,17,14`) an explicit `PUT_DEST`.
-- `MCIWNDM_SETZOOM` always sets the destination rect to the zoomed
-  min-floored movie size regardless of `MCIWNDF_NOAUTOSIZEMOVIE`,
+- For the tested AVI windows, `MCIWNDM_SETZOOM` sets the destination
+  rectangle to the zoomed min-floored movie size regardless of
+  `MCIWNDF_NOAUTOSIZEMOVIE`,
   `MCIWNDF_NOAUTOSIZEWINDOW`, or whether the window resized
   (`samesize_zoom100: dst=0,0,104,12`, `noautosizemovie_samesize_zoom200:
   dst=0,0,208,24`, `noautosize_zoom200: cli=20,20 dst=0,0,208,24`,
@@ -103,7 +104,7 @@ define and read `C:\PRB\PRBMCI16.TXT`.
   This matches in Win16 and Win32
   (`results-crop-zoom-win98se-86box.txt`).
 
-- On an open non-video `.WAV` device, `GET_SOURCE` and `GET_DEST` both
+- On the tested open `.WAV` device, `GET_SOURCE` and `GET_DEST` both
   zero the caller's `RECT` (`0,0,0,0`) and return `0`, while `PUT_SOURCE`
   and `PUT_DEST` both return `261` (`MCIERR_UNRECOGNIZED_COMMAND`).
 - On an empty window (`dev=0`), `GET_SOURCE`/`GET_DEST` return `0` and
@@ -156,3 +157,22 @@ class and nested-control cases without the cross-bitness RECT check.
   MCIWnd. Both controls report a nonzero device ID.
 
 The selected observations are in `results-bridge-win98se-86box.txt`.
+
+## Direct child notifications and concurrent class names
+
+Build `scope16.c` and `scope32.c` with the same Watcom flags as the
+original helpers. Stage them as `C:\PRB\SCOPE16.EXE` and
+`C:\PRB\SCOPE32.EXE`. Run the Win16 helper and read `C:\PRB\SCOPE.TXT`
+with `--done done`.
+
+- With a direct `CreateWindowA` call specifying `WS_CHILD` and the
+  probe's parent, the authored AVI opens. The parent records one
+  control creation notification and zero other child notifications.
+- When the built-in Win16 class is registered first, the reference
+  permits the application to register a private `MCIWndClass` in the
+  same process. Creation by name or by the private class's atom
+  reaches its procedure and preserves the probe's parameters. The
+  separate null-instance attempt reports device zero. The emulator's
+  generic registration-order difference is tracked in #4361.
+
+The selected observations are in `results-scopes-win98se-86box.txt`.
