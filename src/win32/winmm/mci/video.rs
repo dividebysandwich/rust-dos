@@ -254,10 +254,15 @@ pub struct Calls {
     /// command runs again after its mmioClose (`super::read_element`).
     pub element: Since<{ super::PROCEDURE_SAVED }, Option<(String, Arc<Vec<u8>>)>>,
     stack: Since<CALL_STACK_SAVED, u32>,
+    /// Whether this invocation stored the new AVI notification style.
+    child_notify_style: Since<CHILD_NOTIFY_STYLE_SAVED, bool>,
 }
 
 /// The save format that records the invocation's stack address.
 pub const CALL_STACK_SAVED: u16 = 193;
+
+/// The save format that distinguishes old and new AVI child calls.
+pub const CHILD_NOTIFY_STYLE_SAVED: u16 = 194;
 
 /// The bytes of a call's scratch space for its strings.
 const SCRATCH: u32 = 1024;
@@ -291,6 +296,7 @@ fn calls_at(cpu: &mut Cpu, stack: u32) -> &mut Calls {
     list.push(Calls {
         tid,
         stack: Since(stack),
+        child_notify_style: Since(true),
         ..Calls::default()
     });
     let k = list.len() - 1;
@@ -308,13 +314,29 @@ pub fn made(cpu: &mut Cpu, api: &str, args: &[u32], strings: &[(u32, &str)]) -> 
 
 /// `made` for the function at `target`.
 pub fn made_at(cpu: &mut Cpu, target: u32, args: &[u32], strings: &[(u32, &str)]) -> Option<u32> {
+    made_with_old_args(cpu, target, args, strings, None)
+}
+
+fn made_with_old_args(
+    cpu: &mut Cpu,
+    target: u32,
+    args: &[u32],
+    strings: &[(u32, &str)],
+    old_args: Option<&[u32]>,
+) -> Option<u32> {
     let call = Call {
         target,
         args: args.to_vec(),
         strings: strings.iter().map(|&(k, s)| (k, s.to_string())).collect(),
     };
     let calls = calls(cpu);
-    if let Some((_, value)) = calls.made.iter().find(|(c, _)| *c == call) {
+    if let Some((_, value)) = calls.made.iter().find(|(c, _)| {
+        c.target == call.target
+            && c.strings == call.strings
+            && (c.args == call.args
+                || (!*calls.child_notify_style
+                    && old_args.is_some_and(|args| c.args.as_slice() == args)))
+    }) {
         return Some(*value);
     }
     calls.next = Some(call);
@@ -605,8 +627,8 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     } else {
         0
     };
-    let args = [
-        ex_style,
+    let old_args = [
+        0,
         0,
         0,
         style,
@@ -626,7 +648,11 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         (AVI_CLASS, title)
     };
     let names = [(1, class), (2, caption)];
-    let Some(hwnd) = made(cpu, "CreateWindowExA", &args, &names) else {
+    let mut args = old_args;
+    args[0] = ex_style;
+    let target = user32::address_of(cpu, "CreateWindowExA");
+    let previous = (ex_style != 0).then_some(old_args.as_slice());
+    let Some(hwnd) = made_with_old_args(cpu, target, &args, &names, previous) else {
         return NEEDS_CALL;
     };
     if hwnd == 0 {
@@ -1776,7 +1802,8 @@ crate::state_fields!(Calls {
     made,
     next,
     element,
-    stack
+    stack,
+    child_notify_style
 } skip {
     media
 });
@@ -1817,6 +1844,37 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(*calls[0].stack, 0);
         assert_eq!(calls[0].next.as_ref().unwrap().target, 0x1234);
+    }
+
+    #[test]
+    fn legacy_mci_continuation_reuses_an_avi_child_with_the_old_style() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.set_esp(0x8000);
+        let target = 0x1234;
+        let old_args = [0, 0, 0, window::WS_CHILD];
+        let mut new_args = old_args;
+        new_args[0] = window::WS_EX_NOPARENTNOTIFY;
+        let names = [(1, AVI_CLASS), (2, "TEST.AVI")];
+
+        // A fresh invocation distinguishes both argument lists.
+        assert_eq!(made_at(&mut cpu, target, &old_args, &names), None);
+        let cached = calls(&mut cpu);
+        let original = cached.next.take().unwrap();
+        cached.made.push((original, 42));
+        assert_eq!(
+            made_with_old_args(&mut cpu, target, &new_args, &names, Some(&old_args)),
+            None
+        );
+        let cached = calls(&mut cpu);
+        assert!(cached.next.take().is_some());
+
+        // The serialized old call has no notification-style marker.
+        *cached.child_notify_style = false;
+        assert_eq!(
+            made_with_old_args(&mut cpu, target, &new_args, &names, Some(&old_args)),
+            Some(42)
+        );
+        assert!(calls(&mut cpu).next.is_none());
     }
 
     /// A device playing a film of 136 frames at 15 a second into a

@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 193;
+const WIN32_VERSION: u16 = 194;
 /// The W32 versions this rust-dos loads: 136 to 184 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
@@ -100,7 +100,7 @@ const WIN32_VERSION: u16 = 193;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 54] = [
+const WIN32_LOADS: [u16; 55] = [
     136,
     137,
     138,
@@ -154,6 +154,7 @@ const WIN32_LOADS: [u16; 54] = [
     190,
     191,
     192,
+    193,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1498,6 +1499,7 @@ mod tests {
         (191, 0xD51C_9617_E54D_5388), // DirectMusic scan classes
         (192, 0x3245_ABAA_6162_5990), // MCIWnd active/inactive timer intervals
         (193, 0x9C20_FCAB_0538_5F78), // MCI invocation stack keys
+        (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
