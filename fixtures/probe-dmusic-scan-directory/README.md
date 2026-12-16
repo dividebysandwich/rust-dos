@@ -41,18 +41,20 @@ The metadata probe (`DMDEEP.EXE`) distinguishes creation, access and
 last-write times. The recorded descriptor contains the last-write
 FILETIME. It also registers independently generated style, band, chord
 map, DLS and MIDI files. Two authored segment lengths distinguish
-whether GUID and name lookup selects a scanned file, a SetObject
-registration, a memory buffer or a stream. Native Windows prefers a
-matching same-class registration even when the caller provides memory
-or a stream, and the winning registration changes with scan order.
+whether GUID lookup after a scan or SetObject selects the matching
+file. On the first GUID lookup with an explicit stream, native Windows
+selects the scanned segment. The later memory lookups also return
+that segment once it is cached.
 
 The lifetime probe (`DMLIFE.EXE`) checks fallback to the current
 directory before SetSearchDirectory, including the bare filenames and
-the order returned by that guest's FindFirstFile. It checks separate
-paths sharing a GUID, invalid or preexisting cache files, and which
-objects survive a search directory change. Clearing preserves objects
-the loader already cached and removes unloaded scan registrations
-and the unloaded SetObject registration made after scanning.
+the order returned by that guest's FindFirstFile. It checks enumeration
+and successful loading for separate paths sharing a GUID, invalid or
+preexisting cache files, and which objects survive a search directory
+change. The duplicate-path check does not distinguish the objects
+returned by GetObject. Clearing preserves objects the loader already
+cached and removes unloaded scan registrations and the unloaded
+SetObject registration made after scanning.
 
 Run the additional probes like DMSCAN, substituting their executable
 names in `--put` and `--run`. Their native and built-in Windows outputs
