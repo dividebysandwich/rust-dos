@@ -113,8 +113,9 @@ samples, in order, are `(2,2), (6,6), (12,12), (10,2), (2,10), (5,7),
 (9,9), (14,8), (15,11)`. `R/G/B/Y` are the authored quadrant colors
 and `W` is the white target sentinel.
 
-- Each `-1` source dimension uses the matching header dimension. Each
-  `-1` destination dimension uses the matching source dimension.
+- In the RGB24 follow-up, each `-1` source dimension used the
+  matching header dimension. Each `-1` destination dimension used the
+  matching source dimension.
 - RGB24 and CRAM UPDATE requesting 16x16 after an 8x8 draw both replayed
   the earlier 8x8 sizes.
 - RGB24 DONTDRAW painted at 8 and 16 bpp. Indexed DONTDRAW painted at
@@ -124,6 +125,37 @@ and `W` is the white target sentinel.
   to replay. It returned zero and left the cleared target white even
   when UPDATE specified DDF_BUFFER. Buffering the initial draw let a
   plain UPDATE replay it.
+
+## Cinepak crop and deferred CRAM frame
+
+`codec.c` uses a fully initialized 16x16 Cinepak frame with dark upper
+and light lower halves. The crop starts at the top and the UPDATE asks
+for the bottom half, with a larger source and destination width than the
+initial draw. The same program also draws an authored red CRAM frame,
+submits a separate authored green frame with DONTDRAW, and asks UPDATE
+to redraw it. The stock Windows 98 SE/S3 guest tested Cinepak at verified
+8 and 16 bpp and CRAM at 8 bpp.
+
+```sh
+wcl386 -bt=nt -l=nt_win codec.c
+rust-dos-lock shared --name probe-drawdib-codec -- \
+    python ../../tools/guest_probe.py \
+    --kind windows --image w98se.img \
+    --put 'codec.exe=C:\PRB\CODEC.EXE' \
+    --run 'C:\PRB\CODEC.EXE' --log 'C:\PRB\DDCODEC.TXT' --done done \
+    --out results-codec-win98se.txt
+```
+
+The samples are `(2,2), (6,6), (10,2), (2,10)`. `D/L` are dark and
+light samples from the Cinepak halves, `R/G` are authored CRAM colors,
+and `W` is the white target sentinel.
+
+- Both Cinepak modes returned success, showing dark in the ordinary
+  top crop and light in UPDATE. UPDATE honored the new source origin
+  and replayed the previous 8x8 size.
+- CRAM DONTDRAW returned success and left the target white. The next
+  UPDATE replayed the new green frame, distinct from the initial red
+  frame.
 
 ## API references
 
