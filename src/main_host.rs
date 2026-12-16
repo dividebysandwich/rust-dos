@@ -951,6 +951,10 @@ impl Host for MainHost<'_, '_> {
         let base = self.game.as_ref().map_or(&self.saved.settings, |g| &g.base);
         let launcher = portable_launcher(self.saved.file.as_deref());
         let mounted = crate::config_file::mounted_drives(self.cpu);
+        // A directory without a drive is on the drive at the prompt: the
+        // profile records that drive, and its commands change to it.
+        let drive = games::directory_drive(new, self.cpu.bus.disk.get_current_drive());
+        let new = &games::with_drive(new, drive);
         // A portable launcher's profile has every drive. Any other has C:,
         // the drive of the game's directory and the CDs in the drives now
         // (the game may play from its CD), as they are now: those mounted
@@ -960,22 +964,22 @@ impl Host for MainHost<'_, '_> {
         let keep: Vec<u8> = if launcher.is_some() {
             mounted.keys().copied().collect()
         } else {
-            let current = self.cpu.bus.disk.get_current_drive();
             std::iter::once(2u8)
-                .chain(Some(games::directory_drive(new, current)))
+                .chain(Some(drive))
                 .chain(cd_drives(&mounted))
                 .collect()
         };
-        let mut drives = games::profile_drives(drive_changes(self.cpu, self.saved), &mounted, keep);
+        let drives = games::profile_drives(drive_changes(self.cpu, self.saved), &mounted, keep);
         // A game playing now keeps its changes in its saves (its drives'
-        // overlays). The new profile's own overlay=true gives it saves of
-        // its own: sharing that game's would lose them to its reset (R).
-        for (_, spec) in drives.iter_mut() {
-            if let Some(spec) = spec
-                && self.game_saves(spec).is_some()
-            {
-                spec.opts.overlay = None;
-            }
+        // overlays): a second profile sharing them would lose them to its
+        // reset (R), and one without them misses what was put there, such
+        // as a game installed while it played.
+        let saves = drives.iter().flat_map(|(_, s)| s).find_map(|s| self.game_saves(s));
+        if let Some(game) = saves {
+            return Err(format!(
+                "The drives are the game {}'s, with its saves: make the profile once it has ended",
+                game
+            ));
         }
         let home = rust_dos::hostdirs::home_dir();
         let text = games::profile_text(new, base, settings, &drives, home.as_deref())?;

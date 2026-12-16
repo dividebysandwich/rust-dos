@@ -3551,15 +3551,15 @@ drives are gone at the prompt after it. A game whose commands start no
 program stays, with its drives, until another is launched.
 
 **Ins** makes a profile from the settings that differ from the base,
-the drives mounted or unmounted since, the game's name, its directory
-and its start command. It also records C:, the drive the directory is
-on (the drive at the prompt for a directory without a letter) and the
-CD drives as they are mounted now, even when they came from `-d`, a
-folder dropped on the program, the base's `[drives]` or an F2 save, so
-the game starts whatever the base mounts later. With a separate
-portable launcher the profile records all the launcher's mounted
-drives and a link to its settings. While a profile runs, F2 saves
-changes to that profile.
+the drives mounted since, the game's name, its directory and its start
+command. It also records C:, the drive the directory is on and the CD
+drives as they are mounted now, even when they came from `-d`, a folder
+dropped on the program, the base's `[drives]` or an F2 save, so the
+game starts whatever the base mounts later. A directory without a
+letter is on the drive at the prompt, which the profile's commands
+change to. With a separate portable launcher the profile records all
+the launcher's mounted drives and a link to its settings. While a
+profile runs, F2 saves changes to that profile.
 `--game NAME` launches a game at startup, by its file name (`keen4`) or
 its name, and so does `?game=NAME` in the browser.
 

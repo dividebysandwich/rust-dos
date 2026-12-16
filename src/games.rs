@@ -210,6 +210,19 @@ pub fn directory_drive(new: &NewGame, current: u8) -> u8 {
     }
 }
 
+/// `new` with its directory on `drive` (0 for A:) where it names no
+/// drive, so that its commands change to the drive its profile records,
+/// whatever drive the prompt is on when it starts.
+pub fn with_drive(new: &NewGame, drive: u8) -> NewGame {
+    match split_directory(&new.directory) {
+        (Some(_), _) => new.clone(),
+        (None, path) => NewGame {
+            directory: format!("{}:{}", crate::disk::drive_letter(drive), path),
+            ..new.clone()
+        },
+    }
+}
+
 /// The drives a new profile records: `changes`, those that changed since
 /// the configuration was read or saved, then each drive of `keep` as
 /// `mounted` has it now, also where the configuration mounts it the
@@ -1731,6 +1744,10 @@ mod tests {
         let f = drives[2].1.as_ref().unwrap();
         assert!(f.path.is_absolute() && f.path.ends_with("rel"), "{:?}", f.path);
         assert_eq!(directory_drive(&NewGame { directory: "d:\\".into(), ..keen() }, 2), 3);
+        // Its commands change to that drive, which may not be the one at
+        // the prompt when the game starts.
+        assert_eq!(commands(&with_drive(&new, 5)), ["F:", "CD \\KEEN4", "KEEN4E"]);
+        assert_eq!(with_drive(&keen(), 5), keen());
     }
 
     #[test]
