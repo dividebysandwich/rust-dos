@@ -137,8 +137,10 @@ pub struct HostFrames {
     /// The pumps that dropped late sound, and its stereo frames.
     drops: u64,
     dropped_frames: u64,
-    /// When the latest underrun began and the latest drop came, by the
-    /// wall clock.
+    /// When a pump last found the queue empty, leaving out the start's
+    /// underrun, and when the latest drop came, by the wall clock. Each
+    /// dry pump of an underrun is a gap of its own, so a long underrun
+    /// keeps the time recent.
     last_underrun: Option<Instant>,
     last_drop: Option<Instant>,
     /// The underruns and drops that `pump_audio` has written to the log.
@@ -237,10 +239,15 @@ impl HostFrames {
 
     /// `pump_audio` looked at the queue.
     pub fn pump(&mut self, pump: Pump) {
+        self.pump_at(pump, Instant::now());
+    }
+
+    /// `pump` at the wall time `now`.
+    pub fn pump_at(&mut self, pump: Pump, now: Instant) {
         if pump.dropped != 0 {
             self.drops += 1;
             self.dropped_frames += pump.dropped as u64;
-            self.last_drop = Some(Instant::now());
+            self.last_drop = Some(now);
         }
         let split = std::mem::take(&mut self.split);
         let previous = self.previous.replace(pump);
@@ -254,6 +261,9 @@ impl HostFrames {
                 underrun.dry_checks += 1;
                 underrun.stretch += gap;
             }
+            if self.events > self.startup_underruns() {
+                self.last_underrun = Some(now);
+            }
             return;
         }
         self.dry = true;
@@ -264,7 +274,7 @@ impl HostFrames {
             self.logged = (self.events, self.logged.1 + 1, self.logged.2);
             self.startup_dry = true;
         } else {
-            self.last_underrun = Some(Instant::now());
+            self.last_underrun = Some(now);
         }
         let (Some(start), Some(last)) = (self.start, self.last) else {
             return;
@@ -310,7 +320,8 @@ impl HostFrames {
         u64::from(self.startup_dry)
     }
 
-    /// When the latest underrun began and the latest drop came.
+    /// When a pump last found the queue empty, the start's underrun left
+    /// out, and when the latest drop came.
     pub fn last_events(&self) -> (Option<Instant>, Option<Instant>) {
         (self.last_underrun, self.last_drop)
     }
@@ -565,6 +576,30 @@ mod tests {
         assert_eq!(frames.drops(), (2, 1323));
         assert_eq!(frames.underrun_events(), 2);
         assert_eq!(frames.log_line(3, 44_100, t0 + Duration::from_secs(5)), None, "nothing new");
+    }
+
+    /// Each dry pump of an underrun is a gap, so the latest gap's time
+    /// moves with them: the sound overlay shows a long underrun as recent
+    /// for as long as it lasts. The start's doesn't count.
+    #[test]
+    fn every_dry_pump_of_an_underrun_is_the_latest_gap() {
+        let mut frames = HostFrames::new();
+        let t0 = Instant::now();
+        let second = Duration::from_secs(1);
+        frames.pump_at(Pump::default(), t0);
+        frames.pump_at(Pump::default(), t0 + second);
+        assert_eq!(frames.last_events().0, None, "the start's underrun");
+        frames.pump_at(
+            Pump {
+                queued: 100,
+                ..Pump::default()
+            },
+            t0 + 2 * second,
+        );
+        frames.pump_at(Pump::default(), t0 + 3 * second);
+        frames.pump_at(Pump::default(), t0 + 30 * second);
+        assert_eq!(frames.underrun_events(), 2, "one underrun after the start's");
+        assert_eq!(frames.last_events().0, Some(t0 + 30 * second));
     }
 
     #[test]

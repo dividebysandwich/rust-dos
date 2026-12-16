@@ -395,7 +395,8 @@ pub struct SoundView {
     /// The sound queued now and the queue's target, in ms.
     pub queued_ms: f32,
     pub target_ms: f32,
-    /// Seconds since the latest underrun and the latest drop.
+    /// Seconds since the device last ran dry (any check of an underrun,
+    /// so a long one stays recent) and since sound was last dropped.
     pub since_underrun: Option<f32>,
     pub since_drop: Option<f32>,
 }
