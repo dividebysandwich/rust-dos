@@ -2250,7 +2250,8 @@ order.
   VideoForWindowsVersion returns its value only under `98se`. The values of
   the other two versions aren't known, so under `95` and `98` a program that
   calls it ends, and its message names the setting. A change takes effect
-  for the next program that starts when none runs.
+  for the next program that starts when none runs. The settings window has
+  it on its Emulator page, as *Windows version*.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:
@@ -2363,15 +2364,16 @@ order.
   and an 800x600 one such as Das Geheimnis der Ringe's launcher, which
   doesn't change the screen's size. GetSystemMetrics, EnumDisplaySettings
   and the `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and
-  the desktop shows at that size. A game that draws in a 640x480 window
-  with GDI and fills the screen only on a 640x480 desktop needs `640x480`;
-  [the compatibility notes](docs/compatibility.md#windows-games-on-the-built-in-windows)
+  the desktop shows at that size. The settings window's *Windows desktop
+  size* row sets it too. A game that draws in a 640x480 window with GDI and
+  fills the screen only on a 640x480 desktop needs `640x480`; [the
+  compatibility notes](docs/compatibility.md#windows-games-on-the-built-in-windows)
   name those. A program can still change the size with ChangeDisplaySettings
   while it runs; its end gives this size back. Like `win32_depth`, a change
   takes effect for the next program that starts when none runs. The settings
   window of an earlier rust-dos saved `win32_desktop=640x480` into the
   configuration file with the other settings, which keeps the desktop at
-  640x480: remove the line, or set it to `auto`, to start at 800x600.
+  640x480: remove the line, or set the row to *auto*, to start at 800x600.
   The almanac leaves out a recommended 640x480 beside Windows 95: reports
   sent it as Windows 95's default until 800x600 became the default.
 * `win32_fonts` is where the built-in Windows reads the outlines of

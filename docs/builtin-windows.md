@@ -44,7 +44,8 @@ The built-in Windows is Windows 95 unless `win32_version` says `98` or
 added doesn't start, and its message names the setting. Most games and
 setups were tested with `win32_version=98se`. The desktop is 800x600
 under every version unless [`win32_desktop`](../CONFIGURATION.md#emulator)
-sets another size.
+sets another size. The settings window's *Windows version* and *Windows
+desktop size* rows set both.
 
 When a game doesn't run, the [log file](../REFERENCE.md#log-file) says what
 the built-in Windows did last: its `[W32]` lines name each call, and the
