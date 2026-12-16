@@ -79,3 +79,25 @@ version is the one listed in the [Windows 9x setup guide](../../docs/win9x-howto
 To run the supplemental probe, build `fx-probe.c` as `atvfx.exe`.
 Use `--put atvfx.exe=ATVFX.EXE --run 'C:\ATVFX.EXE' --log ATVFX.LOG`
 in place of those three options, and choose a different output file.
+
+## Drawing flag controls
+
+Build `drawing-probe.c` with the same commands as the supplemental
+probe, naming the executable `atvdraw.exe`. Run it as `ATVDRAW.EXE`
+with `ATVFX.LOG` as its result file. The native run used the same
+Windows 98 SE DirectX 7 Voodoo3 setup. The two rust-dos runs used the
+Voodoo3 configuration with 98 SE on main 8bf9b4592 and branch
+c75a2d219. The rust-dos excerpts contain the two video-destination
+pairs, where destination color key registration succeeded on all
+three systems.
+
+For both pairs, Windows and the branch reject an effects size of
+zero with 80070057 and preserve the destination. On main the plain
+copy and destination-key blit accept the zero size. At size 100,
+the branch matches the native fill, source-key override, and raster
+copy, with or without the alpha edge flag. Main returns 887600B4
+for all three when the alpha edge flag is present.
+
+The size-100 destination-key blit succeeds on all three systems.
+Native Windows leaves 001F 03E0, and both rust-dos builds produce
+F81F 03E0. That pixel difference predates the validation change.
