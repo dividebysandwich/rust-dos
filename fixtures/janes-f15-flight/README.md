@@ -21,17 +21,18 @@ python fixtures/run.py fixtures/janes-f15-flight/takeoff.plan.json --setup built
     --arg install=INSTALLED_C --arg disc=DISC_DESCRIPTOR
 ```
 
+Frame waits confirm the main menu, training menu, briefing and both
+cockpit views. At the 10- and 20-second stops after the side view first
+appears, the Voodoo3 output is active. Between those stops, the Voodoo3
+draws 176,570 triangles and makes 38,006,536 bus writes on main at
+`c089430eab251d4586f99391cd877ff05a02ff43`. The Win32 log shows
+`grDrawPoint`, `grDrawLine` and `grTexDownloadTablePartial`. Setup
+completed on `55a78b5d741b5258259554f321eb769410057bad` with the
+installer fix from #4300. Campaign and single-mission exit are outside
+this scene.
 
-On main at `c089430eab251d4586f99391cd877ff05a02ff43`, the Voodoo3
-draws 354,675 triangles and makes 75,845,288 bus writes between 110
-and 130 emulated seconds. The Win32 log shows `grDrawPoint`,
-`grDrawLine` and `grTexDownloadTablePartial`. Setup was completed on
-`55a78b5d741b5258259554f321eb769410057bad` with the installer fix
-from #4300. The replay ends in the lesson after changing to the side
-cockpit view. Campaign and single-mission exit are outside this scene.
-
-| Stop (ms) | View | Instructions | Picture |
+| Stop | Emulated time (ns) | Instructions | Picture |
 |---|---|---|---|
-| 110000 | Forward cockpit | 10886919588 | `baac707a5010f9eaceb445a645443ccf` |
-| 120000 | Side cockpit | 11886048624 | `dabf71e2ac86c9f36140ea0b6cd26c17` |
-| 130000 | Side cockpit | 12885391554 | `dabf71e2ac86c9f36140ea0b6cd26c17` |
+| Forward cockpit +10 s | 82050000000 | 8098300849 | `baac707a5010f9eaceb445a645443ccf` |
+| Side cockpit +10 s | 92230000000 | 9115419685 | `dabf71e2ac86c9f36140ea0b6cd26c17` |
+| Side cockpit +20 s | 102230000000 | 10114762669 | `dabf71e2ac86c9f36140ea0b6cd26c17` |
