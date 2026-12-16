@@ -690,25 +690,31 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(DDERR_INVALIDPARAMS);
     }
-    // Win98 SE ignores the alpha effects after checking the FX
-    // structure. The four alpha overrides still require one.
-    let needs_fx = DDBLT_ALPHADESTCONSTOVERRIDE
-        | DDBLT_ALPHADESTSURFACEOVERRIDE
-        | DDBLT_ALPHASRCCONSTOVERRIDE
-        | DDBLT_ALPHASRCSURFACEOVERRIDE
-        | DDBLT_KEYSRCOVERRIDE
+    let uses_fx = DDBLT_KEYSRCOVERRIDE
         | DDBLT_KEYDESTOVERRIDE
         | DDBLT_DDFX
         | DDBLT_ROP
         | DDBLT_COLORFILL
         | DDBLT_DEPTHFILL
         | DDBLT_ROTATIONANGLE;
-    if fx == 0 && flags & needs_fx != 0
-        || fx != 0
-            && (!cpu.bus.guest_probe(fx, FX_SIZE as usize, false)
-                || cpu.bus.guest_read_32(fx) != FX_SIZE)
-    {
+    let alpha_overrides = DDBLT_ALPHADESTCONSTOVERRIDE
+        | DDBLT_ALPHADESTSURFACEOVERRIDE
+        | DDBLT_ALPHASRCCONSTOVERRIDE
+        | DDBLT_ALPHASRCSURFACEOVERRIDE;
+    // Windows checks the structure size for a supplied DDBLTFX.
+    // The alpha overrides also need one when no effect data is read.
+    if fx == 0 && flags & (uses_fx | alpha_overrides) != 0 {
         return Some(DDERR_INVALIDPARAMS);
+    }
+    if fx != 0 {
+        let bytes = if flags & uses_fx == 0 {
+            size_of::<u32>()
+        } else {
+            FX_SIZE as usize
+        };
+        if !cpu.bus.guest_probe(fx, bytes, false) || cpu.bus.guest_read_32(fx) != FX_SIZE {
+            return Some(DDERR_INVALIDPARAMS);
+        }
     }
     if flags & DDBLT_ZBUFFER != 0 {
         return Some(DDERR_NOZBUFFERHW);
