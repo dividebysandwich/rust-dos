@@ -507,12 +507,15 @@ impl Registry {
     /// Explorer (INTERNET_EXPLORER_95 and _98), over the registry file, as
     /// the version values follow the setting. A key that has no values,
     /// as in a file saved before the key was seeded, gets them in the
-    /// probe's order. A key that holds all of the other version's values,
-    /// as a file saved under the other setting does, gets this version's
-    /// in their place, in that order, and keeps the values it has besides.
+    /// probe's order. A key that holds all of the other version's values
+    /// and none of the names that only this version's values have, as a
+    /// file saved under the other setting does, gets this version's in
+    /// their place, in that order, and keeps the values it has besides.
     /// Any other key is a program's doing, such as an Internet Explorer
-    /// installed in the machine or a value deleted, and stays as it is. A
-    /// key deleted whole comes back, as nothing tells it from one that a
+    /// installed in the machine or a value deleted, and stays as it is:
+    /// Internet Explorer 5 set up under `95` can leave all of Windows 98
+    /// SE's values there, beside the IVer and ProductID of Windows 95's.
+    /// A key deleted whole comes back, as nothing tells it from one that a
     /// file saved before the seeding lacks.
     fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
         let (own, other) = if version.is_98() {
@@ -522,16 +525,26 @@ impl Registry {
         };
         let key = self.create(LOCAL_MACHINE, INTERNET_EXPLORER).0;
         let values = &self.key(key).values;
+        let named = |table: &[IeValue], v: &Value| {
+            table.iter().any(|(n, ..)| v.name.eq_ignore_ascii_case(n))
+        };
         let holds = |&(name, kind, data): &IeValue| {
             values
                 .iter()
                 .any(|v| v.name.eq_ignore_ascii_case(name) && v.kind == kind && v.data == data)
         };
-        if !values.is_empty() && !other.iter().all(holds) {
+        let saved_under_other =
+            other.iter().all(holds) && values.iter().all(|v| named(other, v) || !named(own, v));
+        if !values.is_empty() && !saved_under_other {
             return;
         }
-        let is_other = |v: &Value| other.iter().any(|(n, ..)| v.name.eq_ignore_ascii_case(n));
-        let besides: Vec<Value> = values.iter().filter(|v| !is_other(v)).cloned().collect();
+        // As the check above found none of the names only this version's
+        // values have, no name comes twice in the key.
+        let besides: Vec<Value> = values
+            .iter()
+            .filter(|v| !named(other, v))
+            .cloned()
+            .collect();
         let mut values: Vec<Value> = own
             .iter()
             .map(|&(name, kind, data)| Value {
@@ -1807,6 +1820,30 @@ mod tests {
         let again = Registry::seeded(Some(&registry.export()), Win98Se);
         let key = again.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
         assert!(again.value(key, "ChannelLocale").is_none());
+    }
+
+    /// Internet Explorer 5 set up under `95` writes Windows 98 SE's values
+    /// over the seed's and leaves its IVer and ProductID, and a program
+    /// under `98se` can add a ProductID, which only Windows 95's seed has.
+    /// Neither key is the other version's seed, so under `95` each stays
+    /// as the program left it, the first with its Internet Explorer 5,
+    /// and no value is there twice.
+    #[test]
+    fn a_key_with_values_only_this_versions_seed_has_stays() {
+        let mut ie5 = Registry::seeded(None, Win95);
+        let key = ie5.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        for &(name, kind, data) in INTERNET_EXPLORER_98 {
+            ie5.set_value(key, name, kind, data.to_vec());
+        }
+        let mut added = Registry::seeded(None, Win98Se);
+        let key = added.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        let id = b"54321-OEM-0054321-54321\0".to_vec();
+        added.set_value(key, "ProductID", REG_SZ, id);
+        for (what, registry) in [("IE 5 under 95", ie5), ("ProductID under 98 SE", added)] {
+            let again = Registry::seeded(Some(&registry.export()), Win95);
+            let left = internet_explorer(&registry);
+            assert_eq!(internet_explorer(&again), left, "{what}");
+        }
     }
 
     #[test]
