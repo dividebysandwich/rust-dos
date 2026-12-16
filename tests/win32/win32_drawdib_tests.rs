@@ -3,6 +3,7 @@
 //! Matches Windows 98 SE (`fixtures/probe-drawdib-ysrc`).
 
 use iced_x86::code_asm::*;
+use rust_dos::config::DesktopDepth;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -11,6 +12,9 @@ use std::path::PathBuf;
 
 const BASE: u32 = 0x40_0000;
 const BLACKNESS: i32 = 0x0000_0042;
+const DDF_UPDATE: i32 = 0x0002;
+const DDF_DONTDRAW: i32 = 0x0010;
+const DDF_BUFFER: i32 = 0x0040;
 const DDF_SAME_HDC: i32 = 0x0004;
 
 const HDD: u32 = 0x00;
@@ -154,8 +158,8 @@ fn draw_dib(
     a.push(dxs).unwrap();
     a.push(ys).unwrap();
     a.push(0).unwrap(); // xs
-    a.push(l.at(bits) as i32).unwrap();
-    a.push(l.at(bi) as i32).unwrap();
+    a.push(if bits == 0 { 0 } else { l.at(bits) as i32 }).unwrap();
+    a.push(if bi == 0 { 0 } else { l.at(bi) as i32 }).unwrap();
     a.push(dyd).unwrap();
     a.push(dxd).unwrap();
     a.push(0).unwrap(); // yd
@@ -179,6 +183,7 @@ fn run(test: &str, exe: Vec<u8>) -> u8 {
     fs::write(base.join("T.EXE"), exe).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.depth = DesktopDepth::Palette;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -318,6 +323,34 @@ fn drawdib_draw_uses_top_down_ysrc_for_bottom_up_dibs() {
     get_pixel(&mut a, &l, 4, 2);
     mask_and_check(&mut a, red, 512);
 
+    // 11 & 12. A defaulted width preserves the caller's height.
+    clear_dc(&mut a, &l);
+    draw_dib(&mut a, &l, BI24, BITS24, -1, 4, 0, 16, 8, 0);
+    get_pixel(&mut a, &l, 10, 2);
+    mask_and_check(&mut a, red, 1024);
+    get_pixel(&mut a, &l, 10, 6);
+    mask_and_check(&mut a, 0, 2048);
+
+    // 13. RGB24 DONTDRAW paints on the palette desktop.
+    clear_dc(&mut a, &l);
+    draw_dib(&mut a, &l, BI24, BITS24, 8, 8, 0, 8, 8, DDF_DONTDRAW);
+    get_pixel(&mut a, &l, 4, 4);
+    mask_and_check(&mut a, red, 4096);
+
+    // 14-17. UPDATE replays only the previously buffered 8-bit draw.
+    draw_dib(&mut a, &l, BI8, BITS8, 8, 8, 0, 8, 8, 0);
+    clear_dc(&mut a, &l);
+    draw_dib(&mut a, &l, 0, 0, 8, 8, 0, 8, 8, DDF_UPDATE | DDF_BUFFER);
+    check_rgb(&mut a, 0, 8192);
+    get_pixel(&mut a, &l, 4, 4);
+    mask_and_check(&mut a, 0, 16384);
+    draw_dib(&mut a, &l, BI8, BITS8, 8, 8, 0, 8, 8, DDF_BUFFER);
+    clear_dc(&mut a, &l);
+    draw_dib(&mut a, &l, 0, 0, 8, 8, 0, 8, 8, DDF_UPDATE);
+    check_rgb(&mut a, 1, 32768);
+    get_pixel(&mut a, &l, 4, 4);
+    mask_and_check(&mut a, red, 65536);
+
     a.push(dword_ptr(l.at(HDD))).unwrap();
     a.call(l.f("DrawDibClose")).unwrap();
     a.push(dword_ptr(l.at(OLD))).unwrap();
@@ -331,7 +364,7 @@ fn drawdib_draw_uses_top_down_ysrc_for_bottom_up_dibs() {
     a.push(0).unwrap();
     a.call(l.f("ReleaseDC")).unwrap();
 
-    let all = 1023i32;
+    let all = 131_071i32;
     let mut done = a.create_label();
     a.mov(eax, ebx).unwrap();
     a.xor(eax, all).unwrap();

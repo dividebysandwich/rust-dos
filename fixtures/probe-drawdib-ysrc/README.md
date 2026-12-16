@@ -31,8 +31,8 @@ rust-dos-lock shared --name probe-drawdib-ysrc16 -- \
     --out results-win16.txt
 ```
 
-`results-win98se-86box.txt` concatenates both logs verbatim (each ending
-with `done`).
+`results-win98se-86box.txt` contains both logs (each ending with
+`done`) and the derived historical top-down result.
 
 ## Results
 
@@ -87,6 +87,43 @@ with `done`).
 - In the historical top-down DIB observation, Windows 98 SE
   reported success and the sampled output differed from the authored
   colors. The recorded result preserves only that mismatch.
+
+## Bounded follow-up
+
+`follow.c` uses fully initialized 16x16 RGB24, indexed and Microsoft
+Video 1 inputs. The stock Windows 98 SE/S3 guest began at 8 bpp. The
+mixed flag run also switched to 16 bpp and verified its actual depth.
+
+Start with the normal build and scripted reference run below. Then
+rebuild with `-dPROBE_MIXED_FLAGS` and repeat the reference run with
+`--out results-mixed-win98se.txt`.
+
+```sh
+wcl386 -bt=nt -l=nt_win follow.c
+rust-dos-lock shared --name probe-drawdib-follow -- \
+    python ../../tools/guest_probe.py \
+    --kind windows --image w98se.img \
+    --put 'follow.exe=C:\PRB\FOLLOW.EXE' \
+    --run 'C:\PRB\FOLLOW.EXE' --log 'C:\PRB\DDMORE.TXT' --done done \
+    --out results-follow-win98se.txt
+```
+
+Each result contains the return value and symbolic sampled colors. The
+samples, in order, are `(2,2), (6,6), (12,12), (10,2), (2,10), (5,7),
+(9,9), (14,8), (15,11)`. `R/G/B/Y` are the authored quadrant colors
+and `W` is the white target sentinel.
+
+- Each `-1` source dimension uses the matching header dimension. Each
+  `-1` destination dimension uses the matching source dimension.
+- RGB24 and CRAM UPDATE requesting 16x16 after an 8x8 draw both replayed
+  the earlier 8x8 sizes.
+- RGB24 DONTDRAW painted at 8 and 16 bpp. Indexed DONTDRAW painted at
+  8 bpp. CRAM DONTDRAW at 8 bpp left the target white. The RGB24 and CRAM
+  UPDATE rows at `(4,6)` picked up the 12x4 size from DONTDRAW.
+- At 8 bpp, an indexed draw without DDF_BUFFER left nothing for UPDATE
+  to replay. It returned zero and left the cleared target white even
+  when UPDATE specified DDF_BUFFER. Buffering the initial draw let a
+  plain UPDATE replay it.
 
 ## API references
 

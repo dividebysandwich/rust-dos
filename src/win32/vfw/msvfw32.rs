@@ -1579,6 +1579,7 @@ const DDF_UPDATE: u32 = 0x0002;
 const DDF_SAME_HDC: u32 = 0x0004;
 const DDF_SAME_DRAW: u32 = 0x0008;
 const DDF_DONTDRAW: u32 = 0x0010;
+const DDF_BUFFER: u32 = 0x0040;
 const DDF_BACKGROUNDPAL: u32 = 0x0200;
 
 const BI_RGB: u32 = 0;
@@ -1608,7 +1609,8 @@ pub struct DrawDib {
     /// Whether the decoder has a picture `buffer` doesn't have yet.
     dirty: bool,
     /// The last DrawDibDraw's source: its header and bits, which
-    /// DDF_UPDATE of an uncompressed DIB draws again.
+    /// DDF_UPDATE of an uncompressed DIB draws again. An unbuffered
+    /// 8-bit draw on a palette display retains only its header.
     last: (u32, u32),
     codec: Codec,
     /// Whether the compressed source has more than 8 bits a pixel, so
@@ -1876,11 +1878,22 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let d = dd(cpu, slot);
         (d.buffer, d.buffer + HEADER, d.deep, (width, height))
     } else {
-        if flags & DDF_UPDATE == 0 {
-            d.last = (info, bits);
-        }
-        let (at, bits) = d.last;
+        let updating = flags & DDF_UPDATE != 0;
+        let (at, bits) = if updating { d.last } else { (info, bits) };
         let hdr = read_info(cpu, at);
+        let indexed = hdr.as_ref().is_some_and(|i| i.bit_count == 8)
+            && crate::win32::gdi32::palette::palette_device(cpu);
+        if updating && indexed && bits == 0 {
+            return Some(0);
+        }
+        if !updating {
+            // The UPDATE call cannot enable buffering retroactively.
+            dd(cpu, slot).last = if indexed && flags & DDF_BUFFER == 0 {
+                (at, 0)
+            } else {
+                (at, bits)
+            };
+        }
         let deep = hdr.as_ref().is_some_and(|i| i.bit_count > 8);
         let hdr_size = hdr.map_or((width, height), |i| {
             (i.width.unsigned_abs(), i.height.unsigned_abs())
@@ -1901,23 +1914,17 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         (dst, src)
     } else {
-        // -1 for a size resolves to the current DIB header's dimensions
-        // (fixtures/probe-drawdib-ysrc: same_draw_12x8_neg1 draws 12x8).
-        let (dxs, dys) = if dxs == u32::MAX {
-            hdr_size
-        } else {
-            (dxs, dys)
-        };
-        let (dxd, dyd) = if dxd == u32::MAX {
-            (dxs, dys)
-        } else {
-            (dxd, dyd)
-        };
+        // Each -1 source axis uses the current DIB's size on that axis.
+        // Each -1 destination axis uses the resolved source size.
+        let dxs = if dxs == u32::MAX { hdr_size.0 } else { dxs };
+        let dys = if dys == u32::MAX { hdr_size.1 } else { dys };
+        let dxd = if dxd == u32::MAX { dxs } else { dxd };
+        let dyd = if dyd == u32::MAX { dys } else { dyd };
         let rects = ([dxd, dyd], [xs, ys, dxs, dys]);
         dd(cpu, slot).last_rects = Some(rects);
         rects
     };
-    if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
+    if (compressed && flags & DDF_DONTDRAW != 0) || src_bits == 0 {
         return Some(1);
     }
     let src_rect = (xs as i32, ys as i32, dxs as i32, dys as i32);
