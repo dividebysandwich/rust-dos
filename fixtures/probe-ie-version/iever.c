@@ -1,8 +1,12 @@
 /* Logs what HKLM\Software\Microsoft\Internet Explorer holds: the
  * Version value that a program reads to find Internet Explorer's version
  * (RegOpenKeyExA, RegQueryValueExA), then each of the key's values with
- * its type and data, and the names of its subkeys. Writes IEVER.TXT
- * in the current directory and ends with "done". */
+ * its type and data, and the names of its subkeys. A product id's digits
+ * are logged as '#', and whether Internet Explorer's ProductID is the
+ * one Windows keeps under CurrentVersion. Then, for each DLL that
+ * Internet Explorer may bring, whether it is in the system folder, its
+ * file version and whether LoadLibraryA loads it. Writes IEVER.TXT in
+ * the current directory and ends with "done". */
 #include <windows.h>
 
 static HANDLE out;
@@ -23,6 +27,18 @@ static void putf(const char *fmt, ...)
     put(buf);
 }
 
+/* A product id, with its digits as '#' so that the log doesn't hold
+ * them. */
+static void put_masked(const BYTE *data, DWORD size)
+{
+    char text[600];
+    DWORD i, n = size < sizeof(text) - 1 ? size : sizeof(text) - 1;
+    for (i = 0; i < n; i++)
+        text[i] = data[i] >= '0' && data[i] <= '9' ? '#' : data[i];
+    text[n] = 0;
+    putf(" masked \"%s\"", text);
+}
+
 static void put_data(DWORD type, const BYTE *data, DWORD size)
 {
     DWORD i;
@@ -36,6 +52,71 @@ static void put_data(DWORD type, const BYTE *data, DWORD size)
     put(" hex:");
     for (i = 0; i < size; i++)
         putf("%s%02x", i ? "," : "", data[i]);
+}
+
+/* Whether Internet Explorer's ProductID is the ProductId of
+ * HKLM\Software\Microsoft\Windows\CurrentVersion. */
+static void product_id(HKEY ie)
+{
+    static const char path[] = "Software\\Microsoft\\Windows\\CurrentVersion";
+    BYTE mine[256], windows[256];
+    DWORD mine_size = sizeof(mine), windows_size = sizeof(windows), type;
+    LONG r1, r2;
+    HKEY key;
+
+    r1 = RegQueryValueExA(ie, "ProductID", NULL, &type, mine, &mine_size);
+    r2 = RegOpenKeyExA(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &key);
+    if (r2 == ERROR_SUCCESS) {
+        r2 = RegQueryValueExA(key, "ProductId", NULL, &type, windows,
+                              &windows_size);
+        RegCloseKey(key);
+    }
+    putf("windows ProductId: %ld size %lu", r2, windows_size);
+    if (r2 == ERROR_SUCCESS)
+        put_masked(windows, windows_size);
+    putf("\r\nProductID is ProductId: %s\r\n",
+         r1 != ERROR_SUCCESS || r2 != ERROR_SUCCESS ? "n/a"
+         : mine_size == windows_size
+               && lstrcmpA((char *)mine, (char *)windows) == 0 ? "yes" : "no");
+}
+
+/* Each DLL's presence in the system folder, its file version and whether
+ * LoadLibraryA loads it. */
+static void dlls(void)
+{
+    static const char *const names[] = {
+        "SHLWAPI.DLL", "WININET.DLL", "MSXML.DLL", "SHFOLDER.DLL",
+        "SHDOCVW.DLL", "URLMON.DLL", "MSHTML.DLL", "COMCTL32.DLL",
+        "SHELL32.DLL",
+    };
+    char path[MAX_PATH];
+    static BYTE info[65536];
+    VS_FIXEDFILEINFO *fixed;
+    UINT len;
+    DWORD i, attributes, handle, size;
+    HMODULE module;
+
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        GetSystemDirectoryA(path, sizeof(path) - 16);
+        lstrcatA(path, "\\");
+        lstrcatA(path, names[i]);
+        attributes = GetFileAttributesA(path);
+        putf("dll %s: %s", names[i],
+             attributes == 0xFFFFFFFF ? "absent" : "present");
+        size = GetFileVersionInfoSizeA(path, &handle);
+        if (size && size <= sizeof(info)
+            && GetFileVersionInfoA(path, 0, size, info)
+            && VerQueryValueA(info, "\\", (void **)&fixed, &len)
+            && len >= sizeof(*fixed))
+            putf(" version %lu.%lu.%lu.%lu", fixed->dwFileVersionMS >> 16,
+                 fixed->dwFileVersionMS & 0xFFFF,
+                 fixed->dwFileVersionLS >> 16,
+                 fixed->dwFileVersionLS & 0xFFFF);
+        module = LoadLibraryA(names[i]);
+        putf(" load %s\r\n", module ? "ok" : "fails");
+        if (module)
+            FreeLibrary(module);
+    }
 }
 
 void start(void)
@@ -73,7 +154,10 @@ void start(void)
                 break;
             }
             putf("value %lu: \"%s\" type %lu size %lu", i, name, type, size);
-            put_data(type, data, size);
+            if (lstrcmpiA(name, "ProductID") == 0)
+                put_masked(data, size);
+            else
+                put_data(type, data, size);
             put("\r\n");
         }
         for (i = 0;; i++) {
@@ -85,8 +169,10 @@ void start(void)
             }
             putf("subkey %lu: \"%s\"\r\n", i, name);
         }
+        product_id(key);
         RegCloseKey(key);
     }
+    dlls();
     put("done\r\n");
     CloseHandle(out);
     ExitProcess(0);

@@ -26,4 +26,15 @@ subkey 15: "URL Compatibility"
 subkey 16: "Default Behaviors"
 subkey 17: "Toolbar"
 subkey 18: end 259
+windows ProductId: 0 size 24 masked "#####-###-#######-#####"
+ProductID is ProductId: n/a
+dll SHLWAPI.DLL: present version 5.0.2614.3500 load ok
+dll WININET.DLL: present version 5.0.2614.3500 load ok
+dll MSXML.DLL: present version 5.0.2614.3500 load ok
+dll SHFOLDER.DLL: present version 5.0.2614.3500 load ok
+dll SHDOCVW.DLL: present version 5.0.2614.3500 load ok
+dll URLMON.DLL: present version 5.0.2614.3500 load ok
+dll MSHTML.DLL: present version 5.0.2614.3500 load ok
+dll COMCTL32.DLL: present version 5.80.2614.3500 load ok
+dll SHELL32.DLL: present version 4.72.3612.1700 load ok
 done

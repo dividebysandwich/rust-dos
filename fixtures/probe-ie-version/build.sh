@@ -8,5 +8,5 @@ CC=${CC:-i686-w64-mingw32-gcc-win32}
 $CC -O1 -Wall -s -mwindows -nostdlib -Wl,-e,_start \
     -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
     -Wl,--major-os-version,4,--minor-os-version,0 \
-    -o IEVER.EXE iever.c -ladvapi32 -luser32 -lkernel32 -lgcc
+    -o IEVER.EXE iever.c -ladvapi32 -lversion -luser32 -lkernel32 -lgcc
 ls -l IEVER.EXE
