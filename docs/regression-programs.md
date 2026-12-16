@@ -538,6 +538,7 @@ Doesn't reach:
 
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
+| Display mode queried with a short descriptor | Kawasaki Jet Ski Watercraft, `fixtures/kawasaki-jet-ski/d3d-race.plan.json`, 60000 (#4336, #4339) | one `IDirectDraw4::GetDisplayMode` using a 108-byte buffer at startup; a successful query lets it reach Bermuda Depths | `[W32]` `IDirectDraw_GetDisplayMode` returns 0, then `IDirect3DDevice2_DrawPrimitive` and `Surface_Flip` | yes |
 | CreateSurface and GetCaps | Black & White `prologue` (#2152) | 82 CreateSurface | `--trace-3d` and `[W32]` counts of `CreateSurface` | yes |
 | | Beasts and Bumpkins, `svga_s3`, `win32_depth=8`, 200000 (#2134) | an 8-bit flip chain, 367 CreateSurface | as above | yes |
 | | The Tone Rebellion, Biosys (#2134); Nocturne `volume1-hq` (13, #2152) | | as above | yes |
@@ -1220,6 +1221,7 @@ totals.
 | Jane's F-15 1.02F (retail CD) | [README](../fixtures/janes-f15-flight/README.md) | [`takeoff.plan.json`](../fixtures/janes-f15-flight/takeoff.plan.json) | [`builtin.conf`](../fixtures/janes-f15-flight/builtin.conf) | [`files.json`](../fixtures/janes-f15-flight/files.json) |
 | Jane's WWII Fighters 1.03F (OEM CDs) | [README](../fixtures/janes-wwii-fighters/README.md) | [`fly-now.plan.json`](../fixtures/janes-wwii-fighters/fly-now.plan.json) | [`voodoo3.conf`](../fixtures/janes-wwii-fighters/voodoo3.conf) | [`files.json`](../fixtures/janes-wwii-fighters/files.json) |
 | Jungle Jack (CD, eXoDOS) | [README](../fixtures/jungle-jack/README.md) | none: [`scroll_check.py`](../fixtures/jungle-jack/scroll_check.py) is a live check | eXoDOS's `dosbox.conf`, imported | [`files.json`](../fixtures/jungle-jack/files.json) |
+| Kawasaki Jet Ski Watercraft (CD) | [README](../fixtures/kawasaki-jet-ski/README.md) | [`d3d-race.plan.json`](../fixtures/kawasaki-jet-ski/d3d-race.plan.json) | [`voodoo3.conf`](../fixtures/kawasaki-jet-ski/voodoo3.conf) | [`files.json`](../fixtures/kawasaki-jet-ski/files.json) |
 | Knights of Xentar (CD) | [README](../fixtures/knights-of-xentar/README.md) | [`title-newgame.plan.json`](../fixtures/knights-of-xentar/title-newgame.plan.json) | [`dos.conf`](../fixtures/knights-of-xentar/dos.conf) | [`files.json`](../fixtures/knights-of-xentar/files.json) |
 | Leadfoot (CD) | [README](../fixtures/leadfoot/README.md) | [`d3d-race.plan.json`](../fixtures/leadfoot/d3d-race.plan.json), [`glide-race.plan.json`](../fixtures/leadfoot/glide-race.plan.json) | [`voodoo3.conf`](../fixtures/leadfoot/voodoo3.conf) | [`files.json`](../fixtures/leadfoot/files.json) |
 | M1 Tank Platoon II (US CD) | [README](../fixtures/m1-tank-platoon-2/README.md) | [`glide-battle.plan.json`](../fixtures/m1-tank-platoon-2/glide-battle.plan.json) | [`voodoo3.conf`](../fixtures/m1-tank-platoon-2/voodoo3.conf) | [`files.json`](../fixtures/m1-tank-platoon-2/files.json) |
