@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <ddraw.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const GUID ddraw4_id = {
@@ -24,60 +25,75 @@ union buffer {
     unsigned char bytes[160];
 };
 
-static void check(FILE *log, const char *phase, IDirectDraw *dd,
-                  IDirectDraw4 *dd4, unsigned version, unsigned size)
+static HRESULT get_mode(IDirectDraw *dd, IDirectDraw4 *dd4,
+                        unsigned version, void *data)
 {
-    union buffer data;
-    HRESULT result;
-    unsigned i, tail;
-    memset(&data, 0xcc, sizeof data);
-
-    data.extended.dwSize = size;
-    if (version == 1) {
-        result = IDirectDraw_GetDisplayMode(dd, &data.original);
-    } else if (version == 2) {
-        result = IDirectDraw2_GetDisplayMode(dd2, &data.original);
-    } else if (version == 7) {
-        result = IDirectDraw7_GetDisplayMode(dd7, &data.extended);
-    } else {
-        result = IDirectDraw4_GetDisplayMode(dd4, &data.extended);
+    switch (version) {
+    case 1:
+        return IDirectDraw_GetDisplayMode(dd, data);
+    case 2:
+        return IDirectDraw2_GetDisplayMode(dd2, data);
+    case 4:
+        return IDirectDraw4_GetDisplayMode(dd4, data);
+    default:
+        return IDirectDraw7_GetDisplayMode(dd7, data);
     }
-    tail = 0;
-    for (i = SUCCEEDED(result) ? (size > 108 ? 108 : size) : 4; i < sizeof data; ++i) {
-        if (data.bytes[i] != 0xcc) {
+}
+
+static void check(FILE *log, const char *phase, IDirectDraw *dd,
+                  IDirectDraw4 *dd4, unsigned version, unsigned size,
+                  int exact)
+{
+    union buffer with_guard;
+    unsigned char *data = exact ? malloc(size) : with_guard.bytes;
+    unsigned bytes = exact ? size : sizeof with_guard.bytes;
+    unsigned i, tail = 0;
+    HRESULT result;
+
+    if (!data) {
+        fputs("allocation failed\n", log);
+        return;
+    }
+    memset(data, 0xcc, bytes);
+    *(DWORD *)data = size;
+    result = get_mode(dd, dd4, version, data);
+    for (i = SUCCEEDED(result) ? size : 4; i < bytes; ++i) {
+        if (data[i] != 0xcc) {
             ++tail;
         }
     }
-    fprintf(log, "%s DD%u size=%u hr=%08lx size_out=%lu tail=%u",
-            phase, version, size, (unsigned long)result,
-            (unsigned long)data.extended.dwSize, tail);
+    fprintf(log, "%s DD%u size=%u %s hr=%08lx size_out=%lu tail=%u",
+            phase, version, size, exact ? "exact" : "guarded",
+            (unsigned long)result, (unsigned long)*(DWORD *)data, tail);
     if (SUCCEEDED(result)) {
-        fprintf(log, " mode=%lux%lux%lu flags=%08lx",
-                (unsigned long)data.extended.dwWidth,
-                (unsigned long)data.extended.dwHeight,
-                (unsigned long)data.extended.ddpfPixelFormat.dwRGBBitCount,
-                (unsigned long)data.extended.dwFlags);
-    }
-    if (SUCCEEDED(result) && size == 124) {
-        fprintf(log, " extended=%08lx,%08lx,%08lx,%08lx",
-                (unsigned long)data.extended.ddsCaps.dwCaps2,
-                (unsigned long)data.extended.ddsCaps.dwCaps3,
-                (unsigned long)data.extended.ddsCaps.dwCaps4,
-                (unsigned long)data.extended.dwTextureStage);
+        for (i = 4; i < size; i += sizeof(DWORD)) {
+            fprintf(log, " %08lx", (unsigned long)*(DWORD *)(data + i));
+        }
     }
     fputc('\n', log);
+    fflush(log);
+    if (exact) {
+        free(data);
+    }
 }
 
 static void matrix(FILE *log, const char *phase, IDirectDraw *dd,
                    IDirectDraw4 *dd4)
 {
     static const unsigned sizes[] = {0, 107, 108, 109, 123, 124, 125};
-    unsigned i;
-    for (i = 0; i < sizeof sizes / sizeof sizes[0]; ++i) {
-        check(log, phase, dd, dd4, 1, sizes[i]);
-        if (dd2) check(log, phase, dd, dd4, 2, sizes[i]);
-        check(log, phase, dd, dd4, 4, sizes[i]);
-        if (dd7) check(log, phase, dd, dd4, 7, sizes[i]);
+    static const unsigned versions[] = {1, 2, 4, 7};
+    unsigned i, j;
+    for (j = 0; j < sizeof versions / sizeof versions[0]; ++j) {
+        unsigned version = versions[j];
+        if ((version == 2 && !dd2) || (version == 7 && !dd7)) {
+            continue;
+        }
+        fprintf(log, "%s DD%u null hr=%08lx\n", phase, version,
+                (unsigned long)get_mode(dd, dd4, version, NULL));
+        for (i = 0; i < sizeof sizes / sizeof sizes[0]; ++i) {
+            check(log, phase, dd, dd4, version, sizes[i], 0);
+        }
+        check(log, phase, dd, dd4, version, version < 4 ? 124 : 108, 1);
     }
 }
 
