@@ -28,6 +28,7 @@ mod win16_kernel_debug_tests;
 mod win16_level0_tests;
 mod win16_lfn_tests;
 mod win16_lock_tests;
+mod win16_mdi_tests;
 mod win16_mmsystem_tests;
 mod win16_ole2_tests;
 mod win16_registry_tests;
