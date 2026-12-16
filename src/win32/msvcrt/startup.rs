@@ -1153,6 +1153,35 @@ pub const EH_PROLOG: &[u8] = &[
     0xC3, //                                     ret
 ];
 
+/// In the tested Windows 98 SE cases, MSVCRT.DLL's `_chkesp`
+/// (6.00.8397.0, ordinal 176) returned with registers, ESP and arithmetic
+/// flags unchanged when ZF was set. With ZF clear it raised
+/// EXCEPTION_BREAKPOINT with EIP at the breakpoint, ESP 24 bytes below
+/// the return address, and EBP 4 bytes below it. The recorded arithmetic
+/// flags had PF from the parity of that EBP's low byte and the other
+/// arithmetic flags clear.
+///
+/// The probe found the caller's EDI, ESI, EBX, EDX, EAX and EBP in the
+/// frame. With the tested handler and filter continuing, only edits to
+/// ECX and arithmetic flags reached the caller. EBP retained its original
+/// value in these cases. See fixtures/probe-msvcrt-chkesp.
+///
+/// This implementation pops the six saved registers, including EBP,
+/// from the frame and raises the breakpoint in the program's own x86
+/// context (`Conv::Code`).
+pub const CHKESP: &[u8] = &[
+    0x75, 0x01, //                   jnz the frame
+    0xC3, //                         ret
+    0x55, //                         push ebp
+    0x8B, 0xEC, //                   mov ebp, esp
+    0x85, 0xED, //                   test ebp, ebp
+    0x50, 0x52, 0x53, 0x56, 0x57, // push eax, edx, ebx, esi, edi
+    0xCC, //                         int3
+    0x5F, 0x5E, 0x5B, 0x5A, 0x58, // pop edi, esi, ebx, edx, eax
+    0x5D, //                         pop ebp
+    0xC3, //                         ret
+];
+
 pub(super) const CXX_EXCEPTION: u32 = 0xE06D_7363;
 pub(super) const CXX_MAGIC: u32 = 0x1993_0520;
 /// FuncInfo's magic numbers: MSVC 6's and the two later ones, which add

@@ -11,7 +11,7 @@
 //! builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
-use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
+use rust_dos::cpu::{CoreMode, Cpu, CpuState, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::win32::installed;
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -126,6 +126,24 @@ fn run_to_exit(cpu: &mut Cpu) {
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
             return;
         }
+    }
+    panic!("the program didn't end: {:?}", printed(cpu));
+}
+
+/// Run the machine until the program terminates, before the shell
+/// reloads. Returns whether the Windows desktop was ever active.
+fn run_to_terminate(cpu: &mut Cpu) -> bool {
+    let mut saw_desktop = false;
+    cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+    for _ in 0..2_000_000 {
+        saw_desktop |= cpu.bus.video_mode == rust_dos::video::VideoMode::Vesa;
+        if cpu.state == CpuState::RebootShell {
+            return saw_desktop;
+        }
+        if cpu.bus.clock.icount >= cpu.bus.clock.batch_end() {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        }
+        cpu.step();
     }
     panic!("the program didn't end: {:?}", printed(cpu));
 }
@@ -377,7 +395,7 @@ fn a_shell_link_saved_in_programs_is_listed() {
 }
 
 #[test]
-fn program_manager_makes_a_group_through_ddeml() {
+fn program_manager_shows_the_shortcuts_it_makes_through_ddeml() {
     const APPCMD_CLIENTONLY: i32 = 0x10;
     const CP_WINANSI: i32 = 1004;
     const XTYP_EXECUTE: i32 = 0x4050;
@@ -387,10 +405,13 @@ fn program_manager_makes_a_group_through_ddeml() {
     let command = b"[CreateGroup(Games)][AddItem(C:\\T.EXE,Test)]\
         [AddItem(C:\\SUB DIR\\G.EXE -x,Game)]\
         [AddItem(\"WINHELP.EXE C:\\T.HLP\",Help)]\0";
-    let mut data = vec![0u8; 0x100];
+    let mut data = vec![0u8; 0x120];
     // 0x00: the instance, 0x04: the result.
     put(&mut data, 0x10, b"PROGMAN\0");
     put(&mut data, 0x20, command);
+    put(&mut data, 0xA0, b"CabinetWClass\0");
+    put(&mut data, 0xB0, b"Games\0");
+    put(&mut data, 0xC0, b"SysListView32\0");
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         (
@@ -402,8 +423,15 @@ fn program_manager_makes_a_group_through_ddeml() {
                 "DdeClientTransaction",
                 "DdeDisconnect",
                 "DdeUninitialize",
+                "FindWindowA",
+                "EnumChildWindows",
+                "SendMessageA",
+                "IsWindowVisible",
+                "GetClassNameA",
             ],
         ),
+        ("KERNEL32.dll", &["lstrcmpiA", "Sleep"]),
+        ("USER32.dll", &["PeekMessageA", "DispatchMessageA"]),
     ];
     let code = program(imports, &data, |a, l| {
         // The DDE callback's address in EBP: it answers 0 to all.
@@ -445,6 +473,59 @@ fn program_manager_makes_a_group_through_ddeml() {
         a.push(l.at(0x20))?;
         a.call(l.import(4))?;
         check_nonzero(a, 2)?;
+        // Let Explorer process its changes as the installer pumps
+        // messages. The list can still have the previous item count
+        // when DDE returns (fixtures/probe-progman-items).
+        let mut pump = a.create_label();
+        let mut idle = a.create_label();
+        a.mov(ebp, 104)?;
+        a.set_label(&mut pump)?;
+        call(a, l.import(14), &[l.at(0x100), 0, 0, 0, 1])?;
+        a.test(eax, eax)?;
+        a.je(idle)?;
+        call(a, l.import(15), &[l.at(0x100)])?;
+        a.jmp(pump)?;
+        a.set_label(&mut idle)?;
+        call(a, l.import(13), &[50])?;
+        a.dec(ebp)?;
+        a.jnz(pump)?;
+        call(a, l.import(7), &[l.at(0xA0), l.at(0xB0)])?;
+        // Explorer can host the list inside its Web View.
+        let mut enumerate = a.create_label();
+        let mut next = a.create_label();
+        a.push(0)?;
+        a.call(enumerate)?;
+        a.push(32)?;
+        a.push(l.at(0xE0))?;
+        a.push(dword_ptr(esp + 12))?;
+        a.call(l.import(11))?;
+        call(a, l.import(12), &[l.at(0xE0), l.at(0xC0)])?;
+        a.test(eax, eax)?;
+        a.jne(next)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(dword_ptr(l.at(0xD0) as u64), eax)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, 1)?;
+        a.ret_1(8)?;
+        a.set_label(&mut enumerate)?;
+        a.push(eax)?;
+        a.call(l.import(8))?;
+        a.mov(ebp, dword_ptr(l.at(0xD0) as u64))?;
+        a.push(ebp)?;
+        a.call(l.import(10))?;
+        check_nonzero(a, 3)?;
+        for (msg, bit) in [(0x1004, 4), (0x1002, 5)] {
+            a.push(0)?;
+            a.push(0)?;
+            a.push(msg)?;
+            a.push(ebp)?;
+            a.call(l.import(9))?;
+            if bit == 4 {
+                check_eax(a, 3, bit)?; // LVM_GETITEMCOUNT
+            } else {
+                check_nonzero(a, bit)?; // LVM_GETIMAGELIST, LVSIL_NORMAL
+            }
+        }
         a.push(edi)?;
         a.call(l.import(5))?;
         a.push(esi)?;
@@ -457,7 +538,7 @@ fn program_manager_makes_a_group_through_ddeml() {
         fs::create_dir(&dir).unwrap();
         fs::write(dir.join("G.EXE"), b"x").unwrap();
         run_to_exit(&mut cpu);
-        assert_eq!(cpu.errorlevel, 7, "{core:?}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 63, "{core:?}: {}", printed(&cpu));
         let item = "WINDOWS\\Start Menu\\Programs\\Games\\Test.lnk";
         let link = fs::read(host_file("progman", item).expect(item)).unwrap();
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");
@@ -856,8 +937,17 @@ fn program_manager_answers_raw_dde_messages() {
     });
     for core in CORES {
         let mut cpu = machine("progman_raw", core, &[("T.EXE", code.clone())]);
-        run_to_exit(&mut cpu);
+        let saw_desktop = run_to_terminate(&mut cpu);
+        assert!(
+            saw_desktop,
+            "{core:?}: program never entered the Windows desktop"
+        );
         assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {}", printed(&cpu));
+        assert_eq!(
+            cpu.bus.video_mode,
+            rust_dos::video::VideoMode::Text80x25Color,
+            "{core:?}: video mode did not return to text mode"
+        );
         let item = "WINDOWS\\Start Menu\\Programs\\Games\\Test.lnk";
         let link = fs::read(host_file("progman_raw", item).expect(item)).unwrap();
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");

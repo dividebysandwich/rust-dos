@@ -419,6 +419,16 @@ pub(super) fn item_rect(
     }
     let m = metrics(cpu, hwnd, lv, &s);
     let r = match code {
+        // In Explorer the rectangle includes the 8-pixel gutters
+        // and the top padding around the 32 by 32 icon.
+        LVIR_ICON if lv.view == LV_VIEW_ICON && user32::group::is_host(cpu, lv.notify) => {
+            Rect::new(
+                m.icon.left - 8,
+                m.icon.top - ICON_TOP_PADDING,
+                m.icon.right + 8,
+                m.icon.bottom,
+            )
+        }
         LVIR_ICON => m.icon,
         LVIR_LABEL => m.label,
         LVIR_BOUNDS => m.bounds,

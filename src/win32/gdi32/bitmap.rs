@@ -356,6 +356,10 @@ pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if w == 0 || h == 0 {
         return Some(default_bitmap(cpu));
     }
+    if super::dc::packed(&dc) {
+        let bpp = gdi(cpu).bitmap(dc.attrs.bitmap)?.bpp;
+        return Some(new_ddb(cpu, w, h, bpp));
+    }
     if dc.kind == super::dc::MEMORY
         && let Some(b) = gdi(cpu).bitmap(dc.attrs.bitmap).map(|b| b.clone_header())
     {
@@ -477,6 +481,87 @@ pub fn free_dib_bits(cpu: &mut Cpu, bits: u32, section: u32, offset: u32) {
     } else {
         crate::win32::kernel32::unmap_dib_view(cpu, bits - offset);
     }
+}
+
+/// Win16 DIRDIB takes a packed DIB. Its rows follow the colour table
+/// in the caller's own block, so drawing must update them in place.
+/// See fixtures/probe-win16-dib-driver.
+pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool, driver: u16) -> u32 {
+    use super::dc;
+
+    let Some(table) = at.checked_add(40) else {
+        return 0;
+    };
+    if !cpu.bus.guest_probe(at, 40, false)
+        || cpu.bus.guest_read_32(at) != 40
+        || cpu.bus.guest_read_16(at + 12) != 1
+        || !matches!(cpu.bus.guest_read_16(at + 14), 1 | 4 | 8)
+        || cpu.bus.guest_read_32(at + 16) != BI_RGB
+    {
+        return 0;
+    }
+    let width = cpu.bus.guest_read_32(at + 4) as i32;
+    let info = if width <= 0 {
+        // A nonpositive width gives an empty clip. Keep the signed
+        // device dimensions apart from the empty bitmap.
+        DibInfo {
+            height: cpu.bus.guest_read_32(at + 8) as i32,
+            bpp: cpu.bus.guest_read_16(at + 14) as u32,
+            ..DibInfo::default()
+        }
+    } else if let Some(info) = read_info(cpu, at, DIB_RGB_COLORS, 0) {
+        info
+    } else {
+        return 0;
+    };
+    // Only the addressable colours are read, but the rows follow the
+    // full declared table even when biClrUsed exceeds the depth's limit.
+    let used = cpu.bus.guest_read_32(at + 32);
+    let entries = if used == 0 { 1 << info.bpp } else { used };
+    let Some(bits) = entries.checked_mul(4).and_then(|n| table.checked_add(n)) else {
+        return 0;
+    };
+    if !information
+        && width > 0
+        && info.height > 0
+        && !cpu.bus.guest_probe(bits, info.bits_size() as usize, true)
+    {
+        return 0;
+    }
+    let mut header = vec![0; 40];
+    cpu.bus.guest_read_bytes(at, &mut header);
+    let kind = if information { dc::INFO } else { dc::MEMORY };
+    let hdc = dc::new_dc(cpu, kind);
+    if hdc == 0 {
+        return 0;
+    }
+    let bitmap = Bitmap {
+        width: info.width,
+        height: info.abs_height(),
+        planes: 1,
+        bpp: info.bpp as u16,
+        stride: info.stride() as u32,
+        dc: hdc,
+        dib: Some(Dib {
+            top_down: info.top_down(),
+            bits,
+            header,
+            colors: info.colors,
+            ..Dib::default()
+        }),
+        ..Bitmap::default()
+    };
+    let handle = add(cpu, Kind::Bitmap { bitmap });
+    if handle == 0 {
+        super::free(cpu, hdc);
+        return 0;
+    }
+    dc::with(cpu, hdc, |d| {
+        d.flags = dc::PACKED_DIB | u32::from(driver);
+        d.attrs.bitmap = handle;
+        *d.attrs.bitmap_size = Some((width, info.height));
+    });
+    hdc
 }
 
 /// CreateDIBSection(hdc, info, usage, bits, section, offset).

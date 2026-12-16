@@ -511,7 +511,7 @@ fn read_or_template(path: &Path) -> Result<(String, Encoding), String> {
 /// Replace the file at `path` with `text` in one step, so a failed write
 /// leaves the old one. Where the frontend keeps the files (`hostfs`), it
 /// is written as it is.
-fn replace_file(path: &Path, text: &[u8]) -> Result<(), String> {
+pub fn replace_file(path: &Path, text: &[u8]) -> Result<(), String> {
     if crate::hostfs::is_foreign(path) {
         return crate::hostfs::write(path, text).map_err(|e| format!("cannot write {}: {}", path.display(), e));
     }

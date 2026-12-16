@@ -2071,3 +2071,44 @@ fn the_desktops_instance_is_users_dgroup() {
     let (exit, log) = run("desktop_instance", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }
+
+/// A Windows 3.1 dialog with 8-point Helv uses seven pixels for
+/// four horizontal dialog units. With six, Invention Studio's
+/// heading wraps outside its control. Windows 98 SE uses six for the
+/// same template in a program made for Windows 4.0
+/// (fixtures/probe-dialog-units).
+#[test]
+fn win31_dialog_uses_bold_font_to_size_its_controls() {
+    const CREATE_DIALOG_INDIRECT: u16 = 219;
+    const GET_DLG_ITEM: u16 = 91;
+    const GET_CLIENT_RECT: u16 = 33;
+    let mut p = Program::default();
+    p.code.emit(&[0x57]); // push di: instance
+    p.push_string(&[
+        0x40, 0, 0xC0, 0x80, // WS_POPUP | WS_CAPTION | DS_SETFONT
+        1, 10, 0, 10, 0, 227, 0, 174, 0, // one control, dialog bounds
+        0, 0, 0, 8, 0, b'H', b'e', b'l', b'v', 0, // 8-point Helv
+        65, 0, 5, 0, 158, 0, 25, 0, 9, 0, // control bounds and ID
+        0, 0, 0, 0x50, 0x82, 0, 0, // visible child, STATIC
+    ]);
+    p.code
+        .push(0) // no owner
+        .push(0)
+        .push(0) // no dialog procedure
+        .call("USER", CREATE_DIALOG_INDIRECT)
+        .emit(&[0x50]) // push ax: dialog
+        .push(9)
+        .call("USER", GET_DLG_ITEM)
+        .emit(&[0x50, 0x1E]) // push ax: control, push ds
+        .push(0x80)
+        .call("USER", GET_CLIENT_RECT)
+        .emit(&[0xA1, 0x84, 0x00]) // mov ax,[84h]: right
+        .exit_al();
+    let mut exe = p.build();
+    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    for (version, width) in [(0x030Au16, 277u16), (0x0400, 237)] {
+        exe[ne + 0x3E..ne + 0x40].copy_from_slice(&version.to_le_bytes());
+        let (exit, log) = run(&format!("dialog_units_{version:x}"), exe.clone());
+        assert_eq!(exit, width as u8, "version {version:x}: {log}");
+    }
+}

@@ -4,7 +4,7 @@
 pub(super) mod atom;
 pub(super) mod change;
 pub(crate) mod comm;
-mod console;
+pub(super) mod console;
 mod device;
 mod disk;
 pub(crate) use disk::{drives, free_space};
@@ -19,6 +19,7 @@ mod memory;
 mod message;
 pub(super) mod module;
 pub(crate) mod path;
+pub(super) mod pipe;
 mod process;
 pub use process::ProgramInLine;
 mod profile;
@@ -26,6 +27,7 @@ pub(in crate::win32) use profile::{profile_entries, profile_int, profile_number,
 pub(crate) use profile::{profile_text_value, profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
+pub(crate) use sync::{past_trap, run_apcs};
 mod text;
 mod threads;
 pub(crate) mod time;
@@ -42,7 +44,7 @@ pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_t
 pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
-pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, win_exec_step};
+pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, startup_handle, win_exec_step};
 pub(super) use file::{
     CREATE_ALWAYS, CREATE_NEW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE,
     OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, io_locked, new_file, open_file, open_of,
@@ -124,7 +126,7 @@ static APIS: &[Api] = &[
     stdcall("ExitProcess", 248, 1, exit_process),
     stdcall("GetStdHandle", 443, 1, get_std_handle),
     stdcall("WriteFile", 822, 5, file::write_file),
-    stdcall("WriteConsoleA", 813, 5, file::write_file),
+    stdcall("WriteConsoleA", 813, 5, file::write_console),
     stdcall("GetCommandLineA", 329, 0, get_command_line),
     stdcall("GetVersion", 476, 0, get_version),
     stdcall("GetModuleHandleA", 397, 1, get_module_handle),
@@ -1054,6 +1056,8 @@ static APIS: &[Api] = &[
     // Windows 98's ThunkInitLS, which it exports by ordinal only
     // (flat.rs).
     stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
+    stdcall("CreatePipe", 197, 4, pipe::create),
+    stdcall("GetConsoleTitleA", 340, 2, console::get_console_title),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1266,6 +1270,16 @@ pub fn path_in_use(cpu: &mut Cpu, name: &str) -> bool {
     path::open_sharing(cpu, &full).is_some()
 }
 
+/// The current location of a file that VerFindFile is installing.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    path::find_version_file(cpu, name, app, shared)
+}
+
 /// The DOS path of the running program, as GetModuleFileNameA(NULL)
 /// gives it.
 pub fn program_path(cpu: &mut Cpu) -> Option<String> {
@@ -1329,8 +1343,8 @@ pub mod files {
 
     /// RemoveDirectoryA.
     pub fn remove_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::unmake_directory(cpu, &full)
+        let path = path::dos_path(name);
+        path::unmake_directory(cpu, &path)
     }
 
     /// DeleteFileA.

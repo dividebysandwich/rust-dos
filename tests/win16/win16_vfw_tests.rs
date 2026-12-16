@@ -147,3 +147,258 @@ fn ic_get_info_of_a_bad_handle_is_an_error() {
     let (exit, log) = run_with("vfw16_get_info_bad", program(&code, CODE), |_, _| {});
     assert_eq!(exit, 1, "{log}");
 }
+
+/// A wildcard lookup keeps the last enumerated ICINFO even though
+/// the index is out of range (fixtures/probe-win16-icinstall).
+#[test]
+fn failed_wildcard_lookup_leaves_the_last_codec_in_icinfo() {
+    let mut code = Code::new();
+    code.push(0).push(0).push(0x7A78).push(0x7071);
+    code.emit(&[0x1E]).push(INFO).call("MSVIDEO", 200);
+    expect_ax(&mut code, 0, 2);
+    expect_word(&mut code, INFO, 296, 3);
+    expect_word(&mut code, INFO + 4, 0x6976, 4); // vidc
+    expect_word(&mut code, INFO + 6, 0x6364, 5);
+    expect_word(&mut code, INFO + 8, 0x7669, 6); // iv50
+    expect_word(&mut code, INFO + 10, 0x3035, 7);
+    expect_word(&mut code, INFO + 20, 0x104, 8);
+    code.emit(&[0xB0, 1]).exit_al();
+    let (exit, log) = run_with("vfw16_wildcard", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+fn expect_ax(code: &mut Code, value: u16, fail: u8) {
+    code.emit(&[0x3D, lo(value), hi(value)]);
+    or_fail(code, fail);
+}
+
+/// The callback in fixtures/probe-win16-icinstall gets ICM_GETINFO
+/// before DRV_OPEN, then its instance ID on messages and DRV_CLOSE.
+/// Removal leaves no entry, even after a second registration.
+#[test]
+fn installed_codec_receives_messages_until_closed_and_removed() {
+    fn pair(code: &mut Code) {
+        // The probe's "test" and "qpxz".
+        code.push(0x7473).push(0x6574).push(0x7A78).push(0x7071);
+    }
+
+    let mut code = Code::new();
+    let mut fixups = Vec::new();
+    code.emit(&[0xC7, 0x06, lo(INFO), hi(INFO), 0, 0]);
+    for _ in 0..2 {
+        pair(&mut code);
+        fixups.push(code.here() + 2);
+        code.push_far(0).push(0).push(0).push(1);
+        code.call("MSVIDEO", 201); // ICInstall, ICINSTALL_FUNCTION
+        expect_ax(&mut code, 1, 2);
+    }
+    pair(&mut code);
+    code.push(2).call("MSVIDEO", 203); // ICOpen, ICMODE_DECOMPRESS
+    code.emit(&[0xA3, lo(FILE), hi(FILE)]); // mov [FILE],ax
+    expect_word(&mut code, INFO, 2, 3);
+    code.emit(&[0x50]).push(0x4001).push(0).push(0).push(0).push(0);
+    code.call("MSVIDEO", 205); // ICSendMessage
+    expect_dx_ax(&mut code, 0x2345_002A, 4);
+    expect_word(&mut code, INFO, 3, 5);
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .call("MSVIDEO", 204);
+    expect_word(&mut code, INFO, 4, 6);
+    for (i, (msg, id)) in [(0x5002, 0), (3, 0), (0x4001, 7), (4, 7)]
+        .into_iter()
+        .enumerate()
+    {
+        let at = INFO + 2 + i as u16 * 8;
+        expect_word(&mut code, at, msg, 10 + i as u8);
+        expect_word(&mut code, at + 2, id, 14 + i as u8);
+        let high = if id == 0 { 0 } else { 0x1234 };
+        expect_word(&mut code, at + 4, high, 18 + i as u8);
+    }
+    pair(&mut code);
+    code.push(0).call("MSVIDEO", 202); // ICRemove
+    expect_ax(&mut code, 1, 8);
+    pair(&mut code);
+    code.push(2).call("MSVIDEO", 203);
+    expect_ax(&mut code, 0, 9);
+    code.emit(&[0xB0, 1]).exit_al();
+
+    for fixup in fixups {
+        code.patch(fixup, code.here());
+    }
+    // Pascal DriverProc(id, driver, message, first, second).
+    code.emit(&[0x55, 0x89, 0xE5]); // push bp, mov bp,sp
+    // Keep each message and instance ID in the order received.
+    code.emit(&[0x8B, 0x1E, lo(INFO), hi(INFO)]); // mov bx,[INFO]
+    code.emit(&[0xFF, 0x06, lo(INFO), hi(INFO)]); // inc word [INFO]
+    code.emit(&[0xC1, 0xE3, 3]); // shl bx,3
+    code.emit(&[0x8B, 0x46, 0x14, 0x89, 0x87, lo(INFO + 6), hi(INFO + 6)]);
+    code.emit(&[0x8B, 0x46, 0x12, 0x89, 0x87, lo(INFO + 4), hi(INFO + 4)]); // id
+    code.emit(&[0x8B, 0x46, 0x0E, 0x89, 0x87, lo(INFO + 2), hi(INFO + 2)]); // message
+    code.emit(&[0x31, 0xD2]); // xor dx,dx
+    for (msg, answer, high) in [(0x5002, 296, 0), (3, 7, 0x1234), (0x4001, 42, 0x2345)] {
+        code.emit(&[0x3D, lo(msg), hi(msg), 0x75, 10]); // cmp ax,msg then jne
+        code.emit(&[0xBA, lo(high), hi(high)]); // mov dx,high
+        code.emit(&[0xB8, lo(answer), hi(answer), 0x5D, 0xCA, 16, 0]); // return
+    }
+    code.emit(&[0xB8, 1, 0]); // DRV_CLOSE
+    code.emit(&[0x5D, 0xCA, 16, 0]); // pop bp, retf 16
+    let (exit, log) = run_with("vfw16_codec", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// Win16 MSVIDEO._MCIWndRegisterClass and _MCIWndCreate register
+/// MCIWndClass and open files through MCI_OPEN (0x0803) as Windows 98
+/// SE does (fixtures/probe-win16-mciwnd), ignoring WM_USER+153.
+#[test]
+fn mciwnd_registers_opens_and_answers_win16_messages() {
+    const MCI_OPEN: u16 = 0x0803;
+    const MCI_CLOSE: u16 = 0x0804;
+    const MCIWNDM_GETDEVICEID: u16 = 0x0464;
+    const MCIWNDM_GETMODE: u16 = 0x046A;
+    const MCIWNDM_SETZOOM: u16 = 0x046C;
+    const MCIWNDM_GETZOOM: u16 = 0x046D;
+    const MCIWNDM_OPENA: u16 = 0x0499;
+    const WC: u16 = 0x200;
+    const TEXT: u16 = 0x240;
+
+    fn send(code: &mut Code, msg: u16, wp: u16, lp_hi: u16, lp_lo: u16) {
+        code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+            .push(msg)
+            .push(wp)
+            .push(lp_hi)
+            .push(lp_lo)
+            .call("USER", 111); // SendMessage
+    }
+
+    let mut code = Code::new();
+    // _MCIWndRegisterClass() -> 1
+    code.call("MSVIDEO", 251);
+    expect_ax(&mut code, 1, 2);
+
+    // GetClassInfo(0, "MCIWndClass", &wc) -> nonzero, style=402Bh, wndextra=4, bg=6
+    code.push(0);
+    let cls1 = code.here() + 2;
+    code.push_far(0).emit(&[0x1E]).push(WC).call("USER", 404);
+    code.emit(&[0x09, 0xC0, 0x75, 0x06, 0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    expect_word(&mut code, WC, 0x402B, 4);
+    expect_word(&mut code, WC + 8, 4, 21);
+    expect_word(&mut code, WC + 16, 6, 5);
+
+    // CreateWindow("MCIWndClass", "", WS_OVERLAPPEDWINDOW, 0,0,100,100, ...)
+    let cls2 = code.here() + 2;
+    code.push_far(0);
+    let empty = code.here() + 2;
+    code.push_far(0)
+        .push(0x00CF)
+        .push(0x0000)
+        .push(0)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", 41);
+    code.emit(&[0xA3, lo(FILE), hi(FILE)]);
+    code.emit(&[0x09, 0xC0, 0x75, 0x06, 0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
+
+    // Empty MCIWNDM_GETMODE writes "" and returns MCI_MODE_NOT_READY (524).
+    code.emit(&[0xC7, 0x06, lo(TEXT), hi(TEXT), b'X', 0]);
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .push(MCIWNDM_GETMODE)
+        .push(32)
+        .emit(&[0x1E])
+        .push(TEXT)
+        .call("USER", 111);
+    expect_dx_ax(&mut code, 524, 7);
+    expect_word(&mut code, TEXT, 0, 8);
+
+    // 16-bit MSVIDEO ignores WM_USER+153 (fixtures/probe-win16-mciwnd).
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .push(MCIWNDM_OPENA)
+        .push(0);
+    let clip1 = code.here() + 2;
+    code.push_far(0).call("USER", 111);
+    expect_dx_ax(&mut code, 0, 9);
+    send(&mut code, MCIWNDM_GETDEVICEID, 0, 0, 0);
+    expect_dx_ax(&mut code, 0, 10);
+
+    // Win16 opens through MCI_OPEN (0x0803) with a 16:16 far pointer.
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .push(MCI_OPEN)
+        .push(0);
+    let clip2 = code.here() + 2;
+    code.push_far(0).call("USER", 111);
+    expect_dx_ax(&mut code, 0, 11);
+    send(&mut code, MCIWNDM_GETDEVICEID, 0, 0, 0);
+    // AX | DX != 0
+    code.emit(&[0x09, 0xD0, 0x75, 0x06, 0xB0, 12, 0xB4, 0x4C, 0xCD, 0x21]);
+
+    // Mode is now MCI_MODE_STOP (525) with text "stopped".
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .push(MCIWNDM_GETMODE)
+        .push(32)
+        .emit(&[0x1E])
+        .push(TEXT)
+        .call("USER", 111);
+    expect_dx_ax(&mut code, 525, 13);
+    expect_word(&mut code, TEXT, 0x7473, 14); // "st"
+
+    // Zoom round-trip and MCI_CLOSE.
+    send(&mut code, MCIWNDM_SETZOOM, 0, 0, 200);
+    send(&mut code, MCIWNDM_GETZOOM, 0, 0, 0);
+    expect_dx_ax(&mut code, 200, 15);
+    send(&mut code, MCI_CLOSE, 0, 0, 0);
+    expect_dx_ax(&mut code, 0, 16);
+    send(&mut code, MCIWNDM_GETDEVICEID, 0, 0, 0);
+    expect_dx_ax(&mut code, 0, 17);
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .call("USER", 53); // DestroyWindow
+
+    // _MCIWndCreate(0, 0, 0, "CLIP.AVI"), cdecl (right-to-left).
+    let clip3 = code.here() + 2;
+    code.push_far(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("MSVIDEO", 250)
+        .emit(&[0x83, 0xC4, 12]); // add sp, 12
+    code.emit(&[0xA3, lo(FILE), hi(FILE)]);
+    code.emit(&[0x09, 0xC0, 0x75, 0x06, 0xB0, 18, 0xB4, 0x4C, 0xCD, 0x21]);
+    // Style high word is 16CFh (WS_OVERLAPPEDWINDOW|WS_VISIBLE|WS_CLIP*).
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .push(0xFFF0)
+        .call("USER", 135); // GetWindowLong(hwnd, GWL_STYLE)
+    expect_dx_ax(&mut code, 0x16CF_0000, 19);
+    send(&mut code, MCIWNDM_GETDEVICEID, 0, 0, 0);
+    code.emit(&[0x09, 0xD0, 0x75, 0x06, 0xB0, 20, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0xFF, 0x36, lo(FILE), hi(FILE)])
+        .call("USER", 53);
+
+    code.emit(&[0xB0, 1]).exit_al();
+
+    let cls_at = code.here();
+    code.emit(b"MCIWndClass\0");
+    let empty_at = code.here();
+    code.emit(b"\0");
+    let clip_at = code.here();
+    code.emit(b"CLIP.AVI\0");
+    code.patch(cls1, cls_at);
+    code.patch(cls2, cls_at);
+    code.patch(empty, empty_at);
+    code.patch(clip1, clip_at);
+    code.patch(clip2, clip_at);
+    code.patch(clip3, clip_at);
+
+    let (exit, log) = run_with("vfw16_mciwnd", program(&code, CODE), |cpu, dir| {
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+        std::fs::write(dir.join("CLIP.AVI"), avi_clip()).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+}

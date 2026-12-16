@@ -133,6 +133,10 @@ static APIS: &[Api] = &[
     stdcall("StartServiceA", 298, 3, not_implemented),
     stdcall("ControlService", 37, 3, not_implemented),
     stdcall("GetServiceDisplayNameA", 140, 4, not_implemented),
+    // The Java bootstrapper in My Amazing Human Body looks this up.
+    // Windows 98 SE leaves both outputs alone and sets error 120
+    // (tests/win32/data/win98-descriptor-control.txt).
+    stdcall("GetSecurityDescriptorControl", 131, 3, not_implemented),
 ];
 
 /// The address of ADVAPI32's function `name` in the image a process

@@ -1,0 +1,17 @@
+{
+  "args": {
+    "game": {
+      "REGISTRY.REG": "1209f51bdab2ac061aeaa0d97058d10f",
+      "WINDOWS/SYSTEM/MSVCRT40.DLL": "2935de473d2e393468d76d98f9f32f18",
+      "Program Files/Hasbro Interactive/Tonka Construction 2/Tcii.exe": "962d90a4607702856c1fe3cc59d2125e",
+      "Program Files/Hasbro Interactive/Tonka Construction 2/IETRes.dll": "5643f2d1feb2f834353a46a45e27e6e3",
+      "Program Files/Hasbro Interactive/Tonka Construction 2/TCIIRes.dll": "96c37d4407c8dafed4cb2b325082cd0e",
+      "Program Files/Hasbro Interactive/Tonka Construction 2/SMACKW32.DLL": "2c52c7a9606f06bc9fe5ea5a2db6e939",
+      "Program Files/Hasbro Interactive/Tonka Construction 2/TCIICache.ief": "2b74c3165b66977bce2ef4381ac32b2b",
+      "Program Files/Hasbro Interactive/Tonka Construction 2/Default.ieu": "5286c35f10c2af0a3888e72fc9533285"
+    },
+    "disc": {
+      ".": "6788f1a4ab72808a9312495ec1037505"
+    }
+  }
+}

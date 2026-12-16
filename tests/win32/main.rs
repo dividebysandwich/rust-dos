@@ -14,6 +14,7 @@ mod win16;
 
 mod conformance_tests;
 mod win32_audio_tests;
+mod win32_child_zorder_paint_tests;
 mod win32_co_file_time_tests;
 mod win32_co_lock_object_external_tests;
 mod win32_comctl32_tests;
@@ -51,6 +52,7 @@ mod win32_olesvr_tests;
 mod win32_open_files_tests;
 mod win32_opengl_tests;
 mod win32_palette_tests;
+mod win32_remove_directory_tests;
 mod win32_screen_tests;
 mod win32_shell_tests;
 mod win32_show_erase_tests;
