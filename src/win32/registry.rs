@@ -505,18 +505,19 @@ impl Registry {
 
     /// Give Internet Explorer's key the values of `version`'s Internet
     /// Explorer (INTERNET_EXPLORER_95 and _98), over the registry file, as
-    /// the version values follow the setting. A key that has no values,
-    /// as in a file saved before the key was seeded, gets them in the
-    /// probe's order. A key that holds all of the other version's values
-    /// and none of the names that only this version's values have, as a
-    /// file saved under the other setting does, gets this version's in
-    /// their place, in that order, and keeps the values it has besides.
-    /// Any other key is a program's doing, such as an Internet Explorer
-    /// installed in the machine or a value deleted, and stays as it is:
-    /// Internet Explorer 5 set up under `95` can leave all of Windows 98
-    /// SE's values there, beside the IVer and ProductID of Windows 95's.
-    /// A key deleted whole comes back, as nothing tells it from one that a
-    /// file saved before the seeding lacks.
+    /// the version values follow the setting. A key without `Version`, as
+    /// in a file saved before the key was seeded, gets the values it lacks
+    /// in the probe's order, before those a program wrote there. A key
+    /// that holds all of the other version's values and none of the names
+    /// that only this version's values have, as a file saved under the
+    /// other setting does, gets this version's in their place, in that
+    /// order, and keeps the values it has besides. Any other key is a
+    /// program's doing, such as an Internet Explorer installed in the
+    /// machine or a value deleted, and stays as it is: Internet Explorer 5
+    /// set up under `95` can leave all of Windows 98 SE's values there,
+    /// beside the IVer and ProductID of Windows 95's. A `Version`, or the
+    /// whole key, that a program deleted comes back, as nothing tells it
+    /// from a file saved before the seeding.
     fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
         let (own, other) = if version.is_98() {
             (INTERNET_EXPLORER_98, INTERNET_EXPLORER_95)
@@ -535,18 +536,23 @@ impl Registry {
         };
         let saved_under_other =
             other.iter().all(holds) && values.iter().all(|v| named(other, v) || !named(own, v));
-        if !values.is_empty() && !saved_under_other {
+        let unseeded = !values
+            .iter()
+            .any(|v| v.name.eq_ignore_ascii_case("Version"));
+        if !unseeded && !saved_under_other {
             return;
         }
-        // As the check above found none of the names only this version's
-        // values have, no name comes twice in the key.
+        // Either check leaves out the values of `own` the key has, so no
+        // name comes twice in the key.
         let besides: Vec<Value> = values
             .iter()
-            .filter(|v| !named(other, v))
+            .filter(|v| if unseeded { true } else { !named(other, v) })
             .cloned()
             .collect();
+        let lacks = |name: &str| !besides.iter().any(|v| v.name.eq_ignore_ascii_case(name));
         let mut values: Vec<Value> = own
             .iter()
+            .filter(|(name, ..)| lacks(name))
             .map(|&(name, kind, data)| Value {
                 name: name.to_string(),
                 kind,
@@ -1834,6 +1840,22 @@ mod tests {
         let again = Registry::seeded(Some(&registry.export()), Win98Se);
         let key = again.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
         assert!(again.value(key, "ChannelLocale").is_none());
+    }
+
+    /// A file saved on main, where a program wrote a value of its own to
+    /// the key that had no `Version`, gets the seed's values before it,
+    /// so a program that looks for Internet Explorer finds it.
+    #[test]
+    fn a_key_without_version_gets_the_seed() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"Download Complete\"=\"Yes\"\r\n";
+        for (version, values) in [(Win95, INTERNET_EXPLORER_95), (Win98Se, INTERNET_EXPLORER_98)] {
+            let registry = Registry::seeded(Some(file), version);
+            let mut want = owned(values);
+            want.push(("Download Complete".to_string(), REG_SZ, b"Yes\0".to_vec()));
+            assert_eq!(internet_explorer(&registry), want, "{version:?}");
+        }
     }
 
     /// Internet Explorer 5 set up under `95` writes Windows 98 SE's values
