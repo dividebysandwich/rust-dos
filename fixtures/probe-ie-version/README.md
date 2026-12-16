@@ -70,7 +70,7 @@ and aren't evidence of the real system.
 
 - On main at c089430ea, under both versions, RegOpenKeyExA fails with
   2 (ERROR_FILE_NOT_FOUND): `results-rust-dos-main.txt`.
-- On the branch of #4193, `results-rust-dos-95.txt` and
+- On the branch of #4193 at 0598b0d5d, `results-rust-dos-95.txt` and
   `results-rust-dos-98se.txt` have the values of the 86Box runs, the
   same, in the same order, and no subkeys. `ProductID` holds the made-up
   id that the built-in Windows gives as its own `ProductId`.
