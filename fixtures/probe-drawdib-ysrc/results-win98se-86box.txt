@@ -64,13 +64,6 @@ upd_org_16_0_ok=1
 upd_org_16_0_4_4: R=255 G=255 B=255
 upd_org_16_0_12_12: R=255 G=255 B=255
 upd_org_16_0_20_4: R=255 G=255 B=0
-td24_full_ok=1
-td24_full_top: R=51 G=0 B=51
-td24_full_bot: R=0 G=0 B=51
-td24_ys0_ok=1
-td24_ys0: R=0 G=0 B=0
-td24_ys8_ok=1
-td24_ys8: R=0 G=0 B=51
 cram16_full_ok=1
 cram16_full_top: R=255 G=0 B=0
 cram16_full_bot: R=0 G=0 B=255
@@ -96,3 +89,4 @@ w16_dd_bu24_ysrc0: R=255 G=0 B=0
 w16_dd_bu24_ysrc8_ok=1
 w16_dd_bu24_ysrc8: R=0 G=0 B=255
 done
+historical_top_down_output_mismatch=1

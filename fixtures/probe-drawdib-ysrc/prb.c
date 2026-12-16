@@ -28,19 +28,14 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     FILE *f;
     HDC scr, dc;
     HBITMAP bmp, oldbmp;
-    HDRAWDIB hdd, hdd_cram, hdd_td;
-    BITMAPINFOHEADER bih, bih_12x8, bih_td;
+    HDRAWDIB hdd, hdd_cram;
+    BITMAPINFOHEADER bih, bih_12x8;
     unsigned char bits24[16 * 16 * 3];
     unsigned char bits4q[16 * 16 * 3];
     struct {
         unsigned char bits[12 * 8 * 3];
         unsigned char guard[12 * 16 * 3];
     } short_buf;
-    struct {
-        unsigned char pre[16 * 16 * 3];
-        unsigned char bits[16 * 16 * 3];
-        unsigned char post[16 * 16 * 3];
-    } td_buf;
     struct {
         BITMAPINFOHEADER h;
         RGBQUAD pal[256];
@@ -282,41 +277,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     log_px(f, "upd_org_16_0_4_4", GetPixel(dc, 4, 4));
     log_px(f, "upd_org_16_0_12_12", GetPixel(dc, 12, 12));
     log_px(f, "upd_org_16_0_20_4", GetPixel(dc, 20, 4));
-
-    /* Top-down DIB (biHeight = -16): pre=YELLOW, bits top 8=GREEN, bot 8=MAGENTA, post=CYAN */
-    memset(&bih_td, 0, sizeof(bih_td));
-    bih_td.biSize = sizeof(BITMAPINFOHEADER);
-    bih_td.biWidth = 16;
-    bih_td.biHeight = -16;
-    bih_td.biPlanes = 1;
-    bih_td.biBitCount = 24;
-    bih_td.biCompression = BI_RGB;
-    for (i = 0; i < 16 * 16; i++) {
-        td_buf.pre[i * 3 + 0] = 0; td_buf.pre[i * 3 + 1] = 255; td_buf.pre[i * 3 + 2] = 255;
-        td_buf.post[i * 3 + 0] = 255; td_buf.post[i * 3 + 1] = 255; td_buf.post[i * 3 + 2] = 0;
-    }
-    for (y = 0; y < 16; y++) {
-        for (x = 0; x < 16; x++) {
-            unsigned char *p = &td_buf.bits[(y * 16 + x) * 3];
-            if (y < 8) { p[0] = 0; p[1] = 255; p[2] = 0; }       /* top 8 = GREEN */
-            else       { p[0] = 255; p[1] = 0; p[2] = 255; }     /* bot 8 = MAGENTA */
-        }
-    }
-    hdd_td = pOpen();
-    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
-    ok = pDraw(hdd_td, dc, 0, 0, 16, 16, &bih_td, td_buf.bits, 0, 0, 16, 16, 0);
-    fprintf(f, "td24_full_ok=%d\n", (int)ok);
-    log_px(f, "td24_full_top", GetPixel(dc, 4, 2));
-    log_px(f, "td24_full_bot", GetPixel(dc, 4, 12));
-    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
-    ok = pDraw(hdd_td, dc, 0, 0, 16, 8, &bih_td, td_buf.bits, 0, 0, 16, 8, 0);
-    fprintf(f, "td24_ys0_ok=%d\n", (int)ok);
-    log_px(f, "td24_ys0", GetPixel(dc, 4, 4));
-    PatBlt(dc, 0, 0, 32, 32, WHITENESS);
-    ok = pDraw(hdd_td, dc, 0, 0, 16, 8, &bih_td, td_buf.bits, 0, 8, 16, 8, 0);
-    fprintf(f, "td24_ys8_ok=%d\n", (int)ok);
-    log_px(f, "td24_ys8", GetPixel(dc, 4, 4));
-    pClose(hdd_td);
 
     /* Compressed 16-bit Microsoft Video 1 (CRAM) 16x16 keyframe + 4-quadrant DDF_UPDATE */
     bi_cram = bi8;

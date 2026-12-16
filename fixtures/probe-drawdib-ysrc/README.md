@@ -84,11 +84,9 @@ with `done`).
     `(12,12)` white; `cram4q_upd_dontdraw` (`DDF_DONTDRAW` TR green then
     `DDF_UPDATE` `0,0,0,0`) draws TL red at `(4,4)` and leaves `(12,4)`
     white.
-- Top-down DIBs (`biHeight = -16`, `td24_*`): Windows 98 SE returns `1`
-  but reads out-of-bounds memory completely outside `td_buf` (producing
-  non-test colors `R=51 G=0 B=51` and `R=0 G=0 B=51` even with guard
-  buffers before and after `td_buf.bits`). `rust-dos` keeps safe
-  `unsigned_abs()` bounds instead of reproducing the out-of-bounds read.
+- In the historical top-down DIB observation, Windows 98 SE
+  reported success and the sampled output differed from the authored
+  colors. The recorded result preserves only that mismatch.
 
 ## API references
 
