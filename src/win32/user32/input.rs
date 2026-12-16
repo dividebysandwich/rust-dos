@@ -1066,6 +1066,18 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
             let mut h = hwnd;
             while let Some(w) = state.window(h) {
                 if w.style & WS_DISABLED != 0 && message != WM_MOUSEMOVE {
+                    // Built-in shell restore: without an Explorer taskbar,
+                    // double-clicking a minimized disabled top-level window
+                    // that has an enabled owned popup (such as a modal
+                    // dialog hidden when the owner minimized) restores the
+                    // owner and reveals its dialog (#4293).
+                    if message == WM_LBUTTONDOWN
+                        && !window::is_child_style(w.style)
+                        && w.style & (WS_VISIBLE | WS_MINIMIZE) == WS_VISIBLE | WS_MINIMIZE
+                        && has_enabled_owned_popup(state, h)
+                    {
+                        restore_minimized_disabled_click(cpu, h, time, x, y);
+                    }
                     return;
                 }
                 if !window::is_child_style(w.style) {
@@ -1441,11 +1453,13 @@ const WA_CLICKACTIVE: u32 = 2;
 /// What a queue has to do when its thread next looks for messages
 /// (`message::Queue::activation`): activate a window, as the foreground
 /// came to the queue (`EV_ACTIVATE`) or in the foreground queue
-/// (`EV_SELECT`); or deactivate, as the foreground went to another
-/// queue (`EV_DEACTIVATE`).
+/// (`EV_SELECT`); deactivate, as the foreground went to another queue
+/// (`EV_DEACTIVATE`); or restore a minimized disabled owner when the
+/// user double-clicks its desktop bar (`EV_RESTORE`).
 const EV_ACTIVATE: u32 = 1;
 const EV_SELECT: u32 = 2;
 const EV_DEACTIVATE: u32 = 3;
+const EV_RESTORE: u32 = 4;
 
 /// The input queue the tasks of the Win16 process share.
 const WIN16_QUEUE: u32 = u32::MAX;
@@ -1793,6 +1807,17 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
             &[other],
             step,
         )),
+        EV_RESTORE
+            if state.window(hwnd).is_some_and(|w| {
+                w.style & (WS_VISIBLE | WS_MINIMIZE) == WS_VISIBLE | WS_MINIMIZE
+            }) =>
+        {
+            Some(Next::call(
+                address_of(cpu, "ShowWindow"),
+                &[hwnd, window::SW_RESTORE],
+                step,
+            ))
+        }
         _ => None,
     }
 }
@@ -2267,6 +2292,21 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return Next::Done(previous);
                 }
                 state.activation_mut(queue).active = hwnd;
+                if hwnd != 0 {
+                    // Track the most recently activated popup along the
+                    // owner chain for GetLastActivePopup
+                    // (fixtures/probe-min-disabled, P2b/P3c).
+                    let mut cur = hwnd;
+                    let mut depth = 0;
+                    while cur != 0 && depth < 32 {
+                        let next = state.window(cur).map_or(0, |w| w.owner);
+                        if let Some(w) = state.window_mut(cur) {
+                            w.last_popup = hwnd;
+                        }
+                        cur = next;
+                        depth += 1;
+                    }
+                }
                 // In the foreground the window comes to the top.
                 let first = state.top_levels().into_iter().find(|&h| {
                     state
@@ -2600,6 +2640,69 @@ fn can_activate(state: &State, h: u32) -> bool {
     })
 }
 
+/// Same as `can_activate`, allowing minimized windows as a fallback when
+/// no non-minimized window can be activated (fixtures/probe-min-disabled, P2a).
+fn can_activate_minimized(state: &State, h: u32) -> bool {
+    state.window(h).is_some_and(|w| {
+        w.style & (WS_VISIBLE | WS_DISABLED) == WS_VISIBLE
+            && w.ex_style & WS_EX_TOOLWINDOW == 0
+            && !window::is_child_style(w.style)
+    })
+}
+
+/// Whether `owner` has a top-level owned popup that is enabled and either
+/// visible or hidden with its minimized owner.
+fn has_enabled_owned_popup(state: &State, owner: u32) -> bool {
+    state.top_levels().into_iter().any(|h| {
+        if h == owner {
+            return false;
+        }
+        let Some(w) = state.window(h) else {
+            return false;
+        };
+        if w.style & WS_DISABLED != 0
+            || (w.style & WS_VISIBLE == 0 && w.flags & window::HIDDEN_BY_OWNER == 0)
+        {
+            return false;
+        }
+        let mut cur = w.owner;
+        let mut depth = 0;
+        while cur != 0 && depth < 32 {
+            if cur == owner {
+                return true;
+            }
+            cur = state.window(cur).map_or(0, |o| o.owner);
+            depth += 1;
+        }
+        false
+    })
+}
+
+/// Handle a left button press on a minimized disabled owner window: on a
+/// double-click, schedule `ShowWindow(hwnd, SW_RESTORE)` on its thread so
+/// the owner and its hidden modal popup can be restored without a taskbar.
+fn restore_minimized_disabled_click(cpu: &mut Cpu, hwnd: u32, time: u32, x: i32, y: i32) {
+    let state = user(cpu);
+    let [last_msg, last_hwnd, last_time, lx, ly] = state.input.last_click;
+    let (lx, ly) = (lx as i32, ly as i32);
+    let near = (x - lx).abs() <= metric(36) / 2 && (y - ly).abs() <= metric(37) / 2;
+    if last_msg == WM_LBUTTONDOWN
+        && last_hwnd == hwnd
+        && time.wrapping_sub(last_time) <= DOUBLE_CLICK_MS
+        && near
+    {
+        state.input.last_click = [0; 5];
+        let pid = state.window(hwnd).map_or(0, |w| w.pid);
+        if pid != 0 {
+            state.input.last_input = pid;
+        }
+        let queue = state.window_queue(hwnd);
+        post_activation(cpu, queue, EV_RESTORE, hwnd, 0);
+    } else {
+        state.input.last_click = [WM_LBUTTONDOWN, hwnd, time, x as u32, y as u32];
+    }
+}
+
 /// ActivateOtherWindow(hwnd): `hwnd`, the running thread's active
 /// window, is going away. Its owner, or the first other top-level window
 /// that can be, becomes active. In the foreground that may be another
@@ -2630,14 +2733,23 @@ pub fn other_window(cpu: &Cpu, hwnd: u32) -> u32 {
     let usable = |h: u32| {
         h != hwnd && can_activate(state, h) && (foreground || state.window_queue(h) == queue)
     };
+    let usable_min = |h: u32| {
+        h != hwnd
+            && can_activate_minimized(state, h)
+            && (foreground || state.window_queue(h) == queue)
+    };
     let owner = state.window(hwnd).map_or(0, |w| w.owner);
     if owner != 0 && usable(owner) {
+        owner
+    } else if let Some(h) = state.top_levels().into_iter().find(|&h| usable(h)) {
+        h
+    } else if owner != 0 && usable_min(owner) {
         owner
     } else {
         state
             .top_levels()
             .into_iter()
-            .find(|&h| usable(h))
+            .find(|&h| usable_min(h))
             .unwrap_or(0)
     }
 }
@@ -2655,12 +2767,21 @@ pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
         return;
     }
     let usable = |h: u32| h != hwnd && can_activate(state, h) && state.window_queue(h) == queue;
+    let usable_min =
+        |h: u32| h != hwnd && can_activate_minimized(state, h) && state.window_queue(h) == queue;
     let owner = state.window(hwnd).map_or(0, |w| w.owner);
     let next = if usable(owner) {
         owner
+    } else if let Some(h) = state.top_levels().into_iter().find(|&h| usable(h)) {
+        h
+    } else if usable_min(owner) {
+        owner
     } else {
-        let next = state.top_levels().into_iter().find(|&h| usable(h));
-        next.unwrap_or(0)
+        state
+            .top_levels()
+            .into_iter()
+            .find(|&h| usable_min(h))
+            .unwrap_or(0)
     };
     if next != 0 {
         post_activation(cpu, queue, EV_SELECT, next, 0);
@@ -2673,10 +2794,16 @@ pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
 /// foreground, as Windows activates the next window.
 pub fn foreground_gone(cpu: &mut Cpu) {
     let state = user(cpu);
-    let next = state
-        .top_levels()
-        .into_iter()
-        .find(|&h| can_activate(state, h));
+    let tops = state.top_levels();
+    let next = tops
+        .iter()
+        .copied()
+        .find(|&h| can_activate(state, h))
+        .or_else(|| {
+            tops.iter()
+                .copied()
+                .find(|&h| can_activate_minimized(state, h))
+        });
     let Some(next) = next else {
         return;
     };
