@@ -4402,7 +4402,7 @@ pub fn show_owned_popups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Whether `owner` is `hwnd`'s owner, or its owner's, and so on.
-fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
+pub(super) fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
     let mut h = hwnd;
     // A chain of owners has no loop, but each step is a window more.
     for _ in 0..state.windows.len() {
