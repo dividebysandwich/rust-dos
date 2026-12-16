@@ -1881,7 +1881,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         let (at, bits) = d.last;
         let hdr = read_info(cpu, at);
-        let deep = hdr.is_some_and(|i| i.bit_count > 8);
+        let deep = hdr.as_ref().is_some_and(|i| i.bit_count > 8);
         let hdr_size = hdr.map_or((width, height), |i| {
             (i.width.unsigned_abs(), i.height.unsigned_abs())
         });
