@@ -83,7 +83,8 @@ means one settings file, even if a launcher opened it for a game. With
 doesn't switch profiles. Press **Enter** to start one.
 
 - *+ New game from the current settings*: mount the game's folder first,
-  get it running, then make a profile of it: it keeps what you changed.
+  get it running, then make a profile of it: it keeps what you changed,
+  C:, the drive of the game's directory and the CD drives.
 - *+ Import a game's package, a GOG game or DOSBox .conf*: turns a
   game's package, a game bought on GOG or one set up for DOSBox into a
   profile with its settings, CD and manuals.

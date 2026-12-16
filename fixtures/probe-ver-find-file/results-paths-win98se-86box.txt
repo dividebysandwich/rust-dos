@@ -1,0 +1,11 @@
+private dot copy and Windows: flags=1 cur=11 [C:\PRB\CWD] dest=2 [.]
+private dot-slash copy and Windows: flags=1 cur=11 [C:\PRB\CWD] dest=3 [.]
+private absolute copy and Windows: flags=0 cur=11 [C:\PRB\CWD] dest=11 [C:\PRB\CWD]
+shared program, CWD and PATH: flags=1 cur=11 [C:\PRB\CWD] dest=18 [C:\WINDOWS\SYSTEM]
+shared locked CWD and program and PATH: flags=1 cur=1 [] dest=18 [C:\WINDOWS\SYSTEM]
+shared locked CWD and PATH: flags=1 cur=1 [] dest=18 [C:\WINDOWS\SYSTEM]
+shared CWD and PATH: flags=1 cur=11 [C:\PRB\CWD] dest=18 [C:\WINDOWS\SYSTEM]
+private relative app: flags=1 cur=11 [C:\PRB\APP] dest=4 [APP]
+private rooted app: flags=1 cur=11 [C:\PRB\APP] dest=9 [\PRB\APP]
+private drive-relative app: flags=1 cur=11 [C:\PRB\APP] dest=6 [C:APP]
+done

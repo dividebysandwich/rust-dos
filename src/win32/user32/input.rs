@@ -741,8 +741,9 @@ fn poll_keyboard(cpu: &mut Cpu, desktop: bool) -> bool {
 /// The key `vk` (and `side`, its left or right one) goes down or up:
 /// the message and lParam for it. With Alt held and Ctrl not, keys are
 /// WM_SYSKEYDOWN; Alt's own release is WM_SYSKEYUP only when no other
-/// key went down since it did. With no focus, and for F10, every key
-/// message is a system one.
+/// key went down since it did. For F10 every key message is a system
+/// one. A key that the thread reads with no focus is one too, which the
+/// read decides (message::key_target).
 fn key_message(
     input: &mut Input,
     vk: usize,
@@ -753,8 +754,7 @@ fn key_message(
     repeat: bool,
 ) -> (u32, u32) {
     let was_down = input.async_down(vk);
-    let focus = input.activation(input.foreground).focus;
-    let mut sys = focus == 0 || vk == VK_F10;
+    let mut sys = vk == VK_F10;
     if down {
         input.set_async(vk, true);
         if input.async_down(VK_MENU) && !input.async_down(VK_CONTROL) {
@@ -957,6 +957,15 @@ fn button_event(cpu: &mut Cpu, b: usize, down: bool) {
 
 /// The MK_ flags of the buttons and keys as the devices have them.
 pub(super) fn mk_flags(input: &Input) -> u32 {
+    mouse_flags(|vk| input.async_down(vk))
+}
+
+/// The MK_ flags of the thread's key state, GetKeyState's.
+pub(super) fn queued_mouse_flags(input: &Input) -> u32 {
+    mouse_flags(|vk| input.key(vk) & 0x80 != 0)
+}
+
+fn mouse_flags(down: impl Fn(usize) -> bool) -> u32 {
     let mut flags = 0;
     for (vk, mk) in [
         (VK_LBUTTON, MK_LBUTTON),
@@ -965,7 +974,7 @@ pub(super) fn mk_flags(input: &Input) -> u32 {
         (VK_SHIFT, MK_SHIFT),
         (VK_CONTROL, MK_CONTROL),
     ] {
-        if input.async_down(vk) {
+        if down(vk) {
             flags |= mk;
         }
     }
@@ -1061,17 +1070,8 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
             captured = true;
             (capture, HTCLIENT)
         } else {
-            // A disabled window, or one in a disabled window, gets no
-            // input.
-            let mut h = hwnd;
-            while let Some(w) = state.window(h) {
-                if w.style & WS_DISABLED != 0 && message != WM_MOUSEMOVE {
-                    return;
-                }
-                if !window::is_child_style(w.style) {
-                    break;
-                }
-                h = w.parent;
+            if message != WM_MOUSEMOVE && takes_no_clicks(state, hwnd) {
+                return;
             }
             (hwnd, hit_test(state, hwnd, x, y))
         }
@@ -1291,6 +1291,16 @@ pub fn is_hit_tested(message: u32) -> bool {
         || (WM_NCMOUSEMOVE..=WM_NCMOUSEMOVE + 9).contains(&message)
 }
 
+/// The corresponding mouse message in the other window area.
+pub(super) fn other_mouse_area(message: u32) -> u32 {
+    let gap = WM_MOUSEMOVE - WM_NCMOUSEMOVE;
+    if message >= WM_MOUSEMOVE {
+        message - gap
+    } else {
+        message + gap
+    }
+}
+
 /// Whether the thread that takes the devices' mouse message `m` first asks
 /// its window which part of it the point is in, with WM_NCHITTEST, as
 /// Windows does for each mouse message it takes from the input, before
@@ -1311,10 +1321,52 @@ pub fn asks_hit_test(state: &State, m: &Msg) -> bool {
     is_hit_tested(m.message) && !captured && m.hwnd != DESKTOP && enabled
 }
 
+/// Whether `hwnd` is disabled or in a disabled window, and so gets no
+/// clicks.
+pub(super) fn takes_no_clicks(state: &State, hwnd: u32) -> bool {
+    let mut h = hwnd;
+    while let Some(w) = state.window(h) {
+        if w.style & WS_DISABLED != 0 {
+            return true;
+        }
+        if !window::is_child_style(w.style) {
+            break;
+        }
+        h = w.parent;
+    }
+    false
+}
+
+/// Retarget a mouse message whose original window passed the hit on.
+/// The new window can still put the hit elsewhere with WM_NCHITTEST. A
+/// client message's buttons and keys are worked out as it is read
+/// (message::mouse_message_for_delivery).
+pub(super) fn retarget_mouse(state: &State, mut m: Msg, hwnd: u32) -> Msg {
+    let was_client = m.message >= WM_MOUSEMOVE;
+    let offset = m.message - if was_client {
+        WM_MOUSEMOVE
+    } else {
+        WM_NCMOUSEMOVE
+    };
+    let hit = hit_test(state, hwnd, m.x, m.y);
+    m.hwnd = hwnd;
+    if hit == HTCLIENT {
+        let (cx, cy) = state.client_origin(hwnd);
+        m.message = WM_MOUSEMOVE + offset;
+        m.lparam = super::make_long(m.x - cx, m.y - cy);
+    } else {
+        m.message = WM_NCMOUSEMOVE + offset;
+        m.wparam = hit;
+        m.lparam = super::make_long(m.x, m.y);
+    }
+    m
+}
+
 /// The devices' mouse message `m` as the hit test code `hit` that its
 /// window answered to WM_NCHITTEST makes it: in the client area
-/// (HTCLIENT), the client message, with the point in client coordinates
-/// and the buttons and keys held in wParam; anywhere else, the non-client
+/// (HTCLIENT), the client message, with the point in client coordinates,
+/// whose buttons and keys are worked out as it is read
+/// (message::mouse_message_for_delivery); anywhere else, the non-client
 /// message, with the code in wParam and the point on the screen. A double
 /// click in the client area of a window whose class lacks CS_DBLCLKS is a
 /// second press. HTTRANSPARENT, which sends Windows on to the window
@@ -1336,9 +1388,6 @@ pub fn hit_tested(state: &State, m: &Msg, hit: u32) -> Msg {
     if hit == HTCLIENT {
         let (cx, cy) = state.client_origin(m.hwnd);
         out.lparam = super::make_long(m.x - cx, m.y - cy);
-        if !was_client {
-            out.wparam = mk_flags(&state.input);
-        }
         let dbl_class = super::class::style_of(state, m.hwnd) & 0x0008 != 0;
         let double = offset != 0 && offset.is_multiple_of(3);
         out.message = WM_MOUSEMOVE + offset - if double && !dbl_class { 2 } else { 0 };
@@ -1814,6 +1863,10 @@ pub fn get_focus(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// GetActiveWindow: the running thread's queue's active window.
 pub fn get_active_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // This only reads the input queue and the window list. Operations
+    // that change either end the idle proof.
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
     let active = active(cpu);
     Some(if user(cpu).is_window(active) {
         active
@@ -4397,6 +4450,185 @@ mod tests {
         // MOUSEEVENTF_MOVE, 10 right and 5 down.
         mouse_event(&mut cpu, &[0x0001, 10, 5, 0, 0]);
         assert_eq!(user(&mut cpu).input.cursor, (w / 2 + 10, h / 2 + 5));
+    }
+
+    /// A process whose second thread, 2, has a window `gone` with a key
+    /// `message` for it queued, and the focus of its queue on another
+    /// window, `focus`, while thread 1 has the foreground. Then `gone`
+    /// goes, which keeps the key for the focus, and thread 2 runs.
+    fn a_key_for_a_window_that_goes(cpu: &mut Cpu, message: u32) -> u32 {
+        message::tests::process_with_threads(cpu, &[1, 2]);
+        let state = user(cpu);
+        let window = |tid| window::Window {
+            tid,
+            ..window::Window::default()
+        };
+        assert_eq!(state.new_window(window(0)), Some(DESKTOP));
+        let front = state.new_window(window(1)).expect("a window");
+        let gone = state.new_window(window(2)).expect("a window");
+        let focus = state.new_window(window(2)).expect("a window");
+        state.desktop = true;
+        state.input.foreground = 1;
+        state.activation_mut(1).focus = front;
+        state.activation_mut(2).focus = focus;
+        state.queue_mut(2).input.push_back(Msg {
+            hwnd: gone,
+            message,
+            wparam: b'A' as u32,
+            ..Msg::default()
+        });
+        message::kill_window_timers(cpu, gone);
+        cpu.bus.win32.processes[0].current = Some(1);
+        focus
+    }
+
+    /// A key queued for a window that is destroyed goes to the focus of
+    /// its own thread's queue, also when another thread has the
+    /// foreground, as on Windows 98 SE (probe-input-state/routes3.c, "A
+    /// destroyed, other thread in front": target=C, the thread's focus,
+    /// with another thread's window in the foreground). The key used to
+    /// look for the foreground queue's focus, and a thread in the
+    /// background lost it.
+    #[test]
+    fn a_key_for_a_destroyed_window_goes_to_its_threads_focus() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let focus = a_key_for_a_window_that_goes(&mut cpu, WM_KEYDOWN);
+        let args = [0x10000, 0, 0, 0, 1];
+        assert_eq!(message::peek_message(&mut cpu, &args), Some(TRUE));
+        assert_eq!(cpu.bus.guest_read_32(0x10000), focus);
+        assert_eq!(cpu.bus.guest_read_32(0x10004), WM_KEYDOWN);
+    }
+
+    /// A key thrown away, as one for a destroyed window is once its
+    /// thread has no window to take it, moves the key state as one a
+    /// hook throws away does. On Windows 98 SE a key down queued for the
+    /// thread's last window, which went before the thread read it, isn't
+    /// returned, and GetKeyState then has the key down, though it hadn't
+    /// right after DestroyWindow; with an up queued behind the down, it
+    /// has the key up (probe-input-state/routes3.c, "down, last window
+    /// gone": after=0001, then state=ff80; "down and up, last window
+    /// gone": state=0001). So a lost WM_KEYUP doesn't leave GetKeyState
+    /// with the key held down for good.
+    #[test]
+    fn a_key_up_thrown_away_lets_the_key_go() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        a_key_for_a_window_that_goes(&mut cpu, WM_KEYUP);
+        let state = user(&mut cpu);
+        state.activation_mut(2).focus = 0;
+        state.input.set_key(b'A' as usize, true);
+        let args = [0x10000, 0, 0, 0, 1];
+        assert_eq!(message::peek_message(&mut cpu, &args), Some(FALSE));
+        assert!(user(&mut cpu).queue(2).is_some_and(|q| q.input.is_empty()));
+        assert_eq!(user(&mut cpu).input.key(b'A' as usize) & 0x80, 0);
+    }
+
+    /// A thread with a root window and its children `a` and `b`, the
+    /// foreground, and a key for `a` queued, which the thread then peeks
+    /// at with PeekMessage's `flags`. The focus and active window are what
+    /// `focus` and `active` say.
+    fn a_key_read_with(
+        cpu: &mut Cpu,
+        focus: usize,
+        active: usize,
+        flags: u32,
+    ) -> (Vec<u32>, Msg) {
+        message::tests::process_with_threads(cpu, &[1]);
+        let state = user(cpu);
+        let window = |parent| window::Window {
+            tid: 1,
+            parent,
+            ..window::Window::default()
+        };
+        assert_eq!(state.new_window(window(0)), Some(DESKTOP));
+        let root = state.new_window(window(DESKTOP)).expect("a window");
+        let a = state.new_window(window(root)).expect("a window");
+        let b = state.new_window(window(root)).expect("a window");
+        let windows = vec![0, root, a, b];
+        state.desktop = true;
+        state.input.foreground = 1;
+        state.activation_mut(1).focus = windows[focus];
+        state.activation_mut(1).active = windows[active];
+        state.queue_mut(1).input.push_back(Msg {
+            hwnd: a,
+            message: WM_KEYDOWN,
+            wparam: b'A' as u32,
+            ..Msg::default()
+        });
+        let args = [0x10000, 0, 0, 0, flags];
+        assert_eq!(message::peek_message(cpu, &args), Some(TRUE));
+        let words: Vec<u32> = (0..7).map(|k| cpu.bus.guest_read_32(0x10000 + 4 * k)).collect();
+        (windows, Msg::from_words(&words))
+    }
+
+    /// Windows 98 SE gives a queued key to the focus the thread has when
+    /// it reads the key, though the window that had the focus when the
+    /// key came still lives (probe-input-state/routes3.c, "live A, focus
+    /// B": target=B; details.c, "live child": target=C). The key went to
+    /// the window it was queued for.
+    #[test]
+    fn a_key_goes_to_the_focus_the_thread_has_when_it_reads_it() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (windows, m) = a_key_read_with(&mut cpu, 3, 1, 1);
+        assert_eq!((m.hwnd, m.message), (windows[3], WM_KEYDOWN));
+    }
+
+    /// With no focus, Windows 98 SE gives a queued key to the active
+    /// window as WM_SYSKEYDOWN (probe-input-state/routes3.c, "live A, no
+    /// focus": msg=0104 target=R), as Microsoft's documentation of
+    /// WM_SYSKEYDOWN says. It went to the window it was queued for as
+    /// WM_KEYDOWN.
+    #[test]
+    fn a_key_with_no_focus_goes_to_the_active_window_as_a_system_key() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (windows, m) = a_key_read_with(&mut cpu, 0, 1, 1);
+        assert_eq!((m.hwnd, m.message), (windows[1], WM_SYSKEYDOWN));
+    }
+
+    /// A PM_NOREMOVE peek with no focus sees the key as the active
+    /// window's WM_SYSKEYDOWN, and the read after B gets the focus gives
+    /// it to B as WM_KEYDOWN (probe-input-state/routes3.c, "no focus,
+    /// peek" and "then focus B, read"). The peek stored its WM_SYSKEYDOWN
+    /// in the queue, and the read gave that to B.
+    #[test]
+    fn a_peek_with_no_focus_leaves_the_key_as_it_came() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (windows, m) = a_key_read_with(&mut cpu, 0, 1, 0);
+        assert_eq!((m.hwnd, m.message), (windows[1], WM_SYSKEYDOWN));
+        let state = user(&mut cpu);
+        let queued = state.queue(1).and_then(|q| q.input.front()).cloned();
+        assert_eq!(queued.map(|m| m.message), Some(WM_KEYDOWN));
+        state.activation_mut(1).focus = windows[3];
+        let args = [0x10000, 0, 0, 0, 1];
+        assert_eq!(message::peek_message(&mut cpu, &args), Some(TRUE));
+        let words: Vec<u32> = (0..7).map(|k| cpu.bus.guest_read_32(0x10000 + 4 * k)).collect();
+        let m = Msg::from_words(&words);
+        assert_eq!((m.hwnd, m.message), (windows[3], WM_KEYDOWN));
+    }
+
+    #[test]
+    fn input_state_reports_a_key_once_with_a_move_pending() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        message::tests::process_with_threads(&mut cpu, &[1]);
+        let tid = current_tid(&cpu);
+        let state = user(&mut cpu);
+        let hwnd = state
+            .new_window(window::Window {
+                tid,
+                ..window::Window::default()
+            })
+            .expect("a window");
+        state.desktop = true;
+        state.input.capture = hwnd;
+        state.input.foreground = tid;
+        state.activation_mut(tid).focus = hwnd;
+        cpu.bus.mouse.move_by(10.0, 0.0);
+        keybd_event(&mut cpu, &[b'A' as u32, 30, 0, 0]);
+        assert_eq!(message::get_input_state(&mut cpu, &[]), Some(1));
+        assert_eq!(message::get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(
+            message::get_queue_status(&mut cpu, &[message::QS_INPUT]),
+            Some((QS_MOUSEMOVE | QS_KEY) << 16)
+        );
     }
 
     /// A grey arrow held down is one WM_KEYDOWN, extended, and stays

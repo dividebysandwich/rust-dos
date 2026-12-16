@@ -27,6 +27,7 @@ pub(in crate::win32) use profile::{profile_entries, profile_int, profile_number,
 pub(crate) use profile::{profile_text_value, profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
+pub(crate) use sync::{past_trap, run_apcs};
 mod text;
 mod threads;
 pub(crate) mod time;
@@ -1267,6 +1268,16 @@ pub fn read_path_parts<R>(
 pub fn path_in_use(cpu: &mut Cpu, name: &str) -> bool {
     let full = path::dos_path(&path::full_path(cpu, name));
     path::open_sharing(cpu, &full).is_some()
+}
+
+/// The current location of a file that VerFindFile is installing.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    path::find_version_file(cpu, name, app, shared)
 }
 
 /// The DOS path of the running program, as GetModuleFileNameA(NULL)

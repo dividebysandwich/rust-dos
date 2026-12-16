@@ -1792,6 +1792,97 @@ fn blt_from_a_source_that_is_no_surface_fails_without_a_fault() {
     assert_eq!(r[1..], [0, 0, 0, bad, bad, bad, 0], "{r:X?}");
 }
 
+fn alpha_blit_program(flags: u32, fx_size: Option<u32>) -> (Vec<u8>, u32) {
+    let mut d = data();
+    rgb_desc(&mut d, LOCKED, X1R5G5B5, 2, 1);
+    put32(
+        &mut d,
+        LOCKED + 0x68,
+        DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+    );
+    put32(&mut d, DESC, 108);
+    let fx = if let Some(size) = fx_size {
+        put32(&mut d, FX, size);
+        put32(&mut d, FX + 0x34, 8);
+        put32(&mut d, FX + 0x38, 128);
+        Arg::At(FX)
+    } else {
+        Arg::I(0)
+    };
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        c.com(
+            a,
+            l,
+            DD,
+            DD_SET_COOPERATIVE_LEVEL,
+            &[Arg::Val(HWND), Arg::I(DDSCL_NORMAL)],
+        )?;
+        let lock = [Arg::I(0), Arg::At(DESC), Arg::I(1), Arg::I(0)];
+        for (slot, pixels) in [(SOURCE, 0x07E0_F81F), (OFFSCREEN, 0x001F_001F)] {
+            c.com(
+                a,
+                l,
+                DD,
+                DD_CREATE_SURFACE,
+                &[Arg::At(LOCKED), Arg::At(slot), Arg::I(0)],
+            )?;
+            c.com(a, l, slot, S_LOCK, &lock)?;
+            a.mov(edi, dword_ptr(l.at(DESC + 0x24)))?;
+            a.mov(dword_ptr(edi), pixels)?;
+            c.com(a, l, slot, S_UNLOCK, &[Arg::I(0)])?;
+        }
+        c.com(
+            a,
+            l,
+            OFFSCREEN,
+            S_BLT,
+            &[Arg::I(0), Arg::Val(SOURCE), Arg::I(0), Arg::I(flags), fx],
+        )?;
+        c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+        a.mov(edi, dword_ptr(l.at(DESC + 0x24)))?;
+        a.mov(eax, dword_ptr(edi))?;
+        a.mov(dword_ptr(l.at(PIXELS)), eax)?;
+        c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+        finish(a, l)
+    })
+}
+
+/// The Win98 SE probe copies with alpha flags after validating DDBLTFX.
+/// A validation error leaves the destination's two words untouched.
+#[test]
+fn alpha_blit_copies_after_checking_the_effect_structure() {
+    let cases = [
+        (0x10, None, 0),
+        (0x10 | DDBLT_WAIT, None, 0),
+        (0x10, Some(100), 0),
+        (0x30, None, 0),
+        (0x02, None, DDERR_INVALIDPARAMS),
+        (0x08, None, DDERR_INVALIDPARAMS),
+        (0x40, None, DDERR_INVALIDPARAMS),
+        (0x100, None, DDERR_INVALIDPARAMS),
+        (0x1FF, Some(100), 0),
+        (0x1FF, Some(0), DDERR_INVALIDPARAMS),
+        (DDBLT_WAIT, Some(0), DDERR_INVALIDPARAMS),
+    ];
+    for (flags, fx_size, hr) in cases {
+        let (program, data) = alpha_blit_program(flags, fx_size);
+        let mut cpu = machine("alpha_blit", program);
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 12);
+        assert_eq!(r[1..9], [0; 8], "{r:X?}");
+        assert_eq!(r[9], hr, "flags {flags:#x}, FX size {fx_size:?}");
+        assert_eq!(r[10..], [0; 2], "{r:X?}");
+        let pixels = if hr == 0 { 0x07E0_F81F } else { 0x001F_001F };
+        assert_eq!(
+            peek(&cpu, data + PIXELS),
+            pixels,
+            "flags {flags:#x}, FX size {fx_size:?}"
+        );
+    }
+}
+
 /// A window with a frame and a caption, as Actua Soccer 2's setup
 /// screen has, its left edge at `x`, and the clip list of a clipper set
 /// to it. With `child`, the window has WS_CLIPCHILDREN and a child that
