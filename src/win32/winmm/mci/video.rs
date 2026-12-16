@@ -268,7 +268,8 @@ fn video(cpu: &mut Cpu, i: usize) -> &mut Video {
 
 /// The current invocation's calls, made empty if it has none.
 pub(super) fn calls(cpu: &mut Cpu) -> &mut Calls {
-    calls_at(cpu, cpu.esp())
+    let stack = cpu.esp();
+    calls_at(cpu, stack)
 }
 
 fn calls_at(cpu: &mut Cpu, stack: u32) -> &mut Calls {
@@ -320,7 +321,8 @@ pub fn made_any(cpu: &mut Cpu) -> bool {
 
 /// Forget only the completed invocation's calls.
 pub fn command_done(cpu: &mut Cpu) {
-    command_done_at(cpu, cpu.esp());
+    let stack = cpu.esp();
+    command_done_at(cpu, stack);
 }
 
 /// Drop the invocation even after a call has set up a different stack.
