@@ -36,10 +36,12 @@
 //!
 //! A Win32 program's DOS program waits (`State::waiting`), and the
 //! program that started it goes on, until no Windows thread can run
-//! (`start_waiting`, from the idle loop): a wait, a Sleep of 1 ms or
+//! (`start_idle`, from the idle loop): a wait, a Sleep of 1 ms or
 //! more, an empty message queue or the end of the program's last thread
-//! lets it start, once the other Windows threads wait too. `START_DELAY`
-//! after CreateProcessA it starts all the same (`start_due`), between two
+//! lets it start, once the other Windows threads wait too. A thread held
+//! while a CD drive reads for it (`cd_speed`) is still in its call, and
+//! the DOS program waits for that too. `START_DELAY` after
+//! CreateProcessA it starts all the same (`start_due`), between two
 //! instructions of the thread that runs, so a program that polls for it
 //! and never blocks sees it run and end. Once it starts, it runs to its
 //! end while the Windows programs wait, so a program that watches it as
@@ -551,7 +553,7 @@ pub fn spawn(
         bus.guest_write_bytes(base + ENVIRONMENT as u32, &env);
     });
     // The caller's directories are DOS's now, but may not be when the
-    // program starts (`start_waiting`).
+    // program starts (`start_idle`).
     let creator = Directories::now(cpu);
     let from_task = crate::win16::current_task(cpu).is_some();
     let win32 = &mut cpu.bus.win32;
@@ -616,9 +618,9 @@ pub fn starts_now(cpu: &Cpu) -> bool {
 /// when nothing of it can be undone for a page fault.
 ///
 /// A Win32 program's DOS program waits until no Windows thread can run
-/// (`start_waiting`), its time comes (`start_due`) or the last process
-/// ends (`start_after_last_process`), and the caller goes on at once. A
-/// Win16 task's starts now, and the task goes on after it ends.
+/// (`start_idle`), its time comes (`start_due`) or the last process ends
+/// (`start_after_last_process`), and the caller goes on at once. A Win16
+/// task's starts now, and the task goes on after it ends.
 pub fn start_pending(cpu: &mut Cpu) {
     if cpu.bus.win32.dosvm.pending.is_none() {
         return;
@@ -664,6 +666,9 @@ pub fn start_due(cpu: &mut Cpu, in_program: bool) -> bool {
     if in_program && start_waiting(cpu) {
         return true;
     }
+    // No service runs that a page fault could have run again: the next
+    // try is.
+    cpu.bus.guest_fault = None;
     let due = cpu.bus.clock.now_micros() + START_RETRY;
     if let Some(first) = cpu.bus.win32.dosvm.waiting.first_mut() {
         *first.due = due;
@@ -672,11 +677,27 @@ pub fn start_due(cpu: &mut Cpu, in_program: bool) -> bool {
     false
 }
 
-/// No Windows thread can run, or the time of the first DOS program that
-/// waits has come (`start_due`): it starts, in the context of the idle
-/// loop or the running thread, which goes on once it ends. Whether one
-/// did.
-pub fn start_waiting(cpu: &mut Cpu) -> bool {
+/// No Windows thread can run: the first DOS program that waits starts
+/// (`start_waiting`). With `cd_speed`, a thread held while a CD drive
+/// reads for it is in the middle of a call (`thread::hold_for_cd`), maybe
+/// of the CreateProcessA that started the DOS program, and goes on once
+/// the drive is done: nothing starts before that. Whether one did.
+pub fn start_idle(cpu: &mut Cpu) -> bool {
+    if cpu.bus.win32.dosvm.waiting.is_empty() {
+        return false;
+    }
+    let now = cpu.bus.clock.now_ticks() as f64 / crate::timer::PIT_HZ as f64;
+    if cpu.bus.mscdex.timing.iter().any(|head| head.since > now) {
+        return false;
+    }
+    start_waiting(cpu)
+}
+
+/// No Windows thread can run (`start_idle`), or the time of the first DOS
+/// program that waits has come (`start_due`): it starts, in the context
+/// of the idle loop or the running thread, which goes on once it ends.
+/// Whether one did.
+fn start_waiting(cpu: &mut Cpu) -> bool {
     let dosvm = &mut cpu.bus.win32.dosvm;
     if dosvm.waiting.is_empty() || dosvm.running.is_some() || dosvm.pending.is_some() {
         return false;
@@ -687,14 +708,20 @@ pub fn start_waiting(cpu: &mut Cpu) -> bool {
     if !cpu.pm() || realmode::waiting(cpu) || cpu.bus.guest_faulted() {
         return false;
     }
-    let session = cpu.bus.win32.dosvm.waiting.remove(0);
     // A program may have set a DirectDraw mode since it started this one.
-    // Its textures move out of video memory, through its page tables.
+    // Its textures move out of video memory, through its page tables. A
+    // page the memory pool has no room for stops the start: the idle
+    // loop's trap runs again once the system has made room, and
+    // `start_due` tries again.
     if super::ddraw::owns_display(cpu) {
         let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
         super::ddraw::video_memory_to_change(cpu);
         cpu.bus.guest_paging = paging;
+        if cpu.bus.guest_faulted() {
+            return false;
+        }
     }
+    let session = cpu.bus.win32.dosvm.waiting.remove(0);
     // DOS's memory is reached by its physical address, as when the
     // program starts after the service that started it.
     super::dos(cpu, |cpu| start(cpu, session));
@@ -740,6 +767,11 @@ fn start(cpu: &mut Cpu, mut session: Session) {
     session.desktop = super::user32::user(cpu).desktop;
     if session.desktop {
         super::user32::paint::leave_desktop(cpu);
+    } else if super::ddraw::owns_display(cpu) && !cpu.bus.win32.raw_vga_shown() {
+        // A program that showed no window has the screen in a mode that
+        // DirectDraw or Glide set, which comes back when the DOS program
+        // ends (`ddraw::mode_again`).
+        super::screen::set_text_mode(cpu);
     }
     session.psp = cpu.current_psp;
     // The program starts with the directories of the program that

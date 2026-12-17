@@ -951,7 +951,8 @@ CreateProcessA). A Win16 task's program starts when the service trap
 that called the function is done. A Win32 program goes on, and its DOS
 program starts at the first of these:
 
-- no Windows thread can run: they all wait, sleep or have ended;
+- no Windows thread can run: they all wait, sleep or have ended, and
+  none is held while a CD drive reads for it (`cd_speed`);
 - a second has passed (`START_DELAY`);
 - the session's last Windows program has ended. The session then ends
   once the DOS program has.

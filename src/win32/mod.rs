@@ -2855,6 +2855,12 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         cpu.bus.win32.opengl32 = opengl32::State::default();
         cpu.bus.win32.shell = shell32::State::default();
         cpu.bus.win32.dde = user32::ddeml::State::default();
+        // The DOS programs they started went with the DOS process, and
+        // with the one running the real-mode call that ran it. The
+        // session would stay active otherwise, and no Windows program
+        // could start.
+        *cpu.bus.win32.dosvm = dosvm::State::default();
+        cpu.bus.win32.real_mode.clear();
         cpu.bus.set_a20(a20);
     }
     cpu.bus.win32.pending = None;

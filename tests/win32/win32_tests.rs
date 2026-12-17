@@ -6711,6 +6711,37 @@ fn a_dos_program_starts_after_its_caller_goes_on() {
     }
 }
 
+/// The same for a DOS program on a CD whose drive has a speed
+/// (`cd_speed`): CreateProcessA takes the drive's time to read the file,
+/// and the program still hasn't run when it returns. The thread held for
+/// the drive left none that could run, so the DOS program ran to its end
+/// inside CreateProcessA.
+#[test]
+fn a_dos_program_on_a_slow_cd_starts_after_its_caller_goes_on() {
+    let parent = dos_child_parent("D:\\MARK.COM X", 0x20, None, true);
+    let base = scratch("dos_child_slow_cd", &[("T.EXE", parent)]);
+    let dir = cdimage::scratch("dos_child_slow_cd");
+    let marker = win16::dos_folder_marker();
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("MARK.COM", &marker)]);
+    fs::write(dir.join("DISC.ISO"), image).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_disk_settings(rust_dos::diskio::DiskSettings {
+        cd_speed: rust_dos::diskio::CdSpeed::Rated(2),
+        ..Default::default()
+    });
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus
+        .mount_drive(3, &dir.join("DISC.ISO"), options, false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 3000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x53);
+    assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+}
+
 /// How `dos_child_poller` looks for its DOS program's end.
 #[derive(Clone, Copy, Debug)]
 enum Poll {
