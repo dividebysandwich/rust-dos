@@ -31,8 +31,9 @@
 //! (on an add-on card, each texture unit's own memory), as 565, 1555
 //! or 4444, power-of-two sizes up to 256 and aspects up to 8 to 1. A
 //! texture is copied again when its surface changed (its uniqueness
-//! value, which Unlock, Blt and Load change), and the least recently
-//! used ones make room when the heap is full. A texture with a source
+//! value, which Unlock, Blt and Load change), or a level that
+//! AddAttachedSurface put under it, and the least recently used ones
+//! make room when the heap is full. A texture with a source
 //! color key, drawn with D3DRENDERSTATE_COLORKEYENABLE, is copied with
 //! the keyed texels' alpha 0, and the alpha test leaves them out: as
 //! 1555, or as 4444 when its alpha has steps between clear and opaque,
@@ -1251,7 +1252,7 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         let (lw, lh) = api::level_size(aspect, lod);
         let fits = state(cpu)
             .surface(level)
-            .is_some_and(|l| (l.width, l.height) == (lw, lh));
+            .is_some_and(|l| (l.width, l.height) == (lw, lh) && l.format == f);
         // A level of one row has no padding to step over, whatever its
         // pitch says: a 16-bit 1x1 level's is 4.
         if !fits || (lh > 1 && p != lw * bpp) || addr != next {
@@ -1368,8 +1369,11 @@ fn translucent(pal: &[u32; 256]) -> bool {
 /// up to date.
 fn cached(cpu: &mut Cpu, id: u32, key: bool, tmu: u32) -> Option<Cached> {
     let (key_set, flags, uniqueness) = {
-        let s = state(cpu).surface(id)?;
-        (s.key_set, s.format.flags, s.uniqueness)
+        let st = &*state(cpu);
+        let s = st.surface(id)?;
+        // The copy has the levels that AddAttachedSurface put under it.
+        let attached = super::super::texture::attached_stamp(st, s);
+        (s.key_set, s.format.flags, s.uniqueness ^ attached)
     };
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
     let paletted = flags & DDPF_PALETTEINDEXED8 != 0;
@@ -1737,21 +1741,13 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
         w = h / 8;
     }
     let exact = w == s.width && h == s.height;
-    let mut levels = vec![id];
-    if exact {
-        let mut at = id;
-        while let Some(next) = super::super::texture::next_level(cpu, at) {
-            let n = levels.len() as u32;
-            let fits = state(cpu)
-                .surface(next)
-                .is_some_and(|l| l.width == (w >> n).max(1) && l.height == (h >> n).max(1));
-            if !fits || n >= 9 || (w >> n) == 0 && (h >> n) == 0 {
-                break;
-            }
-            levels.push(next);
-            at = next;
-        }
-    }
+    // The other HALs take these levels too, and `in_place` stops at one of
+    // another format as this does.
+    let levels = if exact {
+        super::super::texture::halving_levels(cpu, id)
+    } else {
+        vec![id]
+    };
     let big = w.max(h);
     let large_lod = 8 - big.trailing_zeros();
     let aspect = if w >= h {
