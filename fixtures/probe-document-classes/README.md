@@ -46,8 +46,9 @@ Video.gfxcard=voodoo3_3k_pci`), into `results-win95-86box.txt`.
   `C:\PROGRA~1\ACCESS~1`. `.txt`, `.ini` and `.inf` files open in
   `C:\WINDOWS\NOTEPAD.EXE`.
 - `ShellExecuteExA` returns TRUE with hInstApp 33 and a process handle,
-  and the window opens with the file's text. WordPad's title has the
-  document's name without its extension, `.doc` included.
+  and the window opens with the file's text. The titles of both programs
+  have the document's name without its extension, and show README.RTF
+  and README.TXT as "Readme".
 - `.log` and `.zzq` have no key: FindExecutableA returns 31, and
   ShellExecuteExA returns FALSE with hInstApp 31 and the last error
   1155 (ERROR_NO_ASSOCIATION).

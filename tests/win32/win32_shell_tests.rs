@@ -1299,6 +1299,36 @@ fn an_rtf_readme_opens_in_wordpad() {
     }
 }
 
+/// WordPad is there for a program of another C:, mounted since the last
+/// program ran, as a game profile mounts its own. With `win32=on` its
+/// file stays shown between the two: that place doesn't pass for the
+/// folder of the new C:, which the boot makes.
+#[test]
+fn wordpad_is_on_a_c_drive_mounted_between_programs() {
+    let mut data = vec![0u8; 0x40];
+    put(&mut data, 0x00, b"C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE\0");
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.dll", &["ExitProcess", "GetFileAttributesA"])];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        check_eax(a, 0x20, 0)?;
+        exit(a, l.import(0))
+    });
+    let files = [("T.EXE", code)];
+    let mut cpu = machine("wordpad-first-c", CoreMode::Normal, &files);
+    run_to_exit(&mut cpu);
+    assert_eq!(cpu.errorlevel, 1);
+    let second = scratch("wordpad-second-c", &files);
+    cpu.bus
+        .disk
+        .mount(2, &second, Default::default(), true)
+        .unwrap();
+    assert!(cpu.load_executable("T.EXE", None));
+    run_to_exit(&mut cpu);
+    assert_eq!(cpu.errorlevel, 1);
+    assert!(host_file("wordpad-second-c", "Program Files\\Accessories").is_some());
+}
+
 /// What ShellExecuteExA and ShellExecuteA give for files they can't open,
 /// with the last error, as on Windows 98 SE and 95
 /// (fixtures/probe-shell-execute-errors): a verb the type lacks, a type
@@ -1463,7 +1493,7 @@ fn notepad_shows_a_readme_that_winexec_opens() {
         "notepad.exe",
         "notepad C:\\README.TXT",
         "Notepad",
-        "README.TXT - Notepad",
+        "Readme - Notepad",
         ("README.TXT", b"Hello\r\nthere"),
         "Hello\r\nthere",
     );

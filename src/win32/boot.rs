@@ -219,13 +219,19 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
 }
 
 /// The boot: the temporary folders, Program Files and the Accessories
-/// folder in it, which Windows has from its install on, WININIT.INI's work, and the RunOnce keys'
-/// commands as they are now, which run after it. Programs write to the
-/// folder TEMP names without asking GetTempPathA, such as the
-/// InstallShield extractor of Enemy Nations' Indeo setup, so it is there
-/// before the first starts.
+/// folder in it, which Windows has from its install on, WININIT.INI's
+/// work, and the RunOnce keys' commands as they are now, which run after
+/// it. Programs write to the folder TEMP names without asking
+/// GetTempPathA, such as the InstallShield extractor of Enemy Nations'
+/// Indeo setup, so it is there before the first starts.
 fn boot(cpu: &mut Cpu) {
     temp_directories(cpu);
+    // WordPad's file goes before its folder is looked for. Shown from
+    // before, at a place that C: has lost since, it would pass for the
+    // folders on the way to it, which then weren't made. A session's
+    // first boot comes after `dll_files::sync`, which looks at the place
+    // again, but a restart (`next`) doesn't.
+    super::dll_files::hide_wordpad(&mut cpu.bus);
     program_folders(cpu);
     accessories(cpu);
     wininit(cpu);

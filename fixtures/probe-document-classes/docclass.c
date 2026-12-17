@@ -217,6 +217,7 @@ void start(void)
     open("C:\\PRB\\read me.wri", "read me", 0, rtf);
     open("C:\\PRB\\plain.rtf", "plain", 0, plain);
     open("C:\\PRB\\read me.txt", "read me", 0, plain);
+    open("C:\\PRB\\README.TXT", "readme", 0, plain);
     open("C:\\PRB\\read me.ini", "read me", 0, plain);
     open("C:\\PRB\\read me.inf", "read me", 0, plain);
     open("C:\\PRB\\read me.log", "read me", 0, plain);

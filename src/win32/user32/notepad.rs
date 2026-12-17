@@ -14,7 +14,7 @@
 //! that USER32 doesn't export:
 //!
 //! - NotepadMain reads the file the command line names, registers the
-//!   window class "Notepad", makes the window, titled "readme.txt -
+//!   window class "Notepad", makes the window, titled "readme -
 //!   Notepad", with a multi-line edit control in it that has the file's
 //!   text in the system's fixed font, and shows it.
 //! - NotepadWndProc, the class's window procedure, keeps the edit control
@@ -182,29 +182,26 @@ pub(super) fn file_named(line: &str) -> Option<&str> {
 
 /// The file name without the directories, or the viewer's name for an
 /// unsaved document, followed by the application name.
+///
+/// Windows 98 SE and 95 leave out the extension of the documents the
+/// program is registered for, and show a name in capitals as Explorer does,
+/// README.TXT as "Readme" (fixtures/probe-write-readme and
+/// fixtures/probe-document-classes).
 fn title(name: Option<&str>, wordpad: bool) -> String {
-    let (untitled, app) = if wordpad {
-        ("Document", "WordPad")
+    let (untitled, app, documents) = if wordpad {
+        ("Document", "WordPad", ["rtf", "wri", "doc"])
     } else {
-        ("Untitled", "Notepad")
+        ("Untitled", "Notepad", ["txt", "ini", "inf"])
     };
     let file = name.map_or(untitled, |n| n.rsplit(['\\', '/', ':']).next().unwrap_or(n));
-    // Windows 98 SE's WordPad omits the extension of the documents it is
-    // registered for (fixtures/probe-write-readme and
-    // fixtures/probe-document-classes).
-    let file = if wordpad {
-        file.rsplit_once('.')
-            .filter(|(stem, ext)| {
-                !stem.is_empty()
-                    && ["rtf", "wri", "doc"]
-                        .iter()
-                        .any(|e| ext.eq_ignore_ascii_case(e))
-            })
-            .map_or(file, |(stem, _)| stem)
-    } else {
-        file
-    };
-    format!("{file} - {app}")
+    let file = crate::win32::shell32::pretty(file);
+    let shown = file
+        .rsplit_once('.')
+        .filter(|(stem, ext)| {
+            !stem.is_empty() && documents.iter().any(|e| ext.eq_ignore_ascii_case(e))
+        })
+        .map_or(file.as_str(), |(stem, _)| stem);
+    format!("{shown} - {app}")
 }
 
 /// Read the file as plain text or decode the RTF header WordPad accepts
@@ -463,11 +460,14 @@ mod tests {
     fn the_title_has_the_file_name_alone() {
         assert_eq!(
             title(Some(r"C:\WarGames\readme.txt"), false),
-            "readme.txt - Notepad"
+            "readme - Notepad"
         );
+        assert_eq!(title(Some(r"C:\A\SETUP.INI"), false), "SETUP - Notepad");
+        assert_eq!(title(Some(r"C:\A\run.log"), false), "run.log - Notepad");
         assert_eq!(title(None, false), "Untitled - Notepad");
         assert_eq!(title(Some(r"C:\A\Read Me.wri"), true), "Read Me - WordPad");
         assert_eq!(title(Some(r"C:\A\Read Me.doc"), true), "Read Me - WordPad");
+        assert_eq!(title(Some(r"C:\PRB\README.RTF"), true), "Readme - WordPad");
         assert_eq!(title(None, true), "Document - WordPad");
     }
 }

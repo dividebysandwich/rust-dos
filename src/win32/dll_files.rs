@@ -118,6 +118,10 @@ fn codecs(bus: &Bus) -> Vec<&'static str> {
 /// (`set_exec_programs`): `C:\WINDOWS\NOTEPAD` starts it, and no
 /// directory or file of its shows to DOS programs.
 pub fn sync(bus: &mut Bus) {
+    // WordPad's place depends on the drive, so it is looked for also when
+    // the files are the same: a save state's C: can be another one, or
+    // have other DOS names.
+    show_wordpad(bus);
     let version = super::version::shown(&bus.win32);
     let waits = bus.win32.enabled && !bus.win32.shown();
     let wanted = (version, present(bus), codecs(bus), waits);
@@ -179,7 +183,6 @@ pub fn sync(bus: &mut Bus) {
         );
     }
     bus.disk.set_system_files(WINDOWS_DIR, windows);
-    show_wordpad(bus);
     bus.disk.show_system_dir(FONTS_DIR, shown);
     if !shown {
         hide_fonts(bus);
@@ -199,6 +202,11 @@ pub(super) fn show_wordpad(bus: &mut Bus) {
         files.push(("WORDPAD.EXE".to_string(), file));
     }
     bus.disk.set_long_system_files(ACCESSORIES_DIR, files);
+}
+
+/// Take WORDPAD.EXE away, until `show_wordpad`.
+pub(super) fn hide_wordpad(bus: &mut Bus) {
+    bus.disk.set_long_system_files(ACCESSORIES_DIR, Vec::new());
 }
 
 /// Take the font files `show_fonts` shows away from C:\WINDOWS\FONTS,

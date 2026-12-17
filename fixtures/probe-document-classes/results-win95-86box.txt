@@ -157,6 +157,10 @@ C:\PRB\read me.txt: FindExecutableA 33 "C:\WINDOWS\NOTEPAD.EXE"
   ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
   window class Notepad, title "read me - Notepad", program NOTEPAD.EXE, text yes
   closed 1
+C:\PRB\README.TXT: FindExecutableA 33 "C:\WINDOWS\NOTEPAD.EXE"
+  ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
+  window class Notepad, title "Readme - Notepad", program NOTEPAD.EXE, text yes
+  closed 1
 C:\PRB\read me.ini: FindExecutableA 33 "C:\WINDOWS\NOTEPAD.EXE"
   ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
   window class Notepad, title "read me - Notepad", program NOTEPAD.EXE, text yes

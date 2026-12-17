@@ -3,8 +3,10 @@ no key for the extension
   ShellExecuteExA NO_UI: 1, hInstApp 42, error 0, 0 boxes
   ShellExecuteA: 31, error 1155, 0 boxes
 no extension
-  ShellExecuteExA: 1, hInstApp 42, error 0, 0 boxes
+    box "Open With", with Cancel
+  ShellExecuteExA: 1, hInstApp 42, error 0, 1 boxes
   ShellExecuteExA NO_UI: 1, hInstApp 42, error 0, 0 boxes
+    box "Open With", with Cancel
   ShellExecuteA: 31, error 1155, 0 boxes
 a type without a key
     box "C:\PRB\A.ZZ1", with Cancel
@@ -20,11 +22,9 @@ a type whose program is missing
     box "Open With", with Cancel
     box "Open With", with Cancel
     box "Open With", with Cancel
-    box "Open With", with Cancel
-    box "Open With", with Cancel
     box "Program Not Found", with Cancel
     box "C:\PRB\A.ZZ3", with Cancel
-  ShellExecuteExA: 0, hInstApp 5, error 5, 8 boxes
+  ShellExecuteExA: 0, hInstApp 5, error 5, 6 boxes
     box "Program Not Found", with Cancel
   ShellExecuteExA NO_UI: 0, hInstApp 5, error 5, 1 boxes
     box "Program Not Found", with Cancel

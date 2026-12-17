@@ -15,6 +15,7 @@
 #include <shellapi.h>
 
 static HANDLE log;
+static HANDLE turn; /* a mutex: both threads write the log */
 static volatile LONG boxes;
 static volatile LONG ended;
 
@@ -24,11 +25,13 @@ static void put(const char *fmt, ...)
     DWORD w;
     int n;
     va_list ap;
+    WaitForSingleObject(turn, INFINITE);
     va_start(ap, fmt);
     n = wvsprintfA(line, fmt, ap);
     va_end(ap);
     WriteFile(log, line, n, &w, 0);
     FlushFileBuffers(log);
+    ReleaseMutex(turn);
 }
 
 /* A dialog box on the screen: logged once, then cancelled until it goes. */
@@ -113,6 +116,7 @@ void start(void)
     /* A PE file for the Alpha. */
     static DWORD alpha[128] = {0x00005A4D};
     DWORD id;
+    turn = CreateMutexA(0, FALSE, 0);
     log = CreateFileA("C:\\PRB\\SHELLERR.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS,
                       0, 0);
     alpha[15] = 64;
