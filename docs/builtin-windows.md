@@ -264,10 +264,12 @@ aren't used yet.
 ### Its programs with `win32=auto`
 
 With `win32=auto`, the built-in programs below, Explorer, Notepad,
-WinHelp, RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't
-in a directory listing until the built-in Windows starts, but the DOS
-prompt, a batch file and DOS's EXEC find them by their paths, and
-starting one starts the built-in Windows.
+`C:\WINDOWS\WRITE.EXE`, WinHelp, RegEdit, RunDLL32 and
+`C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a directory listing until the
+built-in Windows starts, but the DOS prompt, a batch file and DOS's EXEC
+find them by their paths, and starting one starts the built-in Windows.
+`C:\Program Files\Accessories\WORDPAD.EXE` is there only once it has
+started.
 
 ### Explorer
 
@@ -284,16 +286,25 @@ a shortcut to open it. The group window closes when the setup exits.
 
 ### Notepad
 
-`C:\WINDOWS\NOTEPAD.EXE` is there, as on Windows 98, and the
-registry opens text files (`.txt`) with it. A setup that offers to show
-its readme when it ends starts it, by its name or by opening the file,
-and the readme opens in a window titled with its name
-(`readme.txt - Notepad`), which stays open after the setup ends. The
-DOS prompt comes back once it is closed too (Alt+F4 or its close
-button). The text, in the system's fixed font, scrolls and can be
-selected and copied. Notepad's menus aren't there, so nothing can be
-saved, and a file that isn't there opens an empty window instead of
-asking whether to make it.
+`C:\WINDOWS\NOTEPAD.EXE` is there, as on Windows 98, and the registry
+opens `.txt`, `.ini` and `.inf` files with it. A setup that offers to
+show its readme when it ends starts it, by its name or by opening the
+file, and the readme opens in a window titled with its name
+(`readme - Notepad`), which stays open after the setup ends. The DOS
+prompt comes back once it is closed too (Alt+F4 or its close button).
+The text, in the system's fixed font, scrolls and can be selected and
+copied. Notepad's menus aren't there, so nothing can be saved, and a
+file that isn't there opens an empty window instead of asking whether to
+make it.
+
+### WordPad
+
+`C:\Program Files\Accessories\WORDPAD.EXE` is there, as on Windows 95
+and 98, and the registry opens `.rtf`, `.doc` and `.wri` files with it.
+`C:\WINDOWS\WRITE.EXE` is the same program. A setup that opens an RTF
+readme shows its text in a window titled with the file's name
+(`Readme - WordPad`), without its fonts and pictures, in the same way
+as Notepad. Documents in Word's and Write's own formats aren't decoded.
 
 ### Help files
 

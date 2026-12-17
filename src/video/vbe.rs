@@ -224,6 +224,42 @@ impl Vbe {
         }
     }
 
+    /// Read the video memory from byte `offset` on as the PC sees it: with
+    /// a Vérité's byte swapping (`host_xor`). All of `data` is inside.
+    pub fn host_read(&self, offset: usize, data: &mut [u8]) {
+        match self.host_xor {
+            0 => data.copy_from_slice(&self.vram[offset..offset + data.len()]),
+            x => {
+                for (at, byte) in (offset..).zip(data) {
+                    *byte = self.vram[at ^ x];
+                }
+            }
+        }
+    }
+
+    /// Write `data` into the video memory from byte `offset` on, as
+    /// `host_read` reads it.
+    pub fn host_write(&mut self, offset: usize, data: &[u8]) {
+        match self.host_xor {
+            0 => self.vram[offset..offset + data.len()].copy_from_slice(data),
+            x => {
+                for (at, &byte) in (offset..).zip(data) {
+                    self.vram[at ^ x] = byte;
+                }
+            }
+        }
+    }
+
+    /// Whether `host_read` from byte `offset` on gives `data`.
+    pub fn host_holds(&self, offset: usize, data: &[u8]) -> bool {
+        match self.host_xor {
+            0 => self.vram.get(offset..offset + data.len()) == Some(data),
+            x => (offset..)
+                .zip(data)
+                .all(|(at, byte)| self.vram.get(at ^ x) == Some(byte)),
+        }
+    }
+
     /// The rows of the picture (in frame rows) that `len` bytes of video
     /// memory at `offset` are in, as (first, after last), if they show. A
     /// range that begins before the display start is in the rows of its

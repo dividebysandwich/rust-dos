@@ -483,6 +483,9 @@ against that DLL's results in `undname_vc6.txt`).
   window, a multi-line edit control with the file's text. Started by
   WinExec or CreateProcessA, it is a process of its own and stays open
   after the program that started it ends, as on Windows 98.
+  `WRITE.EXE`, and `WORDPAD.EXE` in C:\Program Files\Accessories, are the
+  same program with WordPad's window and an RTF reader; the boot makes
+  that folder on C: (`boot.rs`).
   `WINHELP.EXE` and `WINHLP32.EXE` are the same message loop around
   WinHelpMain (`user32/winhelp/program.rs`), which opens the help file
   the command line names in WinHelpA's viewer; closing the viewer ends

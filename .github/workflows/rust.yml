@@ -639,9 +639,13 @@ jobs:
         with:
           toolchain: nightly-2026-10-31
           components: rust-src
+      # The image is in the key because rust-cache's own part of it, which
+      # has the system's kind and the processor, doesn't tell one Ubuntu
+      # from another: build scripts, proc macros and C objects built
+      # against a newer glibc must not reach an older image.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         with:
-          key: ${{ matrix.label }}
+          key: ${{ matrix.label }}-${{ matrix.container || matrix.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # On Linux the program finds the SDL3 the packages ship through its
@@ -741,6 +745,15 @@ jobs:
           cargo deb --no-build -o "out/$PKG.deb"
           dpkg-deb -c "out/$PKG.deb" | grep -i sdl
           dpkg-deb -f "out/$PKG.deb" Depends
+
+      # What the tarball, the .deb and the AppImage ship, against the newest
+      # glibc the release notes say they need.
+      - name: Check the glibc the packages need (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash packaging/linux/check_glibc.sh ${{ matrix.container && '2.35' || '2.39' }} \
+            stage/rust-dos/rust-dos{,-relay} target/release/rust-dos-lock \
+            stage/rust-dos/libopenxr_loader.so.1 stage/rust-dos/lib/libSDL3.so.0
 
       # An AppImage per architecture, from the -compat builds so it runs on
       # glibc 2.35 and later: one file to download, mark executable and run,
@@ -998,9 +1011,16 @@ jobs:
           # for Windows needs a newer one (ProcessPrng from
           # bcryptprimitives.dll, WaitOnAddress), except its Windows 7
           # target's, which nightly builds from source.
+          #
+          # The regular Linux builds name their runner's release, as
+          # ubuntu-latest moves to a new Ubuntu now and then and the
+          # binaries need the glibc they were linked with: 2.39 on 24.04.
+          # Moving to a newer one drops distributions, so the release
+          # notes and the limits passed to packaging/linux/check_glibc.sh
+          # have to change with it.
           BUILDS: |
             [
-              {"label": "linux-x86_64", "os": "ubuntu-latest"},
+              {"label": "linux-x86_64", "os": "ubuntu-24.04"},
               {"label": "linux-aarch64", "os": "ubuntu-24.04-arm"},
               {"label": "linux-x86_64-compat", "os": "ubuntu-latest", "container": "ubuntu:22.04"},
               {"label": "linux-aarch64-compat", "os": "ubuntu-24.04-arm", "container": "ubuntu:22.04"},
@@ -1027,7 +1047,7 @@ jobs:
             fi
             while IFS= read -r file; do
               case "$file" in
-                libretro/* | Cargo.toml | Cargo.lock | .github/workflows/rust.yml)
+                libretro/* | Cargo.toml | Cargo.lock | .github/workflows/rust.yml | packaging/linux/check_glibc.sh)
                   echo "libretro: $file"
                   libretro=true
                   ;;
@@ -1079,7 +1099,8 @@ jobs:
     if: >-
       ${{ !cancelled() && !failure() && needs.tested.outputs.covered != 'true'
       && needs.scope.outputs.libretro != 'true' }}
-    runs-on: ubuntu-latest
+    # The libretro job's image for linux-x86_64, whose cache this restores.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1095,7 +1116,7 @@ jobs:
       # job, so it never saves, as the other jobs save only from main.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         with:
-          shared-key: libretro-linux-x86_64-libretro
+          shared-key: libretro-linux-x86_64-ubuntu-24.04-libretro
           workspaces: libretro
           save-if: false
 
@@ -1119,8 +1140,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Ubuntu 24.04 for its glibc, as the regular builds of the program
+          # (see BUILDS in `scope`).
           - label: linux-x86_64
-            os: ubuntu-latest
+            os: ubuntu-24.04
             lib: librust_dos_libretro.so
             core: rust_dos_libretro.so
           - label: linux-aarch64
@@ -1170,7 +1193,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         with:
-          key: libretro-${{ matrix.label }}
+          key: libretro-${{ matrix.label }}-${{ matrix.container || matrix.os }}
           workspaces: libretro
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -1195,6 +1218,12 @@ jobs:
             echo "The core links SDL or ALSA" >&2
             exit 1
           fi
+
+      - name: Check the glibc it needs (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash packaging/linux/check_glibc.sh ${{ matrix.container && '2.35' || '2.39' }} \
+            "libretro/target/release/${{ matrix.lib }}"
 
       - name: Package
         run: |
