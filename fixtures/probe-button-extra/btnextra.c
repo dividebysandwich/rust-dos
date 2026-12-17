@@ -96,6 +96,19 @@ void __stdcall start(void) {
     SetWindowWord(chk, 0, 0x0085);
     log_btn("chk_sww_0085", chk);
 
+    /* 32-bit SetWindowLongA with non-zero upper 16 bits */
+    SetWindowLongA(chk, 0, 0x12340005);
+    log_btn("chk_swl_12340005", chk);
+
+    /* BS_3STATE with BM_SETCHECK(2) (BST_INDETERMINATE) */
+    {
+        HWND tri = CreateWindowExA(0, "Button", "3", WS_CHILD | WS_VISIBLE | BS_3STATE,
+                                   10, 90, 80, 30, parent, (HMENU)103, wc.hInstance, NULL);
+        SendMessageA(tri, BM_SETCHECK, 2, 0);
+        log_btn("tri_setcheck_2", tri);
+        DestroyWindow(tri);
+    }
+
     log_btn("push_init", push);
     SendMessageA(push, BM_SETSTATE, 1, 0);
     log_btn("push_setstate_1", push);
@@ -118,6 +131,20 @@ void __stdcall start(void) {
     log_btn("push_0080_down", push);
     SendMessageA(push, WM_LBUTTONUP, 0, MAKELPARAM(5, 5));
     log_btn("push_0080_up", push);
+
+    /* Keyboard VK_SPACE press and release */
+    SetWindowWord(push, 0, 0);
+    SendMessageA(push, WM_KEYDOWN, VK_SPACE, 0);
+    log_btn("push_space_down", push);
+    SendMessageA(push, WM_KEYUP, VK_SPACE, 0);
+    log_btn("push_space_up", push);
+
+    /* Capture loss while pressed with 0x0080 set */
+    SetWindowWord(push, 0, 0x0080);
+    SendMessageA(push, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(5, 5));
+    log_btn("push_cap_down", push);
+    ReleaseCapture();
+    log_btn("push_cap_lost", push);
 
     /* Subclassed button intercepting BM_SETSTATE via SetWindowWord(hwnd, 0) */
     SetWindowWord(push, 0, 0);

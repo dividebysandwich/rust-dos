@@ -1,6 +1,7 @@
-//! Button state is backed by window extra bytes at offset 0: on Windows 95/98,
-//! `ButtonWndProc` stores `BST_CHECKED`, `BST_PUSHED`, `BST_FOCUS`, and its
-//! capture state in the word at offset 0 (`GetWindowWord(hwnd, 0)` /
+//! Button state is backed by window extra bytes at offset 0: on Windows 98 SE
+//! (`fixtures/probe-button-extra`), `ButtonWndProc` stores `BST_CHECKED`,
+//! `BST_INDETERMINATE`, `BST_PUSHED`, `BST_FOCUS`, and its capture bits
+//! (`0x20` / `0x40`) in the 16-bit word at offset 0 (`GetWindowWord(hwnd, 0)` /
 //! `SetWindowWord(hwnd, 0, ...)`). Subclassed buttons such as Chessmaster
 //! 8000's `CustomGUI.dll` intercept `BM_SETCHECK` and `BM_SETSTATE` and update
 //! offset 0 directly without forwarding to `ButtonWndProc` (#4393).

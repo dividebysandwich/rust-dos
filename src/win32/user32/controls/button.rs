@@ -81,8 +81,12 @@ const CHECKED: u32 = 0x01;
 const THREE_STATE: u32 = 0x02;
 const HIGHLIGHTED: u32 = 0x04;
 const HASFOCUS: u32 = 0x08;
-/// The mouse button or the space bar is down on it.
-const PRESSED: u32 = 0x40;
+/// Capture bits in the button's state word (fixtures/probe-button-extra):
+/// `CAPTURED` (0x20) is set while the mouse button or space bar is down;
+/// `MOUSE` (0x40) is additionally set for a mouse press (0x60 total).
+const CAPTURED: u32 = 0x20;
+const MOUSE: u32 = 0x40;
+const PRESSED: u32 = CAPTURED | MOUSE;
 
 pub const BM_GETCHECK: u32 = 0x00F0;
 pub const BM_SETCHECK: u32 = 0x00F1;
@@ -513,7 +517,7 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             begin(cpu, hwnd, K_UP, &[lp, key])
         }
         WM_CAPTURECHANGED => {
-            if b.state & PRESSED != 0 {
+            if b.state & CAPTURED != 0 {
                 let state = b.state & !PRESSED;
                 set_state(cpu, hwnd, state);
                 if state & HIGHLIGHTED != 0 {
@@ -622,7 +626,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             0 => window::send(cpu, hwnd, BM_SETSTATE, 1, 0, 1),
             1 => {
                 let state = button(cpu, hwnd).state;
-                set_state(cpu, hwnd, state | PRESSED);
+                set_state(cpu, hwnd, state | CAPTURED);
                 Next::call(address_of(cpu, "SetCapture"), &[hwnd], 2)
             }
             _ => Next::Done(0),
@@ -641,7 +645,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_KILLFOCUS => match t.step {
             0 => repaint_then(cpu, t, ODA_FOCUS, 0, 1),
             1 => {
-                if t.var(V_A) & PRESSED != 0 && user(cpu).input.capture == hwnd {
+                if t.var(V_A) & CAPTURED != 0 && user(cpu).input.capture == hwnd {
                     return Next::call(address_of(cpu, "ReleaseCapture"), &[], 2);
                 }
                 Next::call(0, &[], 2)
@@ -684,17 +688,22 @@ fn up_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     match t.step {
         0 => {
             let state = button(cpu, hwnd).state;
-            if state & PRESSED == 0 {
+            if state & CAPTURED == 0 {
                 return Next::Done(0);
             }
-            let state = state & !PRESSED;
-            set_state(cpu, hwnd, state);
             if state & HIGHLIGHTED == 0 {
+                set_state(cpu, hwnd, state & !PRESSED);
                 return Next::call(address_of(cpu, "ReleaseCapture"), &[], 9);
             }
+            // Send BM_SETSTATE(0) before clearing capture bits, matching
+            // Windows 98 SE (fixtures/probe-button-extra: sub_seen up_w0=0064).
             window::send(cpu, hwnd, BM_SETSTATE, 0, 0, 1)
         }
-        1 => Next::call(address_of(cpu, "ReleaseCapture"), &[], 2),
+        1 => {
+            let state = button(cpu, hwnd).state;
+            set_state(cpu, hwnd, state & !PRESSED);
+            Next::call(address_of(cpu, "ReleaseCapture"), &[], 2)
+        }
         2 => {
             if t.var(V_B) == 0 && !in_client(cpu, hwnd, t.var(V_A)) {
                 return Next::Done(0);

@@ -34,9 +34,11 @@ rust-dos-lock shared --name guest-probe-btnextra -- \
 ## Results
 
 - `GCL_CBWNDEXTRA` for `"Button"` is `8`.
-- `BM_SETCHECK(1)` sets `GetWindowWord(hwnd, 0)` to `0x0001`; `SetWindowWord(hwnd, 0, 0)` and `SetWindowWord(hwnd, 0, 1)` are immediately reflected by `BM_GETCHECK` (`0` and `1`) and `BM_GETSTATE`.
-- `SetWindowWord(hwnd, 0, 0x0085)` makes `BM_GETCHECK` return `1` (`0x85 & 3`) and `BM_GETSTATE` return the raw word `0x0085` (unmasked).
+- `BM_SETCHECK(1)` sets `GetWindowWord(hwnd, 0)` to `0x0001`; `BM_SETCHECK(2)` on `BS_3STATE` sets `0x0002` (`BST_INDETERMINATE`); `SetWindowWord(hwnd, 0, 0)` and `SetWindowWord(hwnd, 0, 1)` are immediately reflected by `BM_GETCHECK` (`0` and `1`) and `BM_GETSTATE`.
+- `SetWindowWord(hwnd, 0, 0x0085)` makes `BM_GETCHECK` return `1` (`0x85 & 3`) and `BM_GETSTATE` return the raw 16-bit word `0x0085` (unmasked). `SetWindowLongA(hwnd, 0, 0x12340005)` leaves `GetWindowWord(hwnd, 0)` and `BM_GETSTATE` at `0x0005` (16-bit state word).
 - `BM_SETSTATE(1)` sets bit `0x0004` (`BST_PUSHED`) in offset 0; `BM_SETSTATE(0)` clears it.
 - `WM_SETFOCUS` sets bit `0x0008` (`BST_FOCUS`) in offset 0; `WM_KILLFOCUS` clears it.
-- `WM_LBUTTONDOWN` sets `0x0060` (`0x0040 | 0x0020`, capture + mouse) in offset 0 before sending `BM_SETSTATE(1)`; `WM_LBUTTONUP` clears those bits and `BST_PUSHED`, preserves unrelated bits such as `0x0080` (`push_0080_up: w0=0080`), and sends `WM_COMMAND` (`BN_CLICKED`) to the parent. (Note: rust-dos currently uses `PRESSED = 0x40` rather than `0x60` for the internal capture bit.)
+- `WM_KEYDOWN(VK_SPACE)` sets `0x0020` (`CAPTURED`) alongside `0x0004` (`0x0024`), and `WM_KEYUP(VK_SPACE)` clears both and fires `WM_COMMAND`.
+- `WM_LBUTTONDOWN` sets `0x0060` (`0x0020 | 0x0040`, capture + mouse) in offset 0 before sending `BM_SETSTATE(1)`; `WM_LBUTTONUP` sends `BM_SETSTATE(0)` while `0x0060` is still set (`sub_seen: up_w0=0064`), then clears `0x0060`, preserves unrelated bits such as `0x0080` (`push_0080_up: w0=0080`), and sends `WM_COMMAND` (`BN_CLICKED`) to the parent.
+- `ReleaseCapture()` while pressed with `0x0080` set (`push_cap_down: w0=00E4`) clears `0x0060` and `0x0004` while preserving `0x0080` (`push_cap_lost: w0=0080`).
 - When a subclass intercepts `BM_SETSTATE` and updates bit `0x0004` via `GetWindowWord`/`SetWindowWord(hwnd, 0)` without calling `ButtonWndProc`, `WM_LBUTTONUP` sees `0x0004` in offset 0, sends `BM_SETSTATE(0)`, clears offset 0 back to `0x0000`, and fires `WM_COMMAND` (`cmds=1`).
