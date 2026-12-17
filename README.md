@@ -4,6 +4,10 @@
 <br/>
 <center><img width="640" height="400" alt="image" src="https://rust-dos.com/assets/images/rust-dos-descent-tour.gif" /></center>
 
+**Trusted by GOG!** Rust-DOS powers classic DOS games in the GOG
+Preservation Program, which keeps great old games playable on today's PCs.
+[See it in action on GOG.com](https://www.gog.com/en/game/prehistorik_12).
+
 ## Introduction
 
 Rust-DOS is an emulator for PC games, from the early DOS days to the

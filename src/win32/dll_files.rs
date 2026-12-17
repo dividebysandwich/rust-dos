@@ -42,6 +42,10 @@
 //! into MSACM32 (msacm32/codec_files.rs), which Crimson Skies' setup
 //! looks for.
 //!
+//! C:\Program Files\Accessories has WORDPAD.EXE, the same program as
+//! WRITE.EXE, which the registry opens .rtf, .doc and .wri files with
+//! (`show_wordpad`).
+//!
 //! C:\WINDOWS\FONTS shows too: every Windows has it, and setups copy
 //! their fonts into it without making it. From the start of a program,
 //! it has the files of Arial, Times New Roman and Courier New that
@@ -114,6 +118,10 @@ fn codecs(bus: &Bus) -> Vec<&'static str> {
 /// (`set_exec_programs`): `C:\WINDOWS\NOTEPAD` starts it, and no
 /// directory or file of its shows to DOS programs.
 pub fn sync(bus: &mut Bus) {
+    // WordPad's place depends on the drive, so it is looked for also when
+    // the files are the same: a save state's C: can be another one, or
+    // have other DOS names.
+    show_wordpad(bus);
     let version = super::version::shown(&bus.win32);
     let waits = bus.win32.enabled && !bus.win32.shown();
     let wanted = (version, present(bus), codecs(bus), waits);
@@ -180,6 +188,25 @@ pub fn sync(bus: &mut Bus) {
         hide_fonts(bus);
     }
     bus.win32.dll_files = Some(wanted);
+}
+
+/// The folder of WordPad on Windows 95 and 98.
+pub(super) const ACCESSORIES_DIR: &str = "C:\\Program Files\\Accessories";
+
+/// Show WORDPAD.EXE in its folder where C: has that, which the boot makes
+/// (`boot::accessories`); none while the built-in Windows doesn't show.
+pub(super) fn show_wordpad(bus: &mut Bus) {
+    let mut files = Vec::new();
+    if bus.win32.shown() {
+        let file = super::user32::notepad::write_file(bus).into();
+        files.push(("WORDPAD.EXE".to_string(), file));
+    }
+    bus.disk.set_long_system_files(ACCESSORIES_DIR, files);
+}
+
+/// Take WORDPAD.EXE away, until `show_wordpad`.
+pub(super) fn hide_wordpad(bus: &mut Bus) {
+    bus.disk.set_long_system_files(ACCESSORIES_DIR, Vec::new());
 }
 
 /// Take the font files `show_fonts` shows away from C:\WINDOWS\FONTS,
