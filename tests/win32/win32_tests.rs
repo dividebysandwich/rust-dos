@@ -6753,12 +6753,13 @@ fn dos_child_poller(line: &str, how: Poll) -> Vec<u8> {
         let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
         let mut busy = a.create_label();
         let mut start = a.create_label();
-        a.jmp(start)?;
+        // The call leaves the address of the loop behind it on the stack.
+        a.call(start)?;
         a.set_label(&mut busy)?;
         a.jmp(busy)?;
         a.set_label(&mut start)?;
+        a.pop(ecx)?;
         if matches!(how, Poll::FileBesideThread) {
-            a.lea(ecx, dword_ptr(busy))?;
             a.push(l.at(0xA0) as i32)?;
             a.push(0)?;
             a.push(0)?;
