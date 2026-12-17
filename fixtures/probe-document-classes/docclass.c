@@ -7,6 +7,9 @@
    FindExecutableA and ShellExecuteExA answer for a file of each
    extension, and the window that opens: its class, its title, the name
    of its process's program and whether the document's text is in it.
+   Then the titles of Notepad and WordPad (through WRITE.EXE) over files
+   of each other's and of no one's types, WORDPAD.EXE started by its name
+   alone, and the print verb on a machine without a printer.
    The last error is set to 1234 before each call. Writes
    C:\PRB\DOCCLASS.TXT. Built without the C runtime (build.cmd). */
 #include <windows.h>
@@ -131,36 +134,19 @@ static void program(HWND hwnd, char *to)
     CloseHandle(snap);
 }
 
-static void open(const char *path, const char *part, const char *verb, const char *text)
+/* Write `text` to the file `path`. */
+static void make(const char *path, const char *text)
 {
-    SHELLEXECUTEINFOA info;
-    char found[MAX_PATH];
-    DWORD w, size;
-    volatile BYTE *bytes = (volatile BYTE *)&info; /* no memset */
-    HINSTANCE r;
-    BOOL ok;
-    int i;
+    DWORD w;
     HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
     WriteFile(file, text, lstrlenA(text), &w, 0);
     CloseHandle(file);
-    found[0] = 0;
-    r = FindExecutableA(path, 0, found);
-    put("%s: FindExecutableA %lu \"%s\"\r\n", path, (DWORD)r > 32 ? 33 : (DWORD)r, found);
-    for (size = 0; size < sizeof(info); size++)
-        bytes[size] = 0;
-    info.cbSize = sizeof(info);
-    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
-    info.lpVerb = verb;
-    info.lpFile = path;
-    info.nShow = SW_SHOWNORMAL;
-    SetLastError(1234);
-    ok = ShellExecuteExA(&info);
-    w = GetLastError();
-    put("  ShellExecuteExA verb %s: %d, hInstApp %lu, process %s, error %lu\r\n",
-        verb ? verb : "null", ok, (DWORD)info.hInstApp > 32 ? 33 : (DWORD)info.hInstApp,
-        info.hProcess ? "yes" : "no", ok ? 0 : w);
-    if (!ok)
-        return;
+}
+
+/* The window with `part` in its title that opens, which is closed. */
+static void window(const char *part)
+{
+    int i;
     frame = 0;
     lstrcpyA(pattern, part);
     for (i = 0; i < 150 && !frame; i++) {
@@ -186,6 +172,125 @@ static void open(const char *path, const char *part, const char *verb, const cha
     for (i = 0; i < 100 && IsWindow(frame); i++)
         Sleep(100);
     put("  closed %d\r\n", !IsWindow(frame));
+}
+
+static void open(const char *path, const char *part, const char *verb, const char *text)
+{
+    SHELLEXECUTEINFOA info;
+    char found[MAX_PATH];
+    DWORD w, size;
+    volatile BYTE *bytes = (volatile BYTE *)&info; /* no memset */
+    HINSTANCE r;
+    BOOL ok;
+    make(path, text);
+    found[0] = 0;
+    r = FindExecutableA(path, 0, found);
+    put("%s: FindExecutableA %lu \"%s\"\r\n", path, (DWORD)r > 32 ? 33 : (DWORD)r, found);
+    for (size = 0; size < sizeof(info); size++)
+        bytes[size] = 0;
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = verb;
+    info.lpFile = path;
+    info.nShow = SW_SHOWNORMAL;
+    SetLastError(1234);
+    ok = ShellExecuteExA(&info);
+    w = GetLastError();
+    put("  ShellExecuteExA verb %s: %d, hInstApp %lu, process %s, error %lu\r\n",
+        verb ? verb : "null", ok, (DWORD)info.hInstApp > 32 ? 33 : (DWORD)info.hInstApp,
+        info.hProcess ? "yes" : "no", ok ? 0 : w);
+    if (!ok)
+        return;
+    window(part);
+}
+
+/* Start `line` with a file of `text` at `path`, and log its window. */
+static void launch(const char *program, const char *path, const char *part, const char *text)
+{
+    char line[2 * MAX_PATH];
+    make(path, text);
+    wsprintfA(line, "%s %s", program, path);
+    put("%s: WinExec %s\r\n", line, WinExec(line, SW_SHOWNORMAL) > 31 ? "ran" : "failed");
+    window(part);
+}
+
+static DWORD printer;
+static HWND logged[16];
+static int logs;
+
+/* A window of the process `printer`: logged once. Dialog boxes are
+   cancelled. */
+static BOOL CALLBACK printing(HWND hwnd, LPARAM unused)
+{
+    char title[200], class_name[64];
+    DWORD pid;
+    int i;
+    (void)unused;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != printer || !IsWindowVisible(hwnd))
+        return TRUE;
+    GetWindowTextA(hwnd, title, sizeof(title));
+    GetClassNameA(hwnd, class_name, sizeof(class_name));
+    for (i = 0; i < logs && logged[i] != hwnd; i++)
+        ;
+    if (i == logs && logs < 16) {
+        logged[logs++] = hwnd;
+        put("  window class %s, title \"%s\"\r\n", class_name, title);
+    }
+    if (!lstrcmpA(class_name, "#32770")) {
+        PostMessageA(hwnd, WM_COMMAND, IDCANCEL, 0);
+        PostMessageA(hwnd, WM_COMMAND, IDOK, 0);
+    }
+    return TRUE;
+}
+
+/* The print verb of the file `path`: the windows its program shows, and
+   whether it ends by itself in 15 s. */
+static void print(const char *path, const char *text)
+{
+    SHELLEXECUTEINFOA info;
+    volatile BYTE *bytes = (volatile BYTE *)&info;
+    DWORD size;
+    int i;
+    /* GetProcessId isn't there on Windows 98: the process is found by
+       the snapshot's newest one. */
+    PROCESSENTRY32 e;
+    HANDLE snap;
+    make(path, text);
+    for (size = 0; size < sizeof(info); size++)
+        bytes[size] = 0;
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = "print";
+    info.lpFile = path;
+    info.nShow = SW_SHOWNORMAL;
+    i = ShellExecuteExA(&info);
+    put("%s: ShellExecuteExA verb print: %d, hInstApp %s, process %s\r\n", path, i,
+        (DWORD)info.hInstApp > 32 ? "above 32" : "an error", info.hProcess ? "yes" : "no");
+    if (!info.hProcess)
+        return;
+    printer = logs = 0;
+    for (i = 0; i < 150; i++) {
+        if (!printer) {
+            snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            e.dwSize = sizeof(e);
+            if (Process32First(snap, &e))
+                do
+                    if (e.th32ParentProcessID == GetCurrentProcessId())
+                        printer = e.th32ProcessID;
+                while (Process32Next(snap, &e));
+            CloseHandle(snap);
+        }
+        if (!WaitForSingleObject(info.hProcess, 100))
+            break;
+        EnumWindows(printing, 0);
+    }
+    put("  %s\r\n", i < 150 ? "the program ended" : "the program went on");
+    if (i == 150)
+        for (i = 0; i < logs; i++)
+            PostMessageA(logged[i], WM_CLOSE, 0, 0);
+    WaitForSingleObject(info.hProcess, 5000);
+    CloseHandle(info.hProcess);
 }
 
 void start(void)
@@ -222,6 +327,19 @@ void start(void)
     open("C:\\PRB\\read me.inf", "read me", 0, plain);
     open("C:\\PRB\\read me.log", "read me", 0, plain);
     open("C:\\PRB\\read me.zzq", "read me", 0, plain);
+    launch("NOTEPAD.EXE", "C:\\PRB\\note.rtf", "note", rtf);
+    launch("NOTEPAD.EXE", "C:\\PRB\\note.reg", "note", plain);
+    launch("NOTEPAD.EXE", "C:\\PRB\\note.log", "note", plain);
+    launch("NOTEPAD.EXE", "C:\\PRB\\note.zzq", "note", plain);
+    launch("WRITE.EXE", "C:\\PRB\\writ.rtf", "writ", rtf);
+    launch("WRITE.EXE", "C:\\PRB\\writ.txt", "writ", plain);
+    launch("WRITE.EXE", "C:\\PRB\\writ.log", "writ", plain);
+    launch("WRITE.EXE", "C:\\PRB\\writ.zzq", "writ", plain);
+    put("WORDPAD.EXE by name: ShellExecuteA %s\r\n",
+        (DWORD)ShellExecuteA(0, 0, "WORDPAD.EXE", 0, 0, SW_SHOWNORMAL) > 32 ? "ran" : "failed");
+    window("WordPad");
+    print("C:\\PRB\\print.txt", plain);
+    print("C:\\PRB\\print.rtf", rtf);
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);

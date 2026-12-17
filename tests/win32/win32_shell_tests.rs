@@ -1330,29 +1330,44 @@ fn wordpad_is_on_a_c_drive_mounted_between_programs() {
 }
 
 /// What ShellExecuteExA and ShellExecuteA give for files they can't open,
-/// with the last error, as on Windows 98 SE and 95
+/// with the last error, as on Windows 98 SE
 /// (fixtures/probe-shell-execute-errors): a verb the type lacks, a type
-/// without a key, a file that isn't there and a program that is none.
+/// without a key, one that Windows has and this registry doesn't, a file
+/// that isn't there, a program that is none, one that lacks a DLL, a URL
+/// of no scheme's, and a type whose program isn't there. For the last one
+/// Windows' ShellExecuteA gives 1, with error 1223, once the box that asks
+/// for the program is cancelled; no box shows here.
 #[test]
 fn shell_execute_failures_set_the_last_error() {
-    const SEE_MASK_FLAG_NO_UI: u32 = 0x400;
+    const NO_UI: i32 = 0x400;
+    /// SEE_MASK_FLAG_NO_UI and SEE_MASK_NOCLOSEPROCESS.
+    const HANDLE: i32 = 0x440;
     const HKEY_CLASSES_ROOT: i32 = 0x8000_0000_u32 as i32;
     const REG_SZ: i32 = 1;
-    let mut data = vec![0u8; 0x400];
+    let mut data = vec![0u8; 0x600];
     // A SHELLEXECUTEINFOA: cbSize 60; lpVerb and lpFile are set by the
     // code.
     put(&mut data, 0x00, &60u32.to_le_bytes());
-    put(&mut data, 0x04, &SEE_MASK_FLAG_NO_UI.to_le_bytes());
     put(&mut data, 0x40, b".zz1\0");
     put(&mut data, 0x50, b"zz1file\0");
     put(&mut data, 0x60, b"frob\0");
-    // Each file: hInstApp and the error of ShellExecuteExA, then what
-    // ShellExecuteA returns and its error.
+    put(&mut data, 0x70, b".zz3\0");
+    put(&mut data, 0x80, b"zz3file\0");
+    put(&mut data, 0x90, b"zz3file\\shell\\open\\command\0");
+    put(&mut data, 0xC0, b"C:\\GONE.EXE %1\0");
+    // Each file and mask: hInstApp and the error of ShellExecuteExA, then
+    // what ShellExecuteA returns and its error.
     let cases = [
-        ("C:\\A.TXT", 31, 1155, 31, 1155),
-        ("C:\\A.ZZ1", 5, 5, 31, 1155),
-        ("C:\\GONE.TXT", 2, 2, 2, 2),
-        ("C:\\BAD.EXE", 5, 5, 11, 11),
+        ("C:\\A.TXT", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.ZZ1", NO_UI, 5, 5, 31, 1155),
+        ("C:\\A.ZZ1", HANDLE, 31, 1155, 31, 1155),
+        ("C:\\A.BMP", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\GONE.TXT", NO_UI, 2, 2, 2, 2),
+        ("C:\\BAD.EXE", NO_UI, 5, 5, 11, 11),
+        ("C:\\BAD.EXE", HANDLE, 11, 11, 11, 11),
+        ("zzqq:thing", HANDLE, 5, 5, 5, 5),
+        ("mailto:a", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.ZZ3", NO_UI, 5, 5, 2, 2),
     ];
     for (i, case) in cases.iter().enumerate() {
         put(&mut data, 0x100 + 0x20 * i, case.0.as_bytes());
@@ -1365,13 +1380,18 @@ fn shell_execute_failures_set_the_last_error() {
         ("SHELL32.dll", &["ShellExecuteExA", "ShellExecuteA"]),
         ("ADVAPI32.dll", &["RegSetValueA"]),
     ];
-    for (i, &(name, instance, ex_error, code, error)) in cases.iter().enumerate() {
+    for (i, &(name, mask, instance, ex_error, code, error)) in cases.iter().enumerate() {
         let program = program(imports, &data, |a, l| {
             let file = l.at(0x100 + 0x20 * i as u32);
             let verb = if i == 0 { l.at(0x60) } else { 0 };
             a.xor(ebx, ebx)?;
             let value = [HKEY_CLASSES_ROOT, l.at(0x40), REG_SZ, l.at(0x50), 7];
             call(a, l.import(5), &value)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x70), REG_SZ, l.at(0x80), 7];
+            call(a, l.import(5), &value)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x90), REG_SZ, l.at(0xC0), 14];
+            call(a, l.import(5), &value)?;
+            a.mov(dword_ptr(l.at(0x04) as u64), mask)?;
             a.mov(dword_ptr(l.at(0x0C) as u64), verb)?;
             a.mov(dword_ptr(l.at(0x10) as u64), file)?;
             call(a, l.import(2), &[1234])?;
@@ -1398,11 +1418,13 @@ fn shell_execute_failures_set_the_last_error() {
                 ("T.EXE", program.clone()),
                 ("A.TXT", b"x".to_vec()),
                 ("A.ZZ1", b"x".to_vec()),
+                ("A.ZZ3", b"x".to_vec()),
+                ("A.BMP", b"x".to_vec()),
                 ("BAD.EXE", alpha.clone()),
             ];
             let mut cpu = machine("shellerr", core, &files);
             run_to_exit(&mut cpu);
-            assert_eq!(cpu.errorlevel, 0x1F, "{core:?}: {name}");
+            assert_eq!(cpu.errorlevel, 0x1F, "{core:?}: {name} {mask:X}");
         }
     }
 }

@@ -256,6 +256,16 @@ const CLASSES_98_SEED: &str = include_str!("classes98.reg");
 /// The same for Windows 95 OSR2.5 (classes95.reg).
 const CLASSES_95_SEED: &str = include_str!("classes95.reg");
 
+/// Whether a fresh Windows names the type `class` for one of its
+/// extensions (classes98.reg and classes95.reg). Windows has the keys of
+/// these types. The registry here has only some of them (#4048).
+pub fn windows_has_type(class: &str) -> bool {
+    let value = format!("@=\"{class}\"");
+    [CLASSES_98_SEED, CLASSES_95_SEED]
+        .iter()
+        .any(|seed| seed.lines().any(|line| line.eq_ignore_ascii_case(&value)))
+}
+
 /// The types that WordPad and Notepad open, the same on Windows 98 SE and
 /// 95 OSR2.5 (document_types.reg), so that ShellExecute of a readme starts
 /// one of them. Metal Gear Solid's setup opens its README.RTF (#4048).

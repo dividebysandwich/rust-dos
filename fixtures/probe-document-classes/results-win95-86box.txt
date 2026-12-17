@@ -173,4 +173,40 @@ C:\PRB\read me.log: FindExecutableA 31 ""
   ShellExecuteExA verb null: 0, hInstApp 31, process no, error 1155
 C:\PRB\read me.zzq: FindExecutableA 31 ""
   ShellExecuteExA verb null: 0, hInstApp 31, process no, error 1155
+NOTEPAD.EXE C:\PRB\note.rtf: WinExec ran
+  window class Notepad, title "note - Notepad", program NOTEPAD.EXE, text no
+  closed 1
+NOTEPAD.EXE C:\PRB\note.reg: WinExec ran
+  window class Notepad, title "note - Notepad", program NOTEPAD.EXE, text yes
+  closed 1
+NOTEPAD.EXE C:\PRB\note.log: WinExec ran
+  window class Notepad, title "note.log - Notepad", program NOTEPAD.EXE, text yes
+  closed 1
+NOTEPAD.EXE C:\PRB\note.zzq: WinExec ran
+  window class Notepad, title "note.zzq - Notepad", program NOTEPAD.EXE, text yes
+  closed 1
+WRITE.EXE C:\PRB\writ.rtf: WinExec ran
+  window class WordPadClass, title "writ - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+WRITE.EXE C:\PRB\writ.txt: WinExec ran
+  window class WordPadClass, title "writ - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+WRITE.EXE C:\PRB\writ.log: WinExec ran
+  window class WordPadClass, title "writ.log - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+WRITE.EXE C:\PRB\writ.zzq: WinExec ran
+  window class WordPadClass, title "writ.zzq - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+WORDPAD.EXE by name: ShellExecuteA ran
+  window class WordPadClass, title "Document - WordPad", program WORDPAD.EXE, text no
+  closed 1
+C:\PRB\print.txt: ShellExecuteExA verb print: 1, hInstApp above 32, process yes
+  window class Notepad, title "print - Notepad"
+  window class #32770, title "print - Notepad"
+  window class #32770, title "Notepad"
+  the program ended
+C:\PRB\print.rtf: ShellExecuteExA verb print: 1, hInstApp above 32, process yes
+  window class #32770, title "print - WordPad"
+  window class WordPadClass, title "print - WordPad"
+  the program ended
 done

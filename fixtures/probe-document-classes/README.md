@@ -20,7 +20,10 @@ documents that setups open have, and what opens them.
   then the class and the title of the window that opens, its program,
   and whether it shows the file's text. The files hold text of the
   probe: RTF in the WordPad ones, plain text in `plain.rtf` and the
-  Notepad ones.
+  Notepad ones;
+- the same for Notepad and `WRITE.EXE` started with files of other
+  types, for `WORDPAD.EXE` by its name alone, and for the verb "print"
+  of a `.txt` and an `.rtf` file, with no printer installed.
 
 Build it with `build.cmd` in an x86 Visual Studio developer prompt; it
 has no C runtime. It ran in 86Box 6.0 on the standard machine of
@@ -45,10 +48,18 @@ Video.gfxcard=voodoo3_3k_pci`), into `results-win95-86box.txt`.
   `C:\Program Files\Accessories`, whose DOS name is
   `C:\PROGRA~1\ACCESS~1`. `.txt`, `.ini` and `.inf` files open in
   `C:\WINDOWS\NOTEPAD.EXE`.
-- `ShellExecuteExA` returns TRUE with hInstApp 33 and a process handle,
-  and the window opens with the file's text. The titles of both programs
-  have the document's name without its extension, and show README.RTF
-  and README.TXT as "Readme".
+- `ShellExecuteExA` returns TRUE with hInstApp above 32 (the log has 33
+  for any such value) and a process handle, and the window opens with
+  the file's text.
+- The titles of both programs have the document's name without its
+  extension if HKEY_CLASSES_ROOT has that extension, whichever program
+  it belongs to: `note.reg` is "note" in Notepad, and `writ.txt` is
+  "writ" in WordPad, while `.log` and `.zzq` stay. README.RTF and
+  README.TXT are "Readme".
+- `WRITE.EXE` starts WordPad. `ShellExecuteA` finds `WORDPAD.EXE` by its
+  name alone, through its App Paths key.
+- "print" shows a message and ends the program, with no printer
+  installed.
 - `.log` and `.zzq` have no key: FindExecutableA returns 31, and
   ShellExecuteExA returns FALSE with hInstApp 31 and the last error
   1155 (ERROR_NO_ASSOCIATION).

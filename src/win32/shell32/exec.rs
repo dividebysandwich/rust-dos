@@ -289,6 +289,11 @@ fn find_command(
             .ok_or(SE_ERR_NOASSOC)?
     };
     if class != "Folder" && !class_key_exists(cpu, &class) {
+        // A type that Windows has and this registry doesn't: nothing here
+        // opens it.
+        if registry::windows_has_type(&class) {
+            return Err(SE_ERR_NOASSOC);
+        }
         return Err(NO_TYPE_KEY);
     }
     let command = class_command(cpu, &class, verb).ok_or(SE_ERR_NOASSOC)?;
@@ -448,10 +453,14 @@ fn execute(cpu: &mut Cpu, mut request: Request) -> (u32, Option<u32>) {
 
 /// ShellExecuteExA's hInstApp for the result `code` of `execute`, as
 /// Windows 98 SE and 95 give it (fixtures/probe-shell-execute-errors).
-fn ex_code(code: u32) -> u32 {
+/// Without SEE_MASK_NOCLOSEPROCESS in `mask`, 5 stands for every failure
+/// to start the program. With it the codes are ShellExecuteA's.
+fn ex_code(mask: u32, code: u32) -> u32 {
     match code {
-        NO_TYPE_KEY | NO_PROGRAM | ERROR_BAD_FORMAT => SE_ERR_ACCESSDENIED,
-        code => code,
+        NO_TYPE_KEY | NO_PROGRAM | ERROR_BAD_FORMAT if mask & SEE_MASK_NOCLOSEPROCESS == 0 => {
+            SE_ERR_ACCESSDENIED
+        }
+        code => plain_code(code),
     }
 }
 
@@ -487,10 +496,26 @@ fn open_folder(cpu: &mut Cpu, path: &str, request: &Request) -> (u32, Option<u32
     }
 }
 
-/// A URL opened by the command of its scheme's key.
+/// The common schemes that a fresh Windows 98 SE opens, with Internet
+/// Explorer and the programs that come with it, which aren't here (the
+/// same probe).
+const WINDOWS_SCHEMES: [&str; 14] = [
+    "http", "https", "ftp", "file", "gopher", "mailto", "news", "nntp", "snews", "telnet",
+    "rlogin", "mms", "ldap", "callto",
+];
+
+/// A URL opened by the command of its scheme's key. One with no such key
+/// gives 5, as on Windows 98 SE, unless Windows would have opened it.
 fn url(cpu: &mut Cpu, scheme: &str, request: &Request) -> (u32, Option<u32>) {
     let Some(command) = class_command(cpu, scheme, request.verb.as_deref()) else {
-        return (SE_ERR_NOASSOC, None);
+        let known = WINDOWS_SCHEMES
+            .iter()
+            .any(|s| scheme.eq_ignore_ascii_case(s));
+        let code = match known {
+            true => SE_ERR_NOASSOC,
+            false => SE_ERR_ACCESSDENIED,
+        };
+        return (code, None);
     };
     let file = request.file.clone();
     let parameters = request.parameters.clone();
@@ -586,7 +611,7 @@ pub fn shell_execute_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     cpu.bus.guest_write_32(at + 56, 0);
     let (code, process) = execute(cpu, request);
-    let code = ex_code(code);
+    let code = ex_code(mask, code);
     cpu.bus.guest_write_32(at + 32, code);
     if let Some(process) = process {
         cpu.bus.guest_write_32(at + 56, process);
