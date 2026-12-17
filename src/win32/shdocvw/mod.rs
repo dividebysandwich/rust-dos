@@ -2416,7 +2416,8 @@ fn navigate_to_inner(
     let base_url = browser(cpu, slot)
         .map(|b| b.url.clone())
         .unwrap_or_default();
-    let resolved = resolve_url(&base_url, raw_url);
+    let cp = super::nls::ansi(cpu);
+    let resolved = resolve_url(&base_url, raw_url, cp);
     if resolved.to_ascii_lowercase().starts_with("javascript:") {
         if focus_hwnd && let Some(hwnd) = browser(cpu, slot).map(|b| b.hwnd).filter(|&h| h != 0) {
             return task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0);
@@ -2604,7 +2605,7 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
         );
         (page.into_bytes(), String::new())
     } else {
-        let win_path = url_to_win_path(url);
+        let win_path = url_to_win_path(url, default_cp);
         let dir = parent_dir(&win_path);
         match read_local_file(cpu, &win_path) {
             Ok(bytes) => (bytes, dir),
@@ -2627,7 +2628,7 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
         if base_dir.is_empty() {
             return None;
         }
-        let script_path = resolve_local_path(&base_dir, src);
+        let script_path = resolve_local_path(&base_dir, src, default_cp);
         let key = format!("script:{}", script_path.to_ascii_lowercase());
         if let Some((_, existing)) = saved_resources.iter().find(|(k, _)| *k == key) {
             return Some(html::decode_bytes_cp(existing, default_cp).0);
@@ -2653,47 +2654,49 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
             if frame_docs.contains_key(&fkey) || base_dir.is_empty() {
                 continue;
             }
-            let fpath = resolve_local_path(&base_dir, &fsrc);
-            frame_urls.push((fkey.clone(), fpath.clone()));
-            if let Ok(fbytes) = read_local_file(cpu, &fpath) {
-                let fdir = parent_dir(&fpath);
-                saved_resources.push((format!("frame:{fkey}"), fbytes.clone()));
-                let (ftext, fcp, fcs) = html::decode_bytes_cp(&fbytes, default_cp);
-                let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
-                    let sp = resolve_local_path(&fdir, ssrc);
-                    let skey = format!("script:{}", sp.to_ascii_lowercase());
-                    if let Some((_, existing)) = saved_resources.iter().find(|(k, _)| *k == skey) {
-                        return Some(html::decode_bytes_cp(existing, default_cp).0);
-                    }
-                    let sb = read_local_file(cpu, &sp).ok()?;
-                    let sd = html::decode_bytes_cp(&sb, default_cp).0;
-                    saved_resources.push((skey, sb));
-                    Some(sd)
-                });
-                for w in &fdoc.script_warnings {
-                    cpu.bus.log_string(w);
+            let furl = if fsrc.trim().is_empty() {
+                String::new()
+            } else {
+                resolve_url(url, &fsrc, default_cp)
+            };
+            let (fbytes, fdir, stored_url) = read_frame_page(cpu, &furl);
+            frame_urls.push((fkey.clone(), stored_url));
+            saved_resources.push((format!("frame:{fkey}"), fbytes.clone()));
+            let (ftext, fcp, fcs) = html::decode_bytes_cp(&fbytes, default_cp);
+            let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
+                let sp = resolve_local_path(&fdir, ssrc, default_cp);
+                let skey = format!("script:{}", sp.to_ascii_lowercase());
+                if let Some((_, existing)) = saved_resources.iter().find(|(k, _)| *k == skey) {
+                    return Some(html::decode_bytes_cp(existing, default_cp).0);
                 }
-                fdoc.code_page = fcp;
-                fdoc.charset = fcs;
-                // Preload frame images as well.
-                let mut frefs = Vec::new();
-                if let Some(bg) = &fdoc.body_background {
-                    frefs.push(bg.clone());
-                }
-                collect_image_refs(&fdoc.nodes, &mut frefs);
-                for isrc in frefs {
-                    let ikey = isrc.to_ascii_lowercase();
-                    let rkey = format!("img:{ikey}");
-                    if saved_resources.iter().any(|(k, _)| *k == rkey) {
-                        continue;
-                    }
-                    let ipath = resolve_local_path(&fdir, &isrc);
-                    if let Ok(ibytes) = read_local_file(cpu, &ipath) {
-                        saved_resources.push((rkey, ibytes));
-                    }
-                }
-                frame_docs.insert(fkey, fdoc);
+                let sb = read_local_file(cpu, &sp).ok()?;
+                let sd = html::decode_bytes_cp(&sb, default_cp).0;
+                saved_resources.push((skey, sb));
+                Some(sd)
+            });
+            for w in &fdoc.script_warnings {
+                cpu.bus.log_string(w);
             }
+            fdoc.code_page = fcp;
+            fdoc.charset = fcs;
+            // Preload frame images as well.
+            let mut frefs = Vec::new();
+            if let Some(bg) = &fdoc.body_background {
+                frefs.push(bg.clone());
+            }
+            collect_image_refs(&fdoc.nodes, &mut frefs);
+            for isrc in frefs {
+                let ikey = isrc.to_ascii_lowercase();
+                let rkey = format!("img:{ikey}");
+                if saved_resources.iter().any(|(k, _)| *k == rkey) {
+                    continue;
+                }
+                let ipath = resolve_local_path(&fdir, &isrc, default_cp);
+                if let Ok(ibytes) = read_local_file(cpu, &ipath) {
+                    saved_resources.push((rkey, ibytes));
+                }
+            }
+            frame_docs.insert(fkey, fdoc);
         }
     }
 
@@ -2710,7 +2713,7 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
             if images.contains_key(&key) {
                 continue;
             }
-            let img_path = resolve_local_path(&base_dir, &src);
+            let img_path = resolve_local_path(&base_dir, &src, default_cp);
             if let Ok(bytes) = read_local_file(cpu, &img_path) {
                 if let Some(decoded) = render::decode_image(&bytes) {
                     images.insert(key.clone(), decoded);
@@ -2747,22 +2750,22 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
     }
 }
 
-/// Navigate a single frame inside a `<frameset>` without replacing the
-/// surrounding frameset.
-fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str) {
-    let default_cp = super::nls::ansi(cpu);
-    let clock = emulated_clock(cpu);
-    let (doc_url, _) = split_fragment(resolved_url);
+/// The page a frame shows for `url`: its bytes, the folder its relative
+/// addresses resolve against (empty when it isn't a file) and the address the
+/// frame keeps. A frame always gets a page, so that a link that targets it
+/// finds it: blank without an address, and a notice for a file that can't be
+/// read or a network address.
+fn read_frame_page(cpu: &mut Cpu, url: &str) -> (Vec<u8>, String, String) {
+    let (doc_url, _) = split_fragment(url);
     let lower = doc_url.to_ascii_lowercase();
-    let (raw_bytes, fdir, stored_url): (Vec<u8>, String, String) = if doc_url.is_empty()
-        || lower == "about:blank"
-    {
-        (
+    if doc_url.is_empty() || lower.starts_with("about:") || lower.starts_with("javascript:") {
+        return (
             b"<html><body bgcolor=\"#ffffff\"></body></html>".to_vec(),
             String::new(),
             doc_url.to_string(),
-        )
-    } else if lower.starts_with("http:")
+        );
+    }
+    if lower.starts_with("http:")
         || lower.starts_with("https:")
         || lower.starts_with("ftp:")
         || lower.starts_with("mailto:")
@@ -2777,28 +2780,34 @@ fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str
             ),
             escape_html(doc_url)
         );
-        (page.into_bytes(), String::new(), doc_url.to_string())
-    } else {
-        let win_path = url_to_win_path(doc_url);
-        let dir = parent_dir(&win_path);
-        let bytes = match read_local_file(cpu, &win_path) {
-            Ok(b) => b,
-            Err(_) => format!(
-                "<html><body bgcolor=\"#ffffff\"><font face=\"Arial\" size=\"2\">\
-                     Cannot open: {}</font></body></html>",
-                escape_html(&win_path)
-            )
-            .into_bytes(),
-        };
-        (bytes, dir, win_path)
-    };
+        return (page.into_bytes(), String::new(), doc_url.to_string());
+    }
+    let win_path = url_to_win_path(doc_url, super::nls::ansi(cpu));
+    let dir = parent_dir(&win_path);
+    let bytes = read_local_file(cpu, &win_path).unwrap_or_else(|_| {
+        format!(
+            "<html><body bgcolor=\"#ffffff\"><font face=\"Arial\" size=\"2\">\
+             Cannot open: {}</font></body></html>",
+            escape_html(&win_path)
+        )
+        .into_bytes()
+    });
+    (bytes, dir, win_path)
+}
+
+/// Navigate a single frame inside a `<frameset>` without replacing the
+/// surrounding frameset.
+fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str) {
+    let default_cp = super::nls::ansi(cpu);
+    let clock = emulated_clock(cpu);
+    let (raw_bytes, fdir, stored_url) = read_frame_page(cpu, resolved_url);
     let mut extra_res: Vec<(String, Vec<u8>)> = Vec::new();
     let (ftext, fcp, fcs) = html::decode_bytes_cp(&raw_bytes, default_cp);
     let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
         if fdir.is_empty() {
             return None;
         }
-        let sp = resolve_local_path(&fdir, ssrc);
+        let sp = resolve_local_path(&fdir, ssrc, default_cp);
         let skey = format!("script:{}", sp.to_ascii_lowercase());
         if let Some((_, existing)) = extra_res.iter().find(|(k, _)| *k == skey) {
             return Some(html::decode_bytes_cp(existing, default_cp).0);
@@ -2822,7 +2831,7 @@ fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str
         collect_image_refs(&fdoc.nodes, &mut frefs);
         for isrc in frefs {
             let ikey = isrc.to_ascii_lowercase();
-            let ipath = resolve_local_path(&fdir, &isrc);
+            let ipath = resolve_local_path(&fdir, &isrc, default_cp);
             if let Ok(ibytes) = read_local_file(cpu, &ipath) {
                 if let Some(dec) = render::decode_image(&ibytes) {
                     new_images.push((ikey.clone(), dec));
@@ -2891,7 +2900,7 @@ fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
         if base_dir.is_empty() {
             return None;
         }
-        let sp = resolve_local_path(&base_dir, src);
+        let sp = resolve_local_path(&base_dir, src, default_cp);
         let key = format!("script:{}", sp.to_ascii_lowercase());
         find_res(&key).map(|b| html::decode_bytes_cp(b, default_cp).0)
     });
@@ -2908,11 +2917,11 @@ fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
                     .iter()
                     .find(|(k, _)| *k == fkey)
                     .map(|(_, u)| u.clone())
-                    .unwrap_or_else(|| resolve_local_path(&base_dir, &fsrc));
+                    .unwrap_or_else(|| resolve_local_path(&base_dir, &fsrc, default_cp));
                 let fdir = parent_dir(&fpath);
                 let (ftext, fcp, fcs) = html::decode_bytes_cp(fbytes, default_cp);
                 let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
-                    let sp = resolve_local_path(&fdir, ssrc);
+                    let sp = resolve_local_path(&fdir, ssrc, default_cp);
                     let skey = format!("script:{}", sp.to_ascii_lowercase());
                     find_res(&skey).map(|b| html::decode_bytes_cp(b, default_cp).0)
                 });
@@ -2968,15 +2977,14 @@ fn frame_key_of(el: &html::Element) -> Option<String> {
         .map(str::to_ascii_lowercase)
 }
 
+/// The key and `src` (empty without one) of each frame that has a key.
 fn collect_frame_srcs(nodes: &[html::Node], out: &mut Vec<(String, String)>) {
     for n in nodes {
         if let html::Node::Element(el) = n {
             if el.tag == "frame"
-                && let Some(src) = el.attr("src")
-                && !src.is_empty()
                 && let Some(key) = frame_key_of(el)
             {
-                out.push((key, src.to_string()));
+                out.push((key, el.attr("src").unwrap_or_default().to_string()));
             } else if el.tag == "frameset" {
                 collect_frame_srcs(&el.children, out);
             }
@@ -3169,7 +3177,7 @@ fn escape_html(s: &str) -> String {
 }
 
 /// Resolve `href` relative to `base_url`, preserving `#fragment`.
-pub(crate) fn resolve_url(base_url: &str, href: &str) -> String {
+pub(crate) fn resolve_url(base_url: &str, href: &str, cp: super::nls::CodePage) -> String {
     let trimmed = href.trim();
     if trimmed.is_empty() {
         return base_url.to_string();
@@ -3194,9 +3202,9 @@ pub(crate) fn resolve_url(base_url: &str, href: &str) -> String {
             None => base_url.to_string(),
         };
     }
-    let base_win = url_to_win_path(base_url);
+    let base_win = url_to_win_path(base_url, cp);
     let dir = parent_dir(&base_win);
-    let resolved_path = resolve_local_path(&dir, no_frag);
+    let resolved_path = resolve_local_path(&dir, no_frag, cp);
     match frag {
         Some(f) => format!("{resolved_path}#{f}"),
         None => resolved_path,
@@ -3251,7 +3259,7 @@ pub(crate) fn format_location_url(url: &str, cp: super::nls::CodePage) -> String
     url.to_string()
 }
 
-fn url_to_win_path(url: &str) -> String {
+fn url_to_win_path(url: &str, cp: super::nls::CodePage) -> String {
     let no_frag = url.split('#').next().unwrap_or(url);
     let no_query = no_frag.split('?').next().unwrap_or(no_frag);
     let lower = no_query.to_ascii_lowercase();
@@ -3269,26 +3277,37 @@ fn url_to_win_path(url: &str) -> String {
     } else {
         no_query
     };
-    percent_decode(stripped).replace('/', "\\")
+    percent_decode(stripped, cp).replace('/', "\\")
 }
 
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+/// `s` with its `%XX` escapes replaced by the characters they stand for:
+/// UTF-8 where a run of escapes is that, else the system ANSI code page `cp`,
+/// in which `format_location_url` writes them.
+fn percent_decode(s: &str, cp: super::nls::CodePage) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find('%') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let mut run = Vec::new();
+        while let [b'%', hi, lo, ..] = rest.as_bytes()
+            && let (Some(hi), Some(lo)) = (hex_val(*hi), hex_val(*lo))
         {
-            out.push((hi << 4) | lo);
-            i += 3;
+            run.push((hi << 4) | lo);
+            rest = &rest[3..];
+        }
+        if run.is_empty() {
+            out.push('%');
+            rest = &rest[1..];
             continue;
         }
-        out.push(bytes[i]);
-        i += 1;
+        match std::str::from_utf8(&run) {
+            Ok(text) => out.push_str(text),
+            Err(_) => out.push_str(&String::from_utf16_lossy(&cp.decode(&run))),
+        }
     }
-    html::decode_bytes(&out)
+    out.push_str(rest);
+    out
 }
 
 fn hex_val(b: u8) -> Option<u8> {
@@ -3307,18 +3326,18 @@ fn parent_dir(path: &str) -> String {
     }
 }
 
-pub(crate) fn resolve_local_path(base_dir: &str, rel: &str) -> String {
+pub(crate) fn resolve_local_path(base_dir: &str, rel: &str, cp: super::nls::CodePage) -> String {
     let trimmed = rel.trim();
     if trimmed
         .as_bytes()
         .get(..5)
         .is_some_and(|b| b.eq_ignore_ascii_case(b"file:"))
     {
-        return url_to_win_path(trimmed);
+        return url_to_win_path(trimmed, cp);
     }
     let rel = trimmed.split('#').next().unwrap_or("");
     let rel = rel.split('?').next().unwrap_or("");
-    let rel = percent_decode(rel);
+    let rel = percent_decode(rel, cp);
     if rel.len() >= 2 && rel.as_bytes()[1] == b':' {
         return rel.replace('/', "\\");
     }
@@ -3591,7 +3610,8 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                                 .map(|b| b.url.clone())
                                 .unwrap_or_default()
                         });
-                    let resolved = resolve_url(&frame_base, &href);
+                    let cp = super::nls::ansi(cpu);
+                    let resolved = resolve_url(&frame_base, &href, cp);
                     if resolved.to_ascii_lowercase().starts_with("javascript:") {
                         return task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0);
                     }
@@ -4653,61 +4673,130 @@ mod tests {
 
     #[test]
     fn resolves_relative_and_parent_paths() {
+        use crate::win32::nls::CodePage;
         assert_eq!(
-            resolve_url("C:\\Games\\Links\\links1.html", "links2.html"),
+            resolve_url(
+                "C:\\Games\\Links\\links1.html",
+                "links2.html",
+                CodePage::WESTERN
+            ),
             "C:\\Games\\Links\\links2.html"
         );
         assert_eq!(
-            resolve_local_path("C:\\Games\\Links", "../Grusskarten/online/pfeil1.gif"),
+            resolve_local_path(
+                "C:\\Games\\Links",
+                "../Grusskarten/online/pfeil1.gif",
+                CodePage::WESTERN
+            ),
             "C:\\Games\\Grusskarten\\online\\pfeil1.gif"
         );
         assert_eq!(
-            resolve_url("file:///C:/Games/Lexikon/start.htm", "aragorn.htm#top"),
+            resolve_url(
+                "file:///C:/Games/Lexikon/start.htm",
+                "aragorn.htm#top",
+                CodePage::WESTERN
+            ),
             "C:\\Games\\Lexikon\\aragorn.htm#top"
         );
         assert_eq!(
-            resolve_url("C:\\Games\\Lexikon\\start.htm", "#kapitel3"),
+            resolve_url(
+                "C:\\Games\\Lexikon\\start.htm",
+                "#kapitel3",
+                CodePage::WESTERN
+            ),
             "C:\\Games\\Lexikon\\start.htm#kapitel3"
         );
         assert_eq!(
-            resolve_local_path("C:\\Game\\html", "file:///C:/Game/pics/a.gif"),
+            resolve_local_path(
+                "C:\\Game\\html",
+                "file:///C:/Game/pics/a.gif",
+                CodePage::WESTERN
+            ),
             "C:\\Game\\pics\\a.gif"
         );
         // Non-ASCII names with multi-byte UTF-8 across byte index 5 must not panic.
         assert_eq!(
-            resolve_local_path("C:\\Game", "Straße.gif"),
+            resolve_local_path("C:\\Game", "Straße.gif", CodePage::WESTERN),
             "C:\\Game\\Straße.gif"
         );
         assert_eq!(
-            resolve_url("C:\\Game\\start.htm", "Burgübersicht.htm"),
+            resolve_url(
+                "C:\\Game\\start.htm",
+                "Burgübersicht.htm",
+                CodePage::WESTERN
+            ),
             "C:\\Game\\Burgübersicht.htm"
         );
         assert_eq!(
-            format_location_url(
-                "C:\\Games\\My Dir\\start.htm#sec1",
-                super::super::nls::CodePage::WESTERN
-            ),
+            format_location_url("C:\\Games\\My Dir\\start.htm#sec1", CodePage::WESTERN),
             "file:///C:/Games/My%20Dir/start.htm#sec1"
         );
         assert_eq!(
-            format_location_url(
-                "C:\\WBPROBE\\Straße.htm",
-                super::super::nls::CodePage::WESTERN
-            ),
+            format_location_url("C:\\WBPROBE\\Straße.htm", CodePage::WESTERN),
             "file:///C:/WBPROBE/Stra%DFe.htm"
         );
         assert_eq!(
-            url_to_win_path("file://localhost/C:/Games/Lexikon/start.htm?v=1#top"),
+            url_to_win_path(
+                "file://localhost/C:/Games/Lexikon/start.htm?v=1#top",
+                CodePage::WESTERN
+            ),
             "C:\\Games\\Lexikon\\start.htm"
         );
         assert_eq!(
-            resolve_local_path("C:\\Games\\Links", "/img/a.gif?cache=1"),
+            resolve_local_path("C:\\Games\\Links", "/img/a.gif?cache=1", CodePage::WESTERN),
             "C:\\img\\a.gif"
         );
         // Non-ASCII UTF-8 bytes at byte index 10 must not panic.
         assert_eq!(
-            url_to_win_path("file:///C:/Grußkarten/index.htm"),
+            url_to_win_path("file:///C:/Grußkarten/index.htm", CodePage::WESTERN),
             "C:\\Grußkarten\\index.htm"
+        );
+    }
+
+    #[test]
+    fn location_url_reads_back_in_the_system_code_page() {
+        use crate::win32::nls::CodePage;
+        // The host navigates to the address that get_LocationURL gave it.
+        for (cp, path) in [
+            (1252, "C:\\Spiele\\Stra\u{df}e.htm"),
+            (1251, "C:\\\u{418}\u{433}\u{440}\u{430}\\100% a.htm"),
+            (1250, "C:\\\u{141}\u{f3}d\u{17a}\\a.htm"),
+            (932, "C:\\\u{8868}\u{30bd}\\a.htm"),
+        ] {
+            let cp = CodePage::by_number(cp).unwrap();
+            assert_eq!(url_to_win_path(&format_location_url(path, cp), cp), path);
+        }
+        // UTF-8 escapes are read too, beside a letter that isn't escaped.
+        assert_eq!(
+            url_to_win_path("file:///C:/\u{e4}/Gru%C3%9F%DF%zz%.htm", CodePage::WESTERN),
+            "C:\\\u{e4}\\Gru\u{c3}\u{178}\u{df}%zz%.htm"
+        );
+        assert_eq!(
+            url_to_win_path("file:///C:/Gru%C3%9F.htm", CodePage::WESTERN),
+            "C:\\Gru\u{df}.htm"
+        );
+    }
+
+    #[test]
+    fn frames_without_a_page_are_still_listed() {
+        // A link finds its target by these keys; without one it would
+        // replace the whole frameset.
+        let doc = html::parse(
+            "<frameset cols=100,*><frame src=menu.htm name=Menu>\
+             <frameset rows=*,*><frame name=main><frame src=about:blank name=low>\
+             </frameset></frameset>",
+            |_| None,
+        );
+        let fs = render::find_frameset(&doc.nodes).unwrap();
+        let mut found = Vec::new();
+        collect_frame_srcs(&fs.children, &mut found);
+        let found: Vec<_> = found
+            .iter()
+            .map(|(k, u)| (k.as_str(), u.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [("menu", "menu.htm"), ("main", ""), ("low", "about:blank")]
         );
     }
 

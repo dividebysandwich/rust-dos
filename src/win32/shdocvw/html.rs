@@ -91,11 +91,6 @@ pub fn decode_bytes_cp(bytes: &[u8], default_cp: CodePage) -> (String, u32, u8) 
     (s, cp_num, charset_for_code_page(cp_num))
 }
 
-/// Decode bytes as UTF-8 if valid, otherwise as Windows-1252.
-pub fn decode_bytes(bytes: &[u8]) -> String {
-    decode_bytes_cp(bytes, CodePage::WESTERN).0
-}
-
 /// Map a Windows code page number to a GDI `lfCharSet` value.
 pub fn charset_for_code_page(cp: u32) -> u8 {
     nls::CHARSETS
