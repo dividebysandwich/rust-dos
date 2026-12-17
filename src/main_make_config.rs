@@ -216,8 +216,20 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                 }
                 game.year = make.year.or(info.year).or(game.year);
                 game.publisher = info.publisher.clone();
-                over = recommendation
-                    .usable()
+                // Without a 640x480 beside Windows 95, the old default,
+                // which the profile would pin
+                // (`almanac::without_old_desktop`). Reports always send
+                // the version; without one, the profile's base settings
+                // give it.
+                let version = make
+                    .profile
+                    .base_settings(&platform)
+                    .into_iter()
+                    .rev()
+                    .find(|s| s.key == "win32_version")
+                    .and_then(|s| rust_dos::config::WindowsVersion::parse(&s.value))
+                    .unwrap_or_default();
+                over = almanac::without_old_desktop(recommendation.usable(), version)
                     .into_iter()
                     .map(|s| Setting::new(&s.section, &s.key, &s.value))
                     .collect();

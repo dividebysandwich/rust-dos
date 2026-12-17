@@ -280,8 +280,10 @@ pub struct Config {
     pub win32_version: Option<WindowsVersion>,
     /// The depth of its desktop (`win32_depth`).
     pub win32_depth: Option<DesktopDepth>,
-    /// The size of its desktop (`win32_desktop`).
-    pub win32_desktop: Option<DesktopSize>,
+    /// The size of its desktop (`win32_desktop`): `Some(None)` for
+    /// `auto`, the version's, which a game profile sets over a size the
+    /// configuration file has.
+    pub win32_desktop: Option<Option<DesktopSize>>,
     /// Its system locale (`win32_locale`).
     pub win32_locale: Option<Win32Locale>,
     /// Where it reads the outlines of its TrueType faces (`win32_fonts`).

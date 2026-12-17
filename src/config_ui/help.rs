@@ -356,6 +356,8 @@ impl Item {
             DosHigh => "dos-high",
             Dpmi => "dpmi",
             Win32 => "win32",
+            Win32Version => "win32-version",
+            Win32Desktop => "win32-desktop",
             Win32Depth => "win32-depth",
             Win32SetupList => "win32-setup-list",
             DosVersion => "dos-version",

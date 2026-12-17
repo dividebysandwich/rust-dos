@@ -631,8 +631,8 @@ If the game doesn't start, the
 [log](REFERENCE.md#log-file) says why, and [when a game doesn't
 run](CONFIGURATION.md#when-a-game-doesnt-run) goes through the usual
 causes. A game that wants 256 colours takes `win32_depth=8`, and one that
-wants a 1024x768 desktop takes `win32_desktop=1024x768` (Windows 98 SE's
-is 800x600).
+wants a 1024x768 desktop takes `win32_desktop=1024x768` (the default is
+800x600).
 
 See: [Windows games](CONFIGURATION.md#windows-games),
 [builtin-windows.md](docs/builtin-windows.md).

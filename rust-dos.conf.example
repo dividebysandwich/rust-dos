@@ -289,11 +289,10 @@
 # need them.
 #win32_depth=auto
 # The size of the built-in Windows' desktop, as Display Properties set it
-# on Windows: 640x480, 800x600 or 1024x768. Without the line it is
-# 640x480 under Windows 95 and 800x600 under 98 and 98 SE. Programs that
-# say they need 800x600 or more, such as Fields of Fire, need 800x600
-# under Windows 95.
-#win32_desktop=640x480
+# on Windows: 640x480, 800x600 or 1024x768, or auto, the default: 800x600
+# under Windows 95, 98 and 98 SE. A game that fills the screen only in a
+# 640x480 window needs 640x480.
+#win32_desktop=800x600
 # Where the built-in Windows reads Arial, Times New Roman and Courier New:
 # auto (the default), Windows' own files in the emulated C:\WINDOWS\FONTS,
 # then the computer's fonts folder on Windows and macOS; liberation, the

@@ -483,6 +483,9 @@ against that DLL's results in `undname_vc6.txt`).
   window, a multi-line edit control with the file's text. Started by
   WinExec or CreateProcessA, it is a process of its own and stays open
   after the program that started it ends, as on Windows 98.
+  `WRITE.EXE`, and `WORDPAD.EXE` in C:\Program Files\Accessories, are the
+  same program with WordPad's window and an RTF reader; the boot makes
+  that folder on C: (`boot.rs`).
   `WINHELP.EXE` and `WINHLP32.EXE` are the same message loop around
   WinHelpMain (`user32/winhelp/program.rs`), which opens the help file
   the command line names in WinHelpA's viewer; closing the viewer ends
@@ -515,7 +518,7 @@ against that DLL's results in `undname_vc6.txt`).
 
 All output goes through the emulated video hardware (`screen.rs`):
 
-- **GDI and windows**: one desktop in a mode of the display adapter: 640x480
+- **GDI and windows**: one desktop in a mode of the display adapter: 800x600
   at 32 bits a pixel on a VESA card, and at 16 on a Banshee or Voodoo3,
   which use the card's own modes, set through its registers as 3dfx's driver
   set them. Windows are drawn into it. The raster fonts are drawn from the

@@ -327,9 +327,15 @@ pub fn update_text(
     edit_text(original, drives, home, |lines| {
         let before = entries(baseline, home);
         let mut in_file = None;
-        for (i, ((section, key, value), (_, _, old))) in
+        for (i, ((section, key, mut value), (_, _, old))) in
             entries(settings, home).into_iter().zip(before).enumerate()
         {
+            // A desktop size set back to the version's is `auto` in a game
+            // profile, which then stands over a size the configuration file
+            // has; leaving the line out would let that size through.
+            if key == "win32_desktop" && value.is_none() && old.is_some() {
+                value = Some("auto".to_string());
+            }
             if value != old {
                 set_key(lines, section, key, value.as_deref());
             } else if has_replaced(lines, section, key) {
