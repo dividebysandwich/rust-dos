@@ -305,4 +305,55 @@ mod tests {
         assert_eq!(shown(&mut cpu), [true, true]);
         std::fs::remove_dir_all(&root).unwrap();
     }
+
+    /// Standard Windows 95/98 raster .FON files are shown in C:\WINDOWS\FONTS,
+    /// and AddFontResourceA / RemoveFontResourceA succeed for them (and for
+    /// Arial) by full path and by bare file name.
+    #[test]
+    fn system_raster_fonts_are_shown_and_added_by_path_or_bare_name() {
+        let root = std::env::temp_dir().join(format!("rust-dos-sysfon-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        sync(&mut cpu.bus);
+        show_fonts(&mut cpu.bus);
+        for name in [
+            "VGASYS.FON",
+            "VGAFIX.FON",
+            "VGAOEM.FON",
+            "SSERIFE.FON",
+            "COURE.FON",
+        ] {
+            let path = format!(r"{FONTS_DIR}\{name}");
+            assert!(cpu.bus.disk.is_file(&path), "{path} missing");
+            let data = cpu.bus.disk.file_data(&path).unwrap().read().unwrap();
+            assert!(ne::Module::parse(&data).is_ok(), "{path} is not NE");
+        }
+        let put = |cpu: &mut crate::cpu::Cpu, s: &str| {
+            let addr = 0x2000u32;
+            let mut bytes = s.as_bytes().to_vec();
+            bytes.push(0);
+            cpu.bus.guest_write_bytes(addr, &bytes);
+            addr
+        };
+        for arg in [
+            r"C:\WINDOWS\FONTS\sserife.fon",
+            "sserife.fon",
+            "vgasys.fon",
+            "arial.ttf",
+        ] {
+            let p = put(&mut cpu, arg);
+            assert_eq!(
+                super::super::gdi32::font::add_font_resource(&mut cpu, &[p]),
+                Some(1),
+                "AddFontResourceA({arg})"
+            );
+            assert_eq!(
+                super::super::gdi32::font::remove_font_resource(&mut cpu, &[p]),
+                Some(1),
+                "RemoveFontResourceA({arg})"
+            );
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
