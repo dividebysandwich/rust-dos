@@ -1417,15 +1417,19 @@ pub fn leave_desktop(cpu: &mut Cpu) {
 }
 
 /// Take the desktop off the screen (`leave_desktop`) if only its
-/// background shows there: no window is visible, and no DirectDraw,
-/// Glide or DISPDIB mode is set. A program for the GUI subsystem that
-/// runs for a while has the desktop also before it makes a window
-/// (`win32::show_desktop_for`). When the built-in Windows ends such a
-/// program with a message on DOS's standard error (`win32::say`), the
-/// text screen has to be back first: the desktop's end as the program
-/// goes sets text mode again and would clear the message.
-pub fn leave_bare_desktop(cpu: &mut Cpu) {
-    if !user(cpu).desktop || crate::win32::ddraw::owns_display(cpu) {
+/// background shows there: no window is visible, no DirectDraw, Glide or
+/// DISPDIB mode is set, and no program but `ending` (0 for none) has a
+/// surface in video memory, which the mode sets would clear. A program
+/// for the GUI subsystem that runs for a while has the desktop also
+/// before it makes a window (`win32::show_desktop_for`). When the
+/// built-in Windows ends such a program with a message on DOS's standard
+/// error (`win32::say`), the text screen has to be back first: the
+/// desktop's end as the program goes sets text mode again and would clear
+/// the message.
+pub fn leave_bare_desktop(cpu: &mut Cpu, ending: u32) {
+    use crate::win32::ddraw;
+    if !user(cpu).desktop || ddraw::owns_display(cpu) || ddraw::display::holds_surfaces(cpu, ending)
+    {
         return;
     }
     let state = user(cpu);

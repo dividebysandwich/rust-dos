@@ -694,8 +694,9 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 }
 
 /// Windows went and left `shown` of the screen to paint: the desktop
-/// leaves when none are left and no program for the GUI subsystem runs,
-/// and otherwise what is under them paints there, as when DestroyWindow
+/// leaves when none are left, no program for the GUI subsystem keeps it
+/// (`win32::gui_keeps_desktop`) and no surface is in video memory, and
+/// otherwise what is under them paints there, as when DestroyWindow
 /// hides a window. A GUI program has the desktop as long as it runs,
 /// windows or none (`win32::show_desktop_for`). Windows makes its desktop
 /// as it starts, and it is there under whatever windows there are ("About
@@ -703,7 +704,8 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 /// windows going change nothing on the screen: a Win16 task that destroyed
 /// its window before it ended leaves the other windows as they are.
 fn redraw_after(cpu: &mut Cpu, shown: &Region) {
-    let gui = crate::win32::gui_running(cpu);
+    let kept = crate::win32::gui_keeps_desktop(cpu, 0)
+        || crate::win32::ddraw::display::holds_surfaces(cpu, 0);
     let state = user(cpu);
     // System windows (pid == 0: Progman with its desktop view children,
     // and Message for HWND_MESSAGE) stay until the session ends; ignore
@@ -714,7 +716,7 @@ fn redraw_after(cpu: &mut Cpu, shown: &Region) {
         .skip(1)
         .all(|w| w.as_ref().is_none_or(|w| w.pid == 0));
     if state.desktop {
-        if empty && !gui {
+        if empty && !kept {
             paint::leave_desktop(cpu);
         } else {
             paint::expose(cpu, shown);

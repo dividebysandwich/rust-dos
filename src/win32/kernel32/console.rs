@@ -369,8 +369,7 @@ pub(super) fn free_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         }
     }
     object::objects(cpu).release(id);
-    // The desktop may have waited for it (`win32::show_desktop_for`).
-    cpu.bus.reschedule_timers();
+    crate::win32::text_screen_free(cpu);
     set_error(cpu, 0);
     Some(TRUE)
 }

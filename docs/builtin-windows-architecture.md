@@ -563,8 +563,11 @@ All output goes through the emulated video hardware (`screen.rs`):
   second (`win32::show_desktop_for`), so that a tool that ends by then
   leaves the prompt's text. It waits while the program, or one started
   after it, has a console, which is the DOS screen, or while a DOS
-  program runs. The desktop goes when the last window and the last such
-  program have gone.
+  program runs, and for a second after that, so that a tool's text stays
+  when the program that ran it ends. A desktop without a window on it
+  also goes when a program gets a console. Otherwise it goes when the
+  last window and the last such program have gone. It stays while a
+  program has a surface in video memory, which a mode set would clear.
 - **DirectDraw** (`ddraw/`) in exclusive full-screen mode sets the mode
   the game asks for. Surfaces in video memory are in the card's memory,
   which each process that uses DirectDraw has mapped whole, so `Lock`

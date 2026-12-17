@@ -28,6 +28,7 @@
 //! buffer (or the card's BAR1) is, so that Lock gives it the pixels
 //! themselves.
 
+use super::surface::MEM_VIDEO;
 use super::{DD_OK, DDERR_INVALIDMODE, DDERR_OUTOFVIDEOMEMORY, current_pid, state};
 use crate::cpu::Cpu;
 use crate::win32::memory::{MEM_MAPPED, PAGE, PAGE_READWRITE, SHARED, SYSTEM, USER, WRITABLE};
@@ -165,6 +166,17 @@ pub fn ensure_mode(cpu: &mut Cpu) {
     if !owns_display(cpu) {
         crate::win32::user32::paint::ensure_desktop(cpu);
     }
+}
+
+/// Whether a running program but `ending` (0 for none) has a surface in
+/// video memory, the primary one included, which is lost without a word
+/// to the program if the display goes to text mode and back.
+pub fn holds_surfaces(cpu: &Cpu, ending: u32) -> bool {
+    let win32 = &cpu.bus.win32;
+    let runs = |pid: u32| pid != ending && win32.processes.iter().any(|p| p.id == pid);
+    win32.ddraw.objects.iter().flatten().any(|o| {
+        (o.surface.as_ref()).is_some_and(|s| s.memory == MEM_VIDEO && !s.lost.get()) && runs(o.pid)
+    })
 }
 
 /// The mode DirectDraw set, which is the screen's (USER32's

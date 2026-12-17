@@ -979,12 +979,16 @@ impl Win32 {
         if self.user.desktop || self.ddraw.display.mode.0 != 0 || dosvm::running(self) {
             return None;
         }
-        self.processes
-            .iter()
-            .rev()
-            .take_while(|p| p.console.0.is_none())
+        self.without_console()
             .filter_map(|p| Some(*p.desktop_at).filter(|&at| at != 0))
             .min()
+    }
+
+    /// The programs started after the last one that has a console: those
+    /// that can have the desktop, while the console, the DOS screen,
+    /// isn't in use by a program that they wait for.
+    fn without_console(&self) -> impl Iterator<Item = &Process> {
+        (self.processes.iter().rev()).take_while(|p| p.console.0.is_none())
     }
 
     /// The scale of what the MIDI synthesizer plays (left, right): the
@@ -1792,7 +1796,8 @@ pub(crate) const DESKTOP_SAVED: u16 = 197;
 /// that does its work and ends without a window, such as REGEDIT /s,
 /// leaves the prompt's text as it is. The built-in Windows has no console
 /// window either: a console is the DOS screen, which a program that has
-/// one keeps (`Win32::desktop_waits`).
+/// one keeps (`Win32::desktop_waits`). When it is gone, the second starts
+/// again (`text_screen_free`).
 pub(crate) fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
     let at = cpu.bus.clock.now_micros() + DESKTOP_AFTER;
     // Every program but a console one has an input idle event
@@ -1808,13 +1813,24 @@ pub(crate) fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
 
 /// A program got a console, the DOS screen: a desktop that only shows
 /// its background leaves it (`paint::leave_bare_desktop`), and comes back
-/// when the console is gone, if a GUI program without one still waits
-/// for its first window. It stays for a program with surfaces in video
-/// memory, which the mode sets would clear.
+/// a second after the console is gone, if a GUI program without one still
+/// waits for its first window.
 pub(crate) fn console_attached(cpu: &mut Cpu) {
-    if cpu.bus.win32.ddraw.display.blocks.is_empty() {
-        user32::paint::leave_bare_desktop(cpu);
+    user32::paint::leave_bare_desktop(cpu, 0);
+}
+
+/// A console or a DOS program, which had the text screen, is gone. The
+/// desktop waits a second from now (`show_desktop_for`): a program that
+/// only ran a tool and ends leaves the tool's text at the prompt, and one
+/// that runs several has no mode set between them.
+pub(crate) fn text_screen_free(cpu: &mut Cpu) {
+    let at = cpu.bus.clock.now_micros() + DESKTOP_AFTER;
+    for p in &mut cpu.bus.win32.processes {
+        if p.idle_event.is_some() {
+            *p.desktop_at = at.max(*p.desktop_at);
+        }
     }
+    cpu.bus.reschedule_timers();
 }
 
 /// Whether the desktop's time has come at `now` (`show_desktop_for`).
@@ -1835,13 +1851,18 @@ fn desktop_tick(cpu: &mut Cpu) {
     cpu.bus.guest_paging = saved;
 }
 
-/// Whether a program for the GUI subsystem runs: it keeps the desktop on
-/// the screen, windows or none (`show_desktop_for`).
-pub(crate) fn gui_running(cpu: &Cpu) -> bool {
-    cpu.bus
-        .win32
-        .processes
-        .iter()
+/// Whether a program for the GUI subsystem other than `ending` (0 for
+/// none) keeps the desktop on the screen, windows or none
+/// (`show_desktop_for`). One that a program with a console was started
+/// after doesn't: the console has the screen. Nor does the Win16 process
+/// while it only makes Win32 programs' 16-bit calls, which are there
+/// themselves.
+pub(crate) fn gui_keeps_desktop(cpu: &Cpu, ending: u32) -> bool {
+    let win32 = &cpu.bus.win32;
+    let helps = crate::win16::flat::only_clients(cpu);
+    win32
+        .without_console()
+        .filter(|p| p.id != ending && !(helps && p.id == win32.win16.pid))
         .any(|p| p.idle_event.is_some())
 }
 
@@ -2591,8 +2612,7 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     let process = cpu.bus.win32.processes.remove(index);
     if let Some(console) = process.console.0 {
         cpu.bus.win32.objects.release(console);
-        // The desktop may have waited for it (`desktop_waits`).
-        cpu.bus.reschedule_timers();
+        text_screen_free(cpu);
     }
     // Its views of file mappings go with it.
     cpu.bus.win32.mappings_due = true;
@@ -2852,17 +2872,13 @@ fn not_written_here(
 /// and stays there at the prompt after the program.
 fn say(cpu: &mut Cpu, message: &str) {
     let win32 = &mut cpu.bus.win32;
-    let ending = win32.running;
-    if let Some(p) = win32.processes.get_mut(ending) {
+    let mut ending = 0;
+    if let Some(p) = win32.processes.get_mut(win32.running) {
         *p.desktop_at = 0;
+        ending = p.id;
     }
-    let others = win32
-        .processes
-        .iter()
-        .enumerate()
-        .any(|(i, p)| i != ending && p.idle_event.is_some());
-    if !others {
-        user32::paint::leave_bare_desktop(cpu);
+    if !gui_keeps_desktop(cpu, ending) {
+        user32::paint::leave_bare_desktop(cpu, ending);
     }
     let mut bytes = crate::dosstr::to_bytes(message);
     bytes.extend_from_slice(b"\r\n");
