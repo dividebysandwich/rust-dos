@@ -5,7 +5,7 @@
 use super::draw::{self, Grid};
 use super::item::Item;
 use super::{ConfigUi, Host, Page};
-use crate::config::{self, SettingKey};
+use crate::config::{self, SettingKey, Settings};
 
 /// The columns of the words `draw_origins` writes after a value.
 const WORD: usize = 9;
@@ -14,7 +14,7 @@ const WORD: usize = 9;
 pub(super) enum Origin {
     /// The main configuration's value, or no game plays.
     Main,
-    /// The game's profile sets it.
+    /// The game's profile sets it, or changes it with another setting.
     Game,
     /// Saving will write it into the profile, or take its line out.
     Unsaved,
@@ -221,7 +221,8 @@ impl Item {
 
 impl ConfigUi {
     /// The settings that saving leaves to the main configuration: those
-    /// `follow_configuration` was asked for that weren't changed since.
+    /// `follow_configuration` was asked for that weren't changed since, on
+    /// their rows (`changed`) or outside the window.
     pub(super) fn inherited(&self) -> Vec<SettingKey> {
         let Some(layer) = self
             .profile_layer
@@ -230,7 +231,11 @@ impl ConfigUi {
         else {
             return Vec::new();
         };
-        let changed = config::changed_keys(&self.settings, &layer.base, self.home.as_deref());
+        // Another of the game's settings can limit the main value, which
+        // then isn't the one `following` gave.
+        let home = self.home.as_deref();
+        let followed = config::with_keys_of(&self.settings, &layer.base, &self.inherit, home);
+        let changed = config::changed_keys(&self.settings, &followed, home);
         self.inherit
             .iter()
             .copied()
@@ -255,10 +260,11 @@ impl ConfigUi {
                 let keys = item.keys();
                 if keys.iter().any(|key| unsaved.contains(key)) {
                     Origin::Unsaved
-                } else if keys
-                    .iter()
-                    .any(|k| layer.own.contains(k) || layer.implied.contains(k))
-                {
+                } else if keys.iter().any(|k| {
+                    [&layer.own, &layer.implied, &layer.affected]
+                        .iter()
+                        .any(|set| set.contains(k))
+                }) {
                     Origin::Game
                 } else {
                     Origin::Main
@@ -272,41 +278,65 @@ impl ConfigUi {
     }
 
     /// Whether `item` can be left to the main configuration: the game has
-    /// a value of its own, which isn't what the profile's `windows=` says.
+    /// a value of its own, which nothing else in its profile gives it.
     pub(super) fn can_follow(&self, item: Item) -> bool {
-        self.origin(item) != Origin::Main
-            && self
-                .profile_layer
-                .as_ref()
-                .is_some_and(|l| !item.keys().iter().any(|key| l.implied.contains(key)))
+        self.origin(item) != Origin::Main && self.following(item).is_ok()
+    }
+
+    /// The settings as the game has them once `item` is left to the main
+    /// configuration, or why that changes nothing. Another of the game's
+    /// settings can limit the value: `cpu=386` takes 64 MB of `memsize`.
+    fn following(&self, item: Item) -> Result<Settings, &'static str> {
+        let layer = self
+            .profile_layer
+            .as_ref()
+            .ok_or("No game's profile is running")?;
+        let keys = item.keys();
+        if keys.iter().any(|key| layer.implied.contains(key)) {
+            return Err("windows=builtin in the game's profile sets this");
+        }
+        let home = self.home.as_deref();
+        let settings = config::with_keys_of(&self.settings, &layer.base, &keys, home);
+        let changes = !config::changed_keys(&settings, &self.settings, home).is_empty();
+        if changes || keys.iter().any(|key| layer.own.contains(key)) {
+            return Ok(settings);
+        }
+        let differ = config::changed_keys(&settings, &layer.base, home);
+        if keys.iter().any(|key| differ.contains(key)) {
+            return Err("Another of the game's settings rules out the main value");
+        }
+        Ok(settings)
     }
 
     /// Give `item` the main configuration's value, which it follows from
     /// the next save on.
     pub(super) fn follow_configuration(&mut self, item: Item, host: &mut dyn Host) {
         let keys = item.keys();
-        let Some(layer) = &self.profile_layer else {
+        if self.profile_layer.is_none() || keys.is_empty() {
             return;
-        };
-        if keys.is_empty() {
-            return;
-        }
-        if keys.iter().any(|key| layer.implied.contains(key)) {
-            return self.error("windows=builtin in the game's profile sets this");
         }
         if self.origin(item) == Origin::Main {
             return self.info("This is the main configuration's value already");
         }
-        self.settings =
-            config::with_keys_of(&self.settings, &layer.base, &keys, self.home.as_deref());
-        for key in keys {
-            if !self.inherit.contains(&key) {
-                self.inherit.push(key);
-            }
+        match self.following(item) {
+            Ok(settings) => self.settings = settings,
+            Err(why) => return self.error(why),
         }
+        // `changed` takes the row's settings out of `inherit`.
         self.changed(item, host);
+        self.inherit.extend(keys);
         if self.status.is_none() && self.origin(item) == Origin::Unsaved {
-            self.info("The main configuration's value; F2 takes the game's out of its profile");
+            let home = self.home.as_deref();
+            let base = self.profile_layer.as_ref().map(|layer| &layer.base);
+            let limited = base.is_some_and(|base| {
+                let differ = config::changed_keys(&self.settings, base, home);
+                item.keys().iter().any(|key| differ.contains(key))
+            });
+            self.info(if limited {
+                "F2 takes this out of the profile; another setting limits the main value"
+            } else {
+                "The main configuration's value; F2 takes the game's out of its profile"
+            });
         }
     }
 
@@ -324,22 +354,32 @@ impl ConfigUi {
             return;
         }
         let (start, end) = cols;
-        for (origin, row) in self
-            .origins(items)
-            .into_iter()
-            .skip(self.scroll)
-            .zip(content)
-        {
+        let origins = self.origins(items).into_iter().enumerate();
+        for ((i, origin), row) in origins.skip(self.scroll).zip(content) {
+            // The value being typed has the columns to itself.
+            if self.edit.is_some() && i == self.row {
+                continue;
+            }
             let (color, word) = match origin {
                 Origin::Main => continue,
                 Origin::Game => (draw::OWN, "this game"),
                 Origin::Unsaved => (draw::NOTE, "not saved"),
             };
-            g.recolor(start, row, end - start, draw::BRIGHT, color);
+            // A small picture's rows have no columns for the value.
+            g.recolor(start, row, end.saturating_sub(start), draw::BRIGHT, color);
             let at = end.saturating_sub(WORD);
             if at > start && g.blank(at - 1, row, WORD + 1) {
                 g.text_to(at, row, word, color, end);
             }
+        }
+    }
+
+    /// Another setting is selected: while a game plays, what the status
+    /// line said of the last one makes way for where this one's value
+    /// comes from (`origin_note`).
+    pub(super) fn selected_another(&mut self) {
+        if self.profile_layer.is_some() && self.item().is_some() {
+            self.status = None;
         }
     }
 

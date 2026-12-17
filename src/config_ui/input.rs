@@ -244,6 +244,7 @@ impl ConfigUi {
             self.confirm_sc55 = None;
             self.confirm_glide = None;
             self.hotkeys_page.cancel();
+            self.selected_another();
         }
     }
 
@@ -252,6 +253,7 @@ impl ConfigUi {
         if row != self.row {
             self.row = row;
             self.field = 0;
+            self.selected_another();
         }
     }
 
@@ -321,6 +323,10 @@ impl ConfigUi {
 
     fn setting_key(&mut self, key: UiKey, host: &mut dyn Host) {
         let Some(item) = self.item() else { return };
+        // Before the rows of several, whose fields it takes together.
+        if matches!(key, UiKey::Char('r' | 'R')) {
+            return self.follow_configuration(item, host);
+        }
         // A row of several: Left and Right go to the field beside, Enter
         // lists its values.
         let fields = item.fields(&self.settings);
@@ -391,7 +397,6 @@ impl ConfigUi {
                 Err(e) => self.error(e),
             },
             (UiKey::Enter, Input::Link) => self.open_autoexec(host),
-            (UiKey::Char('r' | 'R'), _) => self.follow_configuration(item, host),
             (UiKey::Delete | UiKey::Backspace, _) if item.clear(&mut self.settings) => self.changed(item, host),
             _ => {}
         }
@@ -512,6 +517,10 @@ impl ConfigUi {
 
     /// Hand changed settings to the emulator and say when they take effect.
     pub(super) fn changed(&mut self, item: Item, host: &mut dyn Host) {
+        // A value picked is the game's own, the main configuration's too
+        // (`follow_configuration`).
+        let keys = item.keys();
+        self.inherit.retain(|key| !keys.contains(key));
         // The right button's hold is the only way into this window once
         // the Hotkeys page left settings_window without a key.
         let hold = self.settings.mouse_menu_hold;

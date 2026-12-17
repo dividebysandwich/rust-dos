@@ -106,7 +106,13 @@ impl ConfigUi {
         self.games = host.games();
         self.active_game = host.active_game();
         self.config_sources = host.config_sources();
-        self.profile_layer = host.profile_layer();
+        let layer = host.profile_layer();
+        // What R did and F2 didn't save went with the run it was done in.
+        let run = |l: &Option<crate::games::ProfileLayer>| l.as_ref().map(|l| l.run.clone());
+        if run(&layer) != run(&self.profile_layer) {
+            self.inherit.clear();
+        }
+        self.profile_layer = layer;
         self.installed = host.installed_programs();
         self.row = self.row.min(self.row_count().saturating_sub(1));
     }

@@ -1458,6 +1458,9 @@ pub struct ActiveGame {
 /// from (`ActiveGame::layer`).
 #[derive(Clone, Debug)]
 pub struct ProfileLayer {
+    /// Which run of which game it is: the game's id, and
+    /// `ActiveGame::programs_before`.
+    pub run: (String, u64),
     /// The settings its profile is laid over.
     pub base: Settings,
     /// Its settings as its profile has them.
@@ -1466,6 +1469,10 @@ pub struct ProfileLayer {
     pub own: Vec<config::SettingKey>,
     /// Those that the profile's `windows=` sets, with or without a line.
     pub implied: Vec<config::SettingKey>,
+    /// Those without a line whose values in `saved` aren't `base`'s all
+    /// the same: the profile's `cpu=386` takes 64 MB of a larger
+    /// `memsize`, say.
+    pub affected: Vec<config::SettingKey>,
 }
 
 /// What a game's start did with the LAN its profile names (`start_lan`).
@@ -1588,11 +1595,16 @@ impl ActiveGame {
     pub fn layer(&self, text: &str) -> ProfileLayer {
         let builtin = config::parse(text, Path::new(""), None).game_windows.as_deref()
             == Some("builtin");
+        let own = config::set_keys(text);
+        let mut affected = config::changed_keys(&self.saved, &self.below, None);
+        affected.retain(|key| !own.contains(key));
         ProfileLayer {
+            run: (self.id.clone(), self.programs_before),
             base: self.below.clone(),
             saved: self.saved.clone(),
-            own: config::set_keys(text),
+            own,
             implied: if builtin { vec![("emulator", "win32")] } else { Vec::new() },
+            affected,
         }
     }
 

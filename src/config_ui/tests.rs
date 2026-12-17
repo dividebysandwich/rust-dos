@@ -4298,3 +4298,169 @@ fn r_keeps_the_windows_that_the_profile_asks_for() {
     assert!(status(&ui).1, "{:?}", status(&ui));
     assert!(ui.settings == before);
 }
+
+/// The row takes Left, Right and Enter for its fields, and dropped R.
+#[test]
+fn r_leaves_a_row_of_several_to_the_configuration() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "[sound]\nirq=5\n", "[sound]\nirq=7\n");
+    ui.show_page(Page::Sound);
+    ui.row = ui.items().iter().position(|&i| i == Item::SbPorts).unwrap();
+    assert!(ui.can_follow(Item::SbPorts), "the key hints offer R");
+    ui.key(UiKey::Char('r'), &mut host);
+    assert_eq!(ui.settings.sound.sb.irq, 5);
+    ui.key(UiKey::Save, &mut host);
+    assert!(host.inherited.last().unwrap().contains(&("sound", "irq")));
+}
+
+/// The word would look like a part of the value being typed.
+#[test]
+fn the_value_being_typed_has_no_word_in_its_field() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.edit.is_some());
+    let mut g = Grid::new(76, 8);
+    g.text(27, 0, "10000", super::draw::BRIGHT);
+    let items = ui.items();
+    ui.scroll = 0;
+    ui.draw_origins(&mut g, 0..4, &items, (27, 62));
+    let typed: String = (27..62).map(|c| g.cell(c, 0) as char).collect();
+    assert_eq!(typed.trim_end(), "10000");
+}
+
+/// A picture 200 pixels wide leaves the values no columns, and the width
+/// of the marks went below zero.
+#[test]
+fn the_marks_fit_a_small_picture() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\n");
+    for width in (160..330).step_by(8) {
+        ui.draw(&mut Frame::new(width, 200));
+    }
+}
+
+/// The status line kept what R or F2 had said of the row before, so it
+/// said nothing of where the next one's value comes from.
+#[test]
+fn the_status_line_tells_of_the_row_selected() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\nems=false\n");
+    let row = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item).unwrap();
+    for key in [UiKey::Char('r'), UiKey::Save] {
+        ui.row = row(&ui, Item::Cycles);
+        ui.key(key, &mut host);
+        assert_ne!(status(&ui).0, "");
+        while ui.row < row(&ui, Item::Ems) {
+            ui.key(UiKey::Down, &mut host);
+        }
+        assert_eq!(status(&ui).0, "", "{key:?}");
+        assert!(ui.origin_note().is_some());
+    }
+}
+
+/// Another game whose profile has the configuration's value on a line of
+/// its own lost the line at the next F2.
+#[test]
+fn r_holds_for_the_game_it_was_pressed_in() {
+    let base = "[emulator]\ncycles=3000\n";
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    ui.close();
+    let (settings, mut next) = layer(base, "[emulator]\ncycles=3000\n");
+    next.run.0 = "next".into();
+    host.layer = Some(next);
+    ui.open(&settings, Some("/cfg/games/next.conf".into()), &host);
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[]);
+}
+
+/// The profile keeps a value picked by hand, the configuration's too.
+#[test]
+fn a_value_picked_after_r_stays_in_the_profile() {
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncycles=3000\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    let pressed = [UiKey::Char('r'), UiKey::Right, UiKey::Left];
+    keys(&mut ui, &mut host, &pressed);
+    assert_eq!(ui.settings.cycles, crate::timer::CpuSpeed::Fixed(3000));
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[]);
+}
+
+/// The BIOS setup saves the settings as the window has them, R's too.
+#[test]
+fn the_setup_leaves_what_r_did_to_the_configuration() {
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncycles=3000\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    let settings = ui.settings.clone();
+    ui.close();
+    ui.open_setup(&settings, Some("/cfg/games/keen.conf".into()), &host);
+    keys(&mut ui, &mut host, &[UiKey::F10, UiKey::Enter]);
+    assert_eq!(host.inherited.last().unwrap(), &[("emulator", "cycles")]);
+}
+
+/// A profile that sets nothing changes nothing, whatever the
+/// configuration has: a value that came out of `prepare` different would
+/// be marked as the game's.
+#[test]
+fn a_profile_without_settings_marks_no_rows() {
+    let start = Settings::default();
+    let drives = FakeHost::new().drives;
+    let frontend = ConfigUi::new().frontend;
+    let mut wrong = Vec::new();
+    for item in PAGES.iter().flat_map(|p| p.items().iter().copied()) {
+        for base in item.choices(&start, &drives, frontend) {
+            let text = crate::config::update_text("", &start, &base, &[], None);
+            let (_, layer) = layer(&text, "");
+            if !layer.affected.is_empty() {
+                wrong.push(format!("{item:?}: {:?}", layer.affected));
+            }
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A 386 takes 64 MB, so a game that has one changes a larger `memsize`
+/// of the configuration with no line for it.
+#[test]
+fn a_value_another_of_the_game_s_settings_changes_is_the_game_s() {
+    use super::origin::Origin;
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncpu=pentium\nmemsize=128\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncpu=386\n");
+    assert_eq!(ui.settings.memsize, Some(64));
+    assert_eq!(ui.origins(&[Item::Memsize]), [Origin::Game]);
+    ui.row = ui.items().iter().position(|&i| i == Item::Memsize).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    assert!(status(&ui).1, "{:?}", status(&ui));
+    assert_eq!(ui.settings.memsize, Some(64));
+}
+
+/// R refused a value that another of the game's settings limits, and the
+/// profile's own line for it could only go in a text editor.
+#[test]
+fn r_takes_out_a_line_whose_main_value_the_game_can_t_have() {
+    use super::origin::Origin;
+    const MEMSIZE: crate::config::SettingKey = ("emulator", "memsize");
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncpu=pentium\nmemsize=128\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncpu=386\nmemsize=32\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Memsize).unwrap();
+    assert!(ui.can_follow(Item::Memsize));
+    ui.key(UiKey::Char('r'), &mut host);
+    // What the next start gives without the line.
+    assert_eq!(ui.settings.memsize, Some(64));
+    assert_eq!(ui.origins(&[Item::Memsize]), [Origin::Unsaved]);
+    assert!(!status(&ui).1, "{:?}", status(&ui));
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[MEMSIZE]);
+}

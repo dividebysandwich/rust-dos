@@ -511,6 +511,28 @@ fn a_profile_leaves_a_setting_to_the_configuration_again() {
     assert_eq!(again.settings.cycles, base.cycles);
 }
 
+/// Reading a file leaves out a card on another's ports, which the
+/// settings window only warns of: R on any row turned the card off.
+#[test]
+fn taking_a_setting_leaves_cards_that_clash_as_they_are() {
+    let cycles = crate::timer::CpuSpeed::Fixed(10_000);
+    let mut settings = Settings { cycles, ..Settings::default() };
+    settings.sound.gus.enabled = true;
+    settings.sound.gus.base = settings.sound.sb.base;
+    settings.sound.adlibgold_installed = true;
+    settings.sound.adlibgold.base = settings.sound.sb.base;
+    let mut base = Settings::default();
+    base.sound.gus.enabled = false;
+    let new = with_keys_of(&settings, &base, &[("emulator", "cycles")], None);
+    let mut expected = settings.clone();
+    expected.cycles = base.cycles;
+    assert_eq!(new, expected);
+    // The cards' own settings are taken like any other.
+    let keys = [("sound", "gus"), ("sound", "adlibgold")];
+    let new = with_keys_of(&settings, &base, &keys, None);
+    assert!(!new.sound.gus.enabled && !new.sound.adlibgold_installed);
+}
+
 /// A game's CONFIG -SET would otherwise leave the modem without the
 /// configuration file's numbers.
 #[test]

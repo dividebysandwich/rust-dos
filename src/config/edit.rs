@@ -283,6 +283,18 @@ pub fn with_keys_of(
     let mut new = Settings::from_config(&parse(&text, Path::new(""), home));
     // Not among `entries`.
     new.serial.phonebook = settings.serial.phonebook.clone();
+    // Reading a file leaves out an Ultrasound or an AdLib Gold on another
+    // card's ports (`SoundConfig::check`). `settings` can have one, which
+    // the settings window only warns of.
+    let sound = |key| {
+        if keys.contains(&(Section::Sound.name(), key)) {
+            &base.sound
+        } else {
+            &settings.sound
+        }
+    };
+    new.sound.gus.enabled = sound("gus").gus.enabled;
+    new.sound.adlibgold_installed = sound("adlibgold").adlibgold_installed;
     new
 }
 

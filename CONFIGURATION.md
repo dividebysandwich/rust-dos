@@ -291,8 +291,10 @@ writes it into the profile. The others come from the base. With such a
 setting selected, the line at the bottom says what the base has, and
 **R** gives the setting that value. F2 then comments out the setting's
 line in the profile, so the game follows the base for it again. **R**
-can't change `win32` where the profile's `windows=builtin` sets it. The
-Hotkeys and Achievements pages don't mark their rows.
+can't undo what another line of the profile does: `windows=builtin`
+still sets `win32`, and `cpu=386` still takes at most 64 MB of the
+base's `memsize`. The Hotkeys and Achievements pages don't mark their
+rows.
 
 While a profile runs, F2 saves settings you changed to that profile and
 leaves its drive list alone. Otherwise F2 saves the settings of every

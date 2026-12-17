@@ -256,8 +256,15 @@ impl Machine {
                         let dir = file.parent().unwrap_or(Path::new(".")).to_path_buf();
                         self.game.as_mut().unwrap().base = base.clone();
                         let home = content::home();
-                        games::prepare(&id, &base, &text, &dir, home.as_deref())
-                            .map(|prepared| content::frontend_settings(prepared.settings))
+                        games::prepare(&id, &base, &text, &dir, home.as_deref()).map(|prepared| {
+                            let settings = content::frontend_settings(prepared.settings);
+                            // The options are below the profile: what they
+                            // change isn't for F2 to save into it.
+                            let game = self.game.as_mut().unwrap();
+                            game.below = base;
+                            game.saved = settings.clone();
+                            settings
+                        })
                     }
                     None => Ok(base),
                 }
