@@ -224,6 +224,13 @@ fn a_failed_upscaler_with_a_broken_look_leaves_the_plain_picture() {
         ..settings.clone()
     };
     assert!(display.apply(&broken).unwrap_err().contains("injected look"));
+    // Turning the upscaler off and on says nothing more about the look.
+    let off = Settings {
+        upscaler: Upscaler::None,
+        ..broken.clone()
+    };
+    display.apply(&off).unwrap();
+    display.apply(&broken).unwrap();
     let Output::Gl(gl) = &mut display.out else {
         unreachable!()
     };

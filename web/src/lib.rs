@@ -1445,9 +1445,10 @@ impl Host for PageHost<'_> {
     /// `monochrome` say (see `Machine::aspect`).
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let old = std::mem::replace(self.settings, new.clone());
-        let looks = (new.upscaler, new.shader);
-        let changed = looks != (old.upscaler, old.shader);
-        if changed && looks != (Upscaler::None, Shader::None) && !self.shaders {
+        // Turning one of the two off needs no WebGL 2, whatever the other is.
+        let wanted = new.upscaler != old.upscaler && new.upscaler != Upscaler::None
+            || new.shader != old.shader && new.shader != Shader::None;
+        if wanted && !self.shaders {
             return Err("CRT shaders and upscalers need WebGL 2, which this browser doesn't have"
                 .to_string());
         }
@@ -1992,6 +1993,24 @@ mod tests {
         assert_ne!(expected.overlay.rgba, previous);
         assert_picture(&m.xbrz_frame.overlay, &expected.overlay, "resumed overlay");
         assert_eq!(m.shader_revision(), revision);
+    }
+
+    /// An error for the CRT look that stays would end `apply` before the
+    /// speed of a game whose profile turns the upscaler off.
+    #[test]
+    fn turning_the_upscaler_off_without_webgl_applies_the_rest() {
+        let text = "[emulator]\nupscaler=xbrz\nshader=crt\ncycles=3000\n";
+        let mut m = Machine::new(text, "");
+        m.set_shaders_available(false);
+        let off = Settings {
+            upscaler: Upscaler::None,
+            cycles: CpuSpeed::Fixed(9000),
+            ..m.settings.clone()
+        };
+        m.with_ui(|_, host| host.apply(&off)).unwrap();
+        assert_eq!(m.cpu.bus.clock.cycles_per_ms(), 9000);
+        let on = Settings { upscaler: Upscaler::Xbrz, ..off };
+        assert!(m.with_ui(|_, host| host.apply(&on)).is_err());
     }
 
     #[test]

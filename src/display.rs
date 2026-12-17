@@ -350,20 +350,28 @@ impl<'a> Display<'a> {
         }
         let looks = (settings.upscaler, settings.shader);
         if (looks, settings.filter) != ((self.upscaler, self.shader), self.filter) {
-            let new_look = looks != (self.upscaler, self.shader);
+            // Only the one chosen now is worth an error, which ends the
+            // host's `apply` before the settings after the picture's.
+            let new_upscaler = settings.upscaler != self.upscaler;
+            let new_shader = settings.shader != self.shader;
             (self.upscaler, self.shader) = looks;
             self.filter = settings.filter;
             match &mut self.out {
                 Output::Gl(gl) => {
-                    if let Err(e) = gl.select(self.upscaler, self.shader, self.filter)
-                        && new_look
+                    let selected = gl.select(self.upscaler, self.shader, self.filter);
+                    let failed = new_upscaler && gl.upscaler() != self.upscaler
+                        || new_shader && gl.active() != self.shader;
+                    if let Err(e) = selected
+                        && failed
                     {
                         problem = Some(e);
                     }
                 }
                 Output::Sdl { texture, .. } => {
                     set_scale_mode(texture, self.filter);
-                    if new_look && looks != (Upscaler::None, Shader::None) {
+                    if new_upscaler && self.upscaler != Upscaler::None
+                        || new_shader && self.shader != Shader::None
+                    {
                         problem = Some(
                             "CRT shaders and upscalers need OpenGL 3, which isn't available here"
                                 .to_string(),
