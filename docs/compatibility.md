@@ -53,18 +53,22 @@ the game picked: what players wrote, red reports' too, newest first.
 
 ## Sharing your settings
 
-A report sends all of a game's settings at once, so you never copy them
+A report sends the machine's settings all at once, so you never copy them
 line by line. There are three ways:
 
-* **In Rust-DOS**, right after playing: press **Ctrl+F12** and choose
+* **In Rust-DOS**, while the game runs: press **Ctrl+F12** and choose
   *Report settings to Almanac* on the Emulator page. Pick how the game ran
   with the arrow keys, add notes if you like, and press **Enter** on the
-  game. It sends the settings as they are now.
+  game. It sends the settings as they are now, so report before you quit a
+  game started from its profile or with `almanac_auto`: once it ends, your
+  own settings are back.
 * **On the website**, from a configuration file: find the game on
   [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
   it runs*, and give the form the game's `.conf` file or paste all of its
-  text. The form picks out the settings it takes and skips the rest. Add a
-  game that isn't there yet with *New game* first.
+  text. The form fills in the settings it takes and skips the rest. Pick
+  how the game ran and submit it. Add a game that isn't there yet with *New
+  game* first. The RetroArch core and the browser version have no *Report
+  settings to Almanac*, so there this is the way.
 * **From the command line**, without starting the game: `rust-dos report`
   sends the settings of a [game
   profile](../CONFIGURATION.md#game-profiles) or a configuration file.
@@ -75,17 +79,20 @@ line by line. There are three ways:
   ```
 
   It reports that the game runs great unless `--rating yellow` or
-  `--rating red` says otherwise, and `--dry-run` shows what it would send.
-  [Reporting a game to the
+  `--rating red` says otherwise. `--dry-run` prints the game and the
+  settings it would report, and sends no report. [Reporting a game to the
   almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
   options.
 
 A report carries the machine's settings, your rating and notes, and the
-game's name, year and publisher. The first and last ways also send the
-program's file name, size and checksums, by which Rust-DOS recognises the
-game for the next player. Your drives, paths and commands are never sent.
-When the settings come from a game's profile, its `uuid` goes along, and
-reporting the same game again replaces your earlier report.
+game's name, year and publisher. The first and last ways also send
+Rust-DOS's version, whether the program is a DOS or a Windows one, and its
+file name, size and checksums, by which Rust-DOS recognises the game for
+the next player. Your drives, paths and commands are never sent. A game
+profile's `uuid` goes along, and reporting the same game from it again
+replaces your earlier report. The first and last ways give a profile
+without a `uuid` one; on the website, each report from such a profile is a
+new one.
 
 ## What this page adds
 
@@ -2515,7 +2522,7 @@ locale with `almanac_auto`.
 ### Installer archives
 
 These games' InstallShield archives were unpacked by
-[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installshield-installers),
+[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installer-archives),
 which reads them as a profile's
 [`[install]` section](../CONFIGURATION.md#unpacking-the-installer) does,
 with every file the same as Unshield's or idecomp's:

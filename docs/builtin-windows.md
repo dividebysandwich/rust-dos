@@ -75,7 +75,7 @@ describes:
   InstallShield 3 archives. The registry keys come from a `.reg` file
   beside the profile. On the host, `rust-dos unpack` lists or extracts
   the same archives
-  ([Unpacking InstallShield installers](../CONFIGURATION.md#unpacking-installshield-installers)).
+  ([Unpacking InstallShield installers](../CONFIGURATION.md#unpacking-installer-archives)).
 - **Copy an installed game** from Windows 98, with its registry keys in
   a `.reg` file. This works whatever the installer.
 
