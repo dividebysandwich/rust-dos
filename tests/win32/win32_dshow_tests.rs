@@ -872,6 +872,137 @@ fn a_multimedia_streams_graph_completes_at_the_streams_end() {
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+const IID_IMEDIA_SEEKING: [u8; 16] = guid(
+    0x36B7_3880,
+    0xC2C8,
+    0x11CF,
+    [0x8B, 0x46, 0x00, 0x80, 0x5F, 0x6C, 0xEF, 0x60],
+);
+const TIME_FORMAT_FRAME: [u8; 16] = guid(
+    0x7B78_5570,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
+const TIME_FORMAT_MEDIA_TIME: [u8; 16] = guid(
+    0x7B78_5574,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
+const SEEKING_IS_FORMAT_SUPPORTED: i32 = 20;
+const SEEKING_QUERY_PREFERRED_FORMAT: i32 = 24;
+const SEEKING_GET_TIME_FORMAT: i32 = 28;
+const SEEKING_IS_USING_TIME_FORMAT: i32 = 32;
+const SEEKING_SET_TIME_FORMAT: i32 = 36;
+const SEEKING_GET_DURATION: i32 = 40;
+const SEEKING_GET_CURRENT_POSITION: i32 = 48;
+const SEEKING_CONVERT_TIME_FORMAT: i32 = 52;
+const SEEKING_SET_POSITIONS: i32 = 56;
+const AM_SEEKING_ABSOLUTE_RETURN: u32 = 0x09;
+
+const G_IID_SEEKING: u32 = 0x300;
+const G_FMT_FRAME: u32 = 0x310;
+const G_FMT_MEDIA: u32 = 0x320;
+const SEEKING: u32 = 0x330;
+const FMT_OUT: u32 = 0x340;
+const POS64: u32 = 0x350;
+
+/// SWAT 3 GOTY's intro player (#4383): a multimedia stream opens an AVI,
+/// retrieves its filter graph via GetFilterGraph, queries IMediaSeeking,
+/// and switches to TIME_FORMAT_FRAME to query duration and seek by frame.
+#[test]
+fn a_multimedia_streams_graph_seeks_in_frames() {
+    let mut d = stream_graph_data();
+    d[G_IID_SEEKING as usize..G_IID_SEEKING as usize + 16].copy_from_slice(&IID_IMEDIA_SEEKING);
+    d[G_FMT_FRAME as usize..G_FMT_FRAME as usize + 16].copy_from_slice(&TIME_FORMAT_FRAME);
+    d[G_FMT_MEDIA as usize..G_FMT_MEDIA as usize + 16].copy_from_slice(&TIME_FORMAT_MEDIA_TIME);
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 6, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_SEEKING), Ptr(SEEKING)];
+        method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+
+        // Both TIME_FORMAT_MEDIA_TIME and TIME_FORMAT_FRAME are supported.
+        let is_sup = (SEEKING, SEEKING_IS_FORMAT_SUPPORTED);
+        let is_use = (SEEKING, SEEKING_IS_USING_TIME_FORMAT);
+        method(a, l, fail, 10, is_sup, &[Ptr(G_FMT_MEDIA)], S_OK)?;
+        method(a, l, fail, 11, is_sup, &[Ptr(G_FMT_FRAME)], S_OK)?;
+        method(a, l, fail, 12, is_use, &[Ptr(G_FMT_MEDIA)], S_OK)?;
+        method(a, l, fail, 13, is_use, &[Ptr(G_FMT_FRAME)], S_FALSE)?;
+
+        // Switch to TIME_FORMAT_FRAME while stopped.
+        let set_fmt = (SEEKING, SEEKING_SET_TIME_FORMAT);
+        method(a, l, fail, 14, set_fmt, &[Ptr(G_FMT_FRAME)], S_OK)?;
+        method(a, l, fail, 15, is_use, &[Ptr(G_FMT_FRAME)], S_OK)?;
+        method(a, l, fail, 16, is_use, &[Ptr(G_FMT_MEDIA)], S_FALSE)?;
+        method(a, l, fail, 17, (SEEKING, SEEKING_GET_TIME_FORMAT), &[Ptr(FMT_OUT)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(FMT_OUT)))?;
+        expect(a, fail, 18, 0x7B78_5570)?;
+        let pref = (SEEKING, SEEKING_QUERY_PREFERRED_FORMAT);
+        method(a, l, fail, 19, pref, &[Ptr(FMT_OUT)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(FMT_OUT)))?;
+        expect(a, fail, 20, 0x7B78_5574)?;
+
+        // Duration is 12 frames.
+        method(a, l, fail, 21, (SEEKING, SEEKING_GET_DURATION), &[Ptr(POS64)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 22, 12)?;
+
+        // Seek to frame 6 with AM_SEEKING_ReturnTime: writes back REFERENCE_TIME
+        // (2_400_000 * 100 ns), while GetCurrentPosition returns 6 frames.
+        a.mov(dword_ptr(l.at(POS64)), 6u32)?;
+        a.mov(dword_ptr(l.at(POS64 + 4)), 0u32)?;
+        let args = [Ptr(POS64), Imm(AM_SEEKING_ABSOLUTE_RETURN), Imm(0), Imm(0)];
+        method(a, l, fail, 23, (SEEKING, SEEKING_SET_POSITIONS), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 24, 2_400_000)?;
+        let get_cur = (SEEKING, SEEKING_GET_CURRENT_POSITION);
+        method(a, l, fail, 25, get_cur, &[Ptr(POS64)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 26, 6)?;
+
+        // ConvertTimeFormat: frame 6 (NULL = active format) -> media time,
+        // and media time 2_400_000 -> frame 6.
+        let conv = (SEEKING, SEEKING_CONVERT_TIME_FORMAT);
+        let args = [Ptr(POS64), Ptr(G_FMT_MEDIA), Imm(6), Imm(0), Imm(0)];
+        method(a, l, fail, 27, conv, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 28, 2_400_000)?;
+        let args = [Ptr(POS64), Imm(0), Imm(2_400_000), Imm(0), Ptr(G_FMT_MEDIA)];
+        method(a, l, fail, 29, conv, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 30, 6)?;
+
+        // While running, SetTimeFormat on an AMMultiMediaStream graph succeeds
+        // on Windows 98 SE (fixtures/probe-dshow-seeking/results-win98se-86box.txt).
+        method(a, l, fail, 31, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 32, set_fmt, &[Ptr(G_FMT_MEDIA)], S_OK)?;
+        method(a, l, fail, 33, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+
+        method(a, l, fail, 34, (CONTROL, RELEASE), &[], 3)?;
+        method(a, l, fail, 35, (SEEKING, RELEASE), &[], 2)?;
+        method(a, l, fail, 36, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 37, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-seeking", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 // A renderer filter of the program's own, as Omikron's "Psygnosis
 // Renderer" is: the places in its program's data.
 const R_IID_MEM_INPUT: u32 = 0x40;

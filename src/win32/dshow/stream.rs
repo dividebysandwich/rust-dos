@@ -19,7 +19,8 @@
 //! The graph GetFilterGraph gives is the stream's own, as the filter
 //! graph manager the stream manages is on Windows (graph.rs): its
 //! IBasicAudio sets the volume and balance the default renderer plays
-//! the sound at, its IMediaControl runs and stops the stream, and its
+//! the sound at, its IMediaControl runs and stops the stream, its
+//! IMediaSeeking and IMediaPosition query and seek the stream, and its
 //! IMediaEventEx gets EC_COMPLETE at the stream's end. Its other
 //! interfaces answer as an empty graph's do.
 //!
@@ -673,6 +674,53 @@ pub(super) fn ended(cpu: &mut Cpu, id: u32) -> bool {
     multi(cpu, id).is_some_and(|m| m.ended)
 }
 
+/// The media opened on the multimedia stream `id`, if any.
+pub(super) fn stream_media(cpu: &mut Cpu, id: u32) -> Option<Arc<Media>> {
+    media(cpu, id)
+}
+
+/// Current stream time in 100-nanosecond units for the multimedia stream `id`.
+pub(super) fn current_time(cpu: &mut Cpu, id: u32) -> u64 {
+    let now = cpu.bus.clock.now_micros();
+    multi(cpu, id).map_or(0, |m| time_at(m, now))
+}
+
+/// Seeks the multimedia stream `id` to `t` (in 100-nanosecond units),
+/// clamped to the media length so frame and audio byte offsets stay in range.
+pub(super) fn seek_to(cpu: &mut Cpu, id: u32, t: u64) -> Result<(), u32> {
+    let Some(media) = media(cpu, id) else {
+        return Err(MS_E_NOSTREAM);
+    };
+    let max_t = media.length_ms() as u64 * UNITS_MS;
+    let t = t.min(max_t);
+    let running = multi(cpu, id).is_some_and(|m| m.started.is_some());
+    halt(cpu, id);
+    let (event, streams) = {
+        let Some(m) = multi(cpu, id) else {
+            return Err(E_POINTER);
+        };
+        m.pos = t;
+        m.ended = false;
+        (m.end_event.1, m.streams.clone())
+    };
+    super::reset_event(cpu, event);
+    let frame = media.frame_at(t / UNITS_MS);
+    for s in streams {
+        if let Some(v) = video(cpu, s) {
+            v.next = frame;
+        }
+        if let Some(a) = audio(cpu, s)
+            && let Some((f, _)) = &media.audio
+        {
+            a.at = audio_offset(f, t) as u32;
+        }
+    }
+    if running {
+        run(cpu, id)?;
+    }
+    Ok(())
+}
+
 /// The default renderer's volume and balance (`Multi::gain`).
 pub(super) fn gain(cpu: &mut Cpu, id: u32) -> (i32, i32) {
     multi(cpu, id).map_or((0, 0), |m| *m.gain)
@@ -771,35 +819,7 @@ pub fn seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
     let t = (args[2] as u64) << 32 | args[1] as u64;
     let t = (t as i64).max(0) as u64;
-    let Some(media) = media(cpu, id) else {
-        return Some(MS_E_NOSTREAM);
-    };
-    let running = multi(cpu, id).is_some_and(|m| m.started.is_some());
-    halt(cpu, id);
-    let (event, streams) = {
-        let Some(m) = multi(cpu, id) else {
-            return Some(E_POINTER);
-        };
-        m.pos = t;
-        m.ended = false;
-        (m.end_event.1, m.streams.clone())
-    };
-    super::reset_event(cpu, event);
-    let frame = media.frame_at(t / UNITS_MS);
-    for s in streams {
-        if let Some(v) = video(cpu, s) {
-            v.next = frame;
-        }
-        if let Some(a) = audio(cpu, s)
-            && let Some((f, _)) = &media.audio
-        {
-            a.at = audio_offset(f, t) as u32;
-        }
-    }
-    if running {
-        hr!(run(cpu, id));
-    }
-    Some(S_OK)
+    Some(seek_to(cpu, id, t).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMultiMediaStream::GetEndOfStreamEventHandle(this, out).

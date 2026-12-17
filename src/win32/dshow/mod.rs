@@ -198,6 +198,13 @@ pub const CLSID_MPEG_VIDEO_CODEC: Guid = guid(
     0x11CE,
     [0x9B, 0xD9, 0x00, 0x00, 0xE2, 0x02, 0x59, 0x9C],
 );
+pub const TIME_FORMAT_NONE: Guid = guid(0, 0, 0, [0; 8]);
+pub const TIME_FORMAT_FRAME: Guid = guid(
+    0x7B78_5570,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
 pub const TIME_FORMAT_MEDIA_TIME: Guid = guid(
     0x7B78_5574,
     0x8C82,
@@ -398,9 +405,9 @@ static QUARTZ_APIS: &[Api] = &[
     method("Seeking_GetCapabilities", 2, graph::get_capabilities),
     method("Seeking_CheckCapabilities", 2, graph::check_capabilities),
     method("Seeking_IsFormatSupported", 2, graph::is_format_supported),
-    method("Seeking_QueryPreferredFormat", 2, graph::get_time_format),
+    method("Seeking_QueryPreferredFormat", 2, graph::query_preferred_format),
     method("Seeking_GetTimeFormat", 2, graph::get_time_format),
-    method("Seeking_IsUsingTimeFormat", 2, graph::is_format_supported),
+    method("Seeking_IsUsingTimeFormat", 2, graph::is_using_time_format),
     method("Seeking_SetTimeFormat", 2, graph::set_time_format),
     method("Seeking_GetDuration", 2, graph::get_duration),
     method("Seeking_GetStopPosition", 2, graph::get_stop_position),
