@@ -964,12 +964,12 @@ and Magic:
 * `2xsai`: 2xSaI follows diagonal lines too, and blends each pixel with its
   neighbours, for a softer picture.
 
-![Civilization's title with each upscaler, alone and under a CRT shader](docs/evidence/upscalers/civilization.jpg)
+![Civilization's title: the original, 2xSaI and xBRZ, without and with a CRT shader](docs/evidence/upscalers/civilization.jpg)
 
-Civilization's title screen at twice its size, with `none`, `xbrz` and
-`2xsai` from left to right, without a shader in the top row and with
-`shader=crt` below. xBRZ keeps the letters' flat colours and sharp
-edges, and 2xSaI blends them with their neighbours.
+Civilization's title screen, the same part of the same frame: the game's
+own pixels, then 2xSaI and xBRZ, without a shader and under
+`shader=crt`. xBRZ keeps the letters' flat colours and sharp edges, and
+2xSaI blends them with their neighbours.
 
 An upscaler recovers the original pixels of doubled VGA modes before
 scaling. The `scale` setting still controls the window's size
