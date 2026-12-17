@@ -7,14 +7,14 @@ returned. The built-in table had 49 messages, without that one, so the
 setup read through a pointer that was never set and crashed.
 
 `sysmsg.c` calls `FormatMessageA` with FORMAT_MESSAGE_FROM_SYSTEM and
-FORMAT_MESSAGE_IGNORE_INSERTS, language 0, for every id of 23 ranges of
-64K ids: the Win32 errors (0 to FFFFh), and the HRESULTs whose high word
-is 8000h to 800Fh, 8010h, 0003h, 0004h, 0008h, 4000h or C000h. `C:\PRB\SYSMSG.TXT` has a line for each message there is: its id,
-its length and the FNV-1a hash of its bytes, then each range's count.
-After those come single calls: an id without a message, into a buffer
-and with FORMAT_MESSAGE_ALLOCATE_BUFFER, and message 31 in eight
-languages. Run as `SYSTEXT.EXE` it writes the texts to
-`C:\PRB\TEXT.TXT` instead.
+FORMAT_MESSAGE_IGNORE_INSERTS, language 0, for every id of 23 ranges of 64K
+ids: the Win32 errors (0 to FFFFh), and the HRESULTs whose high word is
+8000h to 800Fh, 8010h, 0003h, 0004h, 0008h, 4000h or C000h.
+`C:\PRB\SYSMSG.TXT` has a line for each message there is: its id, its length
+and the FNV-1a hash of its bytes, then each range's count. After those come
+single calls: an id without a message, into a buffer and with
+FORMAT_MESSAGE_ALLOCATE_BUFFER, and message 31 in eight languages. Run as
+`SYSTEXT.EXE` it writes the texts to `C:\PRB\TEXT.TXT` instead.
 
 The probe doesn't ask for any other id.
 
