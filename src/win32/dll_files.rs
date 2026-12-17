@@ -188,10 +188,11 @@ pub fn hide_fonts(bus: &mut Bus) {
     bus.disk.set_system_files(FONTS_DIR, Vec::new());
 }
 
-/// Show the font files of Arial, Times New Roman and Courier New in
-/// C:\WINDOWS\FONTS (`outlines::font_files`), as a program starts: the
-/// fonts are looked for then, so a machine that runs no program of the
-/// built-in Windows reads none.
+/// Show the font files of Arial, Times New Roman and Courier New
+/// (`outlines::font_files`) and Windows 98's standard 96-DPI `.FON` files
+/// (`font::system_raster_font_files`) in C:\WINDOWS\FONTS, as a program
+/// starts: the fonts are looked for then, so a machine that runs no
+/// program of the built-in Windows reads none.
 pub fn show_fonts(bus: &mut Bus) {
     if !bus.win32.shown() {
         return;
@@ -307,16 +308,22 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// Standard Windows 95/98 raster .FON files are shown in C:\WINDOWS\FONTS,
-    /// and AddFontResourceA / RemoveFontResourceA succeed for them (and for
-    /// Arial) by full path and by bare file name.
+    /// Standard Windows 95/98 96-DPI .FON files are shown in C:\WINDOWS\FONTS,
+    /// AddFontResourceA / RemoveFontResourceA succeed for them (and for Arial)
+    /// by full path and by bare file name without duplicating faces, real files
+    /// in CWD or C:\WINDOWS\SYSTEM take precedence over virtual stubs, and
+    /// empty/directory/non-font system names are rejected.
     #[test]
     fn system_raster_fonts_are_shown_and_added_by_path_or_bare_name() {
         let root = std::env::temp_dir().join(format!("rust-dos-sysfon-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let mut cpu = crate::cpu::Cpu::new(root.clone());
         cpu.bus.win32.enabled = true;
-        cpu.bus.win32.processes.push(super::super::Process::default());
+        cpu.bus
+            .win32
+            .processes
+            .push(super::super::Process::default());
         sync(&mut cpu.bus);
         show_fonts(&mut cpu.bus);
         for name in [
@@ -324,7 +331,13 @@ mod tests {
             "VGAFIX.FON",
             "VGAOEM.FON",
             "SSERIFE.FON",
+            "SERIFE.FON",
             "COURE.FON",
+            "SMALLE.FON",
+            "SYMBOLE.FON",
+            "MODERN.FON",
+            "ROMAN.FON",
+            "SCRIPT.FON",
         ] {
             let path = format!(r"{FONTS_DIR}\{name}");
             assert!(cpu.bus.disk.is_file(&path), "{path} missing");
@@ -350,12 +363,59 @@ mod tests {
                 Some(1),
                 "AddFontResourceA({arg})"
             );
+            assert!(
+                cpu.bus.win32.gdi.font_files.is_empty(),
+                "shown font {arg} should not be pushed into font_files"
+            );
             assert_eq!(
                 super::super::gdi32::font::remove_font_resource(&mut cpu, &[p]),
                 Some(1),
                 "RemoveFontResourceA({arg})"
             );
         }
+        // Negative cases: empty string, directories, non-font system files, missing file.
+        for bad in [
+            "",
+            ".",
+            "FONTS",
+            "SYSTEM",
+            "KERNEL32.DLL",
+            "WIN.INI",
+            "MISSING.FON",
+        ] {
+            let p = put(&mut cpu, bad);
+            assert_eq!(
+                super::super::gdi32::font::add_font_resource(&mut cpu, &[p]),
+                Some(0),
+                "AddFontResourceA({bad}) should fail"
+            );
+            assert_eq!(
+                super::super::gdi32::font::remove_font_resource(&mut cpu, &[p]),
+                Some(0),
+                "RemoveFontResourceA({bad}) should fail"
+            );
+        }
+        // A real file in C:\WINDOWS\SYSTEM wins over the virtual C:\WINDOWS\FONTS stub,
+        // and a second RemoveFontResourceA does not fall through to the virtual stub.
+        let sys_dir = root.join("WINDOWS").join("SYSTEM");
+        std::fs::create_dir_all(&sys_dir).unwrap();
+        std::fs::write(sys_dir.join("SSERIFE.FON"), b"MZ").unwrap();
+        let p = put(&mut cpu, "sserife.fon");
+        assert_eq!(
+            super::super::gdi32::font::add_font_resource(&mut cpu, &[p]),
+            Some(1)
+        );
+        assert_eq!(cpu.bus.win32.gdi.font_files.len(), 1);
+        assert_eq!(
+            super::super::gdi32::font::remove_font_resource(&mut cpu, &[p]),
+            Some(1)
+        );
+        assert!(cpu.bus.win32.gdi.font_files.is_empty());
+        assert_eq!(
+            super::super::gdi32::font::remove_font_resource(&mut cpu, &[p]),
+            Some(0),
+            "second RemoveFontResourceA must not fall through to virtual stub"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
