@@ -77,7 +77,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         34,
-        "The wrong diskette is in the drive. Put diskette %2 (volume serial number %3) in drive %1.",
+        "This drive has an incorrect diskette in it. Put diskette %2, whose volume serial number is %3, in drive %1.",
     ),
     (36, "The number of files open for sharing is too high."),
     (38, "The end of the file was reached."),
@@ -417,7 +417,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (230, "The pipe is in a state that is not valid."),
     (231, "Every instance of the pipe is busy."),
     (232, "The pipe is in the course of closing."),
-    (233, "There is no process at the other end of the pipe."),
+    (233, "The pipe has no process at its other end."),
     (234, "There is further data still to be had."),
     (240, "The session has been canceled."),
     (254, "The given extended attribute name was not valid."),
@@ -431,7 +431,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (275, "The buffer was too small for the extended attributes."),
     (
         276,
-        "The file that holds the extended attributes on the mounted file system is corrupted.",
+        "Corruption was found in the mounted file system's file of extended attributes.",
     ),
     (
         277,
@@ -460,10 +460,10 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         "An attempt to access an address failed because the address is not valid.",
     ),
     (534, "The result of the arithmetic does not fit in 32 bits."),
-    (535, "A process is present at the other end of the pipe."),
+    (535, "The pipe has a process at its other end."),
     (
         536,
-        "Still waiting until some process opens the other end of the pipe.",
+        "The pipe is still waiting until some process opens its other end.",
     ),
     (
         994,
@@ -501,7 +501,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1004, "The flags are not valid."),
     (
         1005,
-        "The volume has no file system that is recognized. Check that every file system driver needed is loaded and that the volume is not corrupted.",
+        "No recognized file system was found on the volume. Check that corruption of the volume is not the cause and that every file system driver needed is loaded.",
     ),
     (
         1006,
@@ -511,7 +511,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         1007,
         "The requested operation is ruled out while full-screen mode is on.",
     ),
-    (1008, "Something referred to a token that does not exist."),
+    (1008, "Something referred to a nonexistent token."),
     (
         1009,
         "The database of the configuration registry is corrupted.",
@@ -522,11 +522,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1013, "Writing a key of the configuration registry failed."),
     (
         1014,
-        "A file of the Registry database had to be recovered from a log or an alternate copy. That recovery worked.",
+        "A file of the Registry database needed recovery from a log or an alternate copy, and that recovery worked.",
     ),
     (
         1015,
-        "The Registry is corrupted. Either a file with Registry data has a corrupted structure, or the copy of that file in system memory is corrupted, or the file could not be recovered because its log or alternate copy was missing or corrupted.",
+        "The Registry is corrupted. Either a file with Registry data has a corrupted structure, or the copy of that file in system memory is corrupted, or recovering the file failed because its log or alternate copy was missing or corrupted.",
     ),
     (
         1016,
@@ -554,7 +554,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1022,
-        "A change notification request is completing, but its information is not in the caller's buffer. The caller has to enumerate the files itself to find what changed.",
+        "A change notification request is completing, but the buffer of the caller does not hold its information. To find what changed, the caller has to enumerate the files itself.",
     ),
     (
         1051,
@@ -566,7 +566,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1053,
-        "The service did not answer the start or control request in time.",
+        "The service was asked to start or was sent a control request, and it did not answer in time.",
     ),
     (1054, "Creating a thread for the service failed."),
     (1055, "The service database has a lock on it."),
@@ -650,7 +650,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1107,
-        "The partition information could not be found while the tape was being loaded.",
+        "While the tape was being loaded, the information on its partitions could not be found.",
     ),
     (
         1108,
@@ -662,7 +662,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1112, "The drive is empty and has no media in it."),
     (
         1113,
-        "This Unicode character has no counterpart in the target multi-byte code page.",
+        "The multi-byte code page that is the target has no counterpart for this Unicode character.",
     ),
     (
         1114,
@@ -683,15 +683,15 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1119,
-        "A device could not be opened because it shares its interrupt request line (IRQ) with other devices, and at least one device that uses that IRQ was already open.",
+        "A device could not be opened because it shares its interrupt request line (IRQ) with other devices, and at least one of those using that IRQ was open already.",
     ),
     (
         1120,
-        "A serial I/O operation completed because of one more write to the serial port (IOCTL_SERIAL_XOFF_COUNTER got to zero).",
+        "One serial I/O operation completed, since the serial port got one more write (with IOCTL_SERIAL_XOFF_COUNTER getting to zero).",
     ),
     (
         1121,
-        "A serial I/O operation completed because its time-out ran out (IOCTL_SERIAL_XOFF_COUNTER did not get to zero).",
+        "One serial I/O operation completed, since its time-out ran out (without IOCTL_SERIAL_XOFF_COUNTER getting to zero).",
     ),
     (
         1122,
@@ -749,7 +749,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1152,
-        "Only one instance of the specified program can be started.",
+        "The specified program can have only one instance started.",
     ),
     (
         1153,
@@ -898,11 +898,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1243, "There is no service with the specified name."),
     (
         1244,
-        "The requested operation was not carried out because the user has not been authenticated.",
+        "No authentication of the user has taken place, so the requested operation was not carried out.",
     ),
     (
         1245,
-        "The requested operation was not carried out because the user is not logged on to the network.",
+        "The user is not currently logged on to a network, so the requested operation was not carried out.",
     ),
     (
         1246,
@@ -931,7 +931,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1304,
-        "The NT password is too complex to convert into a LAN Manager password. A NULL string was returned as the LAN Manager password.",
+        "The complexity of the NT password is too high for converting it into a LAN Manager password. A NULL string was returned as the LAN Manager password.",
     ),
     (1305, "Nothing is known about this revision level."),
     (
@@ -940,11 +940,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1307,
-        "This security ID is not allowed to be the owner of the object.",
+        "Making this security ID the object's owner is not allowed.",
     ),
     (
         1308,
-        "This security ID is not allowed to be the primary group of an object.",
+        "Making this security ID an object's primary group is not allowed.",
     ),
     (
         1309,
@@ -971,7 +971,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1319, "There is no such group as the one specified."),
     (
         1320,
-        "Either the given user account already belongs to the given group, or the group cannot be deleted because it has a member.",
+        "Either the given user account already belongs to the given group, or that group has a member and so cannot be deleted.",
     ),
     (
         1321,
@@ -1023,7 +1023,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1333,
-        "One request asked for too many local user identifiers (LUIDs).",
+        "One request asked for an excessive number of local user identifiers (LUIDs).",
     ),
     (
         1334,
@@ -1044,7 +1044,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1340,
-        "The attempt to build an access control list (ACL) or access control entry (ACE) from inheritance failed.",
+        "The attempt to build an ACE (access control entry) or ACL (access control list) from inheritance failed.",
     ),
     (1341, "The server is disabled at present."),
     (1342, "The server is enabled at present."),
@@ -1074,7 +1074,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1349,
-        "The type of the token is unsuitable for what was tried with it.",
+        "The token is of an unsuitable type for what was tried with it.",
     ),
     (
         1350,
@@ -1086,7 +1086,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1352,
-        "The server of the security account manager (SAM) or of the local security authority (LSA) was not in the right state for the security operation.",
+        "The server of the LSA (local security authority) or of the SAM (security account manager) was not in the right state for the security operation.",
     ),
     (
         1353,
@@ -1094,7 +1094,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1354,
-        "Only the Primary Domain Controller of the domain may do this operation.",
+        "Only the domain's Primary Domain Controller may do this operation.",
     ),
     (1355, "There was no such domain as the one specified."),
     (1356, "The specified domain is already there."),
@@ -1138,11 +1138,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1368,
-        "Impersonation through a named pipe is not possible until some data has been read from that pipe.",
+        "Some data has to be read from a named pipe before impersonating through it is possible.",
     ),
     (
         1369,
-        "The transaction state of a Registry subtree does not go with the requested operation.",
+        "Some Registry subtree has a transaction state that does not go with the requested operation.",
     ),
     (
         1370,
@@ -1174,7 +1174,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1379, "The specified local group is already there."),
     (
         1380,
-        "The logon failed because the user was never given the requested type of logon on this computer.",
+        "The logon failed because the user does not have the right to the requested type of logon on this computer.",
     ),
     (
         1381,
@@ -1191,7 +1191,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1385,
-        "The logon failed because the user was never given the requested type of logon on this computer.",
+        "The logon failed because the user does not have the right to the requested type of logon on this computer.",
     ),
     (
         1386,
@@ -1199,11 +1199,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1387,
-        "The new member could not be added to the local group because there is no such member.",
+        "The new member does not exist, so adding it to the local group failed.",
     ),
     (
         1388,
-        "The new member could not be added to the local group because the member's account is of the wrong type.",
+        "The new member's account is of the wrong type, so adding it to the local group failed.",
     ),
     (1389, "The number of security IDs given is too high."),
     (
@@ -1231,7 +1231,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1404, "The hook handle is not valid."),
     (
         1405,
-        "The handle given for a multiple-window position structure is not valid.",
+        "The handle given for a window-position structure for multiple windows is not valid.",
     ),
     (
         1406,
@@ -1300,14 +1300,14 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1440, "The screen has been locked already."),
     (
         1441,
-        "Every window handle in a multiple-window position structure has to be of a window with the same parent.",
+        "Every window handle in one window-position structure for multiple windows has to be of a window with the same parent.",
     ),
     (1442, "The window is something other than a child window."),
     (1443, "The GW_* command is not valid."),
     (1444, "The thread identifier is not valid."),
     (
         1445,
-        "The window that this message comes from is not a multiple document interface (MDI) window, so the message cannot be processed.",
+        "This message cannot be processed because the window it comes from is not an MDI (multiple document interface) one.",
     ),
     (1446, "A popup menu is active already."),
     (1447, "The window comes without scroll bars."),
@@ -1344,7 +1344,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1500, "Corruption was found in the event log file."),
     (
         1501,
-        "The event logging service did not start because not one event log file could be opened.",
+        "The service for event logging did not start because it was unable to open even one file for the event log.",
     ),
     (1502, "The event log file has no room left."),
     (
@@ -1499,7 +1499,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1778,
-        "The binding handles given to a remote procedure call do not agree with each other.",
+        "A remote procedure call was given binding handles that do not agree with each other.",
     ),
     (
         1779,
@@ -1520,7 +1520,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1786, "The workstation lacks a trust secret."),
     (
         1787,
-        "The SAM database on the Windows NT Server computer has no account of this computer for the trust relationship of the workstation.",
+        "The SAM database of the Windows NT Server computer has no computer account for the trust relationship of this workstation.",
     ),
     (
         1788,
@@ -1537,7 +1537,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1792,
-        "Somebody tried to log on, but the network logon service was not running.",
+        "Somebody tried to log on while the service for network logons was not running.",
     ),
     (1793, "The user's account is past its expiration date."),
     (
@@ -1565,7 +1565,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1808,
-        "The account used is a computer account. Access this server with your own global or local user account instead.",
+        "The account used belongs to a computer. Access this server with your own global or local user account instead.",
     ),
     (
         1809,
@@ -1573,7 +1573,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1810,
-        "The name or security ID (SID) of the given domain does not agree with the trust information of that domain.",
+        "For the given domain, the SID (security ID) or the name does not agree with the domain's trust information.",
     ),
     (1811, "The server is being used, so it cannot be unloaded."),
     (1812, "The given image file has no resource section in it."),
@@ -1614,7 +1614,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1824,
-        "A UUID was allocated that is valid only on this computer.",
+        "A UUID was allocated whose validity is limited to this computer.",
     ),
     (
         1825,
@@ -1658,7 +1658,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (2001, "The given driver is not valid."),
     (
         2002,
-        "The given window style or class attribute is not valid for this operation.",
+        "This operation cannot use the given class attribute or window style, which is not valid for it.",
     ),
     (
         2003,
@@ -2173,7 +2173,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8004_0100,
-        "Something tried to revoke a drop target that had never been registered.",
+        "Something tried revoking a drop target that is not registered.",
     ),
     (
         0x8004_0101,
