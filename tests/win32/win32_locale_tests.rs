@@ -723,66 +723,78 @@ fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
     const SIZE: u32 = 0x640;
     const DIB_BMI: u32 = 0x680;
     const DIB_BITS: u32 = 0x700;
-    // Draw 2-byte Shift-JIS "の" (82h CCh) in Arial with `charset` under
-    // `locale`; return (GetTextCharset, extent.cx, 32x20 RGBA pixels).
-    let render = |test: &str, locale: Win32Locale, charset: u32| -> (u32, i32, Vec<u8>) {
-        let mut data = vec![0u8; DATA_SIZE];
-        put(&mut data, FACE, b"Arial\0");
-        put(&mut data, TEXT, &[0x82, 0xCC, 0]);
-        let mut bmi = Vec::new();
-        for v in [40u32, 32, -20i32 as u32] {
-            bmi.extend_from_slice(&v.to_le_bytes());
-        }
-        bmi.extend_from_slice(&1u16.to_le_bytes());
-        bmi.extend_from_slice(&32u16.to_le_bytes());
-        put(&mut data, DIB_BMI, &bmi);
-        let calls = vec![
-            call("CreateCompatibleDC", &[I(0)]),
-            call(
-                "CreateDIBSection",
-                &[Res(0), At(DIB_BMI), I(0), At(DIB_BITS), I(0), I(0)],
-            ),
-            call("SelectObject", &[Res(0), Res(1)]),
-            call(
-                "CreateFontA",
-                &[
-                    I(-16i32 as u32),
-                    I(0),
-                    I(0),
-                    I(0),
-                    I(400),
-                    I(0),
-                    I(0),
-                    I(0),
-                    I(charset),
-                    I(0),
-                    I(0),
-                    I(0),
-                    I(0),
-                    At(FACE),
-                ],
-            ),
-            call("SelectObject", &[Res(0), Res(3)]),
-            call("SetTextColor", &[Res(0), I(0xFF_FFFF)]),
-            call("SetBkMode", &[Res(0), I(1)]),
-            call("GetTextCharset", &[Res(0)]),
-            call(
-                "GetTextExtentPoint32A",
-                &[Res(0), At(TEXT), I(2), At(SIZE)],
-            ),
-            call("TextOutA", &[Res(0), I(0), I(0), At(TEXT), I(2)]),
-        ];
-        let (cpu, at) = run(test, locale, &data, &calls);
-        let r = results(&cpu, at, calls.len());
-        let width = peek(&cpu, at + SIZE) as i32;
-        let bits = peek(&cpu, at + DIB_BITS);
-        (r[7], width, peek_bytes(&cpu, bits, 32 * 20 * 4))
-    };
+    // Draw "の" (Shift-JIS 82h CCh via TextOutA, or UTF-16 U+306E via
+    // TextOutW) in Arial with `charset` under `locale`; return
+    // (GetTextCharset, extent.cx, 32x20 RGBA pixels).
+    let render =
+        |test: &str, locale: Win32Locale, charset: u32, wide: bool| -> (u32, i32, Vec<u8>) {
+            let mut data = vec![0u8; DATA_SIZE];
+            put(&mut data, FACE, b"Arial\0");
+            if wide {
+                put(&mut data, TEXT, &[0x6E, 0x30, 0, 0]);
+            } else {
+                put(&mut data, TEXT, &[0x82, 0xCC, 0]);
+            }
+            let mut bmi = Vec::new();
+            for v in [40u32, 32, -20i32 as u32] {
+                bmi.extend_from_slice(&v.to_le_bytes());
+            }
+            bmi.extend_from_slice(&1u16.to_le_bytes());
+            bmi.extend_from_slice(&32u16.to_le_bytes());
+            put(&mut data, DIB_BMI, &bmi);
+            let text_out = if wide {
+                call("TextOutW", &[Res(0), I(0), I(0), At(TEXT), I(1)])
+            } else {
+                call("TextOutA", &[Res(0), I(0), I(0), At(TEXT), I(2)])
+            };
+            let calls = vec![
+                call("CreateCompatibleDC", &[I(0)]),
+                call(
+                    "CreateDIBSection",
+                    &[Res(0), At(DIB_BMI), I(0), At(DIB_BITS), I(0), I(0)],
+                ),
+                call("SelectObject", &[Res(0), Res(1)]),
+                call(
+                    "CreateFontA",
+                    &[
+                        I(-16i32 as u32),
+                        I(0),
+                        I(0),
+                        I(0),
+                        I(400),
+                        I(0),
+                        I(0),
+                        I(0),
+                        I(charset),
+                        I(0),
+                        I(0),
+                        I(0),
+                        I(0),
+                        At(FACE),
+                    ],
+                ),
+                call("SelectObject", &[Res(0), Res(3)]),
+                call("SetTextColor", &[Res(0), I(0xFF_FFFF)]),
+                call("SetBkMode", &[Res(0), I(1)]),
+                call("GetTextCharset", &[Res(0)]),
+                call("GetTextExtentPoint32A", &[Res(0), At(TEXT), I(2), At(SIZE)]),
+                text_out,
+            ];
+            let (cpu, at) = run(test, locale, &data, &calls);
+            let r = results(&cpu, at, calls.len());
+            let width = peek(&cpu, at + SIZE) as i32;
+            let bits = peek(&cpu, at + DIB_BITS);
+            (r[7], width, peek_bytes(&cpu, bits, 32 * 20 * 4))
+        };
 
-    let (cs_ansi_ja, cx_ansi_ja, px_ansi_ja) = render("fontassoc_ansi_ja", Win32Locale::JaJp, 0);
-    let (cs_sjis_ja, cx_sjis_ja, px_sjis_ja) = render("fontassoc_sjis_ja", Win32Locale::JaJp, 128);
-    let (cs_ru_ja, _, px_ru_ja) = render("fontassoc_ru_ja", Win32Locale::JaJp, 204);
-    let (cs_ansi_us, _, px_ansi_us) = render("fontassoc_ansi_us", Win32Locale::EnUs, 0);
+    let (cs_ansi_ja, cx_ansi_ja, px_ansi_ja) =
+        render("fontassoc_ansi_ja", Win32Locale::JaJp, 0, false);
+    let (cs_sjis_ja, cx_sjis_ja, px_sjis_ja) =
+        render("fontassoc_sjis_ja", Win32Locale::JaJp, 128, false);
+    let (cs_ru_ja, _, px_ru_ja) = render("fontassoc_ru_ja", Win32Locale::JaJp, 204, false);
+    let (cs_ansi_us, _, px_ansi_us) = render("fontassoc_ansi_us", Win32Locale::EnUs, 0, false);
+    let (_, _, px_ansi_ja_w) = render("fontassoc_ansi_ja_w", Win32Locale::JaJp, 0, true);
+    let (_, _, px_ansi_us_w) = render("fontassoc_ansi_us_w", Win32Locale::EnUs, 0, true);
 
     assert_eq!(cs_ansi_ja, 0);
     assert_eq!(cs_sjis_ja, 128);
@@ -791,6 +803,8 @@ fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
     assert!(px_sjis_ja.iter().any(|&b| b != 0));
     assert_eq!(cx_ansi_ja, cx_sjis_ja);
     assert_eq!(px_ansi_ja, px_sjis_ja);
+    assert_eq!(px_ansi_ja_w, px_sjis_ja);
     assert_ne!(px_ansi_us, px_sjis_ja);
+    assert_ne!(px_ansi_us_w, px_sjis_ja);
     assert_ne!(px_ru_ja, px_sjis_ja);
 }

@@ -2212,13 +2212,7 @@ fn wide_in_font_page(
         .chunks(2)
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
-    let page = match gdi(cpu).dc(hdc).cloned() {
-        Some(dc) => {
-            let f = realized_of(cpu, &dc);
-            dbcs_page(&f, nls::ansi(cpu)).unwrap_or(f.page)
-        }
-        None => nls::ansi(cpu),
-    };
+    let page = page_of(cpu, hdc);
     Some((units, page))
 }
 
