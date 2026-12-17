@@ -51,13 +51,22 @@ pub(super) fn matches_mnemonic(page: CodePage, text: &[u8], key: u32) -> bool {
                     i += 2;
                     continue;
                 }
-                Some(&next) => return next.to_ascii_uppercase() as u32 == up,
+                Some(&next) => {
+                    if !page.is_lead(next) && next.to_ascii_uppercase() as u32 == up {
+                        return true;
+                    }
+                    if !kanji {
+                        return false;
+                    }
+                    i += 2 + (page.is_lead(next) && i + 2 < text.len()) as usize;
+                    continue;
+                }
                 None => return false,
             }
         }
         if kanji && (c == CH_ENGLISHPREFIX || c == CH_KANJIPREFIX) {
             if let Some(&next) = text.get(i + 1) {
-                if next.to_ascii_uppercase() as u32 == up {
+                if !page.is_lead(next) && next.to_ascii_uppercase() as u32 == up {
                     return true;
                 }
                 i += 2 + (page.is_lead(next) && i + 2 < text.len()) as usize;
@@ -132,24 +141,38 @@ fn next_line(
             break;
         }
         if c == b'&' && prefixes && i + 1 < text.len() {
+            let amp = i;
             i += 1;
-            if text[i] != b'&' && prefix.is_none() {
+            let next = text[i];
+            if (next == b'\r' || next == b'\n') && flags & DT_SINGLELINE == 0 {
+                break;
+            }
+            if next != b'&' && prefix.is_none() {
                 prefix = Some(chars.len());
             }
-            chars.push(text[i]);
-            from.push(i);
+            chars.push(next);
+            from.push(amp);
             i += 1;
+            if page.is_lead(next) && i < text.len() {
+                chars.push(text[i]);
+                from.push(i);
+                i += 1;
+            }
             continue;
         }
         if kanji_prefix && c == CH_ENGLISHPREFIX {
+            let pfx = i;
             i += 1;
             if i < text.len() {
+                let next = text[i];
+                if (next == b'\r' || next == b'\n') && flags & DT_SINGLELINE == 0 {
+                    break;
+                }
                 if prefix.is_none() {
                     prefix = Some(chars.len());
                 }
-                let next = text[i];
                 chars.push(next);
-                from.push(i);
+                from.push(pfx);
                 i += 1;
                 if page.is_lead(next) && i < text.len() {
                     chars.push(text[i]);
@@ -163,6 +186,9 @@ fn next_line(
             i += 1;
             if i < text.len() {
                 let next = text[i];
+                if (next == b'\r' || next == b'\n') && flags & DT_SINGLELINE == 0 {
+                    break;
+                }
                 i += 1 + (page.is_lead(next) && i + 1 < text.len()) as usize;
             }
             continue;
@@ -1606,9 +1632,7 @@ mod tests {
     fn east_asian_text_breaks_between_double_bytes() {
         let sjis = CodePage::by_number(932).unwrap();
         // あいう (82h A0h, 82h A2h, 82h A4h), then "ab cd".
-        let text = [
-            0x82, 0xA0, 0x82, 0xA2, 0x82, 0xA4, b'a', b'b', b' ', b'c', b'd',
-        ];
+        let text = [0x82, 0xA0, 0x82, 0xA2, 0x82, 0xA4, b'a', b'b', b' ', b'c', b'd'];
         let starts = char_starts(sjis, &text);
         assert_eq!(starts, [0, 2, 4, 6, 7, 8, 9, 10]);
         // あい fit, and half of う would: the break is after い.
@@ -1716,5 +1740,21 @@ mod tests {
         assert!(matches_mnemonic(sjis, text, 0xBC));
         assert!(!matches_mnemonic(sjis, text, b'y' as u32));
         assert!(!matches_mnemonic(CodePage::WESTERN, text, b'X' as u32));
+        // Mixed & + 0x1F matches the kana mnemonic too, and DBCS lead bytes don't false-match.
+        assert!(matches_mnemonic(sjis, b"(&X\x1f\xbc)", 0xBC));
+        assert!(!matches_mnemonic(sjis, b"(\x1e\x82\x82)", 0x82));
+
+        // & followed by a DBCS char whose trail byte is also a lead byte stays in sync.
+        cpu.bus.win32.os_locale = crate::win32::Win32Locale::JaJp;
+        let mut pos = 0;
+        let line = next_line(&mut cpu, 0, b"&\x82\x82\x1f\xbc!", &mut pos, DT_SINGLELINE, 0, 0);
+        assert_eq!(line.chars, b"\x82\x82!");
+        assert_eq!(line.prefix, Some(0));
+
+        // Multiline 0x1F/0x1E before a line break does not swallow the newline.
+        let mut pos = 0;
+        let line = next_line(&mut cpu, 0, b"A\x1f\nB", &mut pos, 0, 0, 0);
+        assert_eq!(line.chars, b"A");
+        assert_eq!(pos, 3);
     }
 }

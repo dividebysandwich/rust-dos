@@ -3088,9 +3088,7 @@ fn menu_font_height(cpu: &mut Cpu) -> i32 {
     let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[0]).filter(|&d| d != 0) else {
         return 0;
     };
-    let height = with_font(cpu, mem, |cpu| {
-        font::metrics(cpu, mem).unwrap_or_default().height
-    });
+    let height = with_font(cpu, mem, |cpu| font::metrics(cpu, mem).unwrap_or_default().height);
     gdi32::dc::delete_dc(cpu, &[mem]);
     height
 }
