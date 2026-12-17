@@ -530,13 +530,21 @@ jobs:
       # Homebrew has no prebuilt packages for macOS on Intel any more, so
       # there it builds SDL3 from source, in about 3 minutes. Before that it
       # would upgrade the two programs the build uses, CMake and pkgconf,
-      # and compiling CMake takes half an hour. The runner image's versions
-      # do, so on Intel --ignore-dependencies leaves them as they are.
+      # and compiling CMake takes half an hour. The image's own versions
+      # build SDL3 as well, so --ignore-dependencies keeps them. It skips
+      # every dependency, so it is used only while the image has both
+      # programs and SDL3 needs nothing else at run time.
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
           if [ "$(uname -m)" = x86_64 ]; then
-            brew install --ignore-dependencies sdl3
+            if brew list --versions cmake && brew list --versions pkgconf &&
+              deps=$(brew deps sdl3) && [ -z "$deps" ]; then
+              brew install --ignore-dependencies sdl3
+            else
+              echo "::warning::CMake or pkgconf is missing, or SDL3 has new dependencies (${deps:-none listed}): Homebrew may compile them, which can take half an hour"
+              brew install sdl3
+            fi
           else
             brew install sdl3
           fi
@@ -814,6 +822,13 @@ jobs:
           APP=$(find "$APP_DIR" -maxdepth 1 -name "*.app" -exec basename {} \;)
           if [ -z "$APP" ]; then
             echo "::error::No .app in $APP_DIR"
+            exit 1
+          fi
+          # The app loads the SDL3 that its users install with Homebrew.
+          SDL3_LIB="$(brew --prefix sdl3)/lib/"
+          if ! otool -L "$APP_DIR/$APP/Contents/MacOS/rust-dos" | grep -F "$SDL3_LIB"; then
+            echo "::error::The app doesn't load SDL3 from $SDL3_LIB"
+            otool -L "$APP_DIR/$APP/Contents/MacOS/rust-dos"
             exit 1
           fi
           # The relay, the docs, LICENSE and THIRD-PARTY-NOTICES beside the
