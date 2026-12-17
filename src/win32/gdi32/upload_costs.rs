@@ -36,6 +36,9 @@ pub struct Costs {
     pub win16: [f64; 3],
     /// `failed` for a Win16 program.
     pub failed16: [[f64; 3]; 2],
+    /// `refused` for a Win16 program: from bits of up to 8 bits a
+    /// pixel, of more, and RLE codes.
+    pub refused16: [f64; 3],
 }
 
 /// I486, Pentium, PentiumMmx, K6_2, PentiumPro, PentiumII.
@@ -193,6 +196,7 @@ pub const COSTS: [Costs; 6] = [
         failed: [[2698.0, 3078.0, 1146.0], [4930.0, 3687.0, 3326.0]],
         win16: [836.5, 2513.0, 0.0278],
         failed16: [[329.5, 323.6, 317.8], [2554.0, 931.4, 2494.0]],
+        refused16: [470.9, 464.9, 458.6],
     },
     // Pentium (133): 34,756 instructions a ms.
     Costs {
@@ -345,6 +349,7 @@ pub const COSTS: [Costs; 6] = [
         failed: [[2221.0, 2478.0, 822.5], [4406.0, 2894.0, 2978.0]],
         win16: [589.7, 2175.0, 0.4009],
         failed16: [[253.7, 249.7, 246.8], [2441.0, 672.5, 2403.0]],
+        refused16: [351.0, 347.6, 345.8],
     },
     // PentiumMmx (233): 59,741 instructions a ms.
     Costs {
@@ -497,6 +502,7 @@ pub const COSTS: [Costs; 6] = [
         failed: [[2135.0, 2405.0, 861.3], [4302.0, 2840.0, 2994.0]],
         win16: [612.4, 1989.0, 0.02355],
         failed16: [[268.8, 264.9, 261.9], [2441.0, 713.9, 2397.0]],
+        refused16: [361.4, 355.5, 355.5],
     },
     // K6_2 (300): 141,537 instructions a ms.
     Costs {
@@ -651,6 +657,7 @@ pub const COSTS: [Costs; 6] = [
         failed: [[3470.0, 3883.0, 1201.0], [6431.0, 4399.0, 4141.0]],
         win16: [763.0, 3237.0, 0.01534],
         failed16: [[427.0, 424.6, 427.0], [3397.0, 955.4, 3376.0]],
+        refused16: [587.4, 580.3, 587.4],
     },
     // PentiumPro (200): 61,662 instructions a ms.
     Costs {
@@ -803,6 +810,7 @@ pub const COSTS: [Costs; 6] = [
         failed: [[2532.0, 2797.0, 802.6], [4000.0, 3141.0, 2260.0]],
         win16: [549.1, 2599.0, 0.1501],
         failed16: [[263.1, 262.1, 265.1], [1736.0, 616.6, 1727.0]],
+        refused16: [363.8, 363.8, 366.9],
     },
     // PentiumII (350): 102,494 instructions a ms.
     Costs {
@@ -955,5 +963,6 @@ pub const COSTS: [Costs; 6] = [
         failed: [[2429.0, 2683.0, 792.6], [3817.0, 3007.0, 2168.0]],
         win16: [519.6, 2393.0, 0.005819],
         failed16: [[281.9, 281.9, 283.6], [1676.0, 615.0, 1666.0]],
+        refused16: [379.2, 374.1, 379.2],
     },
 ];

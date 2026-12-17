@@ -106,8 +106,9 @@ Pentium II 350's ViRGE at 16 bits; `x-`, `y-` and `f2-` are
 `w16` is `CAL16.EXE`; `w95-` is Windows 95 OSR2.5 on the standard
 machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
-`huge2-`, `edge-`, `clear-` and `inv-` the other probes'. The `-partial` logs
-are Win16 runs that ended in a crash (below).
+`huge2-`, `edge-`, `clear-` and `inv-` the other probes'. The
+`-partial` logs are runs that ended in a crash (below): Win16's
+`ret3-` and `rows-`, and Win32's `clear-`.
 
 ### Time
 

@@ -902,8 +902,9 @@ fn run_as_win16(cpu: &mut Cpu) {
 /// A Win16 program's SetDIBits takes less than a Win32 one's, by the
 /// probe's Pentium II 350 at an 8-bit desktop (pii350-virge-w16.txt,
 /// f16-pii350-trio64-8.txt in fixtures/probe-gdi-upload/results): about
-/// 23 us less for 8-bit bits of 416x158, past 64 KB, and a call that
-/// fails on the bitmap's size took 2.8 us, not 7.7.
+/// 23 us less for 8-bit bits of 416x158, past 64 KB, a call that fails
+/// on the bitmap's size took 2.8 us, not 7.7, and 8-bit bits into a
+/// bitmap of 16 bits, which Windows can't convert into, 3.7 us, not 25.
 #[test]
 fn a_win16_programs_uploads_take_its_own_time() {
     let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
@@ -934,6 +935,12 @@ fn a_win16_programs_uploads_take_its_own_time() {
         (win32 - win16).abs_diff(23_400) < 1_000,
         "Win32 {win32} ns, Win16 {win16} ns"
     );
+    let deep = bitmap::create_bitmap(&mut cpu, &[416, 158, 1, 16, 0]).unwrap();
+    let refused = emulated_ns(&mut cpu, |cpu| {
+        let set = bitmap::set_di_bits(cpu, &[screen, deep, 0, 158, BITS, info, 0]);
+        assert_eq!(set, Some(0));
+    });
+    assert!(refused.abs_diff(3_700) < 400, "Win16's refused call: {refused} ns");
 }
 
 /// CreateDIBitmap(CBM_INIT) of a monochrome bitmap, from 1-bit bits of a

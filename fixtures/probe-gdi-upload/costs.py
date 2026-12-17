@@ -23,6 +23,8 @@ instructions the family ran meanwhile on the probe's game-like loop:
                   Win32 one's (CAL16.EXE against CAL32.EXE): for an image
                   of up to 64 KB, of more, and an RLE run
   failed16        `failed` for a Win16 program (CALF16.EXE)
+  refused16       `refused` for a Win16 program, of 8-bit bits, 24-bit
+                  bits and RLE8 (CALF16.EXE)
 --check prints each case's measured and modelled time.
 """
 import re
@@ -235,6 +237,15 @@ def failed16(fam):
     return [sizes, lines]
 
 
+def refused16(fam):
+    """`refused` of a Win16 program, into a 16-bit bitmap at an 8-bit
+    desktop: of 8-bit bits, 24-bit bits and RLE8. It isn't Win32's less
+    the Win16 saving: Win16 refuses uncompressed bits in 3.7 us on the
+    Pentium II, where Win32 takes 25."""
+    f, _ = read(OUT / f"f16-{fam}-trio64-8.txt")
+    return [float(f[f"fail_{k}_bitmap16"]) for k in ("rgb8", "rgb24", "rle8")]
+
+
 def image_sizes():
     """The bytes of each base case's image, its RLE codes or its bits:
     SetDIBits', the other calls left out."""
@@ -321,7 +332,7 @@ def main():
             continue
         oth, refused = other(fam, checks)
         families.append((title, fam, cards, bench8, disp, oth, refused, failed(fam),
-                         win16(fam, cards[8], checks), failed16(fam)))
+                         win16(fam, cards[8], checks), failed16(fam), refused16(fam)))
         if check:
             print(f"== {title}: bench {bench8:.2f} passes/ms = "
                   f"{bench8 * pass_ins:,.0f} instructions/ms")
@@ -379,11 +390,15 @@ def write_rust(path, families):
            "    pub win16: [f64; 3],",
            "    /// `failed` for a Win16 program.",
            "    pub failed16: [[f64; 3]; 2],",
+           "    /// `refused` for a Win16 program: from bits of up to 8 bits a",
+           "    /// pixel, of more, and RLE codes.",
+           "    pub refused16: [f64; 3],",
            "}",
            "",
            "/// I486, Pentium, PentiumMmx, K6_2, PentiumPro, PentiumII.",
            "pub const COSTS: [Costs; 6] = ["]
-    for title, fam, cards, bench, disp, oth, refused, fail, saved16, fail16 in families:
+    for (title, fam, cards, bench, disp, oth, refused, fail, saved16, fail16,
+         refuse16) in families:
         k = bench * pass_ins / 1e6  # instructions a ns
         out.append(f"    // {title}: {bench * pass_ins:,.0f} instructions a ms.")
         out.append("    Costs {")
@@ -416,6 +431,7 @@ def write_rust(path, families):
         out.append(f"        win16: [{', '.join(fmt(v * k) for v in saved16)}],")
         out.append("        failed16: [" + ", ".join(
             "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail16) + "],")
+        out.append(f"        refused16: [{', '.join(fmt(v * k) for v in refuse16)}],")
         out.append("    },")
     out.append("];")
     Path(path).write_text("\n".join(out) + "\n")

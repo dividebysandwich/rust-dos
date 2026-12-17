@@ -313,7 +313,7 @@ fn rle_into_one_bit_returns_one_and_the_section_marks_the_dc() {
 /// RLE codes into a monochrome bitmap or a 1-bit DIB section of 0x8000
 /// lines and more set nothing and return 0; of 0x7FFF they set their
 /// rows and return 1, as Windows 98 SE did
-/// (edge-pii350-virge-w32-8-partial.txt).
+/// (edge-pii350-virge-w32-8.txt).
 #[test]
 fn rle_into_one_bit_past_0x7fff_lines_sets_nothing() {
     const WHITENESS: u32 = 0x00FF_0062;
@@ -547,14 +547,13 @@ fn edge_dib(cpu: &mut Cpu, kind: &str) {
 
 /// edge.c's target: a monochrome bitmap, or a DIB section of `bpp` bits
 /// of a grey ramp but for colour 1 white.
-fn edge_target(cpu: &mut Cpu, dc: u32, target: &str, w: u32, h: u32) -> u32 {
+fn edge_target(cpu: &mut Cpu, target: &str, w: u32, h: u32) -> u32 {
     let bpp = match target {
         "mono" => return bitmap::create_bitmap(cpu, &[w, h, 1, 1, 0]).unwrap(),
         "section1" => 1,
         "section8" => 8,
         _ => 24,
     };
-    let _ = dc;
     let stride = (w * bpp).div_ceil(32) * 4;
     // Its bits, cleared, past the DIB's.
     let bits = BITS + 0x10_0000;
@@ -659,7 +658,7 @@ fn set_di_bits_does_edge_cs_cases_as_windows_does() {
             let other_dc = marked && want.1 != 1;
             *gdi(&mut cpu).dc_mut(dc).unwrap().one_bit = marked && !other_dc;
             marked = want.1 == 1;
-            let image = edge_target(&mut cpu, dc, target, w, h);
+            let image = edge_target(&mut cpu, target, w, h);
             let old = dc::select_object(&mut cpu, &[memory, image]).unwrap();
             draw::pat_blt(&mut cpu, &[memory, 0, 0, w, h, 0x00FF_0062]);
             dc::select_object(&mut cpu, &[memory, old]);

@@ -17,10 +17,11 @@
 //!
 //! A Win16 program's call takes the Win32 time less a saving fitted
 //! per family (`Costs::win16`): a part for an image up to 64 KB or
-//! past it, and a part each RLE run; its failing calls have their own
-//! costs (`Costs::failed16`). CreateDIBitmap(CBM_INIT) adds the time
-//! of making the bitmap from the bits, by the pixel, its own for a
-//! monochrome bitmap (`Device::init_mono`).
+//! past it, and a part each RLE run; its failing calls, and those into
+//! a bitmap it can't convert into, have their own costs
+//! (`Costs::failed16`, `Costs::refused16`). CreateDIBitmap(CBM_INIT)
+//! adds the time of making the bitmap from the bits, by the pixel, its
+//! own for a monochrome bitmap (`Device::init_mono`).
 
 use super::bitmap::DibInfo;
 use super::gdi;
@@ -199,6 +200,9 @@ pub fn instructions(
     } else {
         RleWork::default()
     };
+    if win16 && into == Dest::Other {
+        return costs.refused16[failed_kind(info)];
+    }
     let saved = if win16 {
         win16_saving(costs, info, work.runs)
     } else {
@@ -276,11 +280,7 @@ fn win32_instructions(
 /// probe timed 8-bit bits, 24-bit bits and RLE8 codes; the others take
 /// the time of their kind.
 pub fn failed_instructions(model: CpuModel, info: &DibInfo, wide: bool, win16: bool) -> f64 {
-    let kind = match info.compression {
-        BI_RLE8 | BI_RLE4 => 2,
-        _ if info.bpp <= 8 => 0,
-        _ => 1,
-    };
+    let kind = failed_kind(info);
     let costs = costs(model);
     let table = if win16 {
         &costs.failed16
@@ -288,6 +288,16 @@ pub fn failed_instructions(model: CpuModel, info: &DibInfo, wide: bool, win16: b
         &costs.failed
     };
     table[usize::from(wide)][kind]
+}
+
+/// The column of `Costs::failed` and `Costs::refused16` of the DIB
+/// `info`: bits of up to 8 bits a pixel, of more, or RLE codes.
+fn failed_kind(info: &DibInfo) -> usize {
+    match info.compression {
+        BI_RLE8 | BI_RLE4 => 2,
+        _ if info.bpp <= 8 => 0,
+        _ => 1,
+    }
 }
 
 /// The extra CreateDIBitmap(CBM_INIT) takes over a SetDIBits of its
