@@ -2297,7 +2297,8 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let found = if sys {
             None
         } else {
-            find_by_key(user(cpu), crate::win32::nls::ansi(cpu), top, ch)
+            let page = crate::win32::nls::ansi(cpu);
+            find_by_key(user(cpu), page, top, ch)
         };
         match found {
             Some(i) => {
@@ -2810,12 +2811,8 @@ fn character(cpu: &mut Cpu, tr: &mut Track, ch: u32) {
     if ch < 32 {
         return;
     }
-    match find_by_key(
-        user(cpu),
-        crate::win32::nls::ansi(cpu),
-        tr.levels[cur].menu,
-        ch,
-    ) {
+    let page = crate::win32::nls::ansi(cpu);
+    match find_by_key(user(cpu), page, tr.levels[cur].menu, ch) {
         Some(i) => {
             select(cpu, tr, cur, i, true, false);
             let r = exec_focused(cpu, tr, cur);
