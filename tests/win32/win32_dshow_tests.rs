@@ -3288,6 +3288,7 @@ fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
     const DDSTREAM_GET_DIRECT_DRAW: i32 = 44;
     const DDSTREAM_SET_DIRECT_DRAW: i32 = 48;
     const DD_CREATE_SURFACE: i32 = 24;
+    const DD_SET_COOP: i32 = 80;
     const IID_DD1: [u8; 16] = guid(
         0x6C14_DB80,
         0xA733,
@@ -3323,22 +3324,20 @@ fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
         let mut qi_no = a.create_label();
 
         // Populate W_OBJ -> W_VT and W_BAD_OBJ -> W_BAD_VT.
-        a.mov(dword_ptr(l.at(W_OBJ)), l.at(W_VT) as u32)?;
-        a.mov(dword_ptr(l.at(W_BAD_OBJ)), l.at(W_BAD_VT) as u32)?;
-        a.lea(eax, ptr(qi))?;
-        a.mov(dword_ptr(l.at(W_VT)), eax)?;
-        a.lea(eax, ptr(addref))?;
-        a.mov(dword_ptr(l.at(W_VT + 4)), eax)?;
-        a.lea(eax, ptr(release))?;
-        a.mov(dword_ptr(l.at(W_VT + 8)), eax)?;
-        a.lea(eax, ptr(create_surf))?;
-        a.mov(dword_ptr(l.at(W_VT + DD_CREATE_SURFACE as u32)), eax)?;
-        a.lea(eax, ptr(bad_qi))?;
-        a.mov(dword_ptr(l.at(W_BAD_VT)), eax)?;
+        vtable(
+            a,
+            l,
+            W_VT,
+            &[qi, addref, release, bad_qi, bad_qi, bad_qi, create_surf],
+        )?;
+        a.mov(dword_ptr(l.at(W_OBJ)), eax)?;
+        vtable(a, l, W_BAD_VT, &[bad_qi])?;
+        a.mov(dword_ptr(l.at(W_BAD_OBJ)), eax)?;
 
         // 1: CoInitialize + DirectDrawCreate for the inner built-in IDirectDraw.
         call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
         call(a, l, fail, 2, DD_CREATE, &[Imm(0), Ptr(W_REAL_DD), Imm(0)], S_OK)?;
+        method(a, l, fail, 29, (W_REAL_DD, DD_SET_COOP), &[Imm(0), Imm(8)], S_OK)?;
         let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
         call(a, l, fail, 3, CO_CREATE, &args, S_OK)?;
         method(a, l, fail, 4, (MMS, MMS_INITIALIZE), &[Imm(0), Imm(0), Imm(0)], S_OK)?;
