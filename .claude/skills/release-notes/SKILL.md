@@ -8,8 +8,9 @@ argument-hint: <version> [previous tag]
 
 The notes cover every pull request merged into main since the last
 release's tag. They go up as a draft GitHub release, and a maintainer
-publishes it. `template.md` beside this file has the sections in order,
-with an example of each.
+publishes it. The download guide (`docs/download-guide.md`) comes first.
+`template.md` beside this file has the sections after it in order, with
+an example of each.
 
 ## Steps
 
@@ -101,6 +102,17 @@ with an example of each.
    pull request. Leave the section out when nothing breaks.
 8. Write the notes from the template, and check that every pull request
    number is either in them or in the report's list of those left out.
+   Put main's download guide on top of them, whole and as it is, with a
+   blank line after it:
+
+   ```sh
+   git show origin/main:docs/download-guide.md > guide.md
+   { cat guide.md; echo; cat notes.md; } > <file>
+   ```
+
+   Check it against the merged pull requests that change the packages or
+   what they need installed. Where it is wrong, say so in the report: the
+   fix goes into `docs/download-guide.md`, through a pull request.
 9. Make the draft release. `<version>` has no leading `v`. First look
    for a draft of it (`gh release list --repo dividebysandwich/rust-dos`
    shows drafts as `Draft`): a release has one draft. With none:
@@ -119,7 +131,8 @@ with an example of each.
    ```
 
    Never publish it, never pass `--latest`, and attach nothing: the
-   release builds attach the packages when a maintainer publishes it.
+   release builds attach the packages when a maintainer publishes it,
+   and put the guide on top of notes that lack its heading.
    Creating a draft makes no tag. Publishing tags main as it is then,
    so the report names the last merge the notes cover, and pull
    requests merged after it need the skill run again on the draft.

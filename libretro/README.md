@@ -17,6 +17,10 @@ copy:
   the frontend's cores folder (in RetroArch, *Settings → Directory → Cores*);
 * `rust_dos_libretro.info` into its info folder (*Core Info*).
 
+On a Linux distribution with musl instead of glibc (Alpine, postmarketOS),
+take the zip whose name ends in `-musl`: a RetroArch built for musl can't
+load the others.
+
 On Android, take the `-libretro-android-<abi>.zip` for the device
 (`arm64-v8a` on most phones and tablets, `armeabi-v7a` on 32-bit ones,
 `x86_64` for emulators and Chromebooks), copy `rust_dos_libretro_android.so`
@@ -30,6 +34,9 @@ cd libretro
 cargo build --release
 retroarch -L target/release/librust_dos_libretro.so <content>
 ```
+
+On Linux with musl, set `RUSTFLAGS="-C target-feature=-crt-static"` first:
+rustup's Rust links statically there, which can't make a core.
 
 The libretro buildbot builds the core for RetroArch's *Online Updater* from
 [.gitlab-ci.yml](../.gitlab-ci.yml): Windows, Linux, macOS, iOS and tvOS,

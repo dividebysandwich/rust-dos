@@ -3,10 +3,11 @@
 //! formats them.
 
 use super::set_error;
+use super::system_messages::MESSAGES;
 use super::text::{read_string, read_wide_string, wide_to_ansi};
 use super::{ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, ERROR_NOT_ENOUGH_MEMORY};
 use crate::cpu::Cpu;
-use crate::win32::with_process;
+use crate::win32::{nls, with_process};
 
 const FORMAT_MESSAGE_ALLOCATE_BUFFER: u32 = 0x100;
 const FORMAT_MESSAGE_IGNORE_INSERTS: u32 = 0x200;
@@ -18,84 +19,18 @@ const FORMAT_MESSAGE_MAX_WIDTH_MASK: u32 = 0xFF;
 
 const ERROR_MR_MID_NOT_FOUND: u32 = 317;
 
-/// The system's messages: the common error codes' texts.
-const MESSAGES: &[(u32, &str)] = &[
-    (0, "The operation completed successfully."),
-    (1, "Incorrect function."),
-    (2, "The system cannot find the file specified."),
-    (3, "The system cannot find the path specified."),
-    (4, "The system cannot open the file."),
-    (5, "Access is denied."),
-    (6, "The handle is invalid."),
-    (7, "The storage control blocks were destroyed."),
-    (
-        8,
-        "Not enough storage is available to process this command.",
-    ),
-    (9, "The storage control block address is invalid."),
-    (10, "The environment is incorrect."),
-    (
-        11,
-        "An attempt was made to load a program with an incorrect format.",
-    ),
-    (12, "The access code is invalid."),
-    (13, "The data is invalid."),
-    (
-        14,
-        "Not enough storage is available to complete this operation.",
-    ),
-    (15, "The system cannot find the drive specified."),
-    (16, "The directory cannot be removed."),
-    (
-        17,
-        "The system cannot move the file to a different disk drive.",
-    ),
-    (18, "There are no more files."),
-    (19, "The media is write protected."),
-    (21, "The device is not ready."),
-    (
-        32,
-        "The process cannot access the file because it is being used by another process.",
-    ),
-    (
-        33,
-        "The process cannot access the file because another process has locked a portion of the file.",
-    ),
-    (38, "Reached end of file."),
-    (39, "The disk is full."),
-    (50, "The network request is not supported."),
-    (80, "The file exists."),
-    (82, "The directory or file cannot be created."),
-    (87, "The parameter is incorrect."),
-    (109, "The pipe has been ended."),
-    (110, "The system cannot open the device or file specified."),
-    (111, "The file name is too long."),
-    (112, "There is not enough space on the disk."),
-    (120, "This function is only valid in Win32 mode."),
-    (122, "The data area passed to a system call is too small."),
-    (
-        123,
-        "The filename, directory name, or volume label syntax is incorrect.",
-    ),
-    (126, "The specified module could not be found."),
-    (127, "The specified procedure could not be found."),
-    (183, "Cannot create a file when that file already exists."),
-    (193, "%1 is not a valid Win32 application."),
-    (
-        203,
-        "The system could not find the environment option that was entered.",
-    ),
-    (206, "The filename or extension is too long."),
-    (234, "More data is available."),
-    (259, "No more data is available."),
-    (
-        317,
-        "The system cannot find message for message number 0x%1 in message file for %2.",
-    ),
-    (487, "Attempt to access invalid address."),
-    (998, "Invalid access to memory location."),
-    (1004, "Invalid flags."),
-    (1400, "Invalid window handle."),
+/// The high word of the HRESULT of a Win32 error.
+const WIN32_HRESULT: u32 = 0x8007;
+
+/// The messages KERNEL32's own table has for HRESULTs of Win32 errors.
+/// With its handle only these four are found, where
+/// FORMAT_MESSAGE_FROM_SYSTEM alone finds each error's own message for its
+/// HRESULT (`fixtures/probe-system-messages`). The texts are our own.
+const KERNEL32_HRESULTS: [(u32, &str); 4] = [
+    (0x8007_0005, "Access was not allowed."),
+    (0x8007_0006, "Bad handle."),
+    (0x8007_000E, "Memory ran out."),
+    (0x8007_0057, "An argument is not valid."),
 ];
 
 /// Where an insert's arguments are: a va_list or an array of them.
@@ -290,16 +225,51 @@ fn format(
     Ok(out)
 }
 
-/// The text of the system's message `id`, with its line end.
-fn system_message(id: u32) -> Option<Vec<u8>> {
-    let text = system_text(id)?;
+/// The text of the system's message `id`, with its line end, in
+/// `language`, where the built-in Windows has the language `system`. US
+/// English Windows 98 SE gives its messages for 409h, for the neutral
+/// primary language (0) with any sublanguage, such as the user's default
+/// (400h) and the system's (800h), and for FFFFh; any other finds none,
+/// US English's primary language alone (9) included
+/// (`fixtures/probe-system-messages`). No Windows in another language was
+/// probed (#4422). For those, the messages are there for the system's own
+/// language, and still for US English, since the texts here are in it
+/// whatever the system's language is.
+fn system_message(id: u32, language: u16, system: u16) -> Option<Vec<u8>> {
+    in_language(system_text(id)?, language, system)
+}
+
+/// The text of message `id` of KERNEL32's table, as `system_message` gives
+/// the system's: what FORMAT_MESSAGE_FROM_HMODULE finds with its handle.
+/// The two differ in the HRESULTs of Win32 errors (`KERNEL32_HRESULTS`).
+fn kernel32_message(id: u32, language: u16, system: u16) -> Option<Vec<u8>> {
+    if id >> 16 != WIN32_HRESULT {
+        return system_message(id, language, system);
+    }
+    let &(_, text) = KERNEL32_HRESULTS.iter().find(|&&(n, _)| n == id)?;
+    in_language(text, language, system)
+}
+
+/// `text` with its line end, if the messages are there in `language`
+/// (`system_message`).
+fn in_language(text: &str, language: u16, system: u16) -> Option<Vec<u8>> {
+    const US_ENGLISH: u16 = 0x409;
+    const PRIMARY: u16 = 0x3FF;
+    if language & PRIMARY != 0 && ![US_ENGLISH, 0xFFFF, system].contains(&language) {
+        return None;
+    }
     Some([text.as_bytes(), b"\r\n"].concat())
 }
 
-/// The text of the system's message `id`, without a line end and with
-/// its inserts (`%1`) as they are.
+/// The text of the system's message `id`, without the line end that ends
+/// it and with its inserts (`%1`) as they are.
 pub(crate) fn system_text(id: u32) -> Option<&'static str> {
-    MESSAGES.iter().find(|&&(n, _)| n == id).map(|&(_, text)| text)
+    let id = match id >> 16 {
+        WIN32_HRESULT => id & 0xFFFF,
+        _ => id,
+    };
+    let at = MESSAGES.binary_search_by_key(&id, |&(n, _)| n).ok()?;
+    Some(MESSAGES[at].1)
 }
 
 /// The text of message `id` in a message table (the data of an
@@ -389,16 +359,26 @@ pub(super) fn format_message_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = if flags & FORMAT_MESSAGE_FROM_STRING != 0 {
         read_string(cpu, source)?
     } else {
-        // KERNEL32's messages are the system's.
-        let module = flags & FORMAT_MESSAGE_FROM_HMODULE != 0 && source != super::DLL.base;
-        let system = flags & FORMAT_MESSAGE_FROM_SYSTEM != 0 || source == super::DLL.base;
-        let mut text = None;
-        if module {
-            text = module_message(cpu, source, id, language as u16)?;
-        }
-        if text.is_none() && system {
-            text = system_message(id);
-        }
+        let language = language as u16;
+        let default = nls::current(cpu).lang_id() as u16;
+        let module = flags & FORMAT_MESSAGE_FROM_HMODULE != 0;
+        let text = if module && source == super::DLL.base {
+            // Its table is here as text. A message it lacks isn't looked
+            // for in the system either, with FORMAT_MESSAGE_FROM_SYSTEM.
+            kernel32_message(id, language, default)
+        } else {
+            let mut text = None;
+            if module {
+                text = module_message(cpu, source, id, language)?;
+            }
+            // After a module, the HRESULT of a Win32 error isn't looked
+            // for in the system (`fixtures/probe-system-messages`).
+            let here = !module || id >> 16 != WIN32_HRESULT;
+            if text.is_none() && flags & FORMAT_MESSAGE_FROM_SYSTEM != 0 && here {
+                text = system_message(id, language, default);
+            }
+            text
+        };
         let Some(text) = text else {
             set_error(cpu, ERROR_MR_MID_NOT_FOUND);
             return Some(0);
@@ -449,4 +429,191 @@ pub(super) fn format_message_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     cpu.bus.guest_write_bytes(to, &out);
     Some(len)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What Windows 98 SE's log has about a message
+    /// (`fixtures/probe-system-messages`).
+    struct Logged {
+        id: u32,
+        length: usize,
+        /// How many inserts it takes.
+        inserts: usize,
+        /// Its line ends before the last.
+        inner_ends: usize,
+    }
+
+    const LOG: &str =
+        include_str!("../../../fixtures/probe-system-messages/results-win98se-86box.txt");
+
+    /// The log's messages: a line with the id, the length and the hash of
+    /// each, and one after it if it has inserts or inner line ends.
+    fn logged() -> Vec<Logged> {
+        let hex = |s: &str| u32::from_str_radix(s.trim_end_matches([',', 'h']), 16);
+        let mut out: Vec<Logged> = Vec::new();
+        for line in LOG.lines() {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if let [
+                id,
+                "has",
+                "inserts",
+                mask,
+                "inner",
+                "line",
+                "ends",
+                ends,
+                ..,
+            ] = fields[..]
+            {
+                let last = out.last_mut().unwrap();
+                assert_eq!(hex(id), Ok(last.id));
+                // Bit 0 for %1 and so on, without a gap.
+                last.inserts = hex(mask).unwrap().count_ones() as usize;
+                assert_eq!(hex(mask), Ok((1 << last.inserts) - 1));
+                last.inner_ends = ends.trim_end_matches(',').parse().unwrap();
+            } else if let [id, length, _] = fields[..]
+                && let (Ok(id), Ok(length)) = (hex(id), length.parse())
+            {
+                out.push(Logged {
+                    id,
+                    length,
+                    inserts: 0,
+                    inner_ends: 0,
+                });
+            }
+        }
+        out
+    }
+
+    /// A message is there for each id that Windows 98 SE has one for, and
+    /// for no other, in each range of ids that its probe asked for
+    /// (`fixtures/probe-system-messages`). Each ends with one line end, and
+    /// a Win32 error's HRESULT has the error's own text.
+    #[test]
+    fn the_system_messages_have_windows_98_se_ids() {
+        let logged = logged();
+        let mut ranges = 0;
+        for line in LOG.lines() {
+            let fields: Vec<&str> = line.split(' ').collect();
+            let [range, _, "messages"] = fields[..] else {
+                continue;
+            };
+            let (first, last) = range.trim_end_matches(':').split_once('-').unwrap();
+            let [first, last] = [first, last].map(|s| u32::from_str_radix(s, 16).unwrap());
+            let ids = first..=last;
+            let mut found = Vec::new();
+            for id in ids.clone() {
+                let Some(text) = system_message(id, 0, 0x409) else {
+                    continue;
+                };
+                found.push(id);
+                let text = text.strip_suffix(b"\r\n").unwrap();
+                assert!(text.ends_with(b"."), "{id:X}");
+                assert!(text.iter().all(|b| (b' '..=b'~').contains(b)), "{id:X}");
+                if id >> 16 == WIN32_HRESULT {
+                    assert_eq!(system_text(id), system_text(id & 0xFFFF));
+                }
+            }
+            let wanted: Vec<u32> = logged
+                .iter()
+                .map(|m| m.id)
+                .filter(|id| ids.contains(id))
+                .collect();
+            assert_eq!(found, wanted, "{range}");
+            ranges += 1;
+        }
+        assert_eq!(ranges, 26);
+    }
+
+    /// KERNEL32's handle has the messages that its table has on Windows
+    /// 98 SE: the system's, but for four of the HRESULTs of Win32 errors,
+    /// which are no longer than Windows', and none of the others.
+    #[test]
+    fn kernel32s_handle_has_windows_98_se_messages() {
+        let mut ranges = 0;
+        let mut own = Vec::new();
+        for line in LOG.lines().filter_map(|l| l.strip_prefix("KERNEL32 ")) {
+            let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
+            let fields: Vec<&str> = line.split([' ', ':']).collect();
+            if let ["has", id, "", length, _] = fields[..] {
+                let text = kernel32_message(hex(id), 0, 0x409).unwrap();
+                assert!(text.len() <= length.parse().unwrap(), "{id}");
+                assert_ne!(Some(text), system_message(hex(id), 0, 0x409), "{id}");
+                own.push(hex(id));
+            } else if let [range, "", count, "messages,", ..] = fields[..] {
+                let (first, last) = range.split_once('-').unwrap();
+                let found = |&id: &u32| kernel32_message(id, 0, 0x409).is_some();
+                let found = (hex(first)..=hex(last)).filter(found).count();
+                assert_eq!(found.to_string(), count, "{range}");
+                ranges += 1;
+            }
+        }
+        assert_eq!(ranges, 26);
+        assert_eq!(own, KERNEL32_HRESULTS.map(|(id, _)| id));
+    }
+
+    /// Each message takes the inserts that Windows 98 SE's takes.
+    #[test]
+    fn the_system_messages_take_windows_98_se_inserts() {
+        for m in logged() {
+            let text = system_text(m.id).unwrap();
+            assert_eq!(text.matches('%').count(), m.inserts, "{:X}", m.id);
+            for n in 1..=m.inserts {
+                assert!(text.contains(&format!("%{n}")), "{:X}", m.id);
+            }
+        }
+    }
+
+    /// A program that takes a message into a buffer of a fixed size gets
+    /// nothing when it doesn't fit, so each message fits, with its line
+    /// end and its zero, in these sizes where Windows 98 SE's does, also
+    /// with FORMAT_MESSAGE_MAX_WIDTH_MASK, which makes a space of each line
+    /// end. One that takes inserts is no longer than Windows', so it fits
+    /// with any insert that Windows' fits with. In other sizes a text can
+    /// be too long where Windows' isn't: many are longer.
+    #[test]
+    fn the_system_messages_fit_where_windows_98_se_ones_do() {
+        for m in logged() {
+            let length = system_message(m.id, 0, 0x409).unwrap().len();
+            let (one_line, logged_one_line) = (length - 1, m.length - 1 - m.inner_ends);
+            for size in [64, 80, 100, 128, 200, 256] {
+                assert!(m.length >= size || length < size, "{:X} in {size}", m.id);
+                assert!(
+                    logged_one_line >= size || one_line < size,
+                    "{:X} in {size}, one line",
+                    m.id
+                );
+            }
+            assert!(m.inserts == 0 || length <= m.length, "{:X}", m.id);
+        }
+    }
+
+    /// A US English system's messages are there in the languages that the
+    /// probe found them in, and in no other
+    /// (`fixtures/probe-system-messages`).
+    /// A German one, which no probe ran on, gives them for German and for
+    /// US English, the language of the texts.
+    #[test]
+    fn the_system_messages_have_one_language() {
+        for id in [31, 0x8003_0002] {
+            let languages = format!("id {id:X} is in languages");
+            let line = LOG.lines().find_map(|l| l.strip_prefix(&languages));
+            let wanted: Vec<u16> = line
+                .unwrap()
+                .split_whitespace()
+                .map(|l| u16::from_str_radix(l, 16).unwrap())
+                .collect();
+            let found: Vec<u16> = (0..=0xFFFF)
+                .filter(|&language| system_message(id, language, 0x409).is_some())
+                .collect();
+            assert_eq!(found, wanted, "{id:X}");
+        }
+        for (language, there) in [(0x407, true), (0x409, true), (0x40C, false)] {
+            let found = system_message(31, language, 0x407).is_some();
+            assert_eq!(found, there, "{language:X} on a German system");
+        }
+    }
 }

@@ -2155,7 +2155,7 @@ order.
   DLLs are written into the emulator: KERNEL32, ADVAPI32 and MSVCRT for
   heaps and virtual memory, files, modules, threads, structured exceptions,
   child processes, the registry and the C runtime; USER32 and GDI32 for
-  windows, dialogs and drawing on a 640x480 desktop in a VESA mode; DDRAW,
+  windows, dialogs and drawing on an 800x600 desktop in a VESA mode; DDRAW,
   DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6 games: DirectDraw in
   full screen on the card's VESA modes or in a window, DirectSound and wave
   audio in the `windows` mixer channel, MIDI to the MPU-401's synthesizer,
@@ -2250,7 +2250,8 @@ order.
   VideoForWindowsVersion returns its value only under `98se`. The values of
   the other two versions aren't known, so under `95` and `98` a program that
   calls it ends, and its message names the setting. A change takes effect
-  for the next program that starts when none runs.
+  for the next program that starts when none runs. The settings window has
+  it on its Emulator page, as *Windows version*.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:
@@ -2356,22 +2357,25 @@ order.
   a `win32_depth` line in the profile of a game that starts or in the
   almanac's settings for a program.
 * `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
-  `800x600` or `1024x768`, as Display Properties set it on Windows.
-  Without it, Windows 95 (`win32_version=95`, the default) starts at
-  640x480, and Windows 98 and 98 SE start at 800x600, a size most of their
-  games fit or ask for. GetSystemMetrics, EnumDisplaySettings and the
-  `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and the
-  desktop shows at that size. Programs that say they need 800x600 or more,
-  such as Fields of Fire, need `800x600` under Windows 95. A game that
-  draws in a 640x480 window with GDI and fills the screen only on a
-  640x480 desktop needs `640x480` under 98 and 98 SE; [the compatibility
-  notes](docs/compatibility.md#windows-games-on-the-built-in-windows) name
-  those. A program can still change the size with ChangeDisplaySettings
-  while it runs; its end gives this size back. Like `win32_depth`, a
-  change takes effect for the next program that starts when none runs.
-  The settings window of an earlier rust-dos saved `win32_desktop=640x480`
-  into the configuration file with the other settings, which keeps Windows
-  98 and 98 SE at 640x480: remove the line to start them at 800x600.
+  `800x600` or `1024x768`, as Display Properties set it on Windows. Without
+  it, or with `auto`, which a game's profile sets over a size the
+  configuration file has, Windows 95 (`win32_version=95`, the default), 98
+  and 98 SE start at 800x600, which holds a 640x480 window with its frame,
+  and an 800x600 one such as Das Geheimnis der Ringe's launcher, which
+  doesn't change the screen's size. GetSystemMetrics, EnumDisplaySettings
+  and the `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and
+  the desktop shows at that size. The settings window's *Windows desktop
+  size* row sets it too. A game that draws in a 640x480 window with GDI and
+  fills the screen only on a 640x480 desktop needs `640x480`; [the
+  compatibility notes](docs/compatibility.md#windows-games-on-the-built-in-windows)
+  name those. A program can still change the size with ChangeDisplaySettings
+  while it runs; its end gives this size back. Like `win32_depth`, a change
+  takes effect for the next program that starts when none runs. The settings
+  window of an earlier rust-dos saved `win32_desktop=640x480` into the
+  configuration file with the other settings, which keeps the desktop at
+  640x480: remove the line, or set the row to *auto*, to start at 800x600.
+  The almanac leaves out a recommended 640x480 beside Windows 95: reports
+  sent it as Windows 95's default until 800x600 became the default.
 * `win32_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where
@@ -2722,17 +2726,18 @@ order.
 * `mt32` plays a Roland MT-32 or CM-32L, emulated by
   [munt](https://github.com/munt/munt). rust-dos loads munt's library
   when the MT-32 is chosen, so it has to be installed: `munt` on Arch
-  (from the AUR), `libmt32emu2` on Debian and Ubuntu, and `brew install
-  mt32emu` on macOS; the Windows downloads come with it (`mt32emu-2.dll`
-  beside `rust-dos.exe`, under munt's LGPL 2.1). `mt32lib` gives the
-  library's path if the system doesn't find it. The MT-32's ROMs are not
-  part of it: `mt32roms` is the directory with a control ROM and a PCM
-  ROM of the same model, whatever the files are called. Without the
-  setting rust-dos looks in `mt32-roms` in its configuration directory,
-  in DOSBox's `mt32-roms`, and in `/usr/share/mt32-rom-data`.
-  `mt32model` picks the ROMs to play with: `auto` (the CM-32L's if they
-  are there, else the MT-32's), `mt32` or `cm32l`. What a game shows on
-  the MT-32's display appears over the picture.
+  (from the AUR) and `brew install mt32emu` on macOS. Debian and Ubuntu
+  have no package of it: build it from munt's source. The Windows
+  downloads come with it (`mt32emu-2.dll` beside `rust-dos.exe`, under
+  munt's LGPL 2.1). `mt32lib` gives the library's path if the system
+  doesn't find it. The MT-32's ROMs are not part of it: `mt32roms` is the
+  directory with a control ROM and a PCM ROM of the same model, whatever
+  the files are called. Without the setting rust-dos looks in `mt32-roms`
+  in its configuration directory, in DOSBox's `mt32-roms`, and in
+  `/usr/share/mt32-rom-data`. `mt32model` picks the ROMs to play with:
+  `auto` (the CM-32L's if they are there, else the MT-32's), `mt32` or
+  `cm32l`. What a game shows on the MT-32's display appears over the
+  picture.
 * `sc55` plays a Roland Sound Canvas: the SC-55, SC-55mkII, SC-55ST,
   SC-155 (mkII), CM-300/SCC-1, SCB-55 or RLP-3237, built into rust-dos as
   a port of [Nuked-SC55](https://github.com/jcmoyer/Nuked-SC55), which
@@ -3685,7 +3690,7 @@ profile:
 | `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
 | `win32_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
 | `win32_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
-| `win32_desktop` | leave it out, or `1024x768` for a game that says it needs that screen resolution | With `win32_version=98se` the desktop is 800x600, which holds a 640x480 window with its frame and passes the check of a game that needs 800x600, such as Fields of Fire (Windows 95's is 640x480). A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
+| `win32_desktop` | leave it out, or `800x600` or `1024x768` for a game that says it needs that screen resolution | The desktop is 800x600 under every version, which holds a 640x480 window with its frame. A game that checks for 800x600, such as Fields of Fire, keeps it with `800x600` over a `640x480` the configuration file may have. A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
 | `cycles` | leave it at `auto` | The game's timers follow the emulated clock, and `auto` finds the speed its frames need |
 
 `[launch]` takes the long names the setup shows ([`[launch]`](#launch)).
@@ -3928,9 +3933,9 @@ last. Go through these in order:
 3. **It says it needs 256 colours, a 16 bit screen mode or True
    Color:** set `win32_depth=8` for 256 colours, `win32_depth=16` for
    16 bits, `win32_depth=32` for True Color. If it says it needs a
-   screen resolution of 800x600 under Windows 95, set
-   `win32_desktop=800x600` (Windows 98 and 98 SE start at 800x600). If it
-   needs 1024x768, set `win32_desktop=1024x768`.
+   screen resolution of 800x600 or 1024x768, set `win32_desktop` to that
+   size: the desktop starts at 800x600 unless the configuration file
+   has a `win32_desktop` line, as one an earlier settings window saved.
 4. **It says there isn't enough memory:** raise `memsize`.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
@@ -5328,10 +5333,11 @@ default; set the game up for that port, at any speed.
 
 A relay on a server lets players meet over the internet without setting
 up their routers, as the public one at `relay.rust-dos.com` does.
-`rust-dos-relay` is a small program of its own, in every release package
-beside rust-dos, that needs neither a display nor SDL or a sound library
-(to build it alone: `cargo build --release --no-default-features --bin
-rust-dos-relay`, which needs neither SDL's development files nor ALSA's).
+`rust-dos-relay` is a small program of its own, beside rust-dos in the
+Windows, macOS and Linux packages except the AppImage, that needs neither
+a display nor SDL or a sound library (to build it alone: `cargo build
+--release --no-default-features --bin rust-dos-relay`, which needs neither
+SDL's development files nor ALSA's).
 `rust-dos --relay [PORT]` does the same without starting the emulator.
 
 * `--port` is its UDP port (default 21213), which the server's firewall
@@ -5522,11 +5528,12 @@ instead, and the log says why.
 The headset is driven through OpenXR, which needs the OpenXR loader: on
 Linux, your distribution's `openxr` package (`libopenxr_loader.so.1`,
 `libopenxr-loader1` on Debian and Ubuntu, which the `.deb` recommends), or
-else the `libopenxr_loader.so.1` beside `rust-dos`, which the `.tar.gz` has; on
-Windows, `openxr_loader.dll` beside `rust-dos.exe`, which the `.msi` and the
-`.zip` have (built yourself, take it from the Khronos OpenXR SDK's
-releases). The active runtime (SteamVR, Monado, ...) draws
-with the window's OpenGL context, in one of three ways (`[vr] graphics`):
+else the `libopenxr_loader.so.1` beside `rust-dos`, which the `.tar.gz` has
+(all but the `-musl` one); on Windows, `openxr_loader.dll` beside
+`rust-dos.exe`, which the `.msi` and the `.zip` have (built yourself, take
+it from the Khronos OpenXR SDK's releases). The active runtime (SteamVR,
+Monado, ...) draws with the window's OpenGL context, in one of three ways
+(`[vr] graphics`):
 
 * OpenGL through GLX (X11) on Linux and WGL on Windows, which SteamVR
   takes. With `--vr` and a runtime that takes it, rust-dos opens its window

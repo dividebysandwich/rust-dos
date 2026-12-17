@@ -14,7 +14,7 @@
 //! that USER32 doesn't export:
 //!
 //! - NotepadMain reads the file the command line names, registers the
-//!   window class "Notepad", makes the window, titled "readme.txt -
+//!   window class "Notepad", makes the window, titled "readme -
 //!   Notepad", with a multi-line edit control in it that has the file's
 //!   text in the system's fixed font, and shows it.
 //! - NotepadWndProc, the class's window procedure, keeps the edit control
@@ -27,12 +27,18 @@
 //! WRITE.EXE in C:\WINDOWS opens documents in WordPad on Windows 98.
 //! The built-in program uses the same window and message loop as Notepad
 //! with the WordPad class and caption and wrapped text in the system
-//! font. Its RTF reader is shared with Rich Edit.
+//! font. Its RTF reader is shared with Rich Edit. WORDPAD.EXE in
+//! C:\Program Files\Accessories is the same program: the registry opens
+//! .rtf, .doc and .wri files with it (document_types.reg).
+//!
+//! The registry's print commands give /p or /pt before the file. Nothing is
+//! printed: the file opens in the window.
 
 use super::{address_of, defwnd, string_at, user};
 use crate::cpu::Cpu;
 use crate::win32::gdi32;
 use crate::win32::kernel32;
+use crate::win32::registry;
 use crate::win32::task::{self, Next, Task};
 use rust_dos_pe::{self as pe, Builder, Imp};
 
@@ -162,35 +168,40 @@ pub(super) fn file_named(line: &str) -> Option<&str> {
         Some(quoted) => quoted.split_once('"').map_or("", |(_, rest)| rest),
         None => line.find([' ', '\t']).map_or("", |at| &line[at..]),
     };
-    let name = rest.trim();
+    let mut name = rest.trim();
+    // The switches of the registry's print commands.
+    if let Some((switch, file)) = name.split_once([' ', '\t'])
+        && (switch.eq_ignore_ascii_case("/p") || switch.eq_ignore_ascii_case("/pt"))
+    {
+        name = file.trim_start();
+    }
     let name = name
         .strip_prefix('"')
-        .map_or(name, |n| n.strip_suffix('"').unwrap_or(n));
+        .map_or(name, |n| n.split_once('"').map_or(n, |(file, _)| file));
     (!name.is_empty()).then_some(name)
 }
 
 /// The file name without the directories, or the viewer's name for an
 /// unsaved document, followed by the application name.
-fn title(name: Option<&str>, wordpad: bool) -> String {
-    let (untitled, app) = if wordpad {
-        ("Document", "WordPad")
-    } else {
-        ("Untitled", "Notepad")
+///
+/// Windows 98 SE and 95 show the name as Explorer does: without its
+/// extension if that is registered, whatever program's it is, and a name
+/// in capitals as "Readme" (fixtures/probe-write-readme and
+/// fixtures/probe-document-classes, whose registered extensions all name
+/// a type; #4427 has the ones that name none). `registered` says whether
+/// an extension, given without its dot, is.
+fn title(name: Option<&str>, wordpad: bool, mut registered: impl FnMut(&str) -> bool) -> String {
+    let (untitled, app) = match wordpad {
+        true => ("Document", "WordPad"),
+        false => ("Untitled", "Notepad"),
     };
     let file = name.map_or(untitled, |n| n.rsplit(['\\', '/', ':']).next().unwrap_or(n));
-    // Windows 98 SE's WordPad omits the extension for RTF and WRI
-    // documents (fixtures/probe-write-readme).
-    let file = if wordpad {
-        file.rsplit_once('.')
-            .filter(|(stem, ext)| {
-                !stem.is_empty()
-                    && (ext.eq_ignore_ascii_case("rtf") || ext.eq_ignore_ascii_case("wri"))
-            })
-            .map_or(file, |(stem, _)| stem)
-    } else {
-        file
-    };
-    format!("{file} - {app}")
+    let file = crate::win32::shell32::pretty(file);
+    let shown = file
+        .rsplit_once('.')
+        .filter(|(stem, ext)| !stem.is_empty() && registered(ext))
+        .map_or(file.as_str(), |(stem, _)| stem);
+    format!("{shown} - {app}")
 }
 
 /// Read the file as plain text or decode the RTF header WordPad accepts
@@ -253,7 +264,10 @@ fn open(cpu: &mut Cpu, wordpad: bool) -> Option<u32> {
     let mut block = text;
     block.push(0);
     let title_offset = block.len() as u32;
-    block.extend(crate::dosstr::to_bytes(&title(name.as_deref(), wordpad)));
+    let shown = title(name.as_deref(), wordpad, |ext| {
+        registry::key_exists(cpu, registry::HKEY_CLASSES_ROOT, &format!(".{ext}"))
+    });
+    block.extend(crate::dosstr::to_bytes(&shown));
     block.push(0);
     let Some(at) = kernel32::alloc_pages(cpu, block.len() as u32) else {
         return Some(0);
@@ -439,16 +453,31 @@ mod tests {
         assert_eq!(file_named(quoted), Some(r"C:\Program Files\A\read me.txt"));
         assert_eq!(file_named("notepad"), None);
         assert_eq!(file_named("notepad   "), None);
+        // The registry's print commands.
+        assert_eq!(file_named(r"NOTEPAD.EXE /p C:\A.TXT"), Some(r"C:\A.TXT"));
+        let print_to = r#"WORDPAD.EXE /pt "C:\A B.RTF" "" "" "" "#;
+        assert_eq!(file_named(print_to), Some(r"C:\A B.RTF"));
     }
 
     #[test]
     fn the_title_has_the_file_name_alone() {
-        assert_eq!(
-            title(Some(r"C:\WarGames\readme.txt"), false),
-            "readme.txt - Notepad"
-        );
-        assert_eq!(title(None, false), "Untitled - Notepad");
-        assert_eq!(title(Some(r"C:\A\Read Me.wri"), true), "Read Me - WordPad");
-        assert_eq!(title(None, true), "Document - WordPad");
+        let registered = ["txt", "ini", "reg", "wri", "doc", "rtf"];
+        let show = |name: Option<&str>, wordpad| {
+            title(name, wordpad, |ext| {
+                registered.iter().any(|e| ext.eq_ignore_ascii_case(e))
+            })
+        };
+        let notepad = |name| show(Some(name), false);
+        assert_eq!(notepad(r"C:\WarGames\readme.txt"), "readme - Notepad");
+        assert_eq!(notepad(r"C:\A\SETUP.INI"), "Setup - Notepad");
+        assert_eq!(notepad(r"C:\PRB\note.reg"), "note - Notepad");
+        assert_eq!(notepad(r"C:\A\run.log"), "run.log - Notepad");
+        assert_eq!(show(None, false), "Untitled - Notepad");
+        let wordpad = |name| show(Some(name), true);
+        assert_eq!(wordpad(r"C:\A\Read Me.wri"), "Read Me - WordPad");
+        assert_eq!(wordpad(r"C:\PRB\writ.txt"), "writ - WordPad");
+        assert_eq!(wordpad(r"C:\PRB\README.RTF"), "Readme - WordPad");
+        assert_eq!(wordpad(r"C:\PRB\writ.log"), "writ.log - WordPad");
+        assert_eq!(show(None, true), "Document - WordPad");
     }
 }
