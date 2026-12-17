@@ -155,6 +155,29 @@ static void ddraw(const char *stage)
     IDirectDraw_Release(dd);
 }
 
+/* MM_ISOTROPIC on a screen DC: each window extent, then each viewport
+   extent, read back. */
+static void iso(const char *stage)
+{
+    static const int c[][4] = {
+        {1000, 1000, 800, 600}, {1000, 1000, 600, 800}, {1000, 1000, 1000, 1000},
+        {100, 100, -640, 480},  {1000, 500, 300, 300},
+    };
+    int i;
+    for (i = 0; i < (int)(sizeof(c) / sizeof(c[0])); i++) {
+        HDC dc = GetDC(NULL);
+        SIZE w, v;
+        SetMapMode(dc, MM_ISOTROPIC);
+        SetWindowExtEx(dc, c[i][0], c[i][1], NULL);
+        SetViewportExtEx(dc, c[i][2], c[i][3], NULL);
+        GetWindowExtEx(dc, &w);
+        GetViewportExtEx(dc, &v);
+        put("%s MM_ISOTROPIC window %d,%d viewport %d,%d: window %ld,%ld viewport %ld,%ld", stage,
+            c[i][0], c[i][1], c[i][2], c[i][3], w.cx, w.cy, v.cx, v.cy);
+        ReleaseDC(NULL, dc);
+    }
+}
+
 static void state(const char *stage)
 {
     static const struct { int i; const char *n; } m[] = {
@@ -188,6 +211,7 @@ static void state(const char *stage)
     GetClientRect(GetDesktopWindow(), &r);
     put("%s desktop client = %ld,%ld,%ld,%ld", stage, r.left, r.top, r.right, r.bottom);
     ddraw(stage);
+    iso(stage);
     reg(stage, HKEY_CURRENT_CONFIG, "Display\\Settings", "Resolution");
     reg(stage, HKEY_CURRENT_CONFIG, "Display\\Settings", "BitsPerPixel");
     reg(stage, HKEY_LOCAL_MACHINE, "Config\\0001\\Display\\Settings", "Resolution");

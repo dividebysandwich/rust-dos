@@ -1625,19 +1625,18 @@ pub fn get_viewport_ext_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_point(cpu, args[0], args[1], |a| a.viewport_ext)
 }
 
-/// MM_ISOTROPIC keeps a unit as long along x as along y on a screen of
-/// size `screen`: the viewport's extent shrinks along the axis where it
-/// is longer.
-fn fix_isotropic(a: &mut Attrs, screen: (i32, i32)) {
+/// MM_ISOTROPIC keeps a unit as long along x as along y: the viewport's
+/// extent shrinks along the axis where it is longer. A pixel is as wide
+/// as it is tall (LOGPIXELSX and LOGPIXELSY), whatever the screen's size
+/// in millimeters: Windows 95 and 98 SE make a 1000 by 1000 window on an
+/// 800 by 600 viewport 600 by 600 at 640x480, 800x600 and 1024x768 alike
+/// (fixtures/probe-desktop-size).
+fn fix_isotropic(a: &mut Attrs) {
     if a.map_mode != MM_ISOTROPIC || a.window_ext.0 == 0 || a.window_ext.1 == 0 {
         return;
     }
-    let hs = screen_cap(4, screen) as f64;
-    let vs = screen_cap(6, screen) as f64;
-    let hr = screen_cap(8, screen) as f64;
-    let vr = screen_cap(10, screen) as f64;
-    let xdim = (a.viewport_ext.0 as f64 * hs / (hr * a.window_ext.0 as f64)).abs();
-    let ydim = (a.viewport_ext.1 as f64 * vs / (vr * a.window_ext.1 as f64)).abs();
+    let xdim = (a.viewport_ext.0 as f64 / a.window_ext.0 as f64).abs();
+    let ydim = (a.viewport_ext.1 as f64 / a.window_ext.1 as f64).abs();
     if xdim > ydim {
         let min = if a.viewport_ext.0 >= 0 { 1 } else { -1 };
         a.viewport_ext.0 = (a.viewport_ext.0 as f64 * ydim / xdim + 0.5).floor() as i32;
@@ -1673,14 +1672,13 @@ fn set_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
     if x == 0 || y == 0 {
         return Some(FALSE);
     }
-    let screen = crate::win32::user32::sysparams::screen_size(cpu);
     with(cpu, args[0], |d| {
         if window {
             d.attrs.window_ext = (x, y);
         } else {
             d.attrs.viewport_ext = (x, y);
         }
-        fix_isotropic(&mut d.attrs, screen);
+        fix_isotropic(&mut d.attrs);
     });
     Some(TRUE)
 }
@@ -1720,14 +1718,13 @@ fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
     if new.0 == 0 || new.1 == 0 {
         return Some(FALSE);
     }
-    let screen = crate::win32::user32::sysparams::screen_size(cpu);
     with(cpu, args[0], |d| {
         if window {
             d.attrs.window_ext = new;
         } else {
             d.attrs.viewport_ext = new;
         }
-        fix_isotropic(&mut d.attrs, screen);
+        fix_isotropic(&mut d.attrs);
     });
     Some(TRUE)
 }
@@ -1827,7 +1824,30 @@ crate::state_fields!(Dc {
 
 #[cfg(test)]
 mod tests {
-    use super::screen_cap;
+    use super::{Attrs, MM_ISOTROPIC, fix_isotropic, screen_cap};
+
+    /// MM_ISOTROPIC as Windows 95 and 98 SE fit a viewport to a window,
+    /// at every screen size (fixtures/probe-desktop-size): the window's
+    /// extent, the viewport's set, the viewport's read back.
+    #[test]
+    fn an_isotropic_viewport_shrinks_to_square_pixels() {
+        for (window, viewport, fitted) in [
+            ((1000, 1000), (800, 600), (600, 600)),
+            ((1000, 1000), (600, 800), (600, 600)),
+            ((1000, 1000), (1000, 1000), (1000, 1000)),
+            ((100, 100), (-640, 480), (-480, 480)),
+            ((1000, 500), (300, 300), (300, 150)),
+        ] {
+            let mut a = Attrs {
+                map_mode: MM_ISOTROPIC,
+                window_ext: window,
+                viewport_ext: viewport,
+                ..Default::default()
+            };
+            fix_isotropic(&mut a);
+            assert_eq!(a.viewport_ext, fitted, "{window:?} {viewport:?}");
+        }
+    }
 
     /// HORZSIZE and VERTSIZE as Windows 95 gives them at each desktop
     /// size (fixtures/probe-desktop-size): millimeters at 96 pixels an

@@ -48,6 +48,27 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     GetWindowRect(GetDesktopWindow(), &r);
     wsprintf(line, "desktop window = %d,%d,%d,%d", r.left, r.top, r.right, r.bottom);
     put(line);
+    {
+        static const int k[][4] = {
+            {1000, 1000, 800, 600}, {1000, 1000, 600, 800}, {1000, 1000, 1000, 1000},
+            {100, 100, -640, 480},  {1000, 500, 300, 300},
+        };
+        int i;
+        for (i = 0; i < 5; i++) {
+            DWORD we, ve;
+            dc = GetDC(NULL);
+            SetMapMode(dc, MM_ISOTROPIC);
+            SetWindowExt(dc, k[i][0], k[i][1]);
+            SetViewportExt(dc, k[i][2], k[i][3]);
+            we = GetWindowExt(dc);
+            ve = GetViewportExt(dc);
+            wsprintf(line, "MM_ISOTROPIC window %d,%d viewport %d,%d: window %d,%d viewport %d,%d",
+                     k[i][0], k[i][1], k[i][2], k[i][3], (int)LOWORD(we), (int)HIWORD(we),
+                     (int)LOWORD(ve), (int)HIWORD(ve));
+            put(line);
+            ReleaseDC(NULL, dc);
+        }
+    }
     c.style = 0;
     c.lpfnWndProc = proc;
     c.cbClsExtra = 0;

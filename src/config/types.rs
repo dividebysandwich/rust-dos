@@ -388,8 +388,11 @@ impl DesktopSize {
     /// This departs from a fresh install on purpose, a maintainer's
     /// choice (#4363 for Windows 95, #4081 for 98 and 98 SE): Windows 95
     /// OSR2.5 and 98 SE start at 640x480 (fixtures/probe-desktop-size,
-    /// fixtures/probe-display-dpi-registry), and Windows 95 gives a
-    /// program the same 800x600 as here once the screen is set to it.
+    /// fixtures/probe-display-dpi-registry). Set to 800x600, Windows 95
+    /// gives a program that size where the built-in Windows does: in the
+    /// screen's metrics, GetDeviceCaps' HORZRES and VERTRES, the desktop
+    /// window and DirectDraw's mode. It takes its taskbar off the work
+    /// area, which the built-in Windows, with no taskbar, doesn't.
     pub const fn for_version(version: WindowsVersion) -> Self {
         match version {
             WindowsVersion::Win95 | WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
