@@ -2,10 +2,12 @@
 // process heap: a game that draws through the built-in OPENGL32 makes
 // tens of thousands of draws a second, each with a few dozen small
 // blocks, and the heap's calls took 7.7 % of the host's time in Soldier
-// of Fortune II's fights (#2363). The other systems' allocators are
-// left as they are, and a build without the `mimalloc` feature keeps
-// Rust's.
-#[cfg(all(windows, feature = "mimalloc"))]
+// of Fortune II's fights (#2363). Also on musl (Alpine Linux), whose
+// malloc takes one lock for every block: in a GLQuake demo it took about
+// 6 % of the emulator's own time, and mimalloc about 3 %. The other
+// systems' allocators are left as they are, and a build without the
+// `mimalloc` feature keeps Rust's.
+#[cfg(all(any(windows, target_env = "musl"), feature = "mimalloc"))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
