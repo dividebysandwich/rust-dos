@@ -8,10 +8,7 @@
    "how": "overlay"
   },
   "D": {
-   "arg": [
-    "disc1",
-    "disc2"
-   ],
+   "arg": "disc1",
    "how": "read-only",
    "options": "cdrom"
   }
@@ -35,7 +32,7 @@
  },
  "stops": [
   {
-   "ms": 30000,
+   "ms": 12000,
    "shot": "menu",
    "input": [
     {
@@ -43,11 +40,21 @@
      "action": "click",
      "x": 190,
      "y": 417
+    },
+    {
+     "type": "wait_address",
+     "lin": "0043D179",
+     "label": "welcome",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 38000,
+   "after": {
+    "wait": "welcome",
+    "ms": 1000,
+    "limit_ms": 45000
+   },
    "shot": "welcome",
    "input": [
     {
@@ -55,11 +62,21 @@
      "action": "click",
      "x": 615,
      "y": 504
+    },
+    {
+     "type": "wait_frame",
+     "hash": "25c0fc6825de2c7239441f7f",
+     "label": "install-type",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 46000,
+   "after": {
+    "wait": "install-type",
+    "ms": 500,
+    "limit_ms": 80000
+   },
    "shot": "type",
    "input": [
     {
@@ -67,11 +84,21 @@
      "action": "click",
      "x": 615,
      "y": 504
+    },
+    {
+     "type": "wait_frame",
+     "hash": "cc387e07ab94600867ccb8a8",
+     "label": "folder",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 58000,
+   "after": {
+    "wait": "folder",
+    "ms": 500,
+    "limit_ms": 115000
+   },
    "shot": "folder",
    "input": [
     {
@@ -79,15 +106,21 @@
      "action": "click",
      "x": 275,
      "y": 378
+    },
+    {
+     "type": "wait_frame",
+     "hash": "332b25330b5720d7d3c756b8",
+     "label": "readme",
+     "timeout_ms": 200000
     }
    ]
   },
   {
-   "ms": 70000,
-   "shot": "copying"
-  },
-  {
-   "ms": 130000,
+   "after": {
+    "wait": "readme",
+    "ms": 500,
+    "limit_ms": 320000
+   },
    "shot": "readme",
    "input": [
     {
@@ -95,11 +128,21 @@
      "action": "click",
      "x": 610,
      "y": 35
+    },
+    {
+     "type": "wait_frame",
+     "hash": "7de5da7a25220adecc5d03b9",
+     "label": "last-page",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 138000,
+   "after": {
+    "wait": "last-page",
+    "ms": 500,
+    "limit_ms": 355000
+   },
    "shot": "last-page",
    "input": [
     {
@@ -107,11 +150,21 @@
      "action": "click",
      "x": 620,
      "y": 492
+    },
+    {
+     "type": "wait_address",
+     "lin": "0043E292",
+     "label": "menu-back",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 150000,
+   "after": {
+    "wait": "menu-back",
+    "ms": 2000,
+    "limit_ms": 390000
+   },
    "shot": "menu-installed"
   }
  ]
