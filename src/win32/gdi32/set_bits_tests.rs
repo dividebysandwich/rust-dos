@@ -246,6 +246,74 @@ fn set_di_bits_fails_on_bitmaps_it_cant_fit() {
     }
 }
 
+/// A CreateBitmap of another depth than the display's takes no bits and
+/// no memory DC takes it, until the display has its depth. Used then, by
+/// SetDIBits or a memory DC, it stays a bitmap of the display's at any
+/// depth after, and one made at the display's depth always is: what
+/// modes.c saw of ChangeDisplaySettings from 16 bits to 8 and back
+/// (modes-pii350-virge-w32.txt in fixtures/probe-gdi-upload/results).
+#[test]
+fn a_bitmap_is_the_displays_once_used_at_its_depth() {
+    fn sets(cpu: &mut Cpu, screen: u32, bitmap: u32) -> bool {
+        put(cpu, 64, 40, 0, &raw(40));
+        bitmap::set_di_bits(cpu, &[screen, bitmap, 0, 40, BITS, INFO, 0]) == Some(40)
+    }
+    fn selects(cpu: &mut Cpu, screen: u32, bitmap: u32) -> bool {
+        let mem = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+        let old = dc::select_object(cpu, &[mem, bitmap]).unwrap();
+        if old != 0 {
+            dc::select_object(cpu, &[mem, old]);
+        }
+        dc::delete_dc(cpu, &[mem]);
+        old != 0
+    }
+    fn both(cpu: &mut Cpu, screen: u32, bitmap: u32) -> (bool, bool) {
+        (sets(cpu, screen, bitmap), selects(cpu, screen, bitmap))
+    }
+    let make = |cpu: &mut Cpu, bpp: u32| bitmap::create_bitmap(cpu, &[64, 40, 1, bpp, 0]).unwrap();
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.bus.win32.desktop_depth = DesktopDepth::HighColor;
+    crate::win32::user32::paint::ensure_desktop(&mut cpu);
+    let screen = get_dc(&mut cpu, &[0]).unwrap();
+    let compatible = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 64, 40]).unwrap();
+    let [eight, sixteen, deep] = [8, 16, 24].map(|bpp| make(&mut cpu, bpp));
+    let (only_set, only_selected, unused) =
+        (make(&mut cpu, 8), make(&mut cpu, 8), make(&mut cpu, 8));
+    assert_eq!(both(&mut cpu, screen, compatible), (true, true));
+    assert_eq!(both(&mut cpu, screen, eight), (false, false));
+    assert_eq!(both(&mut cpu, screen, sixteen), (true, true));
+    assert_eq!(both(&mut cpu, screen, deep), (false, false));
+
+    cpu.bus.win32.desktop_depth = DesktopDepth::Palette;
+    for bitmap in [compatible, eight, sixteen] {
+        assert_eq!(both(&mut cpu, screen, bitmap), (true, true));
+    }
+    assert_eq!(both(&mut cpu, screen, deep), (false, false));
+    assert!(sets(&mut cpu, screen, only_set));
+    assert!(selects(&mut cpu, screen, only_selected));
+
+    cpu.bus.win32.desktop_depth = DesktopDepth::HighColor;
+    for bitmap in [compatible, eight, sixteen, only_set, only_selected] {
+        assert_eq!(both(&mut cpu, screen, bitmap), (true, true));
+    }
+    for bitmap in [deep, unused] {
+        assert_eq!(both(&mut cpu, screen, bitmap), (false, false));
+    }
+}
+
+/// A bitmap of GDI's from a state saved before bitmaps kept their format
+/// is the display's if it has the desktop's depth.
+#[test]
+fn a_bitmap_of_an_older_state_takes_bits() {
+    let (mut cpu, screen) = machine();
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 64, 40]).unwrap();
+    let b = gdi(&mut cpu).bitmap_mut(bitmap).unwrap();
+    (*b.masks, *b.display) = ([0; 3], false);
+    put(&mut cpu, 64, 40, 0, &raw(40));
+    let set = bitmap::set_di_bits(&mut cpu, &[screen, bitmap, 0, 40, BITS, INFO, 0]);
+    assert_eq!(set, Some(40));
+}
+
 /// A 1-bit DIB section of 64x40, its bits at BITS + 0x10000.
 fn one_bit_section(cpu: &mut Cpu) -> u32 {
     let bitmap = Bitmap {

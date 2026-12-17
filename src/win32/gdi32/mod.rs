@@ -210,9 +210,10 @@ pub struct Bitmap {
     /// in one from a state saved before bitmaps kept them
     /// (`Bitmap::pixel_masks`).
     pub masks: Since<{ DDB_FORMAT_SAVED }, [u32; 3]>,
-    /// A bitmap of GDI's made at the display's depth: memory DCs take it
-    /// in any mode, as one made before a mode DirectDraw set, or in it,
-    /// is the program's drawing on either side of the change.
+    /// A bitmap of GDI's made at the display's depth, or used while the
+    /// display had its depth (`bitmap::in_display_format`): memory DCs
+    /// take it in any mode, as one made before a mode DirectDraw set, or
+    /// in it, is the program's drawing on either side of the change.
     pub display: Since<{ DDB_FORMAT_SAVED }, bool>,
     pub dib: Option<Dib>,
     /// The DC it is selected into, or 0. Always 0 for the stock 1x1

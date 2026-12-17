@@ -1176,20 +1176,12 @@ pub fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if !object.stock && bitmap.dc != 0 && bitmap.dc != hdc {
                 return Some(0);
             }
-            // A bitmap of GDI's must be monochrome or the display's
-            // depth; a DIB section may be any. One made at the display's
-            // depth stays usable when DirectDraw sets or restores a mode
-            // (`Bitmap::display`): programs load their bitmaps before
-            // they set their mode, and keep those made in it after. One
-            // from a state saved before bitmaps kept that was made at
-            // the desktop's depth.
-            let depth = bitmap.bpp as u32 * bitmap.planes as u32;
-            let made_for_display = match bitmap.pixel_masks() {
-                Some(_) => *bitmap.display,
-                None => depth == crate::win32::screen::desktop(cpu).bpp,
-            };
-            let display = made_for_display || depth == device_depth(cpu);
-            if bitmap.dib.is_none() && depth != 1 && !display {
+            // A bitmap of GDI's must be monochrome or in the display's
+            // format; a DIB section may be any.
+            let mono = bitmap.bpp as u32 * bitmap.planes as u32 == 1;
+            let formatted = bitmap.dib.is_none() && !mono;
+            let display = formatted && super::bitmap::in_display_format(cpu, bitmap);
+            if formatted && !display {
                 return Some(0);
             }
             let old = dc.attrs.bitmap;
@@ -1204,6 +1196,8 @@ pub fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if !object.stock {
                     b.dc = hdc;
                 }
+                // It keeps to the display from now on.
+                *b.display |= display;
                 size = Some((b.width, b.height));
             }
             with(cpu, hdc, |d| {

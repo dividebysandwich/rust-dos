@@ -57,5 +57,6 @@ wrc -q load32.res EDGE32.EXE
 win32 -dCLEAR -fe=CLEAR32.EXE edge.c
 wrc -q load32.res CLEAR32.EXE
 win32 -fe=HUGE32.EXE huge.c
+win32 -fe=MODES32.EXE modes.c
 win32 -fe=INV32.EXE inv.c
 rm -f ./*.o ./*.obj ./*.res ./*.BMP

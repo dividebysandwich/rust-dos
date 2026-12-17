@@ -692,7 +692,7 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let set = set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
         let made_mono = gdi(cpu)
             .bitmap(handle)
-            .is_some_and(|b| upload_dest(b) == upload::Dest::Mono);
+            .is_some_and(|b| b.dib.is_none() && b.bpp == 1);
         if made_mono && set.is_some() && !cpu.bus.guest_faulted() {
             let pixels = width as u64 * height as u64;
             let ins = upload::mono_init_instructions(cpu.model, dc::device_depth(cpu), pixels);
@@ -1053,7 +1053,7 @@ fn set_bits(
     // The size the surface loads with below (`header`): the rows set
     // must be within it.
     let header = header(cpu, handle)?;
-    let dest = upload_dest(&header);
+    let dest = upload_dest(cpu, &header);
     let height = info.abs_height();
     let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
     let lines = lines as u16;
@@ -1150,6 +1150,8 @@ fn set_bits(
     let drawn = if cpu.bus.guest_faulted() { 0 } else { n };
     if let Some(b) = gdi(cpu).bitmap_mut(handle) {
         *b.fresh = header.fresh.saturating_sub(drawn);
+        // It keeps to the display from now on (`in_display_format`).
+        *b.display |= dest == upload::Dest::Display;
     }
     if rle && matches!(dest, upload::Dest::Mono | upload::Dest::Section(1)) && returned > 0 {
         returned = 1;
@@ -1231,13 +1233,31 @@ impl MonoRule {
     }
 }
 
+/// Whether the bitmap of GDI's `b`, of more than 1 bit a pixel, is in the
+/// display's format: memory DCs take it and SetDIBits converts into it.
+/// One made at the display's depth is, in any mode after
+/// (`Bitmap::display`): programs load their bitmaps before they set
+/// their mode, and keep those made in it after. One of another depth is
+/// once the display has its depth, and then stays so: after a SetDIBits
+/// into it or a memory DC took it, `Bitmap::display` says so
+/// (fixtures/probe-gdi-upload/modes.c). One from a state saved before
+/// bitmaps kept that was made at the desktop's depth.
+pub fn in_display_format(cpu: &Cpu, b: &Bitmap) -> bool {
+    let depth = b.bpp as u32 * b.planes as u32;
+    let made_for_display = match b.pixel_masks() {
+        Some(_) => *b.display,
+        None => depth == crate::win32::screen::desktop(cpu).bpp,
+    };
+    made_for_display || depth == dc::device_depth(cpu)
+}
+
 /// What a SetDIBits into the bitmap `b` converts into (`upload`).
-fn upload_dest(b: &Bitmap) -> upload::Dest {
+fn upload_dest(cpu: &Cpu, b: &Bitmap) -> upload::Dest {
     if b.dib.is_some() {
         upload::Dest::Section(b.bpp.into())
     } else if b.bpp == 1 && b.planes == 1 {
         upload::Dest::Mono
-    } else if *b.display {
+    } else if in_display_format(cpu, b) {
         upload::Dest::Display
     } else {
         upload::Dest::Other

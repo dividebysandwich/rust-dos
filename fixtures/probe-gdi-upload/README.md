@@ -56,6 +56,10 @@ numbers. No game's data is in them.
   marked. `CLEAR` (`CLEAR32.EXE`) logs what clears that mark, RLE
   codes from scans past 0 through a marked DC and a clean one, and the
   colours 24-bit bits get in an 8-bit section.
+- `modes.c` (`MODES32.EXE`) logs which bitmaps SetDIBits and memory DCs
+  take as the desktop goes from 16 bits to 8 and back, and what
+  CreateBitmap, CreateCompatibleBitmap, CreateDIBitmap and
+  CreateDIBSection make of sizes from 0x7FFF to 0x10028.
 
 `build.sh` builds them all with Open Watcom (`WATCOM` set to it).
 
@@ -68,9 +72,9 @@ AX6BC) with an S3 ViRGE, from the Windows 98 SE image `IMAGE`.
 holds an 86Box machine with Windows 98 SE installed (`86box.cfg`, `nvr`
 and the image). `PROBE_LOG` names the probe's log, `CAL.LOG` unless
 set (`RET.LOG`, `ROWS.LOG`, `MONO.LOG`, `LOAD.LOG`, `HUGE.LOG`,
-`EDGE.LOG`, the last also for `CLEAR32.EXE`, `INV.LOG`). Both write
-`results/NAME.txt`. A probe needs the machine to itself (run lock,
-docs/run-lock.md). For example:
+`EDGE.LOG`, the last also for `CLEAR32.EXE`, `INV.LOG`, `MODES.LOG`).
+Both write `results/NAME.txt`. A probe needs the machine to itself (run
+lock, docs/run-lock.md). For example:
 
 ```sh
 IMAGE=w98se.img ./run98.sh pii350-virge-w32 CAL32 8
@@ -215,6 +219,17 @@ same at each depth but where it says:
 - A bitmap narrower, wider or shorter than the DIB gets nothing, of
   every format into every target.
 - CreateDIBitmap without a DC makes nothing, in Win32 and Win16.
+- A bitmap of GDI's takes bits, and memory DCs take it, at its own
+  depth's desktop, and from its first use there on at any (`modes-`):
+  CreateBitmap's of 8 bits did neither at a 16-bit desktop, both at 8
+  bits, and both back at 16, after a SetDIBits or a SelectObject alone
+  too. One made at the desktop's depth does at any depth after.
+- A bitmap of GDI's is up to 0x7FFF pixels wide and high (`modes-`):
+  none of 0x8000 to 0xFFFF is made. CreateBitmap and
+  CreateCompatibleBitmap take larger sizes by their low 16 bits, as
+  CreateDIBitmap does the height of a top-down header; it makes none of
+  a larger width or of a larger bottom-up height. So CBM_INIT never has
+  more lines than 16 bits hold. A DIB section may have up to 0xFFFF.
 - Into a monochrome bitmap, a color is white if R+2G+B is 508 or more,
   or for 16-bit bits if that sum of the 5-bit channels is 60 or more.
   RLE codes, and bits with a color table at an 8-bit desktop, go by
