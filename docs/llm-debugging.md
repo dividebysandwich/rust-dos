@@ -150,7 +150,7 @@ half in a 3D game drawn in software, so a live run has to keep up
   directory without a `quick/` folder it compiles the dependencies too.
   So is the first one after another worktree used the directory: the
   compiler keeps its incremental data for one source folder at a time.
-  It costs about what a release build does.
+  Neither costs much more than a release build.
 - **The profiles write to different folders,** and the examples in this
   file use the `release` path. Run the program from the folder you built
   last. On Windows it needs `SDL3.dll` on `PATH` or beside it, so copy
@@ -173,7 +173,8 @@ never quote them as timings.
 | Build | Time on the clock | Processor time |
 | --- | ---: | ---: |
 | release, all of the workspace's crates | 366 s | 994 s |
-| quick, the first build of a worktree | 339 s | 1,048 s |
+| quick, the first build in the target directory, dependencies included | 339 s | 1,048 s |
+| quick, the first build after another worktree's | 242 s | 626 s |
 | quick, after #4371's change (one file) | 54 s | 97 s |
 | quick, after #4375's change (one file, 29 lines) | 83 s | 240 s |
 | quick, after #4394's change (three files) | 85 s | 250 s |
