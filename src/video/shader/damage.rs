@@ -2,12 +2,12 @@
 
 /// Conservative x/y/width/height rectangles at one source revision.
 #[derive(Clone, Default)]
-pub struct XbrzDamage {
+pub struct UpscalerDamage {
     // Cap bookkeeping at 256 bytes; merge excess fragments conservatively.
     rects: Vec<[u32; 4]>,
 }
 
-impl XbrzDamage {
+impl UpscalerDamage {
     pub fn rects(&self) -> &[[u32; 4]] {
         &self.rects
     }
@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn coalescing_and_fragmentation_keep_every_dirty_pixel_bounded() {
-        let mut damage = XbrzDamage::default();
+        let mut damage = UpscalerDamage::default();
         for y in 0..8 {
             damage.add([3, y, 4, 1]);
         }

@@ -94,6 +94,7 @@ window:
 
 - **none**: the game's own pixels.
 - **xBRZ 2x**: smooths the jagged diagonal edges of drawn pixel art.
+- **2xSaI**: follows diagonal lines too, with softer pixels.
 
 It goes with any *CRT shader*, which then shows the smoothed picture.
 

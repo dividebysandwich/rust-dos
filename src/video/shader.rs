@@ -3,9 +3,9 @@
 //! curvature, which mouse positions have to go through too.
 
 mod damage;
-pub use damage::XbrzDamage;
-mod xbrz;
-pub use xbrz::XbrzFrame;
+pub use damage::UpscalerDamage;
+mod upscaler;
+pub use upscaler::UpscalerInput;
 
 /// The CRT look's own settings, in percent: `crt_curvature` and
 /// `crt_glow` in `[emulator]`.
@@ -62,10 +62,12 @@ pub enum Upscaler {
     None,
     /// xBRZ, which smooths the diagonal edges of pixel art.
     Xbrz,
+    /// 2xSaI, which also blends neighbouring pixels, for a softer picture.
+    Sai,
 }
 
 impl Upscaler {
-    pub const ALL: [Upscaler; 2] = [Upscaler::None, Upscaler::Xbrz];
+    pub const ALL: [Upscaler; 3] = [Upscaler::None, Upscaler::Xbrz, Upscaler::Sai];
 
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim();
@@ -76,6 +78,7 @@ impl Upscaler {
         match self {
             Upscaler::None => "none",
             Upscaler::Xbrz => "xbrz",
+            Upscaler::Sai => "2xsai",
         }
     }
 
@@ -84,6 +87,7 @@ impl Upscaler {
         match self {
             Upscaler::None => "none",
             Upscaler::Xbrz => "xBRZ 2x",
+            Upscaler::Sai => "2xSaI",
         }
     }
 }
@@ -276,10 +280,11 @@ const VERTEX: &str = include_str!("shader/vertex.glsl");
 const PLAIN: &str = include_str!("shader/plain.glsl");
 const CRT: &str = include_str!("shader/crt.glsl");
 const XBRZ_2X: &str = include_str!("shader/xbrz_2x.glsl");
+const SAI_2X: &str = include_str!("shader/sai_2x.glsl");
 
-/// Internal xBRZ passes, shared by OpenGL and WebGL.
-#[derive(Clone, Copy)]
-pub enum XbrzPass {
+/// The passes of an upscaler, shared by OpenGL and WebGL.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpscalerPass {
     Corners,
     Resolve,
     Display,
@@ -287,25 +292,33 @@ pub enum XbrzPass {
 
 /// The vertex and fragment shader that draw the native frame through
 /// `upscaler` in one pass, without a CRT look: the picture where the
-/// cached passes (`xbrz_sources`) can't be used. None without an upscaler.
+/// cached passes (`upscaler_pass_sources`) can't be used. None without an upscaler.
 pub fn upscaler_sources(upscaler: Upscaler, glsl: Glsl) -> Option<(String, String)> {
     let fragment = match upscaler {
         Upscaler::None => return None,
         Upscaler::Xbrz => XBRZ_2X,
+        Upscaler::Sai => SAI_2X,
     };
     let preamble = glsl.preamble();
     Some((format!("{preamble}{VERTEX}"), format!("{preamble}{fragment}")))
 }
 
 /// A source-sized corner pass, a resolve, or display of the cached 2x base.
-pub fn xbrz_sources(pass: XbrzPass, glsl: Glsl) -> (String, String) {
-    let (defines, fragment) = match pass {
-        XbrzPass::Corners => ("#define XBRZ_CORNERS\n", XBRZ_2X),
-        XbrzPass::Resolve => ("#define XBRZ_PRECOMPUTED\n", XBRZ_2X),
-        XbrzPass::Display => ("", include_str!("shader/xbrz_display.glsl")),
+/// None for a pass the upscaler doesn't have: only xBRZ has corners.
+pub fn upscaler_pass_sources(
+    upscaler: Upscaler,
+    pass: UpscalerPass,
+    glsl: Glsl,
+) -> Option<(String, String)> {
+    let (defines, fragment) = match (upscaler, pass) {
+        (Upscaler::None, _) | (Upscaler::Sai, UpscalerPass::Corners) => return None,
+        (Upscaler::Xbrz, UpscalerPass::Corners) => ("#define XBRZ_CORNERS\n", XBRZ_2X),
+        (Upscaler::Xbrz, UpscalerPass::Resolve) => ("#define XBRZ_PRECOMPUTED\n", XBRZ_2X),
+        (Upscaler::Sai, UpscalerPass::Resolve) => ("", SAI_2X),
+        (_, UpscalerPass::Display) => ("", include_str!("shader/upscaler_display.glsl")),
     };
     let preamble = glsl.preamble();
-    (format!("{preamble}{VERTEX}"), format!("{preamble}{defines}{fragment}"))
+    Some((format!("{preamble}{VERTEX}"), format!("{preamble}{defines}{fragment}")))
 }
 
 /// The vertex and fragment shader of a look. They take the frame as the
@@ -428,10 +441,14 @@ mod tests {
                 assert!(vertex.is_ascii() && fragment.is_ascii());
                 assert!(fragment.contains("out vec4 o_color;"));
             }
-            for pass in [XbrzPass::Corners, XbrzPass::Resolve, XbrzPass::Display] {
-                let (vertex, fragment) = xbrz_sources(pass, glsl);
-                assert!(vertex.starts_with(version) && fragment.starts_with(version));
-                assert!(vertex.is_ascii() && fragment.is_ascii());
+            for pass in [UpscalerPass::Corners, UpscalerPass::Resolve, UpscalerPass::Display] {
+                let xbrz = upscaler_pass_sources(Upscaler::Xbrz, pass, glsl);
+                let sai = upscaler_pass_sources(Upscaler::Sai, pass, glsl);
+                assert_eq!(sai.is_none(), pass == UpscalerPass::Corners);
+                for (vertex, fragment) in [xbrz, sai].into_iter().flatten() {
+                    assert!(vertex.starts_with(version) && fragment.starts_with(version));
+                    assert!(vertex.is_ascii() && fragment.is_ascii());
+                }
             }
         }
         let (_, curved) = sources(Shader::Crt, Glsl::Gl150);
@@ -498,11 +515,13 @@ mod tests {
             let preamble = glsl.preamble();
             let reference =
                 fragment.replacen(preamble, &format!("{preamble}#define XBRZ_REFERENCE\n"), 1);
+            let pass = |pass| upscaler_pass_sources(Upscaler::Xbrz, pass, glsl).unwrap();
             let passes = [
                 ("xbrz", direct),
-                ("xbrz corners", xbrz_sources(XbrzPass::Corners, glsl)),
-                ("xbrz resolve", xbrz_sources(XbrzPass::Resolve, glsl)),
-                ("xbrz display", xbrz_sources(XbrzPass::Display, glsl)),
+                ("2xsai", upscaler_sources(Upscaler::Sai, glsl).unwrap()),
+                ("xbrz corners", pass(UpscalerPass::Corners)),
+                ("xbrz resolve", pass(UpscalerPass::Resolve)),
+                ("upscaler display", pass(UpscalerPass::Display)),
                 ("xbrz reference", (vertex, reference)),
             ];
             for (name, (vertex, fragment)) in Shader::ALL.into_iter()

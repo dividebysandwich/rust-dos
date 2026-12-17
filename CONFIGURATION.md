@@ -378,7 +378,7 @@ renderer](#choosing-a-renderer).
 | A 3dfx game that runs slowly on a laptop | `voodoo_scale=1`, or `voodoo_renderer=software`; compare them on the Stats page |
 | Crisp, even pixels | `filter=sharp` (the default) and `aspect=4:3` |
 | The look of a monitor of the time | `shader=crt`, `aperture` or `scanlines`, at `scale=3` or more |
-| Smoothed pixel art | `upscaler=xbrz`, with or without a `shader` |
+| Smoothed pixel art | `upscaler=xbrz` or `2xsai`, with or without a `shader` |
 | An even frame rate without tearing | `vrr=true` on a G-Sync or FreeSync display |
 
 ### Choosing a video card
@@ -715,8 +715,8 @@ with them. The settings window has them on its **Display** page.
   `/api/status`'s `display_gl`, say which API and version the window
   got.
 * `upscaler` draws the picture at 2x before the window or a CRT look
-  scales it on: `none` (the default) or `xbrz`, which smooths pixel art.
-  See [pixel art upscalers](#pixel-art-upscalers).
+  scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
+  pixel art. See [pixel art upscalers](#pixel-art-upscalers).
 * `shader` gives the picture a CRT look: `none` (the default),
   `scanlines`, `aperture` or `crt`. See [CRT shaders](#crt-shaders).
 * `monochrome` shows the picture on a monochrome monitor: `off` (the
@@ -955,27 +955,38 @@ the machine's settings (`almanac_auto`), to `auto`, a rate or `off`.
 ### Pixel art upscalers
 
 `upscaler` in `[emulator]`, or the settings window's Display page, draws
-the picture at twice its size before anything else scales it: `none` (the
-default) or `xbrz`, which smooths jagged diagonal edges with xBRZ. It
-suits games with drawn pixel art, such as Ultima VI, Dungeon Master II
-and Blood and Magic.
+the picture at twice its size before anything else scales it. They suit
+games with drawn pixel art, such as Ultima VI, Dungeon Master II and Blood
+and Magic:
 
-It recovers the original pixels of doubled VGA modes before scaling. The
-`scale` setting still controls the window's size independently. Cursors
-and settings overlays stay sharp, and the same native input is used in
-the browser and in shader captures.
+* `none`: the game's own pixels (the default).
+* `xbrz`: xBRZ smooths jagged diagonal edges and keeps the rest sharp.
+* `2xsai`: 2xSaI follows diagonal lines too, and blends each pixel with its
+  neighbours, for a softer picture.
+
+![Civilization's title: the original, 2xSaI and xBRZ, without and with a CRT shader](docs/evidence/upscalers/civilization.jpg)
+
+Civilization's title screen, the same part of the same frame: the game's
+own pixels, then 2xSaI and xBRZ, without a shader and under
+`shader=crt`. xBRZ keeps the letters' flat colours and sharp edges, and
+2xSaI blends them with their neighbours.
+
+An upscaler recovers the original pixels of doubled VGA modes before
+scaling. The `scale` setting still controls the window's size
+independently. Cursors and settings overlays stay sharp, and the same
+native input is used in the browser and in shader captures.
 
 It goes with any of the [CRT shaders](#crt-shaders), which then show the
 smoothed picture as the monitor would. The scanlines stay those of the
 game's video mode: 400 for a 320x200 game, 480 for a 640x480 one.
 
-For magnified output, xBRZ reuses a filtered 2x base picture until the
-native pixels or monochrome tint change. Resizing and overlays reuse
-that base. Without a CRT shader, smaller outputs resolve directly from
-the native picture, and the direct shader is used if the extra render
-targets are unavailable. A CRT shader then shows the picture without the
-upscaler. It does the same with a 3dfx or ToadForce picture that OpenGL
-draws bigger than the window shows it (`voodoo_scale`).
+For magnified output, an upscaler reuses its 2x base picture until the
+native pixels or monochrome tint change. Resizing and overlays reuse that
+base. Without a CRT shader, smaller outputs resolve directly from the
+native picture, and the direct shader is used if the extra render targets
+are unavailable. A CRT shader then shows the picture without the upscaler.
+It does the same with a 3dfx or ToadForce picture that OpenGL draws
+bigger than the window shows it (`voodoo_scale`).
 
 `shader=xbrz`, the old way to ask for it, still works and means
 `upscaler=xbrz` without a CRT shader. When the settings window saves the

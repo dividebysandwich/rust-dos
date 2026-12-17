@@ -186,7 +186,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 config.upscaler = Some(upscaler);
                                 config.shader_upscaler = None;
                             }
-                            None => warn(format!("invalid upscaler '{value}' (none or xbrz)")),
+                            None => warn(format!("invalid upscaler '{value}' (none, xbrz or 2xsai)")),
                         },
                         "crt_curvature" | "crt_glow" => match crate::video::shader::parse_amount(value) {
                             Some(percent) if key.eq_ignore_ascii_case("crt_curvature") => {

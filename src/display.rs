@@ -592,7 +592,8 @@ impl<'a> Display<'a> {
                     && let Err(error) =
                         gl.present(frame, base, rows, display, layer, self.monochrome)
                 {
-                    let warning = format!("xBRZ couldn't prepare this frame: {error}");
+                    let name = self.upscaler.describe();
+                    let warning = format!("{name} couldn't prepare this frame: {error}");
                     eprintln!("[DISPLAY] {warning}");
                     self.warning = Some(warning);
                     self.upscaler = Upscaler::None;

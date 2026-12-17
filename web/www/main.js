@@ -48,8 +48,8 @@ aspect=4:3
 # (nearest neighbour) or linear (smooth), without a CRT shader or an
 # upscaler.
 #filter=sharp
-# Smooth pixel art at twice its size first: none or xbrz. It goes with any
-# shader, and needs WebGL 2.
+# Smooth pixel art at twice its size first: none, xbrz or 2xsai. It goes
+# with any shader, and needs WebGL 2.
 #upscaler=none
 # A CRT look: none, scanlines, aperture or crt. It needs WebGL 2.
 #shader=none
@@ -463,7 +463,9 @@ function makeGlScreen() {
   /// The picture's size, once there is one.
   let frame;
   let overlayFrame;
-  let xbrzCache;
+  /// The cached passes of `cachedUpscaler`, or null where they don't work.
+  let upscalerCache = null;
+  let cachedUpscaler = 'none';
   let look = 'none';
   /// What scales the native picture 2x before the look.
   let upscaler = 'none';
@@ -496,7 +498,8 @@ function makeGlScreen() {
     vao = gl.createVertexArray();
     programs = new Map();
     frame = null;
-    xbrzCache = undefined;
+    upscalerCache = null;
+    cachedUpscaler = 'none';
   }
 
   function compile(name) {
@@ -576,7 +579,7 @@ function makeGlScreen() {
     const texture = gl.createTexture();
     const framebuffer = gl.createFramebuffer();
     try {
-      if (!texture || !framebuffer) throw new Error('Could not create an xBRZ target');
+      if (!texture || !framebuffer) throw new Error('Could not create an upscaler target');
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -588,7 +591,7 @@ function makeGlScreen() {
       gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
       const complete = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
       const error = gl.getError();
-      if (!complete || error !== gl.NO_ERROR) throw new Error('Incomplete xBRZ framebuffer');
+      if (!complete || error !== gl.NO_ERROR) throw new Error('Incomplete upscaler framebuffer');
       return { texture, framebuffer, width, height };
     } catch (error) {
       if (framebuffer) gl.deleteFramebuffer(framebuffer);
@@ -657,8 +660,8 @@ function makeGlScreen() {
 
   /// Whether the upscaler's 2x picture of the native size fits a texture.
   function holdsScaled(width, height) {
-    return !!xbrzCache && width < xbrzCache.limit && height < xbrzCache.limit
-      && width * 2 <= xbrzCache.limit && height * 2 <= xbrzCache.limit;
+    return !!upscalerCache && width < upscalerCache.limit && height < upscalerCache.limit
+      && width * 2 <= upscalerCache.limit && height * 2 <= upscalerCache.limit;
   }
 
   /// Do `work`, which draws into framebuffers of its own, without the
@@ -682,9 +685,9 @@ function makeGlScreen() {
 
   /// The picture at 2x with the overlays on it, as a texture with a mipmap
   /// and its rows in the frame's order, for a CRT look to read.
-  function composedXbrz() {
-    const cache = xbrzCache;
-    const { texture: base } = prepareXbrz(true);
+  function composedPicture() {
+    const cache = upscalerCache;
+    const { texture: base } = preparePicture(true);
     return offscreen(() => {
       cache.composed ||= makeTarget(frame.width * 2, frame.height * 2);
       const target = cache.composed;
@@ -709,17 +712,17 @@ function makeGlScreen() {
   /// Bring the cached passes up to date, with the 2x picture where the
   /// canvas magnifies it or `forLook` asks for it, and return the program
   /// and the texture that show the picture.
-  function prepareXbrz(forLook) {
-    const cache = xbrzCache;
+  function preparePicture(forLook) {
+    const cache = upscalerCache;
     const { width, height } = frame;
     if (width + 1 > cache.limit || height + 1 > cache.limit) {
-      throw new Error('xBRZ corner texture exceeds the context limit');
+      throw new Error('The corner texture exceeds the context limit');
     }
     const magnified = forLook || canvas.width >= width * 2 && canvas.height >= height * 2;
     const useCache = magnified && width * 2 <= cache.limit && height * 2 <= cache.limit;
     if (cache.width === width && cache.height === height && cache.cornersValid
         && !cache.cornerDamage.length && (!useCache || cache.scaledValid && !cache.scaledDamage.length)) {
-      if (!useCache) {
+      if (!useCache && cache.corners) {
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, cache.corners.texture);
       }
@@ -737,15 +740,18 @@ function makeGlScreen() {
         cache.cornersValid = cache.scaledValid = false;
         cache.cornerDamage.length = cache.scaledDamage.length = 0;
       }
-      // The extra row and column preserve kernels outside the top/left.
-      cache.corners ||= makeTarget(width + 1, height + 1);
-      if (!cache.cornersValid || cache.cornerDamage.length) {
-        drawPass(cache.classify, cache.corners, false, cache.cornersValid ? cache.cornerDamage : null);
-        cache.cornersValid = true;
-        cache.cornerDamage.length = 0;
+      // xBRZ's 2x pass reads the corners between the pixels.
+      if (cache.classify) {
+        // The extra row and column preserve kernels outside the top/left.
+        cache.corners ||= makeTarget(width + 1, height + 1);
+        if (!cache.cornersValid || cache.cornerDamage.length) {
+          drawPass(cache.classify, cache.corners, false, cache.cornersValid ? cache.cornerDamage : null);
+        }
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, cache.corners.texture);
       }
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, cache.corners.texture);
+      cache.cornersValid = true;
+      cache.cornerDamage.length = 0;
       if (useCache) {
         cache.scaled ||= makeTarget(width * 2, height * 2);
         if (!cache.scaledValid || cache.scaledDamage.length) {
@@ -759,12 +765,16 @@ function makeGlScreen() {
     });
   }
 
-  function dropXbrzCache(instead, error) {
-    console.warn(`xBRZ cache unavailable; ${instead}`, error);
-    discardTarget(xbrzCache.corners);
-    discardTarget(xbrzCache.scaled);
-    discardTarget(xbrzCache.composed);
-    xbrzCache = null;
+  function discardCache() {
+    discardTarget(upscalerCache?.corners);
+    discardTarget(upscalerCache?.scaled);
+    discardTarget(upscalerCache?.composed);
+    upscalerCache = null;
+  }
+
+  function dropCache(instead, error) {
+    console.warn(`${upscaler} cache unavailable; ${instead}`, error);
+    discardCache();
   }
 
   canvas.addEventListener('webglcontextlost', (event) => event.preventDefault());
@@ -800,19 +810,22 @@ function makeGlScreen() {
       curvature = bend;
       glow = shine;
       program(look);
-      if (upscaler === 'xbrz' && xbrzCache === undefined) {
-        const entries = ['xbrz-corners', 'xbrz-resolve', 'xbrz-display'].map(program);
-        xbrzCache = entries.every(Boolean) ? {
-          classify: entries[0], resolve: entries[1], display: entries[2],
+      if (upscaler !== 'none' && cachedUpscaler !== upscaler) {
+        discardCache();
+        cachedUpscaler = upscaler;
+        const passes = upscaler === 'xbrz' ? ['resolve', 'display', 'corners'] : ['resolve', 'display'];
+        const entries = passes.map((pass) => program(`${upscaler}-${pass}`));
+        upscalerCache = entries.every(Boolean) ? {
+          resolve: entries[0], display: entries[1], classify: entries[2],
           limit: Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS)),
           cornersValid: false, scaledValid: false,
           cornerDamage: [], scaledDamage: [],
         } : null;
-        if (!xbrzCache) console.warn('xBRZ cache unavailable; using the direct shader');
+        if (!upscalerCache) console.warn(`${upscaler} cache unavailable; using the direct shader`);
       }
       // The look's program for the upscaler's picture.
-      if (upscaler !== 'none' && look !== 'none' && xbrzCache && !program(`${look}-upscaled`)) {
-        dropXbrzCache('drawing without the upscaler', `the ${look} shader for its picture doesn't compile`);
+      if (upscaler !== 'none' && look !== 'none' && upscalerCache && !program(`${look}-upscaled`)) {
+        dropCache('drawing without the upscaler', `the ${look} shader for its picture doesn't compile`);
       }
       filter();
     },
@@ -865,19 +878,19 @@ function makeGlScreen() {
         } else {
           gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
         }
-        if (xbrzCache) {
+        if (upscalerCache) {
           if (rects) {
             for (const [x, y, w, h] of rects) {
               // Resolve reads a five-pixel neighborhood around its source.
               const left = Math.max(0, x - 2), top = Math.max(0, y - 2);
               const right = Math.min(width, x + w + 2), bottom = Math.min(height, y + h + 2);
               const expanded = [left, top, right - left, bottom - top];
-              if (xbrzCache.cornersValid) addDamage(xbrzCache.cornerDamage, expanded);
-              if (xbrzCache.scaledValid) addDamage(xbrzCache.scaledDamage, expanded);
+              if (upscalerCache.cornersValid) addDamage(upscalerCache.cornerDamage, expanded);
+              if (upscalerCache.scaledValid) addDamage(upscalerCache.scaledDamage, expanded);
             }
           } else {
-            xbrzCache.cornersValid = xbrzCache.scaledValid = false;
-            xbrzCache.cornerDamage.length = xbrzCache.scaledDamage.length = 0;
+            upscalerCache.cornersValid = upscalerCache.scaledValid = false;
+            upscalerCache.cornerDamage.length = upscalerCache.scaledDamage.length = 0;
           }
         }
       }
@@ -903,28 +916,28 @@ function makeGlScreen() {
       const upscaled = this.native(width, height) && look !== 'none' && frame.revision !== undefined;
       if (upscaled) {
         try {
-          source = composedXbrz();
+          source = composedPicture();
           entry = programs.get(`${look}-upscaled`);
           width *= 2;
           height *= 2;
           // As `upscaled_line` in shader.rs.
           line = frameDoubled ? 1 : 2;
         } catch (error) {
-          dropXbrzCache('drawing without the upscaler', error);
+          dropCache('drawing without the upscaler', error);
           // The composed screen takes the native picture's place.
           draw();
           return;
         }
       }
-      if (direct && xbrzCache
+      if (direct && upscalerCache
           && canvas.width >= frame.width && canvas.height >= frame.height
-          && frame.width < xbrzCache.limit && frame.height < xbrzCache.limit) {
+          && frame.width < upscalerCache.limit && frame.height < upscalerCache.limit) {
         try {
-          const prepared = prepareXbrz(false);
+          const prepared = preparePicture(false);
           entry = prepared.entry;
           source = prepared.texture;
         } catch (error) {
-          dropXbrzCache('using the direct shader', error);
+          dropCache('using the direct shader', error);
         }
       }
       gl.viewport(0, 0, canvas.width, canvas.height);

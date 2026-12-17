@@ -1,7 +1,7 @@
-//! Source-sized xBRZ work, reused across overlays, captures and resizes.
+//! An upscaler's source-sized work, reused across overlays, captures and resizes.
 
 use super::{Program, compile_sources};
-use crate::video::shader::{self, Glsl, XbrzDamage, XbrzPass};
+use crate::video::shader::{self, Glsl, Upscaler, UpscalerDamage, UpscalerPass};
 use glow::HasContext;
 
 struct Target {
@@ -70,7 +70,7 @@ impl Target {
                 gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
             let error = gl.get_error();
             if !complete || error != glow::NO_ERROR {
-                return Err("xBRZ framebuffer allocation failed".into());
+                return Err("framebuffer allocation failed".into());
             }
         }
         self.size = size;
@@ -86,21 +86,24 @@ impl Target {
     }
 }
 
-pub(super) struct XbrzGpu {
+pub(super) struct UpscalerGpu {
     corners: Option<Target>,
     scaled: Option<Target>,
     /// The 2x picture with the overlays on it, and its mipmap, for a CRT
     /// look to read.
     composed: Option<Target>,
-    classify: Program,
+    pub upscaler: Upscaler,
+    /// xBRZ's pass over the corners between the pixels, which its 2x pass
+    /// reads. 2xSaI has none.
+    classify: Option<Program>,
     resolve: Program,
     display: Program,
     source_size: (u32, u32),
     source: Option<glow::Texture>,
     corners_valid: bool,
     scaled_valid: bool,
-    corner_damage: XbrzDamage,
-    scaled_damage: XbrzDamage,
+    corner_damage: UpscalerDamage,
+    scaled_damage: UpscalerDamage,
     limit: u32,
     #[cfg(test)]
     pub draws: (usize, usize),
@@ -108,11 +111,14 @@ pub(super) struct XbrzGpu {
     pub fail_composed: bool,
 }
 
-impl XbrzGpu {
-    pub fn new(gl: &glow::Context, glsl: Glsl) -> Result<Self, String> {
+impl UpscalerGpu {
+    pub fn new(gl: &glow::Context, glsl: Glsl, upscaler: Upscaler) -> Result<Self, String> {
         let mut programs = Vec::new();
-        for pass in [XbrzPass::Corners, XbrzPass::Resolve, XbrzPass::Display] {
-            match compile_sources(gl, glsl, "xBRZ pass", shader::xbrz_sources(pass, glsl)) {
+        for pass in [UpscalerPass::Corners, UpscalerPass::Resolve, UpscalerPass::Display] {
+            let Some(sources) = shader::upscaler_pass_sources(upscaler, pass, glsl) else {
+                continue;
+            };
+            match compile_sources(gl, glsl, &format!("{} {pass:?}", upscaler.name()), sources) {
                 Ok(program) => programs.push(program),
                 Err(error) => {
                     for program in programs {
@@ -135,7 +141,8 @@ impl XbrzGpu {
         Ok(Self {
             display: programs.pop().unwrap(),
             resolve: programs.pop().unwrap(),
-            classify: programs.pop().unwrap(),
+            classify: programs.pop(),
+            upscaler,
             corners: None,
             scaled: None,
             composed: None,
@@ -143,8 +150,8 @@ impl XbrzGpu {
             source: None,
             corners_valid: false,
             scaled_valid: false,
-            corner_damage: XbrzDamage::default(),
-            scaled_damage: XbrzDamage::default(),
+            corner_damage: UpscalerDamage::default(),
+            scaled_damage: UpscalerDamage::default(),
             limit,
             #[cfg(test)]
             draws: (0, 0),
@@ -160,7 +167,7 @@ impl XbrzGpu {
         self.scaled_damage.clear();
     }
 
-    pub fn invalidate_regions(&mut self, damage: &XbrzDamage, size: (u32, u32)) {
+    pub fn invalidate_regions(&mut self, damage: &UpscalerDamage, size: (u32, u32)) {
         for rect in damage.expanded(size) {
             if self.corners_valid {
                 self.corner_damage.add(rect);
@@ -191,7 +198,7 @@ impl XbrzGpu {
         for target in [self.corners, self.scaled, self.composed].into_iter().flatten() {
             target.destroy(gl);
         }
-        for program in [self.classify, self.resolve, self.display] {
+        for program in [self.resolve, self.display].into_iter().chain(self.classify) {
             // SAFETY: GlScreen still owns the current context and programs.
             unsafe { gl.delete_program(program.program) };
         }
@@ -215,12 +222,9 @@ impl XbrzGpu {
             } else {
                 (&self.resolve, source)
             };
-            if cached.is_none() {
+            if cached.is_none() && let Some(corners) = &self.corners {
                 gl.active_texture(glow::TEXTURE2);
-                gl.bind_texture(
-                    glow::TEXTURE_2D,
-                    Some(self.corners.as_ref().unwrap().texture),
-                );
+                gl.bind_texture(glow::TEXTURE_2D, Some(corners.texture));
             }
             gl.viewport(rect.0, rect.1, rect.2 as i32, rect.3 as i32);
             show(gl, program, texture, size, overlay, false);
@@ -276,11 +280,11 @@ impl XbrzGpu {
         cached: Option<(u32, u32)>,
     ) -> Result<(), String> {
         let halo = (
-            size.0.checked_add(1).ok_or("xBRZ width overflow")?,
-            size.1.checked_add(1).ok_or("xBRZ height overflow")?,
+            size.0.checked_add(1).ok_or("picture width overflow")?,
+            size.1.checked_add(1).ok_or("picture height overflow")?,
         );
         if halo.0 > self.limit || halo.1 > self.limit {
-            return Err("xBRZ corner texture exceeds the context limit".into());
+            return Err("the corner texture exceeds the context limit".into());
         }
         let needs_prepare = self.source != Some(source)
             || self.source_size != size
@@ -303,23 +307,25 @@ impl XbrzGpu {
                         self.source_size = size;
                         self.invalidate();
                     }
-                    if self.corners.is_none() {
-                        self.corners = Some(Target::new(gl)?);
-                    }
-                    let corners = self.corners.as_mut().unwrap();
-                    corners.resize(gl, halo)?;
-                    if !self.corners_valid || !self.corner_damage.rects().is_empty() {
-                        let damage = self.corners_valid.then_some(&self.corner_damage);
-                        draw_regions(gl, &self.classify, source, size, corners, damage, false);
-                        self.corner_damage.clear();
-                        self.corners_valid = true;
-                        #[cfg(test)]
-                        {
-                            self.draws.0 += 1;
+                    if let Some(classify) = &self.classify {
+                        if self.corners.is_none() {
+                            self.corners = Some(Target::new(gl)?);
                         }
+                        let corners = self.corners.as_mut().unwrap();
+                        corners.resize(gl, halo)?;
+                        if !self.corners_valid || !self.corner_damage.rects().is_empty() {
+                            let damage = self.corners_valid.then_some(&self.corner_damage);
+                            draw_regions(gl, classify, source, size, corners, damage, false);
+                            #[cfg(test)]
+                            {
+                                self.draws.0 += 1;
+                            }
+                        }
+                        gl.active_texture(glow::TEXTURE2);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(corners.texture));
                     }
-                    gl.active_texture(glow::TEXTURE2);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(corners.texture));
+                    self.corner_damage.clear();
+                    self.corners_valid = true;
                     if let Some(scaled_size) = cached {
                         if self.scaled.is_none() {
                             self.scaled = Some(Target::new(gl)?);
@@ -407,7 +413,7 @@ fn draw_regions(
     source: glow::Texture,
     size: (u32, u32),
     target: &Target,
-    damage: Option<&XbrzDamage>,
+    damage: Option<&UpscalerDamage>,
     unflipped: bool,
 ) {
     // SAFETY: draw owns the current context and restores the scissor box

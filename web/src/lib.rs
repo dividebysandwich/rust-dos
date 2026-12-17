@@ -69,19 +69,20 @@ pub fn start() {
 /// mipmap.
 #[wasm_bindgen]
 pub fn shader_program(name: &str) -> Vec<String> {
-    let pass = match name {
-        "xbrz-corners" => Some(shader::XbrzPass::Corners),
-        "xbrz-resolve" => Some(shader::XbrzPass::Resolve),
-        "xbrz-display" => Some(shader::XbrzPass::Display),
-        _ => None,
-    };
-    if let Some(pass) = pass {
-        let (vertex, fragment) = shader::xbrz_sources(pass, Glsl::Es300);
-        return vec![vertex, fragment];
-    }
     if let Some(look) = name.strip_suffix("-upscaled") {
         let sources = Shader::parse(look)
             .and_then(|look| shader::upscaled_look_sources(look, Glsl::Es300));
+        return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
+    }
+    if let Some((upscaler, pass)) = name.split_once('-') {
+        let pass = match pass {
+            "corners" => shader::UpscalerPass::Corners,
+            "resolve" => shader::UpscalerPass::Resolve,
+            "display" => shader::UpscalerPass::Display,
+            _ => return Vec::new(),
+        };
+        let sources = Upscaler::parse(upscaler)
+            .and_then(|upscaler| shader::upscaler_pass_sources(upscaler, pass, Glsl::Es300));
         return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
     }
     if let Some((vertex, fragment)) =
@@ -183,8 +184,8 @@ pub struct Machine {
     /// RGBA snapshot last published to the page.
     next: Frame,
     composition: video::compose::Composition,
-    xbrz_frame: shader::XbrzFrame,
-    xbrz_overlay: bool,
+    upscaler_input: shader::UpscalerInput,
+    upscaler_overlay: bool,
     /// Whether `screen` has been composed once, so the page has a
     /// picture to keep.
     composed: bool,
@@ -261,8 +262,8 @@ impl Machine {
             screen: blank.clone(),
             next: blank,
             composition: video::compose::Composition::default(),
-            xbrz_frame: shader::XbrzFrame::default(),
-            xbrz_overlay: false,
+            upscaler_input: shader::UpscalerInput::default(),
+            upscaler_overlay: false,
             composed: false,
             osd: Osd::new(),
             paused: false,
@@ -522,59 +523,59 @@ impl Machine {
 
     /// Native input for the upscaler; the canvas keeps the composed screen's size.
     pub fn shader_width(&self) -> u32 {
-        self.xbrz_frame.source.width
+        self.upscaler_input.source.width
     }
 
     /// Height of the native input; the composed screen uses `screen_height`.
     pub fn shader_height(&self) -> u32 {
-        self.xbrz_frame.source.height
+        self.upscaler_input.source.height
     }
 
     /// RGBA pixels for `shader_width() * shader_height()`. Read them from
     /// the current WASM memory buffer.
     pub fn shader_pixels(&self) -> *const u8 {
-        self.xbrz_frame.source.rgba.as_ptr()
+        self.upscaler_input.source.rgba.as_ptr()
     }
 
     /// Revision of the native shader input, independent of overlays.
     pub fn shader_revision(&self) -> u32 {
-        self.xbrz_frame.source_revision()
+        self.upscaler_input.source_revision()
     }
 
     /// Pointer to x/y/width/height source rectangles at `shader_revision`.
     pub fn shader_damage(&self) -> *const u32 {
-        self.xbrz_frame.source_damage().rects().as_ptr().cast()
+        self.upscaler_input.source_damage().rects().as_ptr().cast()
     }
 
     /// Number of source rectangles, with four u32 values each.
     pub fn shader_damage_count(&self) -> u32 {
-        self.xbrz_frame.source_damage().rects().len() as u32
+        self.upscaler_input.source_damage().rects().len() as u32
     }
 
     /// Revision of the composed overlay texture.
     pub fn shader_overlay_revision(&self) -> u32 {
-        self.xbrz_frame.overlay_revision()
+        self.upscaler_input.overlay_revision()
     }
 
     /// First changed row at the current overlay revision.
     pub fn shader_overlay_top(&self) -> u32 {
-        self.xbrz_frame.overlay_rows().start as u32
+        self.upscaler_input.overlay_rows().start as u32
     }
 
     /// End of the changed band at the current overlay revision.
     pub fn shader_overlay_bottom(&self) -> u32 {
-        self.xbrz_frame.overlay_rows().end as u32
+        self.upscaler_input.overlay_rows().end as u32
     }
 
     /// RGBA overlay pixels for `screen_width() * screen_height()`. Read
     /// them from the current WASM memory buffer when the overlay is visible.
     pub fn shader_overlay_pixels(&self) -> *const u8 {
-        self.xbrz_frame.overlay.rgba.as_ptr()
+        self.upscaler_input.overlay.rgba.as_ptr()
     }
 
     /// Whether `shader_overlay_pixels()` contains visible overlay pixels.
     pub fn shader_overlay_visible(&self) -> bool {
-        self.xbrz_overlay
+        self.upscaler_overlay
     }
 
     /// Emulated instructions per millisecond, as the speed setting or the
@@ -1264,18 +1265,18 @@ impl Machine {
             .unwrap_or(0..0)
         };
         let shader_changed = if upscales {
-            let (visible, shader_changed, _) = self.xbrz_frame.prepare_rows(
+            let (visible, shader_changed, _) = self.upscaler_input.prepare_rows(
                 &self.screen,
                 Some(&self.picture),
                 self.settings.monochrome,
                 base_rows,
                 candidates,
             );
-            self.xbrz_overlay = visible;
+            self.upscaler_overlay = visible;
             shader_changed
         } else {
-            self.xbrz_frame.invalidate();
-            self.xbrz_overlay = false;
+            self.upscaler_input.invalidate();
+            self.upscaler_overlay = false;
             false
         };
         if same_size && screen_rows.is_empty() && self.composed {
@@ -1926,7 +1927,7 @@ mod tests {
             m.osd.draw(&mut expected);
             assert_picture(&m.screen, &expected, &format!("step {step} screen"));
             if m.shown_upscaler() == Upscaler::Xbrz {
-                let mut reference = shader::XbrzFrame::default();
+                let mut reference = shader::UpscalerInput::default();
                 reference.prepare(
                     &m.screen,
                     Some(&m.picture),
@@ -1934,26 +1935,37 @@ mod tests {
                     0..m.screen.height as usize,
                 );
                 assert_picture(
-                    &m.xbrz_frame.source,
+                    &m.upscaler_input.source,
                     &reference.source,
                     &format!("step {step} source"),
                 );
                 assert_picture(
-                    &m.xbrz_frame.overlay,
+                    &m.upscaler_input.overlay,
                     &reference.overlay,
                     &format!("step {step} overlay"),
                 );
                 assert_eq!(
                     m.shader_damage_count() as usize,
-                    m.xbrz_frame.source_damage().rects().len(),
+                    m.upscaler_input.source_damage().rects().len(),
                     "step {step}"
                 );
                 assert_eq!(
                     m.shader_damage(),
-                    m.xbrz_frame.source_damage().rects().as_ptr().cast(),
+                    m.upscaler_input.source_damage().rects().as_ptr().cast(),
                     "step {step}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_page_gets_the_shaders_of_each_upscaler_and_its_passes() {
+        for name in ["xbrz", "2xsai", "xbrz-corners", "xbrz-resolve", "xbrz-display",
+            "2xsai-resolve", "2xsai-display", "none", "crt", "crt-upscaled"] {
+            assert_eq!(shader_program(name).len(), 2, "{name}");
+        }
+        for name in ["2xsai-corners", "none-resolve", "xbrz-other", "hq2x", "none-upscaled"] {
+            assert!(shader_program(name).is_empty(), "{name}");
         }
     }
 
@@ -1970,7 +1982,7 @@ mod tests {
         m.settings.upscaler = Upscaler::Xbrz;
         m.refresh_picture();
         assert_eq!((m.shader_width(), m.shader_height()), (640, 480));
-        assert!(m.xbrz_frame.source.rgba == m.picture.rgba);
+        assert!(m.upscaler_input.source.rgba == m.picture.rgba);
     }
 
     #[test]
@@ -1981,13 +1993,13 @@ mod tests {
         m.osd.show("OLD");
         m.render();
         let revision = m.shader_revision();
-        let previous = m.xbrz_frame.overlay.rgba.clone();
+        let previous = m.upscaler_input.overlay.rgba.clone();
         m.settings.upscaler = Upscaler::None;
         m.osd.show("NEW");
         m.render();
         m.settings.upscaler = Upscaler::Xbrz;
         m.render();
-        let mut expected = shader::XbrzFrame::default();
+        let mut expected = shader::UpscalerInput::default();
         // Resuming must recover coverage even when RGBA is unchanged.
         assert!(m.screen.rgba == m.next.rgba);
         expected.prepare(
@@ -1997,7 +2009,7 @@ mod tests {
             0..m.screen.height as usize,
         );
         assert_ne!(expected.overlay.rgba, previous);
-        assert_picture(&m.xbrz_frame.overlay, &expected.overlay, "resumed overlay");
+        assert_picture(&m.upscaler_input.overlay, &expected.overlay, "resumed overlay");
         assert_eq!(m.shader_revision(), revision);
     }
 
@@ -2027,7 +2039,7 @@ mod tests {
         m.render();
         assert_eq!((m.screen_width(), m.screen_height()), (640, 400));
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
-        let mut expected = shader::XbrzFrame::default();
+        let mut expected = shader::UpscalerInput::default();
         let overlay = expected
             .prepare(
                 &m.screen,
@@ -2036,8 +2048,8 @@ mod tests {
                 0..m.screen.height as usize,
             )
             .0;
-        assert_eq!(m.xbrz_frame.source, expected.source);
-        assert_eq!(m.shader_pixels(), m.xbrz_frame.source.rgba.as_ptr());
+        assert_eq!(m.upscaler_input.source, expected.source);
+        assert_eq!(m.shader_pixels(), m.upscaler_input.source.rgba.as_ptr());
         assert_eq!(m.shader_overlay_visible(), overlay);
         let source_revision = m.shader_revision();
         let overlay_revision = m.shader_overlay_revision();
@@ -2046,11 +2058,11 @@ mod tests {
         assert!(m.shader_overlay_visible());
         assert_eq!(m.shader_revision(), source_revision);
         assert_ne!(m.shader_overlay_revision(), overlay_revision);
-        assert_eq!(m.shader_overlay_pixels(), m.xbrz_frame.overlay.rgba.as_ptr());
+        assert_eq!(m.shader_overlay_pixels(), m.upscaler_input.overlay.rgba.as_ptr());
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
         m.osd = Osd::new();
         m.render();
-        assert_eq!(m.xbrz_frame.source, expected.source);
+        assert_eq!(m.upscaler_input.source, expected.source);
         assert_eq!(m.shader_overlay_visible(), overlay);
         assert_eq!(m.shader_revision(), source_revision);
         assert_eq!((m.upscaler().as_str(), m.shader().as_str()), ("xbrz", "none"));
