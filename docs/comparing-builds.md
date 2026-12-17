@@ -71,12 +71,14 @@ build of main's commit ("Builds of main").
 
 A build of main made for a comparison is kept and shared by its commit.
 Another task that compares against the same commit, with the same
-profile and features, runs that build instead of building main again.
+features, runs that build instead of building main again.
 It lives in a folder named `main-<full commit hash>`, in the machine's
 one directory of kept builds, outside every worktree and target
 directory. The folder holds the program, its debug symbols, `SDL3.dll`
 on Windows, and the build log: the `-v` output that AGENTS.md's checks
-under "Several agents on one machine" read.
+under "Several agents on one machine" read. It is always a `--release`
+build, never `--profile quick`: the folder's name doesn't say how it was
+built, and a timing can use it later.
 
 Whoever makes the build runs `tools/build_origin.py`
 ([cargo-targets.md](cargo-targets.md)) on that log while the worktree

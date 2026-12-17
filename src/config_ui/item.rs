@@ -177,6 +177,10 @@ pub(super) enum Item {
     Dpmi,
     /// The built-in Windows, which runs Windows programs from the prompt.
     Win32,
+    /// The built-in Windows' version (`win32_version`).
+    Win32Version,
+    /// The built-in Windows' desktop size (`win32_desktop`).
+    Win32Desktop,
     /// The built-in Windows' desktop depth (`win32_depth`).
     Win32Depth,
     Win32SetupList,
@@ -426,6 +430,8 @@ impl Item {
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
             Win32 => "Built-in Windows",
+            Win32Version => "Windows version",
+            Win32Desktop => "Windows desktop size",
             Win32Depth => "Windows color depth",
             Win32SetupList => "Show what a setup installed",
             DosVersion => "Reported DOS version",
@@ -665,8 +671,8 @@ impl Item {
             Item::ReverbMix => s.mixer.reverb != ReverbPreset::Off,
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
             Item::RewindMemory => s.rewind,
-            // The desktop is the built-in Windows'.
-            Item::Win32Depth => s.win32.runs_programs(),
+            // The version and the desktop are the built-in Windows'.
+            Item::Win32Version | Item::Win32Desktop | Item::Win32Depth => s.win32.runs_programs(),
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -958,6 +964,17 @@ impl Item {
                 crate::config::Win32Mode::Off => "off",
             }
             .to_string(),
+            Win32Version => match s.win32_version {
+                crate::config::WindowsVersion::Win95 => "95",
+                crate::config::WindowsVersion::Win98 => "98",
+                crate::config::WindowsVersion::Win98Se => "98 SE",
+            }
+            .to_string(),
+            // Unset, it follows the version (`DesktopSize::for_version`).
+            Win32Desktop => match s.win32_desktop {
+                Some(size) => size.name().to_string(),
+                None => format!("auto ({})", s.win32_desktop().name()),
+            },
             Win32Depth => {
                 use crate::config::DesktopDepth;
                 match s.win32_depth {

@@ -513,8 +513,10 @@ midisynth=mt32
 ```
 
 The MT-32 needs munt's library: it comes with the Windows download and
-the Flatpak, and is the `libmt32emu2` package on Debian and Ubuntu,
-`munt` on Arch and `brew install mt32emu` on macOS.
+the Flatpak, and is `munt` on Arch (from the AUR) and `brew install
+mt32emu` on macOS. Debian and Ubuntu have no package of it: build it from
+[munt's source](https://github.com/munt/munt), and set `mt32lib` to its
+path if Rust-DOS doesn't find it.
 
 See: [`[sound]`](CONFIGURATION.md#sound).
 
@@ -634,8 +636,8 @@ If the game doesn't start, the
 [log](REFERENCE.md#log-file) says why, and [when a game doesn't
 run](CONFIGURATION.md#when-a-game-doesnt-run) goes through the usual
 causes. A game that wants 256 colours takes `win32_depth=8`, and one that
-wants a 1024x768 desktop takes `win32_desktop=1024x768` (Windows 98 SE's
-is 800x600).
+wants a 1024x768 desktop takes `win32_desktop=1024x768` (the default is
+800x600).
 
 See: [Windows games](CONFIGURATION.md#windows-games),
 [builtin-windows.md](docs/builtin-windows.md).

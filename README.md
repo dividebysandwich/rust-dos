@@ -4,6 +4,10 @@
 <br/>
 <center><img width="640" height="400" alt="image" src="https://rust-dos.com/assets/images/rust-dos-descent-tour.gif" /></center>
 
+**Trusted by GOG!** Rust-DOS powers classic DOS games in the GOG
+Preservation Program, which keeps great old games playable on today's PCs.
+[See it in action on GOG.com](https://www.gog.com/en/game/prehistorik_12).
+
 ## Introduction
 
 Rust-DOS is an emulator for PC games, from the early DOS days to the
@@ -69,6 +73,13 @@ Its settings, game profiles, saves, log and downloaded ROMs are kept in
 `~/.config/rust-dos/`, so replacing the AppImage with a newer one keeps
 them. To keep all of that in one folder instead, use the `.tar.gz` as a
 portable install, described below.
+
+On a distribution with musl instead of glibc, such as Alpine or
+postmarketOS, the AppImage, the `.deb` and the other tarballs don't start.
+Take the `-musl.tar.gz` there, or the Flatpak below. The tarball has its
+own SDL3 and needs ALSA and GCC's runtime library from the distribution
+(`apk add alsa-lib libgcc`), of which `rust-dos-relay` needs only the
+second. A VR headset also needs the OpenXR loader (`apk add openxr`).
 
 ### The Linux Flatpak
 
