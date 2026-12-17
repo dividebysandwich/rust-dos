@@ -117,7 +117,8 @@ code that the edit changed or was inlined into.
 | --- | --- |
 | Reproducing a bug, working on a fix, probes | quick |
 | The game check (step 3 in AGENTS.md) and comparisons of behaviour or pictures | quick or release |
-| Timings, instruction counts and anything else about speed | release |
+| A build of main that other tasks share ("Builds of main" in `docs/comparing-builds.md`) | release |
+| Timings, `tools/icount.py`'s counts and anything else about speed | release |
 | A debugger with full symbols, or a check for overflows and `debug_assert!`s | dev |
 
 - **Never take a speed from quick.** Its code is split into more, smaller
@@ -133,45 +134,63 @@ code that the edit changed or was inlined into.
   used by another worktree: the compiler keeps its incremental data for
   one source folder at a time. If you expect a single build, such as a
   main build to compare with, use release.
+- **Pulling in main compiles much of it again.** Quick pays off over the
+  edits you make between merges.
 - **The profiles write to different folders,** and the examples in this
-  file and the game-polish skill use the `release` path. Run the program
-  from the folder you built last.
+  file use the `release` path. Run the program from the folder you built
+  last. On Windows it needs `SDL3.dll` on `PATH` or beside it, so copy
+  the DLL into `quick/` too.
+- **Only the main crate has it.** `libretro/` and `web/` are workspaces of
+  their own, without this profile.
 - **Check that it keeps up** when a program is heavy: with a fixed
   `--cycles`, read `activity.emulated_ns` from `/api/status` twice, at
   least five wall seconds apart, while the program runs (not while it
   loads). Under 0.95 of the wall time, the build falls behind, and the
   program gets other timing than it should, which can hide a sound or
-  timer bug. Check release the same way then. Under `cycles=auto` the
-  ratio says nothing, since `auto` slows the guest down to match the
+  timer bug. Release is unlikely to do better. Lower `--cycles`, wait
+  until the machine is less busy, or use `--deterministic`, and don't
+  judge sound or timers by the run that fell behind. Under `cycles=auto`
+  the ratio says nothing, since `auto` slows the guest down to match the
   host.
+- **`--deterministic` keeps a slow run in step, but changes what runs:**
+  the Voodoo cards and the ToadForce draw in software, `cycles` is fixed,
+  and input arrives only while the machine is paused ("Deterministic
+  comparisons" in `docs/comparing-builds.md`). Use it only when the bug
+  shows under it, and never for a bug in OpenGL drawing, in
+  `cycles=auto` pacing or in the timing of live input.
 - **Dev is slow.** In a study at commit 48f7931f9, dev took 2.7 to 4.1
   times as long as release in two built-in Windows programs at fixed
   cycles, and 7 to 12 times the processor time wherever the emulator's
-  own Rust code does the work. With 16 jobs, dev and quick both rebuilt
-  in about 50 s after an edit in one control's code, so dev saves little
-  there. An edit of hot code wasn't measured in dev. Dev panics where
-  release wraps, and runs the code behind `cfg!(debug_assertions)`. A
-  panic that only dev shows is a real bug: file an issue for it. `cargo
-  test` writes a test build to `debug/rust-dos` too, so run dev right
-  after you build it.
+  own Rust code does the work. After an edit in one control's code it
+  rebuilt with about half of quick's processor time, which its slower
+  runs soon use up. Dev panics where release wraps, and runs the code
+  behind `cfg!(debug_assertions)`. A panic that only dev shows is a real
+  bug: file an issue for it. `cargo test` writes a test build to
+  `debug/rust-dos` too, so run dev right after you build it.
 
-**What quick saves depends on the edit.** These builds of main at
-8a1fed406 ran with `-j 4` beside other work, so the processor time says
-more than the time on the clock. They are estimates for this choice,
-not timings: never quote them as evidence.
+**What quick saves depends on the edit.** These builds of main's code
+around 8a1fed406 ran with `-j 4` beside other work, so the processor
+time says more than the time on the clock. They are estimates for this
+choice, from one build each: never quote them as timings.
 
 | Build | Time on the clock | Processor time |
 | --- | ---: | ---: |
 | quick, after an edit in one control's code (`user32/controls/edit.rs`) | 83 s | 229 s |
 | quick, after an edit of `Bus::read_8`, inlined all over the emulator | 229 s | 797 s |
-| quick, first build after another worktree's | 417 s | 1,234 s |
+| quick, after merging a 71-line change to the built-in Windows | 236 s | 799 s |
+| quick, after merging nine pull requests (2,281 lines) | 362 s | 1,096 s |
+| quick, first build after another worktree's, the same source | 398 s | 1,199 s |
 | quick, first build in the target directory, dependencies included | 562 s | 1,825 s |
-| release, after any edit | 372 s | 1,002 s |
+| release, all of the workspace's crates | 366 s | 994 s |
+
+Release compiles the rust-dos crate whole after any edit, which is nearly
+all of its row's time.
 
 In mission 1 of G-Police (`fixtures/g-police`, built-in Windows 98 SE,
 software Voodoo3, `--deterministic`), quick and release gave the same
-pictures, instruction counts and sound peaks at all 18 stops, and quick
-took 120 s of processor time against release's 117 s.
+pictures, guest instruction counts and sound peaks at all 18 stops. The
+emulator's processor time was about the same in both, from one or two
+runs each on a busy machine, so quick can play what release can.
 
 All examples below use `H=localhost:8086` and `J='-H content-type:application/json'`.
 
