@@ -331,10 +331,13 @@ struct WebBrowser {
     saved_html: Option<Vec<u8>>,
     saved_base_dir: String,
     saved_code_page: u32,
+    saved_clock_ms: i64,
     saved_resources: Vec<(String, Vec<u8>)>,
+    frame_urls: Vec<(String, String)>,
     pending_anchor: Option<String>,
     pending_nav_url: String,
     pending_nav_push_history: bool,
+    pending_nav_history_pos: Option<usize>,
     refresh_url: Option<String>,
     refresh_delay_ms: u32,
     // Non-saved caches rebuilt lazily from saved_html/saved_resources.
@@ -393,10 +396,13 @@ crate::state_fields!(WebBrowser {
     saved_html,
     saved_base_dir,
     saved_code_page,
+    saved_clock_ms,
     saved_resources,
+    frame_urls,
     pending_anchor,
     pending_nav_url,
     pending_nav_push_history,
+    pending_nav_history_pos,
     refresh_url,
     refresh_delay_ms
 } skip {
@@ -757,6 +763,7 @@ fn read_wide_z(cpu: &mut Cpu, ptr: u32) -> String {
 
 fn wb_dispid_by_name(name: &str) -> Option<i32> {
     Some(match name.to_ascii_lowercase().as_str() {
+        "name" => 0,
         "goback" => 100,
         "goforward" => 101,
         "gohome" => 102,
@@ -779,13 +786,21 @@ fn wb_dispid_by_name(name: &str) -> Option<i32> {
         "locationurl" => 211,
         "busy" => 212,
         "quit" => 300,
-        "name" => 400,
+        "clienttowindow" => 301,
+        "putproperty" => 302,
+        "getproperty" => 303,
+        "fullname" => 400,
+        "path" => 401,
         "visible" => 402,
         "statusbar" => 403,
+        "statustext" => 404,
         "toolbar" => 405,
         "menubar" => 406,
         "fullscreen" => 407,
         "navigate2" => 500,
+        "querystatuswb" => 501,
+        "execwb" => 502,
+        "showbrowserbar" => 503,
         "offline" => 550,
         "silent" => 551,
         "registerasbrowser" => 552,
@@ -931,6 +946,11 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let is_put = (flags & DISPATCH_PROPERTYPUT) != 0 && (flags & DISPATCH_PROPERTYGET) == 0;
     match dispid {
+        0 => Some(write_var_result_bstr(
+            cpu,
+            p_var_result,
+            "Microsoft Web Browser Control",
+        )),
         100 => wb_go_back(cpu, &[this]),
         101 => wb_go_forward(cpu, &[this]),
         102 => wb_go_home(cpu, &[this]),
@@ -991,11 +1011,7 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if is_put {
                 if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
                     let v = read_variant_i32(cpu, a);
-                    if let Some(b) = browser(cpu, slot) {
-                        let w = b.rect_right - b.rect_left;
-                        b.rect_left = v;
-                        b.rect_right = v + w;
-                    }
+                    return wb_put_left(cpu, &[this, v as u32]);
                 }
                 Some(S_OK)
             } else {
@@ -1007,11 +1023,7 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if is_put {
                 if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
                     let v = read_variant_i32(cpu, a);
-                    if let Some(b) = browser(cpu, slot) {
-                        let h = b.rect_bottom - b.rect_top;
-                        b.rect_top = v;
-                        b.rect_bottom = v + h;
-                    }
+                    return wb_put_top(cpu, &[this, v as u32]);
                 }
                 Some(S_OK)
             } else {
@@ -1023,9 +1035,7 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if is_put {
                 if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
                     let v = read_variant_i32(cpu, a);
-                    if let Some(b) = browser(cpu, slot) {
-                        b.rect_right = b.rect_left + v;
-                    }
+                    return wb_put_width(cpu, &[this, v as u32]);
                 }
                 Some(S_OK)
             } else {
@@ -1037,9 +1047,7 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if is_put {
                 if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
                     let v = read_variant_i32(cpu, a);
-                    if let Some(b) = browser(cpu, slot) {
-                        b.rect_bottom = b.rect_top + v;
-                    }
+                    return wb_put_height(cpu, &[this, v as u32]);
                 }
                 Some(S_OK)
             } else {
@@ -1072,11 +1080,42 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(write_var_result_bool(cpu, p_var_result, false))
         }
         300 => Some(E_FAIL),
-        400 => Some(write_var_result_bstr(
-            cpu,
-            p_var_result,
-            "Microsoft Web Browser Control",
-        )),
+        301 | 302 | 502 => wb_notimpl_logged(cpu, &[this]),
+        303 => {
+            if p_var_result != 0 && writable(cpu, p_var_result, 16) {
+                cpu.bus.guest_fill(p_var_result, 16, 0);
+            }
+            Some(S_OK)
+        }
+        400 | 401 => Some(write_var_result_bstr(cpu, p_var_result, "")),
+        402 => {
+            if is_put {
+                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
+                    let v = if read_variant_i32(cpu, a) != 0 {
+                        VARIANT_TRUE as u32
+                    } else {
+                        VARIANT_FALSE as u32
+                    };
+                    return wb_put_visible(cpu, &[this, v]);
+                }
+                Some(S_OK)
+            } else {
+                let v = browser(cpu, slot).is_some_and(|b| b.visible);
+                Some(write_var_result_bool(cpu, p_var_result, v))
+            }
+        }
+        403 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.status_bar
+        }),
+        404 => {
+            if is_put {
+                Some(S_OK)
+            } else {
+                Some(write_var_result_bstr(cpu, p_var_result, ""))
+            }
+        }
+        501 => Some(write_var_result_i4(cpu, p_var_result, 0)),
+        503 => Some(S_OK),
         -515 => {
             let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
             if hwnd == 0 {
@@ -1088,12 +1127,6 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let rs = browser(cpu, slot).map_or(0, |b| b.ready_state as i32);
             Some(write_var_result_i4(cpu, p_var_result, rs))
         }
-        402 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
-            &mut b.visible
-        }),
-        403 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
-            &mut b.status_bar
-        }),
         405 => {
             if is_put {
                 if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
@@ -1209,11 +1242,11 @@ fn wb_go_back(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if b.history_pos == 0 {
             return Some(E_FAIL);
         }
-        b.history_pos -= 1;
-        b.history.get(b.history_pos).cloned()
+        let next_pos = b.history_pos - 1;
+        b.history.get(next_pos).cloned().map(|u| (u, next_pos))
     };
-    if let Some(url) = target {
-        return navigate_to(cpu, slot, &url, false);
+    if let Some((url, pos)) = target {
+        return navigate_to_inner(cpu, slot, &url, false, false, Some(pos));
     }
     Some(E_FAIL)
 }
@@ -1229,11 +1262,11 @@ fn wb_go_forward(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if b.history_pos + 1 >= b.history.len() {
             return Some(E_FAIL);
         }
-        b.history_pos += 1;
-        b.history.get(b.history_pos).cloned()
+        let next_pos = b.history_pos + 1;
+        b.history.get(next_pos).cloned().map(|u| (u, next_pos))
     };
-    if let Some(url) = target {
-        return navigate_to(cpu, slot, &url, false);
+    if let Some((url, pos)) = target {
+        return navigate_to_inner(cpu, slot, &url, false, false, Some(pos));
     }
     Some(E_FAIL)
 }
@@ -2332,8 +2365,41 @@ fn read_local_file(cpu: &mut Cpu, win_path: &str) -> Result<Vec<u8>, u32> {
     super::kernel32::files::read_whole(cpu, &ansi)
 }
 
+fn emulated_clock(cpu: &mut Cpu) -> script::Clock {
+    use chrono::{Datelike, Timelike};
+    let dt = super::kernel32::time::now(cpu);
+    script::Clock {
+        year: dt.year(),
+        month: dt.month0(),
+        day: dt.day(),
+        dow: dt.weekday().num_days_from_sunday(),
+        hours: dt.hour(),
+        minutes: dt.minute(),
+        seconds: dt.second(),
+        epoch_ms: dt.and_utc().timestamp_millis(),
+    }
+}
+
+fn clock_from_epoch_ms(ms: i64) -> script::Clock {
+    use chrono::{Datelike, Timelike};
+    let Some(dt) = chrono::DateTime::from_timestamp_millis(ms) else {
+        return script::Clock::default();
+    };
+    let naive = dt.naive_utc();
+    script::Clock {
+        year: naive.year(),
+        month: naive.month0(),
+        day: naive.day(),
+        dow: naive.weekday().num_days_from_sunday(),
+        hours: naive.hour(),
+        minutes: naive.minute(),
+        seconds: naive.second(),
+        epoch_ms: ms,
+    }
+}
+
 fn navigate_to(cpu: &mut Cpu, slot: usize, raw_url: &str, push_history: bool) -> Option<u32> {
-    navigate_to_inner(cpu, slot, raw_url, push_history, false)
+    navigate_to_inner(cpu, slot, raw_url, push_history, false, None)
 }
 
 fn navigate_to_inner(
@@ -2342,6 +2408,7 @@ fn navigate_to_inner(
     raw_url: &str,
     push_history: bool,
     focus_hwnd: bool,
+    target_history_pos: Option<usize>,
 ) -> Option<u32> {
     let base_url = browser(cpu, slot)
         .map(|b| b.url.clone())
@@ -2368,18 +2435,10 @@ fn navigate_to_inner(
         }
         if hwnd != 0 {
             ensure_layout(cpu, slot, hwnd);
-            if focus_hwnd {
-                return task::start(
-                    cpu,
-                    task::SHDOCVW,
-                    vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1],
-                    128,
-                );
-            }
             return task::start(
                 cpu,
                 task::SHDOCVW,
-                vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1],
+                vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1, focus_hwnd as u32],
                 128,
             );
         }
@@ -2392,6 +2451,7 @@ fn navigate_to_inner(
         };
         b.pending_nav_url = resolved;
         b.pending_nav_push_history = push_history;
+        b.pending_nav_history_pos = target_history_pos;
         let v2: Vec<u32> = b
             .sinks_events2
             .iter()
@@ -2410,13 +2470,17 @@ fn navigate_to_inner(
         if hwnd == 0 {
             return Some(S_OK);
         }
-        if focus_hwnd {
-            // Focus first, then invalidate via K_NAV_EVENTS with 0 sinks.
-            let vars = vec![K_NAV_EVENTS, slot as u32, hwnd, 0, 0, 0, 1, 1];
-            return task::start(cpu, task::SHDOCVW, vars, 256);
-        }
-        let vars = vec![K_NAV_EVENTS, slot as u32, hwnd, 0, 0, 0, 1, 0];
-        return task::start(cpu, task::SHDOCVW, vars, 256);
+        let vars = vec![
+            K_NAV_EVENTS,
+            slot as u32,
+            hwnd,
+            0,
+            0,
+            0,
+            1,
+            focus_hwnd as u32,
+        ];
+        return task::start(cpu, task::SHDOCVW, vars, 320);
     }
 
     // K_NAV_EVENTS layout:
@@ -2434,14 +2498,15 @@ fn navigate_to_inner(
         focus_hwnd as u32,
     ];
     vars.extend(sinks);
-    task::start(cpu, task::SHDOCVW, vars, 256)
+    task::start(cpu, task::SHDOCVW, vars, 320)
 }
 
 fn finish_navigate(cpu: &mut Cpu, slot: usize) {
-    let (resolved, push_history, hwnd) = match browser(cpu, slot) {
+    let (resolved, push_history, target_pos, hwnd) = match browser(cpu, slot) {
         Some(b) => (
             b.pending_nav_url.clone(),
             b.pending_nav_push_history,
+            b.pending_nav_history_pos.take(),
             b.hwnd,
         ),
         None => return,
@@ -2459,7 +2524,11 @@ fn finish_navigate(cpu: &mut Cpu, slot: usize) {
         let Some(b) = browser(cpu, slot) else {
             return;
         };
-        if push_history {
+        if let Some(pos) = target_pos {
+            if pos < b.history.len() {
+                b.history_pos = pos;
+            }
+        } else if push_history {
             if !b.history.is_empty() && b.history_pos + 1 < b.history.len() {
                 b.history.truncate(b.history_pos + 1);
             }
@@ -2549,8 +2618,9 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
 
     // Parse with disk loading for external scripts, recording fetched bytes so
     // save-state restore never touches the disk.
+    let clock = emulated_clock(cpu);
     let (text, doc_cp, doc_charset) = html::decode_bytes_cp(&raw_html, default_cp);
-    let mut doc = html::parse(&text, |src| {
+    let mut doc = html::parse_with_clock(&text, clock, |src| {
         if base_dir.is_empty() {
             return None;
         }
@@ -2564,25 +2634,29 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
         saved_resources.push((key, bytes));
         Some(decoded)
     });
+    for w in &doc.script_warnings {
+        cpu.bus.log_string(w);
+    }
     doc.code_page = doc_cp;
     doc.charset = doc_charset;
 
     // Load any <frame src="..."> documents referenced by a <frameset>.
     let mut frame_docs = HashMap::new();
+    let mut frame_urls: Vec<(String, String)> = Vec::new();
     if let Some(fs) = render::find_frameset(&doc.nodes) {
-        let mut frame_srcs = Vec::new();
-        collect_frame_srcs(&fs.children, &mut frame_srcs);
-        for fsrc in frame_srcs {
-            let fkey = fsrc.to_ascii_lowercase();
+        let mut frame_entries = Vec::new();
+        collect_frame_srcs(&fs.children, &mut frame_entries);
+        for (fkey, fsrc) in frame_entries {
             if frame_docs.contains_key(&fkey) || base_dir.is_empty() {
                 continue;
             }
             let fpath = resolve_local_path(&base_dir, &fsrc);
+            frame_urls.push((fkey.clone(), fpath.clone()));
             if let Ok(fbytes) = read_local_file(cpu, &fpath) {
                 let fdir = parent_dir(&fpath);
                 saved_resources.push((format!("frame:{fkey}"), fbytes.clone()));
                 let (ftext, fcp, fcs) = html::decode_bytes_cp(&fbytes, default_cp);
-                let mut fdoc = html::parse(&ftext, |ssrc| {
+                let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
                     let sp = resolve_local_path(&fdir, ssrc);
                     let skey = format!("script:{}", sp.to_ascii_lowercase());
                     if let Some((_, existing)) = saved_resources.iter().find(|(k, _)| *k == skey) {
@@ -2593,6 +2667,9 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
                     saved_resources.push((skey, sb));
                     Some(sd)
                 });
+                for w in &fdoc.script_warnings {
+                    cpu.bus.log_string(w);
+                }
                 fdoc.code_page = fcp;
                 fdoc.charset = fcs;
                 // Preload frame images as well.
@@ -2656,7 +2733,9 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
         b.saved_html = Some(raw_html);
         b.saved_base_dir = base_dir;
         b.saved_code_page = default_cp.number();
+        b.saved_clock_ms = clock.epoch_ms;
         b.saved_resources = saved_resources;
+        b.frame_urls = frame_urls;
         b.doc = Some(doc);
         b.frame_docs = frame_docs;
         b.images = images;
@@ -2665,16 +2744,98 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
     }
 }
 
+/// Navigate a single frame inside a `<frameset>` without replacing the
+/// surrounding frameset.
+fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str) {
+    let default_cp = super::nls::ansi(cpu);
+    let clock = emulated_clock(cpu);
+    let (doc_url, _) = split_fragment(resolved_url);
+    let win_path = url_to_win_path(doc_url);
+    let fdir = parent_dir(&win_path);
+    let raw_bytes = match read_local_file(cpu, &win_path) {
+        Ok(b) => b,
+        Err(_) => format!(
+            "<html><body bgcolor=\"#ffffff\"><font face=\"Arial\" size=\"2\">\
+             Cannot open: {}</font></body></html>",
+            escape_html(&win_path)
+        )
+        .into_bytes(),
+    };
+    let mut extra_res: Vec<(String, Vec<u8>)> = Vec::new();
+    let (ftext, fcp, fcs) = html::decode_bytes_cp(&raw_bytes, default_cp);
+    let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
+        let sp = resolve_local_path(&fdir, ssrc);
+        let skey = format!("script:{}", sp.to_ascii_lowercase());
+        if let Some((_, existing)) = extra_res.iter().find(|(k, _)| *k == skey) {
+            return Some(html::decode_bytes_cp(existing, default_cp).0);
+        }
+        let sb = read_local_file(cpu, &sp).ok()?;
+        let sd = html::decode_bytes_cp(&sb, default_cp).0;
+        extra_res.push((skey, sb));
+        Some(sd)
+    });
+    for w in &fdoc.script_warnings {
+        cpu.bus.log_string(w);
+    }
+    fdoc.code_page = fcp;
+    fdoc.charset = fcs;
+    let mut frefs = Vec::new();
+    if let Some(bg) = &fdoc.body_background {
+        frefs.push(bg.clone());
+    }
+    collect_image_refs(&fdoc.nodes, &mut frefs);
+    let mut new_images = Vec::new();
+    for isrc in frefs {
+        let ikey = isrc.to_ascii_lowercase();
+        let ipath = resolve_local_path(&fdir, &isrc);
+        if let Ok(ibytes) = read_local_file(cpu, &ipath) {
+            if let Some(dec) = render::decode_image(&ibytes) {
+                new_images.push((ikey.clone(), dec));
+            }
+            extra_res.push((format!("img:{ikey}"), ibytes));
+        }
+    }
+    if let Some(b) = browser(cpu, slot) {
+        let fkey = dest_key.to_ascii_lowercase();
+        let rkey = format!("frame:{fkey}");
+        if let Some(slot_res) = b.saved_resources.iter_mut().find(|(k, _)| *k == rkey) {
+            slot_res.1 = raw_bytes;
+        } else {
+            b.saved_resources.push((rkey, raw_bytes));
+        }
+        for (k, v) in extra_res {
+            if let Some(slot_res) = b.saved_resources.iter_mut().find(|(ek, _)| *ek == k) {
+                slot_res.1 = v;
+            } else {
+                b.saved_resources.push((k, v));
+            }
+        }
+        if let Some(entry) = b.frame_urls.iter_mut().find(|(k, _)| *k == fkey) {
+            entry.1 = win_path;
+        } else {
+            b.frame_urls.push((fkey.clone(), win_path));
+        }
+        for (k, img) in new_images {
+            b.images.insert(k, img);
+        }
+        b.frame_docs.insert(fkey, fdoc);
+        b.layout = None;
+        b.layout_width = 0;
+    }
+}
+
 /// Rebuild `doc`, `frame_docs`, and `images` solely from persisted save-state
 /// bytes (zero disk I/O).
 fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
-    let (raw_html, base_dir, cp_num, resources) = match browser(cpu, slot) {
+    let (raw_html, base_dir, cp_num, clock_ms, resources, frame_urls) = match browser(cpu, slot) {
         Some(b) => match &b.saved_html {
             Some(h) => (
                 h.clone(),
                 b.saved_base_dir.clone(),
                 b.saved_code_page,
+                b.saved_clock_ms,
                 b.saved_resources.clone(),
+                b.frame_urls.clone(),
             ),
             None => return,
         },
@@ -2682,6 +2843,7 @@ fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
     };
     let default_cp =
         super::nls::CodePage::by_number(cp_num).unwrap_or_else(|| super::nls::ansi(cpu));
+    let clock = clock_from_epoch_ms(clock_ms);
     let find_res = |key: &str| -> Option<&[u8]> {
         resources
             .iter()
@@ -2689,7 +2851,7 @@ fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
             .map(|(_, v)| v.as_slice())
     };
     let (text, doc_cp, doc_charset) = html::decode_bytes_cp(&raw_html, default_cp);
-    let mut doc = html::parse(&text, |src| {
+    let mut doc = html::parse_with_clock(&text, clock, |src| {
         if base_dir.is_empty() {
             return None;
         }
@@ -2702,15 +2864,18 @@ fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
 
     let mut frame_docs = HashMap::new();
     if let Some(fs) = render::find_frameset(&doc.nodes) {
-        let mut frame_srcs = Vec::new();
-        collect_frame_srcs(&fs.children, &mut frame_srcs);
-        for fsrc in frame_srcs {
-            let fkey = fsrc.to_ascii_lowercase();
+        let mut frame_entries = Vec::new();
+        collect_frame_srcs(&fs.children, &mut frame_entries);
+        for (fkey, fsrc) in frame_entries {
             if let Some(fbytes) = find_res(&format!("frame:{fkey}")) {
-                let fpath = resolve_local_path(&base_dir, &fsrc);
+                let fpath = frame_urls
+                    .iter()
+                    .find(|(k, _)| *k == fkey)
+                    .map(|(_, u)| u.clone())
+                    .unwrap_or_else(|| resolve_local_path(&base_dir, &fsrc));
                 let fdir = parent_dir(&fpath);
                 let (ftext, fcp, fcs) = html::decode_bytes_cp(fbytes, default_cp);
-                let mut fdoc = html::parse(&ftext, |ssrc| {
+                let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
                     let sp = resolve_local_path(&fdir, ssrc);
                     let skey = format!("script:{}", sp.to_ascii_lowercase());
                     find_res(&skey).map(|b| html::decode_bytes_cp(b, default_cp).0)
@@ -2756,14 +2921,26 @@ fn clear_owned_fonts(cpu: &mut Cpu, slot: usize) {
     }
 }
 
-fn collect_frame_srcs(nodes: &[html::Node], out: &mut Vec<String>) {
+fn frame_key_of(el: &html::Element) -> Option<String> {
+    if let Some(name) = el.attr("name")
+        && !name.is_empty()
+    {
+        return Some(name.to_ascii_lowercase());
+    }
+    el.attr("src")
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+}
+
+fn collect_frame_srcs(nodes: &[html::Node], out: &mut Vec<(String, String)>) {
     for n in nodes {
         if let html::Node::Element(el) = n {
             if el.tag == "frame"
                 && let Some(src) = el.attr("src")
                 && !src.is_empty()
+                && let Some(key) = frame_key_of(el)
             {
-                out.push(src.to_string());
+                out.push((key, src.to_string()));
             } else if el.tag == "frameset" {
                 collect_frame_srcs(&el.children, out);
             }
@@ -2856,8 +3033,8 @@ fn layout_frameset_rec(
                 out,
                 depth + 1,
             );
-        } else if let Some(src) = child.attr("src")
-            && let Some(fdoc) = frame_docs.get(&src.to_ascii_lowercase())
+        } else if let Some(fkey) = frame_key_of(child)
+            && let Some(fdoc) = frame_docs.get(&fkey)
         {
             out.items.push(render::DrawItem::FillRect {
                 x: sub_rect.left,
@@ -2868,7 +3045,7 @@ fn layout_frameset_rec(
             });
             let sub_layout =
                 render::layout_document(cpu, hdc, fdoc, images, fonts, sub_rect.width());
-            let shifted = render::shift_layout(&sub_layout, sub_rect.left, sub_rect.top);
+            let shifted = render::shift_layout(&sub_layout, sub_rect.left, sub_rect.top, &fkey);
             out.width = out.width.max(sub_rect.left + sub_layout.width);
             out.height = out.height.max(sub_rect.top + sub_layout.height);
             out.items.extend(shifted.items);
@@ -3015,30 +3192,10 @@ pub(crate) fn format_location_url(url: &str) -> String {
                 out.push('/');
             } else if i == 1 && ch == ':' {
                 out.push(':');
-            } else if ch.is_ascii_alphanumeric()
-                || matches!(
-                    ch,
-                    '/' | '-'
-                        | '_'
-                        | '.'
-                        | '~'
-                        | '!'
-                        | '$'
-                        | '&'
-                        | '('
-                        | ')'
-                        | '+'
-                        | ','
-                        | ';'
-                        | '='
-                )
-            {
-                out.push(ch);
+            } else if ch == ' ' || ch == '%' || ch == '#' || ch == '?' || (ch as u32) < 0x20 {
+                out.push_str(&format!("%{:02X}", ch as u32));
             } else {
-                let mut buf = [0u8; 4];
-                for &b in ch.encode_utf8(&mut buf).as_bytes() {
-                    out.push_str(&format!("%{b:02X}"));
-                }
+                out.push(ch);
             }
         }
         if let Some(f) = frag {
@@ -3108,7 +3265,11 @@ fn parent_dir(path: &str) -> String {
 
 pub(crate) fn resolve_local_path(base_dir: &str, rel: &str) -> String {
     let trimmed = rel.trim();
-    if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("file:") {
+    if trimmed
+        .as_bytes()
+        .get(..5)
+        .is_some_and(|b| b.eq_ignore_ascii_case(b"file:"))
+    {
         return url_to_win_path(trimmed);
     }
     let rel = trimmed.split('#').next().unwrap_or("");
@@ -3300,14 +3461,14 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                         return Some(0);
                     };
                     if b.history_pos > 0 {
-                        b.history_pos -= 1;
-                        b.history.get(b.history_pos).cloned()
+                        let next_pos = b.history_pos - 1;
+                        b.history.get(next_pos).cloned().map(|u| (u, next_pos))
                     } else {
                         None
                     }
                 };
-                if let Some(url) = target {
-                    return navigate_to(cpu, slot, &url, false);
+                if let Some((url, pos)) = target {
+                    return navigate_to_inner(cpu, slot, &url, false, false, Some(pos));
                 }
                 return Some(0);
             }
@@ -3365,16 +3526,51 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             ensure_layout(cpu, slot, hwnd);
             let x = (lp & 0xFFFF) as i16 as i32;
             let y = (lp >> 16) as i16 as i32;
-            let href = browser(cpu, slot).and_then(|b| {
+            let clicked = browser(cpu, slot).and_then(|b| {
                 b.layout
                     .as_ref()?
                     .link_at(x + b.scroll_x, y + b.scroll_y)
-                    .map(|l| l.href.clone())
+                    .map(|l| (l.href.clone(), l.target.clone(), l.source_frame.clone()))
             });
-            if let Some(href) = href {
+            if let Some((href, target, source_frame)) = clicked {
+                if !source_frame.is_empty() {
+                    let t_lower = target.trim().to_ascii_lowercase();
+                    let frame_base = browser(cpu, slot)
+                        .and_then(|b| {
+                            b.frame_urls
+                                .iter()
+                                .find(|(k, _)| *k == source_frame)
+                                .map(|(_, u)| u.clone())
+                        })
+                        .unwrap_or_else(|| {
+                            browser(cpu, slot)
+                                .map(|b| b.url.clone())
+                                .unwrap_or_default()
+                        });
+                    let resolved = resolve_url(&frame_base, &href);
+                    if !matches!(t_lower.as_str(), "_top" | "_parent" | "_blank") {
+                        let dest_key = if !t_lower.is_empty() && t_lower != "_self" {
+                            t_lower
+                        } else {
+                            source_frame
+                        };
+                        let has_dest = browser(cpu, slot)
+                            .is_some_and(|b| b.frame_docs.contains_key(&dest_key));
+                        if has_dest {
+                            navigate_frame(cpu, slot, &dest_key, &resolved);
+                            return task::start(
+                                cpu,
+                                task::SHDOCVW,
+                                vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1, 1],
+                                128,
+                            );
+                        }
+                    }
+                    return navigate_to_inner(cpu, slot, &resolved, true, true, None);
+                }
                 // Focus the browser child window before navigating so the
                 // mouse wheel and arrow keys scroll the new page immediately.
-                return navigate_to_inner(cpu, slot, &href, true, true);
+                return navigate_to_inner(cpu, slot, &href, true, true, None);
             }
             // Focus the browser child window so arrow/PageUp/PageDown keys work.
             task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0)
@@ -3676,6 +3872,14 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             if hwnd == 0 {
                 return fail_activate(cpu, slot, in_place);
+            }
+            // If Navigate loaded a `<meta http-equiv="refresh">` page before
+            // the window existed, start its timer now.
+            if let Some(ms) = browser(cpu, slot)
+                .filter(|b| b.refresh_url.is_some() && b.refresh_delay_ms > 0)
+                .map(|b| b.refresh_delay_ms)
+            {
+                user32::message::set_timer(cpu, &[hwnd, REFRESH_TIMER_ID, ms, 0]);
             }
             if ui_activate != 0
                 && in_place != 0
@@ -3982,6 +4186,10 @@ fn scroll_update_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let slot = t.var(1) as usize;
     let hwnd = t.var(2);
     let repaint = t.var(3);
+    if t.vars.get(4).copied().unwrap_or(0) != 0 && hwnd != 0 {
+        t.set(4, 0);
+        return Next::call(user32_fn(cpu, "SetFocus"), &[hwnd], t.step);
+    }
     match t.step {
         0 => {
             let params = scroll_params(cpu, slot, hwnd, SB_VERT);
@@ -4381,6 +4589,15 @@ mod tests {
             resolve_local_path("C:\\Game\\html", "file:///C:/Game/pics/a.gif"),
             "C:\\Game\\pics\\a.gif"
         );
+        // Non-ASCII names with multi-byte UTF-8 across byte index 5 must not panic.
+        assert_eq!(
+            resolve_local_path("C:\\Game", "Straße.gif"),
+            "C:\\Game\\Straße.gif"
+        );
+        assert_eq!(
+            resolve_url("C:\\Game\\start.htm", "Burgübersicht.htm"),
+            "C:\\Game\\Burgübersicht.htm"
+        );
         assert_eq!(
             format_location_url("C:\\Games\\My Dir\\start.htm#sec1"),
             "file:///C:/Games/My%20Dir/start.htm#sec1"
@@ -4527,38 +4744,56 @@ mod tests {
         assert!(out2.starts_with("FIRST0123"));
         assert!(!out2.contains("NaN"));
 
-        // Array reference semantics + deep nesting drop safety.
+        // Array reference semantics + deep nesting cap in local function frame.
         let mut eng3 = script::Engine::new();
         let out3 = eng3.eval(
             "function f(a){ a[0]='set'; }\
              var t=new Array(2); f(t); document.write(t[0]);\
-             var c=[1]; for (var k=0; k<2000; k++) { c=[c]; }",
+             function deep(){ var c=[1]; for (var k=0; k<20000; k++) { c=[c]; } }\
+             deep();",
         );
         assert_eq!(out3, "set");
 
-        // Ternary, switch, do..while, try/catch, typeof, function expr, builtins.
+        // Ternary, strict switch, do..while, try/throw/catch, typeof, function expr,
+        // comma for-update, string comparison, unescape UTF-8 safety, builtins.
         let mut eng4 = script::Engine::new();
         let out4 = eng4.eval(
             "var n=2;\
              document.write(n==2 ? 'x' : 'y');\
-             switch(n){ case 1: document.write('A'); break; case 2: document.write('B'); break; }\
+             switch('1'){ case 1: document.write('BAD'); break; case '1': document.write('S'); break; }\
              var d=0; do { d++; } while (d<3); document.write(d);\
-             try { document.write('T'); } catch(e) { document.write('C'); }\
+             try { throw 'err'; document.write('BAD'); } catch(e) { document.write(e); }\
              window.onload = function(){ document.write('BAD'); };\
              if (parseInt(navigator.appVersion) >= 4 && document.all) document.write('IE');\
+             if ('b' > 'a' && '10' < '9') document.write('CMP');\
+             for (var i=0, j=2; i<2; i++, j--) document.write(i + ':' + j + ',');\
+             document.write(unescape('%aä%u00DF'));\
              document.write('aragorn.htm'.substring(0,7));\
              document.write(typeof n);",
         );
-        assert_eq!(out4, "xB3TIEaragornnumber");
+        assert_eq!(out4, "xS3errIECMP0:2,1:1,%aäßaragornnumber");
+
+        // Unsupported syntax (object literal, for-in) aborts cleanly instead of running wrongly.
+        let mut eng5 = script::Engine::new();
+        assert_eq!(eng5.eval("var o={a:1}; document.write(o.a);"), "");
+        assert!(!eng5.warnings.is_empty());
+        let mut eng6 = script::Engine::new();
+        assert_eq!(eng6.eval("for (var k in t) document.write(k);"), "");
+        assert!(!eng6.warnings.is_empty());
     }
 
     #[test]
     fn dispid_lookup_maps_iwebbrowser2_members() {
+        assert_eq!(wb_dispid_by_name("Name"), Some(0));
+        assert_eq!(wb_dispid_by_name("FullName"), Some(400));
+        assert_eq!(wb_dispid_by_name("Path"), Some(401));
+        assert_eq!(wb_dispid_by_name("StatusText"), Some(404));
         assert_eq!(wb_dispid_by_name("Navigate"), Some(104));
         assert_eq!(wb_dispid_by_name("Navigate2"), Some(500));
         assert_eq!(wb_dispid_by_name("GoBack"), Some(100));
         assert_eq!(wb_dispid_by_name("LocationURL"), Some(211));
         assert_eq!(wb_dispid_by_name("ReadyState"), Some(-525));
+        assert_eq!(wb_dispid_by_name("ExecWB"), Some(502));
         assert_eq!(wb_dispid_by_name("NoSuchMember"), None);
     }
 }

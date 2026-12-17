@@ -26,6 +26,7 @@ pub struct Document {
     pub code_page: u32,
     pub charset: u8,
     pub refresh: Option<(u32, String)>,
+    pub script_warnings: Vec<String>,
     pub nodes: Vec<Node>,
 }
 
@@ -282,12 +283,25 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
 }
 
 /// Parse HTML `source`, executing `<script>` blocks via `load_script` for
-/// external `src` files.
-pub fn parse(source: &str, mut load_script: impl FnMut(&str) -> Option<String>) -> Document {
-    let mut engine = script::Engine::new();
+/// external `src` files, using `clock` for `new Date()`.
+pub fn parse_with_clock(
+    source: &str,
+    clock: script::Clock,
+    mut load_script: impl FnMut(&str) -> Option<String>,
+) -> Document {
+    let mut engine = script::Engine::with_clock(clock);
     let expanded = expand_scripts(source, &mut engine, &mut load_script);
     let tokens = tokenize(&expanded);
-    build_document(&tokens)
+    let mut doc = build_document(&tokens);
+    doc.script_warnings = std::mem::take(&mut engine.warnings);
+    doc
+}
+
+/// Parse HTML `source`, executing `<script>` blocks via `load_script` for
+/// external `src` files.
+#[cfg(test)]
+pub fn parse(source: &str, load_script: impl FnMut(&str) -> Option<String>) -> Document {
+    parse_with_clock(source, script::Clock::default(), load_script)
 }
 
 /// Run `<script>` blocks in document order and replace them with whatever

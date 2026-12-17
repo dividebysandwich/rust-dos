@@ -204,6 +204,327 @@ static void probe_class(const char *tag, const GUID *clsid) {
     unk->lpVtbl->Release(unk);
 }
 
+static void probe_bstr_hex(const char *label, HRESULT hr, BSTR b) {
+    if (FAILED(hr)) {
+        fprintf(out, "%s: hr=0x%08lX\n", label, (unsigned long)hr);
+        return;
+    }
+    if (!b) {
+        fprintf(out, "%s: hr=0x%08lX <NULL>\n", label, (unsigned long)hr);
+        return;
+    }
+    fprintf(out, "%s: hr=0x%08lX \"", label, (unsigned long)hr);
+    for (UINT i = 0; i < SysStringLen(b); ++i) {
+        WCHAR ch = b[i];
+        if (ch >= 0x20 && ch < 0x7F) {
+            fputc((char)ch, out);
+        } else {
+            fprintf(out, "\\u%04X", (unsigned)ch);
+        }
+    }
+    fprintf(out, "\"\n");
+    SysFreeString(b);
+}
+
+/* Minimal IDispatch helper to read a property by name from an IDispatch*. */
+static HRESULT disp_get(IDispatch *disp, const WCHAR *name, VARIANT *res) {
+    DISPID id = 0;
+    LPOLESTR nm = (LPOLESTR)name;
+    HRESULT hr = disp->lpVtbl->GetIDsOfNames(disp, &IID_NULL, &nm, 1, 0, &id);
+    if (FAILED(hr)) return hr;
+    DISPPARAMS dp = {NULL, NULL, 0, 0};
+    VariantInit(res);
+    return disp->lpVtbl->Invoke(disp, id, &IID_NULL, 0, DISPATCH_PROPERTYGET, &dp, res, NULL, NULL);
+}
+
+static IDispatch *disp_get_obj(IDispatch *disp, const WCHAR *name) {
+    VARIANT v;
+    if (FAILED(disp_get(disp, name, &v))) return NULL;
+    if (v.vt == VT_DISPATCH && v.pdispVal) return v.pdispVal;
+    VariantClear(&v);
+    return NULL;
+}
+
+static void log_disp_prop(const char *label, IDispatch *disp, const WCHAR *name) {
+    VARIANT v;
+    HRESULT hr = disp_get(disp, name, &v);
+    if (FAILED(hr)) {
+        fprintf(out, "dom.%s: hr=0x%08lX\n", label, (unsigned long)hr);
+        return;
+    }
+    if (v.vt == VT_I4) {
+        fprintf(out, "dom.%s=%ld\n", label, v.lVal);
+    } else if (v.vt == VT_BSTR && v.bstrVal) {
+        char buf[128] = {0};
+        WideCharToMultiByte(CP_ACP, 0, v.bstrVal, -1, buf, sizeof(buf), NULL, NULL);
+        fprintf(out, "dom.%s=\"%s\"\n", label, buf);
+    } else {
+        fprintf(out, "dom.%s: vt=%u\n", label, v.vt);
+    }
+    VariantClear(&v);
+}
+
+/* Minimal DWebBrowserEvents2 sink recording event order and arguments. */
+typedef struct {
+    const IDispatchVtbl *lpVtbl;
+    LONG refs;
+    int doc_complete;
+} EventSink;
+
+static HRESULT STDMETHODCALLTYPE sink_qi(IDispatch *this, REFIID iid, void **outp) {
+    if (IsEqualIID(iid, &IID_IUnknown) || IsEqualIID(iid, &IID_IDispatch) ||
+        IsEqualIID(iid, &kDiidEvents2)) {
+        *outp = this;
+        ((EventSink *)this)->refs++;
+        return S_OK;
+    }
+    *outp = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG STDMETHODCALLTYPE sink_addref(IDispatch *this) { return ++((EventSink *)this)->refs; }
+static ULONG STDMETHODCALLTYPE sink_release(IDispatch *this) { return --((EventSink *)this)->refs; }
+static HRESULT STDMETHODCALLTYPE sink_gtic(IDispatch *t, UINT *p) { (void)t; *p = 0; return S_OK; }
+static HRESULT STDMETHODCALLTYPE sink_gti(IDispatch *t, UINT i, LCID l, ITypeInfo **p) {
+    (void)t; (void)i; (void)l; (void)p; return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE sink_gion(IDispatch *t, REFIID r, LPOLESTR *n, UINT c, LCID l, DISPID *d) {
+    (void)t; (void)r; (void)n; (void)c; (void)l; (void)d; return DISP_E_UNKNOWNNAME;
+}
+static HRESULT STDMETHODCALLTYPE sink_invoke(
+    IDispatch *this, DISPID id, REFIID r, LCID l, WORD f,
+    DISPPARAMS *dp, VARIANT *vr, EXCEPINFO *ei, UINT *ae) {
+    (void)r; (void)l; (void)f; (void)vr; (void)ei; (void)ae;
+    EventSink *s = (EventSink *)this;
+    fprintf(out, "event dispid=%ld cArgs=%u", (long)id, dp ? dp->cArgs : 0);
+    if (dp) {
+        for (int i = (int)dp->cArgs - 1; i >= 0; --i) {
+            VARIANT *v = &dp->rgvarg[i];
+            VARIANT *u = (v->vt == (VT_BYREF | VT_VARIANT) && v->pvarVal) ? v->pvarVal : v;
+            if (u->vt == VT_BSTR && u->bstrVal) {
+                fprintf(out, " arg[%d]=\"", (int)dp->cArgs - 1 - i);
+                for (UINT k = 0; k < SysStringLen(u->bstrVal); ++k) {
+                    WCHAR ch = u->bstrVal[k];
+                    if (ch >= 0x20 && ch < 0x7F) fputc((char)ch, out);
+                    else fprintf(out, "\\u%04X", (unsigned)ch);
+                }
+                fprintf(out, "\"");
+            } else if (u->vt == VT_I4) {
+                fprintf(out, " arg[%d]=%ld", (int)dp->cArgs - 1 - i, u->lVal);
+            } else if (u->vt == VT_BOOL) {
+                fprintf(out, " arg[%d]=bool(%d)", (int)dp->cArgs - 1 - i, (int)u->boolVal);
+            }
+        }
+    }
+    fprintf(out, "\n");
+    if (id == 259) s->doc_complete++;
+    return S_OK;
+}
+static const IDispatchVtbl kSinkVtbl = {
+    sink_qi, sink_addref, sink_release, sink_gtic, sink_gti, sink_gion, sink_invoke
+};
+
+/* Minimal IOleClientSite + IOleInPlaceSite for activating WebBrowser. */
+typedef struct HostSite HostSite;
+typedef struct {
+    const IOleInPlaceSiteVtbl *lpVtbl;
+    HostSite *parent;
+} InPlaceSub;
+struct HostSite {
+    const IOleClientSiteVtbl *lpVtbl;
+    InPlaceSub ip;
+    HWND hwnd;
+    LONG refs;
+};
+static HRESULT STDMETHODCALLTYPE cs_qi(IOleClientSite *t, REFIID iid, void **p) {
+    HostSite *h = (HostSite *)t;
+    if (IsEqualIID(iid, &IID_IUnknown) || IsEqualIID(iid, &IID_IOleClientSite)) {
+        *p = h; h->refs++; return S_OK;
+    }
+    if (IsEqualIID(iid, &IID_IOleWindow) || IsEqualIID(iid, &IID_IOleInPlaceSite)) {
+        *p = &h->ip; h->refs++; return S_OK;
+    }
+    *p = NULL; return E_NOINTERFACE;
+}
+static ULONG STDMETHODCALLTYPE cs_addref(IOleClientSite *t) { return ++((HostSite *)t)->refs; }
+static ULONG STDMETHODCALLTYPE cs_release(IOleClientSite *t) { return --((HostSite *)t)->refs; }
+static HRESULT STDMETHODCALLTYPE cs_ok(IOleClientSite *t) { (void)t; return S_OK; }
+static HRESULT STDMETHODCALLTYPE cs_notimpl1(IOleClientSite *t, void *a) { (void)t; (void)a; return E_NOTIMPL; }
+static HRESULT STDMETHODCALLTYPE cs_getmon(IOleClientSite *t, DWORD a, DWORD b, IMoniker **c) {
+    (void)t; (void)a; (void)b; *c = NULL; return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE cs_onshow(IOleClientSite *t, BOOL b) { (void)t; (void)b; return S_OK; }
+static const IOleClientSiteVtbl kClientVtbl = {
+    cs_qi, cs_addref, cs_release, cs_ok, cs_getmon, (void *)cs_notimpl1, cs_ok, cs_onshow, cs_ok
+};
+
+static HRESULT STDMETHODCALLTYPE ip_qi(IOleInPlaceSite *t, REFIID iid, void **p) {
+    return cs_qi((IOleClientSite *)((InPlaceSub *)t)->parent, iid, p);
+}
+static ULONG STDMETHODCALLTYPE ip_addref(IOleInPlaceSite *t) { return ++((InPlaceSub *)t)->parent->refs; }
+static ULONG STDMETHODCALLTYPE ip_release(IOleInPlaceSite *t) { return --((InPlaceSub *)t)->parent->refs; }
+static HRESULT STDMETHODCALLTYPE ip_getwin(IOleInPlaceSite *t, HWND *w) {
+    *w = ((InPlaceSub *)t)->parent->hwnd; return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE ip_csh(IOleInPlaceSite *t, BOOL b) { (void)t; (void)b; return S_OK; }
+static HRESULT STDMETHODCALLTYPE ip_ok(IOleInPlaceSite *t) { (void)t; return S_OK; }
+static HRESULT STDMETHODCALLTYPE ip_getctx(
+    IOleInPlaceSite *t, IOleInPlaceFrame **f, IOleInPlaceUIWindow **d,
+    LPRECT pr, LPRECT cr, LPOLEINPLACEFRAMEINFO fi) {
+    *f = NULL; *d = NULL;
+    GetClientRect(((InPlaceSub *)t)->parent->hwnd, pr);
+    *cr = *pr;
+    if (fi) { fi->cb = sizeof(*fi); fi->fMDIApp = FALSE; fi->hwndFrame = ((InPlaceSub *)t)->parent->hwnd; fi->haccel = NULL; fi->cAccelEntries = 0; }
+    return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE ip_scroll(IOleInPlaceSite *t, SIZE s) { (void)t; (void)s; return E_NOTIMPL; }
+static HRESULT STDMETHODCALLTYPE ip_uideact(IOleInPlaceSite *t, BOOL b) { (void)t; (void)b; return S_OK; }
+static HRESULT STDMETHODCALLTYPE ip_pos(IOleInPlaceSite *t, LPCRECT r) { (void)t; (void)r; return S_OK; }
+static const IOleInPlaceSiteVtbl kInPlaceVtbl = {
+    ip_qi, ip_addref, ip_release, ip_getwin, ip_csh, ip_ok, ip_ok, ip_ok,
+    ip_getctx, ip_scroll, ip_uideact, ip_ok, ip_ok, ip_ok, ip_pos
+};
+
+static void pump_until(EventSink *sink, int target, DWORD timeout_ms) {
+    DWORD start = GetTickCount();
+    MSG msg;
+    while (sink->doc_complete < target && (GetTickCount() - start) < timeout_ms) {
+        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+        Sleep(20);
+    }
+}
+
+static void probe_navigation_and_dom(void) {
+    /* Write two local test pages: ASCII + German ß (CP1252 0xDF). */
+    FILE *f = fopen("C:\\WBPROBE\\test.htm", "wb");
+    if (f) {
+        fputs("<html><head><title>Probe Title</title></head><body>"
+              "<span id=\"p\">Plain</span><font size=3 id=\"f3\">Size3</font>"
+              "<a id=\"lnk\" href=\"x.htm\">Link</a>"
+              "<table id=\"t\"><tr><td id=\"c1\">A</td><td id=\"c2\">B</td></tr></table>"
+              "</body></html>", f);
+        fclose(f);
+    }
+    f = fopen("C:\\WBPROBE\\Stra\xDF" "e.htm", "wb");
+    if (f) {
+        fputs("<html><head><title>Umlaut</title></head><body>OK</body></html>", f);
+        fclose(f);
+    }
+
+    HWND hwnd = CreateWindowExA(0, "STATIC", "WBHost", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        0, 0, 420, 320, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    HostSite site;
+    site.lpVtbl = &kClientVtbl;
+    site.ip.lpVtbl = &kInPlaceVtbl;
+    site.ip.parent = &site;
+    site.hwnd = hwnd;
+    site.refs = 1;
+
+    IWebBrowser2 *wb = NULL;
+    HRESULT hr = CoCreateInstance(&kClsidWebBrowser, NULL, CLSCTX_INPROC_SERVER,
+        &kIidWebBrowser2, (void **)&wb);
+    if (FAILED(hr) || !wb) return;
+
+    IOleObject *ole = NULL;
+    if (SUCCEEDED(wb->lpVtbl->QueryInterface(wb, &IID_IOleObject, (void **)&ole))) {
+        ole->lpVtbl->SetClientSite(ole, (IOleClientSite *)&site);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        ole->lpVtbl->DoVerb(ole, OLEIVERB_INPLACEACTIVATE, NULL, (IOleClientSite *)&site, 0, hwnd, &rc);
+        ole->lpVtbl->Release(ole);
+    }
+
+    EventSink sink = { &kSinkVtbl, 1, 0 };
+    DWORD cookie = 0;
+    IConnectionPointContainer *cpc = NULL;
+    IConnectionPoint *cp = NULL;
+    if (SUCCEEDED(wb->lpVtbl->QueryInterface(wb, &IID_IConnectionPointContainer, (void **)&cpc))) {
+        if (SUCCEEDED(cpc->lpVtbl->FindConnectionPoint(cpc, &kDiidEvents2, &cp))) {
+            cp->lpVtbl->Advise(cp, (IUnknown *)&sink, &cookie);
+        }
+        cpc->lpVtbl->Release(cpc);
+    }
+
+    fprintf(out, "--- nav1: C:\\WBPROBE\\test.htm ---\n");
+    BSTR u1 = SysAllocString(L"C:\\WBPROBE\\test.htm");
+    VARIANT empty;
+    VariantInit(&empty);
+    wb->lpVtbl->Navigate(wb, u1, &empty, &empty, &empty, &empty);
+    SysFreeString(u1);
+    pump_until(&sink, 1, 5000);
+
+    BSTR loc = NULL;
+    hr = wb->lpVtbl->get_LocationURL(wb, &loc);
+    probe_bstr_hex("nav1.LocationURL", hr, loc);
+
+    /* Probe rendered IE5 defaults via document DOM IDispatch. */
+    IDispatch *doc = NULL;
+    if (SUCCEEDED(wb->lpVtbl->get_Document(wb, &doc)) && doc) {
+        log_disp_prop("linkColor", doc, L"linkColor");
+        IDispatch *body = disp_get_obj(doc, L"body");
+        if (body) {
+            IDispatch *cs = disp_get_obj(body, L"currentStyle");
+            if (cs) {
+                log_disp_prop("body.fontSize", cs, L"fontSize");
+                log_disp_prop("body.fontFamily", cs, L"fontFamily");
+                log_disp_prop("body.marginTop", cs, L"marginTop");
+                log_disp_prop("body.marginLeft", cs, L"marginLeft");
+                cs->lpVtbl->Release(cs);
+            }
+            body->lpVtbl->Release(body);
+        }
+        IDispatch *all = disp_get_obj(doc, L"all");
+        if (all) {
+            IDispatch *p = disp_get_obj(all, L"p");
+            if (p) {
+                log_disp_prop("p.offsetLeft", p, L"offsetLeft");
+                log_disp_prop("p.offsetTop", p, L"offsetTop");
+                log_disp_prop("p.offsetHeight", p, L"offsetHeight");
+                p->lpVtbl->Release(p);
+            }
+            IDispatch *f3 = disp_get_obj(all, L"f3");
+            if (f3) {
+                log_disp_prop("f3.offsetHeight", f3, L"offsetHeight");
+                f3->lpVtbl->Release(f3);
+            }
+            IDispatch *c1 = disp_get_obj(all, L"c1");
+            if (c1) {
+                log_disp_prop("c1.offsetLeft", c1, L"offsetLeft");
+                log_disp_prop("c1.offsetWidth", c1, L"offsetWidth");
+                log_disp_prop("c1.clientWidth", c1, L"clientWidth");
+                c1->lpVtbl->Release(c1);
+            }
+            IDispatch *c2 = disp_get_obj(all, L"c2");
+            if (c2) {
+                log_disp_prop("c2.offsetLeft", c2, L"offsetLeft");
+                c2->lpVtbl->Release(c2);
+            }
+            all->lpVtbl->Release(all);
+        }
+        doc->lpVtbl->Release(doc);
+    }
+
+    fprintf(out, "--- nav2: C:\\WBPROBE\\Stra\\u00DFe.htm ---\n");
+    WCHAR wpath[64] = L"C:\\WBPROBE\\Stra\x00DFe.htm";
+    BSTR u2 = SysAllocString(wpath);
+    wb->lpVtbl->Navigate(wb, u2, &empty, &empty, &empty, &empty);
+    SysFreeString(u2);
+    pump_until(&sink, 2, 5000);
+
+    loc = NULL;
+    hr = wb->lpVtbl->get_LocationURL(wb, &loc);
+    probe_bstr_hex("nav2.LocationURL", hr, loc);
+
+    if (cp) {
+        if (cookie) cp->lpVtbl->Unadvise(cp, cookie);
+        cp->lpVtbl->Release(cp);
+    }
+    wb->lpVtbl->Release(wb);
+    DestroyWindow(hwnd);
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
     (void)hi; (void)hp; (void)cmd; (void)show;
     out = fopen("C:\\WBPROBE\\WBPROBE.TXT", "wb");
@@ -242,6 +563,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
     OleInitialize(NULL);
     probe_class("WB2", &kClsidWebBrowser);
     probe_class("WB1", &kClsidWebBrowserV1);
+    probe_navigation_and_dom();
     OleUninitialize();
 
     fprintf(out, "done\n");

@@ -93,6 +93,7 @@ pub struct LinkBox {
     pub h: i32,
     pub href: String,
     pub target: String,
+    pub source_frame: String,
 }
 
 /// The laid-out document ready for painting and hit-testing.
@@ -533,6 +534,7 @@ impl<'a> FlowBuilder<'a> {
                             h,
                             href,
                             target,
+                            source_frame: String::new(),
                         });
                     }
                     cx += w;
@@ -564,6 +566,7 @@ impl<'a> FlowBuilder<'a> {
                             h,
                             href,
                             target,
+                            source_frame: String::new(),
                         });
                     }
                     cx += w;
@@ -902,6 +905,7 @@ impl<'a> FlowBuilder<'a> {
                             h,
                             href: href.clone(),
                             target: target.clone(),
+                            source_frame: String::new(),
                         });
                     }
                     self.floats.push(FloatBox {
@@ -1089,7 +1093,7 @@ impl<'a> FlowBuilder<'a> {
                 }
                 Node::Element(el) => match el.tag.as_str() {
                     "br" | "p" | "div" | "hr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul"
-                    | "ol" | "li" | "dl" | "dt" | "dd" | "blockquote" | "pre" => {
+                    | "ol" | "li" | "dl" | "dt" | "dd" | "blockquote" | "pre" | "tr" => {
                         *pref_w = (*pref_w).max(*cur_line);
                         *cur_line = 0;
                         self.measure_cell_rec(
@@ -1304,6 +1308,40 @@ impl<'a> FlowBuilder<'a> {
                 if let Some(cw) = parse_width(c.el.attr("width"), table_req_w.unwrap_or(avail)) {
                     col_widths[c.col] = col_widths[c.col].max(cw);
                     fixed_col[c.col] = true;
+                }
+            }
+        }
+        // Spread colspan > 1 cells' min/preferred widths across their columns.
+        for c in &cells {
+            if c.colspan > 1 {
+                let mut cell_style = style.clone();
+                if c.el.tag == "th" {
+                    cell_style.font.bold = true;
+                }
+                let (min_w, pref_w) = self.measure_cell_widths(&c.el.children, &cell_style);
+                let pad2 = cellpadding.saturating_mul(2);
+                let inner_sp = cellspacing.saturating_mul(c.colspan as i32 - 1);
+                let need_min = min_w.saturating_add(pad2).saturating_sub(inner_sp).max(0);
+                let need_pref = pref_w.saturating_add(pad2).saturating_sub(inner_sp).max(0);
+                let end = (c.col + c.colspan).min(num_cols);
+                let span_n = (end - c.col).max(1) as i32;
+                let cur_min: i32 = col_min[c.col..end]
+                    .iter()
+                    .fold(0i32, |a, &b| a.saturating_add(b));
+                if need_min > cur_min {
+                    let add = (need_min - cur_min + span_n - 1) / span_n;
+                    for slot in &mut col_min[c.col..end] {
+                        *slot = slot.saturating_add(add);
+                    }
+                }
+                let cur_pref: i32 = col_pref[c.col..end]
+                    .iter()
+                    .fold(0i32, |a, &b| a.saturating_add(b));
+                if need_pref > cur_pref {
+                    let add = (need_pref - cur_pref + span_n - 1) / span_n;
+                    for slot in &mut col_pref[c.col..end] {
+                        *slot = slot.saturating_add(add);
+                    }
                 }
             }
         }
@@ -1603,6 +1641,7 @@ impl<'a> FlowBuilder<'a> {
                     h: link.h,
                     href: link.href.clone(),
                     target: link.target.clone(),
+                    source_frame: link.source_frame.clone(),
                 });
             }
             for (name, ay) in &laid[i].anchors {
@@ -1780,8 +1819,9 @@ pub fn parse_frame_sizes(spec: &str, total: i32) -> Vec<i32> {
     sizes
 }
 
-/// Shift all items, links, and anchors of `layout` by `(ox, oy)`.
-pub fn shift_layout(layout: &Layout, ox: i32, oy: i32) -> Layout {
+/// Shift all items, links, and anchors of `layout` by `(ox, oy)`, tagging
+/// links with `frame_key` if non-empty.
+pub fn shift_layout(layout: &Layout, ox: i32, oy: i32, frame_key: &str) -> Layout {
     Layout {
         width: layout.width,
         height: layout.height,
@@ -1796,6 +1836,11 @@ pub fn shift_layout(layout: &Layout, ox: i32, oy: i32) -> Layout {
                 h: l.h,
                 href: l.href.clone(),
                 target: l.target.clone(),
+                source_frame: if !l.source_frame.is_empty() {
+                    l.source_frame.clone()
+                } else {
+                    frame_key.to_string()
+                },
             })
             .collect(),
         anchors: layout

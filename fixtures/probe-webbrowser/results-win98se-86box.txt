@@ -85,4 +85,93 @@ WB1.GoForward=0x80004005
 Type: hr=0x80004005
 Name: hr=0x00000000 "Microsoft Web Browser Control"
 LocationURL: hr=0x00000001 ""
+--- nav1: C:\WBPROBE\test.htm ---
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=250 cArgs=7 arg[1]="C:\WBPROBE\test.htm" arg[2]=0
+event dispid=106 cArgs=0
+event dispid=112 cArgs=1 arg[0]="{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
+event dispid=102 cArgs=1 arg[0]="Web site found. Waiting for reply..."
+event dispid=108 cArgs=2 arg[0]=0 arg[1]=10000
+event dispid=102 cArgs=1 arg[0]="Start downloading from site: file://C:\WBPROBE\test.htm"
+event dispid=102 cArgs=1 arg[0]="Downloading from site: file://C:\WBPROBE\test.htm"
+event dispid=104 cArgs=0
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=112 cArgs=1 arg[0]="{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{118D6040-8494-11d2-BBFE-0060977B464C}"
+event dispid=112 cArgs=1 arg[0]="{04AED800-8494-11d2-BBFE-0060977B464C}"
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=106 cArgs=0
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=102 cArgs=1 arg[0]="Opening page file://C:\WBPROBE\test.htm..."
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
+event dispid=113 cArgs=1 arg[0]="test"
+event dispid=252 cArgs=2 arg[1]="C:\WBPROBE\test.htm"
+event dispid=102 cArgs=1 arg[0]="Done"
+event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+event dispid=108 cArgs=2 arg[0]=-1 arg[1]=10000
+event dispid=104 cArgs=0
+event dispid=113 cArgs=1 arg[0]="Probe Title"
+event dispid=259 cArgs=2 arg[1]="C:\WBPROBE\test.htm"
+event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
+nav1.LocationURL: hr=0x00000000 "file:///C:/WBPROBE/test.htm"
+dom.linkColor="#0000ff"
+dom.body.fontSize="12pt"
+dom.body.fontFamily="Times New Roman"
+dom.body.marginTop="15px"
+dom.body.marginLeft="10px"
+dom.p.offsetLeft=10
+dom.p.offsetTop=15
+dom.p.offsetHeight=19
+dom.f3.offsetHeight=19
+dom.c1.offsetLeft=2
+dom.c1.offsetWidth=13
+dom.c1.clientWidth=13
+dom.c2.offsetLeft=17
+--- nav2: C:\WBPROBE\Stra\u00DFe.htm ---
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=250 cArgs=7 arg[1]="C:\WBPROBE\Stra?.htm" arg[2]=0
+event dispid=106 cArgs=0
+event dispid=102 cArgs=1 arg[0]="Web site found. Waiting for reply..."
+event dispid=108 cArgs=2 arg[0]=0 arg[1]=10000
+event dispid=104 cArgs=0
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+event dispid=112 cArgs=1 arg[0]="{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{118D6040-8494-11d2-BBFE-0060977B464C}"
+event dispid=112 cArgs=1 arg[0]="{04AED800-8494-11d2-BBFE-0060977B464C}"
+event dispid=108 cArgs=2 arg[0]=0 arg[1]=0
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
+event dispid=259 cArgs=2 arg[1]="C:\WBPROBE\test.htm"
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=250 cArgs=7 arg[1]="res://C:\WINDOWS\SYSTEM\SHDOCLC.DLL/dnserror.htm#file://C:\WBPROBE\Stra?.htm" arg[2]=0
+event dispid=106 cArgs=0
+event dispid=102 cArgs=1 arg[0]="Start downloading from site: res://C:\WINDOWS\SYSTEM\SHDOCLC.DLL/dnserror.htm"
+event dispid=102 cArgs=1 arg[0]="Downloading from site: res://C:\WINDOWS\SYSTEM\SHDOCLC.DLL/dnserror.htm"
+event dispid=104 cArgs=0
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=112 cArgs=1 arg[0]="{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{118D6040-8494-11d2-BBFE-0060977B464C}"
+event dispid=112 cArgs=1 arg[0]="{04AED800-8494-11d2-BBFE-0060977B464C}"
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=106 cArgs=0
+event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
+event dispid=108 cArgs=2 arg[0]=0 arg[1]=0
+nav2.LocationURL: hr=0x00000000 "file:///C:/WBPROBE/test.htm"
 done
