@@ -2726,17 +2726,18 @@ order.
 * `mt32` plays a Roland MT-32 or CM-32L, emulated by
   [munt](https://github.com/munt/munt). rust-dos loads munt's library
   when the MT-32 is chosen, so it has to be installed: `munt` on Arch
-  (from the AUR), `libmt32emu2` on Debian and Ubuntu, and `brew install
-  mt32emu` on macOS; the Windows downloads come with it (`mt32emu-2.dll`
-  beside `rust-dos.exe`, under munt's LGPL 2.1). `mt32lib` gives the
-  library's path if the system doesn't find it. The MT-32's ROMs are not
-  part of it: `mt32roms` is the directory with a control ROM and a PCM
-  ROM of the same model, whatever the files are called. Without the
-  setting rust-dos looks in `mt32-roms` in its configuration directory,
-  in DOSBox's `mt32-roms`, and in `/usr/share/mt32-rom-data`.
-  `mt32model` picks the ROMs to play with: `auto` (the CM-32L's if they
-  are there, else the MT-32's), `mt32` or `cm32l`. What a game shows on
-  the MT-32's display appears over the picture.
+  (from the AUR) and `brew install mt32emu` on macOS. Debian and Ubuntu
+  have no package of it: build it from munt's source. The Windows
+  downloads come with it (`mt32emu-2.dll` beside `rust-dos.exe`, under
+  munt's LGPL 2.1). `mt32lib` gives the library's path if the system
+  doesn't find it. The MT-32's ROMs are not part of it: `mt32roms` is the
+  directory with a control ROM and a PCM ROM of the same model, whatever
+  the files are called. Without the setting rust-dos looks in `mt32-roms`
+  in its configuration directory, in DOSBox's `mt32-roms`, and in
+  `/usr/share/mt32-rom-data`. `mt32model` picks the ROMs to play with:
+  `auto` (the CM-32L's if they are there, else the MT-32's), `mt32` or
+  `cm32l`. What a game shows on the MT-32's display appears over the
+  picture.
 * `sc55` plays a Roland Sound Canvas: the SC-55, SC-55mkII, SC-55ST,
   SC-155 (mkII), CM-300/SCC-1, SCB-55 or RLP-3237, built into rust-dos as
   a port of [Nuked-SC55](https://github.com/jcmoyer/Nuked-SC55), which
@@ -5332,10 +5333,11 @@ default; set the game up for that port, at any speed.
 
 A relay on a server lets players meet over the internet without setting
 up their routers, as the public one at `relay.rust-dos.com` does.
-`rust-dos-relay` is a small program of its own, in every release package
-beside rust-dos, that needs neither a display nor SDL or a sound library
-(to build it alone: `cargo build --release --no-default-features --bin
-rust-dos-relay`, which needs neither SDL's development files nor ALSA's).
+`rust-dos-relay` is a small program of its own, beside rust-dos in the
+Windows, macOS and Linux packages except the AppImage, that needs neither
+a display nor SDL or a sound library (to build it alone: `cargo build
+--release --no-default-features --bin rust-dos-relay`, which needs neither
+SDL's development files nor ALSA's).
 `rust-dos --relay [PORT]` does the same without starting the emulator.
 
 * `--port` is its UDP port (default 21213), which the server's firewall
