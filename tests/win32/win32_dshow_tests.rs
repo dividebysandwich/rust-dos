@@ -890,7 +890,6 @@ const TIME_FORMAT_MEDIA_TIME: [u8; 16] = guid(
     0x11CF,
     [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
 );
-const VFW_E_WRONG_STATE: u32 = 0x8004_0227;
 const SEEKING_IS_FORMAT_SUPPORTED: i32 = 20;
 const SEEKING_QUERY_PREFERRED_FORMAT: i32 = 24;
 const SEEKING_GET_TIME_FORMAT: i32 = 28;
@@ -987,9 +986,10 @@ fn a_multimedia_streams_graph_seeks_in_frames() {
         a.mov(eax, dword_ptr(l.at(POS64)))?;
         expect(a, fail, 30, 6)?;
 
-        // While running, SetTimeFormat fails with VFW_E_WRONG_STATE.
+        // While running, SetTimeFormat on an AMMultiMediaStream graph succeeds
+        // on Windows 98 SE (fixtures/probe-dshow-seeking/results-win98se-86box.txt).
         method(a, l, fail, 31, (CONTROL, CONTROL_RUN), &[], S_OK)?;
-        method(a, l, fail, 32, set_fmt, &[Ptr(G_FMT_MEDIA)], VFW_E_WRONG_STATE)?;
+        method(a, l, fail, 32, set_fmt, &[Ptr(G_FMT_MEDIA)], S_OK)?;
         method(a, l, fail, 33, (CONTROL, CONTROL_STOP), &[], S_OK)?;
 
         method(a, l, fail, 34, (CONTROL, RELEASE), &[], 3)?;

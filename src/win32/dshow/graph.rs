@@ -1263,8 +1263,9 @@ pub fn is_using_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// when the media has video. TIME_FORMAT_NONE succeeds as a no-op and
 /// other unsupported formats return E_FAIL (fixtures/probe-dshow-seeking).
 pub fn set_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _, m) = hr!(source(cpu, args[0]));
-    if graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED) {
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    if matches!(src, Source::Device(_)) && graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED)
+    {
         return Some(VFW_E_WRONG_STATE);
     }
     match Guid::read(cpu, args[1]) {
