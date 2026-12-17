@@ -1056,20 +1056,22 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         210 => {
+            let cp = super::nls::ansi(cpu);
             let title = browser(cpu, slot)
                 .map(|b| {
                     if !b.title.is_empty() {
                         b.title.clone()
                     } else {
-                        format_location_url(&b.url)
+                        format_location_url(&b.url, cp)
                     }
                 })
                 .unwrap_or_default();
             Some(write_var_result_bstr(cpu, p_var_result, &title))
         }
         211 => {
+            let cp = super::nls::ansi(cpu);
             let url = browser(cpu, slot)
-                .map(|b| format_location_url(&b.url))
+                .map(|b| format_location_url(&b.url, cp))
                 .unwrap_or_default();
             Some(write_var_result_bstr(cpu, p_var_result, &url))
         }
@@ -1575,8 +1577,9 @@ fn wb_get_location_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !writable(cpu, args[1], 4) {
         return Some(E_POINTER);
     }
+    let cp = super::nls::ansi(cpu);
     let url = browser(cpu, slot)
-        .map(|b| format_location_url(&b.url))
+        .map(|b| format_location_url(&b.url, cp))
         .unwrap_or_default();
     let s = alloc_bstr(cpu, &url);
     if s == 0 {
@@ -2750,20 +2753,51 @@ fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str
     let default_cp = super::nls::ansi(cpu);
     let clock = emulated_clock(cpu);
     let (doc_url, _) = split_fragment(resolved_url);
-    let win_path = url_to_win_path(doc_url);
-    let fdir = parent_dir(&win_path);
-    let raw_bytes = match read_local_file(cpu, &win_path) {
-        Ok(b) => b,
-        Err(_) => format!(
-            "<html><body bgcolor=\"#ffffff\"><font face=\"Arial\" size=\"2\">\
-             Cannot open: {}</font></body></html>",
-            escape_html(&win_path)
+    let lower = doc_url.to_ascii_lowercase();
+    let (raw_bytes, fdir, stored_url): (Vec<u8>, String, String) = if doc_url.is_empty()
+        || lower == "about:blank"
+    {
+        (
+            b"<html><body bgcolor=\"#ffffff\"></body></html>".to_vec(),
+            String::new(),
+            doc_url.to_string(),
         )
-        .into_bytes(),
+    } else if lower.starts_with("http:")
+        || lower.starts_with("https:")
+        || lower.starts_with("ftp:")
+        || lower.starts_with("mailto:")
+    {
+        let page = format!(
+            concat!(
+                "<html><head><title>Offline</title></head>",
+                "<body bgcolor=\"#ffffff\" text=\"#000000\">",
+                "<font face=\"Arial\" size=\"3\"><b>Page unavailable offline</b></font><br><br>",
+                "<font face=\"Arial\" size=\"2\">The requested network address is not reachable ",
+                "in offline mode:<br><br>{}</font></body></html>",
+            ),
+            escape_html(doc_url)
+        );
+        (page.into_bytes(), String::new(), doc_url.to_string())
+    } else {
+        let win_path = url_to_win_path(doc_url);
+        let dir = parent_dir(&win_path);
+        let bytes = match read_local_file(cpu, &win_path) {
+            Ok(b) => b,
+            Err(_) => format!(
+                "<html><body bgcolor=\"#ffffff\"><font face=\"Arial\" size=\"2\">\
+                     Cannot open: {}</font></body></html>",
+                escape_html(&win_path)
+            )
+            .into_bytes(),
+        };
+        (bytes, dir, win_path)
     };
     let mut extra_res: Vec<(String, Vec<u8>)> = Vec::new();
     let (ftext, fcp, fcs) = html::decode_bytes_cp(&raw_bytes, default_cp);
     let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
+        if fdir.is_empty() {
+            return None;
+        }
         let sp = resolve_local_path(&fdir, ssrc);
         let skey = format!("script:{}", sp.to_ascii_lowercase());
         if let Some((_, existing)) = extra_res.iter().find(|(k, _)| *k == skey) {
@@ -2779,20 +2813,22 @@ fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str
     }
     fdoc.code_page = fcp;
     fdoc.charset = fcs;
-    let mut frefs = Vec::new();
-    if let Some(bg) = &fdoc.body_background {
-        frefs.push(bg.clone());
-    }
-    collect_image_refs(&fdoc.nodes, &mut frefs);
     let mut new_images = Vec::new();
-    for isrc in frefs {
-        let ikey = isrc.to_ascii_lowercase();
-        let ipath = resolve_local_path(&fdir, &isrc);
-        if let Ok(ibytes) = read_local_file(cpu, &ipath) {
-            if let Some(dec) = render::decode_image(&ibytes) {
-                new_images.push((ikey.clone(), dec));
+    if !fdir.is_empty() {
+        let mut frefs = Vec::new();
+        if let Some(bg) = &fdoc.body_background {
+            frefs.push(bg.clone());
+        }
+        collect_image_refs(&fdoc.nodes, &mut frefs);
+        for isrc in frefs {
+            let ikey = isrc.to_ascii_lowercase();
+            let ipath = resolve_local_path(&fdir, &isrc);
+            if let Ok(ibytes) = read_local_file(cpu, &ipath) {
+                if let Some(dec) = render::decode_image(&ibytes) {
+                    new_images.push((ikey.clone(), dec));
+                }
+                extra_res.push((format!("img:{ikey}"), ibytes));
             }
-            extra_res.push((format!("img:{ikey}"), ibytes));
         }
     }
     if let Some(b) = browser(cpu, slot) {
@@ -2811,9 +2847,9 @@ fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str
             }
         }
         if let Some(entry) = b.frame_urls.iter_mut().find(|(k, _)| *k == fkey) {
-            entry.1 = win_path;
+            entry.1 = stored_url;
         } else {
-            b.frame_urls.push((fkey.clone(), win_path));
+            b.frame_urls.push((fkey.clone(), stored_url));
         }
         for (k, img) in new_images {
             b.images.insert(k, img);
@@ -3167,9 +3203,11 @@ pub(crate) fn resolve_url(base_url: &str, href: &str) -> String {
     }
 }
 
-/// Format a stored URL or Windows local path as an Internet Explorer
-/// `LocationURL` (`file:///C:/...` for local drive paths).
-pub(crate) fn format_location_url(url: &str) -> String {
+/// Format a stored URL or Windows local path as an Internet Explorer 5
+/// `LocationURL` (`file:///C:/...` with space/special/non-ASCII bytes
+/// percent-encoded in the system ANSI code page `cp`, matching Windows 98 SE
+/// `probe-webbrowser` where `Straße.htm` -> `file:///C:/WBPROBE/Stra%DFe.htm`).
+pub(crate) fn format_location_url(url: &str, cp: super::nls::CodePage) -> String {
     if url.is_empty() {
         return String::new();
     }
@@ -3194,6 +3232,12 @@ pub(crate) fn format_location_url(url: &str) -> String {
                 out.push(':');
             } else if ch == ' ' || ch == '%' || ch == '#' || ch == '?' || (ch as u32) < 0x20 {
                 out.push_str(&format!("%{:02X}", ch as u32));
+            } else if !ch.is_ascii() {
+                let mut u16_buf = [0u16; 2];
+                let units = ch.encode_utf16(&mut u16_buf);
+                for b in cp.encode(units) {
+                    out.push_str(&format!("%{b:02X}"));
+                }
             } else {
                 out.push(ch);
             }
@@ -3548,15 +3592,35 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                                 .unwrap_or_default()
                         });
                     let resolved = resolve_url(&frame_base, &href);
+                    if resolved.to_ascii_lowercase().starts_with("javascript:") {
+                        return task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0);
+                    }
                     if !matches!(t_lower.as_str(), "_top" | "_parent" | "_blank") {
                         let dest_key = if !t_lower.is_empty() && t_lower != "_self" {
                             t_lower
                         } else {
-                            source_frame
+                            source_frame.clone()
                         };
                         let has_dest = browser(cpu, slot)
                             .is_some_and(|b| b.frame_docs.contains_key(&dest_key));
                         if has_dest {
+                            let (new_doc, new_frag) = split_fragment(&resolved);
+                            let (cur_doc, _) = split_fragment(&frame_base);
+                            if dest_key == source_frame
+                                && new_doc.eq_ignore_ascii_case(cur_doc)
+                                && let Some(frag) = new_frag
+                            {
+                                if let Some(b) = browser(cpu, slot) {
+                                    b.pending_anchor = Some(frag.to_string());
+                                }
+                                ensure_layout(cpu, slot, hwnd);
+                                return task::start(
+                                    cpu,
+                                    task::SHDOCVW,
+                                    vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1, 1],
+                                    128,
+                                );
+                            }
                             navigate_frame(cpu, slot, &dest_key, &resolved);
                             return task::start(
                                 cpu,
@@ -4294,7 +4358,7 @@ fn nav_events_step(cpu: &mut Cpu, t: &mut Task) -> Next {
                 continue;
             };
             let url = browser(cpu, slot)
-                .map(|b| format_location_url(&b.pending_nav_url))
+                .map(|b| b.pending_nav_url.clone())
                 .unwrap_or_default();
             let bstr = alloc_bstr(cpu, &url);
             t.set(4, bstr);
@@ -4394,13 +4458,14 @@ fn nav_events_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         let Some(invoke) = ole32::method(cpu, sink, 6) else {
             continue;
         };
+        let cp = super::nls::ansi(cpu);
         let (url, title, can_back, can_fwd) = browser(cpu, slot)
             .map(|b| {
-                let u = format_location_url(&b.url);
+                let u = b.url.clone();
                 let ti = if !b.title.is_empty() {
                     b.title.clone()
                 } else {
-                    u.clone()
+                    format_location_url(&b.url, cp)
                 };
                 (
                     u,
@@ -4450,40 +4515,14 @@ fn nav_events_step(cpu: &mut Cpu, t: &mut Task) -> Next {
                     2,
                 );
             }
-            // TitleChange (113): 1 arg: Text (VT_BSTR)
+            // NavigateComplete2 (252) for V2, or NavigateComplete (101) for V1.
             3 => {
-                let bstr = alloc_bstr(cpu, &title);
-                t.set(4, bstr);
-                cpu.bus.guest_write_16(args_at, VT_BSTR);
-                cpu.bus.guest_write_32(args_at + 8, bstr);
-                cpu.bus.guest_write_32(dp_at, args_at);
-                cpu.bus.guest_write_32(dp_at + 8, 1);
-                return Next::call(
-                    invoke,
-                    &[sink, 113, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    2,
-                );
-            }
-            // DownloadComplete (104): 0 args
-            4 => {
-                cpu.bus.guest_write_32(dp_at, args_at);
-                cpu.bus.guest_write_32(dp_at + 8, 0);
-                return Next::call(
-                    invoke,
-                    &[sink, 104, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    2,
-                );
-            }
-            // NavigateComplete2 (252) / DocumentComplete (259) for V2,
-            // or NavigateComplete (101) for V1.
-            5 | 6 => {
                 let bstr = alloc_bstr(cpu, &url);
                 t.set(4, bstr);
                 if is_v2 {
                     let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
                         return Next::Done(S_OK);
                     };
-                    let dispid = if sub == 5 { 252 } else { 259 };
                     cpu.bus.guest_write_16(url_var, VT_BSTR);
                     cpu.bus.guest_write_32(url_var + 8, bstr);
                     cpu.bus.guest_write_16(args_at, VT_BYREF | VT_VARIANT);
@@ -4494,7 +4533,7 @@ fn nav_events_step(cpu: &mut Cpu, t: &mut Task) -> Next {
                     cpu.bus.guest_write_32(dp_at + 8, 2);
                     return Next::call(
                         invoke,
-                        &[sink, dispid, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                        &[sink, 252, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
                         2,
                     );
                 } else {
@@ -4508,6 +4547,51 @@ fn nav_events_step(cpu: &mut Cpu, t: &mut Task) -> Next {
                         2,
                     );
                 }
+            }
+            // DownloadComplete (104): 0 args
+            4 => {
+                cpu.bus.guest_write_32(dp_at, args_at);
+                cpu.bus.guest_write_32(dp_at + 8, 0);
+                return Next::call(
+                    invoke,
+                    &[sink, 104, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    2,
+                );
+            }
+            // TitleChange (113): 1 arg: Text (VT_BSTR)
+            5 => {
+                let bstr = alloc_bstr(cpu, &title);
+                t.set(4, bstr);
+                cpu.bus.guest_write_16(args_at, VT_BSTR);
+                cpu.bus.guest_write_32(args_at + 8, bstr);
+                cpu.bus.guest_write_32(dp_at, args_at);
+                cpu.bus.guest_write_32(dp_at + 8, 1);
+                return Next::call(
+                    invoke,
+                    &[sink, 113, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    2,
+                );
+            }
+            // DocumentComplete (259) for V2 only.
+            6 => {
+                let bstr = alloc_bstr(cpu, &url);
+                t.set(4, bstr);
+                let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
+                    return Next::Done(S_OK);
+                };
+                cpu.bus.guest_write_16(url_var, VT_BSTR);
+                cpu.bus.guest_write_32(url_var + 8, bstr);
+                cpu.bus.guest_write_16(args_at, VT_BYREF | VT_VARIANT);
+                cpu.bus.guest_write_32(args_at + 8, url_var);
+                cpu.bus.guest_write_16(args_at + 16, VT_DISPATCH);
+                cpu.bus.guest_write_32(args_at + 24, wb_disp);
+                cpu.bus.guest_write_32(dp_at, args_at);
+                cpu.bus.guest_write_32(dp_at + 8, 2);
+                return Next::call(
+                    invoke,
+                    &[sink, 259, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    2,
+                );
             }
             _ => unreachable!(),
         }
@@ -4599,8 +4683,18 @@ mod tests {
             "C:\\Game\\Burgübersicht.htm"
         );
         assert_eq!(
-            format_location_url("C:\\Games\\My Dir\\start.htm#sec1"),
+            format_location_url(
+                "C:\\Games\\My Dir\\start.htm#sec1",
+                super::super::nls::CodePage::WESTERN
+            ),
             "file:///C:/Games/My%20Dir/start.htm#sec1"
+        );
+        assert_eq!(
+            format_location_url(
+                "C:\\WBPROBE\\Straße.htm",
+                super::super::nls::CodePage::WESTERN
+            ),
+            "file:///C:/WBPROBE/Stra%DFe.htm"
         );
         assert_eq!(
             url_to_win_path("file://localhost/C:/Games/Lexikon/start.htm?v=1#top"),
@@ -4744,13 +4838,15 @@ mod tests {
         assert!(out2.starts_with("FIRST0123"));
         assert!(!out2.contains("NaN"));
 
-        // Array reference semantics + deep nesting cap in local function frame.
+        // Array reference semantics + iterative drop safety for all nesting forms.
         let mut eng3 = script::Engine::new();
         let out3 = eng3.eval(
             "function f(a){ a[0]='set'; }\
              var t=new Array(2); f(t); document.write(t[0]);\
-             function deep(){ var c=[1]; for (var k=0; k<20000; k++) { c=[c]; } }\
-             deep();",
+             function deep1(){ var c=[1]; for (var k=0; k<20000; k++) { c=[c]; } }\
+             function deep2(){ var c=[1]; for (var k=0; k<20000; k++) { var b=[0]; b[0]=c; c=b; } }\
+             function deep3(){ var c=[1]; for (var k=0; k<20000; k++) { var b=new Array(); b.push(c); c=b; } }\
+             deep1(); deep2(); deep3();",
         );
         assert_eq!(out3, "set");
 

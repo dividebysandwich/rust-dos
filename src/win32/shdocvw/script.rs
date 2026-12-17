@@ -52,6 +52,59 @@ impl Default for Clock {
     }
 }
 
+/// Shared array container with iterative `Drop` so arbitrarily deep chains
+/// (`b = [0]; b[0] = c; c = b` or `b.push(c)`) never overflow the host stack.
+#[derive(Clone, Debug)]
+struct ArrayRef(Rc<RefCell<Vec<Val>>>);
+
+impl Drop for ArrayRef {
+    fn drop(&mut self) {
+        if Rc::strong_count(&self.0) != 1 {
+            return;
+        }
+        let mut work = Vec::new();
+        if let Ok(mut guard) = self.0.try_borrow_mut() {
+            work.extend(guard.drain(..));
+        }
+        drain_val_worklist(work);
+    }
+}
+
+/// Shared object container with iterative `Drop`.
+#[derive(Clone, Debug)]
+struct ObjectRef(Rc<RefCell<HashMap<String, Val>>>);
+
+impl Drop for ObjectRef {
+    fn drop(&mut self) {
+        if Rc::strong_count(&self.0) != 1 {
+            return;
+        }
+        let mut work = Vec::new();
+        if let Ok(mut guard) = self.0.try_borrow_mut() {
+            work.extend(guard.drain().map(|(_, v)| v));
+        }
+        drain_val_worklist(work);
+    }
+}
+
+fn drain_val_worklist(mut work: Vec<Val>) {
+    while let Some(v) = work.pop() {
+        match v {
+            Val::Array(a, _) if Rc::strong_count(&a.0) == 1 => {
+                if let Ok(mut guard) = a.0.try_borrow_mut() {
+                    work.extend(guard.drain(..));
+                }
+            }
+            Val::Object(o, _) if Rc::strong_count(&o.0) == 1 => {
+                if let Ok(mut guard) = o.0.try_borrow_mut() {
+                    work.extend(guard.drain().map(|(_, val)| val));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// A runtime value in the script engine.
 #[derive(Clone, Debug)]
 enum Val {
@@ -60,8 +113,8 @@ enum Val {
     Bool(bool),
     Num(f64),
     Str(Rc<str>),
-    Array(Rc<RefCell<Vec<Val>>>, u8),
-    Object(Rc<RefCell<HashMap<String, Val>>>, u8),
+    Array(ArrayRef, u8),
+    Object(ObjectRef, u8),
     Func(Rc<FuncDef>),
 }
 
@@ -82,7 +135,7 @@ impl Val {
         if child_max >= MAX_VAL_DEPTH {
             return Val::Undefined;
         }
-        Val::Array(Rc::new(RefCell::new(items)), child_max + 1)
+        Val::Array(ArrayRef(Rc::new(RefCell::new(items))), child_max + 1)
     }
 
     fn new_object(map: HashMap<String, Val>) -> Self {
@@ -90,7 +143,7 @@ impl Val {
         if child_max >= MAX_VAL_DEPTH {
             return Val::Undefined;
         }
-        Val::Object(Rc::new(RefCell::new(map)), child_max + 1)
+        Val::Object(ObjectRef(Rc::new(RefCell::new(map))), child_max + 1)
     }
 
     fn to_str(&self) -> String {
@@ -122,7 +175,7 @@ impl Val {
             }
             Val::Str(s) => s.to_string(),
             Val::Array(a, _) => {
-                let Ok(items) = a.try_borrow() else {
+                let Ok(items) = a.0.try_borrow() else {
                     return String::new();
                 };
                 let mut out = String::new();
@@ -198,8 +251,8 @@ impl Val {
             (Val::Bool(a), Val::Bool(b)) => a == b,
             (Val::Num(a), Val::Num(b)) => a == b,
             (Val::Str(a), Val::Str(b)) => a == b,
-            (Val::Array(a, _), Val::Array(b, _)) => Rc::ptr_eq(a, b),
-            (Val::Object(a, _), Val::Object(b, _)) => Rc::ptr_eq(a, b),
+            (Val::Array(a, _), Val::Array(b, _)) => Rc::ptr_eq(&a.0, &b.0),
+            (Val::Object(a, _), Val::Object(b, _)) => Rc::ptr_eq(&a.0, &b.0),
             (Val::Func(a), Val::Func(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }
@@ -218,8 +271,8 @@ impl Val {
             | (Val::Str(_), Val::Num(_))
             | (Val::Bool(_), _)
             | (_, Val::Bool(_)) => self.to_num() == other.to_num(),
-            (Val::Array(a, _), Val::Array(b, _)) => Rc::ptr_eq(a, b),
-            (Val::Object(a, _), Val::Object(b, _)) => Rc::ptr_eq(a, b),
+            (Val::Array(a, _), Val::Array(b, _)) => Rc::ptr_eq(&a.0, &b.0),
+            (Val::Object(a, _), Val::Object(b, _)) => Rc::ptr_eq(&a.0, &b.0),
             (Val::Func(a), Val::Func(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }
@@ -244,18 +297,18 @@ impl Default for Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        // Iteratively drain nested/cyclic Rc<RefCell<..>> containers so deep
-        // chains never overflow the host stack or leak cycles.
+        // Iteratively drain globals so cyclic Rc<RefCell<..>> containers are
+        // broken on drop without leaking or overflowing the host stack.
         let mut work: Vec<Val> = self.globals.drain().map(|(_, v)| v).collect();
         while let Some(v) = work.pop() {
             match v {
                 Val::Array(a, _) => {
-                    if let Ok(mut guard) = a.try_borrow_mut() {
+                    if let Ok(mut guard) = a.0.try_borrow_mut() {
                         work.extend(guard.drain(..));
                     }
                 }
                 Val::Object(o, _) => {
-                    if let Ok(mut guard) = o.try_borrow_mut() {
+                    if let Ok(mut guard) = o.0.try_borrow_mut() {
                         work.extend(guard.drain().map(|(_, val)| val));
                     }
                 }
@@ -648,7 +701,7 @@ impl Engine {
                         let i = iv.to_num();
                         if i >= 0.0 {
                             let ui = i as usize;
-                            if let Ok(items) = a.try_borrow()
+                            if let Ok(items) = a.0.try_borrow()
                                 && ui < items.len()
                             {
                                 return items[ui].clone();
@@ -658,7 +711,7 @@ impl Engine {
                     }
                     Val::Object(o, _) => {
                         let key = iv.to_str();
-                        o.try_borrow()
+                        o.0.try_borrow()
                             .ok()
                             .and_then(|m| m.get(&key).cloned())
                             .unwrap_or(Val::Undefined)
@@ -835,14 +888,15 @@ impl Engine {
     fn get_member(&self, v: &Val, prop: &str) -> Val {
         match v {
             Val::Array(a, _) if prop == "length" => {
-                Val::Num(a.try_borrow().map_or(0, |v| v.len()) as f64)
+                Val::Num(a.0.try_borrow().map_or(0, |v| v.len()) as f64)
             }
             Val::Str(s) if prop == "length" => Val::Num(s.chars().count() as f64),
-            Val::Object(o, _) => o
-                .try_borrow()
-                .ok()
-                .and_then(|m| m.get(prop).cloned())
-                .unwrap_or(Val::Undefined),
+            Val::Object(o, _) => {
+                o.0.try_borrow()
+                    .ok()
+                    .and_then(|m| m.get(prop).cloned())
+                    .unwrap_or(Val::Undefined)
+            }
             _ => Val::Undefined,
         }
     }
@@ -879,11 +933,11 @@ impl Engine {
                 let is_math = self
                     .globals
                     .get("Math")
-                    .is_some_and(|m| matches!(m, Val::Object(mo, _) if Rc::ptr_eq(mo, &o)));
+                    .is_some_and(|m| matches!(m, Val::Object(mo, _) if Rc::ptr_eq(&mo.0, &o.0)));
                 if is_math {
                     return self.eval_math_method(method, args);
                 }
-                if o.try_borrow().is_ok_and(|m| m.contains_key("__date__")) {
+                if o.0.try_borrow().is_ok_and(|m| m.contains_key("__date__")) {
                     return match eval_date_method(&o, method) {
                         Some(v) => v,
                         None => {
@@ -893,7 +947,7 @@ impl Engine {
                     };
                 }
                 if let Some(Val::Func(func)) =
-                    o.try_borrow().ok().and_then(|m| m.get(method).cloned())
+                    o.0.try_borrow().ok().and_then(|m| m.get(method).cloned())
                 {
                     return self.invoke_func(&func, args, locals, out, depth);
                 }
@@ -951,10 +1005,8 @@ impl Engine {
             Expr::Ident(name) => self.set_var(name, val, locals, false),
             Expr::Member(obj, prop) => {
                 let target = self.eval_expr(obj, locals, out, depth + 1);
-                if let Val::Object(o, d) = target
-                    && val.nesting_depth() < MAX_VAL_DEPTH
-                    && d < MAX_VAL_DEPTH
-                    && let Ok(mut map) = o.try_borrow_mut()
+                if let Val::Object(o, _) = target
+                    && let Ok(mut map) = o.0.try_borrow_mut()
                 {
                     map.insert(prop.clone(), val);
                 }
@@ -963,29 +1015,21 @@ impl Engine {
                 let target = self.eval_expr(base, locals, out, depth + 1);
                 let iv = self.eval_expr(idx, locals, out, depth + 1);
                 match target {
-                    Val::Array(a, d) => {
+                    Val::Array(a, _) => {
                         let i = iv.to_num();
-                        if i < 0.0
-                            || i > 16_384.0
-                            || i.is_nan()
-                            || val.nesting_depth() >= MAX_VAL_DEPTH
-                            || d >= MAX_VAL_DEPTH
-                        {
+                        if i < 0.0 || i > 16_384.0 || i.is_nan() {
                             return;
                         }
                         let ui = i as usize;
-                        if let Ok(mut items) = a.try_borrow_mut() {
+                        if let Ok(mut items) = a.0.try_borrow_mut() {
                             if ui >= items.len() {
                                 items.resize(ui + 1, Val::Undefined);
                             }
                             items[ui] = val;
                         }
                     }
-                    Val::Object(o, d) => {
-                        if val.nesting_depth() < MAX_VAL_DEPTH
-                            && d < MAX_VAL_DEPTH
-                            && let Ok(mut map) = o.try_borrow_mut()
-                        {
+                    Val::Object(o, _) => {
+                        if let Ok(mut map) = o.0.try_borrow_mut() {
                             map.insert(iv.to_str(), val);
                         }
                     }
@@ -1334,16 +1378,11 @@ fn eval_string_method(s: &str, method: &str, args: &[Val]) -> Option<Val> {
     })
 }
 
-fn eval_array_method(
-    a: &Rc<RefCell<Vec<Val>>>,
-    depth: u8,
-    method: &str,
-    args: &[Val],
-) -> Option<Val> {
+fn eval_array_method(a: &ArrayRef, depth: u8, method: &str, args: &[Val]) -> Option<Val> {
     Some(match method {
         "join" => {
             let sep = args.first().map_or(",".to_string(), Val::to_str);
-            let Ok(items) = a.try_borrow() else {
+            let Ok(items) = a.0.try_borrow() else {
                 return Some(Val::from_str(""));
             };
             let mut out = String::new();
@@ -1363,9 +1402,9 @@ fn eval_array_method(
             Val::from_str(out)
         }
         "push" => {
-            if let Ok(mut items) = a.try_borrow_mut() {
+            if let Ok(mut items) = a.0.try_borrow_mut() {
                 for v in args {
-                    if items.len() < 16_384 && v.nesting_depth() < MAX_VAL_DEPTH {
+                    if items.len() < 16_384 {
                         items.push(v.clone());
                     }
                 }
@@ -1373,19 +1412,20 @@ fn eval_array_method(
             }
             Val::Undefined
         }
-        "pop" => a
-            .try_borrow_mut()
-            .ok()
-            .and_then(|mut items| items.pop())
-            .unwrap_or(Val::Undefined),
+        "pop" => {
+            a.0.try_borrow_mut()
+                .ok()
+                .and_then(|mut items| items.pop())
+                .unwrap_or(Val::Undefined)
+        }
         "reverse" => {
-            if let Ok(mut items) = a.try_borrow_mut() {
+            if let Ok(mut items) = a.0.try_borrow_mut() {
                 items.reverse();
             }
             Val::Array(a.clone(), depth)
         }
         "slice" => {
-            let Ok(items) = a.try_borrow() else {
+            let Ok(items) = a.0.try_borrow() else {
                 return Some(Val::new_array(Vec::new()));
             };
             let len = items.len();
@@ -1408,11 +1448,11 @@ fn eval_array_method(
             }
         }
         "concat" => {
-            let mut out = a.try_borrow().map_or(Vec::new(), |v| v.clone());
+            let mut out = a.0.try_borrow().map_or(Vec::new(), |v| v.clone());
             for arg in args {
                 match arg {
                     Val::Array(other, _) => {
-                        if let Ok(ov) = other.try_borrow() {
+                        if let Ok(ov) = other.0.try_borrow() {
                             for item in ov.iter() {
                                 if out.len() < 16_384 {
                                     out.push(item.clone());
@@ -1447,8 +1487,8 @@ fn make_date_object(clock: Clock) -> Val {
     Val::new_object(map)
 }
 
-fn eval_date_method(o: &Rc<RefCell<HashMap<String, Val>>>, method: &str) -> Option<Val> {
-    let Ok(m) = o.try_borrow() else {
+fn eval_date_method(o: &ObjectRef, method: &str) -> Option<Val> {
+    let Ok(m) = o.0.try_borrow() else {
         return Some(Val::Undefined);
     };
     let get = |k: &str| m.get(k).map_or(0.0, Val::to_num);

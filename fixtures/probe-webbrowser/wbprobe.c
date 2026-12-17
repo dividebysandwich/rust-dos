@@ -507,7 +507,7 @@ static void probe_navigation_and_dom(void) {
     }
 
     fprintf(out, "--- nav2: C:\\WBPROBE\\Stra\\u00DFe.htm ---\n");
-    WCHAR wpath[64] = L"C:\\WBPROBE\\Stra\x00DFe.htm";
+    WCHAR wpath[64] = L"C:\\WBPROBE\\Stra\x00DF" L"e.htm";
     BSTR u2 = SysAllocString(wpath);
     wb->lpVtbl->Navigate(wb, u2, &empty, &empty, &empty, &empty);
     SysFreeString(u2);
