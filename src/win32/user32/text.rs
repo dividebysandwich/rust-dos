@@ -1583,4 +1583,51 @@ mod tests {
         assert_eq!(ansi_case(cyrillic, 0xFF, true), 0xDF);
         assert_eq!(ansi_case(cyrillic, 0xA8, false), 0xB8);
     }
+
+    #[test]
+    fn japanese_kanji_mnemonic_prefixes_strip_kana_and_underline_roman() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.os_locale = crate::win32::Win32Locale::JaJp;
+        // "終了 (\x1eX\x1fｼ)" as Microsoft Dinosaurs (Japan) Setup uses on its Exit button.
+        let text = b"\x8f\x49\x97\xb9 (\x1eX\x1f\xbc)";
+        let mut pos = 0;
+        let line = next_line(&mut cpu, 0, text, &mut pos, DT_SINGLELINE, 0, 0);
+        assert_eq!(line.chars, b"\x8f\x49\x97\xb9 (X)");
+        assert_eq!(line.prefix, Some(6));
+
+        // Double-byte character after 0x1F is stripped whole.
+        let mut pos = 0;
+        let line = next_line(
+            &mut cpu,
+            0,
+            b"(\x1eD\x1f\x83\x65)",
+            &mut pos,
+            DT_SINGLELINE,
+            0,
+            0,
+        );
+        assert_eq!(line.chars, b"(D)");
+        assert_eq!(line.prefix, Some(1));
+
+        // DT_NOPREFIX leaves 0x1E and 0x1F intact.
+        let mut pos = 0;
+        let line = next_line(
+            &mut cpu,
+            0,
+            text,
+            &mut pos,
+            DT_SINGLELINE | DT_NOPREFIX,
+            0,
+            0,
+        );
+        assert_eq!(line.chars, text);
+        assert_eq!(line.prefix, None);
+
+        // Non-Japanese locales leave 0x1E and 0x1F untouched.
+        cpu.bus.win32.os_locale = crate::win32::Win32Locale::EnUs;
+        let mut pos = 0;
+        let line = next_line(&mut cpu, 0, text, &mut pos, DT_SINGLELINE, 0, 0);
+        assert_eq!(line.chars, text);
+        assert_eq!(line.prefix, None);
+    }
 }
