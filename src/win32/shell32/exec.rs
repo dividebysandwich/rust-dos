@@ -38,6 +38,15 @@ const SE_ERR_PNF: u32 = 3;
 const SE_ERR_NOASSOC: u32 = 31;
 const ERROR_BAD_FORMAT: u32 = 11;
 const ERROR_NO_ASSOCIATION: u32 = 1155;
+const SE_ERR_ACCESSDENIED: u32 = 5;
+
+/// Failures of `execute` that ShellExecuteExA and ShellExecuteA report by
+/// different codes (`ex_code`, `plain_code`), under numbers that neither
+/// reports: the extension's type has no key, and the program of the
+/// type's command isn't there.
+const NO_TYPE_KEY: u32 = 6;
+const NO_PROGRAM: u32 = 7;
+
 /// What ShellExecuteA returns once the program started. Windows 95
 /// returns the program's instance handle; tests written on NT want 33,
 /// and programs only compare it with 32.
@@ -279,6 +288,9 @@ fn find_command(
             .filter(|c| !c.is_empty())
             .ok_or(SE_ERR_NOASSOC)?
     };
+    if class != "Folder" && !class_key_exists(cpu, &class) {
+        return Err(NO_TYPE_KEY);
+    }
     let command = class_command(cpu, &class, verb).ok_or(SE_ERR_NOASSOC)?;
     Ok(argify(cpu, &command, path, id_list, args).0)
 }
@@ -428,7 +440,41 @@ fn execute(cpu: &mut Cpu, mut request: Request) -> (u32, Option<u32>) {
         Ok(line) => line,
         Err(code) => return (code, None),
     };
-    finish(cpu, &line, &request)
+    match finish(cpu, &line, &request) {
+        (SE_ERR_FNF, process) => (NO_PROGRAM, process),
+        result => result,
+    }
+}
+
+/// ShellExecuteExA's hInstApp for the result `code` of `execute`, as
+/// Windows 98 SE and 95 give it (fixtures/probe-shell-execute-errors).
+fn ex_code(code: u32) -> u32 {
+    match code {
+        NO_TYPE_KEY | NO_PROGRAM | ERROR_BAD_FORMAT => SE_ERR_ACCESSDENIED,
+        code => code,
+    }
+}
+
+/// What ShellExecuteA returns for the result `code` of `execute`, from the
+/// same probe. For a missing program Windows asks where it is and returns
+/// 1 once that is cancelled; nothing asks here, and 2 says what is wrong.
+fn plain_code(code: u32) -> u32 {
+    match code {
+        NO_TYPE_KEY => SE_ERR_NOASSOC,
+        NO_PROGRAM => SE_ERR_FNF,
+        code => code,
+    }
+}
+
+/// Set the last error that goes with the failure `code`: the code itself,
+/// but ERROR_NO_ASSOCIATION for a type that nothing opens (the same
+/// probe).
+fn set_failure(cpu: &mut Cpu, code: u32) {
+    let error = match code {
+        SE_ERR_NOASSOC => ERROR_NO_ASSOCIATION,
+        code => code,
+    };
+    crate::win32::user32::set_error(cpu, error);
 }
 
 /// A folder opened as Explorer opens it: by the Folder type's command,
@@ -493,7 +539,11 @@ pub fn shell_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         show,
         ..Request::default()
     };
-    Some(execute(cpu, request).0)
+    let code = plain_code(execute(cpu, request).0);
+    if code <= 32 {
+        set_failure(cpu, code);
+    }
+    Some(code)
 }
 
 /// SHELLEXECUTEINFOA's size and the fields read and written.
@@ -536,18 +586,13 @@ pub fn shell_execute_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     cpu.bus.guest_write_32(at + 56, 0);
     let (code, process) = execute(cpu, request);
+    let code = ex_code(code);
     cpu.bus.guest_write_32(at + 32, code);
     if let Some(process) = process {
         cpu.bus.guest_write_32(at + 56, process);
     }
     if code <= 32 {
-        // Windows 98 SE and 95 leave 1155 for a type nothing opens
-        // (fixtures/probe-document-classes).
-        let error = match code {
-            SE_ERR_NOASSOC => ERROR_NO_ASSOCIATION,
-            code => code,
-        };
-        crate::win32::user32::set_error(cpu, error);
+        set_failure(cpu, code);
     }
     Some((code > 32) as u32)
 }
@@ -581,7 +626,7 @@ pub fn find_executable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let line = match find_command(cpu, &path, None, 0, None) {
         Ok(line) => line,
-        Err(code) => return Some(code),
+        Err(code) => return Some(plain_code(code)),
     };
     // The program alone, as CreateProcessA finds it in the line; one that
     // isn't there is what is in the quotes, or before the first space.

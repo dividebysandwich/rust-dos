@@ -60,5 +60,5 @@ document and a document's summary (`ShellNew`, `ShellEx`, and the ones
 of Word) aren't there, as the built-in Windows has no Explorer that
 reads them. `documents_open_in_wordpad_and_notepad` and
 `an_rtf_readme_opens_in_wordpad` in `tests/win32/win32_shell_tests.rs`
-check what opens the files, and `a_type_nothing_opens_is_error_1155`
-the last error.
+check what opens the files, and
+`shell_execute_failures_set_the_last_error` the last error.

@@ -2972,6 +2972,7 @@ fn system_files_show_in_a_directory_with_a_long_name() {
     disk.set_long_system_files(dir, files());
     assert!(!disk.is_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE"));
     fs::create_dir_all(base.join("Program Files/Accessories")).unwrap();
+    let mut disk = DiskController::new(base.clone());
     disk.set_long_system_files(dir, files());
     for path in [
         "C:\\Program Files\\Accessories\\WordPad.exe",
@@ -2988,7 +2989,10 @@ fn system_files_show_in_a_directory_with_a_long_name() {
         listed.into_iter().map(|e| e.filename).collect()
     };
     assert_eq!(names("C:\\*.*"), ["PROGRA~1"]);
-    for spec in ["C:\\PROGRA~1\\ACCESS~1\\*.EXE", "C:\\Program Files\\Accessories\\*.EXE"] {
+    for spec in [
+        "C:\\PROGRA~1\\ACCESS~1\\*.EXE",
+        "C:\\Program Files\\Accessories\\*.EXE",
+    ] {
         assert_eq!(names(spec), ["WORDPAD.EXE"], "{spec}");
     }
     // A file of the drive's wins.

@@ -1257,6 +1257,7 @@ fn an_rtf_readme_opens_in_wordpad() {
         ("KERNEL32.dll", &["ExitProcess", "GetFileAttributesA"]),
         ("USER32.dll", &["FindWindowA", "PostMessageA"]),
         ("SHELL32.dll", &["ShellExecuteA"]),
+        ("KERNEL32.dll", &["Sleep"]),
     ];
     let code = program(imports, &data, |a, l| {
         a.xor(ebx, ebx)?;
@@ -1266,8 +1267,19 @@ fn an_rtf_readme_opens_in_wordpad() {
         check_eax(a, 0x20, 1)?;
         call(a, l.import(4), &[0, 0, l.at(0), 0, 0, 1])?;
         check_eax(a, 33, 2)?;
+        // Its window shows once WordPad runs, after the call returns.
+        let mut wait = a.create_label();
+        let mut found = a.create_label();
+        a.mov(edi, 1000)?;
+        a.set_label(&mut wait)?;
+        call(a, l.import(5), &[10])?;
         call(a, l.import(2), &[l.at(0xA0), l.at(0xC0)])?;
         a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.jne(found)?;
+        a.dec(edi)?;
+        a.jne(wait)?;
+        a.set_label(&mut found)?;
         check_nonzero(a, 3)?;
         // Close WordPad so the machine returns to DOS.
         a.push(0)?;
@@ -1287,35 +1299,81 @@ fn an_rtf_readme_opens_in_wordpad() {
     }
 }
 
-/// ShellExecuteExA of a file whose type Windows doesn't know returns
-/// FALSE with SE_ERR_NOASSOC (31) in hInstApp and the last error 1155,
-/// ERROR_NO_ASSOCIATION (fixtures/probe-document-classes).
+/// What ShellExecuteExA and ShellExecuteA give for files they can't open,
+/// with the last error, as on Windows 98 SE and 95
+/// (fixtures/probe-shell-execute-errors): a verb the type lacks, a type
+/// without a key, a file that isn't there and a program that is none.
 #[test]
-fn a_type_nothing_opens_is_error_1155() {
-    let mut data = vec![0u8; 0x100];
-    // A SHELLEXECUTEINFOA: cbSize 60; lpFile is set by the code.
+fn shell_execute_failures_set_the_last_error() {
+    const SEE_MASK_FLAG_NO_UI: u32 = 0x400;
+    const HKEY_CLASSES_ROOT: i32 = 0x8000_0000_u32 as i32;
+    const REG_SZ: i32 = 1;
+    let mut data = vec![0u8; 0x400];
+    // A SHELLEXECUTEINFOA: cbSize 60; lpVerb and lpFile are set by the
+    // code.
     put(&mut data, 0x00, &60u32.to_le_bytes());
-    put(&mut data, 0x40, b"C:\\A.ZZQ\0");
-    let imports: &[(&str, &[&str])] = &[
-        ("KERNEL32.dll", &["ExitProcess", "GetLastError"]),
-        ("SHELL32.dll", &["ShellExecuteExA"]),
+    put(&mut data, 0x04, &SEE_MASK_FLAG_NO_UI.to_le_bytes());
+    put(&mut data, 0x40, b".zz1\0");
+    put(&mut data, 0x50, b"zz1file\0");
+    put(&mut data, 0x60, b"frob\0");
+    // Each file: hInstApp and the error of ShellExecuteExA, then what
+    // ShellExecuteA returns and its error.
+    let cases = [
+        ("C:\\A.TXT", 31, 1155, 31, 1155),
+        ("C:\\A.ZZ1", 5, 5, 31, 1155),
+        ("C:\\GONE.TXT", 2, 2, 2, 2),
+        ("C:\\BAD.EXE", 5, 5, 11, 11),
     ];
-    let code = program(imports, &data, |a, l| {
-        a.xor(ebx, ebx)?;
-        a.mov(dword_ptr(l.at(0x10) as u64), l.at(0x40))?;
-        call(a, l.import(2), &[l.at(0)])?;
-        check_eax(a, 0, 0)?;
-        call(a, l.import(1), &[])?;
-        check_eax(a, 1155, 1)?;
-        a.mov(eax, dword_ptr(l.at(0x20) as u64))?;
-        check_eax(a, 31, 2)?;
-        exit(a, l.import(0))
-    });
-    for core in CORES {
-        let files = [("T.EXE", code.clone()), ("A.ZZQ", b"x".to_vec())];
-        let mut cpu = machine("noassoc", core, &files);
-        run_to_exit(&mut cpu);
-        assert_eq!(cpu.errorlevel, 7, "{core:?}");
+    for (i, case) in cases.iter().enumerate() {
+        put(&mut data, 0x100 + 0x20 * i, case.0.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetLastError", "SetLastError"],
+        ),
+        ("SHELL32.dll", &["ShellExecuteExA", "ShellExecuteA"]),
+        ("ADVAPI32.dll", &["RegSetValueA"]),
+    ];
+    for (i, &(name, instance, ex_error, code, error)) in cases.iter().enumerate() {
+        let program = program(imports, &data, |a, l| {
+            let file = l.at(0x100 + 0x20 * i as u32);
+            let verb = if i == 0 { l.at(0x60) } else { 0 };
+            a.xor(ebx, ebx)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x40), REG_SZ, l.at(0x50), 7];
+            call(a, l.import(5), &value)?;
+            a.mov(dword_ptr(l.at(0x0C) as u64), verb)?;
+            a.mov(dword_ptr(l.at(0x10) as u64), file)?;
+            call(a, l.import(2), &[1234])?;
+            call(a, l.import(3), &[l.at(0)])?;
+            check_eax(a, 0, 0)?;
+            call(a, l.import(1), &[])?;
+            check_eax(a, ex_error, 1)?;
+            a.mov(eax, dword_ptr(l.at(0x20) as u64))?;
+            check_eax(a, instance, 2)?;
+            call(a, l.import(2), &[1234])?;
+            call(a, l.import(4), &[0, verb, file, 0, 0, 1])?;
+            check_eax(a, code, 3)?;
+            call(a, l.import(1), &[])?;
+            check_eax(a, error, 4)?;
+            exit(a, l.import(0))
+        });
+        // A PE file for the Alpha.
+        let mut alpha = vec![0u8; 512];
+        put(&mut alpha, 0, b"MZ");
+        put(&mut alpha, 60, &64u32.to_le_bytes());
+        put(&mut alpha, 64, b"PE\0\0\x84\x01");
+        for core in CORES {
+            let files = [
+                ("T.EXE", program.clone()),
+                ("A.TXT", b"x".to_vec()),
+                ("A.ZZ1", b"x".to_vec()),
+                ("BAD.EXE", alpha.clone()),
+            ];
+            let mut cpu = machine("shellerr", core, &files);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 0x1F, "{core:?}: {name}");
+        }
     }
 }
 
