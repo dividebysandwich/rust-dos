@@ -2,7 +2,7 @@ GetVersion = 05000a03
 GetSystemMetrics(SM_CXSCREEN) = 800
 GetSystemMetrics(SM_CYSCREEN) = 600
 GetSystemMetrics(SM_CXFULLSCREEN) = 800
-GetSystemMetrics(SM_CYFULLSCREEN) = 581
+GetSystemMetrics(SM_CYFULLSCREEN) = 580
 GetDeviceCaps HORZRES 800 VERTRES 600
 GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
 desktop window = 0,0,800,600
@@ -15,6 +15,15 @@ MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
 MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
 MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
 MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
 CW_USEDEFAULT window = 22,22,622,454
 maximized window = -4,-4,804,604
 done

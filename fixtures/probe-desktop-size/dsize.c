@@ -158,16 +158,33 @@ static void ddraw(const char *stage)
 
 /* MM_ISOTROPIC on a screen DC: each window extent, then each viewport
    extent, read back. */
+static void ext(const char *stage, const char *what, HDC dc, BOOL ok)
+{
+    SIZE w, v;
+    GetWindowExtEx(dc, &w);
+    GetViewportExtEx(dc, &v);
+    put("%s MM_ISOTROPIC %s = %d: window %ld,%ld viewport %ld,%ld", stage, what, ok, w.cx, w.cy,
+        v.cx, v.cy);
+}
+
 static void iso(const char *stage)
 {
+    /* Wide, tall, negative on either axis or in the window, fractional,
+       ties that are exact in floating point (2.5) and ties that are not
+       (7.5 as 5*3/2, 1.5 as 3*5/10). */
     static const int c[][4] = {
         {1000, 1000, 800, 600}, {1000, 1000, 600, 800}, {1000, 1000, 1000, 1000},
         {100, 100, -640, 480},  {1000, 500, 300, 300},  {1, 2, 100, 5},
         {1, 2, -100, 5},        {2, 1, 5, 100},          {3, 1, 1, 1000},
+        {3, 2, 14, 5},          {5, 10, 2, 3},           {5, 2, 11, 3},
+        {320, 200, 4, 81},      {1000, 1000, 300, -200}, {1000, -1000, 800, 600},
+        {-1000, 1000, 600, 800}, {1, -2, 100, -5},       {3, 2, -14, -5},
     };
     int i;
     HDC dc;
     SIZE w, v;
+    POINT p[2];
+    BOOL ok;
     for (i = 0; i < (int)(sizeof(c) / sizeof(c[0])); i++) {
         dc = GetDC(NULL);
         SetMapMode(dc, MM_ISOTROPIC);
@@ -179,26 +196,137 @@ static void iso(const char *stage)
             c[i][0], c[i][1], c[i][2], c[i][3], w.cx, w.cy, v.cx, v.cy);
         ReleaseDC(NULL, dc);
     }
-    /* The viewport first, then the window. */
+    /* A viewport fitted to 0 (1 by 1000 on 3 by 1 gives 1 by 0): the
+       mapping both ways, then the window set again. */
     dc = GetDC(NULL);
     SetMapMode(dc, MM_ISOTROPIC);
-    SetViewportExtEx(dc, 800, 600, NULL);
-    SetWindowExtEx(dc, 1000, 1000, NULL);
-    GetWindowExtEx(dc, &w);
-    GetViewportExtEx(dc, &v);
-    put("%s MM_ISOTROPIC viewport 800,600 then window 1000,1000: window %ld,%ld viewport %ld,%ld",
-        stage, w.cx, w.cy, v.cx, v.cy);
-    /* Then scaled: the viewport's x by 3/2, the window's y by 1/3. */
-    ScaleViewportExtEx(dc, 3, 2, 1, 1, NULL);
-    GetWindowExtEx(dc, &w);
-    GetViewportExtEx(dc, &v);
-    put("%s MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1): window %ld,%ld viewport %ld,%ld", stage,
-        w.cx, w.cy, v.cx, v.cy);
-    ScaleWindowExtEx(dc, 1, 1, 1, 3, NULL);
-    GetWindowExtEx(dc, &w);
-    GetViewportExtEx(dc, &v);
-    put("%s MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3): window %ld,%ld viewport %ld,%ld", stage,
-        w.cx, w.cy, v.cx, v.cy);
+    SetWindowExtEx(dc, 3, 1, NULL);
+    SetViewportExtEx(dc, 1, 1000, NULL);
+    p[0].x = 3; p[0].y = 1; p[1].x = -6; p[1].y = 7;
+    ok = LPtoDP(dc, p, 2);
+    put("%s MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = %d: %ld,%ld %ld,%ld", stage, ok, p[0].x, p[0].y,
+        p[1].x, p[1].y);
+    p[0].x = 3; p[0].y = 1; p[1].x = -6; p[1].y = 7;
+    ok = DPtoLP(dc, p, 2);
+    put("%s MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = %d: %ld,%ld %ld,%ld", stage, ok, p[0].x, p[0].y,
+        p[1].x, p[1].y);
+    p[0].x = -3; p[0].y = -1; p[1].x = 0; p[1].y = 0;
+    ok = DPtoLP(dc, p, 2);
+    put("%s MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = %d: %ld,%ld %ld,%ld", stage, ok, p[0].x, p[0].y,
+        p[1].x, p[1].y);
+    ext(stage, "1,0 then SetWindowExtEx(3,1)", dc, SetWindowExtEx(dc, 3, 1, NULL));
+    ext(stage, "then SetViewportExtEx(1,1000)", dc, SetViewportExtEx(dc, 1, 1000, NULL));
+    /* Another window on the 1 by 0 viewport: a fit would give 0 by 0. */
+    ext(stage, "then SetWindowExtEx(3,2)", dc, SetWindowExtEx(dc, 3, 2, NULL));
+    ext(stage, "then SetWindowExtEx(1,3)", dc, SetWindowExtEx(dc, 1, 3, NULL));
+    ReleaseDC(NULL, dc);
+    /* 0 along x: 1000 by 1 on 1 by 3. */
+    dc = GetDC(NULL);
+    SetMapMode(dc, MM_ISOTROPIC);
+    SetWindowExtEx(dc, 1, 3, NULL);
+    ext(stage, "window 1,3 SetViewportExtEx(1000,1)", dc, SetViewportExtEx(dc, 1000, 1, NULL));
+    p[0].x = 5; p[0].y = 5; p[1].x = -5; p[1].y = -5;
+    ok = DPtoLP(dc, p, 2);
+    put("%s MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = %d: %ld,%ld %ld,%ld", stage, ok, p[0].x, p[0].y,
+        p[1].x, p[1].y);
+    ext(stage, "then SetWindowExtEx(2,3)", dc, SetWindowExtEx(dc, 2, 3, NULL));
+    ReleaseDC(NULL, dc);
+    /* The extents after a switch back to MM_TEXT and to MM_ISOTROPIC
+       again, and MM_ANISOTROPIC's. */
+    dc = GetDC(NULL);
+    SetMapMode(dc, MM_ANISOTROPIC);
+    ext(stage, "MM_ANISOTROPIC's extents", dc, 1);
+    SetMapMode(dc, MM_TEXT);
+    ext(stage, "MM_TEXT's extents", dc, 1);
+    /* Scaling's rounding, where no fit follows: 5 by -5 halved is 2.5 by
+       -2.5, 7 by -7 times 2/3 4.67 by -4.67. */
+    SetMapMode(dc, MM_ANISOTROPIC);
+    SetWindowExtEx(dc, 5, -5, NULL);
+    SetViewportExtEx(dc, 7, -7, NULL);
+    ext(stage, "MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2)", dc,
+        ScaleWindowExtEx(dc, 1, 2, 1, 2, NULL));
+    ext(stage, "MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3)", dc,
+        ScaleViewportExtEx(dc, 2, 3, 2, 3, NULL));
+    ext(stage, "MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2)", dc,
+        ScaleWindowExtEx(dc, 1, -2, -1, 2, NULL));
+    ext(stage, "MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100)", dc,
+        ScaleViewportExtEx(dc, 1, 100, 1, 100, NULL));
+    /* 0 along one axis only. */
+    ext(stage, "MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1)", dc,
+        ScaleViewportExtEx(dc, 1, 100, 1, 1, NULL));
+    ext(stage, "MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100)", dc,
+        ScaleWindowExtEx(dc, 1, 1, 1, 100, NULL));
+    ReleaseDC(NULL, dc);
+    /* The 0 axis with a window origin and a negative window extent. */
+    dc = GetDC(NULL);
+    SetMapMode(dc, MM_ISOTROPIC);
+    SetWindowExtEx(dc, 3, -1, NULL);
+    SetViewportExtEx(dc, 1, 1000, NULL);
+    SetWindowOrgEx(dc, 10, 20, NULL);
+    SetViewportOrgEx(dc, 4, 5, NULL);
+    p[0].x = 9; p[0].y = 9; p[1].x = 1; p[1].y = 1;
+    ok = DPtoLP(dc, p, 2);
+    put("%s MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = %d: %ld,%ld "
+        "%ld,%ld", stage, ok, p[0].x, p[0].y, p[1].x, p[1].y);
+    p[0].x = 4; p[0].y = 5; p[1].x = 9; p[1].y = 9;
+    ok = LPtoDP(dc, p, 2);
+    put("%s MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = %d: %ld,%ld "
+        "%ld,%ld", stage, ok, p[0].x, p[0].y, p[1].x, p[1].y);
+    ReleaseDC(NULL, dc);
+    /* LPtoDP along a 0 axis, y here: the window's y extent 1 or -1, its
+       y origin 0 or 20, the viewport's 0 or 5; and the same on a 1 by 1
+       MM_ANISOTROPIC viewport for comparison. */
+    {
+        static const int sy[2] = {1, -1}, wo[2] = {0, 20}, vo[2] = {0, 5};
+        static const int ly[5] = {5, 9, 30, -7, 0};
+        int a, b, d, k, m;
+        for (m = 0; m < 2; m++)
+            for (a = 0; a < 2; a++)
+                for (b = 0; b < 2; b++)
+                    for (d = 0; d < 2; d++) {
+                        POINT q[5];
+                        dc = GetDC(NULL);
+                        if (m == 0) {
+                            SetMapMode(dc, MM_ISOTROPIC);
+                            SetWindowExtEx(dc, 3, sy[a], NULL);
+                            SetViewportExtEx(dc, 1, 1000, NULL);
+                        } else {
+                            SetMapMode(dc, MM_ANISOTROPIC);
+                            SetWindowExtEx(dc, 1, sy[a], NULL);
+                            SetViewportExtEx(dc, 1, 1, NULL);
+                        }
+                        SetWindowOrgEx(dc, 0, wo[b], NULL);
+                        SetViewportOrgEx(dc, 0, vo[d], NULL);
+                        GetViewportExtEx(dc, &v);
+                        for (k = 0; k < 5; k++) {
+                            q[k].x = 0;
+                            q[k].y = ly[k];
+                        }
+                        ok = LPtoDP(dc, q, 5);
+                        put("%s LPtoDP y %s window y ext %d org %d viewport ext %ld org %d "
+                            "(5 9 30 -7 0) = %d: %ld %ld %ld %ld %ld", stage,
+                            m ? "MM_ANISOTROPIC" : "MM_ISOTROPIC", sy[a], wo[b], v.cy, vo[d], ok,
+                            q[0].y, q[1].y, q[2].y, q[3].y, q[4].y);
+                        ReleaseDC(NULL, dc);
+                    }
+    }
+    /* The extents SetMapMode starts with, then the viewport first. */
+    dc = GetDC(NULL);
+    ext(stage, "SetMapMode", dc, SetMapMode(dc, MM_ISOTROPIC));
+    ext(stage, "SetViewportExtEx(800,600)", dc, SetViewportExtEx(dc, 800, 600, NULL));
+    ext(stage, "then SetWindowExtEx(1000,1000)", dc, SetWindowExtEx(dc, 1000, 1000, NULL));
+    /* A window that is not square after the viewport: a refit gives
+       600 by 300. */
+    ext(stage, "then SetWindowExtEx(1000,500)", dc, SetWindowExtEx(dc, 1000, 500, NULL));
+    ext(stage, "then SetWindowExtEx(1000,1000)", dc, SetWindowExtEx(dc, 1000, 1000, NULL));
+    /* Scaling: a refit undoes these ScaleViewportExtEx calls; without
+       one the viewport becomes 900 by 600 and then 900 by 300. */
+    ext(stage, "ScaleViewportExtEx(3,2,1,1)", dc, ScaleViewportExtEx(dc, 3, 2, 1, 1, NULL));
+    ext(stage, "ScaleViewportExtEx(1,1,1,2)", dc, ScaleViewportExtEx(dc, 1, 1, 1, 2, NULL));
+    /* 1000/3 is 333.3, 2000/3 666.7: truncated or rounded. */
+    ext(stage, "ScaleWindowExtEx(1,1,1,3)", dc, ScaleWindowExtEx(dc, 1, 1, 1, 3, NULL));
+    ext(stage, "SetWindowExtEx(1000,1000)", dc, SetWindowExtEx(dc, 1000, 1000, NULL));
+    ext(stage, "ScaleWindowExtEx(2,3,1,1)", dc, ScaleWindowExtEx(dc, 2, 3, 1, 1, NULL));
     ReleaseDC(NULL, dc);
 }
 
@@ -284,7 +412,7 @@ static void ddmodes(void)
     Sleep(2000);
 }
 
-static void change(DWORD w, DWORD h, const char *stage)
+static void change_depth(DWORD w, DWORD h, DWORD bits, const char *stage)
 {
     DEVMODEA dm;
     LONG r;
@@ -294,12 +422,21 @@ static void change(DWORD w, DWORD h, const char *stage)
     dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
     dm.dmPelsWidth = w;
     dm.dmPelsHeight = h;
+    if (bits) {
+        dm.dmFields |= DM_BITSPERPEL;
+        dm.dmBitsPerPel = bits;
+    }
     r = ChangeDisplaySettingsA(&dm, CDS_UPDATEREGISTRY);
     put("ChangeDisplaySettings(%s, CDS_UPDATEREGISTRY) = %ld", stage, r);
     Sleep(3000);
     state(stage);
     wsprintfA(file, "C:\\PRB\\P16%lu.TXT", w);
     win16(stage, file);
+}
+
+static void change(DWORD w, DWORD h, const char *stage)
+{
+    change_depth(w, h, 0, stage);
 }
 
 void start(void)
@@ -313,6 +450,27 @@ void start(void)
     c.lpszClassName = "DSIZE";
     RegisterClassA(&c);
     put("GetVersion = %08lx", GetVersion());
+    /* With a file C:\PRB\DEPTH24.TXT (WIN.INI's run= line takes no
+       arguments): keep 800x600 at 24 bits in the registry for the next
+       start, which Windows 95 takes only after a restart, and stop. */
+    if (GetFileAttributesA("C:\\PRB\\DEPTH24.TXT") != INVALID_FILE_ATTRIBUTES) {
+        DeleteFileA("C:\\PRB\\DEPTH24.TXT");
+        DEVMODEA dm;
+        ZeroMemory(&dm, sizeof(dm));
+        dm.dmSize = sizeof(dm);
+        dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
+        dm.dmPelsWidth = 800;
+        dm.dmPelsHeight = 600;
+        dm.dmBitsPerPel = 24;
+        put("ChangeDisplaySettings(800x600 24 bits, CDS_UPDATEREGISTRY) = %ld",
+            ChangeDisplaySettingsA(&dm, CDS_UPDATEREGISTRY));
+        RegFlushKey(HKEY_LOCAL_MACHINE);
+        RegFlushKey(HKEY_CURRENT_CONFIG);
+        Sleep(10000);
+        put("done");
+        CloseHandle(out);
+        ExitProcess(0);
+    }
     state("start");
     win16("start", "C:\\PRB\\P16A.TXT");
     modes();
@@ -320,7 +478,10 @@ void start(void)
     change(1024, 768, "1024x768");
     change(1152, 864, "1152x864");
     change(1280, 1024, "1280x1024");
-    change(800, 600, "back to 800x600");
+    change_depth(800, 600, 16, "800x600 16 bits");
+    change_depth(800, 600, 24, "800x600 24 bits");
+    change_depth(800, 600, 32, "800x600 32 bits");
+    change_depth(800, 600, 8, "back to 800x600");
     ddmodes();
     put("done");
     CloseHandle(out);
