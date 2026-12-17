@@ -45,9 +45,12 @@ const CLASS: u32 = 0x150;
 const PATH: u32 = 0x200;
 const PATH_ANSI: u32 = 0x300;
 const PAGE: u32 = 0x400;
-/// The events the sink got: each has its dispid, then its address.
+/// The events the sink got: each has its dispid, then its address. Of
+/// BeforeNavigate2, `FLAGS` has the type of the Flags argument, and of the
+/// VARIANT that it points to, and that one's value.
 const LOG: u32 = 0x2000;
 const LOG_ENTRY: u32 = 0x100;
+const FLAGS: u32 = 0xF4;
 const DATA_SIZE: usize = 0x6000;
 
 // Methods' places in their vtables.
@@ -171,6 +174,18 @@ fn sink(a: &mut CodeAssembler, l: &super::win32_d3d_tests::Layout) -> Result<(),
     a.je(first)?;
     a.cmp(eax, BEFORE_NAVIGATE2 as i32)?;
     a.jne(no_url)?;
+    // Flags, the fifth from the last.
+    let mut not_byref = a.create_label();
+    a.movzx(ecx, word_ptr(esi + 4 * 16))?;
+    a.mov(dword_ptr(edi + FLAGS), ecx)?;
+    a.cmp(ecx, 0x400C)?; // VT_BYREF | VT_VARIANT
+    a.jne(not_byref)?;
+    a.mov(eax, dword_ptr(esi + 4 * 16 + 8))?;
+    a.movzx(ecx, word_ptr(eax))?;
+    a.mov(dword_ptr(edi + FLAGS + 4), ecx)?;
+    a.mov(ecx, dword_ptr(eax + 8))?;
+    a.mov(dword_ptr(edi + FLAGS + 8), ecx)?;
+    a.set_label(&mut not_byref)?;
     a.add(esi, 5 * 16)?;
     a.set_label(&mut first)?;
     a.mov(esi, dword_ptr(esi + 8))?; // the VARIANT it points to
@@ -400,6 +415,10 @@ fn a_program_goes_back_to_the_address_the_control_gave() {
         for at in [before, complete, document] {
             assert_eq!(events[at].1, path, "{test}: event {}", events[at].0);
         }
+        // Flags points to a VT_I4 of 0.
+        let flags = data + LOG + before as u32 * LOG_ENTRY + FLAGS;
+        let flags = [0, 4, 8].map(|at| peek(&cpu, flags + at));
+        assert_eq!(flags, [0x400C, 3, 0], "{test}: BeforeNavigate2's Flags");
     }
 }
 

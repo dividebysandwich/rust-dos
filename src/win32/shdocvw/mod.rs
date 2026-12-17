@@ -4436,21 +4436,26 @@ fn nav_events_step(cpu: &mut Cpu, t: &mut Task) -> Next {
                 let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
                     return Next::Done(S_OK);
                 };
-                // url_var at base+112, empty_var at base+128.
+                // url_var at base+112, empty_var at base+128, flags_var at
+                // base+144. Windows 98 SE passes Flags as VT_I4 0
+                // (fixtures/probe-webbrowser/results-win98se-86box.txt).
                 let url_var = base + 112;
                 let empty_var = base + 128;
+                let flags_var = base + 144;
                 cpu.bus.guest_write_16(url_var, VT_BSTR);
                 cpu.bus.guest_write_32(url_var + 8, bstr);
                 cpu.bus.guest_write_16(empty_var, VT_EMPTY);
+                cpu.bus.guest_write_16(flags_var, VT_I4);
                 // 7 args in reverse order:
                 // [0]=Cancel, [1]=Headers, [2]=PostData, [3]=TargetFrameName,
                 // [4]=Flags, [5]=URL, [6]=pDisp.
                 cpu.bus.guest_write_16(base, VT_BYREF | VT_BOOL);
                 cpu.bus.guest_write_32(base + 8, cancel_ptr);
                 for slot_i in 1..=4u32 {
+                    let value = if slot_i == 4 { flags_var } else { empty_var };
                     cpu.bus
                         .guest_write_16(base + slot_i * 16, VT_BYREF | VT_VARIANT);
-                    cpu.bus.guest_write_32(base + slot_i * 16 + 8, empty_var);
+                    cpu.bus.guest_write_32(base + slot_i * 16 + 8, value);
                 }
                 cpu.bus.guest_write_16(base + 5 * 16, VT_BYREF | VT_VARIANT);
                 cpu.bus.guest_write_32(base + 5 * 16 + 8, url_var);
