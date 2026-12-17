@@ -36,6 +36,11 @@ To run the program, put `SDL3.dll` from the same `lib\x64` next to
 `rust-dos.exe` (in `target\release`) or on `PATH`. `cargo test` starts the
 debug build in `target\debug` too, so put the DLL on `PATH` for the tests.
 
+While you work on the code, `cargo build --profile quick` rebuilds much
+sooner after an edit, but the program runs slower than a release build.
+It writes to `target\quick` ("Choosing a build profile" in
+[llm-debugging.md](llm-debugging.md)).
+
 ## Tests and benchmarks
 
 `cargo test` runs the tests. CI runs them with
