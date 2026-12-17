@@ -1437,14 +1437,17 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// Whether the built-in DLL `file` came with Windows 98, so that Windows 95
 /// doesn't have it: MSIMG32.DLL; SHLWAPI.DLL and WININET.DLL, which a
 /// Windows 95 machine has only once Internet Explorer is installed (4 or
-/// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it
-/// has only with Internet Explorer 5 or a program's setup that brings
-/// it; MSXML.DLL, Internet Explorer's XML parser, which Windows 98 has
-/// from its Internet Explorer 4.01 and Windows 98 SE from its Internet
-/// Explorer 5, and a Windows 95 machine only with one of them; and
-/// RICHED20.DLL, Rich Edit 2.0, which Windows 95 doesn't ship beside its
-/// Rich Edit 1.0 (RICHED32.DLL), so a Windows 95 machine has it only
-/// from another product's setup.
+/// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it has
+/// only with Internet Explorer 5 or a program's setup that brings it;
+/// MSXML.DLL, Internet Explorer's XML parser, which Windows 98 has from its
+/// Internet Explorer 4.01 and Windows 98 SE from its Internet Explorer 5,
+/// and a Windows 95 machine only with one of them; and RICHED20.DLL, Rich
+/// Edit 2.0, which Windows 95 doesn't ship beside its Rich Edit 1.0
+/// (RICHED32.DLL), so a Windows 95 machine has it only from another
+/// product's setup. The registry of the built-in Windows 95 says that
+/// Internet Explorer 4 is installed all the same
+/// (`registry::INTERNET_EXPLORER_95`), as Windows 95 OSR2.5's does, while
+/// its DLLs stay under Windows 98.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,

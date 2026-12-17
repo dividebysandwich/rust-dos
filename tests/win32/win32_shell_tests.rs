@@ -11,7 +11,7 @@
 //! builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
-use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
+use rust_dos::cpu::{CoreMode, Cpu, CpuState, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::win32::installed;
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -126,6 +126,24 @@ fn run_to_exit(cpu: &mut Cpu) {
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
             return;
         }
+    }
+    panic!("the program didn't end: {:?}", printed(cpu));
+}
+
+/// Run the machine until the program terminates, before the shell
+/// reloads. Returns whether the Windows desktop was ever active.
+fn run_to_terminate(cpu: &mut Cpu) -> bool {
+    let mut saw_desktop = false;
+    cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+    for _ in 0..2_000_000 {
+        saw_desktop |= cpu.bus.video_mode == rust_dos::video::VideoMode::Vesa;
+        if cpu.state == CpuState::RebootShell {
+            return saw_desktop;
+        }
+        if cpu.bus.clock.icount >= cpu.bus.clock.batch_end() {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        }
+        cpu.step();
     }
     panic!("the program didn't end: {:?}", printed(cpu));
 }
@@ -919,8 +937,17 @@ fn program_manager_answers_raw_dde_messages() {
     });
     for core in CORES {
         let mut cpu = machine("progman_raw", core, &[("T.EXE", code.clone())]);
-        run_to_exit(&mut cpu);
+        let saw_desktop = run_to_terminate(&mut cpu);
+        assert!(
+            saw_desktop,
+            "{core:?}: program never entered the Windows desktop"
+        );
         assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {}", printed(&cpu));
+        assert_eq!(
+            cpu.bus.video_mode,
+            rust_dos::video::VideoMode::Text80x25Color,
+            "{core:?}: video mode did not return to text mode"
+        );
         let item = "WINDOWS\\Start Menu\\Programs\\Games\\Test.lnk";
         let link = fs::read(host_file("progman_raw", item).expect(item)).unwrap();
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");

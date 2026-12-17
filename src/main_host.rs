@@ -949,17 +949,37 @@ impl Host for MainHost<'_, '_> {
         let taken: Vec<String> = games::list(&dir).into_iter().map(|(e, _)| e.id).collect();
         let id = games::slug(&new.name, &taken);
         let base = self.game.as_ref().map_or(&self.saved.settings, |g| &g.base);
-        let mut drives = drive_changes(self.cpu, self.saved);
         let launcher = portable_launcher(self.saved.file.as_deref());
-        if launcher.is_some() {
-            for (drive, mut spec) in crate::config_file::mounted_drives(self.cpu) {
-                if !drives.iter().any(|(d, _)| *d == drive) {
-                    if let Ok(path) = std::path::absolute(&spec.path) {
-                        spec.path = path;
-                    }
-                    drives.push((drive, Some(spec)));
-                }
-            }
+        let mounted = crate::config_file::mounted_drives(self.cpu);
+        // A directory without a drive is on the drive at the prompt: the
+        // profile records that drive, and its commands change to it.
+        let drive = games::directory_drive(new, self.cpu.bus.disk.get_current_drive());
+        let new = &games::with_drive(new, drive);
+        // A portable launcher's profile has every drive. Any other has C:,
+        // the drive of the game's directory and the CDs in the drives now
+        // (the game may play from its CD), as they are now: those mounted
+        // at the start (-d, a folder dropped on the program, the
+        // configuration's) or saved with F2 are no change, and the game
+        // needs them whatever C: is later.
+        let keep: Vec<u8> = if launcher.is_some() {
+            mounted.keys().copied().collect()
+        } else {
+            std::iter::once(2u8)
+                .chain(Some(drive))
+                .chain(cd_drives(&mounted))
+                .collect()
+        };
+        let drives = games::profile_drives(drive_changes(self.cpu, self.saved), &mounted, keep);
+        // A game playing now keeps its changes in its saves (its drives'
+        // overlays): a second profile sharing them would lose them to its
+        // reset (R), and one without them misses what was put there, such
+        // as a game installed while it played.
+        let saves = drives.iter().flat_map(|(_, s)| s).find_map(|s| self.game_saves(s));
+        if let Some(game) = saves {
+            return Err(format!(
+                "The drives are the game {}'s, with its saves: make the profile once it has ended",
+                game
+            ));
         }
         let home = rust_dos::hostdirs::home_dir();
         let text = games::profile_text(new, base, settings, &drives, home.as_deref())?;
@@ -1163,26 +1183,12 @@ impl Host for MainHost<'_, '_> {
             crate::config_file::mounted_drives(self.cpu)
         };
         // C:, its program's drive, and the CDs in the drives now (the
-        // game may play from its CD, with nothing on it in its link).
+        // game may play from its CD, with nothing on it in its link). A
+        // folder as the program found it (C: is `.` without a
+        // configuration) gets its full path.
         let cds = cd_drives(&mounted);
-        for drive in std::iter::once(2u8).chain(item.drive()).chain(cds) {
-            if !drives.iter().any(|(d, _)| *d == drive)
-                && let Some(spec) = mounted.get(&drive)
-            {
-                drives.push((drive, Some(spec.clone())));
-            }
-        }
-        // A folder as the program found it (C: is `.` without a
-        // configuration): a full path, as the profile's own folder isn't
-        // the one it was from.
-        for (_, spec) in drives.iter_mut() {
-            if let Some(spec) = spec
-                && spec.path.is_relative()
-                && let Ok(full) = std::path::absolute(&spec.path)
-            {
-                spec.path = full;
-            }
-        }
+        let keep = std::iter::once(2u8).chain(item.drive()).chain(cds);
+        let drives = games::profile_drives(drives, &mounted, keep);
         // A setup run while a game played went to that game's saves (its
         // drives' overlay): that game is what has it, and a second
         // profile sharing its saves would lose them to its reset (R).

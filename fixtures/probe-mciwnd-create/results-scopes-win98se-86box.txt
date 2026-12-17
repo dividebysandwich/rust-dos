@@ -1,0 +1,2 @@
+coexist_win16: registered=1 name=1 atom=1 global=0
+direct_win32: control=1 other_child=0 device=1

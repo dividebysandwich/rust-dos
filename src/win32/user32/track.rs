@@ -179,6 +179,7 @@ fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
         due: now + elapse as u64 * 1000,
         proc: 0,
         system: true,
+        seen: Default::default(),
     });
     // The thread running sets its own wait's end when it next waits;
     // another one may be waiting until a time that doesn't know of the

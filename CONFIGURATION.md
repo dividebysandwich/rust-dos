@@ -2155,7 +2155,7 @@ order.
   DLLs are written into the emulator: KERNEL32, ADVAPI32 and MSVCRT for
   heaps and virtual memory, files, modules, threads, structured exceptions,
   child processes, the registry and the C runtime; USER32 and GDI32 for
-  windows, dialogs and drawing on a 640x480 desktop in a VESA mode; DDRAW,
+  windows, dialogs and drawing on an 800x600 desktop in a VESA mode; DDRAW,
   DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6 games: DirectDraw in
   full screen on the card's VESA modes or in a window, DirectSound and wave
   audio in the `windows` mixer channel, MIDI to the MPU-401's synthesizer,
@@ -2214,35 +2214,44 @@ order.
   makes shortcuts, the settings window opens at them on the Games page
   ([a setup typed at the prompt](#a-setup-typed-at-the-prompt)): `true`
   (the default) or `false`. The page lists them either way.
-* `win32_version` is the version of Windows the built-in Windows is:
-  `95` (the default), `98` or `98se` (Windows 98 Second Edition). It is
-  what GetVersion and GetVersionEx say (4.00.950, 4.10.1998 or 4.10.2222
-  with " A " as its service pack), and what the registry's version
-  values say. Under `98` and `98se` the built-in DLLs have the functions
-  Windows 98 added, such as MonitorFromWindow and GetFileAttributesExA,
-  and there is MSIMG32.DLL, with AlphaBlend, GradientFill and
-  TransparentBlt; under `95` a program that imports one of those
-  doesn't start, as on Windows 95, and its message names the setting.
-  These include USER32's GetAncestor, SendInput, TrackMouseEvent and
-  GetWindowInfo, which earlier releases of rust-dos had under Windows 95
-  too, so a program that imports them needs `98`. COMCTL32's
-  _TrackMouseEvent is there under every setting. The built-in DirectX
-  is the same under every setting (DirectDraw 7, D3D8, D3D9 and
+* `win32_version` is the version of Windows the built-in Windows is: `95`
+  (the default), `98` or `98se` (Windows 98 Second Edition). It is what
+  GetVersion and GetVersionEx say (4.00.950, 4.10.1998 or 4.10.2222 with
+  " A " as its service pack), and what the registry's version values say,
+  Internet Explorer's among them: 4.72.2106.8, Windows 95 OSR2.5's Internet
+  Explorer 4, under `95`, and 5.00.2614.3500, Windows 98 SE's Internet
+  Explorer 5, under `98se` and also under `98`, which no probe covers
+  (#4333), unless a program changed those values, such as an Internet
+  Explorer setup: then the key stays as the program left it under every
+  setting, as long as it has `Version`, `IVer` or `Build` and doesn't hold
+  all of the other setting's values without a name that only this setting's
+  have (#4334). The values are those of English editions (#4335). Under `95`
+  the DLLs of that Internet Explorer 4 (SHLWAPI, WININET and MSXML) aren't
+  there all the same: a program that uses them needs `98`. Under `98` and
+  `98se` the built-in DLLs have the functions Windows 98 added, such as
+  MonitorFromWindow and GetFileAttributesExA, and there is MSIMG32.DLL, with
+  AlphaBlend, GradientFill and TransparentBlt; under `95` a program that
+  imports one of those doesn't start, as on Windows 95, and its message
+  names the setting. These include USER32's GetAncestor, SendInput,
+  TrackMouseEvent and GetWindowInfo, which earlier releases of rust-dos had
+  under Windows 95 too, so a program that imports them needs `98`.
+  COMCTL32's _TrackMouseEvent is there under every setting. The built-in
+  DirectX is the same under every setting (DirectDraw 7, D3D8, D3D9 and
   DINPUT8), so it answers QueryInterface for IDirectDrawSurface7 and
-  IDirectDraw7. What a program reads of its version is that of the
-  newest DirectX each Windows could have: 8.0a under `95`, which 8.1
-  and 9 don't support, and 9.0c under `98` and `98se`. The registry's
+  IDirectDraw7. What a program reads of its version is that of the newest
+  DirectX each Windows could have: 8.0a under `95`, which 8.1 and 9 don't
+  support, and 9.0c under `98` and `98se`. The registry's
   `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 and
   `InstalledVersion` 8.0 under `95`, and `Version` 4.09.00.0904 and no
-  `InstalledVersion` under `98` and `98se`, as 9.0c's setup writes
-  them, with `RC` and `Debug` 0 under every setting. The version
-  resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, D3D9, DINPUT8
-  and the DirectMusic DLLs, which GetFileVersionInfo reads, say the
-  same.
-  MSVFW32's VideoForWindowsVersion returns its value only under `98se`.
-  The values of the other two versions aren't known, so under `95` and
-  `98` a program that calls it ends, and its message names the setting.
-  A change takes effect for the next program that starts when none runs.
+  `InstalledVersion` under `98` and `98se`, as 9.0c's setup writes them,
+  with `RC` and `Debug` 0 under every setting. The version resources of
+  DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, D3D9, DINPUT8 and the
+  DirectMusic DLLs, which GetFileVersionInfo reads, say the same. MSVFW32's
+  VideoForWindowsVersion returns its value only under `98se`. The values of
+  the other two versions aren't known, so under `95` and `98` a program that
+  calls it ends, and its message names the setting. A change takes effect
+  for the next program that starts when none runs. The settings window has
+  it on its Emulator page, as *Windows version*.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:
@@ -2348,22 +2357,25 @@ order.
   a `win32_depth` line in the profile of a game that starts or in the
   almanac's settings for a program.
 * `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
-  `800x600` or `1024x768`, as Display Properties set it on Windows.
-  Without it, Windows 95 (`win32_version=95`, the default) starts at
-  640x480, and Windows 98 and 98 SE start at 800x600, a size most of their
-  games fit or ask for. GetSystemMetrics, EnumDisplaySettings and the
-  `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and the
-  desktop shows at that size. Programs that say they need 800x600 or more,
-  such as Fields of Fire, need `800x600` under Windows 95. A game that
-  draws in a 640x480 window with GDI and fills the screen only on a
-  640x480 desktop needs `640x480` under 98 and 98 SE; [the compatibility
-  notes](docs/compatibility.md#windows-games-on-the-built-in-windows) name
-  those. A program can still change the size with ChangeDisplaySettings
-  while it runs; its end gives this size back. Like `win32_depth`, a
-  change takes effect for the next program that starts when none runs.
-  The settings window of an earlier rust-dos saved `win32_desktop=640x480`
-  into the configuration file with the other settings, which keeps Windows
-  98 and 98 SE at 640x480: remove the line to start them at 800x600.
+  `800x600` or `1024x768`, as Display Properties set it on Windows. Without
+  it, or with `auto`, which a game's profile sets over a size the
+  configuration file has, Windows 95 (`win32_version=95`, the default), 98
+  and 98 SE start at 800x600, which holds a 640x480 window with its frame,
+  and an 800x600 one such as Das Geheimnis der Ringe's launcher, which
+  doesn't change the screen's size. GetSystemMetrics, EnumDisplaySettings
+  and the `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and
+  the desktop shows at that size. The settings window's *Windows desktop
+  size* row sets it too. A game that draws in a 640x480 window with GDI and
+  fills the screen only on a 640x480 desktop needs `640x480`; [the
+  compatibility notes](docs/compatibility.md#windows-games-on-the-built-in-windows)
+  name those. A program can still change the size with ChangeDisplaySettings
+  while it runs; its end gives this size back. Like `win32_depth`, a change
+  takes effect for the next program that starts when none runs. The settings
+  window of an earlier rust-dos saved `win32_desktop=640x480` into the
+  configuration file with the other settings, which keeps the desktop at
+  640x480: remove the line, or set the row to *auto*, to start at 800x600.
+  The almanac leaves out a recommended 640x480 beside Windows 95: reports
+  sent it as Windows 95's default until 800x600 became the default.
 * `win32_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where
@@ -2847,6 +2859,17 @@ key turns it back on.
   long enough to run the device dry, the queue is kept 10 ms longer from
   then on, up to 60 ms more, and it comes back down by 10 ms after each
   minute without a gap.
+* When the host holds the emulator up, the sound breaks up in one of two
+  ways. The device runs dry and plays silence until the next sound comes:
+  a gap. Or the frame after the stall brings more sound than the queue
+  keeps, and the oldest of it, now too late, is dropped: a skip. The log
+  has a line about them at most once a second, such as `[AUDIO] the
+  sound device ran dry 1 time (2 empty checks); 35 ms of sound came too
+  late and was dropped`. The sound overlay (Ctrl+Shift+A) counts both,
+  with how long ago the latest was, and shows the queue at the bottom
+  left of the picture, so a gap or skip you hear can be matched with
+  what the host did. The emulator's own sound, in recordings and the
+  debug server's audio stream, has neither: a gap or skip is the host's.
 * The `MIXER` command shows the mixer and changes it at the prompt, or
   from `[autoexec]`, in DOSBox Staging's syntax:
   `MIXER [CHANNEL] COMMANDS [/NOSHOW]`. The channels are `MASTER`,
@@ -3248,6 +3271,7 @@ The actions, with their keys in the `rust-dos` profile:
 | `settings_window` | Open or close the settings window | Ctrl+F12 |
 | `save_states_page` | Open the settings window on the save states | Ctrl+F9 |
 | `performance_overlay` | Show or hide the performance overlay | Ctrl+Shift+F12 |
+| `sound_overlay` | Show or hide the sound overlay | Ctrl+Shift+A |
 | `sound_visualizer` | Show or hide the sound visualizer | Ctrl+Shift+S |
 | `manuals` | Show or hide the game's manuals | Ctrl+Shift+M |
 | `save_state` | Save to the current slot | Ctrl+F1 |
@@ -3552,7 +3576,12 @@ program stays, with its drives, until another is launched.
 
 **Ins** makes a profile from the settings that differ from the base,
 the drives mounted since, the game's name, its directory and its start
-command. With a separate portable launcher the profile also records
+command. It also records C:, the drive the directory is on and the CD
+drives as they are mounted now, even when they came from `-d`, a folder
+dropped on the program, the base's `[drives]` or an F2 save, so the
+game starts whatever the base mounts later. A directory without a
+letter is on the drive at the prompt, which the profile's commands
+change to. With a separate portable launcher the profile records all
 the launcher's mounted drives and a link to its settings. While a
 profile runs, F2 saves changes to that profile.
 `--game NAME` launches a game at startup, by its file name (`keen4`) or
@@ -3660,7 +3689,7 @@ profile:
 | `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
 | `win32_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
 | `win32_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
-| `win32_desktop` | leave it out, or `1024x768` for a game that says it needs that screen resolution | With `win32_version=98se` the desktop is 800x600, which holds a 640x480 window with its frame and passes the check of a game that needs 800x600, such as Fields of Fire (Windows 95's is 640x480). A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
+| `win32_desktop` | leave it out, or `800x600` or `1024x768` for a game that says it needs that screen resolution | The desktop is 800x600 under every version, which holds a 640x480 window with its frame. A game that checks for 800x600, such as Fields of Fire, keeps it with `800x600` over a `640x480` the configuration file may have. A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
 | `cycles` | leave it at `auto` | The game's timers follow the emulated clock, and `auto` finds the speed its frames need |
 
 `[launch]` takes the long names the setup shows ([`[launch]`](#launch)).
@@ -3903,9 +3932,9 @@ last. Go through these in order:
 3. **It says it needs 256 colours, a 16 bit screen mode or True
    Color:** set `win32_depth=8` for 256 colours, `win32_depth=16` for
    16 bits, `win32_depth=32` for True Color. If it says it needs a
-   screen resolution of 800x600 under Windows 95, set
-   `win32_desktop=800x600` (Windows 98 and 98 SE start at 800x600). If it
-   needs 1024x768, set `win32_desktop=1024x768`.
+   screen resolution of 800x600 or 1024x768, set `win32_desktop` to that
+   size: the desktop starts at 800x600 unless the configuration file
+   has a `win32_desktop` line, as one an earlier settings window saved.
 4. **It says there isn't enough memory:** raise `memsize`.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and

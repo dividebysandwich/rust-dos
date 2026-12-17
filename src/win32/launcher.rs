@@ -30,13 +30,17 @@
 //! ending in a zero: those with `-x1` and `-q1%04x` give these too.
 //!
 //! The launcher names the setup's folder by its 8.3 names, in `-f` and
-//! `-x1`, and quotes neither. The Gungan Frontier's CD launcher starts it
+//! `-x1`. InstallShield 5.0/5.1 launchers (`\0 -x1\0`) leave both
+//! unquoted, while InstallShield 5.5 launchers (`\0 -x1"\0`, such as
+//! Battleship: Surface Thunder's, whose 32-bit engine is `_INS5576._MP`)
+//! quote `-x1` as `-x1"<dir>\"` (`tests/win32/data/installshield55-handoff.md`).
+//! The Gungan Frontier's CD launcher starts it
 //! from `D:\Lucas Learning Folder\The Gungan Frontier`, and on Windows 98
 //! SE it gave the engine `-fD:\LUCASL~5\THEGUN~5\SETUP.INS` and
 //! `-x1D:\LUCASL~5\THEGUN~5\`, as the probe in
 //! `tests/win32/data/installshield-handoff.md` shows. A long name with a
-//! space would end each value at the space, and the engine would find
-//! neither its script nor the setup's files.
+//! space would end an unquoted value at the space, and the engine would
+//! find neither its script nor the setup's files.
 //!
 //! The launcher's own command line goes first, and the setup script finds
 //! what isn't a switch of the engine's in `CMDLINE`. The Sims' CD
@@ -84,6 +88,9 @@ const LANGUAGES: &str = "SETUP.LID";
 /// The entry of a later launcher's table of arguments that gives the
 /// engine the setup's folder, with the zeros on either side.
 const SOURCE_ARGUMENT: &[u8] = b"\0 -x1\0";
+/// InstallShield 5.5's table entry for the same argument, which quotes
+/// the setup's folder (`-x1"D:\"`).
+const QUOTED_SOURCE_ARGUMENT: &[u8] = b"\0 -x1\"\0";
 /// The entry of a later launcher's table of arguments that gives the
 /// engine the setup's language, with the zeros on either side.
 const LANGUAGE_ARGUMENT: &[u8] = b"\0 -q1%04x\0";
@@ -128,13 +135,26 @@ fn is_launcher(bytes: &[u8]) -> bool {
             .any(|w| w.eq_ignore_ascii_case(ARCHIVE.as_bytes()))
 }
 
+/// How a later launcher (5.00.212 on) passes `-x1`, the setup's folder,
+/// to the engine.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SourceArgument {
+    /// Earlier launchers don't pass `-x1`.
+    #[default]
+    None,
+    /// InstallShield 5.0/5.1 (`\0 -x1\0`): `-x1D:\`.
+    Unquoted,
+    /// InstallShield 5.5 (`\0 -x1"\0`): `-x1"D:\"`.
+    Quoted,
+}
+
 /// What a later launcher (5.00.212 on) adds to the engine's arguments,
 /// each when its table of arguments has the entry. An earlier launcher's
 /// is the default, which adds nothing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LaterArguments {
     /// `-x1`: the setup's folder.
-    pub source: bool,
+    pub source: SourceArgument,
     /// `-q1`: the setup's language, when the setup names one.
     pub language: Option<u16>,
 }
@@ -142,8 +162,15 @@ pub struct LaterArguments {
 impl LaterArguments {
     /// What the launcher `bytes` in `setup_dir` adds.
     fn of(cpu: &mut Cpu, bytes: &[u8], setup_dir: &str) -> Self {
+        let source = if has_argument(bytes, SOURCE_ARGUMENT) {
+            SourceArgument::Unquoted
+        } else if has_argument(bytes, QUOTED_SOURCE_ARGUMENT) {
+            SourceArgument::Quoted
+        } else {
+            SourceArgument::None
+        };
         LaterArguments {
-            source: has_argument(bytes, SOURCE_ARGUMENT),
+            source,
             language: if has_argument(bytes, LANGUAGE_ARGUMENT) {
                 language(cpu, setup_dir)
             } else {
@@ -161,8 +188,14 @@ pub fn engine_arguments(setup_dir: &str, temp: &str, later: LaterArguments) -> S
     let setup_dir = setup_dir.trim_end_matches('\\');
     let temp = temp.trim_end_matches('\\');
     let mut arguments = format!("-f{}\\{}  -z1 -cx -x{}\\", setup_dir, SCRIPT, temp);
-    if later.source {
-        let _ = write!(arguments, " -x1{}\\", setup_dir);
+    match later.source {
+        SourceArgument::None => {}
+        SourceArgument::Unquoted => {
+            let _ = write!(arguments, " -x1{}\\", setup_dir);
+        }
+        SourceArgument::Quoted => {
+            let _ = write!(arguments, " -x1\"{}\\\"", setup_dir);
+        }
     }
     if let Some(language) = later.language {
         let _ = write!(arguments, " -q1{:04x}", language);
@@ -257,7 +290,7 @@ pub fn engine(
     let engine = format!("{}\\{}", temp, engine.extract_as.to_ascii_uppercase());
     let later = LaterArguments::of(cpu, bytes, &setup_dir);
     // The launcher names the setup's folder by its 8.3 names, which have
-    // no spaces to end the unquoted -f and -x1 values early.
+    // no spaces to end unquoted `-f` (and unquoted `-x1`) values early.
     let source = super::kernel32::path::short_path(cpu, &setup_dir);
     let arguments = engine_arguments(&source, &temp, later);
     Some((engine, own_first(own_arguments, arguments)))
@@ -584,12 +617,30 @@ mod tests {
         );
         // A later launcher's, as Xenocracy's gave it on Windows 98 SE.
         let later = LaterArguments {
-            source: true,
+            source: SourceArgument::Unquoted,
             language: Some(9),
         };
         assert_eq!(
             engine_arguments("D:", "C:\\WINDOWS\\TEMP", later),
             "-fD:\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1D:\\ -q10009"
+        );
+        // InstallShield 5.5's launcher quotes -x1, trimming any trailing
+        // backslash before adding the single one inside the quotes.
+        let quoted = LaterArguments {
+            source: SourceArgument::Quoted,
+            language: Some(9),
+        };
+        assert_eq!(
+            engine_arguments("D:", "C:\\WINDOWS\\TEMP", quoted),
+            "-fD:\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1\"D:\\\" -q10009"
+        );
+        let quoted_no_language = LaterArguments {
+            language: None,
+            ..quoted
+        };
+        assert_eq!(
+            engine_arguments("D:\\SETUP\\", "C:\\TEMP\\", quoted_no_language),
+            "-fD:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\TEMP\\ -x1\"D:\\SETUP\\\""
         );
         let no_language = LaterArguments {
             language: None,
@@ -653,7 +704,7 @@ mod tests {
         );
         // An earlier launcher gives neither, SETUP.LID or not, and only a
         // whole entry counts.
-        for earlier in [&[" -m"][..], &[" -x10", " -q1%04xx"]] {
+        for earlier in [&[" -m"][..], &[" -x10", " -x1\"0", " -q1%04xx"]] {
             let (_, arguments) = engine(&mut cpu, path, &launcher_with(earlier), "").unwrap();
             assert_eq!(
                 arguments,
@@ -670,6 +721,36 @@ mod tests {
         assert_eq!(
             arguments,
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUP\\"
+        );
+    }
+
+    /// InstallShield 5.5's launcher (such as Battleship: Surface Thunder's)
+    /// stores ` -x1"` followed by `"` in its argument table instead of
+    /// ` -x1`, and quotes the setup's folder in `-x1"<dir>\"`.
+    #[test]
+    fn an_installshield_55_launcher_quotes_the_source_folder() {
+        let root = crate::test_dir::path("is-launcher-55-quoted-source");
+        let setup = root.join("SETUP");
+        std::fs::create_dir_all(&setup).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS5576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(setup.join("_INST32I.EX_"), &archive).unwrap();
+        std::fs::write(
+            setup.join("SETUP.LID"),
+            "[Languages]\r\nkey0=0009\r\nDefault=0009\r\ncount=1\r\n",
+        )
+        .unwrap();
+        let mut cpu = Cpu::new(root);
+        let launcher_55 = launcher_with(&[" -x1\"", "\"", " -q1%04x", " -m"]);
+        let (started, arguments) =
+            engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &launcher_55, "").unwrap();
+        assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS5576._MP");
+        assert_eq!(
+            arguments,
+            "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1\"C:\\SETUP\\\" -q10009"
         );
     }
 }

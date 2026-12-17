@@ -260,12 +260,6 @@ fn get_exit_code(cpu: &mut Cpu, args: &[u32], process: bool) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    // A DOS program still to start starts when the next service returns.
-    if code.is_none()
-        && let Some(id) = object::resolve(cpu, args[0])
-    {
-        crate::win32::dosvm::polled(cpu, &[id]);
-    }
     Some(TRUE)
 }
 
@@ -437,7 +431,8 @@ pub(super) fn queue_user_apc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread::find(&cpu.bus.win32, id) else {
         return Some(FALSE);
     };
-    thread::queue_apc(&mut cpu.bus.win32, at, function, argument);
+    let now = cpu.bus.clock.now_micros();
+    thread::queue_apc(&mut cpu.bus.win32, at, function, argument, now);
     thread::schedule_waits(&mut cpu.bus);
     Some(TRUE)
 }

@@ -1,8 +1,11 @@
 //! WININET.DLL: the Internet functions of Internet Explorer 5, which
 //! Windows 98 SE ships (version 5.00.2614.3500), on a machine with no
 //! connection to the Internet. Windows 95 has the DLL only once Internet
-//! Explorer 3 or later is installed, so it is there under Windows 98
-//! alone, as SHLWAPI is (`loader::from_windows_98`).
+//! Explorer 3 or later is installed, so it is there under Windows 98 alone,
+//! as SHLWAPI is (`loader::from_windows_98`). The built-in Windows 95 has
+//! Internet Explorer 4's registry key all the same
+//! (`registry::INTERNET_EXPLORER_95`), so a program can find Internet
+//! Explorer there and still not load the DLL.
 //!
 //! Programs ask it whether the machine is online before they offer
 //! anything that goes there. EA's registration program (EReg.exe, run by

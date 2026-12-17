@@ -42,9 +42,10 @@ How it is built is in
 The built-in Windows is Windows 95 unless `win32_version` says `98` or
 `98se`. Under Windows 95 a program that imports a function Windows 98
 added doesn't start, and its message names the setting. Most games and
-setups were tested with `win32_version=98se`. Windows 95's desktop is
-640x480, and Windows 98's and 98 SE's is 800x600, unless
-[`win32_desktop`](../CONFIGURATION.md#emulator) sets another size.
+setups were tested with `win32_version=98se`. The desktop is 800x600
+under every version unless [`win32_desktop`](../CONFIGURATION.md#emulator)
+sets another size. The settings window's *Windows version* and *Windows
+desktop size* rows set both.
 
 When a game doesn't run, the [log file](../REFERENCE.md#log-file) says what
 the built-in Windows did last: its `[W32]` lines name each call, and the
@@ -240,8 +241,12 @@ as Civilization: Call to Power does. Each is the file the built-in
 Windows draws that font from (`win32_fonts` in CONFIGURATION.md): the
 computer's own file, or for a font drawn from Liberation, a copy of the
 Liberation font without its hinting instructions, named Rust DOS Sans,
-Serif or Mono, which the rasterizers of the 1990s read. A file of that
-name that the drive has takes its place.
+Serif or Mono, which the rasterizers of the 1990s read. It also shows
+minimal NE stubs for Windows 98's standard 96-DPI `.FON` files
+(`VGASYS.FON`, `VGAFIX.FON`, `VGAOEM.FON`, `SSERIFE.FON`, `SERIFE.FON`,
+`COURE.FON`, `SMALLE.FON`, `SYMBOLE.FON` and `MODERN.FON`) so
+`AddFontResource` succeeds on them. A file of that name that the drive
+has takes its place.
 
 ### DOS programs started from Windows
 

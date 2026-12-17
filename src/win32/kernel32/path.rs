@@ -477,16 +477,12 @@ pub(super) fn get_temp_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the program is Explorer, in the Windows directory, which starts the
 /// RunOnce commands on Windows.
 fn search_directories(cpu: &mut Cpu) -> Vec<String> {
-    let program = crate::win32::running(cpu)
-        .map_or_else(|| format!("{}\\EXPLORER.EXE", WINDOWS), |p| p.path.clone());
     let mut dirs = vec![
-        program
-            .rsplit_once('\\')
-            .map_or(String::new(), |(d, _)| d.to_string()),
+        program_directory(cpu),
+        current_directory(cpu, cpu.bus.disk.get_current_drive()),
+        SYSTEM.to_string(),
+        WINDOWS.to_string(),
     ];
-    dirs.push(current_directory(cpu, cpu.bus.disk.get_current_drive()));
-    dirs.push(SYSTEM.to_string());
-    dirs.push(WINDOWS.to_string());
     if let Some(path) = environment(cpu, "PATH") {
         dirs.extend(
             path.split(';')
@@ -495,6 +491,16 @@ fn search_directories(cpu: &mut Cpu) -> Vec<String> {
         );
     }
     dirs
+}
+
+fn program_directory(cpu: &Cpu) -> String {
+    let Some(program) = crate::win32::running(cpu) else {
+        return WINDOWS.to_string();
+    };
+    program
+        .path
+        .rsplit_once('\\')
+        .map_or_else(String::new, |(dir, _)| dir.to_string())
 }
 
 /// Whether the name `name` says where the file is, so that SearchPathA
@@ -526,6 +532,50 @@ pub(super) fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<St
         .filter(|d| !d.is_empty())
         .map(|d| full_path(cpu, &format!("{}\\{}", d.trim_end_matches('\\'), name)))
         .find(|full| cpu.bus.disk.is_file(&dos_path(full)))
+}
+
+/// Find the copy usable by VerFindFile. Its explicit directories skip
+/// locked copies. Its remaining lookup chooses the first existing
+/// copy, then checks whether it can be read.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    let readable = |cpu: &mut Cpu, full: &str| {
+        let path = dos_path(full);
+        cpu.bus.disk.is_file(&path)
+            && !super::file::sharing_violation(cpu, &path, super::GENERIC_READ, super::FILE_SHARE_READ)
+    };
+    if names_directory(name) {
+        let full = full_path(cpu, name);
+        return readable(cpu, &full).then_some(full);
+    }
+
+    let dirs = if shared {
+        [WINDOWS, SYSTEM, app]
+    } else {
+        [app, WINDOWS, SYSTEM]
+    };
+    for dir in dirs.into_iter().filter(|dir| !dir.is_empty()) {
+        let dir = full_path(cpu, dir);
+        let full = full_path(cpu, &format!("{}\\{name}", dir.trim_end_matches('\\')));
+        if readable(cpu, &full) {
+            return Some(full);
+        }
+    }
+
+    let cwd = current_directory(cpu, cpu.bus.disk.get_current_drive());
+    let program = program_directory(cpu);
+    let path = environment(cpu, "PATH").unwrap_or_default();
+    let full = [cwd.as_str(), program.as_str()]
+        .into_iter()
+        .chain(path.split(';'))
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| full_path(cpu, &format!("{}\\{name}", dir.trim_end_matches('\\'))))
+        .find(|full| cpu.bus.disk.is_file(&dos_path(full)))?;
+    readable(cpu, &full).then_some(full)
 }
 
 /// Add `extension` to the path `name` if its file name has none, as

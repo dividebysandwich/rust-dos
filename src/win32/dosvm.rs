@@ -34,31 +34,24 @@
 //! system (`ended`): the process and thread objects get its exit code,
 //! the screen gets the desktop back, and the Windows programs go on.
 //!
-//! A Win32 program's DOS program starts when no Windows thread can run
-//! (`start_waiting`, from the idle loop), and the program that started it
-//! goes on until then: a wait for the DOS program, a Sleep of 1 ms or more,
-//! an empty message queue or the end of the program's last thread lets it
-//! start, once the other Windows threads wait too. A thread that looks at
-//! whether it has ended, with GetExitCodeProcess or GetExitCodeThread
-//! (STILL_ACTIVE) or a wait of any length for its process or thread, lets
-//! it start when the next service returns (`polled`), and so does a
-//! PeekMessage that finds the thread's queue empty (`queue_empty`). So the
-//! first look right after CreateProcessA finds it running, and a loop that
-//! polls it without blocking, with GetExitCodeProcess and Sleep(0), waits
-//! that time out at once or PeekMessage, sees it end, as on Windows 98 SE
-//! (`dospoll.c` in the probe's folder). That is as close to running beside
-//! it as one first megabyte allows. Once it starts, it runs to its end
-//! while the Windows programs wait, so a program that watches it as it
-//! runs (a loop that sleeps and looks for a file the DOS program writes)
-//! sees all of its work at once, where Windows 98 lets the two take turns.
-//! A program that waits for its work without looking at its process or
-//! thread, without letting every thread block and without peeking at its
-//! messages (a loop of Sleep(0), which only yields, that looks for a file)
-//! waits for ever. If the session's last process ends first, DOS runs the
+//! A Win32 program's DOS program waits (`State::waiting`), and the
+//! program that started it goes on, until no Windows thread can run
+//! (`start_waiting`, from the idle loop): a wait, a Sleep of 1 ms or
+//! more, an empty message queue or the end of the program's last thread
+//! lets it start, once the other Windows threads wait too. `START_DELAY`
+//! after CreateProcessA it starts all the same (`start_due`), between two
+//! instructions of the thread that runs, so a program that polls for it
+//! and never blocks sees it run and end. Once it starts, it runs to its
+//! end while the Windows programs wait, so a program that watches it as
+//! it runs (a loop that sleeps and looks for a file the DOS program
+//! writes) sees all of its work at once, where Windows 98 lets the two
+//! take turns. If the session's last process ends first, DOS runs the
 //! program after the session (`session_ending`), with the limits in
-//! #4169: Crimson Skies' setup starts a batch file that deletes the
-//! setup's own program, in a loop that ends once the setup has ended and
-//! its file isn't in use.
+//! #4169: Crimson Skies' and Metal Gear Solid's setups start a batch file
+//! that deletes the setup's own program, in a loop that ends once the
+//! setup has ended and its file isn't in use. A setup that is still
+//! running when the batch file starts waits for it for ever, as each
+//! waits for the other.
 //!
 //! A Win16 task's DOS program starts when the service that started it
 //! returns, and the task goes on after it has ended, having been told
@@ -155,6 +148,9 @@ pub struct Session {
     /// The DPMI memory its PIF gives its DOS machine, in KB: 0 for Auto,
     /// and for a program started without a PIF (`dpmi_limit`).
     dpmi_kb: crate::savestate::Since<DOSVM_DPMI, u32>,
+    /// When it starts if a Windows thread can still run then, by the
+    /// clock's microseconds (`START_DELAY`).
+    due: crate::savestate::Since<DOSVM_WAITING, u64>,
 }
 
 /// What of the machine a DOS program can change that Windows 98 keeps
@@ -228,18 +224,29 @@ impl Machine {
 
 /// The W32 section's version that added the DOS programs that wait for
 /// the Windows programs to block (`State::waiting`).
-pub const DOSVM_WAITING: u16 = 184;
+pub const DOSVM_WAITING: u16 = 197;
+
+/// How long after CreateProcessA a DOS program starts while the Windows
+/// threads go on without a pause, in microseconds. It is our choice. On
+/// Windows 98 SE the program runs beside them at once, and its first file
+/// was there after 64 to 425 ms (fixtures/probe-dos-child-suspended).
+/// Here the Windows programs stand still once it runs, so a setup that
+/// starts a batch file to delete the setup's own program has to have
+/// ended by then, and a longer delay only has a program that polls wait
+/// longer.
+const START_DELAY: u64 = 1_000_000;
+
+/// How long after a moment at which it couldn't start, with the system's
+/// or real-mode code running, a DOS program that is due tries again.
+const START_RETRY: u64 = 5_000;
 
 /// The DOS program waiting for the service that started it to return,
-/// those that wait for no Windows thread to be able to run, in the order
-/// they were started, and the one running. `polled`: a Windows thread
-/// has looked at whether a waiting one has ended (`polled`), so the first
-/// waiting one starts when the next service returns.
+/// those that wait for no Windows thread to be able to run or for their
+/// time, in the order they were started, and the one running.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pending: Option<Session>,
     waiting: crate::savestate::Since<DOSVM_WAITING, Vec<Session>>,
-    polled: crate::savestate::Since<DOSVM_WAITING, bool>,
     running: Option<Session>,
 }
 
@@ -600,12 +607,11 @@ pub fn starts_now(cpu: &Cpu) -> bool {
 /// when nothing of it can be undone for a page fault.
 ///
 /// A Win32 program's DOS program waits until no Windows thread can run
-/// (`start_waiting`), or until the session ends (`session_ending`), and
-/// the caller goes on at once. A Win16 task's starts now, and the task
-/// goes on after it ends.
+/// (`start_waiting`), its time comes (`start_due`) or the session ends
+/// (`session_ending`), and the caller goes on at once. A Win16 task's
+/// starts now, and the task goes on after it ends.
 pub fn start_pending(cpu: &mut Cpu) {
     if cpu.bus.win32.dosvm.pending.is_none() {
-        start_polled(cpu);
         return;
     }
     // Real-mode code the system called for the program runs or waits:
@@ -613,73 +619,54 @@ pub fn start_pending(cpu: &mut Cpu) {
     if !cpu.pm() || realmode::waiting(cpu) {
         return;
     }
-    let Some(session) = cpu.bus.win32.dosvm.pending.take() else {
+    let Some(mut session) = cpu.bus.win32.dosvm.pending.take() else {
         return;
     };
     if crate::win16::current_task(cpu).is_none() {
         cpu.bus.log_string(&format!(
-            "[W32] {} waits until no Windows thread can run",
-            session.path
+            "[W32] {} waits until no Windows thread can run, or for {} ms",
+            session.path,
+            START_DELAY / 1000
         ));
+        *session.due = cpu.bus.clock.now_micros() + START_DELAY;
         cpu.bus.win32.dosvm.waiting.push(session);
+        cpu.bus.reschedule_timers();
         return;
     }
     start(cpu, session);
 }
 
-/// A Windows thread looks at whether a process or thread among `objects`
-/// has ended: GetExitCodeProcess or GetExitCodeThread, which say
-/// STILL_ACTIVE for a DOS program that waits, or a wait for it of any
-/// length. On Windows 98 the DOS program runs beside the thread, so a
-/// thread that polls it (a loop of GetExitCodeProcess and Sleep(0), or of
-/// waits that time out at once) sees it end. Here the program it names
-/// moves to the head of those that wait, and starts when the next
-/// service returns (`start_polled`), whichever thread made it, which
-/// goes on once the program has ended. So the first poll says it runs,
-/// as on Windows 98, and a later one finds it ended.
-pub fn polled(cpu: &mut Cpu, objects: &[u32]) {
-    let dosvm = &mut cpu.bus.win32.dosvm;
-    let Some(at) = dosvm
-        .waiting
-        .iter()
-        .position(|s| objects.contains(&s.process) || objects.contains(&s.thread))
-    else {
-        return;
-    };
-    let session = dosvm.waiting.remove(at);
-    dosvm.waiting.insert(0, session);
-    *dosvm.polled = true;
+/// When the first DOS program that waits starts whatever the Windows
+/// threads do (`START_DELAY`), for the timer event that starts it
+/// (`Win32::next_event`). None while a DOS program runs, after which the
+/// event comes at once if the time has passed.
+#[inline]
+pub fn start_time(win32: &super::Win32) -> Option<u64> {
+    let first = win32.dosvm.waiting.first()?;
+    (!running(win32)).then_some(*first.due)
 }
 
-/// A PeekMessage found the thread's queue empty. A program that runs
-/// its own loop of PeekMessage never blocks, and on Windows 98 its DOS
-/// program runs beside it (fixtures/probe-dos-child-suspended, case J).
-/// Here the first DOS program that waits starts when the next service
-/// returns, as after a poll (`polled`). Whether one waits.
-pub fn queue_empty(cpu: &mut Cpu) -> bool {
-    let dosvm = &mut cpu.bus.win32.dosvm;
-    if dosvm.waiting.is_empty() {
-        return false;
+/// The time of the first DOS program that waits has come (`start_time`),
+/// between two instructions: it starts if a program's code was running
+/// (`in_program`), in the context of the running thread, which goes on
+/// once it ends. In the system's or real-mode code it can't, and tries
+/// again a little later. Whether it started.
+pub fn start_due(cpu: &mut Cpu, in_program: bool) -> bool {
+    if in_program && start_waiting(cpu) {
+        return true;
     }
-    *dosvm.polled = true;
-    true
+    let due = cpu.bus.clock.now_micros() + START_RETRY;
+    if let Some(first) = cpu.bus.win32.dosvm.waiting.first_mut() {
+        *first.due = due;
+    }
+    cpu.bus.reschedule_timers();
+    false
 }
 
-/// A service returned after a thread polled a DOS program that waits
-/// (`polled`): the first that waits starts now, in the context of the
-/// thread whose service returned.
-fn start_polled(cpu: &mut Cpu) {
-    if !*cpu.bus.win32.dosvm.polled {
-        return;
-    }
-    if start_waiting(cpu) {
-        *cpu.bus.win32.dosvm.polled = false;
-    }
-}
-
-/// No Windows thread can run: the first DOS program that waits starts,
-/// in the context of the idle loop, which goes on once it ends. Whether
-/// one did.
+/// No Windows thread can run, or the time of the first DOS program that
+/// waits has come (`start_due`): it starts, in the context of the idle
+/// loop or the running thread, which goes on once it ends. Whether one
+/// did.
 pub fn start_waiting(cpu: &mut Cpu) -> bool {
     let dosvm = &mut cpu.bus.win32.dosvm;
     if dosvm.waiting.is_empty() || dosvm.running.is_some() || dosvm.pending.is_some() {
@@ -692,9 +679,6 @@ pub fn start_waiting(cpu: &mut Cpu) -> bool {
         return false;
     }
     let session = cpu.bus.win32.dosvm.waiting.remove(0);
-    if cpu.bus.win32.dosvm.waiting.is_empty() {
-        *cpu.bus.win32.dosvm.polled = false;
-    }
     // DOS's memory is reached by its physical address, as when the
     // program starts after the service that started it.
     super::dos(cpu, |cpu| start(cpu, session));
@@ -710,7 +694,6 @@ pub fn start_waiting(cpu: &mut Cpu) -> bool {
 /// what 98 SE does with one whose creator ends first (#4169).
 pub fn session_ending(cpu: &mut Cpu) {
     let waiting = std::mem::take(&mut *cpu.bus.win32.dosvm.waiting);
-    *cpu.bus.win32.dosvm.polled = false;
     if waiting.is_empty() {
         return;
     }
@@ -771,8 +754,8 @@ pub fn session_ending(cpu: &mut Cpu) {
     cpu.batch.push_lines(&lines);
 }
 
-/// Start the DOS program `session` from the system's service or idle
-/// loop now running: the caller's context is kept, and it goes on when
+/// Start the DOS program `session` from the system's service, idle loop
+/// or program's code now running: the caller's context is kept, and it goes on when
 /// the program ends (`ended`).
 fn start(cpu: &mut Cpu, mut session: Session) {
     let ctx = Context::of(cpu);
@@ -922,6 +905,7 @@ crate::state_fields!(Session {
     directory,
     lent,
     dpmi_kb,
+    due,
 });
 crate::state_fields!(Machine {
     fpu,
@@ -934,6 +918,5 @@ crate::state_fields!(Machine {
 crate::state_fields!(State {
     pending,
     waiting,
-    polled,
     running
 });

@@ -53,6 +53,10 @@ fn audio_json(cpu: &Cpu) -> Value {
         "peak": cpu.bus.audio_peak,
         "peak_reset": "on_request",
         "underruns": cpu.bus.audio_underruns,
+        // Sound that came too late for the queue after a slow frame and
+        // was dropped: the pumps that dropped some, and its frames.
+        "drops": cpu.bus.host_frames.drops().0,
+        "dropped_frames": cpu.bus.host_frames.drops().1,
         "frames": cpu.bus.audio_frames(),
         "queued_frames": cpu.bus.audio_device.as_ref().map_or(0, |d| d.queued_frames()),
         "queue_growth_frames": cpu.bus.audio_feed.extra_frames(),

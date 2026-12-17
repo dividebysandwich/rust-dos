@@ -379,13 +379,23 @@ pub enum DesktopSize {
 impl DesktopSize {
     pub const ALL: [Self; 3] = [Self::Vga, Self::Svga, Self::Xga];
 
-    /// The desktop of `version` when `win32_desktop` isn't set: 640x480
-    /// for Windows 95, 800x600 for Windows 98 and 98 SE, whose games
-    /// more often ask for 800x600.
+    /// The desktop of `version` when `win32_desktop` isn't set: 800x600
+    /// under every version. It holds a 640x480 window with its frame, and
+    /// a window of 800x600 such as Das Geheimnis der Ringe's launcher,
+    /// which doesn't change the screen's size. A game that fills the
+    /// screen only in a 640x480 window sets `win32_desktop=640x480`.
+    ///
+    /// This departs from a fresh install on purpose, a maintainer's
+    /// choice (#4363 for Windows 95, #4081 for 98 and 98 SE): Windows 95
+    /// OSR2.5 and 98 SE start at 640x480 (fixtures/probe-desktop-size,
+    /// fixtures/probe-display-dpi-registry). Set to 800x600, Windows 95
+    /// gives a program that size where the built-in Windows does: in the
+    /// screen's metrics, GetDeviceCaps' HORZRES and VERTRES, the desktop
+    /// window and DirectDraw's mode. It takes its taskbar off the work
+    /// area, which the built-in Windows, with no taskbar, doesn't.
     pub const fn for_version(version: WindowsVersion) -> Self {
         match version {
-            WindowsVersion::Win95 => Self::Vga,
-            WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
+            WindowsVersion::Win95 | WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
         }
     }
 

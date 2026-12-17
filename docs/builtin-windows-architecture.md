@@ -173,7 +173,10 @@ the caller's stack and return with ESP and EBP moved, leaving the
 registers and stack as Windows' ten do. It has been code since the DLL
 had it, so no state holds a trap for it, and its Rust function is
 `stubs::never_a_trap`, which ends the program as a call of an unknown
-function does.
+function does. `_chkesp`, which code built with `/GZ` calls with the
+flags of a check of ESP, is code for the same reason as `_ftol`, and
+because it raises its breakpoint in the program's own context, with
+the frame Windows 98 SE's builds.
 
 Code that needs the DLL's variables is `Conv::CodeVars`: its `Fixup`s
 name the places in the code that hold a variable's address, which the
@@ -397,18 +400,27 @@ against that DLL's results in `undname_vc6.txt`).
   answer for such a drive is 512 MB to 1 GB, in the 16-bit counts of
   INT 21h AH=36h and a FAT16 disk's 16 KB clusters, too little for some
   setups that check the space they need.
-- `GetVersion` and `GetVersionEx` say Windows 95 (4.0.950, platform 1),
-  or with `win32_version=98` Windows 98 (4.10.1998) and with
+- `GetVersion` and `GetVersionEx` say Windows 95 (4.0.950, platform 1), or
+  with `win32_version=98` Windows 98 (4.10.1998) and with
   `win32_version=98se` Windows 98 SE (4.10.2222, " A "), as do the
-  registry's version values and MSVCRT's `_osver`. Under 98 the built-in
-  DLLs also export the functions Windows 98 added that games use
+  registry's version values and MSVCRT's `_osver`. Internet Explorer's key
+  (`HKLM\Software\Microsoft\Internet Explorer`) follows the setting too,
+  over `C:\REGISTRY.REG`: Windows 95 OSR2.5's Internet Explorer 4
+  (4.72.2106.8) under 95 and Windows 98 SE's Internet Explorer 5
+  (5.00.2614.3500) under 98 SE (`fixtures/probe-ie-version`), and 98 SE's
+  under 98 too, which no probe covers (#4333), all from English editions
+  (#4335). A key a program changed stays, unless it has none of `Version`,
+  `IVer` and `Build`, which gets the seed back, or holds all of the other
+  setting's values and none of the names only this setting's have, which
+  gets this setting's (#4334). Under 95 the built-in Windows still has none
+  of the DLLs that OSR2.5's Internet Explorer 4 brings. Under 98 the
+  built-in DLLs also export the functions Windows 98 added that games use
   (`version.rs` lists them: USER32's monitor functions, `AnimateWindow`,
   `GetCursorInfo`, KERNEL32's `IsDebuggerPresent`,
-  `InterlockedCompareExchange`, `GetFileAttributesExA`,
-  `GetLongPathNameA` and others); under 95 a program that imports one
-  doesn't load, as on Windows 95, and `GetProcAddress` doesn't find it.
-  The setting is read when the first process starts, and kept in save
-  states.
+  `InterlockedCompareExchange`, `GetFileAttributesExA`, `GetLongPathNameA`
+  and others); under 95 a program that imports one doesn't load, as on
+  Windows 95, and `GetProcAddress` doesn't find it. The setting is read when
+  the first process starts, and kept in save states.
 - The system locale is `win32_locale`'s (`nls.rs`): US English by
   default, or one of the other European language editions of Windows
   98 (31 locales of code pages 1250 to 1254 and 1257). One table gives
@@ -503,7 +515,7 @@ against that DLL's results in `undname_vc6.txt`).
 
 All output goes through the emulated video hardware (`screen.rs`):
 
-- **GDI and windows**: one desktop in a mode of the display adapter: 640x480
+- **GDI and windows**: one desktop in a mode of the display adapter: 800x600
   at 32 bits a pixel on a VESA card, and at 16 on a Banshee or Voodoo3,
   which use the card's own modes, set through its registers as 3dfx's driver
   set them. Windows are drawn into it. The raster fonts are drawn from the
