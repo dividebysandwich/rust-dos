@@ -1334,7 +1334,7 @@ fn paint_group(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, style: u32) {
 /// `control.button.state` when `extra.len() >= 2`, a non-zero value there can
 /// only come from an older save state.
 pub(crate) fn mend_extra_state(w32: &mut crate::win32::Win32) {
-    for w in w32.user.windows.values_mut() {
+    for w in w32.user.windows.iter_mut().flatten() {
         if w.extra.len() >= 2 && w.control.button.state != 0 {
             if w.extra[0..2] == [0, 0] {
                 w.extra[0..2].copy_from_slice(&(w.control.button.state as u16).to_le_bytes());
