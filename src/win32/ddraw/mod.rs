@@ -894,6 +894,7 @@ pub const DDERR_NORASTEROPHW: u32 = dderr(280);
 pub const DDERR_NOTEXTUREHW: u32 = dderr(330);
 pub const DDERR_OUTOFVIDEOMEMORY: u32 = dderr(380);
 pub const DDERR_SURFACEALREADYATTACHED: u32 = dderr(410);
+pub const DDERR_SURFACENOTATTACHED: u32 = dderr(460);
 pub const DDERR_SURFACEBUSY: u32 = dderr(430);
 pub const DDERR_SURFACELOST: u32 = dderr(450);
 pub const DDERR_UNSUPPORTED: u32 = com::E_NOTIMPL;

@@ -31,8 +31,9 @@ use super::{
     DDERR_NODC, DDERR_NOEXCLUSIVEMODE, DDERR_NOOVERLAYHW, DDERR_NOPALETTEATTACHED,
     DDERR_NOTAOVERLAYSURFACE, DDERR_NOTEXTUREHW, DDERR_NOTFLIPPABLE, DDERR_NOTFOUND,
     DDERR_NOTLOCKED, DDERR_OUTOFVIDEOMEMORY, DDERR_PRIMARYSURFACEALREADYEXISTS,
-    DDERR_SURFACEALREADYATTACHED, DDERR_SURFACEBUSY, DDERR_SURFACELOST, DDERR_WRONGMODE, Format,
-    Object, V_SURFACE1, V_SURFACE4, V_SURFACE7, display, palette, state, voodoo,
+    DDERR_SURFACEALREADYATTACHED, DDERR_SURFACEBUSY, DDERR_SURFACELOST, DDERR_SURFACENOTATTACHED,
+    DDERR_WRONGMODE, Format, Object, V_SURFACE1, V_SURFACE4, V_SURFACE7, display, palette, state,
+    voodoo,
 };
 use crate::cpu::Cpu;
 use crate::video::dxt;
@@ -347,7 +348,15 @@ impl Surface {
         } else {
             DDSD_PITCH
         };
-        if self.backbuffers > 0 {
+        // A chain that AddAttachedSurface made has no count on Windows
+        // 98 SE (`fixtures/probe-ddraw-attach-mipmap/`).
+        let complex = self.caps[0] & DDSCAPS_COMPLEX != 0;
+        let backbuffers = if complex || self.is_primary() {
+            self.backbuffers
+        } else {
+            0
+        };
+        if backbuffers > 0 {
             flags |= DDSD_BACKBUFFERCOUNT;
         }
         if self.caps[0] & DDSCAPS_MIPMAP != 0 {
@@ -368,7 +377,7 @@ impl Surface {
             height: self.height,
             width: self.width,
             pitch: self.pitch,
-            backbuffers: self.backbuffers,
+            backbuffers,
             mipmaps: if flags & DDSD_MIPMAPCOUNT != 0 {
                 self.mipmaps
             } else {
@@ -876,14 +885,16 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
     {
         display::show(cpu, 0);
     }
-    for &(other, held) in &s.attached {
-        // A back buffer it flipped with no longer does.
-        if s.caps[0] & DDSCAPS_FLIP != 0
-            && let Some(b) = surface(cpu, other)
-            && chained_back_buffer(b)
-        {
-            unchain(b);
-        }
+    // The buffers it flipped with no longer do, and let each other go.
+    let mut links = Vec::new();
+    let mut after = next_buffer(state(cpu), id);
+    while let Some(buffer) = after {
+        let link = take_link(cpu, buffer);
+        leave_chain(cpu, buffer, s.is_primary());
+        after = link.map(|l| l.0);
+        links.extend(link);
+    }
+    for &(_, held) in s.attached.iter().chain(&links) {
         if held != 0 {
             super::release(cpu, held);
         }
@@ -1621,8 +1632,14 @@ pub fn duplicate_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if s.is_primary() || s.root != 0 || !s.children.is_empty() {
         return Some(DDERR_CANTDUPLICATE);
     }
+    // Nothing is attached to the copy, and it is attached to nothing: it
+    // has no levels under it, and is in no flipping chain. On Windows 98
+    // SE it keeps the chain's caps, and has a mipmap count of 0
+    // (`fixtures/probe-ddraw-attach-mipmap/`).
     let copy = Surface {
         attached: Vec::new(),
+        backbuffers: 0,
+        mipmaps: 0,
         palette: 0,
         clipper: 0,
         dc: 0,
@@ -2127,19 +2144,103 @@ fn frame_held(cpu: &mut Cpu, until: u64) -> Option<u32> {
 
 // Attached surfaces.
 
-/// Whether `s` is a back buffer that AddAttachedSurface made part of a
-/// flipping chain: one of its own, outside a complex surface.
-fn chained_back_buffer(s: &Surface) -> bool {
-    s.root == 0
-        && s.caps[0] & (DDSCAPS_BACKBUFFER | DDSCAPS_FLIP) == DDSCAPS_BACKBUFFER | DDSCAPS_FLIP
+/// Whether `s` is a buffer behind the front one of a flipping chain that
+/// AddAttachedSurface made: one of its own, outside a complex surface.
+fn chained_buffer(s: &Surface) -> bool {
+    s.root == 0 && s.caps[0] & (DDSCAPS_FRONTBUFFER | DDSCAPS_FLIP) == DDSCAPS_FLIP
 }
 
-/// `b`, a back buffer of a flipping chain that AddAttachedSurface made,
-/// leaves it. A texture or a plain surface was no back buffer before.
-fn unchain(b: &mut Surface) {
-    b.caps[0] &= !DDSCAPS_FLIP;
-    if surface_kind(b).is_some() {
-        b.caps[0] &= !DDSCAPS_BACKBUFFER;
+/// The buffer after the surface `id` in a flipping chain that
+/// AddAttachedSurface made: the first of the buffers attached to it
+/// (`join`). None for a complex surface, whose buffers are its own, and
+/// for a chain's last one.
+fn next_buffer(st: &super::State, id: u32) -> Option<u32> {
+    let s = st.surface(id)?;
+    if s.caps[0] & DDSCAPS_FLIP == 0 || s.backbuffers == 0 || s.attached.iter().any(|a| a.1 == 0) {
+        return None;
+    }
+    let mut attached = s.attached.iter().map(|a| a.0);
+    attached.find(|&a| st.surface(a).is_some_and(chained_buffer))
+}
+
+/// Take the surface `id`'s link to the next buffer of its chain from it.
+fn take_link(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
+    let next = next_buffer(state(cpu), id)?;
+    let s = surface(cpu, id)?;
+    s.backbuffers = 0;
+    let i = s.attached.iter().position(|a| a.0 == next)?;
+    Some(s.attached.remove(i))
+}
+
+/// Make `link` the surface `id`'s link to the next buffer of its chain.
+/// Of the buffers behind the front one, only the first has
+/// DDSCAPS_BACKBUFFER.
+fn link(cpu: &mut Cpu, id: u32, link: (u32, u32)) {
+    let Some(s) = surface(cpu, id) else {
+        return;
+    };
+    let front = !chained_buffer(s);
+    s.attached.insert(0, link);
+    s.backbuffers = 1;
+    s.caps[0] |= DDSCAPS_FLIP;
+    if front {
+        s.caps[0] |= DDSCAPS_FRONTBUFFER;
+    }
+    if let Some(b) = surface(cpu, link.0) {
+        b.caps[0] &= !(DDSCAPS_FRONTBUFFER | DDSCAPS_BACKBUFFER);
+        b.caps[0] |= DDSCAPS_FLIP;
+        if front {
+            b.caps[0] |= DDSCAPS_BACKBUFFER;
+        }
+    }
+}
+
+/// Attach the surface `other_id` to `id`, which holds its interface
+/// `other`. With `flips` it goes into a flipping chain right after `id`,
+/// before the buffer that was there.
+fn join(cpu: &mut Cpu, id: u32, other_id: u32, other: u32, flips: bool) {
+    super::add_ref(cpu, other);
+    if flips {
+        let after = take_link(cpu, id);
+        link(cpu, id, (other_id, other));
+        if let Some(after) = after {
+            link(cpu, other_id, after);
+        }
+    } else if let Some(s) = surface(cpu, id) {
+        s.attached.push((other_id, other));
+    }
+    recount_levels(cpu, id);
+}
+
+/// The surface `id` is no buffer of a flipping chain any more. A texture
+/// or a plain surface is no back buffer after it, as on Windows 98 SE.
+/// One that flipped with the `primary` surface still is: the program made
+/// it with DDSCAPS_BACKBUFFER, without which it wouldn't flip when it is
+/// attached to a primary surface again (`add_attached_surface`).
+fn leave_chain(cpu: &mut Cpu, id: u32, primary: bool) {
+    if let Some(s) = surface(cpu, id) {
+        s.caps[0] &= !DDSCAPS_FLIP;
+        if !primary && surface_kind(s).is_some() {
+            s.caps[0] &= !DDSCAPS_BACKBUFFER;
+        }
+    }
+}
+
+/// The surface `back` leaves the flipping chain where it was after
+/// `before`, which takes the buffer after it, or has none any more.
+fn unchain(cpu: &mut Cpu, before: u32, back: u32) {
+    let after = take_link(cpu, back);
+    let mut primary = false;
+    if let Some(s) = surface(cpu, before) {
+        primary = s.is_primary();
+        s.backbuffers = 0;
+        if after.is_none() && !chained_buffer(s) {
+            s.caps[0] &= !(DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER);
+        }
+    }
+    leave_chain(cpu, back, primary);
+    if let Some(after) = after {
+        link(cpu, before, after);
     }
 }
 
@@ -2153,6 +2254,12 @@ fn surface_kind(s: &Surface) -> Option<u32> {
     [DDSCAPS_TEXTURE, DDSCAPS_OFFSCREENPLAIN]
         .into_iter()
         .find(|&kind| s.caps[0] & kind != 0)
+}
+
+/// Whether the program made `s` for a flipping chain, with
+/// DDSCAPS_FRONTBUFFER or DDSCAPS_BACKBUFFER, and it is in none yet.
+fn made_to_flip(s: &Surface) -> bool {
+    s.caps[0] & (DDSCAPS_FRONTBUFFER | DDSCAPS_BACKBUFFER) != 0 && s.caps[0] & DDSCAPS_FLIP == 0
 }
 
 /// How AddAttachedSurface joins `b` to `a`, both a texture or a plain
@@ -2181,14 +2288,20 @@ fn attach_kinds(a: &Surface, b: &Surface, has_level: bool) -> Option<bool> {
         return None;
     }
     if (a.caps[0] | b.caps[0]) & DDSCAPS_FLIP != 0 {
-        // A texture that flips already takes no third, and a plain
-        // surface does.
-        return (kind == Some(DDSCAPS_OFFSCREENPLAIN)).then_some(false);
+        // One that is in a chain already goes into no other, and a
+        // texture that flips takes no third, as a plain surface does.
+        if b.caps[0] & DDSCAPS_FLIP != 0 || kind == Some(DDSCAPS_TEXTURE) {
+            return None;
+        }
     }
-    // Flip swaps the surfaces' memory, which only fits another surface of
-    // the same depth, and the card swaps its own buffers. Windows marks
-    // two of different depths as flipping too.
-    Some(a.format.bits == b.format.bits && a.memory != MEM_CARD && b.memory != MEM_CARD)
+    // Flip swaps the surfaces' memory, so the two flip only when the
+    // pixels of one fit the other's, and the card swaps its own buffers.
+    // Windows marks two of different depths as flipping too. A mipmap's
+    // levels can share one block of video memory (`shares_block`), which
+    // has to stay with them, so a complex surface doesn't flip here.
+    let alone = |s: &Surface| s.root == 0 && s.children.is_empty();
+    let fits = a.format.bits == b.format.bits && dxt_format(&a.format) == dxt_format(&b.format);
+    Some(fits && alone(a) && alone(b) && a.memory != MEM_CARD && b.memory != MEM_CARD)
 }
 
 /// The mipmap `id` and the levels under it.
@@ -2200,10 +2313,20 @@ fn levels_from(cpu: &mut Cpu, id: u32) -> Vec<u32> {
     levels
 }
 
+/// The mipmaps that have the surface `id` as their next level. It can be
+/// under several.
+fn levels_above(cpu: &mut Cpu, id: u32) -> Vec<u32> {
+    let mut above = state(cpu).ids(|o| {
+        let s = o.surface.as_ref();
+        s.is_some_and(|s| s.attached.iter().any(|a| a.0 == id))
+    });
+    above.retain(|&top| super::d3d::texture::next_level(cpu, top) == Some(id));
+    above
+}
+
 /// The surface `id` has another level under it, or one less: if it is a
-/// mipmap, count its levels again, and those of each mipmap above it. A
-/// level can be under several mipmaps, and never under itself
-/// (`add_attached_surface`).
+/// mipmap, count its levels again, and those of each mipmap above it. No
+/// level is under itself (`add_attached_surface`), so this ends.
 fn recount_levels(cpu: &mut Cpu, id: u32) {
     let mut left = vec![id];
     while let Some(id) = left.pop() {
@@ -2217,10 +2340,7 @@ fn recount_levels(cpu: &mut Cpu, id: u32) {
             continue;
         }
         s.mipmaps = under + 1;
-        left.extend(state(cpu).ids(|o| {
-            let above = o.surface.as_ref();
-            above.is_some_and(|t| t.attached.iter().any(|a| a.0 == id))
-        }));
+        left.extend(levels_above(cpu, id));
     }
 }
 
@@ -2242,8 +2362,9 @@ pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if id == other_id {
         return Some(DDERR_CANNOTATTACHSURFACE);
     }
+    let kinds = surface_kind(&a).is_some() && surface_kind(&b).is_some();
+    let mipmaps = kinds && a.caps[0] & b.caps[0] & DDSCAPS_MIPMAP != 0;
     // A mipmap attached to its own level fails as any larger one does.
-    let mipmaps = a.caps[0] & b.caps[0] & DDSCAPS_MIPMAP != 0;
     if a.attached.iter().any(|x| x.0 == other_id)
         || !mipmaps && b.attached.iter().any(|x| x.0 == id)
     {
@@ -2255,28 +2376,24 @@ pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if super::version(vtable) >= 7 && !z {
         return Some(DDERR_CANNOTATTACHSURFACE);
     }
-    if surface_kind(&a).is_some() && surface_kind(&b).is_some() {
+    // Levels of one size could go round in a ring, which nothing that
+    // walks a mipmap would get out of.
+    if levels_from(cpu, other_id).contains(&id) {
+        return Some(DDERR_CANNOTATTACHSURFACE);
+    }
+    // One made as a back buffer is no front of others, and the card's
+    // own buffers flip by the rules below.
+    let to_back = made_to_flip(&a) && a.caps[0] & DDSCAPS_BACKBUFFER != 0;
+    let card = [&a, &b].iter().any(|s| s.memory == MEM_CARD);
+    let on_card = card && (made_to_flip(&a) || made_to_flip(&b));
+    if mipmaps || kinds && !to_back && !on_card {
         let has_level = super::d3d::texture::next_level(cpu, id).is_some();
         let Some(flips) = attach_kinds(&a, &b, has_level) else {
             return Some(DDERR_CANNOTATTACHSURFACE);
         };
-        // Levels of one size could go round in a ring, which nothing
-        // that walks a mipmap would get out of.
-        if mipmaps && levels_from(cpu, other_id).contains(&id) {
-            return Some(DDERR_CANNOTATTACHSURFACE);
-        }
-        super::add_ref(cpu, other);
-        if let Some(s) = surface(cpu, id) {
-            s.attached.push((other_id, other));
-            if flips {
-                s.caps[0] |= DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER;
-                s.backbuffers += 1;
-            }
-        }
-        if flips && let Some(s) = surface(cpu, other_id) {
-            s.caps[0] |= DDSCAPS_FLIP | DDSCAPS_BACKBUFFER;
-        }
-        recount_levels(cpu, id);
+        // The primary surface flips with one attached back buffer.
+        let flips = flips && !(a.caps[0] & DDSCAPS_FLIP != 0 && on_display(cpu, id));
+        join(cpu, id, other_id, other, flips);
         return Some(DD_OK);
     }
     // A depth buffer goes on a texture in video memory whatever the two
@@ -2316,17 +2433,7 @@ pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         && a.caps[0] & DDSCAPS_BACKBUFFER == 0
         && a.backbuffers == 0
         && (a.caps[0] & DDSCAPS_FRONTBUFFER != 0 || a.is_primary() && exclusive);
-    super::add_ref(cpu, other);
-    if let Some(s) = surface(cpu, id) {
-        s.attached.push((other_id, other));
-        if flips {
-            s.caps[0] |= DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER;
-            s.backbuffers += 1;
-        }
-    }
-    if flips && let Some(s) = surface(cpu, other_id) {
-        s.caps[0] |= DDSCAPS_FLIP;
-    }
+    join(cpu, id, other_id, other, flips);
     Some(DD_OK)
 }
 
@@ -2339,11 +2446,12 @@ pub fn delete_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Ok((_, other_id)) = surface_of(cpu, other) else {
         return Some(DDERR_INVALIDPARAMS);
     };
+    let flipped = next_buffer(state(cpu), id) == Some(other_id);
     let Some(s) = surface(cpu, id) else {
         return Some(DDERR_INVALIDOBJECT);
     };
     let Some(i) = s.attached.iter().position(|a| a.0 == other_id) else {
-        return Some(DDERR_CANNOTDETACHSURFACE);
+        return Some(DDERR_SURFACENOTATTACHED);
     };
     let (_, held) = s.attached[i];
     if held == 0 {
@@ -2351,21 +2459,8 @@ pub fn delete_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     s.attached.remove(i);
     // A back buffer attached to make a flipping chain leaves it.
-    let front = s.caps[0] & DDSCAPS_FLIP != 0;
-    let flipped = front
-        && state(cpu)
-            .surface(other_id)
-            .is_some_and(chained_back_buffer);
     if flipped {
-        if let Some(s) = surface(cpu, id) {
-            s.backbuffers = s.backbuffers.saturating_sub(1);
-            if s.backbuffers == 0 {
-                s.caps[0] &= !(DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER);
-            }
-        }
-        if let Some(b) = surface(cpu, other_id) {
-            unchain(b);
-        }
+        unchain(cpu, id, other_id);
     }
     recount_levels(cpu, id);
     super::release(cpu, held);
@@ -2441,26 +2536,19 @@ fn flip_waits(vtable: usize, flags: u32) -> bool {
 fn chain(cpu: &mut Cpu, front: u32) -> Vec<u32> {
     let mut list = vec![front];
     let mut at = front;
-    loop {
-        let st = &*state(cpu);
-        // The next buffer: the complex surface's own, or a back buffer
-        // attached to make the chain (AddAttachedSurface).
-        let next = st.surface(at).and_then(|s| {
-            let own = s.attached.iter().find(|a| a.1 == 0);
-            own.or_else(|| {
-                s.attached
-                    .iter()
-                    .find(|a| st.surface(a.0).is_some_and(chained_back_buffer))
-            })
-            .map(|a| a.0)
-        });
-        match next {
-            Some(next) if !list.contains(&next) => {
-                list.push(next);
-                at = next;
-            }
-            _ => break,
-        }
+    let st = &*state(cpu);
+    // A complex surface's buffers are each attached to the one before,
+    // as those that AddAttachedSurface made a chain of are.
+    let own = |id| {
+        let s = st.surface(id)?;
+        s.attached.iter().find(|a| a.1 == 0).map(|a| a.0)
+    };
+    while let Some(next) = own(at)
+        .or_else(|| next_buffer(st, at))
+        .filter(|next| !list.contains(next))
+    {
+        list.push(next);
+        at = next;
     }
     list
 }
@@ -2495,13 +2583,25 @@ pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let Ok((_, t)) = surface_of(cpu, target) else {
             return Some(DDERR_INVALIDPARAMS);
         };
-        if t == id || !list.contains(&t) {
+        if t == id {
             return Some(DDERR_INVALIDPARAMS);
+        }
+        if !list.contains(&t) {
+            return Some(DDERR_NOTFLIPPABLE);
         }
         Some(t)
     } else {
         None
     };
+    // Surfaces attached to each other are restored one by one. With one
+    // still lost, the flip would give its missing memory to another,
+    // which isn't marked as lost.
+    let lost = list
+        .iter()
+        .any(|&m| state(cpu).surface(m).is_some_and(|s| s.lost.get()));
+    if lost {
+        return Some(DDERR_SURFACELOST);
+    }
     let busy = list
         .iter()
         .any(|&m| state(cpu).surface(m).is_some_and(|s| s.locked || s.dc != 0));
@@ -3202,10 +3302,18 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // (Demolition Racer's track). Windows lets it take another size too
     // (Wine's `test_set_surface_desc`, `todo_wine`); here, as in Wine, it
     // can't, since Load, the HALs and Flip take the chain's surfaces to
-    // keep their sizes (#2207).
-    let complex = s.root != 0 || !s.children.is_empty();
-    if complex && (width, height, format) != (s.width, s.height, s.format) {
-        return Some(DDERR_INVALIDPARAMS);
+    // keep their sizes (#2207). One in a flipping chain or a mipmap that
+    // AddAttachedSurface made can't on Windows 98 SE either
+    // (`fixtures/probe-ddraw-attach-mipmap/`).
+    if (width, height, format) != (s.width, s.height, s.format) {
+        if s.root != 0 || !s.children.is_empty() {
+            return Some(DDERR_INVALIDPARAMS);
+        }
+        let flips = s.caps[0] & DDSCAPS_FLIP != 0;
+        let level = super::d3d::texture::next_level(cpu, id).is_some();
+        if flips || level || !levels_above(cpu, id).is_empty() {
+            return Some(DDERR_INVALIDCAPS);
+        }
     }
     // A compressed surface's pitch is the size of its blocks, which
     // DDSD_PITCH doesn't set.
@@ -3496,6 +3604,128 @@ crate::state_fields!(Surface {
 #[cfg(test)]
 #[path = "heap_tests.rs"]
 mod heap_tests;
+
+#[cfg(test)]
+mod attach_tests {
+    use super::*;
+
+    const PLAIN: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_OFFSCREENPLAIN;
+    const TEXTURE: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE;
+    const MIPMAP: u32 = TEXTURE | DDSCAPS_MIPMAP;
+
+    /// A 64x64 surface in system memory, as CreateSurface makes it.
+    fn made(caps: u32) -> Surface {
+        Surface {
+            caps: [caps, 0, 0, 0],
+            width: 64,
+            height: 64,
+            format: rgb_format(16),
+            memory: MEM_SYSTEM,
+            mipmaps: u32::from(caps & DDSCAPS_MIPMAP != 0),
+            ..Surface::default()
+        }
+    }
+
+    fn add(cpu: &mut Cpu, surface: Surface) -> u32 {
+        let object = Object {
+            surface: Some(surface),
+            ..Object::default()
+        };
+        super::super::add_object(cpu, object)
+    }
+
+    /// The surface `other` attached to `id`, its interface not a real
+    /// one.
+    fn link(cpu: &mut Cpu, id: u32, other: u32) {
+        surface(cpu, id).unwrap().attached.push((other, 1));
+        recount_levels(cpu, id);
+    }
+
+    /// Two mipmaps attached to each other, where neither is a level of
+    /// the other: a cube map's face isn't one of a plain mipmap. The
+    /// count went round between them for good.
+    #[test]
+    fn counting_levels_ends_where_mipmaps_hold_each_other() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut face = made(MIPMAP);
+        face.caps[1] = DDSCAPS2_CUBEMAP | DDSCAPS2_CUBEMAP_POSITIVEX;
+        let face = add(&mut cpu, face);
+        let mipmap = add(&mut cpu, made(MIPMAP));
+        link(&mut cpu, face, mipmap);
+        link(&mut cpu, mipmap, face);
+        for id in [face, mipmap] {
+            assert_eq!(surface(&mut cpu, id).unwrap().mipmaps, 1);
+        }
+    }
+
+    /// Flip swaps the memory of the two surfaces, so a mipmap whose
+    /// levels can lie in its block of memory doesn't flip with another
+    /// texture, and nor do two whose pixels don't fit each other's.
+    #[test]
+    fn textures_flip_only_where_their_memory_can_be_swapped() {
+        let texture = made(TEXTURE);
+        let flips = |a: &Surface, b: &Surface| attach_kinds(a, b, false);
+        assert_eq!(flips(&texture, &texture), Some(true));
+        let top = Surface {
+            children: vec![9],
+            ..made(MIPMAP)
+        };
+        let level = Surface {
+            root: 9,
+            ..made(MIPMAP)
+        };
+        let deeper = Surface {
+            format: rgb_format(32),
+            ..made(TEXTURE)
+        };
+        for other in [top, level, deeper] {
+            assert_eq!(flips(&texture, &other), Some(false));
+            assert_eq!(flips(&other, &texture), Some(false));
+        }
+        // One that flips already: a texture takes no third, and a plain
+        // surface does. It goes into no other chain.
+        for (caps, third) in [(TEXTURE, None), (PLAIN, Some(true))] {
+            let front = made(caps | DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER);
+            assert_eq!(flips(&front, &made(caps)), third);
+            assert_eq!(flips(&made(caps), &front), None);
+        }
+    }
+
+    /// A surface flips with its own back buffer alone, whatever else is
+    /// attached to it, and the two have the caps they had before once
+    /// they are apart: a back buffer of a primary surface was made as
+    /// one.
+    #[test]
+    fn a_chain_is_the_front_buffer_and_its_own_back_buffer() {
+        for primary in [false, true] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let front_caps = match primary {
+                true => DDSCAPS_PRIMARYSURFACE,
+                false => PLAIN,
+            };
+            let front = Surface {
+                backbuffers: 1,
+                ..made(front_caps | DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER)
+            };
+            let front = add(&mut cpu, front);
+            let back = made(PLAIN | DDSCAPS_FLIP | DDSCAPS_BACKBUFFER);
+            let others = add(&mut cpu, back.clone());
+            let back = add(&mut cpu, back);
+            link(&mut cpu, front, back);
+            link(&mut cpu, front, others);
+            assert_eq!(chain(&mut cpu, front), [front, back]);
+            // The back buffer is attached to one that is no front.
+            let third = add(&mut cpu, made(PLAIN));
+            link(&mut cpu, third, back);
+            assert_eq!(next_buffer(state(&mut cpu), third), None);
+            unchain(&mut cpu, front, back);
+            assert_eq!(next_buffer(state(&mut cpu), front), None);
+            assert_eq!(surface(&mut cpu, front).unwrap().caps[0], front_caps);
+            let kept = if primary { DDSCAPS_BACKBUFFER } else { 0 };
+            assert_eq!(surface(&mut cpu, back).unwrap().caps[0], PLAIN | kept);
+        }
+    }
+}
 
 #[cfg(test)]
 mod is_lost_tests {

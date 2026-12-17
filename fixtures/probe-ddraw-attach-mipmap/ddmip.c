@@ -525,6 +525,280 @@ static void palettes(int complex)
         }
 }
 
+/* Each surface's depth, pitch, first pixel (a word) and caps. */
+static void state_of(int n)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        DDSURFACEDESC d;
+        HRESULT hr;
+        zero(&d, sizeof d);
+        d.dwSize = sizeof d;
+        hr = IDirectDrawSurface_Lock(s[i], NULL, &d, DDLOCK_WAIT, NULL);
+        if (FAILED(hr)) {
+            put("  %d: Lock %08X\r\n", i + 1, hr);
+            continue;
+        }
+        put("  %d: %dx%d, %d bits, pitch %d, pixel %04X, caps %08X, back buffers %d\r\n", i + 1,
+            d.dwWidth, d.dwHeight, d.ddpfPixelFormat.dwRGBBitCount, d.lPitch,
+            *(WORD *)d.lpSurface, d.ddsCaps.dwCaps,
+            d.dwFlags & DDSD_BACKBUFFERCOUNT ? d.dwBackBufferCount : -1);
+        IDirectDrawSurface_Unlock(s[i], NULL);
+    }
+}
+
+static void flip(const char *what, int from, IDirectDrawSurface *to, int n)
+{
+    HRESULT hr;
+    put("Flip %s:", what);
+    hr = IDirectDrawSurface_Flip(s[from], to, DDFLIP_WAIT);
+    put(" %08X\r\n", hr);
+    state_of(n);
+}
+
+static void four(DWORD caps, int fmt0, int fmt1)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        s[i] = make(64, 64, i ? fmt1 : fmt0, caps, 0);
+        if (s[i])
+            fill8(s[i], (BYTE)(0x11 * (i + 1)));
+    }
+}
+
+static void gone(int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (s[i])
+            put("release %d: %d\r\n", i + 1, IDirectDrawSurface_Release(s[i]));
+}
+
+static void detach(const char *what, IDirectDrawSurface *a, IDirectDrawSurface *b)
+{
+    HRESULT hr;
+    put("%s:", what);
+    hr = IDirectDrawSurface_DeleteAttachedSurface(a, 0, b);
+    put(" %08X\r\n", hr);
+}
+
+/* Chains of three and four attached surfaces, how Flip turns them, and
+   what is left when one is detached. */
+static void longer(DWORD caps)
+{
+    put("-- chains of 64x64 surfaces with caps %08X\r\n", caps);
+    four(caps, R565, R565);
+    attach("1 <- 2", s[0], s[1]);
+    attach("2 <- 3", s[1], s[2]);
+    state_of(3);
+    flip("1", 0, 0, 3);
+    flip("1", 0, 0, 3);
+    flip("1 to 3", 0, s[2], 3);
+    flip("2", 1, 0, 3);
+    detach("detach 3 from 2", s[1], s[2]);
+    state_of(3);
+    flip("1", 0, 0, 3);
+    gone(4);
+    put("- two under one\r\n");
+    four(caps, R565, R565);
+    attach("1 <- 2", s[0], s[1]);
+    attach("1 <- 3", s[0], s[2]);
+    state_of(3);
+    flip("1", 0, 0, 3);
+    flip("1", 0, 0, 3);
+    attach("1 <- 4", s[0], s[3]);
+    state_of(4);
+    flip("1", 0, 0, 4);
+    detach("detach 2 from 1", s[0], s[1]);
+    detach("detach 2 from 3", s[2], s[1]);
+    detach("detach 4 from 1", s[0], s[3]);
+    state_of(4);
+    flip("1", 0, 0, 4);
+    flip("4", 3, 0, 4);
+    gone(4);
+    put("- the pair 2 <- 3 under 1\r\n");
+    four(caps, R565, R565);
+    attach("2 <- 3", s[1], s[2]);
+    attach("1 <- 2", s[0], s[1]);
+    state_of(3);
+    flip("1", 0, 0, 3);
+    detach("detach 2 from 1", s[0], s[1]);
+    state_of(3);
+    flip("2", 1, 0, 3);
+    gone(4);
+}
+
+/* Two surfaces of different depths. */
+static void depths(DWORD caps)
+{
+    put("-- 64x64 surfaces of two depths with caps %08X\r\n", caps);
+    four(caps, P8, R565);
+    attach("8 bits <- 16 bits", s[0], s[1]);
+    state_of(2);
+    flip("1", 0, 0, 2);
+    flip("1", 0, 0, 2);
+    gone(4);
+    four(caps, R565, P8);
+    attach("16 bits <- 8 bits", s[0], s[1]);
+    state_of(2);
+    flip("1", 0, 0, 2);
+    gone(4);
+    /* DirectX 6.1 makes no plain surface of 4444 here. */
+    four(caps, R565, A4444);
+    if (s[1]) {
+        attach("565 <- 4444", s[0], s[1]);
+        state_of(2);
+        flip("1", 0, 0, 2);
+    }
+    gone(4);
+}
+
+/* A complex mipmap and a texture of its size, and the mipmap's level. */
+static void complexes(void)
+{
+    HRESULT hr;
+    put("-- a complex mipmap (1, its level 3) and a texture (2)\r\n");
+    s[0] = make(64, 64, R565, MIP, 2);
+    s[1] = make(64, 64, R565, TEX, 0);
+    s[2] = next(s[0], DDSCAPS_TEXTURE | DDSCAPS_MIPMAP, &hr);
+    s[3] = make(32, 32, R565, TEX, 0);
+    fill(s[0], 0x1111);
+    fill(s[1], 0x2222);
+    fill(s[2], 0x3333);
+    fill(s[3], 0x4444);
+    attach("1 <- 2", s[0], s[1]);
+    state_of(3);
+    flip("1", 0, 0, 3);
+    walk(s[0]);
+    attach("3 <- 32x32 texture 4", s[2], s[3]);
+    state_of(4);
+    flip("3", 2, 0, 4);
+    flip("3", 2, 0, 4);
+    detach("detach 4 from 3", s[2], s[3]);
+    detach("detach 2 from 1", s[0], s[1]);
+    state_of(4);
+    /* The level goes before the mipmap that it belongs to. */
+    IDirectDrawSurface_Release(s[2]);
+    s[2] = 0;
+    gone(4);
+    s[0] = make(64, 64, R565, TEX, 0);
+    s[1] = make(64, 64, R565, MIP, 2);
+    fill(s[0], 0x1111);
+    fill(s[1], 0x2222);
+    attach("a texture 1 <- a complex mipmap 2", s[0], s[1]);
+    state_of(2);
+    flip("1", 0, 0, 2);
+    detach("detach 2 from 1", s[0], s[1]);
+    state_of(2);
+    gone(2);
+}
+
+/* DuplicateSurface of surfaces that have others attached. */
+static void duplicate(const char *what, IDirectDrawSurface *a)
+{
+    IDirectDrawSurface *copy = 0;
+    HRESULT hr;
+    put("DuplicateSurface of %s:", what);
+    hr = IDirectDraw_DuplicateSurface(dd, a, &copy);
+    put(" %08X\r\n", hr);
+    if (copy) {
+        say("copy", copy);
+        walk(copy);
+        IDirectDrawSurface_Release(copy);
+    }
+}
+
+static void duplicates(void)
+{
+    int i;
+    put("-- DuplicateSurface\r\n");
+    chain4(R565);
+    duplicate("an attached chain's top", s[0]);
+    duplicate("its second level", s[1]);
+    for (i = 0; i < 4; i++)
+        IDirectDrawSurface_Release(s[i]);
+    four(PLAIN, R565, R565);
+    attach("1 <- 2", s[0], s[1]);
+    duplicate("1", s[0]);
+    duplicate("2", s[1]);
+    gone(4);
+}
+
+/* SetSurfaceDesc of another size on attached surfaces. */
+static void resize(const char *what, IDirectDrawSurface *a, int w, int h)
+{
+    static WORD memory[128 * 128];
+    IDirectDrawSurface3 *a3 = 0;
+    DDSURFACEDESC d;
+    HRESULT hr;
+    IDirectDrawSurface_QueryInterface(a, &IID_IDirectDrawSurface3, &a3);
+    put("SetSurfaceDesc of %s to %dx%d:", what, w, h);
+    zero(&d, sizeof d);
+    d.dwSize = sizeof d;
+    d.dwFlags = DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH | DDSD_LPSURFACE | DDSD_PIXELFORMAT;
+    d.dwWidth = w;
+    d.dwHeight = h;
+    d.lPitch = w * 2;
+    d.lpSurface = memory;
+    format(&d.ddpfPixelFormat, R565);
+    hr = a3 ? IDirectDrawSurface3_SetSurfaceDesc(a3, &d, 0) : E_NOINTERFACE;
+    put(" %08X\r\n", hr);
+    if (a3)
+        IDirectDrawSurface3_Release(a3);
+}
+
+static void resizes(void)
+{
+    put("-- SetSurfaceDesc\r\n");
+    four(PLAIN, R565, R565);
+    resize("a plain surface", s[3], 32, 32);
+    attach("1 <- 2", s[0], s[1]);
+    resize("2", s[1], 32, 32);
+    state_of(2);
+    flip("1", 0, 0, 2);
+    gone(4);
+    four(MIP, R565, R565);
+    attach("mipmaps 1 <- 2", s[0], s[1]);
+    resize("2", s[1], 32, 32);
+    resize("2", s[1], 128, 128);
+    resize("1", s[0], 16, 16);
+    state_of(2);
+    walk(s[0]);
+    gone(4);
+}
+
+/* Surfaces made with DDSCAPS_FRONTBUFFER or DDSCAPS_BACKBUFFER. */
+static void made_to_flip(DWORD where)
+{
+    static const DWORD caps[] = {0, DDSCAPS_FRONTBUFFER, DDSCAPS_BACKBUFFER,
+                                 DDSCAPS_FRONTBUFFER | DDSCAPS_FLIP,
+                                 DDSCAPS_BACKBUFFER | DDSCAPS_FLIP};
+    int i, j;
+    put("-- made as front and back buffers, caps %08X\r\n", where);
+    for (i = 0; i < 5; i++)
+        for (j = 0; j < 5; j++) {
+            if (!i && !j)
+                continue;
+            s[0] = make(64, 64, R565, where | caps[i], 0);
+            s[1] = make(64, 64, R565, where | caps[j], 0);
+            if (s[0] && s[1]) {
+                fill(s[0], 0x1111);
+                fill(s[1], 0x2222);
+                put("%X", caps[i]);
+                put(" <- %X", caps[j]);
+                attach("", s[0], s[1]);
+                state_of(2);
+                flip("1", 0, 0, 2);
+                detach("detach", s[0], s[1]);
+                state_of(2);
+            }
+            if (s[0])
+                IDirectDrawSurface_Release(s[0]);
+            if (s[1])
+                IDirectDrawSurface_Release(s[1]);
+        }
+}
+
 /* The same pairs through IDirectDrawSurface4 and IDirectDrawSurface7. */
 static void newer(void)
 {
@@ -604,6 +878,18 @@ void start(void)
         newer();
         /* Two mipmaps of one size, each under the other, are left out:
            the second AddAttachedSurface never returned there. */
+        longer(PLAIN);
+        longer(TEX);
+        longer(VID);
+        depths(PLAIN);
+        depths(TEX);
+        complexes();
+        duplicates();
+        resizes();
+        made_to_flip(SYS);
+        made_to_flip(PLAIN);
+        made_to_flip(TEX);
+        made_to_flip(VID);
     }
     put("done\r\n");
     CloseHandle(log);

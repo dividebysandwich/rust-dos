@@ -284,6 +284,7 @@ const DD_WAIT_FOR_VERTICAL_BLANK: u32 = 22;
 const S_QUERY_INTERFACE: u32 = 0;
 const S_ADD_ATTACHED_SURFACE: u32 = 3;
 const S_BLT: u32 = 5;
+const S_DELETE_ATTACHED_SURFACE: u32 = 8;
 const S_FLIP: u32 = 11;
 const S_GET_ATTACHED_SURFACE: u32 = 12;
 const S_GET_CAPS: u32 = 14;
@@ -1204,8 +1205,9 @@ fn a_32_bit_surfaces_dc_has_a_bi_rgb_section_with_no_bit_fields() {
 /// its flip chain: a pixel written to the back buffer and a flip of the
 /// primary that shows it. The back buffer has `back_caps` besides
 /// DDSCAPS_BACKBUFFER. The two surfaces' caps go to CAPS after the
-/// attach.
-fn attached_back_buffer_program(back_caps: u32) -> (Vec<u8>, u32) {
+/// attach. With `again` the back buffer was detached before and is
+/// attached for the second time.
+fn attached_back_buffer_program(back_caps: u32, again: bool) -> (Vec<u8>, u32) {
     let mut d = data();
     desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
     let back_desc = DESC + 0x70;
@@ -1251,6 +1253,11 @@ fn attached_back_buffer_program(back_caps: u32) -> (Vec<u8>, u32) {
             &[Arg::At(back_desc), Arg::At(BACK), Arg::I(0)],
         )?;
         c.com(a, l, FRONT, S_ADD_ATTACHED_SURFACE, &[Arg::Val(BACK)])?;
+        if again {
+            let detach = [Arg::I(0), Arg::Val(BACK)];
+            c.com(a, l, FRONT, S_DELETE_ATTACHED_SURFACE, &detach)?;
+            c.com(a, l, FRONT, S_ADD_ATTACHED_SURFACE, &[Arg::Val(BACK)])?;
+        }
         c.com(a, l, FRONT, S_GET_CAPS, &[Arg::At(CAPS)])?;
         c.com(a, l, BACK, S_GET_CAPS, &[Arg::At(CAPS + 4)])?;
         c.com(
@@ -1270,7 +1277,7 @@ fn attached_back_buffer_program(back_caps: u32) -> (Vec<u8>, u32) {
 
 #[test]
 fn a_back_buffer_attached_to_the_primary_surface_flips_with_it() {
-    let (program, data) = attached_back_buffer_program(0);
+    let (program, data) = attached_back_buffer_program(0, false);
     let mut cpu = machine("attached_back_buffer", program);
     run_until_done(&mut cpu, data);
     assert_eq!(results(&mut cpu, data, 12)[1..], [0; 11]);
@@ -1289,9 +1296,21 @@ fn a_back_buffer_attached_to_the_primary_surface_flips_with_it() {
     assert_eq!(cpu.bus.vbe.vram[start..start + 4], [0x11, 0x22, 0x33, 0x44]);
 }
 
+/// A back buffer made as a plain surface too stays one that a primary
+/// surface flips with when it is detached.
+#[test]
+fn a_detached_back_buffer_flips_when_it_is_attached_again() {
+    let (program, data) = attached_back_buffer_program(DDSCAPS_OFFSCREENPLAIN, true);
+    let mut cpu = machine("attached_again", program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 14)[1..], [0; 13]);
+    let start = cpu.bus.vbe.start as usize;
+    assert_eq!(cpu.bus.vbe.vram[start..start + 4], [0x11, 0x22, 0x33, 0x44]);
+}
+
 #[test]
 fn a_back_buffer_in_system_memory_doesnt_flip_with_the_primary_surface() {
-    let (program, data) = attached_back_buffer_program(DDSCAPS_SYSTEMMEMORY);
+    let (program, data) = attached_back_buffer_program(DDSCAPS_SYSTEMMEMORY, false);
     let mut cpu = machine("attached_system_back_buffer", program);
     run_until_done(&mut cpu, data);
     // The attach works, but the screen can't show system memory, so
@@ -5454,6 +5473,211 @@ fn surfaces_attach_by_their_kind_size_and_memory() {
         let (hr, ..) = attach("attach_refused", made(a, size_a), made(b, size_b));
         assert_eq!(hr, DDERR_CANNOTATTACHSURFACE, "{a:X} {b:X}");
     }
+}
+
+/// A call on the surfaces of `attach_calls`, each named by its place in
+/// the list.
+#[derive(Clone, Copy)]
+enum On {
+    /// AddAttachedSurface of the second surface to the first.
+    Attach(u32, u32),
+    /// DeleteAttachedSurface of the second surface from the first.
+    Detach(u32, u32),
+    Flip(u32),
+    /// IDirectDrawSurface4, whose result comes first, and its
+    /// SetSurfaceDesc, with the program's memory 4 pixels wide.
+    Narrow(u32),
+}
+
+/// Make the surfaces `made`, at most four, and call `calls` on them: the
+/// result of each call, and the caps and the mipmap count that
+/// GetSurfaceDesc gives of each surface after them.
+fn attach_calls(test: &str, made: &[Made], calls: &[On]) -> (Vec<u32>, Vec<[u32; 2]>) {
+    const MADE: u32 = 0x900;
+    const SAYS: u32 = 0xB00;
+    const MEMORY: u32 = 0xD00;
+    let slot = |i: u32| FRONT + 4 * i;
+    let count = made.len() as u32;
+    let mut d = data();
+    d.resize(0xD80, 0);
+    for (i, &(caps, w, h, format)) in (0..).zip(made) {
+        rgb_desc(&mut d, MADE + 0x80 * i, format, w, h);
+        put32(&mut d, MADE + 0x80 * i + 0x68, caps);
+        put32(&mut d, SAYS + 0x80 * i, 108);
+    }
+    put32(&mut d, MEMORY, 124);
+    let flags = DDSD_LPSURFACE | DDSD_WIDTH | DDSD_PITCH;
+    put32(&mut d, MEMORY + 0x04, flags);
+    put32(&mut d, MEMORY + 0x0C, 4);
+    put32(&mut d, MEMORY + 0x10, 8);
+    put(&mut d, IID, &IID_IDIRECTDRAWSURFACE4);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        a.mov(dword_ptr(l.at(MEMORY + 0x24)), l.at(PIXELS) as u32)?;
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        for i in 0..count {
+            let args = [Arg::At(MADE + 0x80 * i), Arg::At(slot(i)), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        }
+        for &call in calls {
+            match call {
+                On::Attach(to, other) => {
+                    let args = [Arg::Val(slot(other))];
+                    c.com(a, l, slot(to), S_ADD_ATTACHED_SURFACE, &args)?;
+                }
+                On::Detach(from, other) => {
+                    let args = [Arg::I(0), Arg::Val(slot(other))];
+                    c.com(a, l, slot(from), S_DELETE_ATTACHED_SURFACE, &args)?;
+                }
+                On::Flip(front) => {
+                    c.com(a, l, slot(front), S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+                }
+                On::Narrow(surface) => {
+                    let query = [Arg::At(IID), Arg::At(QUERIED)];
+                    c.com(a, l, slot(surface), S_QUERY_INTERFACE, &query)?;
+                    let set = [Arg::At(MEMORY), Arg::I(0)];
+                    c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+                }
+            }
+        }
+        for i in 0..count {
+            let args = [Arg::At(SAYS + 0x80 * i)];
+            c.com(a, l, slot(i), S_GET_SURFACE_DESC, &args)?;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    let made_by = 3 + count;
+    let narrowed = calls.iter().filter(|c| matches!(c, On::Narrow(_))).count();
+    let called = (calls.len() + narrowed) as u32;
+    let r = results(&mut cpu, data, made_by + called + count);
+    let (before, r) = r.split_at(made_by as usize);
+    let (called, after) = r.split_at(called as usize);
+    let others = [&before[1..], after].concat();
+    assert!(others.iter().all(|&hr| hr == 0), "{before:X?} {after:X?}");
+    let says = |i: u32| [0x68, 0x18].map(|field| peek(&cpu, data + SAYS + 0x80 * i + field));
+    (called.to_vec(), (0..count).map(says).collect())
+}
+
+/// Each mipmap counts the levels from itself down, however far below it
+/// one is attached or detached. One takes a single level under it.
+#[test]
+fn attached_levels_are_counted_up_to_the_top() {
+    let made = [64, 32, 16, 8].map(|size| (SYSTEM_MIPMAP, size, size, R5G6B5));
+    let levels = [On::Attach(0, 1), On::Attach(1, 2), On::Attach(2, 3)];
+    let (r, says) = attach_calls("attach_levels", &made, &levels);
+    assert_eq!(r, [0; 3]);
+    assert_eq!(says, [4, 3, 2, 1].map(|count| [SYSTEM_MIPMAP, count]));
+    let more = [On::Attach(0, 3), On::Attach(3, 0), On::Detach(1, 2)];
+    let (r, says) = attach_calls("detach_levels", &made, &[levels, more].concat());
+    let refused = DDERR_CANNOTATTACHSURFACE;
+    assert_eq!(r, [0, 0, 0, refused, refused, 0]);
+    assert_eq!(says, [2, 1, 2, 1].map(|count| [SYSTEM_MIPMAP, count]));
+}
+
+/// Two mipmaps of one size don't attach each to the other, which would
+/// be levels without an end: Windows 98 SE with DirectX 8.0a never came
+/// back from the second call.
+#[test]
+fn mipmaps_dont_attach_in_a_ring() {
+    let made = [(SYSTEM_MIPMAP, 64, 64, R5G6B5); 2];
+    let ring = [On::Attach(0, 1), On::Attach(1, 0)];
+    let (r, says) = attach_calls("attach_ring", &made, &ring);
+    assert_eq!(r, [0, DDERR_CANNOTATTACHSURFACE]);
+    assert_eq!(says, [2, 1].map(|count| [SYSTEM_MIPMAP, count]));
+}
+
+/// Two plain surfaces of one size flip while one is attached to the
+/// other, and are plain surfaces again after it. Neither takes another
+/// size meanwhile.
+#[test]
+fn attached_surfaces_flip_until_they_are_detached() {
+    const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5); 2];
+    let calls = [
+        On::Attach(0, 1),
+        On::Flip(0),
+        On::Narrow(1),
+        On::Detach(0, 1),
+        On::Flip(0),
+    ];
+    let (r, says) = attach_calls("attach_flip", &made, &calls);
+    assert_eq!(r, [0, 0, 0, DDERR_INVALIDCAPS, 0, DDERR_NOTFLIPPABLE]);
+    assert_eq!([says[0][0], says[1][0]], [SYSTEM_PLAIN; 2]);
+}
+
+/// A plain surface attached to one of a flipping chain goes into the
+/// chain right after it, and only the first behind the front one is a
+/// DDSCAPS_BACKBUFFER. Detached, it leaves the others flipping. Windows
+/// 98 SE does this (`fixtures/probe-ddraw-attach-mipmap/`).
+#[test]
+fn plain_surfaces_attach_into_longer_chains() {
+    const FRONT_CAPS: u32 = SYSTEM_PLAIN | DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER;
+    const BEHIND: u32 = SYSTEM_PLAIN | DDSCAPS_FLIP;
+    const FIRST: u32 = BEHIND | DDSCAPS_BACKBUFFER;
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5); 4];
+    let caps = |calls: &[On]| {
+        let (r, says) = attach_calls("attach_longer", &made, calls);
+        (r, says.iter().map(|s| s[0]).collect::<Vec<_>>())
+    };
+    let refused = DDERR_CANNOTATTACHSURFACE;
+    let line = [On::Attach(0, 1), On::Attach(1, 2), On::Flip(0)];
+    let (r, says) = caps(&line);
+    assert_eq!(r, [0; 3]);
+    assert_eq!(says, [FRONT_CAPS, FIRST, BEHIND, SYSTEM_PLAIN]);
+    // 1, 4, 3 and 2, then 1 and 3.
+    let one = [On::Attach(0, 1), On::Attach(0, 2), On::Attach(0, 3)];
+    let (r, says) = caps(&one);
+    assert_eq!(r, [0; 3]);
+    assert_eq!(says, [FRONT_CAPS, BEHIND, BEHIND, FIRST]);
+    let apart = [On::Detach(2, 1), On::Detach(0, 3), On::Flip(0)];
+    let (r, says) = caps(&[&one[..], &apart[..]].concat());
+    assert_eq!(r, [0; 6]);
+    assert_eq!(says, [FRONT_CAPS, SYSTEM_PLAIN, FIRST, SYSTEM_PLAIN]);
+    // One that has a back buffer goes behind no other.
+    let (r, _) = caps(&[On::Attach(1, 2), On::Attach(0, 1)]);
+    assert_eq!(r, [0, refused]);
+}
+
+/// A mode change loses both surfaces of an attached pair in video
+/// memory, and Restore brings back one at a time. Flip fails while the
+/// back buffer is still lost: it gave the front buffer the memory that
+/// the back buffer no longer had.
+#[test]
+fn a_flip_with_a_lost_back_buffer_fails() {
+    let mut d = data();
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+    desc(&mut d, DESC, flags, caps, 64, 64, 0);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 320, 200))?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        let args = [Arg::Val(HWND), level];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &args)?;
+        let mode = [Arg::I(320), Arg::I(200), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        for out in [FRONT, BACK] {
+            let args = [Arg::At(DESC), Arg::At(out), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        }
+        c.com(a, l, FRONT, S_ADD_ATTACHED_SURFACE, &[Arg::Val(BACK)])?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        for restored in [FRONT, BACK] {
+            c.com(a, l, restored, S_RESTORE, &[])?;
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine("flip_lost_back", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 12);
+    assert_eq!(r[1..8], [0; 7], "{r:X?}");
+    assert_eq!(r[8..], [0, SURFACE_LOST, 0, 0], "{r:X?}");
 }
 
 /// Load copies every level of a mipmap whose levels were made one by one

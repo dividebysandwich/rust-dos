@@ -1579,11 +1579,13 @@ fn texture_of(cpu: &mut Cpu, d: &Device, stage: usize) -> Option<u32> {
     Some(id)
 }
 
-/// The surface `id` and the mipmap levels after it that halve each time,
-/// as the card's levels do.
+/// The surface `id` and the mipmap levels after it that halve each time
+/// and have its format, as the card's levels do. AddAttachedSurface
+/// attaches levels of any size up to the one above, and of any format.
 fn chain(cpu: &mut Cpu, id: u32) -> Vec<u32> {
     let mut levels = vec![id];
-    let Some((mut w, mut h)) = state(cpu).surface(id).map(|s| (s.width, s.height)) else {
+    let top = state(cpu).surface(id);
+    let Some((mut w, mut h, format)) = top.map(|s| (s.width, s.height, s.format)) else {
         return levels;
     };
     let mut at = id;
@@ -1593,7 +1595,7 @@ fn chain(cpu: &mut Cpu, id: u32) -> Vec<u32> {
         (w, h) = ((w / 2).max(1), (h / 2).max(1));
         let fits = state(cpu)
             .surface(next)
-            .is_some_and(|l| (l.width, l.height) == (w, h));
+            .is_some_and(|l| (l.width, l.height) == (w, h) && l.format == format);
         if !fits {
             break;
         }
@@ -1960,13 +1962,15 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
 }
 
 /// What changes when the pixels of the texture `s` do, in any of the
-/// levels and faces made with it: a copy is of all of them.
+/// levels and faces made with it or attached to it: a copy is of all of
+/// them.
 fn stamp(st: &super::super::super::State, s: &surface::Surface) -> u32 {
+    let attached = super::super::texture::attached_stamp(st, s);
     if s.children.is_empty() {
-        return s.uniqueness;
+        return s.uniqueness ^ attached;
     }
     let subs = s.children.iter().filter_map(|&id| st.surface(id));
-    hash(std::iter::once(s.uniqueness).chain(subs.map(|sub| sub.uniqueness)))
+    hash(std::iter::once(s.uniqueness).chain(subs.map(|sub| sub.uniqueness))) ^ attached
 }
 
 /// Drop the copies `gone` picks, and give their blocks back.
@@ -2894,6 +2898,49 @@ mod tests {
         // A key above 0xFF keys nothing, and the card keys nothing.
         let (keyed, key) = keyed_palette(pal, Some((0x105, 0x105))).unwrap();
         assert_eq!((keyed[5], keyed[7], key), (0x8012_3456, 1, None));
+    }
+
+    /// A copy has the levels that AddAttachedSurface put under its
+    /// texture, as long as each halves and has the format of the top,
+    /// and is out of date when one of them changes or goes.
+    #[test]
+    fn a_copy_has_the_levels_attached_to_its_texture() {
+        use crate::win32::ddraw::{Object, add_object};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let ids: Vec<u32> = (0..3)
+            .map(|level| {
+                let s = surface::Surface {
+                    caps: [surface::DDSCAPS_TEXTURE | surface::DDSCAPS_MIPMAP, 0, 0, 0],
+                    width: 4 >> level,
+                    height: 4 >> level,
+                    format: surface::rgb_format(16),
+                    mipmaps: 3 - level,
+                    ..surface::Surface::default()
+                };
+                let object = Object {
+                    surface: Some(s),
+                    ..Object::default()
+                };
+                add_object(&mut cpu, object)
+            })
+            .collect();
+        for (above, level) in [(ids[0], ids[1]), (ids[1], ids[2])] {
+            let above = state(&mut cpu).surface_mut(above).unwrap();
+            above.attached.push((level, 1));
+        }
+        assert_eq!(chain(&mut cpu, ids[0]), ids);
+        let before = stamp_of(state(&mut cpu), ids[0]);
+        assert_eq!(stamp_of(state(&mut cpu), ids[0]), before);
+        surface::changed(&mut cpu, ids[2]);
+        let after = stamp_of(state(&mut cpu), ids[0]);
+        assert_ne!(after, before);
+        state(&mut cpu).surface_mut(ids[2]).unwrap().format = surface::rgb_format(32);
+        assert_eq!(chain(&mut cpu, ids[0]), ids[..2]);
+        let top = state(&mut cpu).surface_mut(ids[0]).unwrap();
+        top.attached.clear();
+        top.mipmaps = 1;
+        assert_ne!(stamp_of(state(&mut cpu), ids[0]), after);
+        assert_eq!(chain(&mut cpu, ids[0]), ids[..1]);
     }
 
     /// A copy of the texture of `surface` as a converted copy has it.

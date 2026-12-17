@@ -13,11 +13,11 @@ use super::super::palette::DDPCAPS_ALPHA;
 use super::super::surface::{
     self, DDSCAPS_MIPMAP, DDSCAPS2_CUBEMAP as CUBEMAP,
     DDSCAPS2_CUBEMAP_ALLFACES as CUBEMAP_ALLFACES, DDSCAPS2_CUBEMAP_POSITIVEX as CUBEMAP_POSITIVEX,
-    DDSCAPS2_MIPMAPSUBLEVEL as MIPMAPSUBLEVEL, KEY_SRC_BLT,
+    DDSCAPS2_MIPMAPSUBLEVEL as MIPMAPSUBLEVEL, KEY_SRC_BLT, Surface,
 };
 use super::super::{
     DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOPALETTEATTACHED,
-    DDERR_NOTFOUND, state,
+    DDERR_NOTFOUND, State, state,
 };
 use super::device::{self, HANDLE_TEXTURE};
 use super::{D3D_OK, D3DERR_TEXTURE_LOAD_FAILED, probe, read_dwords};
@@ -71,7 +71,11 @@ pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
     // Draws look up their textures' levels each time, so this borrows
     // the surfaces in place.
     let st = &*state(cpu);
-    let s = st.surface(id)?;
+    level_under(st, st.surface(id)?)
+}
+
+/// The next level of the mipmap `s`.
+fn level_under(st: &State, s: &Surface) -> Option<u32> {
     if s.caps[0] & DDSCAPS_MIPMAP == 0 {
         return None;
     }
@@ -86,6 +90,29 @@ pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
                 && face(&l.caps) == face(&s.caps)
         })
     })
+}
+
+/// What changes when AddAttachedSurface puts another level under the
+/// mipmap `s`, or the pixels of one under it change, for the HALs'
+/// copies of a texture, which have those levels too. 0 if it has only
+/// the levels it was made with: a HAL asks this at every draw, so these
+/// are told by their number, without a walk through them.
+pub fn attached_stamp(st: &State, s: &Surface) -> u32 {
+    if s.mipmaps as usize <= s.children.len() + 1 {
+        return 0;
+    }
+    let mut h = 0x811C_9DC5u32;
+    let mut at = level_under(st, s);
+    while let Some(id) = at {
+        let Some(l) = st.surface(id) else {
+            break;
+        };
+        for word in [id, l.uniqueness] {
+            h = (h ^ word).wrapping_mul(0x0100_0193);
+        }
+        at = level_under(st, l);
+    }
+    h | 1
 }
 
 /// Whether the texture `id` has alpha of its own: alpha bits in its
