@@ -4,6 +4,9 @@
 <br/>
 <center><img width="640" height="400" alt="image" src="https://rust-dos.com/assets/images/rust-dos-descent-tour.gif" /></center>
 
+**GOG.com uses Rust-DOS:** its release of
+[Prehistorik 1+2](https://www.gog.com/en/game/prehistorik_12) runs on it.
+
 ## Introduction
 
 Rust-DOS is an emulator for PC games, from the early DOS days to the
