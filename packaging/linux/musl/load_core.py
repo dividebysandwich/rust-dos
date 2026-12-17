@@ -71,8 +71,8 @@ def main(core_path, program):
     core.retro_unload_game()
     core.retro_deinit()
     print(f"load_core: {len(pictures)} pictures, {sound[0]} sound frames")
-    # A black screen alone is one picture: the prompt and the program's
-    # output make more.
+    # A black screen alone is one picture: the prompt makes more. Whether
+    # the program ran shows in what it wrote, which smoke.sh checks.
     if len(pictures) < 2 or not sound[0]:
         sys.exit("load_core: the core drew nothing or played nothing")
 

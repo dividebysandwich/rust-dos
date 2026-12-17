@@ -14,12 +14,27 @@ set -eu
 HERE=$(dirname "$(readlink -f "$0")")
 OUT=$PWD/out
 ARCH=$(uname -m)
-cd "$(mktemp -d)"
 
 fail() {
     echo "smoke: $*" >&2
     exit 1
 }
+
+# The one file that $1 matches. A folder built in twice, under two
+# versions, has more, and the check can't tell which to take.
+package() {
+    # Unquoted, so that the shell expands the pattern, and without IFS,
+    # which would split it at the spaces a path can have.
+    IFS=
+    set -- $1
+    unset IFS
+    [ $# = 1 ] && [ -f "$1" ] || fail "expected one package, found: $*"
+    echo "$1"
+}
+
+TARBALL=$(package "$OUT/rust-dos-*-linux-$ARCH-musl.tar.gz")
+CORE_ZIP=$(package "$OUT/rust-dos-*-libretro-linux-$ARCH-musl.zip")
+cd "$(mktemp -d)"
 
 # musl's ldd exits with an error for a library or a symbol it can't find.
 needs() {
@@ -28,7 +43,7 @@ needs() {
 }
 
 apk add --no-cache libgcc
-tar xzf "$OUT"/rust-dos-*-linux-"$ARCH"-musl.tar.gz
+tar xzf "$TARBALL"
 # The relay runs on servers without a display or sound.
 needs rust-dos/rust-dos-relay
 rust-dos/rust-dos-relay --help > /dev/null
@@ -53,18 +68,29 @@ rust-dos/rust-dos run -d c HELLO > run.txt < /dev/null || code=$?
 grep -q '^Hello DOS' run.txt || fail "rust-dos run printed: $(cat run.txt)"
 
 # The window (SDL's dummy driver), the configuration and the recompiler.
+# Where the recompiler gets no executable memory, the interpreter runs the
+# program to the same end, so the list of translated blocks that
+# RUST_DOS_PERF_MAP asks for shows that the recompiler did.
 printf '[autoexec]\nHELLO > OUT.TXT\nEXIT\n' > smoke.conf
-SDL_VIDEO_DRIVER=dummy timeout 120 rust-dos/rust-dos --config smoke.conf -d c \
+rm -f /tmp/perf-*.map
+SDL_VIDEO_DRIVER=dummy RUST_DOS_PERF_MAP=1 timeout 120 rust-dos/rust-dos --config smoke.conf -d c \
     --core dynamic --deterministic --unpaced --audio-output null --log rust-dos.log ||
     { cat rust-dos.log; fail "rust-dos exited with an error"; }
 grep -q '^Hello DOS' c/OUT.TXT || { cat rust-dos.log; fail "HELLO didn't run"; }
+cat /tmp/perf-*.map 2> /dev/null | grep -q block_ || fail "the recompiler translated nothing"
 
 apk add --no-cache python3 > /dev/null
-unzip -q "$OUT"/rust-dos-*-libretro-linux-"$ARCH"-musl.zip
+unzip -q "$CORE_ZIP"
 CORE=$(echo rust-dos-*-musl/rust_dos_libretro.so)
 needs "$CORE"
 if ldd "$CORE" | grep -Ei 'sdl|asound'; then
     fail "the core links SDL or ALSA"
 fi
-python3 -I "$HERE/load_core.py" "$CORE" c/HELLO.COM
+# The core's screen changes with a program that hangs too, so the batch
+# file leaves HELLO's output in a file.
+mkdir core
+cp c/HELLO.COM core/
+printf 'HELLO > OUT.TXT\r\n' > core/GO.BAT
+python3 -I "$HERE/load_core.py" "$CORE" core/GO.BAT
+grep -q '^Hello DOS' core/OUT.TXT || fail "HELLO didn't run in the core"
 echo "smoke: passed"

@@ -1328,7 +1328,9 @@ jobs:
             and needs ALSA and GCC's runtime library (`apk add alsa-lib
             libgcc`). The other Linux files don't start there. It is built on
             Alpine 3.22 (musl 1.2.5). For VR headsets, install the
-            distribution's OpenXR loader (`openxr`).
+            distribution's OpenXR loader (`openxr`). Alpine has no package of
+            munt's library for the MT-32: build it from source and set
+            `mt32lib` to its path.
           - **Steam Deck, Steam Frame and other SteamOS or Linux desktops**:
             the `.AppImage` for the CPU (`x86_64` for the Deck and PCs,
             `aarch64` for the Frame and ARM machines) is rust-dos in one file
