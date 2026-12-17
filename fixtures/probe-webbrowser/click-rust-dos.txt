@@ -1,0 +1,169 @@
+##### 13 site with IDocHostUIHandler
+CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+SetClientSite hr=0x00000000
+site {sync} QI {00000119-0000-0000-C000-000000000046} IOleInPlaceSite -> 0x00000000
+site {sync} InPlaceSite.CanInPlaceActivate
+site {sync} InPlaceSite.OnInPlaceActivate
+site {sync} InPlaceSite.GetWindow
+DoVerb(INPLACEACTIVATE) hr=0x00000000
+after DoVerb:
+windows under the host (rects in the host's client coordinates):
+  win depth=1 class="RustDosWebBrowser" title="" style=0x56300000 exstyle=0x00000200 rect=(0,0)-(632,453) visible=1 id=0
+advise E2: hr=0x00000000 cookie=1
+=== 13 navigation: Navigate "C:\u005CWBCLICK\u005Cplain.htm"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0000 empty [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {sync} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cplain.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/plain.htm" Name hr=0x00000000 "Plain Title"
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E2 {sync} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cplain.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/plain.htm" Name hr=0x00000000 "Plain Title"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/plain.htm" Name hr=0x00000000 "Plain Title"
+-- pump
+-- no DocumentComplete(self) within 8000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/plain.htm" Name hr=0x00000000 "Plain Title"
+windows under the host (rects in the host's client coordinates):
+  win depth=1 class="RustDosWebBrowser" title="" style=0x56000000 exstyle=0x00000200 rect=(0,0)-(632,453) visible=1 id=0
+site {sync} InPlaceSite.OnInPlaceDeactivate
+IOleObject::Close hr=0x00000000
+SetClientSite(NULL) hr=0x00000000
+##### 13 site without IDocHostUIHandler
+CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+SetClientSite hr=0x00000000
+site {sync} QI {00000119-0000-0000-C000-000000000046} IOleInPlaceSite -> 0x00000000
+site {sync} InPlaceSite.CanInPlaceActivate
+site {sync} InPlaceSite.OnInPlaceActivate
+site {sync} InPlaceSite.GetWindow
+DoVerb(INPLACEACTIVATE) hr=0x00000000
+after DoVerb:
+windows under the host (rects in the host's client coordinates):
+  win depth=1 class="RustDosWebBrowser" title="" style=0x56300000 exstyle=0x00000200 rect=(0,0)-(632,453) visible=1 id=0
+advise E2: hr=0x00000000 cookie=1
+=== 13 navigation: Navigate "C:\u005CWBCLICK\u005Cplain.htm"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0000 empty [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {sync} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cplain.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/plain.htm" Name hr=0x00000000 "Plain Title"
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E2 {sync} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cplain.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/plain.htm" Name hr=0x00000000 "Plain Title"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/plain.htm" Name hr=0x00000000 "Plain Title"
+-- pump
+-- no DocumentComplete(self) within 8000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/plain.htm" Name hr=0x00000000 "Plain Title"
+windows under the host (rects in the host's client coordinates):
+  win depth=1 class="RustDosWebBrowser" title="" style=0x56000000 exstyle=0x00000200 rect=(0,0)-(632,453) visible=1 id=0
+=== 7a link to another file: Navigate "C:\u005CWBCLICK\u005Cclicka.htm"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclicka.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0000 empty [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {sync} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclicka.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clicka.htm" Name hr=0x00000000 "Click A"
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Click A"
+E2 {sync} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclicka.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clicka.htm" Name hr=0x00000000 "Click A"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clicka.htm" Name hr=0x00000000 "Click A"
+-- pump
+-- no DocumentComplete(self) within 8000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clicka.htm" Name hr=0x00000000 "Click A"
+7a link to another file: no Internet Explorer_Server window; using the innermost window
+7a link to another file: no link box from the DOM; using 0,0 228x55
+7a link to another file: link box x=0 y=0 w=228 h=55; clicking at (57,27) of that window
+=== 7a link to another file: post WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP
+-- pump
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Ct2.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0000 empty [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Ct2.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/t2.htm" Name hr=0x00000000 "Target Two"
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Target Two"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Ct2.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/t2.htm" Name hr=0x00000000 "Target Two"
+-- DocumentComplete(self) seen; settling
+-- pump end
+after click: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/t2.htm" Name hr=0x00000000 "Target Two"
+7a link to another file body.scrollTop hr=0x80004005 -858993460
+=== 7b link to #anchor on the same page: Navigate "C:\u005CWBCLICK\u005Cclickb.htm"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclickb.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0000 empty [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {sync} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclickb.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickb.htm" Name hr=0x00000000 "Click B"
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Click B"
+E2 {sync} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclickb.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickb.htm" Name hr=0x00000000 "Click B"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickb.htm" Name hr=0x00000000 "Click B"
+-- pump
+-- no DocumentComplete(self) within 8000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickb.htm" Name hr=0x00000000 "Click B"
+7b link to #anchor on the same page: no Internet Explorer_Server window; using the innermost window
+7b link to #anchor on the same page: no link box from the DOM; using 0,0 228x55
+7b link to #anchor on the same page: link box x=0 y=0 w=228 h=55; clicking at (57,27) of that window
+=== 7b link to #anchor on the same page: post WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP
+-- pump
+-- no DocumentComplete(self) within 6000 ms
+-- pump end
+after click: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickb.htm#anchor" Name hr=0x00000000 "Click B"
+7b link to #anchor on the same page body.scrollTop hr=0x80004005 -858993460
+=== 7c link with target=_blank: Navigate "C:\u005CWBCLICK\u005Cclickc.htm"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclickc.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0000 empty [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {sync} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclickc.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickc.htm" Name hr=0x00000000 "Click C"
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Click C"
+E2 {sync} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Cclickc.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickc.htm" Name hr=0x00000000 "Click C"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickc.htm" Name hr=0x00000000 "Click C"
+-- pump
+-- no DocumentComplete(self) within 8000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/clickc.htm" Name hr=0x00000000 "Click C"
+7c link with target=_blank: no Internet Explorer_Server window; using the innermost window
+7c link with target=_blank: no link box from the DOM; using 0,0 228x55
+7c link with target=_blank: link box x=0 y=0 w=228 h=55; clicking at (57,27) of that window
+=== 7c link with target=_blank: post WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP
+-- pump
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Ct2.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0000 empty [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Ct2.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/t2.htm" Name hr=0x00000000 "Target Two"
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Target Two"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBCLICK\u005Ct2.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/t2.htm" Name hr=0x00000000 "Target Two"
+-- DocumentComplete(self) seen; settling
+-- pump end
+after click: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBCLICK/t2.htm" Name hr=0x00000000 "Target Two"
+7c link with target=_blank body.scrollTop hr=0x80004005 -858993460
+new visible top-level windows since the snapshot:
+(end of list)
+site {sync} InPlaceSite.OnInPlaceDeactivate
+IOleObject::Close hr=0x00000000
+SetClientSite(NULL) hr=0x00000000
+done
