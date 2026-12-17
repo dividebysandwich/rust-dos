@@ -1959,9 +1959,9 @@ fn a_toadforce_reports_its_own_identity_or_its_preset() {
 /// A full-screen Direct3D 8 program that starts the DOS program C:\\D.COM
 /// and sleeps, so that it runs: the device is lost after it, until Reset
 /// (Microsoft's Direct3D 9 documentation, "Lost Devices" and
-/// "IDirect3DDevice9::TestCooperativeLevel"). Present succeeded on
-/// surfaces that had no pixels, or failed as an invalid call, and nothing
-/// told the program to reset the device: its picture stayed black.
+/// "IDirect3DDevice9::TestCooperativeLevel"). Every call succeeded after
+/// the DOS program, so nothing told the program to reset the device, and
+/// the screen stayed black in text mode.
 #[test]
 fn a_direct3d_8_device_is_lost_after_a_dos_program() {
     const KERNEL32: (&str, &[&str]) = ("KERNEL32.DLL", &["CreateProcessA", "Sleep"]);
