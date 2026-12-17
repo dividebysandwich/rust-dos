@@ -100,10 +100,12 @@ memory: in its logs every texture is in system memory.
 - A mipmap (DDSCAPS_MIPMAP) attaches to another whose width and height
   are both at least its own, a quarter or the same included. The formats
   make no difference in the pairs tried: 565, 4444, 8888, P8 and DXT1.
-  A parent takes one level. A second one, and a larger one, get
+  A parent takes one level. A second one, a larger one, and the level that
+  a complex mipmap was made with, attached to that mipmap again, get
   DDERR_CANNOTATTACHSURFACE. The caps stay, and a mipmap's dwMipMapCount
   is one more than its level's, up the whole chain, also after a detach
-  further down.
+  further down. DeleteAttachedSurface of a mipmap that isn't attached
+  fails with DDERR_SURFACENOTATTACHED.
 - Two other surfaces of one kind attach only at one size, and flip then:
   the first gets DDSCAPS_FLIP and DDSCAPS_FRONTBUFFER, the second
   DDSCAPS_FLIP and DDSCAPS_BACKBUFFER, until they are detached. One kind
@@ -190,14 +192,15 @@ memory: in its logs every texture is in system memory.
   video memory, nor the other way round.
 - Load copies every level of a mipmap in system memory into video memory,
   whether the levels on either side are attached or of a complex mipmap.
-  Nothing that a program calls reads such a level back: Lock, Blt and Load
-  out of it fail with 80004001, and a level drawn as a texture of its own
-  gives the top one's pixels. The card's memory shows them: next to no
-  dwords with a level's bytes before Load, and after it 4096, 1024, 256 and
-  64 for 64x64 to 8x8 in 16 bits, and half as many in 8 bits. That is each
-  level's size twice (why twice isn't known), plus a few that other surfaces
-  left in the first cases, and the render target's where the pixel drawn is
-  the same word.
+  Lock, Blt and Load out of such a level fail with 80004001. An attached
+  level that is drawn as a texture of its own has its own pixels (565,
+  1555 and 4444; the 8-bit ones weren't drawn so), but a level of a
+  complex mipmap gives the top one's. The card's memory shows both kinds:
+  next to no dwords with a level's bytes before Load, and after it 4096,
+  1024, 256 and 64 for 64x64 to 8x8 in 16 bits, and half as many in 8
+  bits. That is each level's size twice (why twice isn't known), plus a
+  few that other surfaces left in the first cases, and the render target's
+  where the pixel drawn is the same word.
 - The palettes count as in system memory: the source's top level's goes
   into the destination's top level's. Without one there Load fails with
   DDERR_NOPALETTEATTACHED. With fewer levels than the source Load fills
@@ -242,8 +245,17 @@ Mipmaps and Load do what the logs show, except:
   fails.
 - In video memory, the last row of P8 into 565 ends in zeros where the
   source's bytes end.
+- A level of 24 or 32 bits a pixel in video memory has rows of that many,
+  where 3dfx's driver keeps 16. So Load of another format fills each of
+  its rows from more of the source than the driver does.
 - Where two levels differ both in format and in size, Load into video
-  memory fails with E_NOTIMPL. No log has that pair.
+  memory stretches the source's bytes if both formats have as many bits a
+  pixel, and fails with E_NOTIMPL if not. No log has that pair.
+- DeleteAttachedSurface of the level that a complex mipmap was made with
+  gives DDERR_CANNOTDETACHSURFACE, as it did in `ddmip.c`, which makes the
+  mipmap through IDirectDraw. For those that `ddmip4.c` makes through
+  IDirectDraw4 it gave DDERR_SURFACENOTATTACHED, in system memory and in
+  video memory.
 
 Flipping pairs, plain surfaces, depth buffers, SetSurfaceDesc and
 CreateSurface's caps differ in more places, which #4411 lists.

@@ -1741,24 +1741,13 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
         w = h / 8;
     }
     let exact = w == s.width && h == s.height;
-    let mut levels = vec![id];
-    if exact {
-        let mut at = id;
-        while let Some(next) = super::super::texture::next_level(cpu, at) {
-            let n = levels.len() as u32;
-            // `encode` takes a level of any format but a compressed one,
-            // which AddAttachedSurface can put under a top that isn't.
-            let fits = state(cpu).surface(next).is_some_and(|l| {
-                (l.width, l.height) == ((w >> n).max(1), (h >> n).max(1))
-                    && l.compressed() == s.compressed()
-            });
-            if !fits || n >= 9 || (w >> n) == 0 && (h >> n) == 0 {
-                break;
-            }
-            levels.push(next);
-            at = next;
-        }
-    }
+    // The other HALs take these levels too, and `in_place` stops at one of
+    // another format as this does.
+    let levels = if exact {
+        super::super::texture::halving_levels(cpu, id)
+    } else {
+        vec![id]
+    };
     let big = w.max(h);
     let large_lod = 8 - big.trailing_zeros();
     let aspect = if w >= h {

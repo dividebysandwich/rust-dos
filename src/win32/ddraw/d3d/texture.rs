@@ -379,9 +379,11 @@ fn stretch_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Su
 /// `d`, of the same size and another format: each row takes as many bytes
 /// as it has itself from the start of the source's row, whatever they are
 /// there, and where the source's rows are shorter they go on into its next
-/// ones. This is one driver's answer, not DirectDraw's: 3dfx's for the
-/// Voodoo 3 (4.11.01.1151) on Windows 98 SE, for every pair of formats
-/// without DXT (`fixtures/probe-ddraw-attach-mipmap/`, ddmip5.c).
+/// ones. This is one driver's answer: 3dfx's for the Voodoo 3
+/// (4.11.01.1151) on Windows 98 SE, for the pairs of formats without DXT
+/// that the probe has (`fixtures/probe-ddraw-attach-mipmap/`, ddmip5.c).
+/// That driver keeps a texture made with 24 or 32 bits a pixel in 16, so
+/// its rows there take fewer bytes than they do here.
 ///
 /// A row of `dest` is written whole and no further, so what is left of
 /// the source's longer rows is dropped. After the source's last byte the
@@ -458,12 +460,14 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
         // also where only the alpha bits differ, with the levels above it
         // copied (`fixtures/probe-ddraw-attach-mipmap/`). In video memory
         // the card's driver copies it, and Load goes on. Levels of two
-        // sizes as well weren't in the probe.
+        // sizes as well weren't in the probe: their bytes are stretched
+        // where both formats have as many bits a pixel.
         let differ = formats_differ(&a, &b);
         let stretch = (a.width, a.height) != (b.width, b.height);
         let video = a.caps[0] & DDSCAPS_VIDEOMEMORY != 0;
         let whole_bytes = a.format.bits >= 8 && b.format.bits >= 8;
-        if differ && (!video || stretch || !whole_bytes) {
+        let copies = whole_bytes && (!stretch || a.format.bits == b.format.bits);
+        if differ && !(video && copies) {
             let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
             unloaded(cpu, Unloaded::Formats, &a, &b, whole);
             return Err(E_NOTIMPL);
@@ -482,12 +486,12 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
             t.keys[KEY_SRC_BLT] = b.keys[KEY_SRC_BLT];
             t.key_set |= 1 << KEY_SRC_BLT;
         }
-        if differ {
-            copy_other_format(cpu, dl, &a, &b);
-        } else if !stretch {
-            copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
-        } else {
+        if stretch {
             stretch_level(cpu, dl, &a, &b);
+        } else if differ {
+            copy_other_format(cpu, dl, &a, &b);
+        } else {
+            copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
         }
         d = next_level(cpu, dl);
         s = next_level(cpu, sl);

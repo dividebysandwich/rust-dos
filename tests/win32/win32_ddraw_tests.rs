@@ -5358,61 +5358,92 @@ fn load_fails_where_the_alpha_bits_alone_differ() {
     assert_eq!(locked_pixels(&cpu, data, DESC3, (4, 4), 2), [0; 16]);
 }
 
+/// Load of an 8x4 texture of the format `from` in system memory into a
+/// 5-6-5 one of `to` in video memory: the source's bytes as 16-bit words,
+/// and the destination's pixels.
+fn load_into_video(test: &str, from: Rgb, to: (u32, u32)) -> (Vec<u32>, Vec<u32>) {
+    const DDPF_PALETTEINDEXED8: u32 = 0x20;
+    // 8 pixels take as many bytes as one has bits. At 32 bits the four
+    // rows are the 128 bytes that BLOCKS has room for.
+    let pitch = from.0;
+    let source: Vec<u8> = (0..4 * pitch).map(|i| (3 * i) as u8).collect();
+    let mut d = data();
+    d.resize(DXT_DATA_SIZE, 0);
+    rgb_desc(&mut d, DESC, from, 8, 4);
+    if from.0 == 8 {
+        put32(&mut d, DESC + 0x4C, DDPF_RGB | DDPF_PALETTEINDEXED8);
+    }
+    rgb_desc(&mut d, DESC3, R5G6B5, to.0, to.1);
+    put32(&mut d, DESC3 + 0x68, DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY);
+    put(&mut d, BLOCKS, &source);
+    put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        // The card's memory is there in a graphics mode alone.
+        mipmap_start(a, l, &mut c)?;
+        for (desc, out) in [(DESC, SOURCE), (DESC3, FRONT)] {
+            let args = [Arg::At(desc), Arg::At(out), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        }
+        let lock = [Arg::I(0), Arg::At(DESC), Arg::I(1), Arg::I(0)];
+        c.com(a, l, SOURCE, S_LOCK, &lock)?;
+        copy_in(a, l, BLOCKS, DESC, pitch)?;
+        c.com(a, l, SOURCE, S_UNLOCK, &[Arg::I(0)])?;
+        for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
+            let args = [Arg::At(IID), Arg::At(texture)];
+            c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
+        }
+        c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
+        find_pixels(a, l, &mut c, FRONT, DESC3)?;
+        finish(a, l)
+    });
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 13)[1..], [0; 12], "{test}");
+    assert_eq!(
+        peek(&cpu, data + DESC + 0x10),
+        pitch,
+        "{test}: the source's pitch"
+    );
+    let (words, _) = source.as_chunks::<2>();
+    let words = words.iter().map(|&w| u32::from(u16::from_le_bytes(w)));
+    (words.collect(), locked_pixels(&cpu, data, DESC3, to, 2))
+}
+
 /// Load into video memory copies a level of another format too, byte for
 /// byte, each row from the start of the source's: on into the source's
 /// next row where its own is shorter, as 3dfx's driver does on Windows
-/// 98 SE (`fixtures/probe-ddraw-attach-mipmap/`, DDMIP5).
+/// 98 SE (`fixtures/probe-ddraw-attach-mipmap/`, DDMIP5). Past the
+/// source's last byte, which the 8-bit one has in the middle of the last
+/// row, the destination is 0.
 #[test]
 fn load_into_video_memory_copies_the_bytes_of_another_format() {
-    const DDPF_PALETTEINDEXED8: u32 = 0x20;
     const P8: Rgb = (8, 0, 0, 0, 0);
-    for (test, from) in [("load_4444", A4R4G4B4), ("load_p8", P8), ("load_8888", A8R8G8B8)] {
-        // 4x4, whose bytes fit at BLOCKS in every format.
-        let pitch = (4 * from.0 / 8).next_multiple_of(8);
-        let source: Vec<u8> = (0..4 * pitch).map(|i| (3 * i) as u8).collect();
-        let mut d = data();
-        d.resize(DXT_DATA_SIZE, 0);
-        rgb_desc(&mut d, DESC, from, 4, 4);
-        if from.0 == 8 {
-            put32(&mut d, DESC + 0x4C, DDPF_RGB | DDPF_PALETTEINDEXED8);
-        }
-        rgb_desc(&mut d, DESC3, R5G6B5, 4, 4);
-        put32(&mut d, DESC3 + 0x68, DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY);
-        put(&mut d, BLOCKS, &source);
-        put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
-        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
-            let mut c = Calls { next: 0 };
-            // The card's memory is there in a graphics mode alone.
-            mipmap_start(a, l, &mut c)?;
-            for (desc, out) in [(DESC, SOURCE), (DESC3, FRONT)] {
-                let args = [Arg::At(desc), Arg::At(out), Arg::I(0)];
-                c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
-            }
-            let lock = [Arg::I(0), Arg::At(DESC), Arg::I(1), Arg::I(0)];
-            c.com(a, l, SOURCE, S_LOCK, &lock)?;
-            copy_in(a, l, BLOCKS, DESC, pitch)?;
-            c.com(a, l, SOURCE, S_UNLOCK, &[Arg::I(0)])?;
-            for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
-                let args = [Arg::At(IID), Arg::At(texture)];
-                c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
-            }
-            c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
-            find_pixels(a, l, &mut c, FRONT, DESC3)?;
-            finish(a, l)
-        });
-        let mut cpu = machine(test, program);
-        run_until_done(&mut cpu, data);
-        assert_eq!(results(&mut cpu, data, 13)[1..], [0; 12], "{test}");
-        let loaded = locked_pixels(&cpu, data, DESC3, (4, 4), 2);
-        // Where a source of shorter rows ends, its last row goes no further.
-        let (rows, _) = source.as_chunks::<2>();
+    for (test, from) in [
+        ("load_4444", A4R4G4B4),
+        ("load_p8", P8),
+        ("load_8888", A8R8G8B8),
+    ] {
+        let (source, loaded) = load_into_video(test, from, (8, 4));
+        // The source's row in 16-bit words.
+        let row = from.0 as usize / 2;
         for (i, pixel) in loaded.into_iter().enumerate() {
-            let (x, y) = (i % 4, i / 4);
-            if let Some(&bytes) = rows.get(y * pitch as usize / 2 + x) {
-                assert_eq!(pixel, u32::from(u16::from_le_bytes(bytes)), "{test}: {x}, {y}");
-            }
+            let (x, y) = (i % 8, i / 8);
+            let expected = source.get(y * row + x).copied().unwrap_or(0);
+            assert_eq!(pixel, expected, "{test}: {x}, {y}");
         }
     }
+}
+
+/// A level of another format and another size is stretched into video
+/// memory without conversion where both have as many bits a pixel: each
+/// pixel takes the source's under its middle.
+#[test]
+fn load_into_video_memory_stretches_another_format_of_as_many_bits() {
+    let (source, loaded) = load_into_video("load_stretch_1555", A1R5G5B5, (4, 2));
+    let under = |x: usize, y: usize| source[(2 * y + 1) * 8 + 2 * x + 1];
+    let expected: Vec<u32> = (0..8).map(|i| under(i % 4, i / 4)).collect();
+    assert_eq!(loaded, expected);
 }
 
 // AddAttachedSurface of surfaces made one by one. The expected values
@@ -5422,6 +5453,7 @@ fn load_into_video_memory_copies_the_bytes_of_another_format() {
 const S_GET_SURFACE_DESC: u32 = 22;
 const DDERR_CANNOTATTACHSURFACE: u32 = 0x8876_000A;
 const DDERR_SURFACEALREADYATTACHED: u32 = 0x8876_019A;
+const DDERR_SURFACENOTATTACHED: u32 = 0x8876_01CC;
 
 const SYSTEM_MIPMAP: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE | DDSCAPS_MIPMAP;
 
@@ -5485,8 +5517,7 @@ fn a_smaller_mipmap_attaches_to_a_larger_one() {
     }
     // A larger one doesn't, nor one larger in one direction only.
     for (w, h) in [(128, 128), (32, 128), (128, 32)] {
-        let (hr, above, level) =
-            attach("attach_larger", mip(64, 64, R5G6B5), mip(w, h, R5G6B5));
+        let (hr, above, level) = attach("attach_larger", mip(64, 64, R5G6B5), mip(w, h, R5G6B5));
         assert_eq!(hr, DDERR_CANNOTATTACHSURFACE, "{w}x{h}");
         assert_eq!([above[1], level[1]], [1, 1], "{w}x{h}");
     }
@@ -5584,10 +5615,18 @@ fn attached_levels_are_counted_up_to_the_top() {
     let (r, says) = attach_calls("attach_levels", &made, &levels);
     assert_eq!(r, [0; 3]);
     assert_eq!(says, [4, 3, 2, 1].map(|count| [SYSTEM_MIPMAP, count]));
-    let more = [On::Attach(0, 3), On::Attach(3, 0), On::Detach(1, 2)];
-    let (r, says) = attach_calls("detach_levels", &made, &[levels, more].concat());
+    // The second surface isn't under the first one in the first of these
+    // detaches, and isn't any more in the last.
+    let more = [On::Attach(0, 3), On::Attach(3, 0)];
+    let apart = [On::Detach(1, 0), On::Detach(1, 2), On::Detach(1, 2)];
+    let calls = [&levels[..], &more, &apart].concat();
+    let (r, says) = attach_calls("detach_levels", &made, &calls);
     let refused = DDERR_CANNOTATTACHSURFACE;
-    assert_eq!(r, [0, 0, 0, refused, refused, 0]);
+    let not_attached = DDERR_SURFACENOTATTACHED;
+    assert_eq!(
+        r,
+        [0, 0, 0, refused, refused, not_attached, 0, not_attached]
+    );
     assert_eq!(says, [2, 1, 2, 1].map(|count| [SYSTEM_MIPMAP, count]));
 }
 
@@ -5595,7 +5634,10 @@ fn attached_levels_are_counted_up_to_the_top() {
 /// program's, and the level isn't attached twice.
 #[test]
 fn attached_levels_keep_their_memory() {
-    let made = [(SYSTEM_MIPMAP, 64, 64, R5G6B5), (SYSTEM_MIPMAP, 32, 32, R5G6B5)];
+    let made = [
+        (SYSTEM_MIPMAP, 64, 64, R5G6B5),
+        (SYSTEM_MIPMAP, 32, 32, R5G6B5),
+    ];
     let calls = [
         On::Attach(0, 1),
         On::Attach(0, 1),
@@ -5606,7 +5648,20 @@ fn attached_levels_keep_their_memory() {
     ];
     let (r, _) = attach_calls("attached_memory", &made, &calls);
     let refused = DDERR_INVALIDCAPS;
-    assert_eq!(r, [0, DDERR_SURFACEALREADYATTACHED, 0, refused, 0, refused, 0, 0, 0]);
+    assert_eq!(
+        r,
+        [
+            0,
+            DDERR_SURFACEALREADYATTACHED,
+            0,
+            refused,
+            0,
+            refused,
+            0,
+            0,
+            0
+        ]
+    );
 }
 
 /// Two mipmaps of one size don't attach each to the other, which would
@@ -5746,11 +5801,7 @@ fn load_takes_the_palette_of_the_top_level() {
             let args = [caps, Arg::At(entries), Arg::At(palette), Arg::I(0)];
             c.com(a, l, DD, DD_CREATE_PALETTE, &args)?;
         }
-        for (surface, palette) in [
-            (SOURCE, PALETTE),
-            (level, PALETTE),
-            (FRONT, FRONT_PALETTE),
-        ] {
+        for (surface, palette) in [(SOURCE, PALETTE), (level, PALETTE), (FRONT, FRONT_PALETTE)] {
             c.com(a, l, surface, S_SET_PALETTE, &[Arg::Val(palette)])?;
         }
         for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
