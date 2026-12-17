@@ -277,7 +277,7 @@ fn commands(new: &NewGame) -> Vec<String> {
 /// (`--config`, `launcher=`).
 const PROFILE_NOTE: &str = "\
 # Only what this game changes is here. Every other setting comes from the
-# main configuration (usually rust-dos.conf) each time the game starts.
+# main configuration (usually rust-dos.conf).
 ";
 
 /// The profile of `new`: `PROFILE_NOTE`, its name, the settings of

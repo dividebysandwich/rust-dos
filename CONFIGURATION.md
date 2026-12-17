@@ -3622,30 +3622,42 @@ uuid=0f8fad5b-d9cb-469f-a165-70867728950e
 To give a game a copy of your whole configuration, so that later changes
 to those settings in the base don't reach it:
 
-1. On the **Games** page, choose **+ Import** and pick your
+1. With no profile running, press **F2** in the settings window. It
+   adds a line to your `rust-dos.conf` for each setting that has none or
+   only a commented one, as the copy has only what the file sets. A
+   setting left for Rust-DOS to choose, such as `cpu` or `memsize`,
+   still gets no line, and the profile follows the base for it.
+2. On the **Games** page, choose **+ Import** and pick your
    `rust-dos.conf`. It needs a `[drives]` or `[game]` section, which
    marks it as Rust-DOS's own. Every section is copied into a new
    profile in the `games` folder.
-2. Open the new file in a text editor. Set the game's `name=` in
+3. Open the new file in a text editor. Set the game's `name=` in
    `[game]`, and put the commands that start the game in `[autoexec]`,
    in place of the startup commands copied from the base. A profile
    without commands doesn't start.
+4. In the same file, delete `username` and `token` from `[achievements]`
+   and `password` from `[network]`, if they are there. The game then
+   takes them from the base, also after you log in again, and you can
+   share the profile without giving away your login.
 
 The copy doesn't have `overlay=true` unless you add it to `[game]`.
 
 ### Keeping the game's files unchanged
 
 A profile with `overlay=true` in `[game]` keeps the game's files as they
-were installed. New and imported profiles, and those of archives, have it. What the game
-writes on its own drives (the host directories and disk images in its
-`[drives]`, but not CD-ROMs or `-ro` drives) goes to `saves/<profile>/<drive letter>` beside
-the `games` folder instead: saved games, setup changes, patches. Files the
-game deletes are hidden, and listed in that folder's `.rust-dos-deleted`.
-That folder holds everything the game changed, so it is the one to back up
-or sync, and **R** on the Games page deletes it, taking the game back to
-how it was installed. A drive with its own `-overlay` keeps it. In the
-libretro core, `saves` is in the core's folder in the frontend's save
-directory.
+were installed. New profiles have it, and so do those imported from a
+GOG game or a DOSBox setup. Those of packages and archives have it
+unless the package's own configuration says otherwise. An imported
+Rust-DOS profile has it only if the original does. What the game writes
+on its own drives (the host directories and disk images in its
+`[drives]`, but not CD-ROMs or `-ro` drives) goes to
+`saves/<profile>/<drive letter>` beside the `games` folder instead:
+saved games, setup changes, patches. Files the game deletes are hidden,
+and listed in that folder's `.rust-dos-deleted`. That folder holds
+everything the game changed, so it is the one to back up or sync, and
+**R** on the Games page deletes it, taking the game back to how it was
+installed. A drive with its own `-overlay` keeps it. In the libretro
+core, `saves` is in the core's folder in the frontend's save directory.
 
 ### Windows games
 
