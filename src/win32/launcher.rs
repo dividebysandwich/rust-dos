@@ -672,4 +672,34 @@ mod tests {
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUP\\"
         );
     }
+
+    /// InstallShield 5.5's launcher (such as Battleship: Surface Thunder's)
+    /// stores ` -x1"` followed by `"` in its argument table instead of
+    /// ` -x1`, and quotes the setup's folder in `-x1"<dir>\"`.
+    #[test]
+    fn an_installshield_55_launcher_quotes_the_source_folder() {
+        let root = crate::test_dir::path("is-launcher-55-quoted-source");
+        let setup = root.join("SETUP");
+        std::fs::create_dir_all(&setup).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS5576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(setup.join("_INST32I.EX_"), &archive).unwrap();
+        std::fs::write(
+            setup.join("SETUP.LID"),
+            "[Languages]\r\nkey0=0009\r\nDefault=0009\r\ncount=1\r\n",
+        )
+        .unwrap();
+        let mut cpu = Cpu::new(root);
+        let launcher_55 = launcher_with(&[" -x1\"", "\"", " -q1%04x", " -m"]);
+        let (started, arguments) =
+            engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &launcher_55, "").unwrap();
+        assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS5576._MP");
+        assert_eq!(
+            arguments,
+            "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1\"C:\\SETUP\\\" -q10009"
+        );
+    }
 }
