@@ -825,8 +825,8 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     const STOP_AT: u32 = 0x04;
     const FINISHED: u32 = 0x08;
     const RES: u32 = 0x10;
-    const BUF: u32 = 0x80;
-    const SEP: u32 = 0x70;
+    const SEP: u32 = 0xB0;
+    const BUF: u32 = 0xC0;
 
     let mut data = vec![0u8; 0x400];
     data[SEP as usize..][..2].copy_from_slice(b"|\0");
@@ -850,7 +850,7 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     let start = BASE + code_rva;
 
     // Callback: BOOL CALLBACK cb(LPSTR s): appends s + "|" to BUF, increments
-    // COUNT, and returns 0 once COUNT == STOP_AT (when STOP_AT != 0).
+    // COUNT, and returns 0 once COUNT >= STOP_AT (when STOP_AT != 0).
     let mut a = CodeAssembler::new(32).unwrap();
     let mut keep_going = a.create_label();
     a.push(dword_ptr(esp + 4)).unwrap();
@@ -900,6 +900,17 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     call_enum(&mut m, start, 0x0409, 99, 0x15, 5);
     // 6: Invalid CalType 0x99 -> FALSE, ERROR_INVALID_FLAGS (1004).
     call_enum(&mut m, start, 0x0409, 1, 0x99, 6);
+    // 7: CAL_IYEAROFFSETRANGE (0x03) -> TRUE with 0 callback invocations.
+    call_enum(&mut m, start, 0x0409, 1, 0x03, 7);
+    // 8: Invalid LCID 0xDEAD -> FALSE, ERROR_INVALID_PARAMETER (87).
+    call_enum(&mut m, start, 0xDEAD, 1, 0x15, 8);
+    // 9: LOCALE_RETURN_NUMBER (0x2000_0000) | CAL_ICALINTVALUE -> FALSE, ERROR_INVALID_FLAGS (1004).
+    call_enum(&mut m, start, 0x0409, 1, 0x2000_0001, 9);
+    // 10: High bit 0x100 | CAL_ICALINTVALUE -> FALSE, ERROR_INVALID_FLAGS (1004).
+    call_enum(&mut m, start, 0x0409, 1, 0x101, 10);
+    // 11: LOCALE_NOUSEROVERRIDE | LOCALE_USE_CP_ACP | CAL_ICALINTVALUE -> TRUE.
+    m.mov(var(STOP_AT), 0).unwrap();
+    call_enum(&mut m, start, 0x0409, 1, 0xC000_0001, 11);
     m.mov(var(FINISHED), 1).unwrap();
     let mut spin = m.create_label();
     m.set_label(&mut spin).unwrap();
@@ -950,9 +961,14 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     assert_eq!(pair(4), (0, 87));
     assert_eq!(pair(5), (0, 87));
     assert_eq!(pair(6), (0, 1004));
-    assert_eq!(peek(&cpu, at + COUNT), 5);
+    assert_eq!(pair(7).0, 1);
+    assert_eq!(pair(8), (0, 87));
+    assert_eq!(pair(9), (0, 1004));
+    assert_eq!(pair(10), (0, 1004));
+    assert_eq!(pair(11).0, 1);
+    assert_eq!(peek(&cpu, at + COUNT), 6);
     let raw = peek_bytes(&cpu, at + BUF, 0x100);
     let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
     let text = std::str::from_utf8(&raw[..end]).unwrap();
-    assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|");
+    assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|1|");
 }

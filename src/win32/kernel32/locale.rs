@@ -225,7 +225,8 @@ const LOCALES: u32 = 0;
 const SHORT_DATES: u32 = 1;
 const LONG_DATES: u32 = 2;
 const TIMES: u32 = 3;
-/// Base kind for EnumCalendarInfoA: `CALENDAR_BASE + (caltype & 0xFF)`.
+/// Base kind for EnumCalendarInfoA: `CALENDAR_BASE + base`, where `base` is
+/// `caltype` with `LOCALE_NOUSEROVERRIDE` and `LOCALE_USE_CP_ACP` cleared.
 const CALENDAR_BASE: u32 = 0x100;
 
 const ENUM_ALL_CALENDARS: u32 = 0xFFFF_FFFF;
