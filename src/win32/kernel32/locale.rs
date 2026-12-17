@@ -225,8 +225,7 @@ const LOCALES: u32 = 0;
 const SHORT_DATES: u32 = 1;
 const LONG_DATES: u32 = 2;
 const TIMES: u32 = 3;
-/// Base kind for EnumCalendarInfoA: `CALENDAR_BASE + base`, where `base` is
-/// `caltype` with `LOCALE_NOUSEROVERRIDE` and `LOCALE_USE_CP_ACP` cleared.
+/// Base kind for EnumCalendarInfoA: `CALENDAR_BASE + caltype` (0x01..=0x2F).
 const CALENDAR_BASE: u32 = 0x100;
 
 const ENUM_ALL_CALENDARS: u32 = 0xFFFF_FFFF;
@@ -260,10 +259,11 @@ fn enumerated(kind: u32, lcid: u32) -> Vec<String> {
         let caltype = kind - CALENDAR_BASE;
         return match caltype {
             CAL_ICALINTVALUE => vec!["1".to_string()],
-            CAL_SCALNAME | CAL_SERASTRING | CAL_SMONTHNAME13 | CAL_SABBREVMONTHNAME13 => {
-                vec![String::new()]
-            }
-            CAL_IYEAROFFSETRANGE => Vec::new(),
+            CAL_SCALNAME => vec!["Gregorian Calendar".to_string()],
+            CAL_IYEAROFFSETRANGE
+            | CAL_SERASTRING
+            | CAL_SMONTHNAME13
+            | CAL_SABBREVMONTHNAME13 => Vec::new(),
             CAL_SSHORTDATE => enumerated(SHORT_DATES, lcid),
             CAL_SLONGDATE => enumerated(LONG_DATES, lcid),
             CAL_SDAYNAME1..=CAL_SDAYNAME7 => {
@@ -416,7 +416,10 @@ pub(super) fn enum_time_formats_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EnumCalendarInfoA: enumerate calendar information for the Gregorian
-/// calendar of the given locale.
+/// calendar of the given locale, matching Windows 98 SE
+/// (`fixtures/probe-enum-calendar-info`). Windows 98 SE rejects
+/// `CAL_NOUSEROVERRIDE`, `CAL_USE_CP_ACP`, `CAL_RETURN_NUMBER`, and
+/// `CAL_ITWODIGITYEARMAX` with `ERROR_INVALID_FLAGS`.
 pub(super) fn enum_calendar_info_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[callback, lcid, calendar, caltype] = args else {
         unreachable!()
@@ -430,13 +433,11 @@ pub(super) fn enum_calendar_info_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
-    let base = caltype & !(LOCALE_NOUSEROVERRIDE | LOCALE_USE_CP_ACP);
-    if !(CAL_ICALINTVALUE..=CAL_SYEARMONTH).contains(&base) {
+    if !(CAL_ICALINTVALUE..=CAL_SYEARMONTH).contains(&caltype) {
         set_error(cpu, ERROR_INVALID_FLAGS);
         return Some(FALSE);
     }
-    let page = page_of(cpu, l, caltype);
-    enumerate(cpu, callback, CALENDAR_BASE + base, l, page)
+    enumerate(cpu, callback, CALENDAR_BASE + caltype, l, l.ansi())
 }
 
 const TIME_NOMINUTESORSECONDS: u32 = 0x1;

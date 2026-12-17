@@ -904,13 +904,13 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     call_enum(&mut m, start, 0x0409, 1, 0x03, 7);
     // 8: Invalid LCID 0xDEAD -> FALSE, ERROR_INVALID_PARAMETER (87).
     call_enum(&mut m, start, 0xDEAD, 1, 0x15, 8);
-    // 9: LOCALE_RETURN_NUMBER (0x2000_0000) | CAL_ICALINTVALUE -> FALSE, ERROR_INVALID_FLAGS (1004).
-    call_enum(&mut m, start, 0x0409, 1, 0x2000_0001, 9);
-    // 10: High bit 0x100 | CAL_ICALINTVALUE -> FALSE, ERROR_INVALID_FLAGS (1004).
-    call_enum(&mut m, start, 0x0409, 1, 0x101, 10);
-    // 11: LOCALE_NOUSEROVERRIDE | LOCALE_USE_CP_ACP | CAL_ICALINTVALUE -> TRUE.
+    // 9: CAL_NOUSEROVERRIDE (0x8000_0000) | CAL_SSHORTDATE -> FALSE, ERROR_INVALID_FLAGS (1004) on Win98 SE.
+    call_enum(&mut m, start, 0x0409, 1, 0x8000_0005, 9);
+    // 10: CAL_USE_CP_ACP (0x4000_0000) | CAL_SSHORTDATE -> FALSE, ERROR_INVALID_FLAGS (1004) on Win98 SE.
+    call_enum(&mut m, start, 0x0409, 1, 0x4000_0005, 10);
+    // 11: CAL_SCALNAME (0x02) -> TRUE with "Gregorian Calendar".
     m.mov(var(STOP_AT), 0).unwrap();
-    call_enum(&mut m, start, 0x0409, 1, 0xC000_0001, 11);
+    call_enum(&mut m, start, 0x0409, 1, 0x02, 11);
     m.mov(var(FINISHED), 1).unwrap();
     let mut spin = m.create_label();
     m.set_label(&mut spin).unwrap();
@@ -970,5 +970,5 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     let raw = peek_bytes(&cpu, at + BUF, 0x100);
     let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
     let text = std::str::from_utf8(&raw[..end]).unwrap();
-    assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|1|");
+    assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|Gregorian Calendar|");
 }
