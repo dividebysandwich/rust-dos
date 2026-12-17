@@ -872,6 +872,243 @@ fn a_multimedia_streams_graph_completes_at_the_streams_end() {
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+const IID_IMEDIA_SEEKING: [u8; 16] = guid(
+    0x36B7_3880,
+    0xC2C8,
+    0x11CF,
+    [0x8B, 0x46, 0x00, 0x80, 0x5F, 0x6C, 0xEF, 0x60],
+);
+const TIME_FORMAT_FRAME: [u8; 16] = guid(
+    0x7B78_5570,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
+const TIME_FORMAT_MEDIA_TIME: [u8; 16] = guid(
+    0x7B78_5574,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
+const VFW_E_WRONG_STATE: u32 = 0x8004_0227;
+const SEEKING_IS_FORMAT_SUPPORTED: i32 = 20;
+const SEEKING_QUERY_PREFERRED_FORMAT: i32 = 24;
+const SEEKING_GET_TIME_FORMAT: i32 = 28;
+const SEEKING_IS_USING_TIME_FORMAT: i32 = 32;
+const SEEKING_SET_TIME_FORMAT: i32 = 36;
+const SEEKING_GET_DURATION: i32 = 40;
+const SEEKING_GET_CURRENT_POSITION: i32 = 48;
+const SEEKING_CONVERT_TIME_FORMAT: i32 = 52;
+const SEEKING_SET_POSITIONS: i32 = 56;
+const AM_SEEKING_ABSOLUTE_RETURN: u32 = 0x09;
+
+const G_IID_SEEKING: u32 = 0x300;
+const G_FMT_FRAME: u32 = 0x310;
+const G_FMT_MEDIA: u32 = 0x320;
+const SEEKING: u32 = 0x330;
+const FMT_OUT: u32 = 0x340;
+const POS64: u32 = 0x350;
+
+/// SWAT 3 GOTY's intro player (#4383): a multimedia stream opens an AVI,
+/// retrieves its filter graph via GetFilterGraph, queries IMediaSeeking,
+/// and switches to TIME_FORMAT_FRAME to query duration and seek by frame.
+#[test]
+fn a_multimedia_streams_graph_seeks_in_frames() {
+    let mut d = stream_graph_data();
+    d[G_IID_SEEKING as usize..G_IID_SEEKING as usize + 16].copy_from_slice(&IID_IMEDIA_SEEKING);
+    d[G_FMT_FRAME as usize..G_FMT_FRAME as usize + 16].copy_from_slice(&TIME_FORMAT_FRAME);
+    d[G_FMT_MEDIA as usize..G_FMT_MEDIA as usize + 16].copy_from_slice(&TIME_FORMAT_MEDIA_TIME);
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 6, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_SEEKING), Ptr(SEEKING)];
+        method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+
+        // Both TIME_FORMAT_MEDIA_TIME and TIME_FORMAT_FRAME are supported.
+        method(
+            a,
+            l,
+            fail,
+            10,
+            (SEEKING, SEEKING_IS_FORMAT_SUPPORTED),
+            &[Ptr(G_FMT_MEDIA)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            11,
+            (SEEKING, SEEKING_IS_FORMAT_SUPPORTED),
+            &[Ptr(G_FMT_FRAME)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            12,
+            (SEEKING, SEEKING_IS_USING_TIME_FORMAT),
+            &[Ptr(G_FMT_MEDIA)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            13,
+            (SEEKING, SEEKING_IS_USING_TIME_FORMAT),
+            &[Ptr(G_FMT_FRAME)],
+            S_FALSE,
+        )?;
+
+        // Switch to TIME_FORMAT_FRAME while stopped.
+        method(
+            a,
+            l,
+            fail,
+            14,
+            (SEEKING, SEEKING_SET_TIME_FORMAT),
+            &[Ptr(G_FMT_FRAME)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            15,
+            (SEEKING, SEEKING_IS_USING_TIME_FORMAT),
+            &[Ptr(G_FMT_FRAME)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            16,
+            (SEEKING, SEEKING_IS_USING_TIME_FORMAT),
+            &[Ptr(G_FMT_MEDIA)],
+            S_FALSE,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            17,
+            (SEEKING, SEEKING_GET_TIME_FORMAT),
+            &[Ptr(FMT_OUT)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(FMT_OUT)))?;
+        expect(a, fail, 18, 0x7B78_5570)?;
+        method(
+            a,
+            l,
+            fail,
+            19,
+            (SEEKING, SEEKING_QUERY_PREFERRED_FORMAT),
+            &[Ptr(FMT_OUT)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(FMT_OUT)))?;
+        expect(a, fail, 20, 0x7B78_5574)?;
+
+        // Duration is 12 frames.
+        method(
+            a,
+            l,
+            fail,
+            21,
+            (SEEKING, SEEKING_GET_DURATION),
+            &[Ptr(POS64)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 22, 12)?;
+
+        // Seek to frame 6 and read back.
+        a.mov(dword_ptr(l.at(POS64)), 6u32)?;
+        a.mov(dword_ptr(l.at(POS64 + 4)), 0u32)?;
+        let args = [Ptr(POS64), Imm(AM_SEEKING_ABSOLUTE_RETURN), Imm(0), Imm(0)];
+        method(
+            a,
+            l,
+            fail,
+            23,
+            (SEEKING, SEEKING_SET_POSITIONS),
+            &args,
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 24, 6)?;
+        method(
+            a,
+            l,
+            fail,
+            25,
+            (SEEKING, SEEKING_GET_CURRENT_POSITION),
+            &[Ptr(POS64)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 26, 6)?;
+
+        // Convert frame 6 -> media time (6 / 25 s = 240 ms = 2_400_000 * 100 ns).
+        let args = [
+            Ptr(POS64),
+            Ptr(G_FMT_MEDIA),
+            Imm(6),
+            Imm(0),
+            Ptr(G_FMT_FRAME),
+        ];
+        method(
+            a,
+            l,
+            fail,
+            27,
+            (SEEKING, SEEKING_CONVERT_TIME_FORMAT),
+            &args,
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 28, 2_400_000)?;
+
+        // While running, SetTimeFormat fails with VFW_E_WRONG_STATE.
+        method(a, l, fail, 29, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            30,
+            (SEEKING, SEEKING_SET_TIME_FORMAT),
+            &[Ptr(G_FMT_MEDIA)],
+            VFW_E_WRONG_STATE,
+        )?;
+        method(a, l, fail, 31, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+
+        method(a, l, fail, 32, (CONTROL, RELEASE), &[], 3)?;
+        method(a, l, fail, 33, (SEEKING, RELEASE), &[], 2)?;
+        method(a, l, fail, 34, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 35, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-seeking", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 // A renderer filter of the program's own, as Omikron's "Psygnosis
 // Renderer" is: the places in its program's data.
 const R_IID_MEM_INPUT: u32 = 0x40;
@@ -1909,11 +2146,19 @@ fn transform_and_renderer(direct: bool) {
                 n1,
             ],
         )?;
-        for (filter, e) in [(T_TRANSFORM, T_TRANSFORM_ENUM), (T_RENDERER, T_RENDERER_ENUM)] {
+        for (filter, e) in [
+            (T_TRANSFORM, T_TRANSFORM_ENUM),
+            (T_RENDERER, T_RENDERER_ENUM),
+        ] {
             a.mov(dword_ptr(l.at(filter)), eax)?;
             a.mov(dword_ptr(l.at(filter + 4)), at(e))?;
         }
-        vtable(a, l, T_VT_ENUM, &[no_interface, one, one, next, n1, ok0, n1])?;
+        vtable(
+            a,
+            l,
+            T_VT_ENUM,
+            &[no_interface, one, one, next, n1, ok0, n1],
+        )?;
         a.mov(dword_ptr(l.at(T_TRANSFORM_ENUM)), eax)?;
         a.mov(dword_ptr(l.at(T_RENDERER_ENUM)), eax)?;
         a.mov(dword_ptr(l.at(T_TRANSFORM_ENUM + 8)), at(T_IN))?;
@@ -1957,17 +2202,7 @@ fn transform_and_renderer(direct: bool) {
             a,
             l,
             T_VT_INPUT,
-            &[
-                no_interface,
-                one,
-                one,
-                get_allocator,
-                ok2,
-                n1,
-                ok1,
-                n2,
-                ok0,
-            ],
+            &[no_interface, one, one, get_allocator, ok2, n1, ok1, n2, ok0],
         )?;
         a.mov(dword_ptr(l.at(T_INPUT)), eax)?;
 
@@ -2416,12 +2651,7 @@ const VIDEO_COMPRESSORS: [u8; 16] = guid(
     [0xBD, 0x43, 0x00, 0xA0, 0xC9, 0x11, 0xCE, 0x86],
 );
 
-const FILTER: [u8; 16] = guid(
-    0x1234_5678,
-    0x9ABC,
-    0x11D0,
-    [1, 2, 3, 4, 5, 6, 7, 8],
-);
+const FILTER: [u8; 16] = guid(0x1234_5678, 0x9ABC, 0x11D0, [1, 2, 3, 4, 5, 6, 7, 8]);
 const MAJOR: [u8; 16] = [0x11; 16];
 const MINOR: [u8; 16] = [0x22; 16];
 
@@ -2754,16 +2984,45 @@ fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
         let name = |i: usize| Err(Ptr(name_at(i)));
         let flag = |n: u32| Err(Imm(n));
         let pin = |i, [r, o, z, m]: [u32; 4], to, to_pin| {
-            [filter, name(i), flag(r), flag(o), flag(z), flag(m), to, to_pin]
+            [
+                filter,
+                name(i),
+                flag(r),
+                flag(o),
+                flag(z),
+                flag(m),
+                to,
+                to_pin,
+            ]
         };
 
         let args = [filter, Err(Ptr(P_NAME)), Err(Imm(0x0060_0000))];
         mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
         // B to E: each flag alone, as 2. J: all four.
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(0, [2, 0, 0, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(1, [0, 2, 0, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(2, [0, 0, 2, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(3, [0, 0, 0, 2], none, null), S_OK)?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(0, [2, 0, 0, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(1, [0, 2, 0, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(2, [0, 0, 2, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(3, [0, 0, 0, 2], none, null),
+            S_OK,
+        )?;
         let args = pin(4, [1, 1, 1, 1], none, null);
         mapper(a, MAPPER1_REGISTER_PIN, &args, E_INVALIDARG)?;
         // K to V: what the pin connects to.
@@ -2778,9 +3037,23 @@ fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
         mapper(a, MAPPER1_REGISTER_PIN, &pin(10, [0; 4], none, null), S_OK)?;
         let args = [filter, name(10), Ok(M_MAJOR), Ok(M_MINOR)];
         mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(10, [0, 1, 0, 0], none, null), S_OK)?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(10, [0, 1, 0, 0], none, null),
+            S_OK,
+        )?;
         // U: no name. T: the filter again.
-        let args = [filter, empty, flag(0), flag(0), flag(0), flag(0), none, null];
+        let args = [
+            filter,
+            empty,
+            flag(0),
+            flag(0),
+            flag(0),
+            flag(0),
+            none,
+            null,
+        ];
         mapper(a, MAPPER1_REGISTER_PIN, &args, S_OK)?;
         // U's pin takes a type like any other, in the `Types` key that
         // RegisterPin made for it. The probes didn't try this: it is our
@@ -2883,13 +3156,7 @@ fn the_filter_mapper_registers_a_filter_in_its_category() {
             a.mov(dword_ptr(l.at(at)), l.at(to) as i32)?;
         }
         call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
-        let args = [
-            Ptr(M_CLSID),
-            Imm(0),
-            Imm(1),
-            Ptr(M_IID),
-            Ptr(M_MAPPER),
-        ];
+        let args = [Ptr(M_CLSID), Imm(0), Imm(1), Ptr(M_IID), Ptr(M_MAPPER)];
         call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
         let register = (M_MAPPER, MAPPER_REGISTER_FILTER);
         let args = [
