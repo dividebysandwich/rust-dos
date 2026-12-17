@@ -36,8 +36,8 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   says `run-lock: waiting for ...` on stderr, so a script that polls
   `/api/status` should watch stderr too. `rust-dos-lock status` lists
   the runs holding it with their debug servers.
-- **Build mode:** use a release build. "Choosing a build profile" below
-  says when a dev build is allowed instead.
+- **Build mode:** use a quick build, or release for anything about speed.
+  "Choosing a build profile" below has the rules.
 - **No window:** `SDL_VIDEO_DRIVER=dummy` needs no window, and without a
   window `audio_output=auto` plays on the null output unless
   `SDL_AUDIO_DRIVER` names a driver. Nothing reaches the speakers, the
@@ -105,90 +105,73 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
 
 ### Choosing a build profile
 
-**Use release.** Build with `cargo build --release` and run
-`$CARGO_TARGET_DIR/release/rust-dos`. The game check (step 3 in
-AGENTS.md), comparisons and timings always use release.
+**Use quick to find and fix a bug,** in any program: DOS, built-in
+Windows, software 3dfx and ToadForce drawing included. Build with
+`cargo build --profile quick --bin rust-dos` and run
+`$CARGO_TARGET_DIR/quick/rust-dos`. The profile is release compiled
+incrementally: the same optimization, no debug assertions, and integer
+overflow wraps as in release. After an edit it compiles again only the
+code that the edit changed or was inlined into.
 
-While you reproduce a bug and iterate on a fix, you may use dev
-(`cargo build --bin rust-dos`) instead, but only if all four answers
-below are yes. Ask them at the start, and again after your third
-release rebuild for the same bug. Never build or run both profiles to
-compare them.
+| What the build is for | Profile |
+| --- | --- |
+| Reproducing a bug, working on a fix, probes | quick |
+| The game check (step 3 in AGENTS.md) and comparisons of behaviour or pictures | quick or release |
+| Timings, instruction counts and anything else about speed | release |
+| A debugger with full symbols, or a check for overflows and `debug_assert!`s | dev |
 
-1. **Is dev cheap to build?** Yes if you already ran
-   `cargo build --bin rust-dos` in this slot during this task: the
-   dependencies are compiled. Yes also once you have rebuilt release
-   three times for the same bug: more rebuilds are likely, and they
-   repay the first dev build, which compiles every dependency (3 to 11
-   minutes). Otherwise no. Don't go by the files in `debug/`: `cargo
-   test` puts a test build of `rust-dos` there too.
-2. **Can dev keep up with this program?** Yes for a protected-mode DOS
-   program (it runs on the recompiler) and for a real-mode program at
-   low fixed cycles, about 10,000. No for built-in Windows, for software
-   3dfx or ToadForce drawing, and for a real-mode program at high
-   cycles. This holds with `--deterministic` too: a slow run there
-   still shows the bug, but every replay takes as many times longer.
-3. **Does the bug avoid code that dev runs differently?** Dev panics on
-   integer overflow where release wraps, runs `debug_assert!`, and takes
-   the other branch of `cfg!(debug_assertions)`, such as `CHECK_KEPT` in
-   `src/win32/ddraw/d3d/hal/toadforce.rs`.
-4. **Does the slot's drive have 20 GB free?** A dev build takes about
-   8.6 GB, against 1.4 GB for release.
+- **Never take a speed from quick.** Its code is split into more, smaller
+  units than release's, so its speed isn't the released program's. A
+  performance bug is measured on release builds, before and after.
+- **A comparison can have quick on one side and release on the other**,
+  such as main's shared release build, unless it is about speed. If the
+  two differ where the change doesn't explain it, build both sides with
+  the same profile before you look further.
+- **The first quick build of a worktree is a full one.** It compiles the
+  whole crate, and in a target directory without a `quick/` folder the
+  dependencies too. So is the first one after the target directory was
+  used by another worktree: the compiler keeps its incremental data for
+  one source folder at a time. If you expect a single build, such as a
+  main build to compare with, use release.
+- **The profiles write to different folders,** and the examples in this
+  file and the game-polish skill use the `release` path. Run the program
+  from the folder you built last.
+- **Check that it keeps up** when a program is heavy: with a fixed
+  `--cycles`, read `activity.emulated_ns` from `/api/status` twice, at
+  least five wall seconds apart, while the program runs (not while it
+  loads). Under 0.95 of the wall time, the build falls behind, and the
+  program gets other timing than it should, which can hide a sound or
+  timer bug. Check release the same way then. Under `cycles=auto` the
+  ratio says nothing, since `auto` slows the guest down to match the
+  host.
+- **Dev is slow.** In a study at commit 48f7931f9, dev took 2.7 to 4.1
+  times as long as release in two built-in Windows programs at fixed
+  cycles, and 7 to 12 times the processor time wherever the emulator's
+  own Rust code does the work. With 16 jobs, dev and quick both rebuilt
+  in about 50 s after an edit in one control's code, so dev saves little
+  there. An edit of hot code wasn't measured in dev. Dev panics where
+  release wraps, and runs the code behind `cfg!(debug_assertions)`. A
+  panic that only dev shows is a real bug: file an issue for it. `cargo
+  test` writes a test build to `debug/rust-dos` too, so run dev right
+  after you build it.
 
-You may also use dev when you need a debugger with full symbols.
+**What quick saves depends on the edit.** These builds of main at
+8a1fed406 ran with `-j 4` beside other work, so the processor time says
+more than the time on the clock. They are estimates for this choice,
+not timings: never quote them as evidence.
 
-**If you use dev:**
+| Build | Time on the clock | Processor time |
+| --- | ---: | ---: |
+| quick, after an edit in one control's code (`user32/controls/edit.rs`) | 83 s | 229 s |
+| quick, after an edit of `Bus::read_8`, inlined all over the emulator | 229 s | 797 s |
+| quick, first build after another worktree's | 417 s | 1,234 s |
+| quick, first build in the target directory, dependencies included | 562 s | 1,825 s |
+| release, after any edit | 372 s | 1,002 s |
 
-- Run `$CARGO_TARGET_DIR/debug/rust-dos` right after
-  `cargo build --bin rust-dos`: `cargo test` writes a test build to the
-  same path. The examples in this file and the game-polish skill use the
-  `release` path, which still holds an older build without your edit.
-- Check that it keeps up. Start it with a fixed `--cycles`, and read
-  `activity.emulated_ns` from `/api/status` twice, at least five wall
-  seconds apart, while the program runs (not while it loads). If the
-  emulated time is less than 0.95 of the wall time, dev falls behind.
-  Don't check under `cycles=auto`: `auto` slows the guest down to match
-  the host, so the ratio looks fine even when dev is too slow.
-- If it falls behind, switch to release and stay there. A run that falls
-  behind gives the program other timing, so a sound or timer bug can
-  hide and a broken fix can look like it works.
-- A panic that only dev shows is a real bug. File an issue for it, then
-  go on with release.
-- Leave `debug/` in place when you finish: the test and Clippy builds
-  live there too.
-
-**`--deterministic`** keeps a slow run in step, but it changes what
-runs: the Voodoo cards and the ToadForce draw in software, `cycles` is
-fixed, and input arrives only while the machine is paused
-("Deterministic comparisons" in `docs/comparing-builds.md`). Use it only
-when the bug shows under it. Never use it for a bug in OpenGL drawing,
-in `cycles=auto` pacing or in the timing of live input.
-
-**Where these rules come from.** A study on one host (Core i7-13700HX,
-commit 48f7931f9, `-j 4`) played the same 12 seconds of game time in
-each build. Each figure is dev's divided by release's. Time on the
-clock is how long the run took: 1.00x means dev kept up, 4.13x that it
-needed 4.13 times as long. CPU use is the processor time the emulator
-took: 7.09x with 1.00x on the clock means dev worked 7 times as hard
-but still had time to spare.
-
-| Scene | Fixed cycles | Dev's time on the clock | Dev's CPU use |
-| --- | ---: | ---: | ---: |
-| Prehistorik 2, level 1 (real mode) | 10,000 | 1.00x | 7.09x |
-| DOS Quake, demo1 at 640x480 (recompiler) | 300,000 | 1.00x | 1.49x |
-| Wages of War menu, built-in Windows 98 SE | 100,000 | 2.68x | 7.88x |
-| G-Police mission 1, built-in Windows, software Voodoo3 | 200,000 | 4.13x | 12.33x |
-
-Dev is slow where the emulator's own Rust code does the work: the
-interpreter, built-in Windows and software drawing. The recompiler's
-generated code runs as fast in dev, which is why Quake kept up.
-Prehistorik 2 kept up only because 10,000 cycles leaves the host mostly
-idle. Clean builds took 196 to 665 s in dev and 256 to 667 s in release.
-After a one-line change, dev rebuilt in 70 s and release in 230 s. That
-160 s saving shrinks with more jobs, and a replay that runs 2.7x as long
-in dev uses it up after about 95 s of release replay time. Wall times
-like these are estimates for this choice, not timings: never quote them
-as evidence.
+In mission 1 of G-Police (`fixtures/g-police`, built-in Windows 98 SE,
+software Voodoo3, `--deterministic`), quick and release gave the same
+pictures, instruction counts and sound peaks at all 18 stops, and quick
+took 120 s of processor time against release's 117 s.
 
 All examples below use `H=localhost:8086` and `J='-H content-type:application/json'`.
 
