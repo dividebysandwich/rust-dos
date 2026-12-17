@@ -679,18 +679,11 @@ fn set_di_bits_does_edge_cs_cases_as_windows_does() {
             dc::select_object(&mut cpu, &[memory, old]);
             crate::win32::user32::paint::release_dc(&mut cpu, &[0, dc]);
             let got = (returned as i32, compat, rows);
-            // Two differences rust-dos keeps, each with an issue: RLE
-            // codes from scan 1 into a 1-bit bitmap returned 1 at an
-            // 8-bit desktop, where Windows reads past what it should
-            // (from scan 2 it faulted, #4365); and 24-bit bits in an
-            // 8-bit section get the colours of Windows' inverse table,
-            // not its nearest ones (#4366).
+            // A difference rust-dos keeps: RLE codes from scan 1 into a
+            // 1-bit bitmap returned 1 at an 8-bit desktop, where Windows
+            // reads past what it should (from scan 2 it faulted, #4365).
             let from_scan_1 = depth == DesktopDepth::Palette && start == 1 && want.0 == 1;
-            let inverse = kind == "rgb24" && target == "section8";
             if from_scan_1 && got.0 == 0 && got.1 == want.1 && got.2 == want.2 {
-                continue;
-            }
-            if inverse && got.0 == want.0 && got.1 == want.1 {
                 continue;
             }
             if got != want {
@@ -699,4 +692,122 @@ fn set_di_bits_does_edge_cs_cases_as_windows_does() {
         }
     }
     assert!(misses.is_empty(), "{} cases differ:\n{}", misses.len(), misses.join("\n"));
+}
+
+/// A DIB section of `w` x `h` and `bpp` bits with `colors` (0xRRGGBB),
+/// its bits at `bits`.
+fn section_of(cpu: &mut Cpu, bpp: u32, colors: &[u32], w: u32, h: u32, bits: u32) -> u32 {
+    let stride = (w * bpp).div_ceil(32) * 4;
+    cpu.bus.guest_write_bytes(bits, &vec![0; (stride * h) as usize]);
+    // COLORREF: 0x00BBGGRR.
+    let colorref = |c: u32| (c >> 16) & 0xFF | c & 0xFF00 | (c & 0xFF) << 16;
+    let bitmap = Bitmap {
+        width: w as i32,
+        height: h as i32,
+        bpp: bpp as u16,
+        planes: 1,
+        stride,
+        bits: Vec::new(),
+        dib: Some(Dib {
+            bits,
+            header: vec![0; 40],
+            colors: colors.iter().map(|&c| colorref(c)).collect(),
+            masks: [0; 3],
+            top_down: false,
+            compression: 0,
+            section: 0,
+            offset: 0,
+        }),
+        dc: 0,
+        dimension: (0, 0),
+        ..Bitmap::default()
+    };
+    add(cpu, Kind::Bitmap { bitmap })
+}
+
+/// Colors of 16, 24 and 32 bits go into 8- and 4-bit DIB sections as
+/// Windows 98 SE put them, every 5-bit cell into each of inv.c's
+/// tables: the entry nearest the cell's middle. Two cells of the random
+/// table took an entry a little farther there, which rust-dos doesn't
+/// copy.
+#[test]
+fn deep_colors_take_the_entries_of_windows_inverse_table() {
+    const W: u32 = 256;
+    const H: u32 = 128;
+    const SECTION: u32 = 0x0040_0000;
+    let logs = [
+        (
+            DesktopDepth::Palette,
+            include_str!("../../../fixtures/probe-gdi-upload/results/inv-pii350-virge-w32-8.txt"),
+        ),
+        (
+            DesktopDepth::TrueColor24,
+            include_str!("../../../fixtures/probe-gdi-upload/results/inv-pii350-virge-w32-24.txt"),
+        ),
+    ];
+    let mut misses = Vec::new();
+    for (depth, log) in logs {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        *cpu.bus.vga.adapter = crate::video::adapter::Adapter::S3Virge;
+        cpu.bus.win32.desktop_depth = depth;
+        crate::win32::user32::paint::ensure_desktop(&mut cpu);
+        let screen = get_dc(&mut cpu, &[0]).unwrap();
+        let mut lines = log.lines();
+        while let Some(line) = lines.next() {
+            let Some(rest) = line.strip_prefix("table ") else { continue };
+            let (name, colors) = rest.split_once(':').unwrap();
+            let colors: Vec<u32> = colors
+                .split_whitespace()
+                .map(|c| u32::from_str_radix(c, 16).unwrap())
+                .collect();
+            lines.next();
+            let mut grid = String::new();
+            while grid.len() < 2 << 15 {
+                grid.push_str(lines.next().unwrap().trim());
+            }
+            let bpp = if colors.len() == 16 { 4 } else { 8 };
+            for src_bpp in [24u32, 16, 32] {
+                // Pixel i the color of 5-bit cell i, red its top bits.
+                let mut bits = Vec::new();
+                for i in 0..W * H {
+                    let (r, g, b) = ((i >> 10 & 31) << 3, (i >> 5 & 31) << 3, (i & 31) << 3);
+                    match src_bpp {
+                        16 => bits.extend((i as u16).to_le_bytes()),
+                        24 => bits.extend([b as u8, g as u8, r as u8]),
+                        _ => bits.extend([b as u8, g as u8, r as u8, 0]),
+                    }
+                }
+                let header = [40, W, H, 1 | src_bpp << 16, 0, 0, 0, 0, 0, 0];
+                for (i, &word) in header.iter().enumerate() {
+                    cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+                }
+                cpu.bus.guest_write_bytes(BITS, &bits);
+                let image = section_of(&mut cpu, bpp, &colors, W, H, SECTION);
+                bitmap::set_di_bits(&mut cpu, &[screen, image, 0, H, BITS, INFO, 0]);
+                let stride = W * bpp / 8;
+                for i in 0..W * H {
+                    let byte = cpu.bus.guest_read_8(SECTION + i / W * stride + i % W * bpp / 8);
+                    let got = match (bpp, i % 2) {
+                        (8, _) => byte,
+                        (_, 0) => byte >> 4,
+                        _ => byte & 15,
+                    };
+                    let at = 2 * i as usize;
+                    let want = u8::from_str_radix(&grid[at..at + 2], 16).unwrap();
+                    if got != want {
+                        misses.push(format!(
+                            "{depth:?} {name} from {src_bpp} bits: cell {i:04x} got {got}, \
+                             Windows {want}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    // The two cells rust-dos takes the nearest entry of, at each depth
+    // and from each source depth.
+    let known = |m: &String| m.contains("random,") && (m.contains("2d4b") || m.contains("2d6b"));
+    let (known, others): (Vec<_>, Vec<_>) = misses.into_iter().partition(known);
+    assert!(others.is_empty(), "{} cells differ:\n{}", others.len(), others.join("\n"));
+    assert_eq!(known.len(), 2 * 3 * 2, "{known:?}");
 }

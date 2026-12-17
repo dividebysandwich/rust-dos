@@ -43,6 +43,10 @@ numbers. No game's data is in them.
 - `huge.c` (`HUGE32.EXE`) gives SetDIBits line counts from 0x8000 with
   known memory after the bits, and checks that SetDIBits still works
   after each on the same DC, a new DC and a new process.
+- `inv.c` (`INV32.EXE`) puts every color of 5 bits a channel into 8-
+  and 4-bit DIB sections of six color tables and logs the entries they
+  get, from 16-, 24- and 32-bit bits, by SetDIBits, BitBlt and
+  StretchDIBits.
 - `edge.c` (`EDGE16.EXE`, `EDGE32.EXE`) logs what the others leave
   open: line counts from 0x8000 into 1-bit bitmaps, bitmaps of another
   size than the DIB, starts past scan 0, CreateDIBitmap without a DC,
@@ -62,7 +66,7 @@ AX6BC) with an S3 ViRGE, from the Windows 98 SE image `IMAGE`.
 holds an 86Box machine with Windows 98 SE installed (`86box.cfg`, `nvr`
 and the image). `PROBE_LOG` names the probe's log, `CAL.LOG` unless
 set (`RET.LOG`, `ROWS.LOG`, `MONO.LOG`, `LOAD.LOG`, `HUGE.LOG`,
-`EDGE.LOG`, the last also for `CLEAR32.EXE`). Both write
+`EDGE.LOG`, the last also for `CLEAR32.EXE`, `INV.LOG`). Both write
 `results/NAME.txt`. A probe needs the machine to itself (run lock,
 docs/run-lock.md). For example:
 
@@ -102,7 +106,7 @@ Pentium II 350's ViRGE at 16 bits; `x-`, `y-` and `f2-` are
 `w16` is `CAL16.EXE`; `w95-` is Windows 95 OSR2.5 on the standard
 machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
-`huge2-`, `edge-` and `clear-` the other probes'. The `-partial` logs
+`huge2-`, `edge-`, `clear-` and `inv-` the other probes'. The `-partial` logs
 are Win16 runs that ended in a crash (below).
 
 ### Time
@@ -198,10 +202,14 @@ same at each depth but where it says:
   open: 507, 1018 and 1019. Bits of 5:6:5 masks are read at 5:5:5's
   places, red with the six bits from bit 10, and go white if R+4G+2B
   is 120 or more (`monom-`, all 256 colours).
-- 24-bit bits in an 8-bit DIB section of a grey table took the colours
-  of an inverse table, not the nearest: black went to entry 4 (4, 4, 4)
-  and white to entry 252, though entries 0 and 1 were black and white
-  (`clear-`). rust-dos takes the nearest (#4366).
+- Colors of 16, 24 and 32 bits go into a color table through an
+  inverse table: only a color's 5-bit cell counts, and the cell takes
+  the entry nearest its middle, 8 c + 4 a channel, the first of those
+  equally near. Black went to entry 4 (4, 4, 4) of a grey table though
+  entry 0 is black (`clear-`). `inv.c` (`INV32.EXE`, `inv-`) found it
+  for every cell into 8- and 4-bit DIB sections of six tables, by
+  SetDIBits, BitBlt and StretchDIBits, at 8 and 24 bits, but for 2 of
+  the random table's cells, which took an entry a little farther.
 - Win16 placed the rows as Win32 did in every case it ran, and made
   the same colors white.
 

@@ -1180,6 +1180,9 @@ fn bitmap_from_parts(
         }
         return Some(h);
     }
+    // The desktop window, whose DC it is, as GetDC(NULL) makes it: with
+    // no DC CreateDIBitmap makes nothing.
+    super::init(cpu);
     let screen = super::paint::window_dc(cpu, super::DESKTOP, 0, None);
     // USER makes it on a DC of its own: LoadBitmap's bitmap has the
     // display's depth after SetDIBits of RLE codes into a 1-bit section
@@ -2056,6 +2059,26 @@ mod tests {
         let again = super::super::paint::window_dc(&mut cpu, super::super::DESKTOP, 0, None);
         assert_eq!(again, screen);
         assert!(*gdi32::gdi(&mut cpu).dc(again).unwrap().one_bit, "the DC stays marked");
+    }
+
+    /// LoadBitmap as a program's first call to USER still has the
+    /// screen's DC to make its bitmap on: CreateDIBitmap makes nothing
+    /// without a DC.
+    #[test]
+    fn load_bitmap_before_any_other_user_call() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let at = 0x1_0000;
+        let header = [40u32, 8, 8, 1 | 8 << 16, 0, 64, 0, 0, 2, 0];
+        for (i, &w) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, w);
+        }
+        cpu.bus.guest_write_32(at + 40, 0);
+        cpu.bus.guest_write_32(at + 44, 0xFF_FFFF);
+        cpu.bus.guest_write_bytes(at + 48, &[1; 64]);
+        let made = bitmap_from_dib(&mut cpu, at, at + 48 + 64, None, 0, (0, 0)).unwrap();
+        assert_ne!(made, 0);
+        let depth = gdi32::dc::device_depth(&cpu);
+        assert_eq!(u32::from(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp), depth);
     }
 
     /// The count of a directory's entries is its third word: entries
