@@ -1524,28 +1524,57 @@ fn notepad_shows_a_readme_that_winexec_opens() {
     );
 }
 
-/// Notepad doesn't open a file of 59,779 bytes: it asks, and Yes opens
+/// Notepad opens the largest file that it opens on Windows 98 SE, which
+/// is smaller the more lines it has: of one line, of lines of 48 letters
+/// and of empty lines (fixtures/probe-notepad-large-file).
+#[test]
+fn notepad_opens_the_largest_file_it_can() {
+    let one = vec![b'x'; 64_394];
+    let some = [&[b'x'; 48][..], b"\r\n"].concat().repeat(1_196);
+    let empty = b"\r\n".repeat(11_313);
+    for text in [&one[..], &some[..59_778], &empty] {
+        let shown = String::from_utf8(text[..255].to_vec()).unwrap();
+        check_readme_viewer(
+            "notepad_largest",
+            "notepad.exe",
+            "notepad C:\\README.TXT",
+            "Notepad",
+            "Readme - Notepad",
+            ("README.TXT", text),
+            &shown,
+        );
+    }
+}
+
+/// Notepad doesn't open a file of one byte more: it asks, and Yes opens
 /// the file in WordPad and No doesn't, with Notepad ended after both, as
 /// on Windows 98 SE (fixtures/probe-notepad-large-file). Panzer
 /// Commander's setup gives it a readme in Rich Text of 1.4 MB, whose RTF
-/// code it showed (#4401).
+/// code it showed (#4401). WordPad gets the name of the file that Notepad
+/// found, with `.TXT` added to one typed without it.
 #[test]
 fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
     const WM_COMMAND: i32 = 0x111;
     const WM_CLOSE: i32 = 0x10;
-    let program_for = |answer: i32| {
+    let program_for = |name: &str, title: &str, answer: i32| {
         let mut data = vec![0u8; 0x200];
-        put(&mut data, 0x00, b"notepad.exe C:\\README.TXT\0");
+        put(&mut data, 0x00, format!("notepad.exe {name}").as_bytes());
         put(&mut data, 0x20, b"#32770\0");
         put(&mut data, 0x30, b"Error\0");
         put(&mut data, 0x40, b"Notepad\0");
         put(&mut data, 0x60, b"WordPadClass\0");
-        put(&mut data, 0x80, b"Readme - WordPad\0");
+        put(&mut data, 0x80, title.as_bytes());
         let imports: &[(&str, &[&str])] = &[
             ("KERNEL32.dll", &["ExitProcess", "WinExec", "Sleep"]),
             (
                 "USER32.dll",
-                &["FindWindowA", "PostMessageA", "IsWindowVisible"],
+                &[
+                    "FindWindowA",
+                    "PostMessageA",
+                    "IsWindowVisible",
+                    "GetDlgItem",
+                    "GetWindowTextA",
+                ],
             ),
         ];
         program(imports, &data, |a, l| {
@@ -1567,6 +1596,16 @@ fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
             a.call(l.import(4))?;
             find_in_time(a, l.import(2), l.import(3), l.at(0x60), l.at(0x80))?;
             check_nonzero(a, 4)?;
+            // The text without its RTF code, in WordPad's edit control.
+            a.push(15)?;
+            a.push(esi)?;
+            a.call(l.import(6))?;
+            a.push(0x80)?;
+            a.push(l.at(0x100))?;
+            a.push(eax)?;
+            a.call(l.import(7))?;
+            a.mov(eax, dword_ptr(l.at(0x100)))?;
+            check_eax(a, i32::from_le_bytes(*b"Hell"), 6)?;
             // Close WordPad so the machine returns to DOS.
             a.push(0)?;
             a.push(0)?;
@@ -1580,15 +1619,23 @@ fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
         })
     };
     let mut rtf = br"{\rtf1\ansi Hello\par there".to_vec();
-    rtf.resize(59_778, b' ');
+    rtf.resize(64_394, b' ');
     rtf.push(b'}');
-    for (answer, wordpad) in [(6, 1 << 4), (7, 0)] {
-        let code = program_for(answer);
+    let mut lines = b"Hello".to_vec();
+    lines.extend(b"\r\n".repeat(11_311));
+    let cases = [
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README", "README - WordPad", 6, 0x50, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 7, 0, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &lines),
+    ];
+    for (name, title, answer, wordpad, text) in cases {
+        let code = program_for(name, title, answer);
         for core in CORES {
-            let files = [("T.EXE", code.clone()), ("README.TXT", rtf.clone())];
+            let files = [("T.EXE", code.clone()), ("README.TXT", text.clone())];
             let mut cpu = machine("notepad-large", core, &files);
             run_to_exit(&mut cpu);
-            assert_eq!(cpu.errorlevel, 0x2F | wordpad, "{core:?}: {answer}");
+            assert_eq!(cpu.errorlevel, 0x2F | wordpad, "{core:?}: {name}, {answer}");
         }
     }
 }

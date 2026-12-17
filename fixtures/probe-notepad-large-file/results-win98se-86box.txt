@@ -48,23 +48,41 @@
     Edit, 0 characters: ""
     RichEdit20A, 70000 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   Notepad ended with 0
-the largest file that opens, of lines of 48 letters:
-  57500 opens
-  61250 asks
-  59375 opens
-  60312 asks
-  59843 asks
-  59609 opens
-  59726 opens
-  59784 asks
-  59755 opens
-  59769 opens
-  59776 opens
-  59780 asks
-  59778 opens
-  59779 asks
+the largest file that opens, of lines of 48 letters: 59778
 that many bytes:
   Notepad "Big - Notepad", in front
     Edit, 59778 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   Notepad runs
+the largest file that opens, of lines of 0 letters: 22626
+the largest file that opens, of lines of 2 letters: 35202
+the largest file that opens, of lines of 6 letters: 46050
+the largest file that opens, of lines of 8 letters: 47938
+the largest file that opens, of lines of 18 letters: 54946
+the largest file that opens, of lines of 23 letters: 55938
+the largest file that opens, of lines of 98 letters: 62006
+the largest file that opens, of lines of 198 letters: 63258
+the largest file that opens, of lines of 498 letters: 64262
+the largest file that opens, of one line: 64394
+1000 bytes, shown maximized:
+  Notepad "Big - Notepad", in front, maximized
+    Edit, 1000 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad runs
+70000 bytes, shown maximized:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 0 characters: ""
+    Edit, 0 characters: ""
+    RichEdit20A, 70000 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
+70000 bytes, shown minimized:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 0 characters: ""
+    Edit, 0 characters: ""
+    RichEdit20A, 70000 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
 done

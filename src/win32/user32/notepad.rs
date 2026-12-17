@@ -76,9 +76,26 @@ const MB_YESNO: u32 = 0x0004;
 const MB_ICONQUESTION: u32 = 0x0020;
 const IDYES: u32 = 6;
 
-/// The largest file that the Notepad of Windows 95 and 98 SE opens, in bytes
-/// (`fixtures/probe-notepad-large-file/`, with lines of 48 letters).
-const LARGEST: usize = 59_778;
+/// The largest file that the Notepad of Windows 95 and 98 SE opens, in
+/// bytes, where the file is one line
+/// (`fixtures/probe-notepad-large-file/`).
+const LARGEST: usize = 64_394;
+
+/// How much smaller the largest file is with so many line ends: the
+/// probe's results. The edit control keeps where each line starts.
+const LINES_TAKE: [(usize, usize); 11] = [
+    (0, 0),
+    (128, 132),
+    (316, 1_136),
+    (620, 2_388),
+    (1_195, 4_616),
+    (2_237, 8_456),
+    (2_747, 9_448),
+    (4_793, 16_456),
+    (5_756, 18_344),
+    (8_800, 29_192),
+    (11_313, 41_768),
+];
 
 const WM_DESTROY: u32 = 0x0002;
 const WM_SIZE: u32 = 0x0005;
@@ -227,6 +244,18 @@ enum Opened {
     TooLarge(String),
 }
 
+/// Whether the text is too large for Notepad: the probe's answer where
+/// it tried as many lines, and a straight line between its results where
+/// it didn't.
+fn too_large(text: &[u8]) -> bool {
+    let lines = text.windows(2).filter(|w| w == b"\r\n").count();
+    let next = LINES_TAKE.partition_point(|&(l, _)| l <= lines);
+    let next = next.min(LINES_TAKE.len() - 1);
+    let ((l0, b0), (l1, b1)) = (LINES_TAKE[next - 1], LINES_TAKE[next]);
+    let take = b0 + (lines - l0) * (b1 - b0) / (l1 - l0);
+    text.len() + take > LARGEST
+}
+
 /// Read the file as plain text or decode the RTF header WordPad accepts
 /// with any extension. Notepad tries ".txt" when a name without an
 /// extension isn't found. A file that can't be read gives empty text.
@@ -239,7 +268,7 @@ fn open_file(cpu: &mut Cpu, name: &str, wordpad: bool) -> Opened {
         read = kernel32::read_path(cpu, &name);
     }
     let mut bytes = read.map_or_else(|_| Vec::new(), |(bytes, _, _)| bytes);
-    if !wordpad && bytes.len() > LARGEST {
+    if !wordpad && too_large(&bytes) {
         return Opened::TooLarge(name);
     }
     if wordpad && bytes.starts_with(b"{\\rtf") {

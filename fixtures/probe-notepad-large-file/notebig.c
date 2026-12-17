@@ -9,6 +9,10 @@
 static HANDLE log;
 static HWND found;
 static PROCESS_INFORMATION notepad;
+/* The bytes of a line of the files, its end included; 0 for one line. */
+static DWORD line_length = 50;
+/* What STARTUPINFO says of the first window; 0 for nothing. */
+static WORD show;
 
 static void put(const char *format, ...)
 {
@@ -83,7 +87,7 @@ static BOOL CALLBACK log_child(HWND window, LPARAM unused)
     char name[32], text[120];
     GetClassNameA(window, name, sizeof name);
     text_of(window, text);
-    if (!lstrcmpA(name, "Edit") || !lstrcmpA(name, "RichEdit20A"))
+    if (!lstrcmpA(name, "Edit") || name[0] == 'R')
         put("    %s, %d characters: \"%s\"\r\n", name,
             (int)SendMessageA(window, WM_GETTEXTLENGTH, 0, 0), text);
     return TRUE;
@@ -96,8 +100,9 @@ static void log_window(const char *class_name)
     if (!window || !IsWindowVisible(window))
         return;
     text_of(window, text);
-    put("  %s \"%s\"%s\r\n", class_name, text,
-        window == GetForegroundWindow() ? ", in front" : "");
+    put("  %s \"%s\"%s%s\r\n", class_name, text,
+        window == GetForegroundWindow() ? ", in front" : "",
+        IsZoomed(window) ? ", maximized" : "");
     EnumChildWindows(window, log_child, 0);
 }
 
@@ -120,8 +125,10 @@ static void make_file(const char *path, DWORD size, BOOL rtf)
                             : "plain text of mine             ";
     DWORD written, n;
     HANDLE file;
-    for (n = 0; n < sizeof block; n++)
-        block[n] = n % 50 == 48 ? 13 : n % 50 == 49 ? 10 : 'a';
+    for (n = 0; n < sizeof block; n++) {
+        DWORD left = line_length ? line_length - n % line_length : 0;
+        block[n] = left == 2 ? 13 : left == 1 ? 10 : 'a';
+    }
     file = CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
     WriteFile(file, start, 31, &written, 0);
     for (n = 31; n + sizeof block <= size; n += sizeof block)
@@ -144,6 +151,10 @@ static BOOL start_notepad(const char *line)
     for (i = 0; i < (int)sizeof startup; i++)
         ((volatile char *)&startup)[i] = 0;
     startup.cb = sizeof startup;
+    if (show) {
+        startup.dwFlags = STARTF_USESHOWWINDOW;
+        startup.wShowWindow = show;
+    }
     lstrcpyA(command, line);
     found = 0;
     CreateProcessA(0, command, 0, 0, 0, 0, 0, 0, &startup, &notepad);
@@ -215,10 +226,35 @@ static void one(const char *what, const char *path, const char *line,
     close_all();
 }
 
+static const char big[] = "NOTEPAD.EXE C:\\PRB\\BIG.TXT";
+
+static DWORD largest(const char *what)
+{
+    DWORD low = 20000, high = 65000;
+    put("the largest file that opens, %s:", what);
+    while (high - low > 1) {
+        DWORD middle = (low + high) / 2;
+        BOOL asks;
+        make_file("C:\\PRB\\BIG.TXT", middle, FALSE);
+        asks = start_notepad(big);
+        if (asks) {
+            answer(IDNO);
+            Sleep(1000);
+            high = middle;
+        } else {
+            low = middle;
+        }
+        close_all();
+    }
+    put(" %u\r\n", low);
+    return low;
+}
+
 void start(void)
 {
-    static const char big[] = "NOTEPAD.EXE C:\\PRB\\BIG.TXT";
-    DWORD low = 50000, high = 65000;
+    static const DWORD lengths[] = {2, 4, 8, 10, 20, 25, 100, 200, 500, 0};
+    DWORD low;
+    int i;
     CreateDirectoryA("C:\\PRB", 0);
     log = CreateFileA("C:\\PRB\\NOTEBIG.TXT", GENERIC_WRITE, FILE_SHARE_READ,
                       0, CREATE_ALWAYS, 0, 0);
@@ -233,23 +269,24 @@ void start(void)
         FALSE, IDYES);
     one("70000 bytes, named without .TXT", "C:\\PRB\\BIG.TXT",
         "NOTEPAD.EXE C:\\PRB\\BIG", 70000, FALSE, IDYES);
-    put("the largest file that opens, of lines of 48 letters:\r\n");
-    while (high - low > 1) {
-        DWORD middle = (low + high) / 2;
-        BOOL asks;
-        make_file("C:\\PRB\\BIG.TXT", middle, FALSE);
-        asks = start_notepad(big);
-        put("  %u %s\r\n", middle, asks ? "asks" : "opens");
-        if (asks) {
-            answer(IDNO);
-            Sleep(1000);
-            high = middle;
-        } else {
-            low = middle;
-        }
-        close_all();
-    }
+    low = largest("of lines of 48 letters");
     one("that many bytes", "C:\\PRB\\BIG.TXT", big, low, FALSE, IDNO);
+    for (i = 0; i < (int)(sizeof lengths / sizeof *lengths); i++) {
+        char what[60];
+        line_length = lengths[i];
+        wsprintfA(what, line_length ? "of lines of %u letters" : "of one line",
+                  line_length - 2);
+        largest(what);
+    }
+    line_length = 50;
+    show = SW_SHOWMAXIMIZED;
+    one("1000 bytes, shown maximized", "C:\\PRB\\BIG.TXT", big, 1000, FALSE,
+        IDYES);
+    one("70000 bytes, shown maximized", "C:\\PRB\\BIG.TXT", big, 70000, FALSE,
+        IDYES);
+    show = SW_SHOWMINNOACTIVE;
+    one("70000 bytes, shown minimized", "C:\\PRB\\BIG.TXT", big, 70000, FALSE,
+        IDYES);
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);
