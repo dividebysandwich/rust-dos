@@ -57,7 +57,8 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b)
 
 static void win16(const char *stage, const char *file)
 {
-    char cmd[64], buf[1024];
+    static char buf[4096];
+    char cmd[64];
     HANDLE f;
     DWORD n = 0;
     int i;
@@ -161,12 +162,14 @@ static void iso(const char *stage)
 {
     static const int c[][4] = {
         {1000, 1000, 800, 600}, {1000, 1000, 600, 800}, {1000, 1000, 1000, 1000},
-        {100, 100, -640, 480},  {1000, 500, 300, 300},
+        {100, 100, -640, 480},  {1000, 500, 300, 300},  {1, 2, 100, 5},
+        {1, 2, -100, 5},        {2, 1, 5, 100},          {3, 1, 1, 1000},
     };
     int i;
+    HDC dc;
+    SIZE w, v;
     for (i = 0; i < (int)(sizeof(c) / sizeof(c[0])); i++) {
-        HDC dc = GetDC(NULL);
-        SIZE w, v;
+        dc = GetDC(NULL);
         SetMapMode(dc, MM_ISOTROPIC);
         SetWindowExtEx(dc, c[i][0], c[i][1], NULL);
         SetViewportExtEx(dc, c[i][2], c[i][3], NULL);
@@ -176,6 +179,27 @@ static void iso(const char *stage)
             c[i][0], c[i][1], c[i][2], c[i][3], w.cx, w.cy, v.cx, v.cy);
         ReleaseDC(NULL, dc);
     }
+    /* The viewport first, then the window. */
+    dc = GetDC(NULL);
+    SetMapMode(dc, MM_ISOTROPIC);
+    SetViewportExtEx(dc, 800, 600, NULL);
+    SetWindowExtEx(dc, 1000, 1000, NULL);
+    GetWindowExtEx(dc, &w);
+    GetViewportExtEx(dc, &v);
+    put("%s MM_ISOTROPIC viewport 800,600 then window 1000,1000: window %ld,%ld viewport %ld,%ld",
+        stage, w.cx, w.cy, v.cx, v.cy);
+    /* Then scaled: the viewport's x by 3/2, the window's y by 1/3. */
+    ScaleViewportExtEx(dc, 3, 2, 1, 1, NULL);
+    GetWindowExtEx(dc, &w);
+    GetViewportExtEx(dc, &v);
+    put("%s MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1): window %ld,%ld viewport %ld,%ld", stage,
+        w.cx, w.cy, v.cx, v.cy);
+    ScaleWindowExtEx(dc, 1, 1, 1, 3, NULL);
+    GetWindowExtEx(dc, &w);
+    GetViewportExtEx(dc, &v);
+    put("%s MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3): window %ld,%ld viewport %ld,%ld", stage,
+        w.cx, w.cy, v.cx, v.cy);
+    ReleaseDC(NULL, dc);
 }
 
 static void state(const char *stage)
@@ -225,6 +249,41 @@ static void state(const char *stage)
     DestroyWindow(w);
 }
 
+/* GetDeviceCaps of the screen while DirectDraw holds a mode. */
+static void ddmodes(void)
+{
+    typedef HRESULT (WINAPI *create_fn)(GUID *, LPDIRECTDRAW *, IUnknown *);
+    static const DWORD m[][2] = {{320, 240}, {640, 400}, {320, 200}};
+    HMODULE lib = LoadLibraryA("DDRAW.DLL");
+    create_fn create = lib ? (create_fn)GetProcAddress(lib, "DirectDrawCreate") : NULL;
+    LPDIRECTDRAW dd = NULL;
+    HWND w;
+    HRESULT r;
+    HDC dc;
+    int i;
+    if (!create || create(NULL, &dd, NULL) != DD_OK) {
+        put("ddmodes: no DirectDraw");
+        return;
+    }
+    w = CreateWindowExA(0, "DSIZE", "dsize", WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, NULL, NULL,
+                        GetModuleHandleA(NULL), NULL);
+    r = IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+    put("ddmodes: SetCooperativeLevel = %08lx", r);
+    for (i = 0; i < 3; i++) {
+        r = IDirectDraw_SetDisplayMode(dd, m[i][0], m[i][1], 8);
+        dc = GetDC(NULL);
+        put("ddmodes: SetDisplayMode(%lu,%lu,8) = %08lx: HORZRES %d VERTRES %d HORZSIZE %d VERTSIZE %d",
+            m[i][0], m[i][1], r, GetDeviceCaps(dc, HORZRES), GetDeviceCaps(dc, VERTRES),
+            GetDeviceCaps(dc, HORZSIZE), GetDeviceCaps(dc, VERTSIZE));
+        ReleaseDC(NULL, dc);
+    }
+    IDirectDraw_RestoreDisplayMode(dd);
+    IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_NORMAL);
+    IDirectDraw_Release(dd);
+    DestroyWindow(w);
+    Sleep(2000);
+}
+
 static void change(DWORD w, DWORD h, const char *stage)
 {
     DEVMODEA dm;
@@ -259,6 +318,10 @@ void start(void)
     modes();
     change(800, 600, "800x600");
     change(1024, 768, "1024x768");
+    change(1152, 864, "1152x864");
+    change(1280, 1024, "1280x1024");
+    change(800, 600, "back to 800x600");
+    ddmodes();
     put("done");
     CloseHandle(out);
     ExitProcess(0);

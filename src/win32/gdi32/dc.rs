@@ -1637,18 +1637,13 @@ fn fix_isotropic(a: &mut Attrs) {
     }
     let xdim = (a.viewport_ext.0 as f64 / a.window_ext.0 as f64).abs();
     let ydim = (a.viewport_ext.1 as f64 / a.window_ext.1 as f64).abs();
+    // Rounded half away from zero, and nothing keeps it from 0: a 1 by
+    // 1000 viewport on a 3 by 1 window is 1 by 0, -100 by 5 on 1 by 2
+    // -3 by 5.
     if xdim > ydim {
-        let min = if a.viewport_ext.0 >= 0 { 1 } else { -1 };
-        a.viewport_ext.0 = (a.viewport_ext.0 as f64 * ydim / xdim + 0.5).floor() as i32;
-        if a.viewport_ext.0 == 0 {
-            a.viewport_ext.0 = min;
-        }
+        a.viewport_ext.0 = (a.viewport_ext.0 as f64 * ydim / xdim).round() as i32;
     } else {
-        let min = if a.viewport_ext.1 >= 0 { 1 } else { -1 };
-        a.viewport_ext.1 = (a.viewport_ext.1 as f64 * xdim / ydim + 0.5).floor() as i32;
-        if a.viewport_ext.1 == 0 {
-            a.viewport_ext.1 = min;
-        }
+        a.viewport_ext.1 = (a.viewport_ext.1 as f64 * xdim / ydim).round() as i32;
     }
 }
 
@@ -1837,6 +1832,10 @@ mod tests {
             ((1000, 1000), (1000, 1000), (1000, 1000)),
             ((100, 100), (-640, 480), (-480, 480)),
             ((1000, 500), (300, 300), (300, 150)),
+            ((1, 2), (100, 5), (3, 5)),
+            ((1, 2), (-100, 5), (-3, 5)),
+            ((2, 1), (5, 100), (5, 3)),
+            ((3, 1), (1, 1000), (1, 0)),
         ] {
             let mut a = Attrs {
                 map_mode: MM_ISOTROPIC,

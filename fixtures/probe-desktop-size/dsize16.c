@@ -51,10 +51,11 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     {
         static const int k[][4] = {
             {1000, 1000, 800, 600}, {1000, 1000, 600, 800}, {1000, 1000, 1000, 1000},
-            {100, 100, -640, 480},  {1000, 500, 300, 300},
+            {100, 100, -640, 480},  {1000, 500, 300, 300},  {1, 2, 100, 5},
+            {1, 2, -100, 5},        {2, 1, 5, 100},          {3, 1, 1, 1000},
         };
         int i;
-        for (i = 0; i < 5; i++) {
+        for (i = 0; i < 9; i++) {
             DWORD we, ve;
             dc = GetDC(NULL);
             SetMapMode(dc, MM_ISOTROPIC);
