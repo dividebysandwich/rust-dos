@@ -57,9 +57,10 @@ rust-dos-lock shared --name guest-probe-dossusp -- \
 
 The logs are `results-win98se-86box.txt`, `results-rust-dos-main.txt`
 (main at a4f78dcf0) and `results-rust-dos-branch.txt` (the branch at
-0e26fdae5, which starts the DOS program when the caller first waits or
-asks for its exit code: each file appears about 1977 ms after
-`CreateProcessA` returns, the two at once), with CRLF turned into LF.
+526e649bf), with CRLF turned into LF. On the branch `CreateProcessA`
+returns at once, and the DOS program starts when the caller first
+sleeps. It runs to its end while the caller stands still, so both files
+appear together, about 1977 ms after `CreateProcessA` returns.
 
 ## Results
 
@@ -123,6 +124,12 @@ On Windows 98 SE:
 On main, `CreateProcessA` returns once the program has ended, so every
 loop finds both files and the end on its first pass.
 
+On the branch (`results-poll-rust-dos-branch.txt`, at 526e649bf),
+`CreateProcessA` returns at once, and G and H give what Windows 98 SE
+gives. In I to M nothing waits, so the program starts a second after
+`CreateProcessA` (`START_DELAY` in `src/win32/dosvm.rs`) and runs to
+its end. Each loop then finds both files and the end after 2966 ms.
+
 ## A batch file that deletes its creator: `dosself.c`
 
 `dosself.c` (DOSSELF.EXE, built by `build.cmd` too) ends as the setups of
@@ -146,3 +153,9 @@ the copy goes on. Times are from `CreateProcessA`'s return:
 
 On main the batch file runs inside `CreateProcessA`, so the copy never
 ends and the batch file loops for ever.
+
+On the branch (`results-self-rust-dos-branch.txt`, at 526e649bf) the
+copies that are busy for up to 1000 ms end, and each batch file ends
+20 ms later. The copy that is busy for 3000 ms never ends: the batch
+file starts a second after `CreateProcessA` and loops, as on main. The
+log stops there.

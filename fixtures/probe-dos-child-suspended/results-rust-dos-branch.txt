@@ -29,9 +29,9 @@ case C: flags 00000024, "C:\DSP\DSPW.COM C"
 case D: flags 00000028, "C:\DSP\DSPW.COM D"
   CreateProcessA returned after 0 ms
   at once: file 1 absent, file 2 absent
-  file 1 appeared after 1978 ms
-  file 2 appeared after 1978 ms
-  the process: wait 00000000 after 1978 ms, exit code 00000000
+  file 1 appeared after 1977 ms
+  file 2 appeared after 1977 ms
+  the process: wait 00000000 after 1977 ms, exit code 00000000
 case E: flags 00000020, "C:\DSP\DSPW.COM E"
   CreateProcessA returned after 0 ms
   at once: file 1 absent, file 2 absent
