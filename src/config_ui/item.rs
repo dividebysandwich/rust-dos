@@ -113,6 +113,8 @@ pub(super) enum Item {
     Vfx1Steer,
     Vfx1StereoBios,
     Filter,
+    /// What scales the native picture 2x first.
+    Upscaler,
     Shader,
     /// How far the CRT look's tube bends and how much it glows, shown
     /// with that look.
@@ -392,6 +394,7 @@ impl Item {
             Vfx1Steer => "  Head turns steer",
             Vfx1StereoBios => "  Shutter glasses' 3D BIOS",
             Filter => "Scaling filter",
+            Upscaler => "Pixel art upscaler",
             Shader => "CRT shader",
             CrtCurvature => "  Curvature",
             CrtGlow => "  Glow",
@@ -729,8 +732,8 @@ impl Item {
     pub(super) fn applies(self) -> Applies {
         use Item::*;
         match self {
-            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Shader | CrtCurvature
-            | CrtGlow | Composite | CompositeEra => Applies::Now,
+            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Upscaler | Shader
+            | CrtCurvature | CrtGlow | Composite | CompositeEra => Applies::Now,
             Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
             | Win32SetupList
@@ -871,6 +874,7 @@ impl Item {
                 crate::config::Filter::Linear => "linear (smooth)",
             }
             .to_string(),
+            Upscaler => s.upscaler.describe().to_string(),
             Shader => s.shader.describe().to_string(),
             CrtCurvature => percent_bar(s.crt.curvature, MAX_AMOUNT),
             CrtGlow => percent_bar(s.crt.glow, MAX_AMOUNT),

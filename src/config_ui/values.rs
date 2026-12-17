@@ -293,6 +293,7 @@ impl Item {
                 use crate::config::Filter;
                 each(s, [Filter::Sharp, Filter::Hard, Filter::Linear], |s, f| s.filter = f)
             }
+            Upscaler => each(s, crate::video::shader::Upscaler::ALL, |s, u| s.upscaler = u),
             Shader => each(s, crate::video::shader::Shader::ALL, |s, shader| s.shader = shader),
             Monochrome => each(s, crate::video::mono::Monochrome::ALL, |s, mono| s.monochrome = mono),
             MonitorEffects => each(s, crate::video::power::MonitorEffects::ALL, |s, e| s.monitor_effects = e),

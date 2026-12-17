@@ -30,7 +30,7 @@ use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::mount::MountSpec;
 use rust_dos::timer::{CpuSpeed, Pacer};
 use rust_dos::video::mono::Monochrome;
-use rust_dos::video::shader::{self, Glsl, Shader};
+use rust_dos::video::shader::{self, Glsl, Shader, Upscaler};
 use rust_dos::video::{self, Frame};
 use wasm_bindgen::prelude::*;
 use web_time::{Duration, Instant};
@@ -62,7 +62,8 @@ pub fn start() {
     console_error_panic_hook::set_once();
 }
 
-/// The WebGL 2 shaders of the look `name` (`Machine::shader`): vertex, then
+/// The WebGL 2 shaders of the look (`Machine::shader`), the upscaler
+/// (`Machine::upscaler`) or the upscaler's pass `name`: vertex, then
 /// fragment. Nothing for a name that isn't one. The CRT looks read the
 /// texture's mipmap.
 #[wasm_bindgen]
@@ -75,6 +76,11 @@ pub fn shader_program(name: &str) -> Vec<String> {
     };
     if let Some(pass) = pass {
         let (vertex, fragment) = shader::xbrz_sources(pass, Glsl::Es300);
+        return vec![vertex, fragment];
+    }
+    if let Some((vertex, fragment)) =
+        Upscaler::parse(name).and_then(|upscaler| shader::upscaler_sources(upscaler, Glsl::Es300))
+    {
         return vec![vertex, fragment];
     }
     match Shader::parse(name) {
@@ -295,6 +301,12 @@ impl Machine {
         self.shown_shader().name().to_string()
     }
 
+    /// What scales the native picture 2x first (`upscaler`, see
+    /// `shader_program`): its name, or "none" where the page can't.
+    pub fn upscaler(&self) -> String {
+        self.shown_upscaler().name().to_string()
+    }
+
     /// How far the tube of the CRT look shown bends, across and down
     /// (`u_curvature`, see `Shader::curvature`).
     pub fn shader_curvature(&self) -> Vec<f32> {
@@ -314,13 +326,17 @@ impl Machine {
         self.settings.monochrome != Monochrome::Off
     }
 
-    /// Whether the page draws with WebGL 2, which the CRT shaders need.
-    /// Without it, a shader in the configuration is a warning.
+    /// Whether the page draws with WebGL 2, which the CRT shaders and the
+    /// upscalers need. Without it, one in the configuration is a warning.
     pub fn set_shaders_available(&mut self, available: bool) {
         self.shaders = available;
-        if !available && self.settings.shader != Shader::None {
-            let warning =
-                format!("shader={} needs WebGL 2, which this browser doesn't have", self.settings.shader.name());
+        let Settings { shader, upscaler, .. } = &self.settings;
+        let wanted = [
+            (*shader != Shader::None).then(|| format!("shader={}", shader.name())),
+            (*upscaler != Upscaler::None).then(|| format!("upscaler={}", upscaler.name())),
+        ];
+        for wanted in wanted.into_iter().flatten().filter(|_| !available) {
+            let warning = format!("{wanted} needs WebGL 2, which this browser doesn't have");
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", warning));
             self.warnings.push(warning);
         }
@@ -498,7 +514,7 @@ impl Machine {
         self.render();
     }
 
-    /// Native input for xBRZ; the canvas keeps the composed screen's size.
+    /// Native input for the upscaler; the canvas keeps the composed screen's size.
     pub fn shader_width(&self) -> u32 {
         self.xbrz_frame.source.width
     }
@@ -1154,6 +1170,11 @@ impl Machine {
         if self.shaders { self.settings.shader } else { Shader::None }
     }
 
+    /// The upscaler the picture is drawn with.
+    fn shown_upscaler(&self) -> Upscaler {
+        if self.shaders { self.settings.upscaler } else { Upscaler::None }
+    }
+
     /// Show the settings window, if it is open, the drives as they are now,
     /// and what happened to them.
     fn drives_changed(&mut self, message: &str) {
@@ -1172,7 +1193,7 @@ impl Machine {
             // Blinking characters keep the cursor's time.
             self.cpu.bus.vga.set_blink(self.cursor_visible);
         }
-        let xbrz = self.shown_shader() == Shader::Xbrz;
+        let upscales = self.shown_upscaler() != Upscaler::None;
         let bus = &mut self.cpu.bus;
         // The CRTC picks up the Start Address the program flipped to at the
         // vertical retraces that passed.
@@ -1188,7 +1209,7 @@ impl Machine {
         } else {
             0..0
         };
-        self.screen.track_overlays(xbrz);
+        self.screen.track_overlays(upscales);
         let overlay_rows = if self.ui.is_open() || self.ui.overlay_shown() || !self.osd.is_empty() {
             0..height as usize
         } else {
@@ -1236,7 +1257,7 @@ impl Machine {
             )
             .unwrap_or(0..0)
         };
-        let shader_changed = if xbrz {
+        let shader_changed = if upscales {
             let (visible, shader_changed, _) = self.xbrz_frame.prepare_rows(
                 &self.screen,
                 Some(&self.picture),
@@ -1424,8 +1445,11 @@ impl Host for PageHost<'_> {
     /// `monochrome` say (see `Machine::aspect`).
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let old = std::mem::replace(self.settings, new.clone());
-        if new.shader != old.shader && new.shader != Shader::None && !self.shaders {
-            return Err("CRT shaders need WebGL 2, which this browser doesn't have".to_string());
+        let looks = (new.upscaler, new.shader);
+        let changed = looks != (old.upscaler, old.shader);
+        if changed && looks != (Upscaler::None, Shader::None) && !self.shaders {
+            return Err("CRT shaders and upscalers need WebGL 2, which this browser doesn't have"
+                .to_string());
         }
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
@@ -1858,7 +1882,7 @@ mod tests {
 
     #[test]
     fn persistent_composition_matches_full_after_dirty_rows_and_mode_changes() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
         m.set_shaders_available(true);
         for step in 0..40 {
             if step % 10 == 0 {
@@ -1874,11 +1898,13 @@ mod tests {
             m.cursor_visible = step % 2 == 0;
             m.last_blink = Instant::now();
             m.settings.monochrome = Monochrome::ALL[step / 4 % 4];
-            m.settings.shader = if step % 7 == 0 {
-                Shader::None
+            m.settings.upscaler = if step % 7 == 0 {
+                Upscaler::None
             } else {
-                Shader::Xbrz
+                Upscaler::Xbrz
             };
+            // A CRT look over the upscaler takes the same input.
+            m.settings.shader = if step % 5 == 0 { Shader::Crt } else { Shader::None };
             if step % 3 == 0 {
                 m.osd.show("Composition test");
             } else {
@@ -1892,7 +1918,7 @@ mod tests {
             m.ui.draw_overlay(&mut expected);
             m.osd.draw(&mut expected);
             assert_picture(&m.screen, &expected, &format!("step {step} screen"));
-            if m.shown_shader() == Shader::Xbrz {
+            if m.shown_upscaler() == Upscaler::Xbrz {
                 let mut reference = shader::XbrzFrame::default();
                 reference.prepare(
                     &m.screen,
@@ -1926,15 +1952,15 @@ mod tests {
 
     #[test]
     fn immediate_shader_refresh_prepares_a_new_video_mode() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.refresh_picture();
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
-        m.settings.shader = Shader::None;
+        m.settings.upscaler = Upscaler::None;
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x12);
         m.refresh_picture();
-        m.settings.shader = Shader::Xbrz;
+        m.settings.upscaler = Upscaler::Xbrz;
         m.refresh_picture();
         assert_eq!((m.shader_width(), m.shader_height()), (640, 480));
         assert!(m.xbrz_frame.source.rgba == m.picture.rgba);
@@ -1942,17 +1968,17 @@ mod tests {
 
     #[test]
     fn xbrz_resumes_with_changed_overlay_at_identical_coverage() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.osd.show("OLD");
         m.render();
         let revision = m.shader_revision();
         let previous = m.xbrz_frame.overlay.rgba.clone();
-        m.settings.shader = Shader::None;
+        m.settings.upscaler = Upscaler::None;
         m.osd.show("NEW");
         m.render();
-        m.settings.shader = Shader::Xbrz;
+        m.settings.upscaler = Upscaler::Xbrz;
         m.render();
         let mut expected = shader::XbrzFrame::default();
         // Resuming must recover coverage even when RGBA is unchanged.
@@ -1970,7 +1996,7 @@ mod tests {
 
     #[test]
     fn xbrz_exposes_native_monochrome_input_and_separate_overlays() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\nmonochrome=amber\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\nmonochrome=amber\n", "");
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.render();
@@ -2002,8 +2028,12 @@ mod tests {
         assert_eq!(m.xbrz_frame.source, expected.source);
         assert_eq!(m.shader_overlay_visible(), overlay);
         assert_eq!(m.shader_revision(), source_revision);
+        assert_eq!((m.upscaler().as_str(), m.shader().as_str()), ("xbrz", "none"));
+        m.settings.shader = Shader::Crt;
         m.set_shaders_available(false);
-        assert_eq!(m.shader(), "none");
+        assert_eq!((m.upscaler().as_str(), m.shader().as_str()), ("none", "none"));
+        assert!(m.warnings.iter().any(|w| w.starts_with("shader=crt needs WebGL 2")));
+        assert!(m.warnings.iter().any(|w| w.starts_with("upscaler=xbrz needs WebGL 2")));
         assert_eq!(m.screen_pixels(), m.screen.rgba.as_ptr());
     }
 

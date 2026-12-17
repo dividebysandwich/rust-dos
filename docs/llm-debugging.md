@@ -216,14 +216,14 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   is 640x400, mode 12h and 320x240 "mode X" 640x480). `/api/status` →
   `video.frame` has it.
 - **Capture the display shader** with `/api/screenshot?shader=true`. This
-  explicitly renders and reads back one frame through the active shader,
-  independent of `record_shader`; the default endpoint stays unfiltered.
-  The response uses the filtered output size: the size the window shows
-  the picture at, without the black bars. With `shader=none` it is the
-  picture scaled as the window scales it (`filter`), which shows how
-  evenly its pixels come out at a scale that isn't a whole number. It
-  returns HTTP 409 with the SDL renderer, which has no OpenGL output to
-  read back. For example,
+  explicitly renders and reads back one frame through the active upscaler
+  and shader, independent of `record_shader`; the default endpoint stays
+  unfiltered. The response uses the filtered output size: the size the
+  window shows the picture at, without the black bars. With
+  `upscaler=none` and `shader=none` it is the picture scaled as the window
+  scales it (`filter`), which shows how evenly its pixels come out at a
+  scale that isn't a whole number. It returns HTTP 409 with the SDL
+  renderer, which has no OpenGL output to read back. For example,
   `curl -fsS "$H/api/screenshot?shader=true" -o xbrz.png` saves the
   filtered PNG; add `&format=raw` for RGB24 bytes and size headers.
 - **Find the highlighted item in a text-mode menu.** The text alone doesn't

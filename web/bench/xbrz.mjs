@@ -39,7 +39,7 @@ window.runBenchmark = async function ({ samples = 6, rounds = 3, incremental = f
     page.slice(begin, end) + '\nreturn makeGlScreen();')(liveCanvas, liveSources,
     message => { throw new Error(message); }, null);
   const selectStart = performance.now();
-  production.select('xbrz', false, false, [0, 0], 0);
+  production.select('none', 'sharp', false, [0, 0], 0, 'xbrz');
   const productionSelectMs = performance.now() - selectStart;
   let revision = 0;
   const programs = [];

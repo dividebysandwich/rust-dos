@@ -17,7 +17,7 @@ mod stage;
 
 use crate::config::{AspectRatio, Filter, Settings};
 use crate::video::mono::Monochrome;
-use crate::video::shader::{CrtSettings, Shader};
+use crate::video::shader::{CrtSettings, Shader, Upscaler};
 use crate::video::{self, Frame};
 use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
@@ -84,9 +84,10 @@ pub struct Display<'a> {
     hidden: bool,
     aspect: AspectRatio,
     filter: Filter,
+    upscaler: Upscaler,
     shader: Shader,
     crt: CrtSettings,
-    /// Current tint; xBRZ applies it before filtering and uses it for captures.
+    /// Current tint; the upscaler applies it before filtering and uses it for captures.
     monochrome: Monochrome,
     /// What draws the picture, for the log.
     renderer: String,
@@ -181,7 +182,8 @@ impl<'a> Display<'a> {
         let mut warning = None;
         let (out, renderer) = match GlScreen::open(video, title, size, hidden, settings.gl_api) {
             Ok(mut gl) => {
-                if let Err(problem) = gl.select(settings.shader, settings.filter) {
+                let looks = (settings.upscaler, settings.shader);
+                if let Err(problem) = gl.select(looks.0, looks.1, settings.filter) {
                     warning = Some(problem);
                 }
                 gl.set_color_mask(settings.monochrome == Monochrome::Off);
@@ -209,11 +211,16 @@ impl<'a> Display<'a> {
                     sdl3::render::create_renderer(window, None).map_err(|e| e.to_string())?;
                 let creator = textures.get_or_init(|| canvas.texture_creator());
                 let texture = create_texture(creator, frame, settings.filter)?;
-                if settings.shader != Shader::None {
+                let wanted = if settings.shader != Shader::None {
+                    Some(format!("shader={}", settings.shader.name()))
+                } else if settings.upscaler != Upscaler::None {
+                    Some(format!("upscaler={}", settings.upscaler.name()))
+                } else {
+                    None
+                };
+                if let Some(wanted) = wanted {
                     warning = Some(format!(
-                        "shader={} needs OpenGL 3, which isn't available ({})",
-                        settings.shader.name(),
-                        reason
+                        "{wanted} needs OpenGL 3, which isn't available ({reason})"
                     ));
                 }
                 let name = &canvas.renderer_name;
@@ -229,6 +236,7 @@ impl<'a> Display<'a> {
             hidden,
             aspect: settings.aspect,
             filter: settings.filter,
+            upscaler: settings.upscaler,
             shader: settings.shader,
             crt: settings.crt,
             monochrome: settings.monochrome,
@@ -340,22 +348,26 @@ impl<'a> Display<'a> {
             gl.set_crt(settings.crt);
             gl.set_scale_lines(settings.voodoo.scale_shader);
         }
-        if (settings.shader, settings.filter) != (self.shader, self.filter) {
-            let new_shader = settings.shader != self.shader;
-            self.shader = settings.shader;
+        let looks = (settings.upscaler, settings.shader);
+        if (looks, settings.filter) != ((self.upscaler, self.shader), self.filter) {
+            let new_look = looks != (self.upscaler, self.shader);
+            (self.upscaler, self.shader) = looks;
             self.filter = settings.filter;
             match &mut self.out {
                 Output::Gl(gl) => {
-                    if let Err(e) = gl.select(self.shader, self.filter)
-                        && new_shader
+                    if let Err(e) = gl.select(self.upscaler, self.shader, self.filter)
+                        && new_look
                     {
                         problem = Some(e);
                     }
                 }
                 Output::Sdl { texture, .. } => {
                     set_scale_mode(texture, self.filter);
-                    if new_shader && self.shader != Shader::None {
-                        problem = Some("CRT shaders need OpenGL 3, which isn't available here".to_string());
+                    if new_look && looks != (Upscaler::None, Shader::None) {
+                        problem = Some(
+                            "CRT shaders and upscalers need OpenGL 3, which isn't available here"
+                                .to_string(),
+                        );
                     }
                 }
             }
@@ -502,7 +514,7 @@ impl<'a> Display<'a> {
     /// Present a persistent composition, comparing only rows that may
     /// have changed since the last presentation. Keep its pixels in place
     /// so the next composition can restore just its dirty rows.
-    /// For xBRZ, `base` keeps overlays out of native edge detection.
+    /// For an upscaler, `base` keeps overlays out of native edge detection.
     ///
     /// With a card's picture (`voodoo`), `frame` outside `candidates`
     /// must be `voodoo`'s, as the composition restores it, so that only
@@ -522,9 +534,10 @@ impl<'a> Display<'a> {
         let voodoo = voodoo.filter(|_| layer.is_none());
         let layer_changed = layer.map(|l| l.generation) != self.layer_shown;
         self.layer_shown = layer.map(|l| l.generation);
-        // The prepared input owns xBRZ damage, including hidden base and
-        // coverage-only changes. Give it a turn even with no RGBA damage.
-        let xbrz = matches!(&self.out, Output::Gl(gl) if gl.active() == Shader::Xbrz);
+        // The prepared input owns an upscaler's damage, including hidden
+        // base and coverage-only changes. Give it a turn even with no RGBA
+        // damage.
+        let upscales = matches!(&self.out, Output::Gl(gl) if gl.upscaler() != Upscaler::None);
         let rows = if self.redraw
             || layer_changed
             || self.shown_stale
@@ -535,7 +548,7 @@ impl<'a> Display<'a> {
         } else {
             match video::changed_rows_in(&self.shown, &frame.rgba, row_bytes, candidates.clone()) {
                 Some(rows) => rows,
-                None if xbrz => 0..0,
+                None if upscales => 0..0,
                 None => {
                     // The 3D scene is drawn every frame all the same.
                     #[cfg(feature = "vr")]
@@ -574,8 +587,8 @@ impl<'a> Display<'a> {
                     let warning = format!("xBRZ couldn't prepare this frame: {error}");
                     eprintln!("[DISPLAY] {warning}");
                     self.warning = Some(warning);
-                    self.shader = Shader::None;
-                    gl.select(Shader::None, self.filter)?;
+                    self.upscaler = Upscaler::None;
+                    gl.select(Upscaler::None, self.shader, self.filter)?;
                     gl.present(
                         frame,
                         None,

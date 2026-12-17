@@ -14,7 +14,7 @@ use crate::config::Filter;
 use crate::video::Frame;
 use crate::video::mono::Monochrome;
 use rust_dos::config_ui::Layer;
-use crate::video::shader::{self, CrtSettings, Glsl, Shader};
+use crate::video::shader::{self, CrtSettings, Glsl, Shader, Upscaler};
 use glow::HasContext;
 use super::PresentRows;
 use sdl3::VideoSubsystem;
@@ -46,6 +46,7 @@ struct Program {
     curvature: Option<glow::UniformLocation>,
     glow: Option<glow::UniformLocation>,
     line: Option<glow::UniformLocation>,
+    upscaled: Option<glow::UniformLocation>,
     overlay_enabled: Option<glow::UniformLocation>,
     unflipped: Option<glow::UniformLocation>,
     sharp: Option<glow::UniformLocation>,
@@ -89,8 +90,14 @@ pub struct GlScreen {
     fail_overlay_upload: bool,
     /// The looks compiled so far, or why one doesn't compile.
     programs: HashMap<Shader, Result<Program, String>>,
+    /// The same for the upscalers, drawn in one pass without a look where
+    /// `xbrz_gpu` can't draw.
+    upscalers: HashMap<Upscaler, Result<Program, String>>,
     /// The look drawn with: the one chosen, or none if it doesn't compile.
     active: Shader,
+    /// What scales the native picture 2x before the look, or none if it
+    /// doesn't compile.
+    upscaler: Upscaler,
     /// 1 for a colour tube's mask in front of the CRT looks, 0 for a
     /// monochrome tube's none (`u_mask`).
     mask: f32,
@@ -304,7 +311,9 @@ impl GlScreen {
             #[cfg(test)]
             fail_overlay_upload: false,
             programs: HashMap::from([(Shader::None, Ok(plain))]),
+            upscalers: HashMap::new(),
             active: Shader::None,
+            upscaler: Upscaler::None,
             mask: 1.0,
             crt: CrtSettings::default(),
             scale_lines: true,
@@ -342,11 +351,33 @@ impl GlScreen {
         self.active
     }
 
-    /// Draw with `shader`, and without one scale the picture with
-    /// `filter`. A look that doesn't compile leaves the picture plain.
-    pub fn select(&mut self, shader: Shader, filter: Filter) -> Result<(), String> {
+    /// What scales the native picture 2x first.
+    pub fn upscaler(&self) -> Upscaler {
+        self.upscaler
+    }
+
+    /// Draw with `upscaler` and `shader`, and without either scale the
+    /// picture with `filter`. One that doesn't compile is left out.
+    pub fn select(
+        &mut self,
+        upscaler: Upscaler,
+        shader: Shader,
+        filter: Filter,
+    ) -> Result<(), String> {
         let (gl, glsl) = (&self.gl, self.glsl);
-        if shader == Shader::Xbrz && self.xbrz_gpu.is_none() {
+        let mut upscales = Ok(());
+        if let Some(sources) = shader::upscaler_sources(upscaler, glsl) {
+            let compiled = self
+                .upscalers
+                .entry(upscaler)
+                .or_insert_with(|| compile_sources(gl, glsl, upscaler.name(), sources));
+            if let Err(e) = compiled {
+                let name = upscaler.describe();
+                upscales = Err(format!("The {name} upscaler doesn't work here: {e}"));
+            }
+        }
+        let upscaler = if upscales.is_ok() { upscaler } else { Upscaler::None };
+        if upscaler == Upscaler::Xbrz && self.xbrz_gpu.is_none() {
             let cache = xbrz::XbrzGpu::new(gl, glsl);
             if let Err(error) = &cache {
                 eprintln!("[DISPLAY] xBRZ cache unavailable: {error}; using the direct shader");
@@ -359,9 +390,10 @@ impl GlScreen {
             Err(e) => Err(format!("The {} shader doesn't work here: {}", shader.describe(), e)),
         };
         let active = if result.is_ok() { shader } else { Shader::None };
-        if active != self.active {
+        if (upscaler, active) != (self.upscaler, self.active) {
             self.xbrz_frame.invalidate();
         }
+        self.upscaler = upscaler;
         self.active = active;
         self.filter = filter;
         let mipmaps = shader::needs_mipmaps(self.active);
@@ -374,7 +406,16 @@ impl GlScreen {
                 self.gl.generate_mipmap(glow::TEXTURE_2D);
             }
         }
-        result
+        upscales.and(result)
+    }
+
+    /// Whether a picture of `native` pixels goes through the upscaler. A
+    /// CRT look reads the upscaler's 2x picture from a texture, and without
+    /// one that can hold it draws the frame as it is.
+    fn upscales(&self, native: (u32, u32)) -> bool {
+        self.upscaler != Upscaler::None
+            && (self.active == Shader::None
+                || matches!(&self.xbrz_gpu, Some(Ok(cache)) if cache.holds_scaled(native)))
     }
 
     /// Scale the bound texture as the look and the filter want. The plain
@@ -525,8 +566,9 @@ impl GlScreen {
         Ok(changed || source_changed || overlay_changed)
     }
 
-    /// Show the frame, using a clean base for xBRZ when one is available.
-    /// Without a base, xBRZ filters the already composed and tinted frame.
+    /// Show the frame, using a clean base for the upscaler when one is
+    /// available. Without a base, it filters the already composed and
+    /// tinted frame.
     pub fn present(
         &mut self,
         frame: &Frame,
@@ -537,7 +579,8 @@ impl GlScreen {
         mono: Monochrome,
     ) -> Result<(), String> {
         let rows = rows.into();
-        if self.active == Shader::Xbrz {
+        let upscales = self.upscales(native_size(base.unwrap_or(frame)));
+        if upscales {
             let damaged = !rows.changed.is_empty();
             let changed = self.prepare_xbrz(frame, base, rows.clone(), mono)?;
             if !changed && !damaged {
@@ -548,9 +591,19 @@ impl GlScreen {
             }
         } else {
             self.xbrz_frame.invalidate();
-            self.texture_scale = self.upload(frame, rows.changed, layer);
+            // The texture may hold the upscaler's native pixels.
+            let native = self.xbrz_uploaded_revision.is_some();
+            let rows = if native { 0..frame.height as usize } else { rows.changed };
+            self.texture_scale = self.upload(frame, rows, layer);
         }
         self.draw(self.texture, self.texture_size, display, layer, 1.0);
+        if upscales && !self.upscales(native_size(base.unwrap_or(frame))) {
+            // The upscaler's textures failed under a CRT look, which drew
+            // the native pixels without what is over them.
+            self.xbrz_frame.invalidate();
+            self.texture_scale = self.upload(frame, 0..frame.height as usize, layer);
+            self.draw(self.texture, self.texture_size, display, layer, 1.0);
+        }
         self.xbrz_overlay_visible = false;
         Ok(())
     }
@@ -598,6 +651,7 @@ impl GlScreen {
         // xBRZ recovers native pixels during preparation.
         let half = frame.doubled
             && layer.is_none()
+            && self.upscaler == Upscaler::None
             && self.active == Shader::None
             && matches!(self.filter, Filter::Sharp | Filter::Hard);
         let (scale, rows) = if half { (2, rows.start / 2..rows.end.div_ceil(2)) } else { (1, rows) };
@@ -815,7 +869,28 @@ impl GlScreen {
         if size.0 == 0 || size.1 == 0 {
             return;
         }
-        if self.active == Shader::Xbrz
+        // A look reads the upscaler's 2x picture in place of the texture.
+        let (mut picture, mut pixels, mut lines) = (texture, size, line);
+        let upscaled = self.active != Shader::None && self.upscales(size);
+        if upscaled && let Some(Ok(cache)) = &mut self.xbrz_gpu {
+            if texture != self.texture {
+                cache.invalidate();
+            }
+            // SAFETY: this screen owns the context and empty VAO.
+            unsafe { self.gl.bind_vertex_array(Some(self.vao)) };
+            let overlay = self.xbrz_overlay.filter(|_| self.xbrz_overlay_visible);
+            match cache.composed(&self.gl, texture, size, overlay) {
+                Ok(composed) => {
+                    let doubled = texture == self.texture && self.texture_scale == 2;
+                    (picture, pixels) = (composed, (size.0 * 2, size.1 * 2));
+                    lines = shader::upscaled_line(line, doubled);
+                }
+                Err(error) => self.upscaler_failed(error, "drawing without the upscaler"),
+            }
+        }
+        let upscaled = picture != texture;
+        if self.active == Shader::None
+            && self.upscaler != Upscaler::None
             && w >= size.0
             && h >= size.1
             && let Some(Ok(cache)) = &mut self.xbrz_gpu
@@ -830,29 +905,28 @@ impl GlScreen {
             let overlay = self.xbrz_overlay.filter(|_| self.xbrz_overlay_visible);
             match cache.draw(&self.gl, texture, size, (x, y, w, h), overlay) {
                 Ok(()) => return,
-                Err(error) => {
-                    eprintln!("[DISPLAY] xBRZ cache unavailable: {error}; using the direct shader");
-                    if let Some(Ok(cache)) = self.xbrz_gpu.take() {
-                        cache.destroy(&self.gl);
-                    }
-                    self.xbrz_gpu = Some(Err(error));
-                }
+                Err(error) => self.upscaler_failed(error, "using the direct shader"),
             }
         }
         let gl = &self.gl;
-        // `select` compiled the active look.
-        let Some(Ok(program)) = self.programs.get(&self.active) else { return };
+        // `select` compiled the active look, and the upscaler.
+        let program = match (self.active, self.upscaler) {
+            (Shader::None, upscaler) if upscaler != Upscaler::None => self.upscalers.get(&upscaler),
+            (look, _) => self.programs.get(&look),
+        };
+        let Some(Ok(program)) = program else { return };
         // SAFETY: see `GlScreen`.
         unsafe {
             gl.viewport(x, y, w as i32, h as i32);
             gl.use_program(Some(program.program));
-            gl.uniform_2_f32(program.source.as_ref(), size.0 as f32, size.1 as f32);
+            gl.uniform_2_f32(program.source.as_ref(), pixels.0 as f32, pixels.1 as f32);
             gl.uniform_2_f32(program.output.as_ref(), w as f32, h as f32);
             gl.uniform_1_f32(program.mask.as_ref(), self.mask);
             let [cx, cy] = if self.flat { [0.0, 0.0] } else { self.active.curvature(self.crt) };
             gl.uniform_2_f32(program.curvature.as_ref(), cx, cy);
             gl.uniform_1_f32(program.glow.as_ref(), self.active.glow(self.crt));
-            gl.uniform_1_f32(program.line.as_ref(), line);
+            gl.uniform_1_f32(program.line.as_ref(), lines);
+            gl.uniform_1_i32(program.upscaled.as_ref(), upscaled as i32);
             gl.uniform_1_i32(program.overlay_enabled.as_ref(), self.xbrz_overlay_visible as i32);
             gl.uniform_1_i32(program.sharp.as_ref(), (self.filter == Filter::Sharp) as i32);
             if self.xbrz_overlay_visible {
@@ -860,10 +934,19 @@ impl GlScreen {
                 gl.bind_texture(glow::TEXTURE_2D, self.xbrz_overlay);
             }
             gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.bind_texture(glow::TEXTURE_2D, Some(picture));
             gl.bind_vertex_array(Some(self.vao));
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
         }
+    }
+
+    /// Do without the upscaler's textures from now on, for `error`.
+    fn upscaler_failed(&mut self, error: String, instead: &str) {
+        eprintln!("[DISPLAY] xBRZ cache unavailable: {error}; {instead}");
+        if let Some(Ok(cache)) = self.xbrz_gpu.take() {
+            cache.destroy(&self.gl);
+        }
+        self.xbrz_gpu = Some(Err(error));
     }
 
     /// Show the picture in the 3D scene of `settings`, from now on. What is
@@ -940,7 +1023,8 @@ impl GlScreen {
     /// or with `plain` also without one.
     pub fn capture_size(&self, display: (u32, u32), plain: bool) -> Option<(u32, u32)> {
         let (_, _, w, h) = super::letterbox(self.window.size_in_pixels(), display);
-        ((plain || self.active != Shader::None) && w > 0 && h > 0).then_some((w, h))
+        let look = self.active != Shader::None || self.upscaler != Upscaler::None;
+        ((plain || look) && w > 0 && h > 0).then_some((w, h))
     }
 
     /// `frame` drawn with the look as the window shows a picture of
@@ -966,7 +1050,7 @@ impl GlScreen {
             }
         }
         self.capture.as_ref()?;
-        let native = self.active == Shader::Xbrz;
+        let native = self.upscales(native_size(base));
         if native {
             let prepared =
                 self.prepare_xbrz(frame, Some(base), (0..frame.height as usize).into(), mono);
@@ -1066,6 +1150,12 @@ impl GlScreen {
     }
 }
 
+/// The size of `frame` without the doubling of its pixels.
+fn native_size(frame: &Frame) -> (u32, u32) {
+    let scale = if frame.doubled { 2 } else { 1 };
+    (frame.width / scale, frame.height / scale)
+}
+
 /// Compile and link a look. The error is the first line of the log; the
 /// whole log goes to the terminal.
 fn compile(gl: &glow::Context, glsl: Glsl, shader: Shader) -> Result<Program, String> {
@@ -1134,6 +1224,7 @@ fn compile_sources(
             curvature: gl.get_uniform_location(program, "u_curvature"),
             glow: gl.get_uniform_location(program, "u_glow"),
             line: gl.get_uniform_location(program, "u_line"),
+            upscaled: gl.get_uniform_location(program, "u_upscaled"),
             overlay_enabled: gl.get_uniform_location(program, "u_overlay_enabled"),
             unflipped: gl.get_uniform_location(program, "u_unflipped"),
             sharp: gl.get_uniform_location(program, "u_sharp"),

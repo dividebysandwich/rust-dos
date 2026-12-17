@@ -43,6 +43,7 @@ impl Item {
             UiScale => ("emulator", &["ui_scale"]),
             FpsCap => ("emulator", &["fps_cap"]),
             Filter => ("emulator", &["filter"]),
+            Upscaler => ("emulator", &["upscaler"]),
             Shader => ("emulator", &["shader"]),
             CrtCurvature => ("emulator", &["crt_curvature"]),
             CrtGlow => ("emulator", &["crt_glow"]),

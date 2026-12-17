@@ -85,7 +85,17 @@ How the picture is blown up to the window's size:
   picture's size it keeps one-pixel strokes crisper than **sharp**.
 - **linear**: smooth, slightly soft pixels.
 
-It has no effect while a CRT shader is on.
+It has no effect while a CRT shader or a pixel art upscaler is on.
+
+# Pixel art upscaler {#upscaler}
+
+Draws the game's picture at twice its size before it is scaled to the
+window:
+
+- **none**: the game's own pixels.
+- **xBRZ 2x**: smooths the jagged diagonal edges of drawn pixel art.
+
+It goes with any *CRT shader*, which then shows the smoothed picture.
 
 # CRT shader {#shader}
 

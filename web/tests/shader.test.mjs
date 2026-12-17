@@ -41,7 +41,7 @@ for (const [xbrz, visible] of [[false, false], [true, false], [true, true]]) {
         shader_overlay_top: () => 1, shader_overlay_bottom: () => 3,
       },
       screenGl: {
-        xbrz: () => xbrz,
+        native: () => xbrz,
         upload: (...args) => { upload = args; return xbrz; },
         render: () => renders++,
       },
@@ -78,6 +78,7 @@ function rendererFixture() {
   let scissor = [0, 0, 4, 4];
   const enabled = new Set(['DITHER']);
   const logs = [];
+  const redraws = [];
   const gl = new Proxy({
     createTexture: () => ++textures,
     createFramebuffer: () => ({ framebuffer: ++framebuffers }),
@@ -123,15 +124,16 @@ function rendererFixture() {
     toast: message => warnings.push(message),
     console: { warn: (...args) => logs.push(args) },
     machine: null,
+    draw: () => redraws.push(true),
   })();
-  return { renderer, calls, events, warnings, logs, gl, canvas, enabled };
+  return { renderer, calls, events, warnings, logs, redraws, gl, canvas, enabled };
 }
 
 test('WebGL handles overlay removal, shader fallback and context restoration', () => {
   const { renderer, calls, events, warnings } = rendererFixture();
   const pixels = new Uint8Array(16);
-  renderer.select('xbrz', false, false, [0, 0], 0);
-  assert.equal(renderer.xbrz(), true);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
+  assert.equal(renderer.native(2, 2), true);
   assert.ok(calls.some(([name, uniform, value]) =>
     name === 'uniform1i' && uniform === 'u_overlay' && value === 1));
   calls.length = 0;
@@ -157,17 +159,17 @@ test('WebGL handles overlay removal, shader fallback and context restoration', (
   assert.ok(calls.some(([name, uniform, value]) =>
     name === 'uniform1i' && uniform === 'u_overlay_enabled' && value === 0));
   renderer.select('crt', false, false, [0, 0], 0);
-  assert.equal(renderer.xbrz(), false);
+  assert.equal(renderer.native(2, 2), false);
   calls.length = 0;
   renderer.upload(pixels, 2, 2);
   assert.ok(calls.some(([name]) => name === 'generateMipmap'));
   renderer.select('broken', false, false, [0, 0], 0);
-  assert.equal(renderer.xbrz(), false);
+  assert.equal(renderer.native(2, 2), false);
   assert.equal(warnings.length, 1);
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(pixels, 2, 2, { pixels: new Uint8Array(64), width: 4, height: 4 });
   events.get('webglcontextrestored')();
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   calls.length = 0;
   renderer.upload(pixels, 2, 2);
   renderer.render();
@@ -189,7 +191,7 @@ test('xBRZ reuses base passes across overlays and resizes, and restores GL state
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, output);
   gl.enable(gl.BLEND);
   gl.enable(gl.SCISSOR_TEST);
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(pixels, 2, 2, overlay, 1);
   calls.length = 0;
   renderer.render();
@@ -235,7 +237,7 @@ test('xBRZ reuses base passes across overlays and resizes, and restores GL state
   assert.equal(draws(), 3);
   assert.equal(calls.filter(([name]) => name === 'deleteFramebuffer').length, 2);
   events.get('webglcontextrestored')();
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   calls.length = 0;
   renderer.upload(new Uint8Array(12), 3, 1, null, 4);
   renderer.render();
@@ -250,12 +252,12 @@ test('xBRZ target failure retains direct filtering without retrying the allocati
   gl.enable(gl.BLEND);
   gl.enable(gl.SCISSOR_TEST);
   gl.checkFramebufferStatus = () => 'INCOMPLETE';
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(new Uint8Array(16), 2, 2, null, 1);
   calls.length = 0;
   renderer.render();
   renderer.render();
-  assert.equal(renderer.xbrz(), true);
+  assert.equal(renderer.native(2, 2), true);
   assert.equal(logs.length, 1);
   assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 2);
   assert.equal(calls.filter(([name]) => name === 'framebufferTexture2D').length, 1);
@@ -266,7 +268,7 @@ test('xBRZ target failure retains direct filtering without retrying the allocati
 test('xBRZ starts at small output without allocating a 2x target', () => {
   const { renderer, calls, canvas } = rendererFixture();
   canvas.width = canvas.height = 2;
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(new Uint8Array(16), 2, 2, null, 1);
   calls.length = 0;
   renderer.render();
@@ -278,7 +280,7 @@ test('xBRZ starts at small output without allocating a 2x target', () => {
 test('minification skips source-sized passes', () => {
   const { renderer, calls, canvas } = rendererFixture();
   canvas.width = canvas.height = 1;
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(new Uint8Array(16), 2, 2, null, 1);
   calls.length = 0;
   renderer.render();
@@ -294,7 +296,7 @@ test('viewport limits cannot leave a partially classified corner texture', () =>
   const { renderer, calls, gl, logs } = rendererFixture();
   const getParameter = gl.getParameter;
   gl.getParameter = name => name === 'MAX_VIEWPORT_DIMS' ? [2, 2] : getParameter(name);
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(new Uint8Array(16), 2, 2, null, 1);
   calls.length = 0;
   renderer.render();
@@ -310,11 +312,11 @@ test('viewport limits cannot leave a partially classified corner texture', () =>
 test('xBRZ pass compilation failure keeps the direct shader available', () => {
   const { renderer, calls, warnings, gl } = rendererFixture();
   gl.getProgramParameter = program => !program.shaders.some(shader => shader.text === 'xbrz-corners');
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(new Uint8Array(16), 2, 2, null, 1);
   calls.length = 0;
   renderer.render();
-  assert.equal(renderer.xbrz(), true);
+  assert.equal(renderer.native(2, 2), true);
   assert.equal(warnings.length, 0, 'the working filter needs no failure toast');
   assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 1);
 });
@@ -324,7 +326,7 @@ test('texture limits retain a direct resolve when the 2x target does not fit', (
   const getParameter = gl.getParameter;
   gl.getParameter = name => name === 'MAX_TEXTURE_SIZE' ? 4 : getParameter(name);
   canvas.width = canvas.height = 12;
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(new Uint8Array(36), 3, 3, null, 1);
   calls.length = 0;
   renderer.render();
@@ -335,13 +337,13 @@ test('texture limits retain a direct resolve when the 2x target does not fit', (
 test('shader switching cannot reuse composed pixels as the xBRZ base', () => {
   const { renderer, calls } = rendererFixture();
   const pixels = new Uint8Array(16);
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(pixels, 2, 2, null, 1);
   renderer.render();
   renderer.select('crt', false, false, [0, 0], 0);
   renderer.upload(pixels, 2, 2);
   renderer.render();
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   calls.length = 0;
   renderer.upload(pixels, 2, 2, null, 1);
   renderer.render();
@@ -351,15 +353,15 @@ test('shader switching cannot reuse composed pixels as the xBRZ base', () => {
 
 function checkXbrzUpload(shownLook) {
   const memory = new WebAssembly.Memory({ initial: 1 });
-  let selected = shownLook?.name;
+  let selected = shownLook?.upscaler;
   let prepared = false;
   const uploads = [];
   let layouts = 0;
   const page = {
     wasm: { memory },
     screenGl: {
-      select(name) { selected = name; },
-      xbrz: () => selected === 'xbrz',
+      select(...args) { selected = args[5]; },
+      native: () => selected === 'xbrz',
       upload(...args) { uploads.push(args); return true; },
       render() { assert.fail('rendered before layout'); },
     },
@@ -379,7 +381,7 @@ function checkXbrzUpload(shownLook) {
         new Uint8Array(memory.buffer, 256, 96).fill(33);
         prepared = true;
       },
-      shader: () => 'xbrz', filter: () => 'sharp', mono: () => false,
+      shader: () => 'none', upscaler: () => 'xbrz', filter: () => 'sharp', mono: () => false,
       shader_curvature: () => [0, 0], shader_glow: () => 0, aspect: () => '4:3',
     },
     shownLook, shownAspect: '4:3', layout() { layouts++; },
@@ -414,7 +416,7 @@ test('overlay uploads use row bands and fall back fully after skipped revisions 
   const overlay = { pixels: new Uint8Array(96), width: 4, height: 6,
     revision: 10, rows: [1, 2] };
   const uploads = () => calls.filter(call => call[0] === 'texSubImage2D' && call[5] === 4);
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   renderer.upload(pixels, 2, 2, overlay, 1);
   assert.equal(uploads()[0][4], 0);
   assert.equal(uploads()[0][6], 6);
@@ -439,7 +441,7 @@ test('overlay uploads use row bands and fall back fully after skipped revisions 
   assert.equal(uploads()[0][4], 3);
   assert.equal(uploads()[0][6], 1);
   events.get('webglcontextrestored')();
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   calls.length = 0;
   renderer.upload(pixels, 2, 2, { ...overlay, revision: 0, rows: [3, 4] }, 1);
   assert.equal(uploads()[0][4], 0);
@@ -449,7 +451,7 @@ test('overlay uploads use row bands and fall back fully after skipped revisions 
 test('source damage uploads rectangles and defers scaled work across native output', () => {
   const { renderer, gl, calls, canvas, enabled } = rendererFixture();
   const pixels = new Uint8Array(32 * 24 * 4).map((_, i) => i % 251);
-  renderer.select('xbrz', false, false, [0, 0], 0);
+  renderer.select('none', false, false, [0, 0], 0, 'xbrz');
   canvas.width = 64; canvas.height = 48;
   renderer.upload(pixels, 32, 24, null, 0xffffffff);
   renderer.render();
@@ -495,4 +497,72 @@ test('source damage uploads rectangles and defers scaled work across native outp
   assert.ok(calls.some(call => call[0] === 'scissor' && call.slice(1).join() === '0,0,6,6'));
   assert.deepEqual([...gl.getParameter(gl.SCISSOR_BOX)], [7, 8, 9, 10]);
 
+});
+
+function upscaledCrt(doubled, overlay = null) {
+  const fixture = rendererFixture();
+  const { renderer, calls } = fixture;
+  renderer.select('crt', 'sharp', false, [0.03, 0.04], 0.08, 'xbrz');
+  assert.equal(renderer.native(2, 2), true);
+  renderer.upload(new Uint8Array(16), 2, 2, overlay, 1, null, doubled);
+  calls.length = 0;
+  renderer.render();
+  return fixture;
+}
+
+test('a CRT look reads the upscaled picture and keeps the monitor\'s lines', () => {
+  for (const doubled of [true, false]) {
+    const overlay = { pixels: new Uint8Array(64), width: 4, height: 4, revision: 1 };
+    const { calls, renderer } = upscaledCrt(doubled, overlay);
+    const draws = () => calls.filter(([name]) => name === 'drawArrays').length;
+    const last = (name, uniform) => calls.filter(call => call[0] === name && call[1] === uniform).at(-1);
+    assert.equal(draws(), 4, 'classify, resolve, compose with the overlay, CRT');
+    // The overlay goes into the picture the CRT look reads.
+    const overlays = calls.filter(call => call[0] === 'uniform1i' && call[1] === 'u_overlay_enabled');
+    assert.deepEqual(overlays.map(call => call[2]), [0, 0, 1, 0]);
+    assert.deepEqual(last('uniform2f', 'u_source').slice(2), [4, 4]);
+    assert.equal(last('uniform1f', 'u_line')[2], doubled ? 1 : 2);
+    assert.equal(last('uniform1i', 'u_upscaled')[2], 1);
+    assert.equal(calls.filter(([name]) => name === 'generateMipmap').length, 1);
+    calls.length = 0;
+    renderer.render();
+    assert.equal(draws(), 2, 'the cached passes are reused');
+  }
+});
+
+test('a CRT look without an upscaler reads the composed picture', () => {
+  const { renderer, calls } = rendererFixture();
+  renderer.select('crt', 'sharp', false, [0, 0], 0);
+  assert.equal(renderer.native(2, 2), false);
+  renderer.upload(new Uint8Array(16), 2, 2);
+  calls.length = 0;
+  renderer.render();
+  assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 1);
+  assert.equal(calls.find(call => call[0] === 'uniform1i' && call[1] === 'u_upscaled')[2], 0);
+});
+
+test('a CRT look draws the composed screen where the 2x picture does not fit', () => {
+  const { renderer, gl } = rendererFixture();
+  const getParameter = gl.getParameter;
+  gl.getParameter = name => name === 'MAX_TEXTURE_SIZE' ? 4 : getParameter(name);
+  renderer.select('crt', 'sharp', false, [0, 0], 0, 'xbrz');
+  assert.equal(renderer.native(2, 2), true);
+  assert.equal(renderer.native(3, 3), false);
+  renderer.select('none', 'sharp', false, [0, 0], 0, 'xbrz');
+  assert.equal(renderer.native(3, 3), true, 'the direct shader needs no 2x texture');
+});
+
+test('a failed 2x texture leaves the CRT look with the composed screen', () => {
+  const { renderer, gl, logs, calls, redraws } = rendererFixture();
+  gl.checkFramebufferStatus = () => 'INCOMPLETE';
+  renderer.select('crt', 'sharp', false, [0, 0], 0, 'xbrz');
+  renderer.upload(new Uint8Array(16), 2, 2, null, 1);
+  renderer.render();
+  assert.equal(logs.length, 1);
+  assert.equal(redraws.length, 1, 'the page draws the composed screen at once');
+  assert.equal(renderer.native(2, 2), false);
+  renderer.upload(new Uint8Array(64), 4, 4);
+  calls.length = 0;
+  renderer.render();
+  assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 1);
 });
