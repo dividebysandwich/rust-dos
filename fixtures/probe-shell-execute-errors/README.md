@@ -20,7 +20,8 @@ an open command. Build it with `build.cmd`, and run it as
 
 hInstApp and the last error of `ShellExecuteExA` without and with
 SEE_MASK_NOCLOSEPROCESS, then what `ShellExecuteA` returns and its last
-error. SEE_MASK_FLAG_NO_UI changes none of them:
+error, all for calls that give no verb, but for the row of the missing
+one. SEE_MASK_FLAG_NO_UI changes none of them:
 
 | File | ShellExecuteExA | with NOCLOSEPROCESS | ShellExecuteA |
 | --- | --- | --- | --- |
@@ -35,7 +36,8 @@ error. SEE_MASK_FLAG_NO_UI changes none of them:
 | a shortcut to a program that isn't there | 42, 0 | 42, 0 | 42, 0 |
 
 - `ShellExecuteExA` returns TRUE where hInstApp is above 32. In the
-  first row no box of the probe's process shows; `.log` and `.zzq` in
+  first row it shows no message box then, and one with
+  SEE_MASK_NOCLOSEPROCESS alone; `.log` and `.zzq` in
   [probe-document-classes](../probe-document-classes/README.md) are such
   files too. In the last row Windows says in a box that there is a
   problem with the shortcut.
@@ -52,7 +54,8 @@ error. SEE_MASK_FLAG_NO_UI changes none of them:
 
 Windows 95 OSR2.5 gave the same, but for the URL, which gave 42 and 14,
 the shortcut, which left 2 as the last error in all but the first call,
-the last errors of `FindExecutableA`, and the boxes that the probe saw.
+the last errors of `FindExecutableA`, the boxes that the probe saw, and
+the scheme `mms`, which it has no command for.
 
 `shell_execute_failures_set_the_last_error` in
 `tests/win32/win32_shell_tests.rs` checks the built-in Windows. It has
@@ -66,4 +69,6 @@ these:
   such as that of `.bmp`, gives 31 and 1155: nothing here opens it;
 - a program that lacks a DLL fails as one that is no program does, with
   11 and 11 where the table has 32 and 1157 (#4424);
+- a URL of a scheme that nothing registers gives 5 and 5 as Windows 95
+  too, where that gives 42 and 14;
 - `FindExecutableA` leaves the last error as it was.

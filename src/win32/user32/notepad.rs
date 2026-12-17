@@ -187,8 +187,9 @@ pub(super) fn file_named(line: &str) -> Option<&str> {
 /// Windows 98 SE and 95 show the name as Explorer does: without its
 /// extension if that is registered, whatever program's it is, and a name
 /// in capitals as "Readme" (fixtures/probe-write-readme and
-/// fixtures/probe-document-classes). `registered` says whether an
-/// extension, given without its dot, is.
+/// fixtures/probe-document-classes, whose registered extensions all name
+/// a type; #4427 has the ones that name none). `registered` says whether
+/// an extension, given without its dot, is.
 fn title(name: Option<&str>, wordpad: bool, mut registered: impl FnMut(&str) -> bool) -> String {
     let (untitled, app) = match wordpad {
         true => ("Document", "WordPad"),

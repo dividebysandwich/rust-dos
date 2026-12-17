@@ -453,8 +453,11 @@ fn execute(cpu: &mut Cpu, mut request: Request) -> (u32, Option<u32>) {
 
 /// ShellExecuteExA's hInstApp for the result `code` of `execute`, as
 /// Windows 98 SE and 95 give it (fixtures/probe-shell-execute-errors).
-/// Without SEE_MASK_NOCLOSEPROCESS in `mask`, 5 stands for every failure
-/// to start the program. With it the codes are ShellExecuteA's.
+/// Without SEE_MASK_NOCLOSEPROCESS in `mask`, a file whose type has no
+/// key, whose program is missing, or whose program (or itself) is no
+/// program gives 5. With it the codes are ShellExecuteA's. A bad program
+/// of a class given by name, a URL scheme or a shortcut wasn't probed and
+/// is taken to do the same (#4427).
 fn ex_code(mask: u32, code: u32) -> u32 {
     match code {
         NO_TYPE_KEY | NO_PROGRAM | ERROR_BAD_FORMAT if mask & SEE_MASK_NOCLOSEPROCESS == 0 => {
@@ -504,14 +507,15 @@ const WINDOWS_SCHEMES: [&str; 14] = [
     "rlogin", "mms", "ldap", "callto",
 ];
 
-/// A URL opened by the command of its scheme's key. One with no such key
-/// gives 5, as on Windows 98 SE, unless Windows would have opened it.
+/// A URL opened by the command of its scheme's key. One whose scheme has
+/// no key gives 5, as on Windows 98 SE, unless Windows would have opened
+/// it.
 fn url(cpu: &mut Cpu, scheme: &str, request: &Request) -> (u32, Option<u32>) {
     let Some(command) = class_command(cpu, scheme, request.verb.as_deref()) else {
         let known = WINDOWS_SCHEMES
             .iter()
             .any(|s| scheme.eq_ignore_ascii_case(s));
-        let code = match known {
+        let code = match known || class_key_exists(cpu, scheme) {
             true => SE_ERR_NOASSOC,
             false => SE_ERR_ACCESSDENIED,
         };

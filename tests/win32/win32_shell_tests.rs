@@ -1332,11 +1332,12 @@ fn wordpad_is_on_a_c_drive_mounted_between_programs() {
 /// What ShellExecuteExA and ShellExecuteA give for files they can't open,
 /// with the last error, as on Windows 98 SE
 /// (fixtures/probe-shell-execute-errors): a verb the type lacks, a type
-/// without a key, one that Windows has and this registry doesn't, a file
-/// that isn't there, a program that is none, one that lacks a DLL, a URL
+/// without a key, a file that isn't there, a program that is none, a URL
 /// of no scheme's, and a type whose program isn't there. For the last one
 /// Windows' ShellExecuteA gives 1, with error 1223, once the box that asks
-/// for the program is cancelled; no box shows here.
+/// for the program is cancelled; no box shows here. The types of `.bmp`
+/// and `.cab` and the scheme `mailto` open on Windows. This registry lacks
+/// them, and 31 with 1155 is its own answer.
 #[test]
 fn shell_execute_failures_set_the_last_error() {
     const NO_UI: i32 = 0x400;
@@ -1362,6 +1363,7 @@ fn shell_execute_failures_set_the_last_error() {
         ("C:\\A.ZZ1", NO_UI, 5, 5, 31, 1155),
         ("C:\\A.ZZ1", HANDLE, 31, 1155, 31, 1155),
         ("C:\\A.BMP", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.CAB", NO_UI, 31, 1155, 31, 1155),
         ("C:\\GONE.TXT", NO_UI, 2, 2, 2, 2),
         ("C:\\BAD.EXE", NO_UI, 5, 5, 11, 11),
         ("C:\\BAD.EXE", HANDLE, 11, 11, 11, 11),
@@ -1418,6 +1420,7 @@ fn shell_execute_failures_set_the_last_error() {
                 ("T.EXE", program.clone()),
                 ("A.TXT", b"x".to_vec()),
                 ("A.ZZ1", b"x".to_vec()),
+                ("A.CAB", b"x".to_vec()),
                 ("A.ZZ3", b"x".to_vec()),
                 ("A.BMP", b"x".to_vec()),
                 ("BAD.EXE", alpha.clone()),

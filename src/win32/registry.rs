@@ -257,10 +257,12 @@ const CLASSES_98_SEED: &str = include_str!("classes98.reg");
 const CLASSES_95_SEED: &str = include_str!("classes95.reg");
 
 /// Whether a fresh Windows names the type `class` for one of its
-/// extensions (classes98.reg and classes95.reg). Windows has the keys of
-/// these types. The registry here has only some of them (#4048).
+/// extensions (classes98.reg and classes95.reg). Windows is taken to have
+/// the keys of these types, which no probe has listed. The registry here
+/// has only some of them (#4048).
 pub fn windows_has_type(class: &str) -> bool {
-    let value = format!("@=\"{class}\"");
+    // The files write a backslash twice, as in `CLSID\\{...}`.
+    let value = format!("@=\"{}\"", class.replace('\\', "\\\\"));
     [CLASSES_98_SEED, CLASSES_95_SEED]
         .iter()
         .any(|seed| seed.lines().any(|line| line.eq_ignore_ascii_case(&value)))

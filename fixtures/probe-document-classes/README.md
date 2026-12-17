@@ -55,11 +55,12 @@ Video.gfxcard=voodoo3_3k_pci`), into `results-win95-86box.txt`.
   extension if HKEY_CLASSES_ROOT has that extension, whichever program
   it belongs to: `note.reg` is "note" in Notepad, and `writ.txt` is
   "writ" in WordPad, while `.log` and `.zzq` stay. README.RTF and
-  README.TXT are "Readme".
+  README.TXT are "Readme". All the registered extensions here name a
+  type.
 - `WRITE.EXE` starts WordPad. `ShellExecuteA` finds `WORDPAD.EXE` by its
-  name alone, through its App Paths key.
-- "print" shows a message and ends the program, with no printer
-  installed.
+  name alone, and the App Paths key has it.
+- "print" shows a message, with no printer installed, and the program
+  ends once the probe cancels that.
 - `.log` and `.zzq` have no key: FindExecutableA returns 31, and
   ShellExecuteExA returns FALSE with hInstApp 31 and the last error
   1155 (ERROR_NO_ASSOCIATION).
