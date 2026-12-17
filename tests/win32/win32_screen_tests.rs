@@ -963,6 +963,11 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
         ("LONG.EXE", steps_program(GUI, &[Sleep(1500)])),
         ("FAIL.EXE", steps_program(GUI, &[Fail])),
         ("WINDOW.EXE", steps_program(GUI, &[Window, Sleep(300)])),
+        (
+            "HELPER.EXE",
+            steps_program(GUI, &[AllocConsole, Sleep(500), FreeConsole]),
+        ),
+        ("PARENT.EXE", steps_program(CONSOLE, &[Run("TOOL.EXE")])),
         ("TOOL.EXE", steps_program(CONSOLE, &[Sleep(300)])),
         ("SLOW.EXE", steps_program(CONSOLE, &[Print, Sleep(1500)])),
         ("INSTALL.EXE", steps_program(CONSOLE, &installer)),
@@ -972,7 +977,7 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
     // screen when it has ended.
     type Case<'a> = (&'a str, u16, &'a [Step], &'a [&'a str], &'a str);
     let (text, desktop) = ("vga", "banshee");
-    let cases: [Case; 18] = [
+    let cases: [Case; 21] = [
         (
             "long_child",
             CONSOLE,
@@ -1048,6 +1053,27 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             "hidden_installer",
             GUI,
             &[Sleep(1200), RunHidden("INSTALL.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "hidden_console_at_start",
+            GUI,
+            &[RunHidden("SLOW.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "hidden_helper_with_own_console",
+            GUI,
+            &[Sleep(1200), RunHidden("HELPER.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "hidden_console_shared",
+            GUI,
+            &[Sleep(1200), RunHidden("PARENT.EXE"), Sleep(100)],
             &[text, desktop],
             "",
         ),

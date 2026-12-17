@@ -974,7 +974,7 @@ impl Win32 {
     /// shown no window (`show_desktop_for`), in emulated microseconds.
     /// None while it is there, while DirectDraw, Glide or a DOS program
     /// has the screen, and while the program, or one started after it,
-    /// has a console, which is the DOS screen.
+    /// shows a console (`shows_console`), which is the DOS screen.
     fn desktop_waits(&self) -> Option<u64> {
         if self.user.desktop || self.ddraw.display.mode.0 != 0 || dosvm::running(self) {
             return None;
@@ -990,7 +990,7 @@ impl Win32 {
     /// console, the DOS screen, isn't in use by a program that they wait
     /// for.
     fn without_console(&self) -> impl Iterator<Item = &Process> {
-        (self.processes.iter().rev()).take_while(|p| !shows_console(p))
+        (self.processes.iter().rev()).take_while(|p| !shows_console(self, p))
     }
 
     /// Whether the program `p` is one for the GUI subsystem that has the
@@ -1822,7 +1822,8 @@ pub(crate) fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
     }
 }
 
-/// A program got a console, the DOS screen: a desktop that only shows
+/// A program got a console that it shows (`shows_console`), the DOS
+/// screen: a desktop that only shows
 /// its background leaves it (`paint::leave_bare_desktop`), and comes back
 /// a second after the console is gone, if a GUI program without one still
 /// waits for its first window.
@@ -1874,9 +1875,20 @@ pub(crate) fn gui_keeps_desktop(cpu: &Cpu, ending: u32) -> bool {
 /// Whether the program `p` has a console that it shows: the DOS screen.
 /// A setup may start a console tool with SW_HIDE (STARTF_USESHOWWINDOW),
 /// and the built-in Windows then leaves the screen to the desktop, which
-/// is a choice of ours. Only SW_HIDE does so.
-pub(crate) fn shows_console(p: &Process) -> bool {
-    p.console.0.is_some() && kernel32::startup_show(&p.startup) != Some(SW_HIDE)
+/// is a choice of ours. Only SW_HIDE does so. The console is hidden for
+/// all the programs that share it, as the oldest of them was started.
+pub(crate) fn shows_console(win32: &Win32, p: &Process) -> bool {
+    let Some(console) = p.console.0 else {
+        return false;
+    };
+    let first = (win32.processes.iter()).find(|q| q.console.0 == Some(console));
+    first.is_none_or(|q| kernel32::startup_show(&q.startup) != Some(SW_HIDE))
+}
+
+/// Whether the running program shows its console (`shows_console`).
+pub(crate) fn running_shows_console(cpu: &Cpu) -> bool {
+    let win32 = &cpu.bus.win32;
+    (win32.processes.get(win32.running)).is_some_and(|p| shows_console(win32, p))
 }
 
 /// ShowWindow's command that hides a window.
@@ -2625,10 +2637,13 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     if pid == cpu.bus.win32.win16.pid {
         crate::win16::dos::free_pdbs(cpu);
     }
+    let shown = shows_console(&cpu.bus.win32, &cpu.bus.win32.processes[index]);
     let process = cpu.bus.win32.processes.remove(index);
     if let Some(console) = process.console.0 {
         cpu.bus.win32.objects.release(console);
-        text_screen_free(cpu);
+        if shown {
+            text_screen_free(cpu);
+        }
     }
     // Its views of file mappings go with it.
     cpu.bus.win32.mappings_due = true;

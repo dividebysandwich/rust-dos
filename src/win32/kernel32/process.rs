@@ -473,7 +473,10 @@ fn spawn_windows(
     let mut processes = cpu.bus.win32.processes.iter();
     let child = processes.find(|p| p.id == pid);
     let (shows, gui) = child.map_or((false, false), |p| {
-        (crate::win32::shows_console(p), p.console.0.is_none())
+        (
+            crate::win32::shows_console(&cpu.bus.win32, p),
+            p.console.0.is_none(),
+        )
     });
     if shows {
         crate::win32::console_attached(cpu);
