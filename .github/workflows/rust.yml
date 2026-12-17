@@ -872,9 +872,15 @@ jobs:
           flatpak install --user --noninteractive out/*.flatpak
           appstreamcli validate --no-net ~/.local/share/flatpak/exports/share/metainfo/$ID.metainfo.xml
           flatpak run $ID --version
+          # The emulator runs a command, and sees the host's files: DIR
+          # lists this checkout's packaging/flatpak.
+          flatpak run $ID run -d "$PWD/packaging" DIR < /dev/null | tee dir.txt
+          grep -E '^FLATPAK +<DIR>' dir.txt
           flatpak run --command=rust-dos-relay $ID --help
-          # Every library is found, and SDL3 is the one the bundle ships.
-          flatpak run --command=ldd $ID /app/bin/rust-dos | tee ldd.txt
+          # Every library is found, those of munt's library too, which
+          # rust-dos loads by this name, and SDL3 is the one the bundle
+          # ships.
+          flatpak run --command=ldd $ID /app/bin/rust-dos /app/lib/libmt32emu.so.2 | tee ldd.txt
           if grep -F 'not found' ldd.txt; then exit 1; fi
           grep -F '/lib/rust-dos/libSDL3.so.0' ldd.txt
 

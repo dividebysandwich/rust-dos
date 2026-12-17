@@ -87,14 +87,24 @@ io.github.dividebysandwich.rust-dos` wherever a command in this README
 starts with `rust-dos`. To update, install a newer release's file the
 same way.
 
-It reads your games where they are, on SD cards and other drives too, but
-keeps its settings, game profiles, saves, log and ROMs in
+It reads and writes your games where they are, on SD cards and other
+drives too, but keeps its settings, game profiles, saves, log and ROMs in
 `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos/`. To go
 on with another package's, copy the contents of `~/.config/rust-dos/`
-there. It has munt's library for the MT-32. Two things need another
-package: VR headsets, as the sandbox hides the system's OpenXR runtime,
-and printing straight to a printer, as it has no `lp` command (printouts
-saved as files work).
+there. It has munt's library for the MT-32.
+
+A few of the system's folders look empty or missing inside the sandbox:
+
+* `/tmp`, `/var` and the other Flatpaks' folders in `~/.var/app`, such as
+  the games of Steam's Flatpak. Keep games elsewhere, or let Rust-DOS
+  into a folder once with `flatpak override --user --filesystem=FOLDER
+  io.github.dividebysandwich.rust-dos`.
+* `/usr`, where distributions put SoundFonts. Rust-DOS sees it as
+  `/run/host/usr`, so a setting such as `soundfont` needs that path.
+
+Two things need another package: VR headsets, as the sandbox hides the
+system's OpenXR runtime, and printing straight to a printer, as it has no
+`lp` command (printouts saved as files work).
 
 ### Android and RetroArch
 

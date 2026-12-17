@@ -2731,10 +2731,12 @@ order.
   control ROM and a PCM ROM of the same model, whatever the files are
   called. Without the setting rust-dos looks in `mt32-roms` in its
   configuration directory, in DOSBox's `mt32-roms`, and in
-  `/usr/share/mt32-rom-data`.
-  `mt32model` picks the ROMs to play with: `auto` (the CM-32L's if they
-  are there, else the MT-32's), `mt32` or `cm32l`. What a game shows on
-  the MT-32's display appears over the picture.
+  `/usr/share/mt32-rom-data`. The Flatpak finds only the first by itself:
+  for the others, set `mt32roms` to `~/.config/dosbox/mt32-roms` or
+  `/run/host/usr/share/mt32-rom-data`. `mt32model` picks the ROMs to play
+  with: `auto` (the CM-32L's if they are there, else the MT-32's), `mt32`
+  or `cm32l`. What a game shows on the MT-32's display appears over the
+  picture.
 * `sc55` plays a Roland Sound Canvas: the SC-55, SC-55mkII, SC-55ST,
   SC-155 (mkII), CM-300/SCC-1, SCB-55 or RLP-3237, built into rust-dos as
   a port of [Nuked-SC55](https://github.com/jcmoyer/Nuked-SC55), which
@@ -2743,16 +2745,18 @@ order.
   rust-dos finds them by their contents, whatever the files are called,
   in subfolders and in zip archives too: in `sc55roms`, or without it in
   `sc55-roms` in its configuration directory and in DOSBox Staging's
-  `soundcanvas-roms`. The settings window's Sound page can download them
-  from the Internet Archive once you agree to it (*Download the Sound
-  Canvas ROMs...*), checks every file against the known dumps, and puts
-  them in `sc55-roms`. `sc55model` picks the module: `auto` (the default:
-  the SC-55 v1.21, which most games were written for, if its ROMs are
-  there, else the SC-55mkII, else any other found), a model (`mk1`, `mk2`,
-  `st`, `sc155`, `sc155mk2`, `cm300`, `scb55`, `rlp3237`) or a version of
-  one (`mk1-v1.21`, `mk2-v1.01`, ...). The module needs a moment when it
-  is switched on and after a GS reset (the mkII 1.6 s), as the real one
-  does. Text a game puts on the display appears over the picture.
+  `soundcanvas-roms` (for the Flatpak, set `sc55roms` to
+  `~/.config/dosbox/soundcanvas-roms`). The settings window's Sound page
+  can download them from the Internet Archive once you agree to it
+  (*Download the Sound Canvas ROMs...*), checks every file against the
+  known dumps, and puts them in `sc55-roms`. `sc55model` picks the module:
+  `auto` (the default: the SC-55 v1.21, which most games were written for,
+  if its ROMs are there, else the SC-55mkII, else any other found), a
+  model (`mk1`, `mk2`, `st`, `sc155`, `sc155mk2`, `cm300`, `scb55`,
+  `rlp3237`) or a version of one (`mk1-v1.21`, `mk2-v1.01`, ...). The
+  module needs a moment when it is switched on and after a GS reset (the
+  mkII 1.6 s), as the real one does. Text a game puts on the display
+  appears over the picture.
 * `host` sends the MIDI out of a MIDI port of the computer (ALSA,
   CoreMIDI or Windows MIDI): to a real MT-32 or Sound Canvas, or to a
   software synthesizer such as FluidSynth or munt's. `midiport` is a part
