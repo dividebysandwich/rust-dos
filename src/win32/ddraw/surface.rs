@@ -694,10 +694,10 @@ fn level_of_block(cpu: &mut Cpu, id: u32, s: &Surface) -> Option<u32> {
 /// system memory and nothing more. On the one Windows 98 SE installation
 /// measured, DirectDraw has those in blocks of the process's default
 /// heap, at each size and depth measured (16x16 to 640x480, 8 to 32 bits
-/// a pixel, 24 only in a 16-bit mode); other sizes follow them here.
-/// Surfaces of other kinds, and those in system memory because video
-/// memory is full, have pages of their own: what Windows does for them
-/// wasn't measured.
+/// a pixel, 24 only in a 16-bit mode, and up to 1600x1200 at the screen's
+/// depth, 8 and 16 bits); other sizes follow them here. Surfaces of
+/// other kinds, and those in system memory because video memory is full,
+/// have pages of their own: what Windows does for them wasn't measured.
 fn plain_system(desc: &Desc, format: &Format) -> bool {
     desc.caps[0] == DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY
         && desc.caps[1] == 0

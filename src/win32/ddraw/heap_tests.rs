@@ -212,10 +212,11 @@ fn the_bytes_after_a_surface_can_be_read() {
     }
 }
 
-/// A program can write the row in front of a surface's pixels, as it can
-/// on Windows 98 SE, where the surface's block is among the heap's others
-/// (fixtures/probe-ddraw-surface-range). Metal Gear Solid's software
-/// renderer does for a line that comes in at the top of the picture.
+/// A program can write the row in front of a surface's pixels, as it
+/// mostly can on Windows 98 SE, where the surface's block is among the
+/// heap's others (fixtures/probe-ddraw-surface-range). Metal Gear Solid's
+/// software renderer does for a line that comes in at the top of the
+/// picture.
 #[test]
 fn the_row_in_front_of_a_surface_can_be_written() {
     let (mut cpu, dd) = machine("front");

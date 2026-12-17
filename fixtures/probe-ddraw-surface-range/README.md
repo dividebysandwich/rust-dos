@@ -30,25 +30,35 @@ OSR2.5. Both show the same:
 - A surface's pixels are in the same regions as the blocks that
   `HeapAlloc` gives from the process heap, between them: the heap's first
   region, of 110000h bytes, or an added one of 400000h.
-- The memory in front of the pixels can be written down to the start of
-  the region. While the heap held little else, the first region had a
-  second part in use, 100000h bytes into it, and the page in front of that
-  part couldn't be written: there the memory can be written down to the
-  start of the part. So a write to the row in front of a surface works,
-  and changes whatever block of the heap is there.
-- Only the first block of a region, or of that second part, can have less
-  than a row in front of it: 10h bytes, or 80h in the heap's first region.
-  That was the case for the 1024x768 surfaces, for the 1600x1200 ones with
-  16 bits a pixel, and while the heap held little else for the very first
-  surface and, with 16 bits a pixel, the 16x16 one. With 128 KB in use, as
-  a program that has run for a moment has, each 320x240 surface had at
-  least 1B670h bytes in front of it.
+- In these looks, the memory in front of the pixels can be written down to
+  the start of the region. While the heap held little else, the first
+  region had a second part in use, 100000h bytes into it, and the page in
+  front of that part couldn't be written: there the memory can be written
+  down to the start of the part.
+- So a write to the row in front of a surface mostly doesn't fault, and
+  changes whatever is there: the block's own header and the heap's memory
+  before it. A row of the surface's pitch fitted in 19 of the 24 looks on
+  Windows 98 SE and in 16 of the 24 on Windows 95. For 320x240, the size
+  Metal Gear Solid uses, it fitted in 16 of the 18 looks on both. The two
+  misses are the very first surface on each, made while the heap held
+  nothing else. With about 128 KB in use, as a program that has run for a
+  moment has, there were at least 1B670h bytes in front of it.
+- Where it didn't fit, the surface was the first block of a region or of
+  that second part, with 10h bytes in front of it, or 80h in the heap's
+  first region. That was the case for all the 1024x768 surfaces, most of
+  the 1600x1200 ones and, with 16 bits a pixel, the 16x16 one.
 - The rest of the page that the pixels end in can be written. The page
   after it couldn't in any of the looks.
 
+What wasn't measured: a surface behind memory that the heap had freed,
+whose pages Windows may have taken back, a surface in another format than
+the screen's, and what the heap does after a program has changed the
+memory in front. The probe puts it back at once. The logs have the
+versions of Windows and not those of DirectX.
+
 The built-in Windows gives the block of such a surface a range of its own,
 whatever its size, so that all of its memory goes back when the surface is
-released. The range has two pages in front of the block that can be
-written, so that a row of up to 2000h bytes in front of a surface is there
-as it nearly always is on Windows. In `src/win32/ddraw/heap_tests.rs`,
+released. The range has two pages of zeros in front of the block that can
+be written, also where Windows had only 10h bytes there. In
+`src/win32/ddraw/heap_tests.rs`,
 `the_row_in_front_of_a_surface_can_be_written` checks it.

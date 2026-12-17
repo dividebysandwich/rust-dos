@@ -45,11 +45,11 @@ const HINTS: usize = 16;
 const TAIL: u32 = 16;
 /// The committed bytes in front of a block with a range of its own
 /// (`Heap::adopt`). On Windows 98 SE a surface's block is among the
-/// heap's others (fixtures/probe-ddraw-surface-range), so a program that
-/// writes just in front of it spoils some other memory of the heap and
-/// goes on: Metal Gear Solid's software renderer writes the first pixels
-/// of a line that comes in at the top into the row above its picture.
-/// Two pages hold a row of 2048 pixels of 4 bytes.
+/// heap's others (fixtures/probe-ddraw-surface-range), so a write just in
+/// front of it changes other memory of the heap and mostly doesn't fault:
+/// Metal Gear Solid's software renderer writes the first pixels of a line
+/// that comes in at the top into the row above its picture. Two pages
+/// hold a row of 2048 pixels of 4 bytes.
 const LEAD: u32 = 2 * PAGE;
 
 /// The W32 section's version that added the processes' system heaps: a
