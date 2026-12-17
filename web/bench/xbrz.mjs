@@ -15,7 +15,7 @@ window.runBenchmark = async function ({ samples = 6, rounds = 3, incremental = f
   const preamble = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
   const [vertex, kernel, copy, page] = await Promise.all([
     '/src/video/shader/vertex.glsl', '/src/video/shader/xbrz_2x.glsl',
-    '/src/video/shader/xbrz_display.glsl', '/web/www/main.js',
+    '/src/video/shader/upscaler_display.glsl', '/web/www/main.js',
   ].map(async path => {
     const response = await fetch(path);
     if (!response.ok) throw new Error(`Source fetch failed: ${response.status}`);

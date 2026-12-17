@@ -1,7 +1,7 @@
 //! Source-sized xBRZ work, reused across overlays, captures and resizes.
 
 use super::{Program, compile_sources};
-use crate::video::shader::{self, Glsl, XbrzDamage, XbrzPass};
+use crate::video::shader::{self, Glsl, UpscalerDamage, UpscalerPass};
 use glow::HasContext;
 
 struct Target {
@@ -86,7 +86,7 @@ impl Target {
     }
 }
 
-pub(super) struct XbrzGpu {
+pub(super) struct UpscalerGpu {
     corners: Option<Target>,
     scaled: Option<Target>,
     /// The 2x picture with the overlays on it, and its mipmap, for a CRT
@@ -99,18 +99,18 @@ pub(super) struct XbrzGpu {
     source: Option<glow::Texture>,
     corners_valid: bool,
     scaled_valid: bool,
-    corner_damage: XbrzDamage,
-    scaled_damage: XbrzDamage,
+    corner_damage: UpscalerDamage,
+    scaled_damage: UpscalerDamage,
     limit: u32,
     #[cfg(test)]
     pub draws: (usize, usize),
 }
 
-impl XbrzGpu {
+impl UpscalerGpu {
     pub fn new(gl: &glow::Context, glsl: Glsl) -> Result<Self, String> {
         let mut programs = Vec::new();
-        for pass in [XbrzPass::Corners, XbrzPass::Resolve, XbrzPass::Display] {
-            match compile_sources(gl, glsl, "xBRZ pass", shader::xbrz_sources(pass, glsl)) {
+        for pass in [UpscalerPass::Corners, UpscalerPass::Resolve, UpscalerPass::Display] {
+            match compile_sources(gl, glsl, "xBRZ pass", shader::upscaler_pass_sources(pass, glsl)) {
                 Ok(program) => programs.push(program),
                 Err(error) => {
                     for program in programs {
@@ -141,8 +141,8 @@ impl XbrzGpu {
             source: None,
             corners_valid: false,
             scaled_valid: false,
-            corner_damage: XbrzDamage::default(),
-            scaled_damage: XbrzDamage::default(),
+            corner_damage: UpscalerDamage::default(),
+            scaled_damage: UpscalerDamage::default(),
             limit,
             #[cfg(test)]
             draws: (0, 0),
@@ -156,7 +156,7 @@ impl XbrzGpu {
         self.scaled_damage.clear();
     }
 
-    pub fn invalidate_regions(&mut self, damage: &XbrzDamage, size: (u32, u32)) {
+    pub fn invalidate_regions(&mut self, damage: &UpscalerDamage, size: (u32, u32)) {
         for rect in damage.expanded(size) {
             if self.corners_valid {
                 self.corner_damage.add(rect);
@@ -399,7 +399,7 @@ fn draw_regions(
     source: glow::Texture,
     size: (u32, u32),
     target: &Target,
-    damage: Option<&XbrzDamage>,
+    damage: Option<&UpscalerDamage>,
     unflipped: bool,
 ) {
     // SAFETY: draw owns the current context and restores the scissor box

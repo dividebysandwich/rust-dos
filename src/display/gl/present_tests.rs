@@ -51,14 +51,14 @@ fn reference_capture(
     let reference =
         compile_sources(&screen.gl, screen.glsl, "reference", (vertex, fragment)).unwrap();
     let program = screen.upscalers.insert(Upscaler::Xbrz, Ok(reference)).unwrap();
-    let gpu = screen.xbrz_gpu.replace(Err("reference draw".into()));
+    let gpu = screen.upscaler_gpu.replace(Err("reference draw".into()));
     let result = screen.capture(frame, base, mono, display, false).unwrap();
     let reference = screen
         .upscalers
         .insert(Upscaler::Xbrz, program)
         .unwrap()
         .unwrap();
-    screen.xbrz_gpu = gpu;
+    screen.upscaler_gpu = gpu;
     // SAFETY: the reference program belongs to this test's current context.
     unsafe { screen.gl.delete_program(reference.program) };
     result
@@ -85,7 +85,7 @@ fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
         unsafe {
             screen
                 .gl
-                .bind_texture(glow::TEXTURE_2D, screen.xbrz_overlay);
+                .bind_texture(glow::TEXTURE_2D, screen.upscaler_overlay);
             screen.gl.get_tex_image(
                 glow::TEXTURE_2D,
                 0,
@@ -103,7 +103,7 @@ fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
     unsafe {
         screen
             .gl
-            .bind_texture(glow::TEXTURE_2D, screen.xbrz_overlay);
+            .bind_texture(glow::TEXTURE_2D, screen.upscaler_overlay);
         screen.gl.tex_sub_image_2d(
             glow::TEXTURE_2D,
             0,
@@ -122,20 +122,20 @@ fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
         .unwrap();
     let uploaded = read(&screen);
     assert_eq!(&uploaded[..4], &sentinel);
-    assert_eq!(&uploaded[16..32], &screen.xbrz_frame.overlay.rgba[16..32]);
+    assert_eq!(&uploaded[16..32], &screen.upscaler_input.overlay.rgba[16..32]);
     composed.rgba[(4 + 1) * 4] ^= 64;
     screen
-        .xbrz_frame
+        .upscaler_input
         .prepare(&composed, Some(&base), Monochrome::Off, 1..2);
     composed.mark_overlay(1, 4);
     screen
-        .xbrz_frame
+        .upscaler_input
         .prepare(&composed, Some(&base), Monochrome::Off, 0..0);
     screen
         .present(&composed, Some(&base), 0..0, (4, 6), None, Monochrome::Off)
         .unwrap();
-    assert_eq!(read(&screen), screen.xbrz_frame.overlay.rgba);
-    let source = screen.xbrz_frame.source_revision();
+    assert_eq!(read(&screen), screen.upscaler_input.overlay.rgba);
+    let source = screen.upscaler_input.source_revision();
     screen.select(Upscaler::None, Shader::None, Filter::Sharp).unwrap();
     composed.rgba[(4 + 1) * 4] ^= 32;
     screen
@@ -145,9 +145,9 @@ fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
     screen
         .present(&composed, Some(&base), 0..0, (4, 6), None, Monochrome::Off)
         .unwrap();
-    assert_eq!(read(&screen), screen.xbrz_frame.overlay.rgba);
+    assert_eq!(read(&screen), screen.upscaler_input.overlay.rgba);
     assert_eq!(read(&screen)[(4 + 1) * 4], composed.rgba[(4 + 1) * 4]);
-    assert_eq!(screen.xbrz_frame.source_revision(), source);
+    assert_eq!(screen.upscaler_input.source_revision(), source);
 }
 
 #[test]
@@ -260,7 +260,7 @@ fn xbrz_clean_and_flattened_presentations_share_preparation() {
             .unwrap();
         assert_eq!(screen.texture_scale, 2);
         assert_eq!(
-            screen.xbrz_frame.overlay.rgba[(2 * 16 + 2) * 4..][..4],
+            screen.upscaler_input.overlay.rgba[(2 * 16 + 2) * 4..][..4],
             [11, 222, 33, 255]
         );
         screen
@@ -268,7 +268,7 @@ fn xbrz_clean_and_flattened_presentations_share_preparation() {
             .unwrap();
         assert_eq!(screen.texture_size, if effect { (16, 12) } else { (8, 6) });
         assert_eq!(screen.texture_scale, if effect { 1 } else { 2 });
-        assert!(screen.xbrz_frame.overlay.rgba.iter().all(|&byte| byte == 0));
+        assert!(screen.upscaler_input.overlay.rgba.iter().all(|&byte| byte == 0));
         let mut pixels = vec![0; 16 * 12 * 4];
         // SAFETY: this test owns the current context and sized readback.
         unsafe {
@@ -310,11 +310,11 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
         .unwrap_or_else(|error| panic!("{}", error.reason));
     for glsl in [Glsl::Gl130, Glsl::Gl150] {
         for pass in [
-            shader::XbrzPass::Corners,
-            shader::XbrzPass::Resolve,
-            shader::XbrzPass::Display,
+            shader::UpscalerPass::Corners,
+            shader::UpscalerPass::Resolve,
+            shader::UpscalerPass::Display,
         ] {
-            let sources = shader::xbrz_sources(pass, glsl);
+            let sources = shader::upscaler_pass_sources(pass, glsl);
             let program = compile_sources(&screen.gl, glsl, "xBRZ dialect", sources).unwrap();
             // SAFETY: this test owns the current context and program.
             unsafe { screen.gl.delete_program(program.program) };
@@ -325,7 +325,7 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
     let mut base = double(&native);
     let mut composed = base.clone();
     composed.track_overlays(true);
-    let draws = |screen: &GlScreen| screen.xbrz_gpu.as_ref().unwrap().as_ref().unwrap().draws;
+    let draws = |screen: &GlScreen| screen.upscaler_gpu.as_ref().unwrap().as_ref().unwrap().draws;
     let compare = |screen: &mut GlScreen, frame: &Frame, base: &Frame, mono, size| {
         let actual = screen.capture(frame, base, mono, size, false).unwrap();
         let expected = reference_capture(screen, frame, base, mono, size);
@@ -348,7 +348,7 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
     };
     // Force offscreen preparation while the caller's raster state is set.
     screen
-        .xbrz_gpu
+        .upscaler_gpu
         .as_mut()
         .unwrap()
         .as_mut()
@@ -430,7 +430,7 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
     }
     let texture = screen.texture;
     let gl = &screen.gl;
-    let cache = screen.xbrz_gpu.as_mut().unwrap().as_mut().unwrap();
+    let cache = screen.upscaler_gpu.as_mut().unwrap().as_mut().unwrap();
     assert!(
         cache
             .draw(gl, texture, (u32::MAX, 1), (0, 0, 1, 1), None)
@@ -822,16 +822,16 @@ fn persistent_compositions_keep_their_pixels_after_partial_presentation() {
     composed.mark_overlay(2, 2);
     display.present_rows(&composed, None, None, 2..3, Some(&base)).unwrap();
     let Output::Gl(gl) = &display.out else { unreachable!() };
-    assert_eq!(gl.xbrz_frame.overlay.rgba[(2 * composed.width as usize + 2) * 4 + 3], 255);
+    assert_eq!(gl.upscaler_input.overlay.rgba[(2 * composed.width as usize + 2) * 4 + 3], 255);
     composed.track_overlays(false);
     composed.track_overlays(true);
     display.present_rows(&composed, None, None, 2..3, Some(&base)).unwrap();
     let Output::Gl(gl) = &display.out else { unreachable!() };
-    assert_eq!(gl.xbrz_frame.overlay.rgba[(2 * composed.width as usize + 2) * 4 + 3], 0);
+    assert_eq!(gl.upscaler_input.overlay.rgba[(2 * composed.width as usize + 2) * 4 + 3], 0);
     composed.mark_overlay(2, 2);
     display.present_rows(&composed, None, None, 2..3, Some(&base)).unwrap();
     let source = match &display.out {
-        Output::Gl(gl) => gl.xbrz_frame.source.clone(),
+        Output::Gl(gl) => gl.upscaler_input.source.clone(),
         _ => unreachable!(),
     };
     let mut changed_base = base.clone();
@@ -839,8 +839,8 @@ fn persistent_compositions_keep_their_pixels_after_partial_presentation() {
         .copy_from_slice(&[250, 1, 2]);
     display.present_rows(&composed, None, None, 2..3, Some(&changed_base)).unwrap();
     let Output::Gl(gl) = &display.out else { unreachable!() };
-    assert_ne!(gl.xbrz_frame.source, source, "base updates under a stable overlay reach xBRZ");
-    assert_eq!(&gl.xbrz_frame.source.rgba[(4 + 1) * 4..][..3], &[15, 76, 15]);
+    assert_ne!(gl.upscaler_input.source, source, "base updates under a stable overlay reach xBRZ");
+    assert_eq!(&gl.upscaler_input.source.rgba[(4 + 1) * 4..][..3], &[15, 76, 15]);
     display.apply(&Default::default()).unwrap();
     display.set_frame_size(frame.width, frame.height).unwrap();
     display.present(&mut frame, None, None).unwrap();
@@ -879,7 +879,7 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
             } else {
                 double(&native)
             };
-            screen.xbrz_frame.prepare(
+            screen.upscaler_input.prepare(
                 &skipped,
                 Some(&skipped),
                 Monochrome::ALL[(step - 1) / 9 % 4],
@@ -910,19 +910,19 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
             _ => (96, 64),
         };
         if step % 13 == 0 {
-            screen.xbrz_uploaded_revision = Some(u32::MAX);
+            screen.upscaler_uploaded_revision = Some(u32::MAX);
         }
         let actual = screen.capture(&frame, &base, mono, size, false).unwrap();
         assert_eq!(screen.texture_size, (24, 16), "source at step {step}");
         assert_eq!(
-            screen.xbrz_frame.source.rgba.len(),
+            screen.upscaler_input.source.rgba.len(),
             24 * 16 * 4,
             "step {step}"
         );
         assert_eq!(
             texture(&screen)
                 .iter()
-                .zip(&screen.xbrz_frame.source.rgba)
+                .zip(&screen.upscaler_input.source.rgba)
                 .position(|(a, b)| a != b),
             None,
             "source at step {step}"
@@ -1516,7 +1516,7 @@ fn a_crt_look_over_the_upscaler_keeps_the_scanlines() {
     let noise = Frame::from_rgb(16, 12, (0..576).map(|i| (i * 37) as u8).collect());
     let plain = capture(&mut screen, Upscaler::None, &noise);
     assert_ne!(capture(&mut screen, Upscaler::Xbrz, &noise), plain);
-    if let Some(Ok(cache)) = screen.xbrz_gpu.replace(Err("no textures".into())) {
+    if let Some(Ok(cache)) = screen.upscaler_gpu.replace(Err("no textures".into())) {
         cache.destroy(&screen.gl);
     }
     assert_eq!(capture(&mut screen, Upscaler::Xbrz, &noise), plain);
