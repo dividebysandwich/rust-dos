@@ -774,9 +774,9 @@ fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
         ];
         let (cpu, at) = run(test, locale, &data, &calls);
         let r = results(&cpu, at, calls.len());
-        let cx = peek(&cpu, at + SIZE) as i32;
+        let width = peek(&cpu, at + SIZE) as i32;
         let bits = peek(&cpu, at + DIB_BITS);
-        (r[7], cx, peek_bytes(&cpu, bits, 32 * 20 * 4))
+        (r[7], width, peek_bytes(&cpu, bits, 32 * 20 * 4))
     };
 
     let (cs_ansi_ja, cx_ansi_ja, px_ansi_ja) = render("fontassoc_ansi_ja", Win32Locale::JaJp, 0);

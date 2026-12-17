@@ -1903,13 +1903,39 @@ enum Cell {
     Trail,
 }
 
+/// The East Asian DBCS code page used to decode non-ASCII bytes drawn in
+/// `f`, or `None` when every byte uses `f`'s own single-byte glyphs.
+///
+/// A font whose own code page is DBCS (for example `SHIFTJIS_CHARSET` or
+/// `DEFAULT_CHARSET` on a DBCS locale) always uses its own code page. On an
+/// East Asian Windows 95/98 locale (code pages 932, 936, 949, 950), GDI Font
+/// Association (`HKLM\System\CurrentControlSet\Control\fontassoc\Associated
+/// Charset`, `"ANSI(00)"="YES"`) also associates `ANSI_CHARSET` fonts (such
+/// as `Arial` created with `lfCharSet = 0`) with the system's DBCS code page
+/// so ASCII stays in the selected font while non-ASCII DBCS bytes decode and
+/// draw from the associated East Asian font. Other single-byte charsets
+/// (such as `SYMBOL_CHARSET` or `RUSSIAN_CHARSET`) are not associated.
+fn dbcs_page(f: &Realized, sys_ansi: CodePage) -> Option<CodePage> {
+    if f.page.dbcs().is_some() {
+        Some(f.page)
+    } else if f.charset == ANSI_CHARSET && sys_ansi.dbcs().is_some() {
+        Some(sys_ansi)
+    } else {
+        None
+    }
+}
+
 /// What draws each byte of `text` in the font `f`. In a font of an East
-/// Asian code page, a double-byte character is one character, drawn at
-/// its first byte, as are the single bytes above 7Fh that have a glyph
-/// there; the font's own glyph of its lead byte draws a double-byte
-/// character that has none, as its default character.
+/// Asian code page, or an `ANSI_CHARSET` font associated with an East Asian
+/// system locale, a double-byte character is one character, drawn at its
+/// first byte, as are the single bytes above 7Fh that have a glyph there;
+/// the font's own glyph of its lead byte draws a double-byte character that
+/// has none, as its default character.
 fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
-    if f.page.dbcs().is_none() || text.iter().all(|&b| b < 0x80) {
+    let Some(page) = dbcs_page(f, nls::ansi(cpu)) else {
+        return vec![Cell::Own; text.len()];
+    };
+    if text.iter().all(|&b| b < 0x80) {
         return vec![Cell::Own; text.len()];
     }
     let added: Vec<Rc<Ttf>> = added_fonts_truetype(&gdi(cpu).font_files)
@@ -1920,20 +1946,20 @@ fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
         weight: f.weight,
         italic: f.italic,
     };
-    let outline = outlines::east_asian(cpu, f.page.number(), &asked, &added);
-    cells_with(f, text, outline.as_deref())
+    let outline = outlines::east_asian(cpu, page.number(), &asked, &added);
+    cells_with(f, page, text, outline.as_deref())
 }
 
-/// `cells`, with the TrueType font `outline` for the code page's
-/// characters, or Unifont where there is none.
-fn cells_with(f: &Realized, text: &[u8], outline: Option<&Outline>) -> Vec<Cell> {
-    if f.page.dbcs().is_none() {
+/// `cells`, with the DBCS code page `page` and the TrueType font `outline`
+/// for its characters, or Unifont where there is none.
+fn cells_with(f: &Realized, page: CodePage, text: &[u8], outline: Option<&Outline>) -> Vec<Cell> {
+    if page.dbcs().is_none() {
         return vec![Cell::Own; text.len()];
     }
     let mut out = Vec::with_capacity(text.len());
     let mut i = 0;
     while i < text.len() {
-        let Some((c, n)) = f.page.char_at(&text[i..]).filter(|_| text[i] >= 0x80) else {
+        let Some((c, n)) = page.char_at(&text[i..]).filter(|_| text[i] >= 0x80) else {
             out.push(Cell::Own);
             i += 1;
             continue;
@@ -2086,7 +2112,10 @@ pub fn text_extent(cpu: &mut Cpu, hdc: u32, text: &[u8]) -> Option<(i32, i32)> {
 /// drawn in (the system's ANSI code page for a DC there isn't).
 pub fn page_of(cpu: &mut Cpu, hdc: u32) -> CodePage {
     match gdi(cpu).dc(hdc).cloned() {
-        Some(dc) => realized_of(cpu, &dc).page,
+        Some(dc) => {
+            let f = realized_of(cpu, &dc);
+            dbcs_page(&f, nls::ansi(cpu)).unwrap_or(f.page)
+        }
         None => nls::ansi(cpu),
     }
 }
@@ -2184,7 +2213,10 @@ fn wide_in_font_page(
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
     let page = match gdi(cpu).dc(hdc).cloned() {
-        Some(dc) => realized_of(cpu, &dc).page,
+        Some(dc) => {
+            let f = realized_of(cpu, &dc);
+            dbcs_page(&f, nls::ansi(cpu)).unwrap_or(f.page)
+        }
         None => nls::ansi(cpu),
     };
     Some((units, page))
@@ -3902,7 +3934,7 @@ mod tests {
         assert_eq!(f.page.number(), 932);
         // 日 (93h FAh), 'A', ｱ.
         let text = [0x93, 0xFA, b'A', 0xB1];
-        let cells = cells_with(&f, &text, None);
+        let cells = cells_with(&f, f.page, &text, None);
         let Cell::Cjk(day) = &cells[0] else {
             panic!("日 has no glyph of its own");
         };
@@ -3916,12 +3948,48 @@ mod tests {
         assert_eq!(a.advance, f.height / 2 + (f.weight >= 600) as i32);
     }
 
-    /// A Western font has only its own glyphs, whatever its bytes.
+    /// A Western font has only its own glyphs under a Western locale,
+    /// whatever its bytes.
     #[test]
     fn a_western_font_has_only_its_own_glyphs() {
         let f = realize(&Log::of(&logfont(0, 0, 0, 0, 0, "System")), 16, 0);
-        let cells = cells_with(&f, &[0x93, 0xFA], None);
+        assert_eq!(dbcs_page(&f, CodePage::WESTERN), None);
+        let cells = cells_with(&f, f.page, &[0x93, 0xFA], None);
         assert!(cells.iter().all(|c| matches!(c, Cell::Own)));
+    }
+
+    /// An `ANSI_CHARSET` TrueType font (`Arial`) on an East Asian locale
+    /// (CP 932) keeps `ANSI_CHARSET` as its charset, associates with CP 932
+    /// for DBCS bytes via `dbcs_page`, and leaves non-ANSI single-byte
+    /// charsets (`RUSSIAN_CHARSET`) unassociated (#4370).
+    #[cfg(feature = "cjk-font")]
+    #[test]
+    fn ansi_charset_font_associates_with_dbcs_system_page() {
+        let ja = japanese();
+        let cp932 = CodePage::by_number(932).unwrap();
+        let arial_ansi = super::realize(
+            &Log::of(&logfont(-16, 0, 700, ANSI_CHARSET, 0, "Arial")),
+            &ja,
+            -16,
+            0,
+        );
+        assert_eq!(arial_ansi.charset, ANSI_CHARSET);
+        assert_eq!(dbcs_page(&arial_ansi, cp932), Some(cp932));
+        assert_eq!(dbcs_page(&arial_ansi, CodePage::WESTERN), None);
+        // "の" (82h CCh) followed by ASCII 'A'.
+        let cells = cells_with(&arial_ansi, cp932, &[0x82, 0xCC, b'A'], None);
+        assert!(matches!(cells[0], Cell::Cjk(_)));
+        assert!(matches!(cells[1], Cell::Trail));
+        assert!(matches!(cells[2], Cell::Own));
+
+        let arial_ru = super::realize(
+            &Log::of(&logfont(-16, 0, 400, nls::RUSSIAN_CHARSET, 0, "Arial")),
+            &ja,
+            -16,
+            0,
+        );
+        assert_eq!(arial_ru.charset, nls::RUSSIAN_CHARSET);
+        assert_eq!(dbcs_page(&arial_ru, cp932), None);
     }
 
     /// A TrueType font's ABC spacing (GetCharABCWidthsA's) adds up to
