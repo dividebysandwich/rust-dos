@@ -379,8 +379,13 @@ fn stretch_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Su
 /// `d`, of the same size and another format: each row takes as many bytes
 /// as it has itself from the start of the source's row, whatever they are
 /// there, and where the source's rows are shorter they go on into its next
-/// ones. 3dfx's driver does that on Windows 98 SE, for every pair of
-/// formats without DXT (`fixtures/probe-ddraw-attach-mipmap/`, ddmip5.c).
+/// ones. This is one driver's answer, not DirectDraw's: 3dfx's for the
+/// Voodoo 3 (4.11.01.1151) on Windows 98 SE, for every pair of formats
+/// without DXT (`fixtures/probe-ddraw-attach-mipmap/`, ddmip5.c).
+///
+/// A row of `dest` is written whole and no further, so what is left of
+/// the source's longer rows is dropped. After the source's last byte the
+/// rest is 0.
 fn copy_other_format(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Surface) {
     let mut row = vec![0; (d.width * d.bytes_per_pixel()) as usize];
     let size = s.pitch * s.height;
