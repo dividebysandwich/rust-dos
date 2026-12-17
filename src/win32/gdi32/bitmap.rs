@@ -1545,7 +1545,7 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
         let (xs, ys, ws, hs) = (xs as i32, ys as i32, ws as i32, hs as i32);
         // The source's coordinates start at the DIB's bottom, even for a
         // DIB whose rows run top down.
-        let top = height - ys - hs;
+        let top = height.wrapping_sub(ys).wrapping_sub(hs);
         let mut rect = (xs, top, xs + ws, top + hs);
         // DrawDib stretches the picture to the destination and dithers
         // that, which is then drawn 1:1. A mirrored one (which DrawDib's

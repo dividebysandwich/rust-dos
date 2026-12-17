@@ -52,7 +52,7 @@ use crate::win32::task::{Next, Task};
 /// The W32 version whose sections have a bitmap's `masks` and `display`.
 pub const DDB_FORMAT_SAVED: u16 = 104;
 /// The W32 version that added `State::upload_colors`.
-pub const UPLOAD_COLORS_SAVED: u16 = 190;
+pub const UPLOAD_COLORS_SAVED: u16 = 196;
 
 pub static DLL: Dll = Dll {
     name: "GDI32.DLL",

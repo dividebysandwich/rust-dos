@@ -639,6 +639,11 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
             c.windows = c.windows.saturating_sub(1);
         }
     }
+    for w in state.windows.iter_mut().flatten() {
+        if gone.contains(&w.last_popup) {
+            w.last_popup = 0;
+        }
+    }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
     state
         .timers

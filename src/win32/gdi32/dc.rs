@@ -149,7 +149,7 @@ pub struct Dc {
 }
 
 /// The W32 section's version that added `Dc::one_bit`.
-pub const ONE_BIT_SAVED: u16 = 190;
+pub const ONE_BIT_SAVED: u16 = 196;
 
 impl Dc {
     pub fn new(kind: u32) -> Dc {

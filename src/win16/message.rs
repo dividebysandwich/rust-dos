@@ -43,6 +43,7 @@ const WM_SETICON: u32 = 0x0080;
 const WM_NCCREATE: u32 = 0x0081;
 const WM_NCCALCSIZE: u32 = 0x0083;
 const WM_NCHITTEST: u32 = 0x0084;
+const WM_GETDLGCODE: u32 = 0x0087;
 const WM_COMMAND: u32 = 0x0111;
 const WM_HSCROLL: u32 = 0x0114;
 const WM_VSCROLL: u32 = 0x0115;
@@ -54,6 +55,10 @@ const WM_CTLCOLORMSGBOX: u32 = 0x0132;
 const WM_CTLCOLORSTATIC: u32 = 0x0138;
 const WM_PARENTNOTIFY: u32 = 0x0210;
 const WM_MDICREATE: u32 = 0x0220;
+const WM_MDIACTIVATE: u32 = 0x0222;
+const WM_MDIGETACTIVE: u32 = 0x0229;
+const WM_MDISETMENU: u32 = 0x0230;
+const WM_MDIREFRESHMENU: u32 = 0x0234;
 const WS_EX_MDICHILD: u32 = 0x0040;
 const WM_DESTROY: u32 = 0x0002;
 const WM_USER: u32 = 0x0400;
@@ -136,6 +141,28 @@ const FIX_BYTES: u32 = 10;
 /// the call returned the length of and the byte after it, which the edit
 /// control makes a NUL when the buffer has room.
 const FIX_LINE: u32 = 11;
+/// WM_MDIGETACTIVE: Win32 writes `fMaximized` to `*lParam` and returns
+/// `hwndActive`; Win16 returns `MAKELONG(hwndActive, fMaximized)`.
+const FIX_MDIGETACTIVE: u32 = 12;
+/// WM_MDISETMENU / WM_MDIREFRESHMENU on an MDIClient: convert the returned
+/// frame HMENU between 16-bit and 32-bit handles.
+const FIX_MDISETMENU: u32 = 13;
+
+fn is_mdiclient(cpu: &Cpu, hwnd: u32) -> bool {
+    cpu.bus
+        .win32
+        .user
+        .window(hwnd)
+        .is_some_and(|w| w.control.mdi.client)
+}
+
+fn is_mdichild(cpu: &Cpu, hwnd: u32) -> bool {
+    cpu.bus
+        .win32
+        .user
+        .window(hwnd)
+        .is_some_and(|w| w.ex_style & WS_EX_MDICHILD != 0 || is_mdiclient(cpu, w.parent))
+}
 
 fn lo(v: u32) -> u32 {
     v & 0xFFFF
@@ -357,26 +384,24 @@ fn control_msg16(cpu: &Cpu, hwnd: u32, msg: u32) -> u32 {
 /// Whether the message targets an MCIWndClass window or MCIWndProc
 /// (directly or through CallWindowProc from a 16-bit subclass).
 fn is_mciwnd(cpu: &Cpu, hwnd: u32, target: u32) -> bool {
-    let name = crate::win32::vfw::mciwnd::CLASS;
-    let user = &cpu.bus.win32.user;
-    if target != 0
-        && user
-            .classes
-            .iter()
-            .flatten()
-            .any(|c| c.proc == target && c.name.eq_ignore_ascii_case(name))
-    {
-        return true;
-    }
-    crate::win32::user32::class::of(user, hwnd).is_some_and(|c| c.name.eq_ignore_ascii_case(name))
+    let proc = crate::win32::vfw::mciwnd::proc_address(cpu);
+    proc != 0
+        && (target == proc
+            || crate::win32::user32::class::of(&cpu.bus.win32.user, hwnd)
+                .is_some_and(|class| class.proc == proc))
 }
 
 /// MCIWnd messages handled by `win32::vfw::mciwnd` whose 16-bit lParam
 /// carries a far pointer (probed on Windows 98 SE in
-/// `fixtures/probe-win16-mciwnd`).
+/// `fixtures/probe-win16-mciwnd` and `fixtures/probe-mciwnd-create`).
 const MCI_OPEN: u32 = 0x0803;
 const MCIWNDM_GETPOSITIONA: u32 = WM_USER + 102;
 const MCIWNDM_GETMODEA: u32 = WM_USER + 106;
+const MCIWNDM_SETTIMERS: u32 = WM_USER + 129;
+const MCIWNDM_GET_SOURCE: u32 = WM_USER + 140;
+const MCIWNDM_PUT_SOURCE: u32 = WM_USER + 141;
+const MCIWNDM_GET_DEST: u32 = WM_USER + 142;
+const MCIWNDM_PUT_DEST: u32 = WM_USER + 143;
 const MCIWNDM_OPENA: u32 = WM_USER + 153;
 /// Past MCIWNDM_LAST (WM_USER + 252) so DefWindowProc returns 0 silently.
 const MCIWNDM_IGNORED16: u32 = WM_USER + 253;
@@ -464,12 +489,65 @@ fn to32(
             data.push(FIX_NONE);
             (msg, wp, if mc16 == 0 { 0 } else { mc })
         }
+        WM_MDIACTIVATE if is_mdiclient(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            (msg, lo(wp), lp)
+        }
+        WM_MDIACTIVATE if is_mdichild(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            // Sent to an MDI child (e.g. DefMDIChildProc / CallWindowProc):
+            // Win16 lParam = MAKELONG(hwndActivate, hwndDeactivate), while
+            // Win32 has wParam = hwndDeactivate, lParam = hwndActivate
+            // (Microsoft Win32 SDK, Multiple Document Interface Messages:
+            // WM_MDIACTIVATE; fixtures/probe-win16-mdi).
+            (msg, hi(lp), lo(lp))
+        }
+        WM_MDIGETACTIVE if is_mdiclient(cpu, hwnd) => {
+            let zoomed = stack.alloc(4);
+            w32(cpu, zoomed, 0);
+            data.extend([FIX_MDIGETACTIVE, zoomed, 0]);
+            (msg, 0, zoomed)
+        }
+        WM_MDISETMENU if is_mdiclient(cpu, hwnd) => {
+            // Windows 98 SE returns MAKELONG(old_frame_menu, old_window_menu)
+            // for Win16 WM_MDISETMENU (both wParam == 0 and wParam != 0),
+            // whereas WM_MDIREFRESHMENU (0x0234) returns HIWORD = 0
+            // (fixtures/probe-win16-mdi).
+            let old_win = cpu
+                .bus
+                .win32
+                .user
+                .window(hwnd)
+                .map_or(0, |w| w.control.mdi.window_menu);
+            data.extend([FIX_MDISETMENU, old_win, 0]);
+            if wp != 0 {
+                (WM_MDIREFRESHMENU, 0, 0)
+            } else {
+                (msg, menu32(lo(lp) as u16), menu32(hi(lp) as u16))
+            }
+        }
+        WM_MDIREFRESHMENU if is_mdiclient(cpu, hwnd) => {
+            data.extend([FIX_MDISETMENU, 0, 0]);
+            (msg, 0, 0)
+        }
         WM_GETMINMAXINFO => {
             let p16 = flat(cpu, lp);
             let p = stack.alloc(40);
             copy_ints(cpu, p16, p, 10, true);
             data.extend([FIX_MINMAX, p, p16]);
             (msg, wp, p)
+        }
+        WM_GETDLGCODE => {
+            let m16 = flat(cpu, lp);
+            let m = if m16 == 0 {
+                0
+            } else {
+                let m = stack.alloc(28);
+                stack.top = msg32(cpu, m16, m);
+                m
+            };
+            data.push(FIX_NONE);
+            (msg, lo(wp), m)
         }
         WM_WINDOWPOSCHANGING | WM_WINDOWPOSCHANGED => {
             let p16 = flat(cpu, lp);
@@ -627,6 +705,34 @@ fn to32(
             let r = stack.alloc(16);
             data.extend([FIX_RECT, r, r16]);
             (msg, sx_wparam(msg, wp), r)
+        }
+        MCIWNDM_SETTIMERS if is_mciwnd(cpu, hwnd, target) => {
+            // 16-bit MSVIDEO truncates lParam to 16 bits (fixtures/probe-mciwnd-create).
+            data.push(FIX_NONE);
+            (msg, lo(wp), lo(lp))
+        }
+        MCIWNDM_GET_SOURCE | MCIWNDM_GET_DEST if is_mciwnd(cpu, hwnd, target) => {
+            let r16 = if lp == 0 { 0 } else { flat(cpu, lp) };
+            if r16 == 0 {
+                data.push(FIX_NONE);
+                (msg, wp, 0)
+            } else {
+                let r = stack.alloc(16);
+                copy_ints(cpu, r16, r, 4, true);
+                data.extend([FIX_RECT, r, r16]);
+                (msg, wp, r)
+            }
+        }
+        MCIWNDM_PUT_SOURCE | MCIWNDM_PUT_DEST if is_mciwnd(cpu, hwnd, target) => {
+            data.push(FIX_NONE);
+            let r16 = if lp == 0 { 0 } else { flat(cpu, lp) };
+            if r16 == 0 {
+                (msg, wp, 0)
+            } else {
+                let r = stack.alloc(16);
+                copy_ints(cpu, r16, r, 4, true);
+                (msg, wp, r)
+            }
         }
         EM_SETRECT | EM_SETRECTNP => {
             let r16 = flat(cpu, lp);
@@ -801,6 +907,14 @@ fn returned16(cpu: &mut Cpu, value: u32, data: &[u32]) -> u32 {
                 copy_ints(cpu, p, p16, n.min(0x1000), false);
             }
             FIX_RANGE => return make_long(r32(cpu, p), r32(cpu, p16)),
+            FIX_MDIGETACTIVE => {
+                let zoomed = (r32(cpu, p) != 0) as u32;
+                return make_long(value, zoomed);
+            }
+            FIX_MDISETMENU => {
+                let hi_menu = if p != 0 { menu16(p) as u32 } else { 0 };
+                return make_long(menu16(value) as u32, hi_menu);
+            }
             _ => {}
         }
     }
@@ -833,6 +947,17 @@ pub(super) fn to16(
             copy_ints(cpu, lp, p16, 10, false);
             data.extend([FIX_MINMAX, lp, p16]);
             (msg, wp, seg)
+        }
+        WM_GETDLGCODE => {
+            let seg = if lp == 0 {
+                0
+            } else {
+                let (seg, m16) = stack.alloc(18);
+                msg16(cpu, lp, m16);
+                seg
+            };
+            data.push(FIX_NONE);
+            (msg, lo(wp), seg)
         }
         WM_WINDOWPOSCHANGING | WM_WINDOWPOSCHANGED => {
             let (seg, p16) = stack.alloc(14);
@@ -1068,6 +1193,38 @@ pub(super) fn to16(
             data.extend([FIX_RANGE, wp, lp]);
             (control_msg16(cpu, hwnd, msg), 0, 0)
         }
+        WM_MDIACTIVATE if is_mdiclient(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            (msg, lo(wp), lp)
+        }
+        WM_MDIACTIVATE if is_mdichild(cpu, hwnd) => {
+            data.push(FIX_NONE);
+            // Win32 delivers wParam = hwndDeactivate, lParam = hwndActivate;
+            // Win16 expects wParam = (hwnd == hwndActivate),
+            // lParam = MAKELONG(hwndActivate, hwndDeactivate)
+            // (fixtures/probe-win16-mdi).
+            (msg, (hwnd != 0 && hwnd == lp) as u32, make_long(lp, wp))
+        }
+        WM_MDIGETACTIVE if is_mdiclient(cpu, hwnd) => {
+            data.extend([FIX_MDIGETACTIVE, lp, 0]);
+            (msg, 0, 0)
+        }
+        WM_MDISETMENU if is_mdiclient(cpu, hwnd) => {
+            data.extend([FIX_MDISETMENU, 0, 0]);
+            if wp != 0 && hi(wp) == 0 {
+                // Win16 PostMessage / DispatchMessage with fRefresh != 0: keep
+                // Win16 wParam and lParam intact (32-bit HMENUs have MENU_BASE
+                // in hi(wp); fixtures/probe-win16-mdi: peek_setmenu_w1 and
+                // client_sub both see msg=0x0230, wp=1, lo=hAlt, hi=hAltWin).
+                (msg, lo(wp), lp)
+            } else {
+                (msg, 0, make_long(menu16(wp) as u32, menu16(lp) as u32))
+            }
+        }
+        WM_MDIREFRESHMENU if is_mdiclient(cpu, hwnd) => {
+            data.extend([FIX_MDISETMENU, 0, 0]);
+            (msg, 0, 0)
+        }
         _ => {
             data.push(FIX_NONE);
             let msg16 = control_msg16(cpu, hwnd, msg);
@@ -1167,6 +1324,13 @@ fn returned32(cpu: &mut Cpu, value: u32, data: &[u32], dialog: bool) -> u32 {
                     }
                 }
             }
+            FIX_MDIGETACTIVE => {
+                if p != 0 {
+                    w32(cpu, p, (hi(value) != 0) as u32);
+                }
+                return lo(value);
+            }
+            FIX_MDISETMENU => return menu32(value as u16),
             _ => {}
         }
     }
@@ -1573,9 +1737,21 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut stack = Stack32 {
         top: thunk::scratch32(cpu, 0x400),
     };
-    let (msg, wp, lp) = to32(
-        cpu, args[0], args[1], args[2], args[3], 0, &mut stack, &mut data,
-    );
+    let (msg, wp, lp) = if args[1] == WM_MDIGETACTIVE && is_mdiclient(cpu, args[0]) {
+        // PostMessage returns immediately, so do not queue a temporary scratch
+        // pointer for lpfMaximized (fixtures/probe-win16-mdi).
+        (WM_MDIGETACTIVE, 0, 0)
+    } else if args[1] == WM_MDISETMENU && is_mdiclient(cpu, args[0]) && lo(args[2]) != 0 {
+        // Preserve Win16 fRefresh != 0 and lParam through PeekMessage
+        // (fixtures/probe-win16-mdi: peek_setmenu_w1 reads msg=0x0230, wp=1,
+        // lo=hAlt, hi=hAltWin); DispatchMessage's msg32/to32 converts it to
+        // WM_MDIREFRESHMENU when dispatched.
+        (WM_MDISETMENU, lo(args[2]), args[3])
+    } else {
+        to32(
+            cpu, args[0], args[1], args[2], args[3], 0, &mut stack, &mut data,
+        )
+    };
     let target = user32(cpu, "PostMessageA");
     let ctx = Context::of(cpu);
     thunk::enter32_at(
@@ -1641,7 +1817,23 @@ pub fn msg32(cpu: &mut Cpu, m16: u32, m: u32) -> u32 {
     let lp = r32(cpu, m16 + 6);
     let mut data = Vec::new();
     let mut stack = Stack32 { top: m };
-    let (msg, wp, lp) = to32(cpu, hwnd, msg, wp, lp, 0, &mut stack, &mut data);
+    let (msg, wp, lp) = if msg == WM_MDISETMENU
+        && is_mdiclient(cpu, hwnd)
+        && wp != 0
+        && window_proc16(cpu, hwnd).is_some()
+    {
+        // Keep Win16 fRefresh != 0 intact when dispatching to a 16-bit subclass
+        // of MDIClient (fixtures/probe-win16-mdi: client_sub sees 0x0230 wp=1);
+        // CallWindowProc to the 32-bit MDIClient proc translates it via to32.
+        (WM_MDISETMENU, wp, lp)
+    } else if msg == WM_GETDLGCODE {
+        // Avoid unbounded recursion (to32 <-> msg32) if a synthetic MSG16
+        // carries WM_GETDLGCODE pointing back to itself; WM_GETDLGCODE is
+        // never a posted message and a raw 16:16 pointer is invalid in 32-bit.
+        (msg, lo(wp), 0)
+    } else {
+        to32(cpu, hwnd, msg, wp, lp, 0, &mut stack, &mut data)
+    };
     let time = super::task_time32(cpu, r32(cpu, m16 + 10));
     let x = sx(r16(cpu, m16 + 14));
     let y = sx(r16(cpu, m16 + 16));
@@ -1671,17 +1863,12 @@ pub fn msg16(cpu: &mut Cpu, m: u32, m16: u32) {
 }
 
 /// A posted message (no structures) as 16-bit code gets it.
-pub(super) fn posted16(
-    cpu: &mut Cpu,
-    hwnd: u32,
-    msg: u32,
-    wp: u32,
-    lp: u32,
-) -> (u32, u32, u32) {
+pub(super) fn posted16(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> (u32, u32, u32) {
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
         | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY
-        | EM_SETSEL | SBM_SETRANGE | SBM_SETRANGEREDRAW => {
+        | WM_MDIACTIVATE | WM_MDISETMENU | WM_MDIREFRESHMENU | EM_SETSEL | SBM_SETRANGE
+        | SBM_SETRANGEREDRAW => {
             let mut stack = Stack16 {
                 ss: 0,
                 base: 0,

@@ -1,0 +1,9 @@
+before child=0 menu=1
+received msg=0230 wp_hi=0 wp_lo=other lp=other
+after child=0 menu=1
+sent tuple child=0 menu=1
+received msg=0230 wp_hi=0 wp_lo=refresh-flag lp=other
+after child=0 menu=1
+sent tuple child=0 menu=1
+posted=2 received=2
+done

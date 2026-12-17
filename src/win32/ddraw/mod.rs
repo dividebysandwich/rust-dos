@@ -920,7 +920,6 @@ pub const DDERR_NOFOCUSWINDOW: u32 = dderr(602);
 pub const DDERR_DCALREADYCREATED: u32 = dderr(620);
 pub const DDERR_WASSTILLDRAWING: u32 = dderr(540);
 pub const DDERR_EXPIRED: u32 = dderr(691);
-pub const DDERR_NOALPHAHW: u32 = dderr(180);
 pub const DDERR_NOROTATIONHW: u32 = dderr(290);
 pub const DDERR_NOZBUFFERHW: u32 = dderr(340);
 pub const DDERR_MOREDATA: u32 = dderr(690);

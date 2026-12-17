@@ -35,9 +35,10 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 190;
-/// The W32 versions this rust-dos loads: 136 to 184, 189 and its own
-/// (138's have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
+const WIN32_VERSION: u16 = 196;
+/// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
+/// own (138's
+/// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
 /// `dshow::renderer::SAVED`, 142's no AVI files open to write,
@@ -90,16 +91,21 @@ const WIN32_VERSION: u16 = 190;
 /// 183's no Win32 console titles, `kernel32::console::TITLE_SAVED`, and
 /// 184's no retained input status, record of which timers or waits the
 /// thread has seen, or APC re-entry for alertable message waits,
-/// `user32::message::INPUT_STATUS_SAVED`, and 189's no DCs that make
-/// monochrome compatible bitmaps, `gdi32::dc::ONE_BIT_SAVED`, or colour
-/// table of the last upload, `gdi32::UPLOAD_COLORS_SAVED`). Versions 185
-/// to 188 were used by drafts with different layouts.
+/// `user32::message::INPUT_STATUS_SAVED`). Versions 185 to 188 were used
+/// by drafts with different layouts. 189 has no DirectMusic directory
+/// scans, `dmusic::loader::SCANS_SAVED`, 190 has no record of
+/// scanned classes, `dmusic::loader::SCAN_CLASSES_SAVED`, and 191 has no
+/// MCIWnd timer intervals, `vfw::MCIWND_TIMERS_SAVED`. Versions through
+/// 194 lack the DrawDib replay rectangles, and versions through 195 DCs
+/// that make monochrome compatible bitmaps, `gdi32::dc::ONE_BIT_SAVED`,
+/// and the colour table of the last upload,
+/// `gdi32::UPLOAD_COLORS_SAVED`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 51] = [
+const WIN32_LOADS: [u16; 57] = [
     136,
     137,
     138,
@@ -150,6 +156,12 @@ const WIN32_LOADS: [u16; 51] = [
     183,
     184,
     189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1490,7 +1502,13 @@ mod tests {
         (183, 0x4FAF_95B9_88B7_D2EC), // foreground permission of launched processes
         (184, 0x9FE8_2BB7_2E5F_2130), // shared Win32 console titles
         (189, 0xAAED_22F2_D397_0C06), // retained input queue status
-        (190, 0xB27B_C5E0_20A9_B330), // DCs that make 1-bit bitmaps, the last upload's colors
+        (190, 0x4973_E4A9_801A_64FE), // DirectMusic directory scans
+        (191, 0xD51C_9617_E54D_5388), // DirectMusic scan classes
+        (192, 0x3245_ABAA_6162_5990), // MCIWnd active/inactive timer intervals
+        (193, 0x9C20_FCAB_0538_5F78), // MCI invocation stack keys
+        (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
+        (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
+        (196, 0x977E_CD3A_1EA5_FC8E), // DCs that make 1-bit bitmaps, the last upload's colors
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

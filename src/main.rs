@@ -955,6 +955,13 @@ fn main() -> Result<ExitCode, String> {
                         }
                         continue;
                     }
+                    // Show and hide the sound overlay.
+                    if action == Some(Action::SoundOverlay) {
+                        if !repeat && let Some(message) = ui.sound_overlay_key() {
+                            osd.show(message);
+                        }
+                        continue;
+                    }
                     // Open and close the settings window.
                     if action == Some(Action::SettingsWindow) {
                         if !repeat {
@@ -2737,6 +2744,9 @@ fn main() -> Result<ExitCode, String> {
             }
             if ui.is_open() || ui.overlay_shown() {
                 ui.set_stats(stats.view());
+            }
+            if ui.sound_overlay_shown() {
+                ui.set_sound_view(rust_dos::audio::sound_view(&cpu.bus, web_time::Instant::now()));
             }
             if ui.is_open() || ui.overlay_shown() || ui.sound_viz_shown() {
                 composition.include_overlay(0..height as usize);
