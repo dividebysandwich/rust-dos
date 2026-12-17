@@ -5731,7 +5731,7 @@ fn a_mipmap_flips_with_a_back_buffer_at_every_level() {
 }
 
 /// A complex mipmap flips with the back buffer it was made with, which
-/// is no level of it.
+/// is no level of it. No probe has such a mipmap.
 #[test]
 fn a_complex_mipmap_flips_with_its_own_back_buffer() {
     let caps = SYSTEM_MIPMAP | DDSCAPS_COMPLEX | DDSCAPS_FLIP;
@@ -5749,6 +5749,11 @@ fn a_surface_is_attached_to_its_depth_buffer_already() {
     let calls = [On::Attach(0, 1), On::Attach(1, 0), On::Detach(0, 1)];
     let (r, _) = attach_calls("attach_to_depth", &made, &calls);
     assert_eq!(r, [0, DDERR_SURFACEALREADYATTACHED, 0]);
+    // Also where the surface flips.
+    let made = [made[0], made[1], made[0]];
+    let calls = [On::Attach(0, 2), On::Attach(0, 1), On::Attach(1, 0)];
+    let (r, _) = attach_calls("attach_to_depth", &made, &calls);
+    assert_eq!(r, [0, 0, DDERR_SURFACEALREADYATTACHED]);
 }
 
 /// A mipmap with a level under it goes in front of a texture, and Flip

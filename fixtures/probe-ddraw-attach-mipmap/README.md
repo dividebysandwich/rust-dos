@@ -187,7 +187,8 @@ probe.
 - The last buffer of a complex chain doesn't have the front one attached
   (#4411).
 - Load leaves a level as it was, and succeeds, where one side is DXT and
-  the other has another format (#4411).
+  the other has another format and the same size (#4411). At another size
+  it fails.
 - CreateSurface makes a plain surface with DDSCAPS_BACKBUFFER, which
   Windows refuses with DDERR_INVALIDCAPS (#4411).
 - On Windows the front buffer has one reference more after a buffer

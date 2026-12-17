@@ -2410,12 +2410,10 @@ pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // to its own level fails as any larger one does, and a texture and a
     // plain surface go each on the other.
     let same_kind = surface_kind(&a) == surface_kind(&b);
+    let both_ways = !kinds || same_kind && !mipmaps && b.caps[0] & DDSCAPS_FLIP == 0;
     if a.attached.iter().any(|x| x.0 == other_id)
         || front_after(state(cpu), id) == Some(other_id)
-        || (!kinds || same_kind)
-            && !mipmaps
-            && b.caps[0] & DDSCAPS_FLIP == 0
-            && b.attached.iter().any(|x| x.0 == id)
+        || both_ways && b.attached.iter().any(|x| x.0 == id)
     {
         return Some(DDERR_SURFACEALREADYATTACHED);
     }
@@ -2640,9 +2638,14 @@ pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // A mipmap flips with all the levels under it, each with a back
     // buffer of its own. On Windows 98 SE it doesn't where a level has
-    // none (`fixtures/probe-ddraw-attach-mipmap/`). A complex one flips
-    // with the buffers it was made with.
-    let fronts = if s.caps[0] & DDSCAPS_COMPLEX != 0 {
+    // none (`fixtures/probe-ddraw-attach-mipmap/`). One made with its
+    // back buffers flips with those, which no probe has.
+    let is_buffer = |st: &super::State, id: u32| {
+        let s = st.surface(id);
+        s.is_some_and(|s| s.caps[0] & DDSCAPS_FLIP != 0)
+    };
+    let st = &*state(cpu);
+    let fronts = if s.attached.iter().any(|a| a.1 == 0 && is_buffer(st, a.0)) {
         vec![id]
     } else {
         levels_from(cpu, id)
