@@ -904,9 +904,10 @@ impl Win32 {
         self.win16.thhook_table = 0;
     }
 
-    /// Whether a Win32 program is running.
+    /// Whether a Windows program is running, or a DOS program one
+    /// started, which may outlive them all (dosvm.rs).
     pub fn active(&self) -> bool {
-        !self.processes.is_empty()
+        !self.processes.is_empty() || dosvm::running(self)
     }
 
     /// Whether the machine has the built-in Windows' files: always while
@@ -1038,7 +1039,7 @@ pub fn timer(cpu: &mut Cpu) {
     }
     cpu.bus.win32.winmm.due = None;
     cpu.bus.win32.wait_due = None;
-    if !cpu.bus.win32.active() {
+    if cpu.bus.win32.processes.is_empty() {
         cpu.bus.win32.dsound.due = None;
         cpu.bus.win32.winmm.wave.due = None;
         cpu.bus.win32.user.input.saver_due = 0;
@@ -2411,17 +2412,29 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     // With no process left, the time until the next program starts is
     // DOS's: the threads' count stops here (`thread::charge`).
     thread::charge(cpu);
-    let code = cpu.bus.win32.exit_code;
     // The last program's loops get their summaries.
     trace::flush(cpu);
-    let (rm_stack, a20) = (cpu.bus.win32.rm_stack, cpu.bus.win32.a20);
     // The breakpoints were the last thread's, which is gone.
     seh::set_debug_registers(cpu, &[0; 6]);
+    // The process's page tables went with it.
+    system::enter_real(cpu, (ROM_SEG, EXIT), cpu.bus.win32.rm_stack, 0x0202);
+    if cpu.state == CpuState::Halted {
+        cpu.state = CpuState::Running;
+    }
+    // The session goes on for the DOS programs that still wait to start.
+    if !dosvm::start_after_last_process(cpu) {
+        end_session(cpu);
+    }
+}
+
+/// The session's last program ended, a Windows program or a DOS program
+/// one started (`dosvm::ended`): the session's DOS process ends, or the
+/// next program of the boot starts in it.
+fn end_session(cpu: &mut Cpu) {
+    let win32 = &cpu.bus.win32;
+    let (code, rm_stack, a20) = (win32.exit_code, win32.rm_stack, win32.a20);
     // DOS has the directories back that it had before the session.
     directories::session_ended(cpu);
-    // DOS programs that still wait to start run after the session, in
-    // DOS (dosvm.rs).
-    dosvm::session_ending(cpu);
     system::enter_real(cpu, (ROM_SEG, EXIT), rm_stack, 0x0202);
     // The session's files are closed before a restart's work, as Windows
     // closes them before it restarts: WININIT.INI's renames and deletes
@@ -2435,9 +2448,6 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
         cpu.set_ax(0x4C00 | (code & 0xFF) as u16);
     }
     cpu.bus.set_a20(a20);
-    if cpu.state == CpuState::Halted {
-        cpu.state = CpuState::Running;
-    }
 }
 
 /// The session's processes are gone: the desktop, memory, files and

@@ -1299,10 +1299,10 @@ impl Bus {
         // The fonts' files, which a program of the state may have open.
         // A state with no program running has none, whatever programs ran
         // before the load, so the folder holds what the state alone says.
-        if self.win32.processes.is_empty() {
-            crate::win32::dll_files::hide_fonts(self);
-        } else {
+        if self.win32.active() {
             crate::win32::dll_files::show_fonts(self);
+        } else {
+            crate::win32::dll_files::hide_fonts(self);
         }
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
@@ -1510,7 +1510,7 @@ mod tests {
         (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
         (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
-        (197, 0xA3B4_F08E_CBAE_1472), // DOS programs that wait to start
+        (197, 0xBE82_0516_B9B6_112A), // DOS programs that wait to start
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -6834,6 +6834,8 @@ fn a_dos_program_whose_caller_never_blocks_runs_and_ends() {
         let mut cpu = Cpu::new(base.clone());
         cpu.bus.win32.enabled = true;
         cpu.host_console = Some(HostConsole::default());
+        // A slow machine has fewer of the looks to run in the second.
+        cpu.bus.set_cycles_per_ms(10_000);
         cpu.load_shell();
         assert!(cpu.load_executable("T.EXE", None));
         let start = cpu.bus.clock.now_micros();
@@ -6949,50 +6951,73 @@ fn a_batch_file_deletes_the_program_that_started_it() {
         cpu.load_shell();
         assert!(cpu.load_executable("T.EXE", None));
         assert!(run_to_exit(&mut cpu, 3000), "{test}: {}", printed(&cpu));
-        for _ in 0..100 {
-            if base.join("DONE.TXT").exists() {
-                break;
-            }
-            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
-            run_batch(&mut cpu, &mut NoHook, false);
-        }
         assert!(base.join("DONE.TXT").exists(), "{test}");
         assert!(!base.join("T.EXE").exists(), "{test}");
     }
 }
 
-/// A DOS program the session's last process started and didn't wait for
-/// runs once the session has ended, in the folder it was given: Crimson
-/// Skies' setup starts a batch file that deletes the setup's program,
-/// which it can only once the setup has ended. DOS's own folder is the
-/// same afterwards.
+/// DOS programs the session's last process started and didn't wait for
+/// run once it has ended, in the order and the folders they were given,
+/// and then the session ends with the process's exit code. Crimson
+/// Skies' setup ends so. The second one adds the environment it was given
+/// to the file the first one wrote. DOS's own folder is the same
+/// afterwards.
 #[test]
-fn a_dos_program_started_by_the_last_process_runs_after_it() {
-    let parent = dos_child_parent("C:\\MARK.COM Y", 0x2C, Some("C:\\SUB"), false);
-    let base = scratch("dos_child_after_session", &[]);
+fn dos_programs_run_after_the_last_process_ends() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["CreateProcessA", "ExitProcess"])];
+    // The command lines, the folder, STARTUPINFO at 0x40,
+    // PROCESS_INFORMATION at 0x90 and the environment at 0xA0.
+    let mut data = b"C:\\MARK.COM Y\0".to_vec();
+    data.resize(0x18, 0);
+    data.extend_from_slice(b"C:\\ENV.COM\0");
+    data.resize(0x30, 0);
+    data.extend_from_slice(b"C:\\SUB\0");
+    data.resize(0xA0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"MARK=given\0\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let at = |offset: u32| l.at(offset) as i32;
+        for line in [0, 0x18] {
+            let (folder, startup, info) = (at(0x30), at(0x40), at(0x90));
+            push_args(a, &[0, at(line), 0, 0, 0, 0x2C, at(0xA0), folder, startup, info])?;
+            a.call(l.import(0))?;
+        }
+        a.push(3)?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_after_last", &[("T.EXE", parent)]);
     fs::create_dir_all(base.join("SUB")).unwrap();
-    fs::write(base.join("T.EXE"), parent).unwrap();
     fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+    let mut env = vec![
+        0xB8, 0x02, 0x3D, // mov ax,3D02h
+        0xBA, 0x29, 0x01, // mov dx,name
+        0xCD, 0x21, // int 21h
+        0x72, 0x1D, // jc end
+        0x89, 0xC3, // mov bx,ax
+        0xB8, 0x02, 0x42, // mov ax,4202h
+        0x31, 0xC9, // xor cx,cx
+        0x31, 0xD2, // xor dx,dx
+        0xCD, 0x21, // int 21h
+        0x8E, 0x1E, 0x2C, 0x00, // mov ds,[2Ch]
+        0xB4, 0x40, // mov ah,40h
+        0xB9, 0x0A, 0x00, // mov cx,10
+        0x31, 0xD2, // xor dx,dx
+        0xCD, 0x21, // int 21h
+        0xB8, 0x00, 0x4C, // mov ax,4C00h
+        0xCD, 0x21, // int 21h
+        0xCD, 0x20, // end: int 20h
+    ];
+    env.extend(b"MARK.TXT\0");
+    fs::write(base.join("ENV.COM"), env).unwrap();
     let mut cpu = Cpu::new(base.clone());
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
-    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
-    assert_eq!(cpu.errorlevel, 1);
-    assert!(!base.join("SUB/MARK.TXT").exists(), "it ran before the session ended");
-    for _ in 0..50 {
-        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
-        run_batch(&mut cpu, &mut NoHook, false);
-        if base.join("SUB/MARK.TXT").exists() {
-            break;
-        }
-    }
-    assert_eq!(fs::read(base.join("SUB/MARK.TXT")).unwrap(), b" Y");
-    for _ in 0..20 {
-        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
-        run_batch(&mut cpu, &mut NoHook, false);
-    }
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 3);
+    assert_eq!(fs::read(base.join("SUB/MARK.TXT")).unwrap(), b" YMARK=given");
     let (drive, dirs) = cpu.bus.disk.current_directories();
     assert_eq!(drive, 2);
     assert!(dirs.iter().any(|(d, dir)| *d == 2 && dir.is_empty()), "{dirs:?}");
@@ -7679,6 +7704,48 @@ fn a_dos_program_gets_the_dpmi_memory_its_pif_allows_past_the_machines() {
     let mut expected = ((SIZE - 0x3000) ^ 0x5A5A_5A5A).to_le_bytes().to_vec();
     expected.extend_from_slice(&[0; 4]);
     assert_eq!(written.unwrap(), expected);
+}
+
+/// The same for a DOS program whose creator ends at once and was the last
+/// Windows program, as Redguard's launcher is: the DOS program still runs
+/// in the DOS machine its PIF describes, also from a save state made
+/// while only it is left. Run after the session, from the DOS prompt, it
+/// got no virtual memory.
+#[test]
+fn a_dos_program_keeps_its_pifs_dpmi_memory_once_its_creator_ended() {
+    const SIZE: u32 = 0x180_0000;
+    let mut pif = win16::pif("VM.COM", "C:\\GAME", "", "");
+    // The Windows 95 record's DPMI memory, at 1A8h in its data.
+    pif[0x21B + 0x1A8..0x21B + 0x1AA].copy_from_slice(&0x8000u16.to_le_bytes());
+    let parent = dos_child_parent("C:\\GAME\\VM.PIF", 0x20, None, false);
+    let base = scratch("dos_dpmi_creator_ended", &[("T.EXE", parent)]);
+    fs::create_dir_all(base.join("GAME")).unwrap();
+    fs::write(base.join("GAME/VM.PIF"), pif).unwrap();
+    fs::write(base.join("GAME/VM.COM"), dpmi_block_filler(SIZE)).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    let alone = |cpu: &Cpu| {
+        let now = rust_dos::win32::snapshot::snapshot(cpu);
+        now.active && now.processes.is_empty()
+    };
+    for _ in 0..400 {
+        if alone(&cpu) {
+            break;
+        }
+        cpu.bus.start_batch(cpu.bus.clock.icount + 10_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+    }
+    assert!(alone(&cpu), "{}", printed(&cpu));
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1);
+    let mut expected = ((SIZE - 0x3000) ^ 0x5A5A_5A5A).to_le_bytes().to_vec();
+    expected.extend_from_slice(&[0; 4]);
+    assert_eq!(fs::read(base.join("GAME/VM.BIN")).unwrap(), expected);
 }
 
 /// With its PIF's DPMI memory on Auto, a DOS program gets the memory

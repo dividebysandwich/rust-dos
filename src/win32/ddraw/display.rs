@@ -234,6 +234,24 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     Some(mode)
 }
 
+/// A DOS program that had the screen ended (dosvm.rs): the mode
+/// DirectDraw or Glide set is set again, as the text mode took its place.
+/// DirectDraw's surfaces in video memory are lost, as they are on Windows
+/// when a full-screen DOS box takes the screen, and the program restores
+/// them. The VGA's own modes (`raw_vga_has_display`) don't come back.
+pub fn mode_again(cpu: &mut Cpu) {
+    let display = &state(cpu).display;
+    let ((w, h, bpp), owner) = (display.mode, display.mode_owner);
+    if owner == GLIDE {
+        crate::win32::glide::hw::display_again(cpu);
+    } else if w != 0 && !raw_vga_has_display(owner) && set(cpu, owner, w, h, bpp, 60).is_some() {
+        let palette = primary_of(cpu, owner).map_or(0, |(_, palette)| palette);
+        if palette != 0 {
+            super::palette::show(cpu, palette);
+        }
+    }
+}
+
 /// The desktop's mode changed (ChangeDisplaySettings): unless
 /// DirectDraw has the display, the surfaces in video memory are lost,
 /// as the desktop's picture may now cover them.

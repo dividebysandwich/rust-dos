@@ -5821,6 +5821,62 @@ fn display_bitmaps_take_the_mode_directdraw_set() {
     assert_ne!(r[19], 0, "and still goes into a memory DC");
 }
 
+/// A program in exclusive mode at 640x480x16 that starts the DOS program
+/// C:\\D.COM and sleeps, so that it runs: what IsLost of the primary
+/// surface gives before and after it, Restore, and IsLost again.
+fn dos_child_in_exclusive_mode_program() -> (Vec<u8>, u32) {
+    const LINE: u32 = PIXELS;
+    const STARTUP: u32 = PIXELS + 0x10;
+    const PROCESS: u32 = ENTRIES;
+    let mut d = data();
+    desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
+    put(&mut d, LINE, b"C:\\D.COM\0");
+    put32(&mut d, STARTUP, 68);
+    let kernel32 = ("KERNEL32.DLL", &["CreateProcessA", "Sleep"][..]);
+    program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 640, 480))?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let surface = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &surface)?;
+        c.com(a, l, FRONT, S_IS_LOST, &[])?;
+        let mut child = [Arg::I(0); 10];
+        child[1] = Arg::At(LINE);
+        child[8] = Arg::At(STARTUP);
+        child[9] = Arg::At(PROCESS);
+        c.api(a, l, DIRECT_DRAW_CREATE_CLIPPER + 1, &child)?;
+        c.api(a, l, DIRECT_DRAW_CREATE_CLIPPER + 2, &[Arg::I(10)])?;
+        c.com(a, l, FRONT, S_IS_LOST, &[])?;
+        c.com(a, l, FRONT, S_RESTORE, &[])?;
+        c.com(a, l, FRONT, S_IS_LOST, &[])?;
+        finish(a, l)
+    })
+}
+
+/// A DOS program that runs while a program has a DirectDraw mode takes
+/// the screen in text mode. When it ends the mode is back, and the
+/// surfaces are lost, so that the program restores them. The disc menu of
+/// Metal Gear Solid starts the game and a batch file together, so the
+/// batch file can run once the game has set its mode. Without this the
+/// screen stayed in text mode, with no surface lost.
+#[test]
+fn a_dos_program_gives_the_directdraw_mode_back() {
+    let (program, data) = dos_child_in_exclusive_mode_program();
+    let mut cpu = machine("dos_child_exclusive", program);
+    // mov ax,4C05h; int 21h
+    let child = [0xB8, 0x05, 0x4C, 0xCD, 0x21];
+    fs::write("target/test_win32_ddraw/dos_child_exclusive/D.COM", child).unwrap();
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 11);
+    assert_eq!(r[2..6], [0, 0, 0, 0], "the mode and the surface");
+    assert_eq!(r[6], 1, "CreateProcessA");
+    assert_eq!(r[8..11], [SURFACE_LOST, 0, 0], "IsLost, Restore, IsLost");
+    assert_eq!(cpu.bus.video_mode, rust_dos::video::VideoMode::Vesa);
+}
+
 const IID_IDIRECTDRAW4: [u8; 16] = [
     0x9A, 0x50, 0x59, 0x9C, 0xBD, 0x39, 0xD1, 0x11, 0x8C, 0x4A, 0x00, 0xC0, 0x4F, 0xD9, 0x30, 0xC5,
 ];

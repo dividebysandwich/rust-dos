@@ -60,7 +60,8 @@ use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use stamp::Stamped;
 use crate::cpu::Cpu;
 
-pub use display::owns_display;
+pub use display::{mode_again, owns_display};
+pub(crate) use surface::video_memory_to_change;
 pub use directdraw::activate_step;
 
 pub static DLL: Dll = Dll {

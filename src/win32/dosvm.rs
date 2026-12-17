@@ -45,13 +45,14 @@
 //! end while the Windows programs wait, so a program that watches it as
 //! it runs (a loop that sleeps and looks for a file the DOS program
 //! writes) sees all of its work at once, where Windows 98 lets the two
-//! take turns. If the session's last process ends first, DOS runs the
-//! program after the session (`session_ending`), with the limits in
-//! #4169: Crimson Skies' and Metal Gear Solid's setups start a batch file
-//! that deletes the setup's own program, in a loop that ends once the
-//! setup has ended and its file isn't in use. A setup that is still
-//! running when the batch file starts waits for it for ever, as each
-//! waits for the other.
+//! take turns. If the session's last process ends first, the program
+//! starts then, and the session ends once it has
+//! (`start_after_last_process`). Redguard's launcher ends so, with the
+//! game started from a PIF. Crimson Skies' and Metal Gear Solid's setups
+//! start a batch file that deletes the setup's own program, in a loop
+//! that ends once the setup has ended and its file isn't in use. A setup
+//! that is still running when the batch file starts waits for it for
+//! ever, as each waits for the other.
 //!
 //! A Win16 task's DOS program starts when the service that started it
 //! returns, and the task goes on after it has ended, having been told
@@ -76,7 +77,9 @@
 //! masks, the timer's rate, the mouse driver's event handler, and the
 //! FPU and SSE registers the Windows programs had in them (`Machine`).
 //! Its memory and files are freed by DOS when it ends, and the screen
-//! is the desktop again, in its mode, with the mouse's range over it.
+//! is the desktop again, in its mode, with the mouse's range over it, or
+//! has the mode DirectDraw or Glide set, with DirectDraw's surfaces lost
+//! (`ddraw::mode_again`).
 
 use super::directories::{self, Directories};
 use super::realmode::{self, Frame, Kind};
@@ -151,6 +154,9 @@ pub struct Session {
     /// When it starts if a Windows thread can still run then, by the
     /// clock's microseconds (`START_DELAY`).
     due: crate::savestate::Since<DOSVM_WAITING, u64>,
+    /// Whether a Win16 task started it, so that it starts as the service
+    /// that did returns (`start_pending`).
+    from_task: crate::savestate::Since<DOSVM_WAITING, bool>,
 }
 
 /// What of the machine a DOS program can change that Windows 98 keeps
@@ -547,6 +553,7 @@ pub fn spawn(
     // The caller's directories are DOS's now, but may not be when the
     // program starts (`start_waiting`).
     let creator = Directories::now(cpu);
+    let from_task = crate::win16::current_task(cpu).is_some();
     let win32 = &mut cpu.bus.win32;
     let (pid, tid) = (win32.new_id(), win32.new_id());
     let objects = &mut win32.objects;
@@ -572,6 +579,7 @@ pub fn spawn(
         directories: creator,
         directory: crate::savestate::Since(start.directory.clone()),
         dpmi_kb: crate::savestate::Since(start.dpmi_kb as u32),
+        from_task: crate::savestate::Since(from_task),
         ..Session::default()
     });
     cpu.bus.log_string(&format!(
@@ -599,7 +607,8 @@ pub(crate) fn shrink_dos_process(cpu: &mut Cpu) {
 /// Whether a DOS program the service started is to run as the service
 /// returns (`start_pending`): one a Win16 task started.
 pub fn starts_now(cpu: &Cpu) -> bool {
-    cpu.bus.win32.dosvm.pending.is_some() && crate::win16::current_task(cpu).is_some()
+    let pending = &cpu.bus.win32.dosvm.pending;
+    pending.as_ref().is_some_and(|session| *session.from_task)
 }
 
 /// The service that started a DOS program returned (or the program's
@@ -607,9 +616,9 @@ pub fn starts_now(cpu: &Cpu) -> bool {
 /// when nothing of it can be undone for a page fault.
 ///
 /// A Win32 program's DOS program waits until no Windows thread can run
-/// (`start_waiting`), its time comes (`start_due`) or the session ends
-/// (`session_ending`), and the caller goes on at once. A Win16 task's
-/// starts now, and the task goes on after it ends.
+/// (`start_waiting`), its time comes (`start_due`) or the last process
+/// ends (`start_after_last_process`), and the caller goes on at once. A
+/// Win16 task's starts now, and the task goes on after it ends.
 pub fn start_pending(cpu: &mut Cpu) {
     if cpu.bus.win32.dosvm.pending.is_none() {
         return;
@@ -622,7 +631,7 @@ pub fn start_pending(cpu: &mut Cpu) {
     let Some(mut session) = cpu.bus.win32.dosvm.pending.take() else {
         return;
     };
-    if crate::win16::current_task(cpu).is_none() {
+    if !*session.from_task {
         cpu.bus.log_string(&format!(
             "[W32] {} waits until no Windows thread can run, or for {} ms",
             session.path,
@@ -679,84 +688,43 @@ pub fn start_waiting(cpu: &mut Cpu) -> bool {
         return false;
     }
     let session = cpu.bus.win32.dosvm.waiting.remove(0);
+    // A program may have set a DirectDraw mode since it started this one.
+    // Its textures move out of video memory, through its page tables.
+    if super::ddraw::owns_display(cpu) {
+        let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
+        super::ddraw::video_memory_to_change(cpu);
+        cpu.bus.guest_paging = paging;
+    }
     // DOS's memory is reached by its physical address, as when the
     // program starts after the service that started it.
     super::dos(cpu, |cpu| start(cpu, session));
     true
 }
 
-/// The session's last process ended with DOS programs still waiting to
-/// start: DOS runs them, in order, once the session has ended, as the
-/// command lines they were given, each in its folder, and the DOS
-/// prompt comes back to the folders it had. Their process objects go
-/// with the session's. On Windows 98 they would have run beside the
-/// program that started them, inside the session; no probe has shown
-/// what 98 SE does with one whose creator ends first (#4169).
-pub fn session_ending(cpu: &mut Cpu) {
-    let waiting = std::mem::take(&mut *cpu.bus.win32.dosvm.waiting);
-    if waiting.is_empty() {
-        return;
-    }
-    let (drive, dirs) = cpu.bus.disk.current_directories();
-    let letter = |drive: u8| (b'A' + drive) as char;
-    let mut lines = Vec::new();
-    for session in waiting {
-        let base = (session.block as u32) << 4;
-        let (name, tail) = super::dos(cpu, |cpu| {
-            let mut name = vec![0u8; MAX_PATH];
-            cpu.bus.guest_read_bytes(base + PATH as u32, &mut name);
-            let mut tail = vec![0u8; MAX_TAIL + 1];
-            cpu.bus.guest_read_bytes(base + TAIL as u32, &mut tail);
-            let _ = crate::mcb::free(&mut cpu.bus, session.block);
-            (name, tail)
-        });
-        let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(name.len())];
-        let tail = &tail[1..=(tail[0] as usize).min(MAX_TAIL)];
-        // The shell puts variables in for a line's `%`s, where EXEC
-        // passed the command tail as it was: `%%` is one `%`.
-        let literal = |text: String| text.replace('%', "%%");
-        let line = format!(
-            "@{}{}",
-            literal(crate::dosstr::from_bytes(name)),
-            literal(crate::dosstr::from_bytes(tail))
-        );
-        let folder = session.directory.as_bytes();
-        let into = match folder {
-            [d, b':', rest @ ..] if d.is_ascii_alphabetic() => {
-                Some((d.to_ascii_uppercase(), crate::dosstr::from_bytes(rest)))
-            }
-            _ => None,
-        };
-        cpu.bus.log_string(&format!(
-            "[W32] {} starts as the session ends: DOS runs it",
-            session.path
-        ));
-        match into {
-            Some((d, rest)) => {
-                let short = super::kernel32::path::short_path(cpu, &session.directory);
-                let rest = short.get(2..).map_or(rest, str::to_string);
-                let rest = if rest.is_empty() { "\\".to_string() } else { rest };
-                // The drive's own folder, which CD changes, comes back
-                // after the program, and then the drive DOS was on.
-                let own = dirs
-                    .iter()
-                    .find(|(i, _)| letter(*i) as u8 == d)
-                    .map_or(String::new(), |(_, dir)| dir.clone());
-                lines.push(format!("@{}:", d as char));
-                lines.push(format!("@CD {}", literal(rest)));
-                lines.push(line);
-                lines.push(format!("@CD \\{}", literal(own)));
-                lines.push(format!("@{}:", letter(drive)));
-            }
-            None => lines.push(line),
-        }
-    }
-    cpu.batch.push_lines(&lines);
+/// The session's last process ended, in real mode with its DOS process's
+/// stack (`end_process`): the first DOS program still waiting to start
+/// does now, before the session ends. Its creator is gone, with its
+/// files closed, so a batch file can delete the creator's program. When
+/// it ends, the next one starts or the session does end (`ended`).
+/// Whether there was one.
+pub fn start_after_last_process(cpu: &mut Cpu) -> bool {
+    let dosvm = &mut cpu.bus.win32.dosvm;
+    let session = if dosvm.waiting.is_empty() {
+        dosvm.pending.take()
+    } else {
+        Some(dosvm.waiting.remove(0))
+    };
+    let Some(session) = session else {
+        return false;
+    };
+    super::dos(cpu, |cpu| start(cpu, session));
+    true
 }
 
 /// Start the DOS program `session` from the system's service, idle loop
-/// or program's code now running: the caller's context is kept, and it goes on when
-/// the program ends (`ended`).
+/// or program's code now running: the caller's context is kept, and it
+/// goes on when the program ends (`ended`). With no process left, only
+/// the session's end follows (`start_after_last_process`).
 fn start(cpu: &mut Cpu, mut session: Session) {
     let ctx = Context::of(cpu);
     let mut vectors = vec![0u8; VECTORS];
@@ -882,13 +850,26 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         }
         objects.release(id);
     }
+    // The program outlived the Windows programs: there is nothing to go
+    // back to.
+    if cpu.bus.win32.processes.is_empty() {
+        if !start_after_last_process(cpu) {
+            super::end_session(cpu);
+        }
+        return;
+    }
     super::system::enter_user(cpu, &frame.ctx);
+    // The screen's painting reaches the programs' memory through their
+    // page tables.
+    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    super::ddraw::mode_again(cpu);
     if session.desktop {
-        // The desktop's painting reaches the programs' memory through
-        // their page tables.
-        cpu.bus.guest_paging = Some(cpu.guest_paging(true));
         super::user32::paint::ensure_desktop(cpu);
-        cpu.bus.guest_paging = None;
+    }
+    cpu.bus.guest_paging = None;
+    // The next program that waits may be due (`start_time`).
+    if !cpu.bus.win32.dosvm.waiting.is_empty() {
+        cpu.bus.reschedule_timers();
     }
 }
 
@@ -906,6 +887,7 @@ crate::state_fields!(Session {
     lent,
     dpmi_kb,
     due,
+    from_task,
 });
 crate::state_fields!(Machine {
     fpu,

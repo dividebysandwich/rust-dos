@@ -128,7 +128,9 @@ On the branch (`results-poll-rust-dos-branch.txt`, at 526e649bf),
 `CreateProcessA` returns at once, and G and H give what Windows 98 SE
 gives. In I to M nothing waits, so the program starts a second after
 `CreateProcessA` (`START_DELAY` in `src/win32/dosvm.rs`) and runs to
-its end. Each loop then finds both files and the end after 2966 ms.
+its end. Each loop then finds the files and the end after 2966 ms. K and
+M find only file 2, since the whole program ran between two of their
+looks.
 
 ## A batch file that deletes its creator: `dosself.c`
 
