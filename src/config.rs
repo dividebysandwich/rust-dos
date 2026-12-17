@@ -557,7 +557,9 @@ impl Config {
 impl Config {
     /// The upscaler of the last line that sets it. `shader=xbrz`, from
     /// when xBRZ was a look, sets it too, for as long as no later `shader`
-    /// line names another look.
+    /// line names another look. That is within one text: what a game's
+    /// profile is read over has the upscaler in a line of its own
+    /// (`settings::entries`), which a look in the profile leaves alone.
     pub fn upscaler(&self) -> Option<Upscaler> {
         self.shader_upscaler.or(self.upscaler)
     }

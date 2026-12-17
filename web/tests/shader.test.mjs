@@ -68,7 +68,7 @@ for (const [xbrz, visible] of [[false, false], [true, false], [true, true]]) {
   });
 }
 
-function rendererFixture() {
+function rendererFixture(shader_program = name => ['vertex', name]) {
   const calls = [];
   const events = new Map();
   const warnings = [];
@@ -120,7 +120,7 @@ function rendererFixture() {
   const renderer = load('makeGlScreen', {
     Uint8Array,
     canvas,
-    shader_program: name => ['vertex', name],
+    shader_program,
     toast: message => warnings.push(message),
     console: { warn: (...args) => logs.push(args) },
     machine: null,
@@ -522,7 +522,8 @@ test('a CRT look reads the upscaled picture and keeps the monitor\'s lines', () 
     assert.deepEqual(overlays.map(call => call[2]), [0, 0, 1, 0]);
     assert.deepEqual(last('uniform2f', 'u_source').slice(2), [4, 4]);
     assert.equal(last('uniform1f', 'u_line')[2], doubled ? 1 : 2);
-    assert.equal(last('uniform1i', 'u_upscaled')[2], 1);
+    const programs = calls.filter(([name]) => name === 'useProgram');
+    assert.equal(programs.at(-1)[1].shaders[1].text, 'crt-upscaled');
     assert.equal(calls.filter(([name]) => name === 'generateMipmap').length, 1);
     calls.length = 0;
     renderer.render();
@@ -538,7 +539,20 @@ test('a CRT look without an upscaler reads the composed picture', () => {
   calls.length = 0;
   renderer.render();
   assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 1);
-  assert.equal(calls.find(call => call[0] === 'uniform1i' && call[1] === 'u_upscaled')[2], 0);
+  const programs = calls.filter(([name]) => name === 'useProgram');
+  assert.deepEqual(programs.map(([, program]) => program.shaders[1].text), ['crt']);
+});
+
+test('a CRT look whose program for the 2x picture is broken goes without the upscaler', () => {
+  const { renderer, calls, warnings } =
+    rendererFixture(name => ['vertex', name === 'crt-upscaled' ? 'broken' : name]);
+  renderer.select('crt', 'sharp', false, [0, 0], 0, 'xbrz');
+  assert.equal(renderer.native(2, 2), false, 'the composed screen is drawn');
+  renderer.upload(new Uint8Array(16), 2, 2);
+  calls.length = 0;
+  renderer.render();
+  assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 1);
+  assert.equal(warnings.length, 0);
 });
 
 test('a CRT look draws the composed screen where the 2x picture does not fit', () => {

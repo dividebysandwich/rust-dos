@@ -107,6 +107,8 @@ pub(super) struct UpscalerGpu {
     limit: u32,
     #[cfg(test)]
     pub draws: (usize, usize),
+    #[cfg(test)]
+    pub fail_composed: bool,
 }
 
 impl UpscalerGpu {
@@ -153,6 +155,8 @@ impl UpscalerGpu {
             limit,
             #[cfg(test)]
             draws: (0, 0),
+            #[cfg(test)]
+            fail_composed: false,
         })
     }
 
@@ -240,6 +244,10 @@ impl UpscalerGpu {
     ) -> Result<glow::Texture, String> {
         let scaled = self.scaled_size(size).ok_or("the 2x picture exceeds the context limit")?;
         self.prepare(gl, source, size, Some(scaled))?;
+        #[cfg(test)]
+        if self.fail_composed {
+            return Err("injected 2x texture failure".into());
+        }
         offscreen(gl, || {
             if self.composed.is_none() {
                 self.composed = Some(Target::new(gl)?);

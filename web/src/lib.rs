@@ -63,11 +63,17 @@ pub fn start() {
 }
 
 /// The WebGL 2 shaders of the look (`Machine::shader`), the upscaler
-/// (`Machine::upscaler`) or the upscaler's pass `name`: vertex, then
-/// fragment. Nothing for a name that isn't one. The CRT looks read the
-/// texture's mipmap.
+/// (`Machine::upscaler`), the upscaler's pass or the look over an
+/// upscaler's picture (`crt-upscaled`) `name`: vertex, then fragment.
+/// Nothing for a name that isn't one. The CRT looks read the texture's
+/// mipmap.
 #[wasm_bindgen]
 pub fn shader_program(name: &str) -> Vec<String> {
+    if let Some(look) = name.strip_suffix("-upscaled") {
+        let sources = Shader::parse(look)
+            .and_then(|look| shader::upscaled_look_sources(look, Glsl::Es300));
+        return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
+    }
     if let Some((upscaler, pass)) = name.split_once('-') {
         let pass = match pass {
             "corners" => shader::UpscalerPass::Corners,
@@ -1446,9 +1452,10 @@ impl Host for PageHost<'_> {
     /// `monochrome` say (see `Machine::aspect`).
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let old = std::mem::replace(self.settings, new.clone());
-        let looks = (new.upscaler, new.shader);
-        let changed = looks != (old.upscaler, old.shader);
-        if changed && looks != (Upscaler::None, Shader::None) && !self.shaders {
+        // Turning one of the two off needs no WebGL 2, whatever the other is.
+        let wanted = new.upscaler != old.upscaler && new.upscaler != Upscaler::None
+            || new.shader != old.shader && new.shader != Shader::None;
+        if wanted && !self.shaders {
             return Err("CRT shaders and upscalers need WebGL 2, which this browser doesn't have"
                 .to_string());
         }
@@ -1954,10 +1961,10 @@ mod tests {
     #[test]
     fn the_page_gets_the_shaders_of_each_upscaler_and_its_passes() {
         for name in ["xbrz", "2xsai", "xbrz-corners", "xbrz-resolve", "xbrz-display",
-            "2xsai-resolve", "2xsai-display", "none", "crt"] {
+            "2xsai-resolve", "2xsai-display", "none", "crt", "crt-upscaled"] {
             assert_eq!(shader_program(name).len(), 2, "{name}");
         }
-        for name in ["2xsai-corners", "none-resolve", "xbrz-other", "hq2x"] {
+        for name in ["2xsai-corners", "none-resolve", "xbrz-other", "hq2x", "none-upscaled"] {
             assert!(shader_program(name).is_empty(), "{name}");
         }
     }
@@ -2004,6 +2011,24 @@ mod tests {
         assert_ne!(expected.overlay.rgba, previous);
         assert_picture(&m.upscaler_input.overlay, &expected.overlay, "resumed overlay");
         assert_eq!(m.shader_revision(), revision);
+    }
+
+    /// An error for the CRT look that stays would end `apply` before the
+    /// speed of a game whose profile turns the upscaler off.
+    #[test]
+    fn turning_the_upscaler_off_without_webgl_applies_the_rest() {
+        let text = "[emulator]\nupscaler=xbrz\nshader=crt\ncycles=3000\n";
+        let mut m = Machine::new(text, "");
+        m.set_shaders_available(false);
+        let off = Settings {
+            upscaler: Upscaler::None,
+            cycles: CpuSpeed::Fixed(9000),
+            ..m.settings.clone()
+        };
+        m.with_ui(|_, host| host.apply(&off)).unwrap();
+        assert_eq!(m.cpu.bus.clock.cycles_per_ms(), 9000);
+        let on = Settings { upscaler: Upscaler::Xbrz, ..off };
+        assert!(m.with_ui(|_, host| host.apply(&on)).is_err());
     }
 
     #[test]

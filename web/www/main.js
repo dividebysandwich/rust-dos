@@ -537,7 +537,6 @@ function makeGlScreen() {
       curvature: gl.getUniformLocation(program, 'u_curvature'),
       glow: gl.getUniformLocation(program, 'u_glow'),
       line: gl.getUniformLocation(program, 'u_line'),
-      upscaled: gl.getUniformLocation(program, 'u_upscaled'),
       overlay: gl.getUniformLocation(program, 'u_overlay_enabled'),
       unflipped: gl.getUniformLocation(program, 'u_unflipped'),
       sharp: gl.getUniformLocation(program, 'u_sharp'),
@@ -824,6 +823,10 @@ function makeGlScreen() {
         } : null;
         if (!upscalerCache) console.warn(`${upscaler} cache unavailable; using the direct shader`);
       }
+      // The look's program for the upscaler's picture.
+      if (upscaler !== 'none' && look !== 'none' && upscalerCache && !program(`${look}-upscaled`)) {
+        dropCache('drawing without the upscaler', `the ${look} shader for its picture doesn't compile`);
+      }
       filter();
     },
 
@@ -914,6 +917,7 @@ function makeGlScreen() {
       if (upscaled) {
         try {
           source = composedPicture();
+          entry = programs.get(`${look}-upscaled`);
           width *= 2;
           height *= 2;
           // As `upscaled_line` in shader.rs.
@@ -944,7 +948,6 @@ function makeGlScreen() {
       gl.uniform2f(entry.curvature, curvature[0], curvature[1]);
       gl.uniform1f(entry.glow, glow);
       gl.uniform1f(entry.line, line);
-      gl.uniform1i(entry.upscaled, upscaled ? 1 : 0);
       gl.uniform1i(entry.overlay, direct && overlayVisible ? 1 : 0);
       gl.uniform1i(entry.unflipped, 0);
       gl.uniform1i(entry.sharp, scaling === 'sharp' ? 1 : 0);
