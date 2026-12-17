@@ -31,9 +31,9 @@ macro_rules! hr {
     };
 }
 
-pub mod device;
 pub mod filter;
 pub mod graph;
+pub mod device;
 pub mod mapper;
 pub mod mapper1;
 pub mod renderer;
@@ -404,11 +404,7 @@ static QUARTZ_APIS: &[Api] = &[
     method("Seeking_GetCapabilities", 2, graph::get_capabilities),
     method("Seeking_CheckCapabilities", 2, graph::check_capabilities),
     method("Seeking_IsFormatSupported", 2, graph::is_format_supported),
-    method(
-        "Seeking_QueryPreferredFormat",
-        2,
-        graph::query_preferred_format,
-    ),
+    method("Seeking_QueryPreferredFormat", 2, graph::query_preferred_format),
     method("Seeking_GetTimeFormat", 2, graph::get_time_format),
     method("Seeking_IsUsingTimeFormat", 2, graph::is_using_time_format),
     method("Seeking_SetTimeFormat", 2, graph::set_time_format),
@@ -642,11 +638,7 @@ static QUARTZ_APIS: &[Api] = &[
     method("Mapper_CreateCategory", 4, mapper::create_category),
     method("Mapper_UnregisterFilter", 4, mapper::unregister_filter),
     method("Mapper_RegisterFilter", 7, mapper::register_filter),
-    method(
-        "Mapper_EnumMatchingFilters",
-        16,
-        mapper::enum_matching_filters,
-    ),
+    method("Mapper_EnumMatchingFilters", 16, mapper::enum_matching_filters),
     // The device monikers RegisterFilter gives, and their property
     // bags.
     method("Device_GetClassID", 2, device::get_class_id),
@@ -686,11 +678,7 @@ static QUARTZ_APIS: &[Api] = &[
         mapper1::unregister_filter_instance,
     ),
     method("Mapper1_UnregisterPin", 6, mapper1::unregister_pin),
-    method(
-        "Mapper1_EnumMatchingFilters",
-        22,
-        mapper1::enum_matching_filters,
-    ),
+    method("Mapper1_EnumMatchingFilters", 22, mapper1::enum_matching_filters),
     // The video renderer a graph shows a film through (renderer.rs): its
     // IBaseFilter, its input pin's IPin and their enumerator.
     method("Renderer_GetClassID", 2, renderer::get_class_id),
@@ -1393,72 +1381,32 @@ pub struct Object {
 #[derive(Clone, Debug)]
 #[allow(clippy::large_enum_variant)]
 pub enum Kind {
-    Graph {
-        g: graph::Graph,
-    },
-    Multi {
-        m: stream::Multi,
-    },
-    Video {
-        v: stream::Video,
-    },
-    Audio {
-        a: stream::Audio,
-    },
-    VideoSample {
-        s: stream::Sample,
-    },
-    AudioSample {
-        s: stream::Sample,
-    },
-    AudioData {
-        d: stream::AudioData,
-    },
-    Decoder {
-        d: filter::Decoder,
-    },
-    Pin {
-        p: filter::Pin,
-    },
-    TypeEnum {
-        e: filter::TypeEnum,
-    },
+    Graph { g: graph::Graph },
+    Multi { m: stream::Multi },
+    Video { v: stream::Video },
+    Audio { a: stream::Audio },
+    VideoSample { s: stream::Sample },
+    AudioSample { s: stream::Sample },
+    AudioData { d: stream::AudioData },
+    Decoder { d: filter::Decoder },
+    Pin { p: filter::Pin },
+    TypeEnum { e: filter::TypeEnum },
     Mapper {},
     /// A device moniker (`device`): the key of the instance
     /// `instance` of the category `category` (a GUID in braces).
-    Device {
-        category: String,
-        instance: String,
-    },
+    Device { category: String, instance: String },
     /// The property bag of a device moniker's key.
-    Bag {
-        category: String,
-        instance: String,
-    },
-    Allocator {
-        a: sample::Allocator,
-    },
-    MediaSample {
-        s: sample::MediaSample,
-    },
-    Clock {
-        c: sample::Clock,
-    },
+    Bag { category: String, instance: String },
+    Allocator { a: sample::Allocator },
+    MediaSample { s: sample::MediaSample },
+    Clock { c: sample::Clock },
     /// The video renderer of a graph that shows a film in its device's
     /// window, its input pin, and an enumerator of that pin.
-    Renderer {
-        r: renderer::Renderer,
-    },
-    RendererPin {
-        p: renderer::RendererPin,
-    },
-    PinEnum {
-        e: renderer::PinEnum,
-    },
+    Renderer { r: renderer::Renderer },
+    RendererPin { p: renderer::RendererPin },
+    PinEnum { e: renderer::PinEnum },
     /// IFilterMapper::EnumMatchingFilters' enumerator.
-    RegEnum {
-        e: mapper1::RegEnum,
-    },
+    RegEnum { e: mapper1::RegEnum },
 }
 
 impl Default for Kind {
@@ -1525,7 +1473,10 @@ impl Kind {
                 (IID_ISTREAM_SAMPLE, AUDIO_SAMPLE),
                 (IID_IAUDIO_STREAM_SAMPLE, AUDIO_SAMPLE),
             ],
-            Kind::Mapper {} => &[(IID_IFILTER_MAPPER2, MAPPER), (IID_IFILTER_MAPPER, MAPPER1)],
+            Kind::Mapper {} => &[
+                (IID_IFILTER_MAPPER2, MAPPER),
+                (IID_IFILTER_MAPPER, MAPPER1),
+            ],
             Kind::Device { .. } => &[
                 (IID_IMONIKER, DEVICE_MONIKER),
                 (IID_IPERSIST_STREAM, DEVICE_MONIKER),
@@ -1800,13 +1751,10 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
 /// or its clocks an advise.
 pub fn next_due(cpu: &Cpu, pid: Option<u32>) -> Option<u64> {
     let s = &cpu.bus.win32.dshow;
-    [
-        stream::next_due(s, pid),
-        sample::next_due(s, crate::idle::uptime_ms(cpu), pid),
-    ]
-    .into_iter()
-    .flatten()
-    .min()
+    [stream::next_due(s, pid), sample::next_due(s, crate::idle::uptime_ms(cpu), pid)]
+        .into_iter()
+        .flatten()
+        .min()
 }
 
 /// Set the event object `id` (by its id, not a handle), and wake what

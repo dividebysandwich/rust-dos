@@ -412,8 +412,10 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
     if let Some(g) = graph(cpu, id) {
         g.file = path;
         g.complete_taken = false;
-        // The new renderer's window starts outside full-screen mode.
+        // The new renderer's window starts outside full-screen mode, and
+        // IMediaSeeking resets to TIME_FORMAT_MEDIA_TIME for the new media.
         g.full_screen = None;
+        *g.frame_format = false;
     }
     super::renderer::shown_again(cpu, id);
     Ok(S_OK)
@@ -1047,26 +1049,30 @@ fn source_positions_ms(cpu: &mut Cpu, src: &Source, m: &Media) -> (u32, u32) {
     }
 }
 
+fn source_positions_100ns(cpu: &mut Cpu, src: &Source, m: &Media) -> (u64, u64) {
+    match *src {
+        Source::Device(i) => {
+            let (pos, to) = positions(cpu, i);
+            (pos as u64 * UNITS_MS as u64, to as u64 * UNITS_MS as u64)
+        }
+        Source::Stream(s) => {
+            let len = m.length_ms() as u64 * UNITS_MS as u64;
+            let pos = if super::stream::ended(cpu, s) {
+                len
+            } else {
+                super::stream::current_time(cpu, s).min(len)
+            };
+            (pos, len)
+        }
+    }
+}
+
 fn source_positions(cpu: &mut Cpu, id: u32, src: &Source, m: &Media) -> (u64, u64) {
     if is_frame_format(cpu, id) {
         let (pos, to) = source_positions_ms(cpu, src, m);
         (ms_to_frame(m, pos as u64), ms_to_frame(m, to as u64))
     } else {
-        match *src {
-            Source::Device(i) => {
-                let (pos, to) = positions(cpu, i);
-                (pos as u64 * UNITS_MS as u64, to as u64 * UNITS_MS as u64)
-            }
-            Source::Stream(s) => {
-                let len = m.length_ms() as u64 * UNITS_MS as u64;
-                let pos = if super::stream::ended(cpu, s) {
-                    len
-                } else {
-                    super::stream::current_time(cpu, s).min(len)
-                };
-                (pos, len)
-            }
-        }
+        source_positions_100ns(cpu, src, m)
     }
 }
 
@@ -1104,6 +1110,8 @@ pub fn get_stop_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// IMediaPosition::put_StopTime(this, seconds).
+/// Note: custom stop positions are currently only tracked on MCI device
+/// graphs; multimedia stream graphs always play to the stream's end.
 pub fn put_stop_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, src, _) = hr!(source(cpu, args[0]));
     if let Source::Device(i) = src {
@@ -1331,11 +1339,16 @@ pub fn convert_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let value = ((hi as u64) << 32 | lo as u64) as i64;
     let out = if to == from {
         value as u64
-    } else if from == TIME_FORMAT_MEDIA_TIME && to == TIME_FORMAT_FRAME {
-        ms_to_frame(&m, (value.max(0) as u64) / UNITS_MS as u64)
     } else {
-        let f = value.clamp(0, u32::MAX as i64) as u32;
-        m.frames_to_ms(f) as u64 * UNITS_MS as u64
+        let (num, den) = (m.rate.0.max(1) as u128, m.rate.1.max(1) as u128);
+        let v = value.max(0) as u128;
+        if from == TIME_FORMAT_MEDIA_TIME && to == TIME_FORMAT_FRAME {
+            let frames = v.saturating_mul(num) / (den * 10_000_000);
+            frames.min(i64::MAX as u128) as u64
+        } else {
+            let t100ns = v.saturating_mul(den).saturating_mul(10_000_000) / num;
+            t100ns.min(i64::MAX as u128) as u64
+        }
     };
     Some(put64(cpu, target, out).map_or_else(|e| e, |_| S_OK))
 }
@@ -1343,7 +1356,8 @@ pub fn convert_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IMediaSeeking::SetPositions(this, current, its flags, stop, its
 /// flags): each absolute, relative to where it is, or (the stop)
 /// relative to the new current position; with AM_SEEKING_ReturnTime
-/// the position set is written back.
+/// the resulting position is written back in TIME_FORMAT_MEDIA_TIME
+/// (100-nanosecond units), regardless of the active time format.
 pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, current, current_flags, stop_at, stop_flags] = args[..] else {
         return Some(E_INVALIDARG);
@@ -1354,16 +1368,18 @@ pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let (cur_units, stop_units) = source_positions(cpu, id, &src, &m);
         let to_ms = |v: i64| -> u32 {
             if frames {
-                m.frames_to_ms(v.clamp(0, u32::MAX as i64) as u32)
+                m.frames_to_ms(v.clamp(0, m.frames as i64) as u32)
             } else {
-                (v / UNITS_MS).clamp(0, u32::MAX as i64) as u32
+                (v / UNITS_MS).clamp(0, m.length_ms() as i64) as u32
             }
         };
         let to_100ns = |v: i64| -> u64 {
+            let max_t = m.length_ms() as u64 * UNITS_MS as u64;
             if frames {
-                m.frames_to_ms(v.clamp(0, u32::MAX as i64) as u32) as u64 * UNITS_MS as u64
+                (m.frames_to_ms(v.clamp(0, m.frames as i64) as u32) as u64 * UNITS_MS as u64)
+                    .min(max_t)
             } else {
-                v.max(0) as u64
+                (v.max(0) as u64).min(max_t)
             }
         };
         let mut new_pos = None;
@@ -1375,7 +1391,8 @@ pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0 => {}
             _ => return Err(E_INVALIDARG),
         }
-        let base = new_pos.unwrap_or(cur_units as i64);
+        let clamped_pos = new_pos.map(|p| p.max(0));
+        let base = clamped_pos.unwrap_or(cur_units as i64);
         let new_stop = match stop_flags & AM_SEEKING_POSITIONING_MASK {
             AM_SEEKING_ABSOLUTE => Some(get64(cpu, stop_at)? as i64),
             AM_SEEKING_RELATIVE => {
@@ -1384,21 +1401,22 @@ pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             AM_SEEKING_INCREMENTAL => Some(base.saturating_add(get64(cpu, stop_at)? as i64)),
             _ => None,
         };
+        // Custom stop positions are currently only tracked on MCI device graphs.
         if let (Some(s), Source::Device(i)) = (new_stop, &src) {
             set_stop(cpu, *i, to_ms(s))?;
         }
-        if let Some(p) = new_pos {
+        if let Some(p) = clamped_pos {
             match src {
                 Source::Device(i) => seek_to(cpu, id, i, to_ms(p))?,
                 Source::Stream(s) => super::stream::seek_to(cpu, s, to_100ns(p))?,
             }
         }
-        let (pos, to) = source_positions(cpu, id, &src, &m);
+        let (pos_100ns, to_100ns_out) = source_positions_100ns(cpu, &src, &m);
         if current_flags & AM_SEEKING_RETURN_TIME != 0 && new_pos.is_some() {
-            put64(cpu, current, pos)?;
+            put64(cpu, current, pos_100ns)?;
         }
         if stop_flags & AM_SEEKING_RETURN_TIME != 0 && new_stop.is_some() {
-            put64(cpu, stop_at, to)?;
+            put64(cpu, stop_at, to_100ns_out)?;
         }
         Ok(S_OK)
     })

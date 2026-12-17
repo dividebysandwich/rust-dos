@@ -450,10 +450,7 @@ impl Bus {
             // A ToadForce's memory is saved with what its host renderer
             // drew read back, into a copy: saving changes nothing.
             w.label("vbe");
-            match toadforce
-                .as_deref()
-                .and_then(|card| card.settled(&vbe.vram))
-            {
+            match toadforce.as_deref().and_then(|card| card.settled(&vbe.vram)) {
                 Some(memory) => vbe.save_with(&memory, w),
                 None => State::save(vbe, w),
             }
@@ -534,9 +531,7 @@ impl Bus {
         w.section(b"VCPI", VCPI_VERSION, |w| vcpi.save(w));
         // The mouse cursor a program defined, in a section of its own so
         // states saved before it load (with the driver's arrow).
-        w.section(b"MCUR", MOUSE_CURSOR_VERSION, |w| {
-            mouse.graphics_cursor.save(w)
-        });
+        w.section(b"MCUR", MOUSE_CURSOR_VERSION, |w| mouse.graphics_cursor.save(w));
         // And its text cursor, for the same reason (with the driver's
         // default, which inverts the cell's colours).
         w.section(b"MTXT", MOUSE_TEXT_VERSION, |w| mouse.text_cursor.save(w));
@@ -834,9 +829,7 @@ impl Bus {
         if len != ram.len() {
             // A state of another memsize: the memory takes the state's size.
             let mb = len >> 20;
-            if len & 0xF_FFFF != 0
-                || !(crate::config::MIN_MEMSIZE..=crate::config::MAX_MEMSIZE).contains(&mb)
-            {
+            if len & 0xF_FFFF != 0 || !(crate::config::MIN_MEMSIZE..=crate::config::MAX_MEMSIZE).contains(&mb) {
                 return Err(StateError::Invalid(format!("{} KB of memory", len / 1024)));
             }
             // Its size is part of `Bus::banshee_direct`'s answer.
@@ -1037,15 +1030,11 @@ impl Bus {
         }
         mouse.graphics_cursor = None;
         if r.next_is(b"MCUR") {
-            mouse
-                .graphics_cursor
-                .load(&mut r.section(b"MCUR", MOUSE_CURSOR_VERSION)?)?;
+            mouse.graphics_cursor.load(&mut r.section(b"MCUR", MOUSE_CURSOR_VERSION)?)?;
         }
         mouse.text_cursor = Default::default();
         if r.next_is(b"MTXT") {
-            mouse
-                .text_cursor
-                .load(&mut r.section(b"MTXT", MOUSE_TEXT_VERSION)?)?;
+            mouse.text_cursor.load(&mut r.section(b"MTXT", MOUSE_TEXT_VERSION)?)?;
         }
         if r.next_is(b"LOCK") {
             let mut locks = Vec::new();
@@ -1073,30 +1062,14 @@ impl Bus {
         match (r.next_is(b"AWE "), awe) {
             (true, Some(awe)) => awe.load(&mut r.section(b"AWE ", AWE_VERSION)?)?,
             (false, None) => {}
-            (true, None) => {
-                return Err(StateError::Mismatch(
-                    "it has an AWE32 and this machine hasn't".into(),
-                ));
-            }
-            (false, Some(_)) => {
-                return Err(StateError::Mismatch(
-                    "this machine has an AWE32 and it hasn't".into(),
-                ));
-            }
+            (true, None) => return Err(StateError::Mismatch("it has an AWE32 and this machine hasn't".into())),
+            (false, Some(_)) => return Err(StateError::Mismatch("this machine has an AWE32 and it hasn't".into())),
         }
         match (r.next_is(b"PNP "), isapnp) {
             (true, Some(isapnp)) => isapnp.load(&mut r.section(b"PNP ", ISAPNP_VERSION)?)?,
             (false, None) => {}
-            (true, None) => {
-                return Err(StateError::Mismatch(
-                    "it has a ViBRA16C and this machine hasn't".into(),
-                ));
-            }
-            (false, Some(_)) => {
-                return Err(StateError::Mismatch(
-                    "this machine has a ViBRA16C and it hasn't".into(),
-                ));
-            }
+            (true, None) => return Err(StateError::Mismatch("it has a ViBRA16C and this machine hasn't".into())),
+            (false, Some(_)) => return Err(StateError::Mismatch("this machine has a ViBRA16C and it hasn't".into())),
         }
         match (r.next_is(b"AGLD"), adlib_gold) {
             (true, Some(gold)) => {
@@ -1105,29 +1078,17 @@ impl Bus {
                 adlib_gold_line.load(&mut section)?;
             }
             (false, None) => {}
-            (true, None) => {
-                return Err(StateError::Mismatch(
-                    "it has an AdLib Gold and this machine hasn't".into(),
-                ));
-            }
-            (false, Some(_)) => {
-                return Err(StateError::Mismatch(
-                    "this machine has an AdLib Gold and it hasn't".into(),
-                ));
-            }
+            (true, None) => return Err(StateError::Mismatch("it has an AdLib Gold and this machine hasn't".into())),
+            (false, Some(_)) => return Err(StateError::Mismatch("this machine has an AdLib Gold and it hasn't".into())),
         }
         match (r.next_is(b"CMS "), cms) {
             (true, Some(cms)) => cms.load(&mut r.section(b"CMS ", CMS_VERSION)?)?,
             (false, None) => {}
             (true, None) => {
-                return Err(StateError::Mismatch(
-                    "it has CMS chips and this machine hasn't".into(),
-                ));
+                return Err(StateError::Mismatch("it has CMS chips and this machine hasn't".into()));
             }
             (false, Some(_)) => {
-                return Err(StateError::Mismatch(
-                    "this machine has CMS chips and it hasn't".into(),
-                ));
+                return Err(StateError::Mismatch("this machine has CMS chips and it hasn't".into()));
             }
         }
         // A state saved before the cap had its section has the 3dfx
@@ -1136,16 +1097,8 @@ impl Bus {
         match (r.next_is(b"3DFX"), voodoo) {
             (true, Some(voodoo)) => voodoo.load(&mut r.section(b"3DFX", VOODOO_VERSION)?)?,
             (false, None) => {}
-            (true, None) => {
-                return Err(StateError::Mismatch(
-                    "it has a 3dfx card and this machine hasn't".into(),
-                ));
-            }
-            (false, Some(_)) => {
-                return Err(StateError::Mismatch(
-                    "this machine has a 3dfx card and it hasn't".into(),
-                ));
-            }
+            (true, None) => return Err(StateError::Mismatch("it has a 3dfx card and this machine hasn't".into())),
+            (false, Some(_)) => return Err(StateError::Mismatch("this machine has a 3dfx card and it hasn't".into())),
         }
         if r.next_is(b"PACE") {
             frame_cap.load(&mut r.section(b"PACE", FRAME_CAP_VERSION)?)?;
@@ -1157,16 +1110,8 @@ impl Bus {
                 powervr_line.load(&mut section)?;
             }
             (false, None) => {}
-            (true, None) => {
-                return Err(StateError::Mismatch(
-                    "it has a PowerVR card and this machine hasn't".into(),
-                ));
-            }
-            (false, Some(_)) => {
-                return Err(StateError::Mismatch(
-                    "this machine has a PowerVR card and it hasn't".into(),
-                ));
-            }
+            (true, None) => return Err(StateError::Mismatch("it has a PowerVR card and this machine hasn't".into())),
+            (false, Some(_)) => return Err(StateError::Mismatch("this machine has a PowerVR card and it hasn't".into())),
         }
         // The IDE channels come and go with the booted system.
         *ide = [None, None];
@@ -1216,9 +1161,7 @@ impl Bus {
             net.ipx.load(&mut section)?;
             load_device(&mut net.nic, "NE2000", &mut section)?;
         } else if net.nic.is_some() {
-            return Err(StateError::Mismatch(
-                "this machine has an NE2000 and it hasn't".into(),
-            ));
+            return Err(StateError::Mismatch("this machine has an NE2000 and it hasn't".into()));
         } else {
             net.ipx = None;
         }
@@ -1244,17 +1187,11 @@ impl Bus {
         match sb {
             Some(sb) => {
                 if !sb.set_high_speed(high_speed) {
-                    return Err(StateError::Invalid(
-                        "a Sound Blaster's high-speed mode without a transfer".into(),
-                    ));
+                    return Err(StateError::Invalid("a Sound Blaster's high-speed mode without a transfer".into()));
                 }
                 sb.restart_dma_identification();
             }
-            None if high_speed => {
-                return Err(StateError::Invalid(
-                    "a Sound Blaster's high-speed mode without a Sound Blaster".into(),
-                ));
-            }
+            None if high_speed => return Err(StateError::Invalid("a Sound Blaster's high-speed mode without a Sound Blaster".into())),
             None => {}
         }
         // The processes' stubs from older tables call what their programs
@@ -1316,10 +1253,7 @@ impl Bus {
         // The drives the state mounted as it had them.
         self.log_disk_notes();
         for failed in self.disk.revert_disks() {
-            self.log_string(&format!(
-                "[STATE] The disk can't go back with the state: {}",
-                failed
-            ));
+            self.log_string(&format!("[STATE] The disk can't go back with the state: {}", failed));
         }
         // A booted system's disks keep journals; the built-in DOS's don't.
         self.disk.keep_journals(self.boot.is_some());
@@ -1410,80 +1344,80 @@ mod tests {
     /// comment on a line says what the version changed, which keeps two
     /// lines with an unchanged hash different as well.
     const WIN32_LAYOUTS: &[(u16, u64)] = &[
-        (21, 0x4413_3346_5643_A054),  // Video for Windows, last of three
-        (22, 0x1329_1DAD_33BC_DC4A),  // dinput's app_data
-        (23, 0x1329_1DAD_33BC_DC4A),  // the mixer's seven lines
-        (24, 0xF61B_D786_C674_4FD3),  // WNASPI32 and its pending requests
-        (25, 0xABF4_8D5F_2FB4_2680),  // OLEAUT32's type libraries and error objects
-        (26, 0xEFE8_9E7A_456D_99B4),  // the boot's work and the program pending
-        (27, 0x48DE_57AA_C42E_36F2),  // the MPEGVideo and AVIVideo devices
-        (28, 0x8D14_5D81_BEAF_AC09),  // DirectShow's objects and graph devices
-        (29, 0x6A10_30CA_74D4_A5B0),  // DirectPlay's connections and sessions
-        (30, 0xC6E5_70EA_CFE3_C03E),  // Glide 3's vertex layout, viewport and strips
-        (31, 0xA966_371F_B41A_E64E),  // MSACM32's streams
-        (32, 0xC2B1_4444_B41A_6AA5),  // when an OpenGL window's next swap may show
-        (33, 0xC498_7C01_FF00_3137),  // the threads higher ones preempted
-        (34, 0x2A81_5B37_A1B7_C90B),  // DirectShow's program filters, allocators and clocks
-        (35, 0xF4AA_E5DA_D534_7E8F),  // which Win16 modules' own loaders are yet to run
-        (36, 0xFB13_32FF_2A2F_4AC7),  // each thread's debug registers
-        (37, 0x9341_EE06_0BDB_0188),  // an AVIVideo device's palette and MCI_REALIZE's background
-        (38, 0xEED4_AAD5_91F9_E9C2),  // Win16's open serial ports
-        (39, 0xEC3D_4AFA_6107_B768),  // the screens kept under CS_SAVEBITS windows
-        (40, 0x7030_77A9_A34C_1A60),  // the Win16 task a message handed the turn to
-        (41, 0x6147_C450_7D40_D8CF),  // the codecs a process opened with ICOpen
-        (42, 0x7540_74DC_C874_40DC),  // change notification handles
-        (43, 0x1974_9F8E_624E_4E47),  // DirectShow's joints and media type enumerators
-        (44, 0xBE96_CD5A_0B06_51EC),  // the program's allocator a DirectShow link uses
-        (45, 0xBE96_CD5A_0B06_51EC),  // a file mapping's views keep their protection
-        (46, 0x5C6F_53A0_DDD4_1506),  // ASPI requests' due times, the drive's head
-        (47, 0x5C6F_53A0_DDD4_1506),  // MSVCRT's variables a page further on
-        (48, 0x39FB_7FAD_F632_9763),  // OpenGL's lighting state and attribute stack
-        (49, 0x39FB_7FAD_F632_9763),  // what a qsort or bsearch in progress keeps
-        (50, 0x39FB_7FAD_F632_9763),  // MSVCRT's descriptors in ioinfo blocks
-        (51, 0x85E6_4D93_8609_5176),  // the ToadForce HAL's copies of textures
-        (52, 0xB8ED_A219_CC6C_C4BC),  // a device made as the T&L HAL device
-        (53, 0x59CC_53A1_8176_269C),  // a filter graph's full-screen mode
-        (54, 0xB1D0_B934_F547_E963),  // Direct3D 8's cube textures
-        (55, 0x33AE_9F33_F125_1478),  // a video device's full-screen play
-        (56, 0x0BF5_7A03_9493_E7DE),  // TrackMouseEvent's request, one for the desktop
-        (57, 0xB847_1A2D_27D3_3646),  // OpenGL's draws that wait
-        (58, 0xDC7D_5C01_8FC2_8FD2),  // the system locale
-        (59, 0xCDE1_505E_0044_1486),  // the page file behind programs' own memory
-        (61, 0x9267_6BA0_CE58_B06F),  // OpenGL's display lists
-        (62, 0x9F78_ACB5_CCD2_8975),  // OpenGL's textures in their contexts' group
-        (63, 0xD1E3_14A4_31DE_2AAA),  // OpenGL's vertices as given, and the card's lights
-        (65, 0x0208_3289_86A2_082E),  // Win32's serial ports
-        (67, 0xD1E3_14A4_31DE_2AAA),  // a Direct3D device made as a software device
-        (69, 0x0328_CB26_D841_A2ED),  // Win32's serial ports, merged with 63's and 67's
-        (71, 0x0DD2_950E_C2FB_1628),  // copy-on-write views paged, pages held for a fault
-        (72, 0x0DD2_950E_C2FB_1628),  // the fonts of files AddFontResource added
-        (73, 0x2412_6CA7_250D_4193),  // the desktop's own size, `win32_desktop`
-        (74, 0x6C70_EAD3_11EB_EDB6),  // MMSYSTEM's headers keep lpData, callbacks
-        (75, 0x9B62_A189_49CB_DB03),  // DDEML's 16-bit copies, user handles and transactions
-        (76, 0xF698_DBEB_B887_D533),  // DirectPlay 8's objects
-        (77, 0xA5E9_A942_6FF9_9965),  // OLE32's local servers, proxies and stubs
-        (78, 0x9A03_DEE6_921B_EE10),  // owner-drawn menu items' sizes and drawing
-        (79, 0x3960_B363_99FF_D384),  // each process's system heap
-        (80, 0x2471_174C_D479_E2F6),  // Toolhelp32 snapshots
-        (81, 0x2471_174C_D479_E2F6),  // the TrueType fonts of files AddFontResource added
-        (82, 0x7F8F_BB1B_6F82_7B99),  // OLE32's drop targets and OleInitialize's processes
-        (83, 0xE951_CEB4_D9AD_4CAC),  // ExitWindowsExec's command line
-        (84, 0x3A9C_D1FD_6601_1D0E),  // the 16-bit OLE modules' state
-        (85, 0xD065_06B4_D1EE_C645),  // the DOS program a Windows program started
-        (86, 0x64E2_699F_8225_8EB3),  // the DOS program's folder and lent memory
-        (87, 0x3CCD_B401_AB6D_F5EF),  // real-mode calls through VWIN32's DPMI dispatch
-        (88, 0x0BDC_B050_4D43_8EE6),  // 16-bit programs' multimedia timers
-        (89, 0x8834_B549_9A47_3653),  // each program's current directories
-        (90, 0x73E4_9EC8_9162_D561),  // animated cursors
-        (91, 0x73E4_9EC8_9162_D561),  // Win16 modules counting their users, not imports
-        (92, 0xF14F_686E_F110_2495),  // Universal Thunks
-        (93, 0x9568_9B5A_F977_006F),  // each process's compatibility shims
-        (94, 0xEC01_69EA_3820_D56B),  // each process's view of Windows 3.1's GDI heap
-        (95, 0x61C6_45FE_9AE1_A896),  // UTLinearToSelectorOffset's tiled selectors
-        (96, 0xAEBE_28D7_7C2C_F660),  // OpenGL texture names glGenTextures only reserved
-        (97, 0x71EC_E4F5_0D5E_1F97),  // the threads that selected a palette
-        (98, 0x890A_6080_1C80_4995),  // OpenGL's texture coordinate generation and clip planes
-        (99, 0x4565_36E9_4B9A_18FF),  // MCI elements a program's I/O procedure read
+        (21, 0x4413_3346_5643_A054), // Video for Windows, last of three
+        (22, 0x1329_1DAD_33BC_DC4A), // dinput's app_data
+        (23, 0x1329_1DAD_33BC_DC4A), // the mixer's seven lines
+        (24, 0xF61B_D786_C674_4FD3), // WNASPI32 and its pending requests
+        (25, 0xABF4_8D5F_2FB4_2680), // OLEAUT32's type libraries and error objects
+        (26, 0xEFE8_9E7A_456D_99B4), // the boot's work and the program pending
+        (27, 0x48DE_57AA_C42E_36F2), // the MPEGVideo and AVIVideo devices
+        (28, 0x8D14_5D81_BEAF_AC09), // DirectShow's objects and graph devices
+        (29, 0x6A10_30CA_74D4_A5B0), // DirectPlay's connections and sessions
+        (30, 0xC6E5_70EA_CFE3_C03E), // Glide 3's vertex layout, viewport and strips
+        (31, 0xA966_371F_B41A_E64E), // MSACM32's streams
+        (32, 0xC2B1_4444_B41A_6AA5), // when an OpenGL window's next swap may show
+        (33, 0xC498_7C01_FF00_3137), // the threads higher ones preempted
+        (34, 0x2A81_5B37_A1B7_C90B), // DirectShow's program filters, allocators and clocks
+        (35, 0xF4AA_E5DA_D534_7E8F), // which Win16 modules' own loaders are yet to run
+        (36, 0xFB13_32FF_2A2F_4AC7), // each thread's debug registers
+        (37, 0x9341_EE06_0BDB_0188), // an AVIVideo device's palette and MCI_REALIZE's background
+        (38, 0xEED4_AAD5_91F9_E9C2), // Win16's open serial ports
+        (39, 0xEC3D_4AFA_6107_B768), // the screens kept under CS_SAVEBITS windows
+        (40, 0x7030_77A9_A34C_1A60), // the Win16 task a message handed the turn to
+        (41, 0x6147_C450_7D40_D8CF), // the codecs a process opened with ICOpen
+        (42, 0x7540_74DC_C874_40DC), // change notification handles
+        (43, 0x1974_9F8E_624E_4E47), // DirectShow's joints and media type enumerators
+        (44, 0xBE96_CD5A_0B06_51EC), // the program's allocator a DirectShow link uses
+        (45, 0xBE96_CD5A_0B06_51EC), // a file mapping's views keep their protection
+        (46, 0x5C6F_53A0_DDD4_1506), // ASPI requests' due times, the drive's head
+        (47, 0x5C6F_53A0_DDD4_1506), // MSVCRT's variables a page further on
+        (48, 0x39FB_7FAD_F632_9763), // OpenGL's lighting state and attribute stack
+        (49, 0x39FB_7FAD_F632_9763), // what a qsort or bsearch in progress keeps
+        (50, 0x39FB_7FAD_F632_9763), // MSVCRT's descriptors in ioinfo blocks
+        (51, 0x85E6_4D93_8609_5176), // the ToadForce HAL's copies of textures
+        (52, 0xB8ED_A219_CC6C_C4BC), // a device made as the T&L HAL device
+        (53, 0x59CC_53A1_8176_269C), // a filter graph's full-screen mode
+        (54, 0xB1D0_B934_F547_E963), // Direct3D 8's cube textures
+        (55, 0x33AE_9F33_F125_1478), // a video device's full-screen play
+        (56, 0x0BF5_7A03_9493_E7DE), // TrackMouseEvent's request, one for the desktop
+        (57, 0xB847_1A2D_27D3_3646), // OpenGL's draws that wait
+        (58, 0xDC7D_5C01_8FC2_8FD2), // the system locale
+        (59, 0xCDE1_505E_0044_1486), // the page file behind programs' own memory
+        (61, 0x9267_6BA0_CE58_B06F), // OpenGL's display lists
+        (62, 0x9F78_ACB5_CCD2_8975), // OpenGL's textures in their contexts' group
+        (63, 0xD1E3_14A4_31DE_2AAA), // OpenGL's vertices as given, and the card's lights
+        (65, 0x0208_3289_86A2_082E), // Win32's serial ports
+        (67, 0xD1E3_14A4_31DE_2AAA), // a Direct3D device made as a software device
+        (69, 0x0328_CB26_D841_A2ED), // Win32's serial ports, merged with 63's and 67's
+        (71, 0x0DD2_950E_C2FB_1628), // copy-on-write views paged, pages held for a fault
+        (72, 0x0DD2_950E_C2FB_1628), // the fonts of files AddFontResource added
+        (73, 0x2412_6CA7_250D_4193), // the desktop's own size, `win32_desktop`
+        (74, 0x6C70_EAD3_11EB_EDB6), // MMSYSTEM's headers keep lpData, callbacks
+        (75, 0x9B62_A189_49CB_DB03), // DDEML's 16-bit copies, user handles and transactions
+        (76, 0xF698_DBEB_B887_D533), // DirectPlay 8's objects
+        (77, 0xA5E9_A942_6FF9_9965), // OLE32's local servers, proxies and stubs
+        (78, 0x9A03_DEE6_921B_EE10), // owner-drawn menu items' sizes and drawing
+        (79, 0x3960_B363_99FF_D384), // each process's system heap
+        (80, 0x2471_174C_D479_E2F6), // Toolhelp32 snapshots
+        (81, 0x2471_174C_D479_E2F6), // the TrueType fonts of files AddFontResource added
+        (82, 0x7F8F_BB1B_6F82_7B99), // OLE32's drop targets and OleInitialize's processes
+        (83, 0xE951_CEB4_D9AD_4CAC), // ExitWindowsExec's command line
+        (84, 0x3A9C_D1FD_6601_1D0E), // the 16-bit OLE modules' state
+        (85, 0xD065_06B4_D1EE_C645), // the DOS program a Windows program started
+        (86, 0x64E2_699F_8225_8EB3), // the DOS program's folder and lent memory
+        (87, 0x3CCD_B401_AB6D_F5EF), // real-mode calls through VWIN32's DPMI dispatch
+        (88, 0x0BDC_B050_4D43_8EE6), // 16-bit programs' multimedia timers
+        (89, 0x8834_B549_9A47_3653), // each program's current directories
+        (90, 0x73E4_9EC8_9162_D561), // animated cursors
+        (91, 0x73E4_9EC8_9162_D561), // Win16 modules counting their users, not imports
+        (92, 0xF14F_686E_F110_2495), // Universal Thunks
+        (93, 0x9568_9B5A_F977_006F), // each process's compatibility shims
+        (94, 0xEC01_69EA_3820_D56B), // each process's view of Windows 3.1's GDI heap
+        (95, 0x61C6_45FE_9AE1_A896), // UTLinearToSelectorOffset's tiled selectors
+        (96, 0xAEBE_28D7_7C2C_F660), // OpenGL texture names glGenTextures only reserved
+        (97, 0x71EC_E4F5_0D5E_1F97), // the threads that selected a palette
+        (98, 0x890A_6080_1C80_4995), // OpenGL's texture coordinate generation and clip planes
+        (99, 0x4565_36E9_4B9A_18FF), // MCI elements a program's I/O procedure read
         (100, 0xC44D_7093_8B77_FE65), // LockFile's locks moved to DOS's table (disk/locks.rs)
         (101, 0x019A_DFC6_DCCE_473B), // the step of the CW_USEDEFAULT cascade
         (102, 0x8818_BE2A_4B7B_59B6), // the modules the outermost FreeLibrary frees

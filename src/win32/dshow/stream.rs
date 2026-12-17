@@ -685,11 +685,14 @@ pub(super) fn current_time(cpu: &mut Cpu, id: u32) -> u64 {
     multi(cpu, id).map_or(0, |m| time_at(m, now))
 }
 
-/// Seeks the multimedia stream `id` to `t` (in 100-nanosecond units).
+/// Seeks the multimedia stream `id` to `t` (in 100-nanosecond units),
+/// clamped to the media length so frame and audio byte offsets stay in range.
 pub(super) fn seek_to(cpu: &mut Cpu, id: u32, t: u64) -> Result<(), u32> {
     let Some(media) = media(cpu, id) else {
         return Err(MS_E_NOSTREAM);
     };
+    let max_t = media.length_ms() as u64 * UNITS_MS;
+    let t = t.min(max_t);
     let running = multi(cpu, id).is_some_and(|m| m.started.is_some());
     halt(cpu, id);
     let (event, streams) = {
