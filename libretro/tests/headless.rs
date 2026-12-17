@@ -522,6 +522,37 @@ fn a_program_given_as_content_runs_and_is_where_achievements_look() {
 }
 
 #[test]
+fn a_known_good_configuration_beside_the_content_is_told() {
+    let dir = scratch("known-good");
+    let game = dir.join("game");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(game.join("MARKER.COM"), MARKER).unwrap();
+    let meta = "[configuration]\nknown_good=true\nauthor=Jane Doe\n";
+    fs::write(game.join("rust-dos.meta"), meta).unwrap();
+    let autoexec = "[autoexec]\nMARKER\n";
+    let off = "[emulator]\nknown_good_notice=false\n";
+    // A program loaded by its name, with the settings of the
+    // configuration beside it, and the folder, whose profile starts it.
+    for (conf, content, told) in [
+        ("[emulator]\nscale=2\n", "game/MARKER.COM", true),
+        (autoexec, "game/MARKER.COM", true),
+        (off, "game/MARKER.COM", false),
+        (autoexec, "game", true),
+    ] {
+        fs::write(game.join("rust-dos.conf"), conf).unwrap();
+        with(|fe| fe.messages.clear());
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join(content))));
+        run(2);
+        let messages = with(|fe| fe.messages.clone());
+        let notice = "Known-good configuration: Revision 1.0.0 by Jane Doe";
+        let count = messages.iter().filter(|m| *m == notice).count();
+        assert_eq!(count, told as usize, "{content} with {conf:?}: {messages:?}");
+        stop();
+    }
+}
+
+#[test]
 fn save_states_come_back_as_they_were() {
     let dir = scratch("states");
     fs::write(dir.join("MARKER.COM"), MARKER).unwrap();

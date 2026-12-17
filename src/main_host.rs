@@ -200,6 +200,8 @@ impl MainHost<'_, '_> {
             prepared.own_win32_depth,
         );
         self.saved.launcher = prepared.launcher;
+        let meta = rust_dos::metadata::started(self.cpu, &file);
+        self.saved.show_metadata(meta, prepared.settings.known_good_notice);
         self.saved.report_sources(self.cpu, Some(id));
         *self.game = Some(ActiveGame {
             id: id.to_string(),
@@ -662,6 +664,7 @@ impl MainHost<'_, '_> {
 
     pub(crate) fn end_game(&mut self, game: ActiveGame) {
         self.saved.launcher = None;
+        self.saved.title = self.saved.own_title.clone();
         self.saved.report_sources(self.cpu, None);
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.achievements.game_ended();
@@ -1008,8 +1011,7 @@ impl Host for MainHost<'_, '_> {
 
     fn delete_game(&mut self, id: &str) -> Result<(), String> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
-        let path = dir.join(format!("{}.conf", id));
-        std::fs::remove_file(&path).map_err(|e| format!("cannot delete {}: {}", path.display(), e))
+        rust_dos::metadata::delete_profile(&dir.join(format!("{}.conf", id)))
     }
 
     fn reset_game(&mut self, id: &str) -> Result<(), String> {

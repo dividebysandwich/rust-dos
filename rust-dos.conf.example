@@ -366,6 +366,10 @@
 # separated by commas. CONFIGURATION.md's "Game fixes" lists them.
 #game_fixes=true
 #game_fixes_off=
+# Say so for a moment as a game starts with a configuration that its
+# metadata file calls known-good: true (the default) or false.
+# CONFIGURATION.md's "Game metadata" describes the file.
+#known_good_notice=true
 # How fast hard disks are, as DOSBox Staging has it:
 #   maximum  as fast as possible, no slowdown (the default)
 #   fast     a mid-1990s hard disk (~15 MB/s)

@@ -6,8 +6,10 @@
 //!
 //! Notifications, such as an achievement unlocked, are two lines at the
 //! bottom, one after another; and the values of the leaderboards being
-//! attempted show in the bottom right corner.
+//! attempted show in the bottom right corner. The badge of a known-good
+//! configuration (badge.rs) shows at the top, the messages under it.
 
+use super::badge::Badge;
 use super::draw::{self, Grid, Layout};
 use crate::video::Frame;
 use web_time::{Duration, Instant};
@@ -33,6 +35,7 @@ pub struct Osd {
     notice: Option<(String, String, Instant)>,
     /// What shows in the bottom right corner.
     corner: Vec<String>,
+    badge: Option<Badge>,
 }
 
 impl Osd {
@@ -48,6 +51,7 @@ impl Osd {
             && self.queued.is_empty()
             && self.notice.is_none()
             && self.corner.is_empty()
+            && self.badge.is_none()
     }
 
     /// Show `text` for a moment.
@@ -93,6 +97,18 @@ impl Osd {
         self.queued.push_back((title.into(), detail.into(), big));
     }
 
+    /// Show the badge of a known-good configuration, a title and the line
+    /// under it, or with None take away the one that shows.
+    pub fn set_badge(&mut self, notice: Option<(String, String)>) {
+        self.badge = notice.map(|(title, detail)| Badge::new(title, detail));
+    }
+
+    /// Whether the badge shows. It fades in and out and has a shadow, so
+    /// it needs the picture under it in memory, a 3D card's too.
+    pub fn badge_shown(&self) -> bool {
+        self.badge.is_some()
+    }
+
     /// The lines of the bottom right corner (leaderboard values).
     pub fn set_corner(&mut self, lines: Vec<String>) {
         self.corner = lines;
@@ -133,6 +149,10 @@ impl Osd {
     fn draw_at(&mut self, frame: &mut Frame, now: Instant) {
         self.draw_notice(frame, now);
         self.draw_corner(frame);
+        let below = self.badge.as_mut().and_then(|badge| badge.draw(frame, now));
+        if below.is_none() {
+            self.badge = None;
+        }
         let Some(text) = self.text_at(now) else { return };
         let (width, height) = (frame.width as usize, frame.height as usize);
         let cols = (text.chars().count() + 2).min(width / 8);
@@ -140,7 +160,7 @@ impl Osd {
             return;
         }
         let cell_h = if height >= 300 { 16 } else { 8 };
-        let layout = Layout { x: (width - cols * 8) / 2, y: cell_h / 2, cell_h, cols, rows: 1 };
+        let layout = Layout { x: (width - cols * 8) / 2, y: below.unwrap_or(0) + cell_h / 2, cell_h, cols, rows: 1 };
         let mut grid = Grid::new(cols, 1);
         grid.text_to(1, 0, text, draw::BRIGHT, cols - 1);
         draw::render(&grid, &layout, frame);
@@ -214,6 +234,36 @@ mod tests {
         assert!(row(10) && !row(100));
         // Even on a tiny picture.
         osd.draw_at(&mut Frame::new(16, 8), start);
+    }
+
+    #[test]
+    fn a_message_shows_under_the_badge_until_it_is_gone() {
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.set_badge(Some(("Known-good configuration".into(), "Revision 1.0.0".into())));
+        osd.draw_at(&mut Frame::new(640, 400), start);
+        // Whether a message drawn at a time is in the top rows, and in
+        // those under the badge. It is the wider of the two, so only its
+        // panel is in column 40.
+        let mut at = |ms: u64| {
+            let now = start + Duration::from_millis(ms);
+            osd.show_at("x".repeat(70), now);
+            let mut frame = Frame::new(640, 400);
+            osd.draw_at(&mut frame, now);
+            let lit = |y: usize| frame.rgba[(y * 640 + 40) * 4..][..3] != [0, 0, 0];
+            ((0..40).any(lit), (40..100).any(lit), osd.badge_shown())
+        };
+        assert_eq!(at(1000), (false, true, true));
+        assert_eq!(at(4000), (true, false, false));
+    }
+
+    #[test]
+    fn a_game_without_the_notice_takes_the_last_games_badge_away() {
+        let mut osd = Osd::new();
+        osd.set_badge(Some(("Known-good configuration".into(), "Revision 1.0.0".into())));
+        assert!(osd.badge_shown() && !osd.is_empty());
+        osd.set_badge(None);
+        assert!(!osd.badge_shown() && osd.is_empty());
     }
 
     #[test]
