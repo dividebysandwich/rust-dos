@@ -42,4 +42,7 @@ control, which the probe doesn't log.
   without `.TXT`.
 
 The built-in Notepad does all of this, with the question in other words.
-The built-in WordPad shows the text without its formatting.
+The built-in WordPad shows the text without its formatting, in an edit
+control that takes the first 64 KB of a text (#4453). It titles a file
+named without `.TXT` as it was typed, where Windows has the file's own
+name.
