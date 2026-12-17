@@ -11195,7 +11195,7 @@ fn the_temporary_folder_is_there_when_windows_starts() {
 /// in Program Files with CreateDirectoryA, which fails without the
 /// parent, and warns "CF_GetFullPath() error." (#3556). The built-in
 /// Windows makes both folders, with their names in that case, when its
-/// session starts.
+/// session starts, and Accessories, which WordPad is in (#4048).
 #[test]
 fn program_files_is_there_when_windows_starts() {
     let program_files = r"C:\Program Files";
@@ -11205,11 +11205,12 @@ fn program_files_is_there_when_windows_starts() {
     // In the case Windows 98 SE's disk has them, as CreateDirectoryA
     // would make them.
     let drive = PathBuf::from("target/test_win32/common_files_at_start");
-    let names: Vec<String> = fs::read_dir(drive.join("Program Files"))
+    let mut names: Vec<String> = fs::read_dir(drive.join("Program Files"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(names, ["Common Files"]);
+    names.sort();
+    assert_eq!(names, ["Accessories", "Common Files"]);
     let at_root = fs::read_dir(&drive).unwrap();
     assert!(at_root.map(|e| e.unwrap().file_name()).any(|n| n == "Program Files"));
 }
