@@ -11,6 +11,10 @@ MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,59
 MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,998
 MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -481,480
 MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,2
+MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,1
 CW_USEDEFAULT window = 22,22,502,364
 maximized window = -4,-4,644,484
 done
