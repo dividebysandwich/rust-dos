@@ -24,9 +24,9 @@ use super::resource::{
     USAGE_DEPTHSTENCIL, USAGE_RENDERTARGET,
 };
 use super::{
-    D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DERR_NOTFOUND, D3DERR_TOOMANYOPERATIONS,
-    D3DERR_UNSUPPORTEDALPHAOPERATION, D3DERR_UNSUPPORTEDCOLOROPERATION, Object, V_DEVICE8,
-    V_SWAPCHAIN8, add, object, of, state,
+    D3D_OK, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE,
+    D3DERR_NOTFOUND, D3DERR_TOOMANYOPERATIONS, D3DERR_UNSUPPORTEDALPHAOPERATION,
+    D3DERR_UNSUPPORTEDCOLOROPERATION, Object, V_DEVICE8, V_SWAPCHAIN8, add, object, of, state,
 };
 use crate::cpu::Cpu;
 use crate::win32::com;
@@ -845,10 +845,29 @@ pub fn create(
 
 // The methods.
 
-/// TestCooperativeLevel(this).
+/// TestCooperativeLevel(this): D3DERR_DEVICENOTRESET while the device is
+/// lost (`lost`), as it can be reset at once.
 pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_id(cpu, args[0]));
-    Some(D3D_OK)
+    let id = hr!(this_id(cpu, args[0]));
+    Some(if lost(cpu, id) {
+        D3DERR_DEVICENOTRESET
+    } else {
+        D3D_OK
+    })
+}
+
+/// Whether the device `id` is lost: the pixels of its back buffer went
+/// with a change of the display's mode, such as the one after a DOS
+/// program that had the screen (`ddraw::mode_again`). Present then gives
+/// D3DERR_DEVICELOST and drawing does nothing, until Reset makes the
+/// buffers again (Microsoft's Direct3D 9 documentation, "Lost Devices"
+/// and "IDirect3DDevice9::TestCooperativeLevel", Remarks).
+fn lost(cpu: &mut Cpu, id: u32) -> bool {
+    let back = get(cpu, id).and_then(|d| d.backbuffers.first().copied());
+    back.is_some_and(|back| {
+        let dd = dd_surface_of(cpu, back);
+        dd_surface::lost(cpu, dd)
+    })
 }
 
 /// GetAvailableTextureMem(this): the video memory free, as a driver
@@ -1135,6 +1154,9 @@ pub fn present_buffer(
         return Some(D3DERR_INVALIDCALL);
     };
     let back_dd = dd_surface_of(cpu, back);
+    if dd_surface::lost(cpu, back_dd) {
+        return Some(D3DERR_DEVICELOST);
+    }
     if p[PP_WINDOWED] == 0 {
         // Full screen: the flip chain goes round, at the next frame but
         // for D3DPRESENT_INTERVAL_IMMEDIATE. Flip waits for the frame

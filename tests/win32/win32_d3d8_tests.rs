@@ -1955,3 +1955,132 @@ fn a_toadforce_reports_its_own_identity_or_its_preset() {
         assert_eq!(string, expected, "{identity:?}");
     }
 }
+
+/// A full-screen Direct3D 8 program that starts the DOS program C:\\D.COM
+/// and sleeps, so that it runs: the device is lost after it, until Reset
+/// (Microsoft's Direct3D 9 documentation, "Lost Devices" and
+/// "IDirect3DDevice9::TestCooperativeLevel"). Present succeeded on
+/// surfaces that had no pixels, or failed as an invalid call, and nothing
+/// told the program to reset the device: its picture stayed black.
+#[test]
+fn a_direct3d_8_device_is_lost_after_a_dos_program() {
+    const KERNEL32: (&str, &[&str]) = ("KERNEL32.DLL", &["CreateProcessA", "Sleep"]);
+    const DEV_TEST_COOPERATIVE_LEVEL: u32 = 3;
+    const DEV_RESET: u32 = 14;
+    const DEV_PRESENT: u32 = 15;
+    const DEV_GET_BACK_BUFFER: u32 = 16;
+    const DEV_CLEAR: u32 = 36;
+    const RELEASE: u32 = 2;
+    const SURFACE_LOCK_RECT: u32 = 9;
+    const SURFACE_UNLOCK_RECT: u32 = 10;
+    const D3DCLEAR_TARGET: u32 = 1;
+    const D3DPRESENTFLAG_LOCKABLE_BACKBUFFER: u32 = 1;
+    const D3DERR_DEVICELOST: u32 = 0x8876_0868;
+    const D3DERR_DEVICENOTRESET: u32 = 0x8876_0869;
+    const LINE: u32 = 0x800;
+    const STARTUP: u32 = 0x810;
+    const PROCESS: u32 = 0x860;
+    const BACK: u32 = 0x880;
+    const LOCKED_RECT: u32 = 0x884;
+    const PIXEL: u32 = 0x890;
+    let mut d = vec![0u8; DATA_SIZE];
+    d[CLASS as usize..CLASS as usize + 7].copy_from_slice(b"Static\0");
+    d[LINE as usize..LINE as usize + 9].copy_from_slice(b"C:\\D.COM\0");
+    put32(&mut d, STARTUP, 68);
+    for (i, v) in [640, 480, D3DFMT_R5G6B5, 1, 0, D3DSWAPEFFECT_DISCARD]
+        .into_iter()
+        .enumerate()
+    {
+        put32(&mut d, PRESENT + 4 * i as u32, v);
+    }
+    put32(&mut d, PRESENT + 40, D3DPRESENTFLAG_LOCKABLE_BACKBUFFER);
+    let (exe, data) = program(&[USER32, D3D8, KERNEL32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut window = [Arg::I(0); 12];
+        window[1] = Arg::At(CLASS);
+        window[2] = Arg::At(CLASS);
+        window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
+        window[6] = Arg::I(640);
+        window[7] = Arg::I(480);
+        window[10] = Arg::I(0x40_0000);
+        c.api(a, l, CREATE_WINDOW, &window)?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        a.mov(dword_ptr(l.at(PRESENT + 24)), eax)?;
+        c.api(a, l, DIRECT3D_CREATE8, &[Arg::I(D3D_SDK_VERSION)])?;
+        a.mov(dword_ptr(l.at(D3D)), eax)?;
+        let create = [
+            Arg::I(0),
+            Arg::I(D3DDEVTYPE_HAL),
+            Arg::Val(HWND),
+            Arg::I(D3DCREATE_SOFTWARE_VERTEXPROCESSING),
+            Arg::At(PRESENT),
+            Arg::At(DEVICE),
+        ];
+        c.com(a, l, D3D, D3D8_CREATE_DEVICE, &create)?;
+        let clear = |a: &mut CodeAssembler, c: &mut Calls, color: u32| {
+            let mut args = [Arg::I(0); 6];
+            args[2] = Arg::I(D3DCLEAR_TARGET);
+            args[3] = Arg::I(color);
+            c.com(a, l, DEVICE, DEV_CLEAR, &args)
+        };
+        // LockRect and UnlockRect of the back buffer, whose first pixel
+        // is left at PIXEL.
+        let lock = |a: &mut CodeAssembler, c: &mut Calls| {
+            let back = [Arg::I(0), Arg::I(0), Arg::At(BACK)];
+            c.com(a, l, DEVICE, DEV_GET_BACK_BUFFER, &back)?;
+            let rect = [Arg::At(LOCKED_RECT), Arg::I(0), Arg::I(0)];
+            c.com(a, l, BACK, SURFACE_LOCK_RECT, &rect)?;
+            a.mov(eax, dword_ptr(l.at(LOCKED_RECT + 4)))?;
+            a.movzx(eax, word_ptr(eax))?;
+            a.mov(dword_ptr(l.at(PIXEL)), eax)?;
+            c.com(a, l, BACK, SURFACE_UNLOCK_RECT, &[])?;
+            c.com(a, l, BACK, RELEASE, &[])
+        };
+        let present = [Arg::I(0); 4];
+        clear(a, &mut c, 0xFFFF_0000)?;
+        c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        let mut child = [Arg::I(0); 10];
+        child[1] = Arg::At(LINE);
+        child[8] = Arg::At(STARTUP);
+        child[9] = Arg::At(PROCESS);
+        c.api(a, l, 2, &child)?;
+        c.api(a, l, 3, &[Arg::I(10)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        clear(a, &mut c, 0xFFFF_0000)?;
+        lock(a, &mut c)?;
+        c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
+        c.com(a, l, DEVICE, DEV_RESET, &[Arg::At(PRESENT)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        clear(a, &mut c, 0xFF00_FF00)?;
+        lock(a, &mut c)?;
+        c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("d3d8_dos_child", exe);
+    // mov ax,4C05h; int 21h
+    let child = [0xB8, 0x05, 0x4C, 0xCD, 0x21];
+    std::fs::write("target/test_win32_d3d/d3d8_dos_child/D.COM", child).unwrap();
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 23);
+    // The last Present's picture is on the screen a frame later.
+    for _ in 0..40 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
+    }
+    cpu.bus.sync_display();
+    let (w, h) = rust_dos::video::frame_size(&cpu.bus);
+    let mut frame = rust_dos::video::Frame::new(w, h);
+    rust_dos::video::render_screen(&mut frame, &cpu.bus);
+    let middle = (h / 2 * w + w / 2) as usize * 4;
+    let shown = ((w, h), frame.rgba[middle..middle + 3].to_vec());
+    assert_eq!(r[2..6], [0; 4], "CreateDevice to TestCooperativeLevel");
+    assert_eq!(r[6], 1, "CreateProcessA");
+    assert_eq!(r[8], D3DERR_DEVICENOTRESET, "{shown:?}: {r:X?}");
+    assert_eq!(r[9..13], [0; 4], "Clear to UnlockRect of a lost device: {r:X?}");
+    assert_eq!(r[14], D3DERR_DEVICELOST, "Present of a lost device");
+    assert_eq!(r[15..21], [0; 6], "Reset to UnlockRect: {r:X?}");
+    assert_eq!(r[22], 0, "Present: {r:X?}");
+    assert_eq!(peek(&cpu, data + PIXEL), 0x07E0, "green");
+    assert_eq!(shown, ((640, 480), vec![0, 255, 0]), "the picture");
+}

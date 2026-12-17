@@ -1759,6 +1759,25 @@ impl crate::savestate::State for Lost {
     }
 }
 
+/// Whether the surface `id` is lost.
+pub fn lost(cpu: &mut Cpu, id: u32) -> bool {
+    state(cpu).surface(id).is_some_and(|s| s.lost.get())
+}
+
+/// Give the lost surface `id` system memory of its own for a lock, and
+/// leave it lost: what is written there is never drawn. The surface, or
+/// None if there is no room.
+pub fn stand_in_memory(cpu: &mut Cpu, id: u32) -> Option<Surface> {
+    let s = state(cpu).surface(id).cloned()?;
+    if s.memory != MEM_NONE {
+        return Some(s);
+    }
+    let bits = crate::win32::kernel32::alloc_pages(cpu, s.size())?;
+    let s = surface(cpu, id)?;
+    (s.memory, s.bits, s.owns_bits) = (MEM_SYSTEM, bits, true);
+    Some(s.clone())
+}
+
 /// The surface `id` is lost, or has its pixels again. Every process's
 /// cache of IsLost's answers is emptied when that changes.
 pub(super) fn set_lost(cpu: &mut Cpu, id: u32, lost: bool) {
