@@ -5648,8 +5648,7 @@ fn attached_levels_are_counted_up_to_the_top() {
 
 /// Windows knows an attached level by the interface that it was attached
 /// with: by another one of the same level it is refused as any second
-/// level, and can't be detached. The IDirectDrawSurface of the mipmap
-/// above doesn't detach one that its IDirectDrawSurface4 attached.
+/// level, and can't be detached.
 #[test]
 fn an_attached_level_is_known_by_its_interface() {
     let made = [
@@ -5668,11 +5667,10 @@ fn an_attached_level_is_known_by_its_interface() {
         On::AttachBy4(0, 1),
         On::Attach(0, 1),
         On::Detach(0, 1),
-        On::DetachBy4(0, 1),
     ];
     let (r, _) = attach_calls("attached_interface", &made, &calls);
     let first = [0, 0, refused, 0, not_there, 0];
-    let fourth = [0, 0, 0, attached, refused, not_there, 0, not_there];
+    let fourth = [0, 0, 0, attached, refused, not_there];
     assert_eq!(r, [&first[..], &fourth].concat());
 }
 

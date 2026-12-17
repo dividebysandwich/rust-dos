@@ -2336,8 +2336,10 @@ pub fn delete_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .surface(other_id)
         .is_some_and(|b| b.caps[0] & DDSCAPS_MIPMAP != 0);
     // The first version's interface doesn't find a level that a program
-    // attached by its third or fourth one, with DirectX 8.0a (6.1 gives
-    // DDERR_INVALIDPARAMS).
+    // attached by the third or fourth ones of both surfaces, with DirectX
+    // 8.0a (6.1 gives DDERR_INVALIDPARAMS). No log has a level's third or
+    // fourth attached by the first one of the mipmap above: it goes by
+    // the level's here.
     let hidden = vtable == V_SURFACE1 && matches!(other_vtable, V_SURFACE3 | V_SURFACE4);
     let linked = |&link: &(u32, u32)| {
         let found = || (link.1 == 0 || !hidden) && attached_by(st, link, other);

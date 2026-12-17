@@ -296,8 +296,8 @@ pub fn execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Execute's error for the error `e` of a TEXTURELOAD's load, which ends
-/// the buffer there: Windows 98 SE does so for levels of two formats and
-/// for a destination without a palette
+/// the buffer there: Windows 98 SE does so for levels of two formats in
+/// system memory and for a destination without a palette
 /// (`fixtures/probe-ddraw-attach-mipmap/`, ddmip7.c). None where the
 /// probe has no answer: the buffer goes on.
 fn load_stops(e: u32) -> Option<u32> {
