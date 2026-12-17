@@ -314,9 +314,8 @@ pub fn xbrz_sources(pass: XbrzPass, glsl: Glsl) -> (String, String) {
 /// tube has a colour mask as `u_mask` (1 or 0, for a monochrome tube),
 /// how far it bends as `u_curvature` (`Shader::curvature`), how much it
 /// glows as `u_glow` (`Shader::glow`), the texels a CRT line spans as
-/// `u_line` (`line_scale`) and whether an upscaler made those texels as
-/// `u_upscaled`, and read a mipmap of the frame. The fragment shader
-/// writes `o_color`.
+/// `u_line` (`line_scale`), and read a mipmap of the frame. The fragment
+/// shader writes `o_color`.
 pub fn sources(shader: Shader, glsl: Glsl) -> (String, String) {
     let preamble = glsl.preamble();
     let fragment = match shader.look() {
@@ -324,6 +323,15 @@ pub fn sources(shader: Shader, glsl: Glsl) -> (String, String) {
         Some(look) => format!("{}{}{}", preamble, look.defines(), CRT),
     };
     (format!("{}{}", preamble, VERTEX), fragment)
+}
+
+/// The sources of a CRT look that reads an upscaler's 2x picture, or None
+/// without a look. A program of its own keeps that work out of the looks
+/// that draw the frame itself.
+pub fn upscaled_look_sources(shader: Shader, glsl: Glsl) -> Option<(String, String)> {
+    let (preamble, look) = (glsl.preamble(), shader.look()?);
+    let fragment = format!("{preamble}#define UPSCALED\n{}{CRT}", look.defines());
+    Some((format!("{preamble}{VERTEX}"), fragment))
 }
 
 /// Texels of the frame per CRT line (`u_line`): the 3dfx OpenGL size when its picture is drawn, else 1.
@@ -499,6 +507,9 @@ mod tests {
             ];
             for (name, (vertex, fragment)) in Shader::ALL.into_iter()
                 .map(|shader| (shader.name(), sources(shader, glsl)))
+                .chain(Shader::ALL.into_iter().filter_map(|shader| {
+                    Some((shader.name(), upscaled_look_sources(shader, glsl)?))
+                }))
                 .chain(passes)
             {
                 for (stage, source) in [("vert", vertex), ("frag", fragment)] {

@@ -534,7 +534,6 @@ function makeGlScreen() {
       curvature: gl.getUniformLocation(program, 'u_curvature'),
       glow: gl.getUniformLocation(program, 'u_glow'),
       line: gl.getUniformLocation(program, 'u_line'),
-      upscaled: gl.getUniformLocation(program, 'u_upscaled'),
       overlay: gl.getUniformLocation(program, 'u_overlay_enabled'),
       unflipped: gl.getUniformLocation(program, 'u_unflipped'),
       sharp: gl.getUniformLocation(program, 'u_sharp'),
@@ -544,7 +543,7 @@ function makeGlScreen() {
   function program(name) {
     if (!programs.has(name)) {
       programs.set(name, compile(name));
-      if (!programs.get(name) && !gl.isContextLost() && !name.startsWith('xbrz-')) {
+      if (!programs.get(name) && !gl.isContextLost() && !name.includes('-')) {
         toast(`The ${name} shader doesn't work in this browser.`, 'warn');
       }
     }
@@ -811,6 +810,10 @@ function makeGlScreen() {
         } : null;
         if (!xbrzCache) console.warn('xBRZ cache unavailable; using the direct shader');
       }
+      // The look's program for the upscaler's picture.
+      if (upscaler !== 'none' && look !== 'none' && xbrzCache && !program(`${look}-upscaled`)) {
+        dropXbrzCache('drawing without the upscaler');
+      }
       filter();
     },
 
@@ -901,6 +904,7 @@ function makeGlScreen() {
       if (upscaled) {
         try {
           source = composedXbrz();
+          entry = programs.get(`${look}-upscaled`);
           width *= 2;
           height *= 2;
           // As `upscaled_line` in shader.rs.
@@ -931,7 +935,6 @@ function makeGlScreen() {
       gl.uniform2f(entry.curvature, curvature[0], curvature[1]);
       gl.uniform1f(entry.glow, glow);
       gl.uniform1f(entry.line, line);
-      gl.uniform1i(entry.upscaled, upscaled ? 1 : 0);
       gl.uniform1i(entry.overlay, direct && overlayVisible ? 1 : 0);
       gl.uniform1i(entry.unflipped, 0);
       gl.uniform1i(entry.sharp, scaling === 'sharp' ? 1 : 0);

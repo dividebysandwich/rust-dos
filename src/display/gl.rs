@@ -46,7 +46,6 @@ struct Program {
     curvature: Option<glow::UniformLocation>,
     glow: Option<glow::UniformLocation>,
     line: Option<glow::UniformLocation>,
-    upscaled: Option<glow::UniformLocation>,
     overlay_enabled: Option<glow::UniformLocation>,
     unflipped: Option<glow::UniformLocation>,
     sharp: Option<glow::UniformLocation>,
@@ -90,6 +89,8 @@ pub struct GlScreen {
     fail_overlay_upload: bool,
     /// The looks compiled so far, or why one doesn't compile.
     programs: HashMap<Shader, Result<Program, String>>,
+    /// The CRT looks that read an upscaler's 2x picture.
+    upscaled_looks: HashMap<Shader, Program>,
     /// The same for the upscalers, drawn in one pass without a look where
     /// `xbrz_gpu` can't draw.
     upscalers: HashMap<Upscaler, Result<Program, String>>,
@@ -311,6 +312,7 @@ impl GlScreen {
             #[cfg(test)]
             fail_overlay_upload: false,
             programs: HashMap::from([(Shader::None, Ok(plain))]),
+            upscaled_looks: HashMap::new(),
             upscalers: HashMap::new(),
             active: Shader::None,
             upscaler: Upscaler::None,
@@ -406,7 +408,25 @@ impl GlScreen {
                 self.gl.generate_mipmap(glow::TEXTURE_2D);
             }
         }
+        self.compile_upscaled_look();
         upscales.and(result)
+    }
+
+    /// Have the program of the look that reads the upscaler's picture. A
+    /// look whose program doesn't compile goes on without the upscaler.
+    fn compile_upscaled_look(&mut self) {
+        let look = self.active;
+        if !matches!(self.xbrz_gpu, Some(Ok(_)))
+            || self.upscaler == Upscaler::None
+            || self.upscaled_looks.contains_key(&look)
+        {
+            return;
+        }
+        let Some(sources) = shader::upscaled_look_sources(look, self.glsl) else { return };
+        match compile_sources(&self.gl, self.glsl, look.name(), sources) {
+            Ok(program) => drop(self.upscaled_looks.insert(look, program)),
+            Err(error) => self.upscaler_failed(error, "drawing without the upscaler"),
+        }
     }
 
     /// Whether a picture of `native` pixels goes through the upscaler. A
@@ -915,10 +935,13 @@ impl GlScreen {
         let gl = &self.gl;
         // `select` compiled the active look, and the upscaler.
         let program = match (self.active, self.upscaler) {
-            (Shader::None, upscaler) if upscaler != Upscaler::None => self.upscalers.get(&upscaler),
-            (look, _) => self.programs.get(&look),
+            (Shader::None, upscaler) if upscaler != Upscaler::None => {
+                self.upscalers.get(&upscaler).and_then(|program| program.as_ref().ok())
+            }
+            (look, _) if upscaled => self.upscaled_looks.get(&look),
+            (look, _) => self.programs.get(&look).and_then(|program| program.as_ref().ok()),
         };
-        let Some(Ok(program)) = program else { return };
+        let Some(program) = program else { return };
         // SAFETY: see `GlScreen`.
         unsafe {
             gl.viewport(x, y, w as i32, h as i32);
@@ -930,7 +953,6 @@ impl GlScreen {
             gl.uniform_2_f32(program.curvature.as_ref(), cx, cy);
             gl.uniform_1_f32(program.glow.as_ref(), self.active.glow(self.crt));
             gl.uniform_1_f32(program.line.as_ref(), lines);
-            gl.uniform_1_i32(program.upscaled.as_ref(), upscaled as i32);
             gl.uniform_1_i32(program.overlay_enabled.as_ref(), self.xbrz_overlay_visible as i32);
             gl.uniform_1_i32(program.sharp.as_ref(), (self.filter == Filter::Sharp) as i32);
             if self.xbrz_overlay_visible {
@@ -1234,7 +1256,6 @@ fn compile_sources(
             curvature: gl.get_uniform_location(program, "u_curvature"),
             glow: gl.get_uniform_location(program, "u_glow"),
             line: gl.get_uniform_location(program, "u_line"),
-            upscaled: gl.get_uniform_location(program, "u_upscaled"),
             overlay_enabled: gl.get_uniform_location(program, "u_overlay_enabled"),
             unflipped: gl.get_uniform_location(program, "u_unflipped"),
             sharp: gl.get_uniform_location(program, "u_sharp"),

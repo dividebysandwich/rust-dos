@@ -63,9 +63,10 @@ pub fn start() {
 }
 
 /// The WebGL 2 shaders of the look (`Machine::shader`), the upscaler
-/// (`Machine::upscaler`) or the upscaler's pass `name`: vertex, then
-/// fragment. Nothing for a name that isn't one. The CRT looks read the
-/// texture's mipmap.
+/// (`Machine::upscaler`), the upscaler's pass or the look over an
+/// upscaler's picture (`crt-upscaled`) `name`: vertex, then fragment.
+/// Nothing for a name that isn't one. The CRT looks read the texture's
+/// mipmap.
 #[wasm_bindgen]
 pub fn shader_program(name: &str) -> Vec<String> {
     let pass = match name {
@@ -77,6 +78,11 @@ pub fn shader_program(name: &str) -> Vec<String> {
     if let Some(pass) = pass {
         let (vertex, fragment) = shader::xbrz_sources(pass, Glsl::Es300);
         return vec![vertex, fragment];
+    }
+    if let Some(look) = name.strip_suffix("-upscaled") {
+        let sources = Shader::parse(look)
+            .and_then(|look| shader::upscaled_look_sources(look, Glsl::Es300));
+        return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
     }
     if let Some((vertex, fragment)) =
         Upscaler::parse(name).and_then(|upscaler| shader::upscaler_sources(upscaler, Glsl::Es300))
