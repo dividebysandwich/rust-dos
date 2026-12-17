@@ -205,8 +205,11 @@ pub fn settings(
         let own_warnings = own.warnings_over(&parsed, &below_config);
         warnings.extend(own_warnings.iter().map(|w| format!("{}: {}", file.display(), w)));
         let renderer = own.renderer_over(settings.renderer);
+        let phonebook = std::mem::take(&mut settings.serial.phonebook);
         settings = Settings::from_config(&parsed);
         settings.renderer = renderer;
+        // `below` has no `[phonebook]`, which `update_text` doesn't write.
+        settings.serial.phonebook.extend(phonebook);
     }
     Ok((frontend_settings(settings), warnings))
 }
@@ -599,6 +602,24 @@ mod tests {
         let deprecated: Vec<_> = warnings.iter().filter(|w| w.contains("deprecated")).collect();
         assert_eq!(deprecated.len(), 1, "{warnings:?}");
         assert!(deprecated[0].ends_with("one line renderer=opengl"), "{warnings:?}");
+    }
+
+    /// A game with a rust-dos.conf of its own would otherwise leave the
+    /// modem without the numbers of the core's.
+    #[test]
+    fn an_overlay_keeps_the_phonebook_of_rust_dos_conf_after_its_own() {
+        let dir = scratch("overlay_phonebook");
+        let dirs = Dirs::new(dir.join("system"), dir.join("saves"));
+        fs::create_dir_all(&dirs.sys).unwrap();
+        let file = dirs.sys.join("rust-dos.conf");
+        fs::write(file, "[phonebook]\n555-0199 = base.example\n").unwrap();
+        let text = "[phonebook]\n555-0199 = own.example\n".to_string();
+        let overlay = Overlay { text, dir: dir.join("game") };
+        let (got, _) =
+            settings(&Base::load(&dirs), &Values::default(), Some(&overlay)).unwrap();
+        let addresses: Vec<_> =
+            got.serial.phonebook.iter().map(|e| e.address.as_str()).collect();
+        assert_eq!(addresses, ["own.example:23", "base.example:23"]);
     }
 
     #[test]
