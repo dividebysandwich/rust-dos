@@ -308,11 +308,30 @@ fn tokenize(src: &str) -> Vec<Token> {
                     let tag = body[..name_end].to_ascii_lowercase();
                     let attrs = parse_attrs(&body[name_end..]);
                     if !tag.is_empty() {
+                        let is_style = tag == "style" && !self_closing;
                         out.push(Token::Start {
                             tag,
                             attrs,
                             self_closing,
                         });
+                        if is_style {
+                            // Read raw CSS until `</style>` so `<!-- ... -->`
+                            // wrappers used in IE4/IE5 pages are preserved.
+                            let body_start = gt + 1;
+                            if let Some(end_rel) = find_ascii_ci(&src[body_start..], "</style") {
+                                let raw_css = &src[body_start..body_start + end_rel];
+                                let cleaned = raw_css
+                                    .trim()
+                                    .strip_prefix("<!--")
+                                    .unwrap_or(raw_css)
+                                    .trim()
+                                    .strip_suffix("-->")
+                                    .unwrap_or(raw_css);
+                                out.push(Token::Text(cleaned.to_string()));
+                                i = body_start + end_rel;
+                                continue;
+                            }
+                        }
                     }
                 }
                 i = gt + 1;

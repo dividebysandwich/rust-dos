@@ -25,6 +25,14 @@ pub struct FontSpec {
     pub underline: bool,
 }
 
+crate::state_fields!(FontSpec {
+    face,
+    px,
+    bold,
+    italic,
+    underline
+});
+
 impl Default for FontSpec {
     fn default() -> Self {
         Self {
@@ -620,19 +628,8 @@ impl<'a> FlowBuilder<'a> {
     }
 
     fn push_word(&mut self, word: &str, style: &Style) {
-        let mut font = style.font.clone();
-        let color = if style.link.is_some() {
-            if style.link_underline {
-                font.underline = true;
-            }
-            if style.color == rgb(0, 0, 0) {
-                style.link_color
-            } else {
-                style.color
-            }
-        } else {
-            style.color
-        };
+        let font = style.font.clone();
+        let color = style.color;
 
         let (_, avail) = self.bounds_at(self.y);
         let space_w = if self.pending_space && !self.line.is_empty() {
@@ -677,6 +674,20 @@ impl<'a> FlowBuilder<'a> {
             "br" => {
                 let bh = style.font.px + 3;
                 self.flush_line(Some(bh));
+                if let Some(clear) = el.attr("clear") {
+                    let c = clear.trim().to_ascii_lowercase();
+                    for f in &self.floats {
+                        let matches = match c.as_str() {
+                            "left" => !f.right,
+                            "right" => f.right,
+                            "all" | "both" => true,
+                            _ => false,
+                        };
+                        if matches && f.bottom > self.y {
+                            self.y = f.bottom;
+                        }
+                    }
+                }
             }
             "hr" => {
                 self.flush_line(None);
@@ -768,6 +779,10 @@ impl<'a> FlowBuilder<'a> {
                 if let Some(href) = el.attr("href") {
                     let target = el.attr("target").unwrap_or("").to_string();
                     child.link = Some((href.to_string(), target));
+                    child.color = style.link_color;
+                    if style.link_underline {
+                        child.font.underline = true;
+                    }
                 }
                 self.emit_nodes(&el.children, &child);
             }
@@ -877,8 +892,8 @@ impl<'a> FlowBuilder<'a> {
         }
 
         let (left, avail) = self.bounds_at(self.y);
-        let cellpadding = table.attr_i32("cellpadding").unwrap_or(0).max(0);
-        let cellspacing = table.attr_i32("cellspacing").unwrap_or(0).max(0);
+        let cellpadding = table.attr_i32("cellpadding").unwrap_or(0).clamp(0, 256);
+        let cellspacing = table.attr_i32("cellspacing").unwrap_or(0).clamp(0, 256);
         let table_bg = table.attr("bgcolor").and_then(parse_color);
         let table_bg_img = table.attr("background").filter(|s| !s.is_empty());
         let table_req_w = parse_width(table.attr("width"), avail);
@@ -960,24 +975,30 @@ impl<'a> FlowBuilder<'a> {
                 fixed_col[c.col] = true;
             }
         }
-        let spacing_total = cellspacing * (num_cols as i32 + 1);
+        let spacing_total = cellspacing.saturating_mul(num_cols as i32 + 1);
         let target_w = table_req_w.unwrap_or(avail);
-        let fixed_sum: i32 = col_widths.iter().sum();
+        let fixed_sum: i32 = col_widths.iter().fold(0i32, |a, &b| a.saturating_add(b));
         let unfixed = fixed_col.iter().filter(|&&f| !f).count();
         if unfixed > 0 {
-            let rem = (target_w - spacing_total - fixed_sum).max(unfixed as i32 * 24);
+            let rem = target_w
+                .saturating_sub(spacing_total)
+                .saturating_sub(fixed_sum)
+                .max(unfixed as i32 * 24);
             let each = rem / unfixed as i32;
             for i in 0..num_cols {
                 if !fixed_col[i] {
                     col_widths[i] = each;
                 }
             }
-        } else if table_req_w.is_some() && fixed_sum + spacing_total < target_w {
+        } else if table_req_w.is_some() && fixed_sum.saturating_add(spacing_total) < target_w {
             // Distribute any extra requested table width proportionally.
-            let extra = target_w - (fixed_sum + spacing_total);
-            col_widths[num_cols - 1] += extra;
+            let extra = target_w.saturating_sub(fixed_sum.saturating_add(spacing_total));
+            col_widths[num_cols - 1] = col_widths[num_cols - 1].saturating_add(extra);
         }
-        let total_w = col_widths.iter().sum::<i32>() + spacing_total;
+        let total_w = col_widths
+            .iter()
+            .fold(0i32, |a, &b| a.saturating_add(b))
+            .saturating_add(spacing_total);
 
         // Place table horizontally.
         let table_x = if is_float_right {
@@ -1030,11 +1051,11 @@ impl<'a> FlowBuilder<'a> {
         // Compute row heights.
         let mut row_heights: Vec<i32> = rows
             .iter()
-            .map(|r| r.attr_i32("height").unwrap_or(0).max(0))
+            .map(|r| r.attr_i32("height").unwrap_or(0).clamp(0, 16_384))
             .collect();
         for (i, c) in cells.iter().enumerate() {
-            let need = laid[i].content_h + cellpadding * 2;
-            let cell_h_attr = c.el.attr_i32("height").unwrap_or(0);
+            let need = laid[i].content_h.saturating_add(cellpadding * 2);
+            let cell_h_attr = c.el.attr_i32("height").unwrap_or(0).clamp(0, 16_384);
             let req = need.max(cell_h_attr);
             if c.rowspan == 1 {
                 row_heights[c.row] = row_heights[c.row].max(req);
@@ -1212,12 +1233,12 @@ fn collect_rows<'a>(nodes: &'a [Node], out: &mut Vec<&'a Element>) {
 fn parse_width(attr: Option<&str>, avail: i32) -> Option<i32> {
     let raw = attr?.trim();
     if let Some(pct) = raw.strip_suffix('%') {
-        let p = pct.trim().parse::<i32>().ok()?.clamp(1, 100);
-        return Some((avail * p / 100).max(8));
+        let p = pct.trim().parse::<i64>().ok()?.clamp(1, 100);
+        return Some(((avail as i64 * p / 100) as i32).clamp(8, 16_384));
     }
     let digits: String = raw.chars().take_while(|c| c.is_ascii_digit()).collect();
     let px = digits.parse::<i32>().ok()?;
-    Some(px.max(1))
+    Some(px.clamp(1, 16_384))
 }
 
 fn parse_halign(s: &str, default: HAlign) -> HAlign {

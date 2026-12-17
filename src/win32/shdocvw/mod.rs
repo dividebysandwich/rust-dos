@@ -311,6 +311,8 @@ struct WebBrowser {
     view_advise_sink: u32,
     view_advise_aspects: u32,
     view_advise_advf: u32,
+    /// Owned GDI HFONT handles persisted so save-state reload can free them.
+    owned_fonts: Vec<u32>,
     // Non-saved caches rebuilt lazily on paint.
     doc: Option<html::Document>,
     layout: Option<render::Layout>,
@@ -360,7 +362,8 @@ crate::state_fields!(WebBrowser {
     ole_advise_sinks,
     view_advise_sink,
     view_advise_aspects,
-    view_advise_advf
+    view_advise_advf,
+    owned_fonts
 } skip {
     doc,
     layout,
@@ -628,7 +631,7 @@ fn release_slot(cpu: &mut Cpu, slot: usize) -> Option<u32> {
             com::free_interface(cpu, p);
         }
     }
-    for &fh in b.fonts.values() {
+    for &fh in &b.owned_fonts {
         if fh != 0 {
             gdi32::delete_object(cpu, &[fh]);
         }
@@ -820,6 +823,9 @@ fn wb_get_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let s = alloc_bstr(cpu, "HTML Document");
+    if s == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
     cpu.bus.guest_write_32(args[1], s);
     Some(S_OK)
 }
@@ -829,6 +835,9 @@ fn wb_get_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let s = alloc_bstr(cpu, "Microsoft Web Browser Control");
+    if s == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
     cpu.bus.guest_write_32(args[1], s);
     Some(S_OK)
 }
@@ -838,6 +847,9 @@ fn wb_get_empty_bstr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let s = alloc_bstr(cpu, "");
+    if s == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
     cpu.bus.guest_write_32(args[1], s);
     Some(S_OK)
 }
@@ -1005,6 +1017,9 @@ fn wb_get_location_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         })
         .unwrap_or_default();
     let s = alloc_bstr(cpu, &title);
+    if s == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
     cpu.bus.guest_write_32(args[1], s);
     Some(S_OK)
 }
@@ -1020,6 +1035,9 @@ fn wb_get_location_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .map(|b| b.url.clone())
         .unwrap_or_default();
     let s = alloc_bstr(cpu, &url);
+    if s == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
     cpu.bus.guest_write_32(args[1], s);
     Some(S_OK)
 }
@@ -1761,6 +1779,9 @@ fn navigate_to(cpu: &mut Cpu, slot: usize, raw_url: &str, push_history: bool) ->
         .map(|b| b.url.clone())
         .unwrap_or_default();
     let resolved = resolve_url(&base_url, raw_url);
+    if resolved.to_ascii_lowercase().starts_with("javascript:") {
+        return Some(S_OK);
+    }
     load_document(cpu, slot, &resolved);
 
     let (hwnd, sinks) = {
@@ -1826,11 +1847,13 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
         || lower.starts_with("mailto:")
     {
         let page = format!(
-            "<html><head><title>Offline</title></head>\
-             <body bgcolor=\"#ffffff\" text=\"#000000\">\
-             <font face=\"Arial\" size=\"3\"><b>Page unavailable offline</b></font><br><br>\
-             <font face=\"Arial\" size=\"2\">The requested network address is not reachable in offline mode:<br><br>{}</font>\
-             </body></html>",
+            concat!(
+                "<html><head><title>Offline</title></head>",
+                "<body bgcolor=\"#ffffff\" text=\"#000000\">",
+                "<font face=\"Arial\" size=\"3\"><b>Page unavailable offline</b></font><br><br>",
+                "<font face=\"Arial\" size=\"2\">The requested network address is not reachable ",
+                "in offline mode:<br><br>{}</font></body></html>",
+            ),
             escape_html(url)
         );
         (html::parse(&page, |_| None), None)
@@ -1882,9 +1905,12 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
     }
 
     let old_fonts = browser(cpu, slot)
-        .map(|b| std::mem::take(&mut b.fonts))
+        .map(|b| {
+            b.fonts.clear();
+            std::mem::take(&mut b.owned_fonts)
+        })
         .unwrap_or_default();
-    for &fh in old_fonts.values() {
+    for fh in old_fonts {
         if fh != 0 {
             gdi32::delete_object(cpu, &[fh]);
         }
@@ -1958,7 +1984,11 @@ fn url_to_win_path(url: &str) -> String {
     let lower = no_query.to_ascii_lowercase();
     let stripped = if lower.starts_with("file:") {
         let rest = no_query[5..].trim_start_matches('/');
-        if rest.len() >= 10 && rest[..10].eq_ignore_ascii_case("localhost/") {
+        if rest
+            .as_bytes()
+            .get(..10)
+            .is_some_and(|b| b.eq_ignore_ascii_case(b"localhost/"))
+        {
             &rest[10..]
         } else {
             rest
@@ -2104,7 +2134,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 1 => b.scroll_y + line,
                 2 => b.scroll_y - vh.max(line),
                 3 => b.scroll_y + vh.max(line),
-                4 | 5 => (wp >> 16) as i16 as i32,
+                4 | 5 => (wp >> 16) as u16 as i32,
                 6 => 0,
                 7 => max_y,
                 _ => b.scroll_y,
@@ -2133,7 +2163,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 1 => b.scroll_x + line,
                 2 => b.scroll_x - vw.max(line),
                 3 => b.scroll_x + vw.max(line),
-                4 | 5 => (wp >> 16) as i16 as i32,
+                4 | 5 => (wp >> 16) as u16 as i32,
                 6 => 0,
                 7 => max_x,
                 _ => b.scroll_x,
@@ -2248,7 +2278,8 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if let Some(href) = href {
                 return navigate_to(cpu, slot, &href, true);
             }
-            Some(0)
+            // Focus the browser child window so arrow/PageUp/PageDown keys work.
+            task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0)
         }
         _ => defwnd::def_window_proc(cpu, args),
     }
@@ -2383,14 +2414,28 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         // Step 0: If already active, show and optionally UI-activate; else
         // QueryInterface(client_site, IID_IOleInPlaceSite, &out).
         0 => {
-            let (existing, existing_ip) =
-                browser(cpu, slot).map_or((0, 0), |b| (b.hwnd, b.in_place_site));
-            if existing != 0 {
+            let existing = browser(cpu, slot).map(|b| {
+                (
+                    b.hwnd,
+                    b.in_place_site,
+                    b.rect_left,
+                    b.rect_top,
+                    (b.rect_right - b.rect_left).max(0),
+                    (b.rect_bottom - b.rect_top).max(0),
+                )
+            });
+            if let Some((hwnd, existing_ip, l, top, w, h)) = existing
+                && hwnd != 0
+            {
                 t.set(5, existing_ip);
                 if let Some(b) = browser(cpu, slot) {
                     b.visible = true;
                 }
-                return Next::call(user32_fn(cpu, "ShowWindow"), &[existing, SW_SHOW], 6);
+                return Next::call(
+                    user32_fn(cpu, "MoveWindow"),
+                    &[hwnd, l as u32, top as u32, w as u32, h as u32, 1],
+                    11,
+                );
             }
             if site == 0 {
                 return create_or_show_window(cpu, t, slot, fallback_parent, 5);
@@ -2481,7 +2526,7 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         // Step 5: RegisterClassA returned; create window if it succeeded.
         5 => {
             if value == 0 && !state(cpu).class_registered {
-                return Next::Done(E_FAIL);
+                return fail_activate(cpu, slot, in_place);
             }
             state(cpu).class_registered = true;
             let existing = browser(cpu, slot).map_or(0, |b| b.hwnd);
@@ -2532,7 +2577,7 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
             };
             if hwnd == 0 {
-                return Next::Done(E_FAIL);
+                return fail_activate(cpu, slot, in_place);
             }
             if ui_activate != 0
                 && in_place != 0
@@ -2541,6 +2586,22 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return Next::call(m, &[in_place], 7);
             }
             Next::call(user32_fn(cpu, "InvalidateRect"), &[hwnd, 0, 1], 8)
+        }
+        11 => {
+            let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
+            if hwnd != 0 {
+                Next::call(user32_fn(cpu, "ShowWindow"), &[hwnd, SW_SHOW], 6)
+            } else {
+                Next::Done(S_OK)
+            }
+        }
+        12 => {
+            if in_place != 0
+                && let Some(rel) = ole32::method(cpu, in_place, 2)
+            {
+                return Next::call(rel, &[in_place], 10);
+            }
+            Next::Done(E_FAIL)
         }
         7 => {
             let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
@@ -2614,9 +2675,10 @@ fn create_or_show_window(
 fn move_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let hwnd = t.var(1);
     let show = t.var(2);
-    let do_move = t.var(3);
+    let mode = t.var(3);
     match t.step {
-        0 if do_move != 0 => Next::call(
+        0 if mode == 2 => Next::call(user32_fn(cpu, "SetFocus"), &[hwnd], 2),
+        0 if mode != 0 => Next::call(
             user32_fn(cpu, "MoveWindow"),
             &[hwnd, t.var(4), t.var(5), t.var(6), t.var(7), 1],
             1,
@@ -2624,6 +2686,21 @@ fn move_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         0 | 1 => Next::call(user32_fn(cpu, "ShowWindow"), &[hwnd, show], 2),
         _ => Next::Done(S_OK),
     }
+}
+
+fn fail_activate(cpu: &mut Cpu, slot: usize, in_place: u32) -> Next {
+    if let Some(b) = browser(cpu, slot) {
+        b.in_place_site = 0;
+    }
+    if in_place != 0 {
+        if let Some(m) = ole32::method(cpu, in_place, 11) {
+            return Next::call(m, &[in_place], 12);
+        }
+        if let Some(rel) = ole32::method(cpu, in_place, 2) {
+            return Next::call(rel, &[in_place], 10);
+        }
+    }
+    Next::Done(E_FAIL)
 }
 
 fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -2657,8 +2734,15 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         b.scroll_y,
                     )
                 });
-                if let Some((Some(doc), images, mut fonts, mut layout, needs_layout, sx, sy)) =
-                    taken
+                if let Some((
+                    Some(doc),
+                    images,
+                    mut fonts,
+                    mut layout,
+                    needs_layout,
+                    mut sx,
+                    mut sy,
+                )) = taken
                 {
                     if needs_layout {
                         layout = Some(render::layout_document(
@@ -2666,6 +2750,10 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         ));
                     }
                     if let Some(ref l) = layout {
+                        let max_x = (l.width - vw).max(0);
+                        let max_y = (l.height - vh).max(0);
+                        sx = sx.clamp(0, max_x);
+                        sy = sy.clamp(0, max_y);
                         render::paint_layout(
                             cpu,
                             hdc,
@@ -2681,12 +2769,17 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                             },
                         );
                     }
+                    let mut owned: Vec<u32> = fonts.values().copied().collect();
+                    owned.sort_unstable();
                     if let Some(b) = browser(cpu, slot) {
                         b.doc = Some(doc);
                         b.images = images;
                         b.fonts = fonts;
+                        b.owned_fonts = owned;
                         b.layout = layout;
                         b.layout_width = vw;
+                        b.scroll_x = sx;
+                        b.scroll_y = sy;
                     }
                 } else if let Some((_, images, fonts, layout, _, _, _)) = taken {
                     // Empty browser: fill white.
@@ -2770,18 +2863,17 @@ fn write_scroll_struct(cpu: &mut Cpu, (max, page, pos): (i32, i32, i32), at: u32
     cpu.bus.guest_write_32(at + 24, 0);
 }
 
-fn write_scroll_info(cpu: &mut Cpu, slot: usize, hwnd: u32, bar: u32, at: u32) {
-    let params = scroll_params(cpu, slot, hwnd, bar);
-    write_scroll_struct(cpu, params, at);
-}
-
 fn scroll_update_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let slot = t.var(1) as usize;
     let hwnd = t.var(2);
     let repaint = t.var(3);
     match t.step {
         0 => {
-            write_scroll_info(cpu, slot, hwnd, SB_VERT, t.scratch + S_BUF);
+            let params = scroll_params(cpu, slot, hwnd, SB_VERT);
+            if let Some(b) = browser(cpu, slot) {
+                b.last_vscroll = Some(params);
+            }
+            write_scroll_struct(cpu, params, t.scratch + S_BUF);
             Next::call(
                 user32_fn(cpu, "SetScrollInfo"),
                 &[hwnd, SB_VERT, t.scratch + S_BUF, 1],
@@ -2789,7 +2881,11 @@ fn scroll_update_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             )
         }
         1 => {
-            write_scroll_info(cpu, slot, hwnd, SB_HORZ, t.scratch + S_BUF);
+            let params = scroll_params(cpu, slot, hwnd, SB_HORZ);
+            if let Some(b) = browser(cpu, slot) {
+                b.last_hscroll = Some(params);
+            }
+            write_scroll_struct(cpu, params, t.scratch + S_BUF);
             Next::call(
                 user32_fn(cpu, "SetScrollInfo"),
                 &[hwnd, SB_HORZ, t.scratch + S_BUF, 1],
@@ -2964,6 +3060,11 @@ mod tests {
             resolve_local_path("C:\\Games\\Links", "/img/a.gif?cache=1"),
             "C:\\img\\a.gif"
         );
+        // Non-ASCII UTF-8 bytes at byte index 10 must not panic.
+        assert_eq!(
+            url_to_win_path("file:///C:/Grußkarten/index.htm"),
+            "C:\\Grußkarten\\index.htm"
+        );
     }
 
     #[test]
@@ -2974,10 +3075,12 @@ mod tests {
             var s = "Gr\üße";
             var s;
             s += "!";
-            document.write(s);
+            var n = 2;
+            while (n-->0) { s += "."; }
+            if (n === -1) document.write(s);
             -->
         "#;
-        assert_eq!(engine.eval(js), "Grüße!");
+        assert_eq!(engine.eval(js), "Grüße!..");
 
         // String doubling loop stays bounded and cannot OOM.
         let mut bounded = script::Engine::new();
@@ -3019,5 +3122,15 @@ mod tests {
         assert!(rendered.contains("OK"));
         assert!(!rendered.contains("BAD1"));
         assert!(!rendered.contains("BAD2"));
+        // `<style><!-- ... --></style>` preserves CSS rules.
+        let css_html = r#"
+            <html><head>
+            <style type="text/css"><!--
+                a:link { text-decoration: none }
+            --></style>
+            </head><body><a href="x.htm">X</a></body></html>
+        "#;
+        let css_doc = html::parse(css_html, |_| None);
+        assert!(!css_doc.link_underline);
     }
 }

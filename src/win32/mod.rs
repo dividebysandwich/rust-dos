@@ -510,6 +510,7 @@ pub struct Process {
     d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
     /// Its XML documents and their nodes' objects (MSXML.DLL).
     msxml: crate::savestate::Since<{ msxml::SAVED }, msxml::State>,
+    /// The process's WebBrowser ActiveX controls (shdocvw/mod.rs).
     shdocvw: crate::savestate::Since<{ shdocvw::SAVED }, shdocvw::State>,
     /// The game fix whose code a copy protection decrypts after the
     /// program starts (`game_fixes::Kind::Win32Decrypted`), until it is

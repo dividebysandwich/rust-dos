@@ -573,20 +573,28 @@ enum Tok {
 fn tokenize(src: &str) -> Vec<Tok> {
     let bytes = src.as_bytes();
     let mut i = 0;
+    let mut at_line_start = true;
     let mut out = Vec::new();
     while i < bytes.len() {
         let b = bytes[i];
+        if b == b'\n' || b == b'\r' {
+            at_line_start = true;
+            i += 1;
+            continue;
+        }
         if b.is_ascii_whitespace() {
             i += 1;
             continue;
         }
-        // HTML comment markers inside `<script>` (`<!--` and `-->`).
-        if bytes[i..].starts_with(b"<!--") || bytes[i..].starts_with(b"-->") {
+        // HTML comment markers inside `<script>`: `<!--` anywhere, `-->` only
+        // at start of line so `while (n-->0)` still parses as `--` and `>`.
+        if bytes[i..].starts_with(b"<!--") || (at_line_start && bytes[i..].starts_with(b"-->")) {
             while i < bytes.len() && bytes[i] != b'\n' {
                 i += 1;
             }
             continue;
         }
+        at_line_start = false;
         if bytes[i..].starts_with(b"//") {
             while i < bytes.len() && bytes[i] != b'\n' {
                 i += 1;
@@ -645,6 +653,21 @@ fn tokenize(src: &str) -> Vec<Tok> {
                 i += 1;
             }
             out.push(Tok::Ident(src[start..i].to_string()));
+            continue;
+        }
+        let three = if i + 2 < bytes.len() {
+            &bytes[i..i + 3]
+        } else {
+            &[]
+        };
+        if three == b"===" {
+            out.push(Tok::EqEq);
+            i += 3;
+            continue;
+        }
+        if three == b"!==" {
+            out.push(Tok::BangEq);
+            i += 3;
             continue;
         }
         let two = if i + 1 < bytes.len() {
