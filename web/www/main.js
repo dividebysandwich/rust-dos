@@ -812,7 +812,7 @@ function makeGlScreen() {
       }
       // The look's program for the upscaler's picture.
       if (upscaler !== 'none' && look !== 'none' && xbrzCache && !program(`${look}-upscaled`)) {
-        dropXbrzCache('drawing without the upscaler');
+        dropXbrzCache('drawing without the upscaler', `the ${look} shader for its picture doesn't compile`);
       }
       filter();
     },
