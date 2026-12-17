@@ -385,10 +385,11 @@ impl DesktopSize {
     /// which doesn't change the screen's size. A game that fills the
     /// screen only in a 640x480 window sets `win32_desktop=640x480`.
     ///
-    /// Under Windows 95 this departs from a fresh install on purpose
-    /// (#4363, the maintainers' choice): Windows 95 OSR2.5 starts at
-    /// 640x480, and gives a program the same 800x600 as here once the
-    /// screen is set to it (fixtures/probe-desktop-size).
+    /// This departs from a fresh install on purpose, a maintainer's
+    /// choice (#4363 for Windows 95, #4081 for 98 and 98 SE): Windows 95
+    /// OSR2.5 and 98 SE start at 640x480 (fixtures/probe-desktop-size,
+    /// fixtures/probe-display-dpi-registry), and Windows 95 gives a
+    /// program the same 800x600 as here once the screen is set to it.
     pub const fn for_version(version: WindowsVersion) -> Self {
         match version {
             WindowsVersion::Win95 | WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,

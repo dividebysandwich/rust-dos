@@ -9,21 +9,46 @@ start GetSystemMetrics(SM_CXMAXTRACK) = 652
 start GetSystemMetrics(SM_CYMAXTRACK) = 492
 start SPI_GETWORKAREA = 0,0,640,452
 start GetDeviceCaps HORZRES 640 VERTRES 480 BITSPIXEL 8
-start EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) = 1: 17280x4294951332 16384 bits
+start GetDeviceCaps HORZSIZE 169 VERTSIZE 127 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+start EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 148 fields 001c0000 16212x4294951332 0 bits 0 Hz
+start EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 148 fields 001c0000 16212x4294951332 0 bits 0 Hz
+start EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 148 fields 001c0000 16212x4294951332 0 bits 0 Hz
+start EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 148 fields 001c0000 768x17309 17712 bits 0 Hz
+start desktop window = 0,0,640,480
+start desktop client = 0,0,640,480
+start DirectDraw GetDisplayMode = 00000000: 640x480 8 bits
 start Resolution: REG_SZ "640,480"
 start BitsPerPixel: REG_SZ "8"
 start Resolution: REG_SZ "640,480"
 start CW_USEDEFAULT window = 44,44,524,365
 start maximized window = -4,-4,644,456
-start win16: WinExec 9758
+start win16: WinExec 9422
 start win16: GetVersion = 070a5f03
 start win16: GetSystemMetrics(SM_CXSCREEN) = 640
 start win16: GetSystemMetrics(SM_CYSCREEN) = 480
 start win16: GetSystemMetrics(SM_CXFULLSCREEN) = 640
 start win16: GetSystemMetrics(SM_CYFULLSCREEN) = 432
 start win16: GetDeviceCaps HORZRES 640 VERTRES 480
+start win16: GetDeviceCaps HORZSIZE 169 VERTSIZE 127 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+start win16: desktop window = 0,0,640,480
 start win16: CW_USEDEFAULT window = 66,66,546,387
 start win16: maximized window = -4,-4,644,456
+mode 0: 640x480 4 bits 0 Hz fields 001c0000
+mode 1: 800x600 4 bits 0 Hz fields 001c0000
+mode 2: 640x480 8 bits 0 Hz fields 001c0000
+mode 3: 800x600 8 bits 0 Hz fields 001c0000
+mode 4: 1024x768 8 bits 0 Hz fields 001c0000
+mode 5: 1152x864 8 bits 0 Hz fields 001c0000
+mode 6: 1280x1024 8 bits 0 Hz fields 001c0000
+mode 7: 1600x1200 8 bits 0 Hz fields 001c0000
+mode 8: 640x480 16 bits 0 Hz fields 001c0000
+mode 9: 800x600 16 bits 0 Hz fields 001c0000
+mode 10: 1024x768 16 bits 0 Hz fields 001c0000
+mode 11: 1280x1024 16 bits 0 Hz fields 001c0000
+mode 12: 640x480 24 bits 0 Hz fields 001c0000
+mode 13: 800x600 24 bits 0 Hz fields 001c0000
+mode 14: 1024x768 24 bits 0 Hz fields 001c0000
+modes: 15
 ChangeDisplaySettings(800x600, CDS_UPDATEREGISTRY) = 0
 800x600 GetSystemMetrics(SM_CXSCREEN) = 800
 800x600 GetSystemMetrics(SM_CYSCREEN) = 600
@@ -35,19 +60,63 @@ ChangeDisplaySettings(800x600, CDS_UPDATEREGISTRY) = 0
 800x600 GetSystemMetrics(SM_CYMAXTRACK) = 612
 800x600 SPI_GETWORKAREA = 0,0,800,572
 800x600 GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 8
-800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) = 1: 17280x4294951332 16384 bits
+800x600 GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 148 fields 001c0000 0x0 0 bits 0 Hz
+800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 148 fields 001c0000 0x0 0 bits 0 Hz
+800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 148 fields 001c0000 0x0 0 bits 0 Hz
+800x600 EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 148 fields 001c0000 0x18137 18660 bits 0 Hz
+800x600 desktop window = 0,0,800,600
+800x600 desktop client = 0,0,800,600
+800x600 DirectDraw GetDisplayMode = 00000000: 800x600 8 bits
 800x600 Resolution: REG_SZ "800,600"
 800x600 BitsPerPixel: REG_SZ "8"
 800x600 Resolution: REG_SZ "800,600"
 800x600 CW_USEDEFAULT window = 88,88,688,499
 800x600 maximized window = -4,-4,804,576
-800x600 win16: WinExec 9430
+800x600 win16: WinExec 9070
 800x600 win16: GetVersion = 070a5f03
 800x600 win16: GetSystemMetrics(SM_CXSCREEN) = 800
 800x600 win16: GetSystemMetrics(SM_CYSCREEN) = 600
 800x600 win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
 800x600 win16: GetSystemMetrics(SM_CYFULLSCREEN) = 552
 800x600 win16: GetDeviceCaps HORZRES 800 VERTRES 600
+800x600 win16: GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 win16: desktop window = 0,0,800,600
 800x600 win16: CW_USEDEFAULT window = 110,110,710,521
 800x600 win16: maximized window = -4,-4,804,576
+ChangeDisplaySettings(1024x768, CDS_UPDATEREGISTRY) = 0
+1024x768 GetSystemMetrics(SM_CXSCREEN) = 1024
+1024x768 GetSystemMetrics(SM_CYSCREEN) = 768
+1024x768 GetSystemMetrics(SM_CXFULLSCREEN) = 1024
+1024x768 GetSystemMetrics(SM_CYFULLSCREEN) = 721
+1024x768 GetSystemMetrics(SM_CXMAXIMIZED) = 1032
+1024x768 GetSystemMetrics(SM_CYMAXIMIZED) = 748
+1024x768 GetSystemMetrics(SM_CXMAXTRACK) = 1036
+1024x768 GetSystemMetrics(SM_CYMAXTRACK) = 780
+1024x768 SPI_GETWORKAREA = 0,0,1024,740
+1024x768 GetDeviceCaps HORZRES 1024 VERTRES 768 BITSPIXEL 8
+1024x768 GetDeviceCaps HORZSIZE 270 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+1024x768 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 148 fields 001c0000 0x0 0 bits 0 Hz
+1024x768 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 148 fields 001c0000 0x0 0 bits 0 Hz
+1024x768 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 148 fields 001c0000 0x0 0 bits 0 Hz
+1024x768 EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 148 fields 001c0000 0x18137 18660 bits 0 Hz
+1024x768 desktop window = 0,0,1024,768
+1024x768 desktop client = 0,0,1024,768
+1024x768 DirectDraw GetDisplayMode = 00000000: 1024x768 8 bits
+1024x768 Resolution: REG_SZ "1024,768"
+1024x768 BitsPerPixel: REG_SZ "8"
+1024x768 Resolution: REG_SZ "1024,768"
+1024x768 CW_USEDEFAULT window = 132,132,900,669
+1024x768 maximized window = -4,-4,1028,744
+1024x768 win16: WinExec 9102
+1024x768 win16: GetVersion = 070a5f03
+1024x768 win16: GetSystemMetrics(SM_CXSCREEN) = 1024
+1024x768 win16: GetSystemMetrics(SM_CYSCREEN) = 768
+1024x768 win16: GetSystemMetrics(SM_CXFULLSCREEN) = 1024
+1024x768 win16: GetSystemMetrics(SM_CYFULLSCREEN) = 720
+1024x768 win16: GetDeviceCaps HORZRES 1024 VERTRES 768
+1024x768 win16: GetDeviceCaps HORZSIZE 270 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+1024x768 win16: desktop window = 0,0,1024,768
+1024x768 win16: CW_USEDEFAULT window = 154,154,922,691
+1024x768 win16: maximized window = -4,-4,1028,744
 done

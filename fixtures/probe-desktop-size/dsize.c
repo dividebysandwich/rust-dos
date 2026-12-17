@@ -1,10 +1,11 @@
 /* What a program sees of the desktop's size on Windows 95: the screen's
    size, what Windows derives from it, the registry's display settings, a
    CW_USEDEFAULT window and a maximized one, and the same from a Win16
-   program (DSIZE16.EXE). Then it changes the screen to 800x600 with
-   CDS_UPDATEREGISTRY, as the Display control panel does, and logs it all
-   again. Writes C:\PRB\PRB.TXT, `done` at the end. */
+   program (DSIZE16.EXE). Then it changes the screen to 800x600 and then
+   to 1024x768 with CDS_UPDATEREGISTRY, and logs it all again after each.
+   Writes C:\PRB\PRB.TXT, `done` at the end. */
 #include <windows.h>
+#include <ddraw.h>
 
 static HANDLE out;
 
@@ -98,6 +99,62 @@ static void win16(const char *stage, const char *file)
     }
 }
 
+
+/* EnumDisplaySettings into a DEVMODE of `size` bytes filled with 0xA5
+   first, so what Windows writes shows apart from what it leaves. */
+static void eds(const char *stage, const char *what, DWORD mode, WORD size)
+{
+    DEVMODEA dm;
+    BOOL r;
+    FillMemory(&dm, sizeof(dm), 0xA5);
+    dm.dmSize = size;
+    dm.dmDriverExtra = 0;
+    r = EnumDisplaySettingsA(NULL, mode, &dm);
+    put("%s EnumDisplaySettings(%s) size %u = %d: dmSize %u fields %08lx %lux%lu %lu bits %lu Hz",
+        stage, what, size, r, dm.dmSize, dm.dmFields, dm.dmPelsWidth, dm.dmPelsHeight,
+        dm.dmBitsPerPel, dm.dmDisplayFrequency);
+}
+
+static void modes(void)
+{
+    DEVMODEA dm;
+    DWORD i;
+    for (i = 0; i < 200; i++) {
+        ZeroMemory(&dm, sizeof(dm));
+        dm.dmSize = 148;
+        if (!EnumDisplaySettingsA(NULL, i, &dm))
+            break;
+        put("mode %lu: %lux%lu %lu bits %lu Hz fields %08lx", i, dm.dmPelsWidth,
+            dm.dmPelsHeight, dm.dmBitsPerPel, dm.dmDisplayFrequency, dm.dmFields);
+    }
+    put("modes: %lu", i);
+}
+
+static void ddraw(const char *stage)
+{
+    typedef HRESULT (WINAPI *create_fn)(GUID *, LPDIRECTDRAW *, IUnknown *);
+    HMODULE lib = LoadLibraryA("DDRAW.DLL");
+    create_fn create = lib ? (create_fn)GetProcAddress(lib, "DirectDrawCreate") : NULL;
+    LPDIRECTDRAW dd = NULL;
+    DDSURFACEDESC sd;
+    HRESULT r;
+    if (!create) {
+        put("%s DirectDraw: no DirectDrawCreate", stage);
+        return;
+    }
+    r = create(NULL, &dd, NULL);
+    if (r != DD_OK) {
+        put("%s DirectDrawCreate = %08lx", stage, r);
+        return;
+    }
+    ZeroMemory(&sd, sizeof(sd));
+    sd.dwSize = sizeof(sd);
+    r = IDirectDraw_GetDisplayMode(dd, &sd);
+    put("%s DirectDraw GetDisplayMode = %08lx: %lux%lu %lu bits", stage, r, sd.dwWidth,
+        sd.dwHeight, sd.ddpfPixelFormat.dwRGBBitCount);
+    IDirectDraw_Release(dd);
+}
+
 static void state(const char *stage)
 {
     static const struct { int i; const char *n; } m[] = {
@@ -109,7 +166,6 @@ static void state(const char *stage)
     int i;
     RECT r;
     HDC dc;
-    DEVMODEA dm;
     HWND w;
     for (i = 0; i < (int)(sizeof(m) / sizeof(m[0])); i++)
         put("%s GetSystemMetrics(%s) = %d", stage, m[i].n, GetSystemMetrics(m[i].i));
@@ -118,12 +174,20 @@ static void state(const char *stage)
     dc = GetDC(NULL);
     put("%s GetDeviceCaps HORZRES %d VERTRES %d BITSPIXEL %d", stage,
         GetDeviceCaps(dc, HORZRES), GetDeviceCaps(dc, VERTRES), GetDeviceCaps(dc, BITSPIXEL));
+    put("%s GetDeviceCaps HORZSIZE %d VERTSIZE %d ASPECTX %d ASPECTY %d LOGPIXELSX %d LOGPIXELSY %d",
+        stage, GetDeviceCaps(dc, HORZSIZE), GetDeviceCaps(dc, VERTSIZE),
+        GetDeviceCaps(dc, ASPECTX), GetDeviceCaps(dc, ASPECTY), GetDeviceCaps(dc, LOGPIXELSX),
+        GetDeviceCaps(dc, LOGPIXELSY));
     ReleaseDC(NULL, dc);
-    ZeroMemory(&dm, sizeof(dm));
-    dm.dmSize = sizeof(dm);
-    i = EnumDisplaySettingsA(NULL, ENUM_REGISTRY_SETTINGS, &dm);
-    put("%s EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) = %d: %lux%lu %lu bits", stage, i,
-        dm.dmPelsWidth, dm.dmPelsHeight, dm.dmBitsPerPel);
+    eds(stage, "ENUM_REGISTRY_SETTINGS", ENUM_REGISTRY_SETTINGS, 124);
+    eds(stage, "ENUM_REGISTRY_SETTINGS", ENUM_REGISTRY_SETTINGS, 148);
+    eds(stage, "ENUM_REGISTRY_SETTINGS", ENUM_REGISTRY_SETTINGS, 156);
+    eds(stage, "ENUM_CURRENT_SETTINGS", ENUM_CURRENT_SETTINGS, 148);
+    GetWindowRect(GetDesktopWindow(), &r);
+    put("%s desktop window = %ld,%ld,%ld,%ld", stage, r.left, r.top, r.right, r.bottom);
+    GetClientRect(GetDesktopWindow(), &r);
+    put("%s desktop client = %ld,%ld,%ld,%ld", stage, r.left, r.top, r.right, r.bottom);
+    ddraw(stage);
     reg(stage, HKEY_CURRENT_CONFIG, "Display\\Settings", "Resolution");
     reg(stage, HKEY_CURRENT_CONFIG, "Display\\Settings", "BitsPerPixel");
     reg(stage, HKEY_LOCAL_MACHINE, "Config\\0001\\Display\\Settings", "Resolution");
@@ -137,11 +201,27 @@ static void state(const char *stage)
     DestroyWindow(w);
 }
 
+static void change(DWORD w, DWORD h, const char *stage)
+{
+    DEVMODEA dm;
+    LONG r;
+    char file[32];
+    ZeroMemory(&dm, sizeof(dm));
+    dm.dmSize = sizeof(dm);
+    dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+    dm.dmPelsWidth = w;
+    dm.dmPelsHeight = h;
+    r = ChangeDisplaySettingsA(&dm, CDS_UPDATEREGISTRY);
+    put("ChangeDisplaySettings(%s, CDS_UPDATEREGISTRY) = %ld", stage, r);
+    Sleep(3000);
+    state(stage);
+    wsprintfA(file, "C:\\PRB\\P16%lu.TXT", w);
+    win16(stage, file);
+}
+
 void start(void)
 {
     WNDCLASSA c;
-    DEVMODEA dm;
-    LONG r;
     out = CreateFileA("C:\\PRB\\PRB.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL,
                       CREATE_ALWAYS, 0, NULL);
     ZeroMemory(&c, sizeof(c));
@@ -152,16 +232,9 @@ void start(void)
     put("GetVersion = %08lx", GetVersion());
     state("start");
     win16("start", "C:\\PRB\\P16A.TXT");
-    ZeroMemory(&dm, sizeof(dm));
-    dm.dmSize = sizeof(dm);
-    dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
-    dm.dmPelsWidth = 800;
-    dm.dmPelsHeight = 600;
-    r = ChangeDisplaySettingsA(&dm, CDS_UPDATEREGISTRY);
-    put("ChangeDisplaySettings(800x600, CDS_UPDATEREGISTRY) = %ld", r);
-    Sleep(3000);
-    state("800x600");
-    win16("800x600", "C:\\PRB\\P16B.TXT");
+    modes();
+    change(800, 600, "800x600");
+    change(1024, 768, "1024x768");
     put("done");
     CloseHandle(out);
     ExitProcess(0);

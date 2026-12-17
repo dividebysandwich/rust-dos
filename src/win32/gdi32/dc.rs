@@ -826,8 +826,10 @@ const DPI: u32 = 96;
 
 /// The display's capability `index` on a screen of `w` x `h`.
 fn screen_cap(index: u32, (w, h): (i32, i32)) -> u32 {
-    // Millimeters at DPI pixels an inch.
-    let mm = |pixels: i32| ((pixels as f64 * 25.4 / DPI as f64) + 0.5) as u32;
+    // Millimeters at DPI pixels an inch, rounded down: Windows 95 gives
+    // 211 by 158 at 800x600 and 270 by 203 at 1024x768
+    // (fixtures/probe-desktop-size).
+    let mm = |pixels: i32| (pixels.max(0) as u32 * 254) / (DPI * 10);
     match index {
         0 => 0x400,
         2 => 1,
@@ -1822,3 +1824,26 @@ crate::state_fields!(Dc {
     path_state,
     print
 });
+
+#[cfg(test)]
+mod tests {
+    use super::screen_cap;
+
+    /// HORZSIZE and VERTSIZE as Windows 95 gives them at each desktop
+    /// size (fixtures/probe-desktop-size): millimeters at 96 pixels an
+    /// inch, rounded down.
+    #[test]
+    fn the_screen_s_size_in_millimeters_is_rounded_down() {
+        for (screen, mm) in [
+            ((640, 480), (169, 127)),
+            ((800, 600), (211, 158)),
+            ((1024, 768), (270, 203)),
+        ] {
+            assert_eq!(
+                (screen_cap(4, screen), screen_cap(6, screen)),
+                mm,
+                "{screen:?}"
+            );
+        }
+    }
+}

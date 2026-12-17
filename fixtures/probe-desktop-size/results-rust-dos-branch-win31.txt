@@ -1,0 +1,11 @@
+GetVersion = 05000a03
+GetSystemMetrics(SM_CXSCREEN) = 800
+GetSystemMetrics(SM_CYSCREEN) = 600
+GetSystemMetrics(SM_CXFULLSCREEN) = 800
+GetSystemMetrics(SM_CYFULLSCREEN) = 581
+GetDeviceCaps HORZRES 800 VERTRES 600
+GetDeviceCaps HORZSIZE 212 VERTSIZE 159 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+desktop window = 0,0,800,600
+CW_USEDEFAULT window = 22,22,622,454
+maximized window = -4,-4,804,604
+done

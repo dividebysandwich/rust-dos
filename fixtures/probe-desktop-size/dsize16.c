@@ -18,7 +18,7 @@ long FAR PASCAL proc(HWND w, UINT m, WPARAM a, LPARAM b)
 
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
-    char line[128];
+    char line[160];
     WNDCLASS c;
     HWND w;
     RECT r;
@@ -40,7 +40,14 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     wsprintf(line, "GetDeviceCaps HORZRES %d VERTRES %d", GetDeviceCaps(dc, HORZRES),
              GetDeviceCaps(dc, VERTRES));
     put(line);
+    wsprintf(line, "GetDeviceCaps HORZSIZE %d VERTSIZE %d ASPECTX %d ASPECTY %d LOGPIXELSX %d LOGPIXELSY %d",
+             GetDeviceCaps(dc, HORZSIZE), GetDeviceCaps(dc, VERTSIZE), GetDeviceCaps(dc, ASPECTX),
+             GetDeviceCaps(dc, ASPECTY), GetDeviceCaps(dc, LOGPIXELSX), GetDeviceCaps(dc, LOGPIXELSY));
+    put(line);
     ReleaseDC(NULL, dc);
+    GetWindowRect(GetDesktopWindow(), &r);
+    wsprintf(line, "desktop window = %d,%d,%d,%d", r.left, r.top, r.right, r.bottom);
+    put(line);
     c.style = 0;
     c.lpfnWndProc = proc;
     c.cbClsExtra = 0;
