@@ -43,6 +43,7 @@ const WM_SETICON: u32 = 0x0080;
 const WM_NCCREATE: u32 = 0x0081;
 const WM_NCCALCSIZE: u32 = 0x0083;
 const WM_NCHITTEST: u32 = 0x0084;
+const WM_GETDLGCODE: u32 = 0x0087;
 const WM_COMMAND: u32 = 0x0111;
 const WM_HSCROLL: u32 = 0x0114;
 const WM_VSCROLL: u32 = 0x0115;
@@ -536,6 +537,18 @@ fn to32(
             data.extend([FIX_MINMAX, p, p16]);
             (msg, wp, p)
         }
+        WM_GETDLGCODE => {
+            let m16 = flat(cpu, lp);
+            let m = if m16 == 0 {
+                0
+            } else {
+                let m = stack.alloc(28);
+                stack.top = msg32(cpu, m16, m);
+                m
+            };
+            data.push(FIX_NONE);
+            (msg, lo(wp), m)
+        }
         WM_WINDOWPOSCHANGING | WM_WINDOWPOSCHANGED => {
             let p16 = flat(cpu, lp);
             let p = stack.alloc(28);
@@ -934,6 +947,17 @@ pub(super) fn to16(
             copy_ints(cpu, lp, p16, 10, false);
             data.extend([FIX_MINMAX, lp, p16]);
             (msg, wp, seg)
+        }
+        WM_GETDLGCODE => {
+            let seg = if lp == 0 {
+                0
+            } else {
+                let (seg, m16) = stack.alloc(18);
+                msg16(cpu, lp, m16);
+                seg
+            };
+            data.push(FIX_NONE);
+            (msg, lo(wp), seg)
         }
         WM_WINDOWPOSCHANGING | WM_WINDOWPOSCHANGED => {
             let (seg, p16) = stack.alloc(14);
