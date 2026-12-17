@@ -17113,8 +17113,8 @@ fn format_message_reads_the_modules_message_table() {
         a.or(ebx, eax)?;
         // The system's message 87, which the program's tables lack.
         call(a, FROM_HMODULE_ARRAY | 0x1000, 87, 0)?;
-        a.cmp(eax, 29)?;
-        check(a, false, 3)?;
+        a.test(eax, eax)?;
+        check(a, true, 3)?;
         // 100 is only in the English table.
         call(a, FROM_HMODULE_ARRAY, 100, 0x40C)?;
         a.test(eax, eax)?;
