@@ -26,6 +26,7 @@ mod input;
 mod item;
 mod launch;
 mod manual;
+mod origin;
 pub mod osd;
 pub mod osk;
 pub mod pad;
@@ -58,9 +59,9 @@ pub use host::Host;
 use item::{Input, Item};
 use values::cycle;
 
-use crate::games::GameEntry;
+use crate::games::{GameEntry, ProfileLayer};
 
-use crate::config::Settings;
+use crate::config::{SettingKey, Settings};
 use crate::disk::{DriveInfo, DriveKind};
 use crate::mixer::{CHANNELS, Channel};
 use crate::mount::contract_home;
@@ -441,6 +442,10 @@ pub struct ConfigUi {
     games: Vec<GameEntry>,
     active_game: Option<String>,
     config_sources: Option<String>,
+    /// Where the settings of the game playing come from, and those of them
+    /// that the next save leaves to the configuration again (origin.rs).
+    profile_layer: Option<ProfileLayer>,
+    inherit: Vec<SettingKey>,
     game_dialog: Option<GameDialog>,
     confirm_delete: Option<usize>,
     confirm_reset: bool,
@@ -587,6 +592,8 @@ impl ConfigUi {
             games: Vec::new(),
             active_game: None,
             config_sources: None,
+            profile_layer: None,
+            inherit: Vec::new(),
             game_dialog: None,
             confirm_delete: None,
             confirm_reset: false,

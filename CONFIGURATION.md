@@ -284,6 +284,18 @@ where **F2** (or Ctrl+S) will save. See
 for examples. Choosing a file with `-c` selects one base. Starting a
 profile merges its settings over its base until the game ends.
 
+While a profile runs, the pages of settings show which values are the
+game's own. A value its profile sets is light blue, with *this game*
+beside it, and one you changed is amber, with *not saved*, until F2
+writes it into the profile. The others come from the base. With such a
+setting selected, the line at the bottom says what the base has, and
+**R** gives the setting that value. F2 then comments out the setting's
+line in the profile, so the game follows the base for it again. **R**
+can't undo what another line of the profile does: `windows=builtin`
+still sets `win32`, and `cpu=386` still takes at most 64 MB of the
+base's `memsize`. The Hotkeys and Achievements pages don't mark their
+rows.
+
 While a profile runs, F2 saves settings you changed to that profile and
 leaves its drive list alone. Otherwise F2 saves the settings of every
 page and changed drives to the active configuration. Settings missing
