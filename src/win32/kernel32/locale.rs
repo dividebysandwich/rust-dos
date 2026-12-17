@@ -259,11 +259,27 @@ fn enumerated(kind: u32, lcid: u32) -> Vec<String> {
         let caltype = kind - CALENDAR_BASE;
         return match caltype {
             CAL_ICALINTVALUE => vec!["1".to_string()],
-            CAL_SCALNAME => vec!["Gregorian Calendar".to_string()],
+            // Localized calendar name and year/month format for probed locales
+            // (fixtures/probe-enum-calendar-info); other locales fall back to
+            // the US English strings since `nls::Info` carries no calendar names.
+            CAL_SCALNAME => vec![match l.lcid {
+                0x0407 => "Gregorianischer Kalender",
+                _ => "Gregorian Calendar",
+            }
+            .to_string()],
             CAL_IYEAROFFSETRANGE
             | CAL_SERASTRING
             | CAL_SMONTHNAME13
             | CAL_SABBREVMONTHNAME13 => Vec::new(),
+            CAL_SSHORTDATE if l.lcid == 0x0409 => us(&[
+                "M/d/yy",
+                "M/d/yyyy",
+                "MM/dd/yy",
+                "MM/dd/yyyy",
+                "yy/MM/dd",
+                "yyyy-MM-dd",
+                "dd-MMM-yy",
+            ]),
             CAL_SSHORTDATE => enumerated(SHORT_DATES, lcid),
             CAL_SLONGDATE => enumerated(LONG_DATES, lcid),
             CAL_SDAYNAME1..=CAL_SDAYNAME7 => {
@@ -278,7 +294,11 @@ fn enumerated(kind: u32, lcid: u32) -> Vec<String> {
             CAL_SABBREVMONTHNAME1..=CAL_SABBREVMONTHNAME12 => {
                 vec![l.info.abbrev_months[(caltype - CAL_SABBREVMONTHNAME1) as usize].to_string()]
             }
-            CAL_SYEARMONTH => vec!["MMMM, yyyy".to_string()],
+            CAL_SYEARMONTH => vec![match l.lcid {
+                0x0407 => "MMMM yyyy",
+                _ => "MMMM, yyyy",
+            }
+            .to_string()],
             _ => Vec::new(),
         };
     }
