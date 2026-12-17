@@ -572,8 +572,8 @@ fn created_rounds(
         first.push(id.map_or(0, |(_, id)| pixels(&mut cpu, id).0));
         if round == 1 {
             // The stretches this round's addresses are in: each
-            // interface's block, and each surface's committed bytes (a
-            // heap block's 8 bytes before the pixels and 16 after).
+            // interface's block, and each surface's committed bytes (with
+            // a heap block, `RANGE` bytes before the pixels and 16 after).
             for &iface in &made {
                 stretches.insert(iface >> 22);
                 let Some((_, id)) = super::super::this(&mut cpu, iface) else {
@@ -581,7 +581,7 @@ fn created_rounds(
                 };
                 let (bits, size) = pixels(&mut cpu, id);
                 let (start, len) = match caps {
-                    PLAIN => (bits - 8, size + 8 + 16),
+                    PLAIN => (bits - RANGE, size + RANGE + 16),
                     _ => (bits, size),
                 };
                 stretches.extend(start >> 22..=(start + len - 1) >> 22);

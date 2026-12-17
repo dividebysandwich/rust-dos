@@ -93,15 +93,18 @@ pub struct Heap {
     /// free gap of `len` bytes or more in front of it, the gap from the
     /// end of the block before it in its range, or from the range's
     /// start. Gaps at the ends of ranges aren't covered: first fit looks
-    /// at each range's last gap whatever the hint. Without these, a
-    /// program that keeps thousands of small blocks and allocates and
-    /// frees a few more every frame has every allocation walk past all
-    /// of them. Not saved: a heap loaded from a state starts without.
+    /// at each range's last gap whatever the hint. Nor is the `LEAD` in
+    /// front of a block of `alone`, where first fit never looks. Without
+    /// these, a program that keeps thousands of small blocks and
+    /// allocates and frees a few more every frame has every allocation
+    /// walk past all of them. Not saved: a heap loaded from a state
+    /// starts without.
     hints: Vec<(u32, usize)>,
-    /// The ranges that hold one block each, which starts its range, in
-    /// address order (`adopt`). They are apart from `segments`, so first
-    /// fit never puts another block in one, and the range goes back whole
-    /// when its block does. Their blocks are in `blocks` with the others.
+    /// The ranges that hold one block each, `LEAD` bytes in, or at the
+    /// range's start in a state from before the `LEAD`, in address order
+    /// (`adopt`). They are apart from `segments`, so first fit never puts
+    /// another block in one, and the range goes back whole when its block
+    /// does. Their blocks are in `blocks` with the others.
     alone: crate::savestate::Since<ALONE_SAVED, Vec<Segment>>,
 }
 
@@ -965,6 +968,24 @@ mod tests {
         assert!(!heap.disown(base));
         assert!(heap.alone.is_empty());
         assert!(heap.free(&memory, &mut cpu.bus, other));
+    }
+
+    /// A state from before the `LEAD` has such blocks at their ranges'
+    /// starts, and they go back all the same.
+    #[test]
+    fn a_block_at_the_start_of_its_range_goes_back() {
+        let mut heap = heap(&[0x20_0000], 0x2000);
+        heap.alone.push(Segment {
+            base: 0x8_0000,
+            reserved: 0x1_0000,
+            committed: 0x1000,
+        });
+        heap.blocks.push((0x8_0000, 0x800));
+        assert_eq!(heap.alone_base(0x8_0000), Some(0x8_0000));
+        assert!(heap.is_alone(0x8_0000));
+        assert_eq!(heap.alone_base(0x8_0008), None);
+        assert!(heap.disown(0x8_0000));
+        assert!(!heap.has(0x8_0000) && heap.alone.is_empty());
     }
 
     /// A block with a range of its own coming and going leaves every
