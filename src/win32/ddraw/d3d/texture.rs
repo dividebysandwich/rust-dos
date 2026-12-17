@@ -344,16 +344,17 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
     if dest == src {
         return Ok(());
     }
+    // The top levels' palettes count alone, as on Windows 98 SE
+    // (`fixtures/probe-ddraw-attach-mipmap/`): Panzer Commander sets one
+    // on each level of the source, and on the destination's top only.
+    if let Some(from) = palette(cpu, src) {
+        let Some(to) = palette(cpu, dest) else {
+            return Err(DDERR_NOPALETTEATTACHED);
+        };
+        copy_palette(cpu, to, from);
+    }
     let (mut d, mut s) = (Some(dest), Some(src));
     while let (Some(dl), Some(sl)) = (d, s) {
-        let pal_src = palette(cpu, sl);
-        let pal = palette(cpu, dl);
-        if let Some(ps) = pal_src {
-            let Some(p) = pal else {
-                return Err(DDERR_NOPALETTEATTACHED);
-            };
-            copy_palette(cpu, p, ps);
-        }
         let (Some(a), Some(b)) = (
             state(cpu).surface(dl).cloned(),
             state(cpu).surface(sl).cloned(),

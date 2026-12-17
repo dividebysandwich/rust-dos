@@ -882,7 +882,7 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
             && let Some(b) = surface(cpu, other)
             && chained_back_buffer(b)
         {
-            b.caps[0] &= !DDSCAPS_FLIP;
+            unchain(b);
         }
         if held != 0 {
             super::release(cpu, held);
@@ -908,6 +908,7 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
         if let Some(t) = surface(cpu, other) {
             t.attached.retain(|a| a.0 != id);
         }
+        recount_levels(cpu, other);
     }
     for child in s.children {
         super::destroy(cpu, child);
@@ -2133,12 +2134,102 @@ fn chained_back_buffer(s: &Surface) -> bool {
         && s.caps[0] & (DDSCAPS_BACKBUFFER | DDSCAPS_FLIP) == DDSCAPS_BACKBUFFER | DDSCAPS_FLIP
 }
 
+/// `b`, a back buffer of a flipping chain that AddAttachedSurface made,
+/// leaves it. A texture or a plain surface was no back buffer before.
+fn unchain(b: &mut Surface) {
+    b.caps[0] &= !DDSCAPS_FLIP;
+    if surface_kind(b).is_some() {
+        b.caps[0] &= !DDSCAPS_BACKBUFFER;
+    }
+}
+
+/// Whether `s` is a texture or a plain surface (DDSCAPS_TEXTURE or
+/// DDSCAPS_OFFSCREENPLAIN), or None for any other: those two kinds
+/// attach by rules of their own (`attach_kinds`).
+fn surface_kind(s: &Surface) -> Option<u32> {
+    if s.is_primary() || s.caps[0] & DDSCAPS_ZBUFFER != 0 {
+        return None;
+    }
+    [DDSCAPS_TEXTURE, DDSCAPS_OFFSCREENPLAIN]
+        .into_iter()
+        .find(|&kind| s.caps[0] & kind != 0)
+}
+
+/// How AddAttachedSurface joins `b` to `a`, both a texture or a plain
+/// surface, as Windows 98 SE does with DirectX 6.1 and 8.0a
+/// (`fixtures/probe-ddraw-attach-mipmap/`): None if it doesn't, or
+/// whether they flip.
+///
+/// A mipmap level takes one more level under it, of its own width and
+/// height or less, of any format: Panzer Commander makes each level of a
+/// texture in system memory and attaches it to the one above. Other
+/// surfaces of one kind and size flip. A texture and a plain surface
+/// attach whatever their sizes. One in system memory and one in video
+/// memory don't.
+fn attach_kinds(a: &Surface, b: &Surface, has_level: bool) -> Option<bool> {
+    if (a.caps[0] ^ b.caps[0]) & DDSCAPS_SYSTEMMEMORY != 0 {
+        return None;
+    }
+    if a.caps[0] & b.caps[0] & DDSCAPS_MIPMAP != 0 {
+        return (b.width <= a.width && b.height <= a.height && !has_level).then_some(false);
+    }
+    let kind = surface_kind(a);
+    if kind != surface_kind(b) {
+        return Some(false);
+    }
+    if (a.width, a.height) != (b.width, b.height) {
+        return None;
+    }
+    if (a.caps[0] | b.caps[0]) & DDSCAPS_FLIP != 0 {
+        // A texture that flips already takes no third, and a plain
+        // surface does.
+        return (kind == Some(DDSCAPS_OFFSCREENPLAIN)).then_some(false);
+    }
+    // Flip swaps the surfaces' memory, which only fits another surface of
+    // the same depth, and the card swaps its own buffers. Windows marks
+    // two of different depths as flipping too.
+    Some(a.format.bits == b.format.bits && a.memory != MEM_CARD && b.memory != MEM_CARD)
+}
+
+/// The mipmap `id` and the levels under it.
+fn levels_from(cpu: &mut Cpu, id: u32) -> Vec<u32> {
+    let mut levels = vec![id];
+    while let Some(next) = super::d3d::texture::next_level(cpu, levels[levels.len() - 1]) {
+        levels.push(next);
+    }
+    levels
+}
+
+/// The surface `id` has another level under it, or one less: if it is a
+/// mipmap, count its levels again, and those of each mipmap above it. A
+/// level can be under several mipmaps, and never under itself
+/// (`add_attached_surface`).
+fn recount_levels(cpu: &mut Cpu, id: u32) {
+    let mut left = vec![id];
+    while let Some(id) = left.pop() {
+        let under = super::d3d::texture::next_level(cpu, id)
+            .and_then(|n| state(cpu).surface(n))
+            .map_or(0, |n| n.mipmaps);
+        let Some(s) = surface(cpu, id) else {
+            continue;
+        };
+        if s.caps[0] & DDSCAPS_MIPMAP == 0 {
+            continue;
+        }
+        s.mipmaps = under + 1;
+        left.extend(state(cpu).ids(|o| {
+            let above = o.surface.as_ref();
+            above.is_some_and(|t| t.attached.iter().any(|a| a.0 == id))
+        }));
+    }
+}
+
 /// AddAttachedSurface(this, surface).
 pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, other] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    let (_, id) = hr!(surface_of(cpu, this));
+    let (vtable, id) = hr!(surface_of(cpu, this));
     let Ok((_, other_id)) = surface_of(cpu, other) else {
         return Some(DDERR_INVALIDPARAMS);
     };
@@ -2151,12 +2242,42 @@ pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if id == other_id {
         return Some(DDERR_CANNOTATTACHSURFACE);
     }
-    if a.attached.iter().any(|x| x.0 == other_id) || b.attached.iter().any(|x| x.0 == id) {
+    // A mipmap attached to its own level fails as any larger one does.
+    let mipmaps = a.caps[0] & b.caps[0] & DDSCAPS_MIPMAP != 0;
+    if a.attached.iter().any(|x| x.0 == other_id)
+        || !mipmaps && b.attached.iter().any(|x| x.0 == id)
+    {
         return Some(DDERR_SURFACEALREADYATTACHED);
     }
     let z = b.caps[0] & DDSCAPS_ZBUFFER != 0;
-    if a.version >= 7 && !z {
+    // IDirectDrawSurface7 attaches depth buffers only. An older interface
+    // of the same surface attaches the rest too.
+    if super::version(vtable) >= 7 && !z {
         return Some(DDERR_CANNOTATTACHSURFACE);
+    }
+    if surface_kind(&a).is_some() && surface_kind(&b).is_some() {
+        let has_level = super::d3d::texture::next_level(cpu, id).is_some();
+        let Some(flips) = attach_kinds(&a, &b, has_level) else {
+            return Some(DDERR_CANNOTATTACHSURFACE);
+        };
+        // Levels of one size could go round in a ring, which nothing
+        // that walks a mipmap would get out of.
+        if mipmaps && levels_from(cpu, other_id).contains(&id) {
+            return Some(DDERR_CANNOTATTACHSURFACE);
+        }
+        super::add_ref(cpu, other);
+        if let Some(s) = surface(cpu, id) {
+            s.attached.push((other_id, other));
+            if flips {
+                s.caps[0] |= DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER;
+                s.backbuffers += 1;
+            }
+        }
+        if flips && let Some(s) = surface(cpu, other_id) {
+            s.caps[0] |= DDSCAPS_FLIP | DDSCAPS_BACKBUFFER;
+        }
+        recount_levels(cpu, id);
+        return Some(DD_OK);
     }
     // A depth buffer goes on a texture in video memory whatever the two
     // sizes, and the device then draws into the texture with the depth
@@ -2243,9 +2364,10 @@ pub fn delete_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         if let Some(b) = surface(cpu, other_id) {
-            b.caps[0] &= !DDSCAPS_FLIP;
+            unchain(b);
         }
     }
+    recount_levels(cpu, id);
     super::release(cpu, held);
     Some(DD_OK)
 }
