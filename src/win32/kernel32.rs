@@ -17,6 +17,7 @@ pub(crate) mod lz;
 mod mapping;
 mod memory;
 mod message;
+mod system_messages;
 pub(super) mod module;
 pub(crate) mod path;
 pub(super) mod pipe;

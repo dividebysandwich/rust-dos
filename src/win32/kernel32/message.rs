@@ -3,10 +3,11 @@
 //! formats them.
 
 use super::set_error;
+use super::system_messages::MESSAGES;
 use super::text::{read_string, read_wide_string, wide_to_ansi};
 use super::{ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, ERROR_NOT_ENOUGH_MEMORY};
 use crate::cpu::Cpu;
-use crate::win32::with_process;
+use crate::win32::{nls, with_process};
 
 const FORMAT_MESSAGE_ALLOCATE_BUFFER: u32 = 0x100;
 const FORMAT_MESSAGE_IGNORE_INSERTS: u32 = 0x200;
@@ -18,85 +19,8 @@ const FORMAT_MESSAGE_MAX_WIDTH_MASK: u32 = 0xFF;
 
 const ERROR_MR_MID_NOT_FOUND: u32 = 317;
 
-/// The system's messages: the common error codes' texts.
-const MESSAGES: &[(u32, &str)] = &[
-    (0, "The operation completed successfully."),
-    (1, "Incorrect function."),
-    (2, "The system cannot find the file specified."),
-    (3, "The system cannot find the path specified."),
-    (4, "The system cannot open the file."),
-    (5, "Access is denied."),
-    (6, "The handle is invalid."),
-    (7, "The storage control blocks were destroyed."),
-    (
-        8,
-        "Not enough storage is available to process this command.",
-    ),
-    (9, "The storage control block address is invalid."),
-    (10, "The environment is incorrect."),
-    (
-        11,
-        "An attempt was made to load a program with an incorrect format.",
-    ),
-    (12, "The access code is invalid."),
-    (13, "The data is invalid."),
-    (
-        14,
-        "Not enough storage is available to complete this operation.",
-    ),
-    (15, "The system cannot find the drive specified."),
-    (16, "The directory cannot be removed."),
-    (
-        17,
-        "The system cannot move the file to a different disk drive.",
-    ),
-    (18, "There are no more files."),
-    (19, "The media is write protected."),
-    (21, "The device is not ready."),
-    (
-        32,
-        "The process cannot access the file because it is being used by another process.",
-    ),
-    (
-        33,
-        "The process cannot access the file because another process has locked a portion of the file.",
-    ),
-    (38, "Reached end of file."),
-    (39, "The disk is full."),
-    (50, "The network request is not supported."),
-    (80, "The file exists."),
-    (82, "The directory or file cannot be created."),
-    (87, "The parameter is incorrect."),
-    (109, "The pipe has been ended."),
-    (110, "The system cannot open the device or file specified."),
-    (111, "The file name is too long."),
-    (112, "There is not enough space on the disk."),
-    (120, "This function is only valid in Win32 mode."),
-    (122, "The data area passed to a system call is too small."),
-    (
-        123,
-        "The filename, directory name, or volume label syntax is incorrect.",
-    ),
-    (126, "The specified module could not be found."),
-    (127, "The specified procedure could not be found."),
-    (183, "Cannot create a file when that file already exists."),
-    (193, "%1 is not a valid Win32 application."),
-    (
-        203,
-        "The system could not find the environment option that was entered.",
-    ),
-    (206, "The filename or extension is too long."),
-    (234, "More data is available."),
-    (259, "No more data is available."),
-    (
-        317,
-        "The system cannot find message for message number 0x%1 in message file for %2.",
-    ),
-    (487, "Attempt to access invalid address."),
-    (998, "Invalid access to memory location."),
-    (1004, "Invalid flags."),
-    (1400, "Invalid window handle."),
-];
+/// The high word of the HRESULT of a Win32 error.
+const WIN32_HRESULT: u32 = 0x8007;
 
 /// Where an insert's arguments are: a va_list or an array of them.
 struct Arguments {
@@ -290,16 +214,30 @@ fn format(
     Ok(out)
 }
 
-/// The text of the system's message `id`, with its line end.
-fn system_message(id: u32) -> Option<Vec<u8>> {
+/// The text of the system's message `id`, with its line end, in
+/// `language`. Windows 98 SE has its messages in one language, and gives
+/// them for that one and for the neutral ones (0, the user's default 400h
+/// and the system's 800h); any other finds none, US English's primary
+/// language alone (9) included (`fixtures/probe-system-messages`). The
+/// texts here are US English, whatever language the built-in Windows has.
+fn system_message(id: u32, language: u16, system: u16) -> Option<Vec<u8>> {
+    const US_ENGLISH: u16 = 0x409;
+    if ![0, 0x400, 0x800, US_ENGLISH, system].contains(&language) {
+        return None;
+    }
     let text = system_text(id)?;
     Some([text.as_bytes(), b"\r\n"].concat())
 }
 
-/// The text of the system's message `id`, without a line end and with
-/// its inserts (`%1`) as they are.
+/// The text of the system's message `id`, without the line end that ends
+/// it and with its inserts (`%1`) as they are.
 pub(crate) fn system_text(id: u32) -> Option<&'static str> {
-    MESSAGES.iter().find(|&&(n, _)| n == id).map(|&(_, text)| text)
+    let id = match id >> 16 {
+        WIN32_HRESULT => id & 0xFFFF,
+        _ => id,
+    };
+    let at = MESSAGES.binary_search_by_key(&id, |&(n, _)| n).ok()?;
+    Some(MESSAGES[at].1)
 }
 
 /// The text of message `id` in a message table (the data of an
@@ -397,7 +335,8 @@ pub(super) fn format_message_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             text = module_message(cpu, source, id, language as u16)?;
         }
         if text.is_none() && system {
-            text = system_message(id);
+            let default = nls::current(cpu).lang_id() as u16;
+            text = system_message(id, language as u16, default);
         }
         let Some(text) = text else {
             set_error(cpu, ERROR_MR_MID_NOT_FOUND);
@@ -449,4 +388,61 @@ pub(super) fn format_message_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     cpu.bus.guest_write_bytes(to, &out);
     Some(len)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The built-in messages are those of Windows 98 SE: for each range of
+    /// ids its probe asked for, the same ids have a message, with the same
+    /// length and hash (`fixtures/probe-system-messages`).
+    #[test]
+    fn the_system_messages_are_those_of_windows_98_se() {
+        let results =
+            include_str!("../../../fixtures/probe-system-messages/results-win98se-86box.txt");
+        let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
+        let mut wanted = Vec::new();
+        let mut ranges = 0;
+        for line in results.lines() {
+            let fields: Vec<&str> = line.split(' ').collect();
+            if let [id, length, hash] = fields[..] {
+                wanted.push((hex(id), length.parse().unwrap(), hex(hash)));
+            } else if let [range, _, "messages"] = fields[..] {
+                let (first, last) = range.trim_end_matches(':').split_once('-').unwrap();
+                let found: Vec<(u32, usize, u32)> = (hex(first)..=hex(last))
+                    .filter_map(|id| {
+                        let text = system_message(id, 0, 0x409)?;
+                        let hash = text.iter().fold(0x811C_9DC5u32, |h, &b| {
+                            (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+                        });
+                        Some((id, text.len(), hash))
+                    })
+                    .collect();
+                assert_eq!(found, wanted, "{range}");
+                wanted.clear();
+                ranges += 1;
+            }
+        }
+        assert_eq!(ranges, 17);
+    }
+
+    /// The system's messages are there in its own language and the neutral
+    /// ones, and in no other (`fixtures/probe-system-messages`).
+    #[test]
+    fn the_system_messages_have_one_language() {
+        for (language, there) in [
+            (0, true),
+            (0x400, true),
+            (0x800, true),
+            (0x409, true),
+            (0x809, false),
+            (0x9, false),
+            (0x407, false),
+            (0x7F, false),
+        ] {
+            let found = system_message(31, language, 0x409).is_some();
+            assert_eq!(found, there, "{language:X}");
+        }
+    }
 }
