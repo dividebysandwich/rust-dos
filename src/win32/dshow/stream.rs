@@ -913,7 +913,7 @@ pub fn add_media_stream(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         } else {
             // A program's COM wrapper around IDirectDraw (such as
             // Motocross Madness 2's BLADE.DLL): query for IID_IDirectDraw.
-            let Some(qi) = com_method(cpu, object, COM_QI) else {
+            let Some(qi) = guest_method(cpu, object, COM_QI) else {
                 return Some(E_NOINTERFACE);
             };
             return task::start(
@@ -1174,7 +1174,7 @@ fn ddraw_of(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
 /// IDirectDrawMediaStream::GetDirectDraw(this, out).
 pub fn dd_get_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], video));
-    if args[1] == 0 {
+    if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(E_POINTER);
     }
     let dd = hr!(ddraw_of(cpu, id));
@@ -1182,7 +1182,7 @@ pub fn dd_get_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ddraw::add_ref(cpu, dd);
         return Some(put32(cpu, args[1], dd).map_or_else(|e| e, |_| S_OK));
     }
-    let Some(add_ref) = com_method(cpu, dd, COM_ADD_REF) else {
+    let Some(add_ref) = guest_method(cpu, dd, COM_ADD_REF) else {
         return Some(E_UNEXPECTED);
     };
     task::start(
@@ -1205,7 +1205,7 @@ pub fn dd_set_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else if picture::is_ddraw(cpu, args[1]) {
         hr!(picture::ddraw_interface(cpu, args[1]))
     } else {
-        let Some(qi) = com_method(cpu, args[1], COM_QI) else {
+        let Some(qi) = guest_method(cpu, args[1], COM_QI) else {
             return Some(E_NOINTERFACE);
         };
         return task::start(
@@ -1250,7 +1250,7 @@ fn new_video_sample(cpu: &mut Cpu, id: u32, surface: u32, rect_at: u32, out: u32
                 Err(e) => return Some(e),
             }
         } else {
-            let Some(create_surf) = com_method(cpu, dd, COM_DD_CREATE_SURFACE) else {
+            let Some(create_surf) = guest_method(cpu, dd, COM_DD_CREATE_SURFACE) else {
                 return Some(E_NOINTERFACE);
             };
             return task::start(
@@ -1946,8 +1946,12 @@ pub(super) fn release_last(cpu: &mut Cpu, id: u32) -> Option<u32> {
     task::start(cpu, task::DSHOW, vars, 0)
 }
 
+fn guest_method(cpu: &mut Cpu, obj: u32, index: u32) -> Option<u32> {
+    com_method(cpu, obj, index).filter(|&p| p != 0)
+}
+
 fn call_guest_release(cpu: &mut Cpu, obj: u32, next_step: u16, fallback: u32) -> Next {
-    if let Some(rel) = com_method(cpu, obj, COM_RELEASE) {
+    if let Some(rel) = guest_method(cpu, obj, COM_RELEASE) {
         Next::call(rel, &[obj], next_step)
     } else {
         Next::Done(fallback)
@@ -1976,8 +1980,11 @@ fn add_video_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::call(qi, &[object, t.scratch, t.scratch + 16], 1)
         }
         1 => {
+            if (value as i32) < 0 {
+                return Next::Done(value);
+            }
             let dd = cpu.bus.guest_read_32(t.scratch + 16);
-            if (value as i32) < 0 || dd == 0 {
+            if dd == 0 {
                 return Next::Done(E_NOINTERFACE);
             }
             let Some(streams) = multi(cpu, id).map(|m| m.streams.clone()) else {
@@ -2041,8 +2048,11 @@ fn set_ddraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::call(qi, &[object, t.scratch, t.scratch + 16], 1)
         }
         1 => {
+            if (value as i32) < 0 {
+                return Next::Done(value);
+            }
             let dd = cpu.bus.guest_read_32(t.scratch + 16);
-            if (value as i32) < 0 || dd == 0 {
+            if dd == 0 {
                 return Next::Done(E_NOINTERFACE);
             }
             let err = match video(cpu, id) {
@@ -2086,14 +2096,9 @@ fn create_surface_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     );
     match t.step {
         0 => {
-            for off in (0..112).step_by(4) {
-                cpu.bus.guest_write_32(t.scratch + off, 0);
-            }
             cpu.bus.guest_write_32(t.scratch, 108);
-            let format = video(cpu, id)
-                .and_then(|v| v.format)
-                .unwrap_or_else(|| picture::display_format(cpu));
-            if let Err(e) = picture::write_desc(cpu, t.scratch, w, h, &format) {
+            let format = video(cpu, id).and_then(|v| v.format);
+            if let Err(e) = picture::write_offscreen_desc(cpu, t.scratch, (w, h), format) {
                 return Next::Done(e);
             }
             Next::call(create_surf, &[dd, t.scratch, t.scratch + 108, 0], 1)
@@ -2109,6 +2114,10 @@ fn create_surface_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if !picture::is_surface(cpu, surface) {
                 return call_guest_release(cpu, surface, 2, E_INVALIDARG);
             }
+            if video(cpu, id).is_none() {
+                ddraw::release(cpu, surface);
+                return Next::Done(E_POINTER);
+            }
             Next::Done(finish_video_sample(cpu, id, surface, rect_at, out))
         }
         _ => Next::Done(E_INVALIDARG),
@@ -2121,7 +2130,7 @@ fn release_list_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     while i < t.vars.len() {
         let obj = t.vars[i];
         i += 1;
-        if let Some(rel) = com_method(cpu, obj, COM_RELEASE) {
+        if let Some(rel) = guest_method(cpu, obj, COM_RELEASE) {
             t.set(3, i as u32);
             return Next::call(rel, &[obj], 1);
         }

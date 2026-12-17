@@ -3346,9 +3346,11 @@ fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
         let args = [Ptr(W_BAD_OBJ), Ptr(G_VIDEO), Imm(0), Imm(0)];
         method(a, l, fail, 5, (MMS, MMS_ADD_MEDIA_STREAM), &args, E_NOINTERFACE)?;
 
-        // 6: A guest COM wrapper that answers IID_IDirectDraw succeeds.
+        // 6: A guest COM wrapper that answers IID_IDirectDraw succeeds;
+        // a duplicate video stream fails with MS_E_PURPOSEID without leaking a ref.
         let args = [Ptr(W_OBJ), Ptr(G_VIDEO), Imm(0), Imm(0)];
         method(a, l, fail, 6, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        method(a, l, fail, 30, (MMS, MMS_ADD_MEDIA_STREAM), &args, 0x8004_0402)?;
         a.mov(eax, dword_ptr(l.at(W_QI_CALLS)))?;
         expect(a, fail, 7, 1)?;
         a.mov(eax, dword_ptr(l.at(W_REFS)))?;
@@ -3367,12 +3369,17 @@ fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
         expect(a, fail, 14, 1)?;
         method(a, l, fail, 15, (W_OUT_DD, RELEASE), &[], 2)?;
 
-        // 16: SetFormat + CreateSample(NULL, ...) delegates CreateSurface through the wrapper.
-        method(a, l, fail, 16, (DDSTREAM, DDSTREAM_SET_FORMAT), &[Ptr(FORMAT), Imm(0)], S_OK)?;
+        // 16: CreateSample(NULL, ...) before SetFormat (v.format == None)
+        // and after SetFormat both delegate CreateSurface through the wrapper.
         let args = [Imm(0), Imm(0), Imm(0), Ptr(SAMPLE)];
+        method(a, l, fail, 31, (DDSTREAM, DDSTREAM_CREATE_SAMPLE), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(W_CREATE_CALLS)))?;
+        expect(a, fail, 32, 1)?;
+        method(a, l, fail, 33, (SAMPLE, RELEASE), &[], 0)?;
+        method(a, l, fail, 16, (DDSTREAM, DDSTREAM_SET_FORMAT), &[Ptr(FORMAT), Imm(0)], S_OK)?;
         method(a, l, fail, 17, (DDSTREAM, DDSTREAM_CREATE_SAMPLE), &args, S_OK)?;
         a.mov(eax, dword_ptr(l.at(W_CREATE_CALLS)))?;
-        expect(a, fail, 18, 1)?;
+        expect(a, fail, 18, 2)?;
         method(a, l, fail, 19, (SAMPLE, RELEASE), &[], 0)?;
 
         // 20: SetDirectDraw(NULL) releases the wrapper.
@@ -3380,13 +3387,14 @@ fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
         a.mov(eax, dword_ptr(l.at(W_REFS)))?;
         expect(a, fail, 21, 1)?;
 
-        // 22: SetDirectDraw(W_OBJ) re-attaches it via QueryInterface; releasing the stream releases it.
+        // 22: SetDirectDraw(W_OBJ) re-attaches it via QueryInterface;
+        // releasing MMS and STREAM first leaves DDSTREAM to drop the last ref.
         method(a, l, fail, 22, (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW), &[Ptr(W_OBJ)], S_OK)?;
         a.mov(eax, dword_ptr(l.at(W_REFS)))?;
         expect(a, fail, 23, 2)?;
-        method(a, l, fail, 24, (DDSTREAM, RELEASE), &[], 2)?;
+        method(a, l, fail, 24, (MMS, RELEASE), &[], 0)?;
         method(a, l, fail, 25, (STREAM, RELEASE), &[], 1)?;
-        method(a, l, fail, 26, (MMS, RELEASE), &[], 0)?;
+        method(a, l, fail, 26, (DDSTREAM, RELEASE), &[], 0)?;
         a.mov(eax, dword_ptr(l.at(W_REFS)))?;
         expect(a, fail, 27, 1)?;
         method(a, l, fail, 28, (W_REAL_DD, RELEASE), &[], 0)?;

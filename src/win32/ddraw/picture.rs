@@ -58,12 +58,28 @@ pub fn write_desc(
     height: u32,
     format: &Format,
 ) -> Result<(), u32> {
+    write_offscreen_desc(cpu, at, (width, height), Some(*format))
+}
+
+/// Write a DDSURFACEDESC (or DDSURFACEDESC2, by its dwSize) of an
+/// offscreen plain surface `width` by `height` at `at`, setting
+/// `DDSD_PIXELFORMAT` only when `format` is `Some`.
+pub fn write_offscreen_desc(
+    cpu: &mut Cpu,
+    at: u32,
+    (width, height): (u32, u32),
+    format: Option<Format>,
+) -> Result<(), u32> {
     let size = surface::desc_size(cpu, at, 1)?;
+    let mut flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    if format.is_some() {
+        flags |= DDSD_PIXELFORMAT;
+    }
     let desc = Desc {
-        flags: DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT,
+        flags,
         width,
         height,
-        format: *format,
+        format: format.unwrap_or_default(),
         caps: [DDSCAPS_OFFSCREENPLAIN, 0, 0, 0],
         ..Desc::default()
     };
