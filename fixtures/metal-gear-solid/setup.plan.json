@@ -1,0 +1,118 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": [
+    "disc1",
+    "disc2"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 190,
+     "y": 417
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 615,
+     "y": 504
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "type",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 615,
+     "y": 504
+    }
+   ]
+  },
+  {
+   "ms": 58000,
+   "shot": "folder",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 275,
+     "y": 378
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "shot": "copying"
+  },
+  {
+   "ms": 130000,
+   "shot": "readme",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 610,
+     "y": 35
+    }
+   ]
+  },
+  {
+   "ms": 138000,
+   "shot": "last-page",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 620,
+     "y": 492
+    }
+   ]
+  },
+  {
+   "ms": 150000,
+   "shot": "menu-installed"
+  }
+ ]
+}

@@ -1,0 +1,195 @@
+{
+ "cycles": 200000,
+ "start_time": "2000-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc2",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "prompt",
+   "input": [
+    {
+     "type": "type",
+     "text": "MGSVR\n"
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "license",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 243,
+     "y": 494
+    }
+   ]
+  },
+  {
+   "ms": 26000,
+   "shot": "message",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 54000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "mode",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "weapon",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "kind",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 78000,
+   "shot": "level",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 84000,
+   "shot": "brief",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 89000,
+   "shot": "run",
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 90400,
+   "shot": "corner",
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 92000,
+   "shot": "seen-92"
+  },
+  {
+   "ms": 93000,
+   "shot": "seen-93"
+  },
+  {
+   "ms": 94000,
+   "shot": "alert-94"
+  },
+  {
+   "ms": 95000,
+   "shot": "alert-95"
+  },
+  {
+   "ms": 96000,
+   "shot": "alert-96"
+  },
+  {
+   "ms": 98000,
+   "shot": "alert-98"
+  },
+  {
+   "ms": 100000,
+   "shot": "alert-100"
+  },
+  {
+   "ms": 102000,
+   "shot": "alert-102"
+  },
+  {
+   "ms": 106000,
+   "shot": "alert-106"
+  }
+ ]
+}
