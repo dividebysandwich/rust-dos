@@ -9,8 +9,7 @@ ways:
 * In the settings window (**Ctrl+F12**), on the Emulator page, *Fetch
   settings from Almanac* lists the games it has for the program started
   last, or for a name you type, and Enter puts the settings of the one
-  you pick in place. *Report settings to Almanac* tells it how a game
-  played with the settings as they are, which helps the next player.
+  you pick in place.
 * With `almanac_auto=true` in
   [`[emulator]`](../CONFIGURATION.md#emulator), a program started from
   the prompt waits a moment while Rust-DOS asks, and starts with the
@@ -19,10 +18,8 @@ ways:
   started from it runs with the profile's settings, and Rust-DOS doesn't
   ask the almanac for it.
 
-A report can also be sent from the host's command line, without starting
-the emulator: `rust-dos report` sends the settings a configuration or a
-game profile would start the game with
-([Reporting a game to the almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac)).
+To tell it how a game runs for you, see [Sharing your
+settings](#sharing-your-settings).
 
 Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
@@ -53,6 +50,49 @@ Reporting a game as new by a name the almanac has already sends the report
 to that game, with a version for the program if the game hasn't one with its
 file. Fetching, the notes of the reports the settings come from show under
 the game picked: what players wrote, red reports' too, newest first.
+
+## Sharing your settings
+
+A report sends the machine's settings all at once, so you never copy them
+line by line. There are three ways:
+
+* **In Rust-DOS**, while the game runs: press **Ctrl+F12** and choose
+  *Report settings to Almanac* on the Emulator page. Pick how the game ran
+  with the arrow keys, add notes if you like, and press **Enter** on the
+  game. It sends the settings as they are now, so report before you quit a
+  game started from its profile or with `almanac_auto`: once it ends, your
+  own settings are back.
+* **On the website**, from a configuration file: find the game on
+  [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
+  it runs*, and give the form the game's `.conf` file or paste all of its
+  text. The form fills in the settings it takes and skips the rest. Pick
+  how the game ran and submit it. Add a game that isn't there yet with *New
+  game* first. The RetroArch core and the browser version have no *Report
+  settings to Almanac*, so there this is the way.
+* **From the command line**, without starting the game: `rust-dos report`
+  sends the settings of a [game
+  profile](../CONFIGURATION.md#game-profiles) or a configuration file.
+
+  ```sh
+  rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
+  rust-dos -c keen4.conf report --name "Commander Keen 4" /games/keen4/KEEN4E.EXE
+  ```
+
+  It reports that the game runs great unless `--rating yellow` or
+  `--rating red` says otherwise. `--dry-run` prints the game and the
+  settings it would report, and sends no report. [Reporting a game to the
+  almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
+  options.
+
+A report carries the machine's settings, your rating and notes, and the
+game's name, year and publisher. The first and last ways also send
+Rust-DOS's version, whether the program is a DOS or a Windows one, and its
+file name, size and checksums, by which Rust-DOS recognises the game for
+the next player. Your drives, paths and commands are never sent. A game
+profile's `uuid` goes along, and reporting the same game from it again
+replaces your earlier report. The first and last ways give a profile
+without a `uuid` one; on the website, each report from such a profile is a
+new one.
 
 ## What this page adds
 
@@ -2482,7 +2522,7 @@ locale with `almanac_auto`.
 ### Installer archives
 
 These games' InstallShield archives were unpacked by
-[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installshield-installers),
+[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installer-archives),
 which reads them as a profile's
 [`[install]` section](../CONFIGURATION.md#unpacking-the-installer) does,
 with every file the same as Unshield's or idecomp's:
