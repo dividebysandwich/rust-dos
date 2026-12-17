@@ -215,11 +215,14 @@ fn format(
 }
 
 /// The text of the system's message `id`, with its line end, in
-/// `language`. Windows 98 SE has its messages in one language, and gives
-/// them for that one and for the neutral ones (0, the user's default 400h
-/// and the system's 800h); any other finds none, US English's primary
-/// language alone (9) included (`fixtures/probe-system-messages`). The
-/// texts here are US English, whatever language the built-in Windows has.
+/// `language`, where the built-in Windows has the language `system`. US
+/// English Windows 98 SE gives its messages for 409h and for the neutral
+/// languages (0, the user's default 400h and the system's 800h); any
+/// other finds none, US English's primary language alone (9) included
+/// (`fixtures/probe-system-messages`). No Windows in another language was
+/// probed. For those, the messages are there for the system's own
+/// language, and still for US English, since the texts here are in it
+/// whatever the system's language is.
 fn system_message(id: u32, language: u16, system: u16) -> Option<Vec<u8>> {
     const US_ENGLISH: u16 = 0x409;
     if ![0, 0x400, 0x800, US_ENGLISH, system].contains(&language) {
@@ -456,7 +459,7 @@ mod tests {
                 wanted.push(hex(id));
             }
         }
-        assert_eq!(ranges, 17);
+        assert_eq!(ranges, 23);
     }
 
     /// The messages that take inserts on Windows 98 SE take as many here,
@@ -477,8 +480,37 @@ mod tests {
         assert_eq!(inserts, INSERTS);
     }
 
-    /// The system's messages are there in its own language and the neutral
-    /// ones, and in no other (`fixtures/probe-system-messages`).
+    /// A program that takes a message into a buffer of a fixed size gets
+    /// nothing when it doesn't fit, so each message fits, with its line
+    /// end and its zero, in the sizes that Windows 98 SE's fits in
+    /// (`fixtures/probe-system-messages`, whose log has the lengths).
+    #[test]
+    fn the_system_messages_fit_where_windows_98_se_ones_do() {
+        let results =
+            include_str!("../../../fixtures/probe-system-messages/results-win98se-86box.txt");
+        let mut checked = 0;
+        for line in results.lines() {
+            let fields: Vec<&str> = line.split(' ').collect();
+            let [id, length, _] = fields[..] else {
+                continue;
+            };
+            let (Ok(id), Ok(length)) = (u32::from_str_radix(id, 16), length.parse::<usize>())
+            else {
+                continue;
+            };
+            let text = system_message(id, 0, 0x409).unwrap();
+            for size in [64, 80, 100, 128, 200, 256] {
+                assert!(length >= size || text.len() < size, "{id:X} in {size}");
+            }
+            checked += 1;
+        }
+        assert!(checked >= MESSAGES.len());
+    }
+
+    /// A US English system's messages are there in its own language and
+    /// the neutral ones, and in no other (`fixtures/probe-system-messages`).
+    /// A German one, which no probe ran on, gives them for German and for
+    /// US English, the language of the texts.
     #[test]
     fn the_system_messages_have_one_language() {
         for (language, there) in [
@@ -493,6 +525,10 @@ mod tests {
         ] {
             let found = system_message(31, language, 0x409).is_some();
             assert_eq!(found, there, "{language:X}");
+        }
+        for (language, there) in [(0x407, true), (0x409, true), (0x40C, false)] {
+            let found = system_message(31, language, 0x407).is_some();
+            assert_eq!(found, there, "{language:X} on a German system");
         }
     }
 }

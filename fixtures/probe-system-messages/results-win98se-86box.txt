@@ -1591,6 +1591,12 @@ FA6 59 792F1D5A
 00080000-0008FFFF: 0 messages
 40000000-4000FFFF: 0 messages
 C0000000-C000FFFF: 0 messages
+80060000-8006FFFF: 0 messages
+800B0000-800BFFFF: 0 messages
+800C0000-800CFFFF: 0 messages
+800D0000-800DFFFF: 0 messages
+800E0000-800EFFFF: 0 messages
+800F0000-800FFFFF: 0 messages
 id 31 into a buffer: 0, error 122, buffer "#######"
 id 31 allocated: 53, error 1234, pointer set
 id 20000 into a buffer: 0, error 317, buffer "#######"

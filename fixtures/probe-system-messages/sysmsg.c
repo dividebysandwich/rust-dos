@@ -2,13 +2,13 @@
    Metal Gear Solid's setup asks for message 31, the code ShellExecute
    left, and uses the buffer whatever the call returned.
 
-   For each id of 0 to FFFFh, and of the 64K ids of each facility with
-   the high bit set that a COM or Win32 error can have, one line where
-   the system has a message: the id, its length and the FNV-1a hash of
-   its bytes. Then single calls: what a missing id returns and leaves in
-   the buffer, in the pointer of FORMAT_MESSAGE_ALLOCATE_BUFFER and as
-   the last error, and which languages have the messages. The last error
-   is set to 1234 before each of these. Writes C:\PRB\SYSMSG.TXT.
+   For each id of 0 to FFFFh, and of 22 ranges of 64K HRESULTs (`ranges`
+   in start), one line where the system has a message: the id, its length
+   and the FNV-1a hash of its bytes. Then single calls: what a missing id
+   returns and leaves in the buffer, in the pointer of
+   FORMAT_MESSAGE_ALLOCATE_BUFFER and as the last error, and which
+   languages have the messages. The last error is set to 1234 before each
+   of these. Writes C:\PRB\SYSMSG.TXT.
 
    Run under a name with "tex" in it, as SYSTEXT.EXE, it writes the
    messages themselves to C:\PRB\TEXT.TXT instead, for a comparison that
@@ -92,7 +92,8 @@ void start(void)
     static const DWORD ranges[] = {0x00000000, 0x80000000, 0x80010000, 0x80020000, 0x80030000,
                                    0x80040000, 0x80050000, 0x80070000, 0x80080000, 0x80090000,
                                    0x800A0000, 0x80100000, 0x00030000, 0x00040000, 0x00080000,
-                                   0x40000000, 0xC0000000};
+                                   0x40000000, 0xC0000000, 0x80060000, 0x800B0000, 0x800C0000,
+                                   0x800D0000, 0x800E0000, 0x800F0000};
     static const DWORD languages[] = {0, 0x400, 0x800, 0x409, 0x809, 0x9, 0x407, 0x7F};
     const char *line = GetCommandLineA();
     BOOL text = FALSE;

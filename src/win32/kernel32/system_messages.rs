@@ -1,11 +1,16 @@
 //! The texts of the system's messages, which FormatMessageA gives with
 //! FORMAT_MESSAGE_FROM_SYSTEM.
 //!
-//! The ids are those that Windows 98 SE has a message for, and Windows 95
-//! OSR2.5 has the same (`fixtures/probe-system-messages`). The texts are
-//! written for rust-dos in our own words, so they differ from Windows'.
-//! A text has to say all that Windows' message says: what failed, on what,
-//! why, what to do about it, and the inserts (%1 to %3) in their roles. A
+//! The ids are those that Windows 98 SE has a message for in the ranges
+//! that `fixtures/probe-system-messages` asked for (the Win32 errors, and
+//! 22 of 64K HRESULTs), and Windows 95 OSR2.5 has the same.
+//!
+//! The texts are written for rust-dos in our own words, so they differ
+//! from Windows'. A text has to say all that Windows' message says: what
+//! failed, on what, why, what to do about it, and the inserts (%1 to %3)
+//! in their roles. A program whose buffer is too small gets no text, so
+//! a text also has to fit, with its line end and its zero, in each buffer
+//! of 64, 80, 100, 128, 200 or 256 bytes that Windows' message fits in. A
 //! new entry is written in the same way, never copied from Windows or from
 //! Wine.
 
@@ -39,7 +44,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (16, "It is not possible to remove the directory."),
     (
         17,
-        "The file cannot be moved from its disk drive onto a different one.",
+        "The file cannot be moved to a disk drive other than its own.",
     ),
     (18, "No further files are left."),
     (19, "Write protection is on for this storage medium."),
@@ -48,7 +53,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (22, "The device was given a command that it does not know."),
     (
         23,
-        "A cyclic redundancy check (CRC) detected an error in the data.",
+        "A cyclic redundancy check (CRC) found an error in the data.",
     ),
     (24, "A program sent a command that has the wrong length."),
     (
@@ -77,7 +82,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         34,
-        "This drive has an incorrect diskette in it. Put diskette %2, whose volume serial number is %3, in drive %1.",
+        "This drive has an incorrect diskette. Put diskette %2, volume serial number %3, in drive %1.",
     ),
     (36, "The number of files open for sharing is too high."),
     (38, "The end of the file was reached."),
@@ -98,7 +103,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (57, "A network adapter had a hardware error."),
     (
         58,
-        "The specified server is unable to carry out what was requested of it.",
+        "The specified server is unable to do what was asked of it.",
     ),
     (59, "A network error of an unexpected kind happened."),
     (60, "The adapter at the remote end is incompatible."),
@@ -107,10 +112,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         62,
         "The server has no space available for storing the file that is waiting to print.",
     ),
-    (
-        63,
-        "Your file was deleted while it was waiting in the print queue.",
-    ),
+    (63, "Your waiting file was deleted from the print queue."),
     (64, "The given network name has stopped being available."),
     (65, "The network refused access."),
     (66, "This is the wrong type of network resource."),
@@ -156,7 +158,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         104,
-        "It is not possible to request an exclusive semaphore during an interrupt.",
+        "An exclusive semaphore cannot be requested in an interrupt.",
     ),
     (
         105,
@@ -165,7 +167,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (106, "Put in the diskette that belongs to drive %1."),
     (
         107,
-        "The program was stopped because the alternate diskette was not inserted.",
+        "The program was stopped for lack of the alternate diskette.",
     ),
     (108, "Another process is using the disk or has it locked."),
     (109, "The pipe was terminated."),
@@ -183,7 +185,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (117, "The application made a wrong IOCTL call."),
     (
         118,
-        "The parameter value given for the switch that turns verify-on-write on or off is wrong.",
+        "The value for the verify-on-write on/off switch is wrong.",
     ),
     (119, "This system does not support the requested command."),
     (120, "This function works only in Win32 mode."),
@@ -205,15 +207,12 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (127, "No procedure with the specified name could be found."),
     (
         128,
-        "Waiting is pointless because the caller has no child processes.",
+        "The caller has no child processes, so waiting is pointless.",
     ),
-    (
-        129,
-        "Running the application %1 is not possible in Win32 mode.",
-    ),
+    (129, "Running application %1 is impossible in Win32 mode."),
     (
         130,
-        "The file handle belongs to an open disk partition, so the attempt to use it for something other than raw disk input/output was refused.",
+        "An open disk partition's file handle allows only raw disk input/output. Another use was refused.",
     ),
     (
         131,
@@ -245,19 +244,19 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         138,
-        "A JOIN of one drive to a directory on another was tried, but that other drive is itself joined.",
+        "A drive JOIN was tried to a directory on another drive that is itself joined.",
     ),
     (
         139,
-        "A SUBST of one drive to a directory on another was tried, but that other drive is itself substituted.",
+        "A drive SUBST was tried to a directory on another drive that is itself substituted.",
     ),
     (
         140,
-        "A JOIN of one drive to a directory on another was tried, but that other drive is substituted.",
+        "A drive JOIN was tried to a directory on another drive that is substituted.",
     ),
     (
         141,
-        "A SUBST of one drive to a directory on another was tried, but that other drive is joined.",
+        "A drive SUBST was tried to a directory on another drive that is joined.",
     ),
     (142, "The system is unable to do a JOIN or SUBST right now."),
     (
@@ -266,13 +265,13 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         144,
-        "The directory is not located directly beneath the root directory.",
+        "The directory is not located directly beneath the root.",
     ),
     (145, "The directory still has something in it."),
     (146, "The given path is in use by a SUBST."),
     (
         147,
-        "Processing this command takes more resources than are available.",
+        "Processing this command takes more resources than available.",
     ),
     (148, "The given path is not usable right now."),
     (
@@ -289,7 +288,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         152,
-        "DosMuxSemWait did not run because the number of semaphores already set is too high.",
+        "DosMuxSemWait did not run: the number of semaphores already set is too high.",
     ),
     (153, "DosMuxSemWait was given a wrong list."),
     (
@@ -301,10 +300,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         156,
         "The process that was to receive the signal refused it.",
     ),
-    (
-        157,
-        "The segment cannot be locked because it has already been discarded.",
-    ),
+    (157, "An already discarded segment cannot be locked."),
     (
         158,
         "The segment was unlocked before, so it is no longer locked.",
@@ -330,64 +326,64 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (180, "The system found a wrong segment number."),
     (
         182,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (
         183,
-        "The file cannot be created because one with that name is already there.",
+        "A file by that name is there already, so none can be created.",
     ),
     (186, "A wrong flag was passed."),
     (187, "No system semaphore with the given name was found."),
     (
         188,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (
         189,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (
         190,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
-    (191, "Running the program %1 is not possible in Win32 mode."),
+    (191, "Running program %1 is impossible in Win32 mode."),
     (
         192,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (193, "%1 is not a proper application for Win32."),
     (
         194,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (
         195,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (
         196,
-        "Running this application program is not possible for the operating system.",
+        "Running this program is impossible for the operating system.",
     ),
     (
         197,
-        "Running this application is not possible for the operating system with its present configuration.",
+        "Running this program is impossible for the operating system as now set up.",
     ),
     (
         198,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (
         199,
-        "Running this application program is not possible for the operating system.",
+        "Running this program is impossible for the operating system.",
     ),
     (200, "The code segment has to be smaller than 64 KB."),
     (
         201,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (
         202,
-        "Running the program %1 is not possible for the operating system.",
+        "Running program %1 is impossible for the operating system.",
     ),
     (
         203,
@@ -395,7 +391,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         205,
-        "Nothing in the process subtree of the command handles signals.",
+        "Nothing in the command's process subtree handles signals.",
     ),
     (
         206,
@@ -411,7 +407,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (212, "The segment is locked, so it cannot be reallocated."),
     (
         214,
-        "This program, or this dynamic link module, has more dynamic link modules attached to it than allowed.",
+        "This program, or this dynamic link module, has more dynamic link modules attached than allowed.",
     ),
     (215, "A LoadModule call cannot be made inside another one."),
     (230, "The pipe is in a state that is not valid."),
@@ -431,7 +427,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (275, "The buffer was too small for the extended attributes."),
     (
         276,
-        "Corruption was found in the mounted file system's file of extended attributes.",
+        "Corruption was found in the mounted file system's extended attributes file.",
     ),
     (
         277,
@@ -440,7 +436,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (278, "The given extended attribute handle is not valid."),
     (
         282,
-        "The mounted file system has no support for extended attributes.",
+        "Extended attributes lack support in the mounted file system.",
     ),
     (
         288,
@@ -449,7 +445,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (298, "A semaphore was posted too many times."),
     (
         299,
-        "Only a part of the ReadProcessMemory or WriteProcessMemory request was done.",
+        "ReadProcessMemory/WriteProcessMemory was only partly done.",
     ),
     (
         317,
@@ -457,13 +453,13 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         487,
-        "An attempt to access an address failed because the address is not valid.",
+        "An attempt to access an address that is not valid failed.",
     ),
     (534, "The result of the arithmetic does not fit in 32 bits."),
     (535, "The pipe has a process at its other end."),
     (
         536,
-        "The pipe is still waiting until some process opens its other end.",
+        "The pipe still waits until some process opens its other end.",
     ),
     (
         994,
@@ -479,7 +475,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         997,
-        "An overlapped I/O operation is under way and not finished yet.",
+        "An overlapped I/O operation is under way, not finished yet.",
     ),
     (
         998,
@@ -487,7 +483,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         999,
-        "An error happened while a memory page was being read in (inpage operation).",
+        "Reading in a memory page (inpage operation) gave an error.",
     ),
     (
         1001,
@@ -495,7 +491,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1002,
-        "The window is unable to act on the message that was sent to it.",
+        "The window is unable to act on the message sent to it.",
     ),
     (1003, "This function cannot be completed."),
     (1004, "The flags are not valid."),
@@ -546,11 +542,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1020,
-        "A symbolic link cannot be created in this Registry key because the key already contains values or subkeys.",
+        "This Registry key already has values or subkeys, so no symbolic link can be created in it.",
     ),
     (
         1021,
-        "A stable subkey cannot be created beneath a volatile parent key.",
+        "A volatile parent key cannot have a stable subkey beneath it.",
     ),
     (
         1022,
@@ -562,7 +558,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1052,
-        "This service does not accept the requested control as a valid one.",
+        "The requested control is not one that this service accepts.",
     ),
     (
         1053,
@@ -591,7 +587,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1062, "The service is not started."),
     (
         1063,
-        "The process of the service failed to get a connection with the service controller.",
+        "The service's process failed to get a connection with the service controller.",
     ),
     (
         1064,
@@ -602,15 +598,15 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1067, "The process ended when it was not expected to."),
     (
         1068,
-        "A service or group that this service depends on did not start.",
+        "A service or group that this one depends on did not start.",
     ),
     (
         1069,
-        "The logon of the service failed, so the service was not started.",
+        "The service was not started because its logon failed.",
     ),
     (
         1070,
-        "The service was started, but then hung in the start-pending state.",
+        "The service was started but hung in the start-pending state.",
     ),
     (1071, "The given lock on the service database is not valid."),
     (1072, "The specified service is marked to be deleted."),
@@ -646,16 +642,13 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1105, "Partitioning the tape failed."),
     (
         1106,
-        "The block size in use was found to be wrong on access to the next tape in a partition that spans several volumes.",
+        "On access to the next tape of a multi-volume partition, the block size in use proved wrong.",
     ),
     (
         1107,
-        "While the tape was being loaded, the information on its partitions could not be found.",
+        "During tape loading, the information on its partitions could not be found.",
     ),
-    (
-        1108,
-        "It was not possible to lock the mechanism that ejects the media.",
-    ),
+    (1108, "Locking the mechanism that ejects the media failed."),
     (1109, "The attempt to unload the media failed."),
     (1110, "The media in the drive has possibly been changed."),
     (1111, "A reset of the I/O bus took place."),
@@ -664,10 +657,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         1113,
         "The multi-byte code page that is the target has no counterpart for this Unicode character.",
     ),
-    (
-        1114,
-        "The initialization routine of a dynamic link library (DLL) failed.",
-    ),
+    (1114, "The initialization routine of a DLL failed."),
     (1115, "The system is shutting down right now."),
     (
         1116,
@@ -687,11 +677,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1120,
-        "One serial I/O operation completed, since the serial port got one more write (with IOCTL_SERIAL_XOFF_COUNTER getting to zero).",
+        "One serial I/O operation completed, as the serial port got one more write (with IOCTL_SERIAL_XOFF_COUNTER getting to zero).",
     ),
     (
         1121,
-        "One serial I/O operation completed, since its time-out ran out (without IOCTL_SERIAL_XOFF_COUNTER getting to zero).",
+        "One serial I/O operation completed, as its time-out ran out (without IOCTL_SERIAL_XOFF_COUNTER getting to zero).",
     ),
     (
         1122,
@@ -699,7 +689,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1123,
-        "The ID field of a sector on the floppy disk does not match the track address held by the floppy disk controller.",
+        "A floppy disk sector's ID field does not match the track address held by the floppy controller.",
     ),
     (
         1124,
@@ -707,15 +697,15 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1125,
-        "The registers of the floppy disk controller gave results that do not agree with one another.",
+        "The floppy disk controller's registers gave results that do not agree.",
     ),
     (
         1126,
-        "A recalibrate was tried during hard disk access, and neither it nor its retries worked.",
+        "During hard disk access, neither a recalibrate nor its retries worked.",
     ),
     (
         1127,
-        "A disk operation was tried during hard disk access, and neither it nor its retries worked.",
+        "During hard disk access, neither a disk operation nor its retries worked.",
     ),
     (
         1128,
@@ -741,7 +731,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1150,
-        "A newer version of Windows is needed for the specified program.",
+        "A newer Windows version is needed for the specified program.",
     ),
     (
         1151,
@@ -757,7 +747,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1154,
-        "A library file that this application needs in order to run is damaged.",
+        "A library file that this application needs to run is damaged.",
     ),
     (
         1155,
@@ -769,12 +759,12 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1157,
-        "A library file that this application needs in order to run could not be found.",
+        "A library file that this application needs to run could not be found.",
     ),
     (1200, "The given device name is not valid."),
     (
         1201,
-        "The device is not connected right now, though its connection is a remembered one.",
+        "The device is not connected right now, though its connection is remembered.",
     ),
     (
         1202,
@@ -782,7 +772,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1203,
-        "None of the network providers accepted the given network path.",
+        "The given network path was accepted by no network provider.",
     ),
     (1204, "The given network provider name is not valid."),
     (
@@ -843,12 +833,12 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1225,
-        "The attempt to connect over the network was turned down by the remote system.",
+        "The network connection was turned down by the remote system.",
     ),
     (1226, "The network connection ended by an orderly close."),
     (
         1227,
-        "This network transport endpoint is not free, since an address is already associated with it.",
+        "With this network transport endpoint, an address is associated already.",
     ),
     (
         1228,
@@ -860,13 +850,13 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1230,
-        "Something tried an operation that is not valid on an active network connection.",
+        "An operation was tried that is not valid on an active network connection.",
     ),
     (1231, "The transport is unable to reach the remote network."),
     (1232, "The transport is unable to reach the remote system."),
     (
         1233,
-        "This transport protocol cannot be used with the remote system, which has no support for it.",
+        "The remote system has no support for this transport protocol.",
     ),
     (
         1234,
@@ -891,10 +881,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         1241,
         "The network address is not usable for the requested operation.",
     ),
-    (
-        1242,
-        "A second registration of this service is refused, since the first one is still in effect.",
-    ),
+    (1242, "A registration of this service is already in effect."),
     (1243, "There is no service with the specified name."),
     (
         1244,
@@ -915,7 +902,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1248, "There are no further local devices."),
     (
         1300,
-        "The caller does not hold every privilege that was referred to.",
+        "The caller lacks some privileges that were referred to.",
     ),
     (
         1301,
@@ -927,7 +914,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1303,
-        "There is no encryption key to be had. A well-known one was returned in its place.",
+        "There is no encryption key to be had. A well-known one was returned instead.",
     ),
     (
         1304,
@@ -953,7 +940,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1310, "Disabling the group is not allowed."),
     (
         1311,
-        "The logon request cannot be served because no logon server is available right now.",
+        "The logon request cannot be served, as no logon server is available now.",
     ),
     (
         1312,
@@ -995,31 +982,31 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1326,
-        "The logon failed because the user name is not known or the password is wrong.",
+        "The logon failed: user name not known, or password wrong.",
     ),
     (
         1327,
-        "The logon failed because of a restriction on the user's account.",
+        "The logon failed: the user's account has a restriction.",
     ),
     (
         1328,
-        "The logon failed because it violated the account's restriction on logon times.",
+        "The logon failed: the account's logon times do not allow it.",
     ),
     (
         1329,
-        "The logon failed because this user has no permission to log on at this computer.",
+        "The logon failed: this user may not log on at this computer.",
     ),
     (
         1330,
-        "The logon failed because the password of the given account has expired.",
+        "The logon failed: the given account's password has expired.",
     ),
     (
         1331,
-        "The logon failed because the account is disabled at present.",
+        "The logon failed: the account is disabled at present.",
     ),
     (
         1332,
-        "None of the security IDs and account names were mapped to each other.",
+        "No security IDs and account names were mapped to each other.",
     ),
     (
         1333,
@@ -1033,10 +1020,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         1335,
         "The subauthority part of the security ID is not valid for this use.",
     ),
-    (
-        1336,
-        "The access control list (ACL) has a structure that is not valid.",
-    ),
+    (1336, "The ACL has a structure that is not valid."),
     (1337, "The security ID has a structure that is not valid."),
     (
         1338,
@@ -1044,7 +1028,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1340,
-        "The attempt to build an ACE (access control entry) or ACL (access control list) from inheritance failed.",
+        "The ACE (access control entry) or ACL (access control list) to be inherited could not be built.",
     ),
     (1341, "The server is disabled at present."),
     (1342, "The server is enabled at present."),
@@ -1074,7 +1058,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1349,
-        "The token is of an unsuitable type for what was tried with it.",
+        "The token has an unsuitable type for what was tried with it.",
     ),
     (
         1350,
@@ -1116,7 +1100,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1361,
-        "The security descriptor has the wrong format. The two formats are absolute and self-relative.",
+        "The security descriptor has the wrong format (absolute or self-relative).",
     ),
     (
         1362,
@@ -1124,7 +1108,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1363,
-        "One more logon session with this ID cannot be started because the ID is already taken.",
+        "No new logon session can be started with this ID, as the ID is already taken.",
     ),
     (1364, "The given authentication package is not known."),
     (
@@ -1159,7 +1143,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1374,
-        "The user cannot be taken out of the group because it is the primary group of that user at present.",
+        "The user cannot be taken out of the group, as it is the primary group of that user at present.",
     ),
     (1375, "The token is already being used as a primary token."),
     (1376, "There is no such local group as the one specified."),
@@ -1174,7 +1158,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1379, "The specified local group is already there."),
     (
         1380,
-        "The logon failed because the user does not have the right to the requested type of logon on this computer.",
+        "The logon failed: the user has no right to the requested type of logon on this computer.",
     ),
     (
         1381,
@@ -1187,11 +1171,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1384,
-        "While the user was logging on, the user's security context gathered more security IDs than possible.",
+        "While the user was logging on, their security context gathered more security IDs than possible.",
     ),
     (
         1385,
-        "The logon failed because the user does not have the right to the requested type of logon on this computer.",
+        "The logon failed: the user has no right to the requested type of logon on this computer.",
     ),
     (
         1386,
@@ -1208,16 +1192,16 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1389, "The number of security IDs given is too high."),
     (
         1390,
-        "Changing the password of this particular user needs a cross-encrypted password.",
+        "Changing this particular user's password needs a cross-encrypted password.",
     ),
     (1391, "The ACL has no components that can be inherited."),
     (
         1392,
-        "The directory or file is corrupted and impossible to read.",
+        "The directory or file is corrupted and cannot be read.",
     ),
     (
         1393,
-        "The structure of the disk is corrupted and impossible to read.",
+        "The structure of the disk is corrupted and cannot be read.",
     ),
     (1394, "The given logon session has no user session key."),
     (
@@ -1231,7 +1215,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1404, "The hook handle is not valid."),
     (
         1405,
-        "The handle given for a window-position structure for multiple windows is not valid.",
+        "The handle of a multi-window position structure is not valid.",
     ),
     (
         1406,
@@ -1240,12 +1224,9 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1407, "The window class could not be found."),
     (
         1408,
-        "The window is not valid here because a different thread owns it.",
+        "The window is not valid here, as a different thread owns it.",
     ),
-    (
-        1409,
-        "This hot key cannot be registered twice, and one registration of it is in effect now.",
-    ),
+    (1409, "A registration of this hot key is already in effect."),
     (1410, "The window class is already there."),
     (1411, "There is no such window class."),
     (1412, "Some windows of this class are still open."),
@@ -1253,7 +1234,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1414, "The icon handle is not valid."),
     (
         1415,
-        "Something is using window words that are private to the dialog.",
+        "Something is using window words private to the dialog.",
     ),
     (1416, "The identifier of the list box could not be found."),
     (1417, "There were no wildcards to be found."),
@@ -1263,7 +1244,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1421, "The ID of the control could not be found."),
     (
         1422,
-        "This message is not valid for the combo box because the combo box has no edit control.",
+        "This message is not valid for the combo box, which has no edit control.",
     ),
     (1423, "The window is something other than a combo box."),
     (1424, "The height has to stay below 256."),
@@ -1275,23 +1256,20 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         "A non-local hook can be set only if a module handle is given.",
     ),
     (1429, "The only way to set this hook procedure is globally."),
-    (
-        1430,
-        "Only one installation of the journal hook procedure is possible, and it is in place now.",
-    ),
+    (1430, "There is already a journal hook procedure in place."),
     (1431, "The hook procedure has not been installed."),
     (
         1432,
-        "This message is not valid for a list box that allows only a single selection.",
+        "In a single-selection list box, this message is not valid.",
     ),
     (
         1433,
-        "LB_SETCOUNT was sent to a list box that is not of the lazy kind.",
+        "LB_SETCOUNT was sent to a list box that is not a lazy one.",
     ),
     (1434, "This list box has no support for tab stops."),
     (
         1435,
-        "An object cannot be destroyed when a different thread created it.",
+        "Only the thread that created an object can destroy it.",
     ),
     (1436, "A child window is not able to have a menu."),
     (1437, "The window comes without a system menu."),
@@ -1300,21 +1278,21 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1440, "The screen has been locked already."),
     (
         1441,
-        "Every window handle in one window-position structure for multiple windows has to be of a window with the same parent.",
+        "All window handles in one multi-window position structure need windows with the same parent.",
     ),
     (1442, "The window is something other than a child window."),
     (1443, "The GW_* command is not valid."),
     (1444, "The thread identifier is not valid."),
     (
         1445,
-        "This message cannot be processed because the window it comes from is not an MDI (multiple document interface) one.",
+        "The window that this message comes from is not an MDI one, so the message cannot be processed.",
     ),
     (1446, "A popup menu is active already."),
     (1447, "The window comes without scroll bars."),
     (1448, "The range of a scroll bar can be at most 0x7FFF."),
     (
         1449,
-        "The given manner of showing or removing the window is not possible.",
+        "The window cannot be shown or removed in the given manner.",
     ),
     (
         1450,
@@ -1338,13 +1316,13 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1455,
-        "This operation cannot complete because the paging file is not big enough.",
+        "This operation needs a bigger paging file to complete.",
     ),
     (1456, "One of the menu items could not be found."),
     (1500, "Corruption was found in the event log file."),
     (
         1501,
-        "The service for event logging did not start because it was unable to open even one file for the event log.",
+        "The service for event logging did not start, as it could not open even one event log file.",
     ),
     (1502, "The event log file has no room left."),
     (
@@ -1356,25 +1334,19 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1702, "This is not a valid binding handle."),
     (1703, "There is no support for this RPC protocol sequence."),
     (1704, "This RPC protocol sequence is not valid."),
-    (
-        1705,
-        "The string form of the universal unique identifier (UUID) is not valid.",
-    ),
+    (1705, "The string form of the UUID is not valid."),
     (1706, "The endpoint has a format that is not valid."),
     (1707, "This is not a valid network address."),
     (1708, "Not one endpoint could be found."),
     (1709, "The value given for the timeout is not valid."),
-    (
-        1710,
-        "The universal unique identifier (UUID) of the object could not be found.",
-    ),
+    (1710, "The UUID of the object could not be found."),
     (
         1711,
-        "The universal unique identifier (UUID) of the object is already registered, so it cannot be registered again.",
+        "A registration of the object's UUID is already in effect.",
     ),
     (
         1712,
-        "The universal unique identifier (UUID) of the type is already registered, so it cannot be registered again.",
+        "A registration of the type's UUID is already in effect.",
     ),
     (1713, "The RPC server listens already."),
     (1714, "Not one protocol sequence has been registered."),
@@ -1405,10 +1377,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         1730,
         "The RPC server has no support for the transfer syntax.",
     ),
-    (
-        1732,
-        "There is no support for this type of universal unique identifier (UUID).",
-    ),
+    (1732, "There is no support for this type of UUID."),
     (1733, "The tag is not valid."),
     (1734, "The bounds of the array are not valid."),
     (1735, "The binding has no entry name in it."),
@@ -1416,7 +1385,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1737, "The syntax of the name is not supported."),
     (
         1739,
-        "A universal unique identifier (UUID) cannot be constructed because there is no network address to build it from.",
+        "A universal unique identifier (UUID) cannot be constructed for lack of a network address.",
     ),
     (1740, "The endpoint exists twice."),
     (1741, "Nothing is known about this authentication type."),
@@ -1457,25 +1426,25 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1764, "There is no support for the requested operation."),
     (
         1765,
-        "Impersonation is not possible because no security context is available for it.",
+        "Impersonation is not possible for lack of a security context.",
     ),
     (
         1766,
-        "An internal error happened inside a remote procedure call (RPC).",
+        "A remote procedure call (RPC) ran into an internal error.",
     ),
     (1767, "The RPC server tried to divide an integer by zero."),
     (1768, "An addressing error happened inside the RPC server."),
     (
         1769,
-        "Floating-point arithmetic in the RPC server led to a division by zero.",
+        "Floating-point math in the RPC server led to a division by zero.",
     ),
     (
         1770,
-        "Floating-point arithmetic in the RPC server led to an underflow.",
+        "Floating-point math in the RPC server led to an underflow.",
     ),
     (
         1771,
-        "Floating-point arithmetic in the RPC server led to an overflow.",
+        "Floating-point math in the RPC server led to an overflow.",
     ),
     (
         1772,
@@ -1483,7 +1452,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1773,
-        "The file with the character translation table could not be opened.",
+        "The file with the character translation table did not open.",
     ),
     (
         1774,
@@ -1495,15 +1464,15 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1777,
-        "A context handle became different while the remote procedure call was running.",
+        "While a remote procedure call ran, a context handle changed.",
     ),
     (
         1778,
-        "A remote procedure call was given binding handles that do not agree with each other.",
+        "Binding handles that a remote procedure call was given do not agree.",
     ),
     (
         1779,
-        "The stub cannot obtain the handle for the remote procedure call.",
+        "The stub cannot obtain the remote procedure call's handle.",
     ),
     (1780, "The stub was given a null reference pointer."),
     (1781, "The value of the enumeration lies outside its range."),
@@ -1515,7 +1484,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1785,
-        "The system does not recognize this disk media, which is possibly unformatted.",
+        "This disk media, possibly unformatted, is not recognized.",
     ),
     (1786, "The workstation lacks a trust secret."),
     (
@@ -1537,7 +1506,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1792,
-        "Somebody tried to log on while the service for network logons was not running.",
+        "Somebody tried to log on without the service for network logons running.",
     ),
     (1793, "The user's account is past its expiration date."),
     (
@@ -1546,7 +1515,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1795,
-        "A second installation of the specified printer driver is refused, since the first one is still in place.",
+        "The system already has the specified printer driver in place.",
     ),
     (1796, "Nothing is known about the specified port."),
     (1797, "Nothing is known about this printer driver."),
@@ -1610,7 +1579,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1822, "Not one principal name has been registered."),
     (
         1823,
-        "The given error is not one of the valid Windows RPC error codes.",
+        "The given error is none of the valid Windows RPC error codes.",
     ),
     (
         1824,
@@ -1658,25 +1627,19 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (2001, "The given driver is not valid."),
     (
         2002,
-        "This operation cannot use the given class attribute or window style, which is not valid for it.",
+        "The given class attribute or window style is not valid for this operation.",
     ),
-    (
-        2003,
-        "There is no support for the requested metafile operation.",
-    ),
+    (2003, "The requested metafile operation has no support."),
     (
         2004,
-        "There is no support for the requested transformation operation.",
+        "The requested transformation operation has no support.",
     ),
-    (
-        2005,
-        "There is no support for the requested clipping operation.",
-    ),
+    (2005, "The requested clipping operation has no support."),
     (2202, "The given user name is not valid."),
     (2250, "There is no such network connection."),
     (
         2401,
-        "Some files are still open, or some requests are still pending, on this network connection.",
+        "Files are open or requests wait on this network connection.",
     ),
     (2402, "There are connections that are still active."),
     (
@@ -1690,11 +1653,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (3004, "Nobody made a call to AddJob."),
     (
         3005,
-        "Installing the given print processor again is refused, since it is present on the system.",
+        "The system already has the given print processor in place.",
     ),
     (
         3006,
-        "The given print monitor is present on the system, so a second installation of it is refused.",
+        "The system already has the given print monitor in place.",
     ),
     (
         4000,
@@ -1704,16 +1667,16 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (4002, "Importing from a file failed."),
     (
         4003,
-        "The backup failed. Check whether a full backup was made earlier.",
+        "The backup failed. Check whether a full one was made earlier.",
     ),
     (
         4004,
-        "The backup failed. Make sure that the directory to which the database is being backed up is the right one and is usable.",
+        "Database backup failed. Check that its target directory is right and usable.",
     ),
     (4005, "The WINS database does not have the name."),
     (
         4006,
-        "Replication is not allowed with a partner that has not been configured.",
+        "Only a configured partner is allowed for replication.",
     ),
     (
         6118,
@@ -1721,7 +1684,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x0003_0200,
-        "The underlying file was successfully turned into a compound file.",
+        "The underlying file successfully became a compound file.",
     ),
     (
         0x0004_0000,
@@ -1746,7 +1709,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x0004_0180, "The verb is not valid for this OLE object."),
     (
         0x0004_0181,
-        "The verb number is a valid one, but the verb cannot be carried out at the moment.",
+        "The verb cannot be done now, though its number is valid.",
     ),
     (
         0x0004_0182,
@@ -1801,11 +1764,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8000_400A, "Initializing the RPC services failed."),
     (
         0x8000_400B,
-        "The channel control in thread local storage cannot be set.",
+        "Setting channel control in thread local storage failed.",
     ),
     (
         0x8000_400C,
-        "The channel control in thread local storage could not be allocated.",
+        "Allocating channel control in thread local storage failed.",
     ),
     (
         0x8000_400D,
@@ -1833,11 +1796,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8001_0002, "The message filter canceled the call."),
     (
         0x8001_0003,
-        "The caller is in the middle of dispatching a SendMessage call between tasks, so it cannot call out through PostMessage.",
+        "While dispatching an intertask SendMessage call, the caller cannot call out through PostMessage.",
     ),
     (
         0x8001_0004,
-        "The caller is in the middle of dispatching an asynchronous call, so it cannot call out on behalf of that call.",
+        "While dispatching an asynchronous call, the caller cannot call out on behalf of that call.",
     ),
     (
         0x8001_0005,
@@ -1865,27 +1828,27 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8001_000B,
-        "The client (caller) cannot marshal the parameters, for example because there is too little memory.",
+        "The client (caller) cannot marshal parameters, e.g. for lack of memory.",
     ),
     (
         0x8001_000C,
-        "The client (caller) cannot unmarshal the returned data, for example because there is too little memory.",
+        "The client (caller) cannot unmarshal returned data, e.g. for lack of memory.",
     ),
     (
         0x8001_000D,
-        "The server (callee) cannot marshal the returned data, for example because there is too little memory.",
+        "The server (callee) cannot marshal returned data, e.g. for lack of memory.",
     ),
     (
         0x8001_000E,
-        "The server (callee) cannot unmarshal the parameters, for example because there is too little memory.",
+        "The server (callee) cannot unmarshal parameters, e.g. for lack of memory.",
     ),
     (
         0x8001_000F,
-        "Received data is not valid. It may be data of the server or of the client.",
+        "Received data, the server's or the client's, is not valid.",
     ),
     (
         0x8001_0010,
-        "One particular parameter is not valid, so it cannot be marshaled or unmarshaled.",
+        "One particular parameter is not valid and cannot be marshaled or unmarshaled.",
     ),
     (
         0x8001_0011,
@@ -1915,7 +1878,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8001_0105, "The server raised an exception."),
     (
         0x8001_0106,
-        "The thread mode was already set and cannot be changed any more.",
+        "The thread mode was set already and can no longer change.",
     ),
     (
         0x8001_0107,
@@ -1927,7 +1890,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8001_0109,
-        "The called object decided not to handle the call at the moment. Try again later.",
+        "For now, the called object decided against handling the call. Retry later.",
     ),
     (
         0x8001_010A,
@@ -1936,15 +1899,15 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8001_010B, "The message filter rejected this call."),
     (
         0x8001_010C,
-        "The call control interface was called with data that is not valid.",
+        "Data given to the call control interface is not valid.",
     ),
     (
         0x8001_010D,
-        "An outgoing call is not possible because the application is busy dispatching an input-synchronous call.",
+        "No outgoing call is possible, as the application is busy dispatching an input-synchronous call.",
     ),
     (
         0x8001_010E,
-        "This interface was marshaled for a thread other than the one from which the application called it.",
+        "The application called this interface from a thread other than the one it was marshaled for.",
     ),
     (0x8001_010F, "This thread has not called CoInitialize yet."),
     (0x8001_FFFF, "An internal error happened."),
@@ -1982,7 +1945,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8002_8028, "A qualified name is not allowed here."),
     (
         0x8002_8029,
-        "The forward reference is not valid, or the type referred to has not been compiled.",
+        "A forward reference is bad, or a referenced type uncompiled.",
     ),
     (0x8002_802A, "The types do not match."),
     (0x8002_802B, "The element could not be found."),
@@ -2089,7 +2052,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8003_0102,
-        "Something tried to use an object that does not exist any longer.",
+        "Something tried to use an object that no longer exists.",
     ),
     (0x8003_0103, "It is not possible to save."),
     (
@@ -2106,11 +2069,11 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8003_0107,
-        "An operation that is not allowed was called on storage that is not based on a file.",
+        "Storage that is not based on a file bars this operation.",
     ),
     (
         0x8003_0108,
-        "An operation that is not allowed was called on an object that still has marshalings outstanding.",
+        "An object with marshalings outstanding bars this operation.",
     ),
     (0x8004_0000, "The OLEVERB structure is not valid."),
     (0x8004_0001, "The advise flags are not valid."),
@@ -2143,7 +2106,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8004_000D, "The rectangle is not valid."),
     (
         0x8004_000E,
-        "The ole2.dll that was initialized needs a newer compobj.dll than the one present.",
+        "The ole2.dll that was initialized needs a newer compobj.dll.",
     ),
     (0x8004_000F, "The window handle is not valid."),
     (
@@ -2153,7 +2116,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8004_0011, "It is not possible to convert the object."),
     (
         0x8004_0012,
-        "The operation cannot be done because the object has not been given any storage so far.",
+        "The operation cannot be done: the object has so far been given no storage.",
     ),
     (0x8004_0064, "The FORMATETC structure is not valid."),
     (0x8004_0065, "The DVTARGETDEVICE structure is not valid."),
@@ -2165,7 +2128,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8004_006B, "One or more aspects are not valid."),
     (
         0x8004_006C,
-        "The tdSize parameter in the DVTARGETDEVICE structure is not valid.",
+        "The DVTARGETDEVICE structure's tdSize parameter is not valid.",
     ),
     (
         0x8004_006D,
@@ -2173,16 +2136,16 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8004_0100,
-        "Something tried revoking a drop target that is not registered.",
+        "A drop target was to be revoked, but it is not registered.",
     ),
     (
         0x8004_0101,
-        "A second registration of this window as a drop target is refused, since the first one is still in effect.",
+        "This window already has a registration as a drop target.",
     ),
     (0x8004_0102, "The window handle is not valid."),
     (
         0x8004_0110,
-        "The class has no support for aggregation, or the class object is a remote one.",
+        "The class has no support for aggregation, or its class object is remote.",
     ),
     (
         0x8004_0111,
@@ -2208,7 +2171,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8004_01C3,
-        "A call to Windows GDI gave an error while a bitmap was being converted into a DIB.",
+        "Windows GDI gave an error in a call made to convert a bitmap into a DIB.",
     ),
     (
         0x8004_01C4,
@@ -2220,7 +2183,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8004_01C6,
-        "A call to Windows GDI gave an error while a DIB was being converted into a bitmap.",
+        "Windows GDI gave an error in a call made to convert a DIB into a bitmap.",
     ),
     (0x8004_01D0, "The call to OpenClipboard failed."),
     (0x8004_01D1, "The call to EmptyClipboard failed."),
@@ -2252,13 +2215,10 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (0x8004_01EE, "There is no prefix in common."),
     (0x8004_01EF, "Enumerating the moniker failed."),
-    (
-        0x8004_01F0,
-        "CoInitialize has to be called first, and that has not happened yet.",
-    ),
+    (0x8004_01F0, "CoInitialize has yet to be called."),
     (
         0x8004_01F1,
-        "CoInitialize was called earlier, which makes this call a repeat.",
+        "CoInitialize was called earlier, so this call is a repeat.",
     ),
     (
         0x8004_01F2,
@@ -2279,12 +2239,12 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8004_01F9, "There is an error inside the DLL."),
     (
         0x8004_01FA,
-        "The application needs another operating system or another version of it.",
+        "The application needs another operating system or OS version.",
     ),
     (0x8004_01FB, "The object has not been registered."),
     (
         0x8004_01FC,
-        "Registering this object again is refused, since its first registration is still in effect.",
+        "A registration of this object is already in effect.",
     ),
     (0x8004_01FD, "The object has no connection to its server."),
     (
@@ -2308,7 +2268,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8008_0005, "Running the server failed."),
     (
         0x8008_0006,
-        "The OLE service was unable to communicate with the server of the object.",
+        "Talking to the object's server failed for the OLE service.",
     ),
     (
         0x8008_0007,
@@ -2316,7 +2276,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x8008_0008,
-        "The object server was already stopping when the OLE service contacted it.",
+        "The OLE service contacted an object server already stopping.",
     ),
     (
         0x8008_0009,
