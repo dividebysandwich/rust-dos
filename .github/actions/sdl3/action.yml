@@ -13,6 +13,10 @@ description: >-
 # runner image's).
 #
 # It runs as root where there is no sudo, as in the container jobs.
+#
+# On macOS it uses the runner image's CMake and compiler, and
+# `install-name-dir` gives the folder that programs linked with the
+# library load it from.
 
 inputs:
   version:
@@ -26,6 +30,11 @@ inputs:
   update:
     description: Passed to apt-install for the build's packages.
     default: "false"
+  install-name-dir:
+    description: >-
+      macOS only, and needed there: the folder where the users of a
+      program linked with this SDL3 have the library.
+    default: ""
 
 outputs:
   prefix:
@@ -49,7 +58,7 @@ runs:
 
     # The headers of the backends SDL3 loads at run time; only to build it.
     - name: Install SDL3's build dependencies
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
       uses: $/.github/actions/apt-install
       with:
         packages: >-
@@ -80,7 +89,8 @@ runs:
 
     # pkg-config for sdl3-sys's build script, LIBRARY_PATH for the link,
     # LD_LIBRARY_PATH for the programs the tests start.
-    - name: Use SDL3
+    - name: Use SDL3 (Linux)
+      if: runner.os == 'Linux'
       shell: bash
       env:
         PREFIX: ${{ steps.prefix.outputs.prefix }}
@@ -92,3 +102,21 @@ runs:
           echo "LIBRARY_PATH=$PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
           echo "LD_LIBRARY_PATH=$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         } >> "$GITHUB_ENV"
+
+    # A program records the library's own name for itself when it is linked,
+    # and loads it from there. LIBRARY_PATH is for the link alone: nothing
+    # on the runner is at that name, so the program doesn't start here.
+    - name: Use SDL3 (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        PREFIX: ${{ steps.prefix.outputs.prefix }}
+        NAME_DIR: ${{ inputs.install-name-dir }}
+      run: |
+        if [ -z "$NAME_DIR" ]; then
+          echo "::error::install-name-dir is needed on macOS"
+          exit 1
+        fi
+        install_name_tool -id "$NAME_DIR/libSDL3.0.dylib" "$PREFIX/lib/libSDL3.0.dylib"
+        otool -D "$PREFIX/lib/libSDL3.0.dylib"
+        echo "LIBRARY_PATH=$PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" >> "$GITHUB_ENV"
