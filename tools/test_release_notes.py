@@ -25,7 +25,7 @@ NOTES = """## What's Changed
 * A `fix` of "it" in $HOME by @someone
 
 **Full Changelog**: v1...v2"""
-GENERATED = "\n## What's Changed\n* generated\n"
+GENERATED = "## What's Changed\n* generated"
 
 # The release is $STATE/body, and there is none without that file.
 GH = r"""#!/usr/bin/env bash
@@ -42,7 +42,8 @@ case "$1 $2" in
     echo
     ;;
   "release create")
-    cat "$notes" > "$STATE/body"
+    : > "$STATE/body"
+    if [[ -n $notes ]]; then cat "$notes" > "$STATE/body"; fi
     if [[ " $* " == *" --generate-notes "* ]]; then cat "$STATE/generated" >> "$STATE/body"; fi
     ;;
   "release upload") [[ -z ${FAIL_UPLOAD:-} ]] ;;
@@ -124,23 +125,26 @@ class ReleaseNotes(unittest.TestCase):
             notes = work / "state/body"
             return passed, calls, notes.read_bytes().decode() if notes.exists() else None
 
-    def test_no_release_gets_the_guide_and_generated_notes(self):
+    def test_no_release_gets_generated_notes_and_the_guide(self):
         self.assertEqual(self.run_job(None),
-                         (True, ["view", "create", "upload", "view"], GUIDE + GENERATED))
+                         (True, ["view", "create", "upload", "view", "edit"],
+                          GENERATED + "\n\n" + GUIDE))
 
     def test_notes_with_the_guide_stay_as_they_are(self):
-        notes = GUIDE + "\n" + NOTES
+        notes = NOTES + "\n\n" + GUIDE
         # A maintainer's edit on the web, which saves CRLF line endings.
         edited = notes.replace("for PCs", "for a PC").replace("\n", "\r\n")
         self.assertNotIn(GUIDE, edited)
-        for body in (notes, edited):
+        # Wherever the maintainer put it.
+        on_top = GUIDE + "\n" + NOTES
+        for body in (notes, edited, on_top):
             self.assertEqual(self.run_job(body), (True, ["view", "upload", "view"], body))
 
-    def test_notes_without_the_guide_get_it_above_their_text(self):
+    def test_notes_without_the_guide_get_it_below_their_text(self):
         # Naming the guide in a bullet isn't having it.
         for body in (NOTES, NOTES + "\n* The notes say which file to download"):
             self.assertEqual(self.run_job(body), (True, ["view", "upload", "view", "edit"],
-                                                  GUIDE + "\n" + body + "\n"))
+                                                  body + "\n\n" + GUIDE))
 
     def test_notes_that_cannot_be_read_are_not_replaced(self):
         self.assertEqual(self.run_job(NOTES, FAIL_READ="1"),
