@@ -28,6 +28,8 @@ pub fn info(cpu: &Cpu) -> DirectDrawInfo {
         exclusive: s.display.exclusive,
         binds: s.hal_toadforce.binds,
         screen_draws: s.hal_toadforce.screen_draws,
+        copies: s.hal_toadforce.copies,
+        palettes: s.hal_toadforce.palettes,
         gl_draws: crate::win32::opengl32::tnl::count_names()
             .into_iter()
             .zip(s.hal_toadforce.gl_draws)

@@ -107,6 +107,7 @@ pub mod trace3d;
 pub mod user32;
 pub mod version;
 mod verdll;
+pub(crate) use verdll::ver_find_file16;
 mod vmm;
 mod vmmheap;
 mod vxdldr;
@@ -400,6 +401,15 @@ pub struct Process {
     /// Its handles, and those of standard input, output and error.
     handles: object::Handles,
     std: [u32; 3],
+    /// The console object this process holds while attached.
+    console: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<u32>>,
+    console_initialized: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, bool>,
+    /// The caller's title, also used if the program later calls AllocConsole.
+    console_startup_title:
+        crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
+    /// A shared console takes its new title when this process first runs.
+    pending_console_title:
+        crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
     /// Its threads, and which of them runs, if the process does.
     pub(crate) threads: Vec<thread::Thread>,
     current: Option<usize>,
@@ -1341,6 +1351,70 @@ pub fn com_lookup_bench_run(b: &ComLookupBench) -> usize {
     found.map(|i| i.expect("a vtable")).sum()
 }
 
+/// A 256x256 texture with its eight mipmap levels, linked as
+/// CreateSurface links them, for the instruction-count benchmark of
+/// the walk through a texture's levels that the HALs make for each draw
+/// (`ddraw::d3d::texture::next_level`, `benches/icount.rs`).
+#[doc(hidden)]
+pub struct TextureLevelsBench {
+    cpu: Box<Cpu>,
+    top: u32,
+}
+
+/// A `TextureLevelsBench` on a machine with `root` as its C:.
+#[doc(hidden)]
+pub fn texture_levels_bench(root: std::path::PathBuf) -> TextureLevelsBench {
+    use ddraw::surface::{DDSCAPS_COMPLEX, DDSCAPS_MIPMAP, DDSCAPS_TEXTURE, MEM_VIDEO, Surface};
+    let mut cpu = Cpu::new(root);
+    let caps = DDSCAPS_TEXTURE | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
+    let ids: Vec<u32> = (0..9)
+        .map(|level| {
+            let side = 256 >> level;
+            let surface = Surface {
+                caps: [caps, 0, 0, 0],
+                width: side,
+                height: side,
+                pitch: side * 2,
+                memory: MEM_VIDEO,
+                ..Surface::default()
+            };
+            let object = ddraw::Object {
+                surface: Some(surface),
+                ..ddraw::Object::default()
+            };
+            ddraw::add_object(&mut cpu, object)
+        })
+        .collect();
+    // CreateSurface's links: each level has the next attached, and the
+    // top level has the others as its children.
+    for (i, &id) in ids.iter().enumerate() {
+        let s = ddraw::state(&mut cpu).surface_mut(id).expect("a surface");
+        if let Some(&next) = ids.get(i + 1) {
+            s.attached.push((next, 0));
+        }
+        s.root = if i == 0 { 0 } else { ids[0] };
+        if i == 0 {
+            s.children = ids[1..].to_vec();
+        }
+    }
+    TextureLevelsBench { cpu, top: ids[0] }
+}
+
+/// Walk `b`'s texture from its top level to its last, 64 times, as 64
+/// draws with it do. Gives the number of levels found.
+#[doc(hidden)]
+pub fn texture_levels_bench_run(b: &mut TextureLevelsBench) -> u32 {
+    let mut found = 0;
+    for _ in 0..64 {
+        let mut at = b.top;
+        while let Some(next) = ddraw::d3d::texture::next_level(&mut b.cpu, at) {
+            found += 1;
+            at = next;
+        }
+    }
+    found
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)
@@ -1719,10 +1793,10 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
 }
 
 /// Start `program` as the session's process, with DOS's environment and
-/// the temporary folder's variables Windows 98 adds to it: its process
-/// id, or a message for the user.
+/// the variables Windows 98 SE adds to it (`boot::with_boot_variables`):
+/// its process id, or a message for the user.
 fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
-    let environment = boot::with_temp_variables(dos_environment(cpu, cpu.current_psp));
+    let environment = boot::with_boot_variables(dos_environment(cpu, cpu.current_psp));
     let line = command_line(cpu, &program);
     let path = program.path;
     if program.win16 {
@@ -1733,16 +1807,33 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     // LoadLibraryA does (a long-name call, `stubs::call`): on a disk image
     // too, where DOS would cut a name to 8.3.
     let was = cpu.bus.disk.set_long_name_call(true);
+    // DOS's handles 0 to 2 that a command line sent to a file: Windows 98
+    // SE gives a GUI program started from a DOS box a standard handle for
+    // each, and none for those on the console (the probe's `redir` run in
+    // fixtures/probe-gui-std-handles). A console program gets DOS's
+    // handles anyway.
+    let psp = cpu.current_psp;
+    let std = [0u16, 1, 2].map(|handle| {
+        let sft = dos(cpu, |cpu| crate::dos_files::sft_of(&mut cpu.bus, psp, handle))?;
+        if cpu.bus.disk.handle_device(sft).is_some() {
+            return None;
+        }
+        Some(cpu.bus.win32.objects.add(object::Kind::Dos { handle }, None))
+    });
     let created = create_process(
         cpu,
         &path,
         &line,
         environment,
         Vec::new(),
-        None,
+        std,
         Vec::new(),
         false,
     );
+    // The process holds its own references to them.
+    for id in std.into_iter().flatten() {
+        cpu.bus.win32.objects.release(id);
+    }
     cpu.bus.disk.set_long_name_call(was);
     Ok(created?.process.1)
 }
@@ -1757,10 +1848,11 @@ pub struct Created {
 /// Make a process of the program at `path`, with the command line `line`
 /// and the environment `environment`, and its main thread, ready to run
 /// or suspended. It inherits the handles `inherited`, as (handle,
-/// object). Its standard input, output and error are DOS's handles 0, 1
-/// and 2, or the objects `std` names, by the handles it inherited of them
-/// where it did. `startup` is what GetStartupInfoA gives it. Fails with a
-/// message for the user.
+/// object). Its standard input, output and error are the objects `std`
+/// names, by the handles it inherited of them where it did. For each that
+/// `std` leaves out, a console program has DOS's handle 0, 1 or 2, and a
+/// GUI program none. `startup` is what GetStartupInfoA gives it. Fails
+/// with a message for the user.
 #[allow(clippy::too_many_arguments)]
 fn create_process(
     cpu: &mut Cpu,
@@ -1768,7 +1860,7 @@ fn create_process(
     line: &str,
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
 ) -> Result<Created, String> {
@@ -1786,6 +1878,7 @@ fn create_process(
         startup,
         suspended,
         false,
+        ConsoleLaunch::Inherit(0, None),
     )
 }
 
@@ -1993,6 +2086,14 @@ pub(crate) fn fixed_shims(
     all
 }
 
+/// How the process starts, with the parent's pointer to the optional
+/// STARTUPINFOA console title.
+pub(crate) enum ConsoleLaunch<'a> {
+    Inherit(u32, Option<&'a str>),
+    Allocate(u32, &'a str),
+    Detached(u32),
+}
+
 /// `create_process` with the program's file `file`, read already (or
 /// made, as the Win16 process's is, which `win16` says: its memory
 /// keeps Windows 3.1's VMM's place free, `loader::WIN31_VMM`).
@@ -2004,10 +2105,11 @@ pub(crate) fn create_process_from(
     file: &[u8],
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
     win16: bool,
+    console_launch: ConsoleLaunch<'_>,
 ) -> Result<Created, String> {
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
@@ -2016,8 +2118,26 @@ pub(crate) fn create_process_from(
     // Test Drive 4's race camera).
     let patched = patch_at_load(cpu, path, file);
     let file = patched.as_deref().unwrap_or(file);
+    let console = rust_dos_pe::Headers::parse(file)
+        .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
+    let titled_console = console && !win16 && !matches!(console_launch, ConsoleLaunch::Detached(_));
+    let title_at = match console_launch {
+        ConsoleLaunch::Inherit(at, _)
+        | ConsoleLaunch::Allocate(at, _)
+        | ConsoleLaunch::Detached(at) => at,
+    };
+    let title = if !win16 && title_at != 0 {
+        let title = cpu.bus.guest_read_asciiz(title_at, kernel32::console::STARTUP_TITLE_CAPACITY);
+        if cpu.bus.guest_faulted() {
+            return Err("The console title could not be read.".into());
+        }
+        Some(title)
+    } else {
+        None
+    };
     let loaded = loader::load(cpu, path, line, file, environment, win16)?;
     let mut process = loaded.process;
+    process.console_startup_title.0 = title;
     // A program that a game fix gives an older Windows's behaviours
     // (Lunicus's, Win32s's).
     *process.shims = shims_at_load(cpu, path, file, win16);
@@ -2052,8 +2172,6 @@ pub(crate) fn create_process_from(
     );
     // As in Wine, every program but a console one gets an input idle
     // event.
-    let console = rust_dos_pe::Headers::parse(file)
-        .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
     if !console {
         let idle = object::Kind::Event {
             manual: true,
@@ -2066,20 +2184,51 @@ pub(crate) fn create_process_from(
             objects.hold(id);
         }
     }
-    process.std = match std {
-        Some(ids) => ids.map(|id| {
+    // A GUI program takes a console handle only if DOS gave it one or
+    // STARTF_USESTDHANDLES says to. Where it has none, GetStdHandle
+    // fails for it. A console program and the Win16 process fall back
+    // to DOS's handle (fixtures/probe-gui-std-handles).
+    let explicit = kernel32::gives_std_handles(&process.startup);
+    let given = console || win16 || process.startup.is_empty() || explicit;
+    // Windows 98 SE passes redirected pipes even to a GUI child without
+    // STARTF_USESTDHANDLES. Use the exact handle when inherited, since
+    // two handles can refer to the same writer. Otherwise each stream
+    // gets a fresh handle, even when both were the same in the parent
+    // (fixtures/probe-win98-pipe). Look up all three before allocating
+    // any new handles, which could reuse the original numbers.
+    let inherited_pipe = [0, 1, 2].map(|i| {
+        let id = std[i]?;
+        if !kernel32::pipe::is_pipe(objects, id) {
+            return None;
+        }
+        let h = if explicit {
+            kernel32::startup_handle(&process.startup, i)
+        } else {
+            win32.processes.get(win32.running)?.std[i]
+        };
+        (process.handles.of(h) == Some(id)).then_some(h)
+    });
+    process.std = [0, 1, 2].map(|i: u16| match std[i as usize] {
+        Some(id) if kernel32::pipe::is_pipe(objects, id) => {
+            inherited_pipe[i as usize].unwrap_or_else(|| {
+                objects.hold(id);
+                process.handles.add(id)
+            })
+        }
+        Some(id) if given => {
             let found = process.handles.iter().find(|&(_, o)| o == id);
             if let Some((handle, _)) = found {
                 return handle;
             }
             objects.hold(id);
             process.handles.add(id)
-        }),
-        None => [0, 1, 2].map(|handle| {
-            let id = objects.add(object::Kind::Dos { handle }, None);
+        }
+        _ if titled_console || win16 => {
+            let id = objects.add(object::Kind::Dos { handle: i }, None);
             process.handles.add(id)
-        }),
-    };
+        }
+        _ => 0,
+    });
     // The built-in DLLs' variables, which the standard handles go in.
     if stubs::init_process(&mut cpu.bus, &mut process).is_none() {
         let objects = &mut cpu.bus.win32.objects;
@@ -2098,10 +2247,37 @@ pub(crate) fn create_process_from(
     }
     let win32 = &mut cpu.bus.win32;
     let objects = &mut win32.objects;
-    // The main thread, which runs the program's entry point, after the
-    // entry points of the DLLs it came with when there are any: from
-    // KERNEL32's process start, with the entry point in EAX.
-    let attach = process.modules.iter().any(|m| m.entry != 0);
+    if titled_console {
+        let title = process.console_startup_title.0.clone().unwrap_or_else(|| {
+            let name = match console_launch {
+                ConsoleLaunch::Inherit(_, Some(name)) | ConsoleLaunch::Allocate(_, name) => {
+                    name.rsplit(['\\', '/', ':']).next().unwrap_or(name)
+                }
+                _ => &process.name,
+            };
+            kernel32::console::default_title(name, nls::of(win32.os_locale).oem())
+        });
+        let inherited = match console_launch {
+            ConsoleLaunch::Inherit(..) => win32
+                .processes
+                .get(win32.running)
+                .and_then(|parent| parent.console.0),
+            _ => None,
+        };
+        let console = if let Some(id) = inherited {
+            process.pending_console_title.0 = Some(title);
+            objects.hold(id);
+            id
+        } else {
+            objects.add(object::Kind::Console { title }, None)
+        };
+        process.console.0 = Some(console);
+        *process.console_initialized = true;
+    }
+    // KERNEL32's process start sets the inherited console's title and
+    // runs the DLLs' entry points before the program's entry point in EAX.
+    let attach =
+        process.pending_console_title.0.is_some() || process.modules.iter().any(|m| m.entry != 0);
     let mut ctx = Context {
         eip: if attach {
             kernel32::process_start_address()
@@ -2284,8 +2460,12 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     }
 }
 
-/// The session's processes are gone: its memory, files and objects go.
+/// The session's processes are gone: the desktop, memory, files and
+/// objects go.
 fn release_session(cpu: &mut Cpu) {
+    if cpu.bus.win32.user.desktop {
+        user32::paint::leave_desktop(cpu);
+    }
     if let Some(pool) = cpu.bus.win32.pool.take() {
         pool.release(&mut cpu.bus);
     }
@@ -2340,6 +2520,9 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
         crate::win16::dos::free_pdbs(cpu);
     }
     let process = cpu.bus.win32.processes.remove(index);
+    if let Some(console) = process.console.0 {
+        cpu.bus.win32.objects.release(console);
+    }
     // Its views of file mappings go with it.
     cpu.bus.win32.mappings_due = true;
     process.memory.release(&mut cpu.bus);
@@ -2362,7 +2545,15 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dsound::process_ended(cpu, process.id, &tids);
     dinput::process_ended(cpu, process.id, &tids);
     winmm::process_ended(cpu, process.id, &tids);
-    glide::process_ended(cpu, process.id, &tids);
+    // A built-in DLL's image stays reserved after its last FreeLibrary
+    // (`loader::unmap`): this finds GLIDE3X.DLL in a process that freed
+    // it too, which `modules` no longer lists.
+    let glide3 = glide::DLL3.base;
+    let had_glide3 = process
+        .memory
+        .region(glide3)
+        .is_some_and(|r| r.start == glide3 && r.kind == memory::MEM_IMAGE);
+    glide::process_ended(cpu, process.id, had_glide3);
     opengl32::process_ended(cpu, process.id);
     dmusic::process_ended(cpu, process.id);
     dshow::process_ended(cpu, process.id);
@@ -2779,6 +2970,10 @@ crate::state_fields!(Process {
     winsock_startups,
     d3dxof,
     msxml,
+    console,
+    console_initialized,
+    console_startup_title,
+    pending_console_title,
 } skip {
     file_apis_oem,
     older_images,
@@ -2939,5 +3134,24 @@ mod shim_finder_tests {
         assert_eq!(ShimFinder::Win32.names(set), heap);
         assert_eq!(ShimFinder::Win16Task.names(set), version);
         assert_eq!(ShimFinder::Win16Process.names(set), format!("{heap}, {version}"));
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::release_session;
+    use crate::cpu::Cpu;
+    use crate::video::VideoMode;
+
+    #[test]
+    fn release_session_leaves_desktop_and_restores_text_mode() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.user.desktop = true;
+        cpu.bus.video_mode = VideoMode::Vesa;
+
+        release_session(&mut cpu);
+
+        assert!(!cpu.bus.win32.user.desktop);
+        assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
     }
 }

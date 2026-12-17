@@ -115,6 +115,8 @@ pub(super) const GUEST: u32 = 0x40;
 /// A DLL whose DLL_PROCESS_DETACH has started. It stays if a load takes
 /// it again meanwhile, and isn't attached again.
 pub(super) const DETACHED: u32 = 0x80;
+/// A DLL targeting Windows before 4.0, for USER's dialog fonts.
+pub(super) const WIN3_DLL: u32 = 0x100;
 
 /// LoadLibraryExA's flags.
 pub(super) const DONT_RESOLVE_DLL_REFERENCES: u32 = 0x01;
@@ -1106,6 +1108,10 @@ pub(super) fn load_module(
         0
     };
     let mut module_flags = if l.static_load { STATIC } else { 0 };
+    let version = (image.headers.major_subsystem, image.headers.minor_subsystem);
+    if version != (0, 0) && version.0 < 4 {
+        module_flags |= WIN3_DLL;
+    }
     if !resolve {
         module_flags |= UNRESOLVED;
     }
@@ -1431,14 +1437,17 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// Whether the built-in DLL `file` came with Windows 98, so that Windows 95
 /// doesn't have it: MSIMG32.DLL; SHLWAPI.DLL and WININET.DLL, which a
 /// Windows 95 machine has only once Internet Explorer is installed (4 or
-/// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it
-/// has only with Internet Explorer 5 or a program's setup that brings
-/// it; MSXML.DLL, Internet Explorer's XML parser, which Windows 98 has
-/// from its Internet Explorer 4.01 and Windows 98 SE from its Internet
-/// Explorer 5, and a Windows 95 machine only with one of them; and
-/// RICHED20.DLL, Rich Edit 2.0, which Windows 95 doesn't ship beside its
-/// Rich Edit 1.0 (RICHED32.DLL), so a Windows 95 machine has it only
-/// from another product's setup.
+/// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it has
+/// only with Internet Explorer 5 or a program's setup that brings it;
+/// MSXML.DLL, Internet Explorer's XML parser, which Windows 98 has from its
+/// Internet Explorer 4.01 and Windows 98 SE from its Internet Explorer 5,
+/// and a Windows 95 machine only with one of them; and RICHED20.DLL, Rich
+/// Edit 2.0, which Windows 95 doesn't ship beside its Rich Edit 1.0
+/// (RICHED32.DLL), so a Windows 95 machine has it only from another
+/// product's setup. The registry of the built-in Windows 95 says that
+/// Internet Explorer 4 is installed all the same
+/// (`registry::INTERNET_EXPLORER_95`), as Windows 95 OSR2.5's does, while
+/// its DLLs stay under Windows 98.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
@@ -1453,7 +1462,7 @@ fn from_windows_98(file: &str) -> bool {
 
 /// The DLL `file` in the host folder the `win32_dlls` setting names,
 /// whatever the case of its name there.
-fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
+pub(super) fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
     let folder = bus.win32.guest_dlls.as_ref()?;
     std::fs::read_dir(folder)
         .ok()?

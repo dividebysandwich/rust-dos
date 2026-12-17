@@ -1,0 +1,10 @@
+MSACM32.DLL      102400  MSACM32.DLL
+LHACM.ACM         33040  LHACM.ACM
+IMAADP32.ACM      18944  IMAADP32.ACM
+MSADP32.ACM       17920  MSADP32.ACM
+MSGSM32.ACM       25088  MSGSM32.ACM
+TSSOFT32.ACM       8704  TSSOFT32.ACM
+MSG711.ACM        10240  MSG711.ACM
+MSG723.ACM       107792  MSG723.ACM
+MSADP32.ACM: version 4.3.0.1998, dwFileOS 10004h, type 3, subtype 8, base 75D80000h, entry point 0h, exports DriverProc
+IMAADP32.ACM: version 4.3.0.1998, dwFileOS 10004h, type 3, subtype 8, base 75DA0000h, entry point 0h, exports DriverProc

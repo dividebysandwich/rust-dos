@@ -20,7 +20,8 @@
 //! editing functions, the clipboard's and the capture functions
 //! (videoOpen and the rest) aren't there yet.
 
-use super::builtin::{Def, cdecl, missing, rust, variable, win32};
+use super::builtin::{Def, cdecl, missing, rust, variable, win32, win32_cdecl};
+use super::icm;
 use super::ole2::ole_guid;
 use crate::cpu::{Cpu, Seg};
 use crate::win32::vfw::{avifil32, msvfw32};
@@ -200,18 +201,18 @@ pub static MSVIDEO: Def = Def {
         win32("DrawDibStart", 118, "wl", V, "DrawDibStart", b'b'),
         win32("DrawDibStop", 119, "w", V, "DrawDibStop", b'b'),
         missing("DrawDibGetBuffer", 120),
-        rust("ICInfo", 200, "llp", ic_info),
-        missing("ICInstall", 201),
-        missing("ICRemove", 202),
-        win32("ICOpen", 203, "llw", V, "ICOpen", b'w'),
-        win32("ICClose", 204, "w", V, "ICClose", b'w'),
+        rust("ICInfo", 200, "llS", ic_info),
+        rust("ICInstall", 201, "llllw", icm::install),
+        rust("ICRemove", 202, "llw", icm::remove),
+        rust("ICOpen", 203, "llw", icm::open),
+        rust("ICClose", 204, "w", icm::close),
         rust("ICSendMessage", 205, "wwll", ic_send_message),
         missing("ICOpenFunction", 206),
         cdecl("_ICMessage", 207, "www", ic_message),
-        rust("ICGetInfo", 212, "wpl", ic_get_info),
-        win32("ICLocate", 213, "llppw", V, "ICLocate", b'w'),
+        rust("ICGetInfo", 212, "wSl", ic_get_info),
+        rust("ICLocate", 213, "llSSw", icm::locate),
         missing("_ICCompress", 224),
-        cdecl("_ICDecompress", 230, "wlSSSS", ic_decompress),
+        cdecl("_ICDecompress", 230, "wlSSSSl", ic_decompress),
         missing("_ICDrawBegin", 232),
         missing("_ICDraw", 234),
         missing("ICGetDisplayFormat", 239),
@@ -222,8 +223,15 @@ pub static MSVIDEO: Def = Def {
         missing("ICSeqCompressFrameStart", 244),
         missing("ICSeqCompressFrameEnd", 245),
         missing("ICSeqCompressFrame", 246),
-        missing("_MCIWndCreate", 250),
-        missing("_MCIWndRegisterClass", 251),
+        win32_cdecl("_MCIWndCreate", 250, "wnlp", V, "MCIWndCreateA", b'w'),
+        win32_cdecl(
+            "_MCIWndRegisterClass",
+            251,
+            "",
+            V,
+            "MCIWndRegisterClass",
+            b'b',
+        ),
         missing("GetOpenFileNamePreview", 252),
         missing("GetSaveFileNamePreview", 253),
     ],
@@ -303,18 +311,64 @@ fn icinfo_to_16(cpu: &mut Cpu, from: u32, to: u32) {
 /// ICInfo(fccType, fccHandler, lpicinfo): as MSVFW32's, in a 16-bit
 /// ICINFO.
 fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [kind, handler, at] = args[..] else {
+    let [kind, handler, ptr] = args[..] else {
         unreachable!()
     };
-    if at == 0 {
+    if super::linear(cpu, ptr) == 0 {
         return Some(0);
     }
+    icm::info(cpu, kind, handler, ptr)
+}
+
+/// Index lookups walk the installed codecs after the registered
+/// procedures. Even a failed lookup leaves the last entry in ICINFO.
+/// Windows 98 SE puts MSVC before IV50 (probe-win16-icinstall). List
+/// only the codecs we have, then any additional SYSTEM.INI entries.
+pub(super) fn builtin_index(cpu: &mut Cpu, kind: u32, index: u32, at: u32) -> Option<u32> {
+    let Some((block, wide)) = scratch(cpu, ICINFO_32) else {
+        return Some(0);
+    };
+    let installed = crate::win32::vfw::codec::INSTALLED;
+    let iv50 = installed.iter().position(|(key, _)| *key == b"iv50");
+    let mut found = 0;
+    let mut any = false;
+    for i in 0..=index.min(255) {
+        let slot = match iv50 {
+            Some(last) if i as usize >= last && (i as usize) < installed.len() => {
+                if i as usize + 1 == installed.len() {
+                    last as u32
+                } else {
+                    i + 1
+                }
+            }
+            _ => i,
+        };
+        if msvfw32::ic_info(cpu, &[kind, slot, wide]) != Some(1) {
+            break;
+        }
+        any = true;
+        found = u32::from(i == index);
+    }
+    if any {
+        icinfo_to_16(cpu, wide, at);
+    }
+    super::global::free(cpu, block);
+    Some(found)
+}
+
+pub(super) fn builtin_info(cpu: &mut Cpu, kind: u32, handler: u32, at: u32) -> Option<u32> {
     let Some((block, wide)) = scratch(cpu, ICINFO_32) else {
         return Some(0);
     };
     let found = msvfw32::ic_info(cpu, &[kind, handler, wide]).unwrap_or(0);
     if found != 0 {
         icinfo_to_16(cpu, wide, at);
+    } else if handler >= 256 {
+        super::poke(cpu, at, &[0; ICINFO_16 as usize]);
+        super::write_32(cpu, at, ICINFO_16);
+        super::write_32(cpu, at + 4, kind);
+        super::write_32(cpu, at + 8, handler);
+        super::write_32(cpu, at + 20, 0x104);
     }
     super::global::free(cpu, block);
     Some(found)
@@ -324,10 +378,17 @@ fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// size, or 0, or MSVFW32's error (ICERR_BADHANDLE for a handle that
 /// isn't open).
 fn ic_get_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [hic, at, size] = args[..] else {
+    let [hic, ptr, size] = args[..] else {
         unreachable!()
     };
-    if at == 0 || size < ICINFO_16 {
+    let at = super::linear(cpu, ptr);
+    if at == 0 {
+        return Some(0);
+    }
+    if let Some(result) = icm::get_info(cpu, hic, ptr, size) {
+        return result;
+    }
+    if size < ICINFO_16 {
         return Some(0);
     }
     let Some((block, wide)) = scratch(cpu, ICINFO_32) else {
@@ -387,6 +448,9 @@ fn ic_send_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [hic, msg, dw1, dw2] = args[..] else {
         unreachable!()
     };
+    if let Some(result) = icm::send(cpu, hic, msg, dw1, dw2) {
+        return result;
+    }
     let first = if points_to_a_structure(msg) {
         super::linear(cpu, dw1)
     } else {
@@ -418,16 +482,24 @@ fn ic_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // The far return address and the three words, then the structure.
     let base = cpu.seg_cache(Seg::SS).base;
+    let ss = crate::dpmi::Context::of(cpu).seg[Seg::SS as usize];
+    let ptr = (ss as u32) << 16 | cpu.sp().wrapping_add(10) as u32;
+    if let Some(result) = icm::send(cpu, hic, msg, ptr, size) {
+        return result;
+    }
     let at = base.wrapping_add(cpu.sp() as u32 + 10);
     Some(send(cpu, hic, msg, at, size))
 }
 
-/// _ICDecompress(hic, dwFlags, lpbiFormat, lpData, lpbi, lpBits):
+/// _ICDecompress(hic, dwFlags, lpbiFormat, lpData, lpbi, lpBits, ckid):
 /// ICM_DECOMPRESS with an ICDECOMPRESS of these.
 fn ic_decompress(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [hic, flags, input, data, output, bits] = args[..] else {
+    let [hic, flags, input, data, output, bits, ckid] = args[..] else {
         unreachable!()
     };
+    if let Some(result) = icm::decompress(cpu, hic, [flags, input, data, output, bits, ckid]) {
+        return result;
+    }
     let flat = [
         hic,
         flags,

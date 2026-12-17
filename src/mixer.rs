@@ -280,6 +280,10 @@ pub struct Mixer {
     /// Fast forwarding, whose sound, too fast and too much of it, the
     /// output device doesn't get either.
     pub fast_forward: bool,
+    /// An unpaced run (`--unpaced`), whose sound the output device doesn't
+    /// get for the same reason. Set once at startup, unlike `fast_forward`,
+    /// which the window's keys and focus turn off.
+    pub unpaced: bool,
     /// The loudest sample of each source since `take_peaks`, after its
     /// volume, as a fraction of full scale; `Master`'s is the mix's.
     peaks: [f32; CHANNELS],
@@ -332,6 +336,7 @@ impl Default for Mixer {
             gains: [1.0; CHANNELS],
             muted: false,
             fast_forward: false,
+            unpaced: false,
             peaks: [0.0; CHANNELS],
             reverb_sends: [0.0; CHANNELS],
             chorus_sends: [0.0; CHANNELS],

@@ -157,7 +157,8 @@ pub fn set_event(cpu: &mut Cpu, id: u32) {
         && let Kind::Event { signaled, .. } = &mut o.kind
     {
         *signaled = true;
-        thread::object_changed(&mut cpu.bus.win32, id);
+        let now = cpu.bus.clock.now_micros();
+        thread::object_changed(&mut cpu.bus.win32, id, now);
     }
 }
 

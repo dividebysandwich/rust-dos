@@ -391,6 +391,25 @@ from a disk image instead.
 
 A change takes effect at the DOS prompt.
 
+# Windows version {#win32-version}
+
+The version of Windows the built-in Windows says it is: **95** (the
+default), **98** or **98 SE**. Most games and setups were tested under
+**98 SE**. Under 95 a program that needs a function Windows 98 added
+doesn't start, and its message names this setting. Set it in the
+game's profile to keep it for that game. A change takes effect for the
+next Windows program that starts when none runs.
+
+# Windows desktop size {#win32-desktop}
+
+The size of the built-in Windows' desktop, as Display Properties sets
+it on Windows. **auto** is 800x600. A game whose window is bigger
+than the desktop shows only its top left part: pick a bigger size. A
+game that fills the screen only in a 640x480 window shows inside a
+black border at 800x600: pick **640x480**. Set it in the game's profile
+to keep it for that game. A change takes effect for the next Windows
+program that starts when none runs.
+
 # Windows color depth {#win32-depth}
 
 The depth of the built-in Windows' desktop. **auto** is the display
@@ -719,11 +738,16 @@ almanac.rust-dos.com collects players' reports on how games run in
 Rust-DOS and with which settings.
 
 *Fetch settings from Almanac* lists the games the almanac has for the
-program started last (a √ marks those whose version has this very
-file) and those named like it. Type another name and press **Enter** to
-search again. **Enter** on a game puts its settings in place: the ones a
-moderator blessed, or else the ones most reports chose. **F2** saves
-them, into the game's profile while one plays.
+program started last (a √ marks those whose version has this very file)
+and those named like it. Type another name and press **Enter** to search
+again. **Enter** on a game puts its settings in place: the ones a
+moderator blessed, or else the ones most reports chose. **F2** saves them,
+into the game's profile while one plays. Where players gave the game's
+program and installer, the game's profile gets them as its `[launch]` at
+once, unless it says how the game starts already: the next start installs
+the game if it isn't there, and starts it. **Enter** on another game puts
+that game's in place of a `[launch]` that the almanac gave, while the
+comment line in it that says so stays.
 
 *Report settings to Almanac* sends the settings as they are now, with
 how the game played: pick the rating with the arrow keys, fill in the

@@ -298,6 +298,9 @@ pub fn with_entries(
         .collect();
     let mut new = Settings::from_config(&config);
     new.renderer = entries_alone.renderer_over(settings.renderer);
+    // `update_text` writes no `[phonebook]`: the settings' numbers go
+    // after the entries' own, as the first line of a number is dialed.
+    new.serial.phonebook.extend_from_slice(&settings.serial.phonebook);
     // Entries that ask for two renderers together aren't taken, and the
     // renderer stays as it was.
     if let Some(error) = entries_alone.renderer_conflict(|_| "the setting".to_string()) {
@@ -327,9 +330,15 @@ pub fn update_text(
     edit_text(original, drives, home, |lines| {
         let before = entries(baseline, home);
         let mut in_file = None;
-        for (i, ((section, key, value), (_, _, old))) in
+        for (i, ((section, key, mut value), (_, _, old))) in
             entries(settings, home).into_iter().zip(before).enumerate()
         {
+            // A desktop size set back to the version's is `auto` in a game
+            // profile, which then stands over a size the configuration file
+            // has; leaving the line out would let that size through.
+            if key == "win32_desktop" && value.is_none() && old.is_some() {
+                value = Some("auto".to_string());
+            }
             if value != old {
                 set_key(lines, section, key, value.as_deref());
             } else if has_replaced(lines, section, key) {
@@ -511,7 +520,7 @@ fn read_or_template(path: &Path) -> Result<(String, Encoding), String> {
 /// Replace the file at `path` with `text` in one step, so a failed write
 /// leaves the old one. Where the frontend keeps the files (`hostfs`), it
 /// is written as it is.
-fn replace_file(path: &Path, text: &[u8]) -> Result<(), String> {
+pub fn replace_file(path: &Path, text: &[u8]) -> Result<(), String> {
     if crate::hostfs::is_foreign(path) {
         return crate::hostfs::write(path, text).map_err(|e| format!("cannot write {}: {}", path.display(), e));
     }

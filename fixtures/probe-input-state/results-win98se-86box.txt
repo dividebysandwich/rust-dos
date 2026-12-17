@@ -1,0 +1,5 @@
+empty input=0,0 queue=00000000 after=0
+move input=0,0 queue=00020000 after=0
+move+key input=1,0 queue=00030000 after=0
+move+button input=1,0 queue=00060000 after=0
+done

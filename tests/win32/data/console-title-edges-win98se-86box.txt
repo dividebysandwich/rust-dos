@@ -1,0 +1,118 @@
+parent attached std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+GetACP: 1252 0
+GetOEMCP: 437 0
+GetConsoleCP: 437 0
+GetConsoleOutputCP: 437 0
+encoded set title: 3 4660 e9 82 58 00
+SetConsoleCP 850: 0 120
+SetConsoleOutputCP 850: 0 120
+after code page calls title: 3 4660 e9 82 58 00
+mixed-simple module: C:\TITLE\MIXED.EXE
+mixed-simple title: 5 4660 6d 49 78 45 64 00
+mixed-simple std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+console free: 1 0
+console realloc: 1 4660
+console after realloc title: 5 4660 4d 49 58 45 44 00
+mixed-long module: C:\TITLE\MIX.ED.NAME.EXE
+mixed-long title: 9 4660 6d 49 78 45 64 4e 61 6d 65 00
+mixed-long std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+mixed-alias module: C:\TITLE\MIX.ED.NAME.EXE
+mixed-alias title: 8 4660 4d 49 58 45 44 4e 7e 31 00
+mixed-alias std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+mixed-gui module: C:\TITLE\GUI.ED.NAME.EXE
+gui alloc: 1 0
+mixed-gui title: 9 4660 47 55 49 45 44 4e 41 4d 45 00
+gui free: 1 0
+gui realloc: 1 4660
+gui after realloc title: 9 4660 47 55 49 45 44 4e 41 4d 45 00
+mixed-gui-alias module: C:\TITLE\GUI.ED.NAME.EXE
+gui alloc: 1 0
+mixed-gui-alias title: 9 4660 47 55 49 45 44 4e 41 4d 45 00
+gui free: 1 0
+gui realloc: 1 4660
+gui after realloc title: 9 4660 47 55 49 45 44 4e 41 4d 45 00
+encoded-start title: 3 4660 e9 82 58 00
+encoded-start std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+empty-start title: 0 4660 00
+empty-start std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+long-start title: 127 4660 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c ... 4c 00
+long-start std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+long-inherited title: 127 4660 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c ... 4c 00
+long-inherited std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+gui alloc: 1 0
+gui-long title: 127 4660 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c ... 4c 00
+gui free: 1 0
+gui realloc: 1 4660
+gui after realloc title: 127 4660 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c ... 4c 00
+gui alloc: 1 0
+gui-startup title: 3 4660 e9 82 58 00
+gui free: 1 0
+gui realloc: 1 4660
+gui after realloc title: 3 4660 e9 82 58 00
+gui alloc: 1 0
+gui-empty title: 0 4660 00
+gui free: 1 0
+gui realloc: 1 4660
+gui after realloc title: 0 4660 00
+console-default-0 title: 5 4660 43 48 49 4c 44 00
+console-default-0 std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+console-default-1 title: 5 4660 43 48 49 4c 44 00
+console-default-1 std: [1 2 1 1 2 1] [1 2 1 1 2 1] [1 2 1 1 2 1]
+console-new-0 title: 5 4660 43 48 49 4c 44 00
+console-new-0 std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+console-new-1 title: 5 4660 43 48 49 4c 44 00
+console-new-1 std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+console-detached-0 title: 0 1 2e
+console-detached-0 std: [0 0 0 0 0 0] [0 0 0 0 0 0] [0 0 0 0 0 0]
+console-detached-1 title: 0 1 2e
+console-detached-1 std: [0 0 0 0 0 0] [0 0 0 0 0 0] [0 0 0 0 0 0]
+explicit-console-default-0 title: 5 4660 43 48 49 4c 44 00
+explicit-console-default-0 std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+explicit-console-default-1 title: 5 4660 43 48 49 4c 44 00
+explicit-console-default-1 std: [1 2 1 1 2 1] [1 2 1 1 2 1] [1 2 1 1 2 1]
+explicit-console-new-0 title: 5 4660 43 48 49 4c 44 00
+explicit-console-new-0 std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+explicit-console-new-1 title: 5 4660 43 48 49 4c 44 00
+explicit-console-new-1 std: [1 2 1 0 0 0] [1 2 1 0 0 0] [1 2 1 0 0 0]
+explicit-console-detached-0 title: 0 1 2e
+explicit-console-detached-0 std: [0 0 0 0 0 0] [0 0 0 0 0 0] [0 0 0 0 0 0]
+explicit-console-detached-1 title: 0 1 2e
+explicit-console-detached-1 std: [0 0 0 0 0 0] [0 0 0 0 0 0] [0 0 0 0 0 0]
+CreatePipe: 1 0
+parent redirected std: [1 3 0 1 3 0] [1 1 0 1 1 0] [1 2 0 1 2 0]
+redirect-default-0 title: 5 4660 43 48 49 4c 44 00
+redirect-default-0 std: [1 3 0 0 0 0] [1 1 0 0 0 0] [1 2 0 0 0 0]
+redirect-default-1 title: 5 4660 43 48 49 4c 44 00
+redirect-default-1 std: [1 3 0 1 3 0] [1 1 0 1 1 0] [1 2 0 1 2 0]
+redirect-new-0 title: 5 4660 43 48 49 4c 44 00
+redirect-new-0 std: [1 3 0 0 0 0] [1 1 0 0 0 0] [1 2 0 0 0 0]
+redirect-new-1 title: 5 4660 43 48 49 4c 44 00
+redirect-new-1 std: [1 3 0 1 3 0] [1 1 0 1 1 0] [1 2 0 1 2 0]
+redirect-detached-0 title: 0 1 2e
+redirect-detached-0 std: [1 3 0 0 0 0] [1 1 0 0 0 0] [1 2 0 0 0 0]
+redirect-detached-1 title: 0 1 2e
+redirect-detached-1 std: [1 3 0 1 3 0] [1 1 0 1 1 0] [1 2 0 1 2 0]
+explicit-redirect-default-0 title: 5 4660 43 48 49 4c 44 00
+explicit-redirect-default-0 std: [1 3 0 0 0 0] [1 1 0 0 0 0] [1 2 0 0 0 0]
+explicit-redirect-default-1 title: 5 4660 43 48 49 4c 44 00
+explicit-redirect-default-1 std: [1 3 0 1 3 0] [1 1 0 1 1 0] [1 2 0 1 2 0]
+explicit-redirect-new-0 title: 5 4660 43 48 49 4c 44 00
+explicit-redirect-new-0 std: [1 3 0 0 0 0] [1 1 0 0 0 0] [1 2 0 0 0 0]
+explicit-redirect-new-1 title: 5 4660 43 48 49 4c 44 00
+explicit-redirect-new-1 std: [1 3 0 1 3 0] [1 1 0 1 1 0] [1 2 0 1 2 0]
+explicit-redirect-detached-0 title: 0 1 2e
+explicit-redirect-detached-0 std: [1 3 0 0 0 0] [1 1 0 0 0 0] [1 2 0 0 0 0]
+explicit-redirect-detached-1 title: 0 1 2e
+explicit-redirect-detached-1 std: [1 3 0 1 3 0] [1 1 0 1 1 0] [1 2 0 1 2 0]
+separate CONOUT before free: 1 4660
+DuplicateHandle: 1 0
+duplicate before free: 1 4660
+parent detach with peer held: 1 0
+parent after leaving peer title: 0 1 2e
+peer title: 5 4660 43 48 49 4c 44 00
+peer std: [1 3 0 0 0 0] [1 1 0 0 0 0] [1 2 0 0 0 0]
+old console before redirect after free: 0 6
+separate CONOUT after free: 0 6
+duplicate after free: 0 6
+parent after free std: [1 3 0 1 3 0] [1 1 0 1 1 0] [1 2 0 1 2 0]
+done

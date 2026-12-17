@@ -85,12 +85,6 @@ const SEED: &str = r#"REGEDIT4
 @="txtfile"
 "Content Type"="text/plain"
 
-[HKEY_LOCAL_MACHINE\Software\Classes\txtfile]
-@="Text Document"
-
-[HKEY_LOCAL_MACHINE\Software\Classes\txtfile\shell\open\command]
-@="C:\\WINDOWS\\NOTEPAD.EXE %1"
-
 [HKEY_LOCAL_MACHINE\Software\Classes\.hlp]
 @="hlpfile"
 
@@ -262,6 +256,23 @@ const CLASSES_98_SEED: &str = include_str!("classes98.reg");
 /// The same for Windows 95 OSR2.5 (classes95.reg).
 const CLASSES_95_SEED: &str = include_str!("classes95.reg");
 
+/// Whether a fresh Windows names the type `class` for one of its
+/// extensions (classes98.reg and classes95.reg). Windows is taken to have
+/// the keys of these types, which no probe has listed. The registry here
+/// has only some of them (#4048).
+pub fn windows_has_type(class: &str) -> bool {
+    // The files write a backslash twice, as in `CLSID\\{...}`.
+    let value = format!("@=\"{}\"", class.replace('\\', "\\\\"));
+    [CLASSES_98_SEED, CLASSES_95_SEED]
+        .iter()
+        .any(|seed| seed.lines().any(|line| line.eq_ignore_ascii_case(&value)))
+}
+
+/// The types that WordPad and Notepad open, the same on Windows 98 SE and
+/// 95 OSR2.5 (document_types.reg), so that ShellExecute of a readme starts
+/// one of them. Metal Gear Solid's setup opens its README.RTF (#4048).
+const DOCUMENT_TYPES: &str = include_str!("document_types.reg");
+
 /// The registrations of MSXML.DLL's DOM document classes (msxml/mod.rs),
 /// as Windows 98 SE has them from its Internet Explorer 5
 /// (fixtures/probe-msxml-dom), without the type library that the
@@ -351,6 +362,54 @@ const MSXML_SEED: &str = r#"REGEDIT4
 [HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM.1.0\CLSID]
 @="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
 "#;
+
+/// Internet Explorer's key, where programs read `Version` to find out
+/// whether Internet Explorer 4 or later is installed: Das Geheimnis der
+/// Ringe's quiz doesn't start without it (#4193).
+const INTERNET_EXPLORER: &str = "Software\\Microsoft\\Internet Explorer";
+
+/// A value of Internet Explorer's key: its name, type and data.
+type IeValue = (&'static str, u32, &'static [u8]);
+
+/// The values of Internet Explorer's key on a fresh English Windows 95
+/// OSR2.5, from the Internet Explorer 4 it installs (4.72.2106.8), in the
+/// order RegEnumValue gives them there (fixtures/probe-ie-version, in
+/// 86Box; other languages: #4335).
+/// `ProductID` is Internet Explorer's own product id, in the form of the
+/// `ProductId` of Windows (`#####-OEM-#######-#####`) but not the same
+/// one; the probe logs its digits as `#`, and its digits here are made up
+/// as the seed's `ProductId`'s are. The built-in Windows 95 tells programs
+/// it is the first release (4.00.950) and gets OSR2.5's key all the same,
+/// as no probe ran on a first release with Internet Explorer 4 (#4332).
+/// It has none of the DLLs that Internet Explorer 4 brings there
+/// (SHLWAPI, WININET, MSXML, SHDOCVW, URLMON and MSHTML, in the probe's
+/// log; `loader::from_windows_98`), with the key or without it: a program
+/// that loads one there needs `win32_version=98`.
+const INTERNET_EXPLORER_95: &[IeValue] = &[
+    ("Build", REG_SZ, b"42106.8\0"),
+    ("", REG_SZ, b"\0"),
+    ("IVer", REG_SZ, b"103\0"),
+    ("ProductID", REG_SZ, b"12345-OEM-0067890-12345\0"),
+    ("Version", REG_SZ, b"4.72.2106.8\0"),
+    ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
+    ("MkEnabled", REG_SZ, b"Yes\0"),
+];
+
+/// The values of Internet Explorer's key on a fresh English Windows 98
+/// SE, from its Internet Explorer 5, in the order RegEnumValue gives
+/// them there (fixtures/probe-ie-version, in 86Box; other languages:
+/// #4335). The built-in Windows 98 has them too, as it has Windows 98
+/// SE's Internet Explorer 5 DLLs (SHLWAPI, WININET, SHFOLDER and MSXML,
+/// verdll.rs). No probe ran on the first edition, so its values rest on
+/// no evidence yet (#4333).
+const INTERNET_EXPLORER_98: &[IeValue] = &[
+    ("ChannelLocale", REG_SZ, b"0000\0"),
+    ("Build", REG_SZ, b"52614.3500\0"),
+    ("Version", REG_SZ, b"5.00.2614.3500\0"),
+    ("", REG_SZ, b"\0"),
+    ("IntegratedBrowser", REG_DWORD, &[1, 0, 0, 0]),
+    ("MkEnabled", REG_SZ, b"Yes\0"),
+];
 
 /// A named value. The default value of a key has the empty name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -449,6 +508,7 @@ impl Registry {
         } else {
             CLASSES_95_SEED
         });
+        registry.import(DOCUMENT_TYPES);
         registry.import(SEED);
         if version.is_98() {
             registry.import(MSXML_SEED);
@@ -457,8 +517,73 @@ impl Registry {
             registry.import(text);
         }
         registry.import(&super::version::registry_values(version));
+        registry.follow_internet_explorer(version);
         registry.read_or_saved();
         registry
+    }
+
+    /// Give Internet Explorer's key the values of `version`'s Internet
+    /// Explorer (INTERNET_EXPLORER_95 and _98), over the registry file, as
+    /// the version values follow the setting. A key without `Version`,
+    /// `IVer` and `Build`, as in a file saved before the key was seeded,
+    /// gets the values it lacks in the probe's order, before those a
+    /// program wrote there. A key that holds all of the other version's
+    /// values and none of the names that only this version's values have,
+    /// as a file saved under the other setting does, gets this version's
+    /// in their place, in that order, and keeps the values it has besides.
+    /// Any other key is a program's doing and stays as it is. A program
+    /// that leaves the key in one of the first two forms finds it changed
+    /// at the next start, as nothing in the file tells its key from a
+    /// seeded one: one that deletes the key, or each of `Version`, `IVer`
+    /// and `Build`, gets the seed back, and one that leaves all of the
+    /// other version's values and none of the names only this version's
+    /// have gets this version's (#4334).
+    fn follow_internet_explorer(&mut self, version: super::version::WindowsVersion) {
+        let (own, other) = if version.is_98() {
+            (INTERNET_EXPLORER_98, INTERNET_EXPLORER_95)
+        } else {
+            (INTERNET_EXPLORER_95, INTERNET_EXPLORER_98)
+        };
+        let key = self.create(LOCAL_MACHINE, INTERNET_EXPLORER).0;
+        let values = &self.key(key).values;
+        let named = |table: &[IeValue], v: &Value| {
+            table.iter().any(|(n, ..)| v.name.eq_ignore_ascii_case(n))
+        };
+        let holds = |&(name, kind, data): &IeValue| {
+            values
+                .iter()
+                .any(|v| v.name.eq_ignore_ascii_case(name) && v.kind == kind && v.data == data)
+        };
+        let saved_under_other =
+            other.iter().all(holds) && values.iter().all(|v| named(other, v) || !named(own, v));
+        let unseeded = !values.iter().any(|v| {
+            ["Version", "IVer", "Build"]
+                .iter()
+                .any(|n| v.name.eq_ignore_ascii_case(n))
+        });
+        if !unseeded && !saved_under_other {
+            return;
+        }
+        // Either check leaves out the values of `own` the key has, so no
+        // name comes twice in the key.
+        let besides: Vec<Value> = values
+            .iter()
+            .filter(|v| if unseeded { true } else { !named(other, v) })
+            .cloned()
+            .collect();
+        let lacks = |name: &str| !besides.iter().any(|v| v.name.eq_ignore_ascii_case(name));
+        let mut values: Vec<Value> = own
+            .iter()
+            .filter(|(name, ..)| lacks(name))
+            .map(|&(name, kind, data)| Value {
+                name: name.to_string(),
+                kind,
+                data: data.to_vec(),
+            })
+            .collect();
+        values.extend(besides);
+        self.key_mut(key).values = values;
+        self.changed();
     }
 
     /// The printer registrations under HKCC and HKLM, as Windows 98 SE
@@ -1635,6 +1760,166 @@ mod tests {
             let registry = Registry::seeded(None, version);
             let key = registry.find(LOCAL_MACHINE, "Software\\Classes\\Microsoft.XMLDOM");
             assert_eq!(key.is_some(), has, "{version:?}");
+        }
+    }
+
+    /// Internet Explorer's values of a registry, with their types.
+    fn internet_explorer(registry: &Registry) -> Vec<(String, u32, Vec<u8>)> {
+        let key = registry
+            .find(LOCAL_MACHINE, INTERNET_EXPLORER)
+            .expect("the key");
+        let values = &registry.key(key).values;
+        values
+            .iter()
+            .map(|v| (v.name.clone(), v.kind, v.data.clone()))
+            .collect()
+    }
+
+    fn owned(values: &[IeValue]) -> Vec<(String, u32, Vec<u8>)> {
+        values
+            .iter()
+            .map(|&(n, k, d)| (n.to_string(), k, d.to_vec()))
+            .collect()
+    }
+
+    /// Das Geheimnis der Ringe's quiz reads Internet Explorer's
+    /// `Version` and asks for Internet Explorer 4 or later without it
+    /// (#4193). Windows 95 OSR2.5 has its Internet Explorer 4's values
+    /// and Windows 98 SE its Internet Explorer 5's, in their order
+    /// (fixtures/probe-ie-version); both editions of 98 get 98 SE's. The
+    /// expected values are the probe's logs, copied here, and not the
+    /// tables the seeding reads; Windows 95's `ProductID` has the form the
+    /// log shows, with made-up digits, as the probe masks the real ones.
+    #[test]
+    fn internet_explorers_version_is_the_windows_versions() {
+        let one = &[1, 0, 0, 0][..];
+        let ie4: &[IeValue] = &[
+            ("Build", REG_SZ, b"42106.8\0"),
+            ("", REG_SZ, b"\0"),
+            ("IVer", REG_SZ, b"103\0"),
+            ("ProductID", REG_SZ, b"12345-OEM-0067890-12345\0"),
+            ("Version", REG_SZ, b"4.72.2106.8\0"),
+            ("IntegratedBrowser", REG_DWORD, one),
+            ("MkEnabled", REG_SZ, b"Yes\0"),
+        ];
+        let ie5: &[IeValue] = &[
+            ("ChannelLocale", REG_SZ, b"0000\0"),
+            ("Build", REG_SZ, b"52614.3500\0"),
+            ("Version", REG_SZ, b"5.00.2614.3500\0"),
+            ("", REG_SZ, b"\0"),
+            ("IntegratedBrowser", REG_DWORD, one),
+            ("MkEnabled", REG_SZ, b"Yes\0"),
+        ];
+        for (version, values) in [(Win95, ie4), (Win98, ie5), (Win98Se, ie5)] {
+            let registry = Registry::seeded(None, version);
+            assert_eq!(internet_explorer(&registry), owned(values), "{version:?}");
+        }
+    }
+
+    /// The registry file holds the key too, so a file saved under one
+    /// version and read under the other gives that version's values, in
+    /// the probe's order, both ways, and keeps a value a program added.
+    #[test]
+    fn internet_explorer_follows_the_setting_over_the_file() {
+        for (saved, read, values) in [
+            (Win98Se, Win95, INTERNET_EXPLORER_95),
+            (Win95, Win98Se, INTERNET_EXPLORER_98),
+        ] {
+            let mut registry = Registry::seeded(None, saved);
+            let key = registry.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+            registry.set_value(key, "Download Complete", REG_SZ, b"Yes\0".to_vec());
+            let registry = Registry::seeded(Some(&registry.export()), read);
+            let mut want = owned(values);
+            want.push(("Download Complete".to_string(), REG_SZ, b"Yes\0".to_vec()));
+            let got = internet_explorer(&registry);
+            assert_eq!(got, want, "saved under {saved:?}, read under {read:?}");
+        }
+    }
+
+    /// A key whose values a program set stays as the program left it,
+    /// also where they equal some of the other version's, and a value a
+    /// program deleted stays deleted.
+    #[test]
+    fn an_installed_internet_explorers_values_stay() {
+        let some = "REGEDIT4\r\n\r\n\
+                   [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                   \"Version\"=\"5.00.2614.3500\"\r\n\"Build\"=\"52614.3500\"\r\n";
+        let ie55 = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"Version\"=\"5.50.4134.0600\"\r\n";
+        let installed = |file: &str| -> Vec<(String, u32, Vec<u8>)> {
+            let mut lines = Registry::empty();
+            lines.import(file);
+            internet_explorer(&lines)
+        };
+        for (file, version) in [(some, Win95), (ie55, Win95), (ie55, Win98Se)] {
+            let registry = Registry::seeded(Some(file), version);
+            assert_eq!(internet_explorer(&registry), installed(file), "{version:?}");
+        }
+        let mut registry = Registry::seeded(None, Win98Se);
+        let key = registry.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        registry.delete_value(key, "ChannelLocale");
+        let again = Registry::seeded(Some(&registry.export()), Win98Se);
+        let key = again.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        assert!(again.value(key, "ChannelLocale").is_none());
+    }
+
+    /// A file saved on main, where a program wrote a value of its own to
+    /// the key that had no `Version`, gets the seed's values before it,
+    /// so a program that looks for Internet Explorer finds it.
+    #[test]
+    fn a_key_without_version_gets_the_seed() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"Download Complete\"=\"Yes\"\r\n";
+        for (version, values) in [(Win95, INTERNET_EXPLORER_95), (Win98Se, INTERNET_EXPLORER_98)] {
+            let registry = Registry::seeded(Some(file), version);
+            let mut want = owned(values);
+            want.push(("Download Complete".to_string(), REG_SZ, b"Yes\0".to_vec()));
+            assert_eq!(internet_explorer(&registry), want, "{version:?}");
+        }
+    }
+
+    /// A key with `IVer` and `Build` but no `Version` is a program's doing
+    /// and stays as it is under every setting.
+    #[test]
+    fn a_key_with_iver_and_build_stays() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Internet Explorer]\r\n\
+                    \"IVer\"=\"103\"\r\n\"Build\"=\"1300\"\r\n";
+        let mut lines = Registry::empty();
+        lines.import(file);
+        for version in [Win95, Win98, Win98Se] {
+            let registry = Registry::seeded(Some(file), version);
+            let want = internet_explorer(&lines);
+            assert_eq!(internet_explorer(&registry), want, "{version:?}");
+        }
+    }
+
+    /// A program under `95` that writes all of Windows 98 SE's values over
+    /// the seed's leaves IVer and ProductID beside them, and a program
+    /// under `98se` can add a ProductID, which only Windows 95's seed has.
+    /// Neither key is the other version's seed, so under `95` each stays
+    /// as the program left it, the first with Version 5.00.2614.3500, and
+    /// no value is there twice.
+    #[test]
+    fn a_key_with_values_only_this_versions_seed_has_stays() {
+        let mut over = Registry::seeded(None, Win95);
+        let key = over.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        for &(name, kind, data) in INTERNET_EXPLORER_98 {
+            over.set_value(key, name, kind, data.to_vec());
+        }
+        let mut added = Registry::seeded(None, Win98Se);
+        let key = added.find(LOCAL_MACHINE, INTERNET_EXPLORER).unwrap();
+        let id = b"54321-OEM-0054321-54321\0".to_vec();
+        added.set_value(key, "ProductID", REG_SZ, id);
+        for (what, registry) in [
+            ("98 SE's over 95's", over),
+            ("ProductID under 98 SE", added),
+        ] {
+            let again = Registry::seeded(Some(&registry.export()), Win95);
+            let left = internet_explorer(&registry);
+            assert_eq!(internet_explorer(&again), left, "{what}");
         }
     }
 

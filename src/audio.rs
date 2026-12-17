@@ -351,7 +351,7 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
         }
         let mut out = vec![0; pad * 2];
         feed.resample(&samples[drop * 2..], &mut out);
-        if bus.mixer.muted || bus.mixer.fast_forward {
+        if bus.mixer.muted || bus.mixer.fast_forward || bus.mixer.unpaced {
             out.fill(0);
         }
         if !out.is_empty()
@@ -359,17 +359,83 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
         {
             eprintln!("[AUDIO] Queue error: {}", e);
         }
-        bus.host_frames.pump(crate::hostframes::Pump {
+        // Fast forward and an unpaced run bring more sound than plays, on
+        // purpose, and the device gets silence for it: what goes then is
+        // no skip anyone hears, nor a sign that the host fell behind.
+        let skipped = if bus.mixer.fast_forward || bus.mixer.unpaced {
+            0
+        } else {
+            drop
+        };
+        let now = web_time::Instant::now();
+        let pump = crate::hostframes::Pump {
             queued,
             after: device.queued_frames(),
             target,
             emulated_ns: bus.clock.now_ns(),
-        });
+            dropped: skipped,
+        };
+        bus.host_frames.pump_at(pump, now);
+        if let Some(line) = bus.host_frames.log_line(bus.audio_underruns, rate as u32, now) {
+            bus.log_string(&line);
+        }
     }
     if let Some(hook) = &mut bus.audio_hook {
         hook(&samples);
     }
     samples
+}
+
+/// What the sound overlay shows (`sound_view`): how the host's sound
+/// device has kept up since the start.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SoundView {
+    /// The output's name (`wasapi`, `null`...), or None without one.
+    pub driver: Option<String>,
+    /// Times the device ran dry (a gap each), and the frames that found
+    /// it empty (`Bus::audio_underruns`), leaving out the check at the
+    /// start, which finds any device's queue empty.
+    pub underruns: u64,
+    pub dry_checks: u64,
+    /// Times sound came too late for the queue and was dropped (a skip
+    /// each), and how much of it, in ms.
+    pub drops: u64,
+    pub dropped_ms: u64,
+    /// The sound queued now and the queue's target, in ms.
+    pub queued_ms: f32,
+    pub target_ms: f32,
+    /// Seconds since the device last ran dry (any check of an underrun,
+    /// so a long one stays recent) and since sound was last dropped.
+    pub since_underrun: Option<f32>,
+    pub since_drop: Option<f32>,
+}
+
+/// The sound overlay's numbers, as of `now`.
+pub fn sound_view(bus: &Bus, now: web_time::Instant) -> SoundView {
+    let rate = crate::opl::RATE as f32;
+    let ms = |frames: usize| frames as f32 * 1000.0 / rate;
+    let (drops, dropped) = bus.host_frames.drops();
+    let (last_underrun, last_drop) = bus.host_frames.last_events();
+    let since = |at: Option<web_time::Instant>| at.map(|at| (now - at).as_secs_f32());
+    let (driver, queued_ms, target_ms) = match &bus.audio_device {
+        Some(device) => (
+            Some(device.name().to_string()),
+            ms(device.queued_frames()),
+            ms(device.target_frames() + bus.audio_feed.extra_frames()),
+        ),
+        None => (None, 0.0, 0.0),
+    };
+    SoundView {
+        driver,
+        underruns: bus.host_frames.underrun_events() - bus.host_frames.startup_underruns(),
+        dry_checks: bus.audio_underruns.saturating_sub(bus.host_frames.startup_checks()),
+        drops,
+        dropped_ms: (dropped as f32 * 1000.0 / rate) as u64,
+        queued_ms,
+        target_ms,
+        since_underrun: since(last_underrun),
+        since_drop: since(last_drop),
+    }
 }
 
 #[cfg(test)]
@@ -467,6 +533,65 @@ mod tests {
         pump_audio(&mut bus, false);
         bus.host_frames.frame(std::time::Duration::from_millis(9), 0);
         assert_eq!(bus.host_frames.frame_count(), 1);
+    }
+
+    /// Sound dropped as too late is counted, and the log says so: without
+    /// that, a skip in the sound left no trace anywhere.
+    #[test]
+    fn sound_that_comes_too_late_is_counted_and_logged() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let lines = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let seen = lines.clone();
+        bus.log_hook = Some(Box::new(move |s: &str| seen.borrow_mut().push(s.to_string())));
+        let device = Device { queued: 0, target: 1400, played: Vec::new() };
+        let device = std::rc::Rc::new(std::cell::RefCell::new(device));
+        bus.audio_device = Some(Box::new(device.clone()));
+        pump(&mut bus, &device, 735, 0);
+        for _ in 0..60 {
+            pump(&mut bus, &device, 735, 735);
+        }
+        assert_eq!(bus.host_frames.drops(), (0, 0));
+        // A frame brings 100 ms more sound while the device played one
+        // frame's worth: the queue keeps its target and a frame's sound,
+        // and the rest goes.
+        pump(&mut bus, &device, 735 + 4410, 735);
+        let (drops, frames) = bus.host_frames.drops();
+        assert_eq!(drops, 1);
+        assert_eq!(frames, 4410, "the 100 ms beyond the queue");
+        assert_eq!(device.borrow().queued, 1400 + 735);
+        let view = sound_view(&bus, web_time::Instant::now());
+        assert_eq!((view.drops, view.dropped_ms), (1, 100));
+        assert_eq!((view.underruns, view.dry_checks), (0, 0), "the start's empty queue is no gap");
+        assert!(view.since_drop.is_some());
+        let lines = lines.borrow();
+        assert!(
+            lines.iter().any(|l| l.contains("100 ms of sound came too late and was dropped")),
+            "{lines:?}"
+        );
+    }
+
+    /// Fast forward and an unpaced run bring more sound than plays, on
+    /// purpose: what goes then is no skip, and counting it would show
+    /// skips (and log a line a second) while the host keeps up.
+    #[test]
+    fn sound_dropped_while_fast_forwarding_is_no_skip() {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        let device = Device {
+            queued: 0,
+            target: 1400,
+            played: Vec::new(),
+        };
+        let device = std::rc::Rc::new(std::cell::RefCell::new(device));
+        bus.audio_device = Some(Box::new(device.clone()));
+        pump(&mut bus, &device, 735, 0);
+        bus.mixer.fast_forward = true;
+        pump(&mut bus, &device, 735 * 8, 735);
+        bus.mixer.fast_forward = false;
+        bus.mixer.unpaced = true;
+        pump(&mut bus, &device, 735 * 8, 735);
+        assert_eq!(device.borrow().queued, 1400 + 735, "the sound still went");
+        assert_eq!(bus.host_frames.drops(), (0, 0));
+        assert_eq!(sound_view(&bus, web_time::Instant::now()).since_drop, None);
     }
 
     #[test]

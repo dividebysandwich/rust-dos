@@ -315,7 +315,7 @@ static APIS: &[Api16] = &[
     rust("PolyPolygon", 450, "wppw", poly_polygon),
     rust("CreatePolyPolygonRgn", 451, "ppws", create_poly_polygon_rgn),
     rust("SetObjectOwner", 461, "ww", zero),
-    win32("IsGDIObject", 462, "w", G, "GetObjectType", b'w'),
+    rust("IsGDIObject", 462, "w", is_gdi_object),
     rust("MakeObjectPrivate", 463, "ww", zero),
     win32("RectVisible_EHH", 465, "wR", G, "RectVisible", b'b'),
     win32("RectInRegion_EHH", 466, "wR", G, "RectInRegion", b'b'),
@@ -921,16 +921,83 @@ fn ext_text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// CreateDC(driver, device, output, devmode) and CreateIC: GDI32's,
-/// which has the display and the printer. The 16-bit DEVMODE is shorter,
-/// but its fields up to dmOrientation, all the printer reads, are where
-/// DEVMODEA has them.
+/// Win16 GDI.462 numbers its objects differently from GetObjectType.
+/// See the display, memory and driver controls in probe-win16-dib-driver.
+fn is_gdi_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::gdi32::{Kind, dc, gdi};
+
+    let Some(obj) = gdi(cpu).get(args[0]) else {
+        return Some(0);
+    };
+    Some(match &obj.kind {
+        Kind::Font { .. } => 3,
+        Kind::Palette { .. } => 4,
+        Kind::Bitmap { .. } => 5,
+        Kind::Region { .. } => 6,
+        Kind::Dc { dc } if dc.kind == dc::INFO => 8,
+        Kind::Dc { dc } if matches!(dc.kind, dc::DISPLAY | dc::MEMORY | dc::WINDOW) => 7,
+        _ => obj.type_of(),
+    })
+}
+
 fn create_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(cpu, "CreateDCA", &[args[0], args[1], args[2], args[3]])
+    create_context(cpu, args, false)
 }
 
 fn create_ic(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(cpu, "CreateICA", &[args[0], args[1], args[2], args[3]])
+    create_context(cpu, args, true)
+}
+
+/// For the display and the printer use GDI32. The 16-bit DEVMODE is
+/// shorter, but its fields up to dmOrientation, all the printer reads,
+/// are where DEVMODEA has them. Director's DIRDIB driver takes a packed
+/// bitmap instead, and must be supplied by the program.
+fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
+    if args[0] != 0
+        && args[3] != 0
+        && crate::win32::user32::string_at(cpu, args[0])?.eq_ignore_ascii_case("DIRDIB")
+    {
+        let Some(driver) = load_dirdib(cpu) else {
+            return Some(0);
+        };
+        let hdc = crate::win32::gdi32::bitmap::packed_dc(cpu, args[3], info, driver);
+        if hdc == 0 {
+            super::module::release(cpu, driver);
+        }
+        return Some(hdc);
+    }
+    go(cpu, if info { "CreateICA" } else { "CreateDCA" }, args)
+}
+
+/// Each DIRDIB context holds a module reference until DeleteDC.
+/// The supplied driver can already be loaded from a private directory.
+/// GDI emulates the device here without calling its native entry points.
+fn load_dirdib(cpu: &mut Cpu) -> Option<u16> {
+    use super::module;
+    use rust_dos_ne as ne;
+
+    let dir = module::task_dir(cpu);
+    let file = "DIRDIB.DRV";
+    let index = module::load(cpu, file, &dir, &mut Vec::new()).ok()?;
+    let m = &cpu.bus.win32.win16.modules[index];
+    let handle = m.handle;
+    // A DLL named DIB with no driver entry points is unsupported.
+    if module::loaded_from(m, file)
+        && m.name == "DIB"
+        && ne::Module::parse(&m.file).is_ok_and(|image| {
+            image.is_dll()
+                && ["ENABLE", "DISABLE", "BITBLT", "PIXEL"].iter().all(|name| {
+                    matches!(
+                        image.ordinal_of(name).and_then(|n| image.entry(n)),
+                        Some(ne::Entry::Code { .. })
+                    )
+                })
+        })
+    {
+        return Some(handle);
+    }
+    module::release(cpu, handle);
+    None
 }
 
 /// ResetDC(hdc, devmode): a printer DC takes the DEVMODE's orientation;

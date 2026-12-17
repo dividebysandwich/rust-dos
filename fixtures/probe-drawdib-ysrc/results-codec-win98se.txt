@@ -1,0 +1,10 @@
+initial_depth=8
+cinepak_crop_top ok=1 pixels=DDWW
+cinepak_update_bottom ok=1 pixels=LLWW
+cram_initial_red ok=1 pixels=RRWW
+cram_dontdraw_green ok=1 pixels=WWWW
+cram_update ok=1 pixels=GGWW
+second_depth=16 mode_result=0
+cinepak_crop_top ok=1 pixels=DDWW
+cinepak_update_bottom ok=1 pixels=LLWW
+done

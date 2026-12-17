@@ -117,10 +117,11 @@ fn make_process(cpu: &mut Cpu, environment: Vec<String>) -> Result<(), String> {
         &process_image(),
         environment,
         Vec::new(),
-        None,
+        [None; 3],
         Vec::new(),
         true,
         true,
+        crate::win32::ConsoleLaunch::Inherit(0, None),
     )?;
     let pid = created.process.1;
     cpu.bus.win32.win16.pid = pid;

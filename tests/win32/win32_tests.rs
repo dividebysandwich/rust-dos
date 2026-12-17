@@ -3342,6 +3342,42 @@ fn a_peek_message_loop_that_looks_for_a_window_is_skipped() {
     assert!(stats.skipped > 40 * ms, "{stats:?}");
 }
 
+/// Maximum Pool waits for its next menu frame by peeking at messages,
+/// reading the active window and its minimized state, and reading the
+/// multimedia clock. These reads allow the idle proof to skip passes.
+/// Compare with the same loop run without skips.
+#[test]
+fn a_peek_message_loop_that_checks_the_active_window_is_skipped() {
+    let user32: &[&str] = &["PeekMessageA", "GetActiveWindow", "IsIconic"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user32), ("WINMM.DLL", &["timeGetTime"])];
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        let mut spin = a.create_label();
+        let mut fail = a.create_label();
+        let time = l.import(3);
+        a.call(time)?;
+        a.mov(ebx, eax)?;
+        a.set_label(&mut spin)?;
+        push_args(a, &[l.data as i32, 0, 0, 0, 1])?;
+        a.call(l.import(0))?;
+        a.call(l.import(1))?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.call(time)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()?;
+        a.set_label(&mut fail)?;
+        a.xor(eax, eax)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_active_window", image);
+    assert!(stats.skipped > 40 * ms, "{stats:?}");
+}
+
 /// The window Monster Truck Madness's setup waits for comes (#3197): a
 /// thread looks for a STATIC window with FindWindowA and PeekMessageA in
 /// every pass, as in the loop above, while the main thread sleeps 30 ms
@@ -6404,6 +6440,114 @@ fn start_programs_using(
     assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
     assert!(!cpu.bus.win32.active());
     cpu.errorlevel
+}
+
+/// Bob the Builder's launcher destroys its window, starts the game
+/// and waits. The game activates its hidden window before it acquires
+/// the mouse. The launcher can also leave its window up. In either
+/// case the child takes the foreground (fixtures/probe-ddraw-launcher).
+#[test]
+fn the_launched_game_takes_the_foreground_before_showing_its_window() {
+    for (destroy, key) in [(false, false), (true, false), (false, true)] {
+        for activate in ["SetActiveWindow", "SetFocus"] {
+            let imports: &[(&str, &[&str])] = &[
+                (
+                    "USER32.DLL",
+                    &[
+                        "CreateWindowExA",
+                        activate,
+                        "GetForegroundWindow",
+                        "keybd_event",
+                        "GetActiveWindow",
+                    ],
+                ),
+                ("KERNEL32.DLL", &["ExitProcess"]),
+            ];
+            let child = program(BASE, false, imports, b"STATIC\0", |a, l| {
+                // A hidden top-level window with WS_EX_TOPMOST.
+                for v in [0, 0, 0, 0, 480, 640, 0, 0, 0, 0, l.at(0) as i32, 8] {
+                    a.push(v)?;
+                }
+                a.call(l.import(0))?;
+                a.mov(esi, eax)?;
+                // A key queued for the waiting parent after launch
+                // ends the permission before it reads the message.
+                if key {
+                    for flags in [0, 2] {
+                        push_args(a, &[0x41, 0x1E, flags, 0])?;
+                        a.call(l.import(3))?;
+                    }
+                }
+                a.push(esi)?;
+                a.call(l.import(1))?;
+                a.call(l.import(2))?;
+                a.cmp(eax, esi)?;
+                a.sete(bl)?;
+                a.call(l.import(4))?;
+                a.cmp(eax, esi)?;
+                a.sete(al)?;
+                a.test(esi, esi)?;
+                a.setne(cl)?;
+                a.and(al, cl)?;
+                a.shl(al, 1)?;
+                a.or(al, bl)?;
+                a.movzx(eax, al)?;
+                a.push(eax)?;
+                a.call(l.import(5))?;
+                a.int3()
+            });
+            let imports: &[(&str, &[&str])] = &[
+                ("USER32.DLL", &["CreateWindowExA", "DestroyWindow"]),
+                (
+                    "KERNEL32.DLL",
+                    &[
+                        "CreateProcessA",
+                        "WaitForSingleObject",
+                        "GetExitCodeProcess",
+                        "ExitProcess",
+                    ],
+                ),
+            ];
+            let mut data = [0; 128];
+            data[..13].copy_from_slice(b"STATIC\0C.EXE\0");
+            data[16] = 68;
+            let parent = program(BASE, false, imports, &data, |a, l| {
+                for v in [0, 0, 0, 0, 240, 320, 0, 0, 0x9000_0000u32] {
+                    a.push(v as i32)?;
+                }
+                a.push(0)?;
+                a.push(l.at(0) as i32)?;
+                a.push(0)?;
+                a.call(l.import(0))?;
+                if destroy {
+                    a.push(eax)?;
+                    a.call(l.import(1))?;
+                }
+                // PROCESS_INFORMATION at 88, STARTUPINFO at 16.
+                a.push(l.at(88) as i32)?;
+                a.push(l.at(16) as i32)?;
+                for _ in 0..6 {
+                    a.push(0)?;
+                }
+                a.push(l.at(7) as i32)?;
+                a.push(0)?;
+                a.call(l.import(2))?;
+                a.push(-1)?;
+                a.push(dword_ptr(l.at(88)))?;
+                a.call(l.import(3))?;
+                a.push(l.at(104) as i32)?;
+                a.push(dword_ptr(l.at(88)))?;
+                a.call(l.import(4))?;
+                a.push(dword_ptr(l.at(104)))?;
+                a.call(l.import(5))?;
+                a.int3()
+            });
+            let mut cpu = machine_with("launcher_focus", &[("T.EXE", parent), ("C.EXE", child)]);
+            assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+            let expected = if key { 2 } else { 3 };
+            assert_eq!(cpu.errorlevel, expected, "{activate}, destroy={destroy}, key={key}");
+        }
+    }
 }
 
 #[test]
@@ -11051,7 +11195,7 @@ fn the_temporary_folder_is_there_when_windows_starts() {
 /// in Program Files with CreateDirectoryA, which fails without the
 /// parent, and warns "CF_GetFullPath() error." (#3556). The built-in
 /// Windows makes both folders, with their names in that case, when its
-/// session starts.
+/// session starts, and Accessories, which WordPad is in (#4048).
 #[test]
 fn program_files_is_there_when_windows_starts() {
     let program_files = r"C:\Program Files";
@@ -11061,11 +11205,12 @@ fn program_files_is_there_when_windows_starts() {
     // In the case Windows 98 SE's disk has them, as CreateDirectoryA
     // would make them.
     let drive = PathBuf::from("target/test_win32/common_files_at_start");
-    let names: Vec<String> = fs::read_dir(drive.join("Program Files"))
+    let mut names: Vec<String> = fs::read_dir(drive.join("Program Files"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(names, ["Common Files"]);
+    names.sort();
+    assert_eq!(names, ["Accessories", "Common Files"]);
     let at_root = fs::read_dir(&drive).unwrap();
     assert!(at_root.map(|e| e.unwrap().file_name()).any(|n| n == "Program Files"));
 }
@@ -12982,6 +13127,24 @@ fn a_gate_to_selector_28h_runs_level_0_code() {
     let (code, text) = run_through_gate_28h(
         "gate_28h",
         &[
+            0x0F, 0x20, 0xC3, // mov ebx, cr0
+            0xCF, // iretd
+        ],
+    );
+    assert_eq!(code, 1, "{}", text);
+}
+
+/// An INT 3 at level 0, with no debugger loaded, goes on with the next
+/// instruction on Windows 98 SE (fixtures/probe-ring0-int3). Airline
+/// Tycoon's VXFLAT.VXD runs one each time a program calls its
+/// DeviceIoControl. The code after the INT puts CR0 in EBX, so the
+/// program ends with 1; ending the program at the INT gives FFh.
+#[test]
+fn an_int_3_at_level_0_goes_on_as_on_windows_98() {
+    let (code, text) = run_through_gate_28h(
+        "int3_level0",
+        &[
+            0xCC, // int 3
             0x0F, 0x20, 0xC3, // mov ebx, cr0
             0xCF, // iretd
         ],
@@ -15986,18 +16149,15 @@ fn the_wide_resource_functions_find_and_enumerate_resources() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b} {text}", !code);
 }
 
-/// MsgWaitForMultipleObjects returns the index of a signaled object
-/// before the input: the input is the last of the things waited for, and
-/// as in WaitForMultipleObjects the first one ready is the answer. Rage
-/// Rally's setup waits this way for INSTMSIA.EXE to end, peeking at its
-/// messages without taking them, and waited for ever when the message
-/// it left in the queue came first.
+/// MsgWaitForMultipleObjects returns ready input before a signaled object
+/// when both are ready on entry, leaving the event signaled. Rage Rally's
+/// setup waits this way for INSTMSIA.EXE to end while peeking at messages.
 #[test]
-fn msg_wait_gives_a_signaled_object_before_the_input() {
+fn msg_wait_keeps_a_signaled_object_when_input_is_ready() {
     use Arg::I;
     let names: &[&str] = &[
         "CreateEventA",
-        "ResetEvent",
+        "WaitForSingleObject",
         "GetCurrentThreadId",
         "PeekMessageA",
         "PostThreadMessageA",
@@ -16026,19 +16186,116 @@ fn msg_wait_gives_a_signaled_object_before_the_input() {
         check(a, true, 0)?;
         let wait = [I(1), I(at(0)), I(0), I(0), I(QS_ALLINPUT)];
         call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
-        a.test(eax, eax)?;
+        a.cmp(eax, 1)?;
         check(a, false, 1)?;
-        // With the event reset, the message ends the wait.
+        // The wait leaves its event signaled and the message queued.
+        a.push(0)?;
         a.push(dword_ptr(at(0) as u64))?;
-        a.call(f("ResetEvent"))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.test(eax, eax)?;
+        check(a, false, 2)?;
         call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
         a.cmp(eax, 1)?;
-        check(a, false, 2)?;
+        check(a, false, 3)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
-    let (code, text) = run_files("msg_wait_object_first", &[("T.EXE", program)]);
-    assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
+    let (code, text) = run_files(
+        "msg_wait_ready_input",
+        &[("T.EXE", program)],
+    );
+    assert_eq!(code, 15, "the checks that failed: {:04b} {text}", !code & 15);
+}
+
+/// A peek that finds a message makes the input its filter covers old for
+/// MsgWaitForMultipleObjects, even when the message it returns is a posted
+/// one with a key behind it, so the wait then answers with its signaled
+/// object. A peek filtered to the posted message alone leaves the key
+/// new. Windows 98 SE does both (fixtures/probe-input-state/peekwait.c).
+/// Rage Rally's setup waits for INSTMSIA.EXE in such a loop, peeking
+/// with PM_NOREMOVE, and waited for ever when the key stayed new.
+#[test]
+fn a_peek_makes_the_input_it_covers_old_for_msg_wait() {
+    use Arg::I;
+    let names: &[&str] = &[
+        "CreateEventA",
+        "GetCurrentThreadId",
+        "CreateWindowExA",
+        "SetForegroundWindow",
+        "keybd_event",
+        "PeekMessageA",
+        "PostThreadMessageA",
+        "MsgWaitForMultipleObjects",
+        "DispatchMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &names[..2]), ("USER32.DLL", &names[2..])];
+    const WM_USER: u32 = 0x0400;
+    const QS_ALLINPUT: u32 = 0xFF;
+    const PM_REMOVE: u32 = 1;
+    const VK_A: u32 = 0x41;
+    // The event's handle at 0, the class name at 20h, a MSG at 30h.
+    let mut data = [0; 0x60];
+    put(&mut data, 0x20, b"Static\0");
+    let program = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as u32;
+        let style = (WS_POPUP | WS_VISIBLE) as u32;
+        a.xor(ebx, ebx)?;
+        // A manual-reset event, signaled.
+        call_with(a, f("CreateEventA"), &[I(0), I(1), I(1), I(0)])?;
+        a.mov(dword_ptr(at(0) as u64), eax)?;
+        let window = [
+            I(0),
+            I(at(0x20)),
+            I(0),
+            I(style),
+            I(0),
+            I(0),
+            I(100),
+            I(100),
+            I(0),
+            I(0),
+            I(0),
+            I(0),
+        ];
+        call_with(a, f("CreateWindowExA"), &window)?;
+        a.push(eax)?;
+        a.call(f("SetForegroundWindow"))?;
+        let wait = [I(1), I(at(0)), I(0), I(0), I(QS_ALLINPUT)];
+        // A key, then a posted message ahead of it in what a peek takes.
+        for (bit, filter) in [(0, 0), (2, WM_USER)] {
+            call_with(a, f("keybd_event"), &[I(VK_A), I(0), I(0), I(0)])?;
+            call_with(a, f("GetCurrentThreadId"), &[])?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_USER as i32)?;
+            a.push(eax)?;
+            a.call(f("PostThreadMessageA"))?;
+            let peek = [I(at(0x30)), I(0), I(filter), I(filter), I(0)];
+            call_with(a, f("PeekMessageA"), &peek)?;
+            a.cmp(dword_ptr(at(0x34) as u64), WM_USER as i32)?;
+            check(a, false, bit)?;
+            call_with(a, f("MsgWaitForMultipleObjects"), &wait)?;
+            // Unfiltered: the object. Filtered to WM_USER: the new key.
+            a.cmp(eax, if filter == 0 { 0 } else { 1 })?;
+            check(a, false, bit + 1)?;
+            // Empty the queue for the next case. The window's WM_PAINT goes
+            // only once it is dispatched.
+            let mut more = a.create_label();
+            let mut empty = a.create_label();
+            a.set_label(&mut more)?;
+            call_with(a, f("PeekMessageA"), &[I(at(0x30)), I(0), I(0), I(0), I(PM_REMOVE)])?;
+            a.test(eax, eax)?;
+            a.je(empty)?;
+            call_with(a, f("DispatchMessageA"), &[I(at(0x30))])?;
+            a.jmp(more)?;
+            a.set_label(&mut empty)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run_files("peek_makes_input_old", &[("T.EXE", program)]);
+    assert_eq!(code, 15, "the checks that failed: {:04b} {text}", !code & 15);
 }
 
 /// LoadImageA with LR_CREATEDIBSECTION of an RLE8 bitmap gives a DIB
@@ -16857,8 +17114,12 @@ fn format_message_reads_the_modules_message_table() {
         a.or(ebx, eax)?;
         // The system's message 87, which the program's tables lack.
         call(a, FROM_HMODULE_ARRAY | 0x1000, 87, 0)?;
-        a.cmp(eax, 29)?;
-        check(a, false, 3)?;
+        a.test(eax, eax)?;
+        check(a, true, 3)?;
+        // Its HRESULT, which isn't looked for in the system then.
+        call(a, FROM_HMODULE_ARRAY | 0x1000, 0x8007_0057_u32 as i32, 0)?;
+        a.test(eax, eax)?;
+        check(a, false, 7)?;
         // 100 is only in the English table.
         call(a, FROM_HMODULE_ARRAY, 100, 0x40C)?;
         a.test(eax, eax)?;
@@ -16896,7 +17157,7 @@ fn format_message_reads_the_modules_message_table() {
         ],
     );
     let (code, _) = run_files("format_module", &[("T.EXE", exe), ("M.DLL", dll)]);
-    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 /// Data for a test program: strings and buffers, each at its offset.
@@ -17640,6 +17901,181 @@ fn a_program_catches_its_cxx_exceptions() {
     let (code, text) = run("msvcrt_cxx", exe);
     assert_eq!(text, "f\r\n");
     assert_eq!(code, 0);
+}
+
+/// MSVCRT's `_chkesp`, as code built with Visual C++'s /GZ calls it,
+/// with the flags of a comparison of ESP. A bit each in the exit code,
+/// as Windows 98 SE does (fixtures/probe-msvcrt-chkesp):
+/// 1   with ZF set, EAX, EBX, ECX, EDX, ESI, EDI, EBP and ESP kept
+/// 2   with ZF set, ZF still set after it
+/// 4   with ZF clear, EXCEPTION_BREAKPOINT, which the unhandled exception
+///     filter takes before the code after the call runs
+/// 8   the context's ESP 24 bytes below the return address
+/// 16  the context's EBP 4 bytes below it
+/// 32  after the filter continues, only its edit to ECX reaches the
+///     caller, and ESP stays the same on both calls
+/// 64  the call returns the context's arithmetic flags, including any
+///     edits by the filter
+/// 128 on entry to the filter the context has PF from its EBP's low
+///     byte and the other arithmetic flags are clear
+#[test]
+fn chkesp_returns_when_esp_matches_and_breaks_when_it_doesnt() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["SetUnhandledExceptionFilter", "ExitProcess"]),
+        ("MSVCRT.dll", &["_chkesp"]),
+    ];
+    const KEPT: [(AsmRegister32, u32); 7] = [
+        (eax, 0xA0A0_A0A0),
+        (ebx, 0xB0B0_B0B0),
+        (ecx, 0xC0C0_C0C0),
+        (edx, 0xD0D0_D0D0),
+        (esi, 0x5151_5151),
+        (edi, 0xD1D1_D1D1),
+        (ebp, 0xE0E0_E0E0),
+    ];
+    // The filter changes these six x86 CONTEXT registers on its second call.
+    const CONTEXT_REGS: [u32; 6] = [0x9C, 0xA0, 0xA4, 0xA8, 0xAC, 0xB0];
+    const EDITED_REG: u32 = 0x1234_5678;
+    const EDITED_FLAGS: i32 = 0x891;
+    const CONTEXT_EBP: u32 = 0xB4;
+    const CONTEXT_EFLAGS: u32 = 0xC0;
+    const CONTEXT_ESP: u32 = 0xC4;
+    const ARITHMETIC: i32 = 0x8D5;
+    let program = program(BASE, false, imports, &[0; 12], |a, l| {
+        let (bits, saved_esp, edit_context) = (l.at(0), l.at(4), l.at(8));
+        // The arithmetic flags of `test` on the context's EBP, 8 bytes
+        // below the saved ESP, in `register`.
+        let expected_flags = |a: &mut CodeAssembler, register: AsmRegister32| {
+            a.mov(register, dword_ptr(saved_esp))?;
+            a.sub(register, 8)?;
+            a.test(register, register)?;
+            a.pushfd()?;
+            a.pop(register)?;
+            a.and(register, ARITHMETIC)
+        };
+        let mut over_filter = a.create_label();
+        // The filter, whose address the CALL over it pushes as
+        // SetUnhandledExceptionFilter's argument. It checks the
+        // exception and the context and lets the program go on.
+        a.call(over_filter)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(ecx, dword_ptr(eax))?;
+        a.mov(edx, dword_ptr(eax + 4))?;
+        for (check, bit) in [(0, 4), (1, 8), (2, 16), (3, 128)] {
+            let mut skip = a.create_label();
+            match check {
+                0 => a.cmp(dword_ptr(ecx), 0x8000_0003u32 as i32)?,
+                1 => {
+                    a.mov(eax, dword_ptr(saved_esp))?;
+                    a.sub(eax, 28)?;
+                    a.cmp(dword_ptr(edx + CONTEXT_ESP), eax)?
+                }
+                2 => {
+                    a.mov(eax, dword_ptr(saved_esp))?;
+                    a.sub(eax, 8)?;
+                    a.cmp(dword_ptr(edx + CONTEXT_EBP), eax)?
+                }
+                _ => {
+                    expected_flags(a, ecx)?;
+                    a.mov(eax, dword_ptr(edx + CONTEXT_EFLAGS))?;
+                    a.and(eax, ARITHMETIC)?;
+                    a.cmp(eax, ecx)?
+                }
+            }
+            a.jne(skip)?;
+            a.or(dword_ptr(bits), bit)?;
+            a.set_label(&mut skip)?;
+        }
+        let mut continue_execution = a.create_label();
+        a.cmp(dword_ptr(edit_context), 0)?;
+        a.je(continue_execution)?;
+        for offset in CONTEXT_REGS {
+            a.mov(dword_ptr(edx + offset), EDITED_REG)?;
+        }
+        a.and(dword_ptr(edx + CONTEXT_EFLAGS), !ARITHMETIC)?;
+        a.or(dword_ptr(edx + CONTEXT_EFLAGS), EDITED_FLAGS)?;
+        a.set_label(&mut continue_execution)?;
+        a.mov(eax, -1)?; // EXCEPTION_CONTINUE_EXECUTION
+        a.ret_1(4)?;
+        a.set_label(&mut over_filter)?;
+        a.call(l.import(0))?;
+        // Save flags immediately, then check ESP and every register the
+        // caller sees, including the filter's edit to ECX when enabled.
+        let call = |a: &mut CodeAssembler, zero: bool, edited: bool, kept: i32| {
+            a.push(ebp)?;
+            a.mov(dword_ptr(saved_esp), esp)?;
+            for (register, value) in KEPT {
+                a.mov(register, value)?;
+            }
+            if zero {
+                a.cmp(esi, esi)?;
+            } else {
+                a.test(esp, esp)?;
+                a.stc()?;
+            }
+            a.call(l.import(2))?;
+            a.pushfd()?;
+            let mut changed = a.create_label();
+            for (register, value) in KEPT {
+                let expected = if edited && register == ecx {
+                    EDITED_REG
+                } else {
+                    value
+                };
+                a.cmp(register, expected as i32)?;
+                a.jne(changed)?;
+            }
+            a.lea(eax, dword_ptr(esp + 4))?;
+            a.cmp(eax, dword_ptr(saved_esp))?;
+            a.jne(changed)?;
+            a.or(dword_ptr(bits), kept)?;
+            a.set_label(&mut changed)
+        };
+        // ZF set: it returns with the registers and flags as they were.
+        call(a, true, false, 1)?;
+        let mut not_zero = a.create_label();
+        a.popfd()?;
+        a.jne(not_zero)?;
+        a.or(dword_ptr(bits), 2)?;
+        a.set_label(&mut not_zero)?;
+        a.pop(ebp)?;
+        // ZF clear: the breakpoint, the filter, then the return.
+        call(a, false, false, 32)?;
+        let mut flags_wrong = a.create_label();
+        expected_flags(a, ecx)?;
+        a.mov(eax, dword_ptr(esp))?;
+        a.and(eax, ARITHMETIC)?;
+        a.cmp(eax, ecx)?;
+        a.jne(flags_wrong)?;
+        a.or(dword_ptr(bits), 64)?;
+        a.set_label(&mut flags_wrong)?;
+        a.popfd()?;
+        a.pop(ebp)?;
+
+        let mut exit = a.create_label();
+        a.cmp(dword_ptr(bits), 255)?;
+        a.jne(exit)?;
+        // Rerun the two return checks with context edits, after all
+        // checks from the first two calls have passed.
+        a.and(dword_ptr(bits), !(32 | 64))?;
+        a.mov(dword_ptr(edit_context), 1)?;
+        call(a, false, true, 32)?;
+        let mut edited_flags_wrong = a.create_label();
+        a.mov(eax, dword_ptr(esp))?;
+        a.and(eax, ARITHMETIC)?;
+        a.cmp(eax, EDITED_FLAGS)?;
+        a.jne(edited_flags_wrong)?;
+        a.or(dword_ptr(bits), 64)?;
+        a.set_label(&mut edited_flags_wrong)?;
+        a.popfd()?;
+        a.pop(ebp)?;
+        a.set_label(&mut exit)?;
+        a.push(dword_ptr(bits))?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let (code, text) = run("chkesp", program);
+    assert_eq!(code, 255, "the checks that failed: {:08b} {}", !code, text);
 }
 
 /// A program whose functions make their frames with MSVCRT's
@@ -23402,6 +23838,7 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
     const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
     const HTCLIENT: i32 = 1;
     const PM_NOREMOVE: i32 = 0;
+    const SS_NOTIFY: i32 = 0x0100;
     let kernel32 = ["GetCurrentThreadId", "ExitProcess"];
     let user32 = [
         "CreateWindowExA",
@@ -23464,7 +23901,9 @@ fn keyboard_and_mouse_hooks_see_input_before_the_program() {
         a.set_label(&mut start)?;
         a.xor(ebx, ebx)?;
         let class = l.at(0x10) as i32;
-        let style = WS_POPUP | WS_VISIBLE;
+        // An ordinary Static is transparent to mouse input. Give
+        // this window SS_NOTIFY so the test has a click target.
+        let style = WS_POPUP | WS_VISIBLE | SS_NOTIFY;
         push_args(a, &[0, class, class, style, 0, 0, 200, 100, 0, 0, 0, 0])?;
         a.call(f("CreateWindowExA"))?;
         a.mov(esi, eax)?;
@@ -24282,88 +24721,80 @@ fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
 }
 
 #[test]
-fn a_window_made_active_behind_comes_to_the_foreground_when_shown() {
-    // T.EXE shows a window, starts C.EXE and waits for it. C.EXE's first
-    // window comes to the foreground; when C.EXE destroys it, the
-    // foreground goes back to T.EXE's window. C.EXE then makes a hidden
-    // window its queue's active one, behind the foreground, and shows
-    // it: the activation that showing it asks for brings it to the
-    // foreground, as T.EXE, which started C.EXE, is there. (This is how
-    // MechCommander's setup shows DirectX setup's message box, whose
-    // SetFocus on its button comes before its ShowWindow.)
+fn showing_the_active_window_of_a_background_queue_leaves_it_behind() {
+    // The parent takes a key and hides its window without deactivating
+    // it. The child comes to the foreground. Before the parent reads
+    // messages and loses activation, it shows its still active window.
+    // Even though the last input went to it, ShowWindow leaves it
+    // behind (fixtures/probe-ddraw-launcher, hidden parent).
     const SW_SHOWNORMAL: i32 = 1;
-    let child = {
-        let user32 = [
-            "CreateWindowExA",
-            "DestroyWindow",
-            "SetActiveWindow",
-            "ShowWindow",
-            "GetForegroundWindow",
-        ];
-        let data = child_data(&[(0, "One"), (0x10, "Static")]);
-        let kernel32 = ["ExitProcess"];
-        win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
-            let (class, title) = (l.at(0x10) as i32, l.at(0) as i32);
-            a.xor(ebx, ebx)?;
-            let style = WS_POPUP | WS_VISIBLE;
-            push_args(a, &[0, class, title, style, 0, 0, 50, 50, 0, 0, 0, 0])?;
-            a.call(f("CreateWindowExA"))?;
-            a.mov(esi, eax)?;
-            a.call(f("GetForegroundWindow"))?;
-            a.cmp(eax, esi)?;
-            bit_if(a, eq, 0)?;
-            push_args(a, &[0, 0, 0, 0])?;
-            push_args(a, &[0, class, title, WS_POPUP, 60, 0, 50, 50])?;
-            a.call(f("CreateWindowExA"))?;
-            a.mov(edi, eax)?;
-            a.push(esi)?;
-            a.call(f("DestroyWindow"))?;
-            a.call(f("GetForegroundWindow"))?;
-            a.cmp(eax, edi)?;
-            bit_if(a, ne, 1)?;
-            a.push(edi)?;
-            a.call(f("SetActiveWindow"))?;
-            a.push(SW_SHOWNORMAL)?;
-            a.push(edi)?;
-            a.call(f("ShowWindow"))?;
-            a.call(f("GetForegroundWindow"))?;
-            a.cmp(eax, edi)?;
-            bit_if(a, eq, 2)?;
-            a.push(ebx)?;
-            a.call(f("ExitProcess"))?;
-            a.int3()
-        })
-    };
-    let kernel32 = [
-        "CreateProcessA",
-        "WaitForSingleObject",
-        "GetExitCodeProcess",
-        "ExitProcess",
+    const KEYEVENTF_KEYUP: i32 = 2;
+    let kernel32 = ["CreateProcessA", "TerminateProcess", "ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "keybd_event",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "SetWindowPos",
+        "WaitForInputIdle",
+        "GetActiveWindow",
+        "GetForegroundWindow",
+        "IsWindowVisible",
+        "ShowWindow",
     ];
-    // The exit code at 0xC0.
     let data = child_data(&[(0, "C.EXE"), (0x10, "Static"), (0x20, "Parent")]);
-    let user32 = ["CreateWindowExA"];
     let parent = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
         let (class, title) = (l.at(0x10) as i32, l.at(0x20) as i32);
         let style = WS_POPUP | WS_VISIBLE;
         push_args(a, &[0, class, title, style, 100, 0, 50, 50, 0, 0, 0, 0])?;
         a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        for flags in [0, KEYEVENTF_KEYUP] {
+            push_args(a, &[0x41, 0, flags, 0])?;
+            a.call(f("keybd_event"))?;
+        }
+        pump(a, l, f, 0xC0)?;
+        push_args(a, &[0, 0, 0, 0, 0, 0, SWP_HIDE_ONLY])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("SetWindowPos"))?;
         create_child(a, l, f, 0)?;
-        a.push(-1)?;
+        idle(a, l, f, 5000)?;
+        a.call(f("GetForegroundWindow"))?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        bit_if(a, ne, 0)?;
+        a.cmp(edi, esi)?;
+        bit_if(a, ne, 1)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 2)?;
+        a.push(esi)?;
+        a.call(f("IsWindowVisible"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 3)?;
+        a.push(SW_SHOWNORMAL)?;
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.call(f("GetForegroundWindow"))?;
+        a.cmp(eax, edi)?;
+        bit_if(a, eq, 4)?;
+        a.push(esi)?;
+        a.call(f("IsWindowVisible"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 5)?;
+        a.push(0)?;
         a.push(dword_ptr(l.at(0x90)))?;
-        a.call(f("WaitForSingleObject"))?;
-        a.push(l.at(0xC0) as i32)?;
-        a.push(dword_ptr(l.at(0x90)))?;
-        a.call(f("GetExitCodeProcess"))?;
-        a.push(dword_ptr(l.at(0xC0)))?;
+        a.call(f("TerminateProcess"))?;
+        a.push(ebx)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
     let code = run_family(
         "shown_after_activated_behind",
-        &[("T.EXE", parent), ("C.EXE", child)],
+        &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
     );
-    assert_eq!(code, 0x7, "the checks that failed: {:03b}", !code & 0x7);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
 #[test]
@@ -33899,3 +34330,299 @@ fn a_win32_program_for_windows_3_gets_edit_colors_for_a_read_only_edit() {
     assert_eq!(code, 1, "an edit that takes input: {out}");
 }
 
+/// A GUI program started from DOS has no standard handles: GetStdHandle
+/// gives INVALID_HANDLE_VALUE for each and leaves the last error as it
+/// was, MSVCRT.DLL's write to descriptor 1 fails with EBADF, and
+/// SetStdHandle with NULL fails with ERROR_INVALID_HANDLE, as on Windows
+/// 98 SE (fixtures/probe-gui-std-handles). Ends with a bit for each check
+/// that passed.
+#[test]
+fn a_gui_program_has_no_standard_handles() {
+    let kernel: &[&str] = &["GetStdHandle", "GetLastError", "SetLastError", "SetStdHandle"];
+    let crt: &[&str] = &["_write", "_errno"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel), ("MSVCRT.DLL", crt)];
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, b"x\0\0\0", |a, l| {
+        a.push(ebx)?;
+        a.xor(ebx, ebx)?;
+        for (i, which) in [-10, -11, -12].into_iter().enumerate() {
+            let mut skip = a.create_label();
+            a.push(0)?;
+            a.call(l.import(2))?;
+            a.push(which)?;
+            a.call(l.import(0))?;
+            a.cmp(eax, -1)?;
+            a.jne(skip)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            a.jne(skip)?;
+            a.or(ebx, 1 << i)?;
+            a.set_label(&mut skip)?;
+            a.nop()?;
+        }
+        let mut skip = a.create_label();
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(1)?;
+        a.call(l.import(4))?;
+        a.add(esp, 12)?;
+        a.cmp(eax, -1)?;
+        a.jne(skip)?;
+        a.call(l.import(5))?;
+        a.cmp(dword_ptr(eax), 9)?;
+        a.jne(skip)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut skip)?;
+        let mut skip = a.create_label();
+        a.push(0)?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, 6)?;
+        a.jne(skip)?;
+        a.or(ebx, 0x10)?;
+        a.set_label(&mut skip)?;
+        a.mov(eax, ebx)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    let (code, text) = run("gui_std_handles", image);
+    assert_eq!(code, 0x1F, "{text}");
+}
+
+/// How a GUI parent starts its child (`gui_parent_of`).
+#[derive(Clone, Copy, PartialEq)]
+enum GuiParent {
+    /// Without standard handles to give.
+    Plain,
+    /// After AllocConsole, without STARTF_USESTDHANDLES.
+    WithConsole,
+    /// With STARTF_USESTDHANDLES and handles that aren't open: NULL,
+    /// INVALID_HANDLE_VALUE and 1234h.
+    BadHandles,
+}
+
+/// A GUI program that starts `child` with CreateProcessA as `how` says,
+/// waits for it and ends with its exit code.
+fn gui_parent_of(child: &str, how: GuiParent) -> Vec<u8> {
+    let kernel32 = [
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "ExitProcess",
+        "AllocConsole",
+    ];
+    // The exit code at 0xA0.
+    let mut data = child_data(&[(0, child)]);
+    if how == GuiParent::BadHandles {
+        // STARTUPINFO's dwFlags and hStdInput, hStdOutput, hStdError.
+        data[0x40 + 44..][..4].copy_from_slice(&0x100u32.to_le_bytes());
+        data[0x40 + 60..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        data[0x40 + 64..][..4].copy_from_slice(&0x1234u32.to_le_bytes());
+    }
+    win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &data, |a, l, f| {
+        if how == GuiParent::WithConsole {
+            a.call(f("AllocConsole"))?;
+        }
+        create_child(a, l, f, 0)?;
+        a.push(INFINITE)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A GUI program that CreateProcessA starts without STARTF_USESTDHANDLES
+/// has no standard handles, whether its parent has none or made a
+/// console, and none for handles that aren't open given with the flag,
+/// as on Windows 98 SE (the probe's `child`, `after-alloc` and `flag-bad`
+/// runs in fixtures/probe-gui-std-handles).
+#[test]
+fn a_gui_program_started_by_a_gui_program_has_no_standard_handles() {
+    for (how, test) in [
+        (GuiParent::Plain, "gui_child_std_handles"),
+        (GuiParent::WithConsole, "gui_child_of_console_std_handles"),
+        (GuiParent::BadHandles, "gui_child_bad_std_handles"),
+    ] {
+        let code = gui_child_without_handles(how, test);
+        assert_eq!(code, 7, "{test}: the checks that failed: {:03b}", !code & 7);
+    }
+}
+
+/// Run a GUI child of a GUI parent that starts it as `how` says: its
+/// exit code has a bit for each standard handle that GetStdHandle gave as
+/// INVALID_HANDLE_VALUE.
+fn gui_child_without_handles(how: GuiParent, test: &str) -> u8 {
+    let kernel32 = ["GetStdHandle", "ExitProcess"];
+    let child = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], &[0; 4], |a, _, f| {
+        a.xor(ebx, ebx)?;
+        for (bit, which) in [-10, -11, -12].into_iter().enumerate() {
+            a.push(which)?;
+            a.call(f("GetStdHandle"))?;
+            a.cmp(eax, -1)?;
+            bit_if(a, eq, bit as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let files = [("T.EXE", gui_parent_of("G.EXE", how)), ("G.EXE", child)];
+    run_family(test, &files)
+}
+
+/// A console program that a GUI program without standard handles starts
+/// has the console's, DOS's, as on Windows a console program whose parent
+/// has no console gets a new one: what it writes to standard output
+/// reaches the screen. Its exit code is WriteFile's result.
+#[test]
+fn a_console_program_started_by_a_gui_program_has_the_console() {
+    let kernel32 = ["GetStdHandle", "WriteFile", "ExitProcess"];
+    // The text at 0, the count WriteFile writes at 4.
+    let data = b"x\0\0\0\0\0\0\0";
+    let child = win_program(pe::SUBSYSTEM_CONSOLE, &kernel32, &[], data, |a, l, f| {
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(f("GetStdHandle"))?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(eax)?;
+        a.call(f("WriteFile"))?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let files = [("T.EXE", gui_parent_of("C.EXE", GuiParent::Plain)), ("C.EXE", child)];
+    let mut cpu = Cpu::new(scratch("gui_parent_console_child", &files));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1, "{}", printed(&cpu));
+    assert!(printed(&cpu).contains('x'), "{}", printed(&cpu));
+}
+
+/// A GUI program that DOS runs with its output sent to a file has that
+/// file for its standard output, and no standard input or error, as on
+/// Windows 98 SE (the probe's `redir` run in
+/// fixtures/probe-gui-std-handles). Its exit code has a bit for each
+/// check that passed, and what it writes is in the file.
+#[test]
+fn a_gui_program_with_its_output_sent_to_a_file_has_that_file() {
+    let kernel32 = ["GetStdHandle", "WriteFile", "ExitProcess"];
+    // The text at 0, the count WriteFile writes at 4.
+    let data = b"x\0\0\0\0\0\0\0";
+    let image = win_program(pe::SUBSYSTEM_GUI, &kernel32, &[], data, |a, l, f| {
+        a.xor(ebx, ebx)?;
+        for (bit, which) in [(0, -10), (2, -12)] {
+            a.push(which)?;
+            a.call(f("GetStdHandle"))?;
+            a.cmp(eax, -1)?;
+            bit_if(a, eq, bit)?;
+        }
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(f("GetStdHandle"))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        bit_if(a, ne, 1)?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(esi)?;
+        a.call(f("WriteFile"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let dir = scratch("gui_redirected_output", &[("T.EXE", image)]);
+    let mut cpu = Cpu::new(dir.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    cpu.queue_batch_lines(["@T.EXE > OUT.TXT"]);
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xF, "the checks that failed: {:04b}", !cpu.errorlevel & 0xF);
+    assert_eq!(std::fs::read(dir.join("OUT.TXT")).unwrap(), b"x");
+}
+
+/// AllocConsole gives a GUI program that has no standard handles the
+/// console's, DOS's, as Windows 98 SE gives it those of the console it
+/// makes (the probe's `alloc` run in fixtures/probe-gui-std-handles): a
+/// write to standard output then reaches the screen. A second
+/// AllocConsole fails with ERROR_INVALID_FUNCTION, as the process has a
+/// console, and GetStartupInfoA's hStdOutput stays what the parent gave,
+/// 0. After FreeConsole the process has no standard output, and
+/// AllocConsole makes a console again. Ends with a bit for each check that
+/// passed.
+#[test]
+fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
+    let kernel: &[&str] = &[
+        "AllocConsole",
+        "GetStdHandle",
+        "WriteFile",
+        "GetStartupInfoA",
+        "GetLastError",
+        "FreeConsole",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel)];
+    // The text at 0, the count WriteFile writes at 4, GetStartupInfoA's
+    // STARTUPINFO at 8.
+    let mut data = b"x\0\0\0\0\0\0\0".to_vec();
+    data.resize(8 + 68, 0xFF);
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.xor(ebx, ebx)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 0)?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        bit_if(a, ne, 1)?;
+        a.push(0)?;
+        a.push(l.at(4) as i32)?;
+        a.push(1)?;
+        a.push(l.at(0) as i32)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 2)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 3)?;
+        a.call(l.import(4))?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 5)?;
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(3))?;
+        a.cmp(dword_ptr(l.at(8 + 60)), 0)?;
+        bit_if(a, eq, 4)?;
+        a.call(l.import(5))?;
+        a.push(STD_OUTPUT_HANDLE)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, -1)?;
+        bit_if(a, eq, 6)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 7)?;
+        a.mov(eax, ebx)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    let (code, text) = run("gui_alloc_console", image);
+    assert_eq!(code, 0xFF, "{text}");
+    assert!(text.contains('x'), "{text}");
+}

@@ -1247,6 +1247,27 @@ pub struct Realized {
     /// TEXTMETRIC's first, last, default and break characters.
     chars: [u8; 4],
     glyphs: Rc<Glyphs>,
+    /// The TrueType file whose `kern` table GetKerningPairsA reads, and
+    /// the size across it is scaled to; None for a raster font.
+    kern: Option<(KernFont, i32)>,
+}
+
+/// The file a TrueType font's kerning pairs come from: the outlines of
+/// Arial, Times New Roman or Courier New (`outlines::of`), or a file a
+/// program added.
+#[derive(Clone)]
+enum KernFont {
+    Outline(Rc<Outline>),
+    File(Rc<Ttf>),
+}
+
+impl KernFont {
+    fn ttf(&self) -> &Ttf {
+        match self {
+            KernFont::Outline(o) => &o.ttf,
+            KernFont::File(t) => t,
+        }
+    }
 }
 
 impl Realized {
@@ -1405,6 +1426,7 @@ fn realize_with(
         max: widest(&glyphs),
         chars,
         glyphs,
+        kern: None,
     }
 }
 
@@ -1472,6 +1494,7 @@ fn realize_truetype(
         ..key
     };
     let glyphs = glyphs_of(key, outline.as_ref().map(|o| &o.ttf));
+    let kern = outline.map(|o| (KernFont::Outline(o), size.x_ppem));
     Realized {
         face: Cow::Borrowed(face.name),
         height: size.height,
@@ -1498,6 +1521,7 @@ fn realize_truetype(
         // default character too.
         chars: [0x1F, 0xFF, 0x1F, 0x20],
         glyphs,
+        kern,
     }
 }
 
@@ -1596,6 +1620,7 @@ fn realize_file(
         max: widest(&glyphs),
         chars: [f.first, f.last, f.default, f.break_char],
         glyphs,
+        kern: None,
     })
 }
 
@@ -1751,6 +1776,7 @@ fn realize_added_truetype(
         // As Windows 98's own TrueType fonts (`realize_truetype`).
         chars: [0x1F, 0xFF, 0x1F, 0x20],
         glyphs,
+        kern: Some((KernFont::File(t.clone()), m.key.x_ppem)),
     })
 }
 
@@ -1825,6 +1851,14 @@ fn realize_sized(cpu: &mut Cpu, log: &Log, height: i32, width: i32) -> Realized 
     realize_with(log, &sys, height, width, &mut |style| outlines::of(cpu, style))
 }
 
+/// The dialog manager compares the full name, including a suffix
+/// such as the " Cyr" in "Arial Cyr".
+pub(crate) fn keeps_face(cpu: &mut Cpu, log: &[u8]) -> bool {
+    let name = Log::of(log).face;
+    let selected = realize_log(cpu, log);
+    selected.face.eq_ignore_ascii_case(&name)
+}
+
 /// A new HFONT of the LOGFONTA `log` (60 bytes), for a built-in DLL.
 pub fn new_font(cpu: &mut Cpu, mut log: Vec<u8>) -> u32 {
     log.resize(60, 0);
@@ -1869,13 +1903,41 @@ enum Cell {
     Trail,
 }
 
+/// The East Asian DBCS code page used to decode non-ASCII bytes drawn in
+/// `f`, or `None` when every byte uses `f`'s own single-byte glyphs.
+///
+/// A font whose own code page is DBCS (for example `SHIFTJIS_CHARSET` or
+/// `DEFAULT_CHARSET` on a DBCS locale) always uses its own code page. Under
+/// an East Asian DBCS system locale (code pages 932, 936, 949, 950),
+/// `ANSI_CHARSET` fonts (such as `Arial` created with `lfCharSet = 0` by
+/// InstallShield 3, #4370) also fall back to `sys_ansi` for non-ASCII bytes
+/// so ASCII stays in the selected font while DBCS bytes decode and draw from
+/// the East Asian fallback font (modeled on Windows 95/98 Font Association,
+/// `FontAssoc\Associated Charset` `"ANSI(00)"="YES"`, Microsoft KB Q165478 /
+/// Q177561). Exact East Asian Windows 98 SE edge cases (half-width katakana,
+/// `TextOutW` Latin-1, other charsets, and sibling GDI calls) are unprobed
+/// (#4374).
+fn dbcs_page(f: &Realized, sys_ansi: CodePage) -> Option<CodePage> {
+    if f.page.dbcs().is_some() {
+        Some(f.page)
+    } else if f.charset == ANSI_CHARSET && sys_ansi.dbcs().is_some() {
+        Some(sys_ansi)
+    } else {
+        None
+    }
+}
+
 /// What draws each byte of `text` in the font `f`. In a font of an East
-/// Asian code page, a double-byte character is one character, drawn at
-/// its first byte, as are the single bytes above 7Fh that have a glyph
-/// there; the font's own glyph of its lead byte draws a double-byte
-/// character that has none, as its default character.
+/// Asian code page, or an `ANSI_CHARSET` font associated with an East Asian
+/// system locale, a double-byte character is one character, drawn at its
+/// first byte, as are the single bytes above 7Fh that have a glyph there;
+/// the font's own glyph of its lead byte draws a double-byte character that
+/// has none, as its default character.
 fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
-    if f.page.dbcs().is_none() || text.iter().all(|&b| b < 0x80) {
+    let Some(page) = dbcs_page(f, nls::ansi(cpu)) else {
+        return vec![Cell::Own; text.len()];
+    };
+    if text.iter().all(|&b| b < 0x80) {
         return vec![Cell::Own; text.len()];
     }
     let added: Vec<Rc<Ttf>> = added_fonts_truetype(&gdi(cpu).font_files)
@@ -1886,20 +1948,20 @@ fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
         weight: f.weight,
         italic: f.italic,
     };
-    let outline = outlines::east_asian(cpu, f.page.number(), &asked, &added);
-    cells_with(f, text, outline.as_deref())
+    let outline = outlines::east_asian(cpu, page.number(), &asked, &added);
+    cells_with(f, page, text, outline.as_deref())
 }
 
-/// `cells`, with the TrueType font `outline` for the code page's
-/// characters, or Unifont where there is none.
-fn cells_with(f: &Realized, text: &[u8], outline: Option<&Outline>) -> Vec<Cell> {
-    if f.page.dbcs().is_none() {
+/// `cells`, with the DBCS code page `page` and the TrueType font `outline`
+/// for its characters, or Unifont where there is none.
+fn cells_with(f: &Realized, page: CodePage, text: &[u8], outline: Option<&Outline>) -> Vec<Cell> {
+    if page.dbcs().is_none() {
         return vec![Cell::Own; text.len()];
     }
     let mut out = Vec::with_capacity(text.len());
     let mut i = 0;
     while i < text.len() {
-        let Some((c, n)) = f.page.char_at(&text[i..]).filter(|_| text[i] >= 0x80) else {
+        let Some((c, n)) = page.char_at(&text[i..]).filter(|_| text[i] >= 0x80) else {
             out.push(Cell::Own);
             i += 1;
             continue;
@@ -2052,7 +2114,10 @@ pub fn text_extent(cpu: &mut Cpu, hdc: u32, text: &[u8]) -> Option<(i32, i32)> {
 /// drawn in (the system's ANSI code page for a DC there isn't).
 pub fn page_of(cpu: &mut Cpu, hdc: u32) -> CodePage {
     match gdi(cpu).dc(hdc).cloned() {
-        Some(dc) => realized_of(cpu, &dc).page,
+        Some(dc) => {
+            let f = realized_of(cpu, &dc);
+            dbcs_page(&f, nls::ansi(cpu)).unwrap_or(f.page)
+        }
         None => nls::ansi(cpu),
     }
 }
@@ -2149,10 +2214,7 @@ fn wide_in_font_page(
         .chunks(2)
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
-    let page = match gdi(cpu).dc(hdc).cloned() {
-        Some(dc) => realized_of(cpu, &dc).page,
-        None => nls::ansi(cpu),
-    };
+    let page = page_of(cpu, hdc);
     Some((units, page))
 }
 
@@ -2621,6 +2683,86 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// The kerning pairs of the font `f` on the DC `dc`, in the order of its
+/// file's `kern` table (`Ttf::kerning`): the bytes of each and its
+/// amount in logical units. A raster font has none.
+///
+/// Arial and Times New Roman draw the no-break space and the soft hyphen
+/// with their space and hyphen glyphs, so Windows 98 SE gives those
+/// glyphs' pairs for A0h and ADh alone, and none for 20h
+/// (fixtures/probe-get-kerning-pairs). The Liberation fonts that draw
+/// them where the machine has none of its own have glyphs of their own
+/// for those two characters, without pairs: here they are taken as the
+/// space and the hyphen, so the pairs come out for the bytes Windows
+/// gives them for, and text with spaces is kerned as on Windows.
+fn kerning_pairs(dc: &Dc, f: &Realized) -> Vec<ttf::KernPair> {
+    let Some((font, x_ppem)) = &f.kern else {
+        return Vec::new();
+    };
+    let symbol = f.charset == SYMBOL_CHARSET;
+    let liberation = matches!(font, KernFont::Outline(o) if o.id == 0);
+    let page = if symbol { 0 } else { f.page.number() as u16 };
+    let pairs = font.ttf().kerning(*x_ppem, page, |b| {
+        if symbol {
+            return Some(b as u32);
+        }
+        let c = match truetype_char(f.page, b)? {
+            0xA0 if liberation => 0x20,
+            0xAD if liberation => 0x2D,
+            c => c,
+        };
+        Some(u32::from(c))
+    });
+    pairs
+        .iter()
+        .map(|&(l, r, a)| (l, r, a.signum() * to_logical_width(dc, a.abs())))
+        .collect()
+}
+
+/// GetKerningPairsA(hdc, count, pairs): the kerning pairs of the font
+/// selected on the DC, from its TrueType file's `kern` table, as
+/// KERNINGPAIRs of the bytes of the font's character set and the amount
+/// in logical units. With no buffer and a count of 0 it gives how many
+/// there are; with a buffer it copies at most `count` and gives how many
+/// it copied. As on Windows 98 SE (fixtures/probe-get-kerning-pairs), a
+/// font without pairs (a raster font, Courier New), or a count other
+/// than 0 with no buffer, gives 0 with ERROR_INVALID_PARAMETER.
+/// Programs lay out text with them: Director's text Xtra kerns the text
+/// of its text cast members, and Chemicus's titles are laid out for the
+/// pairs Windows gives (#4174).
+pub fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hdc, count, at] = args else {
+        unreachable!()
+    };
+    let Some((dc, f)) = font_of(cpu, hdc) else {
+        return Some(0);
+    };
+    let mut pairs = kerning_pairs(&dc, &f);
+    if pairs.is_empty() || (at == 0 && count != 0) {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
+    if at == 0 {
+        return Some(pairs.len() as u32);
+    }
+    // The first `count` pairs in the table's order, sorted by the first
+    // byte, then the second, as Windows 98 SE gives them: a buffer that
+    // holds them all gets them all sorted, and a buffer of 3 gets Arial's
+    // first three, those of the no-break space, where its sorted pairs
+    // start with "11".
+    pairs.truncate(count as usize);
+    pairs.sort_by_key(|&(l, r, _)| (l, r));
+    if !cpu.bus.guest_probe(at, 8 * pairs.len(), true) {
+        return None;
+    }
+    let words: Vec<u32> = pairs
+        .iter()
+        .flat_map(|&(l, r, a)| [l as u32 | (r as u32) << 16, a as u32])
+        .collect();
+    write_words(cpu, at, &words);
+    Some(pairs.len() as u32)
+}
+
 /// GetTextFaceA(hdc, count, name): with a buffer the characters it
 /// copied, without one the bytes the name takes.
 pub fn get_text_face(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2664,22 +2806,36 @@ pub fn get_text_charset_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetFontLanguageInfo's flag for a font of a double-byte character set.
 const GCP_DBCS: u32 = 0x0006;
+/// GetFontLanguageInfo's flag for a font with kerning pairs.
+const GCP_USEKERNING: u32 = 0x0008;
+/// GetFontLanguageInfo's flag for a TrueType font.
+const FLI_GLYPHS: u32 = 0x0004_0000;
 /// GetFontLanguageInfo's answer for a handle that isn't a DC's.
 const GCP_ERROR: u32 = 0x8000;
 
 /// GetFontLanguageInfo(hdc): what the DC's font needs of
-/// GetCharacterPlacementA. The built-in fonts have no kerning pairs
-/// (GetKerningPairsA finds none), ligatures, diacritics or glyph
-/// reordering, so the only flag is GCP_DBCS, for a font whose bytes are
-/// in a double-byte code page; GCP_ERROR for a handle that isn't a DC's.
-/// The font's code page decides it, as it decides how the text calls take
-/// its bytes (`cells`): an OEM font of a Japanese, Chinese or Korean
-/// system has that system's double-byte OEM code page.
+/// GetCharacterPlacementA. The built-in fonts have no ligatures,
+/// diacritics or glyph reordering. As on Windows 98 SE
+/// (fixtures/probe-get-kerning-pairs), a TrueType font has FLI_GLYPHS,
+/// and GCP_USEKERNING too where it has kerning pairs (GetKerningPairsA);
+/// a raster font has neither. GCP_DBCS is for a font whose own code page is
+/// a double-byte code page, and GCP_ERROR for a handle that isn't a DC's.
+/// An OEM font of a Japanese, Chinese or Korean system has that system's
+/// double-byte OEM code page; whether an `ANSI_CHARSET` font under Font
+/// Association also sets GCP_DBCS on East Asian Windows 98 SE is unprobed
+/// (#4374).
 pub fn get_font_language_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, f)) = font_of(cpu, args[0]) else {
+    let Some((dc, f)) = font_of(cpu, args[0]) else {
         return Some(GCP_ERROR);
     };
-    Some(if f.page.dbcs().is_some() { GCP_DBCS } else { 0 })
+    let mut flags = if f.page.dbcs().is_some() { GCP_DBCS } else { 0 };
+    if f.truetype_face {
+        flags |= FLI_GLYPHS;
+    }
+    if !kerning_pairs(&dc, &f).is_empty() {
+        flags |= GCP_USEKERNING;
+    }
+    Some(flags)
 }
 
 const TCI_SRCCHARSET: u32 = 1;
@@ -3158,21 +3314,26 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 ///
 /// The file is kept by its full path, which tells it is a file added
 /// already, by the program or as an installed font (`load_installed`),
-/// however it was named (`added_fonts`). The file of one of Windows' own
-/// fonts that C:\WINDOWS\FONTS shows (`shown_font`) counts its one font
-/// and adds nothing: GDI has that face already, as Windows 98 has its
-/// installed fonts loaded.
+/// however it was named (`added_fonts`). A bare file name is looked for
+/// in the current folder first, then in C:\WINDOWS\FONTS, C:\WINDOWS and
+/// C:\WINDOWS\SYSTEM (`find_font_file`). The virtual file of one of
+/// Windows' own fonts that C:\WINDOWS\FONTS shows (`shown_font`) counts
+/// its one font and adds nothing: GDI has that face already, as Windows 98
+/// has its installed fonts loaded.
 pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::winmm::mci::media::read_file;
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(0);
     };
-    let Some(bytes) = read_file(cpu, &name) else {
+    if name.is_empty() {
+        set_error(cpu, ERROR_FILE_NOT_FOUND);
+        return Some(0);
+    }
+    let Some((name, bytes)) = find_font_file(cpu, &name, read_file) else {
         // As Windows 98 SE sets it for a file that isn't there.
         set_error(cpu, ERROR_FILE_NOT_FOUND);
         return Some(0);
     };
-    let name = crate::win32::kernel32::path::full_path(cpu, &name);
     let (data_path, bytes) = font_data(cpu, &name, bytes, read_file);
     init(cpu);
     if shown_font(cpu, &data_path) {
@@ -3184,19 +3345,53 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(count)
 }
 
-/// Whether the font data at the DOS path `path` is the file of one of
-/// Windows' own fonts that C:\WINDOWS\FONTS shows and the drive hasn't
-/// (`outlines::font_files`). It is the font GDI draws its built-in face
-/// with, which it has already: added again, its file would give a second
-/// face of the same name, drawn from the file without Windows 98's
-/// widths, or one named Rust DOS for Liberation's.
+/// Minimal NE resource files for Windows 98 SE's standard 96-DPI raster
+/// and vector .FON files in C:\WINDOWS\FONTS (probed in
+/// `fixtures/probe-add-font-resource/results-win98se-86box.txt`), so
+/// programs that check for or call AddFontResourceA on them succeed as on
+/// Windows 98 SE without duplicating GDI's built-in faces (`shown_font`).
+pub(crate) fn system_raster_font_files() -> Vec<(String, crate::memfs::Bytes)> {
+    const SYSTEM_FONS: &[(&str, &str, &str)] = &[
+        ("VGASYS.FON", "VGASYS", "System"),
+        ("VGAFIX.FON", "VGAFIX", "Fixedsys"),
+        ("VGAOEM.FON", "VGAOEM", "Terminal"),
+        ("SSERIFE.FON", "SSERIFE", "MS Sans Serif"),
+        ("SERIFE.FON", "SERIFE", "MS Serif"),
+        ("COURE.FON", "COURE", "Courier"),
+        ("SMALLE.FON", "SMALLE", "Small Fonts"),
+        ("SYMBOLE.FON", "SYMBOLE", "Symbol"),
+        ("MODERN.FON", "MODERN", "Modern"),
+    ];
+    SYSTEM_FONS
+        .iter()
+        .map(|&(file, module, face)| {
+            let mut b = rust_dos_ne::Builder::new(module, rust_dos_ne::LIBMODULE);
+            b.description(&format!("FONTRES 100,96,96 : {face}"));
+            (file.to_string(), b.build().into())
+        })
+        .collect()
+}
+
+/// Whether the font data at the DOS path `path` is a virtual file of one
+/// of Windows' own fonts that C:\WINDOWS\FONTS shows and the drive hasn't
+/// (`outlines::font_files` or `system_raster_font_files`). It is the font
+/// GDI draws its built-in face with, which it has already: added again,
+/// its file would give a second face of the same name, drawn from the file
+/// without Windows 98's widths, or one named Rust DOS for Liberation's.
 fn shown_font(cpu: &Cpu, path: &str) -> bool {
-    cpu.bus.disk.is_system_entry(path)
+    let prefix = format!("{}\\FONTS\\", crate::win32::kernel32::path::WINDOWS);
+    if path.len() <= prefix.len()
+        || !path[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        || path[prefix.len()..].contains(['\\', '/'])
+    {
+        return false;
+    }
+    cpu.bus.disk.is_system_entry(path) && cpu.bus.disk.is_file(path)
 }
 
 /// The path and the bytes of the fonts of the file at `path`, whose
 /// bytes are `bytes`: the TrueType file's for a .FOT, which `read`
-/// reads (`scalable_file`), else the file's own. A .FOT whose TrueType
+/// reads (`find_font_file`), else the file's own. A .FOT whose TrueType
 /// file isn't there has no fonts.
 fn font_data(
     cpu: &mut Cpu,
@@ -3205,8 +3400,9 @@ fn font_data(
     read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
 ) -> (String, Vec<u8>) {
     match super::fot::target(&bytes) {
-        Some(target) => scalable_file(cpu, &target, read)
-            .unwrap_or_else(|| (path.to_string(), Vec::new())),
+        Some(target) => {
+            find_font_file(cpu, &target, read).unwrap_or_else(|| (path.to_string(), Vec::new()))
+        }
         None => (path.to_string(), bytes),
     }
 }
@@ -3286,7 +3482,8 @@ pub(super) fn load_installed(cpu: &mut Cpu) {
 
 /// The path and the bytes of the installed font file `name`: a name
 /// with a folder as it is, a bare one from the first of the fonts,
-/// Windows and system folders that has it.
+/// Windows and system folders that has a real file, falling back to a
+/// virtual font file shown in C:\WINDOWS\FONTS.
 fn installed_file(cpu: &mut Cpu, name: &str) -> Option<(String, Vec<u8>)> {
     use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
     if name.contains(['\\', '/', ':']) {
@@ -3294,10 +3491,20 @@ fn installed_file(cpu: &mut Cpu, name: &str) -> Option<(String, Vec<u8>)> {
         return disk_file(cpu, &path).map(|bytes| (path, bytes));
     }
     let fonts = format!("{WINDOWS}\\FONTS");
-    [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
+    if let Some(found) = [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
         let path = format!("{dir}\\{name}");
+        if cpu.bus.disk.is_system_entry(&path) {
+            return None;
+        }
         disk_file(cpu, &path).map(|bytes| (path, bytes))
-    })
+    }) {
+        return Some(found);
+    }
+    let shown = format!("{fonts}\\{name}");
+    if shown_font(cpu, &shown) {
+        return disk_file(cpu, &shown).map(|bytes| (shown, bytes));
+    }
+    None
 }
 
 /// The bytes of the file at the DOS path `path`, read from the disk
@@ -3307,28 +3514,42 @@ fn disk_file(cpu: &mut Cpu, path: &str) -> Option<Vec<u8>> {
     Some(cpu.bus.disk.file_data(path)?.read().ok()?.into_owned())
 }
 
-/// The full path and the bytes of the TrueType file `name` a .FOT
-/// names, read with `read`: as it is, which finds a full path, or a name
-/// relative to the current folder. Windows 98 SE then looks for a bare
-/// file name in the fonts, Windows and system folders, and not in the
-/// .FOT's own folder.
-fn scalable_file(
+/// The full path and the bytes of the font file `name`, read with `read`:
+/// a path with a folder or drive as it is, else for a bare file name, the
+/// first real file in Windows 98 SE's probed search order
+/// (`C:\WINDOWS\FONTS`, current folder, `C:\WINDOWS\SYSTEM`, `C:\WINDOWS`;
+/// `fixtures/probe-add-font-resource/results-win98se-86box.txt`), falling
+/// back to a virtual font file shown in `C:\WINDOWS\FONTS`.
+fn find_font_file(
     cpu: &mut Cpu,
     name: &str,
     read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
 ) -> Option<(String, Vec<u8>)> {
     use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
-    if let Some(bytes) = read(cpu, name) {
-        return Some((full_path(cpu, name), bytes));
-    }
     if name.contains(['\\', '/', ':']) {
-        return None;
+        return read(cpu, name).map(|bytes| (full_path(cpu, name), bytes));
     }
     let fonts = format!("{WINDOWS}\\FONTS");
-    [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
-        let path = format!("{dir}\\{name}");
+    let direct = full_path(cpu, name);
+    let candidates = [
+        format!("{fonts}\\{name}"),
+        direct,
+        format!("{SYSTEM}\\{name}"),
+        format!("{WINDOWS}\\{name}"),
+    ];
+    if let Some(found) = candidates.into_iter().find_map(|path| {
+        if cpu.bus.disk.is_system_entry(&path) {
+            return None;
+        }
         read(cpu, &path).map(|bytes| (path, bytes))
-    })
+    }) {
+        return Some(found);
+    }
+    let shown = format!("{fonts}\\{name}");
+    if shown_font(cpu, &shown) {
+        return read(cpu, &shown).map(|bytes| (shown, bytes));
+    }
+    None
 }
 
 /// CreateScalableFontResourceA(hidden, fot, ttf, path): write the .FOT
@@ -3390,25 +3611,50 @@ pub fn create_scalable_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 }
 
 /// RemoveFontResourceA(file): the file is found by its full path, as
-/// AddFontResourceA keeps it. The file of one of Windows' own fonts
+/// AddFontResourceA keeps it; a bare file name follows the same search
+/// order (`find_font_file`). The virtual file of one of Windows' own fonts
 /// that C:\WINDOWS\FONTS shows (`shown_font`) succeeds and leaves GDI's
 /// face, as AddFontResourceA added nothing for it.
 pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(FALSE);
     };
-    let name = crate::win32::kernel32::path::full_path(cpu, &name);
-    if shown_font(cpu, &name) {
-        return Some(TRUE);
+    if name.is_empty() {
+        return Some(FALSE);
     }
-    let files = &mut gdi(cpu).font_files;
-    match files.iter().position(|f| f.name.eq_ignore_ascii_case(&name)) {
-        Some(i) => {
+    let remove_at = |cpu: &mut Cpu, path: &str| {
+        let files = &mut gdi(cpu).font_files;
+        if let Some(i) = files.iter().position(|f| f.name.eq_ignore_ascii_case(path)) {
             files.remove(i);
-            Some(TRUE)
+            return true;
         }
-        None => Some(FALSE),
+        false
+    };
+    let direct = full_path(cpu, &name);
+    if name.contains(['\\', '/', ':']) {
+        if remove_at(cpu, &direct) || shown_font(cpu, &direct) {
+            return Some(TRUE);
+        }
+        return Some(FALSE);
     }
+    let fonts = format!("{WINDOWS}\\FONTS");
+    let candidates = [
+        format!("{fonts}\\{name}"),
+        direct,
+        format!("{SYSTEM}\\{name}"),
+        format!("{WINDOWS}\\{name}"),
+    ];
+    for path in &candidates {
+        if remove_at(cpu, path) {
+            return Some(TRUE);
+        }
+        if cpu.bus.disk.is_file(path) && !cpu.bus.disk.is_system_entry(path) {
+            return Some(FALSE);
+        }
+    }
+    let shown = format!("{fonts}\\{name}");
+    Some(if shown_font(cpu, &shown) { TRUE } else { FALSE })
 }
 
 /// An enumeration's item for the font `i` of those files added, counting
@@ -3775,7 +4021,7 @@ mod tests {
         assert_eq!(f.page.number(), 932);
         // 日 (93h FAh), 'A', ｱ.
         let text = [0x93, 0xFA, b'A', 0xB1];
-        let cells = cells_with(&f, &text, None);
+        let cells = cells_with(&f, f.page, &text, None);
         let Cell::Cjk(day) = &cells[0] else {
             panic!("日 has no glyph of its own");
         };
@@ -3789,12 +4035,48 @@ mod tests {
         assert_eq!(a.advance, f.height / 2 + (f.weight >= 600) as i32);
     }
 
-    /// A Western font has only its own glyphs, whatever its bytes.
+    /// A Western font has only its own glyphs under a Western locale,
+    /// whatever its bytes.
     #[test]
     fn a_western_font_has_only_its_own_glyphs() {
         let f = realize(&Log::of(&logfont(0, 0, 0, 0, 0, "System")), 16, 0);
-        let cells = cells_with(&f, &[0x93, 0xFA], None);
+        assert_eq!(dbcs_page(&f, CodePage::WESTERN), None);
+        let cells = cells_with(&f, f.page, &[0x93, 0xFA], None);
         assert!(cells.iter().all(|c| matches!(c, Cell::Own)));
+    }
+
+    /// An `ANSI_CHARSET` TrueType font (`Arial`) on an East Asian locale
+    /// (CP 932) keeps `ANSI_CHARSET` as its charset, associates with CP 932
+    /// for DBCS bytes via `dbcs_page`, and leaves non-ANSI single-byte
+    /// charsets (`RUSSIAN_CHARSET`) unassociated (#4370).
+    #[cfg(feature = "cjk-font")]
+    #[test]
+    fn ansi_charset_font_associates_with_dbcs_system_page() {
+        let ja = japanese();
+        let cp932 = CodePage::by_number(932).unwrap();
+        let arial_ansi = super::realize(
+            &Log::of(&logfont(-16, 0, 700, ANSI_CHARSET, 0, "Arial")),
+            &ja,
+            -16,
+            0,
+        );
+        assert_eq!(arial_ansi.charset, ANSI_CHARSET);
+        assert_eq!(dbcs_page(&arial_ansi, cp932), Some(cp932));
+        assert_eq!(dbcs_page(&arial_ansi, CodePage::WESTERN), None);
+        // "の" (82h CCh) followed by ASCII 'A'.
+        let cells = cells_with(&arial_ansi, cp932, &[0x82, 0xCC, b'A'], None);
+        assert!(matches!(cells[0], Cell::Cjk(_)));
+        assert!(matches!(cells[1], Cell::Trail));
+        assert!(matches!(cells[2], Cell::Own));
+
+        let arial_ru = super::realize(
+            &Log::of(&logfont(-16, 0, 400, nls::RUSSIAN_CHARSET, 0, "Arial")),
+            &ja,
+            -16,
+            0,
+        );
+        assert_eq!(arial_ru.charset, nls::RUSSIAN_CHARSET);
+        assert_eq!(dbcs_page(&arial_ru, cp932), None);
     }
 
     /// A TrueType font's ABC spacing (GetCharABCWidthsA's) adds up to

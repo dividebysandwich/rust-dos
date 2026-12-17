@@ -42,9 +42,10 @@ How it is built is in
 The built-in Windows is Windows 95 unless `win32_version` says `98` or
 `98se`. Under Windows 95 a program that imports a function Windows 98
 added doesn't start, and its message names the setting. Most games and
-setups were tested with `win32_version=98se`. Windows 95's desktop is
-640x480, and Windows 98's and 98 SE's is 800x600, unless
-[`win32_desktop`](../CONFIGURATION.md#emulator) sets another size.
+setups were tested with `win32_version=98se`. The desktop is 800x600
+under every version unless [`win32_desktop`](../CONFIGURATION.md#emulator)
+sets another size. The settings window's *Windows version* and *Windows
+desktop size* rows set both.
 
 When a game doesn't run, the [log file](../REFERENCE.md#log-file) says what
 the built-in Windows did last: its `[W32]` lines name each call, and the
@@ -129,7 +130,10 @@ brings what the built-in Windows lacks:
   install Video for Windows 1.1e if it offers to. A setup that compares
   versions finds the built-in files newer and keeps them, and a copy
   that replaces them isn't loaded either, so the 16-bit Indeo codecs it
-  brings aren't used (#2306).
+  brings aren't used (#2306). A Win16 program can register its own
+  callback with MSVIDEO.ICInstall, look it up, open it and send it
+  messages. Registering a driver by file name makes the name visible
+  to ICInfo but does not load a driver DLL.
 - **MSXML 3 (`msxml3.dll`):** let the setup install it. Under
   `win32_version=98` and `98se` the built-in Windows has the MSXML.DLL
   of Windows 98 SE's Internet Explorer 5, whose XML DOM document
@@ -237,8 +241,12 @@ as Civilization: Call to Power does. Each is the file the built-in
 Windows draws that font from (`win32_fonts` in CONFIGURATION.md): the
 computer's own file, or for a font drawn from Liberation, a copy of the
 Liberation font without its hinting instructions, named Rust DOS Sans,
-Serif or Mono, which the rasterizers of the 1990s read. A file of that
-name that the drive has takes its place.
+Serif or Mono, which the rasterizers of the 1990s read. It also shows
+minimal NE stubs for Windows 98's standard 96-DPI `.FON` files
+(`VGASYS.FON`, `VGAFIX.FON`, `VGAOEM.FON`, `SSERIFE.FON`, `SERIFE.FON`,
+`COURE.FON`, `SMALLE.FON`, `SYMBOLE.FON` and `MODERN.FON`) so
+`AddFontResource` succeeds on them. A file of that name that the drive
+has takes its place.
 
 ### DOS programs started from Windows
 
@@ -256,10 +264,12 @@ aren't used yet.
 ### Its programs with `win32=auto`
 
 With `win32=auto`, the built-in programs below, Explorer, Notepad,
-WinHelp, RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't
-in a directory listing until the built-in Windows starts, but the DOS
-prompt, a batch file and DOS's EXEC find them by their paths, and
-starting one starts the built-in Windows.
+`C:\WINDOWS\WRITE.EXE`, WinHelp, RegEdit, RunDLL32 and
+`C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a directory listing until the
+built-in Windows starts, but the DOS prompt, a batch file and DOS's EXEC
+find them by their paths, and starting one starts the built-in Windows.
+`C:\Program Files\Accessories\WORDPAD.EXE` is there only once it has
+started.
 
 ### Explorer
 
@@ -270,18 +280,31 @@ window, so the setup ends without an error. On Windows 98 SE the
 Explorer a program starts also ends with exit code 1, and a window for
 the folder stays open after it.
 
+Setups that send Program Manager commands instead open a group
+window. It shows the shortcuts in the group as large icons. Double-click
+a shortcut to open it. The group window closes when the setup exits.
+
 ### Notepad
 
-`C:\WINDOWS\NOTEPAD.EXE` is there, as on Windows 98, and the
-registry opens text files (`.txt`) with it. A setup that offers to show
-its readme when it ends starts it, by its name or by opening the file,
-and the readme opens in a window titled with its name
-(`readme.txt - Notepad`), which stays open after the setup ends. The
-DOS prompt comes back once it is closed too (Alt+F4 or its close
-button). The text, in the system's fixed font, scrolls and can be
-selected and copied. Notepad's menus aren't there, so nothing can be
-saved, and a file that isn't there opens an empty window instead of
-asking whether to make it.
+`C:\WINDOWS\NOTEPAD.EXE` is there, as on Windows 98, and the registry
+opens `.txt`, `.ini` and `.inf` files with it. A setup that offers to
+show its readme when it ends starts it, by its name or by opening the
+file, and the readme opens in a window titled with its name
+(`readme - Notepad`), which stays open after the setup ends. The DOS
+prompt comes back once it is closed too (Alt+F4 or its close button).
+The text, in the system's fixed font, scrolls and can be selected and
+copied. Notepad's menus aren't there, so nothing can be saved, and a
+file that isn't there opens an empty window instead of asking whether to
+make it.
+
+### WordPad
+
+`C:\Program Files\Accessories\WORDPAD.EXE` is there, as on Windows 95
+and 98, and the registry opens `.rtf`, `.doc` and `.wri` files with it.
+`C:\WINDOWS\WRITE.EXE` is the same program. A setup that opens an RTF
+readme shows its text in a window titled with the file's name
+(`Readme - WordPad`), without its fonts and pictures, in the same way
+as Notepad. Documents in Word's and Write's own formats aren't decoded.
 
 ### Help files
 
@@ -358,6 +381,14 @@ the run, until the depth is set again: in the window, with
 the log.
 
 ### Text and dialogs
+
+When a standard dialog template specifies a font, Windows 3.x programs
+get it in bold. Programs made for Windows 4.0 or later get normal
+weight. With an extended template, Windows 3.x programs get the
+requested weight and later programs get normal weight. The dialog
+manager uses the stock GUI font for 8-point MS Sans Serif in later
+programs and falls back to the system font for a missing face. It
+scales the dialog and its controls with the selected font.
 
 MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in
 its style, with one-pixel strokes. The other fonts are the VGA's ROM glyphs,

@@ -11,13 +11,14 @@ mod extract;
 pub mod installed;
 mod fileop;
 mod folder;
+pub(in crate::win32) use folder::pretty;
 mod folders;
 mod il;
 mod info;
 mod link;
 pub(crate) use link::SHORTCUT_SAVED;
 mod pidl;
-mod progman;
+pub(crate) mod progman;
 mod shortcut;
 
 use super::com;
@@ -522,5 +523,12 @@ mod tests {
         let volume = cpu.bus.disk.fat_volume(2).unwrap();
         let link = ["WINDOWS", "STARTM~1", "PROGRAMS", "MYGAME~1", "PLAY.LNK"];
         assert!(volume.find(&link).is_ok());
+
+        // The group deleted in the same transaction must not open.
+        let shown = progman_execute(&mut cpu, "[CreateGroup(Test)][DeleteGroup(Test)]");
+        assert_eq!(shown, Some(Vec::new()));
+        let shown = progman_execute(&mut cpu, "[DeleteGroup(My Game)][CreateGroup(My Game)]");
+        assert_eq!(shown, Some(vec!["My Game".to_string()]));
+        assert!(progman::exists(&mut cpu, "My Game"));
     }
 }

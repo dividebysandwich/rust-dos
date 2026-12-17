@@ -77,6 +77,8 @@ struct FakeHost {
     reinserted: Vec<u8>,
     /// The program the almanac is asked about.
     almanac: Option<crate::almanac::Program>,
+    /// The almanac's launches the game's profile was given.
+    launches: Vec<crate::launch::Launch>,
     /// The note `apply` returns, as the real host's while a program runs.
     note: Option<String>,
     /// What Windows setups installed, the programs started from it and
@@ -132,6 +134,7 @@ impl FakeHost {
             synced: vec![],
             reinserted: vec![],
             almanac: None,
+            launches: vec![],
             note: None,
             installed: vec![],
             started: vec![],
@@ -297,6 +300,14 @@ impl Host for FakeHost {
 
     fn almanac_program(&mut self) -> Option<crate::almanac::Program> {
         self.almanac.clone()
+    }
+
+    fn almanac_save_launch(
+        &mut self,
+        launch: &crate::launch::Launch,
+    ) -> Result<Option<String>, String> {
+        self.launches.push(launch.clone());
+        Ok(Some("its profile starts EI.EXE from the next start".to_string()))
     }
 
     fn create_game(&mut self, game: &NewGame, _settings: &Settings) -> Result<String, String> {
@@ -1973,7 +1984,7 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
         "hidden with the built-in Windows off"
     );
     pick(&mut ui, &mut host, "on");
-    ui.key(UiKey::Down, &mut host);
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32Depth).unwrap();
     assert_eq!(ui.item(), Some(Item::Win32Depth));
     assert_eq!(Item::Win32Depth.label(), "Windows color depth");
     assert_eq!(Item::Win32Depth.applies(), Applies::AtPrompt);
@@ -2012,9 +2023,66 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
         host.applied.last().unwrap().win32_depth,
         DesktopDepth::Adapter
     );
-    ui.key(UiKey::Up, &mut host);
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
     pick(&mut ui, &mut host, "off");
     assert!(!ui.items().contains(&Item::Win32Depth));
+}
+
+/// The built-in Windows' version and desktop size are rows on the
+/// Emulator page while it can run programs, and change at the prompt.
+/// The desktop size, unset, is the default 800x600 and shows as auto.
+#[test]
+fn the_windows_version_and_desktop_size_are_rows() {
+    use crate::config::{DesktopSize, WindowsVersion};
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let win32 = at(&ui, Item::Win32).unwrap();
+    assert_eq!(at(&ui, Item::Win32Version), Some(win32 + 1), "after the built-in Windows");
+    assert_eq!(at(&ui, Item::Win32Desktop), Some(win32 + 2));
+    assert_eq!(at(&ui, Item::Win32Depth), Some(win32 + 3));
+    for (item, label) in [
+        (Item::Win32Version, "Windows version"),
+        (Item::Win32Desktop, "Windows desktop size"),
+    ] {
+        assert_eq!(item.label(), label);
+        assert_eq!(item.applies(), Applies::AtPrompt);
+    }
+
+    // Under the default Windows 95 the desktop is 800x600 too.
+    assert_eq!(ui.settings.win32_version, WindowsVersion::Win95);
+    ui.row = at(&ui, Item::Win32Desktop).unwrap();
+    assert_eq!(Item::Win32Desktop.value(&ui.settings, None), "auto (800x600)");
+    assert_eq!(
+        listed(&mut ui, &mut host),
+        ["auto (800x600)", "640x480", "800x600", "1024x768"]
+    );
+    pick(&mut ui, &mut host, "640x480");
+    let applied = host.applied.last().unwrap();
+    assert_eq!(applied.win32_desktop, Some(DesktopSize::Vga));
+    assert_eq!(applied.win32_desktop(), DesktopSize::Vga);
+    // The list selects the size the row shows.
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 1);
+    ui.key(UiKey::Esc, &mut host);
+    // auto leaves the setting unset again: the version's size.
+    pick(&mut ui, &mut host, "auto (800x600)");
+    let applied = host.applied.last().unwrap();
+    assert_eq!(applied.win32_desktop, None);
+    assert_eq!(applied.win32_desktop(), DesktopSize::Svga);
+
+    ui.row = at(&ui, Item::Win32Version).unwrap();
+    assert_eq!(Item::Win32Version.value(&ui.settings, None), "95");
+    assert_eq!(listed(&mut ui, &mut host), ["95", "98", "98 SE"]);
+    pick(&mut ui, &mut host, "98 SE");
+    assert_eq!(host.applied.last().unwrap().win32_version, WindowsVersion::Win98Se);
+    assert_eq!(Item::Win32Version.value(&ui.settings, None), "98 SE");
+
+    ui.row = at(&ui, Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "off");
+    assert_eq!(at(&ui, Item::Win32Version), None, "hidden with the built-in Windows off");
+    assert_eq!(at(&ui, Item::Win32Desktop), None);
 }
 
 /// An S3 ViRGE's True Color desktop is 24 bits a pixel, and the window
@@ -3405,6 +3473,74 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
     );
     ui.text("93", &mut host);
     assert!(ui.almanac.as_ref().unwrap().about().is_err());
+}
+
+/// Enter on a game in *Fetch settings from Almanac* gives the profile
+/// playing the game's launch when the almanac has a structured one, with
+/// its settings, and says so; a custom one, which only has notes, isn't
+/// given to it, and a game without settings still gives its launch.
+#[test]
+fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
+    use crate::almanac::{Candidate, Ratings, Recommendation, Setting, Source, StoredLaunch};
+    use crate::launch::Launch;
+    let candidate = |settings: Vec<Setting>, launch: StoredLaunch| Candidate {
+        slug: "enemy-infestation".into(),
+        name: "Enemy Infestation".into(),
+        version: None,
+        hash_match: false,
+        ratings: Ratings::default(),
+        recommendation: Some(Recommendation {
+            source: Source::Consensus { reports: 1 },
+            rating: Ratings::default(),
+            settings,
+            notes: Vec::new(),
+            launch: Some(launch),
+        }),
+    };
+    let memsize =
+        || vec![Setting { section: "emulator".into(), key: "memsize".into(), value: "64".into() }];
+    let structured = StoredLaunch {
+        game: Some(r"C:\PROGRA~1\ENEMYI~1\EI.EXE".into()),
+        installer: Some(r"D:\SETUP.EXE".into()),
+        kind: Some("structured".into()),
+        notes: None,
+    };
+    let expected = Launch {
+        game: r"C:\PROGRA~1\ENEMYI~1\EI.EXE".into(),
+        installer: Some(r"D:\SETUP.EXE".into()),
+        ..Launch::default()
+    };
+
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), structured.clone())]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.launches, std::slice::from_ref(&expected));
+    assert_eq!(ui.settings.memsize, Some(64), "the settings are applied too");
+    let (text, error) = status(&ui);
+    assert!(!error && text.contains("its profile starts EI.EXE"), "{text}");
+
+    // A custom launch says what the game needs, and gives no section.
+    let custom = StoredLaunch {
+        kind: Some("custom".into()),
+        notes: Some("Start it from the CD's menu".into()),
+        ..StoredLaunch::default()
+    };
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), custom)]);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(host.launches.is_empty());
+
+    // No settings yet, but a launch: the profile still gets it.
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![candidate(Vec::new(), structured)]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.launches, [expected]);
 }
 
 /// The window on its Hotkeys page, with custom profiles kept in a folder

@@ -65,7 +65,7 @@ before starting.
   `AGENTS.md`). Links in issues and comments are not opened without
   approval ("Links and attachments need approval"). Give every session
   you start both sections of `AGENTS.md`, and "Outside code needs
-  approval for each commit".
+  approval once per session".
 
 ## Phase 0: set up
 
@@ -372,7 +372,7 @@ only gains a game.
    game meets (it doesn't start, crashes, hangs, draws or sounds wrong,
    loses input, runs below full speed) is `high-priority`. A gap seen
    only in the log that nothing visible depends on is `low-priority`,
-   as step 2 of the pull request lifecycle in `AGENTS.md` says.
+   as "Issues that wait for a program" in `docs/pull-requests.md` says.
 5. **Title.** What goes wrong and where. For one game: "Lemmings
    (1991): level select screen draws in wrong colours (Tandy video)".
    For several: the shared cause or symptom and the count, such as

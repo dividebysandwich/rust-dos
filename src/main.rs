@@ -2,10 +2,12 @@
 // process heap: a game that draws through the built-in OPENGL32 makes
 // tens of thousands of draws a second, each with a few dozen small
 // blocks, and the heap's calls took 7.7 % of the host's time in Soldier
-// of Fortune II's fights (#2363). The other systems' allocators are
-// left as they are, and a build without the `mimalloc` feature keeps
-// Rust's.
-#[cfg(all(windows, feature = "mimalloc"))]
+// of Fortune II's fights (#2363). Also on musl (Alpine Linux), whose
+// malloc takes one lock for every block: in a GLQuake demo it took about
+// 6 % of the emulator's own time, and mimalloc about 3 %. The other
+// systems' allocators are left as they are, and a build without the
+// `mimalloc` feature keeps Rust's.
+#[cfg(all(any(windows, target_env = "musl"), feature = "mimalloc"))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -397,6 +399,12 @@ fn main() -> Result<ExitCode, String> {
     // Paces emulated time against the wall clock, one frame at a time.
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
+    // `--unpaced` (which needs `--deterministic`): a tick of emulated time
+    // a host frame, as fast as the host goes.
+    if args.unpaced {
+        pacer.set_unpaced(std::time::Duration::from_millis(rust_dos::deterministic::TICK_MS));
+        cpu.bus.mixer.unpaced = true;
+    }
 
     // The settings window (Ctrl+F12, DOSCONFIG), and whether the machine
     // has been set aside for it: paused, its keys released.
@@ -945,6 +953,13 @@ fn main() -> Result<ExitCode, String> {
                     // Show and hide the performance overlay.
                     if action == Some(Action::PerformanceOverlay) {
                         if !repeat && let Some(message) = ui.overlay_key() {
+                            osd.show(message);
+                        }
+                        continue;
+                    }
+                    // Show and hide the sound overlay.
+                    if action == Some(Action::SoundOverlay) {
+                        if !repeat && let Some(message) = ui.sound_overlay_key() {
                             osd.show(message);
                         }
                         continue;
@@ -2732,6 +2747,9 @@ fn main() -> Result<ExitCode, String> {
             if ui.is_open() || ui.overlay_shown() {
                 ui.set_stats(stats.view());
             }
+            if ui.sound_overlay_shown() {
+                ui.set_sound_view(rust_dos::audio::sound_view(&cpu.bus, web_time::Instant::now()));
+            }
             if ui.is_open() || ui.overlay_shown() || ui.sound_viz_shown() {
                 composition.include_overlay(0..height as usize);
                 composed_rows = 0..height as usize;
@@ -2844,7 +2862,9 @@ fn main() -> Result<ExitCode, String> {
         ));
         cpu.bus.host_frames.lap(Phase::Other);
         profile::set_host(Zone::FrameWait);
-        pacer.wait_for_next_frame();
+        // Unpaced, a frame of a waiting machine waits for the debug
+        // server's next request, or a frame at most.
+        pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
     shut_down(

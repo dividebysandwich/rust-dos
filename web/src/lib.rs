@@ -1445,6 +1445,12 @@ impl Host for PageHost<'_> {
             self.cpu.core = new.core;
         }
         rust_dos::hardware::apply_win32_depth(self.cpu, new, &old);
+        // The version and desktop size the settings window's rows pick,
+        // which the built-in Windows takes when the next program starts
+        // and none runs (`win32::version::start`), as `apply_running` sets
+        // them for the other hosts.
+        self.cpu.bus.win32.version = new.win32_version;
+        self.cpu.bus.win32.desktop = new.win32_desktop();
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.

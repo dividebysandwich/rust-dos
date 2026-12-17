@@ -1,0 +1,81 @@
+{
+ "cycles": 150000,
+ "start_time": "2001-10-12 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 119,
+     "y": 311
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "intro"
+  },
+  {
+   "ms": 45000,
+   "shot": "film"
+  },
+  {
+   "ms": 90000,
+   "shot": "office",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": -55
+    }
+   ]
+  },
+  {
+   "ms": 91000,
+   "shot": "hover",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 98000,
+   "shot": "activity"
+  }
+ ],
+ "click_settle_ms": 50
+}

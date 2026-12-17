@@ -4,6 +4,10 @@
 <br/>
 <center><img width="640" height="400" alt="image" src="https://rust-dos.com/assets/images/rust-dos-descent-tour.gif" /></center>
 
+**Trusted by GOG!** Rust-DOS powers classic DOS games in the GOG
+Preservation Program, which keeps great old games playable on today's PCs.
+[See it in action on GOG.com](https://www.gog.com/en/game/prehistorik_12).
+
 ## Introduction
 
 Rust-DOS is an emulator for PC games, from the early DOS days to the
@@ -39,9 +43,10 @@ notes say which file to take. Then pick what you want to do:
 | Play a DOS game from its CD or floppy images | [Tutorial: CD image](TUTORIALS.md#a-dos-game-on-a-cd-image), [floppy images](TUTORIALS.md#a-dos-game-on-floppy-images) |
 | Play a DOS game's 3dfx version | [Tutorial: a 3dfx card](TUTORIALS.md#a-dos-game-with-a-3dfx-card) |
 | Install and play a Windows 95 or 98 game from its CD | [Tutorial: installed from a CD image](TUTORIALS.md#a-windows-95-or-98-game-installed-from-its-cd-image) |
-| Play a Windows game I already have installed (GOG, or copied from a PC) | [Tutorial: an installed Windows game](TUTORIALS.md#an-installed-windows-game-gog-or-a-copied-folder) |
+| Play a Windows game I already have installed (GOG, or copied from a PC) | [Tutorial: a Windows game installed on your PC](TUTORIALS.md#a-windows-game-installed-on-your-pc) |
 | Play a demanding Windows 3D game made for a GeForce-class card | [Tutorial: the ToadForce](TUTORIALS.md#a-demanding-windows-3d-game-toadforce) |
 | Run a game in a real Windows 98 | [Tutorial: a Windows 98 image](TUTORIALS.md#a-windows-game-on-a-windows-98-image-with-its-cd-image), then [docs/win9x-howto.md](docs/win9x-howto.md) |
+| Find out why a game profile looks almost empty, or doesn't start its game | [Tutorial: a profile that looks almost empty](TUTORIALS.md#a-profile-looks-almost-empty-or-doesnt-start-the-game) |
 | Find out what a particular game needs | [almanac.rust-dos.com](https://almanac.rust-dos.com), then [docs/compatibility.md](docs/compatibility.md) |
 | Look up a setting, a command or a key | [Documentation](#documentation) below |
 | Build Rust-DOS from source, for what main has that no release has yet | [docs/building.md](docs/building.md) |
@@ -69,6 +74,13 @@ Its settings, game profiles, saves, log and downloaded ROMs are kept in
 `~/.config/rust-dos/`, so replacing the AppImage with a newer one keeps
 them. To keep all of that in one folder instead, use the `.tar.gz` as a
 portable install, described below.
+
+On a distribution with musl instead of glibc, such as Alpine or
+postmarketOS, neither the AppImage nor the other Linux downloads start.
+Take the `-musl.tar.gz` there. It has its own SDL3 and needs ALSA and
+GCC's runtime library from the distribution (`apk add alsa-lib libgcc`),
+of which `rust-dos-relay` needs only the second. A VR headset also needs
+the OpenXR loader (`apk add openxr`).
 
 ### Android and RetroArch
 
@@ -351,8 +363,9 @@ about your contribution.
   small or outdated models or limiting them to small contexts results in low 
   quality code and damage to existing functionality.
 * Usage of locally-hosted LLMs is encouraged, but not required.
-* **Name the exact model** (such as ``claude-opus-5-5``) in the pull request,
-  under "AI models" in its template, if one wrote any part of it.
+* **Name each model and its version** (such as ``claude-opus-5-5`` or
+  Gemini 4 Neon) in the pull request, under "AI models" in its template,
+  if one wrote or reviewed any part of it.
 * Please keep commits as vendor-neutral as possible, i.e. put skills into the 
   ``docs`` directory and reference them.
 

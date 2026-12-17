@@ -3191,6 +3191,42 @@ fn data4() -> Vec<u8> {
     d
 }
 
+#[test]
+fn display_mode_accepts_both_description_sizes() {
+    let mut d = data4();
+    put32(&mut d, MODE, 108);
+    put(&mut d, MODE + 108, &[0xcc; 16]);
+    put32(&mut d, DESC, 124);
+    put(&mut d, DESC + 108, &[0xcc; 20]);
+    put(&mut d, CAPS, &[0xcc; 124]);
+    put32(&mut d, CAPS, 109);
+    let (program, data) = program(&[DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(a, l, 0, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+        c.com(a, l, DD, QUERY_INTERFACE, &[Arg::At(IID_DD4), Arg::At(DD4)])?;
+        c.com(a, l, DD4, DD_GET_DISPLAY_MODE, &[Arg::At(MODE)])?;
+        c.com(a, l, DD, DD_GET_DISPLAY_MODE, &[Arg::At(DESC)])?;
+        c.com(a, l, DD4, DD_GET_DISPLAY_MODE, &[Arg::At(CAPS)])?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine("display_mode_description_sizes", program);
+    run_until(&mut cpu, data, 1);
+    assert_eq!(results(&cpu, data, 5), [0, 0, 0, 0, 0x8007_0057]);
+    assert_eq!(peek(&cpu, data + MODE), 124, "IDirectDraw4 reports DDSURFACEDESC2");
+    assert_eq!(peek(&cpu, data + MODE + 0x0c), 640, "the current mode's width");
+    assert_eq!(peek(&cpu, data + DESC), 108, "IDirectDraw reports DDSURFACEDESC");
+    assert_eq!(peek(&cpu, data + DESC + 0x0c), 640, "the current mode's width");
+    for offset in (108..124).step_by(4) {
+        assert_eq!(peek(&cpu, data + MODE + offset), 0xcccc_cccc);
+        assert_eq!(peek(&cpu, data + DESC + offset), 0);
+    }
+    assert_eq!(peek(&cpu, data + DESC + 124), 0xcccc_cccc);
+    assert_eq!(peek(&cpu, data + CAPS), 109);
+    for offset in (4..124).step_by(4) {
+        assert_eq!(peek(&cpu, data + CAPS + offset), 0xcccc_cccc);
+    }
+}
+
 /// A Voodoo3 display's DirectDraw says what card it is, as Unreal's
 /// Direct3D renderer reads it to pick its settings.
 #[test]

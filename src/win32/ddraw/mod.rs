@@ -903,6 +903,7 @@ pub const DDERR_PRIMARYSURFACEALREADYEXISTS: u32 = dderr(564);
 pub const DDERR_REGIONTOOSMALL: u32 = dderr(566);
 pub const DDERR_CLIPPERISUSINGHWND: u32 = dderr(567);
 pub const DDERR_NOCLIPPERATTACHED: u32 = dderr(568);
+pub const DDERR_NOHWND: u32 = dderr(569);
 pub const DDERR_HWNDALREADYSET: u32 = dderr(571);
 pub const DDERR_NOPALETTEATTACHED: u32 = dderr(572);
 pub const DDERR_BLTFASTCANTCLIP: u32 = dderr(574);
@@ -915,10 +916,10 @@ pub const DDERR_CANTCREATEDC: u32 = dderr(585);
 pub const DDERR_NODC: u32 = dderr(586);
 pub const DDERR_WRONGMODE: u32 = dderr(587);
 pub const DDERR_INVALIDSURFACETYPE: u32 = dderr(592);
+pub const DDERR_NOFOCUSWINDOW: u32 = dderr(602);
 pub const DDERR_DCALREADYCREATED: u32 = dderr(620);
 pub const DDERR_WASSTILLDRAWING: u32 = dderr(540);
 pub const DDERR_EXPIRED: u32 = dderr(691);
-pub const DDERR_NOALPHAHW: u32 = dderr(180);
 pub const DDERR_NOROTATIONHW: u32 = dderr(290);
 pub const DDERR_NOZBUFFERHW: u32 = dderr(340);
 pub const DDERR_MOREDATA: u32 = dderr(690);
@@ -929,7 +930,7 @@ pub const DDERR_NOTINITIALIZED: u32 = com::CO_E_NOTINITIALIZED;
 const fn guid(d1: u32, d2: u16, d3: u16, d4: [u8; 8]) -> Guid {
     Guid::new(d1, d2, d3, d4)
 }
-const IID_DD1: Guid = guid(
+pub const IID_DD1: Guid = guid(
     0x6C14_DB80,
     0xA733,
     0x11CE,

@@ -176,7 +176,8 @@ fn change_waking(
         set_error(cpu, error);
         return (FALSE, false);
     }
-    let woke = thread::object_changed(&mut cpu.bus.win32, id);
+    let now = cpu.bus.clock.now_micros();
+    let woke = thread::object_changed(&mut cpu.bus.win32, id, now);
     (TRUE, woke)
 }
 
@@ -265,7 +266,7 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
     debug_assert!(handles.len() <= MAXIMUM_WAIT_OBJECTS as usize);
     let mut ids = [0; MAXIMUM_WAIT_OBJECTS as usize];
     for (id, &handle) in ids.iter_mut().zip(handles) {
-        match object::resolve(cpu, handle) {
+        match object::waitable(cpu, handle) {
             Some(found) => *id = found,
             None => {
                 set_error(cpu, ERROR_INVALID_HANDLE);
@@ -372,7 +373,7 @@ fn alertable(args: &[u32], at: usize) -> bool {
 /// What an alertable wait keeps in `Wait::alertable`: where the running
 /// function's trap ends, which EIP is at while it runs, or 0 for a wait
 /// that isn't alertable.
-fn past_trap(cpu: &Cpu, alertable: bool) -> u32 {
+pub(crate) fn past_trap(cpu: &Cpu, alertable: bool) -> u32 {
     if alertable { cpu.eip() } else { 0 }
 }
 
@@ -438,7 +439,8 @@ pub(super) fn sleep(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// An alertable wait of the running thread runs its APCs, the first now,
 /// the others as each returns (`apc_returned`), and then returns
 /// WAIT_IO_COMPLETION. Whether it has any.
-fn run_apcs(cpu: &mut Cpu) -> bool {
+pub(crate) fn run_apcs(cpu: &mut Cpu) -> bool {
+    crate::win32::thread::take_apc_reentry(cpu);
     let resume = call::here(cpu);
     next_apc(cpu, resume)
 }

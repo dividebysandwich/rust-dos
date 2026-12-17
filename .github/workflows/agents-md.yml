@@ -1,0 +1,35 @@
+name: AGENTS.md size
+
+# Fails when AGENTS.md is 31,000 bytes or more. Some coding agents read
+# only the first 32 KiB of it (Codex's default `project_doc_max_bytes`)
+# and drop the rest without a word, so rules past that point don't reach
+# them. A rule that doesn't fit moves its details into a file in `docs/`
+# and keeps a pointer here. rust.yml doesn't run for a change to a top
+# folder's `*.md` alone, so this check has a workflow of its own.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "AGENTS.md"
+      - ".github/workflows/agents-md.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the size
+        run: |
+          size=$(wc -c < AGENTS.md)
+          echo "AGENTS.md is $size bytes (limit: under 31000)"
+          if [ "$size" -ge 31000 ]; then
+            echo "::error file=AGENTS.md::AGENTS.md is $size bytes. Keep it under 31000: move details into docs/ and leave a pointer."
+            exit 1
+          fi

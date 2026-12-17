@@ -649,6 +649,11 @@ pub(crate) fn thread_expects_win3(cpu: &mut Cpu, hwnd: u32) -> bool {
     else {
         return false;
     };
+    expects_win3(cpu, pid, tid, instance)
+}
+
+/// The same version check before a dialog has a window of its own.
+pub(super) fn expects_win3(cpu: &Cpu, pid: u32, tid: u32, instance: u32) -> bool {
     if pid == cpu.bus.win32.win16.pid {
         return crate::win16::task_expects_win3(cpu, tid)
             .unwrap_or_else(|| crate::win16::expects_win3(cpu, pid, instance));
@@ -735,10 +740,39 @@ pub fn new_hidden(state: &mut State, class_name: &str, proc: u32, w: Window) -> 
 /// instance and procedure are set here, and it goes at the bottom of
 /// its parent's children.
 pub(super) fn new_system(state: &mut State, class_name: &str, proc: u32, w: Window) -> u32 {
-    use super::class::{self, CS_GLOBALCLASS, Class};
     if !state.is_window(w.parent) {
         return 0;
     }
+    make_system(state, class_name, proc, w)
+}
+
+/// Windows 98 SE links windows made with HWND_MESSAGE under a
+/// persistent hidden Message window outside the desktop's list
+/// (fixtures/probe-window-instance).
+fn message_parent(cpu: &mut Cpu) -> u32 {
+    let state = user(cpu);
+    if let Some(class) = super::class::find_system(state, "Message")
+        && let Some(i) = state.windows.iter().position(|slot| {
+            slot.as_ref()
+                .is_some_and(|w| w.class == class && w.pid == 0 && w.parent == 0)
+        })
+    {
+        return super::handle(i);
+    }
+    let proc = address_of(cpu, "DefWindowProcA");
+    make_system(
+        user(cpu),
+        "Message",
+        proc,
+        Window {
+            style: WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+            ..Window::default()
+        },
+    )
+}
+
+fn make_system(state: &mut State, class_name: &str, proc: u32, w: Window) -> u32 {
+    use super::class::{self, CS_GLOBALCLASS, Class};
     let class = match class::find_system(state, class_name) {
         Some(c) => c,
         None => {
@@ -851,8 +885,22 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
     let class_name = Name::read(cpu, class)?;
     let pid = current_pid(cpu);
-    let Some(class_index) = super::class::find(user(cpu), &class_name, instance, pid) else {
-        set_error(cpu, super::ERROR_CLASS_DOES_NOT_EXIST);
+    // Windows 98 SE puts the EXE in both GWL_HINSTANCE and CREATESTRUCT
+    // for a null instance (fixtures/probe-window-instance). F1 World
+    // Grand Prix's launcher loads its static bitmap through the latter.
+    let win16 = pid == cpu.bus.win32.win16.pid;
+    let instance = if instance == 0 && !win16 {
+        crate::win32::running(cpu).map_or(0, |p| p.image_base)
+    } else {
+        instance
+    };
+    // The same probe shows that Windows 98 SE refuses a local class
+    // of another module and leaves the last error alone on a miss.
+    let legacy = win16 || !crate::win32::version::is_98(cpu);
+    let Some(class_index) = super::class::find(user(cpu), &class_name, instance, pid, legacy) else {
+        if legacy {
+            set_error(cpu, super::ERROR_CLASS_DOES_NOT_EXIST);
+        }
         return Some(0);
     };
     if name != 0 && string_at(cpu, name).is_none() {
@@ -873,39 +921,48 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (style, x, y, cx, cy, menu)
     };
     let state = user(cpu);
-    // The CREATESTRUCT keeps the parent the window was given, also when
-    // that is a child window and the top-level window above it becomes
-    // the owner (G of fixtures/probe-child-popup).
-    let given_parent = parent;
-    let mut parent = parent;
-    let mut owner = 0;
-    if parent == HWND_MESSAGE {
-        set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+    // Windows 98 SE refuses a bad menu before HCBT_CREATEWND and
+    // preserves the last error. WS_CHILD exempts even a window that
+    // also has WS_POPUP (fixtures/probe-window-instance).
+    if !legacy && style & WS_CHILD == 0 && menu != 0 && !super::menu::exists(state, menu) {
         return Some(0);
     }
-    if is_child_style(style) {
+    // The creation messages get the parent argument, even when the
+    // window ends up owned by that parent's top-level window. On
+    // Windows 98 SE either spelling of HWND_MESSAGE arrives as FFFD
+    // (fixtures/probe-window-instance and fixtures/probe-child-popup).
+    let message = !legacy && matches!(parent, HWND_MESSAGE | 0xfffd);
+    let given_parent = if message { 0xfffd } else { parent };
+    let mut parent = parent;
+    let mut owner = 0;
+    if message {
+        parent = message_parent(cpu);
         if parent == 0 {
-            // Windows 9x leaves the last error as it was
-            // (fixtures/probe-child-popup and Wine's win.c
-            // test_parent_owner); NT sets ERROR_TLW_WITH_WSCHILD.
-            return Some(0);
-        }
-        if !state.is_window(parent) {
-            set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+            set_error(cpu, super::ERROR_NOT_ENOUGH_MEMORY);
             return Some(0);
         }
     } else {
-        if parent != 0 {
-            if !state.is_window(parent) {
+        if parent != 0 && !state.is_window(parent) {
+            if legacy {
                 set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+            }
+            return Some(0);
+        }
+        if is_child_style(style) {
+            if parent == 0 {
+                // Windows 9x leaves the last error as it was
+                // (fixtures/probe-child-popup and Wine's win.c
+                // test_parent_owner); NT sets ERROR_TLW_WITH_WSCHILD.
                 return Some(0);
             }
-            if parent != DESKTOP {
+        } else {
+            if parent != 0 && parent != DESKTOP {
                 owner = state.top_level(parent);
             }
+            parent = DESKTOP;
         }
-        parent = DESKTOP;
     }
+    let state = user(cpu);
     // The CREATESTRUCT has the style as it was given, and the extended
     // style for that.
     let given = (style, fix_ex_style(style, ex));
@@ -1001,10 +1058,10 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         param,
         instance,
         menu,
-        if parent == DESKTOP {
-            if owner != 0 { given_parent } else { 0 }
+        if legacy && parent == DESKTOP && owner == 0 {
+            0
         } else {
-            parent
+            given_parent
         },
         cy as u32,
         cx as u32,
@@ -1678,6 +1735,17 @@ fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     }
 }
 
+/// The windows below `hwnd` in its parent's Z order, from top to bottom.
+pub(super) fn siblings_below(state: &State, hwnd: u32) -> &[u32] {
+    let Some(parent) = state.window(hwnd).and_then(|w| state.window(w.parent)) else {
+        return &[];
+    };
+    match parent.children.iter().position(|&h| h == hwnd) {
+        Some(at) => &parent.children[at + 1..],
+        None => &[],
+    }
+}
+
 /// `hwnd` and its descendants, each before its own children.
 pub fn pre_order(state: &State, hwnd: u32) -> Vec<u32> {
     let mut out = Vec::new();
@@ -2296,6 +2364,7 @@ const P_HWND: usize = 0;
 const P_OLD: usize = 1;
 const P_OLD_CLIENT: usize = 5;
 const P_WAS_VISIBLE: usize = 9;
+const P_RESTACK_ERASE: usize = P_WAS_VISIBLE + 9;
 
 /// SetWindowPos(hwnd, after, x, y, cx, cy, flags).
 pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2349,13 +2418,11 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // gets the caller's flags, and the child gets WM_CHILDACTIVATE unless
     // they hold SWP_NOACTIVATE or SWP_HIDEWINDOW (msg.c's
     // WmShowChildSeq_2 and WmReparentButtonSeq). A top-level window
-    // already active in the foreground isn't activated again. The active
-    // window of a queue in the background is: the activation brings it
-    // to the foreground if SetForegroundWindow may, as when a program's
-    // message box made active behind the foreground (its SetFocus came
-    // first) is then shown. Hiding it adds nothing: Windows passes the
-    // flags as they were (WM_WINDOWPOSCHANGING of Wine's
-    // WmHideOverlappedSeq and WmSWP_HideOverlappedSeq).
+    // already active in the foreground isn't activated again. Showing
+    // a window already active behind it leaves it there (step 3).
+    // Hiding it adds nothing: Windows passes the flags as they were
+    // (WM_WINDOWPOSCHANGING of Wine's WmHideOverlappedSeq and
+    // WmSWP_HideOverlappedSeq).
     if !is_child_style(style) && state.foreground_window() == hwnd && flags & SWP_HIDEWINDOW == 0 {
         flags |= SWP_NOACTIVATE;
     }
@@ -2619,8 +2686,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 super::paint::tree_changed(cpu);
                 // What it uncovered and what it shows now need painting.
                 let now_visible = user(cpu).is_visible(hwnd);
+                let mut restack_erase = Vec::new();
                 if flags & SWP_NOREDRAW == 0 || flags & (SWP_SHOWWINDOW | SWP_HIDEWINDOW) != 0 {
-                    super::paint::moved(
+                    restack_erase.extend(super::paint::moved(
                         cpu,
                         hwnd,
                         old_screen,
@@ -2628,7 +2696,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                         was_visible,
                         now_visible,
                         flags,
-                    );
+                    ));
                 }
                 // Moved or shown, it is painted whole; raised in place,
                 // where the windows above it were.
@@ -2637,7 +2705,26 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     && !was_covered.is_empty()
                     && user(cpu).screen_rect(hwnd) == old_screen
                 {
-                    super::paint::raised(cpu, hwnd, &was_covered);
+                    for h in super::paint::raised(cpu, hwnd, &was_covered) {
+                        if !restack_erase.contains(&h) {
+                            restack_erase.push(h);
+                        }
+                    }
+                }
+                if !restack_erase.is_empty()
+                    && was_visible
+                    && now_visible
+                    && user(cpu).screen_rect(hwnd) == old_screen
+                    && flags
+                        & (SWP_NOZORDER
+                            | SWP_NOREDRAW
+                            | SWP_DEFERERASE
+                            | SWP_HIDEWINDOW
+                            | SWP_SHOWWINDOW
+                            | SWP_FRAMECHANGED)
+                        == 0
+                {
+                    t.vars.extend(restack_erase);
                 }
                 // Restacked in place, the transparent windows it went
                 // under paint over it; `paint::moved` saw to a move or a
@@ -2692,7 +2779,12 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let child = user(cpu)
                     .window(hwnd)
                     .is_some_and(|w| is_child_style(w.style));
-                if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child {
+                // Windows 98 SE leaves the foreground alone when
+                // showing a window already active behind it, even
+                // when the process received the last key (the hidden
+                // parent of fixtures/probe-ddraw-launcher).
+                let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
+                if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
                     return Next::call(address_of(cpu, "SetForegroundWindow"), &[hwnd], 4);
                 }
                 // A child gets WM_CHILDACTIVATE instead, whether this
@@ -2833,6 +2925,38 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // ignores the erases that come while it changes screens,
                 // and from the first one on all later ones too; one left
                 // for its WM_PAINT went to its back buffer (#3321).
+                // A child window restacked in place erases synchronously
+                // only the windows this restack invalidated (step 3): the
+                // parent alone when it lacks WS_CLIPCHILDREN, or only the
+                // invalidated child subtrees when the parent has
+                // WS_CLIPCHILDREN (fixtures/probe-child-zorder,
+                // C3/C3b/C5/C5b/C3p/C3bp/C10-C14). No-op restacks,
+                // SWP_FRAMECHANGED, and pre-existing dirty windows are
+                // left alone.
+                let parent = user(cpu).parent(hwnd);
+                let has_parent = !matches!(parent, 0 | DESKTOP);
+                if t.vars.len() > P_RESTACK_ERASE && flags & (SWP_DEFERERASE | SWP_NOREDRAW) == 0 {
+                    let clips = user(cpu)
+                        .window(parent)
+                        .is_some_and(|p| p.style & WS_CLIPCHILDREN != 0);
+                    if !clips {
+                        t.vars.truncate(P_RESTACK_ERASE);
+                        if user(cpu)
+                            .window(parent)
+                            .is_some_and(|p| p.paint & super::paint::PAINT_ERASE != 0)
+                        {
+                            let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                            return Next::call(
+                                address_of(cpu, "RedrawWindow"),
+                                &[parent, 0, 0, erase],
+                                5,
+                            );
+                        }
+                    } else {
+                        t.step = 9;
+                        continue;
+                    }
+                }
                 let erase_pending = user(cpu)
                     .window(hwnd)
                     .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
@@ -2840,10 +2964,36 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     && changes_something(flags)
                     && flags & (SWP_DEFERERASE | SWP_NOREDRAW) == 0
                     && !child
+                    && !has_parent
                     && user(cpu).is_visible(hwnd)
                 {
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
+                }
+                t.step = 5;
+            }
+            9 => {
+                // Erase each child subtree invalidated by an in-place
+                // child restack under a WS_CLIPCHILDREN parent, leaving
+                // the parent and unrelated siblings untouched.
+                while t.vars.len() > P_RESTACK_ERASE {
+                    let target = t.vars.remove(P_RESTACK_ERASE);
+                    let state = user(cpu);
+                    if state.is_window(target)
+                        && pre_order(state, target).into_iter().any(|h| {
+                            state.window(h).is_some_and(|w| {
+                                w.paint & (super::paint::PAINT_ERASE | super::paint::PAINT_FRAME)
+                                    != 0
+                            })
+                        })
+                    {
+                        let erase = super::paint::RDW_ERASENOW | super::paint::RDW_ALLCHILDREN;
+                        return Next::call(
+                            address_of(cpu, "RedrawWindow"),
+                            &[target, 0, 0, erase],
+                            9,
+                        );
+                    }
                 }
                 t.step = 5;
             }
@@ -3896,7 +4046,11 @@ pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
 /// theirs, as `window_at` finds it, or None if none of them is there.
 fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
     let w = state.window(parent)?;
-    for &child in &w.children {
+    child_at_in(state, &w.children, x, y)
+}
+
+fn child_at_in(state: &State, children: &[u32], x: i32, y: i32) -> Option<u32> {
+    for &child in children {
         let Some(c) = state.window(child) else {
             continue;
         };
@@ -3924,6 +4078,46 @@ fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
         return Some(child);
     }
     None
+}
+
+/// Find the mouse target behind a transparent window: a top-level
+/// control, or a window that answered WM_NCHITTEST with HTTRANSPARENT.
+/// The search goes on among the window's siblings below it, and for a
+/// child ends at its parent, which holds the point, as Windows 98 SE
+/// asks the windows at a point in z-order, children before their parent
+/// (probe-input-state/routes3.c, "transparent child over sibling":
+/// order=TU; "transparent child, no sibling": order=TP). A window of
+/// another thread ends the search in this thread's queue. A disabled
+/// window blocks the search and is returned to the caller.
+pub(super) fn behind_transparent(
+    state: &State,
+    mut hwnd: u32,
+    tid: u32,
+    x: i32,
+    y: i32,
+) -> Option<u32> {
+    loop {
+        let w = state.window(hwnd)?;
+        let parent = if is_child_style(w.style) {
+            w.parent
+        } else {
+            DESKTOP
+        };
+        let siblings = &state.window(parent)?.children;
+        let at = siblings.iter().position(|&w| w == hwnd)?;
+        hwnd = match child_at_in(state, &siblings[at + 1..], x, y) {
+            Some(below) => below,
+            None if parent != DESKTOP => parent,
+            None => return None,
+        };
+        let w = state.window(hwnd)?;
+        if w.tid != tid {
+            return None;
+        }
+        if w.style & WS_DISABLED != 0 || !super::controls::builtin_hit_transparent(state, hwnd) {
+            return Some(hwnd);
+        }
+    }
 }
 
 /// WindowFromPoint(x, y).
@@ -4208,7 +4402,7 @@ pub fn show_owned_popups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Whether `owner` is `hwnd`'s owner, or its owner's, and so on.
-fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
+pub(super) fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
     let mut h = hwnd;
     // A chain of owners has no loop, but each step is a window more.
     for _ in 0..state.windows.len() {
@@ -4409,6 +4603,47 @@ crate::state_fields!(Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A child that answers WM_NCHITTEST with HTTRANSPARENT passes the
+    /// click on to its parent when no sibling below it is at the point,
+    /// as Windows 98 SE does (probe-input-state/routes3.c, "transparent
+    /// child, no sibling": order=TP target=P). The search used to look for
+    /// the child among the desktop's children, found nothing, and the
+    /// click was thrown away. A top-level window with nothing below it
+    /// has nothing behind it.
+    #[test]
+    fn the_window_behind_a_transparent_child_is_its_parent() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let state = user(&mut cpu);
+        let tid = 7;
+        let desktop = Window {
+            style: WS_VISIBLE,
+            ..Window::default()
+        };
+        assert_eq!(state.new_window(desktop), Some(DESKTOP));
+        let top = Window {
+            style: WS_VISIBLE,
+            tid,
+            parent: DESKTOP,
+            ..Window::default()
+        };
+        let back = state.new_window(top).expect("a window");
+        let child = Window {
+            style: WS_CHILD | WS_VISIBLE,
+            tid,
+            parent: back,
+            ..Window::default()
+        };
+        let first = state.new_window(child.clone()).expect("a window");
+        // A sibling below it that isn't at the point.
+        let second = state.new_window(child).expect("a window");
+        state.window_mut(DESKTOP).unwrap().children = vec![back];
+        state.window_mut(back).unwrap().children = vec![first, second];
+        assert_eq!(behind_transparent(state, first, tid, 5, 5), Some(back));
+        assert_eq!(behind_transparent(state, back, tid, 5, 5), None);
+        // A parent of another thread ends the search in this queue.
+        assert_eq!(behind_transparent(state, first, tid + 1, 5, 5), None);
+    }
 
     /// WS_POPUP with WS_CHILD makes a top-level popup, which clips its
     /// siblings and gets WS_EX_WINDOWEDGE with a caption, as Windows 98

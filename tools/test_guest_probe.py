@@ -563,6 +563,21 @@ class Cd(Images):
                                  "track03.bin": b"three", "disc.sub": b"sub",
                                  "track03.subcode": b"subcode"})
 
+    def test_stage_cd_copies_companion_track_0_pregap_files(self):
+        cue = self.disc("Fun&Learning.cue", {
+            "Fun&Learning.cue": b'FILE "Fun&Learning.bin" BINARY\n  TRACK 01 MODE1/2352\n',
+            "Fun&Learning.bin": b"track1",
+            "Fun&Learning (Track 0).bin": b"pregap0",
+            "FUN&LEARNING (TRACK 00).BIN": b"pregap00",
+        })
+        out = guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+        files = {p.name: p.read_bytes() for p in out.parent.iterdir() if p.name != "disc.cue"}
+        self.assertEqual(files, {
+            "track01.bin": b"track1",
+            "disc (Track 0).bin": b"pregap0",
+            "disc (Track 00).bin": b"pregap00",
+        })
+
     def test_a_cue_in_windows_1252_finds_its_track(self):
         cue = self.disc("d.cue", {"d.cue": b'FILE "Cabela\x92s.bin" BINARY\n',
                                   "Cabela\u2019s.bin": b"data"})

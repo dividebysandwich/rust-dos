@@ -662,6 +662,9 @@ lstrlen
 TlsAllocInternal
 TlsFreeInternal
 ThunkInitLS
+CreatePipe
+GetConsoleTitleA
+EnumCalendarInfoA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -737,6 +740,7 @@ QueryServiceStatus
 StartServiceA
 ControlService
 GetServiceDisplayNameA
+GetSecurityDescriptorControl
 
 DLL MSVCRT.DLL
 __getmainargs
@@ -1342,6 +1346,7 @@ iostream: underflow
 iostream: pbackfail
 iostream: doallocate
 _getdiskfree
+_chkesp
 
 DLL USER32.DLL
 RegisterClassA
