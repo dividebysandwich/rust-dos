@@ -24,9 +24,10 @@ use super::resource::{
     USAGE_DEPTHSTENCIL, USAGE_RENDERTARGET,
 };
 use super::{
-    D3D_OK, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE,
-    D3DERR_NOTFOUND, D3DERR_TOOMANYOPERATIONS, D3DERR_UNSUPPORTEDALPHAOPERATION,
-    D3DERR_UNSUPPORTEDCOLOROPERATION, Object, V_DEVICE8, V_SWAPCHAIN8, add, object, of, state,
+    D3D_OK, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_DRIVERINTERNALERROR,
+    D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DERR_NOTFOUND, D3DERR_TOOMANYOPERATIONS,
+    D3DERR_UNSUPPORTEDALPHAOPERATION, D3DERR_UNSUPPORTEDCOLOROPERATION, Object, V_DEVICE8,
+    V_SWAPCHAIN8, add, object, of, state,
 };
 use crate::cpu::Cpu;
 use crate::win32::com;
@@ -845,24 +846,45 @@ pub fn create(
 
 // The methods.
 
-/// TestCooperativeLevel(this): D3DERR_DEVICENOTRESET while the device is
-/// lost (`lost`), as it can be reset at once.
+/// TestCooperativeLevel(this): while the device is lost (`lost`),
+/// D3DERR_DEVICELOST as long as its focus window has given up the screen
+/// (`ddraw::deactivated`), and D3DERR_DEVICENOTRESET once it can be
+/// reset. Windows 98 SE with DirectX 8.0a gives DEVICELOST for a
+/// full-screen device while a DOS program has the activation and after,
+/// while the window is minimized, and DEVICENOTRESET once it is
+/// restored; a windowed device gives DEVICENOTRESET after
+/// ChangeDisplaySettings (fixtures/probe-dos-child-suspended, `dosscr.c`).
 pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(this_id(cpu, args[0]));
-    Some(if lost(cpu, id) {
-        D3DERR_DEVICENOTRESET
+    if !lost(cpu, id) {
+        return Some(D3D_OK);
+    }
+    let dd = get(cpu, id).map_or(0, |d| d.dd);
+    Some(if ddraw::deactivated(cpu, dd) {
+        D3DERR_DEVICELOST
     } else {
-        D3D_OK
+        D3DERR_DEVICENOTRESET
     })
 }
 
+/// Whether a full-screen device has the DirectDraw object `dd`.
+pub fn full_screen_on(cpu: &mut Cpu, dd: u32) -> bool {
+    let devices = state(cpu).ids(|o| {
+        o.dev
+            .as_ref()
+            .is_some_and(|d| d.dd == dd && d.params.get(PP_WINDOWED) == Some(&0))
+    });
+    !devices.is_empty()
+}
+
 /// Whether the device `id` is lost: the pixels of its back buffer went
-/// with a change of the display's mode, such as the one after a DOS
-/// program that had the screen (`ddraw::mode_again`). Present then gives
-/// D3DERR_DEVICELOST and drawing does nothing, until Reset makes the
-/// buffers again (Microsoft's Direct3D 9 documentation, "Lost Devices"
-/// and "IDirect3DDevice9::TestCooperativeLevel", Remarks).
-fn lost(cpu: &mut Cpu, id: u32) -> bool {
+/// with a change of the display's mode, as when a DOS program takes the
+/// activation from a full-screen device or ChangeDisplaySettings changes
+/// a windowed one's. Until Reset, Present and CopyRects give
+/// D3DERR_DEVICELOST and ValidateDevice an error, while Clear, LockRect
+/// and GetFrontBuffer succeed, as on Windows 98 SE with DirectX 8.0a
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`).
+pub(super) fn lost(cpu: &mut Cpu, id: u32) -> bool {
     let back = get(cpu, id).and_then(|d| d.backbuffers.first().copied());
     back.is_some_and(|back| {
         let dd = dd_surface_of(cpu, back);
@@ -1523,7 +1545,12 @@ pub fn validate_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, (dd, stages_now)) = hr!(read(cpu, this, |d| (d.dd, d.stages.clone())));
+    let (id, (dd, stages_now)) = hr!(read(cpu, this, |d| (d.dd, d.stages.clone())));
+    // A lost device's, with the Voodoo3's driver on Windows 98 SE
+    // (`lost`).
+    if lost(cpu, id) {
+        return Some(D3DERR_DRIVERINTERNALERROR);
+    }
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return Some(D3DERR_INVALIDCALL);
     }

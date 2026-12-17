@@ -79,9 +79,10 @@
 //! masks, the timer's rate, the mouse driver's event handler, and the
 //! FPU and SSE registers the Windows programs had in them (`Machine`).
 //! Its memory and files are freed by DOS when it ends, and the screen
-//! is the desktop again, in its mode, with the mouse's range over it, or
-//! has the mode DirectDraw or Glide set, with DirectDraw's surfaces lost
-//! (`ddraw::mode_again`).
+//! is the desktop again, in its mode, with the mouse's range over it
+//! (`ddraw::after_dos_program`). A Win32 program's DOS program takes the
+//! foreground as it starts, as its window does on Windows 98 SE, and
+//! gives it back as it ends (`user32::input::dos_program_starts`).
 
 use super::directories::{self, Directories};
 use super::realmode::{self, Frame, Kind};
@@ -159,6 +160,16 @@ pub struct Session {
     /// Whether a Win16 task started it, so that it starts as the service
     /// that did returns (`start_pending`).
     from_task: crate::savestate::Since<DOSVM_WAITING, bool>,
+    /// Its thread's suspend count, which SuspendThread and ResumeThread
+    /// keep as on Windows 98 SE, where ResumeThread at 0 gives -1 and
+    /// SuspendThread then ResumeThread give 0 and 1. What a count above
+    /// 0 does to the program isn't known (#4218): it runs all the same.
+    suspended: crate::savestate::Since<DOSVM_WAITING, u32>,
+    /// The input queue that had the foreground when it was started, and
+    /// that queue's active window, which have it again when it ends
+    /// (`user32::input::dos_program_starts`); zeros for none.
+    foreground: crate::savestate::Since<DOSVM_WAITING, u32>,
+    foreground_window: crate::savestate::Since<DOSVM_WAITING, u32>,
 }
 
 /// What of the machine a DOS program can change that Windows 98 keeps
@@ -266,6 +277,89 @@ impl State {
             running: Some(Session::default()),
             ..State::default()
         }
+    }
+}
+
+/// The id of the process or thread `object` is.
+fn id_of(win32: &super::Win32, object: u32) -> Option<u32> {
+    match win32.objects.get(object)?.kind {
+        object::Kind::Process { id, .. } | object::Kind::Thread { id, .. } => Some(id),
+        _ => None,
+    }
+}
+
+/// The DOS programs that Windows programs started and that haven't
+/// ended.
+fn sessions(win32: &mut super::Win32) -> impl Iterator<Item = &mut Session> {
+    let dosvm = &mut *win32.dosvm;
+    dosvm.pending.iter_mut().chain(dosvm.waiting.iter_mut()).chain(dosvm.running.iter_mut())
+}
+
+/// Whether `pid` is the process of a DOS program that hasn't ended.
+pub fn is_process(win32: &mut super::Win32, pid: u32) -> bool {
+    let objects: Vec<u32> = sessions(win32).map(|s| s.process).collect();
+    objects.into_iter().any(|o| id_of(win32, o) == Some(pid))
+}
+
+/// SuspendThread (`by` 1) or ResumeThread (`by` -1) of the thread `tid`
+/// of a DOS program that hasn't ended: the count before, or -1 for a
+/// ResumeThread at 0, which leaves the last error as it was (Windows 98
+/// SE, fixtures/probe-dos-child-suspended, cases N to P). None for
+/// another thread.
+pub fn suspend(win32: &mut super::Win32, tid: u32, by: i32) -> Option<u32> {
+    let objects: Vec<u32> = sessions(win32).map(|s| s.thread).collect();
+    let at = objects.into_iter().position(|o| id_of(win32, o) == Some(tid))?;
+    let session = sessions(win32).nth(at)?;
+    let before = *session.suspended;
+    if by < 0 && before == 0 {
+        return Some(0xFFFF_FFFF);
+    }
+    *session.suspended = before.saturating_add_signed(by);
+    Some(before)
+}
+
+/// TerminateProcess of the DOS program `pid` before it has started: it
+/// never runs, and its process ends with `code`. False if it isn't one
+/// that waits to start.
+pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
+    let win32 = &mut cpu.bus.win32;
+    let at = win32.dosvm.waiting.iter().position(|s| id_of(win32, s.process) == Some(pid));
+    let session = match at {
+        Some(at) => win32.dosvm.waiting.remove(at),
+        None => {
+            let pending = win32.dosvm.pending.as_ref().map(|s| s.process);
+            if pending.is_none_or(|o| id_of(win32, o) != Some(pid)) {
+                return false;
+            }
+            win32.dosvm.pending.take().unwrap()
+        }
+    };
+    cpu.bus.log_string(&format!(
+        "[W32] {} ends before it has started: TerminateProcess with exit code {code:X}",
+        session.path
+    ));
+    let _ = super::dos(cpu, |cpu| crate::mcb::free(&mut cpu.bus, session.block));
+    set_exit_codes(cpu, (session.process, session.thread), code);
+    give_foreground_back(cpu, &session);
+    let _ = super::thread::wake(cpu);
+    true
+}
+
+/// The DOS program's process ends with `code`. Its thread's exit code is
+/// FFFFFFFFh, as Windows 98 SE gives for a DOS program's thread whatever
+/// the program's own code (fixtures/probe-dos-child-suspended, cases N to
+/// Z). The session lets go of both objects.
+fn set_exit_codes(cpu: &mut Cpu, (process, thread): (u32, u32), code: u32) {
+    let objects = &mut cpu.bus.win32.objects;
+    for (id, code) in [(process, code), (thread, 0xFFFF_FFFF)] {
+        if let Some(object) = objects.get_mut(id) {
+            match &mut object.kind {
+                object::Kind::Process { exit_code, .. }
+                | object::Kind::Thread { exit_code, .. } => *exit_code = Some(code),
+                _ => {}
+            }
+        }
+        objects.release(id);
     }
 }
 
@@ -573,6 +667,14 @@ pub fn spawn(
         },
         None,
     );
+    // A Win32 program's DOS program takes the foreground as it starts;
+    // a Win16 task's runs before the task goes on, as on main.
+    let (queue, window) = if from_task {
+        (0, 0)
+    } else {
+        super::user32::input::dos_program_starts(cpu)
+    };
+    let win32 = &mut cpu.bus.win32;
     win32.dosvm.pending = Some(Session {
         path: path.to_string(),
         process,
@@ -582,6 +684,8 @@ pub fn spawn(
         directory: crate::savestate::Since(start.directory.clone()),
         dpmi_kb: crate::savestate::Since(start.dpmi_kb as u32),
         from_task: crate::savestate::Since(from_task),
+        foreground: crate::savestate::Since(queue),
+        foreground_window: crate::savestate::Since(window),
         ..Session::default()
     });
     cpu.bus.log_string(&format!(
@@ -769,8 +873,8 @@ fn start(cpu: &mut Cpu, mut session: Session) {
         super::user32::paint::leave_desktop(cpu);
     } else if super::ddraw::owns_display(cpu) && !cpu.bus.win32.raw_vga_shown() {
         // A program that showed no window has the screen in a mode that
-        // DirectDraw or Glide set, which comes back when the DOS program
-        // ends (`ddraw::mode_again`).
+        // DirectDraw or Glide set, which it hasn't given up yet
+        // (`ddraw::after_dos_program`).
         super::screen::set_text_mode(cpu);
     }
     session.psp = cpu.current_psp;
@@ -831,6 +935,17 @@ pub fn discard_pending(cpu: &mut Cpu) {
     for id in [session.process, session.thread] {
         objects.release(id);
     }
+    give_foreground_back(cpu, &session);
+}
+
+/// The foreground that the DOS program took goes back
+/// (`user32::input::dos_program_ended`).
+fn give_foreground_back(cpu: &mut Cpu, session: &Session) {
+    give_back(cpu, (*session.foreground, *session.foreground_window));
+}
+
+fn give_back(cpu: &mut Cpu, taken: (u32, u32)) {
+    super::user32::input::dos_program_ended(cpu, taken);
 }
 
 /// DOS's EXEC of the DOS program returned, with the real-mode context
@@ -841,6 +956,7 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
     let Some(session) = cpu.bus.win32.dosvm.running.take() else {
         return;
     };
+    let taken = (*session.foreground, *session.foreground_window);
     let code = if rm.eflags & CpuFlags::CF.bits() != 0 {
         cpu.bus.log_string(&format!(
             "[W32] {} can't start: DOS error {:X}",
@@ -872,16 +988,7 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         ));
     }
     cpu.bus.set_a20(true);
-    let objects = &mut cpu.bus.win32.objects;
-    for id in [session.process, session.thread] {
-        if let Some(object) = objects.get_mut(id)
-            && let object::Kind::Process { exit_code, .. } | object::Kind::Thread { exit_code, .. } =
-                &mut object.kind
-        {
-            *exit_code = Some(code);
-        }
-        objects.release(id);
-    }
+    set_exit_codes(cpu, (session.process, session.thread), code);
     // The program outlived the Windows programs: there is nothing to go
     // back to.
     if cpu.bus.win32.processes.is_empty() {
@@ -894,11 +1001,12 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
     // The screen's painting reaches the programs' memory through their
     // page tables.
     cpu.bus.guest_paging = Some(cpu.guest_paging(true));
-    super::ddraw::mode_again(cpu);
+    super::ddraw::after_dos_program(cpu);
     if session.desktop {
         super::user32::paint::ensure_desktop(cpu);
     }
     cpu.bus.guest_paging = None;
+    give_back(cpu, taken);
     // The next program that waits may be due (`start_time`).
     if !cpu.bus.win32.dosvm.waiting.is_empty() {
         cpu.bus.reschedule_timers();
@@ -920,6 +1028,9 @@ crate::state_fields!(Session {
     dpmi_kb,
     due,
     from_task,
+    suspended,
+    foreground,
+    foreground_window,
 });
 crate::state_fields!(Machine {
     fpu,

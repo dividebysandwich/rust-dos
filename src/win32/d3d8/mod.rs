@@ -667,6 +667,7 @@ const fn d3derr(code: u32) -> u32 {
 pub const D3DERR_UNSUPPORTEDCOLOROPERATION: u32 = d3derr(2073);
 pub const D3DERR_UNSUPPORTEDALPHAOPERATION: u32 = d3derr(2075);
 pub const D3DERR_TOOMANYOPERATIONS: u32 = d3derr(2077);
+pub const D3DERR_DRIVERINTERNALERROR: u32 = d3derr(2087);
 pub const D3DERR_NOTFOUND: u32 = d3derr(2150);
 pub const D3DERR_MOREDATA: u32 = d3derr(2151);
 pub const D3DERR_DEVICELOST: u32 = d3derr(2152);

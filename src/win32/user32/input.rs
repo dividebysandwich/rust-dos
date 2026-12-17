@@ -1512,6 +1512,11 @@ const EV_ACTIVATE: u32 = 1;
 const EV_SELECT: u32 = 2;
 const EV_DEACTIVATE: u32 = 3;
 const EV_RESTORE: u32 = 4;
+/// The foreground came back to the queue after a DOS program that took
+/// it (`dos_program_ended`): its window is activated, and then restored
+/// if it is minimized (`EV_TASKBAR_RESTORE`).
+const EV_RETURN: u32 = 5;
+const EV_TASKBAR_RESTORE: u32 = 6;
 
 /// The input queue the tasks of the Win16 process share.
 const WIN16_QUEUE: u32 = u32::MAX;
@@ -1829,6 +1834,56 @@ fn post_activation(cpu: &mut Cpu, queue: u32, kind: u32, hwnd: u32, other: u32) 
     crate::win32::thread::wake(cpu);
 }
 
+/// A Windows program started a DOS program, which takes the foreground,
+/// as its window does on Windows 98 SE: the queue in the foreground
+/// loses it (`EV_DEACTIVATE`), and a full-screen DirectDraw or Direct3D 8
+/// program there gives the screen back to the desktop's mode and is
+/// minimized (`ddraw::directdraw::app_step`;
+/// fixtures/probe-dos-child-suspended, `dosscr.c`). The queue and its
+/// active window, which `dos_program_ended` gives the foreground back
+/// to, or zeros if no queue had it.
+pub fn dos_program_starts(cpu: &mut Cpu) -> (u32, u32) {
+    let state = user(cpu);
+    let from = state.input.foreground;
+    if from == 0 {
+        return (0, 0);
+    }
+    let active = state.activation(from).active;
+    state.input.foreground = 0;
+    post_activation(cpu, from, EV_DEACTIVATE, 0, 0);
+    (from, active)
+}
+
+/// The DOS program that took the foreground from the queue `queue`
+/// (`dos_program_starts`) ended: unless another took the foreground
+/// meanwhile, the queue has it again and `hwnd` is activated, minimized
+/// if it was, without WM_ACTIVATEAPP, as on Windows 98 SE.
+pub fn dos_program_ended(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
+    let state = user(cpu);
+    if queue == 0 || state.input.foreground != 0 || !state.is_window(hwnd) {
+        return;
+    }
+    state.input.foreground = queue;
+    post_activation(cpu, queue, EV_RETURN, hwnd, 0);
+}
+
+/// The one step after a DOS program that Windows 98 SE leaves to the
+/// player: a window that the DOS program had minimized
+/// (`dos_program_starts`) stays minimized there when the program ends,
+/// until the player restores it from the taskbar, which sets its mode
+/// again. The built-in Windows has no taskbar, so it restores the window
+/// itself, with ShowWindow(SW_RESTORE). A taskbar would take the place
+/// of this.
+fn taskbar_restore(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
+    let state = user(cpu);
+    let minimized = state.window(hwnd).is_some_and(|w| w.style & WS_MINIMIZE != 0);
+    if !minimized {
+        return None;
+    }
+    let args = [hwnd, window::SW_RESTORE];
+    Some(Next::call(address_of(cpu, "ShowWindow"), &args, step))
+}
+
 /// What the queue `queue` was still to do about the foreground isn't
 /// done: its thread does it now, or it has gone stale.
 fn cancel_activation(state: &mut State, queue: u32) {
@@ -1854,6 +1909,14 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
             let args = [hwnd, flags, other];
             Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
         }
+        EV_RETURN if foreground && state.is_window(hwnd) => {
+            // The restore comes when the thread next looks for messages,
+            // once the activation is done.
+            state.queue_mut(tid).activation = [EV_TASKBAR_RESTORE, hwnd, 0, queue];
+            let args = [hwnd, F_SWITCHED, other];
+            Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
+        }
+        EV_TASKBAR_RESTORE if foreground => taskbar_restore(cpu, hwnd, step),
         EV_DEACTIVATE if !foreground => Some(Next::call(
             address_of(cpu, "DeactivateQueue"),
             &[other],

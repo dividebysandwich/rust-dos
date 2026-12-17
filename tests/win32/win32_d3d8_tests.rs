@@ -1956,131 +1956,367 @@ fn a_toadforce_reports_its_own_identity_or_its_preset() {
     }
 }
 
-/// A full-screen Direct3D 8 program that starts the DOS program C:\\D.COM
-/// and sleeps, so that it runs: the device is lost after it, until Reset
-/// (Microsoft's Direct3D 9 documentation, "Lost Devices" and
-/// "IDirect3DDevice9::TestCooperativeLevel"). Every call succeeded after
-/// the DOS program, so nothing told the program to reset the device, and
-/// the screen stayed black in text mode.
-#[test]
-fn a_direct3d_8_device_is_lost_after_a_dos_program() {
-    const KERNEL32: (&str, &[&str]) = ("KERNEL32.DLL", &["CreateProcessA", "Sleep"]);
-    const DEV_TEST_COOPERATIVE_LEVEL: u32 = 3;
-    const DEV_RESET: u32 = 14;
-    const DEV_PRESENT: u32 = 15;
-    const DEV_GET_BACK_BUFFER: u32 = 16;
-    const DEV_CLEAR: u32 = 36;
-    const RELEASE: u32 = 2;
-    const SURFACE_LOCK_RECT: u32 = 9;
-    const SURFACE_UNLOCK_RECT: u32 = 10;
-    const D3DCLEAR_TARGET: u32 = 1;
-    const D3DPRESENTFLAG_LOCKABLE_BACKBUFFER: u32 = 1;
-    const D3DERR_DEVICELOST: u32 = 0x8876_0868;
-    const D3DERR_DEVICENOTRESET: u32 = 0x8876_0869;
-    const LINE: u32 = 0x800;
-    const STARTUP: u32 = 0x810;
-    const PROCESS: u32 = 0x860;
-    const BACK: u32 = 0x880;
-    const LOCKED_RECT: u32 = 0x884;
-    const PIXEL: u32 = 0x890;
+/// The imports of the programs below that start a DOS program, in this
+/// order: USER32's, DDRAW's or D3D8's, KERNEL32's.
+const DOS_USER32: (&str, &[&str]) = (
+    "USER32.DLL",
+    &[
+        "CreateWindowExA",
+        "PeekMessageA",
+        "IsIconic",
+        "ChangeDisplaySettingsA",
+        "DispatchMessageA",
+    ],
+);
+const DOS_KERNEL32: (&str, &[&str]) = ("KERNEL32.DLL", &["CreateProcessA", "Sleep"]);
+const DOS_PEEK: usize = 1;
+const DOS_IS_ICONIC: usize = 2;
+const DOS_CHANGE_DISPLAY: usize = 3;
+const DOS_DISPATCH: usize = 4;
+/// The second DLL's one import.
+const DOS_CREATE: usize = 5;
+const DOS_CREATE_PROCESS: usize = 6;
+const DOS_SLEEP: usize = 7;
+// The data of the programs that start a DOS program.
+const DOS_LINE: u32 = 0x800;
+const DOS_STARTUP: u32 = 0x810;
+const DOS_PROCESS: u32 = 0x860;
+const DOS_MSG: u32 = 0x880;
+const DOS_OUT: u32 = 0x8A0;
+const DOS_DEVMODE: u32 = 0x900;
+
+/// The data of a program that starts C:\D.COM, with a window class.
+fn dos_data() -> Vec<u8> {
     let mut d = vec![0u8; DATA_SIZE];
     d[CLASS as usize..CLASS as usize + 7].copy_from_slice(b"Static\0");
-    d[LINE as usize..LINE as usize + 9].copy_from_slice(b"C:\\D.COM\0");
-    put32(&mut d, STARTUP, 68);
-    for (i, v) in [640, 480, D3DFMT_R5G6B5, 1, 0, D3DSWAPEFFECT_DISCARD]
-        .into_iter()
-        .enumerate()
-    {
-        put32(&mut d, PRESENT + 4 * i as u32, v);
+    d[DOS_LINE as usize..DOS_LINE as usize + 9].copy_from_slice(b"C:\\D.COM\0");
+    put32(&mut d, DOS_STARTUP, 68);
+    d
+}
+
+/// A popup the screen's size, its handle at HWND.
+fn dos_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    let mut window = [Arg::I(0); 12];
+    window[1] = Arg::At(CLASS);
+    window[2] = Arg::At(CLASS);
+    window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
+    window[6] = Arg::I(640);
+    window[7] = Arg::I(480);
+    window[10] = Arg::I(0x40_0000);
+    c.api(a, l, CREATE_WINDOW, &window)?;
+    a.mov(dword_ptr(l.at(HWND)), eax)
+}
+
+/// CreateProcessA of C:\D.COM, then four looks for messages, which
+/// take the deactivation that its start gives the program's window.
+fn dos_start(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    let mut child = [Arg::I(0); 10];
+    child[1] = Arg::At(DOS_LINE);
+    child[8] = Arg::At(DOS_STARTUP);
+    child[9] = Arg::At(DOS_PROCESS);
+    c.api(a, l, DOS_CREATE_PROCESS, &child)?;
+    dos_messages(a, l, c)
+}
+
+/// Four looks for messages (PeekMessageA with PM_REMOVE), each message
+/// dispatched.
+fn dos_messages(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    for _ in 0..4 {
+        let peek = [Arg::At(DOS_MSG), Arg::I(0), Arg::I(0), Arg::I(0), Arg::I(1)];
+        c.api(a, l, DOS_PEEK, &peek)?;
+        let mut none = a.create_label();
+        a.test(eax, eax)?;
+        a.jz(none)?;
+        a.push(l.at(DOS_MSG) as i32)?;
+        a.call(l.import(DOS_DISPATCH))?;
+        a.set_label(&mut none)?;
     }
-    put32(&mut d, PRESENT + 40, D3DPRESENTFLAG_LOCKABLE_BACKBUFFER);
-    let (exe, data) = program(&[USER32, D3D8, KERNEL32], &d, |a, l| {
-        let mut c = Calls { next: 0 };
-        let mut window = [Arg::I(0); 12];
-        window[1] = Arg::At(CLASS);
-        window[2] = Arg::At(CLASS);
-        window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
-        window[6] = Arg::I(640);
-        window[7] = Arg::I(480);
-        window[10] = Arg::I(0x40_0000);
-        c.api(a, l, CREATE_WINDOW, &window)?;
-        a.mov(dword_ptr(l.at(HWND)), eax)?;
-        a.mov(dword_ptr(l.at(PRESENT + 24)), eax)?;
-        c.api(a, l, DIRECT3D_CREATE8, &[Arg::I(D3D_SDK_VERSION)])?;
-        a.mov(dword_ptr(l.at(D3D)), eax)?;
-        let create = [
-            Arg::I(0),
-            Arg::I(D3DDEVTYPE_HAL),
-            Arg::Val(HWND),
-            Arg::I(D3DCREATE_SOFTWARE_VERTEXPROCESSING),
-            Arg::At(PRESENT),
-            Arg::At(DEVICE),
-        ];
-        c.com(a, l, D3D, D3D8_CREATE_DEVICE, &create)?;
-        let clear = |a: &mut CodeAssembler, c: &mut Calls, color: u32| {
-            let mut args = [Arg::I(0); 6];
-            args[2] = Arg::I(D3DCLEAR_TARGET);
-            args[3] = Arg::I(color);
-            c.com(a, l, DEVICE, DEV_CLEAR, &args)
-        };
-        // LockRect and UnlockRect of the back buffer, whose first pixel
-        // is left at PIXEL.
-        let lock = |a: &mut CodeAssembler, c: &mut Calls| {
-            let back = [Arg::I(0), Arg::I(0), Arg::At(BACK)];
-            c.com(a, l, DEVICE, DEV_GET_BACK_BUFFER, &back)?;
-            let rect = [Arg::At(LOCKED_RECT), Arg::I(0), Arg::I(0)];
-            c.com(a, l, BACK, SURFACE_LOCK_RECT, &rect)?;
-            a.mov(eax, dword_ptr(l.at(LOCKED_RECT + 4)))?;
-            a.movzx(eax, word_ptr(eax))?;
-            a.mov(dword_ptr(l.at(PIXEL)), eax)?;
-            c.com(a, l, BACK, SURFACE_UNLOCK_RECT, &[])?;
-            c.com(a, l, BACK, RELEASE, &[])
-        };
-        let present = [Arg::I(0); 4];
-        clear(a, &mut c, 0xFFFF_0000)?;
-        c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
-        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
-        let mut child = [Arg::I(0); 10];
-        child[1] = Arg::At(LINE);
-        child[8] = Arg::At(STARTUP);
-        child[9] = Arg::At(PROCESS);
-        c.api(a, l, 2, &child)?;
-        c.api(a, l, 3, &[Arg::I(10)])?;
-        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
-        clear(a, &mut c, 0xFFFF_0000)?;
-        lock(a, &mut c)?;
-        c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
-        c.com(a, l, DEVICE, DEV_RESET, &[Arg::At(PRESENT)])?;
-        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
-        clear(a, &mut c, 0xFF00_FF00)?;
-        lock(a, &mut c)?;
-        c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
-        finish(a, l)
-    });
-    let mut cpu = machine("d3d8_dos_child", exe);
+    Ok(())
+}
+
+/// A machine for a program that starts C:\D.COM, which ends at once.
+fn dos_machine(test: &str, exe: Vec<u8>) -> Box<rust_dos::cpu::Cpu> {
+    let cpu = machine(test, exe);
     // mov ax,4C05h; int 21h
     let child = [0xB8, 0x05, 0x4C, 0xCD, 0x21];
-    std::fs::write("target/test_win32_d3d/d3d8_dos_child/D.COM", child).unwrap();
-    run_until_done(&mut cpu, data);
-    let r = results(&cpu, data, 23);
-    // The last Present's picture is on the screen a frame later.
+    std::fs::write(format!("target/test_win32_d3d/{test}/D.COM"), child).unwrap();
+    cpu
+}
+
+/// The screen's size and the colour of its middle pixel, a frame after
+/// the program's last Present.
+fn dos_screen(cpu: &mut rust_dos::cpu::Cpu) -> ((u32, u32), Vec<u8>) {
     for _ in 0..40 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
-        rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
+        rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
     }
     cpu.bus.sync_display();
     let (w, h) = rust_dos::video::frame_size(&cpu.bus);
     let mut frame = rust_dos::video::Frame::new(w, h);
     rust_dos::video::render_screen(&mut frame, &cpu.bus);
     let middle = (h / 2 * w + w / 2) as usize * 4;
-    let shown = ((w, h), frame.rgba[middle..middle + 3].to_vec());
-    assert_eq!(r[2..6], [0; 4], "CreateDevice to TestCooperativeLevel");
+    ((w, h), frame.rgba[middle..middle + 3].to_vec())
+}
+
+const DEV_TEST_COOPERATIVE_LEVEL: u32 = 3;
+const DEV_RESET: u32 = 14;
+const DEV_VALIDATE_DEVICE: u32 = 64;
+const D3DCLEAR_TARGET: u32 = 1;
+const D3DERR_DEVICELOST: u32 = 0x8876_0868;
+const D3DERR_DEVICENOTRESET: u32 = 0x8876_0869;
+const D3DERR_DRIVERINTERNALERROR: u32 = 0x8876_0827;
+
+/// A Direct3D 8 device for the window at HWND, from the parameters at
+/// PRESENT.
+fn dos_device(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(l.at(HWND)))?;
+    a.mov(dword_ptr(l.at(PRESENT + 24)), eax)?;
+    c.api(a, l, DOS_CREATE, &[Arg::I(D3D_SDK_VERSION)])?;
+    a.mov(dword_ptr(l.at(D3D)), eax)?;
+    let create = [
+        Arg::I(0),
+        Arg::I(D3DDEVTYPE_HAL),
+        Arg::Val(HWND),
+        Arg::I(D3DCREATE_SOFTWARE_VERTEXPROCESSING),
+        Arg::At(PRESENT),
+        Arg::At(DEVICE),
+    ];
+    c.com(a, l, D3D, D3D8_CREATE_DEVICE, &create)
+}
+
+fn dos_clear(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    color: u32,
+) -> Result<(), IcedError> {
+    let mut args = [Arg::I(0); 6];
+    args[2] = Arg::I(D3DCLEAR_TARGET);
+    args[3] = Arg::I(color);
+    c.com(a, l, DEVICE, DEV_CLEAR, &args)
+}
+
+fn dos_present(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    c.com(a, l, DEVICE, DEV_PRESENT, &[Arg::I(0); 4])
+}
+
+/// A full-screen Direct3D 8 program that starts the DOS program C:\D.COM.
+/// Each stage is checked against Windows 98 SE with DirectX 8.0a on a
+/// Voodoo3 (fixtures/probe-dos-child-suspended, `dosscr.c`, cases C and
+/// D). The DOS program takes the activation: the window is minimized and
+/// the device lost, TestCooperativeLevel and Present give
+/// D3DERR_DEVICELOST, Clear succeeds and ValidateDevice fails, also after
+/// the program has ended, while the window stays minimized. Once the
+/// window is restored, which the built-in Windows does in the place of
+/// the player's click on the taskbar, TestCooperativeLevel gives
+/// D3DERR_DEVICENOTRESET, and after Reset the program's picture is on the
+/// screen again. On main every call succeeded after the DOS program and
+/// the screen stayed black in text mode.
+#[test]
+fn a_direct3d_8_device_is_lost_after_a_dos_program() {
+    let mut d = dos_data();
+    for (i, v) in [640, 480, D3DFMT_R5G6B5, 1, 0, D3DSWAPEFFECT_DISCARD]
+        .into_iter()
+        .enumerate()
+    {
+        put32(&mut d, PRESENT + 4 * i as u32, v);
+    }
+    let imports = [DOS_USER32, D3D8, DOS_KERNEL32];
+    let (exe, data) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        dos_window(a, l, &mut c)?;
+        dos_device(a, l, &mut c)?;
+        dos_clear(a, l, &mut c, 0xFFFF_0000)?;
+        dos_present(a, l, &mut c)?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        // 6: CreateProcessA, 7 to 10: the looks for messages.
+        dos_start(a, l, &mut c)?;
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        // 13: the DOS program runs, and ends.
+        c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        dos_clear(a, l, &mut c, 0xFFFF_0000)?;
+        dos_present(a, l, &mut c)?;
+        c.com(a, l, DEVICE, DEV_VALIDATE_DEVICE, &[Arg::At(DOS_OUT)])?;
+        // 18 to 21: the activation comes back, and the window's restore.
+        dos_messages(a, l, &mut c)?;
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        c.com(a, l, DEVICE, DEV_RESET, &[Arg::At(PRESENT)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        dos_clear(a, l, &mut c, 0xFF00_FF00)?;
+        dos_present(a, l, &mut c)?;
+        finish(a, l)
+    });
+    let mut cpu = dos_machine("d3d8_dos_child", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 28);
+    let shown = dos_screen(&mut cpu);
+    assert_eq!(
+        r[2..6],
+        [0; 4],
+        "CreateDevice to TestCooperativeLevel: {r:X?}"
+    );
     assert_eq!(r[6], 1, "CreateProcessA");
-    assert_eq!(r[8], D3DERR_DEVICENOTRESET, "{shown:?}: {r:X?}");
-    assert_eq!(r[9..13], [0; 4], "Clear to UnlockRect of a lost device: {r:X?}");
-    assert_eq!(r[14], D3DERR_DEVICELOST, "Present of a lost device");
-    assert_eq!(r[15..21], [0; 6], "Reset to UnlockRect: {r:X?}");
-    assert_eq!(r[22], 0, "Present: {r:X?}");
-    assert_eq!(peek(&cpu, data + PIXEL), 0x07E0, "green");
+    assert_eq!(r[11], 1, "minimized as the DOS program starts: {r:X?}");
+    assert_eq!(r[12], D3DERR_DEVICELOST, "while it runs: {r:X?}");
+    assert_eq!(r[14], D3DERR_DEVICELOST, "after it: {r:X?}");
+    assert_eq!(r[15], 0, "Clear of a lost device");
+    assert_eq!(r[16], D3DERR_DEVICELOST, "Present of a lost device");
+    assert_eq!(
+        r[17], D3DERR_DRIVERINTERNALERROR,
+        "ValidateDevice of a lost device"
+    );
+    assert_eq!(r[22], 0, "restored: {r:X?}");
+    assert_eq!(r[23], D3DERR_DEVICENOTRESET, "once restored: {r:X?}");
+    assert_eq!(r[24..28], [0; 4], "Reset to Present: {r:X?}");
     assert_eq!(shown, ((640, 480), vec![0, 255, 0]), "the picture");
+}
+
+/// A windowed Direct3D 8 device isn't lost while a DOS program runs, and
+/// is lost, with D3DERR_DEVICENOTRESET, after ChangeDisplaySettings, as
+/// on Windows 98 SE with DirectX 8.0a (fixtures/probe-dos-child-suspended,
+/// `dosscr.c`, cases E and F, and the change of the display after them).
+#[test]
+fn a_windowed_direct3d_8_device_is_lost_only_after_a_change_of_the_display() {
+    const D3DSWAPEFFECT_COPY: u32 = 3;
+    const DM_BITSPERPEL: u32 = 0x4_0000;
+    const DM_PELSWIDTH: u32 = 0x8_0000;
+    const DM_PELSHEIGHT: u32 = 0x10_0000;
+    const MODE_640: u32 = DOS_DEVMODE + 0x100;
+    let mut d = dos_data();
+    let params = [320, 240, D3DFMT_R5G6B5, 1, 0, D3DSWAPEFFECT_COPY, 0, 1];
+    for (i, v) in params.into_iter().enumerate() {
+        put32(&mut d, PRESENT + 4 * i as u32, v);
+    }
+    // DEVMODEAs of 800x600 and 640x480 at 16 bits.
+    for (at, w, h) in [(DOS_DEVMODE, 800, 600), (MODE_640, 640, 480)] {
+        put32(&mut d, at + 36, 156);
+        let fields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
+        put32(&mut d, at + 40, fields);
+        put32(&mut d, at + 104, 16);
+        put32(&mut d, at + 108, w);
+        put32(&mut d, at + 112, h);
+    }
+    let imports = [DOS_USER32, D3D8, DOS_KERNEL32];
+    let (exe, data) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut window = [Arg::I(0); 12];
+        window[1] = Arg::At(CLASS);
+        window[2] = Arg::At(CLASS);
+        window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
+        window[4] = Arg::I(40);
+        window[5] = Arg::I(40);
+        window[6] = Arg::I(320);
+        window[7] = Arg::I(240);
+        window[10] = Arg::I(0x40_0000);
+        c.api(a, l, CREATE_WINDOW, &window)?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        // 1: the desktop at 800x600x16, as in the probe.
+        c.api(a, l, DOS_CHANGE_DISPLAY, &[Arg::At(DOS_DEVMODE), Arg::I(0)])?;
+        dos_device(a, l, &mut c)?;
+        // 4: CreateProcessA, 5 to 8: the looks for messages, 9: Sleep.
+        dos_start(a, l, &mut c)?;
+        c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
+        dos_messages(a, l, &mut c)?;
+        // 14
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        dos_clear(a, l, &mut c, 0xFFFF_0000)?;
+        dos_present(a, l, &mut c)?;
+        c.api(a, l, DOS_CHANGE_DISPLAY, &[Arg::At(MODE_640), Arg::I(0)])?;
+        // 18
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        dos_present(a, l, &mut c)?;
+        c.com(a, l, DEVICE, DEV_RESET, &[Arg::At(PRESENT)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = dos_machine("d3d8_windowed_dos_child", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 22);
+    assert_eq!(r[1], 0, "ChangeDisplaySettings (DISP_CHANGE_SUCCESSFUL)");
+    assert_eq!(r[3], 0, "CreateDevice: {r:X?}");
+    assert_eq!(r[4], 1, "CreateProcessA");
+    assert_eq!(r[14..17], [0; 3], "after the DOS program: {r:X?}");
+    assert_eq!(r[17], 0, "ChangeDisplaySettings");
+    assert_eq!(r[18], D3DERR_DEVICENOTRESET, "after it: {r:X?}");
+    assert_eq!(r[19], D3DERR_DEVICELOST, "Present after it: {r:X?}");
+    assert_eq!(r[20..22], [0; 2], "Reset: {r:X?}");
+}
+
+/// A full-screen DirectDraw program that starts the DOS program C:\D.COM,
+/// checked against Windows 98 SE on an S3 ViRGE and a Voodoo3
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`, cases A and B). The
+/// DOS program takes the activation: the window is minimized, its
+/// surfaces are lost, and Restore gives DDERR_WRONGMODE while it stays
+/// minimized, also after the program has ended. Once the window is
+/// restored, which the built-in Windows does in the place of the
+/// player's click on the taskbar, Restore succeeds. On main the screen
+/// stayed in text mode and the surfaces were never lost.
+#[test]
+fn a_directdraw_program_is_minimized_by_a_dos_program() {
+    const DDRAW: (&str, &[&str]) = ("DDRAW.DLL", &["DirectDrawCreate"]);
+    const DD: u32 = D3D;
+    const PRIMARY: u32 = DEVICE;
+    const DD_CREATE_SURFACE: u32 = 6;
+    const DD_SET_COOPERATIVE_LEVEL: u32 = 20;
+    const DD_SET_DISPLAY_MODE: u32 = 21;
+    const S_IS_LOST: u32 = 24;
+    const S_RESTORE: u32 = 27;
+    const DDSD: u32 = 0x400;
+    const DDSERR_SURFACELOST: u32 = 0x8876_01C2;
+    const DDERR_WRONGMODE: u32 = 0x8876_024B;
+    let mut d = dos_data();
+    // A primary surface's DDSURFACEDESC: DDSD_CAPS, DDSCAPS_PRIMARYSURFACE.
+    put32(&mut d, DDSD, 108);
+    put32(&mut d, DDSD + 4, 1);
+    put32(&mut d, DDSD + 104, 0x200);
+    let imports = [DOS_USER32, DDRAW, DOS_KERNEL32];
+    let (exe, data) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        dos_window(a, l, &mut c)?;
+        c.api(a, l, DOS_CREATE, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+        let level = [Arg::Val(HWND), Arg::I(0x11)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        c.com(
+            a,
+            l,
+            DD,
+            DD_SET_DISPLAY_MODE,
+            &[Arg::I(640), Arg::I(480), Arg::I(16)],
+        )?;
+        let create = [Arg::At(DDSD), Arg::At(PRIMARY), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        // 5: CreateProcessA, 6 to 9: the looks for messages.
+        dos_start(a, l, &mut c)?;
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, PRIMARY, S_IS_LOST, &[])?;
+        c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
+        // 13
+        c.com(a, l, PRIMARY, S_RESTORE, &[])?;
+        dos_messages(a, l, &mut c)?;
+        // 18
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, PRIMARY, S_RESTORE, &[])?;
+        c.com(a, l, PRIMARY, S_IS_LOST, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = dos_machine("ddraw_dos_child", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 21);
+    assert_eq!(r[1..5], [0; 4], "DirectDrawCreate to CreateSurface: {r:X?}");
+    assert_eq!(r[5], 1, "CreateProcessA");
+    assert_eq!(r[10], 1, "minimized as the DOS program starts: {r:X?}");
+    assert_eq!(r[11], DDSERR_SURFACELOST, "while it runs: {r:X?}");
+    assert_eq!(
+        r[13], DDERR_WRONGMODE,
+        "Restore after it, minimized: {r:X?}"
+    );
+    assert_eq!(r[18], 0, "restored: {r:X?}");
+    assert_eq!(
+        r[19..21],
+        [0; 2],
+        "Restore and IsLost once restored: {r:X?}"
+    );
 }

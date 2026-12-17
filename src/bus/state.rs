@@ -1510,7 +1510,7 @@ mod tests {
         (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
         (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
-        (197, 0xBE82_0516_B9B6_112A), // DOS programs that wait to start
+        (197, 0xB6EB_B944_80DB_D7D0), // DOS programs that wait to start
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

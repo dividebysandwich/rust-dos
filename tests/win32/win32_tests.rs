@@ -6742,6 +6742,113 @@ fn a_dos_program_on_a_slow_cd_starts_after_its_caller_goes_on() {
     assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
 }
 
+/// What a Win32 program gets from the handles of its DOS program on
+/// Windows 98 SE (fixtures/probe-dos-child-suspended, `dosmore.c`). Before
+/// the program has run: ResumeThread gives -1 and leaves the last error,
+/// SuspendThread then gives 0 and ResumeThread 1 (cases N to P), and
+/// WaitForInputIdle with a timeout of 0 gives WAIT_TIMEOUT (W). After its
+/// end the thread's exit code is FFFFFFFFh (N to Z). TerminateProcess
+/// succeeds, and the process ends with the code it gives (X). Each check
+/// sets a bit of the exit code, so FFh. On main the program had ended
+/// inside CreateProcessA, so ResumeThread and SuspendThread failed with
+/// ERROR_INVALID_HANDLE, WaitForInputIdle and TerminateProcess failed,
+/// and the thread had the program's exit code.
+#[test]
+fn a_dos_programs_handles_before_it_runs() {
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "GetExitCodeThread",
+        "ResumeThread",
+        "SuspendThread",
+        "TerminateProcess",
+        "SetLastError",
+        "GetLastError",
+        "ExitProcess",
+    ];
+    let user: &[&str] = &["WaitForInputIdle"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("USER32.DLL", user)];
+    // The command lines at 0 and 0x20, STARTUPINFO at 0x40,
+    // PROCESS_INFORMATION at 0x90 and 0xA0, an exit code at 0xB0.
+    let mut data = b"C:\\MARK.COM X".to_vec();
+    data.resize(0x20, 0);
+    data.extend_from_slice(b"C:\\MARK.COM Y");
+    data.resize(0xC0, 0);
+    data[0x40] = 68;
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let start = |a: &mut CodeAssembler, line: u32, info: u32| {
+            let (line, info) = (l.at(line) as i32, l.at(info) as i32);
+            push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, l.at(0x40) as i32, info])?;
+            a.call(f("CreateProcessA"))
+        };
+        // Sets bit `bit` of ebx if eax is `value`.
+        let check = |a: &mut CodeAssembler, value: i32, bit: u32| {
+            a.cmp(eax, value)?;
+            a.sete(cl)?;
+            a.movzx(ecx, cl)?;
+            a.shl(ecx, bit)?;
+            a.or(ebx, ecx)
+        };
+        a.xor(ebx, ebx)?;
+        start(a, 0, 0x90)?;
+        a.push(0x5EED)?;
+        a.call(f("SetLastError"))?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("ResumeThread"))?;
+        check(a, -1, 0)?;
+        a.call(f("GetLastError"))?;
+        check(a, 0x5EED, 1)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("SuspendThread"))?;
+        check(a, 0, 2)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("ResumeThread"))?;
+        check(a, 1, 3)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(l.import(names.len()))?;
+        check(a, 0x102, 4)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xB0) as i32)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("GetExitCodeThread"))?;
+        a.mov(eax, dword_ptr(l.at(0xB0)))?;
+        check(a, -1, 5)?;
+        start(a, 0x20, 0xA0)?;
+        a.push(7)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("TerminateProcess"))?;
+        check(a, 1, 6)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xB0) as i32)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.mov(eax, dword_ptr(l.at(0xB0)))?;
+        check(a, 7, 7)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_handles", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xFF, "{:08b}", cpu.errorlevel);
+    // The program that was terminated never ran.
+    assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+}
+
 /// How `dos_child_poller` looks for its DOS program's end.
 #[derive(Clone, Copy, Debug)]
 enum Poll {

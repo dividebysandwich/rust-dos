@@ -762,6 +762,12 @@ const APP_LP: usize = 7;
 /// desktop's size; once the focus window is restored and active again,
 /// the device window is shown, and the focus window keeps the place the
 /// program gave it (`fixtures/probe-ddraw-device-window`).
+///
+/// A full-screen Direct3D 8 device's focus window is minimized too,
+/// though the device sets its level with DDSCL_NOWINDOWCHANGES, and is
+/// left where it is on its return: Windows 98 SE with DirectX 8.0a
+/// minimizes it when a DOS program takes the activation
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`).
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{
         HWND_TOPMOST, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
@@ -770,6 +776,7 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let hwnd = t.var(1);
     let id = t.var(APP_ID);
     let moves = ddraw(cpu, id).is_some_and(|d| d.level & DDSCL_NOWINDOWCHANGES == 0);
+    let minimizes = moves || crate::win32::d3d8::device::full_screen_on(cpu, id);
     let deliver = |cpu: &Cpu, t: &Task, next: u16| {
         let args = [
             t.var(APP_PROC),
@@ -785,7 +792,7 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if let Some(d) = ddraw(cpu, id) {
                 *d.deactivated = true;
             }
-            let window = if moves { "minimized" } else { "kept" };
+            let window = if minimizes { "minimized" } else { "kept" };
             cpu.bus.log_string(&format!(
                 "[DDRAW] Window {hwnd:08X} of exclusive mode lost the activation: \
                  the desktop's mode back, the window {window}"
@@ -796,7 +803,7 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 crate::win32::gdi32::palette::show_system_palette(cpu);
                 user32::paint::redraw_screen(cpu);
             }
-            if !moves || !cpu.bus.win32.user.is_window(hwnd) {
+            if !minimizes || !cpu.bus.win32.user.is_window(hwnd) {
                 return deliver(cpu, t, 2);
             }
             Next::call(
