@@ -13,6 +13,10 @@
 #include <ddraw.h>
 #include <d3d.h>
 
+#ifndef LOG
+#define LOG "C:\\PRB\\DDMIP.TXT"
+#endif
+
 static HANDLE log;
 static IDirectDraw *dd;
 static IDirectDraw4 *dd4;
@@ -858,7 +862,7 @@ void start(void)
     HWND hwnd;
     HRESULT hr;
     CreateDirectoryA("C:\\PRB", 0);
-    log = CreateFileA("C:\\PRB\\DDMIP.TXT", GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    log = CreateFileA(LOG, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
     hwnd = CreateWindowExA(0, "STATIC", "DDMIP", WS_POPUP, 0, 0, 64, 64, 0, 0, 0, 0);
     hr = create ? create(NULL, &dd, NULL) : E_FAIL;
     put("DirectDrawCreate %08X, DirectDrawCreateEx %s\r\n", hr, create_ex ? "there" : "not there");
@@ -876,8 +880,6 @@ void start(void)
         if (create_ex && SUCCEEDED(create_ex(NULL, (void **)&dd7, &IID_IDirectDraw7, NULL)))
             IDirectDraw7_SetCooperativeLevel(dd7, hwnd, DDSCL_NORMAL);
         newer();
-        /* Two mipmaps of one size, each under the other, are left out:
-           the second AddAttachedSurface never returned there. */
         longer(PLAIN);
         longer(TEX);
         longer(VID);

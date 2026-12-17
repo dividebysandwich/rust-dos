@@ -278,11 +278,7 @@ pub fn enum_attached_surfaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         108
     };
     let mut vars = vec![ATTACHED, callback, context, size, 0];
-    let attached = state(cpu)
-        .surface(id)
-        .map(|s| s.attached.clone())
-        .unwrap_or_default();
-    for (other, _) in attached {
+    for other in surface::attached_to(state(cpu), id) {
         let iface = super::iface(cpu, other, vtable);
         if iface != 0 {
             vars.push(iface);

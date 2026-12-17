@@ -22,6 +22,7 @@ use super::super::{
 use super::device::{self, HANDLE_TEXTURE};
 use super::{D3D_OK, D3DERR_TEXTURE_LOAD_FAILED, probe, read_dwords};
 use crate::cpu::Cpu;
+use crate::win32::com::E_NOTIMPL;
 use crate::win32::gdi32::Rect;
 
 /// The surface of the texture interface `this`.
@@ -90,6 +91,32 @@ fn level_under(st: &State, s: &Surface) -> Option<u32> {
                 && face(&l.caps) == face(&s.caps)
         })
     })
+}
+
+/// The surface `id` and the mipmap levels after it that halve each time
+/// and have its format, as a card's levels do. AddAttachedSurface
+/// attaches levels of any size up to the one above, and of any format.
+pub fn halving_levels(cpu: &mut Cpu, id: u32) -> Vec<u32> {
+    let mut levels = vec![id];
+    let top = state(cpu).surface(id);
+    let Some((mut w, mut h, format)) = top.map(|s| (s.width, s.height, s.format)) else {
+        return levels;
+    };
+    let mut at = id;
+    while (w > 1 || h > 1)
+        && let Some(next) = next_level(cpu, at)
+    {
+        (w, h) = ((w / 2).max(1), (h / 2).max(1));
+        let fits = state(cpu)
+            .surface(next)
+            .is_some_and(|l| (l.width, l.height) == (w, h) && l.format == format);
+        if !fits {
+            break;
+        }
+        levels.push(next);
+        at = next;
+    }
+    levels
 }
 
 /// What changes when AddAttachedSurface puts another level under the
@@ -220,9 +247,9 @@ fn format_name(s: &surface::Surface) -> String {
 }
 
 /// Log, the first time for each reason, that Load left the level `d`
-/// as it was instead of copying the rectangle `r` of `s` into it. The
-/// call still succeeds, as Wine's Load does: a game that goes on draws
-/// the level with what it held before, and the log says why.
+/// as it was instead of copying the rectangle `r` of `s` into it. A game
+/// that goes on draws the level with what it held before, and the log
+/// says why.
 fn unloaded(cpu: &mut Cpu, why: Unloaded, d: &surface::Surface, s: &surface::Surface, r: Rect) {
     let bit = 1 << why as u32;
     if state(cpu).load_logged & bit != 0 {
@@ -388,6 +415,17 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
         ) else {
             return Err(D3DERR_TEXTURE_LOAD_FAILED);
         };
+        // Load doesn't convert: at a level whose pixels are laid out
+        // another way than the destination's it fails, with the levels
+        // above it copied (`fixtures/probe-ddraw-attach-mipmap/`). What it
+        // does where only the alpha bits differ wasn't probed, and they
+        // are copied as they are.
+        let layout = |f: &super::super::Format| (f.fourcc, f.bits, f.r, f.g, f.b);
+        if layout(&a.format) != layout(&b.format) {
+            let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
+            unloaded(cpu, Unloaded::Formats, &a, &b, whole);
+            return Err(E_NOTIMPL);
+        }
         let stretch = (a.width, a.height) != (b.width, b.height);
         // The probe measured stretches of 16-bit levels only. One of DXT
         // levels would have to decode and compress the blocks again, and
@@ -405,11 +443,8 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
         }
         if !stretch {
             copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
-        } else if a.format.bits == b.format.bits {
-            stretch_level(cpu, dl, &a, &b);
         } else {
-            let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
-            unloaded(cpu, Unloaded::Formats, &a, &b, whole);
+            stretch_level(cpu, dl, &a, &b);
         }
         d = next_level(cpu, dl);
         s = next_level(cpu, sl);

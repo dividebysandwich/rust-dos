@@ -1579,32 +1579,6 @@ fn texture_of(cpu: &mut Cpu, d: &Device, stage: usize) -> Option<u32> {
     Some(id)
 }
 
-/// The surface `id` and the mipmap levels after it that halve each time
-/// and have its format, as the card's levels do. AddAttachedSurface
-/// attaches levels of any size up to the one above, and of any format.
-fn chain(cpu: &mut Cpu, id: u32) -> Vec<u32> {
-    let mut levels = vec![id];
-    let top = state(cpu).surface(id);
-    let Some((mut w, mut h, format)) = top.map(|s| (s.width, s.height, s.format)) else {
-        return levels;
-    };
-    let mut at = id;
-    while (w > 1 || h > 1)
-        && let Some(next) = super::super::texture::next_level(cpu, at)
-    {
-        (w, h) = ((w / 2).max(1), (h / 2).max(1));
-        let fits = state(cpu)
-            .surface(next)
-            .is_some_and(|l| (l.width, l.height) == (w, h) && l.format == format);
-        if !fits {
-            break;
-        }
-        levels.push(next);
-        at = next;
-    }
-    levels
-}
-
 /// The faces of the texture `id`: itself, or the six of a cube map,
 /// +x first. None for a cube map made without one of them, which the
 /// card has no texture for.
@@ -1624,7 +1598,7 @@ fn faces(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
 fn images_of(cpu: &mut Cpu, id: u32) -> Option<Vec<Vec<u32>>> {
     let chains: Vec<Vec<u32>> = faces(cpu, id)?
         .into_iter()
-        .map(|face| chain(cpu, face))
+        .map(|face| super::super::texture::halving_levels(cpu, face))
         .collect();
     let levels = chains.iter().map(Vec::len).min()?;
     Some(
@@ -2905,6 +2879,7 @@ mod tests {
     /// and is out of date when one of them changes or goes.
     #[test]
     fn a_copy_has_the_levels_attached_to_its_texture() {
+        use crate::win32::ddraw::d3d::texture::halving_levels;
         use crate::win32::ddraw::{Object, add_object};
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let ids: Vec<u32> = (0..3)
@@ -2928,19 +2903,19 @@ mod tests {
             let above = state(&mut cpu).surface_mut(above).unwrap();
             above.attached.push((level, 1));
         }
-        assert_eq!(chain(&mut cpu, ids[0]), ids);
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids);
         let before = stamp_of(state(&mut cpu), ids[0]);
         assert_eq!(stamp_of(state(&mut cpu), ids[0]), before);
         surface::changed(&mut cpu, ids[2]);
         let after = stamp_of(state(&mut cpu), ids[0]);
         assert_ne!(after, before);
         state(&mut cpu).surface_mut(ids[2]).unwrap().format = surface::rgb_format(32);
-        assert_eq!(chain(&mut cpu, ids[0]), ids[..2]);
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids[..2]);
         let top = state(&mut cpu).surface_mut(ids[0]).unwrap();
         top.attached.clear();
         top.mipmaps = 1;
         assert_ne!(stamp_of(state(&mut cpu), ids[0]), after);
-        assert_eq!(chain(&mut cpu, ids[0]), ids[..1]);
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids[..1]);
     }
 
     /// A copy of the texture of `surface` as a converted copy has it.

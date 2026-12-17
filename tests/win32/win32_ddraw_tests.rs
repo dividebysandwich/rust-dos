@@ -1309,14 +1309,15 @@ fn a_detached_back_buffer_flips_when_it_is_attached_again() {
 }
 
 #[test]
-fn a_back_buffer_in_system_memory_doesnt_flip_with_the_primary_surface() {
+fn a_back_buffer_in_system_memory_doesnt_attach_to_the_primary_surface() {
     let (program, data) = attached_back_buffer_program(DDSCAPS_SYSTEMMEMORY, false);
     let mut cpu = machine("attached_system_back_buffer", program);
     run_until_done(&mut cpu, data);
-    // The attach works, but the screen can't show system memory, so
-    // the two make no flip chain and the primary doesn't flip.
+    // As on Windows 98 SE (`fixtures/probe-ddraw-attach-mipmap/`), which
+    // the primary then doesn't flip on.
     const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
     let mut expected = [0; 11];
+    expected[4] = DDERR_CANNOTATTACHSURFACE;
     expected[10] = DDERR_NOTFLIPPABLE;
     assert_eq!(results(&mut cpu, data, 12)[1..], expected);
     let front = peek(&cpu, data + CAPS);
@@ -5369,6 +5370,9 @@ fn load_into_fewer_levels_copies_them_and_fails() {
 
 const S_GET_SURFACE_DESC: u32 = 22;
 const DDERR_CANNOTATTACHSURFACE: u32 = 0x8876_000A;
+const DDERR_CANNOTDETACHSURFACE: u32 = 0x8876_0014;
+const DDERR_SURFACEALREADYATTACHED: u32 = 0x8876_019A;
+const DDERR_SURFACENOTATTACHED: u32 = 0x8876_01CC;
 
 const SYSTEM_PLAIN: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_OFFSCREENPLAIN;
 const SYSTEM_TEXTURE: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE;
@@ -5579,8 +5583,7 @@ fn attached_levels_are_counted_up_to_the_top() {
 }
 
 /// Two mipmaps of one size don't attach each to the other, which would
-/// be levels without an end: Windows 98 SE with DirectX 8.0a never came
-/// back from the second call.
+/// be levels without an end. What Windows does isn't in the probe.
 #[test]
 fn mipmaps_dont_attach_in_a_ring() {
     let made = [(SYSTEM_MIPMAP, 64, 64, R5G6B5); 2];
@@ -5591,8 +5594,9 @@ fn mipmaps_dont_attach_in_a_ring() {
 }
 
 /// Two plain surfaces of one size flip while one is attached to the
-/// other, and are plain surfaces again after it. Neither takes another
-/// size meanwhile.
+/// other, and are plain surfaces again after it. Neither takes the
+/// program's memory meanwhile, and each has the other attached, but only
+/// the front one can let go.
 #[test]
 fn attached_surfaces_flip_until_they_are_detached() {
     const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
@@ -5601,12 +5605,42 @@ fn attached_surfaces_flip_until_they_are_detached() {
         On::Attach(0, 1),
         On::Flip(0),
         On::Narrow(1),
+        On::Attach(1, 0),
+        On::Detach(1, 0),
+        On::Detach(0, 1),
         On::Detach(0, 1),
         On::Flip(0),
     ];
     let (r, says) = attach_calls("attach_flip", &made, &calls);
-    assert_eq!(r, [0, 0, 0, DDERR_INVALIDCAPS, 0, DDERR_NOTFLIPPABLE]);
+    assert_eq!(r[..4], [0, 0, 0, DDERR_INVALIDCAPS]);
+    let refused = [DDERR_SURFACEALREADYATTACHED, DDERR_CANNOTDETACHSURFACE];
+    assert_eq!(r[4..6], refused);
+    assert_eq!(r[6..], [0, DDERR_SURFACENOTATTACHED, DDERR_NOTFLIPPABLE]);
     assert_eq!([says[0][0], says[1][0]], [SYSTEM_PLAIN; 2]);
+}
+
+/// A mipmap with a level under it goes in front of a texture, and Flip
+/// doesn't take it there. Behind the texture it flips.
+#[test]
+fn a_mipmap_with_levels_is_no_front_buffer() {
+    const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
+    let made = [
+        (SYSTEM_MIPMAP, 64, 64, R5G6B5),
+        (SYSTEM_MIPMAP, 32, 32, R5G6B5),
+        (SYSTEM_TEXTURE, 64, 64, R5G6B5),
+    ];
+    let calls = [
+        On::Attach(0, 1),
+        On::Attach(0, 2),
+        On::Flip(0),
+        On::Detach(0, 2),
+        On::Attach(2, 0),
+        On::Flip(2),
+    ];
+    let (r, says) = attach_calls("attach_mipmap_front", &made, &calls);
+    assert_eq!(r, [0, 0, DDERR_NOTFLIPPABLE, 0, 0, 0]);
+    let chain = DDSCAPS_FLIP | DDSCAPS_BACKBUFFER;
+    assert_eq!(says[0], [SYSTEM_MIPMAP | chain, 2]);
 }
 
 /// A plain surface attached to one of a flipping chain goes into the

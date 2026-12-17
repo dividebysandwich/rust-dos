@@ -6,3 +6,5 @@ rem probe-kernel32-win98. Python runs it. DirectDraw's functions are
 rem found with GetProcAddress, so it needs no import library.
 cl /nologo /Od /GS- ddmip.c /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib uuid.lib dxguid.lib /OUT:ddmip.exe
 python ..\probe-kernel32-win98\subsys.py ddmip.exe
+cl /nologo /Od /GS- ddmip2.c /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib uuid.lib dxguid.lib /OUT:ddmip2.exe
+python ..\probe-kernel32-win98\subsys.py ddmip2.exe
