@@ -890,6 +890,85 @@ fn uploads_into_other_bitmaps_take_their_own_time() {
     assert!(ns.abs_diff(753_012 - 53_949) < 42_000, "CBM_INIT: {ns} ns");
 }
 
+/// Into a DIB section of 8 or 4 bits an upload takes the time of looking
+/// the DIB's colors up in the section's table, each up to the one equal
+/// to it, and of nothing like it if the two tables are the same: the
+/// probe's times of 8-bit and 4-bit bits (t-*.txt in
+/// fixtures/probe-gdi-upload/results).
+#[test]
+fn a_dib_sections_color_table_makes_its_uploads_time() {
+    use crate::cpu::CpuModel::{I486, PentiumII};
+    let other = |k: u32| k | (255 - k) << 8 | ((k * 5) & 0xFF) << 16;
+    // put_dib's colors, as COLORREFs.
+    let dib = |k: u32| (255 - k) | (k ^ 0x31) << 8 | k << 16;
+    // The family, the section's depth, what its table is and its size,
+    // the DIB's depth and colors, a 1x1 DIB or a 416x158 one, the ns.
+    let cases = [
+        (I486, 8, "other", 256, 8, 256, false, 106_625_000),
+        (I486, 8, "other", 256, 8, 16, false, 6_815_789),
+        (I486, 8, "same", 256, 8, 256, false, 233_208),
+        (I486, 8, "same", 256, 8, 256, true, 1_157_407),
+        (PentiumII, 8, "other", 256, 8, 256, false, 4_088_709),
+        (PentiumII, 8, "other", 256, 8, 64, false, 1_037_190),
+        (PentiumII, 8, "other", 256, 8, 16, false, 267_094),
+        (PentiumII, 8, "other", 256, 8, 2, false, 44_515),
+        (PentiumII, 8, "other", 16, 8, 256, false, 320_512),
+        (PentiumII, 8, "one off", 256, 8, 256, false, 2_148_305),
+        (PentiumII, 8, "one off", 256, 8, 256, true, 2_702_127),
+        (PentiumII, 8, "same", 256, 8, 16, false, 23_200),
+        (PentiumII, 8, "same", 256, 8, 256, false, 16_150),
+        (PentiumII, 8, "same", 256, 8, 256, true, 177_556),
+        (PentiumII, 8, "same", 16, 8, 16, false, 12_700),
+        (PentiumII, 4, "other", 16, 8, 256, false, 316_455),
+        (PentiumII, 4, "other", 16, 4, 16, true, 326_171),
+        (PentiumII, 4, "same", 16, 4, 16, true, 127_811),
+    ];
+    for (model, bpp, alike, entries, from, used, large, want) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = model;
+        let speed = if model == I486 { 13_569 } else { 102_494 };
+        cpu.bus.set_cycles_per_ms(speed);
+        let mut colors: Vec<u32> = (0..entries)
+            .map(|k| {
+                if alike != "other" && k < used {
+                    dib(k)
+                } else {
+                    other(k)
+                }
+            })
+            .collect();
+        if alike == "one off" {
+            colors[entries as usize / 2] ^= 0x4000;
+        }
+        let (w, h) = if large { (416, 158) } else { (1, 1) };
+        let bitmap = Bitmap {
+            width: w as i32,
+            height: h as i32,
+            bpp,
+            planes: 1,
+            stride: (w * u32::from(bpp)).div_ceil(32) * 4,
+            dib: Some(Dib {
+                bits: BITS + 0x4_0000,
+                header: vec![0; 40],
+                colors,
+                masks: [0; 3],
+                top_down: false,
+                compression: 0,
+                section: 0,
+                offset: 0,
+            }),
+            ..Bitmap::default()
+        };
+        let section = add(&mut cpu, Kind::Bitmap { bitmap });
+        let info = SCRATCH + 0x1000;
+        let bits = vec![1u8; ((w * from).div_ceil(32) * 4 * h) as usize];
+        put_dib(&mut cpu, info, w, h, from, 0, used, &bits);
+        let ns = upload_ns(&mut cpu, screen, section, info, h);
+        let name = format!("{model:?}: {used} of {from} bits into {entries} {alike} of {bpp}");
+        assert!(ns.abs_diff(want) < want / 12, "{name}: {ns} ns, not {want}");
+    }
+}
+
 /// The first SetDIBits into a new bitmap takes as long as
 /// CreateDIBitmap(CBM_INIT) of the same bits, and a second one into it
 /// less: on the probe's Pentium II 350, CreateCompatibleBitmap and

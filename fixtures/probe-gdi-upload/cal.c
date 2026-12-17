@@ -39,6 +39,14 @@ static HPALETTE game_palette, other_palette;
 /* Whether a call may flip the first run's colour (byte 1 of the
    stream), so that no two calls in a row upload the same picture. */
 static int toggle = 1;
+#ifdef TABLES
+/* The DIB section's table: its entries (0 for none), and how it goes
+   with the DIB's: another, the same colours in the same places, those
+   with one other, or in the opposite order. */
+enum { OTHER, SAME, ONE_OFF, REVERSED };
+static unsigned section_used, dib_used;
+static int section_alike;
+#endif
 
 /* Win16 closes the log after each line, so that it keeps what came
    before a call that ends the program. */
@@ -324,6 +332,17 @@ static void timed(const char *name, const struct run *r)
             section.colors[k].rgbGreen = (BYTE)(255 - k);
             section.colors[k].rgbBlue = (BYTE)(k * 5);
         }
+#ifdef TABLES
+        section.header.biClrUsed = section_used;
+        for (k = 0; section_alike != OTHER && k < section_used; ++k) {
+            unsigned from = section_alike == REVERSED ? section_used - 1 - k : k;
+            /* Past the DIB's table, the section's own colours stay. */
+            if (from < dib_used)
+                section.colors[k] = dib.colors[from];
+        }
+        if (section_alike == ONE_OFF)
+            section.colors[section_used / 2].rgbGreen ^= 0x40;
+#endif
         image = CreateDIBSection(r->dc, (BITMAPINFO *)&section, DIB_RGB_COLORS, &pixels, NULL, 0);
         break;
     }
@@ -606,6 +625,75 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
                             sizes[z][1]);
                     timed(name, &r);
                 }
+            }
+        }
+    }
+#elif defined(TABLES)
+    /* What a DIB section's cost goes by: the entries of the DIB's table
+       and of the section's, and how alike the two are. */
+    {
+        static const struct {
+            unsigned tbpp, section_used, bpp;
+            DWORD compression;
+            unsigned used;
+            int alike, big;
+        } tables[] = {
+            {8, 256, 8, BI_RGB, 256, OTHER, 1},   {8, 256, 8, BI_RGB, 64, OTHER, 0},
+            {8, 256, 8, BI_RGB, 16, OTHER, 0},    {8, 256, 8, BI_RGB, 2, OTHER, 0},
+            {8, 16, 8, BI_RGB, 256, OTHER, 0},    {8, 16, 8, BI_RGB, 16, OTHER, 0},
+            {8, 256, 8, BI_RGB, 256, SAME, 1},    {8, 16, 8, BI_RGB, 16, SAME, 0},
+            {8, 256, 8, BI_RGB, 16, SAME, 0},     {8, 16, 8, BI_RGB, 256, SAME, 0},
+            {8, 256, 8, BI_RGB, 256, ONE_OFF, 1}, {8, 256, 8, BI_RGB, 256, REVERSED, 1},
+            {8, 256, 8, BI_RLE8, 256, OTHER, 1},  {8, 256, 8, BI_RLE8, 64, OTHER, 0},
+            {8, 256, 8, BI_RLE8, 16, OTHER, 0},   {8, 256, 8, BI_RLE8, 2, OTHER, 0},
+            {8, 16, 8, BI_RLE8, 256, OTHER, 0},   {8, 16, 8, BI_RLE8, 16, OTHER, 0},
+            {8, 256, 8, BI_RLE8, 256, SAME, 1},   {8, 16, 8, BI_RLE8, 16, SAME, 0},
+            {8, 256, 8, BI_RLE8, 256, ONE_OFF, 1},
+            {8, 256, 4, BI_RGB, 16, OTHER, 1},    {8, 256, 4, BI_RGB, 16, SAME, 1},
+            {8, 16, 4, BI_RGB, 16, SAME, 1},      {8, 256, 4, BI_RLE4, 16, SAME, 1},
+            {4, 16, 8, BI_RGB, 256, OTHER, 1},    {4, 16, 8, BI_RGB, 64, OTHER, 0},
+            {4, 16, 8, BI_RGB, 16, OTHER, 0},     {4, 16, 8, BI_RGB, 2, OTHER, 0},
+            {4, 16, 8, BI_RGB, 16, SAME, 1},      {4, 16, 8, BI_RLE8, 256, OTHER, 1},
+            {4, 16, 8, BI_RLE8, 16, OTHER, 0},    {4, 16, 4, BI_RGB, 16, OTHER, 1},
+            {4, 16, 4, BI_RGB, 2, OTHER, 0},      {4, 16, 4, BI_RGB, 16, SAME, 1},
+            {4, 16, 4, BI_RGB, 16, ONE_OFF, 1},   {4, 16, 4, BI_RLE4, 16, OTHER, 1},
+            {4, 16, 4, BI_RLE4, 16, SAME, 1},     {1, 2, 8, BI_RGB, 256, OTHER, 1},
+            {1, 2, 8, BI_RGB, 16, OTHER, 0},      {1, 2, 4, BI_RGB, 16, OTHER, 1},
+            {1, 2, 1, BI_RGB, 2, OTHER, 1},       {1, 2, 1, BI_RGB, 2, SAME, 1},
+            {1, 2, 1, BI_RGB, 2, REVERSED, 1},    {1, 2, 8, BI_RLE8, 256, OTHER, 1},
+            {1, 2, 8, BI_RLE8, 16, OTHER, 0},     {16, 0, 8, BI_RGB, 256, OTHER, 1},
+            {16, 0, 8, BI_RGB, 16, OTHER, 0},     {16, 0, 8, BI_RLE8, 16, OTHER, 0},
+            {24, 0, 8, BI_RGB, 16, OTHER, 0},     {32, 0, 8, BI_RGB, 16, OTHER, 0},
+            {0, 2, 8, BI_RGB, 256, OTHER, 1},     {0, 2, 8, BI_RGB, 16, OTHER, 0},
+            {0, 2, 8, BI_RLE8, 256, OTHER, 1},    {0, 2, 8, BI_RLE8, 16, OTHER, 0},
+        };
+        static const char *const alikes[] = {"other", "same", "one_off", "reversed"};
+        unsigned t, z;
+        for (t = 0; t < sizeof(tables) / sizeof(tables[0]); ++t) {
+            for (z = 0; z <= (unsigned)tables[t].big; ++z) {
+                unsigned w = z ? W : 1, h = z ? H : 1, bpp = tables[t].bpp;
+                char kind[16];
+                make_table(tables[t].used);
+                section_used = tables[t].section_used;
+                dib_used = tables[t].used;
+                section_alike = tables[t].alike;
+                header(w, h, bpp, tables[t].compression);
+                dib.header.biSizeImage =
+                    tables[t].compression == BI_RLE8
+                        ? rle8(w, h, h, ENCODED, z ? 28 : 1, tables[t].used)
+                    : tables[t].compression == BI_RLE4 ? rle4(w, h, z ? 28 : 1)
+                                                       : raw(w, h, bpp);
+                r = base(GetDC(NULL));
+                r.target = tables[t].tbpp ? 2 : 1;
+                r.tbpp = tables[t].tbpp ? tables[t].tbpp : 1;
+                r.lines = r.bh = h;
+                r.bw = w;
+                sprintf(kind, "%s%u", tables[t].tbpp ? "section" : "bitmap", r.tbpp);
+                sprintf(line, "tables_%s_of%u_%s_%s%u_of%u_%ux%u", kind, section_used,
+                        alikes[section_alike], tables[t].compression == BI_RGB ? "rgb" : "rle",
+                        bpp, tables[t].used, w, h);
+                timed(line, &r);
+                ReleaseDC(NULL, r.dc);
             }
         }
     }

@@ -19,7 +19,9 @@ numbers. No game's data is in them.
   adds RLE4, every source's sizes, new color tables, CBM_INIT and every
   target: monochrome bitmaps, CreateBitmap of each depth and DIB
   sections. `CALY32.EXE` times the DIB sections alone with a DC of
-  their own each (see "The DC" below), `CALF32.EXE` failing calls, and
+  their own each (see "The DC" below), `CALT32.EXE` DIB sections and
+  DIBs of smaller color tables, of the same one, of one entry changed
+  and of the same colors in reverse, `CALF32.EXE` failing calls, and
   `CALD32.EXE` and `CALS32.EXE` the base cases with checkpoints and the
   screen DC's state between them. `CALF16.EXE` times Win16's failing
   calls, and `CALM16.EXE` and `CALM32.EXE` CBM_INIT of a monochrome
@@ -112,7 +114,8 @@ Pentium II 350's ViRGE at 16 bits; `x-`, `y-` and `f2-` are
 `w16` is `CAL16.EXE`; `w95-` is Windows 95 OSR2.5 on the standard
 machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
-`first-`, `huge2-`, `edge-`, `clear-` and `inv-` the other probes'. The
+`first-`, `huge2-`, `edge-`, `clear-`, `inv-` and `modes-` the other
+probes', and `t-` `CALT32.EXE`'s, at the depth at their end. The
 `-partial` logs are runs that ended in a crash (below): Win16's
 `ret3-`, `rows-` and `edge-`, and Win32's `clear-`.
 
@@ -141,9 +144,17 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
   had put the bitmap in the card's memory; rust-dos doesn't do that
   (#4410).
 - Into a monochrome bitmap and DIB sections of each depth, from each
-  source: a fixed cost and one per pixel. These don't depend on the
-  desktop's depth (within 2%). DIB sections are costly: 8-bit bits into
-  an 8-bit section take 4.6 ms on the Pentium II and 114 ms on the 486.
+  source: a fixed cost, one per entry of the DIB's color table and one
+  per pixel. These don't depend on the desktop's depth (within 2%).
+- Into DIB sections of 8 and 4 bits, one per comparison of a color of
+  the DIB's with one of the section's (`t-`): every call looks each of
+  the DIB's colors up in the section's table, entry by entry, up to the
+  equal one or through all of it. So 8-bit bits of 256 colors, none of
+  them in the section's 256, take 4.6 ms on the Pentium II and 114 ms
+  on the 486, and the same colors in reverse half of that. Two 8-bit
+  tables that are the same it doesn't look up: 0.18 and 1.2 ms. The
+  pixels of 1-, 4- and 8-bit bits cost less then too. With one entry
+  of 256 changed it looks them all up.
 - Into a bitmap of another depth than 1 or the display's, which fails,
   and calls that fail on their scan range, the bitmap's size, or line
   counts from 0x8000.
@@ -179,7 +190,10 @@ Most cases are within a few percent of the model. The largest misses
 over 200 µs are RLE8 with many short runs at 24 bits (up to 11.5% on
 the Pentium Pro, 8.7% on the Pentium II), CBM_INIT's extra on the 486
 (up to 325 µs either way of about 0.5 to 9 ms) and the Pentium's (90
-µs), and color tables changed for each 1x1 call. Windows 95 OSR2.5
+µs), and color tables changed for each 1x1 call. Of the DIB sections,
+the 486's 8-bit bits of 256 colors miss most: 0.76 ms of 55 for a
+table in reverse, and 0.46 of 7.1 into a section of their first 16.
+Windows 95 OSR2.5
 took the same times within 2% and returned the same values; its calls
 of 1x1 were about 12% (2 to 3 µs) faster.
 

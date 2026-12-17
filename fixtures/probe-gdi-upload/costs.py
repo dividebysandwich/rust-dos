@@ -15,6 +15,13 @@ instructions the family ran meanwhile on the probe's game-like loop:
       init_mono   the same of a monochrome bitmap (CALM32.EXE)
   other[kind][source]  fixed and a pixel, into a monochrome bitmap and
                   DIB sections of 1 to 32 bits, for each source format
+  entry[kind]     and an entry of the DIB's color table
+  compare         and, into sections of 4 and 8 bits, a comparison of a
+                  color of the DIB's with one of the section's (CALT32.EXE)
+  same_table      fixed and an entry, for 8-bit bits and RLE8 into an
+                  8-bit section of the same table, which compares none
+  same_pixel      a pixel of 1-, 4- and 8-bit bits into a section of the
+                  same depth and table
   refused[source]  SetDIBits into a bitmap Windows 9x can't convert into
   failed          SetDIBits that fails on its scan range or the bitmap's
                   size, then with 16-bit lines from 0x8000: of 8-bit bits,
@@ -283,33 +290,102 @@ def win16(fam, card, checks):
     return saved
 
 
+def colors(n):
+    """The first `n` colors of the probe's DIB."""
+    return [(0, 0, 0), (255, 255, 255)][:n] + [(i, i ^ 0x31, 255 - i) for i in range(2, n)]
+
+
+def compares(n, section, alike):
+    """The comparisons that look the DIB's `n` colors up in the section's
+    table of `section` entries, each up to the equal one: upload.rs's
+    TableWork."""
+    dib = colors(n)
+    table = [(k, 255 - k, k * 5 & 255) for k in range(section)]
+    if alike != "other":
+        places = reversed(range(section)) if alike == "reversed" else range(section)
+        table = [dib[p] if p < n else c for p, c in zip(places, table)]
+    if alike == "one_off":
+        r, g, b = table[section // 2]
+        table[section // 2] = (r, g ^ 0x40, b)
+    return sum(table.index(c) + 1 if c in table else section for c in dib)
+
+
+def depth_of(source):
+    return int(source[3:])
+
+
 def other(fam, checks):
     """Monochrome bitmaps (extra probe, 8-bit desktop) and DIB sections
-    (sections probe, a fresh DC a case)."""
+    (sections probe, a fresh DC a case; CALT32.EXE, of smaller tables and
+    of the section's own)."""
     card = "trio64" if fam == "486" else "virge"
     extra, _ = read(OUT / f"x-{fam}-{card}-8.txt")
     sections, _ = read(OUT / f"y-{fam}-{card}-8.txt")
-    extra = extra or {}
-    table, refused = [], []
-    for kind in KINDS:
-        src_log = extra if kind == "bitmap1" else sections
-        row = []
-        for s in SOURCES:
-            small = src_log.get(f"to_{kind}_{s}_1x1") if src_log else None
-            big = src_log.get(f"to_{kind}_{s}_{W}x{H}") if src_log else None
-            if small is None or big is None:
-                row.append(None)
-                continue
-            px = W * H if s.startswith("rgb") else W * H  # full coverage
-            pixel = max(0.0, (big - small) / (px - 1))
-            row.append([float(small - pixel), pixel])
-            checks[f"{kind} {s}"] = (big, small - pixel + pixel * px)
-        table.append(row)
+    tables, _ = read(OUT / f"t-{fam}-{card}-8.txt")
+    # Each case: kind, source, the DIB's colors, the section's entries,
+    # how the tables go together, pixels, time.
+    cases = []
+    for log in (extra, sections):
+        for name, t in log.items():
+            m = re.fullmatch(r"to_(bitmap1|section\d+)_(rgb\d+|rle\d)_(\d+)x(\d+)", name)
+            if m and (m[1] == "bitmap1") == (log is extra):
+                n = 1 << depth_of(m[2]) if depth_of(m[2]) <= 8 else 0
+                depth = int(re.sub(r"\D", "", m[1]))
+                section = 1 << depth if depth <= 8 else 0
+                cases.append((m[1], m[2], n, section, "other", int(m[3]) * int(m[4]), t))
+    for name, t in tables.items():
+        m = re.fullmatch(r"tables_(bitmap1|section\d+)_of(\d+)_(\w+)_(rgb\d|rle\d)_of(\d+)"
+                         r"_(\d+)x(\d+)", name)
+        if m:
+            cases.append((m[1], m[4], int(m[5]), int(m[2]), m[3], int(m[6]) * int(m[7]), t))
+
+    def same(kind, source, n, section, alike):
+        return alike == "same" and kind[7:] == source[3:] and n == section
+
+    # The fixed costs, from the 1x1 cases: the searching sections' share
+    # an entry's cost and a comparison's.
+    fixed = {}
+    entry = dict.fromkeys(KINDS, 0.0)
+    for kinds in (("section4", "section8"), *((k,) for k in KINDS
+                                              if k not in ("section4", "section8"))):
+        small = [c for c in cases if c[0] in kinds and c[5] == 1
+                 and not (c[0] == "section8" and same(*c[:5]))]
+        keys = sorted({c[:2] for c in small})
+        rows = [[float(c[:2] == k) for k in keys] + [float(c[2]),
+                float(compares(*c[2:5])) if len(kinds) > 1 and c[2] else 0.0] for c in small]
+        coef, pred = lstsq(rows, [c[6] for c in small])
+        fixed.update(zip(keys, coef))
+        for k in kinds:
+            entry[k] = coef[-2]
+        if len(kinds) > 1:
+            compare = coef[-1]
+        for c, p in zip(small, pred):
+            checks["%s %s of %d, section's %d %s" % (c[0], c[1], c[2], c[3], c[4])] = (c[6], p)
+    # Two 8-bit DIBs of the same table.
+    small = [c for c in cases if c[0] == "section8" and c[5] == 1 and same(*c[:5])]
+    same_table, pred = lstsq([[1, c[2]] for c in small], [c[6] for c in small])
+    for c, p in zip(small, pred):
+        checks["section8 %s of %d, the same table" % (c[1], c[2])] = (c[6], p)
+
+    def pixel(kind, source, alike):
+        """What a pixel takes: the large case's time over its 1x1 one's.
+        CALX32's and CALY32's cases are the first of their names."""
+        big = next(c for c in cases if c[:2] == (kind, source) and c[4] == alike and c[5] > 1)
+        one = next(c for c in cases if c[:5] == big[:5] and c[5] == 1)
+        p = max(0.0, (big[6] - one[6]) / (big[5] - 1))
+        checks[f"{kind} {source} {alike}, {W}x{H}"] = (big[6], one[6] + p * (big[5] - 1))
+        return p
+
+    table = [[[fixed[kind, s], pixel(kind, s, "other")] for s in SOURCES] for kind in KINDS]
+    same_pixel = [pixel(f"section{d}", f"rgb{d}", "same") for d in (1, 4, 8)]
+    refused = []
     for s in SOURCES:
         vals = [extra.get(f"to_bitmap{d}_{s}_{W}x{H}") for d in (4, 16, 24, 32)]
         vals = [v for v in vals if v]
         refused.append(float(np.mean(vals)) if vals else None)
-    return table, refused
+    tables = dict(other=table, entry=[entry[k] for k in KINDS], compare=compare,
+                  same_table=same_table, same_pixel=same_pixel)
+    return tables, refused
 
 
 def main():
@@ -379,6 +455,17 @@ def write_rust(path, families):
            "    /// and 32 bits, from uncompressed DIBs of 1, 4, 8, 16, 24 and 32",
            "    /// bits, RLE4 and RLE8: fixed, a pixel.",
            "    pub other: [[[f64; 2]; 8]; 7],",
+           "    /// An entry of the DIB's color table, into each of those.",
+           "    pub entry: [f64; 7],",
+           "    /// A comparison of a color of the DIB's with one of the table of a",
+           "    /// DIB section of 4 or 8 bits (`TableWork::compares`).",
+           "    pub compare: f64,",
+           "    /// 8-bit bits and RLE8 codes into an 8-bit DIB section of the same",
+           "    /// color table: fixed, an entry.",
+           "    pub same_table: [f64; 2],",
+           "    /// A pixel of bits of 1, 4 and 8 bits into a DIB section of the",
+           "    /// same depth and color table.",
+           "    pub same_pixel: [f64; 3],",
            "    /// Into a bitmap Windows can't convert into, which fails, from",
            "    /// each source format.",
            "    pub refused: [f64; 8],",
@@ -421,11 +508,14 @@ def write_rust(path, families):
             out.append("            },")
         out.append("        ],")
         out.append("        other: [")
-        for kind, row in zip(KINDS, oth):
+        for kind, row in zip(KINDS, oth["other"]):
             cells = ", ".join(f"[{fmt(c[0] * k)}, {fmt(c[1] * k)}]" for c in row)
             out.append(f"            // {kind}")
             out.append(f"            [{cells}],")
         out.append("        ],")
+        for name in ("entry", "same_table", "same_pixel"):
+            out.append(f"        {name}: [{', '.join(fmt(v * k) for v in oth[name])}],")
+        out.append(f"        compare: {fmt(oth['compare'] * k)},")
         out.append(f"        refused: [{', '.join(fmt(r * k) for r in refused)}],")
         out.append("        failed: [" + ", ".join(
             "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail) + "],")

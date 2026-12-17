@@ -24,6 +24,8 @@ win32 -dEXTRA -fe=CALX32.EXE cal.c winmm.lib
 win32 -dSECTIONS -fe=CALY32.EXE cal.c winmm.lib
 win32 -dFAILS -fe=CALF32.EXE cal.c winmm.lib
 win32 -dCHECKPOINTS -fe=CALD32.EXE cal.c winmm.lib
+# DIB sections and DIBs of fewer colors, and of the same ones (CALT32).
+win32 -dTABLES -fe=CALT32.EXE cal.c winmm.lib
 # The failing calls on Win16 (CALF16), and CBM_INIT into monochrome
 # bitmaps (CALM16, CALM32).
 win16 -dFAILS -fe=CALF16.EXE cal.c mmsystem.lib

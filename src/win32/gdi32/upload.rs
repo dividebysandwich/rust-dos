@@ -23,6 +23,10 @@
 //! new bitmap of the display's format, CreateDIBitmap(CBM_INIT)'s too,
 //! takes longer, by the pixel (`Device::init`), and so does CBM_INIT of
 //! a monochrome bitmap (`Device::init_mono`).
+//!
+//! Into a DIB section of 4 or 8 bits, the color table costs most: at
+//! each call Windows looks every color of the DIB's up in the section's,
+//! entry by entry, unless the two are the same (`TableWork`).
 
 use super::bitmap::DibInfo;
 use super::gdi;
@@ -118,6 +122,34 @@ pub enum Dest {
     Other,
 }
 
+/// What the color table of a DIB costs its conversion.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TableWork {
+    /// Its colors aren't those of the conversion before (`new_table`).
+    pub new: bool,
+    /// They are those of the DIB section converted into, in their places.
+    pub same: bool,
+    /// The entries of the section's table compared with them: for each
+    /// color, those up to the one equal to it, or all if none is.
+    pub compares: u64,
+}
+
+impl TableWork {
+    /// The colors `colors` of a DIB of `bpp` bits a pixel, for a DIB
+    /// section of `into` bits and the table `section`.
+    pub fn for_section(colors: &[u32], bpp: u32, section: &[u32], into: u32) -> TableWork {
+        let compares = colors.iter().map(|c| {
+            let at = section.iter().position(|s| s == c);
+            at.map_or(section.len(), |i| i + 1) as u64
+        });
+        TableWork {
+            new: false,
+            same: bpp == into && !colors.is_empty() && colors == section,
+            compares: compares.sum(),
+        }
+    }
+}
+
 /// The costs of `model`'s family. The 386 runs neither Windows 95 nor
 /// 98 well enough to measure, and 86Box has no Pentium III: they take
 /// those of the closest family measured, the 486 and the Pentium II,
@@ -178,8 +210,7 @@ fn win16_saving(costs: &Costs, info: &DibInfo, runs: u64) -> f64 {
 
 /// The instructions converting the DIB `info` into `into` takes: its
 /// scan lines `start` to `start + lines`, with `codes` for an RLE DIB.
-/// `new_table` if its colors aren't those of the conversion before,
-/// `win16` for a Win16 program's call.
+/// `table` is its color table's work, `win16` for a Win16 program's call.
 #[allow(clippy::too_many_arguments)]
 pub fn instructions(
     model: CpuModel,
@@ -189,7 +220,7 @@ pub fn instructions(
     codes: &[u8],
     start: u32,
     lines: u32,
-    new_table: bool,
+    table: TableWork,
     win16: bool,
 ) -> f64 {
     let costs = costs(model);
@@ -212,7 +243,7 @@ pub fn instructions(
     } else {
         0.0
     };
-    (win32_instructions(costs, screen_bpp, into, info, &work, lines, new_table) - saved).max(0.0)
+    (win32_instructions(costs, screen_bpp, into, info, &work, lines, table) - saved).max(0.0)
 }
 
 /// `instructions` of a Win32 program's call, of the RLE codes' `work`.
@@ -223,7 +254,7 @@ fn win32_instructions(
     info: &DibInfo,
     work: &RleWork,
     lines: u32,
-    new_table: bool,
+    table: TableWork,
 ) -> f64 {
     let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
     let pixels = if rle {
@@ -251,7 +282,7 @@ fn win32_instructions(
                 let [fixed, line, pixel] = d.rgb[source(info)];
                 fixed + line * f64::from(lines) + pixel * pixels
             };
-            let table = if new_table && info.bpp <= 8 {
+            let table = if table.new && info.bpp <= 8 {
                 d.table[0] + d.table[1] * entries
             } else {
                 0.0
@@ -272,7 +303,25 @@ fn win32_instructions(
                 _ => unreachable!(),
             };
             let [fixed, pixel] = costs.other[row][source(info)];
-            fixed + pixel * pixels
+            // Windows compares the tables of two 8-bit DIBs first, and
+            // looks nothing up if they are the same. Into any section of
+            // the same table the pixels need no translation.
+            let colors = match into {
+                Dest::Section(8) if table.same => {
+                    let [fixed, entry] = costs.same_table;
+                    fixed + entry * entries
+                }
+                Dest::Section(4 | 8) => {
+                    fixed + costs.entry[row] * entries + costs.compare * table.compares as f64
+                }
+                _ => fixed + costs.entry[row] * entries,
+            };
+            let pixel = if table.same && !rle {
+                costs.same_pixel[source(info)]
+            } else {
+                pixel
+            };
+            colors + pixel * pixels
         }
         Dest::Other => costs.refused[source(info)],
     }

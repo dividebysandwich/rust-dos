@@ -1107,7 +1107,7 @@ fn set_bits(
                 &[],
                 0,
                 0,
-                false,
+                upload::TableWork::default(),
                 win16,
             )
         } else {
@@ -1177,7 +1177,7 @@ fn set_bits(
         *dc.one_bit = true;
     }
     if !cpu.bus.guest_faulted() {
-        take_upload_time(cpu, dest, &info, &codes, 0, n);
+        take_upload_time(cpu, &header, &info, &codes, 0, n);
         // The first SetDIBits into the rows of a new bitmap of the
         // display's format takes longer.
         if dest == upload::Dest::Display {
@@ -1294,17 +1294,25 @@ pub fn read_dib(
 }
 
 /// Let the time pass that Windows took to convert `lines` scan lines of
-/// the DIB `info` into `dest`, its RLE codes `codes` from scan `start`
-/// (`upload`).
+/// the DIB `info` into the bitmap `into`, its RLE codes `codes` from scan
+/// `start` (`upload`).
 fn take_upload_time(
     cpu: &mut Cpu,
-    dest: upload::Dest,
+    into: &Bitmap,
     info: &DibInfo,
     codes: &[u8],
     start: u32,
     lines: u32,
 ) {
-    let new_table = info.bpp <= 8 && upload::new_table(cpu, &info.colors);
+    let dest = upload_dest(cpu, into);
+    let mut table = match &into.dib {
+        Some(dib) => {
+            let bpp = into.bpp.into();
+            upload::TableWork::for_section(&info.colors, info.bpp, &dib.colors, bpp)
+        }
+        None => upload::TableWork::default(),
+    };
+    table.new = info.bpp <= 8 && upload::new_table(cpu, &info.colors);
     let ins = upload::instructions(
         cpu.model,
         dc::device_depth(cpu),
@@ -1313,7 +1321,7 @@ fn take_upload_time(
         codes,
         start,
         lines,
-        new_table,
+        table,
         crate::win16::in_win16(cpu),
     );
     upload::take(cpu, ins);
