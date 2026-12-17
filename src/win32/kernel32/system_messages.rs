@@ -3,16 +3,17 @@
 //!
 //! The ids are those that Windows 98 SE has a message for in the ranges
 //! that `fixtures/probe-system-messages` asked for (the Win32 errors, and
-//! 22 of 64K HRESULTs), and Windows 95 OSR2.5 has the same.
+//! 25 of 64K HRESULTs), and Windows 95 OSR2.5 has the same.
 //!
 //! The texts are written for rust-dos in our own words, so they differ
 //! from Windows'. A text has to say all that Windows' message says: what
 //! failed, on what, why, what to do about it, and the inserts (%1 to %3)
 //! in their roles. A program whose buffer is too small gets no text, so
 //! a text also has to fit, with its line end and its zero, in each buffer
-//! of 64, 80, 100, 128, 200 or 256 bytes that Windows' message fits in. A
-//! new entry is written in the same way, never copied from Windows or from
-//! Wine.
+//! of 64, 80, 100, 128, 200 or 256 bytes that Windows' message fits in,
+//! and one with inserts is no longer than Windows'. Windows breaks its
+//! longer messages into lines, which these don't. A new entry is written
+//! in the same way, never copied from Windows or from Wine.
 
 /// The messages by their ids, in order, without the line end that
 /// FormatMessageA adds. The ids are the Win32 errors', then the HRESULTs'
@@ -58,7 +59,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (24, "A program sent a command that has the wrong length."),
     (
         25,
-        "The drive is unable to find a particular track or area on the disk.",
+        "The drive can't find a particular track or area on the disk.",
     ),
     (
         26,
@@ -82,7 +83,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         34,
-        "This drive has an incorrect diskette. Put diskette %2, volume serial number %3, in drive %1.",
+        "Drive %1 has the wrong diskette: put in diskette %2, volume serial number %3.",
     ),
     (36, "The number of files open for sharing is too high."),
     (38, "The end of the file was reached."),
@@ -110,7 +111,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (61, "The print queue has no room left."),
     (
         62,
-        "The server has no space available for storing the file that is waiting to print.",
+        "The server has no room to store the file that is waiting to print.",
     ),
     (63, "Your waiting file was deleted from the print queue."),
     (64, "The given network name has stopped being available."),
@@ -164,7 +165,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         105,
         "The former owner of this semaphore has ceased to own it.",
     ),
-    (106, "Put in the diskette that belongs to drive %1."),
+    (106, "Put drive %1's diskette in it."),
     (
         107,
         "The program was stopped for lack of the alternate diskette.",
@@ -209,7 +210,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         128,
         "The caller has no child processes, so waiting is pointless.",
     ),
-    (129, "Running application %1 is impossible in Win32 mode."),
+    (129, "Win32 mode can't run the application %1."),
     (
         130,
         "An open disk partition's file handle allows only raw disk input/output. Another use was refused.",
@@ -248,7 +249,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         139,
-        "A drive SUBST was tried to a directory on another drive that is itself substituted.",
+        "A drive SUBST was tried to a directory on a drive that is itself substituted.",
     ),
     (
         140,
@@ -324,42 +325,21 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         "The file system is unable to change the type of a lock atomically.",
     ),
     (180, "The system found a wrong segment number."),
-    (
-        182,
-        "Running program %1 is impossible for the operating system.",
-    ),
+    (182, "This OS is unable to run %1."),
     (
         183,
         "A file by that name is there already, so none can be created.",
     ),
     (186, "A wrong flag was passed."),
     (187, "No system semaphore with the given name was found."),
-    (
-        188,
-        "Running program %1 is impossible for the operating system.",
-    ),
-    (
-        189,
-        "Running program %1 is impossible for the operating system.",
-    ),
-    (
-        190,
-        "Running program %1 is impossible for the operating system.",
-    ),
-    (191, "Running program %1 is impossible in Win32 mode."),
-    (
-        192,
-        "Running program %1 is impossible for the operating system.",
-    ),
-    (193, "%1 is not a proper application for Win32."),
-    (
-        194,
-        "Running program %1 is impossible for the operating system.",
-    ),
-    (
-        195,
-        "Running program %1 is impossible for the operating system.",
-    ),
+    (188, "This OS is unable to run %1."),
+    (189, "This OS is unable to run %1."),
+    (190, "This OS is unable to run %1."),
+    (191, "Win32 mode can't run %1."),
+    (192, "This OS is unable to run %1."),
+    (193, "%1 isn't a proper Win32 application."),
+    (194, "This OS is unable to run %1."),
+    (195, "This OS is unable to run %1."),
     (
         196,
         "Running this program is impossible for the operating system.",
@@ -368,23 +348,14 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         197,
         "Running this program is impossible for the operating system as now set up.",
     ),
-    (
-        198,
-        "Running program %1 is impossible for the operating system.",
-    ),
+    (198, "This OS is unable to run %1."),
     (
         199,
         "Running this program is impossible for the operating system.",
     ),
     (200, "The code segment has to be smaller than 64 KB."),
-    (
-        201,
-        "Running program %1 is impossible for the operating system.",
-    ),
-    (
-        202,
-        "Running program %1 is impossible for the operating system.",
-    ),
+    (201, "This OS is unable to run %1."),
+    (202, "This OS is unable to run %1."),
     (
         203,
         "The environment option you typed could not be found by the system.",
@@ -449,7 +420,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         317,
-        "The system could not find a message with number 0x%1 in the message file of %2.",
+        "The message file of %2 has no message with number 0x%1.",
     ),
     (
         487,
@@ -530,7 +501,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1017,
-        "The system tried to load a file into the Registry, or restore it there, but the file does not have the format of Registry files.",
+        "A file was to be loaded into the Registry or restored there, but it does not have the format of Registry files.",
     ),
     (
         1018,
@@ -669,7 +640,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1118,
-        "Not one serial device was initialized successfully. The serial driver is going to unload.",
+        "No serial device was initialized successfully. The serial driver will unload.",
     ),
     (
         1119,
@@ -889,7 +860,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1245,
-        "The user is not currently logged on to a network, so the requested operation was not carried out.",
+        "The user is not currently logged on to a network, so the requested operation was not carried out. The service named does not exist.",
     ),
     (
         1246,
@@ -918,7 +889,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1304,
-        "The complexity of the NT password is too high for converting it into a LAN Manager password. A NULL string was returned as the LAN Manager password.",
+        "This NT password can't become a LAN Manager password: it is too complex. A NULL string was returned in its place.",
     ),
     (1305, "Nothing is known about this revision level."),
     (
@@ -1130,7 +1101,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1370,
-        "Corruption was met inside the internal database of the security system.",
+        "The security system's internal database has corruption in it.",
     ),
     (1371, "Built-in accounts do not allow this operation."),
     (
@@ -1322,7 +1293,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1500, "Corruption was found in the event log file."),
     (
         1501,
-        "The service for event logging did not start, as it could not open even one event log file.",
+        "Event logging did not start: it could not open even one event log file.",
     ),
     (1502, "The event log file has no room left."),
     (
@@ -1358,7 +1329,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (1720, "It is not possible to create the endpoint."),
     (
         1721,
-        "Completing this operation takes more resources than are available.",
+        "There are not enough resources to complete this operation.",
     ),
     (1722, "The RPC server cannot be used at present."),
     (
@@ -1497,7 +1468,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         1789,
-        "This workstation has a trust relationship with its primary domain, and it failed.",
+        "The trust relationship of this workstation with its primary domain failed.",
     ),
     (1790, "Logging on to the network failed."),
     (
@@ -1581,10 +1552,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         1823,
         "The given error is none of the valid Windows RPC error codes.",
     ),
-    (
-        1824,
-        "A UUID was allocated whose validity is limited to this computer.",
-    ),
+    (1824, "The UUID allocated is valid for this computer alone."),
     (
         1825,
         "An error happened that is specific to a security package.",
@@ -1688,7 +1656,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     ),
     (
         0x0004_0000,
-        "The requested information should be taken from the registry database.",
+        "Take the requested information from the registry database.",
     ),
     (
         0x0004_0001,
@@ -1986,8 +1954,8 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         "Some types or modules depend on each other in a circle.",
     ),
     (0x8003_0001, "The requested operation could not be done."),
-    (0x8003_0002, "It was not possible to find %1."),
-    (0x8003_0003, "Looking for the path %1 turned up nothing."),
+    (0x8003_0002, "There is no %1."),
+    (0x8003_0003, "There is no path %1."),
     (
         0x8003_0004,
         "There are too few resources to open one more file.",
@@ -2015,7 +1983,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8003_001E, "A disk error happened while reading."),
     (0x8003_0020, "A sharing violation happened."),
     (0x8003_0021, "A locking violation happened."),
-    (0x8003_0050, "There is already something with the name %1."),
+    (0x8003_0050, "Name %1 is taken."),
     (
         0x8003_0057,
         "There was an error because a parameter is not valid.",
@@ -2025,14 +1993,8 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
         "The disk has too little free room to complete the operation.",
     ),
     (0x8003_00FA, "An API call ended in an abnormal way."),
-    (
-        0x8003_00FB,
-        "The file %1 does not qualify as a compound file.",
-    ),
-    (
-        0x8003_00FC,
-        "%1 cannot be used as a name because it is not valid.",
-    ),
+    (0x8003_00FB, "%1 isn't a compound file."),
+    (0x8003_00FC, "%1 can't be a name."),
     (0x8003_00FD, "An error happened that nobody expected."),
     (
         0x8003_00FE,
@@ -2145,7 +2107,7 @@ pub(super) const MESSAGES: &[(u32, &str)] = &[
     (0x8004_0102, "The window handle is not valid."),
     (
         0x8004_0110,
-        "The class has no support for aggregation, or its class object is remote.",
+        "The class can't be aggregated, or its class object is remote.",
     ),
     (
         0x8004_0111,

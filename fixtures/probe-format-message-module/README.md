@@ -67,4 +67,5 @@ FROM_HMODULE alone and the program's handle it failed with 317, and
 with NULL it gave the system's message 1 or 2. With FROM_SYSTEM added
 it gave the system's message, so id 1 came out as "Incorrect
 function." where the program's table has it. With #3649's fix its log
-is the 86Box log line for line.
+was the 86Box log line for line. Since #4397 the system's messages are in
+rust-dos's own words, so the lines that show one differ in their text.

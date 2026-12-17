@@ -7,14 +7,19 @@ returned. The built-in table had 49 messages, without that one, so the
 setup read through a pointer that was never set and crashed.
 
 `sysmsg.c` calls `FormatMessageA` with FORMAT_MESSAGE_FROM_SYSTEM and
-FORMAT_MESSAGE_IGNORE_INSERTS, language 0, for every id of 23 ranges of 64K
+FORMAT_MESSAGE_IGNORE_INSERTS, language 0, for every id of 26 ranges of 64K
 ids: the Win32 errors (0 to FFFFh), and the HRESULTs whose high word is
-8000h to 800Fh, 8010h, 0003h, 0004h, 0008h, 4000h or C000h.
-`C:\PRB\SYSMSG.TXT` has a line for each message there is: its id, its length
-and the FNV-1a hash of its bytes, then each range's count. After those come
-single calls: an id without a message, into a buffer and with
-FORMAT_MESSAGE_ALLOCATE_BUFFER, and message 31 in eight languages. Run as
-`SYSTEXT.EXE` it writes the texts to `C:\PRB\TEXT.TXT` instead.
+8000h to 800Fh, 8010h, 0003h, 0004h, 0007h, 0008h, 4000h, A007h, C000h or
+C007h. `C:\PRB\SYSMSG.TXT` has a line for each message there is: its id,
+its length and the FNV-1a hash of its bytes. A second line follows for
+one that has inserts (bit 0 for %1 and so on) or line ends before its
+last. Each range ends with its count. After those come single calls: an
+id without a message, into a buffer and with
+FORMAT_MESSAGE_ALLOCATE_BUFFER; two messages in all 65536 languages;
+KERNEL32's handle with FORMAT_MESSAGE_FROM_HMODULE; messages with inserts,
+without and with arguments; a buffer that a message just fits in; and
+FORMAT_MESSAGE_MAX_WIDTH_MASK. Run as `SYSTEXT.EXE` it writes the texts to
+`C:\PRB\TEXT.TXT` instead.
 
 The probe doesn't ask for any other id.
 
@@ -30,8 +35,9 @@ rust-dos-lock shared --name guest-probe-sysmsg -- \
     --out fixtures/probe-system-messages/results-win98se-86box.txt
 ```
 
-Windows 95 OSR2.5, with a Voodoo 3 (`--set
-Video.gfxcard=voodoo3_3k_pci`), gave the same log, byte for byte.
+The Windows in the image is US English. `results-win95-86box.txt` is from
+a US English Windows 95 OSR2.5, with a Voodoo 3 (`--set
+Video.gfxcard=voodoo3_3k_pci`), and is the same byte for byte.
 
 ## What Windows does
 
@@ -40,25 +46,34 @@ Video.gfxcard=voodoo3_3k_pci`), gave the same log, byte for byte.
   8000h to 8004h, 8008h, 0003h and 0004h. The other ranges that the
   probe asked for have none.
 - Each text ends with a line end (CRLF), and the longer ones have more
-  inside, where the message's lines break. None has a byte over 7Eh.
+  inside, where the message's lines break. None has a byte over 7Eh, and
+  23 take inserts (%1 to %3).
 - An id without a message returns 0 with the last error 317
   (ERROR_MR_MID_NOT_FOUND). The buffer stays as it was, and so does the
   pointer of FORMAT_MESSAGE_ALLOCATE_BUFFER.
-- The messages are there in languages 0, 400h, 800h and 409h. 809h, 9,
-  407h and 7Fh find none, with 317. The last error stays as it was when
-  a message is found. The machine's Windows is US English, with 409h as
+- The messages are there in 409h, in the neutral primary language with
+  any sublanguage (0, 400h, 800h, C00h and so on) and in FFFFh. Any other
+  language finds none, with 317. The last error stays as it was when a
+  message is found. The machine's Windows is US English, with 409h as
   its user's and its system's language (as `probe-format-message-module`
   logs), so the run doesn't show which languages a Windows in another
   language has its messages in.
-- 23 messages take inserts (%1 to %3), which only the texts show.
+- KERNEL32's handle gives the same messages, in the same languages.
+- Without arguments, the inserts are copied as they are.
+- A message needs a buffer of its length and 1 for its zero. A smaller
+  one gets nothing, with 0 and the error 122.
+- FORMAT_MESSAGE_MAX_WIDTH_MASK makes a space of each line end, the last
+  one too. A width of 20 broke message 31 at one more place; the built-in
+  Windows doesn't break at widths (#4425).
 
 `src/win32/kernel32/system_messages.rs` has a message for the same ids,
 with the same inserts. Its texts are written for rust-dos in our own
-words, so their lengths and hashes differ from the log's.
+words, so their lengths and hashes differ from the log's, and many are
+longer. They have no line ends but the last.
 `the_system_messages_have_windows_98_se_ids` in
 `src/win32/kernel32/message.rs` compares the ids with the log, range by
 range, and `the_system_messages_take_windows_98_se_inserts` and
 `the_system_messages_have_one_language` the inserts and the languages.
 `the_system_messages_fit_where_windows_98_se_ones_do` checks that a text
 fits in each buffer of 64, 80, 100, 128, 200 or 256 bytes that Windows'
-message fits in.
+message fits in, and that one with inserts is no longer than Windows'.

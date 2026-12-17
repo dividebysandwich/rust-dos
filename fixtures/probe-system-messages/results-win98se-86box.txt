@@ -10,12 +10,14 @@
 9 47 83B86DC5
 A 31 813EA8F5
 B 66 9D928DEE
+  B has inserts 0h, inner line ends 1, high bytes 0
 C 29 A8B2EDBF
 D 22 AA8F68F8
 E 61 751FE508
 F 45 5CCF3A7F
 10 34 C2405160
 11 61 F9C170E6
+  11 has inserts 0h, inner line ends 1, high bytes 0
 12 26 43E0A74D
 13 31 0C3C0F2A
 14 46 2BAB7AD1
@@ -23,7 +25,9 @@ F 45 5CCF3A7F
 16 44 C6AAA109
 17 38 24796D01
 18 68 742CA26B
+  18 has inserts 0h, inner line ends 1, high bytes 0
 19 64 5BF54EF0
+  19 has inserts 0h, inner line ends 1, high bytes 0
 1A 52 6D40D2AB
 1B 45 5E2C5F16
 1C 30 E77E59A4
@@ -31,8 +35,11 @@ F 45 5CCF3A7F
 1E 51 4D3C45F2
 1F 53 57FBBE77
 20 82 3452CFA3
+  20 has inserts 0h, inner line ends 1, high bytes 0
 21 95 6FDF1DBF
+  21 has inserts 0h, inner line ends 1, high bytes 0
 22 91 CF45E583
+  22 has inserts 7h, inner line ends 2, high bytes 0
 24 36 EBAA9ED8
 26 22 608CBDDA
 27 19 21847109
@@ -42,22 +49,28 @@ F 45 5CCF3A7F
 35 33 0C771642
 36 22 976B046C
 37 67 588FFF60
+  37 has inserts 0h, inner line ends 1, high bytes 0
 38 50 E95D69FA
 39 44 4CC600F1
 3A 63 0C02C1EB
+  3A has inserts 0h, inner line ends 1, high bytes 0
 3B 39 D223E519
 3C 39 C6DB28C9
 3D 28 2D6ADC93
 3E 80 79BCCF58
+  3E has inserts 0h, inner line ends 1, high bytes 0
 3F 46 40AA1AF8
 40 52 4424E8F3
 41 27 5556064B
 42 43 2B5C8262
 43 35 B0E37EEE
 44 75 5E7AE3E9
+  44 has inserts 0h, inner line ends 1, high bytes 0
 45 46 7B691CE1
 46 75 863B6882
+  46 has inserts 0h, inner line ends 1, high bytes 0
 47 145 9B097442
+  47 has inserts 0h, inner line ends 1, high bytes 0
 48 55 CD681247
 50 18 7E8648E7
 52 42 016F4A67
@@ -68,6 +81,7 @@ F 45 5CCF3A7F
 57 29 1BBA8757
 58 40 BFD2AB7F
 59 56 C7F2AF86
+  59 has inserts 0h, inner line ends 1, high bytes 0
 64 41 E37FC275
 65 54 396C794F
 66 44 31D1B00E
@@ -75,20 +89,26 @@ F 45 5CCF3A7F
 68 56 06932D62
 69 53 7E251962
 6A 35 61F21C26
+  6A has inserts 1h, inner line ends 0, high bytes 0
 6B 62 4BB4A99A
 6C 51 DD6DF321
+  6C has inserts 0h, inner line ends 1, high bytes 0
 6D 26 0E079D3F
 6E 55 5A29F4C2
+  6E has inserts 0h, inner line ends 1, high bytes 0
 6F 28 FA8EA0B6
 70 40 96443EB0
 71 46 3AFCBE36
 72 51 10819233
 75 65 50728893
+  75 has inserts 0h, inner line ends 1, high bytes 0
 76 61 FD13DC84
+  76 has inserts 0h, inner line ends 1, high bytes 0
 77 52 4FF07A1B
 78 44 71B7D1F1
 79 43 E6AA2CA8
 7A 54 8EC63979
+  7A has inserts 0h, inner line ends 1, high bytes 0
 7B 68 ED386FF1
 7C 39 B3AEE2ED
 7D 31 972242A9
@@ -96,31 +116,50 @@ F 45 5CCF3A7F
 7F 45 52F876BD
 80 43 37A2BF49
 81 49 84B3DB57
+  81 has inserts 1h, inner line ends 0, high bytes 0
 82 99 4B6496EC
+  82 has inserts 0h, inner line ends 1, high bytes 0
 83 80 8B1DCD69
 84 65 560119C9
 85 94 6A7029C7
+  85 has inserts 0h, inner line ends 2, high bytes 0
 86 95 CC2CE710
+  86 has inserts 0h, inner line ends 2, high bytes 0
 87 100 5F336B1B
+  87 has inserts 0h, inner line ends 2, high bytes 0
 88 69 D5BF58E3
+  88 has inserts 0h, inner line ends 1, high bytes 0
 89 82 BEDE1289
+  89 has inserts 0h, inner line ends 1, high bytes 0
 8A 69 95D574E1
+  8A has inserts 0h, inner line ends 1, high bytes 0
 8B 80 2219FF80
+  8B has inserts 0h, inner line ends 1, high bytes 0
 8C 74 E290AF80
+  8C has inserts 0h, inner line ends 1, high bytes 0
 8D 70 56504EBA
+  8D has inserts 0h, inner line ends 1, high bytes 0
 8E 57 B088FAB7
 8F 88 BE12CAC1
+  8F has inserts 0h, inner line ends 1, high bytes 0
 90 60 C52D423A
 91 29 2DC70316
 92 52 4EA02EAF
+  92 has inserts 0h, inner line ends 1, high bytes 0
 93 62 2017880B
+  93 has inserts 0h, inner line ends 1, high bytes 0
 94 49 BC6C427B
 95 129 76425F37
+  95 has inserts 0h, inner line ends 3, high bytes 0
 96 96 593D3737
+  96 has inserts 0h, inner line ends 1, high bytes 0
 97 77 44275CA3
+  97 has inserts 0h, inner line ends 1, high bytes 0
 98 70 C4C2CD4B
+  98 has inserts 0h, inner line ends 1, high bytes 0
 99 40 2A1CCF1A
 9A 92 55D07B24
+  9A has inserts 0h, inner line ends 1, high bytes 0
 9B 31 7ED79E5C
 9C 47 4DA17354
 9D 56 F24FF2A6
@@ -136,33 +175,52 @@ AD 68 477ADA6B
 AE 67 D22191E6
 B4 60 19325B28
 B6 37 3979C415
+  B6 has inserts 1h, inner line ends 0, high bytes 0
 B7 53 02D320C7
 BA 33 BEB025EA
 BB 52 19C337B9
 BC 37 3979C415
+  BC has inserts 1h, inner line ends 0, high bytes 0
 BD 37 3979C415
+  BD has inserts 1h, inner line ends 0, high bytes 0
 BE 37 3979C415
+  BE has inserts 1h, inner line ends 0, high bytes 0
 BF 30 B70E4519
+  BF has inserts 1h, inner line ends 0, high bytes 0
 C0 37 3979C415
+  C0 has inserts 1h, inner line ends 0, high bytes 0
 C1 38 7C0B53C5
+  C1 has inserts 1h, inner line ends 0, high bytes 0
 C2 37 3979C415
+  C2 has inserts 1h, inner line ends 0, high bytes 0
 C3 37 3979C415
+  C3 has inserts 1h, inner line ends 0, high bytes 0
 C4 60 8257A74A
+  C4 has inserts 0h, inner line ends 1, high bytes 0
 C5 76 D9259BD9
+  C5 has inserts 0h, inner line ends 1, high bytes 0
 C6 37 3979C415
+  C6 has inserts 1h, inner line ends 0, high bytes 0
 C7 60 8257A74A
+  C7 has inserts 0h, inner line ends 1, high bytes 0
 C8 59 461389AB
 C9 37 3979C415
+  C9 has inserts 1h, inner line ends 0, high bytes 0
 CA 37 3979C415
+  CA has inserts 1h, inner line ends 0, high bytes 0
 CB 69 61CB1E58
+  CB has inserts 0h, inner line ends 1, high bytes 0
 CD 58 E15CDDE7
+  CD has inserts 0h, inner line ends 1, high bytes 0
 CE 40 A65B62C4
 CF 29 E6F33649
 D0 120 A8DB8943
+  D0 has inserts 0h, inner line ends 1, high bytes 0
 D1 41 064FAD36
 D2 35 310D4071
 D4 50 B6724151
 D6 85 7E34C6C5
+  D6 has inserts 0h, inner line ends 1, high bytes 0
 D7 33 05F27F7B
 E6 28 D932B079
 E7 30 C1B45804
@@ -184,12 +242,14 @@ FF 43 A422E40C
 12A 42 A12F4ACC
 12B 63 A71861EE
 13D 81 B3704703
+  13D has inserts 3h, inner line ends 1, high bytes 0
 1E7 36 CEECCE59
 216 37 954578F5
 217 46 E9D6AD30
 218 58 F3042939
 3E2 46 77F7965D
 3E3 96 0F92123F
+  3E3 has inserts 0h, inner line ends 1, high bytes 0
 3E4 51 DF947260
 3E5 42 E955EDB6
 3E6 36 5551807A
@@ -199,7 +259,9 @@ FF 43 A422E40C
 3EB 32 53FB859E
 3EC 16 ACFE7B4C
 3ED 159 1C26D4AF
+  3ED has inserts 0h, inner line ends 2, high bytes 0
 3EE 98 81209807
+  3EE has inserts 0h, inner line ends 1, high bytes 0
 3EF 66 CCD489F8
 3F0 63 2EA10094
 3F1 49 38EE2554
@@ -208,17 +270,25 @@ FF 43 A422E40C
 3F4 51 471676CE
 3F5 54 47455721
 3F6 129 202F10E1
+  3F6 has inserts 0h, inner line ends 1, high bytes 0
 3F7 251 A78ED2B6
+  3F7 has inserts 0h, inner line ends 3, high bytes 0
 3F8 190 02C9962B
+  3F8 has inserts 0h, inner line ends 2, high bytes 0
 3F9 129 D08DFB07
+  3F9 has inserts 0h, inner line ends 1, high bytes 0
 3FA 83 F665F3CD
 3FB 65 D0D691BF
 3FC 86 5C1B02F1
+  3FC has inserts 0h, inner line ends 1, high bytes 0
 3FD 60 969D1080
 3FE 177 57EB71A1
+  3FE has inserts 0h, inner line ends 2, high bytes 0
 41B 91 9FF9DD84
+  41B has inserts 0h, inner line ends 1, high bytes 0
 41C 53 08DA2509
 41D 83 A59BE065
+  41D has inserts 0h, inner line ends 1, high bytes 0
 41E 48 3F6E3DA7
 41F 33 55A6381F
 420 48 F854D2E2
@@ -241,9 +311,12 @@ FF 43 A422E40C
 431 39 1D4E37D0
 432 73 13A1133C
 433 73 9B88EC23
+  433 has inserts 0h, inner line ends 1, high bytes 0
 434 89 DDA658D2
+  434 has inserts 0h, inner line ends 1, high bytes 0
 435 70 72C37CC4
 436 81 6DF394C5
+  436 has inserts 0h, inner line ends 1, high bytes 0
 44C 48 7E76A933
 44D 35 2707C82B
 44E 49 D7DF2760
@@ -251,6 +324,7 @@ FF 43 A422E40C
 450 30 9CC89C8A
 451 32 12FC2C3E
 452 92 2F626F7E
+  452 has inserts 0h, inner line ends 1, high bytes 0
 453 68 41F3546C
 454 43 DF71F342
 455 29 5732876E
@@ -264,20 +338,28 @@ FF 43 A422E40C
 45D 68 ECFC3A02
 45E 80 26487CF5
 45F 156 1BAF9574
+  45F has inserts 0h, inner line ends 2, high bytes 0
 460 122 3A6E1499
+  460 has inserts 0h, inner line ends 1, high bytes 0
 461 124 06792652
+  461 has inserts 0h, inner line ends 1, high bytes 0
 462 50 E9A1763B
 463 97 B9D84094
+  463 has inserts 0h, inner line ends 1, high bytes 0
 464 97 CE9682C0
+  464 has inserts 0h, inner line ends 1, high bytes 0
 465 76 3F000561
 466 84 F71BD73D
 467 76 6A89A388
 468 91 76358701
+  468 has inserts 0h, inner line ends 1, high bytes 0
 469 35 47531A1F
 46A 65 A50B871F
 46B 51 8494D09F
 46C 84 F337D3D6
+  46C has inserts 0h, inner line ends 1, high bytes 0
 474 91 A2A71CD3
+  474 has inserts 0h, inner line ends 1, high bytes 0
 475 69 0F5D3CA7
 47E 60 2460E4C1
 47F 59 951CC886
@@ -308,7 +390,9 @@ FF 43 A422E40C
 4C2 61 14744326
 4C3 72 D21C1B0A
 4C4 134 DAF63471
+  4C4 has inserts 0h, inner line ends 1, high bytes 0
 4C5 85 22D6A2B1
+  4C5 has inserts 0h, inner line ends 1, high bytes 0
 4C6 44 569B4C12
 4C7 42 97B74CDF
 4C8 88 5B465FD0
@@ -322,33 +406,42 @@ FF 43 A422E40C
 4D0 54 69909E6B
 4D1 60 8A127EB9
 4D2 84 9F6AF6EC
+  4D2 has inserts 0h, inner line ends 1, high bytes 0
 4D3 26 A9D637FC
 4D4 57 ABF5A42F
 4D5 69 59D91A5D
 4D6 140 097EA0A1
+  4D6 has inserts 0h, inner line ends 1, high bytes 0
 4D7 74 C232565B
 4D8 59 7CF78FAC
 4D9 68 737E9246
 4DA 36 65BB30A0
 4DB 39 19FD6D41
 4DC 95 1A54690E
+  4DC has inserts 0h, inner line ends 1, high bytes 0
 4DD 140 72339C34
+  4DD has inserts 0h, inner line ends 2, high bytes 0
 4DE 61 1D047574
 4DF 109 CABF388C
+  4DF has inserts 0h, inner line ends 1, high bytes 0
 4E0 24 B3592CC4
 514 59 B65BC396
 515 67 8794FCA2
 516 63 D5948690
 517 76 09A529EB
 518 129 752E879A
+  518 has inserts 0h, inner line ends 1, high bytes 0
 519 32 FB2FD06C
 51A 49 4A53D46D
 51B 67 F938570C
 51C 73 3431680D
 51D 122 84139A26
+  51D has inserts 0h, inner line ends 1, high bytes 0
 51E 32 C589B0ED
 51F 79 9A21C0BF
+  51F has inserts 0h, inner line ends 1, high bytes 0
 520 84 5AB5D4DF
+  520 has inserts 0h, inner line ends 1, high bytes 0
 521 40 11241607
 522 50 590CEE5A
 523 58 92E1A753
@@ -357,11 +450,16 @@ FF 43 A422E40C
 526 37 C92AE5F4
 527 37 793C978D
 528 152 FA4BFD77
+  528 has inserts 0h, inner line ends 2, high bytes 0
 529 76 AF54EB63
 52A 75 BF73C351
+  52A has inserts 0h, inner line ends 1, high bytes 0
 52B 91 C5256D61
+  52B has inserts 0h, inner line ends 1, high bytes 0
 52C 125 54CD96C2
+  52C has inserts 0h, inner line ends 1, high bytes 0
 52D 82 EF859D09
+  52D has inserts 0h, inner line ends 1, high bytes 0
 52E 51 AC3998D8
 52F 42 64D71263
 530 58 2ABA0425
@@ -376,54 +474,73 @@ FF 43 A422E40C
 539 39 2F72FB22
 53A 47 0BE20FF2
 53C 92 3DF08519
+  53C has inserts 0h, inner line ends 1, high bytes 0
 53D 35 05ED810A
 53E 34 49B71787
 53F 70 96E9A1CB
 540 63 8CB333C9
 541 102 7C1595CB
+  541 has inserts 0h, inner line ends 1, high bytes 0
 542 106 353F439D
+  542 has inserts 0h, inner line ends 1, high bytes 0
 543 48 1C61BABE
 544 57 AA992D64
 545 63 7CB05122
 546 88 3FC11EA9
+  546 has inserts 0h, inner line ends 1, high bytes 0
 547 160 6E72F769
+  547 has inserts 0h, inner line ends 2, high bytes 0
 548 137 EA9123B7
+  548 has inserts 0h, inner line ends 2, high bytes 0
 549 70 FC0B73B2
 54A 81 26064843
 54B 37 C8FEF166
 54C 38 95906E63
 54D 78 87B7D576
 54E 136 1B5EFC4B
+  54E has inserts 0h, inner line ends 1, high bytes 0
 54F 67 F639F333
 550 109 1D31F1AE
+  550 has inserts 0h, inner line ends 1, high bytes 0
 551 79 2720A44C
 552 130 9C7DC740
+  552 has inserts 0h, inner line ends 1, high bytes 0
 553 69 C3C218F6
 554 48 1D003811
 555 87 D567E0B0
+  555 has inserts 0h, inner line ends 1, high bytes 0
 556 41 E6CC7E75
 557 56 3DAE3EA4
 558 82 A098CAC7
+  558 has inserts 0h, inner line ends 1, high bytes 0
 559 92 7D9EA4C7
+  559 has inserts 0h, inner line ends 1, high bytes 0
 55A 64 962259C6
 55B 53 EAB7AD3E
 55C 63 3D7F3B96
 55D 62 975D4796
 55E 99 4EEBD8A2
+  55E has inserts 0h, inner line ends 1, high bytes 0
 55F 49 AAA129D8
 560 43 BCD80FF2
 561 64 A92D1E43
 562 68 F8692420
 563 43 B4D3E327
 564 90 BDF10E78
+  564 has inserts 0h, inner line ends 1, high bytes 0
 565 89 94F11E91
+  565 has inserts 0h, inner line ends 1, high bytes 0
 566 60 1C0AC24B
 567 75 4B6C3C32
 568 89 FEA6920B
+  568 has inserts 0h, inner line ends 1, high bytes 0
 569 90 F777238C
+  569 has inserts 0h, inner line ends 1, high bytes 0
 56A 68 E728596A
 56B 86 786089AF
+  56B has inserts 0h, inner line ends 1, high bytes 0
 56C 98 B615C155
+  56C has inserts 0h, inner line ends 1, high bytes 0
 56D 44 139F2793
 56E 71 94975967
 56F 53 24C18588
@@ -431,6 +548,7 @@ FF 43 A422E40C
 571 49 299B2407
 572 63 1A0D7F7C
 573 215 46E504E5
+  573 has inserts 0h, inner line ends 2, high bytes 0
 578 24 DF97AE1B
 579 22 84D4252C
 57A 24 911C614D
@@ -473,10 +591,12 @@ FF 43 A422E40C
 59F 40 B6D3A4D3
 5A0 24 AAA58C5E
 5A1 92 272F8300
+  5A1 has inserts 0h, inner line ends 1, high bytes 0
 5A2 35 05DCF579
 5A3 23 405E2C2F
 5A4 28 C687C3BC
 5A5 97 ECDB042E
+  5A5 has inserts 0h, inner line ends 1, high bytes 0
 5A6 28 9606AF07
 5A7 39 59BA19D0
 5A8 49 E1C07F33
@@ -529,6 +649,7 @@ FF 43 A422E40C
 6C8 29 5A55111A
 6C9 35 1A41CC82
 6CB 92 50163211
+  6CB has inserts 0h, inner line ends 1, high bytes 0
 6CC 30 720AEA76
 6CD 37 5D5B6A83
 6CE 43 75CB523F
@@ -562,9 +683,12 @@ FF 43 A422E40C
 6EA 56 3F0DBE93
 6EB 55 31BFB925
 6EC 88 8C97E76A
+  6EC has inserts 0h, inner line ends 1, high bytes 0
 6ED 54 6FEDFF59
 6EE 80 98AC3230
+  6EE has inserts 0h, inner line ends 1, high bytes 0
 6EF 95 B113BC92
+  6EF has inserts 0h, inner line ends 1, high bytes 0
 6F1 60 3D99A417
 6F2 69 558A8CDB
 6F3 61 A2BDF071
@@ -576,8 +700,11 @@ FF 43 A422E40C
 6F9 61 0D695E8F
 6FA 47 79FEAAE5
 6FB 118 D000A5A9
+  6FB has inserts 0h, inner line ends 1, high bytes 0
 6FC 83 754F8B4F
+  6FC has inserts 0h, inner line ends 1, high bytes 0
 6FD 81 21FDE63E
+  6FD has inserts 0h, inner line ends 1, high bytes 0
 6FE 27 0A481123
 6FF 65 F0D69837
 700 78 61F5B54F
@@ -599,6 +726,7 @@ FF 43 A422E40C
 710 116 074FDCCD
 711 121 CB098CA5
 712 116 68DD3020
+  712 has inserts 0h, inner line ends 1, high bytes 0
 713 46 B66CE0B5
 714 62 DC2C5DF8
 715 65 C919E0A4
@@ -689,13 +817,19 @@ FA6 59 792F1D5A
 80010001 30 AD213F50
 80010002 42 F4A9FF77
 80010003 95 A5C7E697
+  80010003 has inserts 0h, inner line ends 1, high bytes 0
 80010004 106 26D50AE5
+  80010004 has inserts 0h, inner line ends 1, high bytes 0
 80010005 56 B0B7BF90
 80010006 116 B1906EBA
+  80010006 has inserts 0h, inner line ends 2, high bytes 0
 80010007 140 85DA6065
+  80010007 has inserts 0h, inner line ends 2, high bytes 0
 80010008 83 6BDEC516
+  80010008 has inserts 0h, inner line ends 1, high bytes 0
 80010009 66 DDE262A7
 8001000A 104 03F0FFA2
+  8001000A has inserts 0h, inner line ends 1, high bytes 0
 8001000B 75 0B11DAEB
 8001000C 74 560F5275
 8001000D 72 CBDC5349
@@ -704,6 +838,7 @@ FA6 59 792F1D5A
 80010010 65 B4781090
 80010011 71 69F8B4BA
 80010012 137 A58E2B89
+  80010012 has inserts 0h, inner line ends 1, high bytes 0
 80010100 21 5980E49E
 80010101 65 FDD5EDC9
 80010102 74 8BD0511A
@@ -766,7 +901,9 @@ FA6 59 792F1D5A
 80020000-8002FFFF: 41 messages
 80030001 40 28860A34
 80030002 24 817653DD
+  80030002 has inserts 1h, inner line ends 0, high bytes 0
 80030003 33 D3A7A981
+  80030003 has inserts 1h, inner line ends 0, high bytes 0
 80030004 56 3C9BB06C
 80030005 16 AE7E022B
 80030006 46 F0EC1270
@@ -780,11 +917,14 @@ FA6 59 792F1D5A
 80030020 33 01D14BB8
 80030021 32 046449E4
 80030050 20 F73D22F6
+  80030050 has inserts 1h, inner line ends 0, high bytes 0
 80030057 26 5E8E9546
 80030070 57 490F0E51
 800300FA 32 2A54315F
 800300FB 43 A128FDEA
+  800300FB has inserts 1h, inner line ends 0, high bytes 0
 800300FC 27 32C3BAB7
+  800300FC has inserts 1h, inner line ends 0, high bytes 0
 800300FD 31 E834438B
 800300FE 35 9F54CBEE
 800300FF 21 44E2DFCD
@@ -793,7 +933,9 @@ FA6 59 792F1D5A
 80030102 54 F7CF9C10
 80030103 13 E2315250
 80030104 76 4694DFD1
+  80030104 has inserts 1h, inner line ends 0, high bytes 0
 80030105 68 11B8E433
+  80030105 has inserts 1h, inner line ends 0, high bytes 0
 80030106 52 1A2B8D43
 80030107 53 4131F97D
 80030108 62 8D498409
@@ -817,6 +959,7 @@ FA6 59 792F1D5A
 80040010 51 A0D944E3
 80040011 28 C42C05F8
 80040012 77 B36825CE
+  80040012 has inserts 0h, inner line ends 1, high bytes 0
 80040064 29 261DA85D
 80040065 34 7BB49D63
 80040066 30 571FCAF7
@@ -851,6 +994,7 @@ FA6 59 792F1D5A
 800401C4 48 BA41B55B
 800401C5 61 57F05DD1
 800401C6 82 4C402263
+  800401C6 has inserts 0h, inner line ends 1, high bytes 0
 800401D0 22 2AC86D9D
 800401D1 23 B85AF76E
 800401D2 21 0125AFB7
@@ -902,12 +1046,14 @@ FA6 59 792F1D5A
 80070009 47 83B86DC5
 8007000A 31 813EA8F5
 8007000B 66 9D928DEE
+  8007000B has inserts 0h, inner line ends 1, high bytes 0
 8007000C 29 A8B2EDBF
 8007000D 22 AA8F68F8
 8007000E 61 751FE508
 8007000F 45 5CCF3A7F
 80070010 34 C2405160
 80070011 61 F9C170E6
+  80070011 has inserts 0h, inner line ends 1, high bytes 0
 80070012 26 43E0A74D
 80070013 31 0C3C0F2A
 80070014 46 2BAB7AD1
@@ -915,7 +1061,9 @@ FA6 59 792F1D5A
 80070016 44 C6AAA109
 80070017 38 24796D01
 80070018 68 742CA26B
+  80070018 has inserts 0h, inner line ends 1, high bytes 0
 80070019 64 5BF54EF0
+  80070019 has inserts 0h, inner line ends 1, high bytes 0
 8007001A 52 6D40D2AB
 8007001B 45 5E2C5F16
 8007001C 30 E77E59A4
@@ -923,8 +1071,11 @@ FA6 59 792F1D5A
 8007001E 51 4D3C45F2
 8007001F 53 57FBBE77
 80070020 82 3452CFA3
+  80070020 has inserts 0h, inner line ends 1, high bytes 0
 80070021 95 6FDF1DBF
+  80070021 has inserts 0h, inner line ends 1, high bytes 0
 80070022 91 CF45E583
+  80070022 has inserts 7h, inner line ends 2, high bytes 0
 80070024 36 EBAA9ED8
 80070026 22 608CBDDA
 80070027 19 21847109
@@ -934,22 +1085,28 @@ FA6 59 792F1D5A
 80070035 33 0C771642
 80070036 22 976B046C
 80070037 67 588FFF60
+  80070037 has inserts 0h, inner line ends 1, high bytes 0
 80070038 50 E95D69FA
 80070039 44 4CC600F1
 8007003A 63 0C02C1EB
+  8007003A has inserts 0h, inner line ends 1, high bytes 0
 8007003B 39 D223E519
 8007003C 39 C6DB28C9
 8007003D 28 2D6ADC93
 8007003E 80 79BCCF58
+  8007003E has inserts 0h, inner line ends 1, high bytes 0
 8007003F 46 40AA1AF8
 80070040 52 4424E8F3
 80070041 27 5556064B
 80070042 43 2B5C8262
 80070043 35 B0E37EEE
 80070044 75 5E7AE3E9
+  80070044 has inserts 0h, inner line ends 1, high bytes 0
 80070045 46 7B691CE1
 80070046 75 863B6882
+  80070046 has inserts 0h, inner line ends 1, high bytes 0
 80070047 145 9B097442
+  80070047 has inserts 0h, inner line ends 1, high bytes 0
 80070048 55 CD681247
 80070050 18 7E8648E7
 80070052 42 016F4A67
@@ -960,6 +1117,7 @@ FA6 59 792F1D5A
 80070057 29 1BBA8757
 80070058 40 BFD2AB7F
 80070059 56 C7F2AF86
+  80070059 has inserts 0h, inner line ends 1, high bytes 0
 80070064 41 E37FC275
 80070065 54 396C794F
 80070066 44 31D1B00E
@@ -967,20 +1125,26 @@ FA6 59 792F1D5A
 80070068 56 06932D62
 80070069 53 7E251962
 8007006A 35 61F21C26
+  8007006A has inserts 1h, inner line ends 0, high bytes 0
 8007006B 62 4BB4A99A
 8007006C 51 DD6DF321
+  8007006C has inserts 0h, inner line ends 1, high bytes 0
 8007006D 26 0E079D3F
 8007006E 55 5A29F4C2
+  8007006E has inserts 0h, inner line ends 1, high bytes 0
 8007006F 28 FA8EA0B6
 80070070 40 96443EB0
 80070071 46 3AFCBE36
 80070072 51 10819233
 80070075 65 50728893
+  80070075 has inserts 0h, inner line ends 1, high bytes 0
 80070076 61 FD13DC84
+  80070076 has inserts 0h, inner line ends 1, high bytes 0
 80070077 52 4FF07A1B
 80070078 44 71B7D1F1
 80070079 43 E6AA2CA8
 8007007A 54 8EC63979
+  8007007A has inserts 0h, inner line ends 1, high bytes 0
 8007007B 68 ED386FF1
 8007007C 39 B3AEE2ED
 8007007D 31 972242A9
@@ -988,31 +1152,50 @@ FA6 59 792F1D5A
 8007007F 45 52F876BD
 80070080 43 37A2BF49
 80070081 49 84B3DB57
+  80070081 has inserts 1h, inner line ends 0, high bytes 0
 80070082 99 4B6496EC
+  80070082 has inserts 0h, inner line ends 1, high bytes 0
 80070083 80 8B1DCD69
 80070084 65 560119C9
 80070085 94 6A7029C7
+  80070085 has inserts 0h, inner line ends 2, high bytes 0
 80070086 95 CC2CE710
+  80070086 has inserts 0h, inner line ends 2, high bytes 0
 80070087 100 5F336B1B
+  80070087 has inserts 0h, inner line ends 2, high bytes 0
 80070088 69 D5BF58E3
+  80070088 has inserts 0h, inner line ends 1, high bytes 0
 80070089 82 BEDE1289
+  80070089 has inserts 0h, inner line ends 1, high bytes 0
 8007008A 69 95D574E1
+  8007008A has inserts 0h, inner line ends 1, high bytes 0
 8007008B 80 2219FF80
+  8007008B has inserts 0h, inner line ends 1, high bytes 0
 8007008C 74 E290AF80
+  8007008C has inserts 0h, inner line ends 1, high bytes 0
 8007008D 70 56504EBA
+  8007008D has inserts 0h, inner line ends 1, high bytes 0
 8007008E 57 B088FAB7
 8007008F 88 BE12CAC1
+  8007008F has inserts 0h, inner line ends 1, high bytes 0
 80070090 60 C52D423A
 80070091 29 2DC70316
 80070092 52 4EA02EAF
+  80070092 has inserts 0h, inner line ends 1, high bytes 0
 80070093 62 2017880B
+  80070093 has inserts 0h, inner line ends 1, high bytes 0
 80070094 49 BC6C427B
 80070095 129 76425F37
+  80070095 has inserts 0h, inner line ends 3, high bytes 0
 80070096 96 593D3737
+  80070096 has inserts 0h, inner line ends 1, high bytes 0
 80070097 77 44275CA3
+  80070097 has inserts 0h, inner line ends 1, high bytes 0
 80070098 70 C4C2CD4B
+  80070098 has inserts 0h, inner line ends 1, high bytes 0
 80070099 40 2A1CCF1A
 8007009A 92 55D07B24
+  8007009A has inserts 0h, inner line ends 1, high bytes 0
 8007009B 31 7ED79E5C
 8007009C 47 4DA17354
 8007009D 56 F24FF2A6
@@ -1028,33 +1211,52 @@ FA6 59 792F1D5A
 800700AE 67 D22191E6
 800700B4 60 19325B28
 800700B6 37 3979C415
+  800700B6 has inserts 1h, inner line ends 0, high bytes 0
 800700B7 53 02D320C7
 800700BA 33 BEB025EA
 800700BB 52 19C337B9
 800700BC 37 3979C415
+  800700BC has inserts 1h, inner line ends 0, high bytes 0
 800700BD 37 3979C415
+  800700BD has inserts 1h, inner line ends 0, high bytes 0
 800700BE 37 3979C415
+  800700BE has inserts 1h, inner line ends 0, high bytes 0
 800700BF 30 B70E4519
+  800700BF has inserts 1h, inner line ends 0, high bytes 0
 800700C0 37 3979C415
+  800700C0 has inserts 1h, inner line ends 0, high bytes 0
 800700C1 38 7C0B53C5
+  800700C1 has inserts 1h, inner line ends 0, high bytes 0
 800700C2 37 3979C415
+  800700C2 has inserts 1h, inner line ends 0, high bytes 0
 800700C3 37 3979C415
+  800700C3 has inserts 1h, inner line ends 0, high bytes 0
 800700C4 60 8257A74A
+  800700C4 has inserts 0h, inner line ends 1, high bytes 0
 800700C5 76 D9259BD9
+  800700C5 has inserts 0h, inner line ends 1, high bytes 0
 800700C6 37 3979C415
+  800700C6 has inserts 1h, inner line ends 0, high bytes 0
 800700C7 60 8257A74A
+  800700C7 has inserts 0h, inner line ends 1, high bytes 0
 800700C8 59 461389AB
 800700C9 37 3979C415
+  800700C9 has inserts 1h, inner line ends 0, high bytes 0
 800700CA 37 3979C415
+  800700CA has inserts 1h, inner line ends 0, high bytes 0
 800700CB 69 61CB1E58
+  800700CB has inserts 0h, inner line ends 1, high bytes 0
 800700CD 58 E15CDDE7
+  800700CD has inserts 0h, inner line ends 1, high bytes 0
 800700CE 40 A65B62C4
 800700CF 29 E6F33649
 800700D0 120 A8DB8943
+  800700D0 has inserts 0h, inner line ends 1, high bytes 0
 800700D1 41 064FAD36
 800700D2 35 310D4071
 800700D4 50 B6724151
 800700D6 85 7E34C6C5
+  800700D6 has inserts 0h, inner line ends 1, high bytes 0
 800700D7 33 05F27F7B
 800700E6 28 D932B079
 800700E7 30 C1B45804
@@ -1076,12 +1278,14 @@ FA6 59 792F1D5A
 8007012A 42 A12F4ACC
 8007012B 63 A71861EE
 8007013D 81 B3704703
+  8007013D has inserts 3h, inner line ends 1, high bytes 0
 800701E7 36 CEECCE59
 80070216 37 954578F5
 80070217 46 E9D6AD30
 80070218 58 F3042939
 800703E2 46 77F7965D
 800703E3 96 0F92123F
+  800703E3 has inserts 0h, inner line ends 1, high bytes 0
 800703E4 51 DF947260
 800703E5 42 E955EDB6
 800703E6 36 5551807A
@@ -1091,7 +1295,9 @@ FA6 59 792F1D5A
 800703EB 32 53FB859E
 800703EC 16 ACFE7B4C
 800703ED 159 1C26D4AF
+  800703ED has inserts 0h, inner line ends 2, high bytes 0
 800703EE 98 81209807
+  800703EE has inserts 0h, inner line ends 1, high bytes 0
 800703EF 66 CCD489F8
 800703F0 63 2EA10094
 800703F1 49 38EE2554
@@ -1100,17 +1306,25 @@ FA6 59 792F1D5A
 800703F4 51 471676CE
 800703F5 54 47455721
 800703F6 129 202F10E1
+  800703F6 has inserts 0h, inner line ends 1, high bytes 0
 800703F7 251 A78ED2B6
+  800703F7 has inserts 0h, inner line ends 3, high bytes 0
 800703F8 190 02C9962B
+  800703F8 has inserts 0h, inner line ends 2, high bytes 0
 800703F9 129 D08DFB07
+  800703F9 has inserts 0h, inner line ends 1, high bytes 0
 800703FA 83 F665F3CD
 800703FB 65 D0D691BF
 800703FC 86 5C1B02F1
+  800703FC has inserts 0h, inner line ends 1, high bytes 0
 800703FD 60 969D1080
 800703FE 177 57EB71A1
+  800703FE has inserts 0h, inner line ends 2, high bytes 0
 8007041B 91 9FF9DD84
+  8007041B has inserts 0h, inner line ends 1, high bytes 0
 8007041C 53 08DA2509
 8007041D 83 A59BE065
+  8007041D has inserts 0h, inner line ends 1, high bytes 0
 8007041E 48 3F6E3DA7
 8007041F 33 55A6381F
 80070420 48 F854D2E2
@@ -1133,9 +1347,12 @@ FA6 59 792F1D5A
 80070431 39 1D4E37D0
 80070432 73 13A1133C
 80070433 73 9B88EC23
+  80070433 has inserts 0h, inner line ends 1, high bytes 0
 80070434 89 DDA658D2
+  80070434 has inserts 0h, inner line ends 1, high bytes 0
 80070435 70 72C37CC4
 80070436 81 6DF394C5
+  80070436 has inserts 0h, inner line ends 1, high bytes 0
 8007044C 48 7E76A933
 8007044D 35 2707C82B
 8007044E 49 D7DF2760
@@ -1143,6 +1360,7 @@ FA6 59 792F1D5A
 80070450 30 9CC89C8A
 80070451 32 12FC2C3E
 80070452 92 2F626F7E
+  80070452 has inserts 0h, inner line ends 1, high bytes 0
 80070453 68 41F3546C
 80070454 43 DF71F342
 80070455 29 5732876E
@@ -1156,20 +1374,28 @@ FA6 59 792F1D5A
 8007045D 68 ECFC3A02
 8007045E 80 26487CF5
 8007045F 156 1BAF9574
+  8007045F has inserts 0h, inner line ends 2, high bytes 0
 80070460 122 3A6E1499
+  80070460 has inserts 0h, inner line ends 1, high bytes 0
 80070461 124 06792652
+  80070461 has inserts 0h, inner line ends 1, high bytes 0
 80070462 50 E9A1763B
 80070463 97 B9D84094
+  80070463 has inserts 0h, inner line ends 1, high bytes 0
 80070464 97 CE9682C0
+  80070464 has inserts 0h, inner line ends 1, high bytes 0
 80070465 76 3F000561
 80070466 84 F71BD73D
 80070467 76 6A89A388
 80070468 91 76358701
+  80070468 has inserts 0h, inner line ends 1, high bytes 0
 80070469 35 47531A1F
 8007046A 65 A50B871F
 8007046B 51 8494D09F
 8007046C 84 F337D3D6
+  8007046C has inserts 0h, inner line ends 1, high bytes 0
 80070474 91 A2A71CD3
+  80070474 has inserts 0h, inner line ends 1, high bytes 0
 80070475 69 0F5D3CA7
 8007047E 60 2460E4C1
 8007047F 59 951CC886
@@ -1200,7 +1426,9 @@ FA6 59 792F1D5A
 800704C2 61 14744326
 800704C3 72 D21C1B0A
 800704C4 134 DAF63471
+  800704C4 has inserts 0h, inner line ends 1, high bytes 0
 800704C5 85 22D6A2B1
+  800704C5 has inserts 0h, inner line ends 1, high bytes 0
 800704C6 44 569B4C12
 800704C7 42 97B74CDF
 800704C8 88 5B465FD0
@@ -1214,33 +1442,42 @@ FA6 59 792F1D5A
 800704D0 54 69909E6B
 800704D1 60 8A127EB9
 800704D2 84 9F6AF6EC
+  800704D2 has inserts 0h, inner line ends 1, high bytes 0
 800704D3 26 A9D637FC
 800704D4 57 ABF5A42F
 800704D5 69 59D91A5D
 800704D6 140 097EA0A1
+  800704D6 has inserts 0h, inner line ends 1, high bytes 0
 800704D7 74 C232565B
 800704D8 59 7CF78FAC
 800704D9 68 737E9246
 800704DA 36 65BB30A0
 800704DB 39 19FD6D41
 800704DC 95 1A54690E
+  800704DC has inserts 0h, inner line ends 1, high bytes 0
 800704DD 140 72339C34
+  800704DD has inserts 0h, inner line ends 2, high bytes 0
 800704DE 61 1D047574
 800704DF 109 CABF388C
+  800704DF has inserts 0h, inner line ends 1, high bytes 0
 800704E0 24 B3592CC4
 80070514 59 B65BC396
 80070515 67 8794FCA2
 80070516 63 D5948690
 80070517 76 09A529EB
 80070518 129 752E879A
+  80070518 has inserts 0h, inner line ends 1, high bytes 0
 80070519 32 FB2FD06C
 8007051A 49 4A53D46D
 8007051B 67 F938570C
 8007051C 73 3431680D
 8007051D 122 84139A26
+  8007051D has inserts 0h, inner line ends 1, high bytes 0
 8007051E 32 C589B0ED
 8007051F 79 9A21C0BF
+  8007051F has inserts 0h, inner line ends 1, high bytes 0
 80070520 84 5AB5D4DF
+  80070520 has inserts 0h, inner line ends 1, high bytes 0
 80070521 40 11241607
 80070522 50 590CEE5A
 80070523 58 92E1A753
@@ -1249,11 +1486,16 @@ FA6 59 792F1D5A
 80070526 37 C92AE5F4
 80070527 37 793C978D
 80070528 152 FA4BFD77
+  80070528 has inserts 0h, inner line ends 2, high bytes 0
 80070529 76 AF54EB63
 8007052A 75 BF73C351
+  8007052A has inserts 0h, inner line ends 1, high bytes 0
 8007052B 91 C5256D61
+  8007052B has inserts 0h, inner line ends 1, high bytes 0
 8007052C 125 54CD96C2
+  8007052C has inserts 0h, inner line ends 1, high bytes 0
 8007052D 82 EF859D09
+  8007052D has inserts 0h, inner line ends 1, high bytes 0
 8007052E 51 AC3998D8
 8007052F 42 64D71263
 80070530 58 2ABA0425
@@ -1268,54 +1510,73 @@ FA6 59 792F1D5A
 80070539 39 2F72FB22
 8007053A 47 0BE20FF2
 8007053C 92 3DF08519
+  8007053C has inserts 0h, inner line ends 1, high bytes 0
 8007053D 35 05ED810A
 8007053E 34 49B71787
 8007053F 70 96E9A1CB
 80070540 63 8CB333C9
 80070541 102 7C1595CB
+  80070541 has inserts 0h, inner line ends 1, high bytes 0
 80070542 106 353F439D
+  80070542 has inserts 0h, inner line ends 1, high bytes 0
 80070543 48 1C61BABE
 80070544 57 AA992D64
 80070545 63 7CB05122
 80070546 88 3FC11EA9
+  80070546 has inserts 0h, inner line ends 1, high bytes 0
 80070547 160 6E72F769
+  80070547 has inserts 0h, inner line ends 2, high bytes 0
 80070548 137 EA9123B7
+  80070548 has inserts 0h, inner line ends 2, high bytes 0
 80070549 70 FC0B73B2
 8007054A 81 26064843
 8007054B 37 C8FEF166
 8007054C 38 95906E63
 8007054D 78 87B7D576
 8007054E 136 1B5EFC4B
+  8007054E has inserts 0h, inner line ends 1, high bytes 0
 8007054F 67 F639F333
 80070550 109 1D31F1AE
+  80070550 has inserts 0h, inner line ends 1, high bytes 0
 80070551 79 2720A44C
 80070552 130 9C7DC740
+  80070552 has inserts 0h, inner line ends 1, high bytes 0
 80070553 69 C3C218F6
 80070554 48 1D003811
 80070555 87 D567E0B0
+  80070555 has inserts 0h, inner line ends 1, high bytes 0
 80070556 41 E6CC7E75
 80070557 56 3DAE3EA4
 80070558 82 A098CAC7
+  80070558 has inserts 0h, inner line ends 1, high bytes 0
 80070559 92 7D9EA4C7
+  80070559 has inserts 0h, inner line ends 1, high bytes 0
 8007055A 64 962259C6
 8007055B 53 EAB7AD3E
 8007055C 63 3D7F3B96
 8007055D 62 975D4796
 8007055E 99 4EEBD8A2
+  8007055E has inserts 0h, inner line ends 1, high bytes 0
 8007055F 49 AAA129D8
 80070560 43 BCD80FF2
 80070561 64 A92D1E43
 80070562 68 F8692420
 80070563 43 B4D3E327
 80070564 90 BDF10E78
+  80070564 has inserts 0h, inner line ends 1, high bytes 0
 80070565 89 94F11E91
+  80070565 has inserts 0h, inner line ends 1, high bytes 0
 80070566 60 1C0AC24B
 80070567 75 4B6C3C32
 80070568 89 FEA6920B
+  80070568 has inserts 0h, inner line ends 1, high bytes 0
 80070569 90 F777238C
+  80070569 has inserts 0h, inner line ends 1, high bytes 0
 8007056A 68 E728596A
 8007056B 86 786089AF
+  8007056B has inserts 0h, inner line ends 1, high bytes 0
 8007056C 98 B615C155
+  8007056C has inserts 0h, inner line ends 1, high bytes 0
 8007056D 44 139F2793
 8007056E 71 94975967
 8007056F 53 24C18588
@@ -1323,6 +1584,7 @@ FA6 59 792F1D5A
 80070571 49 299B2407
 80070572 63 1A0D7F7C
 80070573 215 46E504E5
+  80070573 has inserts 0h, inner line ends 2, high bytes 0
 80070578 24 DF97AE1B
 80070579 22 84D4252C
 8007057A 24 911C614D
@@ -1365,10 +1627,12 @@ FA6 59 792F1D5A
 8007059F 40 B6D3A4D3
 800705A0 24 AAA58C5E
 800705A1 92 272F8300
+  800705A1 has inserts 0h, inner line ends 1, high bytes 0
 800705A2 35 05DCF579
 800705A3 23 405E2C2F
 800705A4 28 C687C3BC
 800705A5 97 ECDB042E
+  800705A5 has inserts 0h, inner line ends 1, high bytes 0
 800705A6 28 9606AF07
 800705A7 39 59BA19D0
 800705A8 49 E1C07F33
@@ -1421,6 +1685,7 @@ FA6 59 792F1D5A
 800706C8 29 5A55111A
 800706C9 35 1A41CC82
 800706CB 92 50163211
+  800706CB has inserts 0h, inner line ends 1, high bytes 0
 800706CC 30 720AEA76
 800706CD 37 5D5B6A83
 800706CE 43 75CB523F
@@ -1454,9 +1719,12 @@ FA6 59 792F1D5A
 800706EA 56 3F0DBE93
 800706EB 55 31BFB925
 800706EC 88 8C97E76A
+  800706EC has inserts 0h, inner line ends 1, high bytes 0
 800706ED 54 6FEDFF59
 800706EE 80 98AC3230
+  800706EE has inserts 0h, inner line ends 1, high bytes 0
 800706EF 95 B113BC92
+  800706EF has inserts 0h, inner line ends 1, high bytes 0
 800706F1 60 3D99A417
 800706F2 69 558A8CDB
 800706F3 61 A2BDF071
@@ -1468,8 +1736,11 @@ FA6 59 792F1D5A
 800706F9 61 0D695E8F
 800706FA 47 79FEAAE5
 800706FB 118 D000A5A9
+  800706FB has inserts 0h, inner line ends 1, high bytes 0
 800706FC 83 754F8B4F
+  800706FC has inserts 0h, inner line ends 1, high bytes 0
 800706FD 81 21FDE63E
+  800706FD has inserts 0h, inner line ends 1, high bytes 0
 800706FE 27 0A481123
 800706FF 65 F0D69837
 80070700 78 61F5B54F
@@ -1491,6 +1762,7 @@ FA6 59 792F1D5A
 80070710 116 074FDCCD
 80070711 121 CB098CA5
 80070712 116 68DD3020
+  80070712 has inserts 0h, inner line ends 1, high bytes 0
 80070713 46 B66CE0B5
 80070714 62 DC2C5DF8
 80070715 65 C919E0A4
@@ -1597,6 +1869,9 @@ C0000000-C000FFFF: 0 messages
 800D0000-800DFFFF: 0 messages
 800E0000-800EFFFF: 0 messages
 800F0000-800FFFFF: 0 messages
+00070000-0007FFFF: 0 messages
+A0070000-A007FFFF: 0 messages
+C0070000-C007FFFF: 0 messages
 id 31 into a buffer: 0, error 122, buffer "#######"
 id 31 allocated: 53, error 1234, pointer set
 id 20000 into a buffer: 0, error 317, buffer "#######"
@@ -1611,4 +1886,24 @@ id 31 in language 809: 0, error 317
 id 31 in language 9: 0, error 317
 id 31 in language 407: 0, error 317
 id 31 in language 7F: 0, error 317
+id 1F is in languages 0 400 409 800 C00 1000 1400 1800 1C00 2000 2400 2800 2C00 3000 3400 3800 3C00 4000 4400 4800 4C00 5000 5400 5800 5C00 6000 6400 6800 6C00 7000 7400 7800 7C00 8000 8400 8800 8C00 9000 9400 9800 9C00 A000 A400 A800 AC00 B000 B400 B800 BC00 C000 C400 C800 CC00 D000 D400 D800 DC00 E000 E400 E800 EC00 F000 F400 F800 FC00 FFFF
+id 80030002 is in languages 0 400 409 800 C00 1000 1400 1800 1C00 2000 2400 2800 2C00 3000 3400 3800 3C00 4000 4400 4800 4C00 5000 5400 5800 5C00 6000 6400 6800 6C00 7000 7400 7800 7C00 8000 8400 8800 8C00 9000 9400 9800 9C00 A000 A400 A800 AC00 B000 B400 B800 BC00 C000 C400 C800 CC00 D000 D400 D800 DC00 E000 E400 E800 EC00 F000 F400 F800 FC00 FFFF
+KERNEL32, flags A00, id 80070005, language 0, size 4096: 29, error 1234, 1 line ends, 0 %, byte 0 00h
+KERNEL32, flags A00, id 80004005, language 0, size 4096: 19, error 1234, 1 line ends, 0 %, byte 0 00h
+KERNEL32, flags A00, id 80030002, language 0, size 4096: 24, error 1234, 1 line ends, 1 %, byte 0 00h
+KERNEL32, flags A00, id 57, language 409, size 4096: 29, error 1234, 1 line ends, 0 %, byte 0 00h
+KERNEL32, flags A00, id 57, language 9, size 4096: 0, error 317, 0 line ends, 0 %, byte 0 23h
+KERNEL32, flags A00, id 57, language 809, size 4096: 0, error 317, 0 line ends, 0 %, byte 0 23h
+no arguments, flags 1000, id 22, language 0, size 4096: 91, error 1234, 3 line ends, 3 %, byte 0 00h
+arguments, flags 3000, id 22, language 0, size 4096: 101, error 1234, 3 line ends, 0 %, byte 0 00h
+no arguments, flags 1000, id C1, language 0, size 4096: 38, error 1234, 1 line ends, 1 %, byte 0 00h
+arguments, flags 3000, id C1, language 0, size 4096: 41, error 1234, 1 line ends, 0 %, byte 0 00h
+no arguments, flags 1000, id 80030002, language 0, size 4096: 24, error 1234, 1 line ends, 1 %, byte 0 00h
+arguments, flags 3000, id 80030002, language 0, size 4096: 27, error 1234, 1 line ends, 0 %, byte 0 00h
+a small buffer, flags 1200, id 1F, language 0, size 52: 0, error 122, 0 line ends, 0 %, byte 0 23h
+a small buffer, flags 1200, id 1F, language 0, size 53: 0, error 122, 0 line ends, 0 %, byte 0 23h
+a small buffer, flags 1200, id 1F, language 0, size 54: 53, error 1234, 1 line ends, 0 %, byte 0 00h
+no width, flags 1200, id B, language 0, size 4096: 66, error 1234, 2 line ends, 0 %, byte 0 00h
+no line ends, flags 12FF, id B, language 0, size 4096: 64, error 1234, 0 line ends, 0 %, byte 0 00h
+width 20, flags 1214, id 1F, language 0, size 4096: 54, error 1234, 2 line ends, 0 %, byte 0 00h
 done

@@ -216,16 +216,18 @@ fn format(
 
 /// The text of the system's message `id`, with its line end, in
 /// `language`, where the built-in Windows has the language `system`. US
-/// English Windows 98 SE gives its messages for 409h and for the neutral
-/// languages (0, the user's default 400h and the system's 800h); any
-/// other finds none, US English's primary language alone (9) included
+/// English Windows 98 SE gives its messages for 409h, for the neutral
+/// primary language (0) with any sublanguage, such as the user's default
+/// (400h) and the system's (800h), and for FFFFh; any other finds none,
+/// US English's primary language alone (9) included
 /// (`fixtures/probe-system-messages`). No Windows in another language was
-/// probed. For those, the messages are there for the system's own
+/// probed (#4422). For those, the messages are there for the system's own
 /// language, and still for US English, since the texts here are in it
 /// whatever the system's language is.
 fn system_message(id: u32, language: u16, system: u16) -> Option<Vec<u8>> {
     const US_ENGLISH: u16 = 0x409;
-    if ![0, 0x400, 0x800, US_ENGLISH, system].contains(&language) {
+    const PRIMARY: u16 = 0x3FF;
+    if language & PRIMARY != 0 && ![US_ENGLISH, 0xFFFF, system].contains(&language) {
         return None;
     }
     let text = system_text(id)?;
@@ -397,32 +399,58 @@ pub(super) fn format_message_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
 
-    /// The messages of Windows 98 SE that take inserts, and how many.
-    const INSERTS: &[(u32, usize)] = &[
-        (34, 3),
-        (106, 1),
-        (129, 1),
-        (182, 1),
-        (188, 1),
-        (189, 1),
-        (190, 1),
-        (191, 1),
-        (192, 1),
-        (193, 1),
-        (194, 1),
-        (195, 1),
-        (198, 1),
-        (201, 1),
-        (202, 1),
-        (317, 2),
-        (0x8003_0002, 1),
-        (0x8003_0003, 1),
-        (0x8003_0050, 1),
-        (0x8003_00FB, 1),
-        (0x8003_00FC, 1),
-        (0x8003_0104, 1),
-        (0x8003_0105, 1),
-    ];
+    /// What Windows 98 SE's log has about a message
+    /// (`fixtures/probe-system-messages`).
+    struct Logged {
+        id: u32,
+        length: usize,
+        /// How many inserts it takes.
+        inserts: usize,
+        /// Its line ends before the last.
+        inner_ends: usize,
+    }
+
+    const LOG: &str =
+        include_str!("../../../fixtures/probe-system-messages/results-win98se-86box.txt");
+
+    /// The log's messages: a line with the id, the length and the hash of
+    /// each, and one after it if it has inserts or inner line ends.
+    fn logged() -> Vec<Logged> {
+        let hex = |s: &str| u32::from_str_radix(s.trim_end_matches([',', 'h']), 16);
+        let mut out: Vec<Logged> = Vec::new();
+        for line in LOG.lines() {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if let [
+                id,
+                "has",
+                "inserts",
+                mask,
+                "inner",
+                "line",
+                "ends",
+                ends,
+                ..,
+            ] = fields[..]
+            {
+                let last = out.last_mut().unwrap();
+                assert_eq!(hex(id), Ok(last.id));
+                // Bit 0 for %1 and so on, without a gap.
+                last.inserts = hex(mask).unwrap().count_ones() as usize;
+                assert_eq!(hex(mask), Ok((1 << last.inserts) - 1));
+                last.inner_ends = ends.trim_end_matches(',').parse().unwrap();
+            } else if let [id, length, _] = fields[..]
+                && let (Ok(id), Ok(length)) = (hex(id), length.parse())
+            {
+                out.push(Logged {
+                    id,
+                    length,
+                    inserts: 0,
+                    inner_ends: 0,
+                });
+            }
+        }
+        out
+    }
 
     /// A message is there for each id that Windows 98 SE has one for, and
     /// for no other, in each range of ids that its probe asked for
@@ -430,101 +458,95 @@ mod tests {
     /// a Win32 error's HRESULT has the error's own text.
     #[test]
     fn the_system_messages_have_windows_98_se_ids() {
-        let results =
-            include_str!("../../../fixtures/probe-system-messages/results-win98se-86box.txt");
-        let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
-        let mut wanted = Vec::new();
+        let logged = logged();
         let mut ranges = 0;
-        for line in results.lines() {
+        for line in LOG.lines() {
             let fields: Vec<&str> = line.split(' ').collect();
-            if let [range, _, "messages"] = fields[..] {
-                let (first, last) = range.trim_end_matches(':').split_once('-').unwrap();
-                let mut found = Vec::new();
-                for id in hex(first)..=hex(last) {
-                    let Some(text) = system_message(id, 0, 0x409) else {
-                        continue;
-                    };
-                    found.push(id);
-                    let text = text.strip_suffix(b"\r\n").unwrap();
-                    assert!(text.ends_with(b"."), "{id:X}");
-                    assert!(text.iter().all(|b| (b' '..=b'~').contains(b)), "{id:X}");
-                    if id >> 16 == WIN32_HRESULT {
-                        assert_eq!(system_text(id), system_text(id & 0xFFFF));
-                    }
+            let [range, _, "messages"] = fields[..] else {
+                continue;
+            };
+            let (first, last) = range.trim_end_matches(':').split_once('-').unwrap();
+            let [first, last] = [first, last].map(|s| u32::from_str_radix(s, 16).unwrap());
+            let ids = first..=last;
+            let mut found = Vec::new();
+            for id in ids.clone() {
+                let Some(text) = system_message(id, 0, 0x409) else {
+                    continue;
+                };
+                found.push(id);
+                let text = text.strip_suffix(b"\r\n").unwrap();
+                assert!(text.ends_with(b"."), "{id:X}");
+                assert!(text.iter().all(|b| (b' '..=b'~').contains(b)), "{id:X}");
+                if id >> 16 == WIN32_HRESULT {
+                    assert_eq!(system_text(id), system_text(id & 0xFFFF));
                 }
-                assert_eq!(found, wanted, "{range}");
-                wanted.clear();
-                ranges += 1;
-            } else if let [id, _, _] = fields[..] {
-                wanted.push(hex(id));
             }
+            let wanted: Vec<u32> = logged
+                .iter()
+                .map(|m| m.id)
+                .filter(|id| ids.contains(id))
+                .collect();
+            assert_eq!(found, wanted, "{range}");
+            ranges += 1;
         }
-        assert_eq!(ranges, 23);
+        assert_eq!(ranges, 26);
     }
 
-    /// The messages that take inserts on Windows 98 SE take as many here,
-    /// and no other message has any.
+    /// Each message takes the inserts that Windows 98 SE's takes.
     #[test]
     fn the_system_messages_take_windows_98_se_inserts() {
-        let inserts: Vec<(u32, usize)> = MESSAGES
-            .iter()
-            .filter(|(_, text)| text.contains('%'))
-            .map(|&(id, text)| {
-                let count = text.matches('%').count();
-                for n in 1..=count {
-                    assert!(text.contains(&format!("%{n}")), "{id:X}");
-                }
-                (id, count)
-            })
-            .collect();
-        assert_eq!(inserts, INSERTS);
+        for m in logged() {
+            let text = system_text(m.id).unwrap();
+            assert_eq!(text.matches('%').count(), m.inserts, "{:X}", m.id);
+            for n in 1..=m.inserts {
+                assert!(text.contains(&format!("%{n}")), "{:X}", m.id);
+            }
+        }
     }
 
     /// A program that takes a message into a buffer of a fixed size gets
     /// nothing when it doesn't fit, so each message fits, with its line
-    /// end and its zero, in the sizes that Windows 98 SE's fits in
-    /// (`fixtures/probe-system-messages`, whose log has the lengths).
+    /// end and its zero, in these sizes where Windows 98 SE's does, also
+    /// with FORMAT_MESSAGE_MAX_WIDTH_MASK, which makes a space of each line
+    /// end. One that takes inserts is no longer than Windows', so it fits
+    /// with any insert that Windows' fits with. In other sizes a text can
+    /// be too long where Windows' isn't: many are longer.
     #[test]
     fn the_system_messages_fit_where_windows_98_se_ones_do() {
-        let results =
-            include_str!("../../../fixtures/probe-system-messages/results-win98se-86box.txt");
-        let mut checked = 0;
-        for line in results.lines() {
-            let fields: Vec<&str> = line.split(' ').collect();
-            let [id, length, _] = fields[..] else {
-                continue;
-            };
-            let (Ok(id), Ok(length)) = (u32::from_str_radix(id, 16), length.parse::<usize>())
-            else {
-                continue;
-            };
-            let text = system_message(id, 0, 0x409).unwrap();
+        for m in logged() {
+            let length = system_message(m.id, 0, 0x409).unwrap().len();
+            let (one_line, logged_one_line) = (length - 1, m.length - 1 - m.inner_ends);
             for size in [64, 80, 100, 128, 200, 256] {
-                assert!(length >= size || text.len() < size, "{id:X} in {size}");
+                assert!(m.length >= size || length < size, "{:X} in {size}", m.id);
+                assert!(
+                    logged_one_line >= size || one_line < size,
+                    "{:X} in {size}, one line",
+                    m.id
+                );
             }
-            checked += 1;
+            assert!(m.inserts == 0 || length <= m.length, "{:X}", m.id);
         }
-        assert!(checked >= MESSAGES.len());
     }
 
-    /// A US English system's messages are there in its own language and
-    /// the neutral ones, and in no other (`fixtures/probe-system-messages`).
+    /// A US English system's messages are there in the languages that the
+    /// probe found them in, and in no other
+    /// (`fixtures/probe-system-messages`).
     /// A German one, which no probe ran on, gives them for German and for
     /// US English, the language of the texts.
     #[test]
     fn the_system_messages_have_one_language() {
-        for (language, there) in [
-            (0, true),
-            (0x400, true),
-            (0x800, true),
-            (0x409, true),
-            (0x809, false),
-            (0x9, false),
-            (0x407, false),
-            (0x7F, false),
-        ] {
-            let found = system_message(31, language, 0x409).is_some();
-            assert_eq!(found, there, "{language:X}");
+        for id in [31, 0x8003_0002] {
+            let languages = format!("id {id:X} is in languages");
+            let line = LOG.lines().find_map(|l| l.strip_prefix(&languages));
+            let wanted: Vec<u16> = line
+                .unwrap()
+                .split_whitespace()
+                .map(|l| u16::from_str_radix(l, 16).unwrap())
+                .collect();
+            let found: Vec<u16> = (0..=0xFFFF)
+                .filter(|&language| system_message(id, language, 0x409).is_some())
+                .collect();
+            assert_eq!(found, wanted, "{id:X}");
         }
         for (language, there) in [(0x407, true), (0x409, true), (0x40C, false)] {
             let found = system_message(31, language, 0x407).is_some();
