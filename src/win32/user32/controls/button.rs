@@ -35,8 +35,9 @@ use crate::win32::user32::text::{
 use crate::win32::user32::window::{self, WS_DISABLED, WS_GROUP, WS_POPUP, WS_TABSTOP};
 use crate::win32::user32::{DESKTOP, address_of, defwnd, message, resource, user};
 
-/// What a button keeps: its state (`CHECKED` and the rest), its font
-/// and its image (BM_SETIMAGE).
+/// What a button keeps: its state (`CHECKED` and the rest — stored in
+/// `w.extra[0..2]` when `w.extra.len() >= 2`, with this field as the
+/// fallback), its font and its image (BM_SETIMAGE).
 #[derive(Clone, Debug, Default)]
 pub struct Button {
     pub state: u32,
@@ -80,7 +81,6 @@ const CHECKED: u32 = 0x01;
 const THREE_STATE: u32 = 0x02;
 const HIGHLIGHTED: u32 = 0x04;
 const HASFOCUS: u32 = 0x08;
-const NSTATES: u32 = 0x0F;
 /// The mouse button or the space bar is down on it.
 const PRESSED: u32 = 0x40;
 
@@ -370,8 +370,7 @@ const V_LIST: usize = P_OWN + 2;
 
 fn state_of(w: &window::Window) -> u32 {
     if w.extra.len() >= 2 {
-        let low = u16::from_le_bytes([w.extra[0], w.extra[1]]) as u32;
-        (w.control.button.state & !0xFFFF) | low
+        u16::from_le_bytes([w.extra[0], w.extra[1]]) as u32
     } else {
         w.control.button.state
     }
@@ -389,9 +388,10 @@ fn button(cpu: &mut Cpu, hwnd: u32) -> Button {
 
 fn set_state(cpu: &mut Cpu, hwnd: u32, state: u32) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
-        w.control.button.state = state;
         if w.extra.len() >= 2 {
             w.extra[0..2].copy_from_slice(&(state as u16).to_le_bytes());
+        } else {
+            w.control.button.state = state;
         }
     }
 }
@@ -514,7 +514,7 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_CAPTURECHANGED => {
             if b.state & PRESSED != 0 {
-                let state = b.state & NSTATES;
+                let state = b.state & !PRESSED;
                 set_state(cpu, hwnd, state);
                 if state & HIGHLIGHTED != 0 {
                     return begin(cpu, hwnd, K_CAPTURE, &[]);
@@ -687,7 +687,7 @@ fn up_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             if state & PRESSED == 0 {
                 return Next::Done(0);
             }
-            let state = state & NSTATES;
+            let state = state & !PRESSED;
             set_state(cpu, hwnd, state);
             if state & HIGHLIGHTED == 0 {
                 return Next::call(address_of(cpu, "ReleaseCapture"), &[], 9);
