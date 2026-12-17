@@ -32,8 +32,9 @@ may not run yet.
 
 Download Rust-DOS for Windows, macOS, Linux, the browser, or RetroArch
 on a desktop or on Android, from the
-[releases page](https://github.com/dividebysandwich/rust-dos/releases); its
-notes say which file to take. Then pick what you want to do:
+[latest release](https://github.com/dividebysandwich/rust-dos/releases/latest);
+the end of its notes says which file to take. Then pick what you want to
+do:
 
 | I want to... | Go to |
 |---|---|

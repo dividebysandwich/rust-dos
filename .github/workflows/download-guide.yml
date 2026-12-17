@@ -1,6 +1,6 @@
 name: Download guide
 
-# Tests docs/download-guide.md, the text on top of a release's notes: that
+# Tests docs/download-guide.md, the text that ends a release's notes: that
 # its paragraphs stay on one line each, and that rust.yml's `create
 # release` job, which runs only on a tag, gets it into the notes. A
 # workflow of its own, as rust.yml doesn't run for a pull request that
