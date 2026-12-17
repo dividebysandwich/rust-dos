@@ -3501,11 +3501,17 @@ EXIT
 
 A profile lives in the `games` folder beside the active configuration,
 in the [portable data folder](#portable-mode) or in the browser's
-storage. It gives the game's name in `[game]`, overrides settings from
-the base, mounts the drives it needs and starts the game. The game's
-folder and disc images stay where you keep them. The profile's
-`[drives]` names them by path. For example, `rust-dos --game keen4`
-starts the following profile. See
+storage. It gives the game's name in `[game]`, mounts the drives it
+needs and starts the game. Its settings go over those of the base, the
+configuration file Rust-DOS started with (usually `rust-dos.conf`). A
+setting the profile doesn't list keeps the base's value, so a profile
+needs only what the game changes, and most are short. If one doesn't
+start its game, see [what to
+check](TUTORIALS.md#a-profile-looks-almost-empty-or-doesnt-start-the-game).
+
+The game's folder and disc images stay where you keep them. The
+profile's `[drives]` names them by path. For example,
+`rust-dos --game keen4` starts the following profile. See
 [where the files go](TUTORIALS.md#where-the-files-go) for a whole layout.
 
 ```ini
@@ -3610,6 +3616,24 @@ publisher=Apogee
 notes=Smooth at cycles=10000; the Sound Blaster needs EMS off
 uuid=0f8fad5b-d9cb-469f-a165-70867728950e
 ```
+
+### A profile with every setting
+
+To give a game a copy of your whole configuration, so that later changes
+to those settings in the base don't reach it:
+
+1. On the **Games** page, choose **+ Import** and pick your
+   `rust-dos.conf`. It needs a `[drives]` or `[game]` section, which
+   marks it as Rust-DOS's own. Every section is copied into a new
+   profile in the `games` folder.
+2. Open the new file in a text editor. Set the game's `name=` in
+   `[game]`, and put the commands that start the game in `[autoexec]`,
+   in place of the startup commands copied from the base. A profile
+   without commands doesn't start.
+
+The copy doesn't have `overlay=true` unless you add it to `[game]`.
+
+### Keeping the game's files unchanged
 
 A profile with `overlay=true` in `[game]` keeps the game's files as they
 were installed. New and imported profiles, and those of archives, have it. What the game

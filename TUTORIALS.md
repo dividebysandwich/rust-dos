@@ -129,6 +129,12 @@ soon as you create it.
   C:, enter `Doom` for **Name**, `C:\` for **Directory** and `DOOM` for
   **Command**. Choose **Create**. Use the drive letter you mounted.
 
+The new profile's file is short because it holds only what the game
+changes. Every other setting still comes from your main configuration,
+usually `rust-dos.conf`, so you don't need to copy anything from it. If
+the game doesn't start, see
+[below](#a-profile-looks-almost-empty-or-doesnt-start-the-game).
+
 ### Start the game and save your preferences
 
 1. On **Games**, select the entry under **Game profiles** and press
@@ -167,6 +173,30 @@ If you're unsure where a change will go, open **Games** and press **C**.
 With **Single config**, F2 saves to the base file. With **Merged config**,
 the game profile overrides some of the base settings. Look for **Profile
 (F2 saves here)** to see which profile you're changing.
+
+### A profile looks almost empty, or doesn't start the game
+
+A short profile is normal: settings it doesn't list come from your main
+configuration when the game starts. If the game runs from the DOS prompt
+but not from its profile, check these:
+
+* **How you start it.** Select it on **Games** and press **Enter**, or
+  use `rust-dos --game doom`. Passing the profile with `-c` makes it the
+  only configuration, and your main one isn't read.
+* **Which main configuration is in use.** While the game runs, open
+  **Games** and press **C**. **Base** is the file the other settings
+  come from. If it isn't the one you set up, start Rust-DOS with that
+  file, or make your changes in the one it shows.
+* **The start commands.** `[autoexec]` in the profile needs the commands
+  you type at the prompt to start the game, such as `C:`, `CD \DOOM`
+  and `DOOM`. A Windows game's profile can have `[launch]` instead. A
+  profile with neither doesn't start.
+* **The drives.** `[drives]` in the profile needs the game's folder and
+  its CD images, as in the example above.
+
+If you want a profile that doesn't follow later changes to your main
+configuration, [make a full
+copy](CONFIGURATION.md#a-profile-with-every-setting).
 
 * [How settings combine](#which-settings-win-and-where-f2-saves)
 * [Turning off update checks](#turning-off-update-checks)
