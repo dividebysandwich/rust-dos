@@ -4,7 +4,7 @@
 
 use crate::win16;
 
-use win16::{program, program_named, run, run_with, run_with_prompts, Code, CODE};
+use win16::{CODE, Code, program, program_named, run, run_with, run_with_prompts};
 
 /// ExitWindows's code for restarting Windows.
 const EW_RESTARTWINDOWS: u16 = 0x42;
@@ -1645,8 +1645,8 @@ fn refusing_window() -> Program {
         .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
     let go_on = p.code.here() + 1;
     p.code.emit(&[0xE9, 0x00, 0x00]); // jmp over the procedure
-                                      // The window procedure: 0 for WM_QUERYENDSESSION with lParam 0,
-                                      // DefWindowProc's answer for the rest.
+    // The window procedure: 0 for WM_QUERYENDSESSION with lParam 0,
+    // DefWindowProc's answer for the rest.
     let proc = p.code.here();
     p.code
         .emit(&[0x55, 0x8B, 0xEC]) // push bp; mov bp,sp
@@ -1837,7 +1837,7 @@ fn a_multi_line_edit_keeps_what_was_drawn_on_it_below_its_lines() {
     p.code.emit(&[0x56]).call("USER", UPDATE_WINDOW);
     p.code.emit(&[0x56]).call("USER", GET_DC);
     p.code.emit(&[0x8B, 0xF8]); // mov di,ax
-                                // Below the first line: still black.
+    // Below the first line: still black.
     p.code
         .emit(&[0x57])
         .push(100)
@@ -1916,7 +1916,7 @@ fn edit_colors_program(style: u32, version: u16) -> Vec<u8> {
     p.code.emit(&[0x56]).call("USER", UPDATE_WINDOW);
     p.code.emit(&[0x56]).call("USER", GET_DC);
     p.code.emit(&[0x8B, 0xF8]); // mov di,ax
-                                // Every pixel of the first 20 rows and 60 columns.
+    // Every pixel of the first 20 rows and 60 columns.
     p.code.emit(&[0xC7, 0x06, Y, 0x00, 0x00, 0x00]); // mov word [Y],0
     let rows = p.code.here();
     p.code.emit(&[0xC7, 0x06, X, 0x00, 0x00, 0x00]); // mov word [X],0

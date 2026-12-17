@@ -1826,6 +1826,11 @@ pub fn msg32(cpu: &mut Cpu, m16: u32, m: u32) -> u32 {
         // of MDIClient (fixtures/probe-win16-mdi: client_sub sees 0x0230 wp=1);
         // CallWindowProc to the 32-bit MDIClient proc translates it via to32.
         (WM_MDISETMENU, wp, lp)
+    } else if msg == WM_GETDLGCODE {
+        // Avoid unbounded recursion (to32 <-> msg32) if a synthetic MSG16
+        // carries WM_GETDLGCODE pointing back to itself; WM_GETDLGCODE is
+        // never a posted message and a raw 16:16 pointer is invalid in 32-bit.
+        (msg, lo(wp), 0)
     } else {
         to32(cpu, hwnd, msg, wp, lp, 0, &mut stack, &mut data)
     };
