@@ -84,6 +84,9 @@ const LANGUAGES: &str = "SETUP.LID";
 /// The entry of a later launcher's table of arguments that gives the
 /// engine the setup's folder, with the zeros on either side.
 const SOURCE_ARGUMENT: &[u8] = b"\0 -x1\0";
+/// InstallShield 5.5's table entry for the same argument, which quotes
+/// the setup's folder (`-x1"D:\"`).
+const QUOTED_SOURCE_ARGUMENT: &[u8] = b"\0 -x1\"\0";
 /// The entry of a later launcher's table of arguments that gives the
 /// engine the setup's language, with the zeros on either side.
 const LANGUAGE_ARGUMENT: &[u8] = b"\0 -q1%04x\0";
@@ -128,13 +131,26 @@ fn is_launcher(bytes: &[u8]) -> bool {
             .any(|w| w.eq_ignore_ascii_case(ARCHIVE.as_bytes()))
 }
 
+/// How a later launcher (5.00.212 on) passes `-x1`, the setup's folder,
+/// to the engine.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SourceArgument {
+    /// Earlier launchers don't pass `-x1`.
+    #[default]
+    None,
+    /// InstallShield 5.0/5.1 (`\0 -x1\0`): `-x1D:\`.
+    Unquoted,
+    /// InstallShield 5.5 (`\0 -x1"\0`): `-x1"D:\"`.
+    Quoted,
+}
+
 /// What a later launcher (5.00.212 on) adds to the engine's arguments,
 /// each when its table of arguments has the entry. An earlier launcher's
 /// is the default, which adds nothing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LaterArguments {
     /// `-x1`: the setup's folder.
-    pub source: bool,
+    pub source: SourceArgument,
     /// `-q1`: the setup's language, when the setup names one.
     pub language: Option<u16>,
 }
@@ -142,8 +158,15 @@ pub struct LaterArguments {
 impl LaterArguments {
     /// What the launcher `bytes` in `setup_dir` adds.
     fn of(cpu: &mut Cpu, bytes: &[u8], setup_dir: &str) -> Self {
+        let source = if has_argument(bytes, SOURCE_ARGUMENT) {
+            SourceArgument::Unquoted
+        } else if has_argument(bytes, QUOTED_SOURCE_ARGUMENT) {
+            SourceArgument::Quoted
+        } else {
+            SourceArgument::None
+        };
         LaterArguments {
-            source: has_argument(bytes, SOURCE_ARGUMENT),
+            source,
             language: if has_argument(bytes, LANGUAGE_ARGUMENT) {
                 language(cpu, setup_dir)
             } else {
@@ -161,8 +184,14 @@ pub fn engine_arguments(setup_dir: &str, temp: &str, later: LaterArguments) -> S
     let setup_dir = setup_dir.trim_end_matches('\\');
     let temp = temp.trim_end_matches('\\');
     let mut arguments = format!("-f{}\\{}  -z1 -cx -x{}\\", setup_dir, SCRIPT, temp);
-    if later.source {
-        let _ = write!(arguments, " -x1{}\\", setup_dir);
+    match later.source {
+        SourceArgument::None => {}
+        SourceArgument::Unquoted => {
+            let _ = write!(arguments, " -x1{}\\", setup_dir);
+        }
+        SourceArgument::Quoted => {
+            let _ = write!(arguments, " -x1\"{}\\\"", setup_dir);
+        }
     }
     if let Some(language) = later.language {
         let _ = write!(arguments, " -q1{:04x}", language);
@@ -584,12 +613,21 @@ mod tests {
         );
         // A later launcher's, as Xenocracy's gave it on Windows 98 SE.
         let later = LaterArguments {
-            source: true,
+            source: SourceArgument::Unquoted,
             language: Some(9),
         };
         assert_eq!(
             engine_arguments("D:", "C:\\WINDOWS\\TEMP", later),
             "-fD:\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1D:\\ -q10009"
+        );
+        // InstallShield 5.5's launcher quotes -x1.
+        let quoted = LaterArguments {
+            source: SourceArgument::Quoted,
+            language: Some(9),
+        };
+        assert_eq!(
+            engine_arguments("D:", "C:\\WINDOWS\\TEMP", quoted),
+            "-fD:\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1\"D:\\\" -q10009"
         );
         let no_language = LaterArguments {
             language: None,
