@@ -5344,6 +5344,276 @@ fn load_into_fewer_levels_copies_them_and_fails() {
     assert_eq!(pixels, load_pattern(8));
 }
 
+// AddAttachedSurface of surfaces made one by one. The expected values
+// are what Windows 98 SE gave, with DirectX 6.1 and with 8.0a:
+// fixtures/probe-ddraw-attach-mipmap/.
+
+const S_GET_SURFACE_DESC: u32 = 22;
+const DDERR_CANNOTATTACHSURFACE: u32 = 0x8876_000A;
+
+const SYSTEM_PLAIN: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_OFFSCREENPLAIN;
+const SYSTEM_TEXTURE: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE;
+const SYSTEM_MIPMAP: u32 = SYSTEM_TEXTURE | DDSCAPS_MIPMAP;
+
+/// A surface to make: its caps, width, height and format.
+type Made = (u32, u32, u32, Rgb);
+
+/// AddAttachedSurface of a surface as `b` describes to one as `a` does:
+/// its result, and the caps and the mipmap count that GetSurfaceDesc
+/// gives of `a` and then of `b`.
+fn attach(test: &str, a: Made, b: Made) -> (u32, [u32; 2], [u32; 2]) {
+    let mut d = data();
+    d.resize(DXT_DATA_SIZE, 0);
+    for (at, (caps, w, h, format)) in [(DESC, a), (DESC3, b)] {
+        rgb_desc(&mut d, at, format, w, h);
+        put32(&mut d, at + 0x68, caps);
+    }
+    put32(&mut d, DESC4, 108);
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        for (desc, out) in [(DESC, FRONT), (DESC3, BACK)] {
+            let args = [Arg::At(desc), Arg::At(out), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        }
+        c.com(a, l, FRONT, S_GET_SURFACE_DESC, &[Arg::At(DESC4)])?;
+        c.com(a, l, FRONT, S_ADD_ATTACHED_SURFACE, &[Arg::Val(BACK)])?;
+        c.com(a, l, FRONT, S_GET_SURFACE_DESC, &[Arg::At(DESC4)])?;
+        c.com(a, l, BACK, S_GET_SURFACE_DESC, &[Arg::At(LOCKED)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 9);
+    assert_eq!([&r[1..6], &r[7..9]].concat(), [0; 7], "{r:X?}");
+    let says = |desc: u32| [0x68, 0x18].map(|field| peek(&cpu, data + desc + field));
+    (r[6], says(DESC4), says(LOCKED))
+}
+
+/// Levels of a mipmap made one by one attach, each under the larger one,
+/// which then counts one level more. Panzer Commander makes its ground's
+/// textures so, and drew the ground black past the first level while
+/// AddAttachedSurface refused every size but the surface's own.
+#[test]
+fn a_smaller_mipmap_attaches_to_a_larger_one() {
+    let mip = |w, h, format| (SYSTEM_MIPMAP, w, h, format);
+    for (a, b) in [
+        (mip(128, 128, R5G6B5), mip(64, 64, R5G6B5)),
+        (mip(128, 128, R5G6B5), mip(32, 32, R5G6B5)),
+        (mip(128, 128, R5G6B5), mip(64, 32, R5G6B5)),
+        (mip(128, 128, R5G6B5), mip(128, 128, R5G6B5)),
+        (mip(8, 1, R5G6B5), mip(4, 1, R5G6B5)),
+        (mip(128, 128, R5G6B5), mip(64, 64, A4R4G4B4)),
+    ] {
+        let (hr, above, level) = attach("attach_mipmap", a, b);
+        assert_eq!(hr, 0, "{a:?} {b:?}");
+        assert_eq!(above, [SYSTEM_MIPMAP, 2], "{a:?} {b:?}");
+        assert_eq!(level, [SYSTEM_MIPMAP, 1], "{a:?} {b:?}");
+    }
+    // A larger one doesn't, nor one larger in one direction only.
+    for (w, h) in [(128, 128), (32, 128), (128, 32)] {
+        let (hr, above, level) =
+            attach("attach_larger", mip(64, 64, R5G6B5), mip(w, h, R5G6B5));
+        assert_eq!(hr, DDERR_CANNOTATTACHSURFACE, "{w}x{h}");
+        assert_eq!([above[1], level[1]], [1, 1], "{w}x{h}");
+    }
+}
+
+/// A texture and a plain surface attach whatever their sizes, and two of
+/// one kind only at one size, which makes them a flipping chain. Both
+/// are in system memory or neither.
+#[test]
+fn surfaces_attach_by_their_kind_size_and_memory() {
+    const FRONT_OF_CHAIN: u32 = DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER;
+    const BACK_OF_CHAIN: u32 = DDSCAPS_FLIP | DDSCAPS_BACKBUFFER;
+    let made = |caps, size| (caps, size, size, R5G6B5);
+    for (a, size_a, b, size_b, flips) in [
+        (SYSTEM_PLAIN, 64, SYSTEM_PLAIN, 64, true),
+        (SYSTEM_TEXTURE, 64, SYSTEM_TEXTURE, 64, true),
+        (SYSTEM_MIPMAP, 64, SYSTEM_TEXTURE, 64, true),
+        (SYSTEM_TEXTURE, 64, SYSTEM_MIPMAP, 64, true),
+        (SYSTEM_MIPMAP, 128, SYSTEM_PLAIN, 64, false),
+        (SYSTEM_PLAIN, 64, SYSTEM_MIPMAP, 128, false),
+        (SYSTEM_TEXTURE, 64, SYSTEM_PLAIN, 64, false),
+    ] {
+        let (hr, front, back) = attach("attach_kinds", made(a, size_a), made(b, size_b));
+        let chained = |caps, role| if flips { caps | role } else { caps };
+        assert_eq!(hr, 0, "{a:X} {b:X}");
+        assert_eq!(front[0], chained(a, FRONT_OF_CHAIN), "{a:X} {b:X}");
+        assert_eq!(back[0], chained(b, BACK_OF_CHAIN), "{a:X} {b:X}");
+    }
+    for (a, size_a, b, size_b) in [
+        (SYSTEM_PLAIN, 128, SYSTEM_PLAIN, 64),
+        (SYSTEM_TEXTURE, 128, SYSTEM_TEXTURE, 64),
+        (SYSTEM_MIPMAP, 128, SYSTEM_TEXTURE, 64),
+        (SYSTEM_TEXTURE, 128, SYSTEM_MIPMAP, 64),
+    ] {
+        let (hr, ..) = attach("attach_refused", made(a, size_a), made(b, size_b));
+        assert_eq!(hr, DDERR_CANNOTATTACHSURFACE, "{a:X} {b:X}");
+    }
+}
+
+/// Load copies every level of a mipmap whose levels were made one by one
+/// and attached, as Panzer Commander loads its ground's textures into
+/// the complex mipmaps it draws with.
+#[test]
+fn load_copies_the_levels_attached_to_a_mipmap() {
+    // The levels are 4x4, 2x2 and 1x1, each of a color of its own. The
+    // 4x4 one is SOURCE, made and filled by `dxt_start`.
+    const LEVELS: [(u32, u32); 2] = [(DESC3, SOURCE_LEVELS[0]), (DESC4, SOURCE_LEVELS[1])];
+    const COLORS: [u16; 3] = [0x1111, 0x2222, 0x3333];
+    let mut d = data();
+    d.resize(0xC00, 0);
+    for (at, size) in [(DESC, 4), (DESC3, 2), (DESC4, 1)] {
+        rgb_desc(&mut d, at, R5G6B5, size, size);
+        put32(&mut d, at + 0x68, SYSTEM_MIPMAP);
+    }
+    rgb_desc(&mut d, LOCKED, R5G6B5, 4, 4);
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT;
+    put32(&mut d, LOCKED + 0x04, flags);
+    put32(&mut d, LOCKED + 0x18, 3);
+    put32(&mut d, LOCKED + 0x68, SYSTEM_MIPMAP | DDSCAPS_COMPLEX);
+    let pixels: Vec<u8> = [COLORS[0]; 16]
+        .into_iter()
+        .chain([COLORS[1]; 6])
+        .chain([COLORS[2]; 2])
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    put(&mut d, BLOCKS, &pixels);
+    put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
+    put32(&mut d, LEVEL_CAPS, DDSCAPS_TEXTURE | DDSCAPS_MIPMAP);
+    for desc in LEVEL_DESCS {
+        put32(&mut d, desc, 108);
+    }
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let others = [LEVELS[0], LEVELS[1], (LOCKED, FRONT)];
+        dxt_start(a, l, &mut c, 32, &others)?;
+        // The rows of a level are 8 bytes apart.
+        for ((desc, level), (at, dwords)) in LEVELS.into_iter().zip([(32, 3), (44, 1)]) {
+            let args = [Arg::I(0), Arg::At(desc), Arg::I(1), Arg::I(0)];
+            c.com(a, l, level, S_LOCK, &args)?;
+            copy_in(a, l, BLOCKS + at, desc, dwords)?;
+            c.com(a, l, level, S_UNLOCK, &[Arg::I(0)])?;
+        }
+        for (above, level) in [(SOURCE, LEVELS[0].1), (LEVELS[0].1, LEVELS[1].1)] {
+            c.com(a, l, above, S_ADD_ATTACHED_SURFACE, &[Arg::Val(level)])?;
+        }
+        for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
+            let args = [Arg::At(IID), Arg::At(texture)];
+            c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
+        }
+        c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
+        find_pixels(a, l, &mut c, FRONT, DESC)?;
+        let mut from = FRONT;
+        for (to, desc) in FRONT_LEVELS.into_iter().zip(LEVEL_DESCS) {
+            let args = [Arg::At(LEVEL_CAPS), Arg::At(to)];
+            c.com(a, l, from, S_GET_ATTACHED_SURFACE, &args)?;
+            find_pixels(a, l, &mut c, to, desc)?;
+            from = to;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine("load_attached_levels", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 26);
+    assert_eq!(r[1..26], [0; 25], "{r:X?}");
+    for ((desc, size), color) in [(DESC, 4), (LEVEL_DESCS[0], 2), (LEVEL_DESCS[1], 1)]
+        .into_iter()
+        .zip(COLORS)
+    {
+        let level = locked_pixels(&cpu, data, desc, (size, size), 2);
+        assert_eq!(level, vec![u32::from(color); (size * size) as usize]);
+    }
+}
+
+/// Load of a palettized mipmap copies the palette of the source's top
+/// level into the destination's, and leaves those of the other levels
+/// out. Panzer Commander sets one palette on every level of its ground's
+/// textures, and one on the destination's top level only: Load failed
+/// with DDERR_NOPALETTEATTACHED at the second level, with the first one
+/// copied.
+#[test]
+fn load_takes_the_palette_of_the_top_level() {
+    const DDPF_PALETTEINDEXED8: u32 = 0x20;
+    const PAL_GET_ENTRIES: u32 = 4;
+    const P8: Rgb = (8, 0, 0, 0, 0);
+    // The destination's palette and its entries, all 0 until Load.
+    const FRONT_PALETTE: u32 = CLIPPER;
+    const FRONT_ENTRIES: u32 = 0xC00;
+    let level = SOURCE_LEVELS[0];
+    let level_of_front = FRONT_LEVELS[1];
+    let mut d = data();
+    d.resize(0x1000, 0);
+    let sizes = [(DESC, 4), (DESC3, 2), (DESC4, 4)];
+    for (at, size) in sizes {
+        rgb_desc(&mut d, at, P8, size, size);
+        put32(&mut d, at + 0x4C, DDPF_RGB | DDPF_PALETTEINDEXED8);
+        put32(&mut d, at + 0x68, SYSTEM_MIPMAP);
+    }
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT;
+    put32(&mut d, DESC4 + 0x04, flags);
+    put32(&mut d, DESC4 + 0x18, 2);
+    put32(&mut d, DESC4 + 0x68, SYSTEM_MIPMAP | DDSCAPS_COMPLEX);
+    put(&mut d, BLOCKS, &[0x11; 32]);
+    put(&mut d, BLOCKS + 32, &[0x22; 16]);
+    put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
+    put32(&mut d, LEVEL_CAPS, DDSCAPS_TEXTURE | DDSCAPS_MIPMAP);
+    put32(&mut d, LEVEL_DESCS[0], 108);
+    let entry = |i: u32| [i as u8, 0x40, 255 - i as u8, 0];
+    for i in 0..256 {
+        put(&mut d, ENTRIES + 4 * i, &entry(i));
+    }
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        dxt_start(a, l, &mut c, 32, &[(DESC3, level), (DESC4, FRONT)])?;
+        // The level's two rows are 8 bytes apart.
+        let args = [Arg::I(0), Arg::At(DESC3), Arg::I(1), Arg::I(0)];
+        c.com(a, l, level, S_LOCK, &args)?;
+        copy_in(a, l, BLOCKS + 32, DESC3, 4)?;
+        c.com(a, l, level, S_UNLOCK, &[Arg::I(0)])?;
+        c.com(a, l, SOURCE, S_ADD_ATTACHED_SURFACE, &[Arg::Val(level)])?;
+        for (entries, palette) in [(ENTRIES, PALETTE), (FRONT_ENTRIES, FRONT_PALETTE)] {
+            let caps = Arg::I(DDPCAPS_8BIT | DDPCAPS_ALLOW256);
+            let args = [caps, Arg::At(entries), Arg::At(palette), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_PALETTE, &args)?;
+        }
+        for (surface, palette) in [
+            (SOURCE, PALETTE),
+            (level, PALETTE),
+            (FRONT, FRONT_PALETTE),
+        ] {
+            c.com(a, l, surface, S_SET_PALETTE, &[Arg::Val(palette)])?;
+        }
+        for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
+            let args = [Arg::At(IID), Arg::At(texture)];
+            c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
+        }
+        c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(256), Arg::At(FRONT_ENTRIES)];
+        c.com(a, l, FRONT_PALETTE, PAL_GET_ENTRIES, &args)?;
+        let args = [Arg::At(LEVEL_CAPS), Arg::At(level_of_front)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &args)?;
+        find_pixels(a, l, &mut c, FRONT, DESC)?;
+        find_pixels(a, l, &mut c, level_of_front, LEVEL_DESCS[0])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("load_top_palette", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 25);
+    assert_eq!(r[1..25], [0; 24], "{r:X?}");
+    for i in 0..256 {
+        let copied = peek(&cpu, data + FRONT_ENTRIES + 4 * i);
+        assert_eq!(copied, u32::from_le_bytes(entry(i)), "{i}");
+    }
+    assert_eq!(locked_pixels(&cpu, data, DESC, (4, 4), 1), [0x11; 16]);
+    let second = locked_pixels(&cpu, data, LEVEL_DESCS[0], (2, 2), 1);
+    assert_eq!(second, [0x22; 4]);
+}
+
 // The frame rate cap (`fps_cap`).
 
 /// Where the capped programs count their frames, and their second

@@ -1,0 +1,366 @@
+DirectDrawCreate 00000000, DirectDrawCreateEx there
+SetCooperativeLevel 00000000
+mip 128x128 <- mip 64x64: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x128 <- mip 64x64, 565: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x128 <- mip 32x32: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 32x32, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x128 <- mip 128x128: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 128x128, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 64x64 <- mip 128x128: 8876000A
+  parent: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x128 <- mip 64x32: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 64x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x32, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x32 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x64 <- mip 64x32: 00000000
+  parent: 128x64 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 64x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x64 64x32, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x32 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 8x1 <- mip 4x1: 00000000
+  parent: 8x1 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 4x1 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 8x1 4x1, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 8x1 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 4x1 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 64x64 <- mip 32x128: 8876000A
+  parent: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 32x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 64x64 <- mip 128x32: 8876000A
+  parent: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 128x32 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x128 P8 <- mip 64x64 565: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x128 565 <- mip 64x64 4444: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x128 <- texture 64x64: 8876000A
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+texture 128x128 <- mip 64x64: 8876000A
+  parent: 128x128 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+texture 128x128 <- texture 64x64: 8876000A
+  parent: 128x128 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+texture 64x64 <- texture 64x64: 00000000
+  parent: 64x64 caps 00001830, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00001814, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+mip 64x64 <- texture 64x64: 00000000
+  parent: 64x64 caps 00401830, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00001814, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+texture 64x64 <- mip 64x64: 00000000
+  parent: 64x64 caps 00001830, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00401814, MIPMAPCOUNT set 1, refs 2
+  levels: 64x64 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 128x128 <- plain 64x64: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 2
+  levels: 128x128, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+mip 64x64 <- plain 64x64: 00000000
+  parent: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+plain 128x128 <- mip 64x64: 00000000
+  parent: 128x128 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+mip 64x64 <- plain 128x128: 00000000
+  parent: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 128x128 caps 00000840, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 128x128 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+plain 64x64 <- mip 128x128: 00000000
+  parent: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 64x64 128x128, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+texture 128x128 <- plain 64x64: 00000000
+  parent: 128x128 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 2
+  levels: 128x128, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+texture 64x64 <- plain 64x64: 00000000
+  parent: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+plain 128x128 <- texture 64x64: 00000000
+  parent: 128x128 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 2
+  levels: 128x128, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 128x128 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+plain 64x64 <- texture 64x64: 00000000
+  parent: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+plain 64x64 P8 <- plain 64x64 565: 00000000
+  parent: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+plain 64x64 <- plain 64x64: 00000000
+  parent: 64x64 caps 00000870, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000854, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+video 64x64 <- video 64x64: 00000000
+  parent: 64x64 caps 10004070, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 10004054, MIPMAPCOUNT not set 0, refs 2
+  levels: 64x64, end 887600FF
+  DeleteAttachedSurface: 00000000
+  parent: 64x64 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+video 64x64 <- plain 64x64: 8876000A
+  parent: 64x64 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+plain 64x64 <- video 64x64: 8876000A
+  parent: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+video 128x128 <- video 64x64: 8876000A
+  parent: 128x128 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+mip 128x128 <- video 64x64: 8876000A
+  parent: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  child: 64x64 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+plain 128x128 <- plain 64x64: 8876000A
+  parent: 128x128 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  child: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+-- a chain of 4, each attached to the one before
+chain: 00000000
+chain: 00000000
+chain: 00000000
+  level: 128x128 caps 00401800, MIPMAPCOUNT set 4, refs 1
+  level: 64x64 caps 00401800, MIPMAPCOUNT set 3, refs 2
+  level: 32x32 caps 00401800, MIPMAPCOUNT set 2, refs 2
+  level: 16x16 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64 32x32 16x16, end 887600FF
+a second 64x64 to the 128x128: 8876000A
+  levels: 128x128 64x64 32x32 16x16, end 887600FF
+the same 64x64 to the 128x128 again: 8876019A
+the 128x128 to its own 64x64: 8876000A
+the 128x128 to itself: 8876000A
+the chain's 64x64 to another 128x128: 00000000
+  levels: 128x128 64x64 32x32 16x16, end 887600FF
+release the 128x128: 0
+  the 64x64 after it: 64x64 caps 00401800, MIPMAPCOUNT set 3, refs 1
+  levels: 64x64 32x32 16x16, end 887600FF
+release level 1: 0
+release level 2: 0
+release level 3: 0
+-- the smallest pair first
+64x64 <- 32x32: 00000000
+128x128 <- 64x64: 00000000
+  level: 128x128 caps 00401800, MIPMAPCOUNT set 3, refs 1
+  level: 64x64 caps 00401800, MIPMAPCOUNT set 2, refs 2
+  level: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64 32x32, end 887600FF
+-- with a complex mipmap
+  complex top: 128x128 caps 00401808, MIPMAPCOUNT set 2, refs 1
+a 32x32 to a complex mipmap's last level, 64x64: 00000000
+  complex top: 128x128 caps 00401808, MIPMAPCOUNT set 3, refs 1
+  levels: 128x128 64x64 32x32, end 887600FF
+a 64x64 to its top, which has one: 8876000A
+  levels: 128x128 64x64 32x32, end 887600FF
+its top to a 256x256: 00000000
+  the 256x256: 256x256 caps 00401800, MIPMAPCOUNT set 4, refs 1
+  levels: 256x256 128x128 64x64 32x32, end 887600FF
+  DeleteAttachedSurface(top, its own level): 88760014
+-- Load, 565
+chain: 00000000
+chain: 00000000
+chain: 00000000
+the attached chain into a complex mipmap of 4: 00000000
+  pixels: 128x128 1111 64x64 2222 32x32 3333 16x16 4444
+the attached chain into one texture: 887600FF
+  pixels: 128x128 1111
+the complex mipmap into the attached chain: 00000000
+  pixels: 128x128 1111 64x64 2222 32x32 3333 16x16 4444
+-- Load of P8 levels from attached ones
+palettes on neither to neither:, Load 00000000
+  to: 64 11 8876023C, 32 22 8876023C,
+palettes on neither to the top: 00000000, Load 00000000
+  to: 64 11 red 30, 32 22 8876023C,
+palettes on neither to the second: 00000000, Load 00000000
+  to: 64 11 8876023C, 32 22 red 40,
+palettes on neither to both: 00000000 00000000, Load 00000000
+  to: 64 11 red 30, 32 22 red 40,
+palettes on the top to neither: 00000000, Load 8876023C
+  to: 64 EE 8876023C, 32 EE 8876023C,
+palettes on the top to the top: 00000000 00000000, Load 00000000
+  to: 64 11 red 10, 32 22 8876023C,
+palettes on the top to the second: 00000000 00000000, Load 8876023C
+  to: 64 EE 8876023C, 32 EE red 40,
+palettes on the top to both: 00000000 00000000 00000000, Load 00000000
+  to: 64 11 red 10, 32 22 red 40,
+palettes on the second to neither: 00000000, Load 00000000
+  to: 64 11 8876023C, 32 22 8876023C,
+palettes on the second to the top: 00000000 00000000, Load 00000000
+  to: 64 11 red 30, 32 22 8876023C,
+palettes on the second to the second: 00000000 00000000, Load 00000000
+  to: 64 11 8876023C, 32 22 red 40,
+palettes on the second to both: 00000000 00000000 00000000, Load 00000000
+  to: 64 11 red 30, 32 22 red 40,
+palettes on both to neither: 00000000 00000000, Load 8876023C
+  to: 64 EE 8876023C, 32 EE 8876023C,
+palettes on both to the top: 00000000 00000000 00000000, Load 00000000
+  to: 64 11 red 10, 32 22 8876023C,
+palettes on both to the second: 00000000 00000000 00000000, Load 8876023C
+  to: 64 EE 8876023C, 32 EE red 40,
+palettes on both to both: 00000000 00000000 00000000 00000000, Load 00000000
+  to: 64 11 red 10, 32 22 red 40,
+-- Load of P8 levels from a complex mipmap
+palettes on neither to neither:, Load 00000000
+  to: 64 11 8876023C, 32 22 8876023C,
+palettes on neither to the top: 00000000, Load 00000000
+  to: 64 11 red 30, 32 22 8876023C,
+palettes on neither to the second: 00000000, Load 00000000
+  to: 64 11 8876023C, 32 22 red 40,
+palettes on neither to both: 00000000 00000000, Load 00000000
+  to: 64 11 red 30, 32 22 red 40,
+palettes on the top to neither: 00000000, Load 8876023C
+  to: 64 EE 8876023C, 32 EE 8876023C,
+palettes on the top to the top: 00000000 00000000, Load 00000000
+  to: 64 11 red 10, 32 22 8876023C,
+palettes on the top to the second: 00000000 00000000, Load 8876023C
+  to: 64 EE 8876023C, 32 EE red 40,
+palettes on the top to both: 00000000 00000000 00000000, Load 00000000
+  to: 64 11 red 10, 32 22 red 40,
+palettes on the second to neither: 00000000, Load 00000000
+  to: 64 11 8876023C, 32 22 8876023C,
+palettes on the second to the top: 00000000 00000000, Load 00000000
+  to: 64 11 red 30, 32 22 8876023C,
+palettes on the second to the second: 00000000 00000000, Load 00000000
+  to: 64 11 8876023C, 32 22 red 40,
+palettes on the second to both: 00000000 00000000 00000000, Load 00000000
+  to: 64 11 red 30, 32 22 red 40,
+palettes on both to neither: 00000000 00000000, Load 8876023C
+  to: 64 EE 8876023C, 32 EE 8876023C,
+palettes on both to the top: 00000000 00000000 00000000, Load 00000000
+  to: 64 11 red 10, 32 22 8876023C,
+palettes on both to the second: 00000000 00000000 00000000, Load 8876023C
+  to: 64 EE 8876023C, 32 EE red 40,
+palettes on both to both: 00000000 00000000 00000000 00000000, Load 00000000
+  to: 64 11 red 10, 32 22 red 40,
+-- 64x64 surfaces with caps 00000840
+1 <- 2: 00000000
+Flip: 00000000
+  pixels: 64x64 2222
+  pixels: 64x64 1111
+Flip: 00000000
+  pixels: 64x64 1111
+  pixels: 64x64 2222
+2 <- 3: 00000000
+1 <- 4: 00000000
+  surface: 64x64 caps 00000870, MIPMAPCOUNT not set 0, refs 1
+  surface: 64x64 caps 00000854, MIPMAPCOUNT not set 0, refs 2
+  surface: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 2
+  surface: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 2
+release 1: 0
+  surface after it: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  surface after it: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  surface after it: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+-- 64x64 surfaces with caps 00001800
+1 <- 2: 00000000
+Flip: 00000000
+  pixels: 64x64 2222
+  pixels: 64x64 1111
+Flip: 00000000
+  pixels: 64x64 1111
+  pixels: 64x64 2222
+2 <- 3: 8876000A
+1 <- 4: 8876000A
+  surface: 64x64 caps 00001830, MIPMAPCOUNT not set 0, refs 1
+  surface: 64x64 caps 00001814, MIPMAPCOUNT not set 0, refs 2
+  surface: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  surface: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+release 1: 0
+  surface after it: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  surface after it: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+  surface after it: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+IDirectDrawSurface4, create 00000000
+mip 128x128 <- mip 64x64 through IDirectDrawSurface4: 00000000
+IDirectDrawSurface of them 00000000 00000000
+the same through IDirectDrawSurface: 00000000
+  levels: 128x128 64x64, end 887600FF
+IDirectDrawSurface7, create 00000000
+mip 128x128 <- mip 64x64 through IDirectDrawSurface7: 8876000A
+IDirectDrawSurface of them 00000000 00000000
+the same through IDirectDrawSurface: 00000000
+  levels: 128x128 64x64, end 887600FF
+done
