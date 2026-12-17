@@ -1,12 +1,12 @@
 //! A launcher with its own configuration and a separate data folder.
 
+use crate::tempdir::TempDir;
 use std::fs;
 use std::process::Command;
 
 #[test]
 fn shared_library_survives_a_move() {
-    let root = std::env::temp_dir().join(format!("portable-library-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
+    let root = TempDir::new("portable-library");
     let first = root.join("first");
     let second = root.join("different location");
     let exe = format!("player/rust-dos{}", std::env::consts::EXE_SUFFIX);
@@ -60,5 +60,4 @@ fn shared_library_survives_a_move() {
         "{again:?}"
     );
     assert_eq!(fs::read_dir(games).unwrap().count(), 1);
-    fs::remove_dir_all(root).unwrap();
 }
