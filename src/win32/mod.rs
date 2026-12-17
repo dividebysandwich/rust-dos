@@ -2419,8 +2419,8 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     seh::set_debug_registers(cpu, &[0; 6]);
     // DOS has the directories back that it had before the session.
     directories::session_ended(cpu);
-    // DOS programs that still wait to start run
-    // after the session, in DOS (dosvm.rs).
+    // DOS programs that still wait to start run after the session, in
+    // DOS (dosvm.rs).
     dosvm::session_ending(cpu);
     system::enter_real(cpu, (ROM_SEG, EXIT), rm_stack, 0x0202);
     // The session's files are closed before a restart's work, as Windows
