@@ -466,9 +466,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             )),
                         },
                         "win32_desktop" => match DesktopSize::parse(value) {
-                            Some(size) => config.win32_desktop = Some(size),
+                            Some(size) => config.win32_desktop = Some(Some(size)),
+                            None if value.trim().eq_ignore_ascii_case("auto") => {
+                                config.win32_desktop = Some(None)
+                            }
                             None => warn(format!(
-                                "invalid win32_desktop '{}' (640x480, 800x600 or 1024x768)",
+                                "invalid win32_desktop '{}' (auto, 640x480, 800x600 or 1024x768)",
                                 value
                             )),
                         },
