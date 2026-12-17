@@ -310,13 +310,23 @@ pub fn default_bitmap(cpu: &mut Cpu) -> u32 {
     super::handle(super::DEFAULT_BITMAP as usize)
 }
 
+/// The size of the bitmap of GDI's a program asks for with `width` and
+/// `height`. GDI has 16-bit sizes on Windows 95 and 98: 0x10028 is 40,
+/// and it makes none of 0x8000 to 0xFFFF pixels, None here (Windows 98
+/// SE, fixtures/probe-gdi-upload/modes.c). A DIB section may be larger.
+fn ddb_size(width: u32, height: u32) -> Option<(i32, i32)> {
+    let (w, h) = (width as i16, height as i16);
+    (w >= 0 && h >= 0).then_some((w.into(), h.into()))
+}
+
 /// CreateBitmap(width, height, planes, bpp, bits).
 pub fn create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (w, h, planes, bpp, bits) = (args[0] as i32, args[1] as i32, args[2], args[3], args[4]);
-    if w < 0 || h < 0 || planes > 32 || bpp > 32 {
+    let (planes, bpp, bits) = (args[2], args[3], args[4]);
+    let size = ddb_size(args[0], args[1]).filter(|_| planes <= 32 && bpp <= 32);
+    let Some((w, h)) = size else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
-    }
+    };
     if w == 0 || h == 0 {
         return Some(default_bitmap(cpu));
     }
@@ -345,18 +355,18 @@ pub fn create_bitmap_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// CreateCompatibleBitmap(hdc, width, height): the depth of the DC's
 /// bitmap for a memory DC (a DIB section for one that has a DIB
-/// section), else the display's.
+/// section), else the display's. One of a size GDI doesn't have fails
+/// without an error code (`ddb_size`).
 pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (hdc, w, h) = (args[0], args[1] as i32, args[2] as i32);
+    let hdc = args[0];
     init(cpu);
     let Some(dc) = gdi(cpu).dc(hdc).cloned() else {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     };
-    if w < 0 || h < 0 {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+    let Some((w, h)) = ddb_size(args[1], args[2]) else {
         return Some(0);
-    }
+    };
     if w == 0 || h == 0 {
         return Some(default_bitmap(cpu));
     }
@@ -644,7 +654,9 @@ fn black_and_white(info: &DibInfo) -> bool {
 
 /// CreateDIBitmap(hdc, header, init, bits, info, usage). Windows 98 SE
 /// makes nothing without a DC, from Win16 or Win32
-/// (fixtures/probe-gdi-upload/edge.c).
+/// (fixtures/probe-gdi-upload/edge.c), and nothing more than 0x7FFF
+/// pixels wide or, from the bottom up, high: only the height of a
+/// top-down header goes by its low 16 bits (modes.c, `ddb_size`).
 pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, header, flags, bits, at, usage) =
         (args[0], args[1], args[2], args[3], args[4], args[5]);
@@ -662,11 +674,13 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cpu.bus.guest_read_32(header + 8) as i32,
         )
     };
-    let height = height.saturating_abs();
-    if width < 0 {
+    let limit = i32::from(i16::MAX);
+    let size = ddb_size(width as u32, height.unsigned_abs());
+    let Some((width, height)) = size.filter(|_| (0..=limit).contains(&width) && height <= limit)
+    else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
-    }
+    };
     let info = if at != 0 {
         read_info(cpu, at, usage, hdc)
     } else {

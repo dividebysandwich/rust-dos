@@ -314,6 +314,100 @@ fn a_bitmap_of_an_older_state_takes_bits() {
     assert_eq!(set, Some(40));
 }
 
+/// GDI's bitmaps have 16-bit sizes: none of 0x8000 to 0xFFFF pixels is
+/// made, and larger sizes go by their low 16 bits, but for
+/// CreateDIBitmap's, which must be up to 0x7FFF except for the height of
+/// a top-down header (modes.c). So CBM_INIT never has more lines than
+/// SetDIBits takes.
+#[test]
+fn bitmaps_have_16_bit_sizes() {
+    let (mut cpu, screen) = machine();
+    // A process for the error codes.
+    cpu.bus.win32.processes.push(Default::default());
+    let size = |cpu: &mut Cpu, made: Option<u32>| {
+        let b = gdi(cpu).bitmap(made.unwrap());
+        b.map(|b| (b.width as u32, b.height as u32))
+    };
+    // What is asked for, then what CreateBitmap and
+    // CreateCompatibleBitmap, CreateDIBitmap, and CreateDIBitmap of a
+    // top-down header make.
+    let cases = [
+        (
+            (8, 0x7FFF),
+            Some((8, 0x7FFF)),
+            Some((8, 0x7FFF)),
+            Some((8, 0x7FFF)),
+        ),
+        (
+            (0x7FFF, 8),
+            Some((0x7FFF, 8)),
+            Some((0x7FFF, 8)),
+            Some((0x7FFF, 8)),
+        ),
+        ((8, 0x8000), None, None, None),
+        ((0x8000, 8), None, None, None),
+        ((8, 0xFFFF), None, None, None),
+        ((0xFFFF, 8), None, None, None),
+        ((8, 0x10000), Some((1, 1)), None, Some((1, 1))),
+        ((0x10000, 8), Some((1, 1)), None, None),
+        ((8, 0x10028), Some((8, 40)), None, Some((8, 40))),
+        ((0x10028, 8), Some((40, 8)), None, None),
+    ];
+    for ((w, h), plain, from_dib, from_top_down) in cases {
+        let made = bitmap::create_bitmap(&mut cpu, &[w, h, 1, 1, 0]);
+        assert_eq!(size(&mut cpu, made), plain, "CreateBitmap {w:#x}x{h:#x}");
+        let made = bitmap::create_compatible_bitmap(&mut cpu, &[screen, w, h]);
+        assert_eq!(
+            size(&mut cpu, made),
+            plain,
+            "CreateCompatibleBitmap {w:#x}x{h:#x}"
+        );
+        for (height, want) in [(h as i32, from_dib), (-(h as i32), from_top_down)] {
+            put(&mut cpu, w as i32, height, 0, &[]);
+            let made = bitmap::create_di_bitmap(&mut cpu, &[screen, INFO, 0, 0, 0, 0]);
+            assert_eq!(
+                size(&mut cpu, made),
+                want,
+                "CreateDIBitmap {w:#x}x{height:#x}"
+            );
+        }
+    }
+}
+
+/// CreateDIBitmap(CBM_INIT) fills all of a picture of the most rows a
+/// bitmap has, and makes nothing of one more (modes.c).
+#[test]
+fn create_di_bitmap_fills_the_tallest_bitmap() {
+    for rle8 in [false, true] {
+        let (mut cpu, screen) = machine();
+        // A process for the error code.
+        cpu.bus.win32.processes.push(Default::default());
+        for (height, filled) in [(0x7FFF, true), (0x8000, false)] {
+            // All rows of entry 1 but the top two, of entry 2.
+            let row = |r: u32| if r >= height - 2 { 2u8 } else { 1 };
+            if rle8 {
+                let mut codes: Vec<u8> = (0..height).flat_map(|r| [8, row(r), 0, 0]).collect();
+                codes.extend([0, 1]);
+                put(&mut cpu, 8, height as i32, BI_RLE8, &codes);
+            } else {
+                let bits: Vec<u8> = (0..height).flat_map(|r| [row(r); 8]).collect();
+                put(&mut cpu, 8, height as i32, 0, &bits);
+            }
+            let args = [screen, INFO, 4, BITS, INFO, 0];
+            let made = bitmap::create_di_bitmap(&mut cpu, &args).unwrap();
+            assert_eq!(made != 0, filled, "{height:#x} rle8={rle8}");
+            if !filled {
+                continue;
+            }
+            let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+            dc::select_object(&mut cpu, &[mem, made]);
+            let blue = [0, 1, 2, height / 2, height - 1]
+                .map(|y| draw::get_pixel(&mut cpu, &[mem, 3, y]).unwrap() >> 16);
+            assert_eq!(blue, [2, 2, 1, 1, 1], "rle8={rle8}");
+        }
+    }
+}
+
 /// A 1-bit DIB section of 64x40, its bits at BITS + 0x10000.
 fn one_bit_section(cpu: &mut Cpu) -> u32 {
     let bitmap = Bitmap {
