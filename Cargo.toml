@@ -402,3 +402,13 @@ path = "tests/program/main.rs"
 [profile.test]
 opt-level = 1
 debug = "line-tables-only"
+
+# `cargo build --profile quick`: release's optimization, compiled
+# incrementally, for rebuilding while you work on a fix. Cargo leaves
+# `incremental` off in release, so there every edit compiles the whole
+# rust-dos crate again. Timings and the packages use release, whose code
+# is split into fewer, larger units. "Choosing a build profile" in
+# docs/llm-debugging.md says when to use which.
+[profile.quick]
+inherits = "release"
+incremental = true
