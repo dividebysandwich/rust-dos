@@ -707,32 +707,37 @@ fn plain_system(desc: &Desc, format: &Format) -> bool {
 /// A surface's `size` bytes of pixels in a block of the running
 /// process's heap, zeroed: their address, or None when there is no
 /// memory. The block has a range of the heap to itself (`Heap::adopt`),
-/// which is this DirectDraw's own choice: which range of its heap Windows
-/// 98 has a surface's block in wasn't measured. With a range of its own,
-/// every page and address of a surface goes back when it is released, as
-/// those of a surface with pages of its own do, and no page is given back
-/// in a range other blocks use. The bytes after the pixels are the
-/// heap's, as after any block.
+/// which is this DirectDraw's own choice: Windows 98 SE has it among the
+/// heap's other blocks (fixtures/probe-ddraw-surface-range). With a range
+/// of its own, every page and address of a surface goes back when it is
+/// released, as those of a surface with pages of its own do, and no page
+/// is given back in a range other blocks use. The bytes after the pixels
+/// are the heap's, as after any block, and so are the two pages in front
+/// of them.
 fn alloc_heap(cpu: &mut Cpu, size: u32) -> Option<u32> {
     use crate::win32::heap::Heap;
     let len = size.checked_add(HEAP_EXTRA)?;
-    let block = crate::win32::kernel32::alloc_pages(cpu, Heap::alone_len(len)?)?;
-    if !crate::win32::with_process(cpu, |p, _| p.heap.adopt(&p.memory, block, len)) {
-        crate::win32::kernel32::free_pages(cpu, block);
-        return None;
+    let range = crate::win32::kernel32::alloc_pages(cpu, Heap::alone_len(len)?)?;
+    match crate::win32::with_process(cpu, |p, _| p.heap.adopt(&p.memory, range, len)) {
+        Some(block) => Some((block + HEAP_EXTRA) & !7),
+        None => {
+            crate::win32::kernel32::free_pages(cpu, range);
+            None
+        }
     }
-    Some((block + HEAP_EXTRA) & !7)
 }
 
 /// Free the pixels at `bits` that a surface has in system memory: their
 /// block of the running process's heap with its range (`alloc_heap`),
-/// or the pages they have. A block starts at a multiple of 64 KB and its
-/// pixels `HEAP_EXTRA` bytes on; pixels with pages of their own start at
-/// a multiple of 64 KB.
+/// or the pages they have. A block's pixels start `HEAP_EXTRA` bytes in;
+/// pixels with pages of their own start at a multiple of 64 KB.
 fn free_system(cpu: &mut Cpu, bits: u32) {
     let block = bits.wrapping_sub(HEAP_EXTRA);
-    let in_heap = crate::win32::with_process(cpu, |p, _| p.heap.disown(block));
-    crate::win32::kernel32::free_pages(cpu, if in_heap { block } else { bits });
+    let range = crate::win32::with_process(cpu, |p, _| {
+        let range = p.heap.alone_base(block)?;
+        p.heap.disown(range).then_some(range)
+    });
+    crate::win32::kernel32::free_pages(cpu, range.unwrap_or(bits));
 }
 
 /// Let go of the surface `id`'s pixels, unless another surface has them

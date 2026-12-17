@@ -12,6 +12,8 @@ use rust_dos_pe::{self as pe, Builder};
 
 const BASE: u32 = 0x40_0000;
 const PLAIN: u32 = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+/// How far into the range its block has to itself a surface's pixels are.
+const RANGE: u32 = 0x2008;
 /// VirtualFree's type for a whole region.
 const MEM_RELEASE: u32 = 0x8000;
 
@@ -111,16 +113,16 @@ fn a_plain_surface_is_a_heap_block_that_goes_back_whole() {
     for (width, height) in SIZES {
         let id = plain(&mut cpu, dd, width, height, 16);
         let (bits, size) = pixels(&mut cpu, id);
-        assert_eq!(bits & 0xFFFF, 8);
+        assert_eq!(bits & 0xFFFF, RANGE);
         assert_eq!(block_size(&mut cpu, bits - 8), Some(size + 8));
-        assert!(region_len(&mut cpu, bits - 8).is_some());
+        assert!(region_len(&mut cpu, bits - RANGE).is_some());
         assert!(
             cpu.bus.guest_probe(bits, size as usize, true),
             "{width}x{height}"
         );
         super::super::destroy(&mut cpu, id);
         assert_eq!(block_size(&mut cpu, bits - 8), None);
-        assert_eq!(region_len(&mut cpu, bits - 8), None);
+        assert_eq!(region_len(&mut cpu, bits - RANGE), None);
         assert!(!cpu.bus.guest_probe(bits, 1, false), "{width}x{height}");
         // The read failed at the released surface's first byte. Taking
         // the fault it left lets the next surface's memory be reached.
@@ -210,6 +212,28 @@ fn the_bytes_after_a_surface_can_be_read() {
     }
 }
 
+/// A program can write the row in front of a surface's pixels, as it can
+/// on Windows 98 SE, where the surface's block is among the heap's others
+/// (fixtures/probe-ddraw-surface-range). Metal Gear Solid's software
+/// renderer does for a line that comes in at the top of the picture.
+#[test]
+fn the_row_in_front_of_a_surface_can_be_written() {
+    let (mut cpu, dd) = machine("front");
+    for (width, height, bits) in [(320, 240, 16), (16, 16, 8), (2048, 4, 32)] {
+        let id = plain(&mut cpu, dd, width, height, bits);
+        let pitch = width * bits / 8;
+        let (at, size) = pixels(&mut cpu, id);
+        assert!(cpu.bus.guest_probe(at - pitch, pitch as usize, true));
+        let row = vec![0x5A; pitch as usize];
+        cpu.bus.guest_write_bytes(at - pitch, &row);
+        let mut picture = vec![0xFF; size as usize];
+        cpu.bus.guest_read_bytes(at, &mut picture);
+        assert!(picture.iter().all(|&b| b == 0), "{width}x{height}");
+        super::super::destroy(&mut cpu, id);
+        assert_eq!(region_len(&mut cpu, at - RANGE), None);
+    }
+}
+
 /// Other surfaces in system memory have pages of their own, as the
 /// surfaces of an older state do, and those are freed as pages.
 #[test]
@@ -272,7 +296,7 @@ fn a_duplicate_keeps_the_block_until_the_last_surface_goes() {
     assert!(cpu.bus.guest_probe(bits, size as usize, true));
     super::super::destroy(&mut cpu, copy);
     assert_eq!(block_size(&mut cpu, bits - 8), None);
-    assert_eq!(region_len(&mut cpu, bits - 8), None);
+    assert_eq!(region_len(&mut cpu, bits - RANGE), None);
     crate::win32::kernel32::free_pages(&mut cpu, out);
     loses_no_more_than_with_its_own_pages("duplicate", |cpu, dd, caps| {
         let id = created(cpu, dd, caps, 64, 48, 16);
@@ -356,11 +380,11 @@ fn virtual_free_takes_a_surfaces_block_with_its_region() {
     let first = plain(&mut cpu, dd, 64, 48, 16);
     let (bits, size) = pixels(&mut cpu, first);
     let block = bits - 8;
-    let args = [block, 0, MEM_RELEASE];
+    let args = [bits - RANGE, 0, MEM_RELEASE];
     let freed = call_builtin(&mut cpu, "KERNEL32.DLL", "VirtualFree", &args);
     assert_eq!(freed, Some(1));
     assert_eq!(block_size(&mut cpu, block), None);
-    assert_eq!(region_len(&mut cpu, block), None);
+    assert_eq!(region_len(&mut cpu, bits - RANGE), None);
     // Without the block gone, the heap refuses the region and
     // CreateSurface fails for want of memory.
     let second = plain(&mut cpu, dd, 64, 48, 16);
@@ -368,11 +392,11 @@ fn virtual_free_takes_a_surfaces_block_with_its_region() {
     assert_eq!(block_size(&mut cpu, block), Some(size + 8));
     super::super::destroy(&mut cpu, first);
     assert_eq!(block_size(&mut cpu, block), Some(size + 8));
-    assert!(region_len(&mut cpu, block).is_some());
+    assert!(region_len(&mut cpu, bits - RANGE).is_some());
     assert!(cpu.bus.guest_probe(bits, size as usize, true));
     super::super::destroy(&mut cpu, second);
     assert_eq!(block_size(&mut cpu, block), None);
-    assert_eq!(region_len(&mut cpu, block), None);
+    assert_eq!(region_len(&mut cpu, bits - RANGE), None);
 }
 
 /// A surface whose region the program has released frees nothing else
@@ -385,7 +409,7 @@ fn a_surface_whose_region_is_gone_frees_nothing_else() {
     let (other_bits, other_size) = pixels(&mut cpu, other);
     let (bits, _) = pixels(&mut cpu, gone);
     let regions = room(&mut cpu).0;
-    let args = [bits - 8, 0, MEM_RELEASE];
+    let args = [bits - RANGE, 0, MEM_RELEASE];
     let freed = call_builtin(&mut cpu, "KERNEL32.DLL", "VirtualFree", &args);
     assert_eq!(freed, Some(1));
     assert_eq!(room(&mut cpu).0, regions - 1);
@@ -393,7 +417,7 @@ fn a_surface_whose_region_is_gone_frees_nothing_else() {
     assert_eq!(room(&mut cpu).0, regions - 1);
     assert_eq!(block_size(&mut cpu, bits - 8), None);
     assert_eq!(block_size(&mut cpu, other_bits - 8), Some(other_size + 8));
-    assert!(region_len(&mut cpu, other_bits - 8).is_some());
+    assert!(region_len(&mut cpu, other_bits - RANGE).is_some());
     assert!(cpu.bus.guest_probe(other_bits, other_size as usize, true));
 }
 
@@ -413,7 +437,7 @@ fn a_saved_state_keeps_the_block() {
     assert!(!freed);
     super::super::destroy(&mut cpu, id);
     assert_eq!(block_size(&mut cpu, bits - 8), None);
-    assert_eq!(region_len(&mut cpu, bits - 8), None);
+    assert_eq!(region_len(&mut cpu, bits - RANGE), None);
     loses_no_more_than_with_its_own_pages("saved", |cpu, dd, caps| {
         let id = created(cpu, dd, caps, 64, 48, 16);
         let data = crate::savestate::machine::save(cpu);
@@ -424,21 +448,21 @@ fn a_saved_state_keeps_the_block() {
     });
 }
 
-/// What many small surfaces reserve. One whose size is a multiple of
-/// 64 KB reserves a page more than its pixels alone would, for the
-/// block's 8 bytes and the bytes after it. Since regions start at
-/// multiples of 64 KB, the next one is 64 KB further on.
+/// What many small surfaces reserve. One whose size is a multiple of 64 KB
+/// reserves three pages more than its pixels alone would, for the bytes in
+/// front of the block, its 8 bytes and the bytes after it. Since regions
+/// start at multiples of 64 KB, the next one is 64 KB further on.
 #[test]
 fn small_surfaces_reserve_a_region_each() {
     let (mut cpu, dd) = machine("small");
     let before = room(&mut cpu);
     let mut made = Vec::new();
-    for (width, height, len) in [(256, 256, 69_632), (64, 64, 8_192)] {
+    for (width, height, len) in [(256, 256, 77_824), (64, 64, 16_384)] {
         for _ in 0..100 {
             let id = plain(&mut cpu, dd, width, height, 8);
             let (bits, size) = pixels(&mut cpu, id);
             assert_eq!(size, width * height);
-            assert_eq!(region_len(&mut cpu, bits - 8), Some(len));
+            assert_eq!(region_len(&mut cpu, bits - RANGE), Some(len));
             made.push(id);
         }
     }
@@ -616,7 +640,7 @@ fn heap_surfaces_lose_no_more_pages_than_surfaces_with_their_own() {
     for ((test, caps, _), (seen, first, wrong, new)) in cases.iter().zip(&results) {
         assert!(wrong.is_empty(), "{test}: {wrong:?}");
         assert_eq!(seen.len(), 7, "{test}");
-        let low = if *caps == PLAIN { 8 } else { 0 };
+        let low = if *caps == PLAIN { RANGE } else { 0 };
         assert!(first.iter().all(|at| at & 0xFFFF == low), "{test}");
         // The regions are back after every round.
         for round in 1..=3 {
