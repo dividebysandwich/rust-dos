@@ -115,6 +115,8 @@ impl Base {
 pub struct Overlay {
     pub text: String,
     pub dir: PathBuf,
+    /// Its file, whose metadata (rust_dos::metadata) is beside it.
+    pub file: PathBuf,
 }
 
 /// A game profile (games.rs) the content is, or comes with: launched at
@@ -192,7 +194,7 @@ pub fn settings(
         );
         let layered = format!("{}{}", below, overlay.text);
         let parsed = config::parse(&layered, &overlay.dir, home.as_deref());
-        let file = overlay.dir.join("rust-dos.conf");
+        let file = &overlay.file;
         let own = config::parse(&overlay.text, &overlay.dir, home.as_deref());
         if !own.errors.is_empty() {
             let errors: Vec<String> =
@@ -241,7 +243,7 @@ fn folder_conf(dir: &Path, plan: &mut Plan) -> Result<bool, String> {
     if has_autoexec(&text) {
         plan.profile = Some(Profile { id: games::slug(&name, &[]), text, dir: dir.to_path_buf(), file: file.clone() });
     } else {
-        plan.overlay = Some(Overlay { text, dir: dir.to_path_buf() });
+        plan.overlay = Some(Overlay { text, dir: dir.to_path_buf(), file: file.clone() });
     }
     plan.notes.push(format!("Using {}", file.display()));
     Ok(true)
@@ -335,7 +337,7 @@ pub fn plan(content: Option<&Path>, dirs: &Dirs, boot: bool, boot_os: Option<&st
             let stem = path.file_stem().map_or("game".into(), |n| n.to_string_lossy().into_owned());
             plan.profile = Some(Profile { id: games::slug(&stem, &[]), text, dir, file: path.clone() });
         } else {
-            plan.overlay = Some(Overlay { text, dir });
+            plan.overlay = Some(Overlay { text, dir, file: path.clone() });
         }
         return Ok(plan);
     }
@@ -357,7 +359,11 @@ pub fn plan(content: Option<&Path>, dirs: &Dirs, boot: bool, boot_os: Option<&st
             if folder_conf(&dir, &mut plan)?
                 && let Some(profile) = plan.profile.take()
             {
-                plan.overlay = Some(Overlay { text: without_autoexec(&profile.text), dir: profile.dir });
+                plan.overlay = Some(Overlay {
+                    text: without_autoexec(&profile.text),
+                    dir: profile.dir,
+                    file: profile.file,
+                });
             }
             let name = program.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
             plan.commands.extend(["C:".to_string(), "CD \\".to_string(), name]);
@@ -433,6 +439,7 @@ mod tests {
         assert!(plan.profile.is_none());
         let overlay = plan.overlay.unwrap();
         assert!(!has_autoexec(&overlay.text));
+        assert_eq!(overlay.file, dir.join("game/rust-dos.conf"));
         let (settings, warnings) =
             settings(&Base::load(&dirs), &Values::default(), Some(&overlay)).unwrap();
         assert!(warnings.is_empty(), "{:?}", warnings);
@@ -570,7 +577,11 @@ mod tests {
         // rust-dos.conf's `renderer`, and the warning names its own line
         // and that value.
         fs::write(&file, "[emulator]\nrenderer=opengl\n").unwrap();
-        let overlay = |text: &str| Overlay { text: text.to_string(), dir: dir.join("game") };
+        let overlay = |text: &str| Overlay {
+            text: text.to_string(),
+            dir: dir.join("game"),
+            file: dir.join("game/rust-dos.conf"),
+        };
         let over = |text: &str| {
             settings(&Base::load(&dirs), &Values::default(), Some(&overlay(text))).unwrap()
         };
@@ -614,7 +625,8 @@ mod tests {
         let file = dirs.sys.join("rust-dos.conf");
         fs::write(file, "[phonebook]\n555-0199 = base.example\n").unwrap();
         let text = "[phonebook]\n555-0199 = own.example\n".to_string();
-        let overlay = Overlay { text, dir: dir.join("game") };
+        let file = dir.join("game/rust-dos.conf");
+        let overlay = Overlay { text, dir: dir.join("game"), file };
         let (got, _) =
             settings(&Base::load(&dirs), &Values::default(), Some(&overlay)).unwrap();
         let addresses: Vec<_> =
@@ -631,7 +643,8 @@ mod tests {
         // memsize alone, with the default processor, would warn of.
         fs::write(dirs.sys.join("rust-dos.conf"), "[emulator]\ncpu=pentium_ii\n").unwrap();
         let text = "[emulator]\nmemsize=256\n".to_string();
-        let overlay = Overlay { text, dir: dir.join("game") };
+        let file = dir.join("game/rust-dos.conf");
+        let overlay = Overlay { text, dir: dir.join("game"), file };
         let alone = rust_dos::config::parse(&overlay.text, &overlay.dir, None);
         assert!(alone.warnings.iter().any(|w| w.starts_with("memsize")), "{:?}", alone.warnings);
         let (got, warnings) =

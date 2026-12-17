@@ -529,8 +529,20 @@ jobs:
           flavor: ${{ matrix.container || matrix.os }}
           update: "true"
 
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
+      # Homebrew has no prebuilt packages for macOS on Intel any more:
+      # `brew install sdl3` there compiles a newer CMake first, for half an
+      # hour. So the Intel build makes SDL3 itself, with the image's CMake.
+      # The app's users still install SDL3 with Homebrew, so the library
+      # says that it is in Homebrew's folder, where the app then loads it.
+      - name: Build SDL3 (macOS on Intel)
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        uses: $/.github/actions/sdl3
+        with:
+          flavor: ${{ matrix.os }}
+          install-name-dir: /usr/local/opt/sdl3/lib
+
+      - name: Install dependencies (macOS on Apple Silicon)
+        if: runner.os == 'macOS' && runner.arch != 'X64'
         run: |
           brew install sdl3
           echo "LIBRARY_PATH=$(brew --prefix)/lib:$LIBRARY_PATH" >> "$GITHUB_ENV"
@@ -834,6 +846,13 @@ jobs:
           APP=$(find "$APP_DIR" -maxdepth 1 -name "*.app" -exec basename {} \;)
           if [ -z "$APP" ]; then
             echo "::error::No .app in $APP_DIR"
+            exit 1
+          fi
+          # The app loads the SDL3 that its users install with Homebrew.
+          SDL3_LIB="$(brew --prefix sdl3)/lib/libSDL3.0.dylib"
+          if ! otool -L "$APP_DIR/$APP/Contents/MacOS/rust-dos" | grep -F "$SDL3_LIB"; then
+            echo "::error::The app doesn't load $SDL3_LIB"
+            otool -L "$APP_DIR/$APP/Contents/MacOS/rust-dos"
             exit 1
           fi
           # The relay, the docs, LICENSE and THIRD-PARTY-NOTICES beside the

@@ -157,6 +157,7 @@ impl MainHost<'_, '_> {
                 name: prepared.name,
                 saved: prepared.settings,
                 base,
+                below: prepared.base,
                 replaced,
                 programs_before,
                 input: None,
@@ -199,12 +200,15 @@ impl MainHost<'_, '_> {
             prepared.own_win32_depth,
         );
         self.saved.launcher = prepared.launcher;
+        let meta = rust_dos::metadata::started(self.cpu, &file);
+        self.saved.show_metadata(meta, prepared.settings.known_good_notice);
         self.saved.report_sources(self.cpu, Some(id));
         *self.game = Some(ActiveGame {
             id: id.to_string(),
             name: prepared.name,
             saved,
             base,
+            below: prepared.base,
             replaced,
             programs_before,
             input,
@@ -660,6 +664,7 @@ impl MainHost<'_, '_> {
 
     pub(crate) fn end_game(&mut self, game: ActiveGame) {
         self.saved.launcher = None;
+        self.saved.title = self.saved.own_title.clone();
         self.saved.report_sources(self.cpu, None);
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.achievements.game_ended();
@@ -830,12 +835,14 @@ impl Host for MainHost<'_, '_> {
         Ok(())
     }
 
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         // While a game plays, into its profile.
         if let Some(game) = self.game.as_mut() {
             let dir = games_dir(self.saved.file.as_deref()).ok_or("No configuration file")?;
             let path = dir.join(format!("{}.conf", game.id));
-            config::save(&path, &game.saved, settings, &[], rust_dos::hostdirs::home_dir().as_deref(), config::Saving::Changes)?;
+            let home = rust_dos::hostdirs::home_dir();
+            let saving = config::Saving::Profile(inherit);
+            config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             game.saved = settings.clone();
             return Ok(());
         }
@@ -886,6 +893,12 @@ impl Host for MainHost<'_, '_> {
 
     fn active_game(&self) -> Option<String> {
         self.game.as_ref().map(|g| g.id.clone())
+    }
+
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        let bytes = std::fs::read(self.config_path().ok()?).ok()?;
+        Some(game.layer(&String::from_utf8_lossy(&bytes)))
     }
 
     fn config_sources(&self) -> Option<String> {
@@ -998,8 +1011,7 @@ impl Host for MainHost<'_, '_> {
 
     fn delete_game(&mut self, id: &str) -> Result<(), String> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
-        let path = dir.join(format!("{}.conf", id));
-        std::fs::remove_file(&path).map_err(|e| format!("cannot delete {}: {}", path.display(), e))
+        rust_dos::metadata::delete_profile(&dir.join(format!("{}.conf", id)))
     }
 
     fn reset_game(&mut self, id: &str) -> Result<(), String> {

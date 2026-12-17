@@ -580,6 +580,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             }
                             config.game_fixes_off = Some(names);
                         }
+                        "known_good_notice" => match parse_bool(value) {
+                            Some(on) => config.known_good_notice = Some(on),
+                            None => warn(format!(
+                                "invalid known_good_notice '{}' (true or false)",
+                                value
+                            )),
+                        },
                         "idle_hint" => match parse_bool(value) {
                             Some(on) => config.idle_hint = Some(on),
                             None => warn(format!("invalid idle_hint '{}' (true or false)", value)),
