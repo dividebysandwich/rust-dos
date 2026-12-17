@@ -36,8 +36,19 @@ apk add --no-cache \
 # programs would report `commit unknown`.
 git config --global --add safe.directory "$SRC"
 
-rustup-init -y --no-modify-path --profile minimal --default-toolchain stable
+rustup-init -y --no-modify-path --profile minimal --default-toolchain none
 PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+# Tried again for two minutes, as the other jobs do
+# (.github/actions/rust-toolchain/action.yml says why): a release waits
+# for this build too.
+attempt=1
+until rustup toolchain install stable --profile minimal --no-self-update; do
+    [ "$attempt" -lt 5 ] || exit 1
+    attempt=$((attempt + 1))
+    echo "rustup toolchain install failed; trying again in 30 s." >&2
+    sleep 30
+done
+rustup default stable
 rustc --version --verbose
 
 SDL3=$WORK/sdl3
@@ -69,12 +80,9 @@ chmod +x "$WORK/linker/cc"
 LINKER="-C linker=$WORK/linker/cc"
 
 # The program finds SDL3 in lib/ beside it, as in the other tarballs.
-# A thread that asks for no stack size, such as SDL's audio thread, gets
-# 128 KB on musl, where glibc gives it 8 MB. musl takes the program's
-# stack-size header as the default instead.
 export CARGO_TARGET_DIR="$WORK/target"
 PKG_CONFIG_PATH="$SDL3/lib/pkgconfig" LIBRARY_PATH="$SDL3/lib" \
-    RUSTFLAGS="$DYNAMIC $LINKER -C link-arg=-Wl,-rpath,\$ORIGIN/lib -C link-arg=-Wl,-z,stack-size=8388608" \
+    RUSTFLAGS="$DYNAMIC $LINKER -C link-arg=-Wl,-rpath,\$ORIGIN/lib" \
     cargo build --release --locked
 
 NAME=rust-dos-$VERSION-linux-$ARCH-musl
