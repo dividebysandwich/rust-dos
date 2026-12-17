@@ -1867,8 +1867,13 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A graph's last reference: its video window is destroyed, and the
     // program's filters in it are told before it goes. Both call into
     // the program (`graph::release_last`).
-    if state(cpu).get(id).is_some_and(|o| o.refs == 1) && graph::graph(cpu, id).is_some() {
-        return graph::release_last(cpu, id);
+    if state(cpu).get(id).is_some_and(|o| o.refs == 1) {
+        if graph::graph(cpu, id).is_some() {
+            return graph::release_last(cpu, id);
+        }
+        if stream::needs_guest_release(cpu, id) {
+            return stream::release_last(cpu, id);
+        }
     }
     Some(drop_ref(cpu, id))
 }

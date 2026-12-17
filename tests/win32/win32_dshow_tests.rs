@@ -2040,11 +2040,19 @@ fn transform_and_renderer(direct: bool) {
                 n1,
             ],
         )?;
-        for (filter, e) in [(T_TRANSFORM, T_TRANSFORM_ENUM), (T_RENDERER, T_RENDERER_ENUM)] {
+        for (filter, e) in [
+            (T_TRANSFORM, T_TRANSFORM_ENUM),
+            (T_RENDERER, T_RENDERER_ENUM),
+        ] {
             a.mov(dword_ptr(l.at(filter)), eax)?;
             a.mov(dword_ptr(l.at(filter + 4)), at(e))?;
         }
-        vtable(a, l, T_VT_ENUM, &[no_interface, one, one, next, n1, ok0, n1])?;
+        vtable(
+            a,
+            l,
+            T_VT_ENUM,
+            &[no_interface, one, one, next, n1, ok0, n1],
+        )?;
         a.mov(dword_ptr(l.at(T_TRANSFORM_ENUM)), eax)?;
         a.mov(dword_ptr(l.at(T_RENDERER_ENUM)), eax)?;
         a.mov(dword_ptr(l.at(T_TRANSFORM_ENUM + 8)), at(T_IN))?;
@@ -2088,17 +2096,7 @@ fn transform_and_renderer(direct: bool) {
             a,
             l,
             T_VT_INPUT,
-            &[
-                no_interface,
-                one,
-                one,
-                get_allocator,
-                ok2,
-                n1,
-                ok1,
-                n2,
-                ok0,
-            ],
+            &[no_interface, one, one, get_allocator, ok2, n1, ok1, n2, ok0],
         )?;
         a.mov(dword_ptr(l.at(T_INPUT)), eax)?;
 
@@ -2547,12 +2545,7 @@ const VIDEO_COMPRESSORS: [u8; 16] = guid(
     [0xBD, 0x43, 0x00, 0xA0, 0xC9, 0x11, 0xCE, 0x86],
 );
 
-const FILTER: [u8; 16] = guid(
-    0x1234_5678,
-    0x9ABC,
-    0x11D0,
-    [1, 2, 3, 4, 5, 6, 7, 8],
-);
+const FILTER: [u8; 16] = guid(0x1234_5678, 0x9ABC, 0x11D0, [1, 2, 3, 4, 5, 6, 7, 8]);
 const MAJOR: [u8; 16] = [0x11; 16];
 const MINOR: [u8; 16] = [0x22; 16];
 
@@ -2885,16 +2878,45 @@ fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
         let name = |i: usize| Err(Ptr(name_at(i)));
         let flag = |n: u32| Err(Imm(n));
         let pin = |i, [r, o, z, m]: [u32; 4], to, to_pin| {
-            [filter, name(i), flag(r), flag(o), flag(z), flag(m), to, to_pin]
+            [
+                filter,
+                name(i),
+                flag(r),
+                flag(o),
+                flag(z),
+                flag(m),
+                to,
+                to_pin,
+            ]
         };
 
         let args = [filter, Err(Ptr(P_NAME)), Err(Imm(0x0060_0000))];
         mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
         // B to E: each flag alone, as 2. J: all four.
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(0, [2, 0, 0, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(1, [0, 2, 0, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(2, [0, 0, 2, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(3, [0, 0, 0, 2], none, null), S_OK)?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(0, [2, 0, 0, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(1, [0, 2, 0, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(2, [0, 0, 2, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(3, [0, 0, 0, 2], none, null),
+            S_OK,
+        )?;
         let args = pin(4, [1, 1, 1, 1], none, null);
         mapper(a, MAPPER1_REGISTER_PIN, &args, E_INVALIDARG)?;
         // K to V: what the pin connects to.
@@ -2909,9 +2931,23 @@ fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
         mapper(a, MAPPER1_REGISTER_PIN, &pin(10, [0; 4], none, null), S_OK)?;
         let args = [filter, name(10), Ok(M_MAJOR), Ok(M_MINOR)];
         mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(10, [0, 1, 0, 0], none, null), S_OK)?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(10, [0, 1, 0, 0], none, null),
+            S_OK,
+        )?;
         // U: no name. T: the filter again.
-        let args = [filter, empty, flag(0), flag(0), flag(0), flag(0), none, null];
+        let args = [
+            filter,
+            empty,
+            flag(0),
+            flag(0),
+            flag(0),
+            flag(0),
+            none,
+            null,
+        ];
         mapper(a, MAPPER1_REGISTER_PIN, &args, S_OK)?;
         // U's pin takes a type like any other, in the `Types` key that
         // RegisterPin made for it. The probes didn't try this: it is our
@@ -3014,13 +3050,7 @@ fn the_filter_mapper_registers_a_filter_in_its_category() {
             a.mov(dword_ptr(l.at(at)), l.at(to) as i32)?;
         }
         call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
-        let args = [
-            Ptr(M_CLSID),
-            Imm(0),
-            Imm(1),
-            Ptr(M_IID),
-            Ptr(M_MAPPER),
-        ];
+        let args = [Ptr(M_CLSID), Imm(0), Imm(1), Ptr(M_IID), Ptr(M_MAPPER)];
         call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
         let register = (M_MAPPER, MAPPER_REGISTER_FILTER);
         let args = [
@@ -3399,6 +3429,355 @@ fn the_first_filter_mapper_enumerates_the_matching_filters() {
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("filter-mapper-enum", exe, &[]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// Motocross Madness 2 passes BLADE.DLL's DirectDraw COM wrapper to
+/// IAMMultiMediaStream::AddMediaStream instead of a built-in IDirectDraw
+/// pointer. AddMediaStream must query the object for IID_IDirectDraw,
+/// keep the returned interface, and use it in GetDirectDraw,
+/// SetDirectDraw, CreateSample (when surface is NULL), and Release.
+#[test]
+fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
+    const IMPORTS_DD: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "WaitForSingleObject", "Sleep"],
+        ),
+        ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
+        ("DDRAW.dll", &["DirectDrawCreate"]),
+    ];
+    const DD_CREATE: usize = 5;
+    const DDSTREAM_GET_DIRECT_DRAW: i32 = 44;
+    const DDSTREAM_SET_DIRECT_DRAW: i32 = 48;
+    const DD_CREATE_SURFACE: i32 = 24;
+    const DD_SET_COOP: i32 = 80;
+    const IID_DD1: [u8; 16] = guid(
+        0x6C14_DB80,
+        0xA733,
+        0x11CE,
+        [0xA5, 0x21, 0x00, 0x20, 0xAF, 0x0B, 0xE5, 0x60],
+    );
+    // Wrapper COM object layout inside the 0x500-byte data section.
+    const W_IID_DD1: u32 = 0x380;
+    const W_REAL_DD: u32 = 0x390;
+    const W_OUT_DD: u32 = 0x394;
+    const W_OBJ: u32 = 0x3A0;
+    const W_REFS: u32 = 0x3A4;
+    const W_QI_CALLS: u32 = 0x3A8;
+    const W_ADDREF_CALLS: u32 = 0x3AC;
+    const W_RELEASE_CALLS: u32 = 0x3B0;
+    const W_CREATE_CALLS: u32 = 0x3B4;
+    const W_BAD_OBJ: u32 = 0x3B8;
+    const W_VT: u32 = 0x3C0;
+    const W_BAD_VT: u32 = 0x400;
+
+    let mut d = data();
+    d.resize(0x480, 0);
+    d[W_IID_DD1 as usize..W_IID_DD1 as usize + 16].copy_from_slice(&IID_DD1);
+    d[W_REFS as usize..W_REFS as usize + 4].copy_from_slice(&1u32.to_le_bytes());
+
+    let exe = program(IMPORTS_DD, &d, |a, l| {
+        let mut fail = a.create_label();
+        let mut qi = a.create_label();
+        let mut addref = a.create_label();
+        let mut release = a.create_label();
+        let mut create_surf = a.create_label();
+        let mut bad_qi = a.create_label();
+        let mut qi_no = a.create_label();
+
+        // Populate W_OBJ -> W_VT and W_BAD_OBJ -> W_BAD_VT.
+        vtable(
+            a,
+            l,
+            W_VT,
+            &[qi, addref, release, bad_qi, bad_qi, bad_qi, create_surf],
+        )?;
+        a.mov(dword_ptr(l.at(W_OBJ)), eax)?;
+        vtable(a, l, W_BAD_VT, &[bad_qi])?;
+        a.mov(dword_ptr(l.at(W_BAD_OBJ)), eax)?;
+
+        // 1: CoInitialize + DirectDrawCreate for the inner built-in IDirectDraw.
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        call(
+            a,
+            l,
+            fail,
+            2,
+            DD_CREATE,
+            &[Imm(0), Ptr(W_REAL_DD), Imm(0)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            29,
+            (W_REAL_DD, DD_SET_COOP),
+            &[Imm(0), Imm(8)],
+            S_OK,
+        )?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 3, CO_CREATE, &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            4,
+            (MMS, MMS_INITIALIZE),
+            &[Imm(0), Imm(0), Imm(0)],
+            S_OK,
+        )?;
+
+        // 5: On Win98SE AMSTREAM.DLL, a guest COM object whose QueryInterface
+        // declines IID_IDirectDraw still creates a video stream with no DirectDraw.
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(GRAPH)];
+        call(a, l, fail, 34, CO_CREATE, &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            35,
+            (GRAPH, MMS_INITIALIZE),
+            &[Imm(0), Imm(0), Imm(0)],
+            S_OK,
+        )?;
+        let args = [Ptr(W_BAD_OBJ), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 5, (GRAPH, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        method(a, l, fail, 36, (GRAPH, RELEASE), &[], 0)?;
+
+        // 6: A guest COM wrapper that answers IID_IDirectDraw succeeds;
+        // a duplicate video stream fails with MS_E_PURPOSEID without leaking a ref.
+        let args = [Ptr(W_OBJ), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 6, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            30,
+            (MMS, MMS_ADD_MEDIA_STREAM),
+            &args,
+            0x8004_0402,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_QI_CALLS)))?;
+        expect(a, fail, 7, 1)?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 8, 2)?;
+
+        // 9: OpenFile + GetMediaStream + QueryInterface(IDirectDrawMediaStream).
+        method(
+            a,
+            l,
+            fail,
+            9,
+            (MMS, MMS_OPEN_FILE),
+            &[Ptr(FILE), Imm(0)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            10,
+            (MMS, MMS_GET_MEDIA_STREAM),
+            &[Ptr(G_VIDEO), Ptr(STREAM)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            11,
+            (STREAM, QUERY_INTERFACE),
+            &[Ptr(G_IID_DDSTREAM), Ptr(DDSTREAM)],
+            S_OK,
+        )?;
+
+        // 12: GetDirectDraw returns the wrapper and calls AddRef on it.
+        method(
+            a,
+            l,
+            fail,
+            12,
+            (DDSTREAM, DDSTREAM_GET_DIRECT_DRAW),
+            &[Ptr(W_OUT_DD)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_OUT_DD)))?;
+        expect(a, fail, 13, l.at(W_OBJ) as u32)?;
+        a.mov(eax, dword_ptr(l.at(W_ADDREF_CALLS)))?;
+        expect(a, fail, 14, 1)?;
+        method(a, l, fail, 15, (W_OUT_DD, RELEASE), &[], 2)?;
+
+        // 16: CreateSample(NULL, ...) before SetFormat (v.format == None)
+        // and after SetFormat both delegate CreateSurface through the wrapper.
+        // While a sample is alive, SetDirectDraw with the same wrapper is a
+        // no-op (S_OK, no AddRef) and a different pointer returns MS_E_SAMPLEALLOC.
+        let args = [Imm(0), Imm(0), Imm(0), Ptr(SAMPLE)];
+        method(
+            a,
+            l,
+            fail,
+            31,
+            (DDSTREAM, DDSTREAM_CREATE_SAMPLE),
+            &args,
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_CREATE_CALLS)))?;
+        expect(a, fail, 32, 1)?;
+        method(
+            a,
+            l,
+            fail,
+            37,
+            (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW),
+            &[Ptr(W_OBJ)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 38, 2)?;
+        method(
+            a,
+            l,
+            fail,
+            39,
+            (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW),
+            &[Ptr(W_BAD_OBJ)],
+            0x8004_0401,
+        )?;
+        method(a, l, fail, 33, (SAMPLE, RELEASE), &[], 0)?;
+        method(
+            a,
+            l,
+            fail,
+            16,
+            (DDSTREAM, DDSTREAM_SET_FORMAT),
+            &[Ptr(FORMAT), Imm(0)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            17,
+            (DDSTREAM, DDSTREAM_CREATE_SAMPLE),
+            &args,
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_CREATE_CALLS)))?;
+        expect(a, fail, 18, 2)?;
+        method(a, l, fail, 19, (SAMPLE, RELEASE), &[], 0)?;
+
+        // 20: SetDirectDraw(NULL) releases the wrapper, and GetDirectDraw then
+        // returns S_OK with *out == NULL (matching Win98SE AMSTREAM.DLL).
+        method(
+            a,
+            l,
+            fail,
+            20,
+            (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW),
+            &[Imm(0)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 21, 1)?;
+        method(
+            a,
+            l,
+            fail,
+            42,
+            (DDSTREAM, DDSTREAM_GET_DIRECT_DRAW),
+            &[Ptr(W_OUT_DD)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_OUT_DD)))?;
+        expect(a, fail, 43, 0)?;
+
+        // 22: SetDirectDraw(W_OBJ) re-attaches it via AddRef (not QueryInterface);
+        // W_QI_CALLS is 2 (AddMediaStream + IUnknown identity check in step 39).
+        // Releasing MMS and STREAM first leaves DDSTREAM to drop the last ref.
+        method(
+            a,
+            l,
+            fail,
+            22,
+            (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW),
+            &[Ptr(W_OBJ)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_ADDREF_CALLS)))?;
+        expect(a, fail, 40, 2)?;
+        a.mov(eax, dword_ptr(l.at(W_QI_CALLS)))?;
+        expect(a, fail, 41, 2)?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 23, 2)?;
+        method(a, l, fail, 24, (MMS, RELEASE), &[], 0)?;
+        method(a, l, fail, 25, (STREAM, RELEASE), &[], 1)?;
+        method(a, l, fail, 26, (DDSTREAM, RELEASE), &[], 0)?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 27, 1)?;
+        method(a, l, fail, 28, (W_REAL_DD, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))?;
+
+        // Wrapper QueryInterface(this, riid, ppv): checks IID_DD1, increments refs, returns this.
+        a.set_label(&mut qi)?;
+        a.inc(dword_ptr(l.at(W_QI_CALLS)))?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.mov(esi, dword_ptr(esp + 16))?; // riid
+        a.mov(edi, l.at(W_IID_DD1) as u32)?;
+        a.mov(ecx, 4)?;
+        a.repe().cmpsd()?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        a.jne(qi_no)?;
+        a.inc(dword_ptr(l.at(W_REFS)))?;
+        a.mov(eax, dword_ptr(esp + 4))?; // this
+        a.mov(ecx, dword_ptr(esp + 12))?; // ppv
+        a.mov(dword_ptr(ecx), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(12)?;
+        a.set_label(&mut qi_no)?;
+        a.mov(ecx, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(ecx), 0)?;
+        a.mov(eax, E_NOINTERFACE)?;
+        a.ret_1(12)?;
+
+        // Wrapper AddRef(this).
+        a.set_label(&mut addref)?;
+        a.inc(dword_ptr(l.at(W_ADDREF_CALLS)))?;
+        a.inc(dword_ptr(l.at(W_REFS)))?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        a.ret_1(4)?;
+
+        // Wrapper Release(this).
+        a.set_label(&mut release)?;
+        a.inc(dword_ptr(l.at(W_RELEASE_CALLS)))?;
+        a.dec(dword_ptr(l.at(W_REFS)))?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        a.ret_1(4)?;
+
+        // Wrapper CreateSurface(this, desc, out, unk): delegates to W_REAL_DD->CreateSurface.
+        a.set_label(&mut create_surf)?;
+        a.inc(dword_ptr(l.at(W_CREATE_CALLS)))?;
+        a.push(dword_ptr(esp + 16))?; // unk
+        a.push(dword_ptr(esp + 16))?; // out (shifted +4)
+        a.push(dword_ptr(esp + 16))?; // desc (shifted +8)
+        a.mov(eax, dword_ptr(l.at(W_REAL_DD)))?;
+        a.push(eax)?;
+        a.mov(ecx, dword_ptr(eax))?;
+        a.call(dword_ptr(ecx + DD_CREATE_SURFACE))?;
+        a.ret_1(16)?;
+
+        // Bad object QueryInterface: always returns E_NOINTERFACE.
+        a.set_label(&mut bad_qi)?;
+        a.mov(ecx, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(ecx), 0)?;
+        a.mov(eax, E_NOINTERFACE)?;
+        a.ret_1(12)
+    });
+    let mut cpu = machine("stream-guest-ddraw", exe, &[("CLIP.AVI", clip())]);
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
