@@ -4,8 +4,10 @@
 <br/>
 <center><img width="640" height="400" alt="image" src="https://rust-dos.com/assets/images/rust-dos-descent-tour.gif" /></center>
 
-**GOG.com uses Rust-DOS:** its release of
-[Prehistorik 1+2](https://www.gog.com/en/game/prehistorik_12) runs on it.
+**Rust-DOS is now on GOG.com!** The classic caveman platformers
+[Prehistorik 1+2](https://www.gog.com/en/game/prehistorik_12) are powered by
+Rust-DOS, which GOG picked "for more accurate, better performing DOS
+emulation". Grab your club and go play!
 
 ## Introduction
 
