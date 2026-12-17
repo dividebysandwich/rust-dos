@@ -119,6 +119,7 @@ impl ConfigUi {
             }
             None => {
                 let text = match &self.config_file {
+                    _ if let Some(note) = self.origin_note() => note,
                     Some(path) if self.active_game.is_some() => {
                         format!("Game profile: {}", contract_home(path, self.home.as_deref()))
                     }
@@ -353,6 +354,7 @@ impl ConfigUi {
                 self.hits.push(Hit { row, col: value_col, width: after - value_col, target: Target::Button(i) });
             }
         }
+        self.draw_origins(g, content.clone(), &items, (value_col, note_col - 1));
         self.draw_scrollbar(g, content.clone(), self.scroll, items.len());
         if let Some(anchor) = anchor {
             self.draw_popup(g, content, anchor);
@@ -904,6 +906,9 @@ impl ConfigUi {
                 Some(Input::Link) => vec![("Enter", "Edit", Enter)],
                 None => Vec::new(),
             };
+            if self.item().is_some_and(|item| self.can_follow(item)) {
+                hints.insert(1, ("R", "Main value", Char('r')));
+            }
             hints.extend([("Tab", "Page", Tab), ("F2", "Save", Save), ("Esc", "Close", Esc)]);
             hints
         };

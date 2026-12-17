@@ -260,6 +260,12 @@ impl<'a> Display<'a> {
         self.out.window()
     }
 
+    /// Change the window's title.
+    pub fn set_title(&mut self, title: &str) {
+        // Only a NUL in it fails, and metadata has no control characters.
+        let _ = self.out.window_mut().set_title(title);
+    }
+
     /// What draws the picture: OpenGL and its version, or SDL's renderer.
     pub fn renderer(&self) -> &str {
         &self.renderer

@@ -176,6 +176,9 @@ pub struct Settings {
     /// ones named in `game_fixes_off`.
     pub game_fixes: bool,
     pub game_fixes_off: Vec<String>,
+    /// Show a notice as a game starts with a configuration that its
+    /// metadata calls known-good (`known_good_notice`, metadata.rs).
+    pub known_good_notice: bool,
     pub sound: SoundConfig,
     pub disk: DiskSettings,
     pub mixer: MixerSettings,
@@ -277,6 +280,7 @@ impl Default for Settings {
             idle_hint: false,
             game_fixes: true,
             game_fixes_off: Vec::new(),
+            known_good_notice: true,
             sound: SoundConfig::default(),
             disk: DiskSettings::default(),
             mixer: MixerSettings::default(),
@@ -455,6 +459,7 @@ impl Settings {
             idle_hint: config.idle_hint.unwrap_or(default.idle_hint),
             game_fixes: config.game_fixes.unwrap_or(default.game_fixes),
             game_fixes_off: config.game_fixes_off.clone().unwrap_or(default.game_fixes_off),
+            known_good_notice: config.known_good_notice.unwrap_or(default.known_good_notice),
             keyboard_layout: config.keyboard_layout.unwrap_or(default.keyboard_layout),
             sound: config.sound.clone(),
             disk: config.disk,
@@ -736,6 +741,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "rewind_memory", Some(settings.rewind_memory.to_string())),
         (Emulator, "idle_skip", yes_no(settings.idle_skip)),
         (Emulator, "idle_hint", yes_no(settings.idle_hint)),
+        (Emulator, "known_good_notice", yes_no(settings.known_good_notice)),
         (Emulator, "game_fixes", yes_no(settings.game_fixes)),
         (
             Emulator,

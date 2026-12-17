@@ -624,6 +624,14 @@ programs don't change. **off** runs them all as a real PC would. To
 leave out one fix, name it in `game_fixes_off` in the configuration
 file; CONFIGURATION.md lists them.
 
+# Known-good notice {#known-good-notice}
+
+A game can come with a metadata file that says someone validated that
+it runs well with the configuration it comes with. When this is **on**
+(the default), a notice says so for a moment as such a game starts,
+with the configuration's revision and author. Turn it **off** to start
+games without the notice.
+
 # Pause in settings window {#pause-in-settings}
 
 When **on** (the default), the program pauses while this settings
