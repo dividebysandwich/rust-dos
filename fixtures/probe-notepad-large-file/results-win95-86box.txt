@@ -1,0 +1,65 @@
+70000 bytes:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+70000 bytes:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 0 characters: ""
+    Edit, 0 characters: ""
+  Notepad ended with 0
+1400000 bytes of Rich Text:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 15 characters: "Times New Roman"
+    Edit, 2 characters: "12"
+  Notepad ended with 0
+70000 bytes, a name with a blank in quotes:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big one - WordPad", in front
+    Edit, 0 characters: ""
+    Edit, 0 characters: ""
+  Notepad ended with 0
+70000 bytes, a name with a blank and no quotes:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big one - WordPad", in front
+    Edit, 0 characters: ""
+    Edit, 0 characters: ""
+  Notepad ended with 0
+70000 bytes, named without .TXT:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 0 characters: ""
+    Edit, 0 characters: ""
+  Notepad ended with 0
+the largest file that opens, of lines of 48 letters:
+  57500 opens
+  61250 asks
+  59375 opens
+  60312 asks
+  59843 asks
+  59609 opens
+  59726 opens
+  59784 asks
+  59755 opens
+  59769 opens
+  59776 opens
+  59780 asks
+  59778 opens
+  59779 asks
+that many bytes:
+  Notepad "Big - Notepad", in front
+    Edit, 59778 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad runs
+done

@@ -297,6 +297,11 @@ copied. Notepad's menus aren't there, so nothing can be saved, and a
 file that isn't there opens an empty window instead of asking whether to
 make it.
 
+A file of more than 59,778 bytes is too large for Notepad, as on Windows
+95 and 98 SE: a message box asks whether to open it in WordPad. Some
+setups give Notepad a large readme in Rich Text, which WordPad shows as
+text.
+
 ### WordPad
 
 `C:\Program Files\Accessories\WORDPAD.EXE` is there, as on Windows 95
