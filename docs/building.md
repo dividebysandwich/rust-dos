@@ -106,4 +106,6 @@ gh workflow run flatpak.yml --ref main -f tag=v1.10.2
 ```
 
 It packs the release's own tarballs with main's `packaging/flatpak`, and
-adds the files to the release, over any that are there.
+adds the files to the release, over any that are there. v1.9.4 is the
+oldest release it can pack: the tarballs before it lack files that the
+Flatpak installs.
