@@ -470,7 +470,8 @@ paragraphs after this list say. For each one:
    section says, and push, before step 7.
 7. **Validate against the game.** Build the worktree from the pushed
    head, with `--profile quick`, or `--release` if the finding is about
-   speed. Then run the game as in Phase 0 with that binary, and with the
+   speed or quick falls behind in the game ("Choosing a build profile" in
+   `docs/llm-debugging.md`). Then run the game as in Phase 0 with that binary, and with the
    shared build of the commit the branch starts from for the default
    branch's side (if the branch starts from a newer commit than the
    shared builds, build that commit once into a folder of its own, as in
