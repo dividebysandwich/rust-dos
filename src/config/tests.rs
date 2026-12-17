@@ -673,7 +673,7 @@ fn the_last_line_that_sets_the_upscaler_wins() {
     assert_eq!(read("upscaler=none\nshader=xbrz\n"), (Xbrz, Shader::None));
     let invalid = parse("[emulator]\nupscaler=hq2x\n", Path::new("/cfg"), None);
     assert_eq!(invalid.upscaler(), None);
-    assert!(invalid.warnings[0].contains("invalid upscaler 'hq2x' (none or xbrz)"));
+    assert!(invalid.warnings[0].contains("invalid upscaler 'hq2x' (none, xbrz or 2xsai)"));
 }
 
 #[test]
@@ -1365,7 +1365,7 @@ fn picture_and_startup_choices_keep_their_configuration_names() {
     check_choices(
         "emulator",
         "upscaler",
-        &[("xbrz", Upscaler::Xbrz), ("none", Upscaler::None)],
+        &[("xbrz", Upscaler::Xbrz), ("2xsai", Upscaler::Sai), ("none", Upscaler::None)],
         |s| s.upscaler,
     );
     check_choices(

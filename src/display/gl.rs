@@ -377,10 +377,19 @@ impl GlScreen {
             }
         }
         let upscaler = if upscales.is_ok() { upscaler } else { Upscaler::None };
-        if upscaler == Upscaler::Xbrz && self.upscaler_gpu.is_none() {
-            let cache = upscaler::UpscalerGpu::new(gl, glsl);
+        // The textures and passes of another upscaler make way.
+        let other = match &self.upscaler_gpu {
+            Some(Ok(cache)) => cache.upscaler != upscaler,
+            _ => self.upscaler != upscaler,
+        };
+        if upscaler != Upscaler::None && (other || self.upscaler_gpu.is_none()) {
+            if let Some(Ok(old)) = self.upscaler_gpu.take() {
+                old.destroy(gl);
+            }
+            let cache = upscaler::UpscalerGpu::new(gl, glsl, upscaler);
             if let Err(error) = &cache {
-                eprintln!("[DISPLAY] xBRZ cache unavailable: {error}; using the direct shader");
+                let name = upscaler.describe();
+                eprintln!("[DISPLAY] {name} cache unavailable: {error}; using the direct shader");
             }
             self.upscaler_gpu = Some(cache);
         }
@@ -942,7 +951,8 @@ impl GlScreen {
 
     /// Do without the upscaler's textures from now on, for `error`.
     fn upscaler_failed(&mut self, error: String, instead: &str) {
-        eprintln!("[DISPLAY] xBRZ cache unavailable: {error}; {instead}");
+        let name = self.upscaler.describe();
+        eprintln!("[DISPLAY] {name} cache unavailable: {error}; {instead}");
         if let Some(Ok(cache)) = self.upscaler_gpu.take() {
             cache.destroy(&self.gl);
         }

@@ -314,7 +314,7 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
             shader::UpscalerPass::Resolve,
             shader::UpscalerPass::Display,
         ] {
-            let sources = shader::upscaler_pass_sources(pass, glsl);
+            let sources = shader::upscaler_pass_sources(Upscaler::Xbrz, pass, glsl).unwrap();
             let program = compile_sources(&screen.gl, glsl, "xBRZ dialect", sources).unwrap();
             // SAFETY: this test owns the current context and program.
             unsafe { screen.gl.delete_program(program.program) };
@@ -1520,4 +1520,145 @@ fn a_crt_look_over_the_upscaler_keeps_the_scanlines() {
         cache.destroy(&screen.gl);
     }
     assert_eq!(capture(&mut screen, Upscaler::Xbrz, &noise), plain);
+}
+
+/// What 2xSaI makes of `frame`, by the published rules: for each pixel A,
+/// itself and the pixels to its right, below and diagonal, from
+///
+///   I E F J
+///   G A B K
+///   H C D L
+///   M N O P
+fn sai_reference(frame: &Frame) -> Frame {
+    type Pixel = [u8; 3];
+    let at = |x: i32, y: i32| -> Pixel {
+        let x = x.clamp(0, frame.width as i32 - 1) as usize;
+        let y = y.clamp(0, frame.height as i32 - 1) as usize;
+        let i = (y * frame.width as usize + x) * 4;
+        [frame.rgba[i], frame.rgba[i + 1], frame.rgba[i + 2]]
+    };
+    let mean = |pixels: &[Pixel]| -> Pixel {
+        std::array::from_fn(|c| {
+            (pixels.iter().map(|p| p[c] as usize).sum::<usize>() / pixels.len()) as u8
+        })
+    };
+    let mut out = Frame::new(frame.width * 2, frame.height * 2);
+    for y in 0..frame.height as i32 {
+        for x in 0..frame.width as i32 {
+            let row = |dy: i32| [-1, 0, 1, 2].map(|dx| at(x + dx, y + dy));
+            let ([i, e, f, j], [g, a, b, k]) = (row(-1), row(0));
+            let ([h, c, d, l], [m, n, o, _]) = (row(1), row(2));
+            let (ab, ac) = (mean(&[a, b]), mean(&[a, c]));
+            let bend_right = a == c && a == f && b != e && b == j;
+            let bend_below = a == b && a == h && g != c && c == m;
+            let (right, below, diagonal) = if a == d && b != c {
+                let right = if a == e && b == l || bend_right { a } else { ab };
+                let below = if a == g && c == o || bend_below { a } else { ac };
+                (right, below, a)
+            } else if b == c && a != d {
+                let bend = b == e && b == d && a != f && a == i;
+                let right = if b == f && a == h || bend { b } else { ab };
+                let bend = c == g && c == d && a != h && a == i;
+                let below = if c == h && a == f || bend { c } else { ac };
+                (right, below, b)
+            } else if a == d && b == c {
+                let votes: i32 = [[g, e], [k, f], [h, n], [l, o]]
+                    .iter()
+                    .map(|pair| {
+                        let count = |p: Pixel| pair.iter().filter(|&&q| q == p).count();
+                        (count(a) <= 1) as i32 - (count(b) <= 1) as i32
+                    })
+                    .sum();
+                let diagonal = match votes.signum() {
+                    _ if a == b => a,
+                    1 => a,
+                    -1 => b,
+                    _ => mean(&[a, b, c, d]),
+                };
+                (ab, ac, diagonal)
+            } else {
+                let right = if bend_right {
+                    a
+                } else if b == e && b == d && a != f && a == i {
+                    b
+                } else {
+                    ab
+                };
+                let below = if bend_below {
+                    a
+                } else if c == g && c == d && a != h && a == i {
+                    c
+                } else {
+                    ac
+                };
+                (right, below, mean(&[a, b, c, d]))
+            };
+            for (pixel, dx, dy) in [(a, 0, 0), (right, 1, 0), (below, 0, 1), (diagonal, 1, 1)] {
+                let to = ((y * 2 + dy) as usize * out.width as usize + (x * 2 + dx) as usize) * 4;
+                out.rgba[to..to + 3].copy_from_slice(&pixel);
+                out.rgba[to + 3] = 255;
+            }
+        }
+    }
+    out
+}
+
+/// 2xSaI's shader gives what its rules do, drawn at once and from the
+/// cached 2x picture, after a change of a few pixels too, and a CRT look
+/// draws that picture.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn sai_draws_what_its_rules_give() {
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let mut screen = GlScreen::open(&video, "2xSaI", (192, 144), true, GlApi::Auto)
+        .unwrap_or_else(|error| panic!("{}", error.reason));
+    // Few colours, so that every rule's equalities come up.
+    let mut seed = 1u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        seed >> 16
+    };
+    let colours = [[0, 0, 0], [255, 255, 255], [81, 160, 33], [200, 17, 90]];
+    let display = (96, 72);
+    for used in [2, 3, 4] {
+        // Start from the other upscaler, whose passes make way.
+        screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
+        screen.select(Upscaler::Sai, Shader::None, Filter::Sharp).unwrap();
+        let pixels = (0..96 * 72).flat_map(|_| colours[(random() % used) as usize]);
+        let mut native = Frame::from_rgb(96, 72, pixels.collect());
+        for change in [false, true] {
+            if change {
+                let at = (30 * 96 + 41) * 4;
+                let inverted = native.rgba[at] ^ 255;
+                native.rgba[at] = inverted;
+            }
+            let expected = sai_reference(&native);
+            let present = |screen: &mut GlScreen| {
+                let rows = if change { 30..31 } else { 0..72 };
+                screen.present(&native, Some(&native), rows, display, None, Monochrome::Off)
+            };
+            present(&mut screen).unwrap();
+            let cached =
+                screen.capture(&native, &native, Monochrome::Off, display, false).unwrap();
+            assert_eq!((cached.width, cached.height), (192, 144));
+            assert!(cached.rgba == expected.rgba, "cached, {used} colours, change={change}");
+            let gpu = screen.upscaler_gpu.replace(Err("direct draw".into()));
+            let direct =
+                screen.capture(&native, &native, Monochrome::Off, display, false).unwrap();
+            screen.upscaler_gpu = gpu;
+            assert!(direct.rgba == expected.rgba, "direct, {used} colours, change={change}");
+        }
+        // A double-scanned picture has a line for each row of the 2x one.
+        let base = double(&native);
+        let upscaled = sai_reference(&native);
+        screen.select(Upscaler::None, Shader::Crt, Filter::Sharp).unwrap();
+        let expected =
+            screen.capture(&upscaled, &upscaled, Monochrome::Off, display, false).unwrap();
+        screen.select(Upscaler::Sai, Shader::Crt, Filter::Sharp).unwrap();
+        let actual = screen.capture(&base, &base, Monochrome::Off, display, false).unwrap();
+        assert!(actual == expected, "CRT, {used} colours");
+        // SAFETY: this test owns the context.
+        assert_eq!(unsafe { screen.gl.get_error() }, glow::NO_ERROR);
+    }
 }

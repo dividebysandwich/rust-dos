@@ -566,3 +566,27 @@ test('a failed 2x texture leaves the CRT look with the composed screen', () => {
   renderer.render();
   assert.equal(calls.filter(([name]) => name === 'drawArrays').length, 1);
 });
+
+test('2xSaI has no corner pass, and takes the place of xBRZ\'s passes', () => {
+  const { renderer, calls, warnings } = rendererFixture();
+  const pixels = new Uint8Array(16);
+  const draws = () => calls.filter(([name]) => name === 'drawArrays').length;
+  renderer.select('none', 'sharp', false, [0, 0], 0, 'xbrz');
+  renderer.upload(pixels, 2, 2, null, 1);
+  renderer.render();
+  calls.length = 0;
+  renderer.select('none', 'sharp', false, [0, 0], 0, '2xsai');
+  assert.equal(calls.filter(([name]) => name === 'deleteFramebuffer').length, 2);
+  assert.equal(renderer.native(2, 2), true);
+  renderer.render();
+  assert.equal(draws(), 2, 'resolve 2x, display');
+  calls.length = 0;
+  renderer.render();
+  assert.equal(draws(), 1, 'the 2x picture is reused');
+  renderer.select('crt', 'sharp', false, [0, 0], 0, '2xsai');
+  calls.length = 0;
+  renderer.upload(pixels, 2, 2, null, 2);
+  renderer.render();
+  assert.equal(draws(), 3, 'resolve 2x, compose, CRT');
+  assert.equal(warnings.length, 0);
+});

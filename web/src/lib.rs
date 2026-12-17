@@ -68,15 +68,16 @@ pub fn start() {
 /// texture's mipmap.
 #[wasm_bindgen]
 pub fn shader_program(name: &str) -> Vec<String> {
-    let pass = match name {
-        "xbrz-corners" => Some(shader::UpscalerPass::Corners),
-        "xbrz-resolve" => Some(shader::UpscalerPass::Resolve),
-        "xbrz-display" => Some(shader::UpscalerPass::Display),
-        _ => None,
-    };
-    if let Some(pass) = pass {
-        let (vertex, fragment) = shader::upscaler_pass_sources(pass, Glsl::Es300);
-        return vec![vertex, fragment];
+    if let Some((upscaler, pass)) = name.split_once('-') {
+        let pass = match pass {
+            "corners" => shader::UpscalerPass::Corners,
+            "resolve" => shader::UpscalerPass::Resolve,
+            "display" => shader::UpscalerPass::Display,
+            _ => return Vec::new(),
+        };
+        let sources = Upscaler::parse(upscaler)
+            .and_then(|upscaler| shader::upscaler_pass_sources(upscaler, pass, Glsl::Es300));
+        return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
     }
     if let Some((vertex, fragment)) =
         Upscaler::parse(name).and_then(|upscaler| shader::upscaler_sources(upscaler, Glsl::Es300))
@@ -1947,6 +1948,17 @@ mod tests {
                     "step {step}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_page_gets_the_shaders_of_each_upscaler_and_its_passes() {
+        for name in ["xbrz", "2xsai", "xbrz-corners", "xbrz-resolve", "xbrz-display",
+            "2xsai-resolve", "2xsai-display", "none", "crt"] {
+            assert_eq!(shader_program(name).len(), 2, "{name}");
+        }
+        for name in ["2xsai-corners", "none-resolve", "xbrz-other", "hq2x"] {
+            assert!(shader_program(name).is_empty(), "{name}");
         }
     }
 
