@@ -9,8 +9,7 @@ ways:
 * In the settings window (**Ctrl+F12**), on the Emulator page, *Fetch
   settings from Almanac* lists the games it has for the program started
   last, or for a name you type, and Enter puts the settings of the one
-  you pick in place. *Report settings to Almanac* tells it how a game
-  played with the settings as they are, which helps the next player.
+  you pick in place.
 * With `almanac_auto=true` in
   [`[emulator]`](../CONFIGURATION.md#emulator), a program started from
   the prompt waits a moment while Rust-DOS asks, and starts with the
@@ -19,10 +18,8 @@ ways:
   started from it runs with the profile's settings, and Rust-DOS doesn't
   ask the almanac for it.
 
-A report can also be sent from the host's command line, without starting
-the emulator: `rust-dos report` sends the settings a configuration or a
-game profile would start the game with
-([Reporting a game to the almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac)).
+To tell it how a game runs for you, see [Sharing your
+settings](#sharing-your-settings).
 
 Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
@@ -53,6 +50,42 @@ Reporting a game as new by a name the almanac has already sends the report
 to that game, with a version for the program if the game hasn't one with its
 file. Fetching, the notes of the reports the settings come from show under
 the game picked: what players wrote, red reports' too, newest first.
+
+## Sharing your settings
+
+A report sends all of a game's settings at once, so you never copy them
+line by line. There are three ways:
+
+* **In Rust-DOS**, right after playing: press **Ctrl+F12** and choose
+  *Report settings to Almanac* on the Emulator page. Pick how the game ran
+  with the arrow keys, add notes if you like, and press **Enter** on the
+  game. It sends the settings as they are now.
+* **On the website**, from a configuration file: find the game on
+  [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
+  it runs*, and give the form the game's `.conf` file or paste all of its
+  text. The form picks out the settings it takes and skips the rest. Add a
+  game that isn't there yet with *New game* first.
+* **From the command line**, without starting the game: `rust-dos report`
+  sends the settings of a [game
+  profile](../CONFIGURATION.md#game-profiles) or a configuration file.
+
+  ```sh
+  rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
+  rust-dos -c keen4.conf report --name "Commander Keen 4" /games/keen4/KEEN4E.EXE
+  ```
+
+  It reports that the game runs great unless `--rating yellow` or
+  `--rating red` says otherwise, and `--dry-run` shows what it would send.
+  [Reporting a game to the
+  almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
+  options.
+
+A report carries the machine's settings, your rating and notes, and the
+game's name, year and publisher. The first and last ways also send the
+program's file name, size and checksums, by which Rust-DOS recognises the
+game for the next player. Your drives, paths and commands are never sent.
+When the settings come from a game's profile, its `uuid` goes along, and
+reporting the same game again replaces your earlier report.
 
 ## What this page adds
 
