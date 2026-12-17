@@ -46,6 +46,7 @@ notes say which file to take. Then pick what you want to do:
 | Play a Windows game I already have installed (GOG, or copied from a PC) | [Tutorial: a Windows game installed on your PC](TUTORIALS.md#a-windows-game-installed-on-your-pc) |
 | Play a demanding Windows 3D game made for a GeForce-class card | [Tutorial: the ToadForce](TUTORIALS.md#a-demanding-windows-3d-game-toadforce) |
 | Run a game in a real Windows 98 | [Tutorial: a Windows 98 image](TUTORIALS.md#a-windows-game-on-a-windows-98-image-with-its-cd-image), then [docs/win9x-howto.md](docs/win9x-howto.md) |
+| Find out why a game profile looks almost empty, or doesn't start its game | [Tutorial: a profile that looks almost empty](TUTORIALS.md#a-profile-looks-almost-empty-or-doesnt-start-the-game) |
 | Find out what a particular game needs | [almanac.rust-dos.com](https://almanac.rust-dos.com), then [docs/compatibility.md](docs/compatibility.md) |
 | Look up a setting, a command or a key | [Documentation](#documentation) below |
 | Build Rust-DOS from source, for what main has that no release has yet | [docs/building.md](docs/building.md) |
