@@ -20,10 +20,10 @@ const fn method(name: &'static str, args: u8, handler: Handler) -> Api {
 }
 
 pub(super) static APIS: &[Api] = &[
-    // Standard COM in-process server exports.
-    stdcall("DllGetClassObject", 1, 3, com_get_class_object),
-    stdcall("DllCanUnloadNow", 2, 0, dll_can_unload_now),
-    stdcall("DllGetVersion", 3, 1, dll_get_version),
+    // Standard COM in-process server exports (Windows 98 SE ordinals).
+    stdcall("DllGetClassObject", 112, 3, com_get_class_object),
+    stdcall("DllCanUnloadNow", 109, 0, dll_can_unload_now),
+    stdcall("DllGetVersion", 113, 1, dll_get_version),
     // Child window procedure for the embedded browser viewport.
     method("WebBrowserWndProc", 4, wnd_proc),
     // IUnknown (shared by all WebBrowser interfaces).
@@ -60,9 +60,9 @@ pub(super) static APIS: &[Api] = &[
     method("WB_put_Height", 2, wb_put_height),
     method("WB_get_LocationName", 2, wb_get_location_name),
     method("WB_get_LocationURL", 2, wb_get_location_url),
-    method("WB_get_Busy", 2, wb_get_false),
+    method("WB_get_Busy", 2, wb_get_busy),
     // IWebBrowserApp.
-    method("WB_Quit", 1, wb_noop_ok),
+    method("WB_Quit", 1, wb_quit),
     method("WB_ClientToWindow", 3, wb_noop_ok),
     method("WB_PutProperty", 6, wb_noop_ok),
     method("WB_GetProperty", 3, wb_get_property),

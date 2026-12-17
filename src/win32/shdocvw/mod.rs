@@ -247,13 +247,13 @@ pub static CLASSES: &[com::Class] = &[
         clsid: CLSID_WEBBROWSER,
         dll: "SHDOCVW.DLL",
         name: "Microsoft Web Browser",
-        create: create_browser,
+        create: create_browser_v2,
     },
     com::Class {
         clsid: CLSID_WEBBROWSER_V1,
         dll: "SHDOCVW.DLL",
         name: "Microsoft Web Browser Version 1",
-        create: create_browser,
+        create: create_browser_v1,
     },
 ];
 
@@ -272,6 +272,7 @@ crate::state_fields!(State {
 /// One WebBrowser ActiveX control instance.
 #[derive(Clone, Debug, Default)]
 struct WebBrowser {
+    v1: bool,
     refs: u32,
     ifaces: [u32; 11],
     cp_ifaces: [u32; 3],
@@ -324,6 +325,7 @@ struct WebBrowser {
 }
 
 crate::state_fields!(WebBrowser {
+    v1,
     refs,
     ifaces,
     cp_ifaces,
@@ -502,7 +504,15 @@ fn iface_for(cpu: &mut Cpu, slot: usize, vtable: usize) -> Option<u32> {
     Some(ptr)
 }
 
-fn create_browser(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+fn create_browser_v2(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    create_browser(cpu, iid, out, false)
+}
+
+fn create_browser_v1(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    create_browser(cpu, iid, out, true)
+}
+
+fn create_browser(cpu: &mut Cpu, iid: &Guid, out: u32, v1: bool) -> u32 {
     if !super::version::is_98(cpu) {
         return com::REGDB_E_CLASSNOTREG;
     }
@@ -513,16 +523,18 @@ fn create_browser(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     let Some(vt) = iid_to_vtable(iid) else {
         return E_NOINTERFACE;
     };
+    // Initial properties match Windows 98 SE (fixtures/probe-webbrowser).
     let b = WebBrowser {
+        v1,
         refs: 1,
         visible: true,
         address_bar: true,
         menu_bar: true,
         status_bar: true,
-        tool_bar: 1,
+        tool_bar: -1,
         resizable: true,
-        extent_cx: 8000,
-        extent_cy: 6000,
+        extent_cx: 1323,
+        extent_cy: 529,
         ..WebBrowser::default()
     };
     let list = &mut state(cpu).browsers;
@@ -819,8 +831,15 @@ fn wb_get_false(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn wb_get_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
     if !writable(cpu, args[1], 4) {
         return Some(E_POINTER);
+    }
+    if browser(cpu, slot).is_none_or(|b| b.ready_state == 0) {
+        cpu.bus.guest_write_32(args[1], 0);
+        return Some(E_FAIL);
     }
     let s = alloc_bstr(cpu, "HTML Document");
     if s == 0 {
@@ -1039,7 +1058,27 @@ fn wb_get_location_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_OUTOFMEMORY);
     }
     cpu.bus.guest_write_32(args[1], s);
+    // Windows 98 SE returns S_FALSE when LocationURL is empty.
+    Some(if url.is_empty() { S_FALSE } else { S_OK })
+}
+
+fn wb_get_busy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if !writable(cpu, args[1], 2) {
+        return Some(E_POINTER);
+    }
+    cpu.bus.guest_write_16(args[1], VARIANT_FALSE);
+    if browser(cpu, slot).is_none_or(|b| b.ready_state == 0) {
+        return Some(E_FAIL);
+    }
     Some(S_OK)
+}
+
+fn wb_quit(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // WebBrowser ActiveX control returns E_FAIL for Quit (probe-webbrowser).
+    Some(E_FAIL)
 }
 
 fn wb_get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1051,15 +1090,12 @@ fn wb_get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn wb_get_hwnd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = lookup(cpu, args[0]) else {
-        return Some(E_INVALIDARG);
-    };
     if !writable(cpu, args[1], 4) {
         return Some(E_POINTER);
     }
-    let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
-    cpu.bus.guest_write_32(args[1], hwnd);
-    Some(S_OK)
+    // WebBrowser ActiveX control returns E_FAIL for get_HWND (probe-webbrowser).
+    cpu.bus.guest_write_32(args[1], 0);
+    Some(E_FAIL)
 }
 
 fn get_vbool(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&WebBrowser) -> bool) -> Option<u32> {
@@ -1485,21 +1521,24 @@ fn inplace_translate_accel(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 // --- IOleControl ---
 
-fn olectrl_get_control_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if !writable(cpu, args[1], 16) {
-        return Some(E_POINTER);
-    }
-    cpu.bus.guest_write_32(args[1], 16);
-    cpu.bus.guest_write_32(args[1] + 4, 0);
-    cpu.bus.guest_write_32(args[1] + 8, 0);
-    cpu.bus.guest_write_32(args[1] + 12, 0);
-    Some(S_OK)
+fn olectrl_get_control_info(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // Windows 98 SE WebBrowser returns E_NOTIMPL (fixtures/probe-webbrowser).
+    Some(E_NOTIMPL)
 }
 
 // --- IPersist* ---
 
 fn persist_get_class_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if !CLSID_WEBBROWSER.write(cpu, args[1]) {
+    let clsid = lookup(cpu, args[0])
+        .and_then(|s| browser(cpu, s))
+        .map_or(CLSID_WEBBROWSER, |b| {
+            if b.v1 {
+                CLSID_WEBBROWSER_V1
+            } else {
+                CLSID_WEBBROWSER
+            }
+        });
+    if !clsid.write(cpu, args[1]) {
         return Some(E_POINTER);
     }
     Some(S_OK)
@@ -1597,7 +1636,17 @@ fn provide_ci_get_guid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[1] != 1 {
         return Some(E_INVALIDARG);
     }
-    if !DIID_DWEBBROWSEREVENTS2.write(cpu, args[2]) {
+    let guid =
+        lookup(cpu, args[0])
+            .and_then(|s| browser(cpu, s))
+            .map_or(DIID_DWEBBROWSEREVENTS2, |b| {
+                if b.v1 {
+                    DIID_DWEBBROWSEREVENTS
+                } else {
+                    DIID_DWEBBROWSEREVENTS2
+                }
+            });
+    if !guid.write(cpu, args[2]) {
         return Some(E_POINTER);
     }
     Some(S_OK)
@@ -1624,7 +1673,8 @@ fn cpc_find_connection_point(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else if iid == IID_IPROPERTYNOTIFYSINK {
         CP_PROP
     } else {
-        return Some(CONNECT_E_NOCONNECTION);
+        // Windows 98 SE returns E_NOINTERFACE (fixtures/probe-webbrowser).
+        return Some(E_NOINTERFACE);
     };
     let existing = browser(cpu, slot).map_or(0, |b| b.cp_ifaces[kind as usize]);
     let cp = if existing != 0 {
