@@ -368,16 +368,31 @@ const V_B: usize = P_OWN + 1;
 /// Where the radio buttons to uncheck start.
 const V_LIST: usize = P_OWN + 2;
 
+fn state_of(w: &window::Window) -> u32 {
+    if w.extra.len() >= 2 {
+        let low = u16::from_le_bytes([w.extra[0], w.extra[1]]) as u32;
+        (w.control.button.state & !0xFFFF) | low
+    } else {
+        w.control.button.state
+    }
+}
+
 fn button(cpu: &mut Cpu, hwnd: u32) -> Button {
     user(cpu)
         .window(hwnd)
-        .map(|w| w.control.button.clone())
+        .map(|w| Button {
+            state: state_of(w),
+            ..w.control.button
+        })
         .unwrap_or_default()
 }
 
 fn set_state(cpu: &mut Cpu, hwnd: u32, state: u32) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
         w.control.button.state = state;
+        if w.extra.len() >= 2 {
+            w.extra[0..2].copy_from_slice(&(state as u16).to_le_bytes());
+        }
     }
 }
 
@@ -447,7 +462,10 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let style = w.style;
     let kind = style & 0x0F;
-    let b = w.control.button.clone();
+    let b = Button {
+        state: state_of(w),
+        ..w.control.button
+    };
     match msg {
         WM_GETDLGCODE => Some(match kind {
             BS_USERBUTTON | BS_PUSHBUTTON => DLGC_BUTTON | DLGC_UNDEFPUSHBUTTON,
@@ -877,7 +895,10 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         return Next::Done(t.var(P_RESULT));
     };
     let style = w.style;
-    let b = w.control.button.clone();
+    let b = Button {
+        state: state_of(w),
+        ..w.control.button
+    };
     let kind = style & 0x0F;
     let push = kind <= BS_DEFPUSHBUTTON || style & BS_PUSHLIKE != 0;
     match t.step - STEP_PAINT {
@@ -1093,7 +1114,14 @@ fn draw_label(cpu: &mut Cpu, hwnd: u32, hdc: u32, flags: u32, r: Rect) {
     let Some(w) = user(cpu).window(hwnd) else {
         return;
     };
-    let (style, label, b) = (w.style, w.text.clone(), w.control.button.clone());
+    let (style, label, b) = (
+        w.style,
+        w.text.clone(),
+        Button {
+            state: state_of(w),
+            ..w.control.button
+        },
+    );
     let enabled = style & WS_DISABLED == 0;
     match style & (BS_ICON | BS_BITMAP) {
         0 => {
