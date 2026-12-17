@@ -13,7 +13,7 @@ use super::super::palette::DDPCAPS_ALPHA;
 use super::super::surface::{
     self, DDSCAPS_MIPMAP, DDSCAPS2_CUBEMAP as CUBEMAP,
     DDSCAPS2_CUBEMAP_ALLFACES as CUBEMAP_ALLFACES, DDSCAPS2_CUBEMAP_POSITIVEX as CUBEMAP_POSITIVEX,
-    DDSCAPS2_MIPMAPSUBLEVEL as MIPMAPSUBLEVEL, KEY_SRC_BLT, Surface,
+    DDSCAPS_VIDEOMEMORY, DDSCAPS2_MIPMAPSUBLEVEL as MIPMAPSUBLEVEL, KEY_SRC_BLT, Surface,
 };
 use super::super::{
     DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOPALETTEATTACHED,
@@ -375,6 +375,26 @@ fn stretch_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Su
     surface::changed(cpu, dest);
 }
 
+/// Copy the level `s` into the level `dest` in video memory, described by
+/// `d`, of the same size and another format: each row takes as many bytes
+/// as it has itself from the start of the source's row, whatever they are
+/// there, and where the source's rows are shorter they go on into its next
+/// ones. 3dfx's driver does that on Windows 98 SE, for every pair of
+/// formats without DXT (`fixtures/probe-ddraw-attach-mipmap/`, ddmip5.c).
+fn copy_other_format(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Surface) {
+    let mut row = vec![0; (d.width * d.bytes_per_pixel()) as usize];
+    let size = s.pitch * s.height;
+    surface::will_read_rows(cpu, s, 0, s.pitch, s.height, s.pitch as usize);
+    for y in 0..d.height {
+        let from = y * s.pitch;
+        let held = row.len().min((size - from) as usize);
+        surface::read_bytes(cpu, s, from, &mut row[..held]);
+        row[held..].fill(0);
+        surface::write_bytes(cpu, d, y * d.pitch, &row);
+    }
+    surface::changed(cpu, dest);
+}
+
 /// Load(this, source) of IDirect3DTexture and 2: the source's pixels,
 /// level by level, its palette's entries and its source color key.
 pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -391,9 +411,10 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// Whether Load fails for the two levels' formats. With DXT it doesn't:
-/// Windows 98 SE converts between DXT1 and 565 (the probe has no others),
-/// where `copy_rect` leaves the level as it was.
+/// Whether the two levels' formats differ, where Load fails into system
+/// memory. Pairs with DXT aren't among them: between DXT1 and 565 (the
+/// probe has no others) Windows 98 SE converts in system memory, where
+/// `copy_rect` leaves the level as it was.
 fn formats_differ(a: &surface::Surface, b: &surface::Surface) -> bool {
     a.format != b.format && !a.compressed() && !b.compressed()
 }
@@ -430,13 +451,18 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
         };
         // At a level of another format than the destination's Load fails,
         // also where only the alpha bits differ, with the levels above it
-        // copied (`fixtures/probe-ddraw-attach-mipmap/`).
-        if formats_differ(&a, &b) {
+        // copied (`fixtures/probe-ddraw-attach-mipmap/`). In video memory
+        // the card's driver copies it, and Load goes on. Levels of two
+        // sizes as well weren't in the probe.
+        let differ = formats_differ(&a, &b);
+        let stretch = (a.width, a.height) != (b.width, b.height);
+        let video = a.caps[0] & DDSCAPS_VIDEOMEMORY != 0;
+        let whole_bytes = a.format.bits >= 8 && b.format.bits >= 8;
+        if differ && (!video || stretch || !whole_bytes) {
             let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
             unloaded(cpu, Unloaded::Formats, &a, &b, whole);
             return Err(E_NOTIMPL);
         }
-        let stretch = (a.width, a.height) != (b.width, b.height);
         // The probe measured stretches of 16-bit levels only. One of DXT
         // levels would have to decode and compress the blocks again, and
         // one of levels of less than a byte a pixel would have to take
@@ -451,7 +477,9 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
             t.keys[KEY_SRC_BLT] = b.keys[KEY_SRC_BLT];
             t.key_set |= 1 << KEY_SRC_BLT;
         }
-        if !stretch {
+        if differ {
+            copy_other_format(cpu, dl, &a, &b);
+        } else if !stretch {
             copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
         } else {
             stretch_level(cpu, dl, &a, &b);

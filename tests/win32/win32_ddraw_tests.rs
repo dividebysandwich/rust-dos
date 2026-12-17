@@ -5358,6 +5358,53 @@ fn load_fails_where_the_alpha_bits_alone_differ() {
     assert_eq!(locked_pixels(&cpu, data, DESC3, (4, 4), 2), [0; 16]);
 }
 
+/// Load into video memory copies a level of another format too, byte for
+/// byte, each row from the start of the source's: on into the source's
+/// next row where its own is shorter, as 3dfx's driver does on Windows
+/// 98 SE (`fixtures/probe-ddraw-attach-mipmap/`, DDMIP5).
+#[test]
+fn load_into_video_memory_copies_the_bytes_of_another_format() {
+    const DDPF_PALETTEINDEXED8: u32 = 0x20;
+    const P8: Rgb = (8, 0, 0, 0, 0);
+    for (test, from) in [("load_4444", A4R4G4B4), ("load_p8", P8), ("load_8888", A8R8G8B8)] {
+        let pitch = 8 * from.0 / 8;
+        let source: Vec<u8> = (0..8 * pitch).map(|i| (3 * i) as u8).collect();
+        let mut d = data();
+        d.resize(DXT_DATA_SIZE, 0);
+        rgb_desc(&mut d, DESC, from, 8, 8);
+        if from.0 == 8 {
+            put32(&mut d, DESC + 0x4C, DDPF_RGB | DDPF_PALETTEINDEXED8);
+        }
+        rgb_desc(&mut d, DESC3, R5G6B5, 8, 8);
+        put32(&mut d, DESC3 + 0x68, DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY);
+        put(&mut d, BLOCKS, &source);
+        put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            dxt_start(a, l, &mut c, 8 * pitch, &[(DESC3, FRONT)])?;
+            for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
+                let args = [Arg::At(IID), Arg::At(texture)];
+                c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
+            }
+            c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
+            find_pixels(a, l, &mut c, FRONT, DESC3)?;
+            finish(a, l)
+        });
+        let mut cpu = machine(test, program);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 12)[1..], [0; 11], "{test}");
+        let loaded = locked_pixels(&cpu, data, DESC3, (8, 8), 2);
+        // Where a source of shorter rows ends, its last row goes no further.
+        let (rows, _) = source.as_chunks::<2>();
+        for (i, pixel) in loaded.into_iter().enumerate() {
+            let (x, y) = (i % 8, i / 8);
+            if let Some(&bytes) = rows.get(y * pitch as usize / 2 + x) {
+                assert_eq!(pixel, u32::from(u16::from_le_bytes(bytes)), "{test}: {x}, {y}");
+            }
+        }
+    }
+}
+
 // AddAttachedSurface of surfaces made one by one. The expected values
 // are what Windows 98 SE gave, with DirectX 6.1 and with 8.0a:
 // fixtures/probe-ddraw-attach-mipmap/.
@@ -5553,7 +5600,8 @@ fn attached_levels_keep_their_memory() {
 }
 
 /// Two mipmaps of one size don't attach each to the other, which would
-/// be levels without an end. What Windows does isn't in the probe.
+/// be levels without an end. On Windows 98 SE the second call doesn't
+/// return.
 #[test]
 fn mipmaps_dont_attach_in_a_ring() {
     let made = [(SYSTEM_MIPMAP, 64, 64, R5G6B5); 2];
