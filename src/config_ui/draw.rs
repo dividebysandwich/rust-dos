@@ -18,6 +18,8 @@ pub const GOOD: Rgb = Rgb(0x80, 0xE0, 0x90);
 /// Commands and file names in the help.
 pub const CODE: Rgb = Rgb(0x78, 0xDC, 0xE8);
 /// Background of the selected row and the focused control.
+/// A value that the profile of the game playing sets itself.
+pub const OWN: Rgb = CODE;
 pub const SELECT: Rgb = Rgb(0x1C, 0x78, 0xA8);
 /// Background of text fields.
 pub const FIELD: Rgb = Rgb(0x08, 0x10, 0x2C);
@@ -93,6 +95,22 @@ impl Grid {
             let cell = &mut self.cells[row * self.cols + col];
             cell.ch = ch;
             cell.fg = fg;
+        }
+    }
+
+    /// Whether nothing is written in `width` cells from (`col`, `row`).
+    pub fn blank(&self, col: usize, row: usize, width: usize) -> bool {
+        (col..col + width).all(|x| self.cells[row * self.cols + x].ch == b' ')
+    }
+
+    /// Give the text in the colour `from` in `width` cells from (`col`,
+    /// `row`) the colour `to`.
+    pub fn recolor(&mut self, col: usize, row: usize, width: usize, from: Rgb, to: Rgb) {
+        for x in col..(col + width).min(self.cols) {
+            let cell = &mut self.cells[row * self.cols + x];
+            if cell.fg == from {
+                cell.fg = to;
+            }
         }
     }
 

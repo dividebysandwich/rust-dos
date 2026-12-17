@@ -394,6 +394,8 @@ pub struct Prepared {
     /// The machine configuration actually read for this launch.
     pub launcher: Option<PathBuf>,
     pub name: String,
+    /// The settings below the profile's: the launcher's, if it has one.
+    pub base: Settings,
     pub settings: Settings,
     pub drives: Vec<MountSpec>,
     pub autoexec: Vec<String>,
@@ -537,6 +539,7 @@ pub fn prepare_with_launcher(
     Ok(Prepared {
         launcher: own.game_launcher.filter(|_| machine.is_some()),
         name: own.game_name.clone().unwrap_or_else(|| id.to_string()),
+        base: base.clone(),
         settings,
         drives: own.drives,
         autoexec: own.autoexec,
@@ -1427,6 +1430,8 @@ pub struct ActiveGame {
     pub name: String,
     /// The settings before it, which come back when it ends.
     pub base: Settings,
+    /// The settings its profile is laid over (`Prepared::base`).
+    pub below: Settings,
     /// Its settings as its profile has them, which saving compares against.
     pub saved: Settings,
     /// What each drive had before it (`drives_before`), to put back what
@@ -1447,6 +1452,20 @@ pub struct ActiveGame {
     /// What it did with the LAN its profile names (`start_lan`), which its
     /// end undoes (`end_lan`).
     pub lan: Option<GameLan>,
+}
+
+/// What the settings window shows of where a running game's settings come
+/// from (`ActiveGame::layer`).
+#[derive(Clone, Debug)]
+pub struct ProfileLayer {
+    /// The settings its profile is laid over.
+    pub base: Settings,
+    /// Its settings as its profile has them.
+    pub saved: Settings,
+    /// The settings that lines of its profile set.
+    pub own: Vec<config::SettingKey>,
+    /// Those that the profile's `windows=` sets, with or without a line.
+    pub implied: Vec<config::SettingKey>,
 }
 
 /// What a game's start did with the LAN its profile names (`start_lan`).
@@ -1565,6 +1584,18 @@ pub fn restore_drives(cpu: &mut Cpu, before: Vec<(u8, Option<MountSpec>)>) -> Ve
 }
 
 impl ActiveGame {
+    /// Where the game's settings come from, its profile's text being `text`.
+    pub fn layer(&self, text: &str) -> ProfileLayer {
+        let builtin = config::parse(text, Path::new(""), None).game_windows.as_deref()
+            == Some("builtin");
+        ProfileLayer {
+            base: self.below.clone(),
+            saved: self.saved.clone(),
+            own: config::set_keys(text),
+            implied: if builtin { vec![("emulator", "win32")] } else { Vec::new() },
+        }
+    }
+
     /// The keys to press, once the game's program has started.
     pub fn take_input(&mut self, cpu: &Cpu) -> Option<crate::autoinput::AutoInput> {
         if cpu.programs_loaded > self.programs_before { self.input.take().map(crate::autoinput::AutoInput::new) } else { None }
@@ -2260,6 +2291,7 @@ mod tests {
             id: "x".into(),
             name: "X".into(),
             base: Settings::default(),
+            below: Settings::default(),
             saved: Settings::default(),
             replaced: Vec::new(),
             programs_before: cpu.programs_loaded,

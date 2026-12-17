@@ -209,7 +209,7 @@ impl ConfigUi {
         let Some(setup) = self.setup.take() else { return };
         self.settings = setup.settings;
         let _ = host.apply(&self.settings);
-        let _ = host.save(&self.settings);
+        let _ = host.save(&self.settings, &[]);
         self.close();
         host.reset_machine();
     }

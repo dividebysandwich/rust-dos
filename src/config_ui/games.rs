@@ -106,6 +106,7 @@ impl ConfigUi {
         self.games = host.games();
         self.active_game = host.active_game();
         self.config_sources = host.config_sources();
+        self.profile_layer = host.profile_layer();
         self.installed = host.installed_programs();
         self.row = self.row.min(self.row_count().saturating_sub(1));
     }

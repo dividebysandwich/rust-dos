@@ -154,6 +154,13 @@ setting and press **F2**. While a profile runs, F2 saves into that
 profile's file. Without one running, F2 saves into the base file, and
 the change applies to every game.
 
+**Want to see what a game changes?** Start its profile and open the
+settings window. Values that the profile sets are light blue and marked
+*this game*, and the rest come from your main configuration. To go back
+to the main configuration's value for one, select it, press **R**, then
+press **F2**. Picking the same value by hand isn't enough: the profile
+keeps it, whatever you change in the main configuration later.
+
 **Want to change a profile's drives?** Open its file in the `games`
 folder in a text editor and change the lines under `[drives]`: one
 line for each drive, the letter, `=` and the folder or image on your

@@ -487,6 +487,30 @@ fn config_set_of_an_old_renderer_line_replaces_the_renderer() {
     assert!(warnings.iter().any(|w| w.contains("two renderers")), "{warnings:?}");
 }
 
+/// Without its line taken out, the profile would keep the value it had
+/// when the player left the setting to the configuration.
+#[test]
+fn a_profile_leaves_a_setting_to_the_configuration_again() {
+    let home = None;
+    let text = "# mine\n[emulator]\ncycles=10000\nvoodoo_renderer=opengl\nems=false\n\n\
+                [autoexec]\nKEEN\n";
+    let keys = [("emulator", "cycles"), ("emulator", "renderer")];
+    assert_eq!(set_keys(text), [("emulator", "renderer"), keys[0], ("emulator", "ems")]);
+    let base = Settings::from_config(&parse("[emulator]\ncycles=3000\n", Path::new("/"), home));
+    let playing = crate::games::prepare("keen", &base, text, Path::new("/"), home).unwrap();
+    let settings = with_keys_of(&playing.settings, &base, &keys, home);
+    assert_eq!(settings.cycles, base.cycles);
+    assert_eq!(settings.renderer, base.renderer);
+    assert!(!settings.ems);
+    let saved = update_profile(text, &playing.settings, &settings, &keys, home);
+    assert_eq!(set_keys(&saved), [("emulator", "ems")], "{saved}");
+    assert!(saved.starts_with("# mine\n") && saved.ends_with("[autoexec]\nKEEN\n"), "{saved}");
+    // The next start follows a change to the configuration.
+    let base = Settings::from_config(&parse("[emulator]\ncycles=7777\n", Path::new("/"), home));
+    let again = crate::games::prepare("keen", &base, &saved, Path::new("/"), home).unwrap();
+    assert_eq!(again.settings.cycles, base.cycles);
+}
+
 /// A game's CONFIG -SET would otherwise leave the modem without the
 /// configuration file's numbers.
 #[test]

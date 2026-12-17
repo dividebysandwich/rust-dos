@@ -140,6 +140,7 @@ impl Machine {
                 id: id.to_string(),
                 name: prepared.name,
                 saved: settings,
+                below: base.clone(),
                 base,
                 replaced,
                 programs_before,
@@ -194,6 +195,7 @@ impl Machine {
             id: id.to_string(),
             name: prepared.name,
             saved,
+            below: base.clone(),
             base,
             replaced,
             programs_before,
@@ -344,11 +346,12 @@ impl Host for Machine {
     /// While a game plays, what changed into its profile; else what
     /// changed, and the drives mounted or unmounted since the start, into
     /// rust-dos.conf.
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         let home = content::home();
         if let Some(game) = self.game.as_ref() {
             let path = self.profile_file(&game.id);
-            config::save(&path, &game.saved, settings, &[], home.as_deref(), config::Saving::Changes)?;
+            let saving = config::Saving::Profile(inherit);
+            config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             self.game.as_mut().unwrap().saved = settings.clone();
             return Ok(());
         }
@@ -393,6 +396,12 @@ impl Host for Machine {
 
     fn active_game(&self) -> Option<String> {
         self.game.as_ref().map(|g| g.id.clone())
+    }
+
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        let bytes = fs::read(self.profile_file(&game.id)).ok()?;
+        Some(game.layer(&String::from_utf8_lossy(&bytes)))
     }
 
     fn program_running(&self) -> bool {

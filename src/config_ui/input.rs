@@ -309,8 +309,12 @@ impl ConfigUi {
             return;
         };
         let shown = contract_home(path, self.home.as_deref());
-        match host.save(&self.settings) {
-            Ok(()) => self.info(format!("Saved to {}", shown)),
+        match host.save(&self.settings, &self.inherited()) {
+            Ok(()) => {
+                self.inherit.clear();
+                self.profile_layer = host.profile_layer();
+                self.info(format!("Saved to {}", shown));
+            }
             Err(e) => self.error(e),
         }
     }
@@ -387,6 +391,7 @@ impl ConfigUi {
                 Err(e) => self.error(e),
             },
             (UiKey::Enter, Input::Link) => self.open_autoexec(host),
+            (UiKey::Char('r' | 'R'), _) => self.follow_configuration(item, host),
             (UiKey::Delete | UiKey::Backspace, _) if item.clear(&mut self.settings) => self.changed(item, host),
             _ => {}
         }
