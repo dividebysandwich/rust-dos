@@ -1211,6 +1211,114 @@ fn a_text_file_opens_in_notepad() {
     }
 }
 
+/// The other documents Notepad and WordPad open on a fresh Windows 98 SE
+/// and 95 (fixtures/probe-document-classes): the program is the one their
+/// type's open command names, with the DOS names that WordPad's folder
+/// has there.
+#[test]
+fn documents_open_in_wordpad_and_notepad() {
+    let wordpad = "C:\\Progra~1\\Access~1\\WORDPAD.EXE";
+    let notepad = "C:\\WINDOWS\\NOTEPAD.EXE";
+    for (ext, program) in [
+        ("RTF", wordpad),
+        ("DOC", wordpad),
+        ("WRI", wordpad),
+        ("INI", notepad),
+        ("INF", notepad),
+    ] {
+        let test = format!("{}file", ext.to_ascii_lowercase());
+        for (core, shown, errorlevel) in found_program(&test, &format!("README.{ext}")) {
+            assert_eq!(errorlevel, 1, "{core:?}: {ext}: {shown}");
+            assert!(
+                shown.eq_ignore_ascii_case(program),
+                "{core:?}: {ext}: {shown}"
+            );
+        }
+    }
+}
+
+/// ShellExecuteA of an RTF readme shows it in WordPad, as Metal Gear
+/// Solid's setup does with its own before its last page (#4048). WordPad
+/// is in C:\Program Files\Accessories, by its long and its DOS names.
+#[test]
+fn an_rtf_readme_opens_in_wordpad() {
+    const WM_CLOSE: i32 = 0x10;
+    let mut data = vec![0u8; 0x200];
+    put(&mut data, 0x00, b"C:\\Read Me.rtf\0");
+    put(
+        &mut data,
+        0x20,
+        b"C:\\Program Files\\Accessories\\WORDPAD.EXE\0",
+    );
+    put(&mut data, 0x60, b"C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE\0");
+    put(&mut data, 0xA0, b"WordPadClass\0");
+    put(&mut data, 0xC0, b"Read Me - WordPad\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "GetFileAttributesA"]),
+        ("USER32.dll", &["FindWindowA", "PostMessageA"]),
+        ("SHELL32.dll", &["ShellExecuteA"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0x20)])?;
+        check_eax(a, 0x20, 0)?;
+        call(a, l.import(1), &[l.at(0x60)])?;
+        check_eax(a, 0x20, 1)?;
+        call(a, l.import(4), &[0, 0, l.at(0), 0, 0, 1])?;
+        check_eax(a, 33, 2)?;
+        call(a, l.import(2), &[l.at(0xA0), l.at(0xC0)])?;
+        a.mov(esi, eax)?;
+        check_nonzero(a, 3)?;
+        // Close WordPad so the machine returns to DOS.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_CLOSE)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        check_nonzero(a, 4)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let rtf = br"{\rtf1\ansi Hello\par there}".to_vec();
+        let files = [("T.EXE", code.clone()), ("Read Me.rtf", rtf)];
+        let mut cpu = machine("wordpad", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x1F, "{core:?}");
+    }
+}
+
+/// ShellExecuteExA of a file whose type Windows doesn't know returns
+/// FALSE with SE_ERR_NOASSOC (31) in hInstApp and the last error 1155,
+/// ERROR_NO_ASSOCIATION (fixtures/probe-document-classes).
+#[test]
+fn a_type_nothing_opens_is_error_1155() {
+    let mut data = vec![0u8; 0x100];
+    // A SHELLEXECUTEINFOA: cbSize 60; lpFile is set by the code.
+    put(&mut data, 0x00, &60u32.to_le_bytes());
+    put(&mut data, 0x40, b"C:\\A.ZZQ\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "GetLastError"]),
+        ("SHELL32.dll", &["ShellExecuteExA"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.mov(dword_ptr(l.at(0x10) as u64), l.at(0x40))?;
+        call(a, l.import(2), &[l.at(0)])?;
+        check_eax(a, 0, 0)?;
+        call(a, l.import(1), &[])?;
+        check_eax(a, 1155, 1)?;
+        a.mov(eax, dword_ptr(l.at(0x20) as u64))?;
+        check_eax(a, 31, 2)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let files = [("T.EXE", code.clone()), ("A.ZZQ", b"x".to_vec())];
+        let mut cpu = machine("noassoc", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 7, "{core:?}");
+    }
+}
+
 /// A help file opens in WinHelp: a fresh Windows 98 SE's registry has
 /// `.hlp` as `hlpfile`, whose open command is
 /// `C:\WINDOWS\winhlp32.exe %1`. The Sims' CD launcher ShellExecutes its

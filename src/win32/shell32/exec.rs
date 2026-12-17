@@ -37,6 +37,7 @@ const SE_ERR_FNF: u32 = 2;
 const SE_ERR_PNF: u32 = 3;
 const SE_ERR_NOASSOC: u32 = 31;
 const ERROR_BAD_FORMAT: u32 = 11;
+const ERROR_NO_ASSOCIATION: u32 = 1155;
 /// What ShellExecuteA returns once the program started. Windows 95
 /// returns the program's instance handle; tests written on NT want 33,
 /// and programs only compare it with 32.
@@ -540,7 +541,13 @@ pub fn shell_execute_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(at + 56, process);
     }
     if code <= 32 {
-        crate::win32::user32::set_error(cpu, code);
+        // Windows 98 SE and 95 leave 1155 for a type nothing opens
+        // (fixtures/probe-document-classes).
+        let error = match code {
+            SE_ERR_NOASSOC => ERROR_NO_ASSOCIATION,
+            code => code,
+        };
+        crate::win32::user32::set_error(cpu, error);
     }
     Some((code > 32) as u32)
 }

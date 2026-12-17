@@ -2961,6 +2961,50 @@ fn system_files_show_in_a_directory_the_drive_lacks() {
     assert!(!disk.is_file("C:\\WINDOWS\\SYSTEM\\OTHER.DLL"));
 }
 
+/// A directory with a long name shows its system files by its long and
+/// its DOS names, lists once, and has none where the drive lacks it.
+#[test]
+fn system_files_show_in_a_directory_with_a_long_name() {
+    let base = scratch("system-files-long");
+    let dir = "C:\\Program Files\\Accessories";
+    let mut disk = DiskController::new(base.clone());
+    let files = || vec![("WORDPAD.EXE".to_string(), Bytes::from(&b"MZwordpad"[..]))];
+    disk.set_long_system_files(dir, files());
+    assert!(!disk.is_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE"));
+    fs::create_dir_all(base.join("Program Files/Accessories")).unwrap();
+    disk.set_long_system_files(dir, files());
+    for path in [
+        "C:\\Program Files\\Accessories\\WordPad.exe",
+        "C:\\Progra~1\\Access~1\\WORDPAD.EXE",
+        "C:\\PROGRA~1\\Accessories\\WORDPAD.EXE",
+    ] {
+        assert!(disk.is_file(path), "{path}");
+        assert_eq!(disk.get_file_attribute(path), Ok(0x20), "{path}");
+    }
+    assert!(!disk.is_file("C:\\Accessories\\WORDPAD.EXE"));
+    assert!(!disk.is_file("C:\\Program Files\\WORDPAD.EXE"));
+    let names = |spec: &str| -> Vec<String> {
+        let listed = disk.list_directory(spec, 0x10).unwrap();
+        listed.into_iter().map(|e| e.filename).collect()
+    };
+    assert_eq!(names("C:\\*.*"), ["PROGRA~1"]);
+    for spec in ["C:\\PROGRA~1\\ACCESS~1\\*.EXE", "C:\\Program Files\\Accessories\\*.EXE"] {
+        assert_eq!(names(spec), ["WORDPAD.EXE"], "{spec}");
+    }
+    // A file of the drive's wins.
+    let own = base.join("Program Files/Accessories/WORDPAD.EXE");
+    fs::write(&own, b"own").unwrap();
+    let h = disk
+        .open_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE", 0, PSP)
+        .unwrap();
+    assert_eq!(disk.read_file(h, 16).unwrap(), b"own");
+    disk.close_file(h);
+    fs::remove_file(&own).unwrap();
+    // None shown, none there.
+    disk.set_long_system_files(dir, Vec::new());
+    assert!(!disk.is_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE"));
+}
+
 /// Written to, a system file becomes a file of the drive's, as Windows'
 /// own files are writable: setups copy their own COMMDLG.DLL over them.
 #[test]

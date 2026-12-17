@@ -1,0 +1,172 @@
+[.rtf]
+  "" type 1 = "rtffile"
+[rtffile]
+  "" type 1 = "Rich Text Document"
+  [DefaultIcon]
+    "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE,1"
+  [shell]
+    [open]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE "%1""
+    [print]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE /p "%1""
+    [printto]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE /pt "%1" "%2" "%3" "%4" "
+  [CLSID]
+    "" type 1 = "{73FDDC80-AEA9-101A-98A7-00AA00374959}"
+[.doc]
+  "" type 1 = "Wordpad.Document.1"
+  [Wordpad.Document.1]
+    [ShellNew]
+      "FileName" type 1 = "winword.doc"
+  [Word.Document.6]
+    [ShellNew]
+      "FileName" type 1 = "winword.doc"
+  [WordDocument]
+    [ShellNew]
+      "FileName" type 1 = "winword2.doc"
+  [ShellEx]
+    [{00021500-0000-0000-C000-000000000046}]
+      "" type 1 = "{83799FE0-1F5A-11d1-95C7-00609797EA4F}"
+    [{BB2E617C-0920-11d1-9A0B-00C04FC2D6C1}]
+      "" type 1 = "{9DBD2C50-62AD-11d0-B806-00C04FD706EC}"
+[Wordpad.Document.1]
+  "" type 1 = "WordPad Document"
+  [Insertable]
+    "" type 1 = ""
+  [Protocol]
+    "" type 1 = ""
+    [StdFileEditing]
+      "" type 1 = ""
+      [Server]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE"
+      [Verb]
+        "" type 1 = ""
+        [0]
+          "" type 1 = "&Edit"
+  [DefaultIcon]
+    "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE,1"
+  [shell]
+    [open]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE "%1""
+    [print]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE /p "%1""
+    [printto]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE /pt "%1" "%2" "%3" "%4" "
+  [CLSID]
+    "" type 1 = "{73FDDC80-AEA9-101A-98A7-00AA00374959}"
+[.wri]
+  "" type 1 = "wrifile"
+[wrifile]
+  "" type 1 = "Write Document"
+  [DefaultIcon]
+    "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE,2"
+  [CLSID]
+    "" type 1 = "{73FDDC80-AEA9-101A-98A7-00AA00374959}"
+  [shell]
+    [open]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE "%1""
+    [print]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE /p "%1""
+    [printto]
+      [command]
+        "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE /pt "%1" "%2" "%3" "%4" "
+[.txt]
+  "" type 1 = "txtfile"
+  "Content Type" type 1 = "text/plain"
+  [ShellNew]
+    "NullFile" type 1 = ""
+  [ShellEx]
+    [{BB2E617C-0920-11d1-9A0B-00C04FC2D6C1}]
+      "" type 1 = "{EAB841A0-9550-11cf-8C16-00805F1408F3}"
+[txtfile]
+  "" type 1 = "Text Document"
+  [DefaultIcon]
+    "" type 1 = "shell32.dll,-152"
+  [shell]
+    [open]
+      [command]
+        "" type 1 = "C:\WINDOWS\NOTEPAD.EXE %1"
+    [print]
+      [command]
+        "" type 1 = "C:\WINDOWS\NOTEPAD.EXE /p %1"
+[.ini]
+  "" type 1 = "inifile"
+[inifile]
+  "" type 1 = "Configuration Settings"
+  [DefaultIcon]
+    "" type 1 = "shell32.dll,-151"
+  [shell]
+    [open]
+      [command]
+        "" type 1 = "C:\WINDOWS\NOTEPAD.EXE %1"
+    [print]
+      [command]
+        "" type 1 = "C:\WINDOWS\NOTEPAD.EXE /p %1"
+[.inf]
+  "" type 1 = "inffile"
+[inffile]
+  "" type 1 = "Setup Information"
+  [DefaultIcon]
+    "" type 1 = "shell32.dll,-151"
+  [shell]
+    [open]
+      [command]
+        "" type 1 = "C:\WINDOWS\NOTEPAD.EXE %1"
+    [print]
+      [command]
+        "" type 1 = "C:\WINDOWS\NOTEPAD.EXE /p %1"
+    [install]
+      "" type 1 = "&Install"
+      [command]
+        "" type 1 = "C:\WINDOWS\rundll.exe setupx.dll,InstallHinfSection DefaultInstall 132 %1"
+[.log] error 2
+[.zzq] error 2
+[Software\Microsoft\Windows\CurrentVersion\App Paths\WORDPAD.EXE]
+  "" type 1 = "C:\Progra~1\Access~1\WORDPAD.EXE"
+C:\Program Files\Accessories\WORDPAD.EXE: present
+short path C:\PROGRA~1\ACCESS~1\WORDPAD.EXE
+C:\PRB\README.RTF: FindExecutableA 33 "C:\Progra~1\Access~1\WORDPAD.EXE"
+  ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
+  window class WordPadClass, title "Readme - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+C:\PRB\read me.rtf: FindExecutableA 33 "C:\Progra~1\Access~1\WORDPAD.EXE"
+  ShellExecuteExA verb open: 1, hInstApp 33, process yes, error 0
+  window class WordPadClass, title "read me - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+C:\PRB\read me.doc: FindExecutableA 33 "C:\PROGRA~1\ACCESS~1\WORDPAD.EXE"
+  ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
+  window class WordPadClass, title "read me - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+C:\PRB\read me.wri: FindExecutableA 33 "C:\Progra~1\Access~1\WORDPAD.EXE"
+  ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
+  window class WordPadClass, title "read me - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+C:\PRB\plain.rtf: FindExecutableA 33 "C:\Progra~1\Access~1\WORDPAD.EXE"
+  ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
+  window class WordPadClass, title "plain - WordPad", program WORDPAD.EXE, text yes
+  closed 1
+C:\PRB\read me.txt: FindExecutableA 33 "C:\WINDOWS\NOTEPAD.EXE"
+  ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
+  window class Notepad, title "read me - Notepad", program NOTEPAD.EXE, text yes
+  closed 1
+C:\PRB\read me.ini: FindExecutableA 33 "C:\WINDOWS\NOTEPAD.EXE"
+  ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
+  window class Notepad, title "read me - Notepad", program NOTEPAD.EXE, text yes
+  closed 1
+C:\PRB\read me.inf: FindExecutableA 33 "C:\WINDOWS\NOTEPAD.EXE"
+  ShellExecuteExA verb null: 1, hInstApp 33, process yes, error 0
+  window class Notepad, title "read me - Notepad", program NOTEPAD.EXE, text yes
+  closed 1
+C:\PRB\read me.log: FindExecutableA 31 ""
+  ShellExecuteExA verb null: 0, hInstApp 31, process no, error 1155
+C:\PRB\read me.zzq: FindExecutableA 31 ""
+  ShellExecuteExA verb null: 0, hInstApp 31, process no, error 1155
+done

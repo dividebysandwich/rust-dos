@@ -218,8 +218,8 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
     cpu.bus.win32.boot = Boot::default();
 }
 
-/// The boot: the temporary folders and Program Files, which Windows has
-/// from its install on, WININIT.INI's work, and the RunOnce keys'
+/// The boot: the temporary folders, Program Files and the Accessories
+/// folder in it, which Windows has from its install on, WININIT.INI's work, and the RunOnce keys'
 /// commands as they are now, which run after it. Programs write to the
 /// folder TEMP names without asking GetTempPathA, such as the
 /// InstallShield extractor of Enemy Nations' Indeo setup, so it is there
@@ -227,6 +227,7 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
 fn boot(cpu: &mut Cpu) {
     temp_directories(cpu);
     program_folders(cpu);
+    accessories(cpu);
     wininit(cpu);
     let keys = KEYS.map(|(hkey, path, _)| (hkey, path));
     let mut commands = Vec::new();
@@ -293,6 +294,22 @@ fn program_folders(cpu: &mut Cpu) {
             cpu.bus.log_string(&line);
         }
     }
+}
+
+/// The folder of WordPad, C:\Program Files\Accessories, which Windows 95
+/// and 98 have from their setup, made when it isn't there, with the
+/// built-in WORDPAD.EXE shown in it: the registry opens .rtf, .doc and
+/// .wri files with that path.
+fn accessories(cpu: &mut Cpu) {
+    use super::dll_files;
+    if !make_long_folder(cpu, dll_files::ACCESSORIES_DIR) {
+        let line = format!(
+            "[W32] Boot: the folder {} can't be made",
+            dll_files::ACCESSORIES_DIR
+        );
+        cpu.bus.log_string(&line);
+    }
+    dll_files::show_wordpad(&mut cpu.bus);
 }
 
 /// Make the folder `full` ("X:\..." below the root) and each folder on

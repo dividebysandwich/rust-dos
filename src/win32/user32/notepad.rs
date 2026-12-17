@@ -27,7 +27,12 @@
 //! WRITE.EXE in C:\WINDOWS opens documents in WordPad on Windows 98.
 //! The built-in program uses the same window and message loop as Notepad
 //! with the WordPad class and caption and wrapped text in the system
-//! font. Its RTF reader is shared with Rich Edit.
+//! font. Its RTF reader is shared with Rich Edit. WORDPAD.EXE in
+//! C:\Program Files\Accessories is the same program: the registry opens
+//! .rtf, .doc and .wri files with it (document_types.reg).
+//!
+//! The registry's print commands give /p or /pt before the file. Nothing is
+//! printed: the file opens in the window.
 
 use super::{address_of, defwnd, string_at, user};
 use crate::cpu::Cpu;
@@ -162,10 +167,16 @@ pub(super) fn file_named(line: &str) -> Option<&str> {
         Some(quoted) => quoted.split_once('"').map_or("", |(_, rest)| rest),
         None => line.find([' ', '\t']).map_or("", |at| &line[at..]),
     };
-    let name = rest.trim();
+    let mut name = rest.trim();
+    // The switches of the registry's print commands.
+    if let Some((switch, file)) = name.split_once([' ', '\t'])
+        && (switch.eq_ignore_ascii_case("/p") || switch.eq_ignore_ascii_case("/pt"))
+    {
+        name = file.trim_start();
+    }
     let name = name
         .strip_prefix('"')
-        .map_or(name, |n| n.strip_suffix('"').unwrap_or(n));
+        .map_or(name, |n| n.split_once('"').map_or(n, |(file, _)| file));
     (!name.is_empty()).then_some(name)
 }
 
@@ -178,13 +189,16 @@ fn title(name: Option<&str>, wordpad: bool) -> String {
         ("Untitled", "Notepad")
     };
     let file = name.map_or(untitled, |n| n.rsplit(['\\', '/', ':']).next().unwrap_or(n));
-    // Windows 98 SE's WordPad omits the extension for RTF and WRI
-    // documents (fixtures/probe-write-readme).
+    // Windows 98 SE's WordPad omits the extension of the documents it is
+    // registered for (fixtures/probe-write-readme and
+    // fixtures/probe-document-classes).
     let file = if wordpad {
         file.rsplit_once('.')
             .filter(|(stem, ext)| {
                 !stem.is_empty()
-                    && (ext.eq_ignore_ascii_case("rtf") || ext.eq_ignore_ascii_case("wri"))
+                    && ["rtf", "wri", "doc"]
+                        .iter()
+                        .any(|e| ext.eq_ignore_ascii_case(e))
             })
             .map_or(file, |(stem, _)| stem)
     } else {
@@ -439,6 +453,10 @@ mod tests {
         assert_eq!(file_named(quoted), Some(r"C:\Program Files\A\read me.txt"));
         assert_eq!(file_named("notepad"), None);
         assert_eq!(file_named("notepad   "), None);
+        // The registry's print commands.
+        assert_eq!(file_named(r"NOTEPAD.EXE /p C:\A.TXT"), Some(r"C:\A.TXT"));
+        let print_to = r#"WORDPAD.EXE /pt "C:\A B.RTF" "" "" "" "#;
+        assert_eq!(file_named(print_to), Some(r"C:\A B.RTF"));
     }
 
     #[test]
@@ -449,6 +467,7 @@ mod tests {
         );
         assert_eq!(title(None, false), "Untitled - Notepad");
         assert_eq!(title(Some(r"C:\A\Read Me.wri"), true), "Read Me - WordPad");
+        assert_eq!(title(Some(r"C:\A\Read Me.doc"), true), "Read Me - WordPad");
         assert_eq!(title(None, true), "Document - WordPad");
     }
 }
