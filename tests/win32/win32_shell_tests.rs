@@ -1637,7 +1637,7 @@ fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
     let lines = probe_file(22_627, 2);
     let cases = [
         ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &rtf),
-        ("C:\\README", "README - WordPad", 6, 0x50, &rtf),
+        ("C:\\README", "Readme - WordPad", 6, 0x50, &rtf),
         ("C:\\README.TXT", "Readme - WordPad", 7, 0, &rtf),
         ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &lines),
     ];

@@ -82,7 +82,7 @@ const IDYES: u32 = 6;
 const LARGEST: usize = 64_394;
 
 /// How much smaller the largest file is with so many line ends: the
-/// probe's results. The edit control keeps where each line starts.
+/// probe's results.
 const LINES_TAKE: [(usize, usize); 11] = [
     (0, 0),
     (128, 132),
@@ -245,9 +245,13 @@ enum Opened {
 }
 
 /// Whether the text is too large for Notepad: the probe's answer where
-/// it tried as many lines, and a straight line between its results where
-/// it didn't.
+/// it tried as many lines, a straight line between its results where it
+/// didn't, and the last two results' line past them, where the probe has
+/// nothing.
 fn too_large(text: &[u8]) -> bool {
+    if text.len() > LARGEST {
+        return true;
+    }
     let lines = text.windows(2).filter(|w| w == b"\r\n").count();
     let next = LINES_TAKE.partition_point(|&(l, _)| l <= lines);
     let next = next.min(LINES_TAKE.len() - 1);
@@ -257,14 +261,14 @@ fn too_large(text: &[u8]) -> bool {
 }
 
 /// Read the file as plain text or decode the RTF header WordPad accepts
-/// with any extension. Notepad tries ".txt" when a name without an
+/// with any extension. Notepad tries ".TXT" when a name without an
 /// extension isn't found. A file that can't be read gives empty text.
 fn open_file(cpu: &mut Cpu, name: &str, wordpad: bool) -> Opened {
     let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
     let mut name = name.to_string();
     let mut read = kernel32::read_path(cpu, &name);
     if read.is_err() && !wordpad && !file.contains('.') {
-        name.push_str(".txt");
+        name.push_str(".TXT");
         read = kernel32::read_path(cpu, &name);
     }
     let mut bytes = read.map_or_else(|_| Vec::new(), |(bytes, _, _)| bytes);

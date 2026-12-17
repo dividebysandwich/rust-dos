@@ -276,7 +276,8 @@ void start(void)
         line_length = lengths[i];
         wsprintfA(what, line_length ? "of lines of %u letters" : "of one line",
                   line_length - 2);
-        largest(what);
+        low = largest(what);
+        one("a byte more", "C:\\PRB\\BIG.TXT", big, low + 1, FALSE, IDNO);
     }
     line_length = 50;
     show = SW_SHOWMAXIMIZED;
