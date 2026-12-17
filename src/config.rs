@@ -39,8 +39,9 @@ mod settings;
 mod types;
 
 pub use edit::{
-    DriveChange, Saving, autoexec_lines, complete_text, load_autoexec, replace_file, save,
-    save_autoexec, update_text, with_autoexec, with_entries,
+    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
+    replace_file, save, save_autoexec, set_keys, update_profile, update_text, with_autoexec,
+    with_entries, with_keys_of,
 };
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
@@ -349,6 +350,9 @@ pub struct Config {
     /// by name (`game_fixes_off`).
     pub game_fixes: Option<bool>,
     pub game_fixes_off: Option<Vec<String>>,
+    /// The notice of a known-good configuration as a game starts
+    /// (`known_good_notice`, metadata.rs).
+    pub known_good_notice: Option<bool>,
     /// `[sound]`: the Sound Blaster (None: `sbtype=none`), the FM chip,
     /// the Gravis Ultrasound, and the MPU-401's synthesizer.
     pub sound: SoundConfig,

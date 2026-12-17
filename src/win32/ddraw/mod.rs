@@ -896,6 +896,7 @@ pub const DDERR_OUTOFVIDEOMEMORY: u32 = dderr(380);
 pub const DDERR_SURFACEALREADYATTACHED: u32 = dderr(410);
 pub const DDERR_SURFACEBUSY: u32 = dderr(430);
 pub const DDERR_SURFACELOST: u32 = dderr(450);
+pub const DDERR_SURFACENOTATTACHED: u32 = dderr(460);
 pub const DDERR_UNSUPPORTED: u32 = com::E_NOTIMPL;
 pub const DDERR_VERTICALBLANKINPROGRESS: u32 = dderr(537);
 pub const DDERR_INVALIDDIRECTDRAWGUID: u32 = dderr(561);

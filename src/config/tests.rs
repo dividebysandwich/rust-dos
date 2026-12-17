@@ -487,6 +487,52 @@ fn config_set_of_an_old_renderer_line_replaces_the_renderer() {
     assert!(warnings.iter().any(|w| w.contains("two renderers")), "{warnings:?}");
 }
 
+/// Without its line taken out, the profile would keep the value it had
+/// when the player left the setting to the configuration.
+#[test]
+fn a_profile_leaves_a_setting_to_the_configuration_again() {
+    let home = None;
+    let text = "# mine\n[emulator]\ncycles=10000\nvoodoo_renderer=opengl\nems=false\n\n\
+                [autoexec]\nKEEN\n";
+    let keys = [("emulator", "cycles"), ("emulator", "renderer")];
+    assert_eq!(set_keys(text), [("emulator", "renderer"), keys[0], ("emulator", "ems")]);
+    let base = Settings::from_config(&parse("[emulator]\ncycles=3000\n", Path::new("/"), home));
+    let playing = crate::games::prepare("keen", &base, text, Path::new("/"), home).unwrap();
+    let settings = with_keys_of(&playing.settings, &base, &keys, home);
+    assert_eq!(settings.cycles, base.cycles);
+    assert_eq!(settings.renderer, base.renderer);
+    assert!(!settings.ems);
+    let saved = update_profile(text, &playing.settings, &settings, &keys, home);
+    assert_eq!(set_keys(&saved), [("emulator", "ems")], "{saved}");
+    assert!(saved.starts_with("# mine\n") && saved.ends_with("[autoexec]\nKEEN\n"), "{saved}");
+    // The next start follows a change to the configuration.
+    let base = Settings::from_config(&parse("[emulator]\ncycles=7777\n", Path::new("/"), home));
+    let again = crate::games::prepare("keen", &base, &saved, Path::new("/"), home).unwrap();
+    assert_eq!(again.settings.cycles, base.cycles);
+}
+
+/// Reading a file leaves out a card on another's ports, which the
+/// settings window only warns of: R on any row turned the card off.
+#[test]
+fn taking_a_setting_leaves_cards_that_clash_as_they_are() {
+    let cycles = crate::timer::CpuSpeed::Fixed(10_000);
+    let mut settings = Settings { cycles, ..Settings::default() };
+    settings.sound.gus.enabled = true;
+    settings.sound.gus.base = settings.sound.sb.base;
+    settings.sound.adlibgold_installed = true;
+    settings.sound.adlibgold.base = settings.sound.sb.base;
+    let mut base = Settings::default();
+    base.sound.gus.enabled = false;
+    let new = with_keys_of(&settings, &base, &[("emulator", "cycles")], None);
+    let mut expected = settings.clone();
+    expected.cycles = base.cycles;
+    assert_eq!(new, expected);
+    // The cards' own settings are taken like any other.
+    let keys = [("sound", "gus"), ("sound", "adlibgold")];
+    let new = with_keys_of(&settings, &base, &keys, None);
+    assert!(!new.sound.gus.enabled && !new.sound.adlibgold_installed);
+}
+
 /// A game's CONFIG -SET would otherwise leave the modem without the
 /// configuration file's numbers.
 #[test]
@@ -873,6 +919,15 @@ pit2_gate_at_start=maybe
 ", Path::new("/cfg"), None);
     assert!(!config.sound.pit2_gate_at_start);
     assert!(config.warnings[0].contains("pit2_gate_at_start"), "{:?}", config.warnings);
+}
+
+#[test]
+fn the_known_good_notice_is_on_unless_a_profile_turns_it_off() {
+    let base = Settings::from_config(&parse("", Path::new("/cfg"), None));
+    assert!(base.known_good_notice);
+    let profile = "[game]\nname=X\n[emulator]\nknown_good_notice=false\n[autoexec]\nX\n";
+    let prepared = crate::games::prepare("x", &base, profile, Path::new("/"), None).unwrap();
+    assert!(!prepared.settings.known_good_notice);
 }
 
 #[test]
@@ -1646,6 +1701,7 @@ fn changed_settings() -> Settings {
         idle_hint: true,
         game_fixes: false,
         game_fixes_off: vec!["jukebox-sb-mix".to_string(), "microprose-dswap".to_string()],
+        known_good_notice: false,
         sound,
         disk: DiskSettings {
             hard_disk_speed: DiskSpeed::Medium,
