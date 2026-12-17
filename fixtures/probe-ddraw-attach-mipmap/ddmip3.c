@@ -5,7 +5,9 @@
    its own, surfaces made as back buffers, buffers released once too
    often, more formats for Load, and Load into video memory where the
    card has textures there. Writes C:\PRB\DDMIP3.TXT. */
+#ifndef LOG2
 #define LOG2 "C:\\PRB\\DDMIP3.TXT"
+#endif
 #define WITHOUT_START
 #include "ddmip2.c"
 
@@ -526,6 +528,7 @@ static void more_loads(void)
     }
 }
 
+#ifndef WITHOUT_START3
 /* The program again, for the cases in exclusive mode. After those of the
    first process CreateSurface in system memory never returned there. */
 static void second_process(void)
@@ -580,3 +583,4 @@ void start(void)
     }
     ExitProcess(0);
 }
+#endif

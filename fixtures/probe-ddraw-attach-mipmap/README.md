@@ -38,10 +38,27 @@ targets and a flipping back buffer, in a window and in exclusive mode,
 the latter in a second process of the same program. Its log is
 `C:\PRB\DDMIP3.TXT`.
 
-`build.cmd` builds `DDMIP.EXE`, `DDMIP2.EXE` and `DDMIP3.EXE` with Visual
-Studio 2019's compiler in an x86 developer command prompt, without the C
-runtime, and sets their subsystem version to 4.0 with
-`../probe-kernel32-win98/subsys.py`.
+`ddmip4.c` asks what those three leave open where a card has texture
+memory: mipmap levels in video memory, Load from attached levels in
+system memory into a mipmap in video memory, with and without palettes,
+textures in video memory that flip, the references and the links that a
+ring of buffers has, pairs of two depths, the pitch and the memory that a
+surface keeps over flips, and what a primary surface behind a plain one
+shows. Last, in a process of its own, it attaches two mipmaps of one size
+to each other, and writes whether the call returned within 10 seconds.
+Its log is `C:\PRB\DDMIP4.TXT`.
+
+`ddmip5.c` draws with the textures that Load has filled, full screen
+through IDirect3DDevice2 and 3, since nothing else gives a Voodoo 3's
+texels. It loads each level with bytes of its own into complex and into
+attached levels, and between formats, and looks for those bytes in the
+card's memory, which a lock of the render target maps. For pairs of
+formats with other sizes a pixel it then writes which of the source's
+bytes the destination's pixels have. Its log is `C:\PRB\DDMIP5.TXT`.
+
+`build.cmd` builds the five programs with Visual Studio 2019's compiler in
+an x86 developer command prompt, without the C runtime, and sets their
+subsystem version to 4.0 with `../probe-kernel32-win98/subsys.py`.
 
 ## The runs
 
@@ -62,13 +79,21 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   `DDMIP2.EXE` on the same two, with its names in the command.
 - `more2-win98se-86box.txt` and `more2-win98se-dx8a-86box.txt`:
   `DDMIP3.EXE` in the same way.
-- `results-rust-dos.txt`, `more-rust-dos.txt` and `more2-rust-dos.txt`:
-  the three programs on rust-dos with this change.
+- `voodoo3-3-win98se-86box.txt`, `voodoo3-4-win98se-86box.txt` and
+  `voodoo3-5-win98se-86box.txt`: `DDMIP3.EXE` to `DDMIP5.EXE` with a
+  Voodoo 3 3000 PCI (`--set Video.gfxcard=voodoo3_3k_pci`) and 3dfx's
+  driver 4.11.01.1151, with DirectX 6.1's DirectDraw and Direct3D
+  (4.06.03.0518). That image has DirectSound from DirectX 7.
+- `voodoo3-4-win98se-dx8a-86box.txt` and
+  `voodoo3-5-win98se-dx8a-86box.txt`: the same with DirectX 8.0a installed
+  over it (`ddraw.dll` 4.08.00.0400, `d3dim.dll` 4.07.00.0700).
+
+`DDMIP.EXE` and `DDMIP2.EXE` gave the same logs with the Voodoo 3 as with
+the ViRGE, with both versions of DirectX, and `DDMIP3.EXE` the same on the
+Voodoo 3 with both, so those aren't here twice.
 
 The standard machine's card is an S3 ViRGE, whose driver has no texture
-memory, so every texture here is in system memory. What video memory
-does is known for plain surfaces, depth buffers and the primary surface
-only.
+memory: in its logs every texture is in system memory.
 
 ## What Windows does
 
@@ -158,44 +183,67 @@ only.
   copies anything if only the source's has one. The palettes of the
   levels below make no difference. IDirect3DTexture's Load does the same.
 
-Two mipmaps of one size, each attached to the other, are left out of the
-probe.
+### With a Voodoo 3
+
+- Mipmap levels in video memory attach, count and detach as those in
+  system memory do. A level in system memory doesn't attach to one in
+  video memory, nor the other way round.
+- Load copies every level of a mipmap in system memory into video memory,
+  whether the levels on either side are attached or of a complex mipmap.
+  Nothing that a program calls reads such a level back: Lock, Blt and Load
+  out of it fail with 80004001, and a level drawn as a texture of its own
+  gives the top one's pixels. The card's memory shows them: next to no
+  dwords with a level's bytes before Load, and after it 4096, 1024, 256 and
+  64 for 64x64 to 8x8 in 16 bits, and half as many in 8 bits. That is each
+  level's size twice (why twice isn't known), plus a few that other surfaces
+  left in the first cases, and the render target's where the pixel drawn is
+  the same word.
+- The palettes count as in system memory: the source's top level's goes
+  into the destination's top level's. Without one there Load fails with
+  DDERR_NOPALETTEATTACHED. With fewer levels than the source Load fills
+  those and fails with DDERR_NOTFOUND. With more, the last ones keep what
+  they had.
+- Between two formats Load succeeds, where it fails in system memory. It
+  copies bytes and converts nothing: a row of the destination takes as
+  many as it has itself, from the start of the source's row. 8888 into
+  565 gives the first half of each row, and P8 into 565 each row and the
+  one after it, the last one with what follows the source in memory. This
+  is 3dfx's driver's answer. Another driver can give another.
+- The driver draws textures made as 888 and 8888 with 16 bits a pixel, and
+  Load fills them so. DXT1 can't be made in video memory, and Load of it
+  into 565 fails: with DirectX 6.1 with DDERR_EXCEPTION (88760037), after
+  which the next call doesn't return, and with 8.0a with 80004001.
+- Every draw took the top level, with TEXTUREMIN MIPNEAREST, MIPLINEAR and
+  LINEARMIPLINEAR, with MIPMAPLODBIAS 1, and with the stage states MINFILTER
+  and MIPFILTER POINT and MAXMIPLEVEL 0, on squares of 64 down to 8 pixels.
+  So these logs don't show which level a card takes, and whether 86Box or
+  the driver is behind it isn't known.
+- Two textures in video memory of any two formats flip, each keeping its
+  format and pitch.
+- A depth buffer in video memory attaches to a surface in video memory
+  and the surface to it, and not to one in system memory. In a window a
+  primary surface takes none (DDERR_NOEXCLUSIVEMODE).
+- In a window, a flip of a plain surface in front of the primary one swaps
+  the two's pixels. The ViRGE left the primary surface's as they were.
+- After a flip in exclusive mode the back buffer reads the primary
+  surface's old pixels. The 7FFF above is the ViRGE's with DirectX 6.1.
+
+AddAttachedSurface of two mipmaps of one size, each to the other, never
+returns from the second call.
 
 ## Where rust-dos differs
 
-- It refuses to attach a mipmap to one of its own levels of its size,
-  with DDERR_CANNOTATTACHSURFACE. No evidence says what Windows does.
-- Two surfaces of different depths attach without flipping (#4411).
-  Windows swaps the memory of the two, so the deeper one then has less
-  memory than its pixels take.
-- A complex mipmap, or a level of one, attaches to a texture of its size
-  without flipping (#4411), since its levels can lie in its own block of
-  memory, which Flip would swap. On Windows a level, or a complex mipmap
-  behind a texture, swaps its pixels with the texture, and a complex
-  mipmap in front gets the caps and fails Flip with DDERR_NOTFLIPPABLE.
-- A texture made with DDSCAPS_BACKBUFFER loses it when it is detached,
-  and one with another attached to it gets no DDSCAPS_FLIP. A surface made
-  with DDSCAPS_FRONTBUFFER loses it when it goes behind another. Windows
-  keeps both (#4411).
-- A surface made with DDSCAPS_BACKBUFFER doesn't flip with one attached
-  to it. On Windows it becomes the back buffer of the attached one
-  (#4411).
-- A primary surface behind a plain one doesn't flip with it (#4411).
-- A depth buffer in video memory attaches to a surface in system memory,
-  and no surface attaches to its own depth buffer, with
-  DDERR_SURFACEALREADYATTACHED (#4411).
-- The last buffer of a complex chain doesn't have the front one attached
-  (#4411).
+Mipmaps and Load do what the logs show, except:
+
+- The second of two mipmaps of one size attached to each other gets
+  DDERR_CANNOTATTACHSURFACE, as a call that never returns helps nobody.
 - Load leaves a level as it was, and succeeds, where one side is DXT and
-  the other has another format and the same size (#4411). At another size
-  it fails.
-- CreateSurface makes a plain surface with DDSCAPS_BACKBUFFER, which
-  Windows refuses with DDERR_INVALIDCAPS (#4411).
-- On Windows the front buffer has one reference more after a buffer
-  behind the first one is detached. Here it has none (#4411).
-- A primary surface in a window takes a depth buffer (#4411).
-- A plain surface attached to a complex primary surface doesn't join its
-  chain (#4411).
-- SetSurfaceDesc works on a duplicate of a mipmap, which Windows refuses
-  with DDERR_INVALIDCAPS (#4411), and fails with another size on a
-  complex surface (#2207).
+  the other has another format and the same size. At another size it
+  fails.
+- In video memory, the last row of P8 into 565 ends in zeros where the
+  source's bytes end.
+- Where two levels differ both in format and in size, Load into video
+  memory fails with E_NOTIMPL. No log has that pair.
+
+Flipping pairs, plain surfaces, depth buffers, SetSurfaceDesc and
+CreateSurface's caps differ in more places, which #4411 lists.

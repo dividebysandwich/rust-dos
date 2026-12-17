@@ -5367,21 +5367,31 @@ fn load_into_video_memory_copies_the_bytes_of_another_format() {
     const DDPF_PALETTEINDEXED8: u32 = 0x20;
     const P8: Rgb = (8, 0, 0, 0, 0);
     for (test, from) in [("load_4444", A4R4G4B4), ("load_p8", P8), ("load_8888", A8R8G8B8)] {
-        let pitch = 8 * from.0 / 8;
-        let source: Vec<u8> = (0..8 * pitch).map(|i| (3 * i) as u8).collect();
+        // 4x4, whose bytes fit at BLOCKS in every format.
+        let pitch = (4 * from.0 / 8).next_multiple_of(8);
+        let source: Vec<u8> = (0..4 * pitch).map(|i| (3 * i) as u8).collect();
         let mut d = data();
         d.resize(DXT_DATA_SIZE, 0);
-        rgb_desc(&mut d, DESC, from, 8, 8);
+        rgb_desc(&mut d, DESC, from, 4, 4);
         if from.0 == 8 {
             put32(&mut d, DESC + 0x4C, DDPF_RGB | DDPF_PALETTEINDEXED8);
         }
-        rgb_desc(&mut d, DESC3, R5G6B5, 8, 8);
+        rgb_desc(&mut d, DESC3, R5G6B5, 4, 4);
         put32(&mut d, DESC3 + 0x68, DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY);
         put(&mut d, BLOCKS, &source);
         put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
         let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
             let mut c = Calls { next: 0 };
-            dxt_start(a, l, &mut c, 8 * pitch, &[(DESC3, FRONT)])?;
+            // The card's memory is there in a graphics mode alone.
+            mipmap_start(a, l, &mut c)?;
+            for (desc, out) in [(DESC, SOURCE), (DESC3, FRONT)] {
+                let args = [Arg::At(desc), Arg::At(out), Arg::I(0)];
+                c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+            }
+            let lock = [Arg::I(0), Arg::At(DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, SOURCE, S_LOCK, &lock)?;
+            copy_in(a, l, BLOCKS, DESC, pitch)?;
+            c.com(a, l, SOURCE, S_UNLOCK, &[Arg::I(0)])?;
             for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
                 let args = [Arg::At(IID), Arg::At(texture)];
                 c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
@@ -5392,12 +5402,12 @@ fn load_into_video_memory_copies_the_bytes_of_another_format() {
         });
         let mut cpu = machine(test, program);
         run_until_done(&mut cpu, data);
-        assert_eq!(results(&mut cpu, data, 12)[1..], [0; 11], "{test}");
-        let loaded = locked_pixels(&cpu, data, DESC3, (8, 8), 2);
+        assert_eq!(results(&mut cpu, data, 13)[1..], [0; 12], "{test}");
+        let loaded = locked_pixels(&cpu, data, DESC3, (4, 4), 2);
         // Where a source of shorter rows ends, its last row goes no further.
         let (rows, _) = source.as_chunks::<2>();
         for (i, pixel) in loaded.into_iter().enumerate() {
-            let (x, y) = (i % 8, i / 8);
+            let (x, y) = (i % 4, i / 4);
             if let Some(&bytes) = rows.get(y * pitch as usize / 2 + x) {
                 assert_eq!(pixel, u32::from(u16::from_le_bytes(bytes)), "{test}: {x}, {y}");
             }

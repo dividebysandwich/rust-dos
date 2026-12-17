@@ -10,3 +10,7 @@ cl /nologo /Od /GS- ddmip2.c /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS
 python ..\probe-kernel32-win98\subsys.py ddmip2.exe
 cl /nologo /Od /GS- ddmip3.c /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib uuid.lib dxguid.lib /OUT:ddmip3.exe
 python ..\probe-kernel32-win98\subsys.py ddmip3.exe
+cl /nologo /Od /GS- ddmip4.c /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib gdi32.lib uuid.lib dxguid.lib /OUT:ddmip4.exe
+python ..\probe-kernel32-win98\subsys.py ddmip4.exe
+cl /nologo /Od /arch:IA32 /GS- ddmip5.c /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib gdi32.lib uuid.lib dxguid.lib /OUT:ddmip5.exe
+python ..\probe-kernel32-win98\subsys.py ddmip5.exe
