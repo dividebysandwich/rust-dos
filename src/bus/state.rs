@@ -1198,6 +1198,7 @@ impl Bus {
         // were bound to.
         crate::win32::stub_tables::mend(self, w32_version)?;
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
+        crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
         // Their TIBs from before the TIB had the last error, with the TLS
         // slots where Windows 98 has them.
         crate::win32::thread::mend_tibs(self);
