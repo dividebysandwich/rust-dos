@@ -76,6 +76,7 @@ finds, and never merges files:
    | Platform | Directory |
    |---|---|
    | Linux | `~/.config/rust-dos/` (or `$XDG_CONFIG_HOME/rust-dos/`) |
+   | Linux, the Flatpak | `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos/` |
    | macOS | `~/Library/Application Support/rust-dos/` |
    | Windows | `%APPDATA%\rust-dos\` |
 
@@ -2723,13 +2724,14 @@ order.
   [munt](https://github.com/munt/munt). rust-dos loads munt's library
   when the MT-32 is chosen, so it has to be installed: `munt` on Arch
   (from the AUR), `libmt32emu2` on Debian and Ubuntu, and `brew install
-  mt32emu` on macOS; the Windows downloads come with it (`mt32emu-2.dll`
-  beside `rust-dos.exe`, under munt's LGPL 2.1). `mt32lib` gives the
-  library's path if the system doesn't find it. The MT-32's ROMs are not
-  part of it: `mt32roms` is the directory with a control ROM and a PCM
-  ROM of the same model, whatever the files are called. Without the
-  setting rust-dos looks in `mt32-roms` in its configuration directory,
-  in DOSBox's `mt32-roms`, and in `/usr/share/mt32-rom-data`.
+  mt32emu` on macOS; the Windows downloads (`mt32emu-2.dll` beside
+  `rust-dos.exe`) and the Flatpak come with it, under munt's LGPL 2.1.
+  `mt32lib` gives the library's path if the system doesn't find it. The
+  MT-32's ROMs are not part of it: `mt32roms` is the directory with a
+  control ROM and a PCM ROM of the same model, whatever the files are
+  called. Without the setting rust-dos looks in `mt32-roms` in its
+  configuration directory, in DOSBox's `mt32-roms`, and in
+  `/usr/share/mt32-rom-data`.
   `mt32model` picks the ROMs to play with: `auto` (the CM-32L's if they
   are there, else the MT-32's), `mt32` or `cm32l`. What a game shows on
   the MT-32's display appears over the picture.

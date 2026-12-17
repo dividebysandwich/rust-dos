@@ -823,6 +823,67 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # A Flatpak bundle per architecture, of the programs in the -compat
+  # tarballs (packaging/flatpak). A job of its own, as its sandbox doesn't
+  # start in the container that those are built in. Flathub has the runtime
+  # it installs and runs on.
+  flatpak:
+    name: flatpak-${{ matrix.arch }}
+    needs: [build, scope]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.builds != '[]' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/apt-install
+        with:
+          packages: flatpak flatpak-builder appstream elfutils
+          update: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pkg-linux-${{ matrix.arch }}-compat
+          path: dist
+
+      - name: Build the Flatpak
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          TARBALL=$(echo dist/rust-dos-*-linux-"$ARCH"-compat.tar.gz)
+          NAME=$(basename "$TARBALL" "-linux-$ARCH-compat.tar.gz")
+          mkdir out
+          packaging/flatpak/build.sh "$TARBALL" "out/$NAME-$ARCH.flatpak"
+          ls -l out
+
+      # From the bundle, as a user installs it.
+      - name: Install and start it
+        run: |
+          ID=io.github.dividebysandwich.rust-dos
+          flatpak install --user --noninteractive out/*.flatpak
+          appstreamcli validate --no-net ~/.local/share/flatpak/exports/share/metainfo/$ID.metainfo.xml
+          flatpak run $ID --version
+          flatpak run --command=rust-dos-relay $ID --help
+          # Every library is found, and SDL3 is the one the bundle ships.
+          flatpak run --command=ldd $ID /app/bin/rust-dos | tee ldd.txt
+          if grep -F 'not found' ldd.txt; then exit 1; fi
+          grep -F '/lib/rust-dos/libSDL3.so.0' ldd.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-flatpak-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
   # Not on drafts, as `build` isn't.
   web:
     name: web
@@ -1218,7 +1279,7 @@ jobs:
     # `tested` is skipped on tags, and without a status function this `if`
     # would also need every job before its own needs to have succeeded.
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
-    needs: [build, web, libretro, libretro-android]
+    needs: [build, flatpak, web, libretro, libretro-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1270,6 +1331,12 @@ jobs:
             mode with Steam's *Games → Add a Non-Steam Game to My Library*
             (*Browse* to the file), or, once Gear Lever has put it in the
             application menu, right-click it there and choose *Add to Steam*.
+          - **Flatpak**: the `.flatpak` for the CPU (`x86_64` or `aarch64`)
+            installs from Discover or GNOME Software (open the file), or with
+            `flatpak install --user <file>`, which also fetches its runtime
+            from Flathub. It has munt's library for the MT-32 but no VR: take
+            the `.AppImage` for a headset. It doesn't update itself; install
+            a newer file over it. See *The Linux Flatpak* in the README.
           - **Browser**: the `-web.zip` is a web site that runs rust-dos in the
             browser. Put its files on a web server; see *Running in a browser*
             in the README.

@@ -46,9 +46,11 @@ instead, such as `& "D:\Tools\rust-dos\rust-dos.exe" --game doom`.
 
 On Linux, only the `.deb` package puts `rust-dos` on the PATH. With the
 `.tar.gz`, type `./rust-dos` in the folder you unpacked it to, and with
-the AppImage, type its path. On macOS, type the path of the program
-inside the app: `/Applications/rust-dos.app/Contents/MacOS/rust-dos`,
-or wherever you put `rust-dos.app`.
+the AppImage, type its path. With the Flatpak, type `flatpak run
+io.github.dividebysandwich.rust-dos`. On macOS, type the path of the
+program inside the app:
+`/Applications/rust-dos.app/Contents/MacOS/rust-dos`, or wherever you
+put `rust-dos.app`.
 
 You can also put the part after `rust-dos` in a desktop shortcut on
 Windows: right-click the shortcut, choose Properties, and add it to the
@@ -221,6 +223,7 @@ your system.
 |---|---|
 | Windows | `%APPDATA%\rust-dos\` |
 | Linux | `~/.config/rust-dos/` (or `$XDG_CONFIG_HOME/rust-dos/`) |
+| Linux, the Flatpak | `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos/` |
 | macOS | `~/Library/Application Support/rust-dos/` |
 
 For the game on a CD image [below](#a-dos-game-on-a-cd-image), the files
@@ -509,9 +512,9 @@ midisynth=sc55
 midisynth=mt32
 ```
 
-The MT-32 needs munt's library: it comes with the Windows download, and
-is the `libmt32emu2` package on Debian and Ubuntu, `munt` on Arch and
-`brew install mt32emu` on macOS.
+The MT-32 needs munt's library: it comes with the Windows download and
+the Flatpak, and is the `libmt32emu2` package on Debian and Ubuntu,
+`munt` on Arch and `brew install mt32emu` on macOS.
 
 See: [`[sound]`](CONFIGURATION.md#sound).
 

@@ -70,6 +70,32 @@ Its settings, game profiles, saves, log and downloaded ROMs are kept in
 them. To keep all of that in one folder instead, use the `.tar.gz` as a
 portable install, described below.
 
+### The Linux Flatpak
+
+The `.flatpak` (`x86_64` for PCs, `aarch64` for ARM machines) puts
+Rust-DOS in the application menu on any distribution with Flatpak. Open
+the file in Discover or GNOME Software, or install it in a terminal:
+
+```sh
+flatpak install --user rust-dos-*-x86_64.flatpak
+flatpak run io.github.dividebysandwich.rust-dos -d ~/game-files/doom/installed
+```
+
+The first install downloads the runtime it needs from
+[Flathub](https://flathub.org). Use `flatpak run
+io.github.dividebysandwich.rust-dos` wherever a command in this README
+starts with `rust-dos`. To update, install a newer release's file the
+same way.
+
+It reads your games where they are, on SD cards and other drives too, but
+keeps its settings, game profiles, saves, log and ROMs in
+`~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos/`. To go
+on with another package's, copy the contents of `~/.config/rust-dos/`
+there. It has munt's library for the MT-32. Two things need another
+package: VR headsets, as the sandbox hides the system's OpenXR runtime,
+and printing straight to a printer, as it has no `lp` command (printouts
+saved as files work).
+
 ### Android and RetroArch
 
 On Android, Rust-DOS runs as a libretro core in
