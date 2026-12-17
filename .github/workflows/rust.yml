@@ -637,9 +637,10 @@ jobs:
         with:
           toolchain: nightly-2026-10-31
           components: rust-src
-      # The image is in the key because rust-cache's own part of it has only
-      # the system's kind and the processor: build scripts, proc macros and
-      # C objects built against a newer glibc must not reach an older image.
+      # The image is in the key because rust-cache's own part of it, which
+      # has the system's kind and the processor, doesn't tell one Ubuntu
+      # from another: build scripts, proc macros and C objects built
+      # against a newer glibc must not reach an older image.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         with:
           key: ${{ matrix.label }}-${{ matrix.container || matrix.os }}

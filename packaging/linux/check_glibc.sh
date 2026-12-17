@@ -8,8 +8,11 @@
 #
 # LIMIT is the newest glibc version the files may need, such as 2.39. It
 # prints the version each file needs and, for a file over the limit, the
-# functions that need more. It exits with 1 if a file is over the limit,
-# and with 2 if it can't tell. It needs binutils' readelf.
+# functions that need more. A version that the linker marked as weak, since
+# the file can do without its functions, doesn't count: an older glibc's
+# loader prints a warning about it and starts the file. It exits with 1 if
+# a file is over the limit, and with 2 if it can't tell. It needs binutils'
+# readelf.
 set -euo pipefail
 export LC_ALL=C
 
@@ -28,11 +31,13 @@ newer() {
 status=0
 for file in "$@"; do
   info=$(readelf --version-info --wide "$file") || exit 2
-  names=$(sed -n 's/.* Name: GLIBC_\([^ ]*\) .*/\1/p' <<< "$info" | sort -uV)
+  # "NAME FLAGS" for each library and version, such as "2.39 WEAK".
+  names=$(sed -n 's/.* Name: GLIBC_\([^ ]*\) *Flags: \(.*\) Version: .*/\1 \2/p' <<< "$info")
   if [ -z "$names" ]; then
     echo "$file: needs no glibc version, so it isn't what a package ships" >&2
     exit 2
   fi
+  names=$(sed '/WEAK/d; s/ .*//' <<< "$names" | sort -uV)
   needs=0
   over=()
   for name in $names; do
