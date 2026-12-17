@@ -3316,10 +3316,11 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(count)
 }
 
-/// Minimal NE resource files for Windows 95/98's standard 96-DPI raster
-/// and vector .FON files in C:\WINDOWS\FONTS, so programs that check for
-/// or call AddFontResourceA on them succeed as on Windows 98 SE without
-/// duplicating GDI's built-in faces (`shown_font`).
+/// Minimal NE resource files for Windows 98 SE's standard 96-DPI raster
+/// and vector .FON files in C:\WINDOWS\FONTS (probed in
+/// `fixtures/probe-add-font-resource/results-win98se-86box.txt`), so
+/// programs that check for or call AddFontResourceA on them succeed as on
+/// Windows 98 SE without duplicating GDI's built-in faces (`shown_font`).
 pub(crate) fn system_raster_font_files() -> Vec<(String, crate::memfs::Bytes)> {
     const SYSTEM_FONS: &[(&str, &str, &str)] = &[
         ("VGASYS.FON", "VGASYS", "System"),
@@ -3331,8 +3332,6 @@ pub(crate) fn system_raster_font_files() -> Vec<(String, crate::memfs::Bytes)> {
         ("SMALLE.FON", "SMALLE", "Small Fonts"),
         ("SYMBOLE.FON", "SYMBOLE", "Symbol"),
         ("MODERN.FON", "MODERN", "Modern"),
-        ("ROMAN.FON", "ROMAN", "Roman"),
-        ("SCRIPT.FON", "SCRIPT", "Script"),
     ];
     SYSTEM_FONS
         .iter()
@@ -3487,25 +3486,29 @@ fn disk_file(cpu: &mut Cpu, path: &str) -> Option<Vec<u8>> {
 }
 
 /// The full path and the bytes of the font file `name`, read with `read`:
-/// as it is (a full path or a name relative to the current folder), then
-/// for a bare file name, the first real file in C:\WINDOWS\FONTS,
-/// C:\WINDOWS and C:\WINDOWS\SYSTEM, falling back to a virtual font file
-/// shown in C:\WINDOWS\FONTS.
+/// a path with a folder or drive as it is, else for a bare file name, the
+/// first real file in Windows 98 SE's probed search order
+/// (`C:\WINDOWS\FONTS`, current folder, `C:\WINDOWS\SYSTEM`, `C:\WINDOWS`;
+/// `fixtures/probe-add-font-resource/results-win98se-86box.txt`), falling
+/// back to a virtual font file shown in `C:\WINDOWS\FONTS`.
 fn find_font_file(
     cpu: &mut Cpu,
     name: &str,
     read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
 ) -> Option<(String, Vec<u8>)> {
     use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
-    if let Some(bytes) = read(cpu, name) {
-        return Some((full_path(cpu, name), bytes));
-    }
     if name.contains(['\\', '/', ':']) {
-        return None;
+        return read(cpu, name).map(|bytes| (full_path(cpu, name), bytes));
     }
     let fonts = format!("{WINDOWS}\\FONTS");
-    if let Some(found) = [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
-        let path = format!("{dir}\\{name}");
+    let direct = full_path(cpu, name);
+    let candidates = [
+        format!("{fonts}\\{name}"),
+        direct,
+        format!("{SYSTEM}\\{name}"),
+        format!("{WINDOWS}\\{name}"),
+    ];
+    if let Some(found) = candidates.into_iter().find_map(|path| {
         if cpu.bus.disk.is_system_entry(&path) {
             return None;
         }
@@ -3600,22 +3603,24 @@ pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         false
     };
     let direct = full_path(cpu, &name);
-    if remove_at(cpu, &direct) {
-        return Some(TRUE);
-    }
     if name.contains(['\\', '/', ':']) {
-        return Some(if shown_font(cpu, &direct) { TRUE } else { FALSE });
-    }
-    if cpu.bus.disk.is_file(&direct) && !cpu.bus.disk.is_system_entry(&direct) {
+        if remove_at(cpu, &direct) || shown_font(cpu, &direct) {
+            return Some(TRUE);
+        }
         return Some(FALSE);
     }
     let fonts = format!("{WINDOWS}\\FONTS");
-    for dir in [fonts.as_str(), WINDOWS, SYSTEM] {
-        let path = format!("{dir}\\{name}");
-        if remove_at(cpu, &path) {
+    let candidates = [
+        format!("{fonts}\\{name}"),
+        direct,
+        format!("{SYSTEM}\\{name}"),
+        format!("{WINDOWS}\\{name}"),
+    ];
+    for path in &candidates {
+        if remove_at(cpu, path) {
             return Some(TRUE);
         }
-        if cpu.bus.disk.is_file(&path) && !cpu.bus.disk.is_system_entry(&path) {
+        if cpu.bus.disk.is_file(path) && !cpu.bus.disk.is_system_entry(path) {
             return Some(FALSE);
         }
     }

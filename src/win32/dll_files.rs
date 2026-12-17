@@ -336,8 +336,6 @@ mod tests {
             "SMALLE.FON",
             "SYMBOLE.FON",
             "MODERN.FON",
-            "ROMAN.FON",
-            "SCRIPT.FON",
         ] {
             let path = format!(r"{FONTS_DIR}\{name}");
             assert!(cpu.bus.disk.is_file(&path), "{path} missing");

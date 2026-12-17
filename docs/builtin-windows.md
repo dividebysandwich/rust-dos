@@ -243,9 +243,9 @@ Liberation font without its hinting instructions, named Rust DOS Sans,
 Serif or Mono, which the rasterizers of the 1990s read. It also shows
 minimal NE stubs for Windows 98's standard 96-DPI `.FON` files
 (`VGASYS.FON`, `VGAFIX.FON`, `VGAOEM.FON`, `SSERIFE.FON`, `SERIFE.FON`,
-`COURE.FON`, `SMALLE.FON`, `SYMBOLE.FON`, `MODERN.FON`, `ROMAN.FON` and
-`SCRIPT.FON`) so `AddFontResource` succeeds on them. A file of that
-name that the drive has takes its place.
+`COURE.FON`, `SMALLE.FON`, `SYMBOLE.FON` and `MODERN.FON`) so
+`AddFontResource` succeeds on them. A file of that name that the drive
+has takes its place.
 
 ### DOS programs started from Windows
 
