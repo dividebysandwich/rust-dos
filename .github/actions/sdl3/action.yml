@@ -3,14 +3,14 @@ description: >-
   Build SDL3 from its release tarball into a prefix, or restore the prefix
   from the cache, and point pkg-config, the linker and the loader at it.
 
-# Ubuntu has no SDL3 before 25.04, so neither the runner images (24.04)
-# nor the -compat container (22.04) can install it. SDL3 is built with
-# every backend it finds headers for (X11, Wayland, ALSA, PulseAudio,
-# PipeWire, udev...) loaded at run time, so the library needs none of them
-# to load, and the release packages ship it (packaging/linux/AppRun,
-# the release workflow). The prefix is cached by version and by `flavor`,
-# which tells apart builds whose glibc differs (a container's from the
-# runner image's).
+# Ubuntu has no SDL3 before 25.04, so neither the release builds' runner
+# image (24.04) nor the -compat container (22.04) can install it, and the
+# jobs on newer images use the same SDL3. It is built with every backend
+# it finds headers for (X11, Wayland, ALSA, PulseAudio, PipeWire, udev...)
+# loaded at run time, so the library needs none of them to load, and the
+# release packages ship it (packaging/linux/AppRun, the release workflow).
+# The prefix is cached by version and by `flavor`, which tells apart
+# builds whose glibc differs (a container's from the runner image's).
 #
 # It runs as root where there is no sudo, as in the container jobs.
 
