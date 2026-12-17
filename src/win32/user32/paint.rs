@@ -1342,6 +1342,7 @@ pub fn ensure_desktop(cpu: &mut Cpu) {
     }
     super::init(cpu);
     user(cpu).desktop = true;
+    user(cpu).desktop_due = 0;
     // A mode DirectDraw set stays, with the mouse's range over it, and
     // the desktop comes back with the mode it gives back
     // (`restore_desktop`).
@@ -1415,12 +1416,12 @@ pub fn leave_desktop(cpu: &mut Cpu) {
 
 /// Take the desktop off the screen (`leave_desktop`) if only its
 /// background shows there: no window is visible, and no DirectDraw,
-/// Glide or DISPDIB mode is set. A program for the GUI subsystem has the
-/// desktop from its start (`win32::show_desktop_for`), also before it
-/// makes a window. When the built-in Windows ends such a program with a
-/// message on DOS's standard error (`win32::say`), the text screen has
-/// to be back first: the desktop's end as the program goes sets text
-/// mode again and would clear the message.
+/// Glide or DISPDIB mode is set. A program for the GUI subsystem that
+/// runs for a while has the desktop also before it makes a window
+/// (`win32::show_desktop_for`). When the built-in Windows ends such a
+/// program with a message on DOS's standard error (`win32::say`), the
+/// text screen has to be back first: the desktop's end as the program
+/// goes sets text mode again and would clear the message.
 pub fn leave_bare_desktop(cpu: &mut Cpu) {
     if !user(cpu).desktop || crate::win32::ddraw::owns_display(cpu) {
         return;

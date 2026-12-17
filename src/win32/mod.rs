@@ -958,7 +958,8 @@ impl Win32 {
     /// ends, in PIT ticks, for the bus's timer events.
     pub fn next_event(&self) -> Option<u64> {
         let saver = Some(self.user.input.saver_due).filter(|&due| due != 0);
-        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver]
+        let desktop = Some(self.user.desktop_due).filter(|&due| due != 0);
+        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver, desktop]
             .into_iter()
             .flatten()
             .min()?;
@@ -1018,6 +1019,7 @@ pub fn timer(cpu: &mut Cpu) {
     let w = &cpu.bus.win32;
     let others = w.winmm.due.is_some_and(|d| d <= now)
         || user32::saver::due(w, now)
+        || desktop_due(w, now)
         || [w.dsound.due, w.winmm.wave.due]
             .into_iter()
             .flatten()
@@ -1033,9 +1035,11 @@ pub fn timer(cpu: &mut Cpu) {
         cpu.bus.win32.dsound.due = None;
         cpu.bus.win32.winmm.wave.due = None;
         cpu.bus.win32.user.input.saver_due = 0;
+        cpu.bus.win32.user.desktop_due = 0;
         cpu.bus.reschedule_timers();
         return;
     }
+    desktop_tick(cpu);
     user32::saver::tick(cpu);
     if in_program(cpu) {
         thread::preempt(cpu);
@@ -1745,21 +1749,54 @@ fn start(cpu: &mut Cpu) {
     }
 }
 
-/// Put the desktop on the screen as the program `pid` starts, if it is a
-/// program for the GUI subsystem, started from the DOS prompt or by
-/// another program. A GUI program that works for a while before it
-/// shows its first window leaves the desktop on the screen meanwhile, as
-/// on Windows 98 SE (fixtures/probe-desktop-before-window): Etherlords
-/// II builds its maps' caches for a minute on its first start (#4117).
-/// Without this the DOS prompt it was started from stayed on the screen
-/// until then. The desktop stays while a GUI program runs
-/// (`gui_running`). A console program keeps the DOS screen: the built-in
-/// Windows has no console window to show it in.
+/// How long a program for the GUI subsystem runs without a window before
+/// the desktop comes on the screen, in emulated microseconds
+/// (`show_desktop_for`).
+const DESKTOP_AFTER: u64 = 1_000_000;
+
+/// Put the desktop on the screen one second after the program `pid`
+/// started, if it is a program for the GUI subsystem, started from the
+/// DOS prompt or by another program, and nothing brought the desktop up
+/// before: a window, a DC of the screen or a DirectDraw surface in video
+/// memory does so at once. A GUI program that works for a while before
+/// it shows its first window leaves the desktop on the screen meanwhile,
+/// as on Windows 98 SE (fixtures/probe-desktop-before-window):
+/// Etherlords II builds its maps' caches for a minute on its first start
+/// (#4117). The desktop then stays while a GUI program runs
+/// (`gui_running`).
+///
+/// Windows has the desktop there from the start. Here the DOS prompt is
+/// on the screen until then, and the mode set clears it, so a program
+/// that does its work and ends without a window, such as REGEDIT /s,
+/// leaves the prompt's text as it is. A console program keeps the DOS
+/// screen for good: the built-in Windows has no console window to show
+/// it in.
 pub(crate) fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
     // Every program but a console one has an input idle event
     // (`create_process_from`).
     let gui = cpu.bus.win32.processes.iter().any(|p| p.id == pid && p.idle_event.is_some());
-    if !gui {
+    let now = cpu.bus.clock.now_micros();
+    let user = &mut cpu.bus.win32.user;
+    if gui && !user.desktop && user.desktop_due == 0 {
+        user.desktop_due = now + DESKTOP_AFTER;
+        cpu.bus.reschedule_timers();
+    }
+}
+
+/// Whether the desktop's time has come at `now` (`show_desktop_for`).
+fn desktop_due(win32: &Win32, now: u64) -> bool {
+    let due = win32.user.desktop_due;
+    due != 0 && due <= now
+}
+
+/// The desktop's time came: it goes on the screen, if a GUI program
+/// still runs and no DOS program that one started has the screen.
+fn desktop_tick(cpu: &mut Cpu) {
+    if !desktop_due(&cpu.bus.win32, cpu.bus.clock.now_micros()) {
+        return;
+    }
+    cpu.bus.win32.user.desktop_due = 0;
+    if !gui_running(cpu) || dosvm::running(&cpu.bus.win32) {
         return;
     }
     // The desktop's painting reaches the programs' memory through their

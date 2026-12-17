@@ -143,6 +143,10 @@ pub struct State {
     /// Whether the desktop is on the screen: the display mode for it is
     /// set when the first window shows or a program draws on the screen.
     pub desktop: bool,
+    /// When the desktop comes on the screen for a GUI program that has
+    /// shown no window (`win32::show_desktop_for`), in microseconds; 0
+    /// for not.
+    pub desktop_due: u64,
     /// The last id given to a message sent to another thread.
     pub last_sent: u32,
     pub clipboard: input::Clipboard,
@@ -1573,6 +1577,7 @@ crate::state_fields!(State {
     colors,
     color_brushes,
     desktop,
+    desktop_due,
     last_sent,
     clipboard,
     caret,

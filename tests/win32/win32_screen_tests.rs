@@ -746,11 +746,16 @@ fn the_status_names_the_cards_desktop_not_the_vgas_mode() {
     );
 }
 
-/// A program for `subsystem` that makes no window and calls nothing: it
-/// sets DONE to 1 and spins, as a game does while it builds its data
-/// before its first window.
-fn windowless_program(subsystem: u16) -> (Vec<u8>, u32) {
-    let (mut image, data) = program(&[], &data(), |a, l| finish(a, l, 1));
+/// A program for `subsystem` that makes no window: it sleeps `ms`, sets
+/// DONE to 1 and spins, as a game does while it builds its data before
+/// its first window.
+fn windowless_program(subsystem: u16, ms: u32) -> (Vec<u8>, u32) {
+    let kernel32: (&str, &[&str]) = ("KERNEL32.DLL", &["Sleep"]);
+    let (mut image, data) = program(&[kernel32], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(a, l, 0, &[Arg::I(ms)])?;
+        finish(a, l, 1)
+    });
     // The optional header's Subsystem, after the PE signature that
     // e_lfanew points to (4 bytes) and the file header (20 bytes):
     // `Builder::exe` makes a console program.
@@ -765,18 +770,23 @@ fn windowless_program(subsystem: u16) -> (Vec<u8>, u32) {
 /// runs, before it has made a window, as on Windows 98 (#4117:
 /// Etherlords II builds its maps for a minute before its first window,
 /// and the DOS prompt stayed on the screen). A console program keeps the
-/// prompt.
+/// prompt, and so does a GUI one in its first second: a tool that ends
+/// by then, such as REGEDIT /s, would clear the prompt's text for
+/// nothing.
 #[test]
 fn a_gui_program_without_a_window_has_the_desktop_on_the_screen() {
-    for (subsystem, shown) in [
-        (pe::SUBSYSTEM_GUI, ("banshee", "Banshee 640x480x16")),
-        (pe::SUBSYSTEM_CONSOLE, ("vga", "Text80x25Color")),
+    let text = ("vga", "Text80x25Color");
+    for (subsystem, ms, shown) in [
+        (pe::SUBSYSTEM_GUI, 1500, ("banshee", "Banshee 640x480x16")),
+        (pe::SUBSYSTEM_GUI, 500, text),
+        (pe::SUBSYSTEM_CONSOLE, 1500, text),
     ] {
-        let (program, data) = windowless_program(subsystem);
-        let mut cpu = machine(&format!("windowless_{subsystem}"), program);
+        let (program, data) = windowless_program(subsystem, ms);
+        let mut cpu = machine(&format!("windowless_{subsystem}_{ms}"), program);
         run_until(&mut cpu, data, 1);
         let scanout = cpu.bus.scanout();
-        assert_eq!((scanout.device, scanout.name.as_str()), shown, "{subsystem}");
+        let has = (scanout.device, scanout.name.as_str());
+        assert_eq!(has, shown, "{subsystem}, {ms} ms");
     }
 }
 
@@ -789,30 +799,10 @@ fn thread_window_program() -> (Vec<u8>, u32) {
     let (create_thread, sleep, create_window) = (0, 1, 2);
     let (mut image, data) = program(&[kernel32, user32], &data(), |a, l| {
         let mut c = Calls { next: 0 };
-        let mut thread = a.create_label();
-        a.lea(eax, ptr(thread))?;
-        a.mov(dword_ptr(l.at(SEEN)), eax)?;
-        c.api(
-            a,
-            l,
-            create_thread,
-            &[
-                Arg::I(0),
-                Arg::I(0),
-                Arg::Val(SEEN),
-                Arg::I(0),
-                Arg::I(0),
-                Arg::I(0),
-            ],
-        )?;
-        // The thread made its window; it ends meanwhile.
-        let mut made = a.create_label();
-        a.set_label(&mut made)?;
-        a.cmp(dword_ptr(l.at(HWND)), 0)?;
-        a.je(made)?;
-        c.api(a, l, sleep, &[Arg::I(500)])?;
-        finish(a, l, 1)?;
-        a.set_label(&mut thread)?;
+        // The call leaves the address of the thread's code, which follows
+        // it, on the stack.
+        let mut past = a.create_label();
+        a.call(past)?;
         c.api(
             a,
             l,
@@ -834,7 +824,30 @@ fn thread_window_program() -> (Vec<u8>, u32) {
         )?;
         a.mov(dword_ptr(l.at(HWND)), eax)?;
         a.xor(eax, eax)?;
-        a.ret_1(4)
+        a.ret_1(4)?;
+        a.set_label(&mut past)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(SEEN)), eax)?;
+        c.api(
+            a,
+            l,
+            create_thread,
+            &[
+                Arg::I(0),
+                Arg::I(0),
+                Arg::Val(SEEN),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(0),
+            ],
+        )?;
+        // The thread made its window; it ends meanwhile.
+        let mut made = a.create_label();
+        a.set_label(&mut made)?;
+        a.cmp(dword_ptr(l.at(HWND)), 0)?;
+        a.je(made)?;
+        c.api(a, l, sleep, &[Arg::I(500)])?;
+        finish(a, l, 1)
     });
     let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
     let at = pe_offset + 24 + 68;
@@ -857,31 +870,39 @@ fn the_desktop_stays_while_a_gui_program_runs_without_windows() {
 
 /// A GUI program that the built-in Windows ends before it has a window,
 /// here for an invalid instruction, leaves its message on the text
-/// screen, as before the desktop came up from its start: the desktop's
-/// end would clear it.
+/// screen, also once the desktop has come up for it: the desktop's end
+/// would clear it.
 #[test]
 fn a_gui_program_that_fails_without_a_window_leaves_its_message() {
-    let (mut image, _) = program(&[], &data(), |a, _| a.ud2());
-    let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
-    let at = pe_offset + 24 + 68;
-    image[at..at + 2].copy_from_slice(&pe::SUBSYSTEM_GUI.to_le_bytes());
-    let mut cpu = machine("fails_without_window", image);
-    let screen = |cpu: &Cpu| -> String {
-        (0..80 * 25)
-            .map(|i| cpu.bus.read_8(0xB8000 + 2 * i) as char)
-            .collect()
-    };
-    for _ in 0..400 {
-        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
-        run_batch(&mut cpu, &mut NoHook, false);
-        if cpu.programs.processes_ended > 0 {
-            break;
+    for ms in [0, 1500] {
+        let kernel32: (&str, &[&str]) = ("KERNEL32.DLL", &["Sleep"]);
+        let (mut image, _) = program(&[kernel32], &data(), |a, l| {
+            let mut c = Calls { next: 0 };
+            c.api(a, l, 0, &[Arg::I(ms)])?;
+            a.ud2()
+        });
+        let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+        let at = pe_offset + 24 + 68;
+        image[at..at + 2].copy_from_slice(&pe::SUBSYSTEM_GUI.to_le_bytes());
+        let mut cpu = machine(&format!("fails_without_window_{ms}"), image);
+        let mut desktop = false;
+        for _ in 0..4000 {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+            run_batch(&mut cpu, &mut NoHook, false);
+            desktop |= cpu.bus.scanout().device == "banshee";
+            if cpu.programs.processes_ended > 0 {
+                break;
+            }
         }
+        assert!(cpu.programs.processes_ended > 0, "{:?}", printed(&cpu));
+        assert_eq!(desktop, ms > 1000, "{ms} ms");
+        let scanout = cpu.bus.scanout();
+        assert_eq!(scanout.device, "vga", "{}", scanout.name);
+        let screen: String = (0..80 * 25)
+            .map(|i| cpu.bus.read_8(0xB8000 + 2 * i) as char)
+            .collect();
+        assert!(screen.contains("T.EXE ended"), "{screen}");
     }
-    assert!(cpu.programs.processes_ended > 0, "{:?}", printed(&cpu));
-    let scanout = cpu.bus.scanout();
-    assert_eq!(scanout.device, "vga", "{}", scanout.name);
-    assert!(screen(&cpu).contains("T.EXE ended"), "{}", screen(&cpu));
 }
 
 /// Other modes: 320x200 at 8 bits with a palette, then 800x600 at 32.
