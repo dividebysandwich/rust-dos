@@ -53,6 +53,8 @@ use crate::win32::task::{Next, Task};
 pub const DDB_FORMAT_SAVED: u16 = 104;
 /// The W32 version that added `State::upload_colors`.
 pub const UPLOAD_COLORS_SAVED: u16 = 196;
+/// The W32 version whose sections have a bitmap's `fresh`.
+pub const FRESH_SAVED: u16 = 196;
 
 pub static DLL: Dll = Dll {
     name: "GDI32.DLL",
@@ -218,6 +220,11 @@ pub struct Bitmap {
     pub dc: u32,
     /// SetBitmapDimensionEx's size.
     pub dimension: (i32, i32),
+    /// A bitmap of GDI's made without pixels that nothing has drawn
+    /// into yet: Windows 98's first SetDIBits into one takes longer
+    /// (`upload::first_write_instructions`). False in a state saved
+    /// before W32 196.
+    pub fresh: Since<{ FRESH_SAVED }, bool>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1880,7 +1887,8 @@ crate::state_fields!(Bitmap {
     display,
     dib,
     dc,
-    dimension
+    dimension,
+    fresh
 });
 crate::state_fields!(Palette {
     entries,

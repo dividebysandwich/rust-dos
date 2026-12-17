@@ -876,6 +876,7 @@ fn uploads_into_other_bitmaps_take_their_own_time() {
     let ns = upload_ns(&mut cpu, screen, section, info, 158);
     assert!(ns.abs_diff(4_638_888) < 280_000, "section: {ns} ns");
     let mono = bitmap::create_bitmap(&mut cpu, &[416, 158, 1, 1, 0]).unwrap();
+    upload_ns(&mut cpu, screen, mono, info, 158);
     let ns = upload_ns(&mut cpu, screen, mono, info, 158);
     assert!(ns.abs_diff(756_024) < 45_000, "mono: {ns} ns");
 
@@ -887,6 +888,34 @@ fn uploads_into_other_bitmaps_take_their_own_time() {
     // The probe's 753 us less the 54 us of making the bitmap, which
     // takes no time here yet (#4347).
     assert!(ns.abs_diff(753_012 - 53_949) < 42_000, "CBM_INIT: {ns} ns");
+}
+
+/// The first SetDIBits into a new bitmap takes as long as
+/// CreateDIBitmap(CBM_INIT) of the same bits, and a second one into it
+/// less: on the probe's Pentium II 350, CreateCompatibleBitmap and
+/// SetDIBits took 710 us, as CBM_INIT did (load-pii350-virge-w32-8.txt
+/// in fixtures/probe-gdi-upload/results), where a SetDIBits into a
+/// bitmap set before took about 65 us less.
+#[test]
+fn the_first_set_di_bits_into_a_new_bitmap_takes_cbm_inits_time() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &vec![7u8; 416 * 158]);
+    // A first call converts the colors, which takes its own time.
+    let warm = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    upload_ns(&mut cpu, screen, warm, info, 158);
+    let init = emulated_ns(&mut cpu, |cpu| {
+        let made = bitmap::create_di_bitmap(cpu, &[screen, info, 4, BITS, info, 0]);
+        assert_ne!(made, Some(0));
+    });
+    let made = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let first = upload_ns(&mut cpu, screen, made, info, 158);
+    let again = upload_ns(&mut cpu, screen, made, info, 158);
+    // Equal but for the clock's rounding.
+    assert!(first.abs_diff(init) < 1_000, "first {first} ns, CBM_INIT {init} ns");
+    assert!(first > again + 50_000, "first {first} ns, again {again} ns");
 }
 
 /// Make the running process the Win16 one: a Win16 program's calls come

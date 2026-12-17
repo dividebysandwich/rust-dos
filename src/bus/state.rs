@@ -1508,7 +1508,7 @@ mod tests {
         (193, 0x9C20_FCAB_0538_5F78), // MCI invocation stack keys
         (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
-        (196, 0x977E_CD3A_1EA5_FC8E), // DCs that make 1-bit bitmaps, the last upload's colors
+        (196, 0x03BE_FDAE_FC97_2CD6), // 1-bit DCs, the last upload's colors, fresh bitmaps
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -272,6 +272,7 @@ fn new_ddb_in(
     let mut bits = vec![0; size];
     let n = size.min(init.len());
     bits[..n].copy_from_slice(&init[..n]);
+    let fresh = init.is_empty();
     add(
         cpu,
         Kind::Bitmap {
@@ -284,6 +285,7 @@ fn new_ddb_in(
                 bits,
                 masks: Since(masks),
                 display: Since(display),
+                fresh: Since(fresh),
                 ..Bitmap::default()
             },
         },
@@ -296,6 +298,7 @@ pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
     let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
+        *b.fresh = false;
     }
     page
 }
@@ -685,21 +688,8 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         h
     };
     if handle != 0 && flags & CBM_INIT != 0 && bits != 0 && at != 0 {
-        let set = set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
-        // CBM_INIT takes longer than making the bitmap and a SetDIBits
-        // into it (fixtures/probe-gdi-upload).
-        if set.is_some() && !cpu.bus.guest_faulted() {
-            let made_mono = gdi(cpu)
-                .bitmap(handle)
-                .is_some_and(|b| upload_dest(b) == upload::Dest::Mono);
-            let ins = upload::init_instructions(
-                cpu.model,
-                dc::device_depth(cpu),
-                width as u64 * height as u64,
-                made_mono,
-            );
-            upload::take(cpu, ins);
-        }
+        // The first SetDIBits into the new bitmap, with its time.
+        set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
     }
     Some(handle)
 }
@@ -770,6 +760,9 @@ pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return None;
         }
         gdi_heap::set_own_bits(cpu, handle, &data);
+        if let Some(b) = gdi(cpu).bitmap_mut(handle) {
+            *b.fresh = false;
+        }
         return Some(n as u32);
     }
     let Some(b) = gdi(cpu).bitmap(handle).map(|b| b.clone_header()) else {
@@ -1154,6 +1147,19 @@ fn set_bits(
     }
     if !cpu.bus.guest_faulted() {
         take_upload_time(cpu, dest, &info, &codes, 0, n);
+        // The first SetDIBits into a new bitmap takes longer.
+        if *header.fresh && matches!(dest, upload::Dest::Display | upload::Dest::Mono) {
+            if let Some(b) = gdi(cpu).bitmap_mut(handle) {
+                *b.fresh = false;
+            }
+            let ins = upload::first_write_instructions(
+                cpu.model,
+                dc::device_depth(cpu),
+                header.width.max(0) as u64 * header.height.max(0) as u64,
+                dest == upload::Dest::Mono,
+            );
+            upload::take(cpu, ins);
+        }
     }
     Some(returned)
 }

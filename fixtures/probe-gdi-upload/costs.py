@@ -365,7 +365,7 @@ def write_rust(path, families):
            "    pub rgb: [[f64; 3]; 6],",
            "    /// A new color table: fixed, an entry.",
            "    pub table: [f64; 2],",
-           "    /// CreateDIBitmap(CBM_INIT) over its bitmap and upload: fixed, a pixel.",
+           "    /// The first upload into a new bitmap over a later one: fixed, a pixel.",
            "    pub init: [f64; 2],",
            "    /// The same of a monochrome bitmap.",
            "    pub init_mono: [f64; 2],",

@@ -122,7 +122,12 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
   new color table, of a fixed cost and one per entry, which costs most
   at 8 bits (about 360 µs on the Pentium II, 8 ms on the 486) and
   almost nothing at 16 and more; and what CreateDIBitmap(CBM_INIT)
-  takes over making the bitmap and a SetDIBits into it.
+  takes over making the bitmap and a SetDIBits into one set before.
+  That is the first SetDIBits into a new bitmap: CreateCompatibleBitmap
+  and SetDIBits take as long as CBM_INIT (`load-`, 710 µs each for
+  8-bit bits on the Pentium II), so rust-dos charges it there. For a
+  monochrome bitmap, and after another call has drawn into the new
+  bitmap, that is inferred: the probes didn't time those.
 - Into a monochrome bitmap and DIB sections of each depth, from each
   source: a fixed cost and one per pixel. These don't depend on the
   desktop's depth (within 2%). DIB sections are costly: 8-bit bits into

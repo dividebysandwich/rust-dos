@@ -19,9 +19,9 @@
 //! per family (`Costs::win16`): a part for an image up to 64 KB or
 //! past it, and a part each RLE run; its failing calls, and those into
 //! a bitmap it can't convert into, have their own costs
-//! (`Costs::failed16`, `Costs::refused16`). CreateDIBitmap(CBM_INIT)
-//! adds the time of making the bitmap from the bits, by the pixel, its
-//! own for a monochrome bitmap (`Device::init_mono`).
+//! (`Costs::failed16`, `Costs::refused16`). The first SetDIBits into a
+//! new bitmap of GDI's, CreateDIBitmap(CBM_INIT)'s too, takes longer, by
+//! the pixel, its own for a monochrome bitmap (`Device::init_mono`).
 
 use super::bitmap::DibInfo;
 use super::gdi;
@@ -164,7 +164,10 @@ fn source(info: &DibInfo) -> usize {
 /// image counts, also for a call of fewer lines), and the Pentium and
 /// Pentium Pro walk RLE codes' `runs` faster for a Win16 program.
 fn win16_saving(costs: &Costs, info: &DibInfo, runs: u64) -> f64 {
-    let size = if info.image_size != 0 {
+    // Uncompressed bits have the size their rows give, whatever
+    // biSizeImage says.
+    let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
+    let size = if rle && info.image_size != 0 {
         u64::from(info.image_size)
     } else {
         info.stride() as u64 * info.abs_height() as u64
@@ -300,11 +303,19 @@ fn failed_kind(info: &DibInfo) -> usize {
     }
 }
 
-/// The extra CreateDIBitmap(CBM_INIT) takes over a SetDIBits of its
-/// pixels into the bitmap it made, of `pixels` pixels, `mono` if that is
-/// monochrome. It depends on the desktop's depth either way, and a Win16
-/// program's takes as long.
-pub fn init_instructions(model: CpuModel, screen_bpp: u32, pixels: u64, mono: bool) -> f64 {
+/// The extra the first SetDIBits into a new bitmap of GDI's takes over
+/// one into a bitmap drawn into before, for a bitmap of `pixels` pixels,
+/// `mono` if it is monochrome. CreateDIBitmap(CBM_INIT) takes as long
+/// as CreateCompatibleBitmap and SetDIBits into the new bitmap, and both
+/// take this longer than with a SetDIBits into a used one
+/// (fixtures/probe-gdi-upload: `x-` against `load-`). It depends on the
+/// desktop's depth either way, and a Win16 program's takes as long.
+pub fn first_write_instructions(
+    model: CpuModel,
+    screen_bpp: u32,
+    pixels: u64,
+    mono: bool,
+) -> f64 {
     let device = display(costs(model), screen_bpp);
     let [fixed, pixel] = if mono {
         device.init_mono

@@ -1508,6 +1508,7 @@ pub fn copy_bitmap(cpu: &mut Cpu, handle: u32) -> u32 {
             return 0;
         };
         copy.dc = 0;
+        *copy.fresh = false;
         if let Some(rows) = rows {
             copy.bits = rows.data;
         }
