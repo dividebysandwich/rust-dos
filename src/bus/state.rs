@@ -98,8 +98,8 @@ const WIN32_VERSION: u16 = 196;
 /// MCIWnd timer intervals, `vfw::MCIWND_TIMERS_SAVED`. Versions through
 /// 194 lack the DrawDib replay rectangles, and versions through 195 DCs
 /// that make monochrome compatible bitmaps, `gdi32::dc::ONE_BIT_SAVED`,
-/// and the colour table of the last upload,
-/// `gdi32::UPLOAD_COLORS_SAVED`.
+/// the colour table of the last upload, `gdi32::UPLOAD_COLORS_SAVED`,
+/// and which bitmaps nothing has drawn into, `gdi32::FRESH_SAVED`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions

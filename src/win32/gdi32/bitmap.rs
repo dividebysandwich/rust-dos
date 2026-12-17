@@ -689,7 +689,15 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if handle != 0 && flags & CBM_INIT != 0 && bits != 0 && at != 0 {
         // The first SetDIBits into the new bitmap, with its time.
-        set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
+        let set = set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
+        let made_mono = gdi(cpu)
+            .bitmap(handle)
+            .is_some_and(|b| upload_dest(b) == upload::Dest::Mono);
+        if made_mono && set.is_some() && !cpu.bus.guest_faulted() {
+            let pixels = width as u64 * height as u64;
+            let ins = upload::mono_init_instructions(cpu.model, dc::device_depth(cpu), pixels);
+            upload::take(cpu, ins);
+        }
     }
     Some(handle)
 }
@@ -760,7 +768,9 @@ pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return None;
         }
         gdi_heap::set_own_bits(cpu, handle, &data);
-        if let Some(b) = gdi(cpu).bitmap_mut(handle) {
+        if n > 0
+            && let Some(b) = gdi(cpu).bitmap_mut(handle)
+        {
             *b.fresh = false;
         }
         return Some(n as u32);
@@ -1147,8 +1157,9 @@ fn set_bits(
     }
     if !cpu.bus.guest_faulted() {
         take_upload_time(cpu, dest, &info, &codes, 0, n);
-        // The first SetDIBits into a new bitmap takes longer.
-        if *header.fresh && matches!(dest, upload::Dest::Display | upload::Dest::Mono) {
+        // The first SetDIBits into a new bitmap of the display's format
+        // takes longer.
+        if *header.fresh && dest == upload::Dest::Display && n > 0 {
             if let Some(b) = gdi(cpu).bitmap_mut(handle) {
                 *b.fresh = false;
             }
@@ -1156,7 +1167,6 @@ fn set_bits(
                 cpu.model,
                 dc::device_depth(cpu),
                 header.width.max(0) as u64 * header.height.max(0) as u64,
-                dest == upload::Dest::Mono,
             );
             upload::take(cpu, ins);
         }

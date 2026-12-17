@@ -221,9 +221,9 @@ pub struct Bitmap {
     /// SetBitmapDimensionEx's size.
     pub dimension: (i32, i32),
     /// A bitmap of GDI's made without pixels that nothing has drawn
-    /// into yet: Windows 98's first SetDIBits into one takes longer
-    /// (`upload::first_write_instructions`). False in a state saved
-    /// before W32 196.
+    /// into yet: Windows 98's first SetDIBits into one of the display's
+    /// format takes longer (`upload::first_write_instructions`). False
+    /// in a state saved before W32 196.
     pub fresh: Since<{ FRESH_SAVED }, bool>,
 }
 

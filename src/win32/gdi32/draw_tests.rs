@@ -918,6 +918,32 @@ fn the_first_set_di_bits_into_a_new_bitmap_takes_cbm_inits_time() {
     assert!(first > again + 50_000, "first {first} ns, again {again} ns");
 }
 
+/// The first SetDIBits into a monochrome bitmap takes what later ones
+/// do: CBM_INIT's extra for one grows with the desktop's depth, so it
+/// isn't the first write's (m-*.txt in fixtures/probe-gdi-upload). One
+/// of no lines leaves a bitmap as new as it was.
+#[test]
+fn the_first_set_di_bits_extra_is_the_displays_formats() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &vec![7u8; 416 * 158]);
+    let warm = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    upload_ns(&mut cpu, screen, warm, info, 158);
+    let mono = bitmap::create_bitmap(&mut cpu, &[416, 158, 1, 1, 0]).unwrap();
+    let first = upload_ns(&mut cpu, screen, mono, info, 158);
+    let again = upload_ns(&mut cpu, screen, mono, info, 158);
+    assert!(first.abs_diff(again) < 1_000, "first {first} ns, again {again} ns");
+
+    let made = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let none = emulated_ns(&mut cpu, |cpu| {
+        bitmap::set_di_bits(cpu, &[screen, made, 0, 0, BITS, info, 0]);
+    });
+    assert!(none < 40_000, "no lines: {none} ns");
+    assert!(*gdi(&mut cpu).bitmap(made).unwrap().fresh);
+}
+
 /// Make the running process the Win16 one: a Win16 program's calls come
 /// from it.
 fn run_as_win16(cpu: &mut Cpu) {

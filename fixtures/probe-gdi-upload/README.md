@@ -125,9 +125,9 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
   takes over making the bitmap and a SetDIBits into one set before.
   That is the first SetDIBits into a new bitmap: CreateCompatibleBitmap
   and SetDIBits take as long as CBM_INIT (`load-`, 710 µs each for
-  8-bit bits on the Pentium II), so rust-dos charges it there. For a
-  monochrome bitmap, and after another call has drawn into the new
-  bitmap, that is inferred: the probes didn't time those.
+  8-bit bits on the Pentium II), so rust-dos charges it there. That a
+  bitmap another call has drawn into no longer takes it is inferred:
+  the probes didn't time that.
 - Into a monochrome bitmap and DIB sections of each depth, from each
   source: a fixed cost and one per pixel. These don't depend on the
   desktop's depth (within 2%). DIB sections are costly: 8-bit bits into
@@ -137,7 +137,12 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
   counts from 0x8000.
 - CBM_INIT of a monochrome bitmap, from 1-bit bits of a black and
   white table (`m-`): a fixed cost and one per pixel, at each depth.
-  The largest miss is 39 µs, the 486's 1x1 case.
+  The largest miss is 39 µs, the 486's 1x1 case. rust-dos charges it
+  for CBM_INIT alone: it grows with the desktop's depth (279 µs at 8
+  bits, 938 at 32 for 416x158 on the Pentium II), and without CBM_INIT
+  the call took as long as for a bitmap of the display's format, so
+  Windows seems to go through one. A first SetDIBits into
+  CreateBitmap's monochrome bitmap wasn't timed on its own.
 - Win16 (`w16`, `f16-`): the Win32 time less a saving of a fixed part,
   one for an image up to 64 KB and one past it, and a part each RLE
   run, fitted per family on the relative error. Every case is within

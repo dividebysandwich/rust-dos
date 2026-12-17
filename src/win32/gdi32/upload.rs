@@ -20,8 +20,9 @@
 //! past it, and a part each RLE run; its failing calls, and those into
 //! a bitmap it can't convert into, have their own costs
 //! (`Costs::failed16`, `Costs::refused16`). The first SetDIBits into a
-//! new bitmap of GDI's, CreateDIBitmap(CBM_INIT)'s too, takes longer, by
-//! the pixel, its own for a monochrome bitmap (`Device::init_mono`).
+//! new bitmap of the display's format, CreateDIBitmap(CBM_INIT)'s too,
+//! takes longer, by the pixel (`Device::init`), and so does CBM_INIT of
+//! a monochrome bitmap (`Device::init_mono`).
 
 use super::bitmap::DibInfo;
 use super::gdi;
@@ -303,25 +304,27 @@ fn failed_kind(info: &DibInfo) -> usize {
     }
 }
 
-/// The extra the first SetDIBits into a new bitmap of GDI's takes over
-/// one into a bitmap drawn into before, for a bitmap of `pixels` pixels,
-/// `mono` if it is monochrome. CreateDIBitmap(CBM_INIT) takes as long
-/// as CreateCompatibleBitmap and SetDIBits into the new bitmap, and both
+/// The extra the first SetDIBits into a new bitmap of the display's
+/// format takes over one into a bitmap drawn into before, for a bitmap
+/// of `pixels` pixels. CreateDIBitmap(CBM_INIT) takes as long as
+/// CreateCompatibleBitmap and SetDIBits into the new bitmap, and both
 /// take this longer than with a SetDIBits into a used one
 /// (fixtures/probe-gdi-upload: `x-` against `load-`). It depends on the
-/// desktop's depth either way, and a Win16 program's takes as long.
-pub fn first_write_instructions(
-    model: CpuModel,
-    screen_bpp: u32,
-    pixels: u64,
-    mono: bool,
-) -> f64 {
-    let device = display(costs(model), screen_bpp);
-    let [fixed, pixel] = if mono {
-        device.init_mono
-    } else {
-        device.init
-    };
+/// desktop's depth.
+pub fn first_write_instructions(model: CpuModel, screen_bpp: u32, pixels: u64) -> f64 {
+    let [fixed, pixel] = display(costs(model), screen_bpp).init;
+    fixed + pixel * pixels as f64
+}
+
+/// The extra CreateDIBitmap(CBM_INIT) of a monochrome bitmap of `pixels`
+/// pixels takes over making it and a SetDIBits into it. It isn't the
+/// first write's: it grows with the desktop's depth, which the size of
+/// the monochrome bitmap doesn't, and without CBM_INIT the call takes as
+/// long as making a bitmap of the display's format
+/// (fixtures/probe-gdi-upload: `m-` against `x-`). So Windows seems to
+/// go through one. A Win16 program's takes as long.
+pub fn mono_init_instructions(model: CpuModel, screen_bpp: u32, pixels: u64) -> f64 {
+    let [fixed, pixel] = display(costs(model), screen_bpp).init_mono;
     fixed + pixel * pixels as f64
 }
 

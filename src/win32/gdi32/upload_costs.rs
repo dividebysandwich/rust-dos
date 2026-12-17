@@ -13,7 +13,8 @@ pub struct Device {
     pub table: [f64; 2],
     /// The first upload into a new bitmap over a later one: fixed, a pixel.
     pub init: [f64; 2],
-    /// The same of a monochrome bitmap.
+    /// CreateDIBitmap(CBM_INIT) of a monochrome bitmap over making it and
+    /// an upload into it: fixed, a pixel.
     pub init_mono: [f64; 2],
 }
 
