@@ -7,7 +7,7 @@ use crate::joystick::JoystickType;
 use crate::lpt_dac::LptDacType;
 use crate::mixer::{Channel, ChorusPreset, ReverbPreset, SbFilter};
 use crate::video::composite::CompositeSettings;
-use crate::video::shader::CrtSettings;
+use crate::video::shader::{CrtSettings, Upscaler};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::path::absolute(PathBuf::from("target/test_config_unit").join(name)).unwrap();
@@ -654,13 +654,54 @@ fn a_cpu_unset_for_a_toadforce_leaves_the_saved_file() {
 }
 
 #[test]
-fn xbrz_config_parses_and_invalid_shader_help_lists_it() {
-    let config = parse("[emulator]\nshader=xbrz\n", Path::new("/cfg"), None);
-    assert_eq!(config.shader, Some(crate::video::shader::Shader::Xbrz));
-    assert!(config.warnings.is_empty());
-    let invalid = parse("[emulator]\nshader=unknown\n", Path::new("/cfg"), None);
-    assert_eq!(invalid.shader, None);
-    assert!(invalid.warnings.iter().any(|w| w.contains("invalid shader") && w.contains("xbrz")));
+fn the_last_line_that_sets_the_upscaler_wins() {
+    let read = |lines: &str| {
+        let config = parse(&format!("[emulator]\n{lines}"), Path::new("/cfg"), None);
+        assert!(config.warnings.is_empty(), "{lines}: {:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        (settings.upscaler, settings.shader)
+    };
+    use Upscaler::Xbrz;
+    assert_eq!(read("upscaler=xbrz\nshader=crt\n"), (Xbrz, Shader::Crt));
+    assert_eq!(read("shader=crt\nupscaler=XBRZ\n"), (Xbrz, Shader::Crt));
+    // `shader=xbrz` sets the upscaler without a look, and a look after it
+    // in the same text takes its place.
+    assert_eq!(read("shader=xbrz\n"), (Xbrz, Shader::None));
+    assert_eq!(read("shader=xbrz\nshader=crt\n"), (Upscaler::None, Shader::Crt));
+    assert_eq!(read("shader=crt\nshader=xbrz\n"), (Xbrz, Shader::None));
+    assert_eq!(read("shader=xbrz\nupscaler=none\n"), (Upscaler::None, Shader::None));
+    assert_eq!(read("upscaler=none\nshader=xbrz\n"), (Xbrz, Shader::None));
+    let invalid = parse("[emulator]\nupscaler=hq2x\n", Path::new("/cfg"), None);
+    assert_eq!(invalid.upscaler(), None);
+    assert!(invalid.warnings[0].contains("invalid upscaler 'hq2x' (none or xbrz)"));
+}
+
+#[test]
+fn saving_a_file_with_shader_xbrz_writes_the_upscaler() {
+    let original = "[emulator]\n# Smooth\nshader = xbrz\nscale=2\n";
+    let file = Settings::from_config(&parse(original, Path::new("."), None));
+    let crt = Settings { shader: Shader::Crt, ..file.clone() };
+    let plain = Settings { upscaler: Upscaler::None, ..file.clone() };
+    for changed in [&file, &crt, &plain] {
+        for text in [
+            update_text(original, &file, changed, &[], None),
+            complete_text(original, Path::new("."), &file, changed, &[], None),
+        ] {
+            assert!(!text.contains("shader = xbrz"), "{text}");
+            let saved = Settings::from_config(&parse(&text, Path::new("."), None));
+            assert_eq!(
+                (saved.upscaler, saved.shader),
+                (changed.upscaler, changed.shader),
+                "{text}"
+            );
+        }
+    }
+    let keys = set_keys(original);
+    assert!(keys.contains(&("emulator", "upscaler")) && keys.contains(&("emulator", "shader")));
+    // A file that doesn't use the old spelling keeps its lines.
+    let own = "[emulator]\nshader=crt\n";
+    let file = Settings::from_config(&parse(own, Path::new("."), None));
+    assert_eq!(update_text(own, &file, &file, &[], None), own);
 }
 
 #[test]
@@ -1317,10 +1358,15 @@ fn picture_and_startup_choices_keep_their_configuration_names() {
             ("scanlines", Shader::Scanlines),
             ("aperture", Shader::Aperture),
             ("crt", Shader::Crt),
-            ("xbrz", Shader::Xbrz),
             ("none", Shader::None),
         ],
         |s| s.shader,
+    );
+    check_choices(
+        "emulator",
+        "upscaler",
+        &[("xbrz", Upscaler::Xbrz), ("none", Upscaler::None)],
+        |s| s.upscaler,
     );
     check_choices(
         "emulator",
@@ -1623,6 +1669,7 @@ fn changed_settings() -> Settings {
         fps_cap: crate::frame_cap::Cap::Fps(30),
         filter: Filter::Linear,
         gl_api: GlApi::Es,
+        upscaler: Upscaler::Xbrz,
         shader: Shader::Crt,
         crt: CrtSettings { curvature: 70, glow: 90 },
         monochrome: Monochrome::Green,

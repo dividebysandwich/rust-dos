@@ -45,9 +45,13 @@ const DEFAULT_CONFIG = `# Rust-DOS settings, in the format of rust-dos.conf. Rem
 # Display ratio: none, 4:3, 5:4, 16:10 or 16:9.
 aspect=4:3
 # How the picture is scaled up: sharp (pixels of equal size), hard
-# (nearest neighbour) or linear (smooth), without a CRT shader.
+# (nearest neighbour) or linear (smooth), without a CRT shader or an
+# upscaler.
 #filter=sharp
-# A look: none, scanlines, aperture, crt or xbrz (xBRZ 2x). It needs WebGL 2.
+# Smooth pixel art at twice its size first: none or xbrz. It goes with any
+# shader, and needs WebGL 2.
+#upscaler=none
+# A CRT look: none, scanlines, aperture or crt. It needs WebGL 2.
 #shader=none
 # How far the crt look's tube bends, in percent (0 flat to 100), and how
 # much light glows around bright parts (0 none to 100).
@@ -410,22 +414,23 @@ function draw() {
   // The pixels stay in the module's memory; the view is made anew each
   // time, as the memory can grow.
   if (screenGl) {
-    const xbrz = screenGl.xbrz();
-    const sourceWidth = xbrz ? machine.shader_width() : width;
-    const sourceHeight = xbrz ? machine.shader_height() : height;
-    const pointer = xbrz ? machine.shader_pixels() : machine.screen_pixels();
+    const native = screenGl.native(machine.shader_width(), machine.shader_height());
+    const sourceWidth = native ? machine.shader_width() : width;
+    const sourceHeight = native ? machine.shader_height() : height;
+    const pointer = native ? machine.shader_pixels() : machine.screen_pixels();
     const pixels = new Uint8Array(wasm.memory.buffer, pointer, sourceWidth * sourceHeight * 4);
-    const overlay = xbrz && machine.shader_overlay_visible() ? {
+    const overlay = native && machine.shader_overlay_visible() ? {
       pixels: new Uint8Array(wasm.memory.buffer, machine.shader_overlay_pixels(), width * height * 4),
       width,
       height,
       revision: machine.shader_overlay_revision(),
       rows: [machine.shader_overlay_top(), machine.shader_overlay_bottom()],
     } : null;
-    const revision = xbrz ? machine.shader_revision() : undefined;
-    const damage = xbrz ? new Uint32Array(wasm.memory.buffer,
+    const revision = native ? machine.shader_revision() : undefined;
+    const damage = native ? new Uint32Array(wasm.memory.buffer,
       machine.shader_damage(), machine.shader_damage_count() * 4) : null;
-    if (screenGl.upload(pixels, sourceWidth, sourceHeight, overlay, revision, damage)) {
+    const doubled = native && sourceHeight !== height;
+    if (screenGl.upload(pixels, sourceWidth, sourceHeight, overlay, revision, damage, doubled)) {
       layout();
     } else {
       screenGl.render();
@@ -442,8 +447,8 @@ function draw() {
 }
 
 /// The screen drawn with WebGL 2: the picture as a texture, shown through
-/// the look the settings choose, whose shaders come from the emulator
-/// (`shader_program`). Null where the browser has no WebGL 2.
+/// the upscaler and the look the settings choose, whose shaders come from
+/// the emulator (`shader_program`). Null where the browser has no WebGL 2.
 function makeGlScreen() {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
   if (!gl) {
@@ -460,6 +465,10 @@ function makeGlScreen() {
   let overlayFrame;
   let xbrzCache;
   let look = 'none';
+  /// What scales the native picture 2x before the look.
+  let upscaler = 'none';
+  /// Whether the native picture's pixels are doubled on the screen.
+  let frameDoubled = false;
   /// The `filter` setting: sharp, hard or linear.
   let scaling = 'sharp';
   /// A monochrome tube, whose phosphor is one colour: no colour mask.
@@ -534,8 +543,8 @@ function makeGlScreen() {
   function program(name) {
     if (!programs.has(name)) {
       programs.set(name, compile(name));
-      if (!programs.get(name) && !gl.isContextLost() && !name.startsWith('xbrz-')) {
-        toast(`The ${name} CRT shader doesn't work in this browser.`, 'warn');
+      if (!programs.get(name) && !gl.isContextLost() && !name.includes('-')) {
+        toast(`The ${name} shader doesn't work in this browser.`, 'warn');
       }
     }
     return programs.get(name);
@@ -546,7 +555,7 @@ function makeGlScreen() {
   /// plain look moves where it samples for a sharp one, `u_sharp`), and
   /// from the nearest texel when it is hard.
   function filter() {
-    const mipmaps = look !== 'none' && look !== 'xbrz';
+    const mipmaps = look !== 'none';
     const magnify = mipmaps || scaling !== 'hard' ? gl.LINEAR : gl.NEAREST;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mipmaps ? gl.LINEAR_MIPMAP_LINEAR : magnify);
@@ -572,6 +581,8 @@ function makeGlScreen() {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
       gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
@@ -644,13 +655,67 @@ function makeGlScreen() {
     }
   }
 
-  function prepareXbrz() {
+  /// Whether the upscaler's 2x picture of the native size fits a texture.
+  function holdsScaled(width, height) {
+    return !!xbrzCache && width < xbrzCache.limit && height < xbrzCache.limit
+      && width * 2 <= xbrzCache.limit && height * 2 <= xbrzCache.limit;
+  }
+
+  /// Do `work`, which draws into framebuffers of its own, without the
+  /// raster state there was, and restore that and the framebuffer.
+  function offscreen(work) {
+    const framebuffer = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    const scissor = gl.getParameter(gl.SCISSOR_BOX);
+    const states = [gl.BLEND, gl.DITHER, gl.SCISSOR_TEST].map(state => [state, gl.isEnabled(state)]);
+    for (const [state] of states) gl.disable(state);
+    try {
+      return work();
+    } finally {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
+      gl.scissor(...scissor);
+      for (const [state, enabled] of states) {
+        if (enabled) gl.enable(state);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+    }
+  }
+
+  /// The picture at 2x with the overlays on it, as a texture with a mipmap
+  /// and its rows in the frame's order, for a CRT look to read.
+  function composedXbrz() {
+    const cache = xbrzCache;
+    const { texture: base } = prepareXbrz(true);
+    return offscreen(() => {
+      cache.composed ||= makeTarget(frame.width * 2, frame.height * 2);
+      const target = cache.composed;
+      const entry = cache.display;
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.framebuffer);
+      gl.viewport(0, 0, target.width, target.height);
+      gl.useProgram(entry.program);
+      gl.uniform1i(entry.overlay, overlayVisible ? 1 : 0);
+      gl.uniform1i(entry.unflipped, 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, overlayTexture);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, base);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, target.texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      return target.texture;
+    });
+  }
+
+  /// Bring the cached passes up to date, with the 2x picture where the
+  /// canvas magnifies it or `forLook` asks for it, and return the program
+  /// and the texture that show the picture.
+  function prepareXbrz(forLook) {
     const cache = xbrzCache;
     const { width, height } = frame;
     if (width + 1 > cache.limit || height + 1 > cache.limit) {
       throw new Error('xBRZ corner texture exceeds the context limit');
     }
-    const magnified = canvas.width >= width * 2 && canvas.height >= height * 2;
+    const magnified = forLook || canvas.width >= width * 2 && canvas.height >= height * 2;
     const useCache = magnified && width * 2 <= cache.limit && height * 2 <= cache.limit;
     if (cache.width === width && cache.height === height && cache.cornersValid
         && !cache.cornerDamage.length && (!useCache || cache.scaledValid && !cache.scaledDamage.length)) {
@@ -661,15 +726,12 @@ function makeGlScreen() {
       return useCache ? { entry: cache.display, texture: cache.scaled.texture }
         : { entry: cache.resolve, texture };
     }
-    const framebuffer = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
-    const scissor = gl.getParameter(gl.SCISSOR_BOX);
-    const states = [gl.BLEND, gl.DITHER, gl.SCISSOR_TEST].map(state => [state, gl.isEnabled(state)]);
-    for (const [state] of states) gl.disable(state);
-    try {
+    return offscreen(() => {
       if (cache.width !== width || cache.height !== height) {
         discardTarget(cache.corners);
         discardTarget(cache.scaled);
-        cache.corners = cache.scaled = null;
+        discardTarget(cache.composed);
+        cache.corners = cache.scaled = cache.composed = null;
         cache.width = width;
         cache.height = height;
         cache.cornersValid = cache.scaledValid = false;
@@ -694,14 +756,15 @@ function makeGlScreen() {
         return { entry: cache.display, texture: cache.scaled.texture };
       }
       return { entry: cache.resolve, texture };
-    } finally {
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
-      gl.scissor(...scissor);
-      for (const [state, enabled] of states) {
-        if (enabled) gl.enable(state);
-      }
-      gl.activeTexture(gl.TEXTURE0);
-    }
+    });
+  }
+
+  function dropXbrzCache(instead, error) {
+    console.warn(`xBRZ cache unavailable; ${instead}`, error);
+    discardTarget(xbrzCache.corners);
+    discardTarget(xbrzCache.scaled);
+    discardTarget(xbrzCache.composed);
+    xbrzCache = null;
   }
 
   canvas.addEventListener('webglcontextlost', (event) => event.preventDefault());
@@ -716,22 +779,28 @@ function makeGlScreen() {
   setUp();
 
   return {
-    xbrz() {
-      return look === 'xbrz';
+    /// Whether `upload` takes the native picture, of `width` by `height`
+    /// pixels, and its overlays apart, for the upscaler. A CRT look reads
+    /// the 2x picture from a texture, and without one that can hold it
+    /// draws the composed screen.
+    native(width, height) {
+      return upscaler !== 'none' && (look === 'none' || holdsScaled(width, height));
     },
 
     /// Draw through the look `name`, or the plain picture scaled as
     /// `filterName` says (sharp, hard or linear), on a colour or a
     /// monochrome (`isMono`) tube that bends and glows as `bend` and
-    /// `shine` say. A look that doesn't compile leaves the picture plain.
-    select(name, filterName, isMono, bend, shine) {
+    /// `shine` say, after the upscaler `upscalerName`. One that doesn't
+    /// compile is left out.
+    select(name, filterName, isMono, bend, shine, upscalerName = 'none') {
       look = program(name) ? name : 'none';
+      upscaler = upscalerName !== 'none' && program(upscalerName) ? upscalerName : 'none';
       scaling = filterName;
       mono = isMono;
       curvature = bend;
       glow = shine;
       program(look);
-      if (look === 'xbrz' && xbrzCache === undefined) {
+      if (upscaler === 'xbrz' && xbrzCache === undefined) {
         const entries = ['xbrz-corners', 'xbrz-resolve', 'xbrz-display'].map(program);
         xbrzCache = entries.every(Boolean) ? {
           classify: entries[0], resolve: entries[1], display: entries[2],
@@ -741,12 +810,19 @@ function makeGlScreen() {
         } : null;
         if (!xbrzCache) console.warn('xBRZ cache unavailable; using the direct shader');
       }
+      // The look's program for the upscaler's picture.
+      if (upscaler !== 'none' && look !== 'none' && xbrzCache && !program(`${look}-upscaled`)) {
+        dropXbrzCache('drawing without the upscaler', `the ${look} shader for its picture doesn't compile`);
+      }
       filter();
     },
 
-    /// Take the picture's pixels (RGBA). Returns whether its size changed.
-    upload(pixels, width, height, overlay = null, revision, damage) {
+    /// Take the picture's pixels (RGBA). `doubled`: the screen shows each
+    /// of these native pixels twice as wide and high. Returns whether its
+    /// size changed.
+    upload(pixels, width, height, overlay = null, revision, damage, doubled = false) {
       overlayVisible = overlay !== null;
+      frameDoubled = doubled;
       if (overlayVisible) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, overlayTexture);
@@ -807,7 +883,7 @@ function makeGlScreen() {
       }
       if (resized) frame = { width, height };
       frame.revision = revision;
-      if (look !== 'none' && look !== 'xbrz') {
+      if (look !== 'none') {
         gl.generateMipmap(gl.TEXTURE_2D);
       }
       return resized;
@@ -815,35 +891,51 @@ function makeGlScreen() {
 
     /// Draw the picture over the whole canvas.
     render() {
-      let entry = programs.get(look);
+      const direct = look === 'none' && upscaler !== 'none';
+      let entry = programs.get(direct ? upscaler : look);
       if (!frame || !frame.width || !frame.height || !entry || gl.isContextLost()) {
         return;
       }
       gl.bindVertexArray(vao);
       let source = texture;
-      if (look === 'xbrz' && xbrzCache
+      // The size of `source`, and how many of its rows make a CRT line.
+      let [width, height, line] = [frame.width, frame.height, 1];
+      const upscaled = this.native(width, height) && look !== 'none' && frame.revision !== undefined;
+      if (upscaled) {
+        try {
+          source = composedXbrz();
+          entry = programs.get(`${look}-upscaled`);
+          width *= 2;
+          height *= 2;
+          // As `upscaled_line` in shader.rs.
+          line = frameDoubled ? 1 : 2;
+        } catch (error) {
+          dropXbrzCache('drawing without the upscaler', error);
+          // The composed screen takes the native picture's place.
+          draw();
+          return;
+        }
+      }
+      if (direct && xbrzCache
           && canvas.width >= frame.width && canvas.height >= frame.height
           && frame.width < xbrzCache.limit && frame.height < xbrzCache.limit) {
         try {
-          const prepared = prepareXbrz();
+          const prepared = prepareXbrz(false);
           entry = prepared.entry;
           source = prepared.texture;
         } catch (error) {
-          console.warn('xBRZ cache unavailable; using the direct shader', error);
-          discardTarget(xbrzCache.corners);
-          discardTarget(xbrzCache.scaled);
-          xbrzCache = null;
+          dropXbrzCache('using the direct shader', error);
         }
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(entry.program);
-      gl.uniform2f(entry.source, frame.width, frame.height);
+      gl.uniform2f(entry.source, width, height);
       gl.uniform2f(entry.output, canvas.width, canvas.height);
       gl.uniform1f(entry.mask, mono ? 0 : 1);
       gl.uniform2f(entry.curvature, curvature[0], curvature[1]);
       gl.uniform1f(entry.glow, glow);
-      gl.uniform1f(entry.line, 1);
-      gl.uniform1i(entry.overlay, look === 'xbrz' && overlayVisible ? 1 : 0);
+      gl.uniform1f(entry.line, line);
+      gl.uniform1i(entry.overlay, direct && overlayVisible ? 1 : 0);
       gl.uniform1i(entry.unflipped, 0);
       gl.uniform1i(entry.sharp, scaling === 'sharp' ? 1 : 0);
       gl.activeTexture(gl.TEXTURE1);
@@ -2277,24 +2369,27 @@ async function restoreStates() {
 }
 
 /// Show the picture as the settings have it: stretched to 4:3 or not,
-/// sharp, hard or smooth, through a CRT shader or not, on a colour or a
-/// monochrome tube, bent and glowing as the CRT look's settings say.
+/// sharp, hard or smooth, through an upscaler or not, through a CRT shader
+/// or not, on a colour or a monochrome tube, bent and glowing as the CRT
+/// look's settings say.
 function showPicture() {
   if (screenGl) {
     const look = {
       name: machine.shader(),
+      upscaler: machine.upscaler(),
       filter: machine.filter(),
       mono: machine.mono(),
       curvature: Array.from(machine.shader_curvature()),
       glow: machine.shader_glow(),
     };
-    const same = ['name', 'filter', 'mono', 'glow'].every((key) => look[key] === shownLook?.[key]);
+    const same = ['name', 'upscaler', 'filter', 'mono', 'glow'].every((key) => look[key] === shownLook?.[key]);
     if (!same || look.curvature.join() !== shownLook.curvature.join()) {
       shownLook = look;
-      screenGl.select(look.name, look.filter, look.mono, look.curvature, look.glow);
+      screenGl.select(look.name, look.filter, look.mono, look.curvature, look.glow, look.upscaler);
       machine.refresh_picture();
+      const [width, height] = [machine.shader_width(), machine.shader_height()];
       if (machine.screen_width() && machine.screen_height()
-        && (!screenGl.xbrz() || (machine.shader_width() && machine.shader_height()))) {
+        && (!screenGl.native(width, height) || (width && height))) {
         draw();
       }
     }

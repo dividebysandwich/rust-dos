@@ -13,9 +13,9 @@ window.runBenchmark = async function ({ samples = 6, rounds = 3, incremental = f
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   const preamble = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
-  const [vertex, kernel, copy, page] = await Promise.all([
+  const [vertex, kernel, copy, noLook, page] = await Promise.all([
     '/src/video/shader/vertex.glsl', '/src/video/shader/xbrz_2x.glsl',
-    '/src/video/shader/xbrz_display.glsl', '/web/www/main.js',
+    '/src/video/shader/xbrz_display.glsl', '/src/video/shader/plain.glsl', '/web/www/main.js',
   ].map(async path => {
     const response = await fetch(path);
     if (!response.ok) throw new Error(`Source fetch failed: ${response.status}`);
@@ -31,7 +31,7 @@ window.runBenchmark = async function ({ samples = 6, rounds = 3, incremental = f
   const liveCanvas = { width: 1, height: 1, getContext: () => gl, addEventListener() {} };
   const liveSources = name => {
     const body = { 'xbrz-corners': classify, 'xbrz-resolve': selectedCornerSource,
-      'xbrz-display': copy, xbrz: kernel }[name];
+      'xbrz-display': copy, xbrz: kernel, none: noLook }[name];
     if (!body) throw new Error(`Unexpected benchmark shader: ${name}`);
     return [preamble + vertex, preamble + body];
   };
@@ -39,7 +39,13 @@ window.runBenchmark = async function ({ samples = 6, rounds = 3, incremental = f
     page.slice(begin, end) + '\nreturn makeGlScreen();')(liveCanvas, liveSources,
     message => { throw new Error(message); }, null);
   const selectStart = performance.now();
-  production.select('xbrz', false, false, [0, 0], 0);
+  if (production.native) {
+    production.select('none', 'sharp', false, [0, 0], 0, 'xbrz');
+  } else {
+    // A renderer saved from before the upscaler was a setting of its own
+    // (XBRZ_RENDERER) has it as a look.
+    production.select('xbrz', 'sharp', false, [0, 0], 0);
+  }
   const productionSelectMs = performance.now() - selectStart;
   let revision = 0;
   const programs = [];

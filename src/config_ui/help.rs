@@ -315,6 +315,7 @@ impl Item {
             Vfx1Steer => "vfx1-steer",
             Vfx1StereoBios => "vfx1-stereo-bios",
             Filter => "filter",
+            Upscaler => "upscaler",
             Shader => "shader",
             CrtCurvature => "crt-curvature",
             CrtGlow => "crt-glow",
