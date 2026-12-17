@@ -1,0 +1,68 @@
+/* The Win16 side of DSIZE.EXE: the screen's size and what Windows
+   derives from it, as a Win16 program sees them. Writes the file named
+   on its command line, `done` at the end. */
+#include <windows.h>
+
+static HFILE out;
+
+static void put(const char *line)
+{
+    _lwrite(out, line, lstrlen(line));
+    _lwrite(out, "\r\n", 2);
+}
+
+long FAR PASCAL proc(HWND w, UINT m, WPARAM a, LPARAM b)
+{
+    return DefWindowProc(w, m, a, b);
+}
+
+int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
+{
+    char line[128];
+    WNDCLASS c;
+    HWND w;
+    RECT r;
+    HDC dc;
+    out = _lcreat(cmd, 0);
+    if (out == HFILE_ERROR)
+        return 1;
+    wsprintf(line, "GetVersion = %08lx", GetVersion());
+    put(line);
+    wsprintf(line, "GetSystemMetrics(SM_CXSCREEN) = %d", GetSystemMetrics(SM_CXSCREEN));
+    put(line);
+    wsprintf(line, "GetSystemMetrics(SM_CYSCREEN) = %d", GetSystemMetrics(SM_CYSCREEN));
+    put(line);
+    wsprintf(line, "GetSystemMetrics(SM_CXFULLSCREEN) = %d", GetSystemMetrics(SM_CXFULLSCREEN));
+    put(line);
+    wsprintf(line, "GetSystemMetrics(SM_CYFULLSCREEN) = %d", GetSystemMetrics(SM_CYFULLSCREEN));
+    put(line);
+    dc = GetDC(NULL);
+    wsprintf(line, "GetDeviceCaps HORZRES %d VERTRES %d", GetDeviceCaps(dc, HORZRES),
+             GetDeviceCaps(dc, VERTRES));
+    put(line);
+    ReleaseDC(NULL, dc);
+    c.style = 0;
+    c.lpfnWndProc = proc;
+    c.cbClsExtra = 0;
+    c.cbWndExtra = 0;
+    c.hInstance = inst;
+    c.hIcon = 0;
+    c.hCursor = 0;
+    c.hbrBackground = 0;
+    c.lpszMenuName = NULL;
+    c.lpszClassName = "DSIZE16";
+    RegisterClass(&c);
+    w = CreateWindow("DSIZE16", "dsize16", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                     CW_USEDEFAULT, CW_USEDEFAULT, NULL, NULL, inst, NULL);
+    GetWindowRect(w, &r);
+    wsprintf(line, "CW_USEDEFAULT window = %d,%d,%d,%d", r.left, r.top, r.right, r.bottom);
+    put(line);
+    ShowWindow(w, SW_SHOWMAXIMIZED);
+    GetWindowRect(w, &r);
+    wsprintf(line, "maximized window = %d,%d,%d,%d", r.left, r.top, r.right, r.bottom);
+    put(line);
+    DestroyWindow(w);
+    put("done");
+    _lclose(out);
+    return 0;
+}

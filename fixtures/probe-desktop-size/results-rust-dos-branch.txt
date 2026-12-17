@@ -1,0 +1,53 @@
+GetVersion = c0000004
+start GetSystemMetrics(SM_CXSCREEN) = 800
+start GetSystemMetrics(SM_CYSCREEN) = 600
+start GetSystemMetrics(SM_CXFULLSCREEN) = 800
+start GetSystemMetrics(SM_CYFULLSCREEN) = 581
+start GetSystemMetrics(SM_CXMAXIMIZED) = 808
+start GetSystemMetrics(SM_CYMAXIMIZED) = 608
+start GetSystemMetrics(SM_CXMAXTRACK) = 812
+start GetSystemMetrics(SM_CYMAXTRACK) = 612
+start SPI_GETWORKAREA = 0,0,800,600
+start GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 32
+start EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) = 1: 800x600 32 bits
+start Resolution: REG_SZ "800,600"
+start BitsPerPixel: REG_SZ "8"
+start Resolution: REG_SZ "800,600"
+start CW_USEDEFAULT window = 22,22,622,454
+start maximized window = -4,-4,804,604
+start win16: WinExec 33
+start win16: GetVersion = 05005f03
+start win16: GetSystemMetrics(SM_CXSCREEN) = 800
+start win16: GetSystemMetrics(SM_CYSCREEN) = 600
+start win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
+start win16: GetSystemMetrics(SM_CYFULLSCREEN) = 581
+start win16: GetDeviceCaps HORZRES 800 VERTRES 600
+start win16: CW_USEDEFAULT window = 44,44,644,476
+start win16: maximized window = -4,-4,804,604
+ChangeDisplaySettings(800x600, CDS_UPDATEREGISTRY) = 0
+800x600 GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 GetSystemMetrics(SM_CYFULLSCREEN) = 581
+800x600 GetSystemMetrics(SM_CXMAXIMIZED) = 808
+800x600 GetSystemMetrics(SM_CYMAXIMIZED) = 608
+800x600 GetSystemMetrics(SM_CXMAXTRACK) = 812
+800x600 GetSystemMetrics(SM_CYMAXTRACK) = 612
+800x600 SPI_GETWORKAREA = 0,0,800,600
+800x600 GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 32
+800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) = 1: 800x600 32 bits
+800x600 Resolution: REG_SZ "800,600"
+800x600 BitsPerPixel: REG_SZ "8"
+800x600 Resolution: REG_SZ "800,600"
+800x600 CW_USEDEFAULT window = 66,66,666,498
+800x600 maximized window = -4,-4,804,604
+800x600 win16: WinExec 33
+800x600 win16: GetVersion = 05005f03
+800x600 win16: GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 win16: GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 win16: GetSystemMetrics(SM_CYFULLSCREEN) = 581
+800x600 win16: GetDeviceCaps HORZRES 800 VERTRES 600
+800x600 win16: CW_USEDEFAULT window = 88,88,688,520
+800x600 win16: maximized window = -4,-4,804,604
+done

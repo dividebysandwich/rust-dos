@@ -384,6 +384,11 @@ impl DesktopSize {
     /// a window of 800x600 such as Das Geheimnis der Ringe's launcher,
     /// which doesn't change the screen's size. A game that fills the
     /// screen only in a 640x480 window sets `win32_desktop=640x480`.
+    ///
+    /// Under Windows 95 this departs from a fresh install on purpose
+    /// (#4363, the maintainers' choice): Windows 95 OSR2.5 starts at
+    /// 640x480, and gives a program the same 800x600 as here once the
+    /// screen is set to it (fixtures/probe-desktop-size).
     pub const fn for_version(version: WindowsVersion) -> Self {
         match version {
             WindowsVersion::Win95 | WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
