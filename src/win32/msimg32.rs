@@ -368,7 +368,7 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if src.surface.color_of(v) & 0xFF_FFFF == transparent {
                     continue;
                 }
-                let out = xlat.get(&src.surface, v, &c.surface);
+                let out = xlat.get(&src.surface, v, sx, &c.surface);
                 c.surface.put(px, py, out);
             }
         }

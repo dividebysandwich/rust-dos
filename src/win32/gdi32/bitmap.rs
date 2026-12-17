@@ -210,11 +210,14 @@ fn table_bytes(info: &DibInfo, usage: u32) -> u32 {
     info.table_len * entry + masks
 }
 
-/// A BITMAP structure for GetObjectA.
+/// A BITMAP structure for GetObjectA. Windows 98 SE keeps a bitmap's
+/// size as signed 16-bit numbers and gives those: a DIB section of 0xFFFF
+/// rows is -1 high (fixtures/probe-gdi-upload, gaps.c).
 pub fn bitmap_struct(b: &Bitmap) -> Vec<u8> {
     let bits = b.dib.as_ref().map_or(0, |d| d.bits);
     let mut out = Vec::with_capacity(24);
-    for v in [0, b.width as u32, b.height as u32, b.stride] {
+    let signed = |size: i32| size as i16 as i32 as u32;
+    for v in [0, signed(b.width), signed(b.height), b.stride] {
         out.extend_from_slice(&v.to_le_bytes());
     }
     out.extend_from_slice(&b.planes.to_le_bytes());
@@ -408,8 +411,13 @@ pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Make a DIB section of `info`'s format: its handle and its bits'
-/// address, or (0, 0).
+/// address, or (0, 0). Windows 98 SE makes none over 0xFFFF pixels wide or
+/// high, and sets no error (fixtures/probe-gdi-upload, gaps.c).
 fn make_dib_section(cpu: &mut Cpu, info: &DibInfo, section: u32, offset: u32) -> (u32, u32) {
+    let limit = i32::from(u16::MAX);
+    if info.width > limit || info.height.unsigned_abs() > limit as u32 {
+        return (0, 0);
+    }
     if info.bits_size() as usize > MAX_BITS {
         set_error(cpu, ERROR_NOT_ENOUGH_MEMORY);
         return (0, 0);
@@ -662,6 +670,7 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (args[0], args[1], args[2], args[3], args[4], args[5]);
     init(cpu);
     if header == 0 || hdc == 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
     let size = cpu.bus.guest_read_32(header);
@@ -707,7 +716,9 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let made_mono = gdi(cpu)
             .bitmap(handle)
             .is_some_and(|b| b.dib.is_none() && b.bpp == 1);
-        if made_mono && set.is_some() && !cpu.bus.guest_faulted() {
+        // One the DC makes 1-bit for RLE codes (`Dc::one_bit`) takes no
+        // extra (`marked_` of fixtures/probe-gdi-upload's `p-`).
+        if made_mono && mono && set.is_some() && !cpu.bus.guest_faulted() {
             let pixels = width as u64 * height as u64;
             let ins = upload::mono_init_instructions(cpu.model, dc::device_depth(cpu), pixels);
             upload::take(cpu, ins);
@@ -1024,7 +1035,7 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Set rows of the bitmap `handle` from the DIB at `bits` with the header
 /// at `at`: `lines` scan lines from `start`, which `bits` begins with.
 /// What SetDIBits returns, None if it fails or sets nothing (as it
-/// returns 0). Windows 95 and 98 do it this way for every
+/// returns 0). Windows 98 SE does it this way for every
 /// format (fixtures/probe-gdi-upload, rows.c and ret.c):
 ///
 /// - The scan lines count from the bottom of the DIB's height at the top
@@ -1049,6 +1060,10 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   Windows reads past what it should there: from scan 2 it faulted,
 ///   and from scan 1 it returned 1 at an 8-bit desktop and in Win16
 ///   (#4365).
+/// - Where it returns 0 the last error is ERROR_INVALID_PARAMETER, but
+///   for the rows of a top-down DIB set below, which leave it. It is too
+///   where RLE codes return 1, but for those into a 1-bit DIB section at
+///   a desktop of more than 8 bits (gaps.c).
 #[allow(clippy::too_many_arguments)]
 fn set_bits(
     cpu: &mut Cpu,
@@ -1096,7 +1111,21 @@ fn set_bits(
         (info.top_down() && start > 0 && end < 0x8000)
             .then(|| (0, u32::from(end).min(height as u32), 0))
     };
+    // RLE codes into a 1-bit DIB section leave the DC making 1-bit
+    // bitmaps, whatever rows of them were set, if it got to them.
+    if rle
+        && dest == upload::Dest::Section(1)
+        && info.width == header.width
+        && header.height >= height
+        && start < height as u32
+        && !matches!(lines, 0 | 0x8000)
+        && !info.rle_without_size()
+        && let Some(dc) = gdi(cpu).dc_mut(hdc)
+    {
+        *dc.one_bit = true;
+    }
     let Some((first, n, mut returned)) = placed else {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
         let win16 = crate::win16::in_win16(cpu);
         let ins = if dest == upload::Dest::Other {
             upload::instructions(
@@ -1111,7 +1140,7 @@ fn set_bits(
                 win16,
             )
         } else {
-            upload::failed_instructions(cpu.model, &info, lines >= 0x8000, win16)
+            upload::failed_instructions(cpu.model, &info, lines, win16)
         };
         upload::take(cpu, ins);
         return None;
@@ -1121,6 +1150,7 @@ fn set_bits(
     // their bottom row; for bits, the first `n` rows.
     let (src, drawn, codes) = if rle {
         if info.rle_without_size() {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
             return None;
         }
         let codes = read_rle_codes(cpu, &info, bits);
@@ -1136,6 +1166,9 @@ fn set_bits(
     });
     let mut xlat = draw::Translate::new(&src, map, 0, 0, 1);
     let mono = MonoRule::of(&info, dc::device_depth(cpu));
+    // RLE codes into a section of white and then black go to those colours;
+    // any other table gets entry 1 for white (gaps.c).
+    let inverted = rle && !dst.mono && dst.colors == [0xFF_FFFF, 0];
     let width = info.width.max(0) as usize;
     // Row `r` of `src` goes on the bitmap's row height - first - n + r,
     // for either row order: `src` has its rows top first.
@@ -1151,10 +1184,10 @@ fn set_bits(
             let v = src.get(x, r);
             let nv = if dst.mono && src.bpp == 1 && src.colors == [0, 0xFFFFFF] {
                 v
-            } else if dst.mono || (dst.bpp == 1 && src.bpp > 8) {
-                mono.white(src.color_of(v), v, x) as u32
+            } else if dst.mono || (dst.bpp == 1 && (src.bpp > 8 || rle)) {
+                (mono.white(src.color_of(v), v, x) != inverted) as u32
             } else {
-                xlat.get(&src, v, &dst)
+                xlat.get(&src, v, x, &dst)
             };
             dst.put(x, row, nv);
         }
@@ -1167,17 +1200,26 @@ fn set_bits(
         // It keeps to the display from now on (`in_display_format`).
         *b.display |= dest == upload::Dest::Display;
     }
-    if rle && matches!(dest, upload::Dest::Mono | upload::Dest::Section(1)) && returned > 0 {
+    let whole = rle && one_bit && returned > 0;
+    if whole {
         returned = 1;
     }
-    if rle
-        && dest == upload::Dest::Section(1)
-        && let Some(dc) = gdi(cpu).dc_mut(hdc)
-    {
-        *dc.one_bit = true;
-    }
     if !cpu.bus.guest_faulted() {
-        take_upload_time(cpu, &header, &info, &codes, 0, n);
+        let error = if whole {
+            dest == upload::Dest::Mono || dc::device_depth(cpu) == 8
+        } else {
+            returned == 0 && (rle || n == 0)
+        };
+        if error {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+        }
+        // RLE codes into 1 bit take the whole picture's time for any
+        // number of lines.
+        let timed = if whole { height as u32 } else { n };
+        take_upload_time(cpu, &header, &info, &codes, 0, timed);
+        if rle && lines == 0xFFFF {
+            upload::take(cpu, upload::past_end_instructions(cpu.model, dest));
+        }
         // The first SetDIBits into the rows of a new bitmap of the
         // display's format takes longer.
         if dest == upload::Dest::Display {
@@ -1194,9 +1236,10 @@ fn set_bits(
 }
 
 /// How SetDIBits makes a DIB's colours black or white in a monochrome
-/// bitmap on Windows 95 and 98 (fixtures/probe-gdi-upload, mono.c), and
-/// colours of more than 8 bits entry 0 or 1 of a 1-bit DIB section,
-/// whatever the section's two colours are (inv.c).
+/// bitmap on Windows 98 SE (fixtures/probe-gdi-upload, mono.c), and
+/// RLE codes and colours of more than 8 bits entry 0 or 1 of a 1-bit DIB
+/// section, whatever the section's two colours are (inv.c, gaps.c). Bits
+/// with a colour table take the section's nearest colour.
 #[derive(Clone, Copy)]
 pub enum MonoRule {
     /// RLE codes, and a colour table at an 8-bit desktop: white by a
@@ -1217,20 +1260,23 @@ impl MonoRule {
     fn of(info: &DibInfo, desktop_bits: u32) -> MonoRule {
         if matches!(info.compression, BI_RLE8 | BI_RLE4) || (info.bpp <= 8 && desktop_bits == 8) {
             MonoRule::Luma
-        } else if info.bpp == 16 && info.masks == [0xF800, 0x07E0, 0x001F] {
-            MonoRule::Masks565
         } else {
-            MonoRule::of_depth(info.bpp)
+            MonoRule::of_bits(info.bpp, info.masks)
         }
     }
 
-    /// The rule for colours of `bpp` bits, but for 5:6:5 masks.
-    pub fn of_depth(bpp: u32) -> MonoRule {
-        if bpp == 16 { MonoRule::Sum5 } else { MonoRule::Sum }
+    /// The rule for uncompressed colours of `bpp` bits in the places
+    /// `masks` gives.
+    pub fn of_bits(bpp: u32, masks: [u32; 3]) -> MonoRule {
+        match (bpp, masks) {
+            (16, [0xF800, 0x07E0, 0x001F]) => MonoRule::Masks565,
+            (16, _) => MonoRule::Sum5,
+            _ => MonoRule::Sum,
+        }
     }
 
-    /// Whether the colour `c`, a COLORREF, goes white: the pixel `v` of
-    /// the bits in column `x` for `Masks565`. The probe's colours leave the
+    /// Whether the colour `c`, a COLORREF, goes white: the pixel `v` in
+    /// column `x` of the source for `Masks565`. The probe's colours leave the
     /// thresholds' last steps open: R+2G+B of 507, 2R+5G+B of 1018 and
     /// 1019, and 5-bit sums from 487 to 491 as 8 bits.
     pub fn white(self, c: u32, v: u32, x: i32) -> bool {
@@ -1312,7 +1358,9 @@ fn take_upload_time(
         }
         None => upload::TableWork::default(),
     };
-    table.new = info.bpp <= 8 && upload::new_table(cpu, &info.colors);
+    // A conversion into a DIB section neither uses nor replaces the
+    // translation kept for GDI's own bitmaps.
+    table.new = info.bpp <= 8 && into.dib.is_none() && upload::new_table(cpu, &info.colors);
     let ins = upload::instructions(
         cpu.model,
         dc::device_depth(cpu),
@@ -1525,11 +1573,10 @@ pub fn set_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, handle, start, lines, bits, at, usage) = (
         args[0], args[1], args[2], args[3], args[4], args[5], args[6],
     );
-    if gdi(cpu).bitmap(handle).is_none() {
-        set_error(cpu, ERROR_INVALID_HANDLE);
-        return Some(0);
-    }
-    if usage > DIB_PAL_COLORS {
+    if gdi(cpu).bitmap(handle).is_none()
+        || gdi(cpu).dc(hdc).is_none()
+        || usage > DIB_PAL_COLORS
+    {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }

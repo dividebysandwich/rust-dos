@@ -3,7 +3,9 @@
    bitmap made and deleted for each call ("new_", against "new_empty",
    which only makes and deletes it), or on one bitmap kept ("used_").
    The calls on it: SetDIBits of all lines, of half, of 1 and of 0,
-   PatBlt over all of it, PatBlt then SetDIBits, and SetDIBits twice.
+   PatBlt over all of it, PatBlt then SetDIBits, SetDIBits twice, of one
+   half and then the other, of the same half twice, of 0 lines and then
+   all, and of half and then all.
    "display" bitmaps are CreateCompatibleBitmap's, "mono" ones
    CreateBitmap's of 1 bit. Logs C:\FIRST.LOG. */
 #include <windows.h>
@@ -24,9 +26,13 @@ static struct {
     RGBQUAD colors[256];
 } dib;
 
-enum call { EMPTY, SET, HALF, ONE, NONE, PAT, PAT_SET, SET_SET, CALLS };
-static const char *names[] = {"empty", "set",    "half",       "one_line",
-                              "0_lines", "patblt", "patblt_set", "set_set"};
+enum call {
+    EMPTY, SET, HALF, ONE, NONE, PAT, PAT_SET, SET_SET, HALVES, HALF_HALF, NONE_SET, HALF_SET,
+    CALLS
+};
+static const char *names[] = {"empty",  "set",        "half",    "one_line",
+                              "0_lines", "patblt",    "patblt_set", "set_set",
+                              "both_halves", "same_half_twice", "0_lines_set", "half_set"};
 
 static void say(const char *text)
 {
@@ -47,9 +53,14 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     return DefWindowProc(w, m, wp, lp);
 }
 
+static void set_from(HDC screen, HBITMAP image, unsigned start, unsigned lines)
+{
+    SetDIBits(screen, image, start, lines, bits, (BITMAPINFO *)&dib, DIB_RGB_COLORS);
+}
+
 static void set(HDC screen, HBITMAP image, unsigned lines)
 {
-    SetDIBits(screen, image, 0, lines, bits, (BITMAPINFO *)&dib, DIB_RGB_COLORS);
+    set_from(screen, image, 0, lines);
 }
 
 static void fill(HBITMAP image)
@@ -89,6 +100,22 @@ static void one(enum call c, HDC screen, HBITMAP image)
         break;
     case SET_SET:
         set(screen, image, H);
+        set(screen, image, H);
+        break;
+    case HALVES:
+        set(screen, image, H / 2);
+        set_from(screen, image, H / 2, H / 2);
+        break;
+    case HALF_HALF:
+        set(screen, image, H / 2);
+        set(screen, image, H / 2);
+        break;
+    case NONE_SET:
+        set(screen, image, 0);
+        set(screen, image, H);
+        break;
+    case HALF_SET:
+        set(screen, image, H / 2);
         set(screen, image, H);
         break;
     default:

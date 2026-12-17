@@ -21,17 +21,24 @@ win32 -fe=CAL32.EXE cal.c winmm.lib
 # case (CALY32), the failing calls (CALF32), and the base cases with
 # checkpoints (CALD32) and the screen DC's state between them (CALS32).
 win32 -dEXTRA -fe=CALX32.EXE cal.c winmm.lib
-win32 -dSECTIONS -fe=CALY32.EXE cal.c winmm.lib
+win32 -dEXTRA -dSECTIONS -fe=CALY32.EXE cal.c winmm.lib
 win32 -dFAILS -fe=CALF32.EXE cal.c winmm.lib
-win32 -dCHECKPOINTS -fe=CALD32.EXE cal.c winmm.lib
+win32 -dEXTRA -dCHECKPOINTS -fe=CALD32.EXE cal.c winmm.lib
 # DIB sections and DIBs of fewer colors, and of the same ones (CALT32).
 win32 -dTABLES -fe=CALT32.EXE cal.c winmm.lib
+# Calls of few lines, changing color tables, and CBM_INIT on a DC that
+# makes 1-bit bitmaps (CALP16, CALP32), and fewer RLE lines
+# into a monochrome bitmap, which can crash (CALPM32); DIB sections on Win16 (CALY16).
+win16 -dPARTIAL -fe=CALP16.EXE cal.c mmsystem.lib
+win32 -dPARTIAL -fe=CALP32.EXE cal.c winmm.lib
+win32 -dPARTIAL_MONO -fe=CALPM32.EXE cal.c winmm.lib
+win16 -dEXTRA -dSECTIONS -fe=CALY16.EXE cal.c mmsystem.lib
 # The failing calls on Win16 (CALF16), and CBM_INIT into monochrome
 # bitmaps (CALM16, CALM32).
 win16 -dFAILS -fe=CALF16.EXE cal.c mmsystem.lib
 win16 -dINIT_MONO -fe=CALM16.EXE cal.c mmsystem.lib
 win32 -dINIT_MONO -fe=CALM32.EXE cal.c winmm.lib
-win32 -dSECTION_STATE -fe=CALS32.EXE cal.c winmm.lib
+win32 -dEXTRA -dSECTION_STATE -fe=CALS32.EXE cal.c winmm.lib
 for bits in 8 16 24 32; do
     win32 -dBITS=$bits -fe=DEPTH$bits.EXE depth.c
 done
@@ -61,4 +68,7 @@ wrc -q load32.res CLEAR32.EXE
 win32 -fe=HUGE32.EXE huge.c
 win32 -fe=MODES32.EXE modes.c
 win32 -fe=INV32.EXE inv.c
+win16 -ml -fe=GAPS16.EXE gaps.c
+win32 -fe=GAPS32.EXE gaps.c
+win32 -dONE_BIT -fe=ONEBIT32.EXE gaps.c
 rm -f ./*.o ./*.obj ./*.res ./*.BMP

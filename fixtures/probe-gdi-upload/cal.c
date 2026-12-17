@@ -237,6 +237,8 @@ struct run {
     UINT start, lines;
     unsigned bw, bh; /* the bitmap's size */
     int vary_table;  /* change one colour table entry before each call */
+    HBITMAP second;  /* unless 0, each call is followed by a SetDIBits of the
+                        same picture, with another colour table, into it */
     int target;      /* 0: compatible bitmap; 1: CreateBitmap of `tbpp`
                         bits a pixel; 2: a DIB section of `tbpp` */
     unsigned tbpp;
@@ -254,6 +256,12 @@ static int one(const struct run *r, HDC memory, HBITMAP image, unsigned i)
     case SET:
         result = SetDIBits(r->dc, image, r->start, r->lines, (void HUGEP *)bits,
                            (BITMAPINFO FAR *)&dib, r->usage);
+        if (r->second) {
+            dib.colors[100].rgbGreen ^= 0x40;
+            SetDIBits(r->dc, r->second, r->start, r->lines, (void HUGEP *)bits,
+                      (BITMAPINFO FAR *)&dib, r->usage);
+            dib.colors[100].rgbGreen ^= 0x40;
+        }
         break;
     case CREATE_INIT:
     case CREATE_EMPTY:
@@ -313,13 +321,12 @@ static void timed(const char *name, const struct run *r)
     case 1:
         image = CreateBitmap(r->bw, r->bh, 1, r->tbpp, NULL);
         break;
-#ifdef _WIN32
     case 2: {
         static struct {
             BITMAPINFOHEADER header;
             RGBQUAD colors[256];
         } section;
-        void *pixels;
+        void FAR *pixels;
         unsigned k;
         memset(&section, 0, sizeof(section));
         section.header.biSize = sizeof(section.header);
@@ -343,10 +350,21 @@ static void timed(const char *name, const struct run *r)
         if (section_alike == ONE_OFF)
             section.colors[section_used / 2].rgbGreen ^= 0x40;
 #endif
+#ifdef _WIN32
         image = CreateDIBSection(r->dc, (BITMAPINFO *)&section, DIB_RGB_COLORS, &pixels, NULL, 0);
+#else
+        {
+            /* Windows 95's GDI has it, Windows 3.1's import library not. */
+            typedef HBITMAP(FAR PASCAL * MAKE)(HDC, BITMAPINFO FAR *, UINT, void FAR *FAR *,
+                                               DWORD, DWORD);
+            MAKE make = (MAKE)GetProcAddress(GetModuleHandle("GDI"), "CreateDIBSection");
+            image = make ? make(r->dc, (BITMAPINFO FAR *)&section, DIB_RGB_COLORS,
+                                (void FAR *FAR *)&pixels, 0, 0)
+                         : 0;
+        }
+#endif
         break;
     }
-#endif
     default:
         image = CreateCompatibleBitmap(r->dc, r->bw, r->bh);
         break;
@@ -400,6 +418,7 @@ static struct run base(HDC dc)
     r.bw = W;
     r.bh = H;
     r.vary_table = 0;
+    r.second = 0;
     r.target = 0;
     r.tbpp = 0;
     return r;
@@ -580,6 +599,147 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
             }
             if (way == 3)
                 encoded(screen, "check_after_sizes", W, H, 28);
+        }
+    }
+#elif defined(PARTIAL)
+    /* Calls of fewer lines than the DIB has, and of 0xFFFF RLE lines,
+       which set one; a colour table changed before each call, or between
+       two, into targets that aren't the display's format; and CBM_INIT
+       on a DC that RLE codes into a 1-bit section left making 1-bit
+       bitmaps (last, on a DC of its own). */
+    {
+        static const struct { unsigned start, lines; } ranges[] = {
+            {0, H}, {0, H - 1}, {0, H / 2}, {0, 40}, {0, 8}, {0, 1}, {0, 0},
+            {H / 2, H / 2}, {H - 1, 1}, {0, 0xFFFF}};
+        static const char *const kinds[6] = {"rgb8", "rgb8td", "rgb1", "rgb24", "rle8", "rle4"};
+        static const struct { int target; unsigned tbpp; const char *name; } targets[4] = {
+            {0, 0, "display"}, {1, 1, "bitmap1"}, {2, 24, "section24"}, {2, 8, "section8"}};
+        unsigned k, t, g, z;
+        for (t = 0; t < 3; ++t) {
+            for (k = 0; k < 6; ++k) {
+                for (g = 0; g < sizeof(ranges) / sizeof(ranges[0]); ++g) {
+                    int rle = k >= 4;
+                    /* Uncompressed bits read past their end there, and
+                       RLE codes into 1-bit bitmaps past their start. */
+                    if (ranges[g].lines == 0xFFFF && (!rle || t == 1))
+                        continue;
+                    if (t == 1 && rle && (ranges[g].start || ranges[g].lines % H))
+                        continue;
+                    if (t && k != 0 && k != 4)
+                        continue;
+                    r = base(screen);
+                    make_table(k == 2 ? 2 : k == 5 ? 16 : 256);
+                    header(W, H, k == 2 ? 1 : k == 3 ? 24 : k == 5 ? 4 : 8,
+                           k == 4 ? BI_RLE8 : k == 5 ? BI_RLE4 : BI_RGB);
+                    if (k == 3)
+                        dib.header.biClrUsed = 0;
+                    if (k == 1)
+                        dib.header.biHeight = -(long)H;
+                    dib.header.biSizeImage = k == 4   ? rle8(W, H, H, ENCODED, 28, 256)
+                                             : k == 5 ? rle4(W, H, 28)
+                                                      : raw(W, H, k == 2 ? 1 : k == 3 ? 24 : 8);
+                    r.target = targets[t].target;
+                    r.tbpp = targets[t].tbpp;
+                    r.start = ranges[g].start;
+                    r.lines = ranges[g].lines;
+                    sprintf(line, "part_%s_%s_%u+%u", targets[t].name, kinds[k], r.start, r.lines);
+                    timed(line, &r);
+                }
+            }
+        }
+        /* The colour table, of 1x1 calls. */
+        for (t = 0; t < 4; ++t) {
+            HBITMAP seconds[3];
+            make_table(256);
+            header(1, 1, 8, BI_RGB);
+            dib.header.biSizeImage = raw(1, 1, 8);
+            r = base(screen);
+            r.lines = r.bw = r.bh = 1;
+            r.target = targets[t].target;
+            r.tbpp = targets[t].tbpp;
+            sprintf(line, "table_%s_kept", targets[t].name);
+            timed(line, &r);
+            r.vary_table = 1;
+            sprintf(line, "table_%s_changing", targets[t].name);
+            timed(line, &r);
+            r.vary_table = 0;
+            seconds[0] = CreateCompatibleBitmap(screen, 1, 1);
+            seconds[1] = CreateBitmap(1, 1, 1, 1, NULL);
+            seconds[2] = 0;
+#ifdef _WIN32
+            {
+                static BITMAPINFOHEADER to24 = {sizeof(to24), 1, 1, 1, 24, BI_RGB, 0, 0, 0, 0, 0};
+                void *pixels;
+                seconds[2] = CreateDIBSection(screen, (BITMAPINFO *)&to24, DIB_RGB_COLORS,
+                                              &pixels, NULL, 0);
+            }
+#endif
+            for (z = 0; z < 3; ++z) {
+                if (!seconds[z])
+                    continue;
+                r.second = seconds[z];
+                sprintf(line, "table_%s_then_%s", targets[t].name, targets[z].name);
+                timed(line, &r);
+                DeleteObject(seconds[z]);
+            }
+        }
+#ifdef _WIN32
+        {
+            static const unsigned sizes[3][2] = {{1, 1}, {192, 96}, {W, H}};
+            static const char *const names[3] = {"rgb8", "rgb24", "rle8"};
+            static const int calls[3] = {CREATE_INIT, CREATE_EMPTY, SET};
+            static const char *const call_names[3] = {"init", "empty", "set"};
+            HDC marked = CreateDC("DISPLAY", NULL, NULL, NULL);
+            make_table(256);
+            header(W, H, 8, BI_RLE8);
+            dib.header.biSizeImage = rle8(W, H, H, ENCODED, 28, 256);
+            r = base(marked);
+            r.target = 2;
+            r.tbpp = 1;
+            timed("mark", &r);
+            for (z = 0; z < 3; ++z) {
+                for (k = 0; k < 3; ++k) {
+                    for (g = 0; g < 3; ++g) {
+                        unsigned w = sizes[z][0], h = sizes[z][1];
+                        make_table(256);
+                        header(w, h, k == 1 ? 24 : 8, k == 2 ? BI_RLE8 : BI_RGB);
+                        if (k == 1)
+                            dib.header.biClrUsed = 0;
+                        dib.header.biSizeImage = k == 2 ? rle8(w, h, h, ENCODED, z ? 28 : 1, 256)
+                                                        : raw(w, h, k == 1 ? 24 : 8);
+                        r = base(marked);
+                        r.call = calls[g];
+                        r.lines = r.bh = h;
+                        r.bw = w;
+                        r.target = 1;
+                        r.tbpp = 1;
+                        sprintf(line, "marked_%s_%s_%ux%u", call_names[g], names[k], w, h);
+                        timed(line, &r);
+                    }
+                }
+            }
+            DeleteDC(marked);
+        }
+#endif
+    }
+#elif defined(PARTIAL_MONO)
+    /* RLE codes of fewer lines than the DIB has into a monochrome bitmap:
+       Windows reads stray memory there (#4365), which ended the probe on
+       the 486 and as a Win16 program. */
+    {
+        unsigned g;
+        static const struct { unsigned start, lines; } ranges[] = {
+            {0, H}, {0, H - 1}, {0, H / 2}, {0, 40}, {0, 8}, {0, 1}, {0, 0}};
+        for (g = 0; g < 7; ++g) {
+            r = base(screen);
+            make_table(256);
+            header(W, H, 8, BI_RLE8);
+            dib.header.biSizeImage = rle8(W, H, H, ENCODED, 28, 256);
+            r.target = 1;
+            r.tbpp = 1;
+            r.lines = ranges[g].lines;
+            sprintf(line, "part_bitmap1_rle8_0+%u", r.lines);
+            timed(line, &r);
         }
     }
 #elif defined(INIT_MONO)

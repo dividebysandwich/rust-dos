@@ -25,6 +25,7 @@ fn machine(depth: DesktopDepth, colors: &[u32]) -> (Box<Cpu>, u32) {
 /// `machine` with the display adapter `adapter`.
 fn machine_on(adapter: Adapter, depth: DesktopDepth, colors: &[u32]) -> (Box<Cpu>, u32) {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.bus.win32.processes.push(Default::default());
     cpu.bus.win32.desktop_depth = depth;
     if adapter == Adapter::Voodoo3 {
         cpu.bus
@@ -1343,6 +1344,7 @@ fn a_copy_onto_the_card_through_a_dc_takes_its_turn_behind_the_3d_drawing() {
     use std::sync::{Arc, Condvar, Mutex};
     const SRCINVERT: u32 = 0x0066_0046;
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.bus.win32.processes.push(Default::default());
     cpu.bus.configure_voodoo(Some(Board::Voodoo3));
     cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo3, 2));
     crate::win32::screen::linear_memory(&mut cpu);

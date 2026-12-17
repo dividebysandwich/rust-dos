@@ -22,10 +22,19 @@ instructions the family ran meanwhile on the probe's game-like loop:
                   8-bit section of the same table, which compares none
   same_pixel      a pixel of 1-, 4- and 8-bit bits into a section of the
                   same depth and table
+  segments        fixed and a 64 KB segment, for uncompressed bits of more
+                  than 64 KB, also for a call of fewer of their lines
+                  (CALP32.EXE)
+  mono_table      an entry of a new color table into a monochrome bitmap
+  no_lines        what a call of 0 lines takes less than its fixed cost:
+                  of bits of up to 8 bits, of more, and RLE codes
+  past_end        what RLE codes of 0xFFFF lines take over one line's, into
+                  GDI's own bitmaps and into DIB sections
   refused[source]  SetDIBits into a bitmap Windows 9x can't convert into
   failed          SetDIBits that fails on its scan range or the bitmap's
-                  size, then with 16-bit lines from 0x8000: of 8-bit bits,
-                  24-bit bits and RLE8 (CALF32.EXE on the Trio64)
+                  size, then with 16-bit lines from 0x8000, then with
+                  0xFFFF: of 8-bit bits, 24-bit bits and RLE8 (CALF32.EXE
+                  on the Trio64)
   win16           what a Win16 program's SetDIBits takes less than a
                   Win32 one's (CAL16.EXE against CAL32.EXE): for an image
                   of up to 64 KB, of more, and an RLE run
@@ -135,14 +144,62 @@ def fit_terms(cases, feats):
     return coef, {k: (cases[k], p) for k, p in zip(names, pred)}
 
 
-def display(fam, card, depth, all_checks):
+def image_segments(w, h, bpp):
+    """The 64 KB segments of uncompressed bits, 0 for those that fit one."""
+    size = (w * bpp + 31) // 32 * 4 * h
+    return -(-size // 0x10000) if size > 0x10000 else 0
+
+
+def segment_cost(segments, w, h, bpp):
+    n = image_segments(w, h, bpp)
+    return segments[0] + segments[1] * n if n else 0.0
+
+
+def parts(fam, checks):
+    """Calls of fewer lines than the DIB has (CALP32.EXE), 8-bit desktop:
+    segments, mono_table, no_lines and past_end."""
+    card = "trio64" if fam == "486" else "virge"
+    p, _ = read(OUT / f"p-{fam}-{card}-8.txt")
+    x, _ = read(OUT / f"x-{fam}-{card}-8.txt")
+    y, _ = read(OUT / f"y-{fam}-{card}-8.txt")
+
+    def fixed(name):
+        """The time by the lines, drawn back to none."""
+        few, many = p[f"part_{name}_0+1"], p[f"part_{name}_0+40"]
+        return few - (many - few) / 39
+
+    # Over a 1x1 DIB's call: what isn't the lines' or the pixels'.
+    ones = {"display_rgb8": x["rgb8_size_1x1"], "display_rgb24": x["rgb24_size_1x1"],
+            "bitmap1_rgb8": x["to_bitmap1_rgb8_1x1"],
+            "section24_rgb8": y["to_section24_rgb8_1x1"]}
+    names = list(ones)
+    rows = [[1.0, image_segments(W, H, depth_of(k.split("_")[1]))] for k in names]
+    ys = [fixed(k) - ones[k] for k in names]
+    segments, pred = lstsq(rows, ys, relative=False)
+    for k, v, q in zip(names, ys, pred):
+        checks[f"segments {k}"] = (v, q)
+    kinds = (("display_rgb8", "display_rgb1", "bitmap1_rgb8", "section24_rgb8"),
+             ("display_rgb24",), ("display_rle8", "display_rle4"))
+    no_lines = []
+    for group in kinds:
+        less = {k: fixed(k) - p[f"part_{k}_0+0"] for k in group}
+        no_lines.append(float(np.mean(list(less.values()))))
+        for k, v in less.items():
+            checks[f"no lines {k}"] = (p[f"part_{k}_0+0"], p[f"part_{k}_0+0"] + v - no_lines[-1])
+    past_end = [float(np.mean([p[f"part_{k}_0+65535"] - p[f"part_{k}_0+1"] for k in group]))
+                for group in (("display_rle8", "display_rle4"), ("section24_rle8",))]
+    return dict(segments=segments, no_lines=no_lines, past_end=past_end,
+                mono_table=[(p["table_bitmap1_changing"] - p["table_bitmap1_kept"]) / 256])
+
+
+def display(fam, card, depth, segments, all_checks):
     checks = {}
-    r = _display(fam, card, depth, checks)
+    r = _display(fam, card, depth, segments, checks)
     all_checks.update({f"{depth:2}-bit {k}": v for k, v in checks.items()})
     return r
 
 
-def _display(fam, card, depth, checks):
+def _display(fam, card, depth, segments, checks):
     base, bench = read(base_log(fam, card, depth))
     extra, _ = read(OUT / f"x-{fam}-{card}-{depth}.txt")
     if base is None or extra is None:
@@ -166,14 +223,24 @@ def _display(fam, card, depth, checks):
                (192, 96, extra.get(f"rgb{bpp}_size_192x96")),
                (W, H, base.get(f"rgb{bpp}_set"))]
         rows = [[1, h, w * h] for w, h, t in pts if t]
-        coef, pred = lstsq(rows, [t for *_, t in pts if t])
-        for (w, h, t), p in zip([p for p in pts if p[2]], pred):
-            checks[f"rgb{bpp} {w}x{h}"] = (t, p)
+        over = [segment_cost(segments, w, h, bpp) for w, h, t in pts if t]
+        coef, pred = lstsq(rows, [t - o for (*_, t), o in zip([p for p in pts if p[2]], over)])
+        for (w, h, t), p, o in zip([p for p in pts if p[2]], pred, over):
+            checks[f"rgb{bpp} {w}x{h}"] = (t, p + o)
         rgb.append(coef)
     if "rgb8_set_topdown_half" in base:
         f, line, pixel = rgb[2]
         checks["rgb8 topdown half (not fitted)"] = (base["rgb8_set_topdown_half"],
-                                                    f + line * (H // 2) + pixel * W * (H // 2))
+                                                    f + line * (H // 2) + pixel * W * (H // 2)
+                                                    + segment_cost(segments, W, H, 8))
+    # Calls of fewer lines, where they were timed at this depth.
+    p, _ = read(OUT / f"p-{fam}-{card}-{depth}.txt")
+    for name, t in (p or {}).items():
+        m = re.fullmatch(r"part_display_rgb(\d+)_(\d+)\+(\d+)", name)
+        if m and 0 < int(m[3]) <= H:
+            (f, line, pixel), n = rgb[[1, 4, 8, 16, 24, 32].index(int(m[1]))], int(m[3])
+            checks[f"{name} (not fitted)"] = (t, f + line * n + pixel * W * n
+                                              + segment_cost(segments, W, H, int(m[1])))
     # A new color table: 1x1 calls with and without one, of 2, 16 and 256.
     rows, ys = [], []
     for e in (2, 16, 256):
@@ -197,7 +264,8 @@ def _display(fam, card, depth, checks):
                 upload = sum(c * f[t] for c, t in zip(rle8, model.TERMS))
             else:
                 fixed, line, pixel = rgb[2 if src == "rgb8" else 4]
-                upload = fixed + line * h + pixel * w * h
+                upload = (fixed + line * h + pixel * w * h
+                          + segment_cost(segments, w, h, int(src[3:])))
             rows.append([1, w * h])
             ys.append(init - empty - upload)
     init, pred = lstsq(rows, ys, relative=False)
@@ -229,7 +297,8 @@ def failed(fam):
     sizes = [float(np.mean([f[f"fail_{k}_{w}"] for w in ("start_past", "narrower", "shorter")]))
              for k in kinds]
     lines = [float(f[f"fail_{k}_lines8000"]) for k in kinds]
-    return [sizes, lines]
+    most = [float(f[f"fail_{k}_linesffff"]) for k in kinds]
+    return [sizes, lines, most]
 
 
 def failed16(fam):
@@ -314,7 +383,7 @@ def depth_of(source):
     return int(source[3:])
 
 
-def other(fam, checks):
+def other(fam, segments, checks):
     """Monochrome bitmaps (extra probe, 8-bit desktop) and DIB sections
     (sections probe, a fresh DC a case; CALT32.EXE, of smaller tables and
     of the section's own)."""
@@ -372,8 +441,9 @@ def other(fam, checks):
         CALX32's and CALY32's cases are the first of their names."""
         big = next(c for c in cases if c[:2] == (kind, source) and c[4] == alike and c[5] > 1)
         one = next(c for c in cases if c[:5] == big[:5] and c[5] == 1)
-        p = max(0.0, (big[6] - one[6]) / (big[5] - 1))
-        checks[f"{kind} {source} {alike}, {W}x{H}"] = (big[6], one[6] + p * (big[5] - 1))
+        over = segment_cost(segments, W, H, depth_of(source)) if source.startswith("rgb") else 0.0
+        p = max(0.0, (big[6] - over - one[6]) / (big[5] - 1))
+        checks[f"{kind} {source} {alike}, {W}x{H}"] = (big[6], one[6] + over + p * (big[5] - 1))
         return p
 
     table = [[[fixed[kind, s], pixel(kind, s, "other")] for s in SOURCES] for kind in KINDS]
@@ -396,8 +466,9 @@ def main():
     for title, fam, cards in FAMILIES:
         checks = {}
         disp, bench = {}, None
+        part = parts(fam, checks)
         for d in DEPTHS:
-            r = display(fam, cards[d], d, checks)
+            r = display(fam, cards[d], d, part["segments"], checks)
             if r is None:
                 print(f"{title}: no {d}-bit runs", file=sys.stderr)
                 continue
@@ -406,7 +477,8 @@ def main():
         base8, bench8 = read(base_log(fam, cards[8], 8))
         if not disp:
             continue
-        oth, refused = other(fam, checks)
+        oth, refused = other(fam, part["segments"], checks)
+        oth.update(part)
         families.append((title, fam, cards, bench8, disp, oth, refused, failed(fam),
                          win16(fam, cards[8], checks), failed16(fam), refused16(fam)))
         if check:
@@ -466,17 +538,28 @@ def write_rust(path, families):
            "    /// A pixel of bits of 1, 4 and 8 bits into a DIB section of the",
            "    /// same depth and color table.",
            "    pub same_pixel: [f64; 3],",
+           "    /// Uncompressed bits of more than 64 KB: fixed, a 64 KB segment.",
+           "    pub segments: [f64; 2],",
+           "    /// An entry of a new color table into a monochrome bitmap.",
+           "    pub mono_table: f64,",
+           "    /// What a call of 0 lines takes less than its fixed cost: of bits",
+           "    /// of up to 8 bits a pixel, of more, and RLE codes.",
+           "    pub no_lines: [f64; 3],",
+           "    /// What RLE codes of 0xFFFF lines take over one line's: into GDI's",
+           "    /// own bitmaps, into DIB sections.",
+           "    pub past_end: [f64; 2],",
            "    /// Into a bitmap Windows can't convert into, which fails, from",
            "    /// each source format.",
            "    pub refused: [f64; 8],",
            "    /// A SetDIBits that fails on its scan range or the bitmap's size,",
-           "    /// then one of 16-bit lines past 0x7FFF that sets nothing: from",
-           "    /// bits of up to 8 bits a pixel, of more, and RLE codes.",
-           "    pub failed: [[f64; 3]; 2],",
+           "    /// then one of 16-bit lines past 0x7FFF that sets nothing, then one",
+           "    /// of 0xFFFF: from bits of up to 8 bits a pixel, of more, and RLE",
+           "    /// codes.",
+           "    pub failed: [[f64; 3]; 3],",
            "    /// What a Win16 program's call takes less: for an image of up to",
            "    /// 64 KB, of more, and an RLE run or delta.",
            "    pub win16: [f64; 3],",
-           "    /// `failed` for a Win16 program.",
+           "    /// `failed` for a Win16 program, whose 0xFFFF lines of bits end it.",
            "    pub failed16: [[f64; 3]; 2],",
            "    /// `refused` for a Win16 program: from bits of up to 8 bits a",
            "    /// pixel, of more, and RLE codes.",
@@ -513,9 +596,10 @@ def write_rust(path, families):
             out.append(f"            // {kind}")
             out.append(f"            [{cells}],")
         out.append("        ],")
-        for name in ("entry", "same_table", "same_pixel"):
+        for name in ("entry", "same_table", "same_pixel", "segments", "no_lines", "past_end"):
             out.append(f"        {name}: [{', '.join(fmt(v * k) for v in oth[name])}],")
         out.append(f"        compare: {fmt(oth['compare'] * k)},")
+        out.append(f"        mono_table: {fmt(oth['mono_table'][0] * k)},")
         out.append(f"        refused: [{', '.join(fmt(r * k) for r in refused)}],")
         out.append("        failed: [" + ", ".join(
             "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail) + "],")

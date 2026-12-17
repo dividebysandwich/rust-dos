@@ -238,12 +238,26 @@ pub fn instructions(
     if win16 && into == Dest::Other {
         return costs.refused16[failed_kind(info)];
     }
+    // Bits of more than 64 KB take their segments' time, also when fewer
+    // of their lines are converted.
+    let size = info.stride() as u64 * info.abs_height() as u64;
+    let segments = if !rle && size > 0x1_0000 && into != Dest::Other {
+        costs.segments[0] + costs.segments[1] * size.div_ceil(0x1_0000) as f64
+    } else {
+        0.0
+    };
+    let none = if lines == 0 && into != Dest::Other {
+        costs.no_lines[failed_kind(info)]
+    } else {
+        0.0
+    };
     let saved = if win16 {
         win16_saving(costs, info, work.runs)
     } else {
         0.0
     };
-    (win32_instructions(costs, screen_bpp, into, info, &work, lines, table) - saved).max(0.0)
+    let call = win32_instructions(costs, screen_bpp, into, info, &work, lines, table);
+    (call + segments - none - saved).max(0.0)
 }
 
 /// `instructions` of a Win32 program's call, of the RLE codes' `work`.
@@ -314,6 +328,9 @@ fn win32_instructions(
                 Dest::Section(4 | 8) => {
                     fixed + costs.entry[row] * entries + costs.compare * table.compares as f64
                 }
+                Dest::Mono if table.new => {
+                    fixed + (costs.entry[row] + costs.mono_table) * entries
+                }
                 _ => fixed + costs.entry[row] * entries,
             };
             let pixel = if table.same && !rle {
@@ -329,18 +346,32 @@ fn win32_instructions(
 
 /// The instructions a SetDIBits of the DIB `info` takes that fails on
 /// its scan range or the bitmap's size, or for 16-bit `lines` past
-/// 0x7FFF (`wide`) sets nothing; `win16` for a Win16 program's call. The
-/// probe timed 8-bit bits, 24-bit bits and RLE8 codes; the others take
-/// the time of their kind.
-pub fn failed_instructions(model: CpuModel, info: &DibInfo, wide: bool, win16: bool) -> f64 {
+/// 0x7FFF sets nothing; `win16` for a Win16 program's call. The probe
+/// timed 8-bit bits, 24-bit bits and RLE8 codes, of 0x8000 and 0xFFFF
+/// lines; the others take the time of their kind, and the counts between
+/// that of 0x8000.
+pub fn failed_instructions(model: CpuModel, info: &DibInfo, lines: u16, win16: bool) -> f64 {
     let kind = failed_kind(info);
     let costs = costs(model);
     let table = if win16 {
-        &costs.failed16
+        &costs.failed16[..]
     } else {
-        &costs.failed
+        &costs.failed[..]
     };
-    table[usize::from(wide)][kind]
+    let row = match lines {
+        ..=0x7FFF => 0,
+        // RLE codes get this far only into 1 bit, where the probe timed
+        // 0x8000 lines alone.
+        0xFFFF if kind != 2 => 2,
+        _ => 1,
+    };
+    table[row.min(table.len() - 1)][kind]
+}
+
+/// What a SetDIBits of 0xFFFF lines of RLE codes takes over one of the
+/// line it sets.
+pub fn past_end_instructions(model: CpuModel, into: Dest) -> f64 {
+    costs(model).past_end[usize::from(matches!(into, Dest::Section(_)))]
 }
 
 /// The column of `Costs::failed` and `Costs::refused16` of the DIB
@@ -378,9 +409,11 @@ pub fn mono_init_instructions(model: CpuModel, screen_bpp: u32, pixels: u64) -> 
     fixed + pixel * pixels as f64
 }
 
-/// Whether `colors` differ from those of the last conversion, which
-/// they become: converting through a new color table makes GDI build
-/// its translation again.
+/// Whether `colors` differ from those of the last conversion into one of
+/// GDI's own bitmaps, which they become: converting through a new color
+/// table makes GDI build its translation again. A monochrome bitmap's
+/// conversion takes the display's translation's place, a DIB section's
+/// doesn't (fixtures/probe-gdi-upload, `table_` of `p-`).
 pub fn new_table(cpu: &mut Cpu, colors: &[u32]) -> bool {
     let kept = &mut *gdi(cpu).upload_colors;
     if kept.as_deref() == Some(colors) {

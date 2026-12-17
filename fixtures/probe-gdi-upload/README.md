@@ -26,6 +26,16 @@ numbers. No game's data is in them.
   screen DC's state between them. `CALF16.EXE` times Win16's failing
   calls, and `CALM16.EXE` and `CALM32.EXE` CBM_INIT of a monochrome
   bitmap.
+- `cal.c`'s `CALP16.EXE` and `CALP32.EXE` time calls of fewer lines than
+  the DIB has, color tables that change between targets, and CBM_INIT
+  on a DC marked by the 1-bit quirk; `CALPM32.EXE` fewer RLE lines into
+  a monochrome bitmap, which can crash, and `CALY16.EXE` Win16's DIB
+  sections.
+- `gaps.c` (`GAPS16.EXE`, `GAPS32.EXE`, log `GAPS.LOG`) logs the last
+  error, RLE codes into 1-bit sections, blits of deep colors into
+  sections, what marks a DC, the largest bitmaps and top-down line counts
+  from 0x8000; `ONE_BIT` (`ONEBIT32.EXE`) RLE pictures of 14 sizes into
+  a monochrome bitmap. Its Win16 build hasn't a complete log.
 - `depth.c` (`DEPTH8.EXE` to `DEPTH32.EXE`) sets the desktop's depth,
   then starts `C:\CAL.EXE`, the probe.
 - `ret.c` logs SetDIBits' return values and the bitmap's first and
@@ -115,7 +125,8 @@ Pentium II 350's ViRGE at 16 bits; `x-`, `y-` and `f2-` are
 machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
 `first-`, `huge2-`, `edge-`, `clear-`, `inv-` and `modes-` the other
-probes', and `t-` `CALT32.EXE`'s, at the depth at their end. The
+probes', `gaps-` and `onebit-` `gaps.c`'s, `p-` `CALP16.EXE`'s or
+`CALP32.EXE`'s and `t-` `CALT32.EXE`'s, at the depth at their end. The
 `-partial` logs are runs that ended in a crash (below): Win16's
 `ret3-`, `rows-` and `edge-`, and Win32's `clear-`.
 
@@ -155,6 +166,14 @@ probes', and `t-` `CALT32.EXE`'s, at the depth at their end. The
   tables that are the same it doesn't look up: 0.18 and 1.2 ms. The
   pixels of 1-, 4- and 8-bit bits cost less then too. With one entry
   of 256 changed it looks them all up.
+- Uncompressed bits of more than 64 KB take a fixed cost and one per 64
+  KB segment more, also for a call of fewer of their lines; a call of 0
+  lines takes less than one's fixed cost, and RLE codes of 0xFFFF lines
+  more than one line's (`p-`). RLE codes into 1 bit take the whole
+  picture's time for any number of lines.
+- A new color table costs after a conversion of another table into one
+  of GDI's own bitmaps, monochrome ones too, not after one into a DIB
+  section (`p-`'s `table_` cases).
 - Into a bitmap of another depth than 1 or the display's, which fails,
   and calls that fail on their scan range, the bitmap's size, or line
   counts from 0x8000.
@@ -169,9 +188,11 @@ probes', and `t-` `CALT32.EXE`'s, at the depth at their end. The
   µs on the Pentium II and 0.3% on the 486 (`first-`).
 - Win16 (`w16`, `f16-`): the Win32 time less a saving of a fixed part,
   one for an image up to 64 KB and one past it, and a part each RLE
-  run, fitted per family on the relative error. Every case is within
-  5% in every family, most within 2%. Its failing calls are measured
-  on their own: 2.8 µs on the Pentium II, where Win32's take 7.7 to 26
+  run, fitted per family on the relative error. Every case into
+  GDI's bitmaps is within 5% in every family, most within 2%. Of 96
+  cases into DIB sections (`y-`, `w16`) 2 to 5 miss by over 10%; the
+  worst, 8-bit bits into a 32-bit section, take up to twice the model.
+  Its failing calls are measured on their own: 2.8 µs on the Pentium II, where Win32's take 7.7 to 26
   µs. CBM_INIT's extra is Win32's.
 
 It writes the fits as instructions: the time by the family's `bench`
@@ -194,8 +215,8 @@ the Pentium Pro, 8.7% on the Pentium II), CBM_INIT's extra on the 486
 the 486's 8-bit bits of 256 colors miss most: 0.76 ms of 55 for a
 table in reverse, and 0.46 of 7.1 into a section of their first 16.
 Windows 95 OSR2.5
-took the same times within 2% and returned the same values; its calls
-of 1x1 were about 12% (2 to 3 µs) faster.
+took the base cases' times within 2%, 1x1 calls about 12% (2 to 3 µs)
+less. The behaviour below wasn't probed there.
 
 LoadBitmap (`load-`) took more than the CreateDIBitmap(CBM_INIT) it
 makes in Win32: for the 416x158 RLE8 picture 9.65 against 8.21 ms on
@@ -256,8 +277,10 @@ same at each depth but where it says:
   rules, to entry 1 where a monochrome bitmap would be white, whatever
   the section's two colors are (`inv-`, every 5-bit color into a black
   and white table and one of two random colors). BitBlt and
-  StretchDIBits did so too, from 24 bits; from 5:6:5 they weren't
-  tried, and rust-dos goes by the sum of the 5-bit channels.
+  StretchDIBits did so too, as StretchBlt and SetDIBitsToDevice from 16,
+  24 and 32 bits (`gaps-`); 5:6:5 goes by the pixel's column in the
+  source. RLE codes go there by their rule too, but to a section of white
+  and then black by color. Bits with a color table take the nearest.
 - Colors of 16, 24 and 32 bits go into a color table through an
   inverse table: only a color's 5-bit cell counts, and the cell takes
   the entry nearest its middle, 8 c + 4 a channel, the first of those
@@ -266,6 +289,11 @@ same at each depth but where it says:
   for every cell into 8- and 4-bit DIB sections of six tables, by
   SetDIBits, BitBlt and StretchDIBits, at 8 and 24 bits, but for 2 of
   the random table's cells, which took an entry a little farther.
+- Where SetDIBits returns 0 the last error is 87, but for the top-down
+  rows above, and where RLE codes return 1 too, but into a 1-bit section
+  at a 16-bit desktop. It fails so without a DC or a bitmap (`gaps-`).
+- GetObject gives a DIB section's sizes as signed 16-bit numbers; one of
+  more than 0xFFFF isn't made, with no error (`gaps-`).
 - Win16 placed the rows as Win32 did in every case it ran, and made
   the same colors white.
 

@@ -1684,8 +1684,8 @@ pub fn blit_from(
             values.resize((area.right - area.left) as usize, 0);
             for y in area.top..area.bottom {
                 src.surface.get_row(area.left + dx, y + dy, &mut values);
-                for v in values.iter_mut() {
-                    *v = t.get(&src.surface, *v, &c.surface);
+                for (v, x) in values.iter_mut().zip(area.left + dx..) {
+                    *v = t.get(&src.surface, *v, x, &c.surface);
                 }
                 if src.drawn.is_some() {
                     for (x, &s) in (area.left..area.right).zip(&values) {
@@ -1728,7 +1728,7 @@ pub fn blit_from(
                         }
                         let v = src.surface.get(sx, sy);
                         match &mut xlat {
-                            Some(t) => t.get(&src.surface, v, &c.surface),
+                            Some(t) => t.get(&src.surface, v, sx, &c.surface),
                             None => 0,
                         }
                     }
@@ -1854,7 +1854,7 @@ impl Translate {
         }
     }
 
-    fn one(&self, src: &Surface, v: u32, dst: &Surface) -> u32 {
+    fn one(&self, src: &Surface, v: u32, x: i32, dst: &Surface) -> u32 {
         if let Some(map) = &self.map
             && !src.mono
         {
@@ -1879,17 +1879,17 @@ impl Translate {
             }
             return map.blit_color(src.color_of(v), Some(v));
         }
-        convert(src, v, dst, self.src_bk, self.text, self.bk)
+        convert(src, v, x, dst, self.src_bk, self.text, self.bk)
     }
 
-    /// The destination's value of the source's value `v`.
+    /// The destination's value of the source's value `v` in column `x`.
     #[inline]
-    pub fn get(&mut self, src: &Surface, v: u32, dst: &Surface) -> u32 {
+    pub fn get(&mut self, src: &Surface, v: u32, x: i32, dst: &Surface) -> u32 {
         if let Some(&slot) = self.table.get(v as usize) {
             if let Some(t) = slot {
                 return t;
             }
-            let t = self.one(src, v, dst);
+            let t = self.one(src, v, x, dst);
             self.table[v as usize] = Some(t);
             return t;
         }
@@ -1898,7 +1898,7 @@ impl Translate {
             let c = src.color_of(v);
             let k = ((c >> 3) & 0x1F) << 10 | ((c >> 11) & 0x1F) << 5 | ((c >> 19) & 0x1F);
             if cells[k as usize] == u16::MAX {
-                cells[k as usize] = convert(src, v, dst, self.src_bk, self.text, self.bk) as u16;
+                cells[k as usize] = convert(src, v, x, dst, self.src_bk, self.text, self.bk) as u16;
             }
             return u32::from(cells[k as usize]);
         }
@@ -1906,13 +1906,13 @@ impl Translate {
             if let Some(&t) = self.cache.as_ref().and_then(|c| c.get(&v)) {
                 return t;
             }
-            let t = self.one(src, v, dst);
+            let t = self.one(src, v, x, dst);
             if let Some(c) = &mut self.cache {
                 c.insert(v, t);
             }
             return t;
         }
-        self.one(src, v, dst)
+        self.one(src, v, x, dst)
     }
 }
 
@@ -1977,12 +1977,21 @@ pub fn bk_value(src: &Surface, color: u32) -> u32 {
     if src.mono { 0 } else { src.value_of(color) }
 }
 
-/// A source pixel's value `v` as the destination's: a monochrome
+/// A source pixel's value `v`, in column `x` of the source, as the
+/// destination's: a monochrome
 /// bitmap's 0 and 1 are the destination DC's text and background
 /// colors; a color becomes 1 on a monochrome bitmap when its value is
 /// `src_bk`, the source DC's background color (`bk_value`).
 #[inline]
-pub fn convert(src: &Surface, v: u32, dst: &Surface, src_bk: u32, text: u32, bk: u32) -> u32 {
+pub fn convert(
+    src: &Surface,
+    v: u32,
+    x: i32,
+    dst: &Surface,
+    src_bk: u32,
+    text: u32,
+    bk: u32,
+) -> u32 {
     if src.mono && dst.mono {
         return v;
     }
@@ -2009,9 +2018,12 @@ pub fn convert(src: &Surface, v: u32, dst: &Surface, src_bk: u32, text: u32, bk:
     if src.bpp > 8 && dst.bpp == 1 {
         // Into a 1-bit DIB section deeper colors go to entry 0 or 1 as
         // into a monochrome bitmap by SetDIBits, whatever its two
-        // colors: Windows 98 SE did so by BitBlt and StretchDIBits of
-        // 24 bits (inv-*.txt).
-        return u32::from(super::bitmap::MonoRule::of_depth(src.bpp).white(color, v, 0));
+        // colors: Windows 98 SE did so by BitBlt, StretchBlt,
+        // StretchDIBits and SetDIBitsToDevice from 16, 24 and 32 bits,
+        // and those of 5:6:5 masks by their column in the source
+        // (inv-*.txt, gaps-*.txt).
+        let rule = super::bitmap::MonoRule::of_bits(src.bpp, src.masks);
+        return u32::from(rule.white(color, v, x));
     }
     if src.bpp > 8 && dst.bpp <= 8 {
         // Deeper colors go into a color table through Windows' inverse
