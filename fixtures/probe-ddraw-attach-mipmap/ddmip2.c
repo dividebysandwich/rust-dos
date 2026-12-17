@@ -669,6 +669,8 @@ static void destroyed_buffer(DWORD caps)
     gone(4);
 }
 
+/* ddmip3.c has a start of its own. */
+#ifndef WITHOUT_START
 void start(void)
 {
     HMODULE lib = LoadLibraryA("DDRAW.DLL");
@@ -712,3 +714,4 @@ void start(void)
     CloseHandle(log);
     ExitProcess(0);
 }
+#endif

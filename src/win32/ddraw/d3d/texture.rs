@@ -401,7 +401,11 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
     // The top levels' palettes count alone, as on Windows 98 SE
     // (`fixtures/probe-ddraw-attach-mipmap/`): Panzer Commander sets one
     // on each level of the source, and on the destination's top only.
-    if let Some(from) = palette(cpu, src) {
+    // Formats that differ fail before the palettes do.
+    let format = |cpu: &mut Cpu, id: u32| state(cpu).surface(id).map(|s| s.format);
+    if format(cpu, dest) == format(cpu, src)
+        && let Some(from) = palette(cpu, src)
+    {
         let Some(to) = palette(cpu, dest) else {
             return Err(DDERR_NOPALETTEATTACHED);
         };
@@ -415,13 +419,11 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
         ) else {
             return Err(D3DERR_TEXTURE_LOAD_FAILED);
         };
-        // Load doesn't convert: at a level whose pixels are laid out
-        // another way than the destination's it fails, with the levels
-        // above it copied (`fixtures/probe-ddraw-attach-mipmap/`). What it
-        // does where only the alpha bits differ wasn't probed, and they
-        // are copied as they are.
-        let layout = |f: &super::super::Format| (f.fourcc, f.bits, f.r, f.g, f.b);
-        if layout(&a.format) != layout(&b.format) {
+        // At a level of another format than the destination's Load fails,
+        // also where only the alpha bits differ, with the levels above it
+        // copied (`fixtures/probe-ddraw-attach-mipmap/`). It does convert
+        // to and from DXT, where `copy_rect` leaves the level as it was.
+        if a.format != b.format && !a.compressed() && !b.compressed() {
             let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
             unloaded(cpu, Unloaded::Formats, &a, &b, whole);
             return Err(E_NOTIMPL);

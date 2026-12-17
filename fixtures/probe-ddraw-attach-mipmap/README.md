@@ -29,9 +29,18 @@ primary surface with others attached in exclusive mode, surfaces that a
 mode change loses, and a back buffer released once too often. Its log is
 `C:\PRB\DDMIP2.TXT`.
 
-`build.cmd` builds `DDMIP.EXE` and `DDMIP2.EXE` with Visual Studio 2019's
-compiler in an x86 developer command prompt, without the C runtime, and
-sets their subsystem version to 4.0 with
+`ddmip3.c` uses the helpers of both. It attaches the buffers of a chain of
+three to each other, flips mipmaps whose levels have back buffers, asks
+GetAttachedSurface without caps and with two matches, releases each buffer
+of a chain once too often, and loads textures of other formats. Then it
+attaches depth buffers and plain surfaces to primary surfaces, render
+targets and a flipping back buffer, in a window and in exclusive mode,
+the latter in a second process of the same program. Its log is
+`C:\PRB\DDMIP3.TXT`.
+
+`build.cmd` builds `DDMIP.EXE`, `DDMIP2.EXE` and `DDMIP3.EXE` with Visual
+Studio 2019's compiler in an x86 developer command prompt, without the C
+runtime, and sets their subsystem version to 4.0 with
 `../probe-kernel32-win98/subsys.py`.
 
 ## The runs
@@ -51,12 +60,15 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   same, plus the part on IDirectDrawSurface7.
 - `more-win98se-86box.txt` and `more-win98se-dx8a-86box.txt`:
   `DDMIP2.EXE` on the same two, with its names in the command.
-- `results-rust-dos.txt` and `more-rust-dos.txt`: both programs on
-  rust-dos with this change.
+- `more2-win98se-86box.txt` and `more2-win98se-dx8a-86box.txt`:
+  `DDMIP3.EXE` in the same way.
+- `results-rust-dos.txt`, `more-rust-dos.txt` and `more2-rust-dos.txt`:
+  the three programs on rust-dos with this change.
 
 The standard machine's card is an S3 ViRGE, whose driver has no texture
 memory, so every texture here is in system memory. What video memory
-does is known for plain surfaces and the primary surface only.
+does is known for plain surfaces, depth buffers and the primary surface
+only.
 
 ## What Windows does
 
@@ -85,16 +97,25 @@ does is known for plain surfaces and the primary surface only.
   GetAttachedSurface, EnumAttachedSurfaces and AddAttachedSurface
   (DDERR_SURFACEALREADYATTACHED). DeleteAttachedSurface of the front from
   it fails with DDERR_CANNOTDETACHSURFACE. Any other surface that isn't
-  the next one gets DDERR_SURFACENOTATTACHED.
+  the next one gets DDERR_SURFACENOTATTACHED, and to attach it gets
+  DDERR_CANNOTATTACHSURFACE.
+- GetAttachedSurface without any caps finds nothing (DDERR_NOTFOUND). Of
+  two surfaces that match it gives the last one attached.
 - Flip moves the surfaces' memory one place along the whole chain. Color
   keys and palettes stay. Two surfaces of different depths flip too, each
   keeping its own depth and pitch. Flip to the front buffer itself
-  succeeds and moves nothing. To a surface outside the chain, and of a
-  mipmap that has a level under it, it fails with DDERR_NOTFLIPPABLE.
-  With a lost surface in the chain it fails with DDERR_SURFACELOST until
-  all are restored.
-- A back buffer that goes away leaves the front one with no
-  DDSCAPS_FLIP, and another can be attached.
+  succeeds and moves nothing, for a complex primary surface too. To a surface outside the chain it fails
+  with DDERR_NOTFLIPPABLE. With a lost surface in the chain it fails with
+  DDERR_SURFACELOST until all are restored.
+- A mipmap flips with all its levels where each has a back buffer, each
+  in its own chain. Where one has none, Flip of any above it fails with
+  DDERR_NOTFLIPPABLE.
+- A buffer that goes away ends its whole chain: the others have no
+  DDSCAPS_FLIP, and attach again.
+- A primary surface takes plain surfaces and back buffers in exclusive
+  mode only. In a window they get DDERR_NOEXCLUSIVEMODE, in system
+  memory too, and so does a depth buffer in system memory. Behind a
+  plain surface in video memory it attaches and flips in both.
 - SetSurfaceDesc fails with DDERR_INVALIDCAPS on a surface of a flipping
   chain, and on a mipmap that is attached or has one attached, also when
   it gives the same size and format or the memory alone. A complex mipmap
@@ -108,12 +129,21 @@ does is known for plain surfaces and the primary surface only.
   once too, with no change to their caps.
 - A surface in system memory and one in video memory, the primary surface
   included, don't attach.
+- A depth buffer (DDSCAPS_ZBUFFER) of the surface's size attaches to a
+  primary surface in exclusive mode, to the back buffer of a flipping
+  chain, and to a render target, in a window too, with no change to any
+  caps. One in system memory goes on a surface in video memory, and one
+  in video memory on none in system memory. A second one, and one of
+  another size, get DDERR_CANNOTATTACHSURFACE. The card has no depth
+  buffer in video memory at the desktop's depth, so that isn't known for
+  a window.
 - IDirectDrawSurface7 refuses all of these, and IDirectDrawSurface
   attaches the same two surfaces.
 - Load copies every level of an attached chain, into the destination's
   level of the same place, whatever its size. At a level of another
-  format than the destination's it fails with E_NOTIMPL (80004001), with
-  the levels before it copied. Of the palettes of 8-bit levels it takes
+  format than the destination's, the alpha bits included, it fails with
+  E_NOTIMPL (80004001), with the levels before it copied. Only to and
+  from DXT1 does it convert. Of the palettes of 8-bit levels it takes
   the source's top level's alone, into the palette of the destination's
   top level, and fails with DDERR_NOPALETTEATTACHED (8876023C) before it
   copies anything if only the source's has one. The palettes of the
@@ -138,10 +168,15 @@ probe.
   and one with another attached to it gets no DDSCAPS_FLIP. A surface made
   with DDSCAPS_FRONTBUFFER loses it when it goes behind another. Windows
   keeps both (#4411).
+- A surface made with DDSCAPS_BACKBUFFER doesn't flip with one attached
+  to it. On Windows it becomes the back buffer of the attached one
+  (#4411).
+- Load leaves a level as it was where only one side is DXT1.
 - CreateSurface makes a plain surface with DDSCAPS_BACKBUFFER, which
   Windows refuses with DDERR_INVALIDCAPS (#4411).
 - On Windows the front buffer has one reference more after a buffer
   behind the first one is detached. Here it has none (#4411).
+- A primary surface in a window takes a depth buffer (#4411).
 - A plain surface attached to a complex primary surface doesn't join its
   chain (#4411).
 - SetSurfaceDesc works on a duplicate of a mipmap, which Windows refuses
