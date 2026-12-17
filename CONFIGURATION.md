@@ -2498,6 +2498,10 @@ order.
   would. `game_fixes_off` leaves out the fixes it names, separated by
   commas (`game_fixes_off=jukebox-mod-hang`). [Game fixes](#game-fixes)
   lists them. A change takes effect at the DOS prompt.
+* `known_good_notice` shows a notice as a game starts with a
+  configuration that its [metadata file](#game-metadata) calls
+  known-good: `true` (the default) or `false`. In a game's profile, it
+  applies to that game.
 
 #### Disks
 
@@ -3578,10 +3582,10 @@ arguments.
 
 Importing a Rust-DOS profile (a `.conf` with a `[game]` or `[drives]`
 section and none of DOSBox's) copies every section and its companion
-`.reg` file into the games folder. The copy gets its own `uuid`. Paths
-to drives, manuals, linked launchers and achievement archives are
-adjusted to point to the same files. In portable mode, paths on the
-same volume are relative to the copy.
+`.reg` and `.meta` files into the games folder. The copy gets its own
+`uuid`. Paths to drives, manuals, linked launchers and achievement
+archives are adjusted to point to the same files. In portable mode,
+paths on the same volume are relative to the copy.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
@@ -4083,6 +4087,71 @@ or 7z archive (`pool.zip/EXTRAS/Rules.pdf`). **Ins** in the list adds a
 file to the profile. A game played from a [package](GAME-PACKAGES.md) has
 the files in the package's `EXTRAS` folder too.
 [GAME-PACKAGES.md](GAME-PACKAGES.md) is a guide to manuals and packages.
+
+### Game metadata
+
+A game can come with a metadata file, which says which game and version
+it is and whether someone validated its configuration. It is beside the
+configuration file and has its name: `games/keen4.meta` for the profile
+`games/keen4.conf`, `rust-dos.meta` for `rust-dos.conf`, `game.meta` for
+`--config game.conf`. The file and each line in it are optional:
+
+```ini
+[game]
+title=Commander Keen 4
+release_date=1991-12-15
+edition=Shareware
+
+[patch]
+version=1.4
+latest=true
+
+[configuration]
+known_good=true
+author=Jane Doe
+revision=1.2.0
+```
+
+| Section | Setting | Meaning |
+|---|---|---|
+| `[game]` | `title` | The game's title, shown in the window's title while it plays |
+| `[game]` | `release_date` | When it came out: a year, a month (`1991-12`) or a day |
+| `[game]` | `edition` | Which edition it is, such as `CD` or `Gold` |
+| `[patch]` | `version` | The version of the game that is used |
+| `[patch]` | `latest` | `true` if that is confirmed to be the latest version, `false` if there is a later one. Leave it out if nobody has checked |
+| `[configuration]` | `known_good` | `true` if someone validated that the game runs well with this configuration |
+| `[configuration]` | `author` | Who made the configuration and this file |
+| `[configuration]` | `revision` | The configuration's revision, `1.0.0` without this line |
+
+With `known_good=true`, the notice "Known-good configuration" shows at
+the top of the picture for four seconds as the game starts, with the
+revision and the author. `known_good_notice=false` in `[emulator]`, or
+**Known-good notice** on the settings window's Emulator page, turns it
+off. In the libretro core, it is the frontend's message. The log has all
+of the file, and a warning for each line that can't be read.
+
+![A test program starting with the notice and its title in the window](docs/evidence/known-good-notice/notice.jpg)
+
+*A test program of rust-dos's own as it starts: the notice, and the
+game's title in the window's title.*
+
+![The Known-good notice row on the Emulator page](docs/evidence/known-good-notice/setting.jpg)
+
+*The switch for the notice on the settings window's Emulator page.*
+
+Rust-DOS takes the file's word for it: it doesn't check whether the
+configuration was changed since. After changing one, raise its
+`revision` and set `known_good` once the game has been tried with it.
+
+A [package](GAME-PACKAGES.md) has its `rust-dos.meta` at its root. So
+has a folder that is imported as a whole, such as a GOG install or one
+with DOSBox configuration files, whatever those files are called.
+Importing a game copies its file beside the profile. Importing or
+dropping a package again updates the copy. Importing anything else
+again, such as a GOG folder or a configuration file, makes another
+profile, with a copy of its own. A `.meta` file you wrote beside the
+profile yourself is left alone. Deleting a profile on the Games page
+deletes its metadata too. The browser build has no metadata files.
 
 ## Game fixes
 
