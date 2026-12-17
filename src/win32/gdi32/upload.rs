@@ -309,8 +309,9 @@ fn failed_kind(info: &DibInfo) -> usize {
 /// of `pixels` pixels. CreateDIBitmap(CBM_INIT) takes as long as
 /// CreateCompatibleBitmap and SetDIBits into the new bitmap, and both
 /// take this longer than with a SetDIBits into a used one
-/// (fixtures/probe-gdi-upload: `x-` against `load-`). It depends on the
-/// desktop's depth.
+/// (fixtures/probe-gdi-upload: `x-` against `load-`). One of fewer lines
+/// takes their share, and one into a monochrome bitmap nothing
+/// (`first-`). It depends on the desktop's depth.
 pub fn first_write_instructions(model: CpuModel, screen_bpp: u32, pixels: u64) -> f64 {
     let [fixed, pixel] = display(costs(model), screen_bpp).init;
     fixed + pixel * pixels as f64

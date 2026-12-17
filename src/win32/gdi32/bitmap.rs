@@ -272,7 +272,7 @@ fn new_ddb_in(
     let mut bits = vec![0; size];
     let n = size.min(init.len());
     bits[..n].copy_from_slice(&init[..n]);
-    let fresh = init.is_empty();
+    let fresh = if init.is_empty() { height.max(0) as u32 } else { 0 };
     add(
         cpu,
         Kind::Bitmap {
@@ -298,7 +298,7 @@ pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
     let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
-        *b.fresh = false;
+        *b.fresh = 0;
     }
     page
 }
@@ -771,7 +771,7 @@ pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if n > 0
             && let Some(b) = gdi(cpu).bitmap_mut(handle)
         {
-            *b.fresh = false;
+            *b.fresh = 0;
         }
         return Some(n as u32);
     }
@@ -1146,6 +1146,11 @@ fn set_bits(
         }
     }
     dst.store(cpu);
+    // A call that faults is made again, and takes its time then.
+    let drawn = if cpu.bus.guest_faulted() { 0 } else { n };
+    if let Some(b) = gdi(cpu).bitmap_mut(handle) {
+        *b.fresh = header.fresh.saturating_sub(drawn);
+    }
     if rle && matches!(dest, upload::Dest::Mono | upload::Dest::Section(1)) && returned > 0 {
         returned = 1;
     }
@@ -1157,18 +1162,16 @@ fn set_bits(
     }
     if !cpu.bus.guest_faulted() {
         take_upload_time(cpu, dest, &info, &codes, 0, n);
-        // The first SetDIBits into a new bitmap of the display's format
-        // takes longer.
-        if *header.fresh && dest == upload::Dest::Display && n > 0 {
-            if let Some(b) = gdi(cpu).bitmap_mut(handle) {
-                *b.fresh = false;
-            }
+        // The first SetDIBits into the rows of a new bitmap of the
+        // display's format takes longer.
+        if dest == upload::Dest::Display {
             let ins = upload::first_write_instructions(
                 cpu.model,
                 dc::device_depth(cpu),
                 header.width.max(0) as u64 * header.height.max(0) as u64,
             );
-            upload::take(cpu, ins);
+            let share = f64::from(n.min(*header.fresh)) / f64::from(header.height.max(1));
+            upload::take(cpu, ins * share);
         }
     }
     Some(returned)

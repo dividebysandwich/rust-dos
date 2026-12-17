@@ -40,6 +40,8 @@ numbers. No game's data is in them.
   the resource, CreateDIBitmap(CBM_INIT) and CreateCompatibleBitmap with
   SetDIBits. Its pictures, and `edge.c`'s, are `genbmp.py`'s, which
   `load.rc` builds in.
+- `first.c` (`FIRST32.EXE`) times SetDIBits of all and of fewer lines,
+  and PatBlt before it, into new bitmaps and used ones.
 - `huge.c` (`HUGE32.EXE`) gives SetDIBits line counts from 0x8000 with
   known memory after the bits, and checks that SetDIBits still works
   after each on the same DC, a new DC and a new process.
@@ -106,7 +108,7 @@ Pentium II 350's ViRGE at 16 bits; `x-`, `y-` and `f2-` are
 `w16` is `CAL16.EXE`; `w95-` is Windows 95 OSR2.5 on the standard
 machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
-`huge2-`, `edge-`, `clear-` and `inv-` the other probes'. The
+`first-`, `huge2-`, `edge-`, `clear-` and `inv-` the other probes'. The
 `-partial` logs are runs that ended in a crash (below): Win16's
 `ret3-`, `rows-` and `edge-`, and Win32's `clear-`.
 
@@ -125,9 +127,15 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
   takes over making the bitmap and a SetDIBits into one set before.
   That is the first SetDIBits into a new bitmap: CreateCompatibleBitmap
   and SetDIBits take as long as CBM_INIT (`load-`, 710 µs each for
-  8-bit bits on the Pentium II), so rust-dos charges it there. That a
-  bitmap another call has drawn into no longer takes it is inferred:
-  the probes didn't time that.
+  8-bit bits on the Pentium II), so rust-dos charges it there. `first.c`
+  found the rest (`first-`): SetDIBits of half the lines takes half the
+  extra and of one line none to speak of, a second SetDIBits none, and
+  on the 486 a PatBlt over a new bitmap takes it instead (665 µs), and
+  the SetDIBits after it none. rust-dos doesn't charge PatBlt's
+  (#4368). On the ViRGE that PatBlt was fast and the SetDIBits after
+  it took 2.7 ms longer at 8 bits and 5.6 ms at 24, as if the driver
+  had put the bitmap in the card's memory; rust-dos doesn't do that
+  (#4410).
 - Into a monochrome bitmap and DIB sections of each depth, from each
   source: a fixed cost and one per pixel. These don't depend on the
   desktop's depth (within 2%). DIB sections are costly: 8-bit bits into
@@ -141,8 +149,9 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
   for CBM_INIT alone: it grows with the desktop's depth (279 µs at 8
   bits, 938 at 32 for 416x158 on the Pentium II), and without CBM_INIT
   the call took as long as for a bitmap of the display's format, so
-  Windows seems to go through one. A first SetDIBits into
-  CreateBitmap's monochrome bitmap wasn't timed on its own.
+  Windows seems to go through one. The first SetDIBits into
+  CreateBitmap's monochrome bitmap takes what later ones do, within 3
+  µs on the Pentium II and 0.3% on the 486 (`first-`).
 - Win16 (`w16`, `f16-`): the Win32 time less a saving of a fixed part,
   one for an image up to 64 KB and one past it, and a part each RLE
   run, fitted per family on the relative error. Every case is within

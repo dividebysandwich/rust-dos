@@ -380,7 +380,7 @@ impl Surface {
         if let Target::Bitmap(handle) = self.target
             && let Some(b) = gdi(cpu).bitmap_mut(handle)
         {
-            *b.fresh = false;
+            *b.fresh = 0;
         }
         let skip = self.left as usize * self.bpp as usize / 8;
         match self.target {

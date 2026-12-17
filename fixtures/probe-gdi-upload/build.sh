@@ -46,6 +46,7 @@ python3 genbmp.py
 win16 -fe=LOAD16.EXE load.c mmsystem.lib
 INCLUDE="$WATCOM/h:$WATCOM/h/win" wrc -q -bt=windows -r load.rc -fo=load16.res
 wrc -q -bt=windows load16.res LOAD16.EXE
+win32 -fe=FIRST32.EXE first.c winmm.lib
 win32 -fe=LOAD32.EXE load.c winmm.lib
 INCLUDE="$WATCOM/h:$WATCOM/h/nt" wrc -q -bt=nt -r load.rc -fo=load32.res
 wrc -q load32.res LOAD32.EXE

@@ -919,9 +919,11 @@ fn the_first_set_di_bits_into_a_new_bitmap_takes_cbm_inits_time() {
 }
 
 /// The first SetDIBits into a monochrome bitmap takes what later ones
-/// do: CBM_INIT's extra for one grows with the desktop's depth, so it
-/// isn't the first write's (m-*.txt in fixtures/probe-gdi-upload). One
-/// of no lines leaves a bitmap as new as it was.
+/// do, and one of fewer lines takes their share of the extra, as in
+/// first.c's logs (first-pii350-virge-w32-8.txt in
+/// fixtures/probe-gdi-upload/results: 63 us for 158 lines of 416, 31 for
+/// 79). One of no lines leaves a bitmap as new as it was, and a bitmap
+/// drawn into before takes none (first-486-trio64-w32-8.txt).
 #[test]
 fn the_first_set_di_bits_extra_is_the_displays_formats() {
     let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
@@ -941,7 +943,24 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
         bitmap::set_di_bits(cpu, &[screen, made, 0, 0, BITS, info, 0]);
     });
     assert!(none < 40_000, "no lines: {none} ns");
-    assert!(*gdi(&mut cpu).bitmap(made).unwrap().fresh);
+    assert_eq!(*gdi(&mut cpu).bitmap(made).unwrap().fresh, 158);
+    // In two halves: each half the extra, then none.
+    let half = |cpu: &mut Cpu, start: u32| {
+        emulated_ns(cpu, |cpu| {
+            bitmap::set_di_bits(cpu, &[screen, made, start, 79, BITS, info, 0]);
+        })
+    };
+    let (low, high, again) = (half(&mut cpu, 0), half(&mut cpu, 79), half(&mut cpu, 0));
+    assert!((low - again).abs_diff(31_400) < 5_000, "first half {low} ns, again {again} ns");
+    assert!((high - again).abs_diff(31_400) < 5_000, "second half {high} ns, again {again} ns");
+
+    let drawn = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    dc::select_object(&mut cpu, &[mem, drawn]);
+    draw::pat_blt(&mut cpu, &[mem, 0, 0, 416, 158, 0x00FF_0062]);
+    let first = upload_ns(&mut cpu, screen, drawn, info, 158);
+    let again = upload_ns(&mut cpu, screen, drawn, info, 158);
+    assert!(first.abs_diff(again) < 1_000, "drawn {first} ns, again {again} ns");
 }
 
 /// Make the running process the Win16 one: a Win16 program's calls come
