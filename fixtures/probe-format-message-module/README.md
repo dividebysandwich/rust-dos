@@ -56,7 +56,9 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   ERROR_MR_MID_NOT_FOUND (317), the missing language and the missing
   table included.
 - NULL as the module is the program. KERNEL32's handle gives the
-  system's messages; USER32, with no table, fails.
+  system's messages for the ids asked here
+  ([probe-system-messages](../probe-system-messages/README.md) has those
+  it lacks); USER32, with no table, fails.
 - With FORMAT_MESSAGE_FROM_SYSTEM too, the module's message comes
   first, the system's when the module has none. FROM_STRING wins over
   FROM_HMODULE.

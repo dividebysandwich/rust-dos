@@ -5,13 +5,15 @@
    For each id of 0 to FFFFh, and of 25 ranges of 64K HRESULTs (`ranges`
    in start), one line where the system has a message: the id, its length
    and the FNV-1a hash of its bytes, and a second line for one that has
-   inserts, line ends before its last or bytes over 7Eh. Then single
-   calls: what a missing id returns and leaves in the buffer, in the
-   pointer of FORMAT_MESSAGE_ALLOCATE_BUFFER and as the last error; which
-   of all languages have a message; KERNEL32's own handle in place of the
-   system; inserts without and with arguments; a buffer that a message
-   just fits in; and FORMAT_MESSAGE_MAX_WIDTH_MASK. The last error is set
-   to 1234 before each of these. Writes C:\PRB\SYSMSG.TXT.
+   inserts, line ends before its last, bytes over 7Eh or no line end at
+   its end. The same ids are asked for with KERNEL32's own handle in place
+   of the system, with a line for each whose text isn't the system's. Then
+   single calls: what a missing id returns and leaves in the buffer, in
+   the pointer of FORMAT_MESSAGE_ALLOCATE_BUFFER and as the last error;
+   which of all languages have a message; KERNEL32's handle; inserts
+   without and with arguments; a buffer that a message just fits in; and
+   FORMAT_MESSAGE_MAX_WIDTH_MASK. The last error is set to 1234 before
+   each of these. Writes C:\PRB\SYSMSG.TXT.
 
    Run under a name with "tex" in it, as SYSTEXT.EXE, it writes the
    messages themselves to C:\PRB\TEXT.TXT instead, for a comparison that
@@ -62,11 +64,45 @@ static void about(DWORD id, DWORD n)
     if (inserts || ends || high)
         put("  %lX has inserts %lXh, inner line ends %lu, high bytes %lu\r\n", id, inserts, ends,
             high);
+    if (n < 2 || buf[n - 2] != '\r' || buf[n - 1] != '\n')
+        put("  %lX doesn't end in a line end\r\n", id);
+}
+
+/* The FNV-1a hash of the `n` bytes in `buf`. */
+static DWORD hash_of(DWORD n)
+{
+    DWORD i, hash = 2166136261u;
+    for (i = 0; i < n; i++)
+        hash = (hash ^ (BYTE)buf[i]) * 16777619u;
+    return hash;
+}
+
+/* The ids of a range with KERNEL32's handle: each message that isn't the
+   system's one, and how many the system has that it doesn't. */
+static void scan_kernel(DWORD first)
+{
+    HMODULE kernel = GetModuleHandleA("KERNEL32.DLL");
+    DWORD id, n, m, hash, count = 0, same = 0, none = 0;
+    for (id = first; id <= (first | 0xFFFF); id++) {
+        m = get(id, 0);
+        hash = hash_of(m);
+        n = FormatMessageA(FORMAT_MESSAGE_FROM_HMODULE | FORMAT_MESSAGE_IGNORE_INSERTS, kernel, id,
+                           0, buf, sizeof(buf), 0);
+        count += n != 0;
+        if (n && n == m && hash_of(n) == hash)
+            same++;
+        else if (n)
+            put("KERNEL32 has %lX: %lu %08lX\r\n", id, n, hash_of(n));
+        else if (m)
+            none++;
+    }
+    put("KERNEL32 %08lX-%08lX: %lu messages, %lu the system's, lacks %lu of the system's\r\n",
+        first, first | 0xFFFF, count, same, none);
 }
 
 static void scan(DWORD first, BOOL text)
 {
-    DWORD id, n, i, hash, count = 0;
+    DWORD id, n, count = 0;
     for (id = first; id <= (first | 0xFFFF); id++) {
         n = get(id, 0);
         if (n) {
@@ -78,10 +114,7 @@ static void scan(DWORD first, BOOL text)
                 WriteFile(log, buf, n, &w, 0);
                 continue;
             }
-            hash = 2166136261u;
-            for (i = 0; i < n; i++)
-                hash = (hash ^ (BYTE)buf[i]) * 16777619u;
-            put("%lX %lu %08lX\r\n", id, n, hash);
+            put("%lX %lu %08lX\r\n", id, n, hash_of(n));
             about(id, n);
         }
         if (id == 0xFFFFFFFF)
@@ -108,15 +141,35 @@ static void missing(DWORD id)
         at == (char *)0x1F ? "unchanged" : at ? "set" : "null");
 }
 
-/* The languages that have the message `id`. */
-static void languages_of(DWORD id)
+/* The languages that have the message `id`, the system's or the one of the
+   module `module`, and how many others leave an error that isn't 317. */
+static void languages_of(const char *what, HMODULE module, DWORD id)
 {
-    DWORD language;
-    put("id %lX is in languages", id);
-    for (language = 0; language <= 0xFFFF; language++)
-        if (get(id, language))
+    DWORD language, other = 0;
+    put("%s %lX is in languages", what, id);
+    for (language = 0; language <= 0xFFFF; language++) {
+        SetLastError(1234);
+        if (FormatMessageA((module ? FORMAT_MESSAGE_FROM_HMODULE : FORMAT_MESSAGE_FROM_SYSTEM) |
+                               FORMAT_MESSAGE_IGNORE_INSERTS,
+                           module, id, language, buf, sizeof(buf), 0))
             put(" %lX", language);
-    put("\r\n");
+        else if (GetLastError() != ERROR_MR_MID_NOT_FOUND)
+            other++;
+    }
+    put("\r\n%lu other languages leave an error that isn't 317\r\n", other);
+}
+
+/* Where message 31 has its line ends with the width `width`, and the codes
+   of its last two bytes. */
+static void width_of(DWORD width)
+{
+    DWORD i, n = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS | width,
+                                0, 31, 0, buf, sizeof(buf), 0);
+    put("width %lu: %lu, line ends at", width, n);
+    for (i = 0; i < n; i++)
+        if (buf[i] == '\n')
+            put(" %lu", i);
+    put(", last bytes %02Xh %02Xh\r\n", (BYTE)buf[n - 2], (BYTE)buf[n - 1]);
 }
 
 /* One call: its result, the last error, and whether the text still has an
@@ -145,8 +198,13 @@ static void more_calls(void)
     static char *const texts[] = {"first", "second", "third"};
     HMODULE kernel = GetModuleHandleA("KERNEL32.DLL");
     DWORD i;
-    languages_of(31);
-    languages_of(0x80030002);
+    languages_of("id", 0, 31);
+    languages_of("id", 0, 0x80030002);
+    languages_of("KERNEL32", kernel, 31);
+    call("KERNEL32 or system", 0x1A00, kernel, 0x80070005, 0, sizeof(buf), 0);
+    call("KERNEL32 or system", 0x1A00, kernel, 0x80070002, 0, sizeof(buf), 0);
+    call("program or system", 0x1A00, 0, 0x80070002, 0, sizeof(buf), 0);
+    call("USER32 or system", 0x1A00, GetModuleHandleA("USER32.DLL"), 0x80070005, 0, sizeof(buf), 0);
     call("KERNEL32", 0xA00, kernel, 0x80070005, 0, sizeof(buf), 0);
     call("KERNEL32", 0xA00, kernel, 0x80004005, 0, sizeof(buf), 0);
     call("KERNEL32", 0xA00, kernel, 0x80030002, 0, sizeof(buf), 0);
@@ -162,6 +220,10 @@ static void more_calls(void)
     call("no width", 0x1200, 0, 11, 0, sizeof(buf), 0);
     call("no line ends", 0x12FF, 0, 11, 0, sizeof(buf), 0);
     call("width 20", 0x1214, 0, 31, 0, sizeof(buf), 0);
+    width_of(0);
+    width_of(20);
+    width_of(30);
+    width_of(60);
 }
 
 void start(void)
@@ -183,6 +245,8 @@ void start(void)
     for (i = 0; i < sizeof(ranges) / sizeof(*ranges); i++)
         scan(ranges[i], text);
     if (!text) {
+        for (i = 0; i < sizeof(ranges) / sizeof(*ranges); i++)
+            scan_kernel(ranges[i]);
         missing(31);
         missing(20000);
         missing(0x12345678);

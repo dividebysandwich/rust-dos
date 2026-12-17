@@ -22,6 +22,17 @@ const ERROR_MR_MID_NOT_FOUND: u32 = 317;
 /// The high word of the HRESULT of a Win32 error.
 const WIN32_HRESULT: u32 = 0x8007;
 
+/// The messages KERNEL32's own table has for HRESULTs of Win32 errors.
+/// With its handle only these four are found, where
+/// FORMAT_MESSAGE_FROM_SYSTEM alone finds each error's own message for its
+/// HRESULT (`fixtures/probe-system-messages`). The texts are our own.
+const KERNEL32_HRESULTS: [(u32, &str); 4] = [
+    (0x8007_0005, "Access was not allowed."),
+    (0x8007_0006, "Bad handle."),
+    (0x8007_000E, "Memory ran out."),
+    (0x8007_0057, "An argument is not valid."),
+];
+
 /// Where an insert's arguments are: a va_list or an array of them.
 struct Arguments {
     at: u32,
@@ -225,12 +236,28 @@ fn format(
 /// language, and still for US English, since the texts here are in it
 /// whatever the system's language is.
 fn system_message(id: u32, language: u16, system: u16) -> Option<Vec<u8>> {
+    in_language(system_text(id)?, language, system)
+}
+
+/// The text of message `id` of KERNEL32's table, as `system_message` gives
+/// the system's: what FORMAT_MESSAGE_FROM_HMODULE finds with its handle.
+/// The two differ in the HRESULTs of Win32 errors (`KERNEL32_HRESULTS`).
+fn kernel32_message(id: u32, language: u16, system: u16) -> Option<Vec<u8>> {
+    if id >> 16 != WIN32_HRESULT {
+        return system_message(id, language, system);
+    }
+    let &(_, text) = KERNEL32_HRESULTS.iter().find(|&&(n, _)| n == id)?;
+    in_language(text, language, system)
+}
+
+/// `text` with its line end, if the messages are there in `language`
+/// (`system_message`).
+fn in_language(text: &str, language: u16, system: u16) -> Option<Vec<u8>> {
     const US_ENGLISH: u16 = 0x409;
     const PRIMARY: u16 = 0x3FF;
     if language & PRIMARY != 0 && ![US_ENGLISH, 0xFFFF, system].contains(&language) {
         return None;
     }
-    let text = system_text(id)?;
     Some([text.as_bytes(), b"\r\n"].concat())
 }
 
@@ -332,17 +359,26 @@ pub(super) fn format_message_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = if flags & FORMAT_MESSAGE_FROM_STRING != 0 {
         read_string(cpu, source)?
     } else {
-        // KERNEL32's messages are the system's.
-        let module = flags & FORMAT_MESSAGE_FROM_HMODULE != 0 && source != super::DLL.base;
-        let system = flags & FORMAT_MESSAGE_FROM_SYSTEM != 0 || source == super::DLL.base;
-        let mut text = None;
-        if module {
-            text = module_message(cpu, source, id, language as u16)?;
-        }
-        if text.is_none() && system {
-            let default = nls::current(cpu).lang_id() as u16;
-            text = system_message(id, language as u16, default);
-        }
+        let language = language as u16;
+        let default = nls::current(cpu).lang_id() as u16;
+        let module = flags & FORMAT_MESSAGE_FROM_HMODULE != 0;
+        let text = if module && source == super::DLL.base {
+            // Its table is here as text. A message it lacks isn't looked
+            // for in the system either, with FORMAT_MESSAGE_FROM_SYSTEM.
+            kernel32_message(id, language, default)
+        } else {
+            let mut text = None;
+            if module {
+                text = module_message(cpu, source, id, language)?;
+            }
+            // After a module, the HRESULT of a Win32 error isn't looked
+            // for in the system (`fixtures/probe-system-messages`).
+            let here = !module || id >> 16 != WIN32_HRESULT;
+            if text.is_none() && flags & FORMAT_MESSAGE_FROM_SYSTEM != 0 && here {
+                text = system_message(id, language, default);
+            }
+            text
+        };
         let Some(text) = text else {
             set_error(cpu, ERROR_MR_MID_NOT_FOUND);
             return Some(0);
@@ -490,6 +526,33 @@ mod tests {
             ranges += 1;
         }
         assert_eq!(ranges, 26);
+    }
+
+    /// KERNEL32's handle has the messages that its table has on Windows
+    /// 98 SE: the system's, but for four of the HRESULTs of Win32 errors,
+    /// which are no longer than Windows', and none of the others.
+    #[test]
+    fn kernel32s_handle_has_windows_98_se_messages() {
+        let mut ranges = 0;
+        let mut own = Vec::new();
+        for line in LOG.lines().filter_map(|l| l.strip_prefix("KERNEL32 ")) {
+            let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
+            let fields: Vec<&str> = line.split([' ', ':']).collect();
+            if let ["has", id, "", length, _] = fields[..] {
+                let text = kernel32_message(hex(id), 0, 0x409).unwrap();
+                assert!(text.len() <= length.parse().unwrap(), "{id}");
+                assert_ne!(Some(text), system_message(hex(id), 0, 0x409), "{id}");
+                own.push(hex(id));
+            } else if let [range, "", count, "messages,", ..] = fields[..] {
+                let (first, last) = range.split_once('-').unwrap();
+                let found = |&id: &u32| kernel32_message(id, 0, 0x409).is_some();
+                let found = (hex(first)..=hex(last)).filter(found).count();
+                assert_eq!(found.to_string(), count, "{range}");
+                ranges += 1;
+            }
+        }
+        assert_eq!(ranges, 26);
+        assert_eq!(own, KERNEL32_HRESULTS.map(|(id, _)| id));
     }
 
     /// Each message takes the inserts that Windows 98 SE's takes.

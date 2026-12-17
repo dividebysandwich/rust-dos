@@ -17115,6 +17115,10 @@ fn format_message_reads_the_modules_message_table() {
         call(a, FROM_HMODULE_ARRAY | 0x1000, 87, 0)?;
         a.test(eax, eax)?;
         check(a, true, 3)?;
+        // Its HRESULT, which isn't looked for in the system then.
+        call(a, FROM_HMODULE_ARRAY | 0x1000, 0x8007_0057_u32 as i32, 0)?;
+        a.test(eax, eax)?;
+        check(a, false, 7)?;
         // 100 is only in the English table.
         call(a, FROM_HMODULE_ARRAY, 100, 0x40C)?;
         a.test(eax, eax)?;
@@ -17152,7 +17156,7 @@ fn format_message_reads_the_modules_message_table() {
         ],
     );
     let (code, _) = run_files("format_module", &[("T.EXE", exe), ("M.DLL", dll)]);
-    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 /// Data for a test program: strings and buffers, each at its offset.

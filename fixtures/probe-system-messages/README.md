@@ -16,9 +16,10 @@ one that has inserts (bit 0 for %1 and so on) or line ends before its
 last. Each range ends with its count. After those come single calls: an
 id without a message, into a buffer and with
 FORMAT_MESSAGE_ALLOCATE_BUFFER; two messages in all 65536 languages;
-KERNEL32's handle with FORMAT_MESSAGE_FROM_HMODULE; messages with inserts,
-without and with arguments; a buffer that a message just fits in; and
-FORMAT_MESSAGE_MAX_WIDTH_MASK. Run as `SYSTEXT.EXE` it writes the texts to
+KERNEL32's handle with FORMAT_MESSAGE_FROM_HMODULE, for every id of the
+ranges too; messages with inserts, without and with arguments; a buffer
+that a message just fits in; and FORMAT_MESSAGE_MAX_WIDTH_MASK and other
+widths. Run as `SYSTEXT.EXE` it writes the texts to
 `C:\PRB\TEXT.TXT` instead.
 
 The probe doesn't ask for any other id.
@@ -58,13 +59,21 @@ Video.gfxcard=voodoo3_3k_pci`), and is the same byte for byte.
   its user's and its system's language (as `probe-format-message-module`
   logs), so the run doesn't show which languages a Windows in another
   language has its messages in.
-- KERNEL32's handle gives the same messages, in the same languages.
+- KERNEL32's handle gives the same messages, in the same languages, but
+  for the HRESULTs of Win32 errors. It has only 80070005h, 80070006h,
+  8007000Eh and 80070057h of those, with texts that aren't the errors'
+  own. For the other 654 it finds nothing, with 317.
+- With FORMAT_MESSAGE_FROM_SYSTEM and FORMAT_MESSAGE_FROM_HMODULE both
+  set, the HRESULT of a Win32 error that the module lacks isn't found in
+  the system either: the program's handle and KERNEL32's find no
+  80070002h, and USER32's no 80070005h.
 - Without arguments, the inserts are copied as they are.
 - A message needs a buffer of its length and 1 for its zero. A smaller
   one gets nothing, with 0 and the error 122.
 - FORMAT_MESSAGE_MAX_WIDTH_MASK makes a space of each line end, the last
-  one too. A width of 20 broke message 31 at one more place; the built-in
-  Windows doesn't break at widths (#4425).
+  one too. A width of 20 breaks message 31 once, after its 20th character,
+  and keeps the line end at its end. Widths of 30 and 60 make a space of
+  that one. The built-in Windows doesn't break at widths (#4425).
 
 `src/win32/kernel32/system_messages.rs` has a message for the same ids,
 with the same inserts. Its texts are written for rust-dos in our own

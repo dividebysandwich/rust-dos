@@ -1872,6 +1872,36 @@ C0000000-C000FFFF: 0 messages
 00070000-0007FFFF: 0 messages
 A0070000-A007FFFF: 0 messages
 C0070000-C007FFFF: 0 messages
+KERNEL32 00000000-0000FFFF: 658 messages, 658 the system's, lacks 0 of the system's
+KERNEL32 80000000-8000FFFF: 28 messages, 28 the system's, lacks 0 of the system's
+KERNEL32 80010000-8001FFFF: 35 messages, 35 the system's, lacks 0 of the system's
+KERNEL32 80020000-8002FFFF: 41 messages, 41 the system's, lacks 0 of the system's
+KERNEL32 80030000-8003FFFF: 33 messages, 33 the system's, lacks 0 of the system's
+KERNEL32 80040000-8004FFFF: 90 messages, 90 the system's, lacks 0 of the system's
+KERNEL32 80050000-8005FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 has 80070005: 29 C80C83CB
+KERNEL32 has 80070006: 16 2D230F11
+KERNEL32 has 8007000E: 19 142DFFC5
+KERNEL32 has 80070057: 35 883AD697
+KERNEL32 80070000-8007FFFF: 4 messages, 0 the system's, lacks 654 of the system's
+KERNEL32 80080000-8008FFFF: 11 messages, 11 the system's, lacks 0 of the system's
+KERNEL32 80090000-8009FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 800A0000-800AFFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 80100000-8010FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 00030000-0003FFFF: 1 messages, 1 the system's, lacks 0 of the system's
+KERNEL32 00040000-0004FFFF: 21 messages, 21 the system's, lacks 0 of the system's
+KERNEL32 00080000-0008FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 40000000-4000FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 C0000000-C000FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 80060000-8006FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 800B0000-800BFFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 800C0000-800CFFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 800D0000-800DFFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 800E0000-800EFFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 800F0000-800FFFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 00070000-0007FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 A0070000-A007FFFF: 0 messages, 0 the system's, lacks 0 of the system's
+KERNEL32 C0070000-C007FFFF: 0 messages, 0 the system's, lacks 0 of the system's
 id 31 into a buffer: 0, error 122, buffer "#######"
 id 31 allocated: 53, error 1234, pointer set
 id 20000 into a buffer: 0, error 317, buffer "#######"
@@ -1887,7 +1917,15 @@ id 31 in language 9: 0, error 317
 id 31 in language 407: 0, error 317
 id 31 in language 7F: 0, error 317
 id 1F is in languages 0 400 409 800 C00 1000 1400 1800 1C00 2000 2400 2800 2C00 3000 3400 3800 3C00 4000 4400 4800 4C00 5000 5400 5800 5C00 6000 6400 6800 6C00 7000 7400 7800 7C00 8000 8400 8800 8C00 9000 9400 9800 9C00 A000 A400 A800 AC00 B000 B400 B800 BC00 C000 C400 C800 CC00 D000 D400 D800 DC00 E000 E400 E800 EC00 F000 F400 F800 FC00 FFFF
+0 other languages leave an error that isn't 317
 id 80030002 is in languages 0 400 409 800 C00 1000 1400 1800 1C00 2000 2400 2800 2C00 3000 3400 3800 3C00 4000 4400 4800 4C00 5000 5400 5800 5C00 6000 6400 6800 6C00 7000 7400 7800 7C00 8000 8400 8800 8C00 9000 9400 9800 9C00 A000 A400 A800 AC00 B000 B400 B800 BC00 C000 C400 C800 CC00 D000 D400 D800 DC00 E000 E400 E800 EC00 F000 F400 F800 FC00 FFFF
+0 other languages leave an error that isn't 317
+KERNEL32 1F is in languages 0 400 409 800 C00 1000 1400 1800 1C00 2000 2400 2800 2C00 3000 3400 3800 3C00 4000 4400 4800 4C00 5000 5400 5800 5C00 6000 6400 6800 6C00 7000 7400 7800 7C00 8000 8400 8800 8C00 9000 9400 9800 9C00 A000 A400 A800 AC00 B000 B400 B800 BC00 C000 C400 C800 CC00 D000 D400 D800 DC00 E000 E400 E800 EC00 F000 F400 F800 FC00 FFFF
+0 other languages leave an error that isn't 317
+KERNEL32 or system, flags 1A00, id 80070005, language 0, size 4096: 29, error 1234, 1 line ends, 0 %, byte 0 00h
+KERNEL32 or system, flags 1A00, id 80070002, language 0, size 4096: 0, error 317, 0 line ends, 0 %, byte 0 23h
+program or system, flags 1A00, id 80070002, language 0, size 4096: 0, error 317, 0 line ends, 0 %, byte 0 23h
+USER32 or system, flags 1A00, id 80070005, language 0, size 4096: 0, error 317, 0 line ends, 0 %, byte 0 23h
 KERNEL32, flags A00, id 80070005, language 0, size 4096: 29, error 1234, 1 line ends, 0 %, byte 0 00h
 KERNEL32, flags A00, id 80004005, language 0, size 4096: 19, error 1234, 1 line ends, 0 %, byte 0 00h
 KERNEL32, flags A00, id 80030002, language 0, size 4096: 24, error 1234, 1 line ends, 1 %, byte 0 00h
@@ -1906,4 +1944,8 @@ a small buffer, flags 1200, id 1F, language 0, size 54: 53, error 1234, 1 line e
 no width, flags 1200, id B, language 0, size 4096: 66, error 1234, 2 line ends, 0 %, byte 0 00h
 no line ends, flags 12FF, id B, language 0, size 4096: 64, error 1234, 0 line ends, 0 %, byte 0 00h
 width 20, flags 1214, id 1F, language 0, size 4096: 54, error 1234, 2 line ends, 0 %, byte 0 00h
+width 0: 53, line ends at 52, last bytes 0Dh 0Ah
+width 20: 54, line ends at 21 53, last bytes 0Dh 0Ah
+width 30: 53, line ends at 32, last bytes 2Eh 20h
+width 60: 52, line ends at, last bytes 2Eh 20h
 done
