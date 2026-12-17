@@ -1524,15 +1524,28 @@ fn notepad_shows_a_readme_that_winexec_opens() {
     );
 }
 
+/// A file of `size` bytes as the probe in fixtures/probe-notepad-large-file
+/// makes them: 31 bytes that start with "Hello", then lines of `line`
+/// bytes with their CR LF, or one line for 0.
+fn probe_file(size: usize, line: usize) -> Vec<u8> {
+    let mut text = format!("{:31}", "Hello, plain text").into_bytes();
+    text.extend(
+        (0..size - 31).map(|n| match line.checked_sub(n % line.max(1)) {
+            Some(2) => b'\r',
+            Some(1) => b'\n',
+            _ => b'a',
+        }),
+    );
+    text
+}
+
 /// Notepad opens the largest file that it opens on Windows 98 SE, which
 /// is smaller the more lines it has: of one line, of lines of 48 letters
 /// and of empty lines (fixtures/probe-notepad-large-file).
 #[test]
 fn notepad_opens_the_largest_file_it_can() {
-    let one = vec![b'x'; 64_394];
-    let some = [&[b'x'; 48][..], b"\r\n"].concat().repeat(1_196);
-    let empty = b"\r\n".repeat(11_313);
-    for text in [&one[..], &some[..59_778], &empty] {
+    let files = [(64_394, 0), (59_778, 50), (22_626, 2)].map(|(s, l)| probe_file(s, l));
+    for text in &files {
         let shown = String::from_utf8(text[..255].to_vec()).unwrap();
         check_readme_viewer(
             "notepad_largest",
@@ -1621,8 +1634,7 @@ fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
     let mut rtf = br"{\rtf1\ansi Hello\par there".to_vec();
     rtf.resize(64_394, b' ');
     rtf.push(b'}');
-    let mut lines = b"Hello".to_vec();
-    lines.extend(b"\r\n".repeat(11_313));
+    let lines = probe_file(22_627, 2);
     let cases = [
         ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &rtf),
         ("C:\\README", "README - WordPad", 6, 0x50, &rtf),
