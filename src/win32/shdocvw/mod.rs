@@ -178,10 +178,21 @@ const OLEIVERB_HIDE: i32 = -3;
 
 const VARIANT_TRUE: u16 = 0xFFFF;
 const VARIANT_FALSE: u16 = 0;
+const VT_EMPTY: u16 = 0;
+const VT_I4: u16 = 3;
 const VT_BSTR: u16 = 8;
 const VT_DISPATCH: u16 = 9;
+const VT_BOOL: u16 = 11;
 const VT_VARIANT: u16 = 12;
 const VT_BYREF: u16 = 0x4000;
+
+const DISPATCH_METHOD: u32 = 1;
+const DISPATCH_PROPERTYGET: u32 = 2;
+const DISPATCH_PROPERTYPUT: u32 = 4;
+const DISPID_UNKNOWN: u32 = 0xFFFF_FFFF;
+
+const REFRESH_TIMER_ID: u32 = 0x5742_0001;
+const WM_TIMER: u32 = 0x0113;
 
 // Task kinds for `task::SHDOCVW`.
 const K_ACTIVATE: u32 = 1;
@@ -314,8 +325,21 @@ struct WebBrowser {
     view_advise_advf: u32,
     /// Owned GDI HFONT handles persisted so save-state reload can free them.
     owned_fonts: Vec<u32>,
-    // Non-saved caches rebuilt lazily on paint.
+    /// Persisted raw HTML bytes and fetched resource bytes (scripts, images,
+    /// frames) so loading a save state reproduces the exact page without disk
+    /// I/O or drive timing drift.
+    saved_html: Option<Vec<u8>>,
+    saved_base_dir: String,
+    saved_code_page: u32,
+    saved_resources: Vec<(String, Vec<u8>)>,
+    pending_anchor: Option<String>,
+    pending_nav_url: String,
+    pending_nav_push_history: bool,
+    refresh_url: Option<String>,
+    refresh_delay_ms: u32,
+    // Non-saved caches rebuilt lazily from saved_html/saved_resources.
     doc: Option<html::Document>,
+    frame_docs: HashMap<String, html::Document>,
     layout: Option<render::Layout>,
     layout_width: i32,
     images: HashMap<String, render::DecodedImage>,
@@ -365,9 +389,19 @@ crate::state_fields!(WebBrowser {
     view_advise_sink,
     view_advise_aspects,
     view_advise_advf,
-    owned_fonts
+    owned_fonts,
+    saved_html,
+    saved_base_dir,
+    saved_code_page,
+    saved_resources,
+    pending_anchor,
+    pending_nav_url,
+    pending_nav_push_history,
+    refresh_url,
+    refresh_delay_ms
 } skip {
     doc,
+    frame_docs,
     layout,
     layout_width,
     images,
@@ -674,6 +708,20 @@ fn release_slot(cpu: &mut Cpu, slot: usize) -> Option<u32> {
     task::start(cpu, task::SHDOCVW, vars, 0)
 }
 
+// --- Additional DLL registration exports ---
+
+fn dll_register_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(S_OK)
+}
+
+fn dll_unregister_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(S_OK)
+}
+
+fn dll_install(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(S_OK)
+}
+
 // --- IDispatch ---
 
 fn dispatch_get_type_info_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -688,12 +736,434 @@ fn dispatch_get_type_info(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(E_NOTIMPL)
 }
 
-fn dispatch_get_ids_of_names(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(DISP_E_UNKNOWNNAME)
+fn read_wide_z(cpu: &mut Cpu, ptr: u32) -> String {
+    if ptr == 0 {
+        return String::new();
+    }
+    let mut units = Vec::new();
+    for i in 0..256u32 {
+        let addr = ptr.wrapping_add(i * 2);
+        if !cpu.bus.guest_probe(addr, 2, false) {
+            break;
+        }
+        let ch = cpu.bus.guest_read_16(addr);
+        if ch == 0 {
+            break;
+        }
+        units.push(ch);
+    }
+    String::from_utf16_lossy(&units)
 }
 
-fn dispatch_invoke(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(DISP_E_MEMBERNOTFOUND)
+fn wb_dispid_by_name(name: &str) -> Option<i32> {
+    Some(match name.to_ascii_lowercase().as_str() {
+        "goback" => 100,
+        "goforward" => 101,
+        "gohome" => 102,
+        "gosearch" => 103,
+        "navigate" => 104,
+        "refresh" => 105,
+        "refresh2" => 106,
+        "stop" => 107,
+        "application" => 200,
+        "parent" => 201,
+        "container" => 202,
+        "document" => 203,
+        "toplevelcontainer" => 204,
+        "type" => 205,
+        "left" => 206,
+        "top" => 207,
+        "width" => 208,
+        "height" => 209,
+        "locationname" => 210,
+        "locationurl" => 211,
+        "busy" => 212,
+        "quit" => 300,
+        "name" => 400,
+        "visible" => 402,
+        "statusbar" => 403,
+        "toolbar" => 405,
+        "menubar" => 406,
+        "fullscreen" => 407,
+        "navigate2" => 500,
+        "offline" => 550,
+        "silent" => 551,
+        "registerasbrowser" => 552,
+        "registerasdroptarget" => 553,
+        "theatermode" => 554,
+        "addressbar" => 555,
+        "resizable" => 556,
+        "hwnd" => -515,
+        "readystate" => -525,
+        _ => return None,
+    })
+}
+
+fn dispatch_get_ids_of_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let rgsz_names = args[2];
+    let c_names = args[3];
+    let rg_dispid = args[5];
+    if c_names == 0 {
+        return Some(S_OK);
+    }
+    if !writable(cpu, rg_dispid, c_names.saturating_mul(4) as usize) {
+        return Some(E_POINTER);
+    }
+    let mut all_known = true;
+    for i in 0..c_names {
+        let name_ptr = if cpu
+            .bus
+            .guest_probe(rgsz_names.wrapping_add(i * 4), 4, false)
+        {
+            cpu.bus.guest_read_32(rgsz_names.wrapping_add(i * 4))
+        } else {
+            0
+        };
+        let dispid = if i == 0 {
+            let name = read_wide_z(cpu, name_ptr);
+            wb_dispid_by_name(&name).map_or(DISPID_UNKNOWN, |id| id as u32)
+        } else {
+            DISPID_UNKNOWN
+        };
+        if dispid == DISPID_UNKNOWN {
+            all_known = false;
+        }
+        cpu.bus
+            .guest_write_32(rg_dispid.wrapping_add(i * 4), dispid);
+    }
+    Some(if all_known { S_OK } else { DISP_E_UNKNOWNNAME })
+}
+
+fn disp_arg_addr(cpu: &mut Cpu, p_disp_params: u32, index_from_left: u32) -> Option<u32> {
+    if p_disp_params == 0 || !cpu.bus.guest_probe(p_disp_params, 16, false) {
+        return None;
+    }
+    let rgvarg = cpu.bus.guest_read_32(p_disp_params);
+    let c_args = cpu.bus.guest_read_32(p_disp_params + 8);
+    if rgvarg == 0 || index_from_left >= c_args {
+        return None;
+    }
+    // DISPPARAMS::rgvarg stores arguments in reverse order.
+    let rev = c_args - 1 - index_from_left;
+    let addr = rgvarg.wrapping_add(rev * 16);
+    if cpu.bus.guest_probe(addr, 16, false) {
+        Some(addr)
+    } else {
+        None
+    }
+}
+
+fn read_variant_i32(cpu: &mut Cpu, var_ptr: u32) -> i32 {
+    if var_ptr == 0 || !cpu.bus.guest_probe(var_ptr, 16, false) {
+        return 0;
+    }
+    let vt = cpu.bus.guest_read_16(var_ptr);
+    if vt == VT_I4 || vt == 2 {
+        cpu.bus.guest_read_32(var_ptr + 8) as i32
+    } else if vt == VT_BOOL {
+        cpu.bus.guest_read_16(var_ptr + 8) as i16 as i32
+    } else if vt == (VT_BYREF | VT_I4) {
+        let p = cpu.bus.guest_read_32(var_ptr + 8);
+        if p != 0 && cpu.bus.guest_probe(p, 4, false) {
+            cpu.bus.guest_read_32(p) as i32
+        } else {
+            0
+        }
+    } else {
+        cpu.bus.guest_read_32(var_ptr + 8) as i32
+    }
+}
+
+fn write_var_result_bstr(cpu: &mut Cpu, p_var_result: u32, s: &str) -> u32 {
+    if p_var_result == 0 {
+        return S_OK;
+    }
+    if !writable(cpu, p_var_result, 16) {
+        return E_POINTER;
+    }
+    let bstr = alloc_bstr(cpu, s);
+    if bstr == 0 {
+        return E_OUTOFMEMORY;
+    }
+    cpu.bus.guest_fill(p_var_result, 16, 0);
+    cpu.bus.guest_write_16(p_var_result, VT_BSTR);
+    cpu.bus.guest_write_32(p_var_result + 8, bstr);
+    S_OK
+}
+
+fn write_var_result_i4(cpu: &mut Cpu, p_var_result: u32, v: i32) -> u32 {
+    if p_var_result == 0 {
+        return S_OK;
+    }
+    if !writable(cpu, p_var_result, 16) {
+        return E_POINTER;
+    }
+    cpu.bus.guest_fill(p_var_result, 16, 0);
+    cpu.bus.guest_write_16(p_var_result, VT_I4);
+    cpu.bus.guest_write_32(p_var_result + 8, v as u32);
+    S_OK
+}
+
+fn write_var_result_bool(cpu: &mut Cpu, p_var_result: u32, v: bool) -> u32 {
+    if p_var_result == 0 {
+        return S_OK;
+    }
+    if !writable(cpu, p_var_result, 16) {
+        return E_POINTER;
+    }
+    cpu.bus.guest_fill(p_var_result, 16, 0);
+    cpu.bus.guest_write_16(p_var_result, VT_BOOL);
+    cpu.bus.guest_write_16(
+        p_var_result + 8,
+        if v { VARIANT_TRUE } else { VARIANT_FALSE },
+    );
+    S_OK
+}
+
+fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let this = args[0];
+    let dispid = args[1] as i32;
+    let flags = args[4];
+    let p_disp_params = args[5];
+    let p_var_result = args[6];
+    let Some(slot) = lookup(cpu, this) else {
+        return Some(E_INVALIDARG);
+    };
+    let is_put = (flags & DISPATCH_PROPERTYPUT) != 0 && (flags & DISPATCH_PROPERTYGET) == 0;
+    match dispid {
+        100 => wb_go_back(cpu, &[this]),
+        101 => wb_go_forward(cpu, &[this]),
+        102 => wb_go_home(cpu, &[this]),
+        103 => wb_go_search(cpu, &[this]),
+        104 | 500 => {
+            let url = disp_arg_addr(cpu, p_disp_params, 0)
+                .and_then(|v| read_variant_string(cpu, v))
+                .unwrap_or_default();
+            navigate_to(cpu, slot, &url, true)
+        }
+        105 | 106 => wb_refresh(cpu, &[this]),
+        107 => wb_stop(cpu, &[this]),
+        200 | 201 => {
+            if p_var_result != 0 {
+                if !writable(cpu, p_var_result, 16) {
+                    return Some(E_POINTER);
+                }
+                let Some(ptr) = iface_for(cpu, slot, V_WEBBROWSER2) else {
+                    return Some(E_OUTOFMEMORY);
+                };
+                if let Some(b) = browser(cpu, slot) {
+                    b.refs += 1;
+                }
+                cpu.bus.guest_fill(p_var_result, 16, 0);
+                cpu.bus.guest_write_16(p_var_result, VT_DISPATCH);
+                cpu.bus.guest_write_32(p_var_result + 8, ptr);
+            }
+            Some(S_OK)
+        }
+        202 => {
+            if p_var_result != 0 && writable(cpu, p_var_result, 16) {
+                cpu.bus.guest_fill(p_var_result, 16, 0);
+                cpu.bus.guest_write_16(p_var_result, VT_DISPATCH);
+            }
+            Some(S_OK)
+        }
+        203 => {
+            if browser(cpu, slot).is_some_and(|b| b.ready_state == 0) {
+                if p_var_result != 0 && writable(cpu, p_var_result, 16) {
+                    cpu.bus.guest_fill(p_var_result, 16, 0);
+                    cpu.bus.guest_write_16(p_var_result, VT_DISPATCH);
+                }
+                Some(S_OK)
+            } else {
+                cpu.bus
+                    .log_string("shdocvw: IDispatch::Invoke(Document) not implemented");
+                Some(E_NOTIMPL)
+            }
+        }
+        204 => Some(write_var_result_bool(cpu, p_var_result, false)),
+        205 => {
+            if browser(cpu, slot).is_none_or(|b| b.ready_state == 0) {
+                return Some(E_FAIL);
+            }
+            Some(write_var_result_bstr(cpu, p_var_result, "HTML Document"))
+        }
+        206 => {
+            if is_put {
+                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
+                    let v = read_variant_i32(cpu, a);
+                    if let Some(b) = browser(cpu, slot) {
+                        let w = b.rect_right - b.rect_left;
+                        b.rect_left = v;
+                        b.rect_right = v + w;
+                    }
+                }
+                Some(S_OK)
+            } else {
+                let v = browser(cpu, slot).map_or(0, |b| b.rect_left);
+                Some(write_var_result_i4(cpu, p_var_result, v))
+            }
+        }
+        207 => {
+            if is_put {
+                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
+                    let v = read_variant_i32(cpu, a);
+                    if let Some(b) = browser(cpu, slot) {
+                        let h = b.rect_bottom - b.rect_top;
+                        b.rect_top = v;
+                        b.rect_bottom = v + h;
+                    }
+                }
+                Some(S_OK)
+            } else {
+                let v = browser(cpu, slot).map_or(0, |b| b.rect_top);
+                Some(write_var_result_i4(cpu, p_var_result, v))
+            }
+        }
+        208 => {
+            if is_put {
+                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
+                    let v = read_variant_i32(cpu, a);
+                    if let Some(b) = browser(cpu, slot) {
+                        b.rect_right = b.rect_left + v;
+                    }
+                }
+                Some(S_OK)
+            } else {
+                let v = browser(cpu, slot).map_or(0, |b| b.rect_right - b.rect_left);
+                Some(write_var_result_i4(cpu, p_var_result, v))
+            }
+        }
+        209 => {
+            if is_put {
+                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
+                    let v = read_variant_i32(cpu, a);
+                    if let Some(b) = browser(cpu, slot) {
+                        b.rect_bottom = b.rect_top + v;
+                    }
+                }
+                Some(S_OK)
+            } else {
+                let v = browser(cpu, slot).map_or(0, |b| b.rect_bottom - b.rect_top);
+                Some(write_var_result_i4(cpu, p_var_result, v))
+            }
+        }
+        210 => {
+            let title = browser(cpu, slot)
+                .map(|b| {
+                    if !b.title.is_empty() {
+                        b.title.clone()
+                    } else {
+                        format_location_url(&b.url)
+                    }
+                })
+                .unwrap_or_default();
+            Some(write_var_result_bstr(cpu, p_var_result, &title))
+        }
+        211 => {
+            let url = browser(cpu, slot)
+                .map(|b| format_location_url(&b.url))
+                .unwrap_or_default();
+            Some(write_var_result_bstr(cpu, p_var_result, &url))
+        }
+        212 => {
+            if browser(cpu, slot).is_none_or(|b| b.ready_state == 0) {
+                return Some(E_FAIL);
+            }
+            Some(write_var_result_bool(cpu, p_var_result, false))
+        }
+        300 => Some(E_FAIL),
+        400 => Some(write_var_result_bstr(
+            cpu,
+            p_var_result,
+            "Microsoft Web Browser Control",
+        )),
+        -515 => {
+            let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
+            if hwnd == 0 {
+                return Some(E_FAIL);
+            }
+            Some(write_var_result_i4(cpu, p_var_result, hwnd as i32))
+        }
+        -525 => {
+            let rs = browser(cpu, slot).map_or(0, |b| b.ready_state as i32);
+            Some(write_var_result_i4(cpu, p_var_result, rs))
+        }
+        402 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.visible
+        }),
+        403 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.status_bar
+        }),
+        405 => {
+            if is_put {
+                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
+                    let v = read_variant_i32(cpu, a);
+                    if let Some(b) = browser(cpu, slot) {
+                        b.tool_bar = v;
+                    }
+                }
+                Some(S_OK)
+            } else {
+                let v = browser(cpu, slot).map_or(-1, |b| b.tool_bar);
+                Some(write_var_result_i4(cpu, p_var_result, v))
+            }
+        }
+        406 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.menu_bar
+        }),
+        407 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.full_screen
+        }),
+        550 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.offline
+        }),
+        551 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.silent
+        }),
+        552 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.register_as_browser
+        }),
+        553 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.register_as_drop_target
+        }),
+        554 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.theater_mode
+        }),
+        555 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.address_bar
+        }),
+        556 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
+            &mut b.resizable
+        }),
+        _ => {
+            cpu.bus.log_string(&format!(
+                "shdocvw: IDispatch::Invoke unknown dispid {dispid} flags={flags:#x}"
+            ));
+            Some(DISP_E_MEMBERNOTFOUND)
+        }
+    }
+}
+
+fn dispatch_bool_prop(
+    cpu: &mut Cpu,
+    slot: usize,
+    is_put: bool,
+    p_disp_params: u32,
+    p_var_result: u32,
+    field: fn(&mut WebBrowser) -> &mut bool,
+) -> Option<u32> {
+    if is_put {
+        if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
+            let v = read_variant_i32(cpu, a) != 0;
+            if let Some(b) = browser(cpu, slot) {
+                *field(b) = v;
+            }
+        }
+        Some(S_OK)
+    } else {
+        let v = browser(cpu, slot).is_some_and(|b| *field(b));
+        Some(write_var_result_bool(cpu, p_var_result, v))
+    }
 }
 
 // --- IWebBrowser / IWebBrowserApp / IWebBrowser2 ---
@@ -703,6 +1173,28 @@ fn wb_noop_ok(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 fn wb_notimpl(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(E_NOTIMPL)
+}
+
+fn wb_notimpl_logged(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    cpu.bus
+        .log_string("shdocvw: unimplemented WebBrowser method called");
+    Some(E_NOTIMPL)
+}
+
+fn wb_get_document(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if !writable(cpu, args[1], 4) {
+        return Some(E_POINTER);
+    }
+    cpu.bus.guest_write_32(args[1], 0);
+    if browser(cpu, slot).is_some_and(|b| b.ready_state == 0) {
+        return Some(S_OK);
+    }
+    cpu.bus
+        .log_string("shdocvw: get_Document not implemented after navigation");
     Some(E_NOTIMPL)
 }
 
@@ -1051,7 +1543,7 @@ fn wb_get_location_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let url = browser(cpu, slot)
-        .map(|b| b.url.clone())
+        .map(|b| format_location_url(&b.url))
         .unwrap_or_default();
     let s = alloc_bstr(cpu, &url);
     if s == 0 {
@@ -1824,19 +2316,148 @@ fn cp_unadvise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // --- Navigation & Document loading ---
 
+fn split_fragment(url: &str) -> (&str, Option<&str>) {
+    match url.find('#') {
+        Some(idx) => {
+            let frag = &url[idx + 1..];
+            (&url[..idx], if frag.is_empty() { None } else { Some(frag) })
+        }
+        None => (url, None),
+    }
+}
+
+fn read_local_file(cpu: &mut Cpu, win_path: &str) -> Result<Vec<u8>, u32> {
+    let units: Vec<u16> = win_path.encode_utf16().collect();
+    let ansi = crate::dosstr::from_bytes(&super::kernel32::wide_to_ansi(cpu, &units));
+    super::kernel32::files::read_whole(cpu, &ansi)
+}
+
 fn navigate_to(cpu: &mut Cpu, slot: usize, raw_url: &str, push_history: bool) -> Option<u32> {
+    navigate_to_inner(cpu, slot, raw_url, push_history, false)
+}
+
+fn navigate_to_inner(
+    cpu: &mut Cpu,
+    slot: usize,
+    raw_url: &str,
+    push_history: bool,
+    focus_hwnd: bool,
+) -> Option<u32> {
     let base_url = browser(cpu, slot)
         .map(|b| b.url.clone())
         .unwrap_or_default();
     let resolved = resolve_url(&base_url, raw_url);
     if resolved.to_ascii_lowercase().starts_with("javascript:") {
+        if focus_hwnd && let Some(hwnd) = browser(cpu, slot).map(|b| b.hwnd).filter(|&h| h != 0) {
+            return task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0);
+        }
         return Some(S_OK);
     }
-    load_document(cpu, slot, &resolved);
 
-    let (hwnd, sinks) = {
+    // Same-document fragment navigation: scroll directly without reloading.
+    let (new_doc, new_frag) = split_fragment(&resolved);
+    let (cur_doc, _) = split_fragment(&base_url);
+    let same_doc = !cur_doc.is_empty()
+        && new_doc.eq_ignore_ascii_case(cur_doc)
+        && browser(cpu, slot).is_some_and(|b| b.doc.is_some() || b.saved_html.is_some());
+    if same_doc && let Some(frag) = new_frag {
+        let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
+        if let Some(b) = browser(cpu, slot) {
+            b.url = resolved.clone();
+            b.pending_anchor = Some(frag.to_string());
+        }
+        if hwnd != 0 {
+            ensure_layout(cpu, slot, hwnd);
+            if focus_hwnd {
+                return task::start(
+                    cpu,
+                    task::SHDOCVW,
+                    vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1],
+                    128,
+                );
+            }
+            return task::start(
+                cpu,
+                task::SHDOCVW,
+                vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1],
+                128,
+            );
+        }
+        return Some(S_OK);
+    }
+
+    let (hwnd, v2_count, sinks) = {
         let Some(b) = browser(cpu, slot) else {
             return Some(S_OK);
+        };
+        b.pending_nav_url = resolved;
+        b.pending_nav_push_history = push_history;
+        let v2: Vec<u32> = b
+            .sinks_events2
+            .iter()
+            .copied()
+            .filter(|&s| s != 0)
+            .collect();
+        let v1: Vec<u32> = b.sinks_events.iter().copied().filter(|&s| s != 0).collect();
+        let v2_count = v2.len();
+        let mut all = v2;
+        all.extend(v1);
+        (b.hwnd, v2_count, all)
+    };
+
+    if sinks.is_empty() {
+        finish_navigate(cpu, slot);
+        if hwnd == 0 {
+            return Some(S_OK);
+        }
+        if focus_hwnd {
+            // Focus first, then invalidate via K_NAV_EVENTS with 0 sinks.
+            let vars = vec![K_NAV_EVENTS, slot as u32, hwnd, 0, 0, 0, 1, 1];
+            return task::start(cpu, task::SHDOCVW, vars, 256);
+        }
+        let vars = vec![K_NAV_EVENTS, slot as u32, hwnd, 0, 0, 0, 1, 0];
+        return task::start(cpu, task::SHDOCVW, vars, 256);
+    }
+
+    // K_NAV_EVENTS layout:
+    // var(1)=slot, var(2)=hwnd, var(3)=phase, var(4)=prev_bstr,
+    // var(5)=v2_count, var(6)=loaded_flag (0=before_nav, 1=post_nav),
+    // var(7)=focus_first, var(8..)=sinks (v2 then v1).
+    let mut vars = vec![
+        K_NAV_EVENTS,
+        slot as u32,
+        hwnd,
+        0,
+        0,
+        v2_count as u32,
+        0,
+        focus_hwnd as u32,
+    ];
+    vars.extend(sinks);
+    task::start(cpu, task::SHDOCVW, vars, 256)
+}
+
+fn finish_navigate(cpu: &mut Cpu, slot: usize) {
+    let (resolved, push_history, hwnd) = match browser(cpu, slot) {
+        Some(b) => (
+            b.pending_nav_url.clone(),
+            b.pending_nav_push_history,
+            b.hwnd,
+        ),
+        None => return,
+    };
+    if hwnd != 0 {
+        user32::message::kill_timer(cpu, &[hwnd, REFRESH_TIMER_ID]);
+    }
+    let (doc_url, frag) = split_fragment(&resolved);
+    let doc_url = doc_url.to_string();
+    let frag = frag.map(String::from);
+
+    load_document(cpu, slot, &doc_url);
+
+    let refresh_info = {
+        let Some(b) = browser(cpu, slot) else {
+            return;
         };
         if push_history {
             if !b.history.is_empty() && b.history_pos + 1 < b.history.len() {
@@ -1852,6 +2473,7 @@ fn navigate_to(cpu: &mut Cpu, slot: usize, raw_url: &str, push_history: bool) ->
             }
         }
         b.url = resolved;
+        b.pending_anchor = frag;
         b.ready_state = 4; // READYSTATE_COMPLETE
         b.scroll_x = 0;
         b.scroll_y = 0;
@@ -1859,35 +2481,37 @@ fn navigate_to(cpu: &mut Cpu, slot: usize, raw_url: &str, push_history: bool) ->
         b.layout_width = 0;
         b.last_vscroll = None;
         b.last_hscroll = None;
-        let sinks: Vec<u32> = b
-            .sinks_events2
-            .iter()
-            .copied()
-            .filter(|&s| s != 0)
-            .collect();
-        (b.hwnd, sinks)
+        if let Some((secs, target)) = b.doc.as_ref().and_then(|d| d.refresh.clone()) {
+            let ms = secs.min(3600).saturating_mul(1000).max(50);
+            b.refresh_url = Some(if target.is_empty() {
+                b.url.clone()
+            } else {
+                target
+            });
+            b.refresh_delay_ms = ms;
+            Some(ms)
+        } else {
+            b.refresh_url = None;
+            b.refresh_delay_ms = 0;
+            None
+        }
     };
 
-    if hwnd == 0 && sinks.is_empty() {
-        return Some(S_OK);
+    if hwnd != 0
+        && let Some(ms) = refresh_info
+    {
+        user32::message::set_timer(cpu, &[hwnd, REFRESH_TIMER_ID, ms, 0]);
     }
-    let mut vars = vec![K_NAV_EVENTS, slot as u32, hwnd, 0, 0];
-    vars.extend(sinks);
-    task::start(cpu, task::SHDOCVW, vars, 256)
 }
 
 fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
     let lower = url.to_ascii_lowercase();
-    let (doc, base_dir) = if url.is_empty() || lower == "about:blank" {
+    let default_cp = super::nls::ansi(cpu);
+    let mut saved_resources: Vec<(String, Vec<u8>)> = Vec::new();
+    let (raw_html, base_dir): (Vec<u8>, String) = if url.is_empty() || lower == "about:blank" {
         (
-            html::Document {
-                body_bgcolor: html::rgb(255, 255, 255),
-                text_color: html::rgb(0, 0, 0),
-                link_color: html::rgb(0, 0, 238),
-                link_underline: true,
-                ..html::Document::default()
-            },
-            None,
+            b"<html><body bgcolor=\"#ffffff\"></body></html>".to_vec(),
+            String::new(),
         )
     } else if lower.starts_with("javascript:") {
         return;
@@ -1906,35 +2530,96 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
             ),
             escape_html(url)
         );
-        (html::parse(&page, |_| None), None)
+        (page.into_bytes(), String::new())
     } else {
         let win_path = url_to_win_path(url);
         let dir = parent_dir(&win_path);
-        match super::kernel32::files::read_whole(cpu, &win_path) {
-            Ok(bytes) => {
-                let text = html::decode_bytes(&bytes);
-                let doc = html::parse(&text, |src| {
-                    let script_path = resolve_local_path(&dir, src);
-                    super::kernel32::files::read_whole(cpu, &script_path)
-                        .ok()
-                        .map(|b| html::decode_bytes(&b))
-                });
-                (doc, Some(dir))
-            }
+        match read_local_file(cpu, &win_path) {
+            Ok(bytes) => (bytes, dir),
             Err(_) => {
                 let page = format!(
                     "<html><body bgcolor=\"#ffffff\"><font face=\"Arial\" size=\"2\">\
                      Cannot open: {}</font></body></html>",
                     escape_html(&win_path)
                 );
-                (html::parse(&page, |_| None), None)
+                (page.into_bytes(), String::new())
             }
         }
     };
 
+    // Parse with disk loading for external scripts, recording fetched bytes so
+    // save-state restore never touches the disk.
+    let (text, doc_cp, doc_charset) = html::decode_bytes_cp(&raw_html, default_cp);
+    let mut doc = html::parse(&text, |src| {
+        if base_dir.is_empty() {
+            return None;
+        }
+        let script_path = resolve_local_path(&base_dir, src);
+        let key = format!("script:{}", script_path.to_ascii_lowercase());
+        if let Some((_, existing)) = saved_resources.iter().find(|(k, _)| *k == key) {
+            return Some(html::decode_bytes_cp(existing, default_cp).0);
+        }
+        let bytes = read_local_file(cpu, &script_path).ok()?;
+        let decoded = html::decode_bytes_cp(&bytes, default_cp).0;
+        saved_resources.push((key, bytes));
+        Some(decoded)
+    });
+    doc.code_page = doc_cp;
+    doc.charset = doc_charset;
+
+    // Load any <frame src="..."> documents referenced by a <frameset>.
+    let mut frame_docs = HashMap::new();
+    if let Some(fs) = render::find_frameset(&doc.nodes) {
+        let mut frame_srcs = Vec::new();
+        collect_frame_srcs(&fs.children, &mut frame_srcs);
+        for fsrc in frame_srcs {
+            let fkey = fsrc.to_ascii_lowercase();
+            if frame_docs.contains_key(&fkey) || base_dir.is_empty() {
+                continue;
+            }
+            let fpath = resolve_local_path(&base_dir, &fsrc);
+            if let Ok(fbytes) = read_local_file(cpu, &fpath) {
+                let fdir = parent_dir(&fpath);
+                saved_resources.push((format!("frame:{fkey}"), fbytes.clone()));
+                let (ftext, fcp, fcs) = html::decode_bytes_cp(&fbytes, default_cp);
+                let mut fdoc = html::parse(&ftext, |ssrc| {
+                    let sp = resolve_local_path(&fdir, ssrc);
+                    let skey = format!("script:{}", sp.to_ascii_lowercase());
+                    if let Some((_, existing)) = saved_resources.iter().find(|(k, _)| *k == skey) {
+                        return Some(html::decode_bytes_cp(existing, default_cp).0);
+                    }
+                    let sb = read_local_file(cpu, &sp).ok()?;
+                    let sd = html::decode_bytes_cp(&sb, default_cp).0;
+                    saved_resources.push((skey, sb));
+                    Some(sd)
+                });
+                fdoc.code_page = fcp;
+                fdoc.charset = fcs;
+                // Preload frame images as well.
+                let mut frefs = Vec::new();
+                if let Some(bg) = &fdoc.body_background {
+                    frefs.push(bg.clone());
+                }
+                collect_image_refs(&fdoc.nodes, &mut frefs);
+                for isrc in frefs {
+                    let ikey = isrc.to_ascii_lowercase();
+                    let rkey = format!("img:{ikey}");
+                    if saved_resources.iter().any(|(k, _)| *k == rkey) {
+                        continue;
+                    }
+                    let ipath = resolve_local_path(&fdir, &isrc);
+                    if let Ok(ibytes) = read_local_file(cpu, &ipath) {
+                        saved_resources.push((rkey, ibytes));
+                    }
+                }
+                frame_docs.insert(fkey, fdoc);
+            }
+        }
+    }
+
     // Preload all referenced images in deterministic document order.
     let mut images = HashMap::new();
-    if let Some(dir) = base_dir {
+    if !base_dir.is_empty() {
         let mut refs = Vec::new();
         if let Some(bg) = &doc.body_background {
             refs.push(bg.clone());
@@ -1945,15 +2630,119 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
             if images.contains_key(&key) {
                 continue;
             }
-            let img_path = resolve_local_path(&dir, &src);
-            if let Ok(bytes) = super::kernel32::files::read_whole(cpu, &img_path)
-                && let Some(decoded) = render::decode_image(&bytes)
-            {
-                images.insert(key, decoded);
+            let img_path = resolve_local_path(&base_dir, &src);
+            if let Ok(bytes) = read_local_file(cpu, &img_path) {
+                if let Some(decoded) = render::decode_image(&bytes) {
+                    images.insert(key.clone(), decoded);
+                }
+                saved_resources.push((format!("img:{key}"), bytes));
+            }
+        }
+    }
+    // Also decode any frame images recorded in saved_resources.
+    for (rkey, bytes) in &saved_resources {
+        if let Some(ikey) = rkey.strip_prefix("img:")
+            && !images.contains_key(ikey)
+            && let Some(decoded) = render::decode_image(bytes)
+        {
+            images.insert(ikey.to_string(), decoded);
+        }
+    }
+
+    clear_owned_fonts(cpu, slot);
+
+    if let Some(b) = browser(cpu, slot) {
+        b.title = doc.title.clone();
+        b.saved_html = Some(raw_html);
+        b.saved_base_dir = base_dir;
+        b.saved_code_page = default_cp.number();
+        b.saved_resources = saved_resources;
+        b.doc = Some(doc);
+        b.frame_docs = frame_docs;
+        b.images = images;
+        b.layout = None;
+        b.layout_width = 0;
+    }
+}
+
+/// Rebuild `doc`, `frame_docs`, and `images` solely from persisted save-state
+/// bytes (zero disk I/O).
+fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
+    let (raw_html, base_dir, cp_num, resources) = match browser(cpu, slot) {
+        Some(b) => match &b.saved_html {
+            Some(h) => (
+                h.clone(),
+                b.saved_base_dir.clone(),
+                b.saved_code_page,
+                b.saved_resources.clone(),
+            ),
+            None => return,
+        },
+        None => return,
+    };
+    let default_cp =
+        super::nls::CodePage::by_number(cp_num).unwrap_or_else(|| super::nls::ansi(cpu));
+    let find_res = |key: &str| -> Option<&[u8]> {
+        resources
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_slice())
+    };
+    let (text, doc_cp, doc_charset) = html::decode_bytes_cp(&raw_html, default_cp);
+    let mut doc = html::parse(&text, |src| {
+        if base_dir.is_empty() {
+            return None;
+        }
+        let sp = resolve_local_path(&base_dir, src);
+        let key = format!("script:{}", sp.to_ascii_lowercase());
+        find_res(&key).map(|b| html::decode_bytes_cp(b, default_cp).0)
+    });
+    doc.code_page = doc_cp;
+    doc.charset = doc_charset;
+
+    let mut frame_docs = HashMap::new();
+    if let Some(fs) = render::find_frameset(&doc.nodes) {
+        let mut frame_srcs = Vec::new();
+        collect_frame_srcs(&fs.children, &mut frame_srcs);
+        for fsrc in frame_srcs {
+            let fkey = fsrc.to_ascii_lowercase();
+            if let Some(fbytes) = find_res(&format!("frame:{fkey}")) {
+                let fpath = resolve_local_path(&base_dir, &fsrc);
+                let fdir = parent_dir(&fpath);
+                let (ftext, fcp, fcs) = html::decode_bytes_cp(fbytes, default_cp);
+                let mut fdoc = html::parse(&ftext, |ssrc| {
+                    let sp = resolve_local_path(&fdir, ssrc);
+                    let skey = format!("script:{}", sp.to_ascii_lowercase());
+                    find_res(&skey).map(|b| html::decode_bytes_cp(b, default_cp).0)
+                });
+                fdoc.code_page = fcp;
+                fdoc.charset = fcs;
+                frame_docs.insert(fkey, fdoc);
             }
         }
     }
 
+    let mut images = HashMap::new();
+    for (rkey, bytes) in &resources {
+        if let Some(ikey) = rkey.strip_prefix("img:")
+            && let Some(decoded) = render::decode_image(bytes)
+        {
+            images.insert(ikey.to_string(), decoded);
+        }
+    }
+
+    clear_owned_fonts(cpu, slot);
+
+    if let Some(b) = browser(cpu, slot) {
+        b.doc = Some(doc);
+        b.frame_docs = frame_docs;
+        b.images = images;
+        b.layout = None;
+        b.layout_width = 0;
+    }
+}
+
+fn clear_owned_fonts(cpu: &mut Cpu, slot: usize) {
     let old_fonts = browser(cpu, slot)
         .map(|b| {
             b.fonts.clear();
@@ -1965,14 +2754,180 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
             gdi32::delete_object(cpu, &[fh]);
         }
     }
+}
 
-    if let Some(b) = browser(cpu, slot) {
-        b.title = doc.title.clone();
-        b.doc = Some(doc);
-        b.images = images;
-        b.layout = None;
-        b.layout_width = 0;
+fn collect_frame_srcs(nodes: &[html::Node], out: &mut Vec<String>) {
+    for n in nodes {
+        if let html::Node::Element(el) = n {
+            if el.tag == "frame"
+                && let Some(src) = el.attr("src")
+                && !src.is_empty()
+            {
+                out.push(src.to_string());
+            } else if el.tag == "frameset" {
+                collect_frame_srcs(&el.children, out);
+            }
+        }
     }
+}
+
+/// Lay out either a `<frameset>` document or a normal HTML document.
+#[allow(clippy::too_many_arguments)]
+fn layout_browser_doc(
+    cpu: &mut Cpu,
+    hdc: u32,
+    doc: &html::Document,
+    frame_docs: &HashMap<String, html::Document>,
+    images: &HashMap<String, render::DecodedImage>,
+    fonts: &mut HashMap<render::FontSpec, u32>,
+    vw: i32,
+    vh: i32,
+) -> render::Layout {
+    if let Some(fs) = render::find_frameset(&doc.nodes) {
+        let mut combined = render::Layout {
+            width: vw.max(1),
+            height: vh.max(1),
+            ..render::Layout::default()
+        };
+        layout_frameset_rec(
+            cpu,
+            hdc,
+            fs,
+            frame_docs,
+            images,
+            fonts,
+            Rect::sized(0, 0, vw.max(1), vh.max(1)),
+            &mut combined,
+            0,
+        );
+        return combined;
+    }
+    render::layout_document(cpu, hdc, doc, images, fonts, vw)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn layout_frameset_rec(
+    cpu: &mut Cpu,
+    hdc: u32,
+    fs: &html::Element,
+    frame_docs: &HashMap<String, html::Document>,
+    images: &HashMap<String, render::DecodedImage>,
+    fonts: &mut HashMap<render::FontSpec, u32>,
+    area: Rect,
+    out: &mut render::Layout,
+    depth: usize,
+) {
+    if depth > 8 {
+        return;
+    }
+    let children: Vec<&html::Element> = fs
+        .children
+        .iter()
+        .filter_map(|n| match n {
+            html::Node::Element(e) if matches!(e.tag.as_str(), "frame" | "frameset") => Some(e),
+            _ => None,
+        })
+        .collect();
+    if children.is_empty() {
+        return;
+    }
+    let is_cols = fs.attr("cols").is_some();
+    let spec = fs.attr("cols").or_else(|| fs.attr("rows")).unwrap_or("*");
+    let total = if is_cols { area.width() } else { area.height() };
+    let sizes = render::parse_frame_sizes(spec, total);
+    let mut offset = 0i32;
+    for (i, child) in children.iter().enumerate() {
+        let sz = *sizes.get(i).unwrap_or(&total);
+        let sub_rect = if is_cols {
+            Rect::sized(area.left + offset, area.top, sz, area.height())
+        } else {
+            Rect::sized(area.left, area.top + offset, area.width(), sz)
+        };
+        offset += sz;
+        if child.tag == "frameset" {
+            layout_frameset_rec(
+                cpu,
+                hdc,
+                child,
+                frame_docs,
+                images,
+                fonts,
+                sub_rect,
+                out,
+                depth + 1,
+            );
+        } else if let Some(src) = child.attr("src")
+            && let Some(fdoc) = frame_docs.get(&src.to_ascii_lowercase())
+        {
+            out.items.push(render::DrawItem::FillRect {
+                x: sub_rect.left,
+                y: sub_rect.top,
+                w: sub_rect.width(),
+                h: sub_rect.height(),
+                color: fdoc.body_bgcolor,
+            });
+            let sub_layout =
+                render::layout_document(cpu, hdc, fdoc, images, fonts, sub_rect.width());
+            let shifted = render::shift_layout(&sub_layout, sub_rect.left, sub_rect.top);
+            out.width = out.width.max(sub_rect.left + sub_layout.width);
+            out.height = out.height.max(sub_rect.top + sub_layout.height);
+            out.items.extend(shifted.items);
+            out.links.extend(shifted.links);
+            out.anchors.extend(shifted.anchors);
+        }
+    }
+}
+
+/// Ensure `b.doc` and `b.layout` are up to date for `hwnd` before handling
+/// scroll, keyboard, or mouse input (so restored save states and resized
+/// windows never clamp scroll positions to 0 or miss clicks).
+fn ensure_layout(cpu: &mut Cpu, slot: usize, hwnd: u32) {
+    let need_doc = browser(cpu, slot).is_some_and(|b| b.doc.is_none() && b.saved_html.is_some());
+    if need_doc {
+        rebuild_from_saved(cpu, slot);
+    }
+    let (vw, vh) = client_size(cpu, hwnd);
+    if vw <= 0 {
+        return;
+    }
+    let need_layout = browser(cpu, slot)
+        .is_some_and(|b| b.doc.is_some() && (b.layout.is_none() || b.layout_width != vw));
+    if !need_layout {
+        return;
+    }
+    let hdc = user32::paint::get_dc(cpu, &[hwnd]).unwrap_or(0);
+    if hdc == 0 {
+        return;
+    }
+    let taken = browser(cpu, slot).map(|b| {
+        (
+            std::mem::take(&mut b.doc),
+            std::mem::take(&mut b.frame_docs),
+            std::mem::take(&mut b.images),
+            std::mem::take(&mut b.fonts),
+            b.pending_anchor.take(),
+        )
+    });
+    if let Some((Some(doc), frame_docs, images, mut fonts, pending_anchor)) = taken {
+        let layout = layout_browser_doc(cpu, hdc, &doc, &frame_docs, &images, &mut fonts, vw, vh);
+        let anchor_y = pending_anchor.as_deref().and_then(|a| layout.anchor_y(a));
+        let mut owned: Vec<u32> = fonts.values().copied().collect();
+        owned.sort_unstable();
+        if let Some(b) = browser(cpu, slot) {
+            if let Some(ay) = anchor_y {
+                let max_y = (layout.height - vh).max(0);
+                b.scroll_y = ay.clamp(0, max_y);
+            }
+            b.doc = Some(doc);
+            b.frame_docs = frame_docs;
+            b.images = images;
+            b.fonts = fonts;
+            b.owned_fonts = owned;
+            b.layout = Some(layout);
+            b.layout_width = vw;
+        }
+    }
+    user32::paint::release_dc(cpu, &[hwnd, hdc]);
 }
 
 fn collect_image_refs(nodes: &[html::Node], out: &mut Vec<String>) {
@@ -2000,7 +2955,7 @@ fn escape_html(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// Resolve `href` relative to `base_url`.
+/// Resolve `href` relative to `base_url`, preserving `#fragment`.
 pub(crate) fn resolve_url(base_url: &str, href: &str) -> String {
     let trimmed = href.trim();
     if trimmed.is_empty() {
@@ -2018,14 +2973,81 @@ pub(crate) fn resolve_url(base_url: &str, href: &str) -> String {
     {
         return trimmed.to_string();
     }
-    // Strip `#fragment` from relative local navigation.
-    let no_frag = trimmed.split('#').next().unwrap_or(trimmed);
+    let (no_frag, frag) = split_fragment(trimmed);
     if no_frag.is_empty() {
-        return base_url.to_string();
+        let (base_doc, _) = split_fragment(base_url);
+        return match frag {
+            Some(f) => format!("{base_doc}#{f}"),
+            None => base_url.to_string(),
+        };
     }
     let base_win = url_to_win_path(base_url);
     let dir = parent_dir(&base_win);
-    resolve_local_path(&dir, no_frag)
+    let resolved_path = resolve_local_path(&dir, no_frag);
+    match frag {
+        Some(f) => format!("{resolved_path}#{f}"),
+        None => resolved_path,
+    }
+}
+
+/// Format a stored URL or Windows local path as an Internet Explorer
+/// `LocationURL` (`file:///C:/...` for local drive paths).
+pub(crate) fn format_location_url(url: &str) -> String {
+    if url.is_empty() {
+        return String::new();
+    }
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("http:")
+        || lower.starts_with("https:")
+        || lower.starts_with("ftp:")
+        || lower.starts_with("about:")
+        || lower.starts_with("file:")
+        || lower.starts_with("mailto:")
+        || lower.starts_with("javascript:")
+    {
+        return url.to_string();
+    }
+    if url.len() >= 2 && url.as_bytes()[1] == b':' {
+        let (path_part, frag) = split_fragment(url);
+        let mut out = String::from("file:///");
+        for (i, ch) in path_part.chars().enumerate() {
+            if ch == '\\' {
+                out.push('/');
+            } else if i == 1 && ch == ':' {
+                out.push(':');
+            } else if ch.is_ascii_alphanumeric()
+                || matches!(
+                    ch,
+                    '/' | '-'
+                        | '_'
+                        | '.'
+                        | '~'
+                        | '!'
+                        | '$'
+                        | '&'
+                        | '('
+                        | ')'
+                        | '+'
+                        | ','
+                        | ';'
+                        | '='
+                )
+            {
+                out.push(ch);
+            } else {
+                let mut buf = [0u8; 4];
+                for &b in ch.encode_utf8(&mut buf).as_bytes() {
+                    out.push_str(&format!("%{b:02X}"));
+                }
+            }
+        }
+        if let Some(f) = frag {
+            out.push('#');
+            out.push_str(f);
+        }
+        return out;
+    }
+    url.to_string()
 }
 
 fn url_to_win_path(url: &str) -> String {
@@ -2085,7 +3107,11 @@ fn parent_dir(path: &str) -> String {
 }
 
 pub(crate) fn resolve_local_path(base_dir: &str, rel: &str) -> String {
-    let rel = rel.trim().split('#').next().unwrap_or("");
+    let trimmed = rel.trim();
+    if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("file:") {
+        return url_to_win_path(trimmed);
+    }
+    let rel = trimmed.split('#').next().unwrap_or("");
     let rel = rel.split('?').next().unwrap_or("");
     let rel = percent_decode(rel);
     if rel.len() >= 2 && rel.as_bytes()[1] == b':' {
@@ -2145,12 +3171,26 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_CREATE => Some(0),
         WM_ERASEBKGND => Some(1),
         WM_DESTROY => {
+            user32::message::kill_timer(cpu, &[hwnd, REFRESH_TIMER_ID]);
             if let Some(slot) = browser_by_hwnd(cpu, hwnd)
                 && let Some(b) = browser(cpu, slot)
             {
                 b.hwnd = 0;
             }
             Some(0)
+        }
+        WM_TIMER => {
+            if wp == REFRESH_TIMER_ID
+                && let Some(slot) = browser_by_hwnd(cpu, hwnd)
+            {
+                user32::message::kill_timer(cpu, &[hwnd, REFRESH_TIMER_ID]);
+                let target = browser(cpu, slot).and_then(|b| b.refresh_url.take());
+                if let Some(url) = target {
+                    return navigate_to(cpu, slot, &url, true);
+                }
+                return Some(0);
+            }
+            defwnd::def_window_proc(cpu, args)
         }
         WM_PAINT => {
             let Some(slot) = browser_by_hwnd(cpu, hwnd) else {
@@ -2173,6 +3213,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let Some(slot) = browser_by_hwnd(cpu, hwnd) else {
                 return Some(0);
             };
+            ensure_layout(cpu, slot, hwnd);
             let (_, vh) = client_size(cpu, hwnd);
             let Some(b) = browser(cpu, slot) else {
                 return Some(0);
@@ -2202,6 +3243,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let Some(slot) = browser_by_hwnd(cpu, hwnd) else {
                 return Some(0);
             };
+            ensure_layout(cpu, slot, hwnd);
             let (vw, _) = client_size(cpu, hwnd);
             let Some(b) = browser(cpu, slot) else {
                 return Some(0);
@@ -2231,6 +3273,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let Some(slot) = browser_by_hwnd(cpu, hwnd) else {
                 return Some(0);
             };
+            ensure_layout(cpu, slot, hwnd);
             let (_, vh) = client_size(cpu, hwnd);
             let delta = (wp >> 16) as i16 as i32;
             let Some(b) = browser(cpu, slot) else {
@@ -2249,6 +3292,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let Some(slot) = browser_by_hwnd(cpu, hwnd) else {
                 return defwnd::def_window_proc(cpu, args);
             };
+            ensure_layout(cpu, slot, hwnd);
             let (vw, vh) = client_size(cpu, hwnd);
             if wp == VK_BACK {
                 let target = {
@@ -2294,6 +3338,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if lp & 0xFFFF == HTCLIENT
                 && let Some(slot) = browser_by_hwnd(cpu, hwnd)
             {
+                ensure_layout(cpu, slot, hwnd);
                 let at = user32::user(cpu).input.cursor;
                 let origin = user32::user(cpu).screen_client(hwnd);
                 let over_link = browser(cpu, slot).is_some_and(|b| {
@@ -2317,6 +3362,7 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let Some(slot) = browser_by_hwnd(cpu, hwnd) else {
                 return Some(0);
             };
+            ensure_layout(cpu, slot, hwnd);
             let x = (lp & 0xFFFF) as i16 as i32;
             let y = (lp >> 16) as i16 as i32;
             let href = browser(cpu, slot).and_then(|b| {
@@ -2326,7 +3372,9 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     .map(|l| l.href.clone())
             });
             if let Some(href) = href {
-                return navigate_to(cpu, slot, &href, true);
+                // Focus the browser child window before navigating so the
+                // mouse wheel and arrow keys scroll the new page immediately.
+                return navigate_to_inner(cpu, slot, &href, true, true);
             }
             // Focus the browser child window so arrow/PageUp/PageDown keys work.
             task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0)
@@ -2763,12 +3811,11 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let hdc = value;
             if hdc != 0 {
                 // After loading a save state, rebuild skipped doc/image caches
-                // lazily from the persisted URL while keeping scroll position.
-                let reload_url = browser(cpu, slot)
-                    .filter(|b| b.doc.is_none() && !b.url.is_empty())
-                    .map(|b| b.url.clone());
-                if let Some(url) = reload_url {
-                    load_document(cpu, slot, &url);
+                // from the persisted HTML/resource bytes (no disk I/O).
+                let need_rebuild =
+                    browser(cpu, slot).is_some_and(|b| b.doc.is_none() && b.saved_html.is_some());
+                if need_rebuild {
+                    rebuild_from_saved(cpu, slot);
                 }
                 let (vw, vh) = client_size(cpu, hwnd);
                 // Temporarily take caches so we can pass `&mut Cpu` cleanly.
@@ -2776,9 +3823,11 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     let needs_layout = b.layout.is_none() || b.layout_width != vw;
                     (
                         std::mem::take(&mut b.doc),
+                        std::mem::take(&mut b.frame_docs),
                         std::mem::take(&mut b.images),
                         std::mem::take(&mut b.fonts),
                         std::mem::take(&mut b.layout),
+                        b.pending_anchor.take(),
                         needs_layout,
                         b.scroll_x,
                         b.scroll_y,
@@ -2786,20 +3835,34 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 });
                 if let Some((
                     Some(doc),
+                    frame_docs,
                     images,
                     mut fonts,
                     mut layout,
+                    pending_anchor,
                     needs_layout,
                     mut sx,
                     mut sy,
                 )) = taken
                 {
                     if needs_layout {
-                        layout = Some(render::layout_document(
-                            cpu, hdc, &doc, &images, &mut fonts, vw,
+                        layout = Some(layout_browser_doc(
+                            cpu,
+                            hdc,
+                            &doc,
+                            &frame_docs,
+                            &images,
+                            &mut fonts,
+                            vw,
+                            vh,
                         ));
                     }
                     if let Some(ref l) = layout {
+                        if let Some(ref anchor) = pending_anchor
+                            && let Some(ay) = l.anchor_y(anchor)
+                        {
+                            sy = ay;
+                        }
                         let max_x = (l.width - vw).max(0);
                         let max_y = (l.height - vh).max(0);
                         sx = sx.clamp(0, max_x);
@@ -2823,6 +3886,7 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     owned.sort_unstable();
                     if let Some(b) = browser(cpu, slot) {
                         b.doc = Some(doc);
+                        b.frame_docs = frame_docs;
                         b.images = images;
                         b.fonts = fonts;
                         b.owned_fonts = owned;
@@ -2831,7 +3895,7 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         b.scroll_x = sx;
                         b.scroll_y = sy;
                     }
-                } else if let Some((_, images, fonts, layout, _, _, _)) = taken {
+                } else if let Some((_, frame_docs, images, fonts, layout, _, _, _, _)) = taken {
                     // Empty browser: fill white.
                     if let Some(brush) = gdi32::create_solid_brush(cpu, &[html::rgb(255, 255, 255)])
                     {
@@ -2839,6 +3903,7 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         gdi32::delete_object(cpu, &[brush]);
                     }
                     if let Some(b) = browser(cpu, slot) {
+                        b.frame_docs = frame_docs;
                         b.images = images;
                         b.fonts = fonts;
                         b.layout = layout;
@@ -2970,68 +4035,274 @@ fn release_list_step(cpu: &mut Cpu, t: &mut Task) -> Next {
 fn nav_events_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let slot = t.var(1) as usize;
     let hwnd = t.var(2);
+    let v2_count = t.var(5) as usize;
     // Free the BSTR allocated for the previous Invoke call.
     let prev_bstr = t.var(4);
     if prev_bstr != 0 {
         oleaut32::free_bstr(cpu, prev_bstr);
         t.set(4, 0);
     }
-    // Step 0: invalidate window first so it repaints the new page.
-    if t.step == 0 && hwnd != 0 {
-        return Next::call(user32_fn(cpu, "InvalidateRect"), &[hwnd, 0, 1], 1);
+
+    // Focus first if requested (e.g. clicking a link in WM_LBUTTONDOWN).
+    if t.var(7) != 0 && hwnd != 0 {
+        t.set(7, 0);
+        return Next::call(user32_fn(cpu, "SetFocus"), &[hwnd], t.step);
     }
-    // Fire NavigateComplete2 (252) and DocumentComplete (259) to live sinks.
-    let sink_count = t.vars.len().saturating_sub(5);
+
+    let total_sinks = t.vars.len().saturating_sub(8);
+    let v1_count = total_sinks.saturating_sub(v2_count);
+
+    // Stage 0: BeforeNavigate2 (V2) / BeforeNavigate (V1), honouring Cancel.
+    if t.var(6) == 0 {
+        if t.step == 1 {
+            let cancel = cpu.bus.guest_read_16(t.scratch + S_BUF + 200);
+            if cancel != 0 {
+                return Next::Done(S_OK);
+            }
+        }
+        loop {
+            let idx = t.var(3) as usize;
+            if idx >= total_sinks {
+                // Not cancelled: perform the navigation and switch to stage 1.
+                finish_navigate(cpu, slot);
+                t.set(6, 1);
+                t.set(3, 0);
+                break;
+            }
+            t.set(3, (idx + 1) as u32);
+            let sink = t.var(8 + idx);
+            let is_v2 = idx < v2_count;
+            let still_advised = browser(cpu, slot).is_some_and(|b| {
+                if is_v2 {
+                    b.sinks_events2.contains(&sink)
+                } else {
+                    b.sinks_events.contains(&sink)
+                }
+            });
+            if !still_advised {
+                continue;
+            }
+            let Some(invoke) = ole32::method(cpu, sink, 6) else {
+                continue;
+            };
+            let url = browser(cpu, slot)
+                .map(|b| format_location_url(&b.pending_nav_url))
+                .unwrap_or_default();
+            let bstr = alloc_bstr(cpu, &url);
+            t.set(4, bstr);
+            let base = t.scratch + S_BUF;
+            cpu.bus.guest_fill(base, 224, 0);
+            let cancel_ptr = base + 200;
+            let dp_at = base + 160;
+            let iid_null = base + 176;
+            if is_v2 {
+                let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
+                    return Next::Done(S_OK);
+                };
+                // url_var at base+112, empty_var at base+128.
+                let url_var = base + 112;
+                let empty_var = base + 128;
+                cpu.bus.guest_write_16(url_var, VT_BSTR);
+                cpu.bus.guest_write_32(url_var + 8, bstr);
+                cpu.bus.guest_write_16(empty_var, VT_EMPTY);
+                // 7 args in reverse order:
+                // [0]=Cancel, [1]=Headers, [2]=PostData, [3]=TargetFrameName,
+                // [4]=Flags, [5]=URL, [6]=pDisp.
+                cpu.bus.guest_write_16(base, VT_BYREF | VT_BOOL);
+                cpu.bus.guest_write_32(base + 8, cancel_ptr);
+                for slot_i in 1..=4u32 {
+                    cpu.bus
+                        .guest_write_16(base + slot_i * 16, VT_BYREF | VT_VARIANT);
+                    cpu.bus.guest_write_32(base + slot_i * 16 + 8, empty_var);
+                }
+                cpu.bus.guest_write_16(base + 5 * 16, VT_BYREF | VT_VARIANT);
+                cpu.bus.guest_write_32(base + 5 * 16 + 8, url_var);
+                cpu.bus.guest_write_16(base + 6 * 16, VT_DISPATCH);
+                cpu.bus.guest_write_32(base + 6 * 16 + 8, wb_disp);
+                cpu.bus.guest_write_32(dp_at, base);
+                cpu.bus.guest_write_32(dp_at + 8, 7);
+                return Next::call(
+                    invoke,
+                    &[sink, 250, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    1,
+                );
+            } else {
+                // V1 BeforeNavigate (100): 6 args in reverse order:
+                // [0]=Cancel, [1]=Headers(BSTR), [2]=PostData(VARIANT*),
+                // [3]=TargetFrameName(BSTR), [4]=Flags(I4), [5]=URL(BSTR).
+                let empty_var = base + 128;
+                cpu.bus.guest_write_16(empty_var, VT_EMPTY);
+                cpu.bus.guest_write_16(base, VT_BYREF | VT_BOOL);
+                cpu.bus.guest_write_32(base + 8, cancel_ptr);
+                cpu.bus.guest_write_16(base + 16, VT_BSTR);
+                cpu.bus.guest_write_16(base + 32, VT_BYREF | VT_VARIANT);
+                cpu.bus.guest_write_32(base + 32 + 8, empty_var);
+                cpu.bus.guest_write_16(base + 48, VT_BSTR);
+                cpu.bus.guest_write_16(base + 64, VT_I4);
+                cpu.bus.guest_write_16(base + 80, VT_BSTR);
+                cpu.bus.guest_write_32(base + 80 + 8, bstr);
+                cpu.bus.guest_write_32(dp_at, base);
+                cpu.bus.guest_write_32(dp_at + 8, 6);
+                return Next::call(
+                    invoke,
+                    &[sink, 100, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    1,
+                );
+            }
+        }
+    }
+
+    // Stage 1: invalidate window once, then fire post-navigation events.
+    if t.step < 2 && hwnd != 0 {
+        return Next::call(user32_fn(cpu, "InvalidateRect"), &[hwnd, 0, 1], 2);
+    }
+
+    // 7 events per V2 sink, 6 events per V1 sink.
+    let v2_total_phases = v2_count * 7;
+    let total_phases = v2_total_phases + v1_count * 6;
     loop {
         let phase = t.var(3) as usize;
-        if sink_count == 0 || phase >= sink_count * 2 {
+        if total_sinks == 0 || phase >= total_phases {
             return Next::Done(S_OK);
         }
         t.set(3, (phase + 1) as u32);
-        let sink = t.var(5 + phase / 2);
-        let still_advised = browser(cpu, slot).is_some_and(|b| b.sinks_events2.contains(&sink));
+        let (is_v2, sink_idx, sub) = if phase < v2_total_phases {
+            (true, phase / 7, phase % 7)
+        } else {
+            let p = phase - v2_total_phases;
+            (false, v2_count + p / 6, p % 6)
+        };
+        let sink = t.var(8 + sink_idx);
+        let still_advised = browser(cpu, slot).is_some_and(|b| {
+            if is_v2 {
+                b.sinks_events2.contains(&sink)
+            } else {
+                b.sinks_events.contains(&sink)
+            }
+        });
         if !still_advised {
             continue;
         }
-        let dispid = if phase.is_multiple_of(2) { 252 } else { 259 };
         let Some(invoke) = ole32::method(cpu, sink, 6) else {
             continue;
         };
-        let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
-            return Next::Done(S_OK);
-        };
-        let url = browser(cpu, slot)
-            .map(|b| b.url.clone())
+        let (url, title, can_back, can_fwd) = browser(cpu, slot)
+            .map(|b| {
+                let u = format_location_url(&b.url);
+                let ti = if !b.title.is_empty() {
+                    b.title.clone()
+                } else {
+                    u.clone()
+                };
+                (
+                    u,
+                    ti,
+                    b.history_pos > 0,
+                    b.history_pos + 1 < b.history.len(),
+                )
+            })
             .unwrap_or_default();
-        let bstr = alloc_bstr(cpu, &url);
-        t.set(4, bstr);
-        // DISPPARAMS: 2 args in reverse order: [0] = VT_VARIANT|VT_BYREF
-        // -> URL, [1] = VT_DISPATCH (pDisp).
         let args_at = t.scratch + S_BUF;
         let url_var = args_at + 32;
         let dp_at = args_at + 48;
         let iid_null = args_at + 64;
         cpu.bus.guest_fill(args_at, 80, 0);
-        // url_var: VT_BSTR
-        cpu.bus.guest_write_16(url_var, VT_BSTR);
-        cpu.bus.guest_write_32(url_var + 8, bstr);
-        // rgvarg[0]: VT_BYREF | VT_VARIANT -> url_var
-        cpu.bus.guest_write_16(args_at, VT_BYREF | VT_VARIANT);
-        cpu.bus.guest_write_32(args_at + 8, url_var);
-        // rgvarg[1]: VT_DISPATCH -> wb_disp
-        cpu.bus.guest_write_16(args_at + 16, VT_DISPATCH);
-        cpu.bus.guest_write_32(args_at + 24, wb_disp);
-        // DISPPARAMS
-        cpu.bus.guest_write_32(dp_at, args_at);
-        cpu.bus.guest_write_32(dp_at + 8, 2); // cArgs
-        return Next::call(
-            invoke,
-            &[
-                sink, dispid, iid_null, 0, 1, /* DISPATCH_METHOD */
-                dp_at, 0, 0, 0,
-            ],
-            1,
-        );
+
+        match sub {
+            // DownloadBegin (106): 0 args
+            0 => {
+                cpu.bus.guest_write_32(dp_at, args_at);
+                cpu.bus.guest_write_32(dp_at + 8, 0);
+                return Next::call(
+                    invoke,
+                    &[sink, 106, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    2,
+                );
+            }
+            // CommandStateChange (105): CSC_NAVIGATEBACK (2) / CSC_NAVIGATEFORWARD (1)
+            1 | 2 => {
+                let (cmd, enabled) = if sub == 1 {
+                    (2u32, can_back)
+                } else {
+                    (1u32, can_fwd)
+                };
+                // Reverse order: [0]=Enable (VT_BOOL), [1]=Command (VT_I4)
+                cpu.bus.guest_write_16(args_at, VT_BOOL);
+                cpu.bus.guest_write_16(
+                    args_at + 8,
+                    if enabled { VARIANT_TRUE } else { VARIANT_FALSE },
+                );
+                cpu.bus.guest_write_16(args_at + 16, VT_I4);
+                cpu.bus.guest_write_32(args_at + 24, cmd);
+                cpu.bus.guest_write_32(dp_at, args_at);
+                cpu.bus.guest_write_32(dp_at + 8, 2);
+                return Next::call(
+                    invoke,
+                    &[sink, 105, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    2,
+                );
+            }
+            // TitleChange (113): 1 arg: Text (VT_BSTR)
+            3 => {
+                let bstr = alloc_bstr(cpu, &title);
+                t.set(4, bstr);
+                cpu.bus.guest_write_16(args_at, VT_BSTR);
+                cpu.bus.guest_write_32(args_at + 8, bstr);
+                cpu.bus.guest_write_32(dp_at, args_at);
+                cpu.bus.guest_write_32(dp_at + 8, 1);
+                return Next::call(
+                    invoke,
+                    &[sink, 113, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    2,
+                );
+            }
+            // DownloadComplete (104): 0 args
+            4 => {
+                cpu.bus.guest_write_32(dp_at, args_at);
+                cpu.bus.guest_write_32(dp_at + 8, 0);
+                return Next::call(
+                    invoke,
+                    &[sink, 104, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                    2,
+                );
+            }
+            // NavigateComplete2 (252) / DocumentComplete (259) for V2,
+            // or NavigateComplete (101) for V1.
+            5 | 6 => {
+                let bstr = alloc_bstr(cpu, &url);
+                t.set(4, bstr);
+                if is_v2 {
+                    let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
+                        return Next::Done(S_OK);
+                    };
+                    let dispid = if sub == 5 { 252 } else { 259 };
+                    cpu.bus.guest_write_16(url_var, VT_BSTR);
+                    cpu.bus.guest_write_32(url_var + 8, bstr);
+                    cpu.bus.guest_write_16(args_at, VT_BYREF | VT_VARIANT);
+                    cpu.bus.guest_write_32(args_at + 8, url_var);
+                    cpu.bus.guest_write_16(args_at + 16, VT_DISPATCH);
+                    cpu.bus.guest_write_32(args_at + 24, wb_disp);
+                    cpu.bus.guest_write_32(dp_at, args_at);
+                    cpu.bus.guest_write_32(dp_at + 8, 2);
+                    return Next::call(
+                        invoke,
+                        &[sink, dispid, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                        2,
+                    );
+                } else {
+                    cpu.bus.guest_write_16(args_at, VT_BSTR);
+                    cpu.bus.guest_write_32(args_at + 8, bstr);
+                    cpu.bus.guest_write_32(dp_at, args_at);
+                    cpu.bus.guest_write_32(dp_at + 8, 1);
+                    return Next::call(
+                        invoke,
+                        &[sink, 101, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
+                        2,
+                    );
+                }
+            }
+            _ => unreachable!(),
+        }
     }
 }
 
@@ -3100,7 +4371,19 @@ mod tests {
         );
         assert_eq!(
             resolve_url("file:///C:/Games/Lexikon/start.htm", "aragorn.htm#top"),
-            "C:\\Games\\Lexikon\\aragorn.htm"
+            "C:\\Games\\Lexikon\\aragorn.htm#top"
+        );
+        assert_eq!(
+            resolve_url("C:\\Games\\Lexikon\\start.htm", "#kapitel3"),
+            "C:\\Games\\Lexikon\\start.htm#kapitel3"
+        );
+        assert_eq!(
+            resolve_local_path("C:\\Game\\html", "file:///C:/Game/pics/a.gif"),
+            "C:\\Game\\pics\\a.gif"
+        );
+        assert_eq!(
+            format_location_url("C:\\Games\\My Dir\\start.htm#sec1"),
+            "file:///C:/Games/My%20Dir/start.htm#sec1"
         );
         assert_eq!(
             url_to_win_path("file://localhost/C:/Games/Lexikon/start.htm?v=1#top"),
@@ -3182,5 +4465,100 @@ mod tests {
         "#;
         let css_doc = html::parse(css_html, |_| None);
         assert!(!css_doc.link_underline);
+    }
+
+    #[test]
+    fn html_caps_nesting_and_handles_trailing_slash_refresh_and_charset() {
+        // 1000 unclosed <dt>/<dd> entries must not overflow the host stack.
+        let mut glossary = String::from("<dl>");
+        for i in 0..1000 {
+            glossary.push_str(&format!("<dt>Term {i}<dd>Text {i}"));
+        }
+        glossary.push_str("</dl>");
+        let doc = html::parse(&glossary, |_| None);
+        assert!(!doc.nodes.is_empty());
+
+        // Unquoted href ending in `/` must stay clickable and keep its `/`.
+        let link_doc = html::parse("<a href=http://www.foo.com/>Foo</a>", |_| None);
+        let a = link_doc.nodes.iter().find_map(|n| match n {
+            html::Node::Element(e) if e.tag == "a" => Some(e),
+            _ => None,
+        });
+        let a = a.expect("anchor element");
+        assert_eq!(a.attr("href"), Some("http://www.foo.com/"));
+        assert!(!a.children.is_empty());
+
+        // `<meta http-equiv="refresh">` is recorded on Document.
+        let ref_doc = html::parse(
+            "<html><head><meta http-equiv=refresh content=\"5;URL=main.htm\"></head></html>",
+            |_| None,
+        );
+        assert_eq!(ref_doc.refresh, Some((5, "main.htm".to_string())));
+
+        // `<meta charset="windows-1251">` decodes Cyrillic bytes and picks RUSSIAN_CHARSET.
+        let mut cyr = b"<meta charset=\"windows-1251\">".to_vec();
+        cyr.extend_from_slice(&[0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2]); // "Привет" in CP1251
+        let (decoded, cp, charset) =
+            html::decode_bytes_cp(&cyr, super::super::nls::CodePage::WESTERN);
+        assert!(decoded.contains("Привет"));
+        assert_eq!(cp, 1251);
+        assert_eq!(charset, super::super::nls::RUSSIAN_CHARSET);
+    }
+
+    #[test]
+    fn script_scoping_chains_references_syntax_and_builtins() {
+        // Lexical scoping: inner global `i` must not clobber outer local `var i`.
+        let mut eng = script::Engine::new();
+        let out = eng.eval(
+            "function inner(){ for (i=0;i<2;i++) {} }\
+             function outer(){ var i; for (i=0;i<4;i++) { document.write(i); inner(); } }\
+             outer();",
+        );
+        assert_eq!(out, "0123");
+
+        // Long `+` chain (>64 operators) must not lose its prefix or produce NaN.
+        let mut chain = String::from("document.write('FIRST'");
+        for i in 0..80 {
+            chain.push_str(&format!("+'{i}'"));
+        }
+        chain.push_str(");");
+        let mut eng2 = script::Engine::new();
+        let out2 = eng2.eval(&chain);
+        assert!(out2.starts_with("FIRST0123"));
+        assert!(!out2.contains("NaN"));
+
+        // Array reference semantics + deep nesting drop safety.
+        let mut eng3 = script::Engine::new();
+        let out3 = eng3.eval(
+            "function f(a){ a[0]='set'; }\
+             var t=new Array(2); f(t); document.write(t[0]);\
+             var c=[1]; for (var k=0; k<2000; k++) { c=[c]; }",
+        );
+        assert_eq!(out3, "set");
+
+        // Ternary, switch, do..while, try/catch, typeof, function expr, builtins.
+        let mut eng4 = script::Engine::new();
+        let out4 = eng4.eval(
+            "var n=2;\
+             document.write(n==2 ? 'x' : 'y');\
+             switch(n){ case 1: document.write('A'); break; case 2: document.write('B'); break; }\
+             var d=0; do { d++; } while (d<3); document.write(d);\
+             try { document.write('T'); } catch(e) { document.write('C'); }\
+             window.onload = function(){ document.write('BAD'); };\
+             if (parseInt(navigator.appVersion) >= 4 && document.all) document.write('IE');\
+             document.write('aragorn.htm'.substring(0,7));\
+             document.write(typeof n);",
+        );
+        assert_eq!(out4, "xB3TIEaragornnumber");
+    }
+
+    #[test]
+    fn dispid_lookup_maps_iwebbrowser2_members() {
+        assert_eq!(wb_dispid_by_name("Navigate"), Some(104));
+        assert_eq!(wb_dispid_by_name("Navigate2"), Some(500));
+        assert_eq!(wb_dispid_by_name("GoBack"), Some(100));
+        assert_eq!(wb_dispid_by_name("LocationURL"), Some(211));
+        assert_eq!(wb_dispid_by_name("ReadyState"), Some(-525));
+        assert_eq!(wb_dispid_by_name("NoSuchMember"), None);
     }
 }

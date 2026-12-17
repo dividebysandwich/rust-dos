@@ -6,6 +6,11 @@
 //! and produces a clean element tree with decoded HTML entities.
 
 use super::script;
+use crate::win32::nls::{self, CodePage};
+
+/// Maximum HTML element nesting depth before further elements attach flatly
+/// to the current container, preventing host stack overflow on unclosed tags.
+const MAX_HTML_DEPTH: usize = 64;
 
 /// A parsed HTML document.
 #[derive(Clone, Debug, Default)]
@@ -18,6 +23,9 @@ pub struct Document {
     pub link_underline: bool,
     pub top_margin: i32,
     pub left_margin: i32,
+    pub code_page: u32,
+    pub charset: u8,
+    pub refresh: Option<(u32, String)>,
     pub nodes: Vec<Node>,
 }
 
@@ -54,15 +62,132 @@ impl Element {
     }
 }
 
-/// Decode bytes as UTF-8 if valid, otherwise as Windows-1252.
-pub fn decode_bytes(bytes: &[u8]) -> String {
+/// Decode bytes using `<meta charset>` if present, UTF-8 BOM or valid UTF-8,
+/// otherwise `default_cp`. Returns `(text, render_code_page, gdi_charset)`.
+pub fn decode_bytes_cp(bytes: &[u8], default_cp: CodePage) -> (String, u32, u8) {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        return String::from_utf8_lossy(rest).into_owned();
+        let s = String::from_utf8_lossy(rest).into_owned();
+        let cp = pick_render_code_page(&s, default_cp.number());
+        return (s, cp, charset_for_code_page(cp));
+    }
+    if let Some(meta_cp) = detect_meta_charset(bytes) {
+        if meta_cp == 65001 {
+            let s = String::from_utf8_lossy(bytes).into_owned();
+            let cp = pick_render_code_page(&s, default_cp.number());
+            return (s, cp, charset_for_code_page(cp));
+        }
+        if let Some(cp) = CodePage::by_number(meta_cp) {
+            let s = String::from_utf16_lossy(&cp.decode(bytes));
+            return (s, meta_cp, charset_for_code_page(meta_cp));
+        }
     }
     if let Ok(s) = std::str::from_utf8(bytes) {
-        return s.to_string();
+        let cp = pick_render_code_page(s, default_cp.number());
+        return (s.to_string(), cp, charset_for_code_page(cp));
     }
-    bytes.iter().map(|&b| win1252_char(b)).collect()
+    let s = String::from_utf16_lossy(&default_cp.decode(bytes));
+    let cp_num = default_cp.number();
+    (s, cp_num, charset_for_code_page(cp_num))
+}
+
+/// Decode bytes as UTF-8 if valid, otherwise as Windows-1252.
+pub fn decode_bytes(bytes: &[u8]) -> String {
+    decode_bytes_cp(bytes, CodePage::WESTERN).0
+}
+
+/// Map a Windows code page number to a GDI `lfCharSet` value.
+pub fn charset_for_code_page(cp: u32) -> u8 {
+    nls::CHARSETS
+        .iter()
+        .find(|c| c.code_page == cp)
+        .map_or(nls::ANSI_CHARSET, |c| c.charset)
+}
+
+/// Choose a single-byte/DBCS Windows code page for GDI rendering of UTF-8 text.
+/// Prefers `default_cp` unless the text contains Cyrillic, Greek, or other
+/// script characters that `default_cp` cannot represent.
+fn pick_render_code_page(text: &str, default_cp: u32) -> u32 {
+    if let Some(cp) = CodePage::by_number(default_cp) {
+        let all_fit = text.chars().filter(|c| !c.is_ascii()).take(64).all(|c| {
+            u16::try_from(c as u32)
+                .ok()
+                .and_then(|u| cp.encoded(u))
+                .is_some()
+        });
+        if all_fit {
+            return default_cp;
+        }
+    }
+    for ch in text.chars() {
+        let u = ch as u32;
+        if (0x0400..=0x04FF).contains(&u) {
+            return 1251;
+        }
+        if (0x0370..=0x03FF).contains(&u) {
+            return 1253;
+        }
+        if (0x3040..=0x30FF).contains(&u) {
+            return 932;
+        }
+        if (0xAC00..=0xD7AF).contains(&u) {
+            return 949;
+        }
+        if (0x0100..=0x017F).contains(&u) {
+            return 1250;
+        }
+    }
+    default_cp
+}
+
+/// Scan the first 4 KiB of raw HTML bytes for `<meta ... charset=...>`.
+fn detect_meta_charset(bytes: &[u8]) -> Option<u32> {
+    let limit = bytes.len().min(4096);
+    let head: String = bytes[..limit]
+        .iter()
+        .map(|&b| if b < 0x80 { b as char } else { ' ' })
+        .collect();
+    let lower = head.to_ascii_lowercase();
+    let mut pos = 0;
+    while let Some(rel) = lower[pos..].find("<meta") {
+        let start = pos + rel;
+        let end = lower[start..].find('>').map_or(lower.len(), |e| start + e);
+        let tag = &lower[start..end];
+        if let Some(cs_rel) = tag.find("charset") {
+            let after = &tag[cs_rel + 7..];
+            let after = after.trim_start();
+            if let Some(after) = after.strip_prefix('=') {
+                let val = after
+                    .trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '"' || c == '\'')
+                    .split(|c: char| {
+                        c.is_ascii_whitespace() || c == '"' || c == '\'' || c == ';' || c == '>'
+                    })
+                    .next()
+                    .unwrap_or("");
+                if let Some(cp) = parse_charset_name(val) {
+                    return Some(cp);
+                }
+            }
+        }
+        pos = end.saturating_add(1).min(lower.len());
+    }
+    None
+}
+
+fn parse_charset_name(name: &str) -> Option<u32> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "utf-8" | "utf8" => Some(65001),
+        "windows-1250" | "cp1250" | "iso-8859-2" => Some(1250),
+        "windows-1251" | "cp1251" => Some(1251),
+        "windows-1252" | "cp1252" | "iso-8859-1" | "latin1" | "us-ascii" | "ascii" => Some(1252),
+        "windows-1253" | "cp1253" | "iso-8859-7" => Some(1253),
+        "windows-1254" | "cp1254" | "iso-8859-9" => Some(1254),
+        "windows-1257" | "cp1257" | "iso-8859-13" => Some(1257),
+        "shift_jis" | "shift-jis" | "sjis" | "x-sjis" => Some(932),
+        "gb2312" | "gbk" | "gb18030" => Some(936),
+        "euc-kr" | "ks_c_5601-1987" | "cp949" => Some(949),
+        "big5" => Some(950),
+        _ => None,
+    }
 }
 
 fn win1252_char(b: u8) -> char {
@@ -300,13 +425,12 @@ fn tokenize(src: &str) -> Vec<Token> {
                         out.push(Token::End(tag));
                     }
                 } else if !raw.is_empty() {
-                    let self_closing = raw.ends_with('/');
-                    let body = raw.strip_suffix('/').unwrap_or(raw).trim();
-                    let name_end = body
+                    let name_end = raw
                         .find(|c: char| c.is_ascii_whitespace() || c == '/')
-                        .unwrap_or(body.len());
-                    let tag = body[..name_end].to_ascii_lowercase();
-                    let attrs = parse_attrs(&body[name_end..]);
+                        .unwrap_or(raw.len());
+                    let tag = raw[..name_end].to_ascii_lowercase();
+                    let attrs = parse_attrs(&raw[name_end..]);
+                    let self_closing = is_void_tag(&tag);
                     if !tag.is_empty() {
                         let is_style = tag == "style" && !self_closing;
                         out.push(Token::Start {
@@ -504,18 +628,53 @@ fn lookup_entity(name: &str) -> Option<char> {
 fn is_void_tag(tag: &str) -> bool {
     matches!(
         tag,
-        "br" | "hr" | "img" | "meta" | "link" | "input" | "area" | "base" | "col" | "param"
+        "br" | "hr"
+            | "img"
+            | "meta"
+            | "link"
+            | "input"
+            | "area"
+            | "base"
+            | "col"
+            | "param"
+            | "frame"
     )
+}
+
+fn parse_meta_refresh(content: &str) -> Option<(u32, String)> {
+    let trimmed = content.trim();
+    let (secs_part, rest) = match trimmed.find(';') {
+        Some(idx) => (&trimmed[..idx], trimmed[idx + 1..].trim()),
+        None => (trimmed, ""),
+    };
+    let delay = secs_part.trim().parse::<u32>().ok()?;
+    let url = if rest.is_empty() {
+        String::new()
+    } else {
+        let lower = rest.to_ascii_lowercase();
+        let after_url = if lower.starts_with("url") {
+            let after = rest[3..].trim_start();
+            after.strip_prefix('=').unwrap_or(after).trim()
+        } else {
+            rest
+        };
+        after_url
+            .trim_matches(|c: char| c == '"' || c == '\'' || c.is_ascii_whitespace())
+            .to_string()
+    };
+    Some((delay, url))
 }
 
 fn build_document(tokens: &[Token]) -> Document {
     let mut doc = Document {
         body_bgcolor: rgb(255, 255, 255),
         text_color: rgb(0, 0, 0),
-        link_color: rgb(0, 0, 238),
+        link_color: rgb(0, 0, 255),
         link_underline: true,
-        top_margin: 8,
-        left_margin: 8,
+        top_margin: 15,
+        left_margin: 10,
+        code_page: 1252,
+        charset: nls::ANSI_CHARSET,
         ..Document::default()
     };
 
@@ -566,6 +725,21 @@ fn build_document(tokens: &[Token]) -> Document {
                     }
                     "script" | "noscript" => {
                         in_ignore = true;
+                        continue;
+                    }
+                    "meta" => {
+                        let meta = Element {
+                            tag: "meta".to_string(),
+                            attrs: attrs.clone(),
+                            children: Vec::new(),
+                        };
+                        if let Some(he) = meta.attr("http-equiv")
+                            && he.eq_ignore_ascii_case("refresh")
+                            && let Some(content) = meta.attr("content")
+                            && let Some(parsed) = parse_meta_refresh(content)
+                        {
+                            doc.refresh = Some(parsed);
+                        }
                         continue;
                     }
                     "body" => {
@@ -633,6 +807,10 @@ fn build_document(tokens: &[Token]) -> Document {
                             | "hr"
                             | "ul"
                             | "ol"
+                            | "dl"
+                            | "pre"
+                            | "blockquote"
+                            | "frameset"
                     )
                 {
                     in_head = false;
@@ -640,14 +818,20 @@ fn build_document(tokens: &[Token]) -> Document {
                 if in_head || in_style || in_title || in_ignore {
                     continue;
                 }
-                // Tolerant auto-closing for unclosed table cells, rows, and
-                // paragraphs.
+                // Tolerant auto-closing for unclosed table cells, rows,
+                // lists, definition items, options, anchors, and paragraphs.
                 if matches!(tag.as_str(), "td" | "th") {
                     pop_until_any(&mut stack, &["td", "th"], &["tr", "table"]);
                 } else if tag == "tr" {
                     pop_until_any(&mut stack, &["tr"], &["table"]);
                 } else if tag == "li" {
                     pop_until_any(&mut stack, &["li"], &["ul", "ol"]);
+                } else if matches!(tag.as_str(), "dt" | "dd") {
+                    pop_until_any(&mut stack, &["dt", "dd"], &["dl", "td", "th", "table"]);
+                } else if tag == "option" {
+                    pop_until_any(&mut stack, &["option"], &["select", "td", "th", "table"]);
+                } else if tag == "a" {
+                    pop_until_any(&mut stack, &["a"], &["td", "th", "table"]);
                 } else if tag == "p" {
                     pop_until_any(&mut stack, &["p"], &["td", "th", "div", "table"]);
                 }
@@ -657,7 +841,7 @@ fn build_document(tokens: &[Token]) -> Document {
                     attrs: attrs.clone(),
                     children: Vec::new(),
                 };
-                if *self_closing || is_void_tag(tag) {
+                if *self_closing || is_void_tag(tag) || stack.len() >= MAX_HTML_DEPTH {
                     stack.last_mut().unwrap().children.push(Node::Element(el));
                 } else {
                     stack.push(el);

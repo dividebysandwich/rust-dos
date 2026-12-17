@@ -4,6 +4,7 @@
 use super::html::{Document, Element, Node, parse_color, rgb};
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{self, Rect, surface::Surface};
+use crate::win32::nls::{self, CodePage};
 use crate::win32::user32::paint;
 use std::collections::HashMap;
 
@@ -23,6 +24,7 @@ pub struct FontSpec {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    pub charset: u8,
 }
 
 crate::state_fields!(FontSpec {
@@ -30,17 +32,19 @@ crate::state_fields!(FontSpec {
     px,
     bold,
     italic,
-    underline
+    underline,
+    charset
 });
 
 impl Default for FontSpec {
     fn default() -> Self {
         Self {
             face: "Times New Roman".to_string(),
-            px: 15,
+            px: 16,
             bold: false,
             italic: false,
             underline: false,
+            charset: nls::ANSI_CHARSET,
         }
     }
 }
@@ -98,6 +102,7 @@ pub struct Layout {
     pub height: i32,
     pub items: Vec<DrawItem>,
     pub links: Vec<LinkBox>,
+    pub anchors: Vec<(String, i32)>,
 }
 
 impl Layout {
@@ -106,6 +111,13 @@ impl Layout {
             .iter()
             .rev()
             .find(|l| x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h)
+    }
+
+    pub fn anchor_y(&self, name: &str) -> Option<i32> {
+        self.anchors
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, y)| *y)
     }
 }
 
@@ -311,7 +323,8 @@ pub fn gdi_font(cpu: &mut Cpu, cache: &mut HashMap<FontSpec, u32>, spec: &FontSp
         _ => 0x10,
     };
     let weight = if spec.bold { 700 } else { 400 };
-    let mut log = gdi32::font::logfont(-spec.px.max(6), 0, weight, 0, family, &spec.face);
+    let mut log =
+        gdi32::font::logfont(-spec.px.max(6), 0, weight, spec.charset, family, &spec.face);
     log[20] = spec.italic as u8;
     log[21] = spec.underline as u8;
     let h = gdi32::add(
@@ -324,41 +337,11 @@ pub fn gdi_font(cpu: &mut Cpu, cache: &mut HashMap<FontSpec, u32>, spec: &FontSp
     h
 }
 
-/// Encode UTF-8 text to Windows-1252 bytes for GDI ANSI text functions.
-fn encode_win1252(s: &str) -> Vec<u8> {
-    s.chars()
-        .map(|c| match c {
-            '\u{0000}'..='\u{00FF}' => c as u8,
-            '\u{20AC}' => 0x80,
-            '\u{201A}' => 0x82,
-            '\u{0192}' => 0x83,
-            '\u{201E}' => 0x84,
-            '\u{2026}' => 0x85,
-            '\u{2020}' => 0x86,
-            '\u{2021}' => 0x87,
-            '\u{02C6}' => 0x88,
-            '\u{2030}' => 0x89,
-            '\u{0160}' => 0x8A,
-            '\u{2039}' => 0x8B,
-            '\u{0152}' => 0x8C,
-            '\u{017D}' => 0x8E,
-            '\u{2018}' => 0x91,
-            '\u{2019}' => 0x92,
-            '\u{201C}' => 0x93,
-            '\u{201D}' => 0x94,
-            '\u{2022}' => 0x95,
-            '\u{2013}' => 0x96,
-            '\u{2014}' => 0x97,
-            '\u{02DC}' => 0x98,
-            '\u{2122}' => 0x99,
-            '\u{0161}' => 0x9A,
-            '\u{203A}' => 0x9B,
-            '\u{0153}' => 0x9C,
-            '\u{017E}' => 0x9E,
-            '\u{0178}' => 0x9F,
-            _ => b'?',
-        })
-        .collect()
+/// Encode UTF-8 text to bytes in `code_page` for GDI ANSI text functions.
+fn encode_for_code_page(s: &str, code_page: u32) -> Vec<u8> {
+    let cp = CodePage::by_number(code_page).unwrap_or(CodePage::WESTERN);
+    let units: Vec<u16> = s.encode_utf16().collect();
+    cp.encode(&units)
 }
 
 pub fn measure_text(
@@ -367,11 +350,12 @@ pub fn measure_text(
     cache: &mut HashMap<FontSpec, u32>,
     spec: &FontSpec,
     text: &str,
+    code_page: u32,
 ) -> (i32, i32) {
     if text.is_empty() {
         return (0, spec.px + 3);
     }
-    let bytes = encode_win1252(text);
+    let bytes = encode_for_code_page(text, code_page);
     let f = gdi_font(cpu, cache, spec);
     let old = gdi32::dc::select_object(cpu, &[hdc, f]).unwrap_or(0);
     let ext =
@@ -437,8 +421,10 @@ struct FlowBuilder<'a> {
     hdc: u32,
     fonts: &'a mut HashMap<FontSpec, u32>,
     images: &'a HashMap<String, DecodedImage>,
+    code_page: u32,
     items: Vec<DrawItem>,
     links: Vec<LinkBox>,
+    anchors: Vec<(String, i32)>,
     origin_x: i32,
     base_width: i32,
     y: i32,
@@ -449,14 +435,17 @@ struct FlowBuilder<'a> {
     line_h: i32,
     line_align: HAlign,
     pending_space: bool,
+    list_stack: Vec<Option<usize>>,
 }
 
 impl<'a> FlowBuilder<'a> {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         cpu: &'a mut Cpu,
         hdc: u32,
         fonts: &'a mut HashMap<FontSpec, u32>,
         images: &'a HashMap<String, DecodedImage>,
+        code_page: u32,
         origin_x: i32,
         origin_y: i32,
         width: i32,
@@ -466,8 +455,10 @@ impl<'a> FlowBuilder<'a> {
             hdc,
             fonts,
             images,
+            code_page,
             items: Vec::new(),
             links: Vec::new(),
+            anchors: Vec::new(),
             origin_x,
             base_width: width.max(1),
             y: origin_y,
@@ -478,6 +469,7 @@ impl<'a> FlowBuilder<'a> {
             line_h: 0,
             line_align: HAlign::Left,
             pending_space: false,
+            list_stack: Vec::new(),
         }
     }
 
@@ -633,11 +625,11 @@ impl<'a> FlowBuilder<'a> {
 
         let (_, avail) = self.bounds_at(self.y);
         let space_w = if self.pending_space && !self.line.is_empty() {
-            measure_text(self.cpu, self.hdc, self.fonts, &font, " ").0
+            measure_text(self.cpu, self.hdc, self.fonts, &font, " ", self.code_page).0
         } else {
             0
         };
-        let (ww, wh) = measure_text(self.cpu, self.hdc, self.fonts, &font, word);
+        let (ww, wh) = measure_text(self.cpu, self.hdc, self.fonts, &font, word, self.code_page);
 
         if !self.line.is_empty() && self.line_w + space_w + ww > avail {
             self.flush_line(None);
@@ -655,7 +647,7 @@ impl<'a> FlowBuilder<'a> {
         let (tw, th) = if text.len() == word.len() {
             (ww, wh)
         } else {
-            measure_text(self.cpu, self.hdc, self.fonts, &font, &text)
+            measure_text(self.cpu, self.hdc, self.fonts, &font, &text, self.code_page)
         };
         self.line.push(LineAtom::Text {
             text,
@@ -669,7 +661,83 @@ impl<'a> FlowBuilder<'a> {
         self.line_h = self.line_h.max(th);
     }
 
+    fn emit_pre_nodes(&mut self, nodes: &[Node], style: &Style) {
+        for node in nodes {
+            match node {
+                Node::Text(raw) => {
+                    let text = raw.replace("\r\n", "\n").replace('\r', "\n");
+                    let parts: Vec<&str> = text.split('\n').collect();
+                    for (idx, part) in parts.iter().enumerate() {
+                        if !part.is_empty() {
+                            let s = part.replace('\u{00A0}', " ");
+                            let (tw, th) = measure_text(
+                                self.cpu,
+                                self.hdc,
+                                self.fonts,
+                                &style.font,
+                                &s,
+                                self.code_page,
+                            );
+                            if self.line.is_empty() {
+                                self.line_align = style.align;
+                            }
+                            self.line.push(LineAtom::Text {
+                                text: s,
+                                font: style.font.clone(),
+                                color: style.color,
+                                w: tw,
+                                h: th,
+                                link: style.link.clone(),
+                            });
+                            self.line_w += tw;
+                            self.line_h = self.line_h.max(th);
+                        }
+                        if idx + 1 < parts.len() {
+                            self.flush_line(Some(style.font.px + 3));
+                        }
+                    }
+                }
+                Node::Element(el) => match el.tag.as_str() {
+                    "b" | "strong" => {
+                        let mut c = style.clone();
+                        c.font.bold = true;
+                        self.emit_pre_nodes(&el.children, &c);
+                    }
+                    "i" | "em" => {
+                        let mut c = style.clone();
+                        c.font.italic = true;
+                        self.emit_pre_nodes(&el.children, &c);
+                    }
+                    "a" => {
+                        let mut c = style.clone();
+                        if let Some(name) = el.attr("name")
+                            && !name.is_empty()
+                        {
+                            self.anchors.push((name.to_string(), self.y));
+                        }
+                        if let Some(href) = el.attr("href") {
+                            let target = el.attr("target").unwrap_or("").to_string();
+                            c.link = Some((href.to_string(), target));
+                            c.color = style.link_color;
+                            if style.link_underline {
+                                c.font.underline = true;
+                            }
+                        }
+                        self.emit_pre_nodes(&el.children, &c);
+                    }
+                    "br" => self.flush_line(Some(style.font.px + 3)),
+                    _ => self.emit_pre_nodes(&el.children, style),
+                },
+            }
+        }
+    }
+
     fn emit_element(&mut self, el: &Element, style: &Style) {
+        if let Some(id) = el.attr("id")
+            && !id.is_empty()
+        {
+            self.anchors.push((id.to_string(), self.y));
+        }
         match el.tag.as_str() {
             "br" => {
                 let bh = style.font.px + 3;
@@ -775,6 +843,11 @@ impl<'a> FlowBuilder<'a> {
                 self.emit_nodes(&el.children, &child);
             }
             "a" => {
+                if let Some(name) = el.attr("name")
+                    && !name.is_empty()
+                {
+                    self.anchors.push((name.to_string(), self.y));
+                }
                 let mut child = style.clone();
                 if let Some(href) = el.attr("href") {
                     let target = el.attr("target").unwrap_or("").to_string();
@@ -789,16 +862,26 @@ impl<'a> FlowBuilder<'a> {
             "img" => {
                 let src = el.attr("src").unwrap_or("").to_string();
                 let natural = self.images.get(&src.to_ascii_lowercase());
-                let w = el
-                    .attr_i32("width")
-                    .or_else(|| natural.map(|i| i.width))
-                    .unwrap_or(16)
-                    .max(1);
-                let h = el
-                    .attr_i32("height")
-                    .or_else(|| natural.map(|i| i.height))
-                    .unwrap_or(16)
-                    .max(1);
+                let (_, avail_now) = self.bounds_at(self.y);
+                let attr_w = parse_width(el.attr("width"), avail_now);
+                let attr_h = el.attr_i32("height").map(|v| v.clamp(1, 16_384));
+                let (w, h) = match (attr_w, attr_h, natural) {
+                    (Some(w), Some(h), _) => (w.max(1), h.max(1)),
+                    (Some(w), None, Some(nat)) if nat.width > 0 => {
+                        let scaled = ((w as i64 * nat.height as i64) / nat.width as i64)
+                            .clamp(1, 16_384) as i32;
+                        (w.max(1), scaled)
+                    }
+                    (None, Some(h), Some(nat)) if nat.height > 0 => {
+                        let scaled = ((h as i64 * nat.width as i64) / nat.height as i64)
+                            .clamp(1, 16_384) as i32;
+                        (scaled, h.max(1))
+                    }
+                    (Some(w), None, _) => (w.max(1), 16),
+                    (None, Some(h), _) => (16, h.max(1)),
+                    (None, None, Some(nat)) => (nat.width.max(1), nat.height.max(1)),
+                    (None, None, None) => (16, 16),
+                };
                 let align_attr = el.attr("align").unwrap_or("").to_ascii_lowercase();
                 if align_attr == "left" || align_attr == "right" {
                     let is_right = align_attr == "right";
@@ -830,7 +913,15 @@ impl<'a> FlowBuilder<'a> {
                 }
                 let (_, avail) = self.bounds_at(self.y);
                 let space_w = if self.pending_space && !self.line.is_empty() {
-                    measure_text(self.cpu, self.hdc, self.fonts, &style.font, " ").0
+                    measure_text(
+                        self.cpu,
+                        self.hdc,
+                        self.fonts,
+                        &style.font,
+                        " ",
+                        self.code_page,
+                    )
+                    .0
                 } else {
                     0
                 };
@@ -864,21 +955,235 @@ impl<'a> FlowBuilder<'a> {
                 self.line_w += w;
                 self.line_h = self.line_h.max(h);
             }
-            "ul" | "ol" => {
+            "pre" => {
+                self.flush_line(None);
+                self.y += 4;
+                let mut child = style.clone();
+                child.font.face = "Courier New".to_string();
+                self.emit_pre_nodes(&el.children, &child);
+                self.flush_line(None);
+                self.y += 4;
+            }
+            "blockquote" => {
+                self.flush_line(None);
+                self.y += 6;
+                let prev_x = self.origin_x;
+                let prev_w = self.base_width;
+                self.origin_x += 32;
+                self.base_width = (self.base_width - 64).max(32);
+                self.emit_nodes(&el.children, style);
+                self.flush_line(None);
+                self.origin_x = prev_x;
+                self.base_width = prev_w;
+                self.y += 6;
+            }
+            "dl" => {
                 self.flush_line(None);
                 self.y += 4;
                 self.emit_nodes(&el.children, style);
                 self.flush_line(None);
                 self.y += 4;
             }
+            "dt" => {
+                self.flush_line(None);
+                self.emit_nodes(&el.children, style);
+                self.flush_line(None);
+            }
+            "dd" => {
+                self.flush_line(None);
+                let prev_x = self.origin_x;
+                let prev_w = self.base_width;
+                self.origin_x += 32;
+                self.base_width = (self.base_width - 32).max(32);
+                self.emit_nodes(&el.children, style);
+                self.flush_line(None);
+                self.origin_x = prev_x;
+                self.base_width = prev_w;
+            }
+            "ul" | "ol" => {
+                self.flush_line(None);
+                self.y += 4;
+                let prev_x = self.origin_x;
+                let prev_w = self.base_width;
+                self.origin_x += 24;
+                self.base_width = (self.base_width - 24).max(32);
+                self.list_stack
+                    .push(if el.tag == "ol" { Some(1) } else { None });
+                self.emit_nodes(&el.children, style);
+                self.flush_line(None);
+                self.list_stack.pop();
+                self.origin_x = prev_x;
+                self.base_width = prev_w;
+                self.y += 4;
+            }
             "li" => {
                 self.flush_line(None);
-                self.push_word("• ", style);
+                let marker = match self.list_stack.last_mut() {
+                    Some(Some(n)) => {
+                        let s = format!("{n}. ");
+                        *n += 1;
+                        s
+                    }
+                    _ => "• ".to_string(),
+                };
+                self.push_word(&marker, style);
                 self.emit_nodes(&el.children, style);
                 self.flush_line(None);
             }
             "table" => self.emit_table(el, style),
             _ => self.emit_nodes(&el.children, style),
+        }
+    }
+
+    /// Estimate `(min_width, preferred_width)` of `nodes` for table column sizing.
+    fn measure_cell_widths(&mut self, nodes: &[Node], style: &Style) -> (i32, i32) {
+        let mut min_w = 0i32;
+        let mut pref_w = 0i32;
+        let mut cur_line = 0i32;
+        self.measure_cell_rec(nodes, style, &mut min_w, &mut pref_w, &mut cur_line, 0);
+        pref_w = pref_w.max(cur_line).max(min_w);
+        (min_w, pref_w)
+    }
+
+    fn measure_cell_rec(
+        &mut self,
+        nodes: &[Node],
+        style: &Style,
+        min_w: &mut i32,
+        pref_w: &mut i32,
+        cur_line: &mut i32,
+        depth: usize,
+    ) {
+        if depth > 32 {
+            return;
+        }
+        for node in nodes {
+            match node {
+                Node::Text(raw) => {
+                    let space_w = measure_text(
+                        self.cpu,
+                        self.hdc,
+                        self.fonts,
+                        &style.font,
+                        " ",
+                        self.code_page,
+                    )
+                    .0;
+                    for word in raw.split_whitespace() {
+                        let w = measure_text(
+                            self.cpu,
+                            self.hdc,
+                            self.fonts,
+                            &style.font,
+                            word,
+                            self.code_page,
+                        )
+                        .0;
+                        *min_w = (*min_w).max(w);
+                        if *cur_line > 0 {
+                            *cur_line = cur_line.saturating_add(space_w);
+                        }
+                        *cur_line = cur_line.saturating_add(w);
+                        *pref_w = (*pref_w).max(*cur_line);
+                    }
+                }
+                Node::Element(el) => match el.tag.as_str() {
+                    "br" | "p" | "div" | "hr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul"
+                    | "ol" | "li" | "dl" | "dt" | "dd" | "blockquote" | "pre" => {
+                        *pref_w = (*pref_w).max(*cur_line);
+                        *cur_line = 0;
+                        self.measure_cell_rec(
+                            &el.children,
+                            style,
+                            min_w,
+                            pref_w,
+                            cur_line,
+                            depth + 1,
+                        );
+                        *pref_w = (*pref_w).max(*cur_line);
+                        *cur_line = 0;
+                    }
+                    "img" => {
+                        let src = el.attr("src").unwrap_or("");
+                        let nat = self.images.get(&src.to_ascii_lowercase());
+                        let w = el
+                            .attr("width")
+                            .and_then(|s| {
+                                if s.trim().ends_with('%') {
+                                    None
+                                } else {
+                                    s.trim()
+                                        .chars()
+                                        .take_while(|c| c.is_ascii_digit())
+                                        .collect::<String>()
+                                        .parse::<i32>()
+                                        .ok()
+                                }
+                            })
+                            .or_else(|| nat.map(|i| i.width))
+                            .unwrap_or(16)
+                            .clamp(1, 16_384);
+                        *min_w = (*min_w).max(w);
+                        *cur_line = cur_line.saturating_add(w);
+                        *pref_w = (*pref_w).max(*cur_line);
+                    }
+                    "table" => {
+                        *pref_w = (*pref_w).max(*cur_line);
+                        *cur_line = 0;
+                        if let Some(w) = el.attr("width").and_then(|s| {
+                            if s.trim().ends_with('%') {
+                                None
+                            } else {
+                                s.trim()
+                                    .chars()
+                                    .take_while(|c| c.is_ascii_digit())
+                                    .collect::<String>()
+                                    .parse::<i32>()
+                                    .ok()
+                            }
+                        }) {
+                            let w = w.clamp(1, 16_384);
+                            *min_w = (*min_w).max(w);
+                            *pref_w = (*pref_w).max(w);
+                        } else {
+                            self.measure_cell_rec(
+                                &el.children,
+                                style,
+                                min_w,
+                                pref_w,
+                                cur_line,
+                                depth + 1,
+                            );
+                        }
+                        *cur_line = 0;
+                    }
+                    "font" => {
+                        let mut c = style.clone();
+                        if let Some(face) = el.attr("face") {
+                            c.font.face = map_face(face);
+                        }
+                        if let Some(sz) = el.attr("size") {
+                            c.font.px = html_font_px(sz, c.font.px);
+                        }
+                        self.measure_cell_rec(&el.children, &c, min_w, pref_w, cur_line, depth + 1);
+                    }
+                    "b" | "strong" => {
+                        let mut c = style.clone();
+                        c.font.bold = true;
+                        self.measure_cell_rec(&el.children, &c, min_w, pref_w, cur_line, depth + 1);
+                    }
+                    _ => {
+                        self.measure_cell_rec(
+                            &el.children,
+                            style,
+                            min_w,
+                            pref_w,
+                            cur_line,
+                            depth + 1,
+                        );
+                    }
+                },
+            }
         }
     }
 
@@ -892,15 +1197,22 @@ impl<'a> FlowBuilder<'a> {
         }
 
         let (left, avail) = self.bounds_at(self.y);
-        let cellpadding = table.attr_i32("cellpadding").unwrap_or(0).clamp(0, 256);
-        let cellspacing = table.attr_i32("cellspacing").unwrap_or(0).clamp(0, 256);
+        let cellpadding = table.attr_i32("cellpadding").unwrap_or(1).clamp(0, 256);
+        let cellspacing = table.attr_i32("cellspacing").unwrap_or(2).clamp(0, 256);
+        let border = table.attr_i32("border").unwrap_or(0).clamp(0, 16);
         let table_bg = table.attr("bgcolor").and_then(parse_color);
         let table_bg_img = table.attr("background").filter(|s| !s.is_empty());
         let table_req_w = parse_width(table.attr("width"), avail);
 
-        // Collect rows (`<tr>`, descending into `<tbody>`/`<thead>`/`<tfoot>`).
-        let mut rows: Vec<&Element> = Vec::new();
-        collect_rows(&table.children, &mut rows);
+        // Collect rows (`<tr>`, descending through wrapper elements like
+        // `<tbody>`, `<form>`, `<font>`, and grouping bare `<td>`/`<th>` into
+        // an implied row).
+        let mut rows: Vec<TableRow> = Vec::new();
+        let mut implied: Vec<&Element> = Vec::new();
+        collect_rows(&table.children, &mut rows, &mut implied);
+        if !implied.is_empty() {
+            rows.push(TableRow::Implied(implied));
+        }
         if rows.is_empty() {
             return;
         }
@@ -921,17 +1233,27 @@ impl<'a> FlowBuilder<'a> {
         let mut cells: Vec<CellEntry> = Vec::new();
         let mut num_cols = 0usize;
 
-        for (r_idx, row_el) in rows.iter().enumerate() {
-            let row_valign = row_el.attr("valign").map_or(VAlign::Middle, parse_valign);
-            let row_bg = row_el.attr("bgcolor").and_then(parse_color);
-            let mut col = 0usize;
-            for node in &row_el.children {
-                let Node::Element(cell_el) = node else {
-                    continue;
+        for (r_idx, row_item) in rows.iter().enumerate() {
+            let (row_valign, row_bg, row_cells): (VAlign, Option<u32>, Vec<&Element>) =
+                match row_item {
+                    TableRow::Explicit(row_el) => (
+                        row_el.attr("valign").map_or(VAlign::Middle, parse_valign),
+                        row_el.attr("bgcolor").and_then(parse_color),
+                        row_el
+                            .children
+                            .iter()
+                            .filter_map(|n| match n {
+                                Node::Element(e) if matches!(e.tag.as_str(), "td" | "th") => {
+                                    Some(e)
+                                }
+                                _ => None,
+                            })
+                            .collect(),
+                    ),
+                    TableRow::Implied(list) => (VAlign::Middle, None, list.clone()),
                 };
-                if !matches!(cell_el.tag.as_str(), "td" | "th") {
-                    continue;
-                }
+            let mut col = 0usize;
+            for cell_el in row_cells {
                 while col < grid[r_idx].len() && grid[r_idx][col].is_some() {
                     col += 1;
                 }
@@ -964,36 +1286,116 @@ impl<'a> FlowBuilder<'a> {
             return;
         }
 
-        // Determine column widths.
+        // Measure intrinsic min/preferred width of each column from cell content.
+        let mut col_min = vec![0i32; num_cols];
+        let mut col_pref = vec![0i32; num_cols];
         let mut col_widths = vec![0i32; num_cols];
         let mut fixed_col = vec![false; num_cols];
         for c in &cells {
-            if c.colspan == 1
-                && let Some(cw) = parse_width(c.el.attr("width"), table_req_w.unwrap_or(avail))
-            {
-                col_widths[c.col] = col_widths[c.col].max(cw);
-                fixed_col[c.col] = true;
+            if c.colspan == 1 {
+                let mut cell_style = style.clone();
+                if c.el.tag == "th" {
+                    cell_style.font.bold = true;
+                }
+                let (min_w, pref_w) = self.measure_cell_widths(&c.el.children, &cell_style);
+                let pad2 = cellpadding.saturating_mul(2);
+                col_min[c.col] = col_min[c.col].max(min_w.saturating_add(pad2));
+                col_pref[c.col] = col_pref[c.col].max(pref_w.saturating_add(pad2));
+                if let Some(cw) = parse_width(c.el.attr("width"), table_req_w.unwrap_or(avail)) {
+                    col_widths[c.col] = col_widths[c.col].max(cw);
+                    fixed_col[c.col] = true;
+                }
+            }
+        }
+        for i in 0..num_cols {
+            if fixed_col[i] {
+                col_widths[i] = col_widths[i].max(col_min[i]);
             }
         }
         let spacing_total = cellspacing.saturating_mul(num_cols as i32 + 1);
-        let target_w = table_req_w.unwrap_or(avail);
-        let fixed_sum: i32 = col_widths.iter().fold(0i32, |a, &b| a.saturating_add(b));
         let unfixed = fixed_col.iter().filter(|&&f| !f).count();
         if unfixed > 0 {
-            let rem = target_w
-                .saturating_sub(spacing_total)
-                .saturating_sub(fixed_sum)
-                .max(unfixed as i32 * 24);
-            let each = rem / unfixed as i32;
-            for i in 0..num_cols {
-                if !fixed_col[i] {
-                    col_widths[i] = each;
+            if let Some(req_w) = table_req_w {
+                let fixed_sum: i32 = col_widths.iter().fold(0i32, |a, &b| a.saturating_add(b));
+                let min_unfixed: i32 = (0..num_cols)
+                    .filter(|&i| !fixed_col[i])
+                    .fold(0i32, |a, i| a.saturating_add(col_min[i].max(8)));
+                let target_unfixed = req_w
+                    .saturating_sub(spacing_total)
+                    .saturating_sub(fixed_sum)
+                    .max(min_unfixed);
+                let extra = target_unfixed.saturating_sub(min_unfixed);
+                let pref_flex: i64 = (0..num_cols)
+                    .filter(|&i| !fixed_col[i])
+                    .map(|i| (col_pref[i].saturating_sub(col_min[i]).max(1)) as i64)
+                    .sum();
+                let mut used_extra = 0i32;
+                let mut last_unfixed = 0usize;
+                for i in 0..num_cols {
+                    if !fixed_col[i] {
+                        let base = col_min[i].max(8);
+                        let weight = (col_pref[i].saturating_sub(col_min[i]).max(1)) as i64;
+                        let share = if pref_flex > 0 {
+                            ((extra as i64 * weight) / pref_flex) as i32
+                        } else {
+                            extra / unfixed as i32
+                        };
+                        col_widths[i] = base.saturating_add(share);
+                        used_extra = used_extra.saturating_add(share);
+                        last_unfixed = i;
+                    }
+                }
+                if extra > used_extra {
+                    col_widths[last_unfixed] =
+                        col_widths[last_unfixed].saturating_add(extra - used_extra);
+                }
+            } else {
+                // Shrink-to-fit when no explicit table width is given.
+                for i in 0..num_cols {
+                    if !fixed_col[i] {
+                        col_widths[i] = col_pref[i].max(col_min[i]).max(8);
+                    }
+                }
+                let natural_total = col_widths
+                    .iter()
+                    .fold(0i32, |a, &b| a.saturating_add(b))
+                    .saturating_add(spacing_total);
+                if natural_total > avail {
+                    let fixed_sum: i32 = (0..num_cols)
+                        .filter(|&i| fixed_col[i])
+                        .fold(0i32, |a, i| a.saturating_add(col_widths[i]));
+                    let min_unfixed: i32 = (0..num_cols)
+                        .filter(|&i| !fixed_col[i])
+                        .fold(0i32, |a, i| a.saturating_add(col_min[i].max(8)));
+                    let budget = avail
+                        .saturating_sub(spacing_total)
+                        .saturating_sub(fixed_sum)
+                        .max(min_unfixed);
+                    let extra = budget.saturating_sub(min_unfixed);
+                    let pref_flex: i64 = (0..num_cols)
+                        .filter(|&i| !fixed_col[i])
+                        .map(|i| (col_pref[i].saturating_sub(col_min[i]).max(1)) as i64)
+                        .sum();
+                    for i in 0..num_cols {
+                        if !fixed_col[i] {
+                            let base = col_min[i].max(8);
+                            let weight = (col_pref[i].saturating_sub(col_min[i]).max(1)) as i64;
+                            let share = if pref_flex > 0 {
+                                ((extra as i64 * weight) / pref_flex) as i32
+                            } else {
+                                0
+                            };
+                            col_widths[i] = base.saturating_add(share);
+                        }
+                    }
                 }
             }
-        } else if table_req_w.is_some() && fixed_sum.saturating_add(spacing_total) < target_w {
-            // Distribute any extra requested table width proportionally.
-            let extra = target_w.saturating_sub(fixed_sum.saturating_add(spacing_total));
-            col_widths[num_cols - 1] = col_widths[num_cols - 1].saturating_add(extra);
+        } else if let Some(req_w) = table_req_w {
+            let fixed_sum: i32 = col_widths.iter().fold(0i32, |a, &b| a.saturating_add(b));
+            if fixed_sum.saturating_add(spacing_total) < req_w {
+                let extra = req_w.saturating_sub(fixed_sum.saturating_add(spacing_total));
+                col_widths[num_cols - 1] = col_widths[num_cols - 1].saturating_add(extra);
+            }
         }
         let total_w = col_widths
             .iter()
@@ -1016,6 +1418,7 @@ impl<'a> FlowBuilder<'a> {
         struct LaidCell {
             items: Vec<DrawItem>,
             links: Vec<LinkBox>,
+            anchors: Vec<(String, i32)>,
             content_h: i32,
         }
         let mut laid: Vec<LaidCell> = Vec::with_capacity(cells.len());
@@ -1037,13 +1440,22 @@ impl<'a> FlowBuilder<'a> {
             if c.el.tag == "th" {
                 cell_style.font.bold = true;
             }
-            let mut sub =
-                FlowBuilder::new(self.cpu, self.hdc, self.fonts, self.images, 0, 0, inner_w);
+            let mut sub = FlowBuilder::new(
+                self.cpu,
+                self.hdc,
+                self.fonts,
+                self.images,
+                self.code_page,
+                0,
+                0,
+                inner_w,
+            );
             sub.emit_nodes(&c.el.children, &cell_style);
             let h = sub.finish_height();
             laid.push(LaidCell {
                 items: sub.items,
                 links: sub.links,
+                anchors: sub.anchors,
                 content_h: h,
             });
         }
@@ -1051,7 +1463,10 @@ impl<'a> FlowBuilder<'a> {
         // Compute row heights.
         let mut row_heights: Vec<i32> = rows
             .iter()
-            .map(|r| r.attr_i32("height").unwrap_or(0).clamp(0, 16_384))
+            .map(|r| match r {
+                TableRow::Explicit(el) => el.attr_i32("height").unwrap_or(0).clamp(0, 16_384),
+                TableRow::Implied(_) => 0,
+            })
             .collect();
         for (i, c) in cells.iter().enumerate() {
             let need = laid[i].content_h.saturating_add(cellpadding * 2);
@@ -1093,6 +1508,37 @@ impl<'a> FlowBuilder<'a> {
                 w: total_w,
                 h: total_h,
                 src: bg_img.to_string(),
+            });
+        }
+        if border > 0 {
+            let bcol = rgb(128, 128, 128);
+            self.items.push(DrawItem::FillRect {
+                x: table_x,
+                y: table_y,
+                w: total_w,
+                h: 1,
+                color: bcol,
+            });
+            self.items.push(DrawItem::FillRect {
+                x: table_x,
+                y: table_y + total_h - 1,
+                w: total_w,
+                h: 1,
+                color: bcol,
+            });
+            self.items.push(DrawItem::FillRect {
+                x: table_x,
+                y: table_y,
+                w: 1,
+                h: total_h,
+                color: bcol,
+            });
+            self.items.push(DrawItem::FillRect {
+                x: table_x + total_w - 1,
+                y: table_y,
+                w: 1,
+                h: total_h,
+                color: bcol,
             });
         }
 
@@ -1159,6 +1605,40 @@ impl<'a> FlowBuilder<'a> {
                     target: link.target.clone(),
                 });
             }
+            for (name, ay) in &laid[i].anchors {
+                self.anchors.push((name.clone(), ay + oy));
+            }
+            if border > 0 && cell_w > 1 && cell_h > 1 {
+                let bcol = rgb(128, 128, 128);
+                self.items.push(DrawItem::FillRect {
+                    x,
+                    y,
+                    w: cell_w,
+                    h: 1,
+                    color: bcol,
+                });
+                self.items.push(DrawItem::FillRect {
+                    x,
+                    y: y + cell_h - 1,
+                    w: cell_w,
+                    h: 1,
+                    color: bcol,
+                });
+                self.items.push(DrawItem::FillRect {
+                    x,
+                    y,
+                    w: 1,
+                    h: cell_h,
+                    color: bcol,
+                });
+                self.items.push(DrawItem::FillRect {
+                    x: x + cell_w - 1,
+                    y,
+                    w: 1,
+                    h: cell_h,
+                    color: bcol,
+                });
+            }
         }
 
         self.max_x = self.max_x.max(table_x + total_w);
@@ -1217,16 +1697,112 @@ fn shift_item(item: &DrawItem, ox: i32, oy: i32) -> DrawItem {
     }
 }
 
-fn collect_rows<'a>(nodes: &'a [Node], out: &mut Vec<&'a Element>) {
+enum TableRow<'a> {
+    Explicit(&'a Element),
+    Implied(Vec<&'a Element>),
+}
+
+fn collect_rows<'a>(
+    nodes: &'a [Node],
+    out: &mut Vec<TableRow<'a>>,
+    implied: &mut Vec<&'a Element>,
+) {
     for n in nodes {
         let Node::Element(el) = n else {
             continue;
         };
         match el.tag.as_str() {
-            "tr" => out.push(el),
-            "tbody" | "thead" | "tfoot" => collect_rows(&el.children, out),
-            _ => {}
+            "tr" => {
+                if !implied.is_empty() {
+                    out.push(TableRow::Implied(std::mem::take(implied)));
+                }
+                out.push(TableRow::Explicit(el));
+            }
+            "td" | "th" => implied.push(el),
+            "table" => {}
+            _ => collect_rows(&el.children, out, implied),
         }
+    }
+}
+
+/// Find the first top-level `<frameset>` element in a document, if any.
+pub fn find_frameset(nodes: &[Node]) -> Option<&Element> {
+    for n in nodes {
+        if let Node::Element(el) = n {
+            if el.tag == "frameset" {
+                return Some(el);
+            }
+            if let Some(found) = find_frameset(&el.children) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// Parse a `<frameset cols="..." rows="...">` track list into pixel sizes
+/// summing to `total`.
+pub fn parse_frame_sizes(spec: &str, total: i32) -> Vec<i32> {
+    let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
+    if parts.is_empty() {
+        return vec![total.max(1)];
+    }
+    let mut sizes = vec![0i32; parts.len()];
+    let mut stars = vec![0i32; parts.len()];
+    let mut used = 0i32;
+    let mut star_total = 0i32;
+    for (i, p) in parts.iter().enumerate() {
+        if let Some(prefix) = p.strip_suffix('*') {
+            let weight = prefix.trim().parse::<i32>().unwrap_or(1).max(1);
+            stars[i] = weight;
+            star_total += weight;
+        } else if let Some(pct) = p.strip_suffix('%') {
+            let pct_val = pct.trim().parse::<i64>().unwrap_or(0).clamp(0, 100);
+            let px = ((total as i64 * pct_val) / 100) as i32;
+            sizes[i] = px.max(1);
+            used += sizes[i];
+        } else if let Ok(px) = p.parse::<i32>() {
+            sizes[i] = px.clamp(1, 16_384);
+            used += sizes[i];
+        } else {
+            stars[i] = 1;
+            star_total += 1;
+        }
+    }
+    if star_total > 0 {
+        let rem = (total - used).max(star_total);
+        for i in 0..parts.len() {
+            if stars[i] > 0 {
+                sizes[i] = ((rem as i64 * stars[i] as i64) / star_total as i64).max(1) as i32;
+            }
+        }
+    }
+    sizes
+}
+
+/// Shift all items, links, and anchors of `layout` by `(ox, oy)`.
+pub fn shift_layout(layout: &Layout, ox: i32, oy: i32) -> Layout {
+    Layout {
+        width: layout.width,
+        height: layout.height,
+        items: layout.items.iter().map(|i| shift_item(i, ox, oy)).collect(),
+        links: layout
+            .links
+            .iter()
+            .map(|l| LinkBox {
+                x: l.x + ox,
+                y: l.y + oy,
+                w: l.w,
+                h: l.h,
+                href: l.href.clone(),
+                target: l.target.clone(),
+            })
+            .collect(),
+        anchors: layout
+            .anchors
+            .iter()
+            .map(|(n, y)| (n.clone(), y + oy))
+            .collect(),
     }
 }
 
@@ -1269,7 +1845,10 @@ pub fn layout_document(
 ) -> Layout {
     let content_w = (viewport_w - doc.left_margin * 2).max(64);
     let style = Style {
-        font: FontSpec::default(),
+        font: FontSpec {
+            charset: doc.charset,
+            ..FontSpec::default()
+        },
         color: doc.text_color,
         align: HAlign::Left,
         link: None,
@@ -1281,6 +1860,7 @@ pub fn layout_document(
         hdc,
         fonts,
         images,
+        doc.code_page,
         doc.left_margin,
         doc.top_margin,
         content_w,
@@ -1293,6 +1873,7 @@ pub fn layout_document(
         height,
         items: fb.items,
         links: fb.links,
+        anchors: fb.anchors,
     }
 }
 
@@ -1383,7 +1964,7 @@ pub fn paint_layout(
                     cur_font = Some(fh);
                 }
                 gdi32::dc::set_text_color(cpu, &[hdc, *color]);
-                let bytes = encode_win1252(text);
+                let bytes = encode_for_code_page(text, doc.code_page);
                 gdi32::font::draw_text(cpu, hdc, (dx, dy), 0, None, &bytes, None);
             }
         }
@@ -1428,6 +2009,7 @@ fn blit_image(cpu: &mut Cpu, hdc: u32, x: i32, y: i32, w: i32, h: i32, img: &Dec
     if bounds.is_empty() {
         return;
     }
+    let mut color_cache = [(u32::MAX, 0u32); 512];
     for py in bounds.top..bounds.bottom {
         let sy = (((py - dy0) as i64 * img.height as i64) / h as i64)
             .clamp(0, img.height as i64 - 1) as i32;
@@ -1440,12 +2022,26 @@ fn blit_image(cpu: &mut Cpu, hdc: u32, x: i32, y: i32, w: i32, h: i32, img: &Dec
             let idx = ((sy * img.width + sx) * 4) as usize;
             if idx + 4 <= img.rgba.len() && img.rgba[idx + 3] >= 128 {
                 let c = rgb(img.rgba[idx], img.rgba[idx + 1], img.rgba[idx + 2]);
-                let val = surface.value_of(c);
+                let val = lookup_surface_color(&surface, &mut color_cache, c);
                 surface.put(px, py, val);
             }
         }
     }
     surface.store(cpu);
+}
+
+/// Fast per-blit direct-mapped cache for `Surface::value_of`, avoiding repeated
+/// O(256) palette scans on 8bpp desktops.
+#[inline]
+fn lookup_surface_color(surface: &Surface, cache: &mut [(u32, u32); 512], color: u32) -> u32 {
+    let slot = ((color.wrapping_mul(2654435761)) >> 23) as usize & 511;
+    let entry = &mut cache[slot];
+    if entry.0 == color {
+        return entry.1;
+    }
+    let val = surface.value_of(color);
+    *entry = (color, val);
+    val
 }
 
 /// Tile `img` across `area` with scroll offset `phase`.
@@ -1472,6 +2068,7 @@ fn blit_tiled(cpu: &mut Cpu, hdc: u32, area: Rect, img: &DecodedImage, phase: (i
     if bounds.is_empty() {
         return;
     }
+    let mut color_cache = [(u32::MAX, 0u32); 512];
     for py in bounds.top..bounds.bottom {
         let sy = (py - dy0 + phase_y).rem_euclid(img.height);
         for px in bounds.left..bounds.right {
@@ -1482,7 +2079,7 @@ fn blit_tiled(cpu: &mut Cpu, hdc: u32, area: Rect, img: &DecodedImage, phase: (i
             let idx = ((sy * img.width + sx) * 4) as usize;
             if idx + 4 <= img.rgba.len() && img.rgba[idx + 3] >= 128 {
                 let c = rgb(img.rgba[idx], img.rgba[idx + 1], img.rgba[idx + 2]);
-                let val = surface.value_of(c);
+                let val = lookup_surface_color(&surface, &mut color_cache, c);
                 surface.put(px, py, val);
             }
         }

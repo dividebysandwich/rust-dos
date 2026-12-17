@@ -47,7 +47,7 @@ pub(super) static APIS: &[Api] = &[
     method("WB_get_Application", 2, wb_get_self),
     method("WB_get_Parent", 2, wb_get_self),
     method("WB_get_Container", 2, wb_get_null_disp),
-    method("WB_get_Document", 2, wb_get_null_disp),
+    method("WB_get_Document", 2, wb_get_document),
     method("WB_get_TopLevelContainer", 2, wb_get_false),
     method("WB_get_Type", 2, wb_get_type),
     method("WB_get_Left", 2, wb_get_left),
@@ -63,8 +63,8 @@ pub(super) static APIS: &[Api] = &[
     method("WB_get_Busy", 2, wb_get_busy),
     // IWebBrowserApp.
     method("WB_Quit", 1, wb_quit),
-    method("WB_ClientToWindow", 3, wb_noop_ok),
-    method("WB_PutProperty", 6, wb_noop_ok),
+    method("WB_ClientToWindow", 3, wb_notimpl_logged),
+    method("WB_PutProperty", 6, wb_notimpl_logged),
     method("WB_GetProperty", 3, wb_get_property),
     method("WB_get_Name", 2, wb_get_name),
     method("WB_get_HWND", 2, wb_get_hwnd),
@@ -85,7 +85,7 @@ pub(super) static APIS: &[Api] = &[
     // IWebBrowser2.
     method("WB_Navigate2", 6, wb_navigate2),
     method("WB_QueryStatusWB", 3, wb_query_status_wb),
-    method("WB_ExecWB", 5, wb_noop_ok),
+    method("WB_ExecWB", 5, wb_notimpl_logged),
     method("WB_ShowBrowserBar", 4, wb_noop_ok),
     method("WB_get_ReadyState", 2, wb_get_ready_state),
     method("WB_get_Offline", 2, wb_get_offline),
@@ -166,7 +166,7 @@ pub(super) static APIS: &[Api] = &[
     method("PersistBag_Load", 3, wb_noop_ok),
     method("PersistBag_Save", 4, wb_noop_ok),
     // IViewObject2.
-    method("ViewObj_Draw", 11, wb_noop_ok),
+    method("ViewObj_Draw", 11, wb_notimpl_logged),
     method("ViewObj_GetColorSet", 7, wb_notimpl),
     method("ViewObj_Freeze", 5, wb_notimpl),
     method("ViewObj_Unfreeze", 2, wb_notimpl),
@@ -188,6 +188,10 @@ pub(super) static APIS: &[Api] = &[
     method("CP_Advise", 3, cp_advise),
     method("CP_Unadvise", 2, cp_unadvise),
     method("CP_EnumConnections", 2, wb_notimpl),
+    // Additional COM registration exports (Windows 98 SE ordinals).
+    stdcall("DllRegisterServer", 124, 0, dll_register_server),
+    stdcall("DllUnregisterServer", 127, 0, dll_unregister_server),
+    stdcall("DllInstall", 114, 2, dll_install),
 ];
 
 const IWEBBROWSER2: &[&str] = &[

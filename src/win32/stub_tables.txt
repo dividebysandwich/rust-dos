@@ -6465,6 +6465,9 @@ CP_GetConnectionPointContainer
 CP_Advise
 CP_Unadvise
 CP_EnumConnections
+DllRegisterServer
+DllUnregisterServer
+DllInstall
 
 MODULE KERNEL
 CallReturn16
