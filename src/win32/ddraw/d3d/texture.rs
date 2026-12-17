@@ -391,6 +391,13 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
+/// Whether Load fails for the two levels' formats. With DXT it doesn't:
+/// Windows 98 SE converts between DXT1 and 565 (the probe has no others),
+/// where `copy_rect` leaves the level as it was.
+fn formats_differ(a: &surface::Surface, b: &surface::Surface) -> bool {
+    a.format != b.format && !a.compressed() && !b.compressed()
+}
+
 /// Load the texture `src` into `dest`, as IDirect3DTexture's Load and
 /// an execute buffer's TEXTURELOAD do: level by level, each level of
 /// another size than the source's stretched over it.
@@ -402,10 +409,12 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
     // (`fixtures/probe-ddraw-attach-mipmap/`): Panzer Commander sets one
     // on each level of the source, and on the destination's top only.
     // Formats that differ fail before the palettes do.
-    let format = |cpu: &mut Cpu, id: u32| state(cpu).surface(id).map(|s| s.format);
-    if format(cpu, dest) == format(cpu, src)
-        && let Some(from) = palette(cpu, src)
-    {
+    let st = state(cpu);
+    let differ = match (st.surface(dest), st.surface(src)) {
+        (Some(a), Some(b)) => formats_differ(a, b),
+        _ => false,
+    };
+    if !differ && let Some(from) = palette(cpu, src) {
         let Some(to) = palette(cpu, dest) else {
             return Err(DDERR_NOPALETTEATTACHED);
         };
@@ -421,9 +430,8 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
         };
         // At a level of another format than the destination's Load fails,
         // also where only the alpha bits differ, with the levels above it
-        // copied (`fixtures/probe-ddraw-attach-mipmap/`). It does convert
-        // to and from DXT, where `copy_rect` leaves the level as it was.
-        if a.format != b.format && !a.compressed() && !b.compressed() {
+        // copied (`fixtures/probe-ddraw-attach-mipmap/`).
+        if formats_differ(&a, &b) {
             let whole = Rect::new(0, 0, b.width as i32, b.height as i32);
             unloaded(cpu, Unloaded::Formats, &a, &b, whole);
             return Err(E_NOTIMPL);

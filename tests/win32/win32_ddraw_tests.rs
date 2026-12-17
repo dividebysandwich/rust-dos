@@ -5266,9 +5266,9 @@ fn load_pattern(size: u32) -> Vec<u32> {
 /// An A1R5G5B5 texture of `source` by `source` pixels in system memory,
 /// a mipmap of `levels` levels if `levels` is above 1, its top level
 /// filled with `load_pattern`, loaded (IDirect3DTexture2's Load) into
-/// one of `dest` pixels, which is then locked. Load's result is the
-/// 10th.
-fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32)) -> (Vec<u8>, u32) {
+/// one of `dest` pixels and the format `to`, which is then locked.
+/// Load's result is the 10th.
+fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32), to: Rgb) -> (Vec<u8>, u32) {
     let mut d = data();
     d.resize(DXT_DATA_SIZE, 0);
     rgb_desc(&mut d, DESC, A1R5G5B5, source, source);
@@ -5279,7 +5279,7 @@ fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32)) -> (Vec<u8>,
         let caps = DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
         put32(&mut d, DESC + 0x68, caps);
     }
-    rgb_desc(&mut d, DESC3, A1R5G5B5, dest.0, dest.1);
+    rgb_desc(&mut d, DESC3, to, dest.0, dest.1);
     let pixels: Vec<u8> = load_pattern(source)
         .iter()
         .flat_map(|&p| (p as u16).to_le_bytes())
@@ -5302,7 +5302,7 @@ fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32)) -> (Vec<u8>,
 /// The destination's pixels after `pattern_load_program`, and Load's
 /// result.
 fn run_pattern_load(test: &str, source: u32, levels: u32, dest: (u32, u32)) -> (u32, Vec<u32>) {
-    let (program, data) = pattern_load_program(source, levels, dest);
+    let (program, data) = pattern_load_program(source, levels, dest, A1R5G5B5);
     let mut cpu = machine(test, program);
     run_until_done(&mut cpu, data);
     let r = results(&mut cpu, data, 12);
@@ -5362,6 +5362,19 @@ fn load_into_fewer_levels_copies_them_and_fails() {
     let (hr, pixels) = run_pattern_load("load_fewer_levels", 8, 2, (8, 8));
     assert_eq!(hr, DDERR_NOTFOUND);
     assert_eq!(pixels, load_pattern(8));
+}
+
+/// Load fails and copies nothing where the two formats differ in their
+/// alpha bits alone, as on Windows 98 SE
+/// (`fixtures/probe-ddraw-attach-mipmap/`).
+#[test]
+fn load_fails_where_the_alpha_bits_alone_differ() {
+    const E_NOTIMPL: u32 = 0x8000_4001;
+    let (program, data) = pattern_load_program(4, 1, (4, 4), X1R5G5B5);
+    let mut cpu = machine("load_other_alpha", program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 12)[9], E_NOTIMPL);
+    assert_eq!(locked_pixels(&cpu, data, DESC3, (4, 4), 2), [0; 16]);
 }
 
 // AddAttachedSurface of surfaces made one by one. The expected values
@@ -5516,6 +5529,11 @@ fn attach_calls(test: &str, made: &[Made], calls: &[On]) -> (Vec<u32>, Vec<[u32;
         put32(&mut d, MADE + 0x80 * i + 0x68, caps);
         if caps & DDSCAPS_PRIMARYSURFACE != 0 {
             put32(&mut d, MADE + 0x80 * i + 0x04, DDSD_CAPS);
+        }
+        if caps & DDSCAPS_FLIP != 0 {
+            let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+            put32(&mut d, MADE + 0x80 * i + 0x04, flags | DDSD_BACKBUFFERCOUNT);
+            put32(&mut d, MADE + 0x80 * i + 0x14, 1);
         }
         put32(&mut d, SAYS + 0x80 * i, 108);
     }
@@ -5710,6 +5728,27 @@ fn a_mipmap_flips_with_a_back_buffer_at_every_level() {
     ];
     let (r, _) = attach_calls("flip_levels", &made, &calls);
     assert_eq!(r, [0, 0, DDERR_NOTFLIPPABLE, 0, 0, 0]);
+}
+
+/// A complex mipmap flips with the back buffer it was made with, which
+/// is no level of it.
+#[test]
+fn a_complex_mipmap_flips_with_its_own_back_buffer() {
+    let caps = SYSTEM_MIPMAP | DDSCAPS_COMPLEX | DDSCAPS_FLIP;
+    let made = [(caps, 64, 64, R5G6B5)];
+    let (r, _) = attach_calls("flip_complex_mipmap", &made, &[On::Flip(0)]);
+    assert_eq!(r, [0]);
+}
+
+/// A depth buffer attached to a surface doesn't take that surface.
+/// Windows attaches it (#4411).
+#[test]
+fn a_surface_is_attached_to_its_depth_buffer_already() {
+    let depth = DDSCAPS_SYSTEMMEMORY | DDSCAPS_ZBUFFER;
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5), (depth, 64, 64, R5G6B5)];
+    let calls = [On::Attach(0, 1), On::Attach(1, 0), On::Detach(0, 1)];
+    let (r, _) = attach_calls("attach_to_depth", &made, &calls);
+    assert_eq!(r, [0, DDERR_SURFACEALREADYATTACHED, 0]);
 }
 
 /// A mipmap with a level under it goes in front of a texture, and Flip

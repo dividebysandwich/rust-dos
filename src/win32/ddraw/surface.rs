@@ -2262,12 +2262,11 @@ fn dissolve(cpu: &mut Cpu, id: u32) -> Vec<(u32, u32)> {
 /// The surface `id` is no buffer of a flipping chain any more. One made
 /// as a back buffer is one again, as on Windows 98 SE: without
 /// DDSCAPS_BACKBUFFER it wouldn't flip with a front buffer when it is
-/// attached again. A texture, a plain or a primary surface is none.
+/// attached again. A texture or a plain surface is none.
 fn leave_chain(cpu: &mut Cpu, id: u32) {
-    const OTHERS: u32 = DDSCAPS_TEXTURE | DDSCAPS_OFFSCREENPLAIN | DDSCAPS_PRIMARYSURFACE;
     if let Some(s) = surface(cpu, id) {
         s.caps[0] &= !(DDSCAPS_FLIP | DDSCAPS_BACKBUFFER);
-        if s.caps[0] & OTHERS == 0 {
+        if s.caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_OFFSCREENPLAIN) == 0 {
             s.caps[0] |= DDSCAPS_BACKBUFFER;
         }
     }
@@ -2407,12 +2406,13 @@ pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mipmaps = kinds && a.caps[0] & b.caps[0] & DDSCAPS_MIPMAP != 0;
     // The last buffer of a chain has the front one attached. Of two that
     // are attached and don't flip here for their depths, each has the
-    // other. A mipmap attached to its own level fails as any larger one
-    // does, and a texture and a plain surface go each on the other.
+    // other, and so have a surface and its depth buffer. A mipmap attached
+    // to its own level fails as any larger one does, and a texture and a
+    // plain surface go each on the other.
     let same_kind = surface_kind(&a) == surface_kind(&b);
     if a.attached.iter().any(|x| x.0 == other_id)
         || front_after(state(cpu), id) == Some(other_id)
-        || same_kind
+        || (!kinds || same_kind)
             && !mipmaps
             && b.caps[0] & DDSCAPS_FLIP == 0
             && b.attached.iter().any(|x| x.0 == id)
@@ -2450,9 +2450,10 @@ pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(DDERR_CANNOTATTACHSURFACE);
         };
         // Windows makes a surface made as a back buffer the back buffer
-        // of the one attached to it. Here the two don't flip.
+        // of the one attached to it, and flips a primary surface behind
+        // another. Here neither pair flips.
         let to_back = a.caps[0] & (DDSCAPS_BACKBUFFER | DDSCAPS_FLIP) == DDSCAPS_BACKBUFFER;
-        join(cpu, id, other_id, other, flips && !to_back);
+        join(cpu, id, other_id, other, flips && !to_back && !b.is_primary());
         return Some(DD_OK);
     }
     // A depth buffer goes on a texture in video memory whatever the two
@@ -2639,8 +2640,13 @@ pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // A mipmap flips with all the levels under it, each with a back
     // buffer of its own. On Windows 98 SE it doesn't where a level has
-    // none (`fixtures/probe-ddraw-attach-mipmap/`).
-    let fronts = levels_from(cpu, id);
+    // none (`fixtures/probe-ddraw-attach-mipmap/`). A complex one flips
+    // with the buffers it was made with.
+    let fronts = if s.caps[0] & DDSCAPS_COMPLEX != 0 {
+        vec![id]
+    } else {
+        levels_from(cpu, id)
+    };
     let flippable = |cpu: &mut Cpu, id: u32| {
         let s = state(cpu).surface(id);
         s.is_some_and(|s| s.caps[0] & DDSCAPS_FRONTBUFFER != 0 && s.backbuffers != 0)

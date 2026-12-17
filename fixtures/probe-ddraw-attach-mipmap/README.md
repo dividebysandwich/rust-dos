@@ -100,13 +100,15 @@ only.
   the next one gets DDERR_SURFACENOTATTACHED, and to attach it gets
   DDERR_CANNOTATTACHSURFACE.
 - GetAttachedSurface without any caps finds nothing (DDERR_NOTFOUND). Of
-  two surfaces that match it gives the last one attached.
+  a mipmap's level and the back buffer attached after it, which both
+  match DDSCAPS_TEXTURE, it gives the back buffer.
 - Flip moves the surfaces' memory one place along the whole chain. Color
   keys and palettes stay. Two surfaces of different depths flip too, each
   keeping its own depth and pitch. Flip to the front buffer itself
-  succeeds and moves nothing, for a complex primary surface too. To a surface outside the chain it fails
-  with DDERR_NOTFLIPPABLE. With a lost surface in the chain it fails with
-  DDERR_SURFACELOST until all are restored.
+  succeeds and moves nothing, for a complex primary surface too. To a
+  surface outside the chain it fails with DDERR_NOTFLIPPABLE. With a lost
+  surface in the chain it fails with DDERR_SURFACELOST until all are
+  restored.
 - A mipmap flips with all its levels where each has a back buffer, each
   in its own chain. Where one has none, Flip of any above it fails with
   DDERR_NOTFLIPPABLE.
@@ -115,7 +117,13 @@ only.
 - A primary surface takes plain surfaces and back buffers in exclusive
   mode only. In a window they get DDERR_NOEXCLUSIVEMODE, in system
   memory too, and so does a depth buffer in system memory. Behind a
-  plain surface in video memory it attaches and flips in both.
+  plain surface in video memory it attaches, and Flip of that surface
+  succeeds. In exclusive mode the two then have each other's pixels. In a
+  window the primary surface keeps its own, and the other one gets them
+  too.
+- After a flip with the primary surface in exclusive mode, the back
+  buffer reads the primary surface's old pixels with DirectX 8.0a, and
+  7FFF with 6.1.
 - SetSurfaceDesc fails with DDERR_INVALIDCAPS on a surface of a flipping
   chain, and on a mipmap that is attached or has one attached, also when
   it gives the same size and format or the memory alone. A complex mipmap
@@ -134,16 +142,17 @@ only.
   chain, and to a render target, in a window too, with no change to any
   caps. One in system memory goes on a surface in video memory, and one
   in video memory on none in system memory. A second one, and one of
-  another size, get DDERR_CANNOTATTACHSURFACE. The card has no depth
-  buffer in video memory at the desktop's depth, so that isn't known for
-  a window.
+  another size, get DDERR_CANNOTATTACHSURFACE. Where both are in one kind
+  of memory, the surface attaches to its depth buffer as well. The card
+  has no depth buffer in video memory at the desktop's depth, so that
+  isn't known for a window.
 - IDirectDrawSurface7 refuses all of these, and IDirectDrawSurface
   attaches the same two surfaces.
 - Load copies every level of an attached chain, into the destination's
   level of the same place, whatever its size. At a level of another
   format than the destination's, the alpha bits included, it fails with
-  E_NOTIMPL (80004001), with the levels before it copied. Only to and
-  from DXT1 does it convert. Of the palettes of 8-bit levels it takes
+  E_NOTIMPL (80004001), with the levels before it copied. Between 565 and
+  DXT1 it converts. Of the palettes of 8-bit levels it takes
   the source's top level's alone, into the palette of the destination's
   top level, and fails with DDERR_NOPALETTEATTACHED (8876023C) before it
   copies anything if only the source's has one. The palettes of the
@@ -171,7 +180,14 @@ probe.
 - A surface made with DDSCAPS_BACKBUFFER doesn't flip with one attached
   to it. On Windows it becomes the back buffer of the attached one
   (#4411).
-- Load leaves a level as it was where only one side is DXT1.
+- A primary surface behind a plain one doesn't flip with it (#4411).
+- A depth buffer in video memory attaches to a surface in system memory,
+  and no surface attaches to its own depth buffer, with
+  DDERR_SURFACEALREADYATTACHED (#4411).
+- The last buffer of a complex chain doesn't have the front one attached
+  (#4411).
+- Load leaves a level as it was, and succeeds, where one side is DXT and
+  the other has another format (#4411).
 - CreateSurface makes a plain surface with DDSCAPS_BACKBUFFER, which
   Windows refuses with DDERR_INVALIDCAPS (#4411).
 - On Windows the front buffer has one reference more after a buffer
