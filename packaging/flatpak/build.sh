@@ -5,12 +5,14 @@
 #   packaging/flatpak/build.sh rust-dos-<version>-linux-x86_64-compat.tar.gz out.flatpak
 #
 # It needs flatpak and flatpak-builder, and installs the runtime and the
-# SDK from Flathub for the user running it. The version comes from
-# Cargo.toml, and the date from the commit checked out.
+# SDK from Flathub for the user running it. A version and a date
+# (2026-12-31) can follow for a tarball of another release than the one
+# checked out. Without them, or where they are empty, they are
+# Cargo.toml's version and the date of the commit checked out.
 set -euo pipefail
 
-if [ $# -ne 2 ]; then
-    echo "Usage: $0 TARBALL OUTPUT.flatpak" >&2
+if [ $# -lt 2 ] || [ $# -gt 4 ]; then
+    echo "Usage: $0 TARBALL OUTPUT.flatpak [VERSION [DATE]]" >&2
     exit 2
 fi
 TARBALL=$(realpath "$1")
@@ -20,8 +22,8 @@ ROOT=$(realpath "$HERE/../..")
 ID=io.github.dividebysandwich.rust-dos
 FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
 
-VERSION=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$ROOT/Cargo.toml" | head -n1)
-DATE=$(git -C "$ROOT" log -1 --format=%cs)
+VERSION=${3:-$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$ROOT/Cargo.toml" | head -n1)}
+DATE=${4:-$(git -C "$ROOT" log -1 --format=%cs)}
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
