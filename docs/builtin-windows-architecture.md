@@ -565,7 +565,8 @@ All output goes through the emulated video hardware (`screen.rs`):
   after it, has a console, which is the DOS screen, or while a DOS
   program runs, and for a second after that, so that a tool's text stays
   when the program that ran it ends. A desktop without a window on it
-  also goes when a program gets a console. Otherwise it goes when the
+  also goes when a program gets a console, unless the program that
+  started it asked for its window hidden. Otherwise it goes when the
   last window and the last such program have gone. It stays while a
   program has a surface in video memory, which a mode set would clear.
 - **DirectDraw** (`ddraw/`) in exclusive full-screen mode sets the mode

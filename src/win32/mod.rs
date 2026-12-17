@@ -980,15 +980,25 @@ impl Win32 {
             return None;
         }
         self.without_console()
+            .filter(|p| self.keeps_desktop(p))
             .filter_map(|p| Some(*p.desktop_at).filter(|&at| at != 0))
             .min()
     }
 
-    /// The programs started after the last one that has a console: those
-    /// that can have the desktop, while the console, the DOS screen,
-    /// isn't in use by a program that they wait for.
+    /// The programs started after the last one that shows a console
+    /// (`shows_console`): those that can have the desktop, while the
+    /// console, the DOS screen, isn't in use by a program that they wait
+    /// for.
     fn without_console(&self) -> impl Iterator<Item = &Process> {
-        (self.processes.iter().rev()).take_while(|p| p.console.0.is_none())
+        (self.processes.iter().rev()).take_while(|p| !shows_console(p))
+    }
+
+    /// Whether the program `p` is one for the GUI subsystem that has the
+    /// desktop (`show_desktop_for`). The Win16 process isn't while it only
+    /// makes Win32 programs' 16-bit calls, which are there themselves.
+    fn keeps_desktop(&self, p: &Process) -> bool {
+        p.idle_event.is_some()
+            && !(p.id == self.win16.pid && crate::win16::flat::only_clients(self))
     }
 
     /// The scale of what the MIDI synthesizer plays (left, right): the
@@ -1789,7 +1799,8 @@ pub(crate) const DESKTOP_SAVED: u16 = 197;
 /// screen meanwhile, as on Windows 98 SE
 /// (fixtures/probe-desktop-before-window): Etherlords II builds its maps'
 /// caches for a minute on its first start (#4117). The desktop then stays
-/// while a GUI program runs (`gui_running`).
+/// while a GUI program runs that no program with a console was started
+/// after (`gui_keeps_desktop`).
 ///
 /// Windows has the desktop there from the start. Here the DOS prompt is
 /// on the screen until then, and the mode set clears it, so a program
@@ -1853,18 +1864,23 @@ fn desktop_tick(cpu: &mut Cpu) {
 
 /// Whether a program for the GUI subsystem other than `ending` (0 for
 /// none) keeps the desktop on the screen, windows or none
-/// (`show_desktop_for`). One that a program with a console was started
-/// after doesn't: the console has the screen. Nor does the Win16 process
-/// while it only makes Win32 programs' 16-bit calls, which are there
-/// themselves.
+/// (`show_desktop_for`, `Win32::keeps_desktop`). One that a program with
+/// a console was started after doesn't: the console has the screen.
 pub(crate) fn gui_keeps_desktop(cpu: &Cpu, ending: u32) -> bool {
     let win32 = &cpu.bus.win32;
-    let helps = crate::win16::flat::only_clients(cpu);
-    win32
-        .without_console()
-        .filter(|p| p.id != ending && !(helps && p.id == win32.win16.pid))
-        .any(|p| p.idle_event.is_some())
+    (win32.without_console()).any(|p| p.id != ending && win32.keeps_desktop(p))
 }
+
+/// Whether the program `p` has a console that it shows: the DOS screen.
+/// A setup may start a console tool with SW_HIDE (STARTF_USESHOWWINDOW),
+/// and the built-in Windows then leaves the screen to the desktop, which
+/// is a choice of ours. Only SW_HIDE does so.
+pub(crate) fn shows_console(p: &Process) -> bool {
+    p.console.0.is_some() && kernel32::startup_show(&p.startup) != Some(SW_HIDE)
+}
+
+/// ShowWindow's command that hides a window.
+const SW_HIDE: u16 = 0;
 
 /// The command line `program` starts with: its own, or the PSP's, which
 /// DOS has written by now. An InstallShield engine that DOS started in

@@ -972,7 +972,7 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
     // screen when it has ended.
     type Case<'a> = (&'a str, u16, &'a [Step], &'a [&'a str], &'a str);
     let (text, desktop) = ("vga", "banshee");
-    let cases: [Case; 16] = [
+    let cases: [Case; 18] = [
         (
             "long_child",
             CONSOLE,
@@ -1043,6 +1043,20 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             &[Sleep(1200), RunHidden("TOOL.EXE"), Sleep(100)],
             &[text, desktop],
             "",
+        ),
+        (
+            "hidden_installer",
+            GUI,
+            &[Sleep(1200), RunHidden("INSTALL.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "console_with_win16_task",
+            CONSOLE,
+            &[LoadLibrary16, Run("DOS.COM"), Sleep(1200)],
+            &[text],
+            TOOL_TEXT,
         ),
         (
             "window_over_own_console",

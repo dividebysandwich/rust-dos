@@ -698,7 +698,8 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 /// (`win32::gui_keeps_desktop`) and no surface is in video memory, and
 /// otherwise what is under them paints there, as when DestroyWindow
 /// hides a window. A GUI program has the desktop as long as it runs,
-/// windows or none (`win32::show_desktop_for`). Windows makes its desktop
+/// windows or none, unless a program with a console was started after it
+/// (`win32::show_desktop_for`). Windows makes its desktop
 /// as it starts, and it is there under whatever windows there are ("About
 /// Windows", "Desktop Window", in Microsoft's Win32 documentation). Hidden
 /// windows going change nothing on the screen: a Win16 task that destroyed

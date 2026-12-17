@@ -2622,10 +2622,10 @@ pub fn process_ending(cpu: &mut Cpu, pid: u32) {
 
 /// Whether every task that runs in the Win16 process is a Win32
 /// process's client: no Windows 3.1 program runs.
-pub fn only_clients(cpu: &Cpu) -> bool {
-    let win16 = &cpu.bus.win32.win16;
+pub fn only_clients(win32: &crate::win32::Win32) -> bool {
+    let win16 = &win32.win16;
     let mut tasks = win16.tasks.iter().filter(|t| t.exit_code.is_none());
-    tasks.all(|t| client_of(cpu, t.tid).is_some())
+    tasks.all(|t| win16.clients.iter().any(|c| c.tid == t.tid))
 }
 
 /// The Win16 process's place among the processes if it has nothing left

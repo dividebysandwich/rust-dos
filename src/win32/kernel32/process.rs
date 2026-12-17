@@ -20,7 +20,6 @@ const DETACHED_PROCESS: u32 = 8;
 const CREATE_NEW_CONSOLE: u32 = 16;
 const STARTF_USESHOWWINDOW: u32 = 1;
 const STARTF_USESTDHANDLES: u32 = 0x100;
-const SW_HIDE: u16 = 0;
 const SW_SHOWNORMAL: u16 = 1;
 
 /// STARTUPINFOA's size and fields.
@@ -385,7 +384,6 @@ fn spawn_windows(
         }
         return spawned;
     }
-    let hidden = startup_show(&startup) == Some(SW_HIDE);
     let fields = startup.clone();
     let field = |i: u32| u32::from_le_bytes(fields[i as usize..][..4].try_into().unwrap());
     // The child's own copy: no strings or data of the parent's, and the
@@ -473,13 +471,13 @@ fn spawn_windows(
     set_parent(cpu, created.process.1, parent);
     let pid = created.process.1;
     let mut processes = cpu.bus.win32.processes.iter();
-    if processes.any(|p| p.id == pid && p.console.0.is_some()) {
-        // A setup that hides the window of a tool it runs shows nothing
-        // of it, so a desktop that is there stays.
-        if !hidden {
-            crate::win32::console_attached(cpu);
-        }
-    } else {
+    let child = processes.find(|p| p.id == pid);
+    let (shows, gui) = child.map_or((false, false), |p| {
+        (crate::win32::shows_console(p), p.console.0.is_none())
+    });
+    if shows {
+        crate::win32::console_attached(cpu);
+    } else if gui {
         crate::win32::show_desktop_for(cpu, pid);
     }
     cpu.bus.win32.user.input.launched.push(created.process.1);
