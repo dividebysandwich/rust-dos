@@ -510,8 +510,10 @@ midisynth=mt32
 ```
 
 The MT-32 needs munt's library: it comes with the Windows download, and
-is the `libmt32emu2` package on Debian and Ubuntu, `munt` on Arch and
-`brew install mt32emu` on macOS.
+is `munt` on Arch (from the AUR) and `brew install mt32emu` on macOS.
+Debian and Ubuntu have no package of it: build it from
+[munt's source](https://github.com/munt/munt), and set `mt32lib` to its
+path if Rust-DOS doesn't find it.
 
 See: [`[sound]`](CONFIGURATION.md#sound).
 

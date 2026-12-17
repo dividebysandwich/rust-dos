@@ -11,14 +11,16 @@ on:
   # ready_for_review too, as drafts skip the release builds (see `scope`).
   # A pull request that changes only the documentation outside `src`
   # doesn't run this workflow: nothing reads it but the packages, which
-  # copy it as it is, and two tests, which check that the debugging guide
-  # and the ToadForce specification list every name the code has (so
-  # those two files run it). `src/config_ui/help/*.md` is compiled into
-  # the program, so `*.md` stops at the top folder. `.claude/` holds the
-  # coding agents' skills and scripts, and `fixtures/`'s folders the
-  # scenes of games that checks by hand replay. Of all of `fixtures/`,
-  # the tests read only the files directly in it and GLQuake's
-  # `prep.py`, so those run this workflow.
+  # copy it as it is, the release job, which puts docs/download-guide.md
+  # into the release notes on a tag (download-guide.yml tests that file
+  # and the job's scripts), and two tests, which check that the debugging
+  # guide and the ToadForce specification list every name the code has
+  # (so those two files run it). `src/config_ui/help/*.md` is compiled
+  # into the program, so `*.md` stops at the top folder. `.claude/` holds
+  # the coding agents' skills and scripts, and `fixtures/`'s folders the
+  # scenes of games that checks by hand replay. Of all of `fixtures/`, the
+  # tests read only the files directly in it and GLQuake's `prep.py`, so
+  # those run this workflow.
   # GitHub documents `!` patterns for `paths` alone, where a later
   # pattern that matches a file overrides an earlier one.
   pull_request:
@@ -1330,83 +1332,51 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For the download guide alone. It goes first, as it empties the
+      # workspace.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/download-guide.md
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pkg-*
           path: dist
           merge-multiple: true
 
+      # Publishing the draft that the release-notes skill saved makes the
+      # tag that starts this run, so there the release exists already.
+      # `gh release view` finds a draft too, for a tag pushed by hand. Only
+      # a tag without either gets a release made here, with the guide above
+      # the notes GitHub generates.
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<'EOF'
-          ### Which file to download
-
-          - **Windows**: the `.msi` installs rust-dos with SDL3, munt's
-            MT-32 emulation and the OpenXR loader for VR headsets, and adds it
-            to the Start menu and PATH; the `.zip` is the same, portable. On
-            Windows 7, or where they refuse to start with an error about
-            `bcryptprimitives.dll`, take the
-            `windows-x86_64-win7` `.zip`, a portable build for Windows 7 and
-            later.
-          - **macOS**: the `.zip` holds the app, for Apple Silicon
-            (`macos-aarch64`) or Intel (`macos-x86_64`). It needs SDL3 from
-            Homebrew (`brew install sdl3`). The app is unsigned: right-click →
-            Open on first launch, or clear the quarantine with
-            `xattr -dr com.apple.quarantine <app>`.
-          - **Linux**: a `.deb` or a portable `.tar.gz`, for PCs (`x86_64`) or
-            ARM boards such as a Raspberry Pi (`aarch64`). Both bring their
-            own SDL3, as few distributions have one yet; the tarball needs
-            ALSA (`libasound2` on Debian and Ubuntu), which the `.deb`
-            declares. For the MT-32, install munt's library
-            (`libmt32emu2`). For VR headsets, the tarball has the OpenXR
-            loader; the `.deb` recommends `libopenxr-loader1`.
-            Take the **`-compat`** file if the regular one refuses to start
-            with ``version `GLIBC_2.39' not found``, as it does on Ubuntu 22.04,
-            Linux Mint 21, Debian 12 and Raspberry Pi OS (bookworm). It is
-            built against glibc 2.35 and runs on old and new distributions.
-          - **Alpine, postmarketOS and other distributions with musl** instead
-            of glibc: the `-musl.tar.gz` for the CPU, which brings its own SDL3
-            and needs ALSA and GCC's runtime library (`apk add alsa-lib
-            libgcc`). The other Linux files don't start there. It is built on
-            Alpine 3.22 (musl 1.2.5). For VR headsets, install the
-            distribution's OpenXR loader (`openxr`). Alpine has no package of
-            munt's library for the MT-32: build it from source and set
-            `mt32lib` to its path.
-          - **Steam Deck, Steam Frame and other SteamOS or Linux desktops**:
-            the `.AppImage` for the CPU (`x86_64` for the Deck and PCs,
-            `aarch64` for the Frame and ARM machines) is rust-dos in one file
-            with the OpenXR loader for VR. Download it, mark it executable
-            (in Dolphin: *Properties → Permissions → Is executable*) and
-            double-click it; or install it with Gear Lever from the
-            software centre, which adds it to the application menu and keeps
-            it updated. To start it from Steam's game mode, add it in desktop
-            mode with Steam's *Games → Add a Non-Steam Game to My Library*
-            (*Browse* to the file), or, once Gear Lever has put it in the
-            application menu, right-click it there and choose *Add to Steam*.
-          - **Browser**: the `-web.zip` is a web site that runs rust-dos in the
-            browser. Put its files on a web server; see *Running in a browser*
-            in the README.
-          - **RetroArch** and other libretro frontends: the `-libretro-` `.zip`
-            for your system has the core (`rust_dos_libretro.so`, `.dll` or
-            `.dylib`) for the frontend's cores folder, and
-            `rust_dos_libretro.info` for its info folder. See its README.
-            A RetroArch built for musl (Alpine's, postmarketOS's) needs the
-            `-musl` one.
-            For RetroArch on Android, take the `-libretro-android-` `.zip`
-            for the device's ABI (`arm64-v8a` on most phones and tablets,
-            `armeabi-v7a` on older and 32-bit ones, `x86_64` for emulators
-            and Chromebooks) and install `rust_dos_libretro_android.so` with
-            *Load Core → Install or Restore a Core*.
-          - **A LAN relay of your own**: every package but the browser's has
-            `rust-dos-relay` beside rust-dos (in `/usr/bin` with the `.deb`),
-            which relays LAN rooms on a server without a display and needs
-            neither SDL nor a sound library. See *A relay on a server* in
-            CONFIGURATION.md.
-          EOF
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --title "rust-dos $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
+              --title "rust-dos $GITHUB_REF_NAME" --notes-file docs/download-guide.md --generate-notes
           fi
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber dist/*
+
+      # The README sends players to the notes to find their file. Notes
+      # without the guide's heading, such as those written by hand, get the
+      # guide above their text, which stays as it is. Notes that have the
+      # heading aren't touched, whatever the text below it says. After the
+      # upload, so that the packages are there even if this fails.
+      - name: Add the download guide where the notes lack it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          guide=docs/download-guide.md
+          title=$(sed -n '1s/^#* *//p' "$guide")
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          if grep -qi "^##* *$title" notes.md; then
+            echo "The notes have the guide."
+          else
+            { cat "$guide"; echo; cat notes.md; } > notes-with-guide.md
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes-with-guide.md
+            echo "::notice::The release notes had no download guide: added docs/download-guide.md above them"
+          fi
