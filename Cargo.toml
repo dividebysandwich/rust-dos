@@ -406,3 +406,16 @@ path = "tests/program/main.rs"
 [profile.test]
 opt-level = 1
 debug = "line-tables-only"
+
+# `cargo build --profile quick`: release's optimization, compiled
+# incrementally, for rebuilding while you work on a fix. Cargo leaves
+# `incremental` off in release, so there every edit compiles the whole
+# rust-dos crate again. `lto = "off"` leaves out the pass that inlines
+# across the crate's 256 units: with it, a fix of one file made the
+# compiler write all 256 again. Without it the program is slower, about
+# half of release's speed in a 3D game drawn in software. "Choosing a
+# build profile" in docs/llm-debugging.md says when to use which.
+[profile.quick]
+inherits = "release"
+incremental = true
+lto = "off"

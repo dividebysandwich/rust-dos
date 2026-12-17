@@ -597,13 +597,12 @@ opcode, `win32_version=98se` when a message names the version, more
 `memsize` when it runs out. `win32_depth` and `win32_desktop` are in
 [`[emulator]`](../CONFIGURATION.md#emulator).
 
-Under Windows 98 and 98 SE these games draw a 640x480 screen, which the
-800x600 desktop shows inside a black border; `win32_desktop=640x480`
-makes them fill the screen: Autobahn Raser II, Civilization II: Test of
-Time, CyberStorm 2: Corporate Wars, Great Adventures by Fisher-Price:
-Pirate Ship, The Magic School Bus Explores the Human Body, the Ocean and
-the Solar System, Schoolhouse Rock! America Rock, and Smart Steps 1st
-to 4th Grade.
+These games draw a 640x480 screen, which the 800x600 desktop shows inside a
+black border; `win32_desktop=640x480` makes them fill the screen: Autobahn
+Raser II, Civilization II: Test of Time, CyberStorm 2: Corporate Wars, Great
+Adventures by Fisher-Price: Pirate Ship, The Magic School Bus Explores the
+Human Body, the Ocean and the Solar System, Schoolhouse Rock! America Rock,
+and Smart Steps 1st to 4th Grade.
 
 * **Adrenix** (the European CD, version 1.04): the CD image on D:, and
   an empty folder as C:. The first start runs the CD's InstallShield
@@ -1109,12 +1108,14 @@ to 4th Grade.
   videos don't play. The game needs no registry keys: it starts at
   800x600 in 16 bits without them, and its Options set the rest. On the
   ToadForce it plays the first island, and saves and loads.
-* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`, for the
-  setup as well as the game, which checks the desktop's size. The disc image
-  goes on D:, and C: is an empty folder before the first start. The disc's
-  `SETUP.EXE` (InstallShield) runs on the built-in Windows: pick the
-  Complete install into its default folder, which `game=` below names, and
-  untick the readme and DirectX 5 at the end ([running the setup on first
+* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`, the
+  default, for the setup as well as the game, which checks the desktop's
+  size; the profile's line keeps it over a `640x480` the configuration file
+  may have. The disc image goes on D:, and C: is an empty folder before the
+  first start. The disc's `SETUP.EXE` (InstallShield) runs on the built-in
+  Windows: pick the Complete install into its default folder, which `game=`
+  below names, and untick the readme and DirectX 5 at the end
+  ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini

@@ -520,11 +520,11 @@ which tests.
   runs `cargo test --lib stub_tables` before the push. New ones go at
   their table's end, and the test's bless records them in
   `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
-- Build locally only what CI can't give: the `--release` program that a
-  game check, a comparison or a timing runs, and a test build only for a
-  test that has to run before the push (a probe, a test CI doesn't run,
-  a failure to debug). A repro before the game check can take another
-  profile ("Choosing a build profile" in `docs/llm-debugging.md`).
+- Build locally only what CI can't give: the program that a repro, game
+  check or comparison runs (`--profile quick` or `--release`) or a timing
+  (`--release`), and a test build only for a test that has to run before
+  the push (a probe, a test CI doesn't run, a failure to debug). See
+  "Choosing a build profile" in `docs/llm-debugging.md`.
 - Run tests without `--release`, unless they, their docs or their CI job
   use it, as the conformance tests' do.
 - **Read `docs/writing-tests.md` before you add, change or run a

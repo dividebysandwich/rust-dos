@@ -2101,13 +2101,13 @@ fn the_desktop_size_is_read() {
         assert_eq!(size.name(), name);
         assert_eq!(DesktopSize::parse(&name.to_uppercase()), Some(size), "{name}");
     }
-    // Without the setting the desktop is the version's: 640x480 for
-    // Windows 95, the default version, 800x600 for 98 and 98 SE.
+    // Without the setting the desktop is the version's: 800x600 under
+    // Windows 95, the default version, and under 98 and 98 SE.
     let config = parse("[emulator]\n", Path::new("/cfg"), None);
     assert_eq!(Settings::from_config(&config).win32_desktop, None);
-    assert_eq!(Settings::from_config(&config).win32_desktop(), DesktopSize::Vga);
+    assert_eq!(Settings::from_config(&config).win32_desktop(), DesktopSize::Svga);
     for (version, size) in [
-        ("95", DesktopSize::Vga),
+        ("95", DesktopSize::Svga),
         ("98", DesktopSize::Svga),
         ("98se", DesktopSize::Svga),
     ] {
@@ -2121,6 +2121,30 @@ fn the_desktop_size_is_read() {
     }
     let config = parse("[emulator]\nwin32_desktop=1280x1024\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
+}
+
+/// `auto` is the version's size, also over a size an earlier line set, as
+/// a game profile's line stands over the configuration file's; the
+/// settings window writes it into a profile whose game picked it.
+#[test]
+fn an_auto_desktop_size_stands_over_a_set_one() {
+    let config = parse("[emulator]\nwin32_desktop=AUTO\n", Path::new("/cfg"), None);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    assert_eq!(config.win32_desktop, Some(None));
+    assert_eq!(Settings::from_config(&config).win32_desktop, None);
+    let layered = "[emulator]\nwin32_desktop=640x480\n\n[emulator]\nwin32_desktop=auto\n";
+    let settings = Settings::from_config(&parse(layered, Path::new("/cfg"), None));
+    assert_eq!(settings.win32_desktop, None);
+    assert_eq!(settings.win32_desktop(), DesktopSize::Svga);
+    // A profile without the line, over a configuration with 640x480:
+    // picking auto writes it, so it stands over the file's size.
+    let base = Settings { win32_desktop: Some(DesktopSize::Vga), ..Settings::default() };
+    let picked = Settings { win32_desktop: None, ..base.clone() };
+    let profile = update_text("[game]\nname=Test\n", &base, &picked, &[], None);
+    assert!(profile.contains("win32_desktop=auto"), "{profile}");
+    let text = format!("[emulator]\nwin32_desktop=640x480\n\n{profile}");
+    let settings = Settings::from_config(&parse(&text, Path::new("/cfg"), None));
+    assert_eq!(settings.win32_desktop(), DesktopSize::Svga, "{text}");
 }
 
 #[test]
