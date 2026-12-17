@@ -6,6 +6,11 @@ GetSystemMetrics(SM_CYFULLSCREEN) = 461
 GetDeviceCaps HORZRES 640 VERTRES 480
 GetDeviceCaps HORZSIZE 169 VERTSIZE 127 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
 desktop window = 0,0,640,480
+MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 601,600
+MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,599
+MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,998
+MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -481,480
+MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
 CW_USEDEFAULT window = 22,22,502,364
 maximized window = -4,-4,644,484
 done

@@ -17,6 +17,11 @@ start EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields
 start desktop window = 0,0,640,480
 start desktop client = 0,0,640,480
 start DirectDraw GetDisplayMode = 00000000: 640x480 32 bits
+start MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 601,600
+start MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,599
+start MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,998
+start MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -481,480
+start MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
 start Resolution: REG_SZ "640,480"
 start BitsPerPixel: REG_SZ "8"
 start Resolution: REG_SZ "640,480"
@@ -31,6 +36,11 @@ start win16: GetSystemMetrics(SM_CYFULLSCREEN) = 461
 start win16: GetDeviceCaps HORZRES 640 VERTRES 480
 start win16: GetDeviceCaps HORZSIZE 169 VERTSIZE 127 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
 start win16: desktop window = 0,0,640,480
+start win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 601,600
+start win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,599
+start win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,998
+start win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -481,480
+start win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
 start win16: CW_USEDEFAULT window = 44,44,524,386
 start win16: maximized window = -4,-4,644,484
 mode 0: 640x480 8 bits 60 Hz fields 005c0000
@@ -62,6 +72,11 @@ ChangeDisplaySettings(800x600, CDS_UPDATEREGISTRY) = 0
 800x600 desktop window = 0,0,800,600
 800x600 desktop client = 0,0,800,600
 800x600 DirectDraw GetDisplayMode = 00000000: 800x600 32 bits
+800x600 MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
 800x600 Resolution: REG_SZ "640,480"
 800x600 BitsPerPixel: REG_SZ "8"
 800x600 Resolution: REG_SZ "640,480"
@@ -76,6 +91,11 @@ ChangeDisplaySettings(800x600, CDS_UPDATEREGISTRY) = 0
 800x600 win16: GetDeviceCaps HORZRES 800 VERTRES 600
 800x600 win16: GetDeviceCaps HORZSIZE 212 VERTSIZE 159 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
 800x600 win16: desktop window = 0,0,800,600
+800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
 800x600 win16: CW_USEDEFAULT window = 88,88,688,520
 800x600 win16: maximized window = -4,-4,804,604
 ChangeDisplaySettings(1024x768, CDS_UPDATEREGISTRY) = 0
@@ -97,6 +117,11 @@ ChangeDisplaySettings(1024x768, CDS_UPDATEREGISTRY) = 0
 1024x768 desktop window = 0,0,1024,768
 1024x768 desktop client = 0,0,1024,768
 1024x768 DirectDraw GetDisplayMode = 00000000: 1024x768 32 bits
+1024x768 MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 599,600
+1024x768 MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,601
+1024x768 MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 999,1000
+1024x768 MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -479,480
+1024x768 MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
 1024x768 Resolution: REG_SZ "640,480"
 1024x768 BitsPerPixel: REG_SZ "8"
 1024x768 Resolution: REG_SZ "640,480"
@@ -111,6 +136,11 @@ ChangeDisplaySettings(1024x768, CDS_UPDATEREGISTRY) = 0
 1024x768 win16: GetDeviceCaps HORZRES 1024 VERTRES 768
 1024x768 win16: GetDeviceCaps HORZSIZE 271 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
 1024x768 win16: desktop window = 0,0,1024,768
+1024x768 win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 599,600
+1024x768 win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,601
+1024x768 win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 999,1000
+1024x768 win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -479,480
+1024x768 win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
 1024x768 win16: CW_USEDEFAULT window = 132,132,900,690
 1024x768 win16: maximized window = -4,-4,1028,772
 done

@@ -24,13 +24,16 @@ and after the screen is set to 800x600.
   rate;
 - the desktop window's rectangle and client rectangle;
 - DirectDraw's `GetDisplayMode` (DirectDraw found with `LoadLibrary`);
+- `MM_ISOTROPIC` on a screen DC: five window extents, each with a
+  viewport extent set after it, and both read back;
 - `Resolution` and `BitsPerPixel` of `HKEY_CURRENT_CONFIG\Display\Settings`,
   and `Resolution` of `HKEY_LOCAL_MACHINE\Config\0001\Display\Settings`;
 - the rectangle of a `CW_USEDEFAULT` overlapped window, and of the same
   window maximized;
 - what `dsize16.c`, a Win16 program it starts with `WinExec`, writes:
   its `GetVersion`, the screen's and a full-screen window's size,
-  `GetDeviceCaps` as above without `BITSPIXEL`, the desktop window, and a
+  `GetDeviceCaps` as above without `BITSPIXEL`, the desktop window, the
+  `MM_ISOTROPIC` cases, and a
   `CW_USEDEFAULT` window and the same maximized;
 - once, after the start: the display modes, `EnumDisplaySettings` from
   mode 0 on, with `dmSize` 148;
@@ -44,9 +47,10 @@ FILE.
 ## The runs
 
 `results-win95-osr25-86box.txt` is its log from Windows 95 OSR2.5 (the
-typical setup, with Internet Explorer 4.0), installed from its CD on the
-standard machine of [guest-probes.md](../../docs/guest-probes.md), S3
-ViRGE, with nothing set after the setup, with CRLF turned into LF:
+typical setup, with Internet Explorer 4.0), installed from its CD, and
+`results-win98se-86box.txt` from Windows 98 SE (the typical setup), each
+on the standard machine of [guest-probes.md](../../docs/guest-probes.md),
+S3 ViRGE, with nothing set after the setup, with CRLF turned into LF:
 
 ```
 rust-dos-lock shared --name guest-probe-dsize -- \
@@ -58,14 +62,15 @@ rust-dos-lock shared --name guest-probe-dsize -- \
 ```
 
 `results-rust-dos-main.txt` and `results-rust-dos-branch.txt` are its
-logs on rust-dos's built-in Windows 95 before and after #4363, Windows
-builds, with the settings Windows 95 starts with: `win32=true`,
-`machine=svga_s3`, `cpu=pentium_ii`, `memsize=64` and no `win32_version`
-or `win32_desktop` (guest_probe.py's own rust-dos run sets 98 SE at
-640x480, so these ran by hand, with `C:\PRB\DSIZE.EXE` in `[autoexec]`).
-`results-rust-dos-main-win31.txt` and `results-rust-dos-branch-win31.txt`
-are `DSIZE16.EXE`'s with `win32_shims=win31` added. No Windows 3.1
-install was at hand to run it on (#4388).
+logs on rust-dos's built-in Windows 95, Windows builds of main at
+c3edb6580 and of #4363 at 2e698bbbd, with the settings Windows 95 starts
+with: `win32=true`, `machine=svga_s3`, `cpu=pentium_ii`, `memsize=64`
+and no `win32_version` or `win32_desktop` (guest_probe.py's own rust-dos
+run sets 98 SE at 640x480, so these ran by hand, with `C:\PRB\DSIZE.EXE`
+in `[autoexec]`). `results-rust-dos-main-win31.txt` and
+`results-rust-dos-branch-win31.txt` are `DSIZE16.EXE`'s on the same
+builds with `win32_shims=win31` added. No Windows 3.1 install was at hand
+to run it on (#4388).
 
 ## Results
 
@@ -74,16 +79,27 @@ install was at hand to run it on (#4388).
   and the Win16 program gets the same. rust-dos's built-in Windows 95
   gave 640x480 before #4363.
 - **At 800x600 and at 1024x768, Windows 95 gives a program that size**
-  in each value that follows the screen: its metrics, `GetDeviceCaps`,
-  the desktop window, DirectDraw's mode, a maximized window's width and
-  the registry's `Resolution`, for the Win32 and the Win16 program.
-  rust-dos's built-in Windows 95 now starts at 800x600 and gives these
-  values from the start, and the same at 1024x768.
-- **`HORZSIZE` and `VERTSIZE` are rounded down:** 169x127 mm at 640x480,
-  211x158 at 800x600, 270x203 at 1024x768, 96 pixels an inch;
-  `ASPECTX`, `ASPECTY` 36 and `LOGPIXELSX`, `LOGPIXELSY` 96 at each.
-  rust-dos rounded to the nearest (212x159 at 800x600) before #4363,
-  which shows only away from 640x480; it now rounds down.
+  in the screen's metrics, `GetDeviceCaps`' `HORZRES` and `VERTRES`, the
+  desktop window, DirectDraw's mode, a maximized window's width and the
+  registry's `Resolution`, for the Win32 and the Win16 program. The
+  built-in Windows 95 now starts at 800x600 and gives that size in each
+  of these but the registry (below), at 1024x768 too.
+- **`HORZSIZE` and `VERTSIZE` are rounded down** on Windows 95 and 98 SE
+  alike: 169x127 mm at 640x480, 211x158 at 800x600, 270x203 at 1024x768,
+  96 pixels an inch; `ASPECTX`, `ASPECTY` 36 and `LOGPIXELSX`,
+  `LOGPIXELSY` 96 at each. rust-dos rounded to the nearest (212x159 at
+  800x600), which shows only away from 640x480; at 2e698bbbd it rounds
+  down. The probe ran on the S3 ViRGE only, at 8 bits a pixel on 95
+  and 16 on 98 SE.
+- **`MM_ISOTROPIC` fits the viewport to square pixels** on Windows 95 and
+  98 SE, at every size: a 1000 by 1000 window on an 800 by 600 viewport
+  gives 600 by 600, -640 by 480 on a 100 by 100 window gives -480 by
+  480. rust-dos took the ratio from `HORZSIZE` and `VERTSIZE`, which gave
+  601 by 600 and 1000 by 998 at 640x480; at 2e698bbbd it gives Windows'
+  values.
+- **The depth differs:** `BITSPIXEL` is 8 on the Windows 95 install, 16
+  on the 98 SE one, and 32 on rust-dos, which takes it from
+  `win32_depth`.
 - **The taskbar comes off the work area** on Windows 95 (`SPI_GETWORKAREA`
   bottom 452 at 640x480, 572 at 800x600), and so off a full-screen
   window's height and a maximized window's. The built-in Windows has no
@@ -101,5 +117,8 @@ install was at hand to run it on (#4388).
 - `GetVersion` is `c0000004` on both, 4.0 with the high bit for Windows
   95; the Win16 program's is `070a5f03` on Windows 95 (DOS 7.10) and
   `05005f03` on rust-dos (DOS 5.0).
-- Windows 95 is the only version this probe ran on: the image is OSR2.5,
-  as no first-release Windows 95 image was at hand.
+- The Windows 95 image is OSR2.5, as no first-release Windows 95 image
+  was at hand. Windows 98 SE starts at 640x480 too, and gives the same
+  values as 95 at each size but for its depth, its `GetVersion`
+  (`c0000a04`), its mode list, `EnumDisplaySettings`' special modes and
+  where its `CW_USEDEFAULT` windows go.
