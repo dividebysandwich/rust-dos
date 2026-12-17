@@ -12,6 +12,7 @@ mod autoexec;
 mod browser;
 mod cheats;
 mod dialog;
+mod badge;
 mod draw;
 pub use draw::{zoom, zoomed};
 mod drives;
@@ -215,7 +216,7 @@ impl Page {
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed,
                 FloppyDiskSpeed, CdSpeed, Joystick,
                 Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
-                ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
+                ShellSuggestions, ShellColors, SaveShellHistory, GameFixes, KnownGoodNotice,
                 PortableMode, VersionCheck, AlmanacAuto,
                 AlmanacFetch, AlmanacReport,
             ],

@@ -176,6 +176,7 @@ impl Machine {
         }
         self.cpu.queue_batch_lines(&prepared.autoexec);
         self.cpu.bus.log_string(&format!("[CONFIG] Launching the game {} ({}.conf)", prepared.name, id));
+        self.show_metadata(&self.profile_file(id), settings.known_good_notice);
         let message = format!("Starting {}", prepared.name);
         let (pad, pad_warnings) = rust_dos::padmap::PadMapping::parse(&prepared.pad);
         let (input, warnings) = ActiveGame::input_steps(prepared.input.as_deref());
@@ -204,6 +205,15 @@ impl Machine {
             lan,
         });
         Ok(message)
+    }
+
+    /// As a game starts with the configuration file `conf`: log its
+    /// metadata, and with `notice` have the frontend say that it is
+    /// known-good.
+    pub fn show_metadata(&mut self, conf: &Path, notice: bool) {
+        let meta = rust_dos::metadata::started(&mut self.cpu, conf);
+        let notice = meta.filter(|_| notice).and_then(|m| m.notice());
+        self.notices.extend(notice.map(|(title, detail)| format!("{title}: {detail}")));
     }
 
     /// The profile of the game `id`, and its folder.
@@ -533,8 +543,7 @@ impl Host for Machine {
     }
 
     fn delete_game(&mut self, id: &str) -> Result<(), String> {
-        let path = self.dirs.games().join(format!("{}.conf", id));
-        fs::remove_file(&path).map_err(|e| format!("cannot delete {}: {}", path.display(), e))
+        rust_dos::metadata::delete_profile(&self.dirs.games().join(format!("{}.conf", id)))
     }
 
     fn manuals(&self, id: &str) -> Vec<rust_dos::manuals::Manual> {

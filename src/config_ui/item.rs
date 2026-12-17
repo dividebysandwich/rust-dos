@@ -219,6 +219,9 @@ pub(super) enum Item {
     AlmanacAuto,
     /// The fixes for particular games (`game_fixes`, game_fixes.rs).
     GameFixes,
+    /// The notice of a known-good configuration (`known_good_notice`,
+    /// metadata.rs).
+    KnownGoodNotice,
     /// The almanac's settings for the game, to pick from, and a report of
     /// the settings it plays with (almanac.rs).
     AlmanacFetch,
@@ -455,6 +458,7 @@ impl Item {
             VersionCheck => "Check for updates",
             AlmanacAuto => "Auto-apply Almanac settings",
             GameFixes => "Game fixes",
+            KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",
             AlmanacReport => "Report settings to Almanac...",
             Rewind => "Rewind",
@@ -617,6 +621,8 @@ impl Item {
             Item::AlmanacAuto | Item::AlmanacFetch | Item::AlmanacReport => {
                 frontend.window && super::almanac::ASKS
             }
+            // The browser's profiles have no files beside them.
+            Item::KnownGoodNotice => frontend.host_files,
             // The browser has nowhere for printouts to go.
             Item::PrinterOutput
             | Item::PrinterPaper
@@ -739,6 +745,8 @@ impl Item {
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
+            // Read as a game starts.
+            KnownGoodNotice => Applies::Now,
             Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
             VrMode | VrQuality | VrAmbientOcclusion | VrMsaa | VrScene | VrControllers | VrSpatialAudio | VrScreenFit | VrScreenGlow
             | VrCenter | VrSceneScale | VrSeat(_) | VrSeatTurn | VrKeyboard | VrMarkKeyboard | VrResolution | VrRefresh => Applies::Now,
@@ -1008,6 +1016,7 @@ impl Item {
             VersionCheck => on_off(s.version_check.is_on()),
             AlmanacAuto => on_off(s.almanac_auto),
             GameFixes => on_off(s.game_fixes),
+            KnownGoodNotice => on_off(s.known_good_notice),
             PortableMode | AlmanacFetch | AlmanacReport => String::new(),
             Rewind => on_off(s.rewind),
             RewindMemory => format!("{} MB", s.rewind_memory),

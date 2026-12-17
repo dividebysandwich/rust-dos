@@ -349,6 +349,9 @@ pub struct Config {
     /// by name (`game_fixes_off`).
     pub game_fixes: Option<bool>,
     pub game_fixes_off: Option<Vec<String>>,
+    /// The notice of a known-good configuration as a game starts
+    /// (`known_good_notice`, metadata.rs).
+    pub known_good_notice: Option<bool>,
     /// `[sound]`: the Sound Blaster (None: `sbtype=none`), the FM chip,
     /// the Gravis Ultrasound, and the MPU-401's synthesizer.
     pub sound: SoundConfig,

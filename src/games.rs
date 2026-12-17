@@ -33,6 +33,10 @@
 //! report can be sent again as its settings change. A package's profile
 //! gets one of its own, never the package's.
 //!
+//! A game's metadata, `<id>.meta` beside its profile (metadata.rs), says
+//! which edition and version it is, and whether its configuration was
+//! validated.
+//!
 //! `[game]`'s `overlay=true`, which new profiles have, leaves the game's
 //! own drives (its `[drives]`' host directories and disk images) as they
 //! are: what the game changes on them goes to `saves/<id>/<drive letter>`
@@ -43,6 +47,7 @@
 use crate::config::{self, DriveChange, Settings};
 use crate::cpu::Cpu;
 use crate::hostfs;
+use crate::metadata;
 use crate::mount::MountSpec;
 use std::path::{Path, PathBuf};
 
@@ -848,10 +853,11 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
             }
             hostfs::write(&path, config::output_text(dir, with_uuid(&text)))
                 .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
-            return Ok((id, name, Vec::new()));
+            let warnings = bring_metadata(&path, source).err().into_iter().collect();
+            return Ok((id, name, warnings));
         }
     }
-    let imported = if hostfs::is_dir(source) {
+    let mut imported = if hostfs::is_dir(source) {
         crate::import::gog::import(source, home)?
     } else {
         crate::import::gog::import_conf(source, home)?
@@ -863,7 +869,22 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
     hostfs::create_dir_all(dir)
         .and_then(|()| hostfs::write(&path, text))
         .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+    imported.warnings.extend(bring_metadata(&path, source).err());
     Ok((id, imported.name, imported.warnings))
+}
+
+/// Put the metadata (metadata.rs) of the imported `source` beside its
+/// profile `conf`: a package's or a folder's `rust-dos.meta` at its root,
+/// or the file beside a configuration file, with its name.
+fn bring_metadata(conf: &Path, source: &Path) -> Result<(), String> {
+    let packed = hostfs::is_dir(source) || crate::archive::is_archive_name(source);
+    let file = if packed {
+        package_entry(source, metadata::PACKAGE_METADATA).map(|name| source.join(name))
+    } else {
+        Some(metadata::path_of(source)).filter(|file| hostfs::is_file(file))
+    };
+    let text = file.map(|file| read_package_file(&file)).transpose()?;
+    metadata::bring(conf, text.as_deref())
 }
 
 /// The profile `text`, whose relative paths are from the folder `from`,
@@ -1082,12 +1103,15 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
     // edited, or a .dosc put beside it, since.
     let remade = match made_before {
         Some((entry, text)) if config::parse(text, dir, None).game_source.as_deref() == Some(source.as_str()) => {
-            return Ok((entry.id.clone(), entry.name.clone(), Vec::new()));
+            // Its metadata can change without its configuration.
+            let conf = dir.join(format!("{}.conf", entry.id));
+            let warnings = bring_metadata(&conf, &package).err().into_iter().collect();
+            return Ok((entry.id.clone(), entry.name.clone(), warnings));
         }
         Some((entry, text)) => Some((entry.id.clone(), config::parse(text, dir, None))),
         None => None,
     };
-    let (mut text, name, warnings) = package_profile(&package, &source, None, os)?;
+    let (mut text, name, mut warnings) = package_profile(&package, &source, None, os)?;
     // Made again, it is the same profile to the almanac, and keeps what
     // the player said of the game where the package says nothing.
     if let Some((_, before)) = &remade {
@@ -1136,6 +1160,7 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
     hostfs::create_dir_all(dir)
         .and_then(|()| hostfs::write(&path, text))
         .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+    warnings.extend(bring_metadata(&path, &package).err());
     Ok((id, name, warnings))
 }
 
@@ -2385,6 +2410,62 @@ mod tests {
         // A DOSBox configuration still goes through the DOSBox import.
         assert!(!is_profile_text("[dosbox]\nmemsize=16\n[autoexec]\nmount c .\n"));
         assert!(!is_profile_text("[autoexec]\nmount c .\nc:\ngame\n"));
+    }
+
+    #[test]
+    fn an_imported_game_brings_its_metadata() {
+        let root = crate::test_dir::path("games-import-metadata");
+        let (package, games) = (root.join("Keen"), root.join("games"));
+        std::fs::create_dir_all(&package).unwrap();
+        let title = |id: &str| {
+            let (meta, _) = metadata::beside(&games.join(format!("{id}.conf")));
+            meta.and_then(|m| m.title)
+        };
+        std::fs::write(package.join("rust-dos.conf"), "[game]\nname=Keen\n").unwrap();
+        std::fs::write(package.join("KEEN.EXE"), "MZ").unwrap();
+        // Any case of the name, as for the package's other files.
+        let file = package.join("Rust-DOS.META");
+        std::fs::write(&file, "[game]\ntitle=Keen 4\n").unwrap();
+        let (id, _, warnings) = import(&games, &package, None).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(title(&id).as_deref(), Some("Keen 4"));
+        // New metadata alone reaches the game, whose profile stays.
+        let conf = games.join(format!("{id}.conf"));
+        let edited = std::fs::read_to_string(&conf).unwrap() + "REM mine\n";
+        std::fs::write(&conf, &edited).unwrap();
+        std::fs::write(&file, "[game]\ntitle=Keen 4 v1.4\n").unwrap();
+        assert_eq!(import(&games, &package, None).unwrap().0, id);
+        assert_eq!(title(&id).as_deref(), Some("Keen 4 v1.4"));
+        assert_eq!(std::fs::read_to_string(&conf).unwrap(), edited);
+        // Gone from the package, it is gone from the game.
+        std::fs::remove_file(&file).unwrap();
+        import(&games, &package, None).unwrap();
+        assert_eq!(title(&id), None);
+
+        // From an archive.
+        let zip = crate::archive::zip::tests::zip(&[
+            ("DOOM.EXE", b"MZ", false),
+            ("rust-dos.meta", b"[game]\ntitle=Doom\n", false),
+        ]);
+        std::fs::write(root.join("Doom.zip"), zip).unwrap();
+        let (id, _, _) = import(&games, &root.join("Doom.zip"), None).unwrap();
+        assert_eq!(title(&id).as_deref(), Some("Doom"));
+
+        // Beside a profile, under its name.
+        std::fs::write(root.join("Oni.conf"), "[game]\nname=Oni\n[drives]\nC=.\n").unwrap();
+        std::fs::write(root.join("Oni.meta"), "[game]\ntitle=Oni (2001)\n").unwrap();
+        let (id, _, _) = import(&games, &root.join("Oni.conf"), None).unwrap();
+        assert_eq!(title(&id).as_deref(), Some("Oni (2001)"));
+
+        // A folder set up for DOSBox has it at its root, under the same
+        // name as a package.
+        let folder = root.join("Descent");
+        std::fs::create_dir_all(&folder).unwrap();
+        let conf = "[autoexec]\nmount c .\nc:\ndescent\n";
+        std::fs::write(folder.join("dosboxDescent.conf"), conf).unwrap();
+        std::fs::write(folder.join("rust-dos.meta"), "[game]\ntitle=Descent\n").unwrap();
+        let (id, _, _) = import(&games, &folder, None).unwrap();
+        assert_eq!(title(&id).as_deref(), Some("Descent"));
     }
 
     #[test]

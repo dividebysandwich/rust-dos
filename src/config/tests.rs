@@ -876,6 +876,15 @@ pit2_gate_at_start=maybe
 }
 
 #[test]
+fn the_known_good_notice_is_on_unless_a_profile_turns_it_off() {
+    let base = Settings::from_config(&parse("", Path::new("/cfg"), None));
+    assert!(base.known_good_notice);
+    let profile = "[game]\nname=X\n[emulator]\nknown_good_notice=false\n[autoexec]\nX\n";
+    let prepared = crate::games::prepare("x", &base, profile, Path::new("/"), None).unwrap();
+    assert!(!prepared.settings.known_good_notice);
+}
+
+#[test]
 fn game_fixes_are_on_unless_turned_off() {
     let settings = Settings::from_config(&parse("[emulator]\n", Path::new("/cfg"), None));
     assert!(settings.game_fixes);
@@ -1646,6 +1655,7 @@ fn changed_settings() -> Settings {
         idle_hint: true,
         game_fixes: false,
         game_fixes_off: vec!["jukebox-sb-mix".to_string(), "microprose-dswap".to_string()],
+        known_good_notice: false,
         sound,
         disk: DiskSettings {
             hard_disk_speed: DiskSpeed::Medium,

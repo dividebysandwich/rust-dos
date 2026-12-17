@@ -108,6 +108,9 @@ impl Drop for FreshOverlays {
     }
 }
 
+/// The window's title, after the game's where its metadata gives one.
+const WINDOW_TITLE: &str = "Rust DOS Emulator";
+
 fn main() -> Result<ExitCode, String> {
     let mut args = startup::parse_args(command_line::args());
     rust_dos::hostdirs::init_portable(args.portable)?;
@@ -300,7 +303,7 @@ fn main() -> Result<ExitCode, String> {
     let textures = std::cell::OnceCell::new();
     let mut display = Display::open(
         &video_subsystem,
-        "Rust DOS Emulator",
+        WINDOW_TITLE,
         &settings,
         &textures,
         args.hidden,
@@ -358,11 +361,22 @@ fn main() -> Result<ExitCode, String> {
     let mut saved = Saved {
         file: config.source.clone(),
         launcher: None,
+        own_title: None,
+        title: None,
+        known_good: None,
         autoexec: config.autoexec.clone(),
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
     };
     saved.report_sources(&mut cpu, None);
+    if let Some(source) = &config.source {
+        // A game started with --game has metadata of its own.
+        let show = settings.known_good_notice && startup_game.is_none();
+        let meta = rust_dos::metadata::started(&mut cpu, source);
+        saved.show_metadata(meta, show);
+        saved.own_title = saved.title.clone();
+    }
+    let mut shown_title = None;
     let mut dbg = start_debug_hub(&mut cpu, &args, &det, &settings)?;
     run_lock::record_server(&mut run_lock, dbg.server());
     dbg.display = display.renderer().to_string();
@@ -738,6 +752,17 @@ fn main() -> Result<ExitCode, String> {
 
     // Main Loop
     'running: loop {
+        // The game in the window's title.
+        if saved.title != shown_title {
+            shown_title = saved.title.clone();
+            display.set_title(&match &shown_title {
+                Some(title) => format!("{title} - {WINDOW_TITLE}"),
+                None => WINDOW_TITLE.to_string(),
+            });
+        }
+        if let Some(notice) = saved.known_good.take() {
+            osd.set_badge(notice);
+        }
         // What the VR headset's thread has to say.
         for note in display.poll_headset() {
             cpu.bus.log_string(&format!("[VR] {}", note));
@@ -2480,6 +2505,7 @@ fn main() -> Result<ExitCode, String> {
             || video_recording.is_some()
             || ui.is_open()
             || ui.overlay_shown()
+            || osd.badge_shown()
             || (dbg.wants_frame() && det.is_some())
             || settings.monochrome.phosphor().is_some();
         if let Some(v) = &mut cpu.bus.voodoo {
@@ -2504,6 +2530,7 @@ fn main() -> Result<ExitCode, String> {
             || video_recording.is_some()
             || ui.is_open()
             || ui.overlay_shown()
+            || osd.badge_shown()
             || dbg.wants_frame()
             || det.is_some()
             || settings.monochrome.phosphor().is_some();
