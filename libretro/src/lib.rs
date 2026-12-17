@@ -20,6 +20,11 @@ mod options;
 mod state;
 mod vfs;
 
+// As the rust-dos program has it on musl (rust-dos's src/main.rs).
+#[cfg(all(target_env = "musl", feature = "mimalloc"))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
