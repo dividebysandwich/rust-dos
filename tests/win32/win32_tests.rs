@@ -6835,7 +6835,7 @@ fn a_dos_program_whose_caller_never_blocks_runs_and_ends() {
         cpu.bus.win32.enabled = true;
         cpu.host_console = Some(HostConsole::default());
         // A slow machine has fewer of the looks to run in the second.
-        cpu.bus.set_cycles_per_ms(10_000);
+        cpu.bus.set_cycles_per_ms(2_000);
         cpu.load_shell();
         assert!(cpu.load_executable("T.EXE", None));
         let start = cpu.bus.clock.now_micros();
