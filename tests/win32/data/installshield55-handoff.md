@@ -43,6 +43,7 @@ spaced directory + own argument). In every case:
 - the launcher's own command-line argument (`1`) precedes `-f`;
 - `-q10009` follows `-x1"..."`.
 
-When `SETUP.LID` is absent, InstallShield 5.5's `SETUP.EXE` stops with
-`Setup is unable to find installation languages in ...SETUP.LID file. Error 105`
-and never starts the engine.
+`src/win32/launcher.rs` continues to unpack directly into `TEMP` (keeping
+`-x<temp>\` with a single space before `-x1`, matching InstallShield
+5.0/5.1) and keeps the existing missing-`SETUP.LID` behaviour (omitting
+`-q1`) unchanged from main.
