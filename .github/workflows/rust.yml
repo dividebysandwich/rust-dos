@@ -823,6 +823,54 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # The program and the libretro core for distributions whose C library is
+  # musl (Alpine, postmarketOS), where nothing linked with glibc starts.
+  # Built in an Alpine container and then run in a fresh one that has only
+  # what the release notes ask for, which finds a dependency or a call
+  # that musl lacks. The containers are started by hand, as a job's
+  # `container` can't be Alpine on the ARM runners: the JavaScript actions
+  # don't run there.
+  musl:
+    name: linux-${{ matrix.arch }}-musl
+    needs: [test, scope]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.musl == 'true' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    env:
+      ALPINE: alpine:3.22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and package
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            RELEASE_VERSION="$GITHUB_REF_NAME"
+          else
+            RELEASE_VERSION="dev-${GITHUB_SHA::7}"
+          fi
+          docker run --rm -v "$PWD:/src" -w /src "$ALPINE" \
+            sh packaging/linux/musl/build.sh "$RELEASE_VERSION"
+
+      - name: Smoke test
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$ALPINE" \
+            sh packaging/linux/musl/smoke.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-linux-${{ matrix.arch }}-musl
+          path: out/*
+          if-no-files-found: error
+
   # Not on drafts, as `build` isn't.
   web:
     name: web
@@ -905,6 +953,9 @@ jobs:
   #   pull request whose compat build failed lost its network connection.
   #   Main's push run, which builds every target, finds it instead. Drafts
   #   get none, and a `ready_for_review` run makes those they would get.
+  # - `musl`: whether the musl packages are built and smoke-tested (the
+  #   `musl` job): with the release builds, and also on pull requests that
+  #   change the libretro core's manifests, as the job builds the core too.
   scope:
     name: scope
     runs-on: ubuntu-latest
@@ -913,6 +964,7 @@ jobs:
     outputs:
       libretro: ${{ steps.scope.outputs.libretro }}
       builds: ${{ steps.scope.outputs.builds }}
+      musl: ${{ steps.scope.outputs.musl }}
     steps:
       - name: Look at the files the pull request changes
         id: scope
@@ -944,15 +996,18 @@ jobs:
         run: |
           libretro=true
           builds=all
+          musl=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             libretro=false
             builds=none
+            musl=false
             # The API lists at most 3000 files: a longer list counts as a
             # match.
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
             if [[ $(wc -l <<< "$files") -ge 3000 ]]; then
               libretro=true
               builds=all
+              musl=true
             fi
             while IFS= read -r file; do
               case "$file" in
@@ -963,8 +1018,13 @@ jobs:
               esac
               case "$file" in
                 Cargo.toml | Cargo.lock | build.rs | packaging/* | .github/* | tools/win7_imports.py)
-                  echo "builds: $file"
+                  echo "builds and musl: $file"
                   builds=all
+                  musl=true
+                  ;;
+                libretro/Cargo.toml | libretro/Cargo.lock)
+                  echo "musl: $file"
+                  musl=true
                   ;;
               esac
             done <<< "$files"
@@ -972,12 +1032,14 @@ jobs:
             # sees a label added since the run started.
             pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
             if jq -e '.labels | any(.name == "full-build")' <<< "$pr" > /dev/null; then
-              echo "builds: the full-build label"
+              echo "builds and musl: the full-build label"
               builds=all
+              musl=true
             fi
             if [[ $(jq -r .draft <<< "$pr") == true ]]; then
-              echo "builds: none for a draft"
+              echo "builds and musl: none for a draft"
               builds=none
+              musl=false
             fi
           fi
           case "$builds" in
@@ -986,9 +1048,11 @@ jobs:
           esac
           echo "libretro=$libretro"
           echo "builds=$matrix"
+          echo "musl=$musl"
           {
             echo "libretro=$libretro"
             echo "builds=$matrix"
+            echo "musl=$musl"
           } >> "$GITHUB_OUTPUT"
 
   # The libretro core on Linux x86-64 alone, for the pull requests `scope`
@@ -1218,7 +1282,7 @@ jobs:
     # `tested` is skipped on tags, and without a status function this `if`
     # would also need every job before its own needs to have succeeded.
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
-    needs: [build, web, libretro, libretro-android]
+    needs: [build, musl, web, libretro, libretro-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1259,6 +1323,12 @@ jobs:
             with ``version `GLIBC_2.39' not found``, as it does on Ubuntu 22.04,
             Linux Mint 21, Debian 12 and Raspberry Pi OS (bookworm). It is
             built against glibc 2.35 and runs on old and new distributions.
+          - **Alpine, postmarketOS and other distributions with musl** instead
+            of glibc: the `-musl.tar.gz` for the CPU, which brings its own SDL3
+            and needs ALSA and GCC's runtime library (`apk add alsa-lib
+            libgcc`). The other Linux files don't start there. It is built on
+            Alpine 3.22 (musl 1.2.5). For VR headsets, install the
+            distribution's OpenXR loader (`openxr`).
           - **Steam Deck, Steam Frame and other SteamOS or Linux desktops**:
             the `.AppImage` for the CPU (`x86_64` for the Deck and PCs,
             `aarch64` for the Frame and ARM machines) is rust-dos in one file
@@ -1277,6 +1347,8 @@ jobs:
             for your system has the core (`rust_dos_libretro.so`, `.dll` or
             `.dylib`) for the frontend's cores folder, and
             `rust_dos_libretro.info` for its info folder. See its README.
+            A RetroArch built for musl (Alpine's, postmarketOS's) needs the
+            `-musl` one.
             For RetroArch on Android, take the `-libretro-android-` `.zip`
             for the device's ABI (`arm64-v8a` on most phones and tablets,
             `armeabi-v7a` on older and 32-bit ones, `x86_64` for emulators

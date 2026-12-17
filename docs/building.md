@@ -36,6 +36,25 @@ To run the program, put `SDL3.dll` from the same `lib\x64` next to
 `rust-dos.exe` (in `target\release`) or on `PATH`. `cargo test` starts the
 debug build in `target\debug` too, so put the DLL on `PATH` for the tests.
 
+### Linux with musl
+
+On a distribution whose C library is musl, such as Alpine, rustup's Rust
+links programs statically, which leaves SDL no way to load its video and
+sound drivers and can't make the libretro core at all. Turn that off:
+
+```sh
+export RUSTFLAGS="-C target-feature=-crt-static"
+cargo build --release
+```
+
+Alpine 3.22 and later have SDL3 (`apk add build-base sdl3-dev
+alsa-lib-dev`). The release's `-musl` packages are built with
+`packaging/linux/musl/build.sh` and checked with `smoke.sh` beside it,
+each in an Alpine container of its own. Their first lines give the Docker
+commands, which work on any system with Docker. CI runs both for a
+release, on pushes to main, and on pull requests that change the
+manifests, the packaging or the workflows.
+
 ## Tests and benchmarks
 
 `cargo test` runs the tests. CI runs them with

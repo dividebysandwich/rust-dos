@@ -70,6 +70,10 @@ Its settings, game profiles, saves, log and downloaded ROMs are kept in
 them. To keep all of that in one folder instead, use the `.tar.gz` as a
 portable install, described below.
 
+On a distribution with musl instead of glibc, such as Alpine or
+postmarketOS, neither the AppImage nor the other Linux downloads start.
+Take the `-musl.tar.gz` there.
+
 ### Android and RetroArch
 
 On Android, Rust-DOS runs as a libretro core in
