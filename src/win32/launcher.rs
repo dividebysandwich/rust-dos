@@ -31,9 +31,9 @@
 //!
 //! The launcher names the setup's folder by its 8.3 names, in `-f` and
 //! `-x1`. InstallShield 5.0/5.1 launchers (`\0 -x1\0`) leave both
-//! unquoted, while InstallShield 5.5 launchers (`\0 -x1"\0"`, such as
-//! Battleship: Surface Thunder's `_INS5576._MP`) quote `-x1` as
-//! `-x1"<dir>\"`. The Gungan Frontier's CD launcher starts it
+//! unquoted, while InstallShield 5.5 launchers (`\0 -x1"\0`, such as
+//! Battleship: Surface Thunder's, whose 32-bit engine is `_INS5576._MP`)
+//! quote `-x1` as `-x1"<dir>\"`. The Gungan Frontier's CD launcher starts it
 //! from `D:\Lucas Learning Folder\The Gungan Frontier`, and on Windows 98
 //! SE it gave the engine `-fD:\LUCASL~5\THEGUN~5\SETUP.INS` and
 //! `-x1D:\LUCASL~5\THEGUN~5\`, as the probe in
