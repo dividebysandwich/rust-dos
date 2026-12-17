@@ -85,12 +85,6 @@ const SEED: &str = r#"REGEDIT4
 @="txtfile"
 "Content Type"="text/plain"
 
-[HKEY_LOCAL_MACHINE\Software\Classes\txtfile]
-@="Text Document"
-
-[HKEY_LOCAL_MACHINE\Software\Classes\txtfile\shell\open\command]
-@="C:\\WINDOWS\\NOTEPAD.EXE %1"
-
 [HKEY_LOCAL_MACHINE\Software\Classes\.hlp]
 @="hlpfile"
 
@@ -261,6 +255,23 @@ const CLASSES_98_SEED: &str = include_str!("classes98.reg");
 
 /// The same for Windows 95 OSR2.5 (classes95.reg).
 const CLASSES_95_SEED: &str = include_str!("classes95.reg");
+
+/// Whether a fresh Windows names the type `class` for one of its
+/// extensions (classes98.reg and classes95.reg). Windows is taken to have
+/// the keys of these types, which no probe has listed. The registry here
+/// has only some of them (#4048).
+pub fn windows_has_type(class: &str) -> bool {
+    // The files write a backslash twice, as in `CLSID\\{...}`.
+    let value = format!("@=\"{}\"", class.replace('\\', "\\\\"));
+    [CLASSES_98_SEED, CLASSES_95_SEED]
+        .iter()
+        .any(|seed| seed.lines().any(|line| line.eq_ignore_ascii_case(&value)))
+}
+
+/// The types that WordPad and Notepad open, the same on Windows 98 SE and
+/// 95 OSR2.5 (document_types.reg), so that ShellExecute of a readme starts
+/// one of them. Metal Gear Solid's setup opens its README.RTF (#4048).
+const DOCUMENT_TYPES: &str = include_str!("document_types.reg");
 
 /// The registrations of MSXML.DLL's DOM document classes (msxml/mod.rs),
 /// as Windows 98 SE has them from its Internet Explorer 5
@@ -543,6 +554,7 @@ impl Registry {
         } else {
             CLASSES_95_SEED
         });
+        registry.import(DOCUMENT_TYPES);
         registry.import(SEED);
         if version.is_98() {
             registry.import(MSXML_SEED);

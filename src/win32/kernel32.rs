@@ -28,6 +28,7 @@ pub(crate) use profile::{profile_text_value, profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
 pub(crate) use sync::{past_trap, run_apcs};
+mod system_messages;
 mod text;
 mod threads;
 pub(crate) mod time;

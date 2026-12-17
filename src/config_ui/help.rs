@@ -381,6 +381,7 @@ impl Item {
             VersionCheck => "version-check",
             AlmanacAuto => "almanac-auto",
             GameFixes => "game-fixes",
+            KnownGoodNotice => "known-good-notice",
             AlmanacFetch | AlmanacReport => "almanac",
             Rewind => "rewind",
             RewindMemory => "rewind-memory",

@@ -106,6 +106,13 @@ impl ConfigUi {
         self.games = host.games();
         self.active_game = host.active_game();
         self.config_sources = host.config_sources();
+        let layer = host.profile_layer();
+        // What R did and F2 didn't save went with the run it was done in.
+        let run = |l: &Option<crate::games::ProfileLayer>| l.as_ref().map(|l| l.run.clone());
+        if run(&layer) != run(&self.profile_layer) {
+            self.inherit.clear();
+        }
+        self.profile_layer = layer;
         self.installed = host.installed_programs();
         self.row = self.row.min(self.row_count().saturating_sub(1));
     }
@@ -376,6 +383,7 @@ impl ConfigUi {
         let notes = [
             "It keeps the settings that differ from the configuration file's,",
             "the drives changed since, and C:, the game's drive and the CDs.",
+            "Every other setting still comes from the configuration file.",
             "While the game plays, F2 saves to it.",
             "Year, publisher and notes go with its reports to the almanac.",
         ];

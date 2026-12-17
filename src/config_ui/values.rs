@@ -434,6 +434,7 @@ impl Item {
             }),
             AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
             GameFixes => on_off(|s, on| s.game_fixes = on),
+            KnownGoodNotice => on_off(|s, on| s.known_good_notice = on),
             Rewind => on_off(|s, on| s.rewind = on),
             RecordUi => on_off(|s, on| s.record_ui = on),
             RecordShader => on_off(|s, on| s.record_shader = on),
