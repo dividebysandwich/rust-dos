@@ -12,14 +12,15 @@ on:
   # A pull request that changes only the documentation outside `src`
   # doesn't run this workflow: nothing reads it but the packages, which
   # copy it as it is, the release job, which puts docs/download-guide.md
-  # into the release notes on a tag, and two tests, which check that the
-  # debugging guide and the ToadForce specification list every name the
-  # code has (so those two files run it). `src/config_ui/help/*.md` is
-  # compiled into the program, so `*.md` stops at the top folder.
-  # `.claude/` holds the coding agents' skills and scripts, and
-  # `fixtures/`'s folders the scenes of games that checks by hand replay.
-  # Of all of `fixtures/`, the tests read only the files directly in it
-  # and GLQuake's `prep.py`, so those run this workflow.
+  # into the release notes on a tag (download-guide.yml tests that file
+  # and the job's scripts), and two tests, which check that the debugging
+  # guide and the ToadForce specification list every name the code has
+  # (so those two files run it). `src/config_ui/help/*.md` is compiled
+  # into the program, so `*.md` stops at the top folder. `.claude/` holds
+  # the coding agents' skills and scripts, and `fixtures/`'s folders the
+  # scenes of games that checks by hand replay. Of all of `fixtures/`, the
+  # tests read only the files directly in it and GLQuake's `prep.py`, so
+  # those run this workflow.
   # GitHub documents `!` patterns for `paths` alone, where a later
   # pattern that matches a file overrides an earlier one.
   pull_request:
@@ -325,12 +326,6 @@ jobs:
       # tools/build_origin.py, on made-up logs, with the Python above.
       - name: Test the build origin checker
         run: '"$FIXTURE_PYTHON" tools/test_build_origin.py -v'
-
-      # The `create release` job's scripts below, with a stub of `gh`: the
-      # job itself runs only on a tag.
-      - name: Test how a release gets its download guide (Linux x86_64)
-        if: matrix.label == 'linux-x86_64'
-        run: '"$FIXTURE_PYTHON" tools/test_release_notes.py -v'
 
       # tools/timing.py, on made-up runs. Its own calls into Windows are
       # tested on the Windows jobs only.

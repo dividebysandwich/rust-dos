@@ -25,8 +25,6 @@ NOTES = """## What's Changed
 * A `fix` of "it" in $HOME by @someone
 
 **Full Changelog**: v1...v2"""
-# Looked up on PATH, as Windows itself would take WSL's before Git's.
-BASH = shutil.which("bash") or "bash"
 GENERATED = "\n## What's Changed\n* generated\n"
 
 # The release is $STATE/body, and there is none without that file.
@@ -52,6 +50,21 @@ case "$1 $2" in
   *) exit 9 ;;
 esac
 """
+
+
+def git_tools():
+    """The folder of Git's bash, sed and grep on Windows, else None. There
+    `bash` on PATH can be WSL's, as it is from PowerShell, which doesn't
+    get the variables the scripts and the stub read."""
+    git = shutil.which("git") if os.name == "nt" else None
+    for folder in pathlib.Path(git).parents if git else ():
+        if (folder / "usr/bin/bash.exe").exists():
+            return str(folder / "usr/bin")
+    return None
+
+
+GIT_TOOLS = git_tools()
+BASH = shutil.which("bash", path=GIT_TOOLS) or "bash"
 
 
 def job_scripts():
@@ -90,7 +103,13 @@ class ReleaseNotes(unittest.TestCase):
             (work / "bin/gh").chmod(0o755)
             env = {**os.environ, "STATE": "state", "GITHUB_REF_NAME": "v2",
                    "GITHUB_REPOSITORY": "owner/repo", "GH_TOKEN": "stub", **env}
-            env["PATH"] = str(work / "bin") + os.pathsep + env["PATH"]
+            env["PATH"] = os.pathsep.join(
+                filter(None, [str(work / "bin"), GIT_TOOLS, env["PATH"]]))
+            # The real `gh` would change the repository's releases.
+            stub = subprocess.run(
+                [BASH, "--noprofile", "--norc", "-c", "[[ $(command -v gh) -ef bin/gh ]]"],
+                cwd=work, env=env, capture_output=True, check=False)
+            self.assertEqual(stub.returncode, 0, f"{BASH} doesn't find the stub of gh")
             passed = True
             for script in job_scripts():
                 (work / "step.sh").write_bytes(script.encode())
