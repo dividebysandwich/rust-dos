@@ -1622,7 +1622,7 @@ fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
     rtf.resize(64_394, b' ');
     rtf.push(b'}');
     let mut lines = b"Hello".to_vec();
-    lines.extend(b"\r\n".repeat(11_311));
+    lines.extend(b"\r\n".repeat(11_313));
     let cases = [
         ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &rtf),
         ("C:\\README", "README - WordPad", 6, 0x50, &rtf),
