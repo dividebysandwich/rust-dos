@@ -51,8 +51,6 @@ Key observations on Windows 98 SE:
    `SetFormat`, adding `DDSD_PIXELFORMAT` (`0x00001007`) after `SetFormat`.
 5. On `Release`, `W1->Release` runs when the last reference to the video
    stream drops (`IAMMultiMediaStream::Release`).
-6. Pre-existing differences outside this PR's scope: Win98SE `OpenFile`
+6. Pre-existing difference outside this PR's scope: Win98SE `OpenFile`
    returned `VFW_E_CANNOT_CONNECT` (`0x80040217`) on the 8-bit 86Box desktop
-   (using a 100x100 default surface size before `SetFormat`), and Win98SE
-   `GetDirectDraw` after `SetDirectDraw(NULL)` returned `NULL` whereas
-   rust-dos lazily creates a built-in DirectDraw in `ddraw_of`.
+   (using a 100x100 default surface size before `SetFormat`).

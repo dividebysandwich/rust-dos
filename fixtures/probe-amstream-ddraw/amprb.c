@@ -374,7 +374,7 @@ void __stdcall start(void) {
     IDDMS *ddstream = NULL;
     IDirectDraw *out_dd = NULL;
     IUnknown *sample1 = NULL, *sample2 = NULL;
-    DDWrap bad_fail, bad_null, bad_noif, w1, w2;
+    DDWrap bad_fail, bad_noif, w1, w2;
     DDSURFACEDESC fmt;
     static const WCHAR wpath[] = L"C:\\AMPRB\\CLIP.AVI";
 
@@ -396,7 +396,6 @@ void __stdcall start(void) {
     }
 
     bad_fail.vt = g_vt; bad_fail.name = "BAD_FAIL"; bad_fail.refs = 1; bad_fail.mode = 1; bad_fail.real_dd = real_dd;
-    bad_null.vt = g_vt; bad_null.name = "BAD_NULL"; bad_null.refs = 1; bad_null.mode = 2; bad_null.real_dd = real_dd;
     bad_noif.vt = g_vt; bad_noif.name = "BAD_NOIF"; bad_noif.refs = 1; bad_noif.mode = 3; bad_noif.real_dd = real_dd;
     w1.vt = g_vt; w1.name = "W1"; w1.refs = 1; w1.mode = 0; w1.real_dd = real_dd;
     w2.vt = g_vt; w2.name = "W2"; w2.refs = 1; w2.mode = 0; w2.real_dd = real_dd;

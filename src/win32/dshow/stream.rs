@@ -1177,7 +1177,10 @@ pub fn dd_get_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(E_POINTER);
     }
-    let dd = hr!(ddraw_of(cpu, id));
+    let dd = video(cpu, id).map_or(0, |v| v.ddraw);
+    if dd == 0 {
+        return Some(put32(cpu, args[1], 0).map_or_else(|e| e, |_| S_OK));
+    }
     if picture::is_ddraw(cpu, dd) {
         ddraw::add_ref(cpu, dd);
         return Some(put32(cpu, args[1], dd).map_or_else(|e| e, |_| S_OK));
@@ -1201,11 +1204,33 @@ pub fn dd_set_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         && v.samples > 0
     {
         let cur = v.ddraw;
-        return Some(if picture::same_ddraw(cpu, cur, args[1]) {
-            S_OK
-        } else {
-            MS_E_SAMPLEALLOC
-        });
+        if picture::same_ddraw(cpu, cur, args[1]) {
+            return Some(S_OK);
+        }
+        if is_guest_ddraw(cpu, cur)
+            && is_guest_ddraw(cpu, args[1])
+            && let (Some(qi_a), Some(qi_b)) = (
+                guest_method(cpu, cur, COM_QI),
+                guest_method(cpu, args[1], COM_QI),
+            )
+        {
+            return task::start(
+                cpu,
+                task::DSHOW,
+                vec![
+                    JOB_AMSTREAM,
+                    OP_COMPARE_DDRAW,
+                    cur,
+                    args[1],
+                    qi_a,
+                    qi_b,
+                    0,
+                    0,
+                ],
+                24,
+            );
+        }
+        return Some(MS_E_SAMPLEALLOC);
     }
     let new = if args[1] == 0 {
         0
@@ -1873,6 +1898,7 @@ const OP_GET_DDRAW: u32 = 2;
 const OP_SET_DDRAW: u32 = 3;
 const OP_CREATE_SURFACE: u32 = 4;
 const OP_RELEASE_LIST: u32 = 5;
+const OP_COMPARE_DDRAW: u32 = 6;
 
 fn is_guest_ddraw(cpu: &mut Cpu, dd: u32) -> bool {
     dd != 0 && !picture::is_ddraw(cpu, dd)
@@ -1974,6 +2000,7 @@ pub(super) fn task_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         OP_SET_DDRAW => set_ddraw_step(cpu, t),
         OP_CREATE_SURFACE => create_surface_step(cpu, t, value),
         OP_RELEASE_LIST => release_list_step(cpu, t),
+        OP_COMPARE_DDRAW => compare_ddraw_step(cpu, t, value),
         _ => Next::Done(E_UNEXPECTED),
     }
 }
@@ -2138,6 +2165,60 @@ fn release_list_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
     }
     Next::Done(ret)
+}
+
+/// Compare two distinct guest DirectDraw interface pointers by canonical
+/// `IUnknown` identity, matching Win98SE `AMSTREAM.DLL`'s `SetDirectDraw`
+/// check while samples exist.
+fn compare_ddraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let (cur, arg, qi_a, qi_b) = (t.var(2), t.var(3), t.var(4), t.var(5));
+    match t.step {
+        0 => {
+            com::IID_IUNKNOWN.write(cpu, t.scratch);
+            cpu.bus.guest_write_32(t.scratch + 16, 0);
+            cpu.bus.guest_write_32(t.scratch + 20, 0);
+            Next::call(qi_a, &[cur, t.scratch, t.scratch + 16], 1)
+        }
+        1 => {
+            let out_a = if (value as i32) < 0 {
+                0
+            } else {
+                cpu.bus.guest_read_32(t.scratch + 16)
+            };
+            if out_a == 0 {
+                return Next::Done(MS_E_SAMPLEALLOC);
+            }
+            t.set(6, out_a);
+            Next::call(qi_b, &[arg, t.scratch, t.scratch + 20], 2)
+        }
+        2 => {
+            let out_b = if (value as i32) < 0 {
+                0
+            } else {
+                cpu.bus.guest_read_32(t.scratch + 20)
+            };
+            t.set(7, out_b);
+            let out_a = t.var(6);
+            call_guest_release(cpu, out_a, 3, MS_E_SAMPLEALLOC)
+        }
+        3 => {
+            let out_b = t.var(7);
+            if out_b == 0 {
+                return Next::Done(MS_E_SAMPLEALLOC);
+            }
+            let ret = if t.var(6) == out_b {
+                S_OK
+            } else {
+                MS_E_SAMPLEALLOC
+            };
+            call_guest_release(cpu, out_b, 4, ret)
+        }
+        _ => Next::Done(if t.var(6) != 0 && t.var(6) == t.var(7) {
+            S_OK
+        } else {
+            MS_E_SAMPLEALLOC
+        }),
+    }
 }
 
 #[cfg(test)]

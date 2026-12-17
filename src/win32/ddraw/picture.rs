@@ -44,7 +44,8 @@ pub fn is_ddraw(cpu: &mut Cpu, this: u32) -> bool {
     directdraw::ddraw_of(cpu, this).is_ok()
 }
 
-/// Whether `a` and `b` refer to the same built-in DirectDraw object.
+/// Whether `a` and `b` are the same non-zero pointer or refer to the same
+/// built-in DirectDraw object.
 pub fn same_ddraw(cpu: &mut Cpu, a: u32, b: u32) -> bool {
     if a == 0 || b == 0 {
         return false;
@@ -159,7 +160,7 @@ pub fn offscreen_surface(
         flags: DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT,
         width,
         height,
-        caps: [DDSCAPS_OFFSCREENPLAIN, 0, 0, 0],
+        caps: [DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY, 0, 0, 0],
         ..Desc::default()
     };
     if let Some(f) = format {

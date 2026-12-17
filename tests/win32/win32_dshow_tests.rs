@@ -3538,7 +3538,8 @@ fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
         expect(a, fail, 18, 2)?;
         method(a, l, fail, 19, (SAMPLE, RELEASE), &[], 0)?;
 
-        // 20: SetDirectDraw(NULL) releases the wrapper.
+        // 20: SetDirectDraw(NULL) releases the wrapper, and GetDirectDraw then
+        // returns S_OK with *out == NULL (matching Win98SE AMSTREAM.DLL).
         method(
             a,
             l,
@@ -3550,9 +3551,21 @@ fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
         )?;
         a.mov(eax, dword_ptr(l.at(W_REFS)))?;
         expect(a, fail, 21, 1)?;
+        method(
+            a,
+            l,
+            fail,
+            42,
+            (DDSTREAM, DDSTREAM_GET_DIRECT_DRAW),
+            &[Ptr(W_OUT_DD)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_OUT_DD)))?;
+        expect(a, fail, 43, 0)?;
 
         // 22: SetDirectDraw(W_OBJ) re-attaches it via AddRef (not QueryInterface);
-        // releasing MMS and STREAM first leaves DDSTREAM to drop the last ref.
+        // W_QI_CALLS is 2 (AddMediaStream + IUnknown identity check in step 39).
+        // Releasing MMS and STREAM first leaves DDSTREAM to drop the last ref.
         method(
             a,
             l,
@@ -3565,7 +3578,7 @@ fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
         a.mov(eax, dword_ptr(l.at(W_ADDREF_CALLS)))?;
         expect(a, fail, 40, 2)?;
         a.mov(eax, dword_ptr(l.at(W_QI_CALLS)))?;
-        expect(a, fail, 41, 1)?;
+        expect(a, fail, 41, 2)?;
         a.mov(eax, dword_ptr(l.at(W_REFS)))?;
         expect(a, fail, 23, 2)?;
         method(a, l, fail, 24, (MMS, RELEASE), &[], 0)?;
