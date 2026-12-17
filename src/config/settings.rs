@@ -425,7 +425,7 @@ impl Settings {
                 .unwrap_or(default.win32_dlls_replace),
             win32_version: config.win32_version.unwrap_or(default.win32_version),
             win32_depth: config.win32_depth.unwrap_or(default.win32_depth),
-            win32_desktop: config.win32_desktop.or(default.win32_desktop),
+            win32_desktop: config.win32_desktop.unwrap_or(default.win32_desktop),
             win32_locale: config.win32_locale.unwrap_or(default.win32_locale),
             win32_fonts: config.win32_fonts.clone().unwrap_or(default.win32_fonts),
             win32_indeo3_dither: config

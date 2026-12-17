@@ -377,6 +377,18 @@ impl Item {
                 use crate::config::Win32Mode;
                 each(s, [Win32Mode::Auto, Win32Mode::On, Win32Mode::Off], |s, mode| s.win32 = mode)
             }
+            Win32Version => {
+                use crate::config::WindowsVersion;
+                let versions =
+                    [WindowsVersion::Win95, WindowsVersion::Win98, WindowsVersion::Win98Se];
+                each(s, versions, |s, version| s.win32_version = version)
+            }
+            Win32Desktop => {
+                use crate::config::DesktopSize;
+                let sizes =
+                    [None, Some(DesktopSize::Vga), Some(DesktopSize::Svga), Some(DesktopSize::Xga)];
+                each(s, sizes, |s, size| s.win32_desktop = size)
+            }
             Win32Depth => {
                 // The depths Display Properties lists: the card has one
                 // True Color depth, which picking writes, also over the
