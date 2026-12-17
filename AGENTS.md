@@ -572,6 +572,6 @@ column 77 or so, counting indentation, and never goes past 80.
   paragraphs you didn't touch as they are.
 - Tables, code blocks, headings, URLs and other things that can't be
   broken stay on one line.
-- Don't wrap what GitHub shows in a pull request, an issue or a comment:
-  it shows each line break. So the visible text of
-  `.github/pull_request_template.md` isn't wrapped either.
+- Don't wrap what GitHub shows in a pull request, issue, comment or
+  release: it shows line breaks. `docs/download-guide.md` and
+  `.github/pull_request_template.md`'s visible text aren't wrapped.

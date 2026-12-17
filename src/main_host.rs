@@ -157,6 +157,7 @@ impl MainHost<'_, '_> {
                 name: prepared.name,
                 saved: prepared.settings,
                 base,
+                below: prepared.base,
                 replaced,
                 programs_before,
                 input: None,
@@ -205,6 +206,7 @@ impl MainHost<'_, '_> {
             name: prepared.name,
             saved,
             base,
+            below: prepared.base,
             replaced,
             programs_before,
             input,
@@ -830,12 +832,14 @@ impl Host for MainHost<'_, '_> {
         Ok(())
     }
 
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         // While a game plays, into its profile.
         if let Some(game) = self.game.as_mut() {
             let dir = games_dir(self.saved.file.as_deref()).ok_or("No configuration file")?;
             let path = dir.join(format!("{}.conf", game.id));
-            config::save(&path, &game.saved, settings, &[], rust_dos::hostdirs::home_dir().as_deref(), config::Saving::Changes)?;
+            let home = rust_dos::hostdirs::home_dir();
+            let saving = config::Saving::Profile(inherit);
+            config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             game.saved = settings.clone();
             return Ok(());
         }
@@ -886,6 +890,12 @@ impl Host for MainHost<'_, '_> {
 
     fn active_game(&self) -> Option<String> {
         self.game.as_ref().map(|g| g.id.clone())
+    }
+
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        let bytes = std::fs::read(self.config_path().ok()?).ok()?;
+        Some(game.layer(&String::from_utf8_lossy(&bytes)))
     }
 
     fn config_sources(&self) -> Option<String> {

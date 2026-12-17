@@ -1392,6 +1392,7 @@ impl PageHost<'_> {
             id: id.to_string(),
             name: prepared.name,
             base,
+            below: prepared.base,
             saved,
             replaced: Vec::new(),
             programs_before,
@@ -1510,10 +1511,11 @@ impl Host for PageHost<'_> {
     /// to keep (`take_saved_config`), or while a game plays, what changed
     /// into its profile's (`take_saved_games`). Its drives are in the
     /// page's hands.
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         if let Some(game) = self.game.as_mut() {
             let text = self.games.get(&game.id).cloned().unwrap_or_default();
-            self.games.insert(game.id.clone(), config::update_text(&text, &game.saved, settings, &[], None));
+            let text = config::update_profile(&text, &game.saved, settings, inherit, None);
+            self.games.insert(game.id.clone(), text);
             game.saved = settings.clone();
             self.requests.games = true;
             return Ok(());
@@ -1563,6 +1565,11 @@ impl Host for PageHost<'_> {
 
     fn active_game(&self) -> Option<String> {
         self.game.as_ref().map(|g| g.id.clone())
+    }
+
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        Some(game.layer(self.games.get(&game.id)?))
     }
 
     fn program_running(&self) -> bool {
