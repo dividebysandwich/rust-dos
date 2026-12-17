@@ -319,8 +319,11 @@ pub fn suspend(win32: &mut super::Win32, tid: u32, by: i32) -> Option<u32> {
 }
 
 /// TerminateProcess of the DOS program `pid` before it has started: it
-/// never runs, and its process ends with `code`. False if it isn't one
-/// that waits to start.
+/// never runs, and its process ends with `code`, which TerminateProcess
+/// gives on Windows 98 SE (case X of `dosmore.c`). There the program had
+/// already started and was stopped part of the way; here it starts later
+/// (`START_DELAY`), so none of it runs. False if it isn't one that waits
+/// to start.
 pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
     let win32 = &mut cpu.bus.win32;
     let at = win32.dosvm.waiting.iter().position(|s| id_of(win32, s.process) == Some(pid));

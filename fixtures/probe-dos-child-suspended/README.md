@@ -211,6 +211,11 @@ On Windows 98 SE:
 - ExitWindowsEx(EWX_LOGOFF) returns 1 after 2519 ms, once the DOS
   program has ended (#4218).
 
+rust-dos does what cases N to Q, W and X show. In case X the program
+had started when TerminateProcess stopped it; in rust-dos it hasn't
+started yet, as it starts later, so none of it runs. Cases R, U, Y and
+Z are in #4218.
+
 ## The screen: `dosscr.c`
 
 `dosscr.c` (DOSSCR.EXE) asks what a DOS program does to a Windows
@@ -238,38 +243,56 @@ with DirectX 8.0a, on the standard machine's S3 card and on a Voodoo3
 `results-scr-win98se-v3-86box.txt`. On the S3, Direct3D 8 has no HAL
 device: CreateDevice gives 8876086Ch.
 
-On both cards, as the DOS program starts, a full-screen DirectDraw
-program's window gets WM_NCACTIVATE(0), WM_ACTIVATE(0), WM_DISPLAYCHANGE
-to 8 bits, WM_KILLFOCUS, WM_SIZE(SIZE_MINIMIZED) and WM_ACTIVATEAPP(0).
-The screen goes to the desktop's mode, the window is minimized, another
-window has the foreground, and every surface is lost
-(DDERR_SURFACELOST). When the program ends the window gets
+As the DOS program starts, a full-screen DirectDraw program's window
+gets WM_NCACTIVATE(0), WM_ACTIVATE(0), WM_DISPLAYCHANGE to 8 bits,
+WM_KILLFOCUS, WM_SIZE(SIZE_MINIMIZED) and WM_ACTIVATEAPP(0), in case B
+on both cards and in case A on the Voodoo3. (On the S3 the window had
+lost the activation before case A started, so that case shows only
+the return.) The screen goes to the desktop's mode, the window is
+minimized, another window has the foreground, and every surface is
+lost (DDERR_SURFACELOST). When the program ends the window gets
 WM_QUERYNEWPALETTE, WM_NCACTIVATE and WM_ACTIVATE, both with the
-minimized flag, and no WM_ACTIVATEAPP. It stays minimized, and Restore
-gives DDERR_WRONGMODE. After ShowWindow(SW_RESTORE) the window gets
-WM_SIZE, WM_SETFOCUS, WM_ACTIVATE(1), WM_DISPLAYCHANGE to 16 bits and
-WM_ACTIVATEAPP(1), the screen is at 640x480x16 again, the surfaces are
-still lost, and Restore succeeds.
+minimized flag, and no WM_ACTIVATEAPP. It stays minimized. After
+ShowWindow(SW_RESTORE) the window gets WM_SIZE, WM_SETFOCUS,
+WM_ACTIVATE(1), WM_DISPLAYCHANGE to 16 bits and WM_ACTIVATEAPP(1), the
+screen is at 640x480x16 again, the surfaces are still lost, and
+Restore succeeds. The probe doesn't call Restore while the window is
+minimized; there it gives DDERR_WRONGMODE after another window took the
+activation (`probe-ddraw-deactivate`), and rust-dos gives the same
+here.
 
 A full-screen Direct3D 8 device on the Voodoo3 is lost the same way:
-its window is minimized, and TestCooperativeLevel gives
-D3DERR_DEVICELOST while the program runs and after, as long as the
-window is minimized. Present and CopyRects give D3DERR_DEVICELOST,
-ValidateDevice gives D3DERR_DRIVERINTERNALERROR (88760827h), and
-Clear, GetBackBuffer, LockRect, CreateImageSurface and GetFrontBuffer
-succeed. Once the window is restored the screen is at 640x480x16 again
-and TestCooperativeLevel gives D3DERR_DEVICENOTRESET. Reset succeeds,
-and every call after it.
+its window is minimized, though it gets no WM_SIZE and no WM_KILLFOCUS,
+and TestCooperativeLevel gives D3DERR_DEVICELOST while the program runs
+and after, as long as the window is minimized. Present and CopyRects
+give D3DERR_DEVICELOST, ValidateDevice gives
+D3DERR_DRIVERINTERNALERROR (88760827h), and Clear, GetBackBuffer,
+LockRect, CreateImageSurface and GetFrontBuffer succeed. Once the
+window is restored the screen is at 640x480x16 again and
+TestCooperativeLevel gives D3DERR_DEVICENOTRESET. Reset succeeds, and
+every call after it.
 
 A windowed device isn't lost by a DOS program: its window gets
 WM_ACTIVATE(0) and WM_ACTIVATEAPP(0), and WM_ACTIVATEAPP(1) when the
 program ends, and every call succeeds. After ChangeDisplaySettings
 TestCooperativeLevel gives D3DERR_DEVICENOTRESET, Present and
 CopyRects D3DERR_DEVICELOST and ValidateDevice 88760827h, until Reset.
+GetFrontBuffer gives D3DERR_INVALIDCALL there, as the probe's surface
+was made for the earlier screen's size.
 
-rust-dos does all of this but one step: the built-in Windows has no
-taskbar, so when the DOS program ends it restores the minimized window
-itself (`taskbar_restore` in `src/win32/user32/input.rs`), as the
-player would. The mode after that is the desktop's, as after any
-other deactivation (#4218); on Windows 98 SE it was the program's on
-both cards here.
+rust-dos does what these show, with one step added and these
+differences:
+
+- The step: the built-in Windows has no taskbar, so when the DOS
+  program ends it restores the minimized window itself
+  (`taskbar_restore` in `src/win32/user32/input.rs`), as the player
+  would.
+- The mode after the restore is the desktop's, as after any other
+  deactivation; on Windows 98 SE it was the program's on both cards
+  here (#4218).
+- A Direct3D 8 program's window gets WM_SIZE and WM_KILLFOCUS as it is
+  minimized, and WM_ACTIVATEAPP(0) has lParam 0 where Windows 98 SE
+  gives a thread.
+- A program that doesn't look for messages while the DOS program runs,
+  as one that waits for it, gets its deactivation and its return
+  together when it next looks. The probe always looked every 100 ms.

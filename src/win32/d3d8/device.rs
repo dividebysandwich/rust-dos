@@ -881,9 +881,11 @@ pub fn full_screen_on(cpu: &mut Cpu, dd: u32) -> bool {
 /// with a change of the display's mode, as when a DOS program takes the
 /// activation from a full-screen device or ChangeDisplaySettings changes
 /// a windowed one's. Until Reset, Present and CopyRects give
-/// D3DERR_DEVICELOST and ValidateDevice an error, while Clear, LockRect
-/// and GetFrontBuffer succeed, as on Windows 98 SE with DirectX 8.0a
-/// (fixtures/probe-dos-child-suspended, `dosscr.c`).
+/// D3DERR_DEVICELOST and ValidateDevice an error, while Clear and
+/// LockRect succeed, as on Windows 98 SE with DirectX 8.0a
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`). GetFrontBuffer
+/// succeeds there too for a full-screen device; for the windowed one the
+/// probe's surface no longer had the screen's size.
 pub(super) fn lost(cpu: &mut Cpu, id: u32) -> bool {
     let back = get(cpu, id).and_then(|d| d.backbuffers.first().copied());
     back.is_some_and(|back| {

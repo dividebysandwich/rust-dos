@@ -767,7 +767,16 @@ const APP_LP: usize = 7;
 /// though the device sets its level with DDSCL_NOWINDOWCHANGES, and is
 /// left where it is on its return: Windows 98 SE with DirectX 8.0a
 /// minimizes it when a DOS program takes the activation
-/// (fixtures/probe-dos-child-suspended, `dosscr.c`).
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`). There the program's
+/// procedure gets no WM_SIZE and no WM_KILLFOCUS, though the window is
+/// minimized; here ShowWindow sends the one and the deactivation the
+/// other.
+///
+/// After a DOS program, Windows 98 SE's DirectDraw set the program's
+/// mode again as its window was restored, at 640x480x16 on an S3 card
+/// and on a Voodoo3 (`dosscr.c`), where `probe-ddraw-deactivate` at
+/// 800x600 on a Voodoo3 kept the desktop's. The mode here stays the
+/// desktop's in both cases (#4218).
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{
         HWND_TOPMOST, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,

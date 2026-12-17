@@ -1966,17 +1966,25 @@ const DOS_USER32: (&str, &[&str]) = (
         "IsIconic",
         "ChangeDisplaySettingsA",
         "DispatchMessageA",
+        "RegisterClassA",
+        "DefWindowProcA",
     ],
 );
-const DOS_KERNEL32: (&str, &[&str]) = ("KERNEL32.DLL", &["CreateProcessA", "Sleep"]);
+const DOS_KERNEL32: (&str, &[&str]) = (
+    "KERNEL32.DLL",
+    &["CreateProcessA", "Sleep", "WaitForSingleObject"],
+);
 const DOS_PEEK: usize = 1;
 const DOS_IS_ICONIC: usize = 2;
 const DOS_CHANGE_DISPLAY: usize = 3;
 const DOS_DISPATCH: usize = 4;
+const DOS_REGISTER_CLASS: usize = 5;
+const DOS_DEF_WINDOW_PROC: usize = 6;
 /// The second DLL's one import.
-const DOS_CREATE: usize = 5;
-const DOS_CREATE_PROCESS: usize = 6;
-const DOS_SLEEP: usize = 7;
+const DOS_CREATE: usize = 7;
+const DOS_CREATE_PROCESS: usize = 8;
+const DOS_SLEEP: usize = 9;
+const DOS_WAIT: usize = 10;
 // The data of the programs that start a DOS program.
 const DOS_LINE: u32 = 0x800;
 const DOS_STARTUP: u32 = 0x810;
@@ -1984,6 +1992,10 @@ const DOS_PROCESS: u32 = 0x860;
 const DOS_MSG: u32 = 0x880;
 const DOS_OUT: u32 = 0x8A0;
 const DOS_DEVMODE: u32 = 0x900;
+const DOS_WNDCLASS: u32 = 0xB00;
+const DOS_NAME: u32 = 0xB40;
+/// How many WM_ACTIVATEAPP with wParam FALSE the window's procedure got.
+const DOS_DEACTIVATIONS: u32 = 0xB50;
 
 /// The data of a program that starts C:\D.COM, with a window class.
 fn dos_data() -> Vec<u8> {
@@ -1999,6 +2011,39 @@ fn dos_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), Ic
     let mut window = [Arg::I(0); 12];
     window[1] = Arg::At(CLASS);
     window[2] = Arg::At(CLASS);
+    window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
+    window[6] = Arg::I(640);
+    window[7] = Arg::I(480);
+    window[10] = Arg::I(0x40_0000);
+    c.api(a, l, CREATE_WINDOW, &window)?;
+    a.mov(dword_ptr(l.at(HWND)), eax)
+}
+
+/// A popup the screen's size of a class whose procedure counts the
+/// WM_ACTIVATEAPP messages with wParam FALSE at DOS_DEACTIVATIONS, its
+/// handle at HWND.
+fn dos_counting_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    const WM_ACTIVATEAPP: u32 = 0x1C;
+    // The window procedure, whose address the call pushes.
+    let (mut start, mut def) = (a.create_label(), a.create_label());
+    a.call(start)?;
+    a.cmp(dword_ptr(esp + 8), WM_ACTIVATEAPP)?;
+    a.jne(def)?;
+    a.cmp(dword_ptr(esp + 12), 0)?;
+    a.jne(def)?;
+    a.inc(dword_ptr(l.at(DOS_DEACTIVATIONS)))?;
+    a.set_label(&mut def)?;
+    a.jmp(l.import(DOS_DEF_WINDOW_PROC))?;
+    a.set_label(&mut start)?;
+    a.pop(eax)?;
+    a.mov(dword_ptr(l.at(DOS_WNDCLASS + 4)), eax)?;
+    a.mov(dword_ptr(l.at(DOS_WNDCLASS + 16)), 0x40_0000)?;
+    a.mov(dword_ptr(l.at(DOS_WNDCLASS + 36)), l.at(DOS_NAME) as u32)?;
+    a.push(l.at(DOS_WNDCLASS) as i32)?;
+    a.call(l.import(DOS_REGISTER_CLASS))?;
+    let mut window = [Arg::I(0); 12];
+    window[1] = Arg::At(DOS_NAME);
+    window[2] = Arg::At(DOS_NAME);
     window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
     window[6] = Arg::I(640);
     window[7] = Arg::I(480);
@@ -2248,14 +2293,34 @@ fn a_windowed_direct3d_8_device_is_lost_only_after_a_change_of_the_display() {
 /// A full-screen DirectDraw program that starts the DOS program C:\D.COM,
 /// checked against Windows 98 SE on an S3 ViRGE and a Voodoo3
 /// (fixtures/probe-dos-child-suspended, `dosscr.c`, cases A and B). The
-/// DOS program takes the activation: the window is minimized, its
-/// surfaces are lost, and Restore gives DDERR_WRONGMODE while it stays
-/// minimized, also after the program has ended. Once the window is
-/// restored, which the built-in Windows does in the place of the
-/// player's click on the taskbar, Restore succeeds. On main the screen
-/// stayed in text mode and the surfaces were never lost.
+/// DOS program takes the activation: the window is minimized and its
+/// surfaces are lost. Restore gives DDERR_WRONGMODE while it stays
+/// minimized, also after the program has ended, as after another
+/// window takes the activation (`probe-ddraw-deactivate`). Once the
+/// window is restored, which the built-in Windows does in the place of
+/// the player's click on the taskbar, Restore succeeds. On main the
+/// screen stayed in text mode and the surfaces were never lost.
 #[test]
 fn a_directdraw_program_is_minimized_by_a_dos_program() {
+    directdraw_across_a_dos_program("ddraw_dos_child", false);
+}
+
+/// A full-screen DirectDraw program that waits for the DOS program it
+/// starts, without looking for messages, gets its deactivation when it
+/// looks after the program, and then the activation back. Windows sends
+/// a thread the messages for its windows when it looks for messages
+/// (SendMessage, Remarks), so the program gets them late there too. The
+/// probe doesn't show this case (it looks every 100 ms). Without the
+/// late deactivation the program got only the activation back, and its
+/// window procedure never saw WM_ACTIVATEAPP with wParam FALSE.
+#[test]
+fn a_directdraw_program_that_waits_for_a_dos_program_is_deactivated_late() {
+    directdraw_across_a_dos_program("ddraw_dos_child_wait", true);
+}
+
+/// The program of the two tests above; with `wait` it waits for the DOS
+/// program with WaitForSingleObject instead of looking for messages.
+fn directdraw_across_a_dos_program(test: &str, wait: bool) {
     const DDRAW: (&str, &[&str]) = ("DDRAW.DLL", &["DirectDrawCreate"]);
     const DD: u32 = D3D;
     const PRIMARY: u32 = DEVICE;
@@ -2272,10 +2337,11 @@ fn a_directdraw_program_is_minimized_by_a_dos_program() {
     put32(&mut d, DDSD, 108);
     put32(&mut d, DDSD + 4, 1);
     put32(&mut d, DDSD + 104, 0x200);
+    d[DOS_NAME as usize..DOS_NAME as usize + 7].copy_from_slice(b"DosWin\0");
     let imports = [DOS_USER32, DDRAW, DOS_KERNEL32];
     let (exe, data) = program(&imports, &d, |a, l| {
         let mut c = Calls { next: 0 };
-        dos_window(a, l, &mut c)?;
+        dos_counting_window(a, l, &mut c)?;
         c.api(a, l, DOS_CREATE, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
         let level = [Arg::Val(HWND), Arg::I(0x11)];
         c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
@@ -2288,8 +2354,21 @@ fn a_directdraw_program_is_minimized_by_a_dos_program() {
         )?;
         let create = [Arg::At(DDSD), Arg::At(PRIMARY), Arg::I(0)];
         c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
-        // 5: CreateProcessA, 6 to 9: the looks for messages.
-        dos_start(a, l, &mut c)?;
+        // 5: CreateProcessA, 6 to 9: the looks for messages, or the wait
+        // and three calls whose results don't count.
+        if wait {
+            let mut child = [Arg::I(0); 10];
+            child[1] = Arg::At(DOS_LINE);
+            child[8] = Arg::At(DOS_STARTUP);
+            child[9] = Arg::At(DOS_PROCESS);
+            c.api(a, l, DOS_CREATE_PROCESS, &child)?;
+            let infinite = [Arg::Val(DOS_PROCESS), Arg::I(0xFFFF_FFFF)];
+            for _ in 0..4 {
+                c.api(a, l, DOS_WAIT, &infinite)?;
+            }
+        } else {
+            dos_start(a, l, &mut c)?;
+        }
         c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
         c.com(a, l, PRIMARY, S_IS_LOST, &[])?;
         c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
@@ -2302,17 +2381,21 @@ fn a_directdraw_program_is_minimized_by_a_dos_program() {
         c.com(a, l, PRIMARY, S_IS_LOST, &[])?;
         finish(a, l)
     });
-    let mut cpu = dos_machine("ddraw_dos_child", exe);
+    let mut cpu = dos_machine(test, exe);
     run_until_done(&mut cpu, data);
     let r = results(&cpu, data, 21);
     assert_eq!(r[1..5], [0; 4], "DirectDrawCreate to CreateSurface: {r:X?}");
     assert_eq!(r[5], 1, "CreateProcessA");
-    assert_eq!(r[10], 1, "minimized as the DOS program starts: {r:X?}");
-    assert_eq!(r[11], DDSERR_SURFACELOST, "while it runs: {r:X?}");
-    assert_eq!(
-        r[13], DDERR_WRONGMODE,
-        "Restore after it, minimized: {r:X?}"
-    );
+    let deactivations = peek(&cpu, data + DOS_DEACTIVATIONS);
+    assert_eq!(deactivations, 1, "WM_ACTIVATEAPP(FALSE): {r:X?}");
+    if wait {
+        assert_eq!(r[6], 0, "the wait for the DOS program: {r:X?}");
+    } else {
+        assert_eq!(r[10], 1, "minimized as the DOS program starts: {r:X?}");
+        assert_eq!(r[11], DDSERR_SURFACELOST, "while it runs: {r:X?}");
+        let restore = r[13];
+        assert_eq!(restore, DDERR_WRONGMODE, "Restore when minimized: {r:X?}");
+    }
     assert_eq!(r[18], 0, "restored: {r:X?}");
     assert_eq!(
         r[19..21],
