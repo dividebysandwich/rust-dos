@@ -121,3 +121,37 @@ Scene turn, setup `toadforce`:
 
 The pictures differ from 60 s on, when the ground shows: black past the
 nearest metres on main, textured up to the horizon with #4402.
+
+## Scene: setup
+
+    python fixtures/run.py \
+        fixtures/panzer-commander/setup.plan.json \
+        --setup install --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE
+
+- `--arg empty=DIR` is an empty folder, which is C:. `setup.files.json`
+  only checks that it has no `WINDOWS`, so look at the folder before a
+  run. `--arg disc=FILE` is the CUE sheet, as above.
+- `install` (`install.conf`) is `voodoo3` with the prompt of D: in place
+  of the game.
+- **What it runs:** `SETUP.EXE` from the CD. Enter goes through the
+  welcome, the folder that it offers and the question whether to make
+  that folder. The files are copied by 120 s, where a click on No skips
+  DirectX 5, and a click on Yes at 125 s opens the readme. The readme
+  is Rich Text of 1.4 MB in `Readme.txt`, which the setup gives to
+  Notepad. Enter at 131 s answers the question that comes then.
+- **What it shows:** Notepad's window full of RTF code at 131 s where
+  Notepad opens the file. Where it asks whether WordPad should open it,
+  as on Windows 98 SE, the question at 131 s and the readme as text in
+  WordPad at 137 s (#4401).
+
+### Results
+
+Builds: main at 774accb3b (`--release`) and #4454 at 491793ddc
+(`--profile quick`). Instructions and named answers are the same up to
+125 s, and the pictures up to 125 s too.
+
+| Stop (ms) | main | #4454 |
+|---|---|---|
+| 131000 | `d03d3fc15152795539033e35c18d7c48` | `23043d191f4c95fba11f6bb8df0bde1c` |
+| 137000 | `d03d3fc15152795539033e35c18d7c48` | `0a6d977c09b439490675e6f6da9e6ea1` |
