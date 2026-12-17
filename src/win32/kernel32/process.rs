@@ -469,8 +469,13 @@ fn spawn_windows(
     }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
-    // A console program's GUI child has the desktop from its start too.
-    crate::win32::show_desktop_for(cpu, created.process.1);
+    let pid = created.process.1;
+    let mut processes = cpu.bus.win32.processes.iter();
+    if processes.any(|p| p.id == pid && p.console.0.is_some()) {
+        crate::win32::console_attached(cpu);
+    } else {
+        crate::win32::show_desktop_for(cpu, pid);
+    }
     cpu.bus.win32.user.input.launched.push(created.process.1);
     Ok(handles(cpu, created.process, created.thread))
 }
@@ -546,6 +551,7 @@ fn spawn_win16(
     // program may then bring to the foreground, as it started the task.
     let win16 = cpu.bus.win32.win16.pid;
     set_parent(cpu, win16, parent);
+    crate::win32::show_desktop_for(cpu, win16);
     Ok(handles(cpu, spawned.process, spawned.thread))
 }
 

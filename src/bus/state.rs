@@ -97,13 +97,15 @@ const WIN32_VERSION: u16 = 197;
 /// scanned classes, `dmusic::loader::SCAN_CLASSES_SAVED`, and 191 has no
 /// MCIWnd timer intervals, `vfw::MCIWND_TIMERS_SAVED`. Versions through
 /// 194 lack the DrawDib replay rectangles, and 195 lacks the filter
-/// graph's `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`).
+/// graph's `IMediaSeeking` frame time format
+/// (`dshow::graph::FRAME_FORMAT_SAVED`), and 196 has no time at which the
+/// desktop comes for a program without a window (`win32::DESKTOP_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 57] = [
+const WIN32_LOADS: [u16; 58] = [
     136,
     137,
     138,
@@ -160,6 +162,7 @@ const WIN32_LOADS: [u16; 57] = [
     193,
     194,
     195,
+    196,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1508,7 +1511,7 @@ mod tests {
         (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
         (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
-        (197, 0x6A12_79C1_AD8F_932A), // the desktop for a GUI program without a window
+        (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -102,10 +102,17 @@ fn program(
 /// A Voodoo3 machine with the built-in Windows on and `program` loaded
 /// from the shell as T.EXE.
 fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_with(test, &[("T.EXE", program)])
+}
+
+/// `machine` with the files `files` on C:, T.EXE among them.
+fn machine_with(test: &str, files: &[(&str, Vec<u8>)]) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_screen").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
-    fs::write(base.join("T.EXE"), program).unwrap();
+    for (name, file) in files {
+        fs::write(base.join(name), file).unwrap();
+    }
     let mut cpu = Cpu::new(base);
     bios::install(
         &mut cpu.bus,
@@ -790,6 +797,166 @@ fn a_gui_program_without_a_window_has_the_desktop_on_the_screen() {
     }
 }
 
+/// What a program without a window does, one after another
+/// (`steps_program`).
+enum Step {
+    /// Sleep for so many milliseconds.
+    Sleep(u32),
+    /// Start the program of this name with CreateProcess, and wait until
+    /// it has ended.
+    Run(&'static str),
+    AllocConsole,
+    FreeConsole,
+    /// Run an invalid instruction, for which the program is ended.
+    Fail,
+}
+
+/// A program for `subsystem` that does `steps` and ends.
+fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
+    // The name at CLASS, a STARTUPINFOA at LOCKED, and the
+    // PROCESS_INFORMATION at SEEN.
+    let mut d = data();
+    put32(&mut d, LOCKED, 68);
+    for (i, step) in steps.iter().enumerate() {
+        if let Step::Run(name) = step {
+            put(
+                &mut d,
+                CLASS + 16 * i as u32,
+                format!("{name}\0").as_bytes(),
+            );
+        }
+    }
+    let kernel32: (&str, &[&str]) = (
+        "KERNEL32.DLL",
+        &[
+            "Sleep",
+            "CreateProcessA",
+            "WaitForSingleObject",
+            "AllocConsole",
+            "FreeConsole",
+            "ExitProcess",
+        ],
+    );
+    let (mut image, _) = program(&[kernel32], &d, |a, l| {
+        for (i, step) in steps.iter().enumerate() {
+            let mut c = Calls { next: 0 };
+            match step {
+                Step::Sleep(ms) => c.api(a, l, 0, &[Arg::I(*ms)])?,
+                Step::Run(_) => {
+                    let mut args = [Arg::I(0); 10];
+                    args[1] = Arg::At(CLASS + 16 * i as u32);
+                    args[8] = Arg::At(LOCKED);
+                    args[9] = Arg::At(SEEN);
+                    c.api(a, l, 1, &args)?;
+                    c.api(a, l, 2, &[Arg::Val(SEEN), Arg::I(u32::MAX)])?;
+                }
+                Step::AllocConsole => c.api(a, l, 3, &[])?,
+                Step::FreeConsole => c.api(a, l, 4, &[])?,
+                Step::Fail => a.ud2()?,
+            }
+        }
+        Calls { next: 0 }.api(a, l, 5, &[Arg::I(0)])
+    });
+    let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+    let at = pe_offset + 24 + 68;
+    image[at..at + 2].copy_from_slice(&subsystem.to_le_bytes());
+    image
+}
+
+/// Which device showed the screen, one after another, while T.EXE ran to
+/// its end.
+fn screens(cpu: &mut Cpu) -> Vec<&'static str> {
+    let mut seen = vec![cpu.bus.scanout().device];
+    for _ in 0..8000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 20_000);
+        run_batch(cpu, &mut NoHook, false);
+        if !cpu.bus.win32.active() && cpu.programs.processes_ended > 0 {
+            return seen;
+        }
+        let device = cpu.bus.scanout().device;
+        if seen.last() != Some(&device) {
+            seen.push(device);
+        }
+    }
+    panic!("T.EXE didn't end: {:?}", printed(cpu));
+}
+
+/// The desktop's second counts from each GUI program's own start, and
+/// waits while a console or a DOS program has the DOS screen: its text
+/// stays there, and the desktop comes when it has gone.
+#[test]
+fn the_desktop_waits_for_consoles_and_dos_programs() {
+    use Step::{AllocConsole, Fail, FreeConsole, Run, Sleep};
+    const CONSOLE: u16 = pe::SUBSYSTEM_CONSOLE;
+    const GUI: u16 = pe::SUBSYSTEM_GUI;
+    // Waits for 27 timer ticks, 1.5 s:
+    //     mov ax,40h / mov es,ax / mov bx,es:[6Ch]
+    // L:  mov ax,es:[6Ch] / sub ax,bx / cmp ax,27 / jb L / int 20h
+    let dos = vec![
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, 0x26, 0x8B, 0x1E, 0x6C, 0x00, 0x26, 0xA1, 0x6C, 0x00, 0x29,
+        0xD8, 0x83, 0xF8, 0x1B, 0x72, 0xF5, 0xCD, 0x20,
+    ];
+    let files = [
+        ("SHORT.EXE", steps_program(GUI, &[Sleep(600)])),
+        ("LONG.EXE", steps_program(GUI, &[Sleep(1500)])),
+        ("FAIL.EXE", steps_program(GUI, &[Fail])),
+        ("TOOL.EXE", steps_program(CONSOLE, &[Sleep(300)])),
+        ("SLOW.EXE", steps_program(CONSOLE, &[Sleep(1500)])),
+        ("DOS.COM", dos),
+    ];
+    let cases: [(&str, u16, &[Step], &[&str]); 8] = [
+        (
+            "long_child",
+            CONSOLE,
+            &[Run("LONG.EXE"), Sleep(100)],
+            &["vga", "banshee", "vga"],
+        ),
+        (
+            "short_children",
+            CONSOLE,
+            &[Run("SHORT.EXE"), Run("SHORT.EXE")],
+            &["vga"],
+        ),
+        ("short_gui_parent", GUI, &[Sleep(500)], &["vga"]),
+        (
+            "own_console",
+            GUI,
+            &[AllocConsole, Sleep(1500), FreeConsole, Sleep(100)],
+            &["vga", "banshee"],
+        ),
+        (
+            "dos_child",
+            GUI,
+            &[Run("DOS.COM"), Sleep(100)],
+            &["vga", "banshee"],
+        ),
+        (
+            "console_child",
+            GUI,
+            &[Run("SLOW.EXE"), Sleep(100)],
+            &["vga", "banshee"],
+        ),
+        (
+            "late_console_child",
+            GUI,
+            &[Sleep(1200), Run("TOOL.EXE"), Sleep(100)],
+            &["vga", "banshee", "vga", "banshee"],
+        ),
+        (
+            "failing_child",
+            GUI,
+            &[Sleep(1200), Run("FAIL.EXE"), Sleep(100)],
+            &["vga", "banshee"],
+        ),
+    ];
+    for (name, subsystem, steps, expected) in cases {
+        let mut files = files.to_vec();
+        files.push(("T.EXE", steps_program(subsystem, steps)));
+        let mut cpu = machine_with(&format!("desktop_{name}"), &files);
+        assert_eq!(screens(&mut cpu), expected, "{name}: {:?}", printed(&cpu));
+    }
+}
+
 /// A program whose second thread makes a visible window and ends, which
 /// takes the window with it, while the main thread goes on: it sleeps,
 /// and ends at step 1.
@@ -856,8 +1023,8 @@ fn thread_window_program() -> (Vec<u8>, u32) {
 }
 
 /// The desktop stays on the screen while a GUI program runs after its
-/// last window went with the thread that made it, as it is there before
-/// a GUI program's first window (fixtures/probe-desktop-before-window).
+/// last window went with the thread that made it, as Windows' desktop is
+/// there whatever windows there are.
 #[test]
 fn the_desktop_stays_while_a_gui_program_runs_without_windows() {
     let (program, data) = thread_window_program();

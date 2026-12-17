@@ -155,11 +155,12 @@ pub fn owns_display(cpu: &mut Cpu) -> bool {
 }
 
 /// Put the desktop on the screen if it isn't there yet, before a surface
-/// takes video memory. On Windows the desktop has its mode before any
-/// program starts. Here the first window that shows sets it
-/// (`paint::ensure_desktop`), which clears the memory of a VESA adapter
-/// with whatever a program has put there. Before it an S3's frame buffer
-/// isn't enabled: reads give FFh and writes go nowhere.
+/// takes video memory, also for a console program, whose DOS screen then
+/// goes. On Windows the desktop has its mode before any program starts.
+/// Here the first window that shows sets it, or what else brings the
+/// desktop up (`paint::ensure_desktop`), and that clears the memory of a
+/// VESA adapter with whatever a program has put there. Before it an S3's
+/// frame buffer isn't enabled: reads give FFh and writes go nowhere.
 pub fn ensure_mode(cpu: &mut Cpu) {
     if !owns_display(cpu) {
         crate::win32::user32::paint::ensure_desktop(cpu);
@@ -508,6 +509,9 @@ fn restore_screen(cpu: &mut Cpu) {
         crate::win32::user32::paint::restore_desktop(cpu);
     } else {
         screen::set_text_mode(cpu);
+        // The desktop may wait for the display
+        // (`win32::show_desktop_for`).
+        cpu.bus.reschedule_timers();
     }
 }
 

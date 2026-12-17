@@ -1342,7 +1342,6 @@ pub fn ensure_desktop(cpu: &mut Cpu) {
     }
     super::init(cpu);
     user(cpu).desktop = true;
-    user(cpu).desktop_due = 0;
     // A mode DirectDraw set stays, with the mouse's range over it, and
     // the desktop comes back with the mode it gives back
     // (`restore_desktop`).
@@ -1412,6 +1411,9 @@ pub fn leave_desktop(cpu: &mut Cpu) {
     user(cpu).desktop = false;
     super::saver::desktop_ended(cpu);
     crate::win32::screen::set_text_mode(cpu);
+    // It may come back for a program without a window
+    // (`win32::show_desktop_for`).
+    cpu.bus.reschedule_timers();
 }
 
 /// Take the desktop off the screen (`leave_desktop`) if only its

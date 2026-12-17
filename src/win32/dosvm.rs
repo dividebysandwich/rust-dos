@@ -684,6 +684,8 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         super::user32::paint::ensure_desktop(cpu);
         cpu.bus.guest_paging = None;
     }
+    // The desktop may have waited for it (`super::show_desktop_for`).
+    cpu.bus.reschedule_timers();
 }
 
 crate::state_fields!(Session {

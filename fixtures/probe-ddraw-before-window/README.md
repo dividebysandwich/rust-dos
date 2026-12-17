@@ -25,5 +25,6 @@ The real system's logs are from Windows 98 SE in 86Box 6.0, run with
 They are the same: the surface has its pixels before and after the window
 shows, it isn't lost, and Blt draws them. `results-rust-dos-svga.txt` and
 `results-rust-dos-s3.txt` are rust-dos's, the same but for the colour of
-the screen's pixel, which is a desktop of 32 bits a pixel there and of 16
-on the real ones.
+the screen's pixel: its desktop has 32 bits a pixel. The real ones' colour
+is none that the surface's bytes give at 16 or 32 bits, so their desktops
+had 8, with a palette. The probe doesn't log the mode.

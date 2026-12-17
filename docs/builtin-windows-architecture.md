@@ -554,6 +554,17 @@ All output goes through the emulated video hardware (`screen.rs`):
   realized in the foreground or the background, `PC_RESERVED` entries for
   `AnimatePalette`, `SetSystemPaletteUse`, and `WM_PALETTECHANGED` and
   `WM_QUERYNEWPALETTE` for the windows (`gdi32/palette.rs`).
+- **When the desktop is there**: Windows has it from its start. Here a
+  session starts on the DOS screen, and setting the desktop's mode clears
+  that text and the video memory. The first window that shows brings the
+  desktop up, and so do drawing on the screen and a DirectDraw surface in
+  video memory or of the screen (`ddraw/display.rs`, `ensure_mode`). A
+  program for the GUI subsystem that does none of these gets it after one
+  second (`win32::show_desktop_for`), so that a tool that ends by then
+  leaves the prompt's text. It waits while the program, or one started
+  after it, has a console, which is the DOS screen, or while a DOS
+  program runs. The desktop goes when the last window and the last such
+  program have gone.
 - **DirectDraw** (`ddraw/`) in exclusive full-screen mode sets the mode
   the game asks for. Surfaces in video memory are in the card's memory,
   which each process that uses DirectDraw has mapped whole, so `Lock`

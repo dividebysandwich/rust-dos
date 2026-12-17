@@ -587,6 +587,9 @@ fn allocate(cpu: &mut Cpu, id: u32, in_heap: bool) -> Result<(), u32> {
     };
     let size = s.size();
     let card = on_card(cpu, id);
+    if !card && !in_heap && (s.is_primary() || s.caps[0] & DDSCAPS_SYSTEMMEMORY == 0) {
+        display::ensure_mode(cpu);
+    }
     let level = level_of_block(cpu, id, &s);
     let (memory, bits) = if card {
         match voodoo::role(s.caps[0]) {
@@ -1290,9 +1293,6 @@ fn make_for(
         0
     };
     let primary = caps[0] & DDSCAPS_PRIMARYSURFACE != 0;
-    if !card && (primary || caps[0] & DDSCAPS_SYSTEMMEMORY == 0) {
-        display::ensure_mode(cpu);
-    }
     let (width, height, format, mut pitch);
     if primary {
         if desc.flags & (DDSD_WIDTH | DDSD_HEIGHT) != 0 {
@@ -1312,6 +1312,7 @@ fn make_for(
         let (w, h, bpp, p) = if card {
             voodoo::current(cpu)
         } else {
+            display::ensure_mode(cpu);
             display::current(cpu)
         };
         (width, height, format, pitch) = (w, h, rgb_format(bpp), p);

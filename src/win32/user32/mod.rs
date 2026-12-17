@@ -141,12 +141,11 @@ pub struct State {
     pub colors: Vec<u32>,
     pub color_brushes: Vec<u32>,
     /// Whether the desktop is on the screen: the display mode for it is
-    /// set when the first window shows or a program draws on the screen.
+    /// set when the first window shows, a program draws on the screen, a
+    /// DirectDraw surface takes video memory (`ddraw::display`'s
+    /// `ensure_mode`) or a program for the GUI subsystem has run for a
+    /// second (`win32::show_desktop_for`).
     pub desktop: bool,
-    /// When the desktop comes on the screen for a GUI program that has
-    /// shown no window (`win32::show_desktop_for`), in microseconds; 0
-    /// for not.
-    pub desktop_due: u64,
     /// The last id given to a message sent to another thread.
     pub last_sent: u32,
     pub clipboard: input::Clipboard,
@@ -698,10 +697,11 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 /// leaves when none are left and no program for the GUI subsystem runs,
 /// and otherwise what is under them paints there, as when DestroyWindow
 /// hides a window. A GUI program has the desktop as long as it runs,
-/// windows or none (`win32::show_desktop_for`), as on Windows 98 SE
-/// (fixtures/probe-desktop-before-window). Hidden windows going change
-/// nothing on the screen: a Win16 task that destroyed its window before
-/// it ended leaves the other windows as they are.
+/// windows or none (`win32::show_desktop_for`). Windows makes its desktop
+/// as it starts, and it is there under whatever windows there are ("About
+/// Windows", "Desktop Window", in Microsoft's Win32 documentation). Hidden
+/// windows going change nothing on the screen: a Win16 task that destroyed
+/// its window before it ended leaves the other windows as they are.
 fn redraw_after(cpu: &mut Cpu, shown: &Region) {
     let gui = crate::win32::gui_running(cpu);
     let state = user(cpu);
@@ -1577,7 +1577,6 @@ crate::state_fields!(State {
     colors,
     color_brushes,
     desktop,
-    desktop_due,
     last_sent,
     clipboard,
     caret,
