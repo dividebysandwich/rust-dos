@@ -808,3 +808,151 @@ fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
     assert_ne!(px_ansi_us_w, px_sjis_ja);
     assert_ne!(px_ru_ja, px_sjis_ja);
 }
+
+/// EnumCalendarInfoA: enumerates calendar info strings (months, abbreviated
+/// months, short date formats) via the stdcall callback, stops early when the
+/// callback returns 0, and rejects NULL callbacks, unsupported calendars, and
+/// invalid CalType flags (#4391).
+#[test]
+fn enum_calendar_info_a_enumerates_and_validates() {
+    const K32: &[&str] = &[
+        "EnumCalendarInfoA",
+        "GetLastError",
+        "SetLastError",
+        "lstrcatA",
+    ];
+    const COUNT: u32 = 0x00;
+    const STOP_AT: u32 = 0x04;
+    const FINISHED: u32 = 0x08;
+    const RES: u32 = 0x10;
+    const BUF: u32 = 0x80;
+    const SEP: u32 = 0x70;
+
+    let mut data = vec![0u8; 0x400];
+    data[SEP as usize..][..2].copy_from_slice(b"|\0");
+
+    let mut b = Builder::exe(BASE);
+    let imps: Vec<Imp> = K32.iter().map(|n| Imp::Name(n)).collect();
+    let iat = b.imports(&[("KERNEL32.DLL", &imps)]).concat();
+    let at = BASE
+        + b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+    let imp = |name: &str| {
+        let i = K32.iter().position(|n| *n == name).unwrap();
+        dword_ptr(iat[i] as u64)
+    };
+    let var = |o: u32| dword_ptr((at + o) as u64);
+
+    let code_rva = b.next_rva();
+    let start = BASE + code_rva;
+
+    // Callback: BOOL CALLBACK cb(LPSTR s): appends s + "|" to BUF, increments
+    // COUNT, and returns 0 once COUNT == STOP_AT (when STOP_AT != 0).
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut keep_going = a.create_label();
+    a.push(dword_ptr(esp + 4)).unwrap();
+    a.push((at + BUF) as i32).unwrap();
+    a.call(imp("lstrcatA")).unwrap();
+    a.push((at + SEP) as i32).unwrap();
+    a.push((at + BUF) as i32).unwrap();
+    a.call(imp("lstrcatA")).unwrap();
+    a.inc(var(COUNT)).unwrap();
+    a.mov(eax, 1).unwrap();
+    a.mov(ecx, var(STOP_AT)).unwrap();
+    a.test(ecx, ecx).unwrap();
+    a.je(keep_going).unwrap();
+    a.cmp(var(COUNT), ecx).unwrap();
+    a.jb(keep_going).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.set_label(&mut keep_going).unwrap();
+    a.ret_1(4).unwrap();
+    let mut code = a.assemble(start as u64).unwrap();
+    let main = start + code.len() as u32;
+
+    let mut m = CodeAssembler::new(32).unwrap();
+    let call_enum = |m: &mut CodeAssembler, cb: u32, lcid: u32, cal: u32, ct: u32, slot: u32| {
+        m.push(0).unwrap();
+        m.call(imp("SetLastError")).unwrap();
+        m.push(ct as i32).unwrap();
+        m.push(cal as i32).unwrap();
+        m.push(lcid as i32).unwrap();
+        m.push(cb as i32).unwrap();
+        m.call(imp("EnumCalendarInfoA")).unwrap();
+        m.mov(var(RES + slot * 8), eax).unwrap();
+        m.call(imp("GetLastError")).unwrap();
+        m.mov(var(RES + slot * 8 + 4), eax).unwrap();
+    };
+    // 0: CAL_SMONTHNAME1 (0x15) with LOCALE_USER_DEFAULT and ENUM_ALL_CALENDARS.
+    call_enum(&mut m, start, 0x0400, 0xFFFF_FFFF, 0x15, 0);
+    // 1: CAL_SABBREVMONTHNAME12 (0x2D) with US English and CAL_GREGORIAN.
+    call_enum(&mut m, start, 0x0409, 1, 0x2D, 1);
+    // 2: CAL_ICALINTVALUE (0x01).
+    call_enum(&mut m, start, 0x0409, 1, 0x01, 2);
+    // 3: CAL_SSHORTDATE (0x05) with early stop after 2 more items (COUNT == 5).
+    m.mov(var(STOP_AT), 5).unwrap();
+    call_enum(&mut m, start, 0x0409, 0xFFFF_FFFF, 0x05, 3);
+    // 4: NULL callback -> FALSE, ERROR_INVALID_PARAMETER (87).
+    call_enum(&mut m, 0, 0x0409, 1, 0x15, 4);
+    // 5: Unsupported calendar 99 -> FALSE, ERROR_INVALID_PARAMETER (87).
+    call_enum(&mut m, start, 0x0409, 99, 0x15, 5);
+    // 6: Invalid CalType 0x99 -> FALSE, ERROR_INVALID_FLAGS (1004).
+    call_enum(&mut m, start, 0x0409, 1, 0x99, 6);
+    m.mov(var(FINISHED), 1).unwrap();
+    let mut spin = m.create_label();
+    m.set_label(&mut spin).unwrap();
+    m.jmp(spin).unwrap();
+
+    code.extend(m.assemble(main as u64).unwrap());
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE,
+    );
+    b.entry(main - BASE);
+    let image = b.build();
+
+    let dir = PathBuf::from("target/test_win32_locale/enum_calendar_info_a");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("T.EXE"), &image).unwrap();
+
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.locale = Win32Locale::EnUs;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    let mut finished = false;
+    for _ in 0..2000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+        let paged = cpu.cr0 & 0x8000_0001 == 0x8000_0001;
+        if paged && peek(&cpu, at + FINISHED) == 1 {
+            finished = true;
+            break;
+        }
+    }
+    assert!(finished, "the program didn't finish, at {:X}", cpu.eip());
+
+    let pair = |slot: u32| {
+        (
+            peek(&cpu, at + RES + slot * 8),
+            peek(&cpu, at + RES + slot * 8 + 4),
+        )
+    };
+    assert_eq!(pair(0).0, 1);
+    assert_eq!(pair(1).0, 1);
+    assert_eq!(pair(2).0, 1);
+    assert_eq!(pair(3).0, 1);
+    assert_eq!(pair(4), (0, 87));
+    assert_eq!(pair(5), (0, 87));
+    assert_eq!(pair(6), (0, 1004));
+    assert_eq!(peek(&cpu, at + COUNT), 5);
+    let raw = peek_bytes(&cpu, at + BUF, 0x100);
+    let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+    let text = std::str::from_utf8(&raw[..end]).unwrap();
+    assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|");
+}
