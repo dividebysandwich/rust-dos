@@ -1907,14 +1907,16 @@ enum Cell {
 /// `f`, or `None` when every byte uses `f`'s own single-byte glyphs.
 ///
 /// A font whose own code page is DBCS (for example `SHIFTJIS_CHARSET` or
-/// `DEFAULT_CHARSET` on a DBCS locale) always uses its own code page. On an
-/// East Asian Windows 95/98 locale (code pages 932, 936, 949, 950), GDI Font
-/// Association (`HKLM\System\CurrentControlSet\Control\fontassoc\Associated
-/// Charset`, `"ANSI(00)"="YES"`) also associates `ANSI_CHARSET` fonts (such
-/// as `Arial` created with `lfCharSet = 0`) with the system's DBCS code page
-/// so ASCII stays in the selected font while non-ASCII DBCS bytes decode and
-/// draw from the associated East Asian font. Other single-byte charsets
-/// (such as `SYMBOL_CHARSET` or `RUSSIAN_CHARSET`) are not associated.
+/// `DEFAULT_CHARSET` on a DBCS locale) always uses its own code page. Under
+/// an East Asian DBCS system locale (code pages 932, 936, 949, 950),
+/// `ANSI_CHARSET` fonts (such as `Arial` created with `lfCharSet = 0` by
+/// InstallShield 3, #4370) also fall back to `sys_ansi` for non-ASCII bytes
+/// so ASCII stays in the selected font while DBCS bytes decode and draw from
+/// the East Asian fallback font (modeled on Windows 95/98 Font Association,
+/// `FontAssoc\Associated Charset` `"ANSI(00)"="YES"`, Microsoft KB Q165478 /
+/// Q177561). Exact East Asian Windows 98 SE edge cases (half-width katakana,
+/// `TextOutW` Latin-1, other charsets, and sibling GDI calls) are unprobed
+/// (#4374).
 fn dbcs_page(f: &Realized, sys_ansi: CodePage) -> Option<CodePage> {
     if f.page.dbcs().is_some() {
         Some(f.page)
@@ -2816,11 +2818,12 @@ const GCP_ERROR: u32 = 0x8000;
 /// diacritics or glyph reordering. As on Windows 98 SE
 /// (fixtures/probe-get-kerning-pairs), a TrueType font has FLI_GLYPHS,
 /// and GCP_USEKERNING too where it has kerning pairs (GetKerningPairsA);
-/// a raster font has neither. GCP_DBCS is for a font whose bytes are in
-/// a double-byte code page, and GCP_ERROR for a handle that isn't a
-/// DC's. The font's code page decides GCP_DBCS, as it decides how the
-/// text calls take its bytes (`cells`): an OEM font of a Japanese,
-/// Chinese or Korean system has that system's double-byte OEM code page.
+/// a raster font has neither. GCP_DBCS is for a font whose own code page is
+/// a double-byte code page, and GCP_ERROR for a handle that isn't a DC's.
+/// An OEM font of a Japanese, Chinese or Korean system has that system's
+/// double-byte OEM code page; whether an `ANSI_CHARSET` font under Font
+/// Association also sets GCP_DBCS on East Asian Windows 98 SE is unprobed
+/// (#4374).
 pub fn get_font_language_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((dc, f)) = font_of(cpu, args[0]) else {
         return Some(GCP_ERROR);

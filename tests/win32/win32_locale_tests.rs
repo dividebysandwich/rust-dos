@@ -707,13 +707,13 @@ fn abc_widths_take_codes_past_ffh_and_w_is_a_stub() {
     assert_eq!(triple(RANGE + 12 * (0x141 - 0x20)), a7f);
 }
 
-/// On an East Asian locale (ja-JP), GDI Font Association associates
-/// `ANSI_CHARSET` fonts (such as Arial created with `lfCharSet = 0` by
-/// InstallShield 3) with the system DBCS code page so non-ASCII Shift-JIS
-/// bytes decode and draw identically to `SHIFTJIS_CHARSET`, while
-/// `GetTextCharset` keeps `ANSI_CHARSET` (0). On a Western locale (en-US)
-/// or with a non-associated charset (`RUSSIAN_CHARSET`), `ANSI_CHARSET`
-/// draws its single-byte glyphs instead (#4370).
+/// Under an East Asian locale (ja-JP), an `ANSI_CHARSET` font (`Arial`, as
+/// created with `lfCharSet = 0` by InstallShield 3) decodes Shift-JIS bytes
+/// and UTF-16 CJK via the system DBCS code page (matching `SHIFTJIS_CHARSET`
+/// output) while `GetTextCharset` keeps `ANSI_CHARSET` (0). Under `en-US`
+/// or with `RUSSIAN_CHARSET`, single-byte glyphs are used instead (#4370;
+/// exact East Asian Windows 98 SE Font Association details are unprobed,
+/// #4374).
 #[cfg(feature = "cjk-font")]
 #[test]
 fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
