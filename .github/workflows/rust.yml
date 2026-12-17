@@ -849,9 +849,9 @@ jobs:
             exit 1
           fi
           # The app loads the SDL3 that its users install with Homebrew.
-          SDL3_LIB="$(brew --prefix sdl3)/lib/"
+          SDL3_LIB="$(brew --prefix sdl3)/lib/libSDL3.0.dylib"
           if ! otool -L "$APP_DIR/$APP/Contents/MacOS/rust-dos" | grep -F "$SDL3_LIB"; then
-            echo "::error::The app doesn't load SDL3 from $SDL3_LIB"
+            echo "::error::The app doesn't load $SDL3_LIB"
             otool -L "$APP_DIR/$APP/Contents/MacOS/rust-dos"
             exit 1
           fi

@@ -1,7 +1,8 @@
 name: SDL3 from source
 description: >-
   Build SDL3 from its release tarball into a prefix, or restore the prefix
-  from the cache, and point pkg-config, the linker and the loader at it.
+  from the cache, and point the linker at it, and on Linux pkg-config and
+  the loader too.
 
 # Ubuntu has no SDL3 before 25.04, so neither the release builds' runner
 # image (24.04) nor the -compat container (22.04) can install it, and the
@@ -106,13 +107,17 @@ runs:
     # A program records the library's own name for itself when it is linked,
     # and loads it from there. LIBRARY_PATH is for the link alone: nothing
     # on the runner is at that name, so the program doesn't start here.
+    #
+    # zizmor can't see the triggers of the workflows that use a composite
+    # action, so it reports the write to GITHUB_ENV. It holds the prefix
+    # above and the path that was set already, nothing from a run's input.
     - name: Use SDL3 (macOS)
       if: runner.os == 'macOS'
       shell: bash
       env:
         PREFIX: ${{ steps.prefix.outputs.prefix }}
         NAME_DIR: ${{ inputs.install-name-dir }}
-      run: |
+      run: | # zizmor: ignore[github-env]
         if [ -z "$NAME_DIR" ]; then
           echo "::error::install-name-dir is needed on macOS"
           exit 1
