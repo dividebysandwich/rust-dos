@@ -25,6 +25,51 @@ pub const DT_END_ELLIPSIS: u32 = 0x8000;
 pub const DT_MODIFYSTRING: u32 = 0x1_0000;
 pub const DT_WORD_ELLIPSIS: u32 = 0x4_0000;
 
+/// Japanese Windows (CP 932) dual-mnemonic prefix control bytes in
+/// DrawText, dialog labels, and menus: `0x1E` underlines the next
+/// character (like `&`) and `0x1F` hides itself and the following kana
+/// character.
+const CH_ENGLISHPREFIX: u8 = 0x1E;
+const CH_KANJIPREFIX: u8 = 0x1F;
+
+/// Whether `text`'s mnemonic matches `key` (ASCII case-insensitive).
+/// Recognizes `&` on all locales and Japanese `0x1E`/`0x1F` prefixes
+/// under code page 932 (Shift-JIS).
+pub(super) fn matches_mnemonic(page: CodePage, text: &[u8], key: u32) -> bool {
+    let up = if key < 0x80 {
+        (key as u8).to_ascii_uppercase() as u32
+    } else {
+        key
+    };
+    let kanji = page.number() == 932;
+    let mut i = 0;
+    while i < text.len() {
+        let c = text[i];
+        if c == b'&' {
+            match text.get(i + 1) {
+                Some(b'&') => {
+                    i += 2;
+                    continue;
+                }
+                Some(&next) => return next.to_ascii_uppercase() as u32 == up,
+                None => return false,
+            }
+        }
+        if kanji && (c == CH_ENGLISHPREFIX || c == CH_KANJIPREFIX) {
+            if let Some(&next) = text.get(i + 1) {
+                if next.to_ascii_uppercase() as u32 == up {
+                    return true;
+                }
+                i += 2 + (page.is_lead(next) && i + 2 < text.len()) as usize;
+                continue;
+            }
+            return false;
+        }
+        i += 1 + (page.is_lead(c) && i + 1 < text.len()) as usize;
+    }
+    false
+}
+
 const ETO_OPAQUE: u32 = 2;
 const ETO_CLIPPED: u32 = 4;
 
@@ -74,6 +119,8 @@ fn next_line(
 ) -> Line {
     let expand = flags & DT_EXPANDTABS != 0;
     let prefixes = flags & DT_NOPREFIX == 0;
+    let page = nls::ansi(cpu);
+    let kanji_prefix = prefixes && page.number() == 932;
     // The line's characters, and for each where it is in `text`.
     let mut chars = Vec::new();
     let mut from = Vec::new();
@@ -94,12 +141,42 @@ fn next_line(
             i += 1;
             continue;
         }
+        if kanji_prefix && c == CH_ENGLISHPREFIX {
+            i += 1;
+            if i < text.len() {
+                if prefix.is_none() {
+                    prefix = Some(chars.len());
+                }
+                let next = text[i];
+                chars.push(next);
+                from.push(i);
+                i += 1;
+                if page.is_lead(next) && i < text.len() {
+                    chars.push(text[i]);
+                    from.push(i);
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if kanji_prefix && c == CH_KANJIPREFIX {
+            i += 1;
+            if i < text.len() {
+                let next = text[i];
+                i += 1 + (page.is_lead(next) && i + 1 < text.len()) as usize;
+            }
+            continue;
+        }
         chars.push(c);
         from.push(i);
         i += 1;
+        if page.is_lead(c) && i < text.len() {
+            chars.push(text[i]);
+            from.push(i);
+            i += 1;
+        }
     }
     let end = i;
-    let page = nls::ansi(cpu);
     let mut line_width = tabbed_width(cpu, hdc, &chars, expand, tab);
     let mut next = end;
     if flags & DT_WORDBREAK != 0 && line_width > width && !chars.is_empty() {
@@ -1529,7 +1606,9 @@ mod tests {
     fn east_asian_text_breaks_between_double_bytes() {
         let sjis = CodePage::by_number(932).unwrap();
         // あいう (82h A0h, 82h A2h, 82h A4h), then "ab cd".
-        let text = [0x82, 0xA0, 0x82, 0xA2, 0x82, 0xA4, b'a', b'b', b' ', b'c', b'd'];
+        let text = [
+            0x82, 0xA0, 0x82, 0xA2, 0x82, 0xA4, b'a', b'b', b' ', b'c', b'd',
+        ];
         let starts = char_starts(sjis, &text);
         assert_eq!(starts, [0, 2, 4, 6, 7, 8, 9, 10]);
         // あい fit, and half of う would: the break is after い.
@@ -1629,5 +1708,13 @@ mod tests {
         let line = next_line(&mut cpu, 0, text, &mut pos, DT_SINGLELINE, 0, 0);
         assert_eq!(line.chars, text);
         assert_eq!(line.prefix, None);
+
+        // Mnemonic matching recognizes both 0x1E (Roman) and 0x1F (Kana) under CP 932.
+        let sjis = CodePage::by_number(932).unwrap();
+        assert!(matches_mnemonic(sjis, text, b'x' as u32));
+        assert!(matches_mnemonic(sjis, text, b'X' as u32));
+        assert!(matches_mnemonic(sjis, text, 0xBC));
+        assert!(!matches_mnemonic(sjis, text, b'y' as u32));
+        assert!(!matches_mnemonic(CodePage::WESTERN, text, b'X' as u32));
     }
 }
