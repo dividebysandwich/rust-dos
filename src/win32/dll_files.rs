@@ -196,7 +196,8 @@ pub fn show_fonts(bus: &mut Bus) {
     if !bus.win32.shown() {
         return;
     }
-    let files = super::gdi32::outlines::font_files(bus);
+    let mut files = super::gdi32::outlines::font_files(bus);
+    files.extend(super::gdi32::font::system_raster_font_files());
     bus.disk.set_system_files(FONTS_DIR, files);
 }
 
@@ -315,6 +316,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let mut cpu = crate::cpu::Cpu::new(root.clone());
         cpu.bus.win32.enabled = true;
+        cpu.bus.win32.processes.push(super::super::Process::default());
         sync(&mut cpu.bus);
         show_fonts(&mut cpu.bus);
         for name in [

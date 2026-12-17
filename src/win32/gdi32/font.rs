@@ -3294,12 +3294,11 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(0);
     };
-    let Some(bytes) = read_file(cpu, &name) else {
+    let Some((name, bytes)) = scalable_file(cpu, &name, read_file) else {
         // As Windows 98 SE sets it for a file that isn't there.
         set_error(cpu, ERROR_FILE_NOT_FOUND);
         return Some(0);
     };
-    let name = crate::win32::kernel32::path::full_path(cpu, &name);
     let (data_path, bytes) = font_data(cpu, &name, bytes, read_file);
     init(cpu);
     if shown_font(cpu, &data_path) {
@@ -3309,6 +3308,34 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let count = (file.fonts.len() + file.truetype.len()).max(1) as u32;
     gdi(cpu).font_files.push(file);
     Some(count)
+}
+
+/// Minimal NE resource files for Windows 95/98's standard 96-DPI raster
+/// and vector .FON files in C:\WINDOWS\FONTS, so programs that check for
+/// or call AddFontResourceA on them succeed as on Windows 98 SE without
+/// duplicating GDI's built-in faces (`shown_font`).
+pub(crate) fn system_raster_font_files() -> Vec<(String, crate::memfs::Bytes)> {
+    const SYSTEM_FONS: &[(&str, &str, &str)] = &[
+        ("VGASYS.FON", "VGASYS", "System"),
+        ("VGAFIX.FON", "VGAFIX", "Fixedsys"),
+        ("VGAOEM.FON", "VGAOEM", "Terminal"),
+        ("SSERIFE.FON", "SSERIFE", "MS Sans Serif"),
+        ("SERIFE.FON", "SERIFE", "MS Serif"),
+        ("COURE.FON", "COURE", "Courier"),
+        ("SMALLE.FON", "SMALLE", "Small Fonts"),
+        ("SYMBOLE.FON", "SYMBOLE", "Symbol"),
+        ("MODERN.FON", "MODERN", "Modern"),
+        ("ROMAN.FON", "ROMAN", "Roman"),
+        ("SCRIPT.FON", "SCRIPT", "Script"),
+    ];
+    SYSTEM_FONS
+        .iter()
+        .map(|&(file, module, face)| {
+            let mut b = rust_dos_ne::Builder::new(module, rust_dos_ne::LIBMODULE);
+            b.description(&format!("FONTRES 100,96,96 : {face}"));
+            (file.to_string(), b.build().into())
+        })
+        .collect()
 }
 
 /// Whether the font data at the DOS path `path` is the file of one of
@@ -3521,21 +3548,28 @@ pub fn create_scalable_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 /// that C:\WINDOWS\FONTS shows (`shown_font`) succeeds and leaves GDI's
 /// face, as AddFontResourceA added nothing for it.
 pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(FALSE);
     };
-    let name = crate::win32::kernel32::path::full_path(cpu, &name);
-    if shown_font(cpu, &name) {
-        return Some(TRUE);
-    }
-    let files = &mut gdi(cpu).font_files;
-    match files.iter().position(|f| f.name.eq_ignore_ascii_case(&name)) {
-        Some(i) => {
-            files.remove(i);
-            Some(TRUE)
+    let mut candidates = vec![full_path(cpu, &name)];
+    if !name.contains(['\\', '/', ':']) {
+        let fonts = format!("{WINDOWS}\\FONTS");
+        for dir in [fonts.as_str(), WINDOWS, SYSTEM] {
+            candidates.push(format!("{dir}\\{name}"));
         }
-        None => Some(FALSE),
     }
+    for path in &candidates {
+        let files = &mut gdi(cpu).font_files;
+        if let Some(i) = files.iter().position(|f| f.name.eq_ignore_ascii_case(path)) {
+            files.remove(i);
+            return Some(TRUE);
+        }
+        if shown_font(cpu, path) {
+            return Some(TRUE);
+        }
+    }
+    Some(FALSE)
 }
 
 /// An enumeration's item for the font `i` of those files added, counting
