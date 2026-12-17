@@ -161,3 +161,115 @@ copies that are busy for up to 1000 ms end, and each batch file ends
 20 ms later. The copy that is busy for 3000 ms never ends: the batch
 file starts a second after `CreateProcessA` and loops, as on main. The
 log stops there.
+
+## More ways to start and handle a DOS program: `dosmore.c`
+
+`dosmore.c` (DOSMORE.EXE) starts DOS programs in the ways the probes
+above left out, and calls on their handles at once. `dspx.asm`
+(DSPX.COM) ends with exit code 2Ah, and `dspe.asm` (DSPE.EXE) is
+DSPW.COM as an MZ program. The log is `C:\DSP\MORE.TXT`.
+
+| Case | What it does |
+|------|--------------|
+| N, O, P | flags 20h, 24h and 2Ch: ResumeThread, SuspendThread and ResumeThread at once, after SetLastError(5EEDh) |
+| Q, R | DSPX.COM's exit code, started directly and through `COMMAND.COM /C` |
+| S | `WinExec` |
+| T | `ShellExecuteA` with "open" |
+| U | a batch file, `R.BAT`, through `CreateProcessA` |
+| V | DSPE.EXE |
+| W | at once: GetExitCodeThread, a wait of 0 ms on the thread, WaitForInputIdle(0) |
+| X | the same, then TerminateProcess with 7 |
+| Y | DeleteFileA of the program right after `CreateProcessA` |
+| Z | ExitWindowsEx(EWX_LOGOFF) while the program runs |
+
+It also starts DOSSCR.EXE (below) between Y and Z, when it is there.
+It ran in 86Box as the others did, with `--put` of `dosmore.exe`,
+`dspw.com`, `dspx.com` and `dspe.exe`, `--run 'C:\DSP\DOSMORE.EXE'` and
+`--log 'C:\DSP\MORE.TXT'`. The log is `results-more-win98se-86box.txt`.
+
+On Windows 98 SE:
+
+- ResumeThread gives FFFFFFFFh and leaves the last error as it was
+  (5EEDh), whatever the flags. SuspendThread gives 0, and a second
+  ResumeThread 1. The program runs either way: in case O, with
+  CREATE_SUSPENDED, file 1 is there at once.
+- DSPX.COM's exit code is the process's, 2Ah; through COMMAND.COM it
+  is 0.
+- `WinExec`, `ShellExecuteA` and DSPE.EXE return before the program
+  runs, as `CreateProcessA` does: file 1 appears 77 to 115 ms later.
+- A batch file runs, but its process is still STILL_ACTIVE 17 s
+  later, as its window stays open (#4218).
+- At once, GetExitCodeThread gives 103h, a wait of 0 ms on the thread
+  times out, and WaitForInputIdle(0) gives 102h (WAIT_TIMEOUT) and
+  leaves the last error.
+- TerminateProcess gives TRUE, stops the program, which never makes
+  file 2, and the process's exit code is 7.
+- After every program's end the thread's exit code is FFFFFFFFh.
+- When the program's file is deleted right after `CreateProcessA`, the
+  deletion succeeds, the program never runs, and its process stays
+  STILL_ACTIVE (#4218).
+- ExitWindowsEx(EWX_LOGOFF) returns 1 after 2519 ms, once the DOS
+  program has ended (#4218).
+
+## The screen: `dosscr.c`
+
+`dosscr.c` (DOSSCR.EXE) asks what a DOS program does to a Windows
+program that has the screen. It logs its window's messages as they
+come, and for each case the screen's mode, whether the window has the
+foreground and is minimized, and the DOS program's files, every 100 ms
+while the program runs. After the program's end it calls on its
+objects, then restores its window with ShowWindow(SW_RESTORE) and
+SetForegroundWindow, as a player would from the taskbar, calls on them
+again, and then calls Restore or Reset. It calls the COM interfaces
+through their tables, with D3D_SDK_VERSION 120 (DirectX 8.0's). Its
+EndScene results mean nothing: the compiler called EndScene before
+BeginScene. The log is `C:\DSP\SCR.TXT`.
+
+| Case | Flags | The program |
+|------|-------|-------------|
+| A, B | 20h, 2Ch | DirectDraw, exclusive at 640x480x16, with a primary, a back buffer and a surface in video memory |
+| C, D | 20h, 2Ch | a full-screen Direct3D 8 HAL device at 640x480 in R5G6B5 |
+| E, F | 20h, 2Ch | a windowed Direct3D 8 device on an 800x600x16 desktop, then ChangeDisplaySettings to 640x480x16 |
+
+It ran with `--put` of `dosscr.exe` and `dspw.com` on Windows 98 SE
+with DirectX 8.0a, on the standard machine's S3 card and on a Voodoo3
+3000 (`--set Video.gfxcard=voodoo3_3k_pci`, with 3dfx's driver
+4.11.01.1151). The logs are `results-scr-win98se-s3-86box.txt` and
+`results-scr-win98se-v3-86box.txt`. On the S3, Direct3D 8 has no HAL
+device: CreateDevice gives 8876086Ch.
+
+On both cards, as the DOS program starts, a full-screen DirectDraw
+program's window gets WM_NCACTIVATE(0), WM_ACTIVATE(0), WM_DISPLAYCHANGE
+to 8 bits, WM_KILLFOCUS, WM_SIZE(SIZE_MINIMIZED) and WM_ACTIVATEAPP(0).
+The screen goes to the desktop's mode, the window is minimized, another
+window has the foreground, and every surface is lost
+(DDERR_SURFACELOST). When the program ends the window gets
+WM_QUERYNEWPALETTE, WM_NCACTIVATE and WM_ACTIVATE, both with the
+minimized flag, and no WM_ACTIVATEAPP. It stays minimized, and Restore
+gives DDERR_WRONGMODE. After ShowWindow(SW_RESTORE) the window gets
+WM_SIZE, WM_SETFOCUS, WM_ACTIVATE(1), WM_DISPLAYCHANGE to 16 bits and
+WM_ACTIVATEAPP(1), the screen is at 640x480x16 again, the surfaces are
+still lost, and Restore succeeds.
+
+A full-screen Direct3D 8 device on the Voodoo3 is lost the same way:
+its window is minimized, and TestCooperativeLevel gives
+D3DERR_DEVICELOST while the program runs and after, as long as the
+window is minimized. Present and CopyRects give D3DERR_DEVICELOST,
+ValidateDevice gives D3DERR_DRIVERINTERNALERROR (88760827h), and
+Clear, GetBackBuffer, LockRect, CreateImageSurface and GetFrontBuffer
+succeed. Once the window is restored the screen is at 640x480x16 again
+and TestCooperativeLevel gives D3DERR_DEVICENOTRESET. Reset succeeds,
+and every call after it.
+
+A windowed device isn't lost by a DOS program: its window gets
+WM_ACTIVATE(0) and WM_ACTIVATEAPP(0), and WM_ACTIVATEAPP(1) when the
+program ends, and every call succeeds. After ChangeDisplaySettings
+TestCooperativeLevel gives D3DERR_DEVICENOTRESET, Present and
+CopyRects D3DERR_DEVICELOST and ValidateDevice 88760827h, until Reset.
+
+rust-dos does all of this but one step: the built-in Windows has no
+taskbar, so when the DOS program ends it restores the minimized window
+itself (`taskbar_restore` in `src/win32/user32/input.rs`), as the
+player would. The mode after that is the desktop's, as after any
+other deactivation (#4218); on Windows 98 SE it was the program's on
+both cards here.
