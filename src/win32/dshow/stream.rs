@@ -1194,25 +1194,32 @@ pub fn dd_get_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// IDirectDrawMediaStream::SetDirectDraw(this, ddraw): before it has
-/// samples.
+/// samples, or a no-op when given the same DirectDraw object.
 pub fn dd_set_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], video));
-    if video(cpu, id).is_some_and(|v| v.samples > 0) {
-        return Some(MS_E_SAMPLEALLOC);
+    if let Some(v) = video(cpu, id)
+        && v.samples > 0
+    {
+        let cur = v.ddraw;
+        return Some(if picture::same_ddraw(cpu, cur, args[1]) {
+            S_OK
+        } else {
+            MS_E_SAMPLEALLOC
+        });
     }
     let new = if args[1] == 0 {
         0
     } else if picture::is_ddraw(cpu, args[1]) {
         hr!(picture::ddraw_interface(cpu, args[1]))
     } else {
-        let Some(qi) = guest_method(cpu, args[1], COM_QI) else {
+        let Some(add_ref) = guest_method(cpu, args[1], COM_ADD_REF) else {
             return Some(E_NOINTERFACE);
         };
         return task::start(
             cpu,
             task::DSHOW,
-            vec![JOB_AMSTREAM, OP_SET_DDRAW, id, args[1], qi],
-            20,
+            vec![JOB_AMSTREAM, OP_SET_DDRAW, id, args[1], add_ref],
+            0,
         );
     };
     let old = video(cpu, id).map_or(0, |v| std::mem::replace(&mut v.ddraw, new));
@@ -1964,7 +1971,7 @@ pub(super) fn task_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.var(1) {
         OP_ADD_VIDEO => add_video_step(cpu, t, value),
         OP_GET_DDRAW => get_ddraw_step(cpu, t),
-        OP_SET_DDRAW => set_ddraw_step(cpu, t, value),
+        OP_SET_DDRAW => set_ddraw_step(cpu, t),
         OP_CREATE_SURFACE => create_surface_step(cpu, t, value),
         OP_RELEASE_LIST => release_list_step(cpu, t),
         _ => Next::Done(E_UNEXPECTED),
@@ -1980,16 +1987,18 @@ fn add_video_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::call(qi, &[object, t.scratch, t.scratch + 16], 1)
         }
         1 => {
-            if (value as i32) < 0 {
-                return Next::Done(value);
-            }
-            let dd = cpu.bus.guest_read_32(t.scratch + 16);
-            if dd == 0 {
-                return Next::Done(E_NOINTERFACE);
-            }
+            // Win98SE AMSTREAM.DLL queries pStreamObject for IID_IDirectDraw
+            // and still creates the video stream with no DirectDraw if QI fails.
+            let dd = if (value as i32) < 0 {
+                0
+            } else {
+                cpu.bus.guest_read_32(t.scratch + 16)
+            };
             let Some(streams) = multi(cpu, id).map(|m| m.streams.clone()) else {
                 t.set(6, E_POINTER);
-                return if picture::is_ddraw(cpu, dd) {
+                return if dd == 0 {
+                    Next::Done(E_POINTER)
+                } else if picture::is_ddraw(cpu, dd) {
                     ddraw::release(cpu, dd);
                     Next::Done(E_POINTER)
                 } else {
@@ -2001,7 +2010,9 @@ fn add_video_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 .any(|&s| purpose(cpu, s) == Some(MSPID_PRIMARY_VIDEO))
             {
                 t.set(6, MS_E_PURPOSEID);
-                return if picture::is_ddraw(cpu, dd) {
+                return if dd == 0 {
+                    Next::Done(MS_E_PURPOSEID)
+                } else if picture::is_ddraw(cpu, dd) {
                     ddraw::release(cpu, dd);
                     Next::Done(MS_E_PURPOSEID)
                 } else {
@@ -2039,35 +2050,26 @@ fn get_ddraw_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     }
 }
 
-fn set_ddraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
-    let (id, object, qi) = (t.var(2), t.var(3), t.var(4));
+fn set_ddraw_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let (id, dd, add_ref) = (t.var(2), t.var(3), t.var(4));
     match t.step {
-        0 => {
-            ddraw::IID_DD1.write(cpu, t.scratch);
-            cpu.bus.guest_write_32(t.scratch + 16, 0);
-            Next::call(qi, &[object, t.scratch, t.scratch + 16], 1)
-        }
+        0 => Next::call(add_ref, &[dd], 1),
         1 => {
-            if (value as i32) < 0 {
-                return Next::Done(value);
-            }
-            let dd = cpu.bus.guest_read_32(t.scratch + 16);
-            if dd == 0 {
-                return Next::Done(E_NOINTERFACE);
-            }
             let err = match video(cpu, id) {
                 None => Some(E_POINTER),
-                Some(v) if v.samples > 0 => Some(MS_E_SAMPLEALLOC),
+                Some(v) if v.samples > 0 => {
+                    let cur = v.ddraw;
+                    Some(if picture::same_ddraw(cpu, cur, dd) {
+                        S_OK
+                    } else {
+                        MS_E_SAMPLEALLOC
+                    })
+                }
                 Some(_) => None,
             };
             if let Some(err) = err {
                 t.set(5, err);
-                return if picture::is_ddraw(cpu, dd) {
-                    ddraw::release(cpu, dd);
-                    Next::Done(err)
-                } else {
-                    call_guest_release(cpu, dd, 2, err)
-                };
+                return call_guest_release(cpu, dd, 2, err);
             }
             let old = video(cpu, id).map_or(0, |v| std::mem::replace(&mut v.ddraw, dd));
             if old == 0 {

@@ -5,7 +5,8 @@
 
 use super::directdraw::{self, DDSCL_NORMAL};
 use super::surface::{
-    self, DDSCAPS_OFFSCREENPLAIN, DDSD_CAPS, DDSD_HEIGHT, DDSD_PIXELFORMAT, DDSD_WIDTH, Desc,
+    self, DDSCAPS_OFFSCREENPLAIN, DDSCAPS_SYSTEMMEMORY, DDSD_CAPS, DDSD_HEIGHT, DDSD_PIXELFORMAT,
+    DDSD_WIDTH, Desc,
 };
 use super::{DDERR_INVALIDPARAMS, DDERR_SURFACEBUSY, DDERR_SURFACELOST, Format, V_DD1, state};
 use crate::cpu::Cpu;
@@ -43,6 +44,20 @@ pub fn is_ddraw(cpu: &mut Cpu, this: u32) -> bool {
     directdraw::ddraw_of(cpu, this).is_ok()
 }
 
+/// Whether `a` and `b` refer to the same built-in DirectDraw object.
+pub fn same_ddraw(cpu: &mut Cpu, a: u32, b: u32) -> bool {
+    if a == 0 || b == 0 {
+        return false;
+    }
+    if a == b {
+        return true;
+    }
+    matches!(
+        (directdraw::ddraw_of(cpu, a), directdraw::ddraw_of(cpu, b)),
+        (Ok((_, x)), Ok((_, y))) if x == y
+    )
+}
+
 /// The pixel format of the display, which surfaces made without one
 /// have.
 pub fn display_format(cpu: &mut Cpu) -> Format {
@@ -58,17 +73,40 @@ pub fn write_desc(
     height: u32,
     format: &Format,
 ) -> Result<(), u32> {
-    write_offscreen_desc(cpu, at, (width, height), Some(*format))
+    write_desc_caps(
+        cpu,
+        at,
+        (width, height),
+        Some(*format),
+        DDSCAPS_OFFSCREENPLAIN,
+    )
 }
 
 /// Write a DDSURFACEDESC (or DDSURFACEDESC2, by its dwSize) of an
-/// offscreen plain surface `width` by `height` at `at`, setting
-/// `DDSD_PIXELFORMAT` only when `format` is `Some`.
+/// offscreen plain system-memory surface `width` by `height` at `at`,
+/// setting `DDSD_PIXELFORMAT` only when `format` is `Some` (matching
+/// Win98SE `AMSTREAM.DLL`'s `CreateSurface` call).
 pub fn write_offscreen_desc(
+    cpu: &mut Cpu,
+    at: u32,
+    size: (u32, u32),
+    format: Option<Format>,
+) -> Result<(), u32> {
+    write_desc_caps(
+        cpu,
+        at,
+        size,
+        format,
+        DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+    )
+}
+
+fn write_desc_caps(
     cpu: &mut Cpu,
     at: u32,
     (width, height): (u32, u32),
     format: Option<Format>,
+    caps: u32,
 ) -> Result<(), u32> {
     let size = surface::desc_size(cpu, at, 1)?;
     let mut flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
@@ -80,7 +118,7 @@ pub fn write_offscreen_desc(
         width,
         height,
         format: format.unwrap_or_default(),
-        caps: [DDSCAPS_OFFSCREENPLAIN, 0, 0, 0],
+        caps: [caps, 0, 0, 0],
         ..Desc::default()
     };
     desc.write(cpu, at, size);

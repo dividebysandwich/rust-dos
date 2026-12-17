@@ -1,0 +1,45 @@
+GetVersion C0000A04
+CoInitialize hr=00000000
+DirectDrawCreate hr=00000000
+SetCooperativeLevel hr=00000000
+CoCreateInstance(MMS) hr=00000000
+Initialize hr=00000000
+--- A1: AddMediaStream error cases ---
+  [BAD_FAIL.QI] iid={6C14DB80-A733-11CE-A521-0020AF0BE560} -> E_FAIL
+A1.fail hr=00000000
+  [BAD_NOIF.QI] iid={6C14DB80-A733-11CE-A521-0020AF0BE560} -> E_NOINTERFACE
+A1.noif hr=00000000
+--- A2: AddMediaStream(W1) + duplicate ---
+  [W1.QI] iid={6C14DB80-A733-11CE-A521-0020AF0BE560} -> S_OK refs=2
+A2.add hr=00000000 w1.refs=2
+A2.dup hr=80040402 w2.refs=1
+OpenFile hr=00000000
+GetMediaStream hr=00000000
+QI(DDStream) hr=00000000
+--- A3: GetDirectDraw & SetDirectDraw ---
+A3.get_null hr=80004003
+  [W1.AddRef] refs=3
+A3.get hr=00000000 same=1 w1.refs=3
+  [W1.Release] refs=2
+  [W2.AddRef] refs=2
+  [W1.Release] refs=1
+A3.set_w2 hr=00000000 w1.refs=1 w2.refs=2
+  [W2.Release] refs=1
+A3.set_null hr=00000000 w2.refs=1
+A3.get_after_null hr=00000000 is_null=0
+  [W1.AddRef] refs=2
+A3.set_w1 hr=00000000 w1.refs=2
+--- A4: CreateSample(NULL) & SetDirectDraw with samples ---
+  [W1.CreateSurface] unk=00000000 size=108 flags=00000007 w=32 h=32 caps=00000840 pf_flags=00000000 pf_bpp=0 -> hr=00000000
+A4.sample_before_setfmt hr=00000000
+A4.set_same_with_sample hr=00000000 w1.refs=2
+A4.set_diff_with_sample hr=80040401 w1.refs=2 w2.refs=1
+A4.set_format hr=00000000
+  [W1.CreateSurface] unk=00000000 size=108 flags=00001007 w=32 h=32 caps=00000840 pf_flags=00000040 pf_bpp=16 -> hr=00000000
+A4.sample_after_setfmt hr=00000000
+--- A5: Release lifetime ---
+A5.after_ddstream w1.refs=2
+A5.after_stream w1.refs=2
+  [W1.Release] refs=1
+A5.after_mms w1.refs=1
+done
