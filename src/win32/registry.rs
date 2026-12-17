@@ -352,6 +352,52 @@ const MSXML_SEED: &str = r#"REGEDIT4
 @="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
 "#;
 
+/// The registrations of SHDOCVW.DLL's WebBrowser ActiveX control
+/// (shdocvw/mod.rs), as Windows 98 SE ships it with Internet Explorer 5.
+const SHDOCVW_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL"
+"ThreadingModel"="Apartment"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ProgID]
+@="Shell.Explorer.2"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\VersionIndependentProgID]
+@="Shell.Explorer"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer\CLSID]
+@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2\CLSID]
+@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}]
+@="Microsoft Web Browser Version 1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL"
+"ThreadingModel"="Apartment"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ProgID]
+@="Shell.Explorer.1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.1]
+@="Microsoft Web Browser Version 1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.1\CLSID]
+@="{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}"
+"#;
+
 /// Internet Explorer's key, where programs read `Version` to find out
 /// whether Internet Explorer 4 or later is installed: Das Geheimnis der
 /// Ringe's quiz doesn't start without it (#4193).
@@ -500,6 +546,7 @@ impl Registry {
         registry.import(SEED);
         if version.is_98() {
             registry.import(MSXML_SEED);
+            registry.import(SHDOCVW_SEED);
         }
         if let Some(text) = text {
             registry.import(text);

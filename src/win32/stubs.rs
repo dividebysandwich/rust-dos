@@ -218,6 +218,7 @@ pub static DLLS: &[&Dll] = &[
     &super::shfolder::DLL,
     &super::d3dxof::DLL,
     &super::msxml::DLL,
+    &super::shdocvw::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -892,6 +893,7 @@ mod tests {
         "SHFOLDER.DLL",
         "D3DXOF.DLL",
         "MSXML.DLL",
+        "SHDOCVW.DLL",
     ];
 
     #[test]
