@@ -3,7 +3,10 @@
    level and reads the render target. With the helpers of the other four.
    Full screen at 640x480 in 16 bits, on IDirect3DDevice2 and 3 of the HAL.
    Writes C:\PRB\DDMIP5.TXT. */
+#ifndef LOG2
 #define LOG2 "C:\\PRB\\DDMIP5.TXT"
+#define CASES loads_drawn
+#endif
 #define WITHOUT_START3
 #define WITHOUT_START4
 #include "ddmip4.c"
@@ -373,6 +376,8 @@ static void loads_drawn(void)
     bytes_drawn(FDXT1, F565);
 }
 
+static void CASES(void);
+
 void start(void)
 {
     HMODULE lib = LoadLibraryA("DDRAW.DLL");
@@ -442,7 +447,7 @@ void start(void)
             IDirect3DDevice2_GetRenderState(device, D3DRENDERSTATE_MIPMAPLODBIAS, &bias);
             put("MIPMAPLODBIAS %08X\r\n", bias);
         }
-        loads_drawn();
+        CASES();
     }
     IDirectDraw_RestoreDisplayMode(dd);
     put("done\r\n");

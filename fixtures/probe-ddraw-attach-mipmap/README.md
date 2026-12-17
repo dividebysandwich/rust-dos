@@ -56,7 +56,17 @@ card's memory, which a lock of the render target maps. For pairs of
 formats with other sizes a pixel it then writes which of the source's
 bytes the destination's pixels have. Its log is `C:\PRB\DDMIP5.TXT`.
 
-`build.cmd` builds the five programs with Visual Studio 2019's compiler in
+`ddmip7.c` asks, with the render target and helpers of `ddmip5.c`, what
+those leave open: SetSurfaceDesc of mipmaps that nothing is attached to,
+the levels that a complex mipmap was made with attached to it again, the
+same links through other interfaces of the two surfaces, Load of levels
+that differ in format and size, of color keys, out of video memory and of
+managed textures, each attached level in video memory drawn alone after
+Load of other formats and sizes, TEXTURELOAD of an execute buffer, and
+IDirect3DDevice7's Load from an attached chain. Its log is
+`C:\PRB\DDMIP7.TXT`.
+
+`build.cmd` builds the six programs with Visual Studio 2019's compiler in
 an x86 developer command prompt, without the C runtime, and sets their
 subsystem version to 4.0 with `../probe-kernel32-win98/subsys.py`.
 
@@ -79,14 +89,19 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   `DDMIP2.EXE` on the same two, with its names in the command.
 - `more2-win98se-86box.txt` and `more2-win98se-dx8a-86box.txt`:
   `DDMIP3.EXE` in the same way.
-- `voodoo3-3-win98se-86box.txt`, `voodoo3-4-win98se-86box.txt` and
-  `voodoo3-5-win98se-86box.txt`: `DDMIP3.EXE` to `DDMIP5.EXE` with a
+- `voodoo3-3-win98se-86box.txt`, `voodoo3-4-win98se-86box.txt`,
+  `voodoo3-5-win98se-86box.txt` and `voodoo3-7-win98se-86box.txt`:
+  `DDMIP3.EXE`, `DDMIP4.EXE`, `DDMIP5.EXE` and `DDMIP7.EXE` with a
   Voodoo 3 3000 PCI (`--set Video.gfxcard=voodoo3_3k_pci`) and 3dfx's
   driver 4.11.01.1151, with DirectX 6.1's DirectDraw and Direct3D
   (4.06.03.0518). That image has DirectSound from DirectX 7.
-- `voodoo3-4-win98se-dx8a-86box.txt` and
-  `voodoo3-5-win98se-dx8a-86box.txt`: the same with DirectX 8.0a installed
-  over it (`ddraw.dll` 4.08.00.0400, `d3dim.dll` 4.07.00.0700).
+- `voodoo3-4-win98se-dx8a-86box.txt`, `voodoo3-5-win98se-dx8a-86box.txt`
+  and `voodoo3-7-win98se-dx8a-86box.txt`: the same with DirectX 8.0a
+  installed over it (`ddraw.dll` 4.08.00.0400, `d3dim.dll`
+  4.07.00.0700). The last of them has no "done" at its end: the program
+  went away without a message in its Load from a texture of 4 bits a
+  pixel into one of 8, which 6.1 answers with 80004001. The cases after
+  that one, all with textures of 4 bits, are in 6.1's log alone.
 
 `DDMIP.EXE` and `DDMIP2.EXE` gave the same logs with the Voodoo 3 as with
 the ViRGE, with both versions of DirectX, and `DDMIP3.EXE` the same on the
@@ -100,12 +115,23 @@ memory: in its logs every texture is in system memory.
 - A mipmap (DDSCAPS_MIPMAP) attaches to another whose width and height
   are both at least its own, a quarter or the same included. The formats
   make no difference in the pairs tried: 565, 4444, 8888, P8 and DXT1.
-  A parent takes one level. A second one, a larger one, and the level that
-  a complex mipmap was made with, attached to that mipmap again, get
+  A parent takes one level. A second one and a larger one get
   DDERR_CANNOTATTACHSURFACE. The caps stay, and a mipmap's dwMipMapCount
   is one more than its level's, up the whole chain, also after a detach
   further down. DeleteAttachedSurface of a mipmap that isn't attached
   fails with DDERR_SURFACENOTATTACHED.
+- Windows knows a level by the interface that it was attached with, and a
+  complex mipmap's level by that of the version that made it
+  (IDirectDrawSurface for IDirectDraw). Attached again by that interface,
+  the level gets DDERR_SURFACEALREADYATTACHED, and a complex mipmap's
+  can't be detached (DDERR_CANNOTDETACHSURFACE). By another interface of
+  the same level the answers are DDERR_CANNOTATTACHSURFACE, as for any
+  second level, and DDERR_SURFACENOTATTACHED. Which interface of the
+  mipmap above the call is made on makes no difference, but for one: its
+  IDirectDrawSurface doesn't detach a level that was attached by its
+  IDirectDrawSurface3 or 4. DirectX 8.0a gives DDERR_SURFACENOTATTACHED
+  there, and 6.1 DDERR_INVALIDPARAMS. These are the interfaces 1, 3 and
+  4 of mipmaps made through IDirectDraw and IDirectDraw4.
 - Two other surfaces of one kind attach only at one size, and flip then:
   the first gets DDSCAPS_FLIP and DDSCAPS_FRONTBUFFER, the second
   DDSCAPS_FLIP and DDSCAPS_BACKBUFFER, until they are detached. One kind
@@ -152,10 +178,11 @@ memory: in its logs every texture is in system memory.
   buffer reads the primary surface's old pixels with DirectX 8.0a, and
   7FFF with 6.1.
 - SetSurfaceDesc fails with DDERR_INVALIDCAPS on a surface of a flipping
-  chain, and on a mipmap that is attached or has one attached, also when
-  it gives the same size and format or the memory alone. A complex mipmap
-  attached to a larger one still takes it, as do a texture and a plain
-  surface attached to each other.
+  chain, and on every mipmap made without DDSCAPS_COMPLEX, attached or
+  not, also when it gives the same size and format or the memory alone.
+  The surfaces of a complex mipmap take it, also with a level attached
+  below or above them, as do a texture and a plain surface attached to
+  each other.
 - DuplicateSurface copies the caps of a surface that flips, and nothing
   attaches to the copy, nor the copy to another. The copy of a mipmap has
   no level and a mipmap count of 0, which is right again once something
@@ -184,6 +211,22 @@ memory: in its logs every texture is in system memory.
   top level, and fails with DDERR_NOPALETTEATTACHED (8876023C) before it
   copies anything if only the source's has one. The palettes of the
   levels below make no difference. IDirect3DTexture's Load does the same.
+  Each level's source color key goes with it, in video memory too, and a
+  level without one leaves the destination's as it was.
+- Load into a managed texture (DDSCAPS2_TEXTUREMANAGE) does what it does
+  in system memory, and a managed mipmap attaches to one in system memory
+  or takes one, and not to one in video memory.
+- An Execute whose first TEXTURELOAD is between two formats fails with
+  E_NOTIMPL, and one whose source has a palette and the destination none
+  with D3DERR_TEXTURE_LOAD_FAILED (887602D5). A TEXTURELOAD after the one
+  that failed doesn't run.
+- IDirect3DDevice7's Load copies the top level of an attached chain and
+  leaves the attached levels out. It succeeds where the destination has
+  as many levels as the source counts, or fewer, and fails with
+  DDERR_INVALIDPARAMS where it has more, before it copies anything. Where
+  the formats of the top levels differ it fails with E_NOTIMPL. The
+  destinations here were complex mipmaps of the source's size in system
+  memory.
 
 ### With a Voodoo 3
 
@@ -206,12 +249,21 @@ memory: in its logs every texture is in system memory.
   DDERR_NOPALETTEATTACHED. With fewer levels than the source Load fills
   those and fails with DDERR_NOTFOUND. With more, the last ones keep what
   they had.
-- Between two formats Load succeeds, where it fails in system memory. It
-  copies bytes and converts nothing: a row of the destination takes as
-  many as it has itself, from the start of the source's row. 8888 into
-  565 gives the first half of each row, and P8 into 565 each row and the
-  one after it, the last one with what follows the source in memory. This
-  is 3dfx's driver's answer. Another driver can give another.
+- Load of levels of another size copies bytes too: where the source's
+  level is smaller the source's rows are at the start of the
+  destination's, with no pixel stretched, and where it is larger Load
+  fails with 80004001. What the rest of those rows holds isn't in the
+  log. In system memory such levels are stretched.
+- Load from one texture in video memory into another succeeds.
+- Between two formats Load succeeds, where it fails in system memory,
+  also where a level below the top has the other format. It copies bytes
+  and converts nothing: a row of the destination takes as many as it has
+  itself, from the start of the source's row. 8888 into 565 gives the
+  first half of each row, and P8 into 565 each row and the one after it,
+  the last one with what follows the source in memory. This is 3dfx's
+  driver's answer. Another driver can give another. These pixels are the
+  top level's. Those of the lower levels in `ddmip7.c`'s logs can be left
+  from the case before, as every case loads the same bytes.
 - The driver draws textures made as 888 and 8888 with 16 bits a pixel, and
   Load fills them so. DXT1 can't be made in video memory, and Load of it
   into 565 fails: with DirectX 6.1 with DDERR_EXCEPTION (88760037), after
@@ -248,14 +300,21 @@ Mipmaps and Load do what the logs show, except:
 - A level of 24 or 32 bits a pixel in video memory has rows of that many,
   where 3dfx's driver keeps 16. So Load of another format fills each of
   its rows from more of the source than the driver does.
-- Where two levels differ both in format and in size, Load into video
-  memory stretches the source's bytes if both formats have as many bits a
-  pixel, and fails with E_NOTIMPL if not. No log has that pair.
-- DeleteAttachedSurface of the level that a complex mipmap was made with
-  gives DDERR_CANNOTDETACHSURFACE, as it did in `ddmip.c`, which makes the
-  mipmap through IDirectDraw. For those that `ddmip4.c` makes through
-  IDirectDraw4 it gave DDERR_SURFACENOTATTACHED, in system memory and in
-  video memory.
+- Load into video memory stretches a level of another size, as in system
+  memory, where both formats have as many bits a pixel, and fails with
+  E_NOTIMPL where they don't. 3dfx's driver copies the bytes or fails.
+- Load, Lock and Blt out of a mipmap in video memory work, where 3dfx's
+  driver fails them.
+- Textures of 1 and 4 bits a pixel aren't made, so Load has none.
+- A TEXTURELOAD that fails for another reason than the two above, such as
+  a source with more levels than the destination, is left out, and the
+  buffer goes on. No log has one.
+- IDirect3DDevice7's Load into a destination smaller than an attached
+  chain's top fails with DDERR_INVALIDPARAMS, and one into a managed
+  texture of another format with E_NOTIMPL. No log has those.
+- The HALs draw with the levels that halve each time and have the top's
+  format, and stop at the first that doesn't. This is a choice of ours:
+  the logs don't show which levels a card takes.
 
 Flipping pairs, plain surfaces, depth buffers, SetSurfaceDesc and
 CreateSurface's caps differ in more places, which #4411 lists.

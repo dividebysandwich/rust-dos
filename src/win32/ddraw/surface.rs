@@ -32,8 +32,8 @@ use super::{
     DDERR_NOTAOVERLAYSURFACE, DDERR_NOTEXTUREHW, DDERR_NOTFLIPPABLE, DDERR_NOTFOUND,
     DDERR_NOTLOCKED, DDERR_OUTOFVIDEOMEMORY, DDERR_PRIMARYSURFACEALREADYEXISTS,
     DDERR_SURFACEALREADYATTACHED, DDERR_SURFACEBUSY, DDERR_SURFACELOST, DDERR_SURFACENOTATTACHED,
-    DDERR_WRONGMODE, Format, Object, V_SURFACE1, V_SURFACE4, V_SURFACE7, display, palette, state,
-    voodoo,
+    DDERR_WRONGMODE, Format, Object, V_SURFACE1, V_SURFACE3, V_SURFACE4, V_SURFACE7, display,
+    palette, state, voodoo,
 };
 use crate::cpu::Cpu;
 use crate::video::dxt;
@@ -2183,6 +2183,22 @@ fn recount_levels(cpu: &mut Cpu, id: u32) {
     }
 }
 
+/// Whether the level `to` that a mipmap has attached is there by its
+/// interface `other`. A call names a level by one of its interfaces, and
+/// Windows 98 SE knows it by the one it was attached with, or the version
+/// that made the complex mipmap (`held` is 0): by another it isn't
+/// attached (`fixtures/probe-ddraw-attach-mipmap/`, ddmip7.c).
+fn attached_by(st: &super::State, (to, held): (u32, u32), other: u32) -> bool {
+    if held != 0 {
+        return held == other;
+    }
+    st.object(to).is_some_and(|o| {
+        let made = o.surface.as_ref().map(|s| vtable_of(s.version) as u32);
+        let mut own = o.ifaces.iter().filter(|i| Some(i.vtable) == made);
+        own.any(|i| i.address == other)
+    })
+}
+
 /// Attach the mipmap `other_id`, whose interface is `other`, under the
 /// mipmap `id`, as Windows 98 SE does with DirectX 6.1 and 8.0a
 /// (`fixtures/probe-ddraw-attach-mipmap/`): one takes one more level
@@ -2195,11 +2211,9 @@ fn attach_level(cpu: &mut Cpu, id: u32, other_id: u32, other: u32) -> u32 {
     let (Some(a), Some(b)) = (st.surface(id), st.surface(other_id)) else {
         return DDERR_INVALIDOBJECT;
     };
-    match a.attached.iter().find(|x| x.0 == other_id) {
-        // A level that a complex mipmap was made with.
-        Some((_, 0)) => return DDERR_CANNOTATTACHSURFACE,
-        Some(_) => return DDERR_SURFACEALREADYATTACHED,
-        None => {}
+    let link = a.attached.iter().find(|x| x.0 == other_id);
+    if link.is_some_and(|&link| attached_by(st, link, other)) {
+        return DDERR_SURFACEALREADYATTACHED;
     }
     let apart = (a.caps[0] ^ b.caps[0]) & DDSCAPS_SYSTEMMEMORY != 0;
     if has_level || apart || b.width > a.width || b.height > a.height {
@@ -2309,15 +2323,27 @@ pub fn delete_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, other] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    let (_, id) = hr!(surface_of(cpu, this));
-    let Ok((_, other_id)) = surface_of(cpu, other) else {
+    let (vtable, id) = hr!(surface_of(cpu, this));
+    let Ok((other_vtable, other_id)) = surface_of(cpu, other) else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    let Some(s) = surface(cpu, id) else {
+    let st = &*state(cpu);
+    let Some(s) = st.surface(id) else {
         return Some(DDERR_INVALIDOBJECT);
     };
     let mipmap = s.caps[0] & DDSCAPS_MIPMAP != 0;
-    let Some(i) = s.attached.iter().position(|a| a.0 == other_id) else {
+    let level = st
+        .surface(other_id)
+        .is_some_and(|b| b.caps[0] & DDSCAPS_MIPMAP != 0);
+    // The first version's interface doesn't find a level that a program
+    // attached by its third or fourth one, with DirectX 8.0a (6.1 gives
+    // DDERR_INVALIDPARAMS).
+    let hidden = vtable == V_SURFACE1 && matches!(other_vtable, V_SURFACE3 | V_SURFACE4);
+    let linked = |&link: &(u32, u32)| {
+        let found = || (link.1 == 0 || !hidden) && attached_by(st, link, other);
+        link.0 == other_id && (!(mipmap && level) || found())
+    };
+    let Some(i) = s.attached.iter().position(linked) else {
         // Windows 98 SE gives other kinds of surface this answer too,
         // but for the front buffer on the last one of its chain, which
         // has no link to it here (#4411).
@@ -2331,9 +2357,11 @@ pub fn delete_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if held == 0 {
         return Some(DDERR_CANNOTDETACHSURFACE);
     }
-    s.attached.remove(i);
-    // A back buffer attached to make a flipping chain leaves it.
     let front = s.caps[0] & DDSCAPS_FLIP != 0;
+    if let Some(s) = surface(cpu, id) {
+        s.attached.remove(i);
+    }
+    // A back buffer attached to make a flipping chain leaves it.
     let flipped = front
         && state(cpu)
             .surface(other_id)
@@ -3178,6 +3206,12 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if width == 0 || height == 0 || width > 0x4000 || height > 0x4000 {
         return Some(DDERR_INVALIDPARAMS);
     }
+    // A mipmap that isn't part of a complex one takes no memory of the
+    // program's on Windows 98 SE, attached to another or not, also for
+    // its own size and format (`fixtures/probe-ddraw-attach-mipmap/`).
+    if s.caps[0] & (DDSCAPS_MIPMAP | DDSCAPS_COMPLEX) == DDSCAPS_MIPMAP {
+        return Some(DDERR_INVALIDCAPS);
+    }
     // A surface of a complex surface, a mipmap's level among them, takes
     // the program's memory for pixels of its own size and format: games
     // fill each level of a system memory mipmap this way before Load
@@ -3185,17 +3219,10 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // (Wine's `test_set_surface_desc`, `todo_wine`); here, as in Wine, it
     // can't, since Load, the HALs and Flip take the chain's surfaces to
     // keep their sizes (#2207).
-    if s.root != 0 || !s.children.is_empty() {
-        if (width, height, format) != (s.width, s.height, s.format) {
-            return Some(DDERR_INVALIDPARAMS);
-        }
-    } else if super::d3d::texture::next_level(cpu, id).is_some()
-        || !levels_above(cpu, id).is_empty()
+    if (s.root != 0 || !s.children.is_empty())
+        && (width, height, format) != (s.width, s.height, s.format)
     {
-        // A mipmap that AddAttachedSurface made takes no other memory at
-        // all on Windows 98 SE, whatever the description says
-        // (`fixtures/probe-ddraw-attach-mipmap/`).
-        return Some(DDERR_INVALIDCAPS);
+        return Some(DDERR_INVALIDPARAMS);
     }
     // A compressed surface's pitch is the size of its blocks, which
     // DDSD_PITCH doesn't set.
@@ -3556,17 +3583,34 @@ mod attach_tests {
         }
     }
 
-    /// The level that a complex mipmap was made with, which it has
-    /// without an interface (0), gets the answer of any second level on
-    /// Windows 98 SE. It got DDERR_SURFACEALREADYATTACHED.
+    /// The level that a complex mipmap was made with is attached by the
+    /// interface of the version that made it, and by another one it gets
+    /// the answer of any second level, as on Windows 98 SE.
     #[test]
     fn a_complex_mipmaps_own_level_doesnt_attach_to_it() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let top = add(&mut cpu, made(MIPMAP));
         let level = add(&mut cpu, made(MIPMAP));
         surface(&mut cpu, top).unwrap().attached.push((level, 0));
-        let hr = attach_level(&mut cpu, top, level, 0);
-        assert_eq!(hr, DDERR_CANNOTATTACHSURFACE);
+        let (first, fourth) = (0x1000, 0x2000);
+        for (vtable, address) in [(V_SURFACE1, first), (V_SURFACE4, fourth)] {
+            let iface = super::super::Iface {
+                vtable: vtable as u32,
+                address,
+                ..Default::default()
+            };
+            state(&mut cpu)
+                .object_mut(level)
+                .unwrap()
+                .ifaces
+                .push(iface);
+        }
+        for (other, answer) in [
+            (first, DDERR_SURFACEALREADYATTACHED),
+            (fourth, DDERR_CANNOTATTACHSURFACE),
+        ] {
+            assert_eq!(attach_level(&mut cpu, top, level, other), answer);
+        }
         assert_eq!(surface(&mut cpu, top).unwrap().attached.len(), 1);
     }
 }

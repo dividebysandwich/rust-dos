@@ -5531,6 +5531,10 @@ enum On {
     Attach(u32, u32),
     /// DeleteAttachedSurface of the second surface from the first.
     Detach(u32, u32),
+    /// The same two by the second surface's IDirectDrawSurface4, whose
+    /// QueryInterface comes first in the results.
+    AttachBy4(u32, u32),
+    DetachBy4(u32, u32),
     /// IDirectDrawSurface4, whose result comes first, and its
     /// SetSurfaceDesc, with the program's memory 4 pixels wide.
     Narrow(u32),
@@ -5578,6 +5582,18 @@ fn attach_calls(test: &str, made: &[Made], calls: &[On]) -> (Vec<u32>, Vec<[u32;
                     let args = [Arg::I(0), Arg::Val(slot(other))];
                     c.com(a, l, slot(from), S_DELETE_ATTACHED_SURFACE, &args)?;
                 }
+                On::AttachBy4(to, other) => {
+                    let query = [Arg::At(IID), Arg::At(QUERIED)];
+                    c.com(a, l, slot(other), S_QUERY_INTERFACE, &query)?;
+                    let args = [Arg::Val(QUERIED)];
+                    c.com(a, l, slot(to), S_ADD_ATTACHED_SURFACE, &args)?;
+                }
+                On::DetachBy4(from, other) => {
+                    let query = [Arg::At(IID), Arg::At(QUERIED)];
+                    c.com(a, l, slot(other), S_QUERY_INTERFACE, &query)?;
+                    let args = [Arg::I(0), Arg::Val(QUERIED)];
+                    c.com(a, l, slot(from), S_DELETE_ATTACHED_SURFACE, &args)?;
+                }
                 On::Narrow(surface) => {
                     let query = [Arg::At(IID), Arg::At(QUERIED)];
                     c.com(a, l, slot(surface), S_QUERY_INTERFACE, &query)?;
@@ -5595,8 +5611,8 @@ fn attach_calls(test: &str, made: &[Made], calls: &[On]) -> (Vec<u32>, Vec<[u32;
     let mut cpu = machine(test, program);
     run_until_done(&mut cpu, data);
     let made_by = 3 + count;
-    let narrowed = calls.iter().filter(|c| matches!(c, On::Narrow(_))).count();
-    let called = (calls.len() + narrowed) as u32;
+    let plain = |c: &&On| matches!(c, On::Attach(..) | On::Detach(..));
+    let called = (2 * calls.len() - calls.iter().filter(plain).count()) as u32;
     let r = results(&mut cpu, data, made_by + called + count);
     let (before, r) = r.split_at(made_by as usize);
     let (called, after) = r.split_at(called as usize);
@@ -5630,15 +5646,47 @@ fn attached_levels_are_counted_up_to_the_top() {
     assert_eq!(says, [2, 1, 2, 1].map(|count| [SYSTEM_MIPMAP, count]));
 }
 
-/// A mipmap with a level under it, and the level, take no memory of the
-/// program's, and the level isn't attached twice.
+/// Windows knows an attached level by the interface that it was attached
+/// with: by another one of the same level it is refused as any second
+/// level, and can't be detached. The IDirectDrawSurface of the mipmap
+/// above doesn't detach one that its IDirectDrawSurface4 attached.
 #[test]
-fn attached_levels_keep_their_memory() {
+fn an_attached_level_is_known_by_its_interface() {
+    let made = [
+        (SYSTEM_MIPMAP, 64, 64, R5G6B5),
+        (SYSTEM_MIPMAP, 32, 32, R5G6B5),
+    ];
+    let attached = DDERR_SURFACEALREADYATTACHED;
+    let refused = DDERR_CANNOTATTACHSURFACE;
+    let not_there = DDERR_SURFACENOTATTACHED;
+    let calls = [
+        On::Attach(0, 1),
+        On::AttachBy4(0, 1),
+        On::DetachBy4(0, 1),
+        On::Detach(0, 1),
+        On::AttachBy4(0, 1),
+        On::AttachBy4(0, 1),
+        On::Attach(0, 1),
+        On::Detach(0, 1),
+        On::DetachBy4(0, 1),
+    ];
+    let (r, _) = attach_calls("attached_interface", &made, &calls);
+    let first = [0, 0, refused, 0, not_there, 0];
+    let fourth = [0, 0, 0, attached, refused, not_there, 0, not_there];
+    assert_eq!(r, [&first[..], &fourth].concat());
+}
+
+/// A mipmap made without DDSCAPS_COMPLEX takes no memory of the
+/// program's, with a level under it or under another or alone, and a
+/// level isn't attached twice.
+#[test]
+fn lone_mipmaps_keep_their_memory() {
     let made = [
         (SYSTEM_MIPMAP, 64, 64, R5G6B5),
         (SYSTEM_MIPMAP, 32, 32, R5G6B5),
     ];
     let calls = [
+        On::Narrow(0),
         On::Attach(0, 1),
         On::Attach(0, 1),
         On::Narrow(0),
@@ -5652,6 +5700,8 @@ fn attached_levels_keep_their_memory() {
         r,
         [
             0,
+            refused,
+            0,
             DDERR_SURFACEALREADYATTACHED,
             0,
             refused,
@@ -5659,7 +5709,7 @@ fn attached_levels_keep_their_memory() {
             refused,
             0,
             0,
-            0
+            refused
         ]
     );
 }

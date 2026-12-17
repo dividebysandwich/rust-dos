@@ -94,8 +94,10 @@ fn level_under(st: &State, s: &Surface) -> Option<u32> {
 }
 
 /// The surface `id` and the mipmap levels after it that halve each time
-/// and have its format, as a card's levels do. AddAttachedSurface
+/// and have its format, which the HALs draw with. AddAttachedSurface
 /// attaches levels of any size up to the one above, and of any format.
+/// To stop at the first that doesn't fit is our choice: no log shows
+/// which levels a card takes.
 pub fn halving_levels(cpu: &mut Cpu, id: u32) -> Vec<u32> {
     let mut levels = vec![id];
     let top = state(cpu).surface(id);
@@ -459,9 +461,10 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
         // At a level of another format than the destination's Load fails,
         // also where only the alpha bits differ, with the levels above it
         // copied (`fixtures/probe-ddraw-attach-mipmap/`). In video memory
-        // the card's driver copies it, and Load goes on. Levels of two
-        // sizes as well weren't in the probe: their bytes are stretched
-        // where both formats have as many bits a pixel.
+        // the card's driver copies it, and Load goes on. With a level of
+        // another size there 3dfx's driver copies bytes or fails. Here
+        // it is stretched, as in system memory, where both formats have
+        // as many bits a pixel.
         let differ = formats_differ(&a, &b);
         let stretch = (a.width, a.height) != (b.width, b.height);
         let video = a.caps[0] & DDSCAPS_VIDEOMEMORY != 0;
@@ -504,21 +507,38 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
     }
 }
 
-/// Whether the levels of the mipmap `dest` are some of `src`'s: at least
-/// one of the same size, and none that `src` has no level of its size
-/// for.
+/// Whether the levels of the mipmap `dest` are some of `src`'s: one that
+/// `src` was made with has the size of `dest`'s top, and `src` counts as
+/// many from there as `dest` has. Windows 98 SE goes by the count, so a
+/// level that was attached counts too, also one of another size
+/// (`fixtures/probe-ddraw-attach-mipmap/`, ddmip7.c).
 fn is_mip_level_subset(cpu: &mut Cpu, dest: u32, src: u32) -> bool {
-    let size = |cpu: &mut Cpu, id: u32| state(cpu).surface(id).map(|s| (s.width, s.height));
-    let mut found = false;
-    let (mut d, mut s) = (Some(dest), Some(src));
-    while let (Some(dl), Some(sl)) = (d, s) {
-        if size(cpu, dl) == size(cpu, sl) {
-            found = true;
-            d = next_level(cpu, dl);
+    let surface = |cpu: &mut Cpu, id: u32| {
+        let s = state(cpu).surface(id)?;
+        Some((s.width, s.height, s.mipmaps.max(1)))
+    };
+    let (Some(d), Some(s)) = (surface(cpu, dest), surface(cpu, src)) else {
+        return false;
+    };
+    let (mut level, mut left) = (Some(src), s.2);
+    while let Some(id) = level.filter(|_| left >= d.2) {
+        if surface(cpu, id).is_some_and(|l| (l.0, l.1) == (d.0, d.1)) {
+            return true;
         }
-        s = next_level(cpu, sl);
+        level = made_level(cpu, id);
+        left -= 1;
     }
-    d.is_none() && found
+    false
+}
+
+/// The level that the mipmap `id` was made with under it. IDirect3DDevice7's
+/// Load leaves out a source's that AddAttachedSurface attached, on Windows
+/// 98 SE with DirectX 8.0a (`fixtures/probe-ddraw-attach-mipmap/`). No log
+/// has a destination with one, which is treated the same here.
+fn made_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let next = next_level(cpu, id)?;
+    let s = state(cpu).surface(id)?;
+    s.attached.contains(&(next, 0)).then_some(next)
 }
 
 /// Copy the levels of `src` into those of `dest` of the same sizes,
@@ -544,9 +564,9 @@ fn copy_mipmap_chain(cpu: &mut Cpu, dest: u32, src: u32, point: (u32, u32), rect
             == state(cpu).surface(sl).map(|x| (x.width, x.height));
         if same {
             copy_rect(cpu, dl, sl, point, rect);
-            d = next_level(cpu, dl);
+            d = made_level(cpu, dl);
         }
-        s = next_level(cpu, sl);
+        s = made_level(cpu, sl);
         point = (point.0 / 2, point.1 / 2);
         rect = [
             rect[0] / 2,
@@ -612,6 +632,13 @@ pub fn load7(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let rect = [left as u32, top as u32, right as u32, bottom as u32];
     let point = (point[0] as u32, point[1] as u32);
+    // As in `load_surfaces`. What a card's driver does between two
+    // formats here hasn't been tried.
+    if formats_differ(&d, &s) && d.caps[0] & DDSCAPS_VIDEOMEMORY == 0 {
+        let whole = Rect::new(0, 0, s.width as i32, s.height as i32);
+        unloaded(cpu, Unloaded::Formats, &d, &s, whole);
+        return Some(E_NOTIMPL);
+    }
     if (s.caps[1] ^ d.caps[1]) & CUBEMAP != 0 {
         return Some(DDERR_INVALIDPARAMS);
     }
@@ -651,6 +678,50 @@ pub fn load7(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn mipmap(cpu: &mut Cpu, size: u32, levels: u32) -> u32 {
+        let surface = surface::Surface {
+            caps: [DDSCAPS_MIPMAP, 0, 0, 0],
+            width: size,
+            height: size,
+            mipmaps: levels,
+            ..Default::default()
+        };
+        let object = super::super::super::Object {
+            surface: Some(surface),
+            ..Default::default()
+        };
+        super::super::super::add_object(cpu, object)
+    }
+
+    /// IDirect3DDevice7's Load on Windows 98 SE takes a source with an
+    /// attached level for a destination of its size with as many levels,
+    /// whatever size the attached one has, and copies the top one alone.
+    /// A smaller destination matches only a level made with the source.
+    #[test]
+    fn load7_counts_attached_levels_and_leaves_them_out() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let top = mipmap(&mut cpu, 64, 2);
+        let level = mipmap(&mut cpu, 32, 1);
+        // Attached by the program, which left an interface with the link,
+        // then made with the mipmap.
+        for (held, made) in [(0x1000, None), (0, Some(level))] {
+            state(&mut cpu).surface_mut(top).unwrap().attached = vec![(level, held)];
+            assert_eq!(made_level(&mut cpu, top), made);
+            for (size, levels, fits) in [
+                (64, 1, true),
+                (64, 2, true),
+                (64, 3, false),
+                (32, 1, made.is_some()),
+                (32, 2, false),
+                (16, 1, false),
+            ] {
+                let dest = mipmap(&mut cpu, size, levels);
+                let subset = is_mip_level_subset(&mut cpu, dest, top);
+                assert_eq!(subset, fits, "{size} with {levels} levels, {held}");
+            }
+        }
+    }
 
     #[test]
     fn a_palette_with_alpha_gives_its_entries_alpha() {
