@@ -154,6 +154,18 @@ pub fn owns_display(cpu: &mut Cpu) -> bool {
     state(cpu).display.mode.0 != 0
 }
 
+/// Put the desktop on the screen if it isn't there yet, before a surface
+/// takes video memory. On Windows the desktop has its mode before any
+/// program starts. Here the first window that shows sets it
+/// (`paint::ensure_desktop`), which clears the memory of a VESA adapter
+/// with whatever a program has put there. Before it an S3's frame buffer
+/// isn't enabled: reads give FFh and writes go nowhere.
+pub fn ensure_mode(cpu: &mut Cpu) {
+    if !owns_display(cpu) {
+        crate::win32::user32::paint::ensure_desktop(cpu);
+    }
+}
+
 /// The mode DirectDraw set, which is the screen's (USER32's
 /// `sysparams::display_mode`): width, height and bits a pixel. None
 /// while the display is the desktop's, or Glide's.

@@ -1290,6 +1290,9 @@ fn make_for(
         0
     };
     let primary = caps[0] & DDSCAPS_PRIMARYSURFACE != 0;
+    if !card && (primary || caps[0] & DDSCAPS_SYSTEMMEMORY == 0) {
+        display::ensure_mode(cpu);
+    }
     let (width, height, format, mut pitch);
     if primary {
         if desc.flags & (DDSD_WIDTH | DDSD_HEIGHT) != 0 {

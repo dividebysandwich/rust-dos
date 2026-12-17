@@ -6688,3 +6688,69 @@ fn create_device_window_makes_an_owned_topmost_window() {
     assert_eq!(r[23], 0, "Release");
     assert_eq!(r[24], 0, "the device window after Release");
 }
+
+/// What a program puts in a video memory surface before its first window
+/// shows is there as it reads it back, and after the window shows, as on
+/// Windows 98 SE, where the desktop has its mode before any program
+/// starts (`fixtures/probe-ddraw-before-window/`). The window's showing
+/// set the mode and cleared video memory, and the S3 gave FFFFFFFFh
+/// before it.
+#[test]
+fn a_surface_filled_before_the_first_window_shows_keeps_its_pixels() {
+    use rust_dos::video::adapter::{Adapter, VideoSetup};
+    use rust_dos::video::bios;
+    const SHOW_WINDOW: usize = 3;
+    const SW_SHOWNORMAL: u32 = 1;
+    for (test, adapter) in [("early_svga", Adapter::Svga), ("early_s3", Adapter::S3)] {
+        let mut d = data();
+        let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+        desc(&mut d, DESC, flags, caps, 64, 64, 0);
+        put32(&mut d, LOCKED, 108);
+        let dlls = [USER32, DDRAW, ("USER32.DLL", &["ShowWindow"][..])];
+        let (program, data) = program(&dlls, &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            let mut window = [Arg::I(0); 12];
+            window[1] = Arg::At(CLASS);
+            window[2] = Arg::At(CLASS);
+            window[3] = Arg::I(WS_POPUP);
+            (window[6], window[7], window[10]) = (Arg::I(64), Arg::I(64), Arg::I(BASE));
+            c.api(a, l, CREATE_WINDOW, &window)?;
+            a.mov(dword_ptr(l.at(HWND)), eax)?;
+            let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+            c.api(a, l, DIRECT_DRAW_CREATE, &create)?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+            a.mov(esi, dword_ptr(l.at(LOCKED + 0x24)))?;
+            a.mov(dword_ptr(esi), 0x1234_5678)?;
+            c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+            for at in [PIXELS, PIXELS + 4] {
+                c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+                a.mov(esi, dword_ptr(l.at(LOCKED + 0x24)))?;
+                a.mov(eax, dword_ptr(esi))?;
+                a.mov(dword_ptr(l.at(at)), eax)?;
+                c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+                let show = [Arg::Val(HWND), Arg::I(SW_SHOWNORMAL)];
+                c.api(a, l, SHOW_WINDOW, &show)?;
+            }
+            finish(a, l)
+        });
+        let mut cpu = machine_made(test, program, |base| {
+            let mut cpu = Cpu::new(base);
+            let setup = VideoSetup {
+                adapter,
+                ..Default::default()
+            };
+            bios::install(&mut cpu.bus, setup);
+            cpu
+        });
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 8)[1..], [0; 7], "{test}");
+        let pixels = [PIXELS, PIXELS + 4].map(|at| peek(&cpu, data + at));
+        assert_eq!(pixels, [0x1234_5678; 2], "{test}");
+    }
+}
