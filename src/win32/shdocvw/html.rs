@@ -26,6 +26,12 @@ pub struct Document {
     pub code_page: u32,
     pub charset: u8,
     pub refresh: Option<(u32, String)>,
+    /// The frame that links without a target of their own open in
+    /// (`<base target>`), or empty.
+    pub base_target: String,
+    /// The external scripts that ran, by the key their bytes are kept under
+    /// in the saved state.
+    pub scripts: Vec<String>,
     pub script_warnings: Vec<String>,
     pub nodes: Vec<Node>,
 }
@@ -71,14 +77,16 @@ pub fn decode_bytes_cp(bytes: &[u8], default_cp: CodePage) -> (String, u32, u8) 
         let cp = pick_render_code_page(&s, default_cp.number());
         return (s, cp, charset_for_code_page(cp));
     }
-    if let Some(meta_cp) = detect_meta_charset(bytes) {
+    if let Some((meta_cp, moved)) = detect_meta_charset(bytes) {
         if meta_cp == 65001 {
             let s = String::from_utf8_lossy(bytes).into_owned();
             let cp = pick_render_code_page(&s, default_cp.number());
             return (s, cp, charset_for_code_page(cp));
         }
         if let Some(cp) = CodePage::by_number(meta_cp) {
-            let s = String::from_utf16_lossy(&cp.decode(bytes));
+            let in_cp = |b: &u8| moved.iter().find(|(iso, _)| iso == b).map_or(*b, |m| m.1);
+            let bytes: Vec<u8> = bytes.iter().map(in_cp).collect();
+            let s = String::from_utf16_lossy(&cp.decode(&bytes));
             return (s, meta_cp, charset_for_code_page(meta_cp));
         }
     }
@@ -135,8 +143,39 @@ fn pick_render_code_page(text: &str, default_cp: u32) -> u32 {
     default_cp
 }
 
+/// The letters that an ISO 8859 character set has at another byte than the
+/// Windows code page nearest to it: the byte, and the code page's.
+type Moved = &'static [(u8, u8)];
+
+const SAME: Moved = &[];
+
+/// ISO 8859-2 (Central European) and code page 1250.
+const MOVED_LATIN2: Moved = &[
+    (0xA1, 0xA5),
+    (0xA5, 0xBC),
+    (0xA6, 0x8C),
+    (0xA9, 0x8A),
+    (0xAB, 0x8D),
+    (0xAC, 0x8F),
+    (0xAE, 0x8E),
+    (0xB1, 0xB9),
+    (0xB5, 0xBE),
+    (0xB6, 0x9C),
+    (0xB7, 0xA1),
+    (0xB9, 0x9A),
+    (0xBB, 0x9D),
+    (0xBC, 0x9F),
+    (0xBE, 0x9E),
+];
+
+/// ISO 8859-7 (Greek) and code page 1253.
+const MOVED_GREEK: Moved = &[(0xA1, 0x91), (0xA2, 0x92), (0xB5, 0xA1), (0xB6, 0xA2)];
+
+/// ISO 8859-13 (Baltic) and code page 1257.
+const MOVED_BALTIC: Moved = &[(0xA1, 0x94), (0xA5, 0x84), (0xB4, 0x93), (0xFF, 0x92)];
+
 /// Scan the first 4 KiB of raw HTML bytes for `<meta ... charset=...>`.
-fn detect_meta_charset(bytes: &[u8]) -> Option<u32> {
+fn detect_meta_charset(bytes: &[u8]) -> Option<(u32, Moved)> {
     let limit = bytes.len().min(4096);
     let head: String = bytes[..limit]
         .iter()
@@ -159,8 +198,8 @@ fn detect_meta_charset(bytes: &[u8]) -> Option<u32> {
                     })
                     .next()
                     .unwrap_or("");
-                if let Some(cp) = parse_charset_name(val) {
-                    return Some(cp);
+                if let Some(found) = parse_charset_name(val) {
+                    return Some(found);
                 }
             }
         }
@@ -169,21 +208,25 @@ fn detect_meta_charset(bytes: &[u8]) -> Option<u32> {
     None
 }
 
-fn parse_charset_name(name: &str) -> Option<u32> {
-    match name.trim().to_ascii_lowercase().as_str() {
-        "utf-8" | "utf8" => Some(65001),
-        "windows-1250" | "cp1250" | "iso-8859-2" => Some(1250),
-        "windows-1251" | "cp1251" => Some(1251),
-        "windows-1252" | "cp1252" | "iso-8859-1" | "latin1" | "us-ascii" | "ascii" => Some(1252),
-        "windows-1253" | "cp1253" | "iso-8859-7" => Some(1253),
-        "windows-1254" | "cp1254" | "iso-8859-9" => Some(1254),
-        "windows-1257" | "cp1257" | "iso-8859-13" => Some(1257),
-        "shift_jis" | "shift-jis" | "sjis" | "x-sjis" => Some(932),
-        "gb2312" | "gbk" | "gb18030" => Some(936),
-        "euc-kr" | "ks_c_5601-1987" | "cp949" => Some(949),
-        "big5" => Some(950),
-        _ => None,
-    }
+/// The code page for the character set `name`, and the bytes to change first.
+fn parse_charset_name(name: &str) -> Option<(u32, Moved)> {
+    Some(match name.trim().to_ascii_lowercase().as_str() {
+        "utf-8" | "utf8" => (65001, SAME),
+        "windows-1250" | "cp1250" => (1250, SAME),
+        "iso-8859-2" => (1250, MOVED_LATIN2),
+        "windows-1251" | "cp1251" => (1251, SAME),
+        "windows-1252" | "cp1252" | "iso-8859-1" | "latin1" | "us-ascii" | "ascii" => (1252, SAME),
+        "windows-1253" | "cp1253" => (1253, SAME),
+        "iso-8859-7" => (1253, MOVED_GREEK),
+        "windows-1254" | "cp1254" | "iso-8859-9" => (1254, SAME),
+        "windows-1257" | "cp1257" => (1257, SAME),
+        "iso-8859-13" => (1257, MOVED_BALTIC),
+        "shift_jis" | "shift-jis" | "sjis" | "x-sjis" => (932, SAME),
+        "gb2312" | "gbk" | "gb18030" => (936, SAME),
+        "euc-kr" | "ks_c_5601-1987" | "cp949" => (949, SAME),
+        "big5" => (950, SAME),
+        _ => return None,
+    })
 }
 
 fn win1252_char(b: u8) -> char {
@@ -751,6 +794,13 @@ fn build_document(tokens: &[Token]) -> Document {
                         }
                         continue;
                     }
+                    "base" => {
+                        let target = attrs.iter().find(|(k, _)| k == "target");
+                        if let Some((_, target)) = target {
+                            doc.base_target = target.trim().to_string();
+                        }
+                        continue;
+                    }
                     "body" => {
                         in_head = false;
                         in_title = false;
@@ -779,13 +829,13 @@ fn build_document(tokens: &[Token]) -> Document {
                             .attr_i32("topmargin")
                             .or_else(|| body.attr_i32("marginheight"))
                         {
-                            doc.top_margin = m.max(0);
+                            doc.top_margin = m.clamp(0, 16_384);
                         }
                         if let Some(m) = body
                             .attr_i32("leftmargin")
                             .or_else(|| body.attr_i32("marginwidth"))
                         {
-                            doc.left_margin = m.max(0);
+                            doc.left_margin = m.clamp(0, 16_384);
                         }
                         continue;
                     }

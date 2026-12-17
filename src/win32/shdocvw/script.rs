@@ -5,10 +5,11 @@
 //! Only the synchronous script subset needed to generate HTML during page
 //! load is implemented: `var` bindings, numbers, strings, booleans, arrays
 //! (`new Array(...)`, `.length`, nested indexing, reference semantics),
-//! objects, `function` declarations and expressions, `if`/`else`, `switch`,
-//! `for`, `while`, `do..while`, `try`/`catch`/`finally`, `return`, ternary
-//! `?:`, `typeof`, common built-ins (`navigator`, `document.all`, `Math`,
-//! `Date`, `parseInt`, `String`/`Array` methods), and
+//! objects, also ones that `new` makes with a function of the page,
+//! `function` declarations and expressions, `if`/`else`, `switch`, `for`,
+//! `while`, `do..while`, `try`/`catch`/`finally`, `return`, ternary `?:`,
+//! `typeof`, common built-ins (`navigator`, `document.all`, `Math`, `Date`,
+//! `parseInt`, `String`/`Array` methods), and
 //! `document.write`/`document.writeln` (with or without `window.`).
 //! Execution is bounded by a step limit so a malformed script cannot stall
 //! the emulator.
@@ -52,10 +53,127 @@ impl Default for Clock {
     }
 }
 
+impl Clock {
+    /// The clock at `ms` milliseconds after 1970, in the machine's own time,
+    /// if a date can hold that.
+    pub fn from_epoch_ms(ms: i64) -> Option<Self> {
+        use chrono::{Datelike, Timelike};
+        let at = chrono::DateTime::from_timestamp_millis(ms)?.naive_utc();
+        Some(Self {
+            year: at.year(),
+            month: at.month0(),
+            day: at.day(),
+            dow: at.weekday().num_days_from_sunday(),
+            hours: at.hour(),
+            minutes: at.minute(),
+            seconds: at.second(),
+            epoch_ms: ms,
+        })
+    }
+}
+
+/// The most elements an array gets.
+const MAX_ITEMS: usize = 16_384;
+
+/// What an array holds: its elements, which `Deref` gives, and the
+/// properties that a script sets on it by name (`a["home"] = ...`).
+#[derive(Debug)]
+struct Items {
+    list: Vec<Val>,
+    named: HashMap<String, Val>,
+}
+
+impl Items {
+    /// Everything in the array, which is empty afterwards.
+    fn take_all(&mut self) -> Vec<Val> {
+        let mut all = std::mem::take(&mut self.list);
+        all.extend(self.named.drain().map(|(_, v)| v));
+        all
+    }
+}
+
+impl std::ops::Deref for Items {
+    type Target = Vec<Val>;
+    fn deref(&self) -> &Vec<Val> {
+        &self.list
+    }
+}
+
+impl std::ops::DerefMut for Items {
+    fn deref_mut(&mut self) -> &mut Vec<Val> {
+        &mut self.list
+    }
+}
+
 /// Shared array container with iterative `Drop` so arbitrarily deep chains
 /// (`b = [0]; b[0] = c; c = b` or `b.push(c)`) never overflow the host stack.
 #[derive(Clone, Debug)]
-struct ArrayRef(Rc<RefCell<Vec<Val>>>);
+struct ArrayRef(Rc<RefCell<Items>>);
+
+impl ArrayRef {
+    /// `a[key]`.
+    fn get(&self, key: &Val) -> Val {
+        let Ok(items) = self.0.try_borrow() else {
+            return Val::Undefined;
+        };
+        let found = match Key::of(key) {
+            Key::Item(i) => items.list.get(i).cloned(),
+            Key::Name(name) if name == "length" => Some(Val::Num(items.list.len() as f64)),
+            Key::Name(name) => items.named.get(&name).cloned(),
+        };
+        found.unwrap_or(Val::Undefined)
+    }
+
+    /// `a[key] = val`. Returns the elements that this adds to the array.
+    fn set(&self, key: &Val, val: Val) -> usize {
+        let Ok(mut items) = self.0.try_borrow_mut() else {
+            return 0;
+        };
+        let before = items.list.len();
+        match Key::of(key) {
+            Key::Item(i) if i <= MAX_ITEMS => {
+                if i >= items.list.len() {
+                    items.list.resize(i + 1, Val::Undefined);
+                }
+                items.list[i] = val;
+            }
+            Key::Item(_) => {}
+            Key::Name(name) if name == "length" => {
+                let len = val.to_num();
+                if len >= 0.0 {
+                    let len = (len as usize).min(MAX_ITEMS);
+                    items.list.resize(len, Val::Undefined);
+                }
+            }
+            Key::Name(name) => {
+                items.named.insert(name, val);
+            }
+        }
+        items.list.len().saturating_sub(before)
+    }
+}
+
+/// What the index of an array names: an element, or a property.
+enum Key {
+    Item(usize),
+    Name(String),
+}
+
+impl Key {
+    fn of(key: &Val) -> Self {
+        if let Val::Num(n) = key
+            && *n >= 0.0
+            && n.fract() == 0.0
+        {
+            return Key::Item(*n as usize);
+        }
+        let name = key.to_str();
+        match name.parse::<usize>() {
+            Ok(i) if i.to_string() == name => Key::Item(i),
+            _ => Key::Name(name),
+        }
+    }
+}
 
 impl Drop for ArrayRef {
     fn drop(&mut self) {
@@ -64,7 +182,7 @@ impl Drop for ArrayRef {
         }
         let mut work = Vec::new();
         if let Ok(mut guard) = self.0.try_borrow_mut() {
-            work.extend(guard.drain(..));
+            work = guard.take_all();
         }
         drain_val_worklist(work);
     }
@@ -92,7 +210,7 @@ fn drain_val_worklist(mut work: Vec<Val>) {
         match v {
             Val::Array(a, _) if Rc::strong_count(&a.0) == 1 => {
                 if let Ok(mut guard) = a.0.try_borrow_mut() {
-                    work.extend(guard.drain(..));
+                    work.extend(guard.take_all());
                 }
             }
             Val::Object(o, _) if Rc::strong_count(&o.0) == 1 => {
@@ -135,6 +253,10 @@ impl Val {
         if child_max >= MAX_VAL_DEPTH {
             return Val::Undefined;
         }
+        let items = Items {
+            list: items,
+            named: HashMap::new(),
+        };
         Val::Array(ArrayRef(Rc::new(RefCell::new(items))), child_max + 1)
     }
 
@@ -219,7 +341,15 @@ impl Val {
                     t.parse::<f64>().unwrap_or(f64::NAN)
                 }
             }
-            Val::Array(_, _) | Val::Object(_, _) | Val::Func(_) => f64::NAN,
+            // A date's number is its time, which dates are compared by.
+            Val::Object(o, _) => match o.0.try_borrow() {
+                Ok(m) if m.contains_key("__date__") => match m.get("epoch_ms") {
+                    Some(Val::Num(ms)) => *ms,
+                    _ => f64::NAN,
+                },
+                _ => f64::NAN,
+            },
+            Val::Array(_, _) | Val::Func(_) => f64::NAN,
         }
     }
 
@@ -286,6 +416,9 @@ pub struct Engine {
     steps: usize,
     rng_state: u32,
     clock: Clock,
+    /// What a called function threw, until the statement that called it
+    /// ends with it (`exec_stmt`).
+    thrown: Option<Val>,
     pub warnings: Vec<String>,
 }
 
@@ -304,7 +437,7 @@ impl Drop for Engine {
             match v {
                 Val::Array(a, _) => {
                     if let Ok(mut guard) = a.0.try_borrow_mut() {
-                        work.extend(guard.drain(..));
+                        work.extend(guard.take_all());
                     }
                 }
                 Val::Object(o, _) => {
@@ -381,6 +514,7 @@ impl Engine {
             steps: 0,
             rng_state: 0x1234_5678,
             clock,
+            thrown: None,
             warnings: Vec::new(),
         }
     }
@@ -463,7 +597,27 @@ impl Engine {
         Flow::Next
     }
 
+    /// Run one statement. An expression has no way to leave a statement, so
+    /// a throw in a function it calls waits in `thrown`, while expressions
+    /// do nothing, and ends the statement here.
     fn exec_stmt(
+        &mut self,
+        stmt: &Stmt,
+        locals: &mut Vec<HashMap<String, Val>>,
+        out: &mut String,
+        depth: usize,
+    ) -> Flow {
+        if let Some(v) = self.thrown.take() {
+            return Flow::Throw(v);
+        }
+        let flow = self.run_stmt(stmt, locals, out, depth);
+        match self.thrown.take() {
+            Some(v) if !matches!(flow, Flow::Abort) => Flow::Throw(v),
+            _ => flow,
+        }
+    }
+
+    fn run_stmt(
         &mut self,
         stmt: &Stmt,
         locals: &mut Vec<HashMap<String, Val>>,
@@ -648,7 +802,7 @@ impl Engine {
         depth: usize,
     ) -> Val {
         self.steps += 1;
-        if self.steps > MAX_STEPS || depth > MAX_DEPTH {
+        if self.steps > MAX_STEPS || depth > MAX_DEPTH || self.thrown.is_some() {
             return Val::Undefined;
         }
         match expr {
@@ -676,17 +830,16 @@ impl Engine {
                             && let Val::Num(n) = vals[0]
                             && n >= 0.0
                         {
-                            let len = (n as usize).min(16_384);
-                            return Val::new_array(vec![Val::Undefined; len]);
+                            let len = (n as usize).min(MAX_ITEMS);
+                            let array = Val::new_array(vec![Val::Undefined; len]);
+                            self.charge(&array);
+                            return array;
                         }
                         Val::new_array(vals)
                     }
-                    "Date" => make_date_object(self.clock),
+                    "Date" => make_date_object(date_of(self.clock, &vals)),
                     "Object" => Val::new_object(HashMap::new()),
-                    _ => {
-                        self.warn(format!("shdocvw/script: unknown constructor `new {ctor}`"));
-                        Val::new_object(HashMap::new())
-                    }
+                    _ => self.construct(ctor, &vals, locals, out, depth),
                 }
             }
             Expr::Member(obj, prop) => {
@@ -697,18 +850,7 @@ impl Engine {
                 let v = self.eval_expr(obj, locals, out, depth + 1);
                 let iv = self.eval_expr(idx, locals, out, depth + 1);
                 match v {
-                    Val::Array(a, _) => {
-                        let i = iv.to_num();
-                        if i >= 0.0 {
-                            let ui = i as usize;
-                            if let Ok(items) = a.0.try_borrow()
-                                && ui < items.len()
-                            {
-                                return items[ui].clone();
-                            }
-                        }
-                        Val::Undefined
-                    }
+                    Val::Array(a, _) => a.get(&iv),
                     Val::Object(o, _) => {
                         let key = iv.to_str();
                         o.0.try_borrow()
@@ -780,18 +922,8 @@ impl Engine {
                         }
                         _ => {
                             let rv = self.eval_expr(rhs, locals, out, depth + 1);
-                            if matches!(op, BinOp::Add)
-                                && (matches!(acc, Val::Str(_)) || matches!(rv, Val::Str(_)))
-                            {
-                                let cost = match (&acc, &rv) {
-                                    (Val::Str(a), Val::Str(b)) => a.len() + b.len(),
-                                    (Val::Str(a), _) => a.len(),
-                                    (_, Val::Str(b)) => b.len(),
-                                    _ => 0,
-                                };
-                                self.steps = self.steps.saturating_add(cost / 64);
-                            }
                             acc = eval_binop(*op, acc, rv);
+                            self.charge(&acc);
                         }
                     }
                 }
@@ -809,12 +941,23 @@ impl Engine {
                 self.assign(lhs, v.clone(), locals, out, depth + 1);
                 v
             }
+            Expr::Compound(lhs, op, rhs) => {
+                let cur = self.eval_expr(lhs, locals, out, depth + 1);
+                let rv = self.eval_expr(rhs, locals, out, depth + 1);
+                let v = eval_binop(*op, cur, rv);
+                self.charge(&v);
+                self.assign(lhs, v.clone(), locals, out, depth + 1);
+                v
+            }
             Expr::Call(callee, args) => {
                 if is_document_write(callee) {
                     let eval_args: Vec<Val> = args
                         .iter()
                         .map(|a| self.eval_expr(a, locals, out, depth + 1))
                         .collect();
+                    if self.thrown.is_some() {
+                        return Val::Undefined;
+                    }
                     for a in &eval_args {
                         let s = a.to_str();
                         if out.len().saturating_add(s.len()) <= MAX_STR_LEN {
@@ -834,6 +977,9 @@ impl Engine {
                         .iter()
                         .map(|a| self.eval_expr(a, locals, out, depth + 1))
                         .collect();
+                    if self.thrown.is_some() {
+                        return Val::Undefined;
+                    }
                     return self.call_method(recv, method, &eval_args, locals, out, depth);
                 }
                 let eval_args: Vec<Val> = args
@@ -842,15 +988,16 @@ impl Engine {
                     .collect();
                 if let Expr::Ident(name) = callee.as_ref() {
                     if let Some(res) = eval_global_builtin(name, &eval_args) {
+                        self.charge(&res);
                         return res;
                     }
                     if let Some(func) = self.functions.get(name).cloned() {
-                        return self.invoke_func(&func, &eval_args, locals, out, depth);
+                        return self.invoke_func(&func, None, &eval_args, locals, out, depth);
                     }
                 }
                 let callee_val = self.eval_expr(callee, locals, out, depth + 1);
                 if let Val::Func(func) = callee_val {
-                    return self.invoke_func(&func, &eval_args, locals, out, depth);
+                    return self.invoke_func(&func, None, &eval_args, locals, out, depth);
                 }
                 self.warn(format!("shdocvw/script: unknown call `{callee:?}`"));
                 Val::Undefined
@@ -858,9 +1005,32 @@ impl Engine {
         }
     }
 
+    /// `new ctor(...)` for a constructor of the page: the function fills in
+    /// the object that it gets as `this`.
+    fn construct(
+        &mut self,
+        ctor: &str,
+        args: &[Val],
+        locals: &mut Vec<HashMap<String, Val>>,
+        out: &mut String,
+        depth: usize,
+    ) -> Val {
+        let made = Val::new_object(HashMap::new());
+        let Val::Func(func) = self.get_var(ctor, locals) else {
+            self.warn(format!("shdocvw/script: unknown constructor `new {ctor}`"));
+            return made;
+        };
+        match self.invoke_func(&func, Some(made.clone()), args, locals, out, depth) {
+            returned @ (Val::Object(..) | Val::Array(..)) => returned,
+            _ => made,
+        }
+    }
+
+    /// Call `func`, with `this` in it if it is a method or a constructor.
     fn invoke_func(
         &mut self,
         func: &FuncDef,
+        this: Option<Val>,
         eval_args: &[Val],
         locals: &mut Vec<HashMap<String, Val>>,
         out: &mut String,
@@ -870,6 +1040,9 @@ impl Engine {
             return Val::Undefined;
         }
         let mut frame = HashMap::new();
+        if let Some(this) = this {
+            frame.insert("this".to_string(), this);
+        }
         for (i, p) in func.params.iter().enumerate() {
             frame.insert(
                 p.clone(),
@@ -881,15 +1054,17 @@ impl Engine {
         locals.pop();
         match flow {
             Flow::Return(v) => v,
+            Flow::Throw(v) => {
+                self.thrown = Some(v);
+                Val::Undefined
+            }
             _ => Val::Undefined,
         }
     }
 
     fn get_member(&self, v: &Val, prop: &str) -> Val {
         match v {
-            Val::Array(a, _) if prop == "length" => {
-                Val::Num(a.0.try_borrow().map_or(0, |v| v.len()) as f64)
-            }
+            Val::Array(a, _) => a.get(&Val::from_str(prop)),
             Val::Str(s) if prop == "length" => Val::Num(s.chars().count() as f64),
             Val::Object(o, _) => {
                 o.0.try_borrow()
@@ -914,21 +1089,29 @@ impl Engine {
             Val::Str(s) => {
                 self.steps = self.steps.saturating_add(s.len() / 64);
                 match eval_string_method(&s, method, args) {
-                    Some(v) => v,
+                    Some(v) => {
+                        self.charge(&v);
+                        v
+                    }
                     None => {
                         self.warn(format!("shdocvw/script: unknown String.{method}()"));
                         Val::Undefined
                     }
                 }
             }
-            Val::Array(a, d) => match eval_array_method(&a, d, method, args) {
-                Some(v) => v,
-                None => {
-                    self.warn(format!("shdocvw/script: unknown Array.{method}()"));
-                    Val::Undefined
+            Val::Array(a, d) => {
+                if let Some(v) = eval_array_method(&a, d, method, args) {
+                    self.charge(&v);
+                    return v;
                 }
-            },
-            Val::Object(o, _) => {
+                if let Val::Func(func) = a.get(&Val::from_str(method)) {
+                    let this = Some(Val::Array(a, d));
+                    return self.invoke_func(&func, this, args, locals, out, depth);
+                }
+                self.warn(format!("shdocvw/script: unknown Array.{method}()"));
+                Val::Undefined
+            }
+            Val::Object(o, d) => {
                 // Check if it is Math or a Date object or has a stored function.
                 let is_math = self
                     .globals
@@ -949,7 +1132,8 @@ impl Engine {
                 if let Some(Val::Func(func)) =
                     o.0.try_borrow().ok().and_then(|m| m.get(method).cloned())
                 {
-                    return self.invoke_func(&func, args, locals, out, depth);
+                    let this = Some(Val::Object(o, d));
+                    return self.invoke_func(&func, this, args, locals, out, depth);
                 }
                 self.warn(format!("shdocvw/script: unknown method `.{method}()`"));
                 Val::Undefined
@@ -1001,32 +1185,30 @@ impl Engine {
         out: &mut String,
         depth: usize,
     ) {
+        if self.thrown.is_some() {
+            return;
+        }
         match lhs {
             Expr::Ident(name) => self.set_var(name, val, locals, false),
-            Expr::Member(obj, prop) => {
-                let target = self.eval_expr(obj, locals, out, depth + 1);
-                if let Val::Object(o, _) = target
-                    && let Ok(mut map) = o.0.try_borrow_mut()
-                {
-                    map.insert(prop.clone(), val);
+            Expr::Member(obj, prop) => match self.eval_expr(obj, locals, out, depth + 1) {
+                Val::Object(o, _) => {
+                    if let Ok(mut map) = o.0.try_borrow_mut() {
+                        map.insert(prop.clone(), val);
+                    }
                 }
-            }
+                Val::Array(a, _) => {
+                    let added = a.set(&Val::from_str(prop.as_str()), val);
+                    self.steps = self.steps.saturating_add(added / 4);
+                }
+                _ => {}
+            },
             Expr::Index(base, idx) => {
                 let target = self.eval_expr(base, locals, out, depth + 1);
                 let iv = self.eval_expr(idx, locals, out, depth + 1);
                 match target {
                     Val::Array(a, _) => {
-                        let i = iv.to_num();
-                        if i < 0.0 || i > 16_384.0 || i.is_nan() {
-                            return;
-                        }
-                        let ui = i as usize;
-                        if let Ok(mut items) = a.0.try_borrow_mut() {
-                            if ui >= items.len() {
-                                items.resize(ui + 1, Val::Undefined);
-                            }
-                            items[ui] = val;
-                        }
+                        let added = a.set(&iv, val);
+                        self.steps = self.steps.saturating_add(added / 4);
                     }
                     Val::Object(o, _) => {
                         if let Ok(mut map) = o.0.try_borrow_mut() {
@@ -1038,6 +1220,17 @@ impl Engine {
             }
             _ => {}
         }
+    }
+
+    /// Count the steps for making `v`, by its length, so that the limit on
+    /// steps also limits the memory that a script takes.
+    fn charge(&mut self, v: &Val) {
+        let steps = match v {
+            Val::Str(s) => s.len() / 64,
+            Val::Array(a, _) => a.0.try_borrow().map_or(0, |items| items.list.len() / 4),
+            _ => 0,
+        };
+        self.steps = self.steps.saturating_add(steps);
     }
 }
 
@@ -1227,6 +1420,13 @@ fn hex_digit(b: u8) -> Option<u8> {
     }
 }
 
+/// The number that `digits` write in hexadecimal, if all of them are digits.
+fn hex_number(digits: &[u8]) -> Option<u32> {
+    digits
+        .iter()
+        .try_fold(0u32, |n, &b| Some((n << 4) | u32::from(hex_digit(b)?)))
+}
+
 fn char_to_byte_index(s: &str, char_idx: usize) -> usize {
     if s.is_ascii() {
         return char_idx.min(s.len());
@@ -1387,16 +1587,15 @@ fn eval_array_method(a: &ArrayRef, depth: u8, method: &str, args: &[Val]) -> Opt
             };
             let mut out = String::new();
             for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(&sep);
-                }
+                let sep = if i > 0 { sep.as_str() } else { "" };
                 let piece = match item {
                     Val::Undefined | Val::Null => String::new(),
                     other => other.to_str(),
                 };
-                if out.len().saturating_add(piece.len()) > MAX_STR_LEN {
+                if out.len() + sep.len() + piece.len() > MAX_STR_LEN {
                     break;
                 }
+                out.push_str(sep);
                 out.push_str(&piece);
             }
             Val::from_str(out)
@@ -1404,7 +1603,7 @@ fn eval_array_method(a: &ArrayRef, depth: u8, method: &str, args: &[Val]) -> Opt
         "push" => {
             if let Ok(mut items) = a.0.try_borrow_mut() {
                 for v in args {
-                    if items.len() < 16_384 {
+                    if items.len() < MAX_ITEMS {
                         items.push(v.clone());
                     }
                 }
@@ -1448,20 +1647,20 @@ fn eval_array_method(a: &ArrayRef, depth: u8, method: &str, args: &[Val]) -> Opt
             }
         }
         "concat" => {
-            let mut out = a.0.try_borrow().map_or(Vec::new(), |v| v.clone());
+            let mut out = a.0.try_borrow().map_or(Vec::new(), |v| v.list.clone());
             for arg in args {
                 match arg {
                     Val::Array(other, _) => {
                         if let Ok(ov) = other.0.try_borrow() {
                             for item in ov.iter() {
-                                if out.len() < 16_384 {
+                                if out.len() < MAX_ITEMS {
                                     out.push(item.clone());
                                 }
                             }
                         }
                     }
                     other => {
-                        if out.len() < 16_384 {
+                        if out.len() < MAX_ITEMS {
                             out.push(other.clone());
                         }
                     }
@@ -1473,9 +1672,105 @@ fn eval_array_method(a: &ArrayRef, depth: u8, method: &str, args: &[Val]) -> Opt
     })
 }
 
-fn make_date_object(clock: Clock) -> Val {
+/// The date that `new Date(...)` makes of `args`, with the clock at `now`:
+/// now, a time in milliseconds, a date as text, or the numbers of a year, a
+/// month from 0 and so on.
+fn date_of(now: Clock, args: &[Val]) -> Option<Clock> {
+    let ms = match args {
+        [] => return Some(now),
+        [Val::Str(text)] => parse_date(text)?,
+        [time] => time.to_num(),
+        _ => {
+            let part = |i: usize, missing: f64| args.get(i).map_or(missing, Val::to_num).trunc();
+            let time = [part(3, 0.0), part(4, 0.0), part(5, 0.0)];
+            date_ms(part(0, 0.0), part(1, 0.0), part(2, 1.0), time)? + part(6, 0.0)
+        }
+    };
+    // The furthest time from 1970 that a date holds (ECMA-262, 15.9.1.1).
+    if ms.is_nan() || ms.abs() > 8.64e15 {
+        return None;
+    }
+    Clock::from_epoch_ms(ms as i64)
+}
+
+/// The milliseconds from 1970 to a date and its hours, minutes and seconds.
+/// A part outside its range counts on from there: day 0 is the last one of
+/// the month before. A year below 100 is in the 20th century (ECMA-262,
+/// 15.9.3.1).
+fn date_ms(year: f64, month: f64, day: f64, time: [f64; 3]) -> Option<f64> {
+    let century = if (0.0..100.0).contains(&year) {
+        1900.0
+    } else {
+        0.0
+    };
+    let months = (century + year) * 12.0 + month;
+    if months.is_nan() || months.abs() > 3e6 {
+        return None;
+    }
+    let months = months as i64;
+    let first = chrono::NaiveDate::from_ymd_opt(
+        months.div_euclid(12) as i32,
+        months.rem_euclid(12) as u32 + 1,
+        1,
+    )?;
+    let first = first.and_hms_opt(0, 0, 0)?.and_utc().timestamp() as f64;
+    let [hours, minutes, seconds] = time;
+    let hours = (day - 1.0) * 24.0 + hours;
+    Some((first + (hours * 60.0 + minutes) * 60.0 + seconds) * 1000.0)
+}
+
+/// Read a date written as "December 24, 2001 18:30:00", "24 Dec 2001" or
+/// "12/24/2001 6:30 PM". The name of the day and the time zone don't count.
+/// JScript takes "2001/12/24" and "12-24-2001", but not "2001-12-24"
+/// (fixtures/probe-webbrowser/jscript-dates.js).
+fn parse_date(text: &str) -> Option<f64> {
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    let mut named_month = None;
+    let mut numbers = Vec::new();
+    let mut dashes = false;
+    let mut time = [0.0f64; 3];
+    let words = text.split(|c: char| c.is_ascii_whitespace() || c == ',');
+    for word in words.filter(|w| !w.is_empty()) {
+        if word.contains(':') {
+            for (slot, part) in time.iter_mut().zip(word.split(':')) {
+                *slot = part.parse().ok()?;
+            }
+        } else if word.starts_with(|c: char| c.is_ascii_digit()) {
+            dashes |= word.contains('-');
+            for part in word.split(['/', '-']) {
+                numbers.push(part.parse::<f64>().ok()?);
+            }
+        } else {
+            let name = word.to_ascii_lowercase();
+            match name.as_str() {
+                "am" if time[0] == 12.0 => time[0] = 0.0,
+                "pm" if time[0] < 12.0 => time[0] += 12.0,
+                _ => {}
+            }
+            if let Some(month) = MONTHS.iter().position(|m| name.starts_with(m)) {
+                named_month = Some(month as f64);
+            }
+        }
+    }
+    let (year, month, day) = match (named_month, numbers.as_slice()) {
+        (Some(month), &[day, year]) if day < 32.0 => (year, month, day),
+        (Some(month), &[year, day]) => (year, month, day),
+        (None, &[month, day, year]) if month < 13.0 => (year, month - 1.0, day),
+        (None, &[year, month, day]) if year > 31.0 && !dashes => (year, month - 1.0, day),
+        _ => return None,
+    };
+    date_ms(year, month, day, time)
+}
+
+/// A date's object, whose numbers are all NaN without a `clock`.
+fn make_date_object(clock: Option<Clock>) -> Val {
     let mut map = HashMap::new();
     map.insert("__date__".to_string(), Val::Bool(true));
+    let Some(clock) = clock else {
+        return Val::new_object(map);
+    };
     map.insert("year".to_string(), Val::Num(clock.year as f64));
     map.insert("month".to_string(), Val::Num(clock.month as f64));
     map.insert("day".to_string(), Val::Num(clock.day as f64));
@@ -1491,9 +1786,18 @@ fn eval_date_method(o: &ObjectRef, method: &str) -> Option<Val> {
     let Ok(m) = o.0.try_borrow() else {
         return Some(Val::Undefined);
     };
-    let get = |k: &str| m.get(k).map_or(0.0, Val::to_num);
+    let get = |k: &str| m.get(k).map_or(f64::NAN, Val::to_num);
     Some(match method {
-        "getFullYear" | "getYear" => Val::Num(get("year")),
+        "getFullYear" => Val::Num(get("year")),
+        // JScript gives the years 1900 to 1999 less 1900, and all others in
+        // full, as fixtures/probe-webbrowser/jscript-dates.js shows on the
+        // real engine. Microsoft's [MS-ES3], 2.1.163, says otherwise: that
+        // JScript 5.x's getYear is the same as getFullYear, which would
+        // make 1998 of 98. ECMA-262, B.2.4, subtracts 1900 from every year.
+        "getYear" => Val::Num(match get("year") {
+            year if (1900.0..2000.0).contains(&year) => year - 1900.0,
+            year => year,
+        }),
         "getMonth" => Val::Num(get("month")),
         "getDate" => Val::Num(get("day")),
         "getDay" => Val::Num(get("dow")),
@@ -1619,13 +1923,25 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, char> {
                 if bytes[i] == b'\\' && i + 1 < bytes.len() {
                     i += 1;
                     let ch = src[i..].chars().next().unwrap();
+                    i += ch.len_utf8();
                     match ch {
                         'n' => s.push('\n'),
                         'r' => s.push('\r'),
                         't' => s.push('\t'),
+                        'b' => s.push('\u{8}'),
+                        'f' => s.push('\u{c}'),
+                        'x' | 'u' => {
+                            let digits = if ch == 'x' { 2 } else { 4 };
+                            match bytes.get(i..i + digits).and_then(hex_number) {
+                                Some(code) => {
+                                    s.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                                    i += digits;
+                                }
+                                None => s.push(ch),
+                            }
+                        }
                         other => s.push(other),
                     }
-                    i += ch.len_utf8();
                 } else {
                     let ch = src[i..].chars().next().unwrap();
                     s.push(ch);
@@ -1638,7 +1954,8 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, char> {
             out.push(Tok::Str(s));
             continue;
         }
-        if b.is_ascii_digit() {
+        let digit_at = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
+        if b.is_ascii_digit() || (b == b'.' && digit_at(i + 1)) {
             let start = i;
             if b == b'0' && i + 1 < bytes.len() && matches!(bytes[i + 1], b'x' | b'X') {
                 i += 2;
@@ -1650,8 +1967,23 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, char> {
                 out.push(Tok::Num(n));
                 continue;
             }
-            while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
+            while digit_at(i) {
                 i += 1;
+            }
+            if bytes.get(i) == Some(&b'.') {
+                i += 1;
+                while digit_at(i) {
+                    i += 1;
+                }
+            }
+            if matches!(bytes.get(i), Some(b'e' | b'E')) {
+                let sign = usize::from(matches!(bytes.get(i + 1), Some(b'+' | b'-')));
+                if digit_at(i + 1 + sign) {
+                    i += 1 + sign;
+                    while digit_at(i) {
+                        i += 1;
+                    }
+                }
             }
             let n = src[start..i].parse::<f64>().unwrap_or(0.0);
             out.push(Tok::Num(n));
@@ -1777,6 +2109,8 @@ enum Expr {
     Ternary(Box<Expr>, Box<Expr>, Box<Expr>),
     BinChain(Box<Expr>, Vec<(BinOp, Expr)>),
     Assign(Box<Expr>, Box<Expr>),
+    /// `target op= value`.
+    Compound(Box<Expr>, BinOp, Box<Expr>),
     Seq(Vec<Expr>),
     Call(Box<Expr>, Vec<Expr>),
 }
@@ -2125,7 +2459,7 @@ impl<'a> Parser<'a> {
             self.eat(&Tok::Semi);
             return Stmt::Continue;
         }
-        let expr = self.parse_expr();
+        let expr = self.parse_expr_seq();
         self.eat(&Tok::Semi);
         Stmt::Expr(expr)
     }
@@ -2166,10 +2500,7 @@ impl<'a> Parser<'a> {
         } {
             self.bump();
             let rhs = self.parse_expr();
-            Expr::Assign(
-                Box::new(lhs.clone()),
-                Box::new(Expr::BinChain(Box::new(lhs), vec![(op, rhs)])),
-            )
+            Expr::Compound(Box::new(lhs), op, Box::new(rhs))
         } else {
             lhs
         };
@@ -2339,7 +2670,15 @@ impl<'a> Parser<'a> {
 
     fn parse_postfix(&mut self) -> Expr {
         let mut e = self.parse_primary();
+        let mut links = 0;
         loop {
+            // Each link nests the tree one deeper, and dropping the tree
+            // recurses into it: a long chain would overflow the host stack.
+            if links > MAX_PARSE_DEPTH {
+                self.aborted = true;
+                break;
+            }
+            links += 1;
             if self.eat(&Tok::Dot) {
                 let prop = match self.bump() {
                     Tok::Ident(s) => s,
@@ -2405,7 +2744,7 @@ impl<'a> Parser<'a> {
             Tok::Ident(s) if s == "null" => Expr::Null,
             Tok::Ident(s) => Expr::Ident(s),
             Tok::LParen => {
-                let e = self.parse_expr();
+                let e = self.parse_expr_seq();
                 self.eat(&Tok::RParen);
                 e
             }

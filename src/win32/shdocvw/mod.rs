@@ -17,12 +17,12 @@ use super::com::{
 };
 use super::gdi32::{self, Rect};
 use super::ole32;
-use super::oleaut32;
+use super::oleaut32::{self, variant};
 use super::stubs::{self, Dll};
 use super::task::{self, Next, Task};
 use super::user32::{self, defwnd};
 use crate::cpu::Cpu;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// The W32 save-state version that first saves `Process::shdocvw`.
 pub(super) const SAVED: u16 = 197;
@@ -163,6 +163,7 @@ const OLE_E_NOCONNECTION: u32 = 0x8004_0004;
 const E_FAIL: u32 = 0x8000_4005;
 const DISP_E_UNKNOWNNAME: u32 = 0x8002_0006;
 const DISP_E_MEMBERNOTFOUND: u32 = 0x8002_0003;
+const DISP_E_BADPARAMCOUNT: u32 = 0x8002_000E;
 
 const OLEMISC_RECOMPOSEONRESIZE: u32 = 0x0000_0001;
 const OLEMISC_CANTLINKINSIDE: u32 = 0x0000_0010;
@@ -190,6 +191,7 @@ const DISPATCH_METHOD: u32 = 1;
 const DISPATCH_PROPERTYGET: u32 = 2;
 const DISPATCH_PROPERTYPUT: u32 = 4;
 const DISPID_UNKNOWN: u32 = 0xFFFF_FFFF;
+const DISPID_REFRESH: i32 = -550;
 
 const REFRESH_TIMER_ID: u32 = 0x5742_0001;
 const WM_TIMER: u32 = 0x0113;
@@ -205,6 +207,10 @@ const K_NAV_EVENTS: u32 = 7;
 const K_ADVISE: u32 = 8;
 
 const MAX_HISTORY: usize = 64;
+/// The most frames whose pages are read.
+const MAX_FRAMES: usize = 256;
+/// How deep frameset pages can show in the frames of others.
+const MAX_FRAME_PAGES: usize = 4;
 
 // Scratch offsets (256 bytes).
 const S_BUF: u32 = 0;
@@ -469,7 +475,7 @@ fn read_bstr(cpu: &mut Cpu, ptr: u32) -> String {
     if ptr == 0 {
         return String::new();
     }
-    oleaut32::variant::bstr_text(cpu, ptr)
+    variant::bstr_text(cpu, ptr)
 }
 
 fn read_variant_string(cpu: &mut Cpu, mut var_ptr: u32) -> Option<String> {
@@ -761,6 +767,7 @@ fn read_wide_z(cpu: &mut Cpu, ptr: u32) -> String {
     String::from_utf16_lossy(&units)
 }
 
+/// The dispid of an IWebBrowser2 member, as exdisp.idl numbers them.
 fn wb_dispid_by_name(name: &str) -> Option<i32> {
     Some(match name.to_ascii_lowercase().as_str() {
         "name" => 0,
@@ -769,9 +776,9 @@ fn wb_dispid_by_name(name: &str) -> Option<i32> {
         "gohome" => 102,
         "gosearch" => 103,
         "navigate" => 104,
-        "refresh" => 105,
-        "refresh2" => 106,
-        "stop" => 107,
+        "refresh" => DISPID_REFRESH,
+        "refresh2" => 105,
+        "stop" => 106,
         "application" => 200,
         "parent" => 201,
         "container" => 202,
@@ -868,24 +875,29 @@ fn disp_arg_addr(cpu: &mut Cpu, p_disp_params: u32, index_from_left: u32) -> Opt
     }
 }
 
-fn read_variant_i32(cpu: &mut Cpu, var_ptr: u32) -> i32 {
-    if var_ptr == 0 || !cpu.bus.guest_probe(var_ptr, 16, false) {
-        return 0;
+/// The value that Invoke sets a property to, changed to the property's type
+/// `vt` (VT_I4 or VT_BOOL) as VariantChangeType changes it: Err with the
+/// HRESULT without a value, or for one that can't be changed.
+fn put_value(cpu: &mut Cpu, p_disp_params: u32, vt: u16) -> Result<u32, u32> {
+    let at = disp_arg_addr(cpu, p_disp_params, 0).ok_or(DISP_E_BADPARAMCOUNT)?;
+    let value = variant::value(cpu, at)?;
+    match variant::change(&value, vt, 0)? {
+        variant::Out::Bits(_, bits) => Ok(bits as u32),
+        _ => Err(variant::DISP_E_TYPEMISMATCH),
     }
-    let vt = cpu.bus.guest_read_16(var_ptr);
-    if vt == VT_I4 || vt == 2 {
-        cpu.bus.guest_read_32(var_ptr + 8) as i32
-    } else if vt == VT_BOOL {
-        cpu.bus.guest_read_16(var_ptr + 8) as i16 as i32
-    } else if vt == (VT_BYREF | VT_I4) {
-        let p = cpu.bus.guest_read_32(var_ptr + 8);
-        if p != 0 && cpu.bus.guest_probe(p, 4, false) {
-            cpu.bus.guest_read_32(p) as i32
-        } else {
-            0
-        }
-    } else {
-        cpu.bus.guest_read_32(var_ptr + 8) as i32
+}
+
+/// Invoke's property put: the value goes to `put`, the vtable's method.
+fn dispatch_put(
+    cpu: &mut Cpu,
+    this: u32,
+    p_disp_params: u32,
+    vt: u16,
+    put: fn(&mut Cpu, &[u32]) -> Option<u32>,
+) -> Option<u32> {
+    match put_value(cpu, p_disp_params, vt) {
+        Ok(v) => put(cpu, &[this, v]),
+        Err(hr) => Some(hr),
     }
 }
 
@@ -961,8 +973,8 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 .unwrap_or_default();
             navigate_to(cpu, slot, &url, true)
         }
-        105 | 106 => wb_refresh(cpu, &[this]),
-        107 => wb_stop(cpu, &[this]),
+        DISPID_REFRESH | 105 => wb_refresh(cpu, &[this]),
+        106 => wb_stop(cpu, &[this]),
         200 | 201 => {
             if p_var_result != 0 {
                 if !writable(cpu, p_var_result, 16) {
@@ -1009,11 +1021,7 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         206 => {
             if is_put {
-                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
-                    let v = read_variant_i32(cpu, a);
-                    return wb_put_left(cpu, &[this, v as u32]);
-                }
-                Some(S_OK)
+                dispatch_put(cpu, this, p_disp_params, VT_I4, wb_put_left)
             } else {
                 let v = browser(cpu, slot).map_or(0, |b| b.rect_left);
                 Some(write_var_result_i4(cpu, p_var_result, v))
@@ -1021,11 +1029,7 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         207 => {
             if is_put {
-                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
-                    let v = read_variant_i32(cpu, a);
-                    return wb_put_top(cpu, &[this, v as u32]);
-                }
-                Some(S_OK)
+                dispatch_put(cpu, this, p_disp_params, VT_I4, wb_put_top)
             } else {
                 let v = browser(cpu, slot).map_or(0, |b| b.rect_top);
                 Some(write_var_result_i4(cpu, p_var_result, v))
@@ -1033,11 +1037,7 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         208 => {
             if is_put {
-                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
-                    let v = read_variant_i32(cpu, a);
-                    return wb_put_width(cpu, &[this, v as u32]);
-                }
-                Some(S_OK)
+                dispatch_put(cpu, this, p_disp_params, VT_I4, wb_put_width)
             } else {
                 let v = browser(cpu, slot).map_or(0, |b| b.rect_right - b.rect_left);
                 Some(write_var_result_i4(cpu, p_var_result, v))
@@ -1045,28 +1045,15 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         209 => {
             if is_put {
-                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
-                    let v = read_variant_i32(cpu, a);
-                    return wb_put_height(cpu, &[this, v as u32]);
-                }
-                Some(S_OK)
+                dispatch_put(cpu, this, p_disp_params, VT_I4, wb_put_height)
             } else {
                 let v = browser(cpu, slot).map_or(0, |b| b.rect_bottom - b.rect_top);
                 Some(write_var_result_i4(cpu, p_var_result, v))
             }
         }
         210 => {
-            let cp = super::nls::ansi(cpu);
-            let title = browser(cpu, slot)
-                .map(|b| {
-                    if !b.title.is_empty() {
-                        b.title.clone()
-                    } else {
-                        format_location_url(&b.url, cp)
-                    }
-                })
-                .unwrap_or_default();
-            Some(write_var_result_bstr(cpu, p_var_result, &title))
+            let name = location_name(cpu, slot);
+            Some(write_var_result_bstr(cpu, p_var_result, &name))
         }
         211 => {
             let cp = super::nls::ansi(cpu);
@@ -1092,15 +1079,7 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         400 | 401 => Some(write_var_result_bstr(cpu, p_var_result, "")),
         402 => {
             if is_put {
-                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
-                    let v = if read_variant_i32(cpu, a) != 0 {
-                        VARIANT_TRUE as u32
-                    } else {
-                        VARIANT_FALSE as u32
-                    };
-                    return wb_put_visible(cpu, &[this, v]);
-                }
-                Some(S_OK)
+                dispatch_put(cpu, this, p_disp_params, VT_BOOL, wb_put_visible)
             } else {
                 let v = browser(cpu, slot).is_some_and(|b| b.visible);
                 Some(write_var_result_bool(cpu, p_var_result, v))
@@ -1118,26 +1097,15 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         501 => Some(write_var_result_i4(cpu, p_var_result, 0)),
         503 => Some(S_OK),
-        -515 => {
-            let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
-            if hwnd == 0 {
-                return Some(E_FAIL);
-            }
-            Some(write_var_result_i4(cpu, p_var_result, hwnd as i32))
-        }
+        // As `wb_get_hwnd`.
+        -515 => Some(E_FAIL),
         -525 => {
             let rs = browser(cpu, slot).map_or(0, |b| b.ready_state as i32);
             Some(write_var_result_i4(cpu, p_var_result, rs))
         }
         405 => {
             if is_put {
-                if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
-                    let v = read_variant_i32(cpu, a);
-                    if let Some(b) = browser(cpu, slot) {
-                        b.tool_bar = v;
-                    }
-                }
-                Some(S_OK)
+                dispatch_put(cpu, this, p_disp_params, VT_I4, wb_put_tool_bar)
             } else {
                 let v = browser(cpu, slot).map_or(-1, |b| b.tool_bar);
                 Some(write_var_result_i4(cpu, p_var_result, v))
@@ -1188,11 +1156,12 @@ fn dispatch_bool_prop(
     field: fn(&mut WebBrowser) -> &mut bool,
 ) -> Option<u32> {
     if is_put {
-        if let Some(a) = disp_arg_addr(cpu, p_disp_params, 0) {
-            let v = read_variant_i32(cpu, a) != 0;
-            if let Some(b) = browser(cpu, slot) {
-                *field(b) = v;
-            }
+        let v = match put_value(cpu, p_disp_params, VT_BOOL) {
+            Ok(v) => v != 0,
+            Err(hr) => return Some(hr),
+        };
+        if let Some(b) = browser(cpu, slot) {
+            *field(b) = v;
         }
         Some(S_OK)
     } else {
@@ -1546,6 +1515,16 @@ fn wb_put_height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
+/// The title of the page that is open, or its address without one.
+fn location_name(cpu: &mut Cpu, slot: usize) -> String {
+    browser(cpu, slot)
+        .map(|b| match b.title.as_str() {
+            "" => b.url.clone(),
+            title => title.to_string(),
+        })
+        .unwrap_or_default()
+}
+
 fn wb_get_location_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(slot) = lookup(cpu, args[0]) else {
         return Some(E_INVALIDARG);
@@ -1553,15 +1532,7 @@ fn wb_get_location_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !writable(cpu, args[1], 4) {
         return Some(E_POINTER);
     }
-    let title = browser(cpu, slot)
-        .map(|b| {
-            if !b.title.is_empty() {
-                b.title.clone()
-            } else {
-                b.url.clone()
-            }
-        })
-        .unwrap_or_default();
+    let title = location_name(cpu, slot);
     let s = alloc_bstr(cpu, &title);
     if s == 0 {
         return Some(E_OUTOFMEMORY);
@@ -2369,36 +2340,12 @@ fn read_local_file(cpu: &mut Cpu, win_path: &str) -> Result<Vec<u8>, u32> {
 }
 
 fn emulated_clock(cpu: &mut Cpu) -> script::Clock {
-    use chrono::{Datelike, Timelike};
-    let dt = super::kernel32::time::now(cpu);
-    script::Clock {
-        year: dt.year(),
-        month: dt.month0(),
-        day: dt.day(),
-        dow: dt.weekday().num_days_from_sunday(),
-        hours: dt.hour(),
-        minutes: dt.minute(),
-        seconds: dt.second(),
-        epoch_ms: dt.and_utc().timestamp_millis(),
-    }
+    let now = super::kernel32::time::now(cpu);
+    clock_from_epoch_ms(now.and_utc().timestamp_millis())
 }
 
 fn clock_from_epoch_ms(ms: i64) -> script::Clock {
-    use chrono::{Datelike, Timelike};
-    let Some(dt) = chrono::DateTime::from_timestamp_millis(ms) else {
-        return script::Clock::default();
-    };
-    let naive = dt.naive_utc();
-    script::Clock {
-        year: naive.year(),
-        month: naive.month0(),
-        day: naive.day(),
-        dow: naive.weekday().num_days_from_sunday(),
-        hours: naive.hour(),
-        minutes: naive.minute(),
-        seconds: naive.second(),
-        epoch_ms: ms,
-    }
+    script::Clock::from_epoch_ms(ms).unwrap_or_default()
 }
 
 fn navigate_to(cpu: &mut Cpu, slot: usize, raw_url: &str, push_history: bool) -> Option<u32> {
@@ -2426,16 +2373,27 @@ fn navigate_to_inner(
     }
 
     // Same-document fragment navigation: scroll directly without reloading.
+    // Refresh, which neither adds to the history nor moves in it, reloads.
     let (new_doc, new_frag) = split_fragment(&resolved);
     let (cur_doc, _) = split_fragment(&base_url);
-    let same_doc = !cur_doc.is_empty()
+    let jump = resolved.contains('#')
+        && (push_history || target_history_pos.is_some())
+        && !cur_doc.is_empty()
         && new_doc.eq_ignore_ascii_case(cur_doc)
         && browser(cpu, slot).is_some_and(|b| b.doc.is_some() || b.saved_html.is_some());
-    if same_doc && let Some(frag) = new_frag {
+    if jump {
         let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
         if let Some(b) = browser(cpu, slot) {
-            b.url = resolved.clone();
-            b.pending_anchor = Some(frag.to_string());
+            if new_frag.is_none() {
+                b.scroll_x = 0;
+                b.scroll_y = 0;
+            }
+            b.pending_anchor = new_frag.map(String::from);
+            b.url = match new_frag {
+                Some(_) => resolved.clone(),
+                None => new_doc.to_string(),
+            };
+            record_history(b, push_history, target_history_pos);
         }
         if hwnd != 0 {
             ensure_layout(cpu, slot, hwnd);
@@ -2505,6 +2463,29 @@ fn navigate_to_inner(
     task::start(cpu, task::SHDOCVW, vars, 320)
 }
 
+/// Bring `b`'s history in line with its new address: at `target`, where
+/// GoBack and GoForward go, or in an entry after the current one if `push`.
+fn record_history(b: &mut WebBrowser, push: bool, target: Option<usize>) {
+    if let Some(pos) = target {
+        if pos < b.history.len() {
+            b.history_pos = pos;
+        }
+        return;
+    }
+    if !push {
+        return;
+    }
+    b.history.truncate(b.history_pos + 1);
+    if b.history.last() != Some(&b.url) {
+        b.history.push(b.url.clone());
+        if b.history.len() > MAX_HISTORY {
+            let drop = b.history.len() - MAX_HISTORY;
+            b.history.drain(0..drop);
+        }
+    }
+    b.history_pos = b.history.len() - 1;
+}
+
 fn finish_navigate(cpu: &mut Cpu, slot: usize) {
     let (resolved, push_history, target_pos, hwnd) = match browser(cpu, slot) {
         Some(b) => (
@@ -2528,24 +2509,8 @@ fn finish_navigate(cpu: &mut Cpu, slot: usize) {
         let Some(b) = browser(cpu, slot) else {
             return;
         };
-        if let Some(pos) = target_pos {
-            if pos < b.history.len() {
-                b.history_pos = pos;
-            }
-        } else if push_history {
-            if !b.history.is_empty() && b.history_pos + 1 < b.history.len() {
-                b.history.truncate(b.history_pos + 1);
-            }
-            if b.history.last().map(String::as_str) != Some(resolved.as_str()) {
-                b.history.push(resolved.clone());
-                if b.history.len() > MAX_HISTORY {
-                    let drop = b.history.len() - MAX_HISTORY;
-                    b.history.drain(0..drop);
-                }
-                b.history_pos = b.history.len() - 1;
-            }
-        }
         b.url = resolved;
+        record_history(b, push_history, target_pos);
         b.pending_anchor = frag;
         b.ready_state = 4; // READYSTATE_COMPLETE
         b.scroll_x = 0;
@@ -2556,11 +2521,8 @@ fn finish_navigate(cpu: &mut Cpu, slot: usize) {
         b.last_hscroll = None;
         if let Some((secs, target)) = b.doc.as_ref().and_then(|d| d.refresh.clone()) {
             let ms = secs.min(3600).saturating_mul(1000).max(50);
-            b.refresh_url = Some(if target.is_empty() {
-                b.url.clone()
-            } else {
-                target
-            });
+            // With a fragment, the address would only scroll the page.
+            b.refresh_url = Some(if target.is_empty() { doc_url } else { target });
             b.refresh_delay_ms = ms;
             Some(ms)
         } else {
@@ -2580,7 +2542,6 @@ fn finish_navigate(cpu: &mut Cpu, slot: usize) {
 fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
     let lower = url.to_ascii_lowercase();
     let default_cp = super::nls::ansi(cpu);
-    let mut saved_resources: Vec<(String, Vec<u8>)> = Vec::new();
     let (raw_html, base_dir): (Vec<u8>, String) = if url.is_empty() || lower == "about:blank" {
         (
             b"<html><body bgcolor=\"#ffffff\"></body></html>".to_vec(),
@@ -2620,117 +2581,13 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
         }
     };
 
-    // Parse with disk loading for external scripts, recording fetched bytes so
-    // save-state restore never touches the disk.
     let clock = emulated_clock(cpu);
-    let (text, doc_cp, doc_charset) = html::decode_bytes_cp(&raw_html, default_cp);
-    let mut doc = html::parse_with_clock(&text, clock, |src| {
-        if base_dir.is_empty() {
-            return None;
-        }
-        let script_path = resolve_local_path(&base_dir, src, default_cp);
-        let key = format!("script:{}", script_path.to_ascii_lowercase());
-        if let Some((_, existing)) = saved_resources.iter().find(|(k, _)| *k == key) {
-            return Some(html::decode_bytes_cp(existing, default_cp).0);
-        }
-        let bytes = read_local_file(cpu, &script_path).ok()?;
-        let decoded = html::decode_bytes_cp(&bytes, default_cp).0;
-        saved_resources.push((key, bytes));
-        Some(decoded)
-    });
-    for w in &doc.script_warnings {
-        cpu.bus.log_string(w);
-    }
-    doc.code_page = doc_cp;
-    doc.charset = doc_charset;
-
-    // Load any <frame src="..."> documents referenced by a <frameset>.
-    let mut frame_docs = HashMap::new();
-    let mut frame_urls: Vec<(String, String)> = Vec::new();
-    if let Some(fs) = render::find_frameset(&doc.nodes) {
-        let mut frame_entries = Vec::new();
-        collect_frame_srcs(&fs.children, &mut frame_entries);
-        for (fkey, fsrc) in frame_entries {
-            if frame_docs.contains_key(&fkey) || base_dir.is_empty() {
-                continue;
-            }
-            let furl = if fsrc.trim().is_empty() {
-                String::new()
-            } else {
-                resolve_url(url, &fsrc, default_cp)
-            };
-            let (fbytes, fdir, stored_url) = read_frame_page(cpu, &furl);
-            frame_urls.push((fkey.clone(), stored_url));
-            saved_resources.push((format!("frame:{fkey}"), fbytes.clone()));
-            let (ftext, fcp, fcs) = html::decode_bytes_cp(&fbytes, default_cp);
-            let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
-                let sp = resolve_local_path(&fdir, ssrc, default_cp);
-                let skey = format!("script:{}", sp.to_ascii_lowercase());
-                if let Some((_, existing)) = saved_resources.iter().find(|(k, _)| *k == skey) {
-                    return Some(html::decode_bytes_cp(existing, default_cp).0);
-                }
-                let sb = read_local_file(cpu, &sp).ok()?;
-                let sd = html::decode_bytes_cp(&sb, default_cp).0;
-                saved_resources.push((skey, sb));
-                Some(sd)
-            });
-            for w in &fdoc.script_warnings {
-                cpu.bus.log_string(w);
-            }
-            fdoc.code_page = fcp;
-            fdoc.charset = fcs;
-            // Preload frame images as well.
-            let mut frefs = Vec::new();
-            if let Some(bg) = &fdoc.body_background {
-                frefs.push(bg.clone());
-            }
-            collect_image_refs(&fdoc.nodes, &mut frefs);
-            for isrc in frefs {
-                let ikey = isrc.to_ascii_lowercase();
-                let rkey = format!("img:{ikey}");
-                if saved_resources.iter().any(|(k, _)| *k == rkey) {
-                    continue;
-                }
-                let ipath = resolve_local_path(&fdir, &isrc, default_cp);
-                if let Ok(ibytes) = read_local_file(cpu, &ipath) {
-                    saved_resources.push((rkey, ibytes));
-                }
-            }
-            frame_docs.insert(fkey, fdoc);
-        }
-    }
-
-    // Preload all referenced images in deterministic document order.
-    let mut images = HashMap::new();
-    if !base_dir.is_empty() {
-        let mut refs = Vec::new();
-        if let Some(bg) = &doc.body_background {
-            refs.push(bg.clone());
-        }
-        collect_image_refs(&doc.nodes, &mut refs);
-        for src in refs {
-            let key = src.to_ascii_lowercase();
-            if images.contains_key(&key) {
-                continue;
-            }
-            let img_path = resolve_local_path(&base_dir, &src, default_cp);
-            if let Ok(bytes) = read_local_file(cpu, &img_path) {
-                if let Some(decoded) = render::decode_image(&bytes) {
-                    images.insert(key.clone(), decoded);
-                }
-                saved_resources.push((format!("img:{key}"), bytes));
-            }
-        }
-    }
-    // Also decode any frame images recorded in saved_resources.
-    for (rkey, bytes) in &saved_resources {
-        if let Some(ikey) = rkey.strip_prefix("img:")
-            && !images.contains_key(ikey)
-            && let Some(decoded) = render::decode_image(bytes)
-        {
-            images.insert(ikey.to_string(), decoded);
-        }
-    }
+    let mut files = Vec::new();
+    let doc = read_page(cpu, &raw_html, &base_dir, default_cp, clock, &mut files);
+    let mut frames = Frames::default();
+    let targets = frames_of(&doc, url, default_cp);
+    load_frames(cpu, targets, default_cp, clock, &mut files, &mut frames);
+    let images = decode_images(&files);
 
     clear_owned_fonts(cpu, slot);
 
@@ -2740,13 +2597,146 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
         b.saved_base_dir = base_dir;
         b.saved_code_page = default_cp.number();
         b.saved_clock_ms = clock.epoch_ms;
-        b.saved_resources = saved_resources;
-        b.frame_urls = frame_urls;
+        b.saved_resources = files;
+        b.frame_urls = frames.urls;
         b.doc = Some(doc);
-        b.frame_docs = frame_docs;
+        b.frame_docs = frames.docs;
         b.images = images;
         b.layout = None;
         b.layout_width = 0;
+    }
+}
+
+/// A file that a page was made of: its key (`resource_key`) and its bytes.
+type Resource = (String, Vec<u8>);
+
+/// The key that a page's file is kept under: its kind (`script` or `img`,
+/// with the file's path, or `frame` or `clock`, with the frame's key),
+/// without case.
+fn resource_key(kind: &str, name: &str) -> String {
+    format!("{kind}:{}", name.to_ascii_lowercase())
+}
+
+/// The bytes of the file at `path`, read from the disk unless `resources`
+/// has them, and kept there.
+fn load_resource<'a>(
+    cpu: &mut Cpu,
+    resources: &'a mut Vec<Resource>,
+    kind: &str,
+    path: &str,
+) -> Option<&'a [u8]> {
+    let key = resource_key(kind, path);
+    let at = match resources.iter().position(|(k, _)| *k == key) {
+        Some(at) => at,
+        None => {
+            let bytes = read_local_file(cpu, path).ok()?;
+            resources.push((key, bytes));
+            resources.len() - 1
+        }
+    };
+    Some(resources[at].1.as_slice())
+}
+
+/// Parse a page whose relative addresses resolve against the folder `dir`,
+/// empty when the page isn't a file. `load` gives the bytes of the script at
+/// a path. The addresses of the page's pictures become their files' paths,
+/// so the same name in two folders stays two pictures.
+fn parse_page(
+    bytes: &[u8],
+    dir: &str,
+    cp: super::nls::CodePage,
+    clock: script::Clock,
+    mut load: impl FnMut(&str) -> Option<Vec<u8>>,
+) -> html::Document {
+    let (text, code_page, charset) = html::decode_bytes_cp(bytes, cp);
+    let mut scripts = Vec::new();
+    let mut doc = html::parse_with_clock(&text, clock, |src| {
+        if dir.is_empty() {
+            return None;
+        }
+        let path = resolve_local_path(dir, src, cp);
+        let script = load(&path)?;
+        let key = resource_key("script", &path);
+        if !scripts.contains(&key) {
+            scripts.push(key);
+        }
+        Some(html::decode_bytes_cp(&script, cp).0)
+    });
+    doc.code_page = code_page;
+    doc.charset = charset;
+    doc.scripts = scripts;
+    if !dir.is_empty() {
+        visit_image_refs(&mut doc, &mut |src: &mut String| {
+            *src = resolve_local_path(dir, src, cp);
+        });
+    }
+    doc
+}
+
+/// Parse a page as `parse_page` does, with its scripts and pictures read
+/// from the disk into `resources`.
+fn read_page(
+    cpu: &mut Cpu,
+    bytes: &[u8],
+    dir: &str,
+    cp: super::nls::CodePage,
+    clock: script::Clock,
+    resources: &mut Vec<Resource>,
+) -> html::Document {
+    let mut doc = parse_page(bytes, dir, cp, clock, |path| {
+        load_resource(cpu, resources, "script", path).map(<[u8]>::to_vec)
+    });
+    for w in &doc.script_warnings {
+        cpu.bus.log_string(w);
+    }
+    if !dir.is_empty() {
+        visit_image_refs(&mut doc, &mut |path: &mut String| {
+            load_resource(cpu, resources, "img", path);
+        });
+    }
+    doc
+}
+
+/// The pictures among `resources`, decoded, by path.
+fn decode_images(resources: &[Resource]) -> HashMap<String, render::DecodedImage> {
+    resources
+        .iter()
+        .filter_map(|(key, bytes)| {
+            let path = key.strip_prefix("img:")?;
+            Some((path.to_string(), render::decode_image(bytes)?))
+        })
+        .collect()
+}
+
+/// The pages that frames show, by the frame's key, and their addresses.
+#[derive(Default)]
+struct Frames {
+    docs: HashMap<String, html::Document>,
+    urls: Vec<(String, String)>,
+}
+
+/// Read the pages of `targets`, each a frame's key and the address to show
+/// in it, into `frames`. Where such a page is a frameset itself, its frames
+/// follow. A frame that `frames` has keeps its page.
+fn load_frames(
+    cpu: &mut Cpu,
+    targets: Vec<(String, String)>,
+    cp: super::nls::CodePage,
+    clock: script::Clock,
+    resources: &mut Vec<Resource>,
+    frames: &mut Frames,
+) {
+    let mut queue = VecDeque::from(targets);
+    while let Some((key, url)) = queue.pop_front() {
+        if frames.docs.contains_key(&key) || frames.docs.len() >= MAX_FRAMES {
+            continue;
+        }
+        let (bytes, dir, stored_url) = read_frame_page(cpu, &url);
+        let doc = read_page(cpu, &bytes, &dir, cp, clock, resources);
+        queue.extend(frames_of(&doc, &stored_url, cp));
+        resources.push((resource_key("frame", &key), bytes));
+        frames.urls.push((key.clone(), stored_url));
+        frames.docs.insert(key, doc);
     }
 }
 
@@ -2798,75 +2788,93 @@ fn read_frame_page(cpu: &mut Cpu, url: &str) -> (Vec<u8>, String, String) {
 /// Navigate a single frame inside a `<frameset>` without replacing the
 /// surrounding frameset.
 fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str) {
-    let default_cp = super::nls::ansi(cpu);
+    let cp = super::nls::ansi(cpu);
     let clock = emulated_clock(cpu);
-    let (raw_bytes, fdir, stored_url) = read_frame_page(cpu, resolved_url);
-    let mut extra_res: Vec<(String, Vec<u8>)> = Vec::new();
-    let (ftext, fcp, fcs) = html::decode_bytes_cp(&raw_bytes, default_cp);
-    let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
-        if fdir.is_empty() {
-            return None;
-        }
-        let sp = resolve_local_path(&fdir, ssrc, default_cp);
-        let skey = format!("script:{}", sp.to_ascii_lowercase());
-        if let Some((_, existing)) = extra_res.iter().find(|(k, _)| *k == skey) {
-            return Some(html::decode_bytes_cp(existing, default_cp).0);
-        }
-        let sb = read_local_file(cpu, &sp).ok()?;
-        let sd = html::decode_bytes_cp(&sb, default_cp).0;
-        extra_res.push((skey, sb));
-        Some(sd)
-    });
-    for w in &fdoc.script_warnings {
-        cpu.bus.log_string(w);
-    }
-    fdoc.code_page = fcp;
-    fdoc.charset = fcs;
-    let mut new_images = Vec::new();
-    if !fdir.is_empty() {
-        let mut frefs = Vec::new();
-        if let Some(bg) = &fdoc.body_background {
-            frefs.push(bg.clone());
-        }
-        collect_image_refs(&fdoc.nodes, &mut frefs);
-        for isrc in frefs {
-            let ikey = isrc.to_ascii_lowercase();
-            let ipath = resolve_local_path(&fdir, &isrc, default_cp);
-            if let Ok(ibytes) = read_local_file(cpu, &ipath) {
-                if let Some(dec) = render::decode_image(&ibytes) {
-                    new_images.push((ikey.clone(), dec));
-                }
-                extra_res.push((format!("img:{ikey}"), ibytes));
-            }
-        }
-    }
+    let key = dest_key.to_ascii_lowercase();
+    let Some(mut frames) = browser(cpu, slot).map(|b| {
+        let mut frames = Frames {
+            docs: std::mem::take(&mut b.frame_docs),
+            urls: std::mem::take(&mut b.frame_urls),
+        };
+        // Where the page that goes is a frameset, its frames go too.
+        frames.docs.remove(&key);
+        let shown = b
+            .doc
+            .as_ref()
+            .map(|doc| frames_shown(doc, &frames.docs))
+            .unwrap_or_default();
+        frames.docs.retain(|k, _| shown.contains(k));
+        frames.urls.retain(|(k, _)| shown.contains(k));
+        frames
+    }) else {
+        return;
+    };
+    // The page's files are read again, as the program may have changed them.
+    let mut fresh = Vec::new();
+    let targets = vec![(key, resolved_url.to_string())];
+    load_frames(cpu, targets, cp, clock, &mut fresh, &mut frames);
+    let images = decode_images(&fresh);
+    // The time these pages' scripts saw, for `rebuild_from_saved`: it is
+    // later than the one the frameset was read at.
+    let times: Vec<Resource> = fresh
+        .iter()
+        .filter_map(|(key, _)| key.strip_prefix("frame:"))
+        .map(|key| {
+            let ms = clock.epoch_ms.to_le_bytes().to_vec();
+            (resource_key("clock", key), ms)
+        })
+        .collect();
+    fresh.extend(times);
     if let Some(b) = browser(cpu, slot) {
-        let fkey = dest_key.to_ascii_lowercase();
-        let rkey = format!("frame:{fkey}");
-        if let Some(slot_res) = b.saved_resources.iter_mut().find(|(k, _)| *k == rkey) {
-            slot_res.1 = raw_bytes;
-        } else {
-            b.saved_resources.push((rkey, raw_bytes));
-        }
-        for (k, v) in extra_res {
-            if let Some(slot_res) = b.saved_resources.iter_mut().find(|(ek, _)| *ek == k) {
-                slot_res.1 = v;
+        b.frame_docs = frames.docs;
+        b.frame_urls = frames.urls;
+        b.images.extend(images);
+        for (key, bytes) in fresh {
+            if let Some(kept) = b.saved_resources.iter_mut().find(|(k, _)| *k == key) {
+                kept.1 = bytes;
             } else {
-                b.saved_resources.push((k, v));
+                b.saved_resources.push((key, bytes));
             }
         }
-        if let Some(entry) = b.frame_urls.iter_mut().find(|(k, _)| *k == fkey) {
-            entry.1 = stored_url;
-        } else {
-            b.frame_urls.push((fkey.clone(), stored_url));
-        }
-        for (k, img) in new_images {
-            b.images.insert(k, img);
-        }
-        b.frame_docs.insert(fkey, fdoc);
+        drop_unused_resources(b);
         b.layout = None;
         b.layout_width = 0;
     }
+}
+
+/// The keys of the frames that `doc` shows with the pages in `docs`, those
+/// in a frame's own frameset included. Frames without a page are left out.
+fn frames_shown(doc: &html::Document, docs: &HashMap<String, html::Document>) -> HashSet<String> {
+    let mut shown = HashSet::new();
+    let mut pages = vec![doc];
+    while let Some(page) = pages.pop() {
+        for (key, _) in frame_srcs(page) {
+            if let Some(page) = docs.get(&key)
+                && shown.insert(key)
+            {
+                pages.push(page);
+            }
+        }
+    }
+    shown
+}
+
+/// Drop the files and pictures that no page `b` shows uses any more.
+fn drop_unused_resources(b: &mut WebBrowser) {
+    let mut used: HashSet<String> = b
+        .frame_docs
+        .keys()
+        .flat_map(|key| [resource_key("frame", key), resource_key("clock", key)])
+        .collect();
+    for doc in b.doc.iter_mut().chain(b.frame_docs.values_mut()) {
+        used.extend(doc.scripts.iter().cloned());
+        visit_image_refs(doc, &mut |path: &mut String| {
+            used.insert(resource_key("img", path));
+        });
+    }
+    b.saved_resources.retain(|(key, _)| used.contains(key));
+    b.images
+        .retain(|path, _| used.contains(&resource_key("img", path)));
 }
 
 /// Rebuild `doc`, `frame_docs`, and `images` solely from persisted save-state
@@ -2886,60 +2894,27 @@ fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
         },
         None => return,
     };
-    let default_cp =
-        super::nls::CodePage::by_number(cp_num).unwrap_or_else(|| super::nls::ansi(cpu));
+    let cp = super::nls::CodePage::by_number(cp_num).unwrap_or_else(|| super::nls::ansi(cpu));
     let clock = clock_from_epoch_ms(clock_ms);
-    let find_res = |key: &str| -> Option<&[u8]> {
-        resources
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_slice())
+    let kept = |key: &str| -> Option<Vec<u8>> {
+        let (_, bytes) = resources.iter().find(|(k, _)| k == key)?;
+        Some(bytes.clone())
     };
-    let (text, doc_cp, doc_charset) = html::decode_bytes_cp(&raw_html, default_cp);
-    let mut doc = html::parse_with_clock(&text, clock, |src| {
-        if base_dir.is_empty() {
-            return None;
-        }
-        let sp = resolve_local_path(&base_dir, src, default_cp);
-        let key = format!("script:{}", sp.to_ascii_lowercase());
-        find_res(&key).map(|b| html::decode_bytes_cp(b, default_cp).0)
-    });
-    doc.code_page = doc_cp;
-    doc.charset = doc_charset;
-
+    let script = |path: &str| kept(&resource_key("script", path));
+    let doc = parse_page(&raw_html, &base_dir, cp, clock, script);
     let mut frame_docs = HashMap::new();
-    if let Some(fs) = render::find_frameset(&doc.nodes) {
-        let mut frame_entries = Vec::new();
-        collect_frame_srcs(&fs.children, &mut frame_entries);
-        for (fkey, fsrc) in frame_entries {
-            if let Some(fbytes) = find_res(&format!("frame:{fkey}")) {
-                let fpath = frame_urls
-                    .iter()
-                    .find(|(k, _)| *k == fkey)
-                    .map(|(_, u)| u.clone())
-                    .unwrap_or_else(|| resolve_local_path(&base_dir, &fsrc, default_cp));
-                let fdir = parent_dir(&fpath);
-                let (ftext, fcp, fcs) = html::decode_bytes_cp(fbytes, default_cp);
-                let mut fdoc = html::parse_with_clock(&ftext, clock, |ssrc| {
-                    let sp = resolve_local_path(&fdir, ssrc, default_cp);
-                    let skey = format!("script:{}", sp.to_ascii_lowercase());
-                    find_res(&skey).map(|b| html::decode_bytes_cp(b, default_cp).0)
+    for (key, url) in &frame_urls {
+        if let Some(bytes) = kept(&resource_key("frame", key)) {
+            let clock = kept(&resource_key("clock", key))
+                .and_then(|ms| ms.try_into().ok())
+                .map_or(clock, |ms: [u8; 8]| {
+                    clock_from_epoch_ms(i64::from_le_bytes(ms))
                 });
-                fdoc.code_page = fcp;
-                fdoc.charset = fcs;
-                frame_docs.insert(fkey, fdoc);
-            }
+            let frame = parse_page(&bytes, &parent_dir(url), cp, clock, script);
+            frame_docs.insert(key.clone(), frame);
         }
     }
-
-    let mut images = HashMap::new();
-    for (rkey, bytes) in &resources {
-        if let Some(ikey) = rkey.strip_prefix("img:")
-            && let Some(decoded) = render::decode_image(bytes)
-        {
-            images.insert(ikey.to_string(), decoded);
-        }
-    }
+    let images = decode_images(&resources);
 
     clear_owned_fonts(cpu, slot);
 
@@ -2992,6 +2967,28 @@ fn collect_frame_srcs(nodes: &[html::Node], out: &mut Vec<(String, String)>) {
     }
 }
 
+/// The key and `src` of each frame in the frameset that `doc` is, or none.
+fn frame_srcs(doc: &html::Document) -> Vec<(String, String)> {
+    let mut frames = Vec::new();
+    if let Some(fs) = render::find_frameset(&doc.nodes) {
+        collect_frame_srcs(&fs.children, &mut frames);
+    }
+    frames
+}
+
+/// The key of each frame in the frameset that `doc`, the page at `url`, is,
+/// and the address it shows, empty without one.
+fn frames_of(doc: &html::Document, url: &str, cp: super::nls::CodePage) -> Vec<(String, String)> {
+    let mut frames = frame_srcs(doc);
+    for (_, src) in &mut frames {
+        *src = match src.trim() {
+            "" => String::new(),
+            src => resolve_url(url, src, cp),
+        };
+    }
+    frames
+}
+
 /// Lay out either a `<frameset>` document or a normal HTML document.
 #[allow(clippy::too_many_arguments)]
 fn layout_browser_doc(
@@ -3020,12 +3017,41 @@ fn layout_browser_doc(
             Rect::sized(0, 0, vw.max(1), vh.max(1)),
             &mut combined,
             0,
+            &mut Vec::new(),
         );
         return combined;
     }
     render::layout_document(cpu, hdc, doc, images, fonts, vw)
 }
 
+/// The places in `area` that the frameset `fs` has for its frames, row by
+/// row (HTML 4.01, 16.2.1). Without `rows` or `cols` there is one of them.
+fn frame_rects(fs: &html::Element, area: Rect) -> impl Iterator<Item = Rect> {
+    let tracks = |attr: &str, start: i32, total: i32| -> Vec<(i32, i32)> {
+        let sizes = render::parse_frame_sizes(fs.attr(attr).unwrap_or("*"), total);
+        let mut next = start;
+        sizes
+            .into_iter()
+            .map(|size| {
+                let at = next;
+                next += size;
+                (at, size)
+            })
+            .collect()
+    };
+    let cols = tracks("cols", area.left, area.width());
+    let rows = tracks("rows", area.top, area.height());
+    // A page can name more places than it has frames, so each is made only
+    // when a frame asks for it.
+    rows.into_iter().flat_map(move |(top, h)| {
+        let cols = cols.clone();
+        cols.into_iter()
+            .map(move |(left, w)| Rect::sized(left, top, w, h))
+    })
+}
+
+/// Lay out the frames of `fs` in `area`. `open` holds the frames whose pages
+/// the frameset is in, outermost first: none shows inside itself.
 #[allow(clippy::too_many_arguments)]
 fn layout_frameset_rec(
     cpu: &mut Cpu,
@@ -3037,6 +3063,7 @@ fn layout_frameset_rec(
     area: Rect,
     out: &mut render::Layout,
     depth: usize,
+    open: &mut Vec<String>,
 ) {
     if depth > 8 {
         return;
@@ -3049,22 +3076,7 @@ fn layout_frameset_rec(
             _ => None,
         })
         .collect();
-    if children.is_empty() {
-        return;
-    }
-    let is_cols = fs.attr("cols").is_some();
-    let spec = fs.attr("cols").or_else(|| fs.attr("rows")).unwrap_or("*");
-    let total = if is_cols { area.width() } else { area.height() };
-    let sizes = render::parse_frame_sizes(spec, total);
-    let mut offset = 0i32;
-    for (i, child) in children.iter().enumerate() {
-        let sz = *sizes.get(i).unwrap_or(&total);
-        let sub_rect = if is_cols {
-            Rect::sized(area.left + offset, area.top, sz, area.height())
-        } else {
-            Rect::sized(area.left, area.top + offset, area.width(), sz)
-        };
-        offset += sz;
+    for (child, sub_rect) in children.into_iter().zip(frame_rects(fs, area)) {
         if child.tag == "frameset" {
             layout_frameset_rec(
                 cpu,
@@ -3076,9 +3088,11 @@ fn layout_frameset_rec(
                 sub_rect,
                 out,
                 depth + 1,
+                open,
             );
         } else if let Some(fkey) = frame_key_of(child)
             && let Some(fdoc) = frame_docs.get(&fkey)
+            && !open.contains(&fkey)
         {
             out.items.push(render::DrawItem::FillRect {
                 x: sub_rect.left,
@@ -3087,6 +3101,34 @@ fn layout_frameset_rec(
                 h: sub_rect.height(),
                 color: fdoc.body_bgcolor,
             });
+            if let Some(bg) = &fdoc.body_background {
+                out.items.push(render::DrawItem::TileImage {
+                    x: sub_rect.left,
+                    y: sub_rect.top,
+                    w: sub_rect.width(),
+                    h: sub_rect.height(),
+                    src: bg.clone(),
+                });
+            }
+            if let Some(nested) = render::find_frameset(&fdoc.nodes) {
+                if open.len() < MAX_FRAME_PAGES {
+                    open.push(fkey);
+                    layout_frameset_rec(
+                        cpu,
+                        hdc,
+                        nested,
+                        frame_docs,
+                        images,
+                        fonts,
+                        sub_rect,
+                        out,
+                        depth + 1,
+                        open,
+                    );
+                    open.pop();
+                }
+                continue;
+            }
             let sub_layout =
                 render::layout_document(cpu, hdc, fdoc, images, fonts, sub_rect.width());
             let shifted = render::shift_layout(&sub_layout, sub_rect.left, sub_rect.top, &fkey);
@@ -3151,23 +3193,26 @@ fn ensure_layout(cpu: &mut Cpu, slot: usize, hwnd: u32) {
     user32::paint::release_dc(cpu, &[hwnd, hdc]);
 }
 
-fn collect_image_refs(nodes: &[html::Node], out: &mut Vec<String>) {
-    for n in nodes {
-        if let html::Node::Element(el) = n {
-            if el.tag == "img"
-                && let Some(src) = el.attr("src")
-                && !src.is_empty()
-            {
-                out.push(src.to_string());
+/// Give each address of a picture in `doc` to `visit`, in document order.
+fn visit_image_refs(doc: &mut html::Document, visit: &mut impl FnMut(&mut String)) {
+    fn visit_nodes(nodes: &mut [html::Node], visit: &mut impl FnMut(&mut String)) {
+        for n in nodes {
+            if let html::Node::Element(el) = n {
+                let img = el.tag == "img";
+                for (name, value) in &mut el.attrs {
+                    let picture = name == "background" || (img && name == "src");
+                    if picture && !value.is_empty() {
+                        visit(value);
+                    }
+                }
+                visit_nodes(&mut el.children, visit);
             }
-            if let Some(bg) = el.attr("background")
-                && !bg.is_empty()
-            {
-                out.push(bg.to_string());
-            }
-            collect_image_refs(&el.children, out);
         }
     }
+    if let Some(bg) = &mut doc.body_background {
+        visit(bg);
+    }
+    visit_nodes(&mut doc.nodes, visit);
 }
 
 fn escape_html(s: &str) -> String {
@@ -3196,11 +3241,10 @@ pub(crate) fn resolve_url(base_url: &str, href: &str, cp: super::nls::CodePage) 
     }
     let (no_frag, frag) = split_fragment(trimmed);
     if no_frag.is_empty() {
+        // `#` alone stays in the address: it goes to the top of the page
+        // that is open, where the address without it would reload it.
         let (base_doc, _) = split_fragment(base_url);
-        return match frag {
-            Some(f) => format!("{base_doc}#{f}"),
-            None => base_url.to_string(),
-        };
+        return format!("{base_doc}#{}", frag.unwrap_or_default());
     }
     let base_win = url_to_win_path(base_url, cp);
     let dir = parent_dir(&base_win);
@@ -3626,22 +3670,23 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                         if has_dest {
                             let (new_doc, new_frag) = split_fragment(&resolved);
                             let (cur_doc, _) = split_fragment(&frame_base);
-                            if dest_key == source_frame
-                                && new_doc.eq_ignore_ascii_case(cur_doc)
-                                && let Some(frag) = new_frag
-                            {
-                                if let Some(b) = browser(cpu, slot) {
-                                    b.pending_anchor = Some(frag.to_string());
-                                }
-                                ensure_layout(cpu, slot, hwnd);
-                                return task::start(
-                                    cpu,
-                                    task::SHDOCVW,
-                                    vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1, 1],
-                                    128,
-                                );
+                            let jump = dest_key == source_frame
+                                && resolved.contains('#')
+                                && new_doc.eq_ignore_ascii_case(cur_doc);
+                            let anchor = new_frag.map(String::from);
+                            if !jump {
+                                navigate_frame(cpu, slot, &dest_key, &resolved);
                             }
-                            navigate_frame(cpu, slot, &dest_key, &resolved);
+                            if let Some(b) = browser(cpu, slot) {
+                                // A new page starts at its top, and so does
+                                // a jump to `#`.
+                                if !jump || anchor.is_none() {
+                                    b.scroll_x = 0;
+                                    b.scroll_y = 0;
+                                }
+                                b.pending_anchor = anchor;
+                            }
+                            ensure_layout(cpu, slot, hwnd);
                             return task::start(
                                 cpu,
                                 task::SHDOCVW,
@@ -4976,9 +5021,245 @@ mod tests {
         assert_eq!(wb_dispid_by_name("Navigate"), Some(104));
         assert_eq!(wb_dispid_by_name("Navigate2"), Some(500));
         assert_eq!(wb_dispid_by_name("GoBack"), Some(100));
+        assert_eq!(wb_dispid_by_name("Refresh"), Some(-550));
+        assert_eq!(wb_dispid_by_name("Refresh2"), Some(105));
+        assert_eq!(wb_dispid_by_name("Stop"), Some(106));
         assert_eq!(wb_dispid_by_name("LocationURL"), Some(211));
         assert_eq!(wb_dispid_by_name("ReadyState"), Some(-525));
         assert_eq!(wb_dispid_by_name("ExecWB"), Some(502));
         assert_eq!(wb_dispid_by_name("NoSuchMember"), None);
+    }
+
+    /// The values that fixtures/probe-webbrowser/jscript-dates.js gets from
+    /// the real JScript.
+    #[test]
+    fn script_dates_match_jscript() {
+        for (code, value) in [
+            ("new Date(1899, 5, 1).getYear()", "1899"),
+            ("new Date(1900, 5, 1).getYear()", "0"),
+            ("new Date(1998, 5, 1).getYear()", "98"),
+            ("new Date(1999, 11, 31).getYear()", "99"),
+            ("new Date(2001, 5, 1).getYear()", "2001"),
+            ("new Date(98, 0, 1).getFullYear()", "1998"),
+            ("new Date(2001, 2, 0).getDate()", "28"),
+            ("new Date('December 24, 2001 18:30:00').getHours()", "18"),
+            ("new Date('24 Dec 2001').getDate()", "24"),
+            ("new Date('12/24/2001 6:30 PM').getHours()", "18"),
+            ("new Date('12/24/98').getFullYear()", "1998"),
+            ("new Date('12-24-2001').getDate()", "24"),
+            ("new Date('2001/12/24').getDate()", "24"),
+            ("new Date('2001-12-24').getDate()", "NaN"),
+            ("new Date('bad').getDate()", "NaN"),
+        ] {
+            let mut engine = script::Engine::new();
+            let out = engine.eval(&format!("document.write({code});"));
+            assert_eq!(out, value, "{code}");
+        }
+    }
+
+    #[test]
+    fn script_decodes_hex_escapes() {
+        let mut engine = script::Engine::new();
+        let out = engine.eval(r"document.write('Gr\u00fcn \xDF \xg');");
+        assert_eq!(out, "Gr\u{fc}n \u{df} xg");
+    }
+
+    #[test]
+    fn script_throw_ends_the_statement_that_called() {
+        let mut engine = script::Engine::new();
+        let out = engine.eval(
+            "var n = 1, s = 'a';\
+             function fail() { document.write('1'); throw 'bad'; }\
+             function call() { document.write('0' + fail()); document.write('no'); }\
+             try { n += call(); document.write('no'); } catch (e) { document.write(e + n); }\
+             n += 2, s += 'b';\
+             document.write((0, n) + s);",
+        );
+        assert_eq!(out, "1bad13ab");
+    }
+
+    #[test]
+    fn script_refuses_a_member_chain_too_long_to_drop() {
+        // Each link is a box in the one before: this many overflowed the
+        // host stack when the tree was dropped.
+        let mut engine = script::Engine::new();
+        let chain = format!("var a = b{};", ".c".repeat(200_000));
+        assert_eq!(engine.eval(&chain), "");
+        assert!(!engine.warnings.is_empty());
+    }
+
+    #[test]
+    fn script_arrays_and_joins_count_against_the_step_limit() {
+        // Without a limit this loop takes gigabytes of memory.
+        let mut engine = script::Engine::new();
+        let out = engine.eval(
+            "var a = [], n = 0;\
+             for (var i = 0; i < 16384; i++) { a[i] = new Array(16384); n = i; }\
+             document.write('no');",
+        );
+        assert_eq!(out, "");
+        // A separator counts towards a string's longest length.
+        let mut engine = script::Engine::new();
+        let out = engine.eval(
+            "var s = 'x'; for (var i = 0; i < 19; i++) { s += s; }\
+             document.write(new Array(16384).join(s).length);",
+        );
+        assert_eq!(out, "1048576");
+    }
+
+    #[test]
+    fn frame_sizes_fill_the_window() {
+        for (spec, total, sizes) in [
+            ("150,*", 640, vec![150, 490]),
+            ("*,*,*", 640, vec![213, 213, 214]),
+            ("20%,80%", 640, vec![128, 512]),
+            ("100,300", 800, vec![200, 600]),
+            ("300,300,*", 400, vec![200, 200, 1]),
+        ] {
+            assert_eq!(render::parse_frame_sizes(spec, total), sizes, "{spec}");
+        }
+    }
+
+    #[test]
+    fn a_frameset_with_rows_and_columns_is_a_grid() {
+        let places = |attrs: &str| {
+            let doc = html::parse(&format!("<frameset {attrs}></frameset>"), |_| None);
+            let fs = render::find_frameset(&doc.nodes).unwrap();
+            frame_rects(fs, Rect::sized(0, 0, 640, 480))
+                .map(|r| (r.left, r.top, r.width(), r.height()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            places("rows=80,* cols=*"),
+            [(0, 0, 640, 80), (0, 80, 640, 400)]
+        );
+        assert_eq!(
+            places("rows=*,* cols=100,*"),
+            [
+                (0, 0, 100, 240),
+                (100, 0, 540, 240),
+                (0, 240, 100, 240),
+                (100, 240, 540, 240)
+            ]
+        );
+    }
+
+    #[test]
+    fn iso_8859_2_letters_are_not_read_as_windows_1250() {
+        let mut page = b"<meta charset=iso-8859-2>".to_vec();
+        page.extend_from_slice(&[0xB1, 0xB6, 0xB9, 0xA9, 0xE9]);
+        let (text, cp, _) = html::decode_bytes_cp(&page, crate::win32::nls::CodePage::WESTERN);
+        assert!(
+            text.ends_with(">\u{105}\u{15b}\u{161}\u{160}\u{e9}"),
+            "{text}"
+        );
+        assert_eq!(cp, 1250);
+    }
+
+    #[test]
+    fn script_reads_numbers_with_a_point_first_or_an_exponent() {
+        let mut engine = script::Engine::new();
+        let out = engine.eval("document.write(.5 + 1.5 + ' ' + 1e3 + ' ' + 2.5E-1 + ' ' + 5.);");
+        assert_eq!(out, "2 1000 0.25 5");
+    }
+
+    #[test]
+    fn script_runs_constructors_and_names_array_entries() {
+        let mut engine = script::Engine::new();
+        let out = engine.eval(
+            "function Link(name, url) { this.name = name; this.url = url; this.show = show; }\
+             function show() { document.write('[' + this.name + ' ' + this.url + ']'); }\
+             var links = new Array(new Link('A', 'a.htm'), new Link('B', 'b.htm'));\
+             for (var i = 0; i < links.length; i++) links[i].show();\
+             var by = new Array(); by['home'] = 'h'; by.next = 'n'; by['1'] = 'x';\
+             document.write(by.home + by['next'] + by[1] + by.length);",
+        );
+        assert_eq!(out, "[A a.htm][B b.htm]hnx2");
+    }
+
+    #[test]
+    fn script_dates_take_their_arguments() {
+        let mut engine = script::Engine::new();
+        let out = engine.eval(
+            "var a = new Date(2001, 11, 24), b = new Date('December 25, 2001 06:00 PM');\
+             document.write((b - a) / 3600000 + ' ' + a.getDay() + ' ' + b.getHours());\
+             var c = new Date(99, 12, 1), d = new Date(1999, 0, 1), e = new Date('x');\
+             document.write(' ' + c.getYear() + ' ' + d.getYear() + ' ' + e.getTime());",
+        );
+        assert_eq!(out, "42 1 18 2000 99 NaN");
+    }
+
+    #[test]
+    fn a_page_names_its_pictures_by_path() {
+        use crate::win32::nls::CodePage;
+        let mut doc = parse_page(
+            b"<base target=Main><body background=bg.gif><img src=../pics/a.gif></body>",
+            "C:\\Game\\menu",
+            CodePage::WESTERN,
+            script::Clock::default(),
+            |_| None,
+        );
+        let mut paths = Vec::new();
+        visit_image_refs(&mut doc, &mut |path: &mut String| paths.push(path.clone()));
+        assert_eq!(paths, ["C:\\Game\\menu\\bg.gif", "C:\\Game\\pics\\a.gif"]);
+        assert_eq!(doc.base_target, "Main");
+    }
+
+    #[test]
+    fn a_frameset_in_a_frame_has_its_own_frames() {
+        use crate::win32::nls::CodePage;
+        let page = |source: &str| html::parse(source, |_| None);
+        let outer = page(
+            "<frameset cols=*,*><frame src=menu.htm name=menu>\
+             <frame src=in/set.htm name=main></frameset>",
+        );
+        let frames = frames_of(&outer, "C:\\Game\\index.htm", CodePage::WESTERN);
+        let frames: Vec<_> = frames
+            .iter()
+            .map(|(k, u)| (k.as_str(), u.as_str()))
+            .collect();
+        assert_eq!(
+            frames,
+            [
+                ("menu", "C:\\Game\\menu.htm"),
+                ("main", "C:\\Game\\in\\set.htm")
+            ]
+        );
+        // `old` is left from a page that `main` showed before.
+        let docs = HashMap::from([
+            ("menu".to_string(), page("Menu")),
+            (
+                "main".to_string(),
+                page("<frameset rows=*><frame src=low.htm name=low></frameset>"),
+            ),
+            ("low".to_string(), page("Low")),
+            ("old".to_string(), page("Old")),
+        ]);
+        let shown = frames_shown(&outer, &docs);
+        let want = ["menu", "main", "low"].map(String::from);
+        assert_eq!(shown, HashSet::from(want));
+    }
+
+    #[test]
+    fn a_jump_within_a_page_is_an_entry_of_the_history() {
+        use crate::win32::nls::CodePage;
+        // `#` goes to the top of the page: without it the page reloads.
+        assert_eq!(
+            resolve_url("C:\\a.htm#x", "#", CodePage::WESTERN),
+            "C:\\a.htm#"
+        );
+        let mut b = WebBrowser::default();
+        for url in ["C:\\p.htm", "C:\\a.htm", "C:\\a.htm#x"] {
+            b.url = url.to_string();
+            record_history(&mut b, true, None);
+        }
+        assert_eq!((b.history.len(), b.history_pos), (3, 2));
+        record_history(&mut b, false, Some(1));
+        assert_eq!(b.history_pos, 1);
+        // A new page takes the place of what GoForward would go to.
+        b.url = "C:\\b.htm".to_string();
+        record_history(&mut b, true, None);
+        assert_eq!(b.history, ["C:\\p.htm", "C:\\a.htm", "C:\\b.htm"]);
+        assert_eq!(b.history_pos, 2);
     }
 }

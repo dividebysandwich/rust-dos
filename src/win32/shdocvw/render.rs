@@ -130,7 +130,9 @@ pub fn decode_image(bytes: &[u8]) -> Option<DecodedImage> {
     // JPEG
     if bytes.starts_with(&[0xFF, 0xD8]) {
         let mut dec = jpeg_decoder::Decoder::new(bytes);
-        let pixels = dec.decode().ok()?;
+        // The header gives the size, so a small file can't make the decoder
+        // take gigabytes.
+        dec.read_info().ok()?;
         let info = dec.info()?;
         let w = info.width as i32;
         let h = info.height as i32;
@@ -138,6 +140,7 @@ pub fn decode_image(bytes: &[u8]) -> Option<DecodedImage> {
         if w <= 0 || h <= 0 || cap > 64 * 1024 * 1024 {
             return None;
         }
+        let pixels = dec.decode().ok()?;
         let mut rgba = Vec::with_capacity(cap);
         match info.pixel_format {
             jpeg_decoder::PixelFormat::RGB24 => {
@@ -381,6 +384,150 @@ enum VAlign {
     Bottom,
 }
 
+/// How far a list's items are from its left edge.
+const LIST_INDENT: i32 = 24;
+
+/// How far a quote is from both edges, and a definition from the left one.
+const QUOTE_INDENT: i32 = 32;
+
+/// The space between a picture or table at the side and the text beside it.
+const FLOAT_GAP: i32 = 4;
+
+/// `style` as the element `el` changes it for what it holds.
+fn child_style(el: &Element, style: &Style) -> Style {
+    let mut child = style.clone();
+    match el.tag.as_str() {
+        "p" | "div" => {
+            if let Some(a) = el.attr("align") {
+                child.align = parse_halign(a, child.align);
+            }
+        }
+        "center" => child.align = HAlign::Center,
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+            child.font.bold = true;
+            child.font.px = match el.tag.as_str() {
+                "h1" => 28,
+                "h2" => 22,
+                "h3" => 18,
+                "h4" => 16,
+                "h5" => 13,
+                _ => 11,
+            };
+        }
+        "b" | "strong" => child.font.bold = true,
+        "i" | "em" => child.font.italic = true,
+        "u" => child.font.underline = true,
+        "font" => {
+            if let Some(face) = el.attr("face") {
+                child.font.face = map_face(face);
+            }
+            if let Some(sz) = el.attr("size") {
+                child.font.px = html_font_px(sz, child.font.px);
+            }
+            if let Some(c) = el.attr("color").and_then(parse_color) {
+                child.color = c;
+            }
+        }
+        "a" => {
+            if let Some(href) = el.attr("href") {
+                let target = el.attr("target").unwrap_or("").to_string();
+                child.link = Some((href.to_string(), target));
+                child.color = style.link_color;
+                child.font.underline |= style.link_underline;
+            }
+        }
+        "pre" => {
+            child.font.face = "Courier New".to_string();
+            child.pre = true;
+        }
+        _ => {}
+    }
+    child
+}
+
+/// The style that the cell `cell` of a table in `style` starts with.
+fn style_in_cell(cell: &Element, style: &Style) -> Style {
+    let mut inner = style.clone();
+    inner.pre = false;
+    inner.align = cell
+        .attr("align")
+        .map_or(HAlign::Left, |a| parse_halign(a, HAlign::Left));
+    inner.font.bold |= cell.tag == "th";
+    inner
+}
+
+/// The side of the line that a picture stands at, text flowing beside it.
+fn float_side(img: &Element) -> Option<HAlign> {
+    let align = img.attr("align")?;
+    match parse_halign(align, HAlign::Center) {
+        HAlign::Center => None,
+        side => Some(side),
+    }
+}
+
+/// The widths that what a cell holds needs, as `measure_nodes` adds it up.
+#[derive(Default)]
+struct CellWidth {
+    /// The widest piece that can't be broken.
+    min: i32,
+    /// The widest line, broken only where the page breaks it.
+    pref: i32,
+    /// The line so far, without the indent.
+    line: i32,
+    /// What lists and quotes take from the width.
+    indent: i32,
+    /// If a space comes before the next piece in the line.
+    gap: bool,
+    /// The column of the next character in a line of `<pre>`.
+    pre_col: usize,
+}
+
+impl CellWidth {
+    /// Add a piece to the line, with a space `space` wide where one is due.
+    fn add(&mut self, w: i32, space: i32) {
+        if self.gap && self.line > 0 {
+            self.line = self.line.saturating_add(space);
+        }
+        self.gap = false;
+        self.line = self.line.saturating_add(w);
+        self.need(w, self.line);
+    }
+
+    fn need(&mut self, min: i32, pref: i32) {
+        self.min = self.min.max(min.saturating_add(self.indent));
+        self.pref = self.pref.max(pref.saturating_add(self.indent));
+    }
+
+    fn end_line(&mut self) {
+        self.line = 0;
+        self.gap = false;
+        self.pre_col = 0;
+    }
+}
+
+/// The text of `<pre>` with `\n` at each line's end.
+fn pre_text(raw: &str) -> String {
+    raw.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// A piece of a line in `<pre>` as it is drawn: a tab takes the spaces up to
+/// the next of the stops at every eighth column (HTML 4.01, 9.3.4). `col` is
+/// the column where it starts, and then the one where it ends.
+fn expand_tabs(line: &str, col: &mut usize) -> String {
+    let mut out = String::with_capacity(line.len());
+    for ch in line.chars() {
+        if ch == '\t' {
+            let spaces = 8 - *col % 8;
+            out.extend(std::iter::repeat_n(' ', spaces));
+            *col += spaces;
+        } else {
+            out.push(if ch == '\u{00A0}' { ' ' } else { ch });
+            *col += 1;
+        }
+    }
+    out
+}
+
 #[derive(Clone)]
 struct Style {
     font: FontSpec,
@@ -389,6 +536,8 @@ struct Style {
     link: Option<(String, String)>,
     link_color: u32,
     link_underline: bool,
+    /// In `<pre>`: spaces and line breaks count, and no line wraps.
+    pre: bool,
 }
 
 #[derive(Clone)]
@@ -437,6 +586,8 @@ struct FlowBuilder<'a> {
     line_align: HAlign,
     pending_space: bool,
     list_stack: Vec<Option<usize>>,
+    /// The column of the next character in a line of `<pre>`.
+    pre_col: usize,
 }
 
 impl<'a> FlowBuilder<'a> {
@@ -471,6 +622,7 @@ impl<'a> FlowBuilder<'a> {
             line_align: HAlign::Left,
             pending_space: false,
             list_stack: Vec::new(),
+            pre_col: 0,
         }
     }
 
@@ -480,9 +632,9 @@ impl<'a> FlowBuilder<'a> {
         for f in &self.floats {
             if y < f.bottom {
                 if f.right {
-                    right -= f.width + 4;
+                    right -= f.width + FLOAT_GAP;
                 } else {
-                    left += f.width + 4;
+                    left += f.width + FLOAT_GAP;
                 }
             }
         }
@@ -490,6 +642,7 @@ impl<'a> FlowBuilder<'a> {
     }
 
     fn flush_line(&mut self, blank_height: Option<i32>) {
+        self.pre_col = 0;
         if self.line.is_empty() {
             if let Some(bh) = blank_height {
                 self.y += bh;
@@ -599,6 +752,10 @@ impl<'a> FlowBuilder<'a> {
     }
 
     fn emit_text(&mut self, raw: &str, style: &Style) {
+        if style.pre {
+            self.emit_pre_text(raw, style);
+            return;
+        }
         // Collapse ASCII whitespace while preserving `\u{00A0}` (nbsp) as a
         // visible space.
         let mut word = String::new();
@@ -664,74 +821,38 @@ impl<'a> FlowBuilder<'a> {
         self.line_h = self.line_h.max(th);
     }
 
-    fn emit_pre_nodes(&mut self, nodes: &[Node], style: &Style) {
-        for node in nodes {
-            match node {
-                Node::Text(raw) => {
-                    let text = raw.replace("\r\n", "\n").replace('\r', "\n");
-                    let parts: Vec<&str> = text.split('\n').collect();
-                    for (idx, part) in parts.iter().enumerate() {
-                        if !part.is_empty() {
-                            let s = part.replace('\u{00A0}', " ");
-                            let (tw, th) = measure_text(
-                                self.cpu,
-                                self.hdc,
-                                self.fonts,
-                                &style.font,
-                                &s,
-                                self.code_page,
-                            );
-                            if self.line.is_empty() {
-                                self.line_align = style.align;
-                            }
-                            self.line.push(LineAtom::Text {
-                                text: s,
-                                font: style.font.clone(),
-                                color: style.color,
-                                w: tw,
-                                h: th,
-                                link: style.link.clone(),
-                            });
-                            self.line_w += tw;
-                            self.line_h = self.line_h.max(th);
-                        }
-                        if idx + 1 < parts.len() {
-                            self.flush_line(Some(style.font.px + 3));
-                        }
-                    }
-                }
-                Node::Element(el) => match el.tag.as_str() {
-                    "b" | "strong" => {
-                        let mut c = style.clone();
-                        c.font.bold = true;
-                        self.emit_pre_nodes(&el.children, &c);
-                    }
-                    "i" | "em" => {
-                        let mut c = style.clone();
-                        c.font.italic = true;
-                        self.emit_pre_nodes(&el.children, &c);
-                    }
-                    "a" => {
-                        let mut c = style.clone();
-                        if let Some(name) = el.attr("name")
-                            && !name.is_empty()
-                        {
-                            self.anchors.push((name.to_string(), self.y));
-                        }
-                        if let Some(href) = el.attr("href") {
-                            let target = el.attr("target").unwrap_or("").to_string();
-                            c.link = Some((href.to_string(), target));
-                            c.color = style.link_color;
-                            if style.link_underline {
-                                c.font.underline = true;
-                            }
-                        }
-                        self.emit_pre_nodes(&el.children, &c);
-                    }
-                    "br" => self.flush_line(Some(style.font.px + 3)),
-                    _ => self.emit_pre_nodes(&el.children, style),
-                },
+    /// Text in `<pre>`, where each space and line break counts and no line
+    /// wraps.
+    fn emit_pre_text(&mut self, raw: &str, style: &Style) {
+        for (i, line) in pre_text(raw).split('\n').enumerate() {
+            if i > 0 {
+                self.flush_line(Some(style.font.px + 3));
             }
+            let text = expand_tabs(line, &mut self.pre_col);
+            if text.is_empty() {
+                continue;
+            }
+            let (w, h) = measure_text(
+                self.cpu,
+                self.hdc,
+                self.fonts,
+                &style.font,
+                &text,
+                self.code_page,
+            );
+            if self.line.is_empty() {
+                self.line_align = style.align;
+            }
+            self.line.push(LineAtom::Text {
+                text,
+                font: style.font.clone(),
+                color: style.color,
+                w,
+                h,
+                link: style.link.clone(),
+            });
+            self.line_w += w;
+            self.line_h = self.line_h.max(h);
         }
     }
 
@@ -775,75 +896,22 @@ impl<'a> FlowBuilder<'a> {
             }
             "p" => {
                 self.flush_line(None);
-                let mut child = style.clone();
-                if let Some(a) = el.attr("align") {
-                    child.align = parse_halign(a, child.align);
-                }
                 self.y += 6;
-                self.emit_nodes(&el.children, &child);
+                self.emit_nodes(&el.children, &child_style(el, style));
                 self.flush_line(None);
                 self.y += 6;
             }
-            "div" => {
+            "div" | "center" => {
                 self.flush_line(None);
-                let mut child = style.clone();
-                if let Some(a) = el.attr("align") {
-                    child.align = parse_halign(a, child.align);
-                }
-                self.emit_nodes(&el.children, &child);
-                self.flush_line(None);
-            }
-            "center" => {
-                self.flush_line(None);
-                let mut child = style.clone();
-                child.align = HAlign::Center;
-                self.emit_nodes(&el.children, &child);
+                self.emit_nodes(&el.children, &child_style(el, style));
                 self.flush_line(None);
             }
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 self.flush_line(None);
-                let mut child = style.clone();
-                child.font.bold = true;
-                child.font.px = match el.tag.as_str() {
-                    "h1" => 28,
-                    "h2" => 22,
-                    "h3" => 18,
-                    "h4" => 16,
-                    "h5" => 13,
-                    _ => 11,
-                };
                 self.y += 6;
-                self.emit_nodes(&el.children, &child);
+                self.emit_nodes(&el.children, &child_style(el, style));
                 self.flush_line(None);
                 self.y += 4;
-            }
-            "b" | "strong" => {
-                let mut child = style.clone();
-                child.font.bold = true;
-                self.emit_nodes(&el.children, &child);
-            }
-            "i" | "em" => {
-                let mut child = style.clone();
-                child.font.italic = true;
-                self.emit_nodes(&el.children, &child);
-            }
-            "u" => {
-                let mut child = style.clone();
-                child.font.underline = true;
-                self.emit_nodes(&el.children, &child);
-            }
-            "font" => {
-                let mut child = style.clone();
-                if let Some(face) = el.attr("face") {
-                    child.font.face = map_face(face);
-                }
-                if let Some(sz) = el.attr("size") {
-                    child.font.px = html_font_px(sz, child.font.px);
-                }
-                if let Some(c) = el.attr("color").and_then(parse_color) {
-                    child.color = c;
-                }
-                self.emit_nodes(&el.children, &child);
             }
             "a" => {
                 if let Some(name) = el.attr("name")
@@ -851,43 +919,14 @@ impl<'a> FlowBuilder<'a> {
                 {
                     self.anchors.push((name.to_string(), self.y));
                 }
-                let mut child = style.clone();
-                if let Some(href) = el.attr("href") {
-                    let target = el.attr("target").unwrap_or("").to_string();
-                    child.link = Some((href.to_string(), target));
-                    child.color = style.link_color;
-                    if style.link_underline {
-                        child.font.underline = true;
-                    }
-                }
-                self.emit_nodes(&el.children, &child);
+                self.emit_nodes(&el.children, &child_style(el, style));
             }
             "img" => {
                 let src = el.attr("src").unwrap_or("").to_string();
-                let natural = self.images.get(&src.to_ascii_lowercase());
                 let (_, avail_now) = self.bounds_at(self.y);
-                let attr_w = parse_width(el.attr("width"), avail_now);
-                let attr_h = el.attr_i32("height").map(|v| v.clamp(1, 16_384));
-                let (w, h) = match (attr_w, attr_h, natural) {
-                    (Some(w), Some(h), _) => (w.max(1), h.max(1)),
-                    (Some(w), None, Some(nat)) if nat.width > 0 => {
-                        let scaled = ((w as i64 * nat.height as i64) / nat.width as i64)
-                            .clamp(1, 16_384) as i32;
-                        (w.max(1), scaled)
-                    }
-                    (None, Some(h), Some(nat)) if nat.height > 0 => {
-                        let scaled = ((h as i64 * nat.width as i64) / nat.height as i64)
-                            .clamp(1, 16_384) as i32;
-                        (scaled, h.max(1))
-                    }
-                    (Some(w), None, _) => (w.max(1), 16),
-                    (None, Some(h), _) => (16, h.max(1)),
-                    (None, None, Some(nat)) => (nat.width.max(1), nat.height.max(1)),
-                    (None, None, None) => (16, 16),
-                };
-                let align_attr = el.attr("align").unwrap_or("").to_ascii_lowercase();
-                if align_attr == "left" || align_attr == "right" {
-                    let is_right = align_attr == "right";
+                let (w, h) = self.image_size(el, parse_width(el.attr("width"), avail_now));
+                if let Some(side) = float_side(el) {
+                    let is_right = side == HAlign::Right;
                     let (left, avail) = self.bounds_at(self.y);
                     let ix = if is_right { left + avail - w } else { left };
                     self.items.push(DrawItem::Image {
@@ -929,7 +968,8 @@ impl<'a> FlowBuilder<'a> {
                 } else {
                     0
                 };
-                if !self.line.is_empty() && self.line_w + space_w + w > avail {
+                let full = self.line_w + space_w + w > avail;
+                if !self.line.is_empty() && full && !style.pre {
                     self.flush_line(None);
                 }
                 if self.line.is_empty() {
@@ -948,6 +988,7 @@ impl<'a> FlowBuilder<'a> {
                     self.line_w += sw;
                 }
                 self.pending_space = false;
+                let align_attr = el.attr("align").unwrap_or("").to_ascii_lowercase();
                 let absmiddle = align_attr == "absmiddle" || align_attr == "middle";
                 self.line.push(LineAtom::Image {
                     src,
@@ -962,9 +1003,7 @@ impl<'a> FlowBuilder<'a> {
             "pre" => {
                 self.flush_line(None);
                 self.y += 4;
-                let mut child = style.clone();
-                child.font.face = "Courier New".to_string();
-                self.emit_pre_nodes(&el.children, &child);
+                self.emit_nodes(&el.children, &child_style(el, style));
                 self.flush_line(None);
                 self.y += 4;
             }
@@ -973,8 +1012,8 @@ impl<'a> FlowBuilder<'a> {
                 self.y += 6;
                 let prev_x = self.origin_x;
                 let prev_w = self.base_width;
-                self.origin_x += 32;
-                self.base_width = (self.base_width - 64).max(32);
+                self.origin_x += QUOTE_INDENT;
+                self.base_width = (self.base_width - QUOTE_INDENT * 2).max(32);
                 self.emit_nodes(&el.children, style);
                 self.flush_line(None);
                 self.origin_x = prev_x;
@@ -997,8 +1036,8 @@ impl<'a> FlowBuilder<'a> {
                 self.flush_line(None);
                 let prev_x = self.origin_x;
                 let prev_w = self.base_width;
-                self.origin_x += 32;
-                self.base_width = (self.base_width - 32).max(32);
+                self.origin_x += QUOTE_INDENT;
+                self.base_width = (self.base_width - QUOTE_INDENT).max(32);
                 self.emit_nodes(&el.children, style);
                 self.flush_line(None);
                 self.origin_x = prev_x;
@@ -1009,8 +1048,8 @@ impl<'a> FlowBuilder<'a> {
                 self.y += 4;
                 let prev_x = self.origin_x;
                 let prev_w = self.base_width;
-                self.origin_x += 24;
-                self.base_width = (self.base_width - 24).max(32);
+                self.origin_x += LIST_INDENT;
+                self.base_width = (self.base_width - LIST_INDENT).max(32);
                 self.list_stack
                     .push(if el.tag == "ol" { Some(1) } else { None });
                 self.emit_nodes(&el.children, style);
@@ -1022,172 +1061,209 @@ impl<'a> FlowBuilder<'a> {
             }
             "li" => {
                 self.flush_line(None);
-                let marker = match self.list_stack.last_mut() {
-                    Some(Some(n)) => {
-                        let s = format!("{n}. ");
-                        *n += 1;
-                        s
-                    }
-                    _ => "• ".to_string(),
-                };
+                let marker = self.list_marker();
                 self.push_word(&marker, style);
                 self.emit_nodes(&el.children, style);
                 self.flush_line(None);
             }
             "table" => self.emit_table(el, style),
-            _ => self.emit_nodes(&el.children, style),
+            _ => self.emit_nodes(&el.children, &child_style(el, style)),
         }
     }
 
-    /// Estimate `(min_width, preferred_width)` of `nodes` for table column sizing.
-    fn measure_cell_widths(&mut self, nodes: &[Node], style: &Style) -> (i32, i32) {
-        let mut min_w = 0i32;
-        let mut pref_w = 0i32;
-        let mut cur_line = 0i32;
-        self.measure_cell_rec(nodes, style, &mut min_w, &mut pref_w, &mut cur_line, 0);
-        pref_w = pref_w.max(cur_line).max(min_w);
-        (min_w, pref_w)
+    /// The number or bullet of the next item of the innermost list.
+    fn list_marker(&mut self) -> String {
+        match self.list_stack.last_mut() {
+            Some(Some(n)) => {
+                let marker = format!("{n}. ");
+                *n += 1;
+                marker
+            }
+            _ => "\u{2022} ".to_string(),
+        }
     }
 
-    fn measure_cell_rec(
-        &mut self,
-        nodes: &[Node],
-        style: &Style,
-        min_w: &mut i32,
-        pref_w: &mut i32,
-        cur_line: &mut i32,
-        depth: usize,
-    ) {
-        if depth > 32 {
-            return;
+    /// The size at which `<img>` is drawn, with its width attribute taken as
+    /// `attr_w` pixels.
+    fn image_size(&self, img: &Element, attr_w: Option<i32>) -> (i32, i32) {
+        let src = img.attr("src").unwrap_or("").to_ascii_lowercase();
+        let natural = self.images.get(&src);
+        let attr_h = img.attr_i32("height").map(|v| v.clamp(1, 16_384));
+        match (attr_w, attr_h, natural) {
+            (Some(w), Some(h), _) => (w.max(1), h.max(1)),
+            (Some(w), None, Some(nat)) if nat.width > 0 => {
+                let scaled = (w as i64 * nat.height as i64) / nat.width as i64;
+                (w.max(1), scaled.clamp(1, 16_384) as i32)
+            }
+            (None, Some(h), Some(nat)) if nat.height > 0 => {
+                let scaled = (h as i64 * nat.width as i64) / nat.height as i64;
+                (scaled.clamp(1, 16_384) as i32, h.max(1))
+            }
+            (Some(w), None, _) => (w.max(1), 16),
+            (None, Some(h), _) => (16, h.max(1)),
+            (None, None, Some(nat)) => (nat.width.max(1), nat.height.max(1)),
+            (None, None, None) => (16, 16),
         }
+    }
+
+    fn text_width(&mut self, text: &str, font: &FontSpec) -> i32 {
+        measure_text(self.cpu, self.hdc, self.fonts, font, text, self.code_page).0
+    }
+
+    /// The least and the wanted width of each column of `grid`, by what its
+    /// cells hold. A cell over several columns widens them alike.
+    fn measure_columns(&mut self, grid: &TableGrid, style: &Style) -> (Vec<i32>, Vec<i32>) {
+        let mut min = vec![0i32; grid.num_cols];
+        let mut pref = vec![0i32; grid.num_cols];
+        let single = grid.cells.iter().filter(|c| c.colspan == 1);
+        let spanning = grid.cells.iter().filter(|c| c.colspan > 1);
+        for c in single.chain(spanning) {
+            let (cell_min, cell_pref) = self.measure_cell(c.el, style);
+            let around = grid.cellpadding * 2 - grid.cellspacing * (c.colspan as i32 - 1);
+            let cols = c.col..c.col + c.colspan;
+            spread_width(&mut min[cols.clone()], cell_min.saturating_add(around));
+            spread_width(&mut pref[cols], cell_pref.saturating_add(around));
+        }
+        (min, pref)
+    }
+
+    /// The least and the wanted width of a table in a cell, as `emit_table`
+    /// lays it out.
+    fn measure_table(&mut self, table: &Element, style: &Style) -> (i32, i32) {
+        let grid = TableGrid::new(table);
+        if grid.num_cols == 0 {
+            return (0, 0);
+        }
+        let (mut min, mut pref) = self.measure_columns(&grid, style);
+        let mut fixed = vec![0i32; grid.num_cols];
+        for c in grid.cells.iter().filter(|c| c.colspan == 1) {
+            fixed[c.col] = fixed[c.col].max(fixed_width(c.el).unwrap_or(0));
+        }
+        let mut total = (grid.spacing_total(), grid.spacing_total());
+        for ((min, pref), fixed) in min.iter_mut().zip(&mut pref).zip(fixed) {
+            *min = (*min).max(fixed).max(8);
+            *pref = if fixed > 0 { *min } else { (*pref).max(*min) };
+            total.0 = total.0.saturating_add(*min);
+            total.1 = total.1.saturating_add(*pref);
+        }
+        match fixed_width(table) {
+            Some(w) => (w.max(total.0), w.max(total.0)),
+            None => total,
+        }
+    }
+
+    /// The least and the wanted width of what the cell `cell` of a table in
+    /// `style` holds.
+    fn measure_cell(&mut self, cell: &Element, style: &Style) -> (i32, i32) {
+        // A cell starts its own lists.
+        let lists = std::mem::take(&mut self.list_stack);
+        let mut width = CellWidth::default();
+        self.measure_nodes(&cell.children, &style_in_cell(cell, style), &mut width);
+        self.list_stack = lists;
+        (width.min, width.pref.max(width.min))
+    }
+
+    /// Add `nodes` to `width`, with the styles and indents that
+    /// `emit_element` draws them with.
+    fn measure_nodes(&mut self, nodes: &[Node], style: &Style, width: &mut CellWidth) {
         for node in nodes {
-            match node {
+            let el = match node {
                 Node::Text(raw) => {
-                    let space_w = measure_text(
-                        self.cpu,
-                        self.hdc,
-                        self.fonts,
-                        &style.font,
-                        " ",
-                        self.code_page,
-                    )
-                    .0;
-                    for word in raw.split_whitespace() {
-                        let w = measure_text(
-                            self.cpu,
-                            self.hdc,
-                            self.fonts,
-                            &style.font,
-                            word,
-                            self.code_page,
-                        )
-                        .0;
-                        *min_w = (*min_w).max(w);
-                        if *cur_line > 0 {
-                            *cur_line = cur_line.saturating_add(space_w);
-                        }
-                        *cur_line = cur_line.saturating_add(w);
-                        *pref_w = (*pref_w).max(*cur_line);
+                    self.measure_run(raw, style, width);
+                    continue;
+                }
+                Node::Element(el) => el,
+            };
+            match el.tag.as_str() {
+                "br" | "hr" => width.end_line(),
+                "img" => {
+                    let (w, _) = self.image_size(el, fixed_width(el));
+                    let space = self.text_width(" ", &style.font);
+                    width.add(w, space);
+                    if float_side(el).is_some() {
+                        width.line = width.line.saturating_add(FLOAT_GAP);
                     }
                 }
-                Node::Element(el) => match el.tag.as_str() {
-                    "br" | "p" | "div" | "hr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul"
-                    | "ol" | "li" | "dl" | "dt" | "dd" | "blockquote" | "pre" | "tr" => {
-                        *pref_w = (*pref_w).max(*cur_line);
-                        *cur_line = 0;
-                        self.measure_cell_rec(
-                            &el.children,
-                            style,
-                            min_w,
-                            pref_w,
-                            cur_line,
-                            depth + 1,
-                        );
-                        *pref_w = (*pref_w).max(*cur_line);
-                        *cur_line = 0;
+                "table" => {
+                    let (min, pref) = self.measure_table(el, style);
+                    width.end_line();
+                    width.need(min, pref);
+                }
+                tag => {
+                    let block = matches!(
+                        tag,
+                        "p" | "div"
+                            | "center"
+                            | "h1"
+                            | "h2"
+                            | "h3"
+                            | "h4"
+                            | "h5"
+                            | "h6"
+                            | "ul"
+                            | "ol"
+                            | "li"
+                            | "dl"
+                            | "dt"
+                            | "dd"
+                            | "blockquote"
+                            | "pre"
+                            | "tr"
+                    );
+                    if block {
+                        width.end_line();
                     }
-                    "img" => {
-                        let src = el.attr("src").unwrap_or("");
-                        let nat = self.images.get(&src.to_ascii_lowercase());
-                        let w = el
-                            .attr("width")
-                            .and_then(|s| {
-                                if s.trim().ends_with('%') {
-                                    None
-                                } else {
-                                    s.trim()
-                                        .chars()
-                                        .take_while(|c| c.is_ascii_digit())
-                                        .collect::<String>()
-                                        .parse::<i32>()
-                                        .ok()
-                                }
-                            })
-                            .or_else(|| nat.map(|i| i.width))
-                            .unwrap_or(16)
-                            .clamp(1, 16_384);
-                        *min_w = (*min_w).max(w);
-                        *cur_line = cur_line.saturating_add(w);
-                        *pref_w = (*pref_w).max(*cur_line);
+                    let indent = match tag {
+                        "ul" | "ol" => LIST_INDENT,
+                        "dd" => QUOTE_INDENT,
+                        "blockquote" => QUOTE_INDENT * 2,
+                        _ => 0,
+                    };
+                    let list = matches!(tag, "ul" | "ol");
+                    if list {
+                        self.list_stack.push((tag == "ol").then_some(1));
+                    } else if tag == "li" {
+                        let marker = self.list_marker();
+                        width.add(self.text_width(&marker, &style.font), 0);
                     }
-                    "table" => {
-                        *pref_w = (*pref_w).max(*cur_line);
-                        *cur_line = 0;
-                        if let Some(w) = el.attr("width").and_then(|s| {
-                            if s.trim().ends_with('%') {
-                                None
-                            } else {
-                                s.trim()
-                                    .chars()
-                                    .take_while(|c| c.is_ascii_digit())
-                                    .collect::<String>()
-                                    .parse::<i32>()
-                                    .ok()
-                            }
-                        }) {
-                            let w = w.clamp(1, 16_384);
-                            *min_w = (*min_w).max(w);
-                            *pref_w = (*pref_w).max(w);
-                        } else {
-                            self.measure_cell_rec(
-                                &el.children,
-                                style,
-                                min_w,
-                                pref_w,
-                                cur_line,
-                                depth + 1,
-                            );
-                        }
-                        *cur_line = 0;
+                    width.indent += indent;
+                    self.measure_nodes(&el.children, &child_style(el, style), width);
+                    width.indent -= indent;
+                    if list {
+                        self.list_stack.pop();
                     }
-                    "font" => {
-                        let mut c = style.clone();
-                        if let Some(face) = el.attr("face") {
-                            c.font.face = map_face(face);
-                        }
-                        if let Some(sz) = el.attr("size") {
-                            c.font.px = html_font_px(sz, c.font.px);
-                        }
-                        self.measure_cell_rec(&el.children, &c, min_w, pref_w, cur_line, depth + 1);
+                    if block {
+                        width.end_line();
                     }
-                    "b" | "strong" => {
-                        let mut c = style.clone();
-                        c.font.bold = true;
-                        self.measure_cell_rec(&el.children, &c, min_w, pref_w, cur_line, depth + 1);
-                    }
-                    _ => {
-                        self.measure_cell_rec(
-                            &el.children,
-                            style,
-                            min_w,
-                            pref_w,
-                            cur_line,
-                            depth + 1,
-                        );
-                    }
-                },
+                }
             }
+        }
+    }
+
+    /// Add a run of text to `width`, split as `emit_text` splits it.
+    fn measure_run(&mut self, raw: &str, style: &Style, width: &mut CellWidth) {
+        if style.pre {
+            for (i, line) in pre_text(raw).split('\n').enumerate() {
+                if i > 0 {
+                    width.end_line();
+                }
+                let text = expand_tabs(line, &mut width.pre_col);
+                width.add(self.text_width(&text, &style.font), 0);
+                // Nothing in the line lets it break.
+                width.need(width.line, width.line);
+            }
+            return;
+        }
+        let space = self.text_width(" ", &style.font);
+        width.gap |= raw.starts_with(|c: char| c.is_ascii_whitespace());
+        // U+00A0 doesn't end a word.
+        for word in raw.split_ascii_whitespace() {
+            let word = word.replace('\u{00A0}', " ");
+            width.add(self.text_width(&word, &style.font), space);
+            width.gap = true;
+        }
+        if raw.ends_with(|c: char| !c.is_ascii_whitespace()) {
+            width.gap = false;
         }
     }
 
@@ -1201,148 +1277,35 @@ impl<'a> FlowBuilder<'a> {
         }
 
         let (left, avail) = self.bounds_at(self.y);
-        let cellpadding = table.attr_i32("cellpadding").unwrap_or(1).clamp(0, 256);
-        let cellspacing = table.attr_i32("cellspacing").unwrap_or(2).clamp(0, 256);
-        let border = table.attr_i32("border").unwrap_or(0).clamp(0, 16);
+        let grid = TableGrid::new(table);
+        if grid.num_cols == 0 {
+            return;
+        }
+        // `border` without a number is a border too (HTML 4.01, 11.3.1).
+        let border = match table.attr("border") {
+            Some(_) => table.attr_i32("border").unwrap_or(1).clamp(0, 16),
+            None => 0,
+        };
         let table_bg = table.attr("bgcolor").and_then(parse_color);
         let table_bg_img = table.attr("background").filter(|s| !s.is_empty());
         let table_req_w = parse_width(table.attr("width"), avail);
 
-        // Collect rows (`<tr>`, descending through wrapper elements like
-        // `<tbody>`, `<form>`, `<font>`, and grouping bare `<td>`/`<th>` into
-        // an implied row).
-        let mut rows: Vec<TableRow> = Vec::new();
-        let mut implied: Vec<&Element> = Vec::new();
-        collect_rows(&table.children, &mut rows, &mut implied);
-        if !implied.is_empty() {
-            rows.push(TableRow::Implied(implied));
-        }
-        if rows.is_empty() {
-            return;
-        }
-
-        // Build occupancy grid to handle `rowspan` and `colspan`.
-        #[derive(Clone)]
-        struct CellEntry<'b> {
-            el: &'b Element,
-            row: usize,
-            col: usize,
-            rowspan: usize,
-            colspan: usize,
-            row_valign: VAlign,
-            row_bg: Option<u32>,
-        }
-
-        let mut grid: Vec<Vec<Option<usize>>> = vec![Vec::new(); rows.len()];
-        let mut cells: Vec<CellEntry> = Vec::new();
-        let mut num_cols = 0usize;
-
-        for (r_idx, row_item) in rows.iter().enumerate() {
-            let (row_valign, row_bg, row_cells): (VAlign, Option<u32>, Vec<&Element>) =
-                match row_item {
-                    TableRow::Explicit(row_el) => (
-                        row_el.attr("valign").map_or(VAlign::Middle, parse_valign),
-                        row_el.attr("bgcolor").and_then(parse_color),
-                        row_el
-                            .children
-                            .iter()
-                            .filter_map(|n| match n {
-                                Node::Element(e) if matches!(e.tag.as_str(), "td" | "th") => {
-                                    Some(e)
-                                }
-                                _ => None,
-                            })
-                            .collect(),
-                    ),
-                    TableRow::Implied(list) => (VAlign::Middle, None, list.clone()),
-                };
-            let mut col = 0usize;
-            for cell_el in row_cells {
-                while col < grid[r_idx].len() && grid[r_idx][col].is_some() {
-                    col += 1;
-                }
-                let colspan = cell_el.attr_i32("colspan").unwrap_or(1).clamp(1, 32) as usize;
-                let rowspan = cell_el.attr_i32("rowspan").unwrap_or(1).clamp(1, 64) as usize;
-                let entry_idx = cells.len();
-                cells.push(CellEntry {
-                    el: cell_el,
-                    row: r_idx,
-                    col,
-                    rowspan,
-                    colspan,
-                    row_valign,
-                    row_bg,
-                });
-                let end_row = (r_idx + rowspan).min(rows.len());
-                for g_row in &mut grid[r_idx..end_row] {
-                    if g_row.len() < col + colspan {
-                        g_row.resize(col + colspan, None);
-                    }
-                    for slot in &mut g_row[col..col + colspan] {
-                        *slot = Some(entry_idx);
-                    }
-                }
-                col += colspan;
-                num_cols = num_cols.max(col);
-            }
-        }
-        if num_cols == 0 {
-            return;
-        }
-
-        // Measure intrinsic min/preferred width of each column from cell content.
-        let mut col_min = vec![0i32; num_cols];
-        let mut col_pref = vec![0i32; num_cols];
+        // The least and the wanted width of each column by its cells.
+        let (col_min, col_pref) = self.measure_columns(&grid, style);
+        let spacing_total = grid.spacing_total();
+        let TableGrid {
+            rows,
+            cells,
+            num_cols,
+            cellpadding,
+            cellspacing,
+        } = grid;
         let mut col_widths = vec![0i32; num_cols];
         let mut fixed_col = vec![false; num_cols];
-        for c in &cells {
-            if c.colspan == 1 {
-                let mut cell_style = style.clone();
-                if c.el.tag == "th" {
-                    cell_style.font.bold = true;
-                }
-                let (min_w, pref_w) = self.measure_cell_widths(&c.el.children, &cell_style);
-                let pad2 = cellpadding.saturating_mul(2);
-                col_min[c.col] = col_min[c.col].max(min_w.saturating_add(pad2));
-                col_pref[c.col] = col_pref[c.col].max(pref_w.saturating_add(pad2));
-                if let Some(cw) = parse_width(c.el.attr("width"), table_req_w.unwrap_or(avail)) {
-                    col_widths[c.col] = col_widths[c.col].max(cw);
-                    fixed_col[c.col] = true;
-                }
-            }
-        }
-        // Spread colspan > 1 cells' min/preferred widths across their columns.
-        for c in &cells {
-            if c.colspan > 1 {
-                let mut cell_style = style.clone();
-                if c.el.tag == "th" {
-                    cell_style.font.bold = true;
-                }
-                let (min_w, pref_w) = self.measure_cell_widths(&c.el.children, &cell_style);
-                let pad2 = cellpadding.saturating_mul(2);
-                let inner_sp = cellspacing.saturating_mul(c.colspan as i32 - 1);
-                let need_min = min_w.saturating_add(pad2).saturating_sub(inner_sp).max(0);
-                let need_pref = pref_w.saturating_add(pad2).saturating_sub(inner_sp).max(0);
-                let end = (c.col + c.colspan).min(num_cols);
-                let span_n = (end - c.col).max(1) as i32;
-                let cur_min: i32 = col_min[c.col..end]
-                    .iter()
-                    .fold(0i32, |a, &b| a.saturating_add(b));
-                if need_min > cur_min {
-                    let add = (need_min - cur_min + span_n - 1) / span_n;
-                    for slot in &mut col_min[c.col..end] {
-                        *slot = slot.saturating_add(add);
-                    }
-                }
-                let cur_pref: i32 = col_pref[c.col..end]
-                    .iter()
-                    .fold(0i32, |a, &b| a.saturating_add(b));
-                if need_pref > cur_pref {
-                    let add = (need_pref - cur_pref + span_n - 1) / span_n;
-                    for slot in &mut col_pref[c.col..end] {
-                        *slot = slot.saturating_add(add);
-                    }
-                }
+        for c in cells.iter().filter(|c| c.colspan == 1) {
+            if let Some(cw) = parse_width(c.el.attr("width"), table_req_w.unwrap_or(avail)) {
+                col_widths[c.col] = col_widths[c.col].max(cw);
+                fixed_col[c.col] = true;
             }
         }
         for i in 0..num_cols {
@@ -1350,7 +1313,6 @@ impl<'a> FlowBuilder<'a> {
                 col_widths[i] = col_widths[i].max(col_min[i]);
             }
         }
-        let spacing_total = cellspacing.saturating_mul(num_cols as i32 + 1);
         let unfixed = fixed_col.iter().filter(|&&f| !f).count();
         if unfixed > 0 {
             if let Some(req_w) = table_req_w {
@@ -1464,20 +1426,7 @@ impl<'a> FlowBuilder<'a> {
             let span_w: i32 = col_widths[c.col..c.col + c.colspan].iter().sum::<i32>()
                 + cellspacing * (c.colspan as i32 - 1);
             let inner_w = (span_w - cellpadding * 2).max(8);
-            let mut cell_style = Style {
-                font: style.font.clone(),
-                color: style.color,
-                align: c
-                    .el
-                    .attr("align")
-                    .map_or(HAlign::Left, |a| parse_halign(a, HAlign::Left)),
-                link: style.link.clone(),
-                link_color: style.link_color,
-                link_underline: style.link_underline,
-            };
-            if c.el.tag == "th" {
-                cell_style.font.bold = true;
-            }
+            let cell_style = style_in_cell(c.el, style);
             let mut sub = FlowBuilder::new(
                 self.cpu,
                 self.hdc,
@@ -1741,6 +1690,139 @@ enum TableRow<'a> {
     Implied(Vec<&'a Element>),
 }
 
+impl<'a> TableRow<'a> {
+    /// The row's cells, those inside a `<form>` or `<font>` in it included.
+    fn cells(&self) -> Vec<&'a Element> {
+        match self {
+            TableRow::Explicit(row) => {
+                let mut cells = Vec::new();
+                collect_cells(&row.children, &mut cells);
+                cells
+            }
+            TableRow::Implied(cells) => cells.clone(),
+        }
+    }
+}
+
+fn collect_cells<'a>(nodes: &'a [Node], out: &mut Vec<&'a Element>) {
+    for n in nodes {
+        let Node::Element(el) = n else {
+            continue;
+        };
+        match el.tag.as_str() {
+            "td" | "th" => out.push(el),
+            "table" => {}
+            _ => collect_cells(&el.children, out),
+        }
+    }
+}
+
+/// A cell of a table, and the rows and columns that it takes.
+struct CellEntry<'a> {
+    el: &'a Element,
+    row: usize,
+    col: usize,
+    rowspan: usize,
+    colspan: usize,
+    row_valign: VAlign,
+    row_bg: Option<u32>,
+}
+
+/// The rows and cells of a `<table>`, each cell at its place by `rowspan`
+/// and `colspan`.
+struct TableGrid<'a> {
+    rows: Vec<TableRow<'a>>,
+    cells: Vec<CellEntry<'a>>,
+    num_cols: usize,
+    cellpadding: i32,
+    cellspacing: i32,
+}
+
+impl<'a> TableGrid<'a> {
+    fn new(table: &'a Element) -> Self {
+        // Collect rows (`<tr>`, descending through wrapper elements like
+        // `<tbody>`, `<form>`, `<font>`, and grouping bare `<td>`/`<th>` into
+        // an implied row).
+        let mut rows: Vec<TableRow> = Vec::new();
+        let mut implied: Vec<&Element> = Vec::new();
+        collect_rows(&table.children, &mut rows, &mut implied);
+        if !implied.is_empty() {
+            rows.push(TableRow::Implied(implied));
+        }
+
+        // Build occupancy grid to handle `rowspan` and `colspan`.
+        let mut taken: Vec<Vec<bool>> = vec![Vec::new(); rows.len()];
+        let mut cells: Vec<CellEntry> = Vec::new();
+        let mut num_cols = 0usize;
+        for (r_idx, row) in rows.iter().enumerate() {
+            let (row_valign, row_bg) = match row {
+                TableRow::Explicit(el) => (
+                    el.attr("valign").map_or(VAlign::Middle, parse_valign),
+                    el.attr("bgcolor").and_then(parse_color),
+                ),
+                TableRow::Implied(_) => (VAlign::Middle, None),
+            };
+            let mut col = 0usize;
+            for el in row.cells() {
+                while taken[r_idx].get(col).is_some_and(|&t| t) {
+                    col += 1;
+                }
+                let colspan = el.attr_i32("colspan").unwrap_or(1).clamp(1, 32) as usize;
+                let rowspan = el.attr_i32("rowspan").unwrap_or(1).clamp(1, 64) as usize;
+                cells.push(CellEntry {
+                    el,
+                    row: r_idx,
+                    col,
+                    rowspan,
+                    colspan,
+                    row_valign,
+                    row_bg,
+                });
+                let end_row = (r_idx + rowspan).min(rows.len());
+                for taken_row in &mut taken[r_idx..end_row] {
+                    if taken_row.len() < col + colspan {
+                        taken_row.resize(col + colspan, false);
+                    }
+                    taken_row[col..col + colspan].fill(true);
+                }
+                col += colspan;
+                num_cols = num_cols.max(col);
+            }
+        }
+        Self {
+            rows,
+            cells,
+            num_cols,
+            cellpadding: table.attr_i32("cellpadding").unwrap_or(1).clamp(0, 256),
+            cellspacing: table.attr_i32("cellspacing").unwrap_or(2).clamp(0, 256),
+        }
+    }
+
+    /// The space between and around all columns.
+    fn spacing_total(&self) -> i32 {
+        self.cellspacing.saturating_mul(self.num_cols as i32 + 1)
+    }
+}
+
+/// Widen `cols` by the same amount each, until they take `need` together.
+fn spread_width(cols: &mut [i32], need: i32) {
+    let have = cols.iter().fold(0i32, |a, &b| a.saturating_add(b));
+    if need > have {
+        let count = cols.len().max(1) as i32;
+        let add = (need - have).saturating_add(count - 1) / count;
+        for col in cols {
+            *col = col.saturating_add(add);
+        }
+    }
+}
+
+/// The width in pixels that `el` asks for. One in percent depends on the
+/// space around it and gives none.
+fn fixed_width(el: &Element) -> Option<i32> {
+    let raw = el.attr("width").filter(|w| !w.trim().ends_with('%'));
+    parse_width(raw, 0)
+}
+
 fn collect_rows<'a>(
     nodes: &'a [Node],
     out: &mut Vec<TableRow<'a>>,
@@ -1780,43 +1862,56 @@ pub fn find_frameset(nodes: &[Node]) -> Option<&Element> {
 }
 
 /// Parse a `<frameset cols="..." rows="...">` track list into pixel sizes
-/// summing to `total`.
+/// that fill `total`. Lengths that ask for more than there is, or for less
+/// with no `*` to take the rest, are scaled in proportion (HTML 4.01,
+/// 16.2.1.1). Every track gets a pixel.
 pub fn parse_frame_sizes(spec: &str, total: i32) -> Vec<i32> {
-    let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
-    if parts.is_empty() {
-        return vec![total.max(1)];
-    }
-    let mut sizes = vec![0i32; parts.len()];
-    let mut stars = vec![0i32; parts.len()];
-    let mut used = 0i32;
-    let mut star_total = 0i32;
-    for (i, p) in parts.iter().enumerate() {
-        if let Some(prefix) = p.strip_suffix('*') {
-            let weight = prefix.trim().parse::<i32>().unwrap_or(1).max(1);
-            stars[i] = weight;
-            star_total += weight;
-        } else if let Some(pct) = p.strip_suffix('%') {
-            let pct_val = pct.trim().parse::<i64>().unwrap_or(0).clamp(0, 100);
-            let px = ((total as i64 * pct_val) / 100) as i32;
-            sizes[i] = px.max(1);
-            used += sizes[i];
-        } else if let Ok(px) = p.parse::<i32>() {
-            sizes[i] = px.clamp(1, 16_384);
-            used += sizes[i];
+    let total = i64::from(total.max(1));
+    let mut fixed: Vec<i64> = Vec::new();
+    let mut stars: Vec<i64> = Vec::new();
+    for track in spec.split(',').map(str::trim) {
+        let (px, star) = if let Some(weight) = track.strip_suffix('*') {
+            let weight = weight.trim().parse::<i64>().unwrap_or(1);
+            (0, weight.clamp(1, 16_384))
+        } else if let Some(pct) = track.strip_suffix('%') {
+            let pct = pct.trim().parse::<i64>().unwrap_or(0).clamp(0, 100);
+            ((total * pct / 100).max(1), 0)
+        } else if let Ok(px) = track.parse::<i64>() {
+            (px.clamp(1, 16_384), 0)
         } else {
-            stars[i] = 1;
-            star_total += 1;
-        }
+            (0, 1)
+        };
+        fixed.push(px);
+        stars.push(star);
     }
-    if star_total > 0 {
-        let rem = (total - used).max(star_total);
-        for i in 0..parts.len() {
-            if stars[i] > 0 {
-                sizes[i] = ((rem as i64 * stars[i] as i64) / star_total as i64).max(1) as i32;
-            }
-        }
-    }
+    let used: i64 = fixed.iter().sum();
+    let sizes: Vec<i64> = if used < total && stars.iter().any(|&star| star > 0) {
+        let shares = split_by_weight(&stars, total - used);
+        fixed.iter().zip(&shares).map(|(a, b)| a + b).collect()
+    } else {
+        split_by_weight(&fixed, total)
+    };
     sizes
+        .into_iter()
+        .map(|px| px.clamp(1, 16_384) as i32)
+        .collect()
+}
+
+/// `space` split in proportion to `weights`, the parts adding up to it.
+fn split_by_weight(weights: &[i64], space: i64) -> Vec<i64> {
+    let sum = weights.iter().sum::<i64>().max(1);
+    let mut seen = 0i64;
+    let mut given = 0i64;
+    weights
+        .iter()
+        .map(|weight| {
+            seen += weight;
+            let end = space * seen / sum;
+            let part = end - given;
+            given = end;
+            part
+        })
+        .collect()
 }
 
 /// Shift all items, links, and anchors of `layout` by `(ox, oy)`, tagging
@@ -1899,6 +1994,7 @@ pub fn layout_document(
         link: None,
         link_color: doc.link_color,
         link_underline: doc.link_underline,
+        pre: false,
     };
     let mut fb = FlowBuilder::new(
         cpu,
@@ -1913,11 +2009,17 @@ pub fn layout_document(
     fb.emit_nodes(&doc.nodes, &style);
     let height = fb.finish_height() + doc.top_margin;
     let width = fb.max_x + doc.left_margin;
+    let mut links = fb.links;
+    if !doc.base_target.is_empty() {
+        for link in links.iter_mut().filter(|l| l.target.trim().is_empty()) {
+            link.target = doc.base_target.clone();
+        }
+    }
     Layout {
         width: width.max(viewport_w),
         height,
         items: fb.items,
-        links: fb.links,
+        links,
         anchors: fb.anchors,
     }
 }
@@ -2009,7 +2111,10 @@ pub fn paint_layout(
                     cur_font = Some(fh);
                 }
                 gdi32::dc::set_text_color(cpu, &[hdc, *color]);
-                let bytes = encode_for_code_page(text, doc.code_page);
+                // GDI reads the bytes in the code page of the font's
+                // character set, which a frame's page has of its own.
+                let code_page = nls::charset(font.charset).map_or(doc.code_page, |c| c.code_page);
+                let bytes = encode_for_code_page(text, code_page);
                 gdi32::font::draw_text(cpu, hdc, (dx, dy), 0, None, &bytes, None);
             }
         }
@@ -2130,4 +2235,37 @@ fn blit_tiled(cpu: &mut Cpu, hdc: u32, area: Rect, img: &DecodedImage, phase: (i
         }
     }
     surface.store(cpu);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::shdocvw::html;
+
+    #[test]
+    fn a_row_has_the_cells_inside_its_form() {
+        let source = "<table border><tr><form><td>A<td>B</form></tr>\
+                      <tr><td colspan=2><table><tr><td>C</table></table>";
+        let doc = html::parse(source, |_| None);
+        let Some(Node::Element(table)) = doc.nodes.first() else {
+            panic!("no table in {:?}", doc.nodes);
+        };
+        let grid = TableGrid::new(table);
+        let places: Vec<_> = grid
+            .cells
+            .iter()
+            .map(|c| (c.row, c.col, c.colspan))
+            .collect();
+        assert_eq!(places, [(0, 0, 1), (0, 1, 1), (1, 0, 2)]);
+        assert_eq!(grid.num_cols, 2);
+    }
+
+    #[test]
+    fn tabs_in_pre_go_to_the_next_eighth_column() {
+        let mut col = 0;
+        assert_eq!(expand_tabs("a\tbc", &mut col), "a       bc");
+        // The next text of the line, such as one in `<b>`, goes on there.
+        assert_eq!(expand_tabs("\t\u{A0}", &mut col), "       ");
+        assert_eq!(col, 17);
+    }
 }
