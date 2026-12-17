@@ -527,10 +527,19 @@ jobs:
           flavor: ${{ matrix.container || matrix.os }}
           update: "true"
 
+      # Homebrew has no prebuilt packages for macOS on Intel any more, so
+      # there it builds SDL3 from source, in about 3 minutes. Before that it
+      # would upgrade the two programs the build uses, CMake and pkgconf,
+      # and compiling CMake takes half an hour. The runner image's versions
+      # do, so on Intel --ignore-dependencies leaves them as they are.
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install sdl3
+          if [ "$(uname -m)" = x86_64 ]; then
+            brew install --ignore-dependencies sdl3
+          else
+            brew install sdl3
+          fi
           echo "LIBRARY_PATH=$(brew --prefix)/lib:$LIBRARY_PATH" >> "$GITHUB_ENV"
 
       - name: Install dependencies (Windows)
