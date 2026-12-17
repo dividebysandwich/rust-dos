@@ -167,6 +167,13 @@ impl Dc {
             if we == ve {
                 return v - wo + vo;
             }
+            if ve == 0 {
+                // An MM_ISOTROPIC fit can leave a viewport extent of 0:
+                // Windows 95 and 98 SE map every point to the viewport
+                // origin, less 1 with a negative window extent
+                // (fixtures/probe-desktop-size; the 1 is #4406's).
+                return if we < 0 { vo - 1 } else { vo };
+            }
             let f = (v as f64 - wo as f64) * ve as f64 / we as f64 + vo as f64;
             (f + 0.5).floor() as i32
         };
@@ -1948,6 +1955,25 @@ mod tests {
             map(&mut cpu, dc, &[(5, 5), (-5, -5)], false),
             (TRUE, vec![(32767, 15), (-32768, -15)])
         );
+
+        // The 0 axis with origins and a window extent of -1.
+        set_map_mode(&mut cpu, &[dc, MM_TEXT]);
+        set_map_mode(&mut cpu, &[dc, MM_ISOTROPIC]);
+        set_window_ext_ex(&mut cpu, &[dc, 3, n(-1), 0]);
+        set_viewport_ext_ex(&mut cpu, &[dc, 1, 1000, 0]);
+        set_window_org_ex(&mut cpu, &[dc, 10, 20, 0]);
+        set_viewport_org_ex(&mut cpu, &[dc, 4, 5, 0]);
+        assert_eq!(
+            map(&mut cpu, dc, &[(9, 9), (1, 1)], false),
+            (TRUE, vec![(25, -32768), (1, 32767)])
+        );
+        assert_eq!(
+            map(&mut cpu, dc, &[(4, 5), (9, 9)], true),
+            (TRUE, vec![(2, 4), (4, 4)])
+        );
+        set_window_ext_ex(&mut cpu, &[dc, 3, 1, 0]);
+        set_viewport_ext_ex(&mut cpu, &[dc, 1, 1000, 0]);
+        assert_eq!(map(&mut cpu, dc, &[(4, 5), (9, 9)], true).1[1], (4, 5));
     }
 
     /// ScaleWindowExtEx and ScaleViewportExtEx round half away from zero,
