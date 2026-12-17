@@ -471,11 +471,11 @@ paragraphs after this list say. For each one:
 7. **Validate against the game.** Build the worktree from the pushed
    head, with `--profile quick`, or `--release` if the finding is about
    speed or quick falls behind in the game ("Choosing a build profile" in
-   `docs/llm-debugging.md`). Then run the game as in Phase 0 with that binary, and with the
-   shared build of the commit the branch starts from for the default
-   branch's side (if the branch starts from a newer commit than the
-   shared builds, build that commit once into a folder of its own, as in
-   Phase 0):
+   `docs/llm-debugging.md`). Then run the game as in Phase 0 with that
+   binary, and with the shared build of the commit the branch starts from
+   for the default branch's side (if the branch starts from a newer
+   commit than the shared builds, build that commit once into a folder of
+   its own, as in Phase 0):
    - Load the finding's save state and repeat the steps. A state may not
      load into a build whose machine changed; then replay from the
      prompt with the steps in the issue.
