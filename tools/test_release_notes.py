@@ -29,7 +29,7 @@ GENERATED = "## What's Changed\n* generated"
 
 # The release is $STATE/body, and there is none without that file.
 GH = r"""#!/usr/bin/env bash
-echo "$1 $2" >> "$STATE/calls"
+echo "$1 ${2##*/}" >> "$STATE/calls"
 notes=
 for ((i = 1; i < $#; i++)); do
   if [[ ${!i} == --notes-file ]]; then next=$((i + 1)); notes=${!next}; fi
@@ -41,13 +41,13 @@ case "$1 $2" in
     cat "$STATE/body"
     echo
     ;;
-  "release create")
-    : > "$STATE/body"
-    if [[ -n $notes ]]; then cat "$notes" > "$STATE/body"; fi
-    if [[ " $* " == *" --generate-notes "* ]]; then cat "$STATE/generated" >> "$STATE/body"; fi
+  "api repos/owner/repo/releases/generate-notes")
+    [[ " $* " == *" -f tag_name=v2 "* && -z ${FAIL_GENERATE:-} ]] || exit 1
+    cat "$STATE/generated"
+    echo
     ;;
   "release upload") [[ -z ${FAIL_UPLOAD:-} ]] ;;
-  "release edit") cat "$notes" > "$STATE/body" ;;
+  "release create" | "release edit") cat "$notes" > "$STATE/body" ;;
   *) exit 9 ;;
 esac
 """
@@ -121,14 +121,23 @@ class ReleaseNotes(unittest.TestCase):
                 if step.returncode:
                     passed = False
                     break
-            calls = (work / "state/calls").read_text().replace("release ", "").split()
+            calls = [call.split()[1] for call in (work / "state/calls").read_text().splitlines()]
             notes = work / "state/body"
             return passed, calls, notes.read_bytes().decode() if notes.exists() else None
 
     def test_no_release_gets_generated_notes_and_the_guide(self):
         self.assertEqual(self.run_job(None),
-                         (True, ["view", "create", "upload", "view", "edit"],
+                         (True, ["view", "generate-notes", "create", "upload", "view"],
                           GENERATED + "\n\n" + GUIDE))
+
+    def test_a_new_release_has_the_guide_whatever_fails_after_it(self):
+        for failure in ("FAIL_UPLOAD", "FAIL_READ"):
+            passed, _, notes = self.run_job(None, **{failure: "1"})
+            self.assertEqual((passed, notes), (False, GENERATED + "\n\n" + GUIDE), failure)
+
+    def test_no_release_is_made_without_the_generated_notes(self):
+        self.assertEqual(self.run_job(None, FAIL_GENERATE="1"),
+                         (False, ["view", "generate-notes"], None))
 
     def test_notes_with_the_guide_stay_as_they_are(self):
         notes = NOTES + "\n\n" + GUIDE
