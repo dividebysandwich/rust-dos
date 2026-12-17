@@ -198,6 +198,45 @@ fn failed_xbrz_preparation_reuploads_the_complete_composed_frame() {
     );
 }
 
+/// A look that doesn't compile is reported when it is chosen. An error
+/// for it again when the upscaler fails would end the program.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_failed_upscaler_with_a_broken_look_leaves_the_plain_picture() {
+    use crate::config::Settings;
+    use crate::display::{Display, Output};
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let textures = std::cell::OnceCell::new();
+    let settings = Settings {
+        upscaler: Upscaler::Xbrz,
+        ..Default::default()
+    };
+    let mut display =
+        Display::open(&video, "xBRZ failure, broken look", &settings, &textures, true).unwrap();
+    display.set_frame_size(4, 6).unwrap();
+    let Output::Gl(gl) = &mut display.out else {
+        panic!("OpenGL is required")
+    };
+    gl.programs.insert(Shader::Crt, Err("injected look failure".into()));
+    let broken = Settings {
+        shader: Shader::Crt,
+        ..settings.clone()
+    };
+    assert!(display.apply(&broken).unwrap_err().contains("injected look"));
+    let Output::Gl(gl) = &mut display.out else {
+        unreachable!()
+    };
+    gl.fail_overlay_upload = true;
+    let frame = Frame::from_rgb(4, 6, (0..72).map(|i| (i * 37) as u8).collect());
+    display.present_rows(&frame, None, None, 0..6, Some(&frame)).unwrap();
+    let Output::Gl(gl) = &display.out else {
+        unreachable!()
+    };
+    assert_eq!((gl.upscaler(), gl.active()), (Upscaler::None, Shader::None));
+    assert_eq!(texture(gl), frame.rgba);
+}
+
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn xbrz_clean_and_flattened_presentations_share_preparation() {
@@ -1520,4 +1559,84 @@ fn a_crt_look_over_the_upscaler_keeps_the_scanlines() {
         cache.destroy(&screen.gl);
     }
     assert_eq!(capture(&mut screen, Upscaler::Xbrz, &noise), plain);
+}
+
+/// The upscaler's textures can fail as late as in the frame that needs
+/// them. The CRT look then has the native pixels, without the cursors and
+/// menus, so the window and a capture draw the composed frame after it.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_crt_look_draws_the_composed_frame_once_the_upscaler_fails() {
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let mut screen = GlScreen::open(&video, "Upscaled CRT failure", (96, 72), true, GlApi::Auto)
+        .unwrap_or_else(|error| panic!("{}", error.reason));
+    let size = (16, 12);
+    let base = double(&Frame::from_rgb(8, 6, (0..144).map(|i| (i * 37) as u8).collect()));
+    let mut composed = base.clone();
+    composed.track_overlays(true);
+    composed.mark_overlay_rect(3, 5, 4, 2);
+    for y in 5..7 {
+        composed.rgba[(y * 16 + 3) * 4..(y * 16 + 7) * 4].fill(255);
+    }
+    screen.select(Upscaler::None, Shader::Scanlines, Filter::Sharp).unwrap();
+    let plain = screen.capture(&composed, &base, Monochrome::Off, size, false).unwrap();
+    let break_upscaler = |screen: &mut GlScreen| {
+        screen.xbrz_gpu = None;
+        screen.select(Upscaler::Xbrz, Shader::Scanlines, Filter::Sharp).unwrap();
+        assert!(screen.upscales((8, 6)));
+        let Some(Ok(cache)) = &mut screen.xbrz_gpu else {
+            panic!("the upscaler has its passes")
+        };
+        cache.fail_composed = true;
+    };
+
+    break_upscaler(&mut screen);
+    let captured = screen.capture(&composed, &base, Monochrome::Off, size, false).unwrap();
+    assert_eq!(captured, plain);
+    assert!(!screen.upscales((8, 6)));
+
+    break_upscaler(&mut screen);
+    screen
+        .present(&composed, Some(&base), 0..12, size, None, Monochrome::Off)
+        .unwrap();
+    assert_eq!(texture(&screen), composed.rgba);
+    assert!(!screen.upscales((8, 6)));
+}
+
+/// A 3D card's picture with more pixels than the window shows goes to a
+/// CRT look as it is: at `voodoo_scale=4` the upscaler's textures would
+/// take hundreds of megabytes, drawn every frame.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_crt_look_upscales_a_cards_picture_only_where_the_window_magnifies_it() {
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let mut screen = GlScreen::open(&video, "Upscaled card", (96, 72), true, GlApi::Auto)
+        .unwrap_or_else(|error| panic!("{}", error.reason));
+    screen.select(Upscaler::Xbrz, Shader::Scanlines, Filter::Sharp).unwrap();
+    let pixels = [90u8; 8 * 6 * 4];
+    // SAFETY: this test owns the context and the texture, which the pixels
+    // fill.
+    let card = unsafe {
+        let card = screen.gl.create_texture().unwrap();
+        screen.gl.bind_texture(glow::TEXTURE_2D, Some(card));
+        screen.gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA8 as i32,
+            8,
+            6,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(Some(&pixels[..])),
+        );
+        card
+    };
+    let draws = |screen: &GlScreen| screen.xbrz_gpu.as_ref().unwrap().as_ref().unwrap().draws;
+    screen.draw_look(card, (8, 6), (0, 0, 7, 5), 1.0);
+    assert_eq!(draws(&screen), (0, 0));
+    screen.draw_look(card, (8, 6), (0, 0, 8, 6), 1.0);
+    assert_eq!(draws(&screen), (1, 1));
 }

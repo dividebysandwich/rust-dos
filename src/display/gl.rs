@@ -869,9 +869,13 @@ impl GlScreen {
         if size.0 == 0 || size.1 == 0 {
             return;
         }
-        // A look reads the upscaler's 2x picture in place of the texture.
+        // A look reads the upscaler's 2x picture in place of the texture. A
+        // 3D card's picture can have more pixels than the window shows it
+        // at (`voodoo_scale`). Four times as many again would show nothing
+        // more there, for a lot of the GPU's memory and time.
         let (mut picture, mut pixels, mut lines) = (texture, size, line);
-        let upscaled = self.active != Shader::None && self.upscales(size);
+        let magnified = texture == self.texture || (w >= size.0 && h >= size.1);
+        let upscaled = magnified && self.active != Shader::None && self.upscales(size);
         if upscaled && let Some(Ok(cache)) = &mut self.xbrz_gpu {
             if texture != self.texture {
                 cache.invalidate();
@@ -1112,6 +1116,12 @@ impl GlScreen {
             complete
         };
         self.xbrz_overlay_visible = false;
+        if native && !self.upscales(native_size(base)) {
+            // As in `present`: the upscaler's textures failed under a CRT
+            // look, which drew the native pixels without what is over them.
+            self.capture = Some(capture);
+            return self.capture(frame, base, mono, display, plain);
+        }
         // Rows from the top, four bytes a pixel.
         let shaded = complete.then(|| {
             let mut frame = Frame::new(w, h);

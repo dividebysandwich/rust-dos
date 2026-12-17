@@ -664,8 +664,8 @@ fn the_last_line_that_sets_the_upscaler_wins() {
     use Upscaler::Xbrz;
     assert_eq!(read("upscaler=xbrz\nshader=crt\n"), (Xbrz, Shader::Crt));
     assert_eq!(read("shader=crt\nupscaler=XBRZ\n"), (Xbrz, Shader::Crt));
-    // `shader=xbrz` sets the upscaler without a look, and a look after it,
-    // as in a game profile over the file, takes its place.
+    // `shader=xbrz` sets the upscaler without a look, and a look after it
+    // in the same text takes its place.
     assert_eq!(read("shader=xbrz\n"), (Xbrz, Shader::None));
     assert_eq!(read("shader=xbrz\nshader=crt\n"), (Upscaler::None, Shader::Crt));
     assert_eq!(read("shader=crt\nshader=xbrz\n"), (Xbrz, Shader::None));

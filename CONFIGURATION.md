@@ -974,11 +974,15 @@ native pixels or monochrome tint change. Resizing and overlays reuse
 that base. Without a CRT shader, smaller outputs resolve directly from
 the native picture, and the direct shader is used if the extra render
 targets are unavailable. A CRT shader then shows the picture without the
-upscaler.
+upscaler. It does the same with a 3dfx or ToadForce picture that OpenGL
+draws bigger than the window shows it (`voodoo_scale`).
 
 `shader=xbrz`, the old way to ask for it, still works and means
 `upscaler=xbrz` without a CRT shader. When the settings window saves the
-file, it writes the two settings in its place.
+file, it writes the two settings in its place. A game's profile with a
+`shader` line alone has that CRT shader with the configuration's upscaler,
+whichever way the configuration asks for it; `upscaler=none` in the profile
+turns the upscaler off for the game.
 
 The upscalers need the same OpenGL as the CRT shaders, and screenshots
 and recordings show them in the same way (below).

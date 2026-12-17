@@ -588,7 +588,9 @@ impl<'a> Display<'a> {
                     eprintln!("[DISPLAY] {warning}");
                     self.warning = Some(warning);
                     self.upscaler = Upscaler::None;
-                    gl.select(Upscaler::None, self.shader, self.filter)?;
+                    // A look that doesn't compile was reported when it was
+                    // chosen, and the picture is plain without it.
+                    let _ = gl.select(Upscaler::None, self.shader, self.filter);
                     gl.present(
                         frame,
                         None,
