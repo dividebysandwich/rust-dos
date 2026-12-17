@@ -129,6 +129,14 @@ soon as you create it.
   C:, enter `Doom` for **Name**, `C:\` for **Directory** and `DOOM` for
   **Command**. Choose **Create**. Use the drive letter you mounted.
 
+A profile made from your current settings or from an installed Windows
+game is short because it holds only what the game changes. An imported
+one also has the settings of the package or DOSBox configuration it came
+from. Every setting that isn't in the profile still comes from your main
+configuration, usually `rust-dos.conf`, so you don't need to copy
+anything from it. If the game doesn't start, see
+[below](#a-profile-looks-almost-empty-or-doesnt-start-the-game).
+
 ### Start the game and save your preferences
 
 1. On **Games**, select the entry under **Game profiles** and press
@@ -170,6 +178,35 @@ the game profile overrides some of the base settings. Look for **Profile
 
 * [How settings combine](#which-settings-win-and-where-f2-saves)
 * [Turning off update checks](#turning-off-update-checks)
+
+### A profile looks almost empty, or doesn't start the game
+
+A short profile is normal: settings it doesn't list come from your main
+configuration. Rust-DOS reads that file when it starts, so quit and
+start it again after you edit the file in a text editor. If the game
+runs from the DOS prompt but not from its profile, check these:
+
+* **How you start it.** Select it on **Games** and press **Enter**, or
+  use `rust-dos --game doom`. Passing the profile with `-c` makes it the
+  only configuration, and your main one isn't read.
+* **Which main configuration is in use.** With no profile running, open
+  **Games** and press **C**: the file that F2 saves to is your main
+  configuration. While a profile runs, the same screen shows the file
+  its other settings come from as **Base**. If it isn't the one you set
+  up, make your changes in the one it shows. You can also start Rust-DOS
+  with your own file (`-c`), but outside [portable
+  mode](#using-a-portable-collection) it then looks for profiles in the
+  `games` folder beside that file, so move the profile there.
+* **The start commands.** `[autoexec]` in the profile needs the commands
+  you type at the prompt to start the game, such as `C:`, `CD \DOOM`
+  and `DOOM`. A Windows game's profile can have `[launch]` instead. A
+  profile with neither doesn't start.
+* **The drives.** `[drives]` in the profile needs the game's folder and
+  its CD images, as in the example above.
+
+If you want a profile that doesn't follow later changes to your main
+configuration, [make a full
+copy](CONFIGURATION.md#a-profile-with-every-setting).
 
 ## Which tutorial
 
@@ -510,8 +547,10 @@ midisynth=mt32
 ```
 
 The MT-32 needs munt's library: it comes with the Windows download, and
-is the `libmt32emu2` package on Debian and Ubuntu, `munt` on Arch and
-`brew install mt32emu` on macOS.
+is `munt` on Arch (from the AUR) and `brew install mt32emu` on macOS.
+Debian and Ubuntu have no package of it: build it from
+[munt's source](https://github.com/munt/munt), and set `mt32lib` to its
+path if Rust-DOS doesn't find it.
 
 See: [`[sound]`](CONFIGURATION.md#sound).
 

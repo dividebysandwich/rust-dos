@@ -376,6 +376,7 @@ impl ConfigUi {
         let notes = [
             "It keeps the settings that differ from the configuration file's,",
             "the drives changed since, and C:, the game's drive and the CDs.",
+            "Every other setting still comes from the configuration file.",
             "While the game plays, F2 saves to it.",
             "Year, publisher and notes go with its reports to the almanac.",
         ];

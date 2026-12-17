@@ -298,6 +298,9 @@ pub fn with_entries(
         .collect();
     let mut new = Settings::from_config(&config);
     new.renderer = entries_alone.renderer_over(settings.renderer);
+    // `update_text` writes no `[phonebook]`: the settings' numbers go
+    // after the entries' own, as the first line of a number is dialed.
+    new.serial.phonebook.extend_from_slice(&settings.serial.phonebook);
     // Entries that ask for two renderers together aren't taken, and the
     // renderer stays as it was.
     if let Some(error) = entries_alone.renderer_conflict(|_| "the setting".to_string()) {

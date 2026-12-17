@@ -271,9 +271,18 @@ fn commands(new: &NewGame) -> Vec<String> {
     lines
 }
 
-/// The profile of `new`: its name, the settings of `current` that differ
-/// from `base` (the configuration's), the drives that differ, and the
-/// commands that start it.
+/// The first lines of a new profile, for a player who opens the file and
+/// misses the rest of the settings. They don't name the file the settings
+/// come from for certain: the same profile can start over another one
+/// (`--config`, `launcher=`).
+const PROFILE_NOTE: &str = "\
+# Only what this game changes is here. Every other setting comes from the
+# main configuration (usually rust-dos.conf).
+";
+
+/// The profile of `new`: `PROFILE_NOTE`, its name, the settings of
+/// `current` that differ from `base` (the configuration's), the drives
+/// that differ, and the commands that start it.
 pub fn profile_text(
     new: &NewGame,
     base: &Settings,
@@ -287,7 +296,7 @@ pub fn profile_text(
     if new.command.trim().is_empty() {
         return Err("The game needs a command that starts it".to_string());
     }
-    let mut text = format!("[game]\nname={}\n", new.name.trim());
+    let mut text = format!("{}[game]\nname={}\n", PROFILE_NOTE, new.name.trim());
     text.push_str(&about_lines(&new.year, &new.publisher, &new.notes)?);
     text.push_str("overlay=true\n");
     if let Some(uuid) = new_uuid() {
@@ -323,7 +332,8 @@ pub fn launch_profile_text(
         return Err("The game needs a name".to_string());
     }
     let mut text = format!(
-        "[game]\nname={}\nwindows=builtin\noverlay=true\n",
+        "{}[game]\nname={}\nwindows=builtin\noverlay=true\n",
+        PROFILE_NOTE,
         name.trim()
     );
     if let Some(uuid) = new_uuid() {
@@ -491,6 +501,10 @@ pub fn prepare_with_launcher(
     // The profile's renderer is its own lines' alone, which replaces the
     // configuration's (`Config::renderer`).
     settings.renderer = own.renderer_over(base.renderer);
+    // `base_text` has no `[phonebook]`, which isn't among the settings
+    // `update_text` writes: the base's numbers go after the profile's
+    // own, as the first line of a number is the one dialed.
+    settings.serial.phonebook.extend_from_slice(&base.serial.phonebook);
     let below = config::parse(&base_text, dir, home);
     let mut warnings = own.warnings_over(&layered, &below);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
@@ -1641,7 +1655,9 @@ mod tests {
         };
         let text = launch_profile_text("A Game", &base, &current, &drives, None, &launch).unwrap();
         assert!(
-            text.starts_with("[game]\nname=A Game\nwindows=builtin\n"),
+            text.starts_with(&format!(
+                "{PROFILE_NOTE}[game]\nname=A Game\nwindows=builtin\n"
+            )),
             "{}",
             text
         );
@@ -1682,7 +1698,11 @@ mod tests {
         let text = profile_text(&keen(), &base, &current, &[], None).unwrap();
         assert_eq!(
             without_uuid(&text),
-            "[game]\nname=Commander Keen 4\noverlay=true\n\n[emulator]\ncycles=10000\nems=false\n\n[autoexec]\nC:\nCD \\KEEN4\nKEEN4E\n"
+            format!(
+                "{PROFILE_NOTE}[game]\nname=Commander Keen 4\noverlay=true\n\n\
+                 [emulator]\ncycles=10000\nems=false\n\n\
+                 [autoexec]\nC:\nCD \\KEEN4\nKEEN4E\n"
+            )
         );
         let config = config::parse(&text, Path::new("/"), None);
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
@@ -1693,7 +1713,10 @@ mod tests {
         let text = profile_text(&root, &base, &base, &[], None).unwrap();
         assert_eq!(
             without_uuid(&text),
-            "[game]\nname=Commander Keen 4\noverlay=true\n\n[autoexec]\nD:\nKEEN4E\n"
+            format!(
+                "{PROFILE_NOTE}[game]\nname=Commander Keen 4\noverlay=true\n\n\
+                 [autoexec]\nD:\nKEEN4E\n"
+            )
         );
         assert!(profile_text(&NewGame { name: " ".into(), ..keen() }, &base, &base, &[], None).is_err());
         assert!(profile_text(&NewGame { command: "".into(), ..keen() }, &base, &base, &[], None).is_err());
@@ -1837,6 +1860,23 @@ mod tests {
         assert_eq!(prepared.drives[0].path, PathBuf::from("/games/stunts"));
         assert_eq!(prepared.autoexec, ["D:", "STUNTS"]);
         assert!(prepare("empty", &base, "[game]\nname=Empty\n", Path::new("/"), None).is_err());
+    }
+
+    /// A launch that took the profile's `[phonebook]` alone would leave
+    /// the modem without the configuration file's numbers while the game
+    /// plays.
+    #[test]
+    fn a_profile_keeps_the_base_s_phonebook_after_its_own() {
+        let base = "[phonebook]\n555-0199 = base.example\n555-0198 = other.example\n";
+        let base = Settings::from_config(&config::parse(base, Path::new("/cfg"), None));
+        let addresses = |text: &str| -> Vec<String> {
+            let prepared = prepare("bbs", &base, text, Path::new("/cfg/games"), None).unwrap();
+            prepared.settings.serial.phonebook.into_iter().map(|e| e.address).collect()
+        };
+        let plain = "[game]\nname=BBS\n[autoexec]\nTERM\n";
+        assert_eq!(addresses(plain), ["base.example:23", "other.example:23"]);
+        let own = format!("[phonebook]\n555-0199 = own.example\n{plain}");
+        assert_eq!(addresses(&own), ["own.example:23", "base.example:23", "other.example:23"]);
     }
 
     #[test]

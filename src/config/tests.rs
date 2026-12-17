@@ -487,6 +487,18 @@ fn config_set_of_an_old_renderer_line_replaces_the_renderer() {
     assert!(warnings.iter().any(|w| w.contains("two renderers")), "{warnings:?}");
 }
 
+/// A game's CONFIG -SET would otherwise leave the modem without the
+/// configuration file's numbers.
+#[test]
+fn config_set_keeps_the_phonebook() {
+    let file = parse("[phonebook]\n555-0199 = base.example\n", Path::new("/cfg"), None);
+    let entries = [("emulator".to_string(), "scale".to_string(), "2".to_string())];
+    let (new, _) = with_entries(&Settings::from_config(&file), &entries, Path::new("/cfg"), None);
+    assert_eq!(new.scale, 2);
+    let addresses: Vec<_> = new.serial.phonebook.iter().map(|e| e.address.as_str()).collect();
+    assert_eq!(addresses, ["base.example:23"]);
+}
+
 #[test]
 fn toadforce_gamma_is_off_or_a_glide_gamma() {
     let get = |value: &str| {
