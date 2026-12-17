@@ -23,8 +23,8 @@
 //!
 //! A file that is too large for Notepad isn't shown: a message box offers
 //! to open it in WordPad, and Notepad ends, as on Windows 95 and 98 SE
-//! (`fixtures/probe-notepad-large-file/`). Setups give such files to
-//! Notepad: Panzer Commander's readme is Rich Text of 1.4 MB.
+//! (`fixtures/probe-notepad-large-file/`). Panzer Commander's setup gives
+//! Notepad its readme, which is Rich Text of 1.4 MB.
 //!
 //! The text can be read, scrolled, selected, copied and changed, but not
 //! saved: Notepad's menus (File, Edit, Search, Help) aren't there.

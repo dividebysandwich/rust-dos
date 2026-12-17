@@ -38,7 +38,7 @@ on Windows 95 and in a RichEdit20A on 98 SE.
   doesn't show.
 - After No, Notepad ends with exit code 0 and no window.
 - After Yes, WordPad opens the file and Notepad ends with 0. WordPad shows
-  Rich Text as text with its formatting, though the file is named `.TXT`.
+  Rich Text's text without its RTF code, though the file is named `.TXT`.
 - WordPad's window comes up at its normal size and in front, also where
   Notepad was to start maximized or minimized.
 - The same goes for a name with a blank, in quotes or not, and for a name
