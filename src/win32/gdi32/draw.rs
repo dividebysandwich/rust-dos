@@ -1893,7 +1893,7 @@ impl Translate {
             self.table[v as usize] = Some(t);
             return t;
         }
-        if self.map.is_none() && src.bpp > 8 && dst.bpp <= 8 && !src.mono && !dst.mono {
+        if self.map.is_none() && src.bpp > 8 && matches!(dst.bpp, 4 | 8) {
             let cells = self.cells.get_or_insert_with(|| vec![u16::MAX; 1 << 15]);
             let c = src.color_of(v);
             let k = ((c >> 3) & 0x1F) << 10 | ((c >> 11) & 0x1F) << 5 | ((c >> 19) & 0x1F);
@@ -2006,6 +2006,13 @@ pub fn convert(src: &Surface, v: u32, dst: &Surface, src_bk: u32, text: u32, bk:
         return v;
     }
     let color = src.color_of(v);
+    if src.bpp > 8 && dst.bpp == 1 {
+        // Into a 1-bit DIB section deeper colors go to entry 0 or 1 as
+        // into a monochrome bitmap by SetDIBits, whatever its two
+        // colors: Windows 98 SE did so by BitBlt and StretchDIBits of
+        // 24 bits (inv-*.txt).
+        return u32::from(super::bitmap::MonoRule::of_depth(src.bpp).white(color, v, 0));
+    }
     if src.bpp > 8 && dst.bpp <= 8 {
         // Deeper colors go into a color table through Windows' inverse
         // table: the color counts as its 5-bit cell, which takes the

@@ -439,8 +439,9 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
         for (kind = 0; kind < 4; ++kind) {
             for (i = 0; i < 7; ++i) {
                 /* Win16 faults on uncompressed bits of these into a
-                   monochrome bitmap, and Win32 into a 1-bit section
-                   (edge-*-partial.txt). */
+                   monochrome bitmap (rows-*-partial.txt), and Win32 did
+                   into a 1-bit section, in a run whose log wasn't
+                   kept. */
 #ifdef _WIN32
                 if (kind >= RGB8 && sections[t] && big[i] >= 0x9000) {
 #else
@@ -466,8 +467,9 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
         for (kind = 4; kind >= 0; --kind) {
             one(memory, kind, sections[t], bpps[t], W, H, H, H);
 #ifndef _WIN32
-            /* Win16 faults on RLE codes into a monochrome bitmap from
-               the last scan line (edge-*-w16-8-partial.txt). */
+            /* Win16 faulted on RLE codes into a monochrome bitmap from
+               the last scan line, in a run whose log wasn't kept, and
+               from scan 20 (edge-*-w16-8-partial.txt). */
             if (kind <= RLE4) {
                 skipped(kind, sections[t], bpps[t], H - 1, H);
                 continue;
@@ -484,7 +486,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
         for (kind = 3; kind >= 0; --kind) {
 #ifdef _WIN32
             /* Win32 faults on uncompressed bits of these into a 1-bit
-               section (edge-*-w32-*-partial.txt). */
+               section, in a run whose log wasn't kept. */
             if (kind >= RGB8 && sections[t]) {
 #else
             if (kind >= RGB8) {
@@ -497,7 +499,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     }
 
     /* RLE codes into 1-bit bitmaps from scans past 0: from the last one
-       they set nothing (edge-*-w32-*-partial.txt). */
+       they set nothing (edge-*-w32-*.txt). */
     for (t = 1; t >= 0; --t) {
 #ifndef _WIN32
         if (sections[t])

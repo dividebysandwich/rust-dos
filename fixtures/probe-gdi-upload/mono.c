@@ -298,6 +298,15 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
                     c == RGB(255, 255, 255) ? "white" : c == 0 ? "black" : "other");
             say(line);
         }
+        /* An even pixel goes by another rule than the odd one above. */
+        say("rgb565 pixel 2\r\n");
+        for (row = 0; row < H; ++row) {
+            COLORREF c = GetPixel(memory, 2, H - 1 - row);
+            sprintf(line, "  %u %02x%02x%02x %s\r\n", row, rgb[row][0], rgb[row][1],
+                    rgb[row][2],
+                    c == RGB(255, 255, 255) ? "white" : c == 0 ? "black" : "other");
+            say(line);
+        }
         SelectObject(memory, old);
         DeleteObject(image);
     }

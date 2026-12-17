@@ -1127,8 +1127,8 @@ fn set_bits(
             let v = src.get(x, r);
             let nv = if dst.mono && src.bpp == 1 && src.colors == [0, 0xFFFFFF] {
                 v
-            } else if dst.mono {
-                mono.white(src.color_of(v), v) as u32
+            } else if dst.mono || (dst.bpp == 1 && src.bpp > 8) {
+                mono.white(src.color_of(v), v, x) as u32
             } else {
                 xlat.get(&src, v, &dst)
             };
@@ -1165,9 +1165,11 @@ fn set_bits(
 }
 
 /// How SetDIBits makes a DIB's colours black or white in a monochrome
-/// bitmap on Windows 95 and 98 (fixtures/probe-gdi-upload, mono.c).
+/// bitmap on Windows 95 and 98 (fixtures/probe-gdi-upload, mono.c), and
+/// colours of more than 8 bits entry 0 or 1 of a 1-bit DIB section,
+/// whatever the section's two colours are (inv.c).
 #[derive(Clone, Copy)]
-enum MonoRule {
+pub enum MonoRule {
     /// RLE codes, and a colour table at an 8-bit desktop: white by a
     /// luma of 2:5:1 from 1020 up.
     Luma,
@@ -1177,7 +1179,8 @@ enum MonoRule {
     /// from 60 up.
     Sum5,
     /// Bits of 5:6:5 masks: read at 5:5:5's places but red of the six
-    /// bits from bit 10, R+4G+2B from 120 up (mono.c's MORE).
+    /// bits from bit 10, R+4G+2B from 120 up (mono.c's MORE). Green has
+    /// five bits in an odd pixel and six in an even one (inv.c).
     Masks565,
 }
 
@@ -1187,24 +1190,30 @@ impl MonoRule {
             MonoRule::Luma
         } else if info.bpp == 16 && info.masks == [0xF800, 0x07E0, 0x001F] {
             MonoRule::Masks565
-        } else if info.bpp == 16 {
-            MonoRule::Sum5
         } else {
-            MonoRule::Sum
+            MonoRule::of_depth(info.bpp)
         }
     }
 
+    /// The rule for colours of `bpp` bits, but for 5:6:5 masks.
+    pub fn of_depth(bpp: u32) -> MonoRule {
+        if bpp == 16 { MonoRule::Sum5 } else { MonoRule::Sum }
+    }
+
     /// Whether the colour `c`, a COLORREF, goes white: the pixel `v` of
-    /// the bits for `Masks565`. The probe's colours leave the
+    /// the bits in column `x` for `Masks565`. The probe's colours leave the
     /// thresholds' last steps open: R+2G+B of 507, 2R+5G+B of 1018 and
     /// 1019, and 5-bit sums from 487 to 491 as 8 bits.
-    fn white(self, c: u32, v: u32) -> bool {
+    pub fn white(self, c: u32, v: u32, x: i32) -> bool {
         let (r, g, b) = (c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF);
         match self {
             MonoRule::Luma => 2 * r + 5 * g + b >= 1020,
             MonoRule::Sum => r + 2 * g + b >= 508,
             MonoRule::Sum5 => (r >> 3) + 2 * (g >> 3) + (b >> 3) >= 60,
-            MonoRule::Masks565 => ((v >> 10) & 63) + 4 * ((v >> 5) & 31) + 2 * (v & 31) >= 120,
+            MonoRule::Masks565 => {
+                let green = if x % 2 == 0 { 63 } else { 31 };
+                ((v >> 10) & 63) + 4 * ((v >> 5) & green) + 2 * (v & 31) >= 120
+            }
         }
     }
 }

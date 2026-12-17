@@ -411,42 +411,55 @@ fn mono_whites(depth: DesktopDepth, colors: &[u32], bpp: u32, rle8: bool) -> Vec
 }
 
 /// Bits of 5:6:5 masks go white in a monochrome bitmap as in mono.c's
-/// MORE log (monom-pii350-virge-w32-8.txt), which no sum of their own
-/// channels gives: GDI reads them at 5:5:5's places, red with the
-/// six bits from bit 10.
+/// MORE log, in an odd pixel and in an even one: no sum of their own
+/// channels gives it, as GDI reads them at 5:5:5's places, red with the
+/// six bits from bit 10, and green with six bits in an even pixel.
 #[test]
 fn bits_of_565_masks_go_white_as_windows_makes_them() {
+    let log = include_str!(
+        "../../../fixtures/probe-gdi-upload/results/monom-pii350-virge-w32-8.txt"
+    );
+    // A section's colours and whether each went white.
+    let section = |title: &str| -> Vec<(u32, bool)> {
+        log.lines()
+            .skip_while(|l| !l.starts_with(title))
+            .skip(1)
+            .map_while(|l| l.strip_prefix("  "))
+            .map(|l| {
+                let mut words = l.split_whitespace().skip(1);
+                let color = u32::from_str_radix(words.next().unwrap(), 16).unwrap();
+                (color, words.next() == Some("white"))
+            })
+            .collect()
+    };
+    let (odd, even) = (section("rgb565 returned"), section("rgb565 pixel 2"));
+    assert_eq!((odd.len(), even.len()), (256, 256));
     let (mut cpu, screen) = machine();
-    // Colour and whether it went white.
-    let colors = [
-        (0x95B5CC, true),
-        (0xD2365D, true),
-        (0x68BA8E, false),
-        (0xA0A0A4, false),
-        (0x808080, false),
-        (0x606060, true),
-    ];
-    let rows = colors.len() as u32;
-    let bitmap = bitmap::create_bitmap(&mut cpu, &[8, rows, 1, 1, 0]).unwrap();
+    let bitmap = bitmap::create_bitmap(&mut cpu, &[8, 256, 1, 1, 0]).unwrap();
     let mut bits = Vec::new();
-    for &(c, _) in &colors {
+    for &(c, _) in &odd {
         let (r, g, b) = (c >> 16, (c >> 8) & 0xFF, c & 0xFF);
         let v = (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
         bits.extend((0..8).flat_map(|_| (v as u16).to_le_bytes()));
     }
-    let header = [40, 8, rows, 1 | 16 << 16, 3, bits.len() as u32, 0, 0, 0, 0];
-    for (i, &word) in header.iter().chain(&[0xF800, 0x07E0, 0x001F]).enumerate() {
+    let header = [40, 8, 256, 1 | 16 << 16, 3, bits.len() as u32, 0, 0, 0, 0];
+    for (i, &word) in header.iter().chain(&MASKS_565).enumerate() {
         cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
     }
     cpu.bus.guest_write_bytes(BITS, &bits);
-    bitmap::set_di_bits(&mut cpu, &[screen, bitmap, 0, rows, BITS, INFO, 0]);
+    bitmap::set_di_bits(&mut cpu, &[screen, bitmap, 0, 256, BITS, INFO, 0]);
     let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
     dc::select_object(&mut cpu, &[mem, bitmap]);
-    for (row, &(c, white)) in colors.iter().enumerate() {
-        let got = draw::get_pixel(&mut cpu, &[mem, 3, rows - 1 - row as u32]).unwrap();
-        assert_eq!(got == 0xFF_FFFF, white, "{c:06x}");
+    for (x, colors) in [(3, odd), (2, even)] {
+        for (row, &(c, white)) in colors.iter().enumerate() {
+            let got = draw::get_pixel(&mut cpu, &[mem, x, 255 - row as u32]).unwrap();
+            assert_eq!(got == 0xFF_FFFF, white, "{c:06x} at pixel {x}");
+        }
     }
 }
+
+/// The masks of 5:6:5 bits.
+const MASKS_565: [u32; 3] = [0xF800, 0x07E0, 0x001F];
 
 /// Colours go white in a monochrome bitmap as in mono.c's log: bits of
 /// colours by R+2G+B of 508 and more, RLE codes and a colour table at an
@@ -728,7 +741,8 @@ fn section_of(cpu: &mut Cpu, bpp: u32, colors: &[u32], w: u32, h: u32, bits: u32
 /// Windows 98 SE put them, every 5-bit cell into each of inv.c's
 /// tables: the entry nearest the cell's middle. Two cells of the random
 /// table took an entry a little farther there, which rust-dos doesn't
-/// copy.
+/// copy. Into a 1-bit section they go as into a monochrome bitmap,
+/// whatever its colours.
 #[test]
 fn deep_colors_take_the_entries_of_windows_inverse_table() {
     const W: u32 = 256;
@@ -759,25 +773,48 @@ fn deep_colors_take_the_entries_of_windows_inverse_table() {
                 .split_whitespace()
                 .map(|c| u32::from_str_radix(c, 16).unwrap())
                 .collect();
-            lines.next();
-            let mut grid = String::new();
-            while grid.len() < 2 << 15 {
-                grid.push_str(lines.next().unwrap().trim());
-            }
-            let bpp = if colors.len() == 16 { 4 } else { 8 };
-            for src_bpp in [24u32, 16, 32] {
+            let mut read_grid = |skip_to: &str| {
+                let at = lines.by_ref().find(|l| l.starts_with(skip_to));
+                assert!(at.is_some(), "{name}: {skip_to}");
+                let mut grid = String::new();
+                while grid.len() < 2 << 15 {
+                    grid.push_str(lines.next().unwrap().trim());
+                }
+                grid
+            };
+            let grid = read_grid("grid returned");
+            let bpp = match colors.len() {
+                2 => 1,
+                16 => 4,
+                _ => 8,
+            };
+            // Into 1 bit, 16-bit bits have rules of their own: those of
+            // 5:6:5 masks' entries are in the log, and how many of 5:5:5's
+            // differ from the grid.
+            let grid_565 = (bpp == 1).then(|| read_grid("5:6:5 entries"));
+            for (src_bpp, masks) in [(24u32, false), (32, false), (16, false), (16, true)] {
+                let grid = match &grid_565 {
+                    Some(g) if masks => g,
+                    _ => &grid,
+                };
+                let mut differ = 0;
                 // Pixel i the color of 5-bit cell i, red its top bits.
                 let mut bits = Vec::new();
                 for i in 0..W * H {
                     let (r, g, b) = ((i >> 10 & 31) << 3, (i >> 5 & 31) << 3, (i & 31) << 3);
                     match src_bpp {
+                        16 if masks => {
+                            let v = (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+                            bits.extend((v as u16).to_le_bytes());
+                        }
                         16 => bits.extend((i as u16).to_le_bytes()),
                         24 => bits.extend([b as u8, g as u8, r as u8]),
                         _ => bits.extend([b as u8, g as u8, r as u8, 0]),
                     }
                 }
-                let header = [40, W, H, 1 | src_bpp << 16, 0, 0, 0, 0, 0, 0];
-                for (i, &word) in header.iter().enumerate() {
+                let compression = if masks { 3 } else { 0 };
+                let header = [40, W, H, 1 | src_bpp << 16, compression, 0, 0, 0, 0, 0];
+                for (i, &word) in header.iter().chain(&MASKS_565).enumerate() {
                     cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
                 }
                 cpu.bus.guest_write_bytes(BITS, &bits);
@@ -788,17 +825,23 @@ fn deep_colors_take_the_entries_of_windows_inverse_table() {
                     let byte = cpu.bus.guest_read_8(SECTION + i / W * stride + i % W * bpp / 8);
                     let got = match (bpp, i % 2) {
                         (8, _) => byte,
+                        (1, _) => byte >> (7 - i % 8) & 1,
                         (_, 0) => byte >> 4,
                         _ => byte & 15,
                     };
                     let at = 2 * i as usize;
                     let want = u8::from_str_radix(&grid[at..at + 2], 16).unwrap();
-                    if got != want {
+                    if got != want && bpp == 1 && src_bpp == 16 && !masks {
+                        differ += 1;
+                    } else if got != want {
                         misses.push(format!(
-                            "{depth:?} {name} from {src_bpp} bits: cell {i:04x} got {got}, \
-                             Windows {want}"
+                            "{depth:?} {name} from {src_bpp} bits, 5:6:5 {masks}: cell {i:04x} \
+                             got {got}, Windows {want}"
                         ));
                     }
+                }
+                if bpp == 1 && src_bpp == 16 && !masks {
+                    assert_eq!(differ, 2047, "{depth:?} {name}: 16-bit bits");
                 }
             }
         }
@@ -808,5 +851,5 @@ fn deep_colors_take_the_entries_of_windows_inverse_table() {
     let known = |m: &String| m.contains("random,") && (m.contains("2d4b") || m.contains("2d6b"));
     let (known, others): (Vec<_>, Vec<_>) = misses.into_iter().partition(known);
     assert!(others.is_empty(), "{} cells differ:\n{}", others.len(), others.join("\n"));
-    assert_eq!(known.len(), 2 * 3 * 2, "{known:?}");
+    assert_eq!(known.len(), 2 * 4 * 2, "{known:?}");
 }

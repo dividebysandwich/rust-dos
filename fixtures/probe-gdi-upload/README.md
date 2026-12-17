@@ -43,10 +43,10 @@ numbers. No game's data is in them.
 - `huge.c` (`HUGE32.EXE`) gives SetDIBits line counts from 0x8000 with
   known memory after the bits, and checks that SetDIBits still works
   after each on the same DC, a new DC and a new process.
-- `inv.c` (`INV32.EXE`) puts every color of 5 bits a channel into 8-
-  and 4-bit DIB sections of six color tables and logs the entries they
-  get, from 16-, 24- and 32-bit bits, by SetDIBits, BitBlt and
-  StretchDIBits.
+- `inv.c` (`INV32.EXE`) puts every color of 5 bits a channel into 8-,
+  4- and 1-bit DIB sections of eight color tables and logs the entries
+  they get, from 16- (5:5:5 and 5:6:5), 24- and 32-bit bits, by
+  SetDIBits, BitBlt and StretchDIBits.
 - `edge.c` (`EDGE16.EXE`, `EDGE32.EXE`) logs what the others leave
   open: line counts from 0x8000 into 1-bit bitmaps, bitmaps of another
   size than the DIB, starts past scan 0, CreateDIBitmap without a DC,
@@ -108,7 +108,7 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
 `huge2-`, `edge-`, `clear-` and `inv-` the other probes'. The
 `-partial` logs are runs that ended in a crash (below): Win16's
-`ret3-` and `rows-`, and Win32's `clear-`.
+`ret3-`, `rows-` and `edge-`, and Win32's `clear-`.
 
 ### Time
 
@@ -207,7 +207,14 @@ same at each depth but where it says:
   2R+5G+B from 1020 instead. The probe's colors leave the last steps
   open: 507, 1018 and 1019. Bits of 5:6:5 masks are read at 5:5:5's
   places, red with the six bits from bit 10, and go white if R+4G+2B
-  is 120 or more (`monom-`, all 256 colours).
+  is 120 or more. Green has five bits there in an odd pixel and six in
+  an even one (`monom-`, all 256 colours in pixels 3 and 2).
+- Colors of 16, 24 and 32 bits go into a 1-bit DIB section by the same
+  rules, to entry 1 where a monochrome bitmap would be white, whatever
+  the section's two colors are (`inv-`, every 5-bit color into a black
+  and white table and one of two random colors). BitBlt and
+  StretchDIBits did so too, from 24 bits; from 5:6:5 they weren't
+  tried, and rust-dos goes by the sum of the 5-bit channels.
 - Colors of 16, 24 and 32 bits go into a color table through an
   inverse table: only a color's 5-bit cell counts, and the cell takes
   the entry nearest its middle, 8 c + 4 a channel, the first of those
@@ -245,8 +252,9 @@ depends on the memory there:
 - Win32 faulted on uncompressed bits into a 1-bit section with 0x9000
   lines or more, and on RLE8 codes into a monochrome bitmap from scan
   2; Win16 on RLE codes into a monochrome bitmap from scan 20 or the
-  last. `edge.c` leaves out the cases that faulted; the `clear-` logs
-  end at the one that did.
+  last. `edge.c` leaves out the cases that faulted. The `clear-` logs
+  and Win16's `edge-` `-partial` one end at the one that did; the runs
+  with Win32's 1-bit section and Win16's last scan weren't kept.
 - After Win32 SetDIBits of 8-bit bits with 0xFFFF lines into a 416x158
   bitmap, every SetDIBits on the screen's DC failed, on every family
   but the 486 and the Pentium (`f2-*.txt`, `check_after_*`). With the
