@@ -30,13 +30,16 @@
 //! ending in a zero: those with `-x1` and `-q1%04x` give these too.
 //!
 //! The launcher names the setup's folder by its 8.3 names, in `-f` and
-//! `-x1`, and quotes neither. The Gungan Frontier's CD launcher starts it
+//! `-x1`. InstallShield 5.0/5.1 launchers (`\0 -x1\0`) leave both
+//! unquoted, while InstallShield 5.5 launchers (`\0 -x1"\0"`, such as
+//! Battleship: Surface Thunder's `_INS5576._MP`) quote `-x1` as
+//! `-x1"<dir>\"`. The Gungan Frontier's CD launcher starts it
 //! from `D:\Lucas Learning Folder\The Gungan Frontier`, and on Windows 98
 //! SE it gave the engine `-fD:\LUCASL~5\THEGUN~5\SETUP.INS` and
 //! `-x1D:\LUCASL~5\THEGUN~5\`, as the probe in
 //! `tests/win32/data/installshield-handoff.md` shows. A long name with a
-//! space would end each value at the space, and the engine would find
-//! neither its script nor the setup's files.
+//! space would end an unquoted value at the space, and the engine would
+//! find neither its script nor the setup's files.
 //!
 //! The launcher's own command line goes first, and the setup script finds
 //! what isn't a switch of the engine's in `CMDLINE`. The Sims' CD
@@ -286,7 +289,7 @@ pub fn engine(
     let engine = format!("{}\\{}", temp, engine.extract_as.to_ascii_uppercase());
     let later = LaterArguments::of(cpu, bytes, &setup_dir);
     // The launcher names the setup's folder by its 8.3 names, which have
-    // no spaces to end the unquoted -f and -x1 values early.
+    // no spaces to end unquoted `-f` (and unquoted `-x1`) values early.
     let source = super::kernel32::path::short_path(cpu, &setup_dir);
     let arguments = engine_arguments(&source, &temp, later);
     Some((engine, own_first(own_arguments, arguments)))
@@ -620,7 +623,8 @@ mod tests {
             engine_arguments("D:", "C:\\WINDOWS\\TEMP", later),
             "-fD:\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1D:\\ -q10009"
         );
-        // InstallShield 5.5's launcher quotes -x1.
+        // InstallShield 5.5's launcher quotes -x1, trimming any trailing
+        // backslash before adding the single one inside the quotes.
         let quoted = LaterArguments {
             source: SourceArgument::Quoted,
             language: Some(9),
@@ -628,6 +632,14 @@ mod tests {
         assert_eq!(
             engine_arguments("D:", "C:\\WINDOWS\\TEMP", quoted),
             "-fD:\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1\"D:\\\" -q10009"
+        );
+        let quoted_no_language = LaterArguments {
+            language: None,
+            ..quoted
+        };
+        assert_eq!(
+            engine_arguments("D:\\SETUP\\", "C:\\TEMP\\", quoted_no_language),
+            "-fD:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\TEMP\\ -x1\"D:\\SETUP\\\""
         );
         let no_language = LaterArguments {
             language: None,
@@ -691,7 +703,7 @@ mod tests {
         );
         // An earlier launcher gives neither, SETUP.LID or not, and only a
         // whole entry counts.
-        for earlier in [&[" -m"][..], &[" -x10", " -q1%04xx"]] {
+        for earlier in [&[" -m"][..], &[" -x10", " -x1\"0", " -q1%04xx"]] {
             let (_, arguments) = engine(&mut cpu, path, &launcher_with(earlier), "").unwrap();
             assert_eq!(
                 arguments,
