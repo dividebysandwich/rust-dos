@@ -6,7 +6,9 @@
    after CreateProcessA. Cases I, J and K poll in a loop that never
    blocks, for up to 10 s: GetExitCodeProcess and Sleep(0) (I),
    WaitForSingleObject with a timeout of 0 (J), and PeekMessage with
-   PM_REMOVE (K). Each logs when each file appears and when the loop
+   PM_REMOVE (K). Cases L and M only look for the files, with no call that
+   names the process, waits or asks for a message; in M a second thread
+   is always busy. Each logs when each file appears and when the loop
    sees the program end, counted from the return of CreateProcessA.
    Writes C:\DSP\POLL.TXT. Built without the C runtime (build.cmd). */
 #include <windows.h>
@@ -91,14 +93,30 @@ static void at_once(char letter, DWORD flags)
     finish(&pi);
 }
 
+static volatile LONG busy;
+
+static DWORD WINAPI spin(void *arg)
+{
+    static volatile DWORD n;
+    while (busy)
+        n++;
+    return 0;
+}
+
 /* A loop that never blocks. kind: 'I' GetExitCodeProcess and Sleep(0),
-   'J' WaitForSingleObject(0), 'K' PeekMessage. */
+   'J' WaitForSingleObject(0), 'K' PeekMessage, 'L' and 'M' the files
+   alone. */
 static void poll(char letter)
 {
     PROCESS_INFORMATION pi;
     DWORD t1, code, end, loops = 0, first_still = 0;
     int seen[2] = {0, 0}, i, ended = 0;
     MSG msg;
+    HANDLE spinner = 0;
+    if (letter == 'M') {
+        busy = 1;
+        spinner = CreateThread(0, 0, spin, 0, 0, &code);
+    }
     if (!start(letter, NORMAL_PRIORITY_CLASS, &pi, &t1))
         return;
     end = t1 + 10000;
@@ -117,7 +135,7 @@ static void poll(char letter)
                 ended = 1;
             else
                 first_still = first_still ? first_still : loops;
-        } else {
+        } else if (letter == 'K') {
             while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE))
                 DispatchMessageA(&msg);
         }
@@ -128,10 +146,15 @@ static void poll(char letter)
                     GetTickCount() - t1, loops);
             }
         }
-        if (letter == 'K' && seen[1])
+        if (letter >= 'K' && seen[1])
             ended = 1;
     }
-    if (letter != 'K')
+    if (spinner) {
+        busy = 0;
+        WaitForSingleObject(spinner, 5000);
+        CloseHandle(spinner);
+    }
+    if (letter < 'K')
         put("  %s; the first loop that saw it running: %lu\r\n",
             ended ? "the loop saw it end" : "the loop didn't see it end in 10 s",
             first_still);
@@ -153,6 +176,8 @@ void start_(void)
     poll('I');
     poll('J');
     poll('K');
+    poll('L');
+    poll('M');
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);

@@ -89,7 +89,7 @@ the wait. `ResumeThread` gives FFFFFFFFh there too.
 ## Polling: `dospoll.c`
 
 `dospoll.c` (DOSPOLL.EXE, built by `build.cmd` too) starts `DSPW.COM`
-five times with `CreateProcessA` and looks at it as a program that
+seven times with `CreateProcessA` and looks at it as a program that
 never blocks would:
 
 | Case | Flags | What it does after `CreateProcessA` |
@@ -99,24 +99,50 @@ never blocks would:
 | I | 20h | a loop of GetExitCodeProcess and Sleep(0) |
 | J | 20h | a loop of WaitForSingleObject with a timeout of 0 |
 | K | 20h | a loop of PeekMessage with PM_REMOVE |
+| L | 20h | a loop that looks for the files and calls nothing else |
+| M | 20h | the same, while a second thread never blocks |
 
 Each loop runs until it sees the program end (I, J) or its second file
-(K), for up to 10 s, and logs when each file appears and after how many
-passes. The log is `C:\DSP\POLL.TXT`. It ran as `DOSSUSP.EXE` did,
+(K, L, M), for up to 10 s, and logs when each file appears and after how
+many passes. The log is `C:\DSP\POLL.TXT`. It ran as `DOSSUSP.EXE` did,
 with `--put` of `dospoll.exe` and `dspw.com`, `--run
 'C:\DSP\DOSPOLL.EXE'` and `--log 'C:\DSP\POLL.TXT'`; the logs are
-`results-poll-win98se-86box.txt`, `results-poll-rust-dos-main.txt`
-(main at 0bc4c0cf2) and `results-poll-rust-dos-branch.txt` (this
-branch).
+`results-poll-win98se-86box.txt` and `results-poll-rust-dos-main.txt`
+(main at 8a1fed406).
 
 On Windows 98 SE:
 
 - Right after `CreateProcessA`, in cases G and H, the exit code is
   103h (STILL_ACTIVE), a wait of 0 ms times out (102h), and the first
   file isn't there.
-- Each loop sees the program run beside it: the first file appears 113
-  to 448 ms after the start and the second about 2 s after it, and the
-  loops in I and J see the program end. None of them blocks.
+- Each loop sees the program run beside it: the first file appears 64
+  to 236 ms after the start and the second about 2 s after the start,
+  on a later pass, and the loops in I and J see the program end. None
+  of them blocks.
 
 On main, `CreateProcessA` returns once the program has ended, so every
 loop finds both files and the end on its first pass.
+
+## A batch file that deletes its creator: `dosself.c`
+
+`dosself.c` (DOSSELF.EXE, built by `build.cmd` too) ends as the setups of
+#4154 do. It runs a copy of itself that starts a batch file through
+COMMAND.COM with the flags 2Ch, stays busy for a time and ends. The
+batch file deletes the copy in a loop until it is gone, and then makes a
+file. It ran as the others did, with `--put` of `dosself.exe`, `--run
+'C:\DSP\DOSSELF.EXE'` and `--log 'C:\DSP\SELF.TXT'`, and the log is
+`results-self-win98se-86box.txt`.
+
+On Windows 98 SE the batch file ends soon after the copy, however long
+the copy goes on. Times are from `CreateProcessA`'s return:
+
+| The copy is busy for | It ends after | The batch file ends after |
+|----------------------|---------------|---------------------------|
+| 0 ms | 1 ms | 432 ms |
+| 200 ms | 244 ms | 312 ms |
+| 500 ms | 549 ms | 788 ms |
+| 1000 ms | 1013 ms | 1028 ms |
+| 3000 ms | 3002 ms | 3016 ms |
+
+On main the batch file runs inside `CreateProcessA`, so the copy never
+ends and the batch file loops for ever.
