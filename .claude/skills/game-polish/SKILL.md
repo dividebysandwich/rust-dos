@@ -382,11 +382,12 @@ paragraphs after this list say. For each one:
    approval once per session" in `AGENTS.md`. Start builds, and give each
    fix its target directory, as "Several agents on one machine" in
    `AGENTS.md` says: one outside the repository, with several GB free for
-   the program's builds and clippy's. Each agent that builds holds one target
-   slot for all the fixes it builds, never one that another agent builds
-   in at the same time, and releases it when it hands back or won't build
-   for an hour ("Target slots" in `docs/cargo-targets.md`, which also says
-   how a slot is passed to a subagent, such as the reviewer in step 6).
+   the program's builds and clippy's. Each agent that builds holds one
+   target slot for all the fixes it builds, never one that another agent
+   builds in at the same time, and releases it when it hands back or won't
+   build for an hour ("Target slots" in `docs/cargo-targets.md`, which
+   also says how a slot is passed to a subagent, such as the reviewer in
+   step 6).
    The default branch's side of every comparison is the shared build from
    Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
@@ -468,14 +469,14 @@ paragraphs after this list say. For each one:
    after the review's fixes are pushed, from another fresh subagent
    given the same things as the reviewer. Settle its findings as that
    section says, and push, before step 7.
-7. **Validate against the game.** Build the worktree from the pushed
-   head, with `--profile quick`, or `--release` if the finding is about
-   speed or quick falls behind in the game ("Choosing a build profile" in
-   `docs/llm-debugging.md`). Then run the game as in Phase 0 with that
-   binary, and with the shared build of the commit the branch starts from
-   for the default branch's side (if the branch starts from a newer
-   commit than the shared builds, build that commit once into a folder of
-   its own, as in Phase 0):
+7. **Validate against the game.** Build the worktree's release binary
+   from the pushed head. A quick build will do only with
+   `--deterministic`, or at fixed `--cycles` where it keeps up ("Choosing
+   a build profile" in `docs/llm-debugging.md`). Then run the game as in
+   Phase 0 with that binary, and with the shared build of the commit the
+   branch starts from for the default branch's side (if the branch starts
+   from a newer commit than the shared builds, build that commit once
+   into a folder of its own, as in Phase 0):
    - Load the finding's save state and repeat the steps. A state may not
      load into a build whose machine changed; then replay from the
      prompt with the steps in the issue.

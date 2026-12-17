@@ -106,34 +106,39 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
 ### Choosing a build profile
 
 **Use quick to find and fix a bug,** in DOS programs and Windows games
-alike, when you expect to build more than once in this worktree. Build
-with `cargo build --profile quick --bin rust-dos` and run
-`$CARGO_TARGET_DIR/quick/rust-dos`. It is release compiled
-incrementally: no debug assertions, and integer overflow wraps as in
-release. A rebuild after a small fix takes a tenth to a quarter of
-release's processor time. The program runs slower than release, by about
-half in a 3D game drawn in software, so a live run has to keep up
-(below).
+alike. Build with `cargo build --profile quick --bin rust-dos` and run
+`$CARGO_TARGET_DIR/quick/rust-dos`. It is release compiled incrementally:
+no debug assertions, and integer overflow wraps as in release. Rebuilds
+after three small fixes took a tenth to a quarter of release's processor
+time. An edit of code that is used everywhere, such as the bus or the
+CPU, can cost up to a full build, about two thirds of release's. The
+program is slower than release's: a 3D game drawn in software took twice
+the processor time. So a check of the finished fix often needs release.
+
+The first row that fits decides:
 
 | What the build is for | Profile |
 | --- | --- |
-| Reproducing a bug, working on a fix, probes | quick |
-| The game check (step 3 in AGENTS.md) and comparisons of behaviour or pictures, with `--deterministic` or where quick keeps up | quick or release |
-| The same in a live run where quick falls behind | release |
-| A single build, with no more edits expected | release |
-| A build of main that other tasks share ("Builds of main" in `docs/comparing-builds.md`) | release |
-| Timings, `tools/icount.py`'s counts and anything else about speed | release |
 | A debugger with full symbols, or a check for overflows and `debug_assert!`s | dev |
+| Timings, `tools/icount.py`'s counts, and bugs that depend on the host's speed: low frame rates, stutter, crackling sound, underruns, input lag | release |
+| A build of main that other tasks share ("Builds of main" in `docs/comparing-builds.md`) | release |
+| Finding a bug, working on a fix, probes | quick |
+| The game check (step 3 in AGENTS.md) and comparisons of behaviour or pictures, with `--deterministic`, or live at fixed `--cycles` where quick keeps up | quick or release |
+| The same in any other live run, `cycles=auto` included | release |
 
 - **Check that it keeps up** in a live run: with a fixed `--cycles`, read
   `activity.emulated_ns` from `/api/status` twice, at least five wall
-  seconds apart, while the program runs (not while it loads). Under 0.95
-  of the wall time, the build falls behind, and the program gets other
-  timing than it should, which can hide a sound or timer bug. Switch to
-  release then. If release falls behind too, lower `--cycles` or wait
-  until the machine is less busy, and don't judge sound or timers by that
-  run. Under `cycles=auto` the ratio says nothing, since `auto` slows the
-  guest down to match the host.
+  seconds apart, in the scene that the bug is in. A menu or a loading
+  screen says nothing about a mission. Under 0.95 of the wall time, the
+  build falls behind, and the program gets other timing than it should,
+  which can hide a sound or timer bug. Switch to release then. If release
+  falls behind too, lower `--cycles` or wait until the machine is less
+  busy, and don't judge sound or timers by that run.
+- **At `cycles=auto` a slow build doesn't show.** `auto` slows the guest
+  down to match the host, so the ratio stays at 1 and the game runs on a
+  slower PC than it would with release. That can hide a bug or make a
+  broken fix look good, so a check of the finished fix at `auto` uses
+  release.
 - **`--deterministic` keeps a slow run in step, but changes what runs:**
   the Voodoo cards and the ToadForce draw in software, `cycles` is fixed,
   and input arrives only while the machine is paused ("Deterministic
@@ -143,9 +148,10 @@ half in a 3D game drawn in software, so a live run has to keep up
 - **Never take a speed from quick.** A performance bug is measured on
   release builds, before and after.
 - **A comparison can have quick on one side and release on the other**,
-  such as main's shared release build, unless it is about speed. If the
-  two differ where the change doesn't explain it, build both sides with
-  the same profile before you look further.
+  such as main's shared release build, with `--deterministic`, or at the
+  same fixed `--cycles` where both keep up. If the two differ where the
+  change doesn't explain it, build both sides with the same profile
+  before you look further.
 - **The first quick build of a worktree is a full one,** and in a target
   directory without a `quick/` folder it compiles the dependencies too.
   So is the first one after another worktree used the directory: the
@@ -174,7 +180,7 @@ never quote them as timings.
 | --- | ---: | ---: |
 | release, all of the workspace's crates | 366 s | 994 s |
 | quick, the first build in the target directory, dependencies included | 339 s | 1,048 s |
-| quick, the first build after another worktree's | 242 s | 626 s |
+| quick, a full build of the workspace's crates, as after another worktree's | 242 s | 626 s |
 | quick, after #4371's change (one file) | 54 s | 97 s |
 | quick, after #4375's change (one file, 29 lines) | 83 s | 240 s |
 | quick, after #4394's change (three files) | 85 s | 250 s |
