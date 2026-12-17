@@ -40,9 +40,9 @@
 use super::filter;
 use super::{
     E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
-    S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, VFW_E_NO_PALETTE_AVAILABLE,
-    VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, get64, put32,
-    put64,
+    S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
+    VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE,
+    VFW_E_WRONG_STATE, get64, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -413,7 +413,8 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
         g.file = path;
         g.complete_taken = false;
         // The new renderer's window starts outside full-screen mode, and
-        // IMediaSeeking resets to TIME_FORMAT_MEDIA_TIME for the new media.
+        // frame_format resets so a subsequent audio-only file does not
+        // inherit TIME_FORMAT_FRAME.
         g.full_screen = None;
         *g.frame_format = false;
     }
@@ -1026,6 +1027,21 @@ fn format_supported(m: &Media, g: Guid) -> bool {
     g == TIME_FORMAT_MEDIA_TIME || (g == TIME_FORMAT_FRAME && m.frames > 0)
 }
 
+fn frame_to_100ns(m: &Media, f: u64) -> u64 {
+    let (num, den) = (m.rate.0.max(1) as u128, m.rate.1.max(1) as u128);
+    let t = (f as u128)
+        .saturating_mul(den)
+        .saturating_mul(10_000_000)
+        .div_ceil(num);
+    t.min(i64::MAX as u128) as u64
+}
+
+fn t100ns_to_frame(m: &Media, t: u64) -> u64 {
+    let (num, den) = (m.rate.0.max(1) as u128, m.rate.1.max(1) as u128);
+    let f = (t as u128).saturating_mul(num) / (den * 10_000_000);
+    f.min(i64::MAX as u128) as u64
+}
+
 fn ms_to_frame(m: &Media, ms: u64) -> u64 {
     if ms >= m.length_ms() as u64 {
         m.frames as u64
@@ -1069,8 +1085,26 @@ fn source_positions_100ns(cpu: &mut Cpu, src: &Source, m: &Media) -> (u64, u64) 
 
 fn source_positions(cpu: &mut Cpu, id: u32, src: &Source, m: &Media) -> (u64, u64) {
     if is_frame_format(cpu, id) {
-        let (pos, to) = source_positions_ms(cpu, src, m);
-        (ms_to_frame(m, pos as u64), ms_to_frame(m, to as u64))
+        match *src {
+            Source::Device(i) => {
+                let (pos, to) = positions(cpu, i);
+                (ms_to_frame(m, pos as u64), ms_to_frame(m, to as u64))
+            }
+            Source::Stream(s) => {
+                let len = m.length_ms() as u64 * UNITS_MS as u64;
+                let pos = if super::stream::ended(cpu, s) {
+                    m.frames as u64
+                } else {
+                    let t = super::stream::current_time(cpu, s);
+                    if t >= len {
+                        m.frames as u64
+                    } else {
+                        t100ns_to_frame(m, t).min(m.frames as u64)
+                    }
+                };
+                (pos, m.frames as u64)
+            }
+        }
     } else {
         source_positions_100ns(cpu, src, m)
     }
@@ -1226,7 +1260,8 @@ pub fn is_using_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// IMediaSeeking::SetTimeFormat(this, format): media time, or frames
-/// when the media has video. The graph must be stopped.
+/// when the media has video. TIME_FORMAT_NONE succeeds as a no-op and
+/// other unsupported formats return E_FAIL (fixtures/probe-dshow-seeking).
 pub fn set_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, _, m) = hr!(source(cpu, args[0]));
     if graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED) {
@@ -1245,7 +1280,8 @@ pub fn set_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             Some(S_OK)
         }
-        Some(_) => Some(E_INVALIDARG),
+        Some(g) if g == TIME_FORMAT_NONE => Some(S_OK),
+        Some(_) => Some(E_FAIL),
         None => Some(E_POINTER),
     }
 }
@@ -1340,14 +1376,17 @@ pub fn convert_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let out = if to == from {
         value as u64
     } else {
-        let (num, den) = (m.rate.0.max(1) as u128, m.rate.1.max(1) as u128);
-        let v = value.max(0) as u128;
-        if from == TIME_FORMAT_MEDIA_TIME && to == TIME_FORMAT_FRAME {
-            let frames = v.saturating_mul(num) / (den * 10_000_000);
-            frames.min(i64::MAX as u128) as u64
+        let neg = value < 0;
+        let mag = value.unsigned_abs();
+        let converted = if from == TIME_FORMAT_MEDIA_TIME && to == TIME_FORMAT_FRAME {
+            t100ns_to_frame(&m, mag)
         } else {
-            let t100ns = v.saturating_mul(den).saturating_mul(10_000_000) / num;
-            t100ns.min(i64::MAX as u128) as u64
+            frame_to_100ns(&m, mag)
+        };
+        if neg {
+            (-(converted as i64)) as u64
+        } else {
+            converted
         }
     };
     Some(put64(cpu, target, out).map_or_else(|e| e, |_| S_OK))
@@ -1357,7 +1396,8 @@ pub fn convert_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// flags): each absolute, relative to where it is, or (the stop)
 /// relative to the new current position; with AM_SEEKING_ReturnTime
 /// the resulting position is written back in TIME_FORMAT_MEDIA_TIME
-/// (100-nanosecond units), regardless of the active time format.
+/// (100-nanosecond units), regardless of the active time format
+/// (fixtures/probe-dshow-seeking).
 pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, current, current_flags, stop_at, stop_flags] = args[..] else {
         return Some(E_INVALIDARG);
@@ -1376,15 +1416,20 @@ pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let to_100ns = |v: i64| -> u64 {
             let max_t = m.length_ms() as u64 * UNITS_MS as u64;
             if frames {
-                (m.frames_to_ms(v.clamp(0, m.frames as i64) as u32) as u64 * UNITS_MS as u64)
-                    .min(max_t)
+                frame_to_100ns(&m, v.clamp(0, m.frames as i64) as u64).min(max_t)
             } else {
                 (v.max(0) as u64).min(max_t)
             }
         };
         let mut new_pos = None;
         match current_flags & AM_SEEKING_POSITIONING_MASK {
-            AM_SEEKING_ABSOLUTE => new_pos = Some(get64(cpu, current)? as i64),
+            AM_SEEKING_ABSOLUTE => {
+                let v = get64(cpu, current)? as i64;
+                if v < 0 {
+                    return Err(E_INVALIDARG);
+                }
+                new_pos = Some(v);
+            }
             AM_SEEKING_RELATIVE => {
                 new_pos = Some((cur_units as i64).saturating_add(get64(cpu, current)? as i64))
             }
@@ -1394,14 +1439,20 @@ pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let clamped_pos = new_pos.map(|p| p.max(0));
         let base = clamped_pos.unwrap_or(cur_units as i64);
         let new_stop = match stop_flags & AM_SEEKING_POSITIONING_MASK {
-            AM_SEEKING_ABSOLUTE => Some(get64(cpu, stop_at)? as i64),
+            AM_SEEKING_ABSOLUTE => {
+                let v = get64(cpu, stop_at)? as i64;
+                if v < 0 {
+                    return Err(E_INVALIDARG);
+                }
+                Some(v)
+            }
             AM_SEEKING_RELATIVE => {
                 Some((stop_units as i64).saturating_add(get64(cpu, stop_at)? as i64))
             }
             AM_SEEKING_INCREMENTAL => Some(base.saturating_add(get64(cpu, stop_at)? as i64)),
             _ => None,
         };
-        // Custom stop positions are currently only tracked on MCI device graphs.
+        // Custom stop positions are currently only tracked on MCI device graphs (#4385).
         if let (Some(s), Source::Device(i)) = (new_stop, &src) {
             set_stop(cpu, *i, to_ms(s))?;
         }
@@ -2336,6 +2387,22 @@ mod tests {
         assert_eq!(seconds_ms(-3.0), 0);
         let b = 2.25f64.to_bits();
         assert_eq!(arg_f64(b as u32, (b >> 32) as u32), 2.25);
+    }
+
+    #[test]
+    fn frame_and_100ns_conversions_match_win98se() {
+        let mut m30 = Media::default();
+        m30.rate = (30, 1);
+        m30.frames = 12;
+        assert_eq!(frame_to_100ns(&m30, 1), 333_334);
+        assert_eq!(t100ns_to_frame(&m30, 333_333), 0);
+        assert_eq!(t100ns_to_frame(&m30, 333_334), 1);
+
+        let mut m25 = Media::default();
+        m25.rate = (25, 1);
+        m25.frames = 12;
+        assert_eq!(frame_to_100ns(&m25, 6), 2_400_000);
+        assert_eq!(t100ns_to_frame(&m25, 2_400_000), 6);
     }
 
     #[test]

@@ -198,6 +198,7 @@ pub const CLSID_MPEG_VIDEO_CODEC: Guid = guid(
     0x11CE,
     [0x9B, 0xD9, 0x00, 0x00, 0xE2, 0x02, 0x59, 0x9C],
 );
+pub const TIME_FORMAT_NONE: Guid = guid(0, 0, 0, [0; 8]);
 pub const TIME_FORMAT_FRAME: Guid = guid(
     0x7B78_5570,
     0x8C82,
