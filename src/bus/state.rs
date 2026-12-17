@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 196;
+const WIN32_VERSION: u16 = 197;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -96,16 +96,18 @@ const WIN32_VERSION: u16 = 196;
 /// scans, `dmusic::loader::SCANS_SAVED`, 190 has no record of
 /// scanned classes, `dmusic::loader::SCAN_CLASSES_SAVED`, and 191 has no
 /// MCIWnd timer intervals, `vfw::MCIWND_TIMERS_SAVED`. Versions through
-/// 194 lack the DrawDib replay rectangles, and versions through 195 DCs
-/// that make monochrome compatible bitmaps, `gdi32::dc::ONE_BIT_SAVED`,
-/// the colour table of the last upload, `gdi32::UPLOAD_COLORS_SAVED`,
-/// and which bitmaps nothing has drawn into, `gdi32::FRESH_SAVED`.
+/// 194 lack the DrawDib replay rectangles, and 195 lacks the filter
+/// graph's `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`).
+/// Versions through 196 lack DCs that make monochrome compatible
+/// bitmaps, `gdi32::dc::ONE_BIT_SAVED`, the colour table of the last
+/// upload, `gdi32::UPLOAD_COLORS_SAVED`, and which bitmaps nothing has
+/// drawn into, `gdi32::FRESH_SAVED`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 57] = [
+const WIN32_LOADS: [u16; 58] = [
     136,
     137,
     138,
@@ -162,6 +164,7 @@ const WIN32_LOADS: [u16; 57] = [
     193,
     194,
     195,
+    196,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1200,6 +1203,7 @@ impl Bus {
         // were bound to.
         crate::win32::stub_tables::mend(self, w32_version)?;
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
+        crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
         // Their TIBs from before the TIB had the last error, with the TLS
         // slots where Windows 98 has them.
         crate::win32::thread::mend_tibs(self);
@@ -1508,7 +1512,8 @@ mod tests {
         (193, 0x9C20_FCAB_0538_5F78), // MCI invocation stack keys
         (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
-        (196, 0x03BE_FDAE_FC97_2CD6), // 1-bit DCs, the last upload's colors, fresh bitmaps
+        (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
+        (197, 0x67B8_4D99_83A2_6B0F), // 1-bit DCs, the last upload's colors, fresh bitmaps
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

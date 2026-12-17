@@ -3314,21 +3314,26 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 ///
 /// The file is kept by its full path, which tells it is a file added
 /// already, by the program or as an installed font (`load_installed`),
-/// however it was named (`added_fonts`). The file of one of Windows' own
-/// fonts that C:\WINDOWS\FONTS shows (`shown_font`) counts its one font
-/// and adds nothing: GDI has that face already, as Windows 98 has its
-/// installed fonts loaded.
+/// however it was named (`added_fonts`). A bare file name is looked for
+/// in the current folder first, then in C:\WINDOWS\FONTS, C:\WINDOWS and
+/// C:\WINDOWS\SYSTEM (`find_font_file`). The virtual file of one of
+/// Windows' own fonts that C:\WINDOWS\FONTS shows (`shown_font`) counts
+/// its one font and adds nothing: GDI has that face already, as Windows 98
+/// has its installed fonts loaded.
 pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::winmm::mci::media::read_file;
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(0);
     };
-    let Some(bytes) = read_file(cpu, &name) else {
+    if name.is_empty() {
+        set_error(cpu, ERROR_FILE_NOT_FOUND);
+        return Some(0);
+    }
+    let Some((name, bytes)) = find_font_file(cpu, &name, read_file) else {
         // As Windows 98 SE sets it for a file that isn't there.
         set_error(cpu, ERROR_FILE_NOT_FOUND);
         return Some(0);
     };
-    let name = crate::win32::kernel32::path::full_path(cpu, &name);
     let (data_path, bytes) = font_data(cpu, &name, bytes, read_file);
     init(cpu);
     if shown_font(cpu, &data_path) {
@@ -3340,19 +3345,53 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(count)
 }
 
-/// Whether the font data at the DOS path `path` is the file of one of
-/// Windows' own fonts that C:\WINDOWS\FONTS shows and the drive hasn't
-/// (`outlines::font_files`). It is the font GDI draws its built-in face
-/// with, which it has already: added again, its file would give a second
-/// face of the same name, drawn from the file without Windows 98's
-/// widths, or one named Rust DOS for Liberation's.
+/// Minimal NE resource files for Windows 98 SE's standard 96-DPI raster
+/// and vector .FON files in C:\WINDOWS\FONTS (probed in
+/// `fixtures/probe-add-font-resource/results-win98se-86box.txt`), so
+/// programs that check for or call AddFontResourceA on them succeed as on
+/// Windows 98 SE without duplicating GDI's built-in faces (`shown_font`).
+pub(crate) fn system_raster_font_files() -> Vec<(String, crate::memfs::Bytes)> {
+    const SYSTEM_FONS: &[(&str, &str, &str)] = &[
+        ("VGASYS.FON", "VGASYS", "System"),
+        ("VGAFIX.FON", "VGAFIX", "Fixedsys"),
+        ("VGAOEM.FON", "VGAOEM", "Terminal"),
+        ("SSERIFE.FON", "SSERIFE", "MS Sans Serif"),
+        ("SERIFE.FON", "SERIFE", "MS Serif"),
+        ("COURE.FON", "COURE", "Courier"),
+        ("SMALLE.FON", "SMALLE", "Small Fonts"),
+        ("SYMBOLE.FON", "SYMBOLE", "Symbol"),
+        ("MODERN.FON", "MODERN", "Modern"),
+    ];
+    SYSTEM_FONS
+        .iter()
+        .map(|&(file, module, face)| {
+            let mut b = rust_dos_ne::Builder::new(module, rust_dos_ne::LIBMODULE);
+            b.description(&format!("FONTRES 100,96,96 : {face}"));
+            (file.to_string(), b.build().into())
+        })
+        .collect()
+}
+
+/// Whether the font data at the DOS path `path` is a virtual file of one
+/// of Windows' own fonts that C:\WINDOWS\FONTS shows and the drive hasn't
+/// (`outlines::font_files` or `system_raster_font_files`). It is the font
+/// GDI draws its built-in face with, which it has already: added again,
+/// its file would give a second face of the same name, drawn from the file
+/// without Windows 98's widths, or one named Rust DOS for Liberation's.
 fn shown_font(cpu: &Cpu, path: &str) -> bool {
-    cpu.bus.disk.is_system_entry(path)
+    let prefix = format!("{}\\FONTS\\", crate::win32::kernel32::path::WINDOWS);
+    if path.len() <= prefix.len()
+        || !path[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        || path[prefix.len()..].contains(['\\', '/'])
+    {
+        return false;
+    }
+    cpu.bus.disk.is_system_entry(path) && cpu.bus.disk.is_file(path)
 }
 
 /// The path and the bytes of the fonts of the file at `path`, whose
 /// bytes are `bytes`: the TrueType file's for a .FOT, which `read`
-/// reads (`scalable_file`), else the file's own. A .FOT whose TrueType
+/// reads (`find_font_file`), else the file's own. A .FOT whose TrueType
 /// file isn't there has no fonts.
 fn font_data(
     cpu: &mut Cpu,
@@ -3361,8 +3400,9 @@ fn font_data(
     read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
 ) -> (String, Vec<u8>) {
     match super::fot::target(&bytes) {
-        Some(target) => scalable_file(cpu, &target, read)
-            .unwrap_or_else(|| (path.to_string(), Vec::new())),
+        Some(target) => {
+            find_font_file(cpu, &target, read).unwrap_or_else(|| (path.to_string(), Vec::new()))
+        }
         None => (path.to_string(), bytes),
     }
 }
@@ -3442,7 +3482,8 @@ pub(super) fn load_installed(cpu: &mut Cpu) {
 
 /// The path and the bytes of the installed font file `name`: a name
 /// with a folder as it is, a bare one from the first of the fonts,
-/// Windows and system folders that has it.
+/// Windows and system folders that has a real file, falling back to a
+/// virtual font file shown in C:\WINDOWS\FONTS.
 fn installed_file(cpu: &mut Cpu, name: &str) -> Option<(String, Vec<u8>)> {
     use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
     if name.contains(['\\', '/', ':']) {
@@ -3450,10 +3491,20 @@ fn installed_file(cpu: &mut Cpu, name: &str) -> Option<(String, Vec<u8>)> {
         return disk_file(cpu, &path).map(|bytes| (path, bytes));
     }
     let fonts = format!("{WINDOWS}\\FONTS");
-    [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
+    if let Some(found) = [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
         let path = format!("{dir}\\{name}");
+        if cpu.bus.disk.is_system_entry(&path) {
+            return None;
+        }
         disk_file(cpu, &path).map(|bytes| (path, bytes))
-    })
+    }) {
+        return Some(found);
+    }
+    let shown = format!("{fonts}\\{name}");
+    if shown_font(cpu, &shown) {
+        return disk_file(cpu, &shown).map(|bytes| (shown, bytes));
+    }
+    None
 }
 
 /// The bytes of the file at the DOS path `path`, read from the disk
@@ -3463,28 +3514,42 @@ fn disk_file(cpu: &mut Cpu, path: &str) -> Option<Vec<u8>> {
     Some(cpu.bus.disk.file_data(path)?.read().ok()?.into_owned())
 }
 
-/// The full path and the bytes of the TrueType file `name` a .FOT
-/// names, read with `read`: as it is, which finds a full path, or a name
-/// relative to the current folder. Windows 98 SE then looks for a bare
-/// file name in the fonts, Windows and system folders, and not in the
-/// .FOT's own folder.
-fn scalable_file(
+/// The full path and the bytes of the font file `name`, read with `read`:
+/// a path with a folder or drive as it is, else for a bare file name, the
+/// first real file in Windows 98 SE's probed search order
+/// (`C:\WINDOWS\FONTS`, current folder, `C:\WINDOWS\SYSTEM`, `C:\WINDOWS`;
+/// `fixtures/probe-add-font-resource/results-win98se-86box.txt`), falling
+/// back to a virtual font file shown in `C:\WINDOWS\FONTS`.
+fn find_font_file(
     cpu: &mut Cpu,
     name: &str,
     read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
 ) -> Option<(String, Vec<u8>)> {
     use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
-    if let Some(bytes) = read(cpu, name) {
-        return Some((full_path(cpu, name), bytes));
-    }
     if name.contains(['\\', '/', ':']) {
-        return None;
+        return read(cpu, name).map(|bytes| (full_path(cpu, name), bytes));
     }
     let fonts = format!("{WINDOWS}\\FONTS");
-    [fonts.as_str(), WINDOWS, SYSTEM].iter().find_map(|dir| {
-        let path = format!("{dir}\\{name}");
+    let direct = full_path(cpu, name);
+    let candidates = [
+        format!("{fonts}\\{name}"),
+        direct,
+        format!("{SYSTEM}\\{name}"),
+        format!("{WINDOWS}\\{name}"),
+    ];
+    if let Some(found) = candidates.into_iter().find_map(|path| {
+        if cpu.bus.disk.is_system_entry(&path) {
+            return None;
+        }
         read(cpu, &path).map(|bytes| (path, bytes))
-    })
+    }) {
+        return Some(found);
+    }
+    let shown = format!("{fonts}\\{name}");
+    if shown_font(cpu, &shown) {
+        return read(cpu, &shown).map(|bytes| (shown, bytes));
+    }
+    None
 }
 
 /// CreateScalableFontResourceA(hidden, fot, ttf, path): write the .FOT
@@ -3546,25 +3611,50 @@ pub fn create_scalable_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 }
 
 /// RemoveFontResourceA(file): the file is found by its full path, as
-/// AddFontResourceA keeps it. The file of one of Windows' own fonts
+/// AddFontResourceA keeps it; a bare file name follows the same search
+/// order (`find_font_file`). The virtual file of one of Windows' own fonts
 /// that C:\WINDOWS\FONTS shows (`shown_font`) succeeds and leaves GDI's
 /// face, as AddFontResourceA added nothing for it.
 pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::kernel32::path::{SYSTEM, WINDOWS, full_path};
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(FALSE);
     };
-    let name = crate::win32::kernel32::path::full_path(cpu, &name);
-    if shown_font(cpu, &name) {
-        return Some(TRUE);
+    if name.is_empty() {
+        return Some(FALSE);
     }
-    let files = &mut gdi(cpu).font_files;
-    match files.iter().position(|f| f.name.eq_ignore_ascii_case(&name)) {
-        Some(i) => {
+    let remove_at = |cpu: &mut Cpu, path: &str| {
+        let files = &mut gdi(cpu).font_files;
+        if let Some(i) = files.iter().position(|f| f.name.eq_ignore_ascii_case(path)) {
             files.remove(i);
-            Some(TRUE)
+            return true;
         }
-        None => Some(FALSE),
+        false
+    };
+    let direct = full_path(cpu, &name);
+    if name.contains(['\\', '/', ':']) {
+        if remove_at(cpu, &direct) || shown_font(cpu, &direct) {
+            return Some(TRUE);
+        }
+        return Some(FALSE);
     }
+    let fonts = format!("{WINDOWS}\\FONTS");
+    let candidates = [
+        format!("{fonts}\\{name}"),
+        direct,
+        format!("{SYSTEM}\\{name}"),
+        format!("{WINDOWS}\\{name}"),
+    ];
+    for path in &candidates {
+        if remove_at(cpu, path) {
+            return Some(TRUE);
+        }
+        if cpu.bus.disk.is_file(path) && !cpu.bus.disk.is_system_entry(path) {
+            return Some(FALSE);
+        }
+    }
+    let shown = format!("{fonts}\\{name}");
+    Some(if shown_font(cpu, &shown) { TRUE } else { FALSE })
 }
 
 /// An enumeration's item for the font `i` of those files added, counting

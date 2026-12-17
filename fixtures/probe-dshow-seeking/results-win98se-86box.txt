@@ -1,0 +1,144 @@
+A: CoCreateInstance(AMMultiMediaStream) hr=00000000
+--- A: MMS pre-OpenFile
+QI(IMediaSeeking) hr=00000000
+GetCapabilities hr=00000000 caps=00000000
+IsFormatSupported(MEDIA_TIME) hr=80004001
+IsFormatSupported(FRAME) hr=80004001
+IsFormatSupported(BYTE) hr=80004001
+IsFormatSupported(NONE) hr=80004001
+IsFormatSupported(FAKE) hr=80004001
+QueryPreferredFormat hr=00000000 d1=7B785574
+GetTimeFormat hr=00000000 d1=7B785574
+IsUsingTimeFormat(MEDIA_TIME) hr=00000000
+IsUsingTimeFormat(FRAME) hr=00000001
+GetDuration(default) hr=80004001 val=0
+GetAvailable(default) hr=80004001 e=-1 l=-1
+QI(IMediaPosition) hr=00000000
+IMediaPosition::get_Duration(ms) hr=80004001 val=0
+B: MMS OpenFile(CLIP25.AVI) hr=00000000
+--- B: MMS video-only 25fps
+QI(IMediaSeeking) hr=00000000
+GetCapabilities hr=00000000 caps=00000000
+IsFormatSupported(MEDIA_TIME) hr=00000000
+IsFormatSupported(FRAME) hr=00000000
+IsFormatSupported(BYTE) hr=00000001
+IsFormatSupported(NONE) hr=00000001
+IsFormatSupported(FAKE) hr=00000001
+QueryPreferredFormat hr=00000000 d1=7B785574
+GetTimeFormat hr=00000000 d1=7B785574
+IsUsingTimeFormat(MEDIA_TIME) hr=00000000
+IsUsingTimeFormat(FRAME) hr=00000001
+GetDuration(default) hr=00000000 val=4800000
+GetAvailable(default) hr=00000000 e=0 l=4800000
+QI(IMediaPosition) hr=00000000
+IMediaPosition::get_Duration(ms) hr=00000000 val=480
+=== FRAME_OPS B: MMS video-only 25fps
+SetTimeFormat(BYTE) hr=80004005
+SetTimeFormat(NONE) hr=00000000
+SetTimeFormat(FAKE) hr=80004005
+SetTimeFormat(FRAME) hr=00000000
+GetTimeFormat(after FRAME) hr=00000000 d1=7B785570
+QueryPreferredFormat(after FRAME) hr=00000000 d1=7B785574
+IsUsingTimeFormat(FRAME) hr=00000000
+IsUsingTimeFormat(MEDIA_TIME) hr=00000001
+GetDuration(FRAME) hr=00000000 val=12
+GetCurrentPosition(start) hr=00000000 val=0
+GetStopPosition(start) hr=00000000 val=12
+GetAvailable(FRAME) hr=00000000 e=0 l=12
+SetPositions(abs 6, ReturnTime) out_cur hr=00000000 val=2400000
+GetCurrentPosition(after abs 6) hr=00000000 val=6
+SetPositions(NoPos|ReturnTime) out_cur hr=00000000 val=0x0000000500000000
+SetPositions(rel +2) hr=00000000
+GetCurrentPosition(after rel +2) hr=00000000 val=8
+SetPositions(abs -5, inc stop +3) hr=80070057
+GetCurrentPosition(after -5) hr=00000000 val=8
+GetStopPosition(after inc +3) hr=00000000 val=12
+SetPositions(abs 999) hr=00000000
+GetCurrentPosition(after 999) hr=00000000 val=12
+SetPositions(abs 12) hr=00000000
+GetCurrentPosition(after 12) hr=00000000 val=12
+Convert(FRAME 6 -> MEDIA) hr=00000000 val=2400000
+Convert(NULL 1 -> MEDIA) hr=00000000 val=400000
+Convert(MEDIA 2400000 -> FRAME) hr=00000000 val=6
+Convert(MEDIA 333333 -> FRAME) hr=00000000 val=0
+Convert(FRAME -10 -> MEDIA) hr=00000000 val=-3999999
+Convert(FRAME 6 -> NONE) hr=80070057 val=-1
+MP::get_Duration(ms, while FRAME) hr=00000000 val=480
+MP::put_CurrentPosition(0.24) hr=00000000
+MP::get_CurrentPosition(ms) hr=00000000 val=240
+MP::put_StopTime(0.40) hr=00000000
+MP::get_StopTime(ms) hr=00000000 val=400
+MMS::Seek(999999999) hr=00000000
+MMS::GetTime(after big seek) hr=00000000 val=12
+MC::Pause hr=00000000
+SetTimeFormat(MEDIA while paused) hr=00000000
+SetTimeFormat(FRAME same while paused) hr=00000000
+MC::Run hr=00000000
+SetTimeFormat(MEDIA while running) hr=00000000
+SetTimeFormat(FRAME same while running) hr=00000000
+SetTimeFormat(MEDIA after stop) hr=00000000
+C: MMS OpenFile(CLIPAV.AVI + default audio) hr=00000000
+--- C: MMS video+audio
+QI(IMediaSeeking) hr=00000000
+GetCapabilities hr=00000000 caps=00000000
+IsFormatSupported(MEDIA_TIME) hr=00000000
+IsFormatSupported(FRAME) hr=00000000
+IsFormatSupported(BYTE) hr=00000001
+IsFormatSupported(NONE) hr=00000001
+IsFormatSupported(FAKE) hr=00000001
+QueryPreferredFormat hr=00000000 d1=7B785574
+GetTimeFormat hr=00000000 d1=7B785574
+IsUsingTimeFormat(MEDIA_TIME) hr=00000000
+IsUsingTimeFormat(FRAME) hr=00000001
+GetDuration(default) hr=00000000 val=4800000
+GetAvailable(default) hr=00000000 e=0 l=4800000
+QI(IMediaPosition) hr=00000000
+IMediaPosition::get_Duration(ms) hr=00000000 val=480
+C: SetTimeFormat(FRAME) hr=00000000
+D: MMS OpenFile(CLIP30.AVI) hr=00000000
+D: SetTimeFormat(FRAME) hr=00000000
+D: Convert(FRAME 1 @30fps -> MEDIA) hr=00000000 val=333334
+D: Convert(MEDIA 333333 @30fps -> FRAME) hr=00000000 val=0
+D: Convert(MEDIA 333334 @30fps -> FRAME) hr=00000000 val=1
+D: SetPositions(abs 1 @30fps, ReturnTime) hr=00000000 val=333334
+E1: RenderFile(CLIP25.AVI) hr=00000000
+--- E1: RenderFile CLIP25.AVI
+QI(IMediaSeeking) hr=00000000
+GetCapabilities hr=00000000 caps=00000000
+IsFormatSupported(MEDIA_TIME) hr=00000000
+IsFormatSupported(FRAME) hr=00000000
+IsFormatSupported(BYTE) hr=00000001
+IsFormatSupported(NONE) hr=00000001
+IsFormatSupported(FAKE) hr=00000001
+QueryPreferredFormat hr=00000000 d1=7B785574
+GetTimeFormat hr=00000000 d1=7B785574
+IsUsingTimeFormat(MEDIA_TIME) hr=00000000
+IsUsingTimeFormat(FRAME) hr=00000001
+GetDuration(default) hr=00000000 val=4800000
+GetAvailable(default) hr=00000000 e=0 l=4800000
+QI(IMediaPosition) hr=00000000
+IMediaPosition::get_Duration(ms) hr=00000000 val=480
+E1: SetTimeFormat(FRAME) hr=00000000
+E1: GetDuration(FRAME) hr=00000000 val=12
+E1: SetPositions(abs 6, ReturnTime) hr=00000000 val=2400000
+E1: RenderFile(TONE.WAV on same graph) hr=80040256
+E1: GetTimeFormat(after RenderFile TONE.WAV) hr=00000000 d1=7B785570
+E2: RenderFile(TONE.WAV fresh) hr=80040256
+--- E2: RenderFile TONE.WAV
+QI(IMediaSeeking) hr=00000000
+GetCapabilities hr=00000000 caps=00000000
+IsFormatSupported(MEDIA_TIME) hr=80004001
+IsFormatSupported(FRAME) hr=80004001
+IsFormatSupported(BYTE) hr=80004001
+IsFormatSupported(NONE) hr=80004001
+IsFormatSupported(FAKE) hr=80004001
+QueryPreferredFormat hr=00000000 d1=7B785574
+GetTimeFormat hr=00000000 d1=7B785574
+IsUsingTimeFormat(MEDIA_TIME) hr=00000000
+IsUsingTimeFormat(FRAME) hr=00000001
+GetDuration(default) hr=80004001 val=0
+GetAvailable(default) hr=80004001 e=-1 l=-1
+QI(IMediaPosition) hr=00000000
+IMediaPosition::get_Duration(ms) hr=80004001 val=0
+E2: SetTimeFormat(FRAME on audio-only) hr=80004001
+done
