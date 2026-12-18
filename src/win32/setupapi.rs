@@ -2050,7 +2050,10 @@ const DIGCF_DEVICEINTERFACE: u32 = 0x10;
 const DEVINFO_DATA_SIZE: u32 = 28;
 
 /// The device properties (SPDRP_*) and the values of a device's key
-/// under HKLM\Enum that hold them on Windows 9x.
+/// under HKLM\Enum that hold them on Windows 9x: those the probe read.
+/// Any other fails with ERROR_INVALID_REG_PROPERTY, which Windows 98 SE
+/// gave for 1000h; what it does for the other SPDRP values (SERVICE,
+/// LOCATION_INFORMATION, CAPABILITIES, the filters) wasn't probed.
 const PROPERTIES: &[(u32, &str)] = &[
     (0x00, "DeviceDesc"),
     (0x01, "HardwareID"),
@@ -2361,7 +2364,10 @@ fn get_device_registry_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if size <= d + 1 {
         let n = (size as usize).min(ids.len());
         cpu.bus.guest_write_bytes(buffer, &ids[..n]);
-        cpu.bus.guest_write_bytes(buffer + size - 2, &[0, 0]);
+        // The last two bytes of the buffer, those of it there are: the
+        // probe's buffers had at least 9, so a smaller one is a guess.
+        let zeros = size.min(2);
+        cpu.bus.guest_write_bytes(buffer + size - zeros, &[0, 0][..zeros as usize]);
         give_required(cpu, d + 2);
         return fail(cpu, ERROR_INSUFFICIENT_BUFFER);
     }
