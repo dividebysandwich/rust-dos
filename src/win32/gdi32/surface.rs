@@ -380,7 +380,7 @@ impl Surface {
         if let Target::Bitmap(handle) = self.target
             && let Some(b) = gdi(cpu).bitmap_mut(handle)
         {
-            *b.fresh = 0;
+            *b.fresh = Vec::new();
         }
         let skip = self.left as usize * self.bpp as usize / 8;
         match self.target {
@@ -744,7 +744,7 @@ impl super::Bitmap {
             dib: self.dib.clone(),
             dc: self.dc,
             dimension: self.dimension,
-            fresh: self.fresh,
+            fresh: self.fresh.clone(),
         }
     }
 

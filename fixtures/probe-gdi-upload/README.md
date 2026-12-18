@@ -161,7 +161,8 @@ their end. The
   and SetDIBits take as long as CBM_INIT (`load-`, 710 µs each for
   8-bit bits on the Pentium II), so rust-dos charges it there. `first.c`
   found the rest (`first-`): SetDIBits of half the lines takes half the
-  extra and of one line none to speak of, a second SetDIBits none, and
+  extra and of one line none to speak of, a second SetDIBits none, also
+  one into the same half again (`same_half_twice`), and
   on the 486 a PatBlt over a new bitmap takes it instead (665 µs), and
   the SetDIBits after it none. rust-dos doesn't charge PatBlt's
   (#4368). On the ViRGE that PatBlt was fast and the SetDIBits after

@@ -1002,8 +1002,9 @@ fn the_first_set_di_bits_into_a_new_bitmap_takes_cbm_inits_time() {
 /// do, and one of fewer lines takes their share of the extra, as in
 /// first.c's logs (first-pii350-virge-w32-8.txt in
 /// fixtures/probe-gdi-upload/results: 63 us for 158 lines of 416, 31 for
-/// 79). One of no lines leaves a bitmap as new as it was, and a bitmap
-/// drawn into before takes none (first-486-trio64-w32-8.txt).
+/// 79). One of no lines leaves a bitmap as new as it was, a second
+/// into the same half takes none (same_half_twice), and a bitmap drawn
+/// into before takes none (first-486-trio64-w32-8.txt).
 #[test]
 fn the_first_set_di_bits_extra_is_the_displays_formats() {
     let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
@@ -1023,7 +1024,11 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
         bitmap::set_di_bits(cpu, &[screen, made, 0, 0, BITS, info, 0]);
     });
     assert!(none < 40_000, "no lines: {none} ns");
-    assert_eq!(*gdi(&mut cpu).bitmap(made).unwrap().fresh, 158);
+    let fresh = |cpu: &mut Cpu, b: u32| {
+        let rows = &gdi(cpu).bitmap(b).unwrap().fresh;
+        rows.iter().filter(|&&f| f).count()
+    };
+    assert_eq!(fresh(&mut cpu, made), 158);
     // In two halves: each half the extra, then none.
     let half = |cpu: &mut Cpu, start: u32| {
         emulated_ns(cpu, |cpu| {
@@ -1033,6 +1038,17 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
     let (low, high, again) = (half(&mut cpu, 0), half(&mut cpu, 79), half(&mut cpu, 0));
     assert!((low - again).abs_diff(31_400) < 5_000, "first half {low} ns, again {again} ns");
     assert!((high - again).abs_diff(31_400) < 5_000, "second half {high} ns, again {again} ns");
+    // The same half twice: the extra once (same_half_twice).
+    let twice = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let half_of = |cpu: &mut Cpu| {
+        emulated_ns(cpu, |cpu| {
+            bitmap::set_di_bits(cpu, &[screen, twice, 0, 79, BITS, info, 0]);
+        })
+    };
+    let (once, second) = (half_of(&mut cpu), half_of(&mut cpu));
+    assert!((once - second).abs_diff(31_400) < 5_000, "first {once} ns, second {second} ns");
+    assert!(second.abs_diff(again) < 1_000, "second {second} ns, drawn half {again} ns");
+    assert_eq!(fresh(&mut cpu, twice), 79);
 
     let drawn = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
     let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();

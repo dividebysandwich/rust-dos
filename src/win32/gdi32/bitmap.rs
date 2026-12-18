@@ -275,7 +275,11 @@ fn new_ddb_in(
     let mut bits = vec![0; size];
     let n = size.min(init.len());
     bits[..n].copy_from_slice(&init[..n]);
-    let fresh = if init.is_empty() { height.max(0) as u32 } else { 0 };
+    let fresh = if init.is_empty() {
+        vec![true; height.max(0) as usize]
+    } else {
+        Vec::new()
+    };
     add(
         cpu,
         Kind::Bitmap {
@@ -301,7 +305,7 @@ pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
     let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
-        *b.fresh = 0;
+        b.fresh.clear();
     }
     page
 }
@@ -796,7 +800,7 @@ pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if n > 0
             && let Some(b) = gdi(cpu).bitmap_mut(handle)
         {
-            *b.fresh = 0;
+            *b.fresh = Vec::new();
         }
         return Some(n as u32);
     }
@@ -1193,10 +1197,21 @@ fn set_bits(
         }
     }
     dst.store(cpu);
-    // A call that faults is made again, and takes its time then.
-    let drawn = if cpu.bus.guest_faulted() { 0 } else { n };
+    // The new rows this call set, which it takes off the bitmap's. A
+    // call that faults is made again, and takes its time then.
+    let mut fresh: Vec<bool> = header.fresh.to_vec();
+    let set = top.max(0) as usize..((top + src.height).max(0) as usize).min(fresh.len());
+    let new_rows = fresh.get(set.clone()).map_or(0, |r| r.iter().filter(|&&f| f).count());
+    if !cpu.bus.guest_faulted() {
+        if let Some(rows) = fresh.get_mut(set) {
+            rows.fill(false);
+        }
+        if !fresh.contains(&true) {
+            fresh = Vec::new();
+        }
+    }
     if let Some(b) = gdi(cpu).bitmap_mut(handle) {
-        *b.fresh = header.fresh.saturating_sub(drawn);
+        *b.fresh = fresh;
         // It keeps to the display from now on (`in_display_format`).
         *b.display |= dest == upload::Dest::Display;
     }
@@ -1221,14 +1236,15 @@ fn set_bits(
             upload::take(cpu, upload::past_end_instructions(cpu.model, dest));
         }
         // The first SetDIBits into the rows of a new bitmap of the
-        // display's format takes longer.
+        // display's format takes longer; one into the same rows again
+        // doesn't (first.c's same_half_twice).
         if dest == upload::Dest::Display {
             let ins = upload::first_write_instructions(
                 cpu.model,
                 dc::device_depth(cpu),
                 header.width.max(0) as u64 * header.height.max(0) as u64,
             );
-            let share = f64::from(n.min(*header.fresh)) / f64::from(header.height.max(1));
+            let share = new_rows as f64 / f64::from(header.height.max(1));
             upload::take(cpu, ins * share);
         }
     }
