@@ -595,16 +595,19 @@ impl Player {
             return None;
         }
         // An RLE DIB without its size has the record's: Windows 98 SE
-        // draws one that StretchDIBits itself refuses, and leaves error
-        // 87 (fixtures/probe-enh-metafile, "STRETCHDIBITS of RLE8 without
-        // a size").
+        // draws one that StretchDIBits itself refuses. A STRETCHDIBITS
+        // record leaves error 87, a SETDIBITSTODEVICE record (`rows`)
+        // none (fixtures/probe-enh-metafile, "STRETCHDIBITS of RLE8
+        // without a size" and "SETDIBITSTODEVICE of ...").
         let header = info as usize;
         if dword(record, header).is_some_and(|size| size >= 40)
             && matches!(dword(record, header + 16), Some(1 | 2))
             && dword(record, header + 20) == Some(0)
         {
             cpu.bus.guest_write_32(self.scratch + info + 20, bits_size);
-            set_error(cpu, ERROR_INVALID_PARAMETER);
+            if rows.is_none() {
+                set_error(cpu, ERROR_INVALID_PARAMETER);
+            }
         }
         Some((self.scratch + info, self.scratch + bits))
     }

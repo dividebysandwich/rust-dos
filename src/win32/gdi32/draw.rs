@@ -1564,6 +1564,11 @@ struct Picking {
     /// those between bitmaps of the screen's format, where the sweeps'
     /// BLACKONWHITE lines are their COLORONCOLOR lines.
     merge: bool,
+    /// Between monochrome bitmaps a shrink shows source pixel i * s / d
+    /// and merges those up to the next one's: "mono COLORONCOLOR 1011 to
+    /// 2 down" and the BLACKONWHITE lines before it. Growing between
+    /// them wasn't probed.
+    plain: bool,
 }
 
 /// The pixel of `s` that the stretch shows in pixel `i` of `d` (`s` and
@@ -1605,13 +1610,19 @@ fn picks(
     }
     let i = (p as i64 - d0 as i64) * d.signum();
     let (n, m) = (s.abs(), d.abs());
+    let at = |k: i64| (s0 as i64 + k * s.signum()) as i32;
+    if how.plain && m < n {
+        let one = |i: i64| ((i as i128 * n as i128).div_euclid(m as i128)).clamp(0, n as i128 - 1) as i64;
+        let first = one(i);
+        let last = if how.merge { (one(i + 1) - 1).clamp(first, n - 1) } else { first };
+        return (at(first), at(last));
+    }
     let last = picked(i, n, m, down, how.ends);
     let first = match i {
         _ if !how.merge || m >= n || (how.ends && m + 1 == n) => last,
         0 => 0,
         _ => picked(i - 1, n, m, down, how.ends) + 1,
     };
-    let at = |k: i64| (s0 as i64 + k * s.signum()) as i32;
     (at(first), at(last))
 }
 
@@ -1852,11 +1863,10 @@ pub fn blit_with(
     });
     let mut values = Vec::new();
     // A shrink in BLACKONWHITE or WHITEONBLACK mode ANDs or ORs the
-    // pixels it leaves out into those it keeps (the Platform SDK's
-    // SetStretchBltMode; BLACKONWHITE measured in the sweeps, of 24-bit
-    // DIBs). Merged here as the destination's values: whether Windows 98
-    // SE merges a palette's indices, or a monochrome source's bits before
-    // they become the text and background colors, wasn't probed.
+    // pixels it leaves out into those it keeps, as the source's values:
+    // a palette's indices and a monochrome bitmap's bits are merged
+    // before they become colors (fixtures/probe-enh-metafile, the sweeps,
+    // "8-bit 1 2 1 2 to 1" and "mono 1001 to 2").
     let mode = ddc.attrs.stretch;
     let combine = matches!(mode, super::dc::BLACKONWHITE | super::dc::WHITEONBLACK);
     // The source pixels each column of a clip rectangle shows.
@@ -1923,6 +1933,7 @@ pub fn blit_with(
         let picking = Picking {
             ends: from == to,
             merge: combine && (from || to),
+            plain: src.surface.mono && c.surface.mono,
         };
         let pick = |p: i32, d: (i32, i32), s: (i32, i32), down: bool, (lo, hi): (i32, i32)| {
             let (a, b) = match how {
@@ -1952,10 +1963,6 @@ pub fn blit_with(
                             continue;
                         }
                         let v = src.surface.get(sx, sy);
-                        let v = match &mut xlat {
-                            Some(t) => t.get(&src.surface, v, &c.surface),
-                            None => 0,
-                        };
                         got = Some(match got {
                             None => v,
                             Some(g) if mode == super::dc::WHITEONBLACK => g | v,
@@ -1965,6 +1972,10 @@ pub fn blit_with(
                 }
                 let Some(s) = got else {
                     continue;
+                };
+                let s = match &mut xlat {
+                    Some(t) => t.get(&src.surface, s, &c.surface),
+                    None => 0,
                 };
                 if let Some(v) = op.apply(x, y, s, c.surface.get(x, y)) {
                     c.surface.put(x, y, v);
@@ -2617,14 +2628,14 @@ pub fn widen_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let pen = gdi(cpu).pen(dc.attrs.pen).cloned().unwrap_or_default();
-    // "The WidenPath function is successful only if the current pen is a
-    // geometric pen created by the ExtCreatePen function, or if the pen
-    // is created with the CreatePen function and has a width, in device
-    // units, of more than one" (Platform SDK, WidenPath).
+    // On Windows 98 SE a CreatePen pen 1 wide widens too; one 0 wide and
+    // an ExtCreatePen cosmetic pen fail without an error
+    // (fixtures/probe-enh-metafile, "WidenPath, CreatePen pen 1 wide"
+    // and the three lines after it).
     let wide = if pen.ext {
         pen.style & super::PS_TYPE_MASK == super::PS_GEOMETRIC
     } else {
-        dc.width_to_device(pen.width) > 1
+        dc.width_to_device(pen.width) >= 1
     };
     if !wide {
         return Some(FALSE);

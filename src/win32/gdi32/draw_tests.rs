@@ -512,14 +512,14 @@ fn fnv(data: &[u8]) -> u64 {
 #[test]
 fn blits_to_the_palette_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Palette);
-    assert_eq!(hash, 0xcf92_4561_8d6e_7231, "{hash:#018x}");
+    assert_eq!(hash, 0x60fc_f3de_d638_d5e9, "{hash:#018x}");
 }
 
 /// The Voodoo3's own desktop is 16 bits a pixel.
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0xe50f_10e5_b266_c6ed, "{hash:#018x}");
+    assert_eq!(hash, 0x6fa0_a333_78e1_d0e5, "{hash:#018x}");
 }
 
 /// The Voodoo3's desktop of `win32_depth=32` holds what an S3 Trio's
@@ -595,21 +595,21 @@ fn a_blit_to_monochrome_matches_the_background_colors_index() {
 }
 
 /// WinGStretchBlt, WING32's and the 16-bit WING.DLL's, drops rows and
-/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them: red and
-/// green shrunk to one pixel show one of them, not the black StretchBlt
-/// gives, and the DC keeps its mode.
+/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them: indices
+/// 1 (red) and 2 (green) shrunk to one pixel show one of them, not the
+/// white of index 0 that StretchBlt gives, and the DC keeps its mode.
 #[test]
 fn a_wing_shrink_drops_pixels_whatever_the_dcs_mode() {
     let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
     let cpu = &mut cpu;
-    let colors = [0xFF_0000, 0x00_FF00];
-    let src = dib_dc(cpu, BITS, &colors, true, |x, _| (x % 2) as u8);
+    let colors = [0xFF_FFFF, 0xFF_0000, 0x00_FF00];
+    let src = dib_dc(cpu, BITS, &colors, true, |x, _| (x % 2 + 1) as u8);
     let dst = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let pixels = bitmap::create_compatible_bitmap(cpu, &[screen, 2, 1]).unwrap();
     dc::select_object(cpu, &[dst, pixels]);
     let args = [dst, 0, 0, 1, 1, src, 0, 0, 4, 1, SRCCOPY];
     assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
-    assert_eq!(draw::get_pixel(cpu, &[dst, 0, 0]), Some(0));
+    assert_eq!(draw::get_pixel(cpu, &[dst, 0, 0]), Some(0xFF_FFFF));
     let args = [dst, 1, 0, 1, 1, src, 0, 0, 4, 1];
     assert_eq!(crate::win32::wing_stretch_blt(cpu, &args), Some(TRUE));
     let got = draw::get_pixel(cpu, &[dst, 1, 0]).unwrap();

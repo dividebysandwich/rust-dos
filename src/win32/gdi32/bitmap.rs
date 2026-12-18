@@ -1316,7 +1316,15 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// bits, info, usage, rop): the source's height, as Windows 98 SE gives
 /// it back, past the DIB's rows too.
 pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stretch_dib(cpu, args, false)
+    // A program's destination keeps 16 bits of each value, as Windows 9x's
+    // 16-bit GDI has it: at x 0x7FFFFFF0, 32 wide, Windows 98 SE draws
+    // the 16 columns from -16 to 16 that are on the surface
+    // (fixtures/probe-enh-metafile, "StretchDIBits at x 0x7FFFFFF0").
+    let mut args: [u32; 13] = args.try_into().ok()?;
+    for v in &mut args[1..5] {
+        *v = *v as i16 as i32 as u32;
+    }
+    stretch_dib(cpu, &args, false)
 }
 
 /// StretchDIBits, with a DIB of more than 8 bits a pixel stretched and

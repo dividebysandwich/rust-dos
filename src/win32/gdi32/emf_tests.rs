@@ -1457,10 +1457,10 @@ fn a_widened_line_is_stroked_round() {
     assert_eq!(m.pixel(35, 35), 0xFF_FFFF);
 }
 
-/// A WIDENPATH record under a pen a pixel wide fails and leaves the
-/// path, a line that FILLPATH fills nothing of: the Platform SDK's
-/// WidenPath succeeds only with a geometric pen or one wider than a
-/// pixel. The emulator widened it to a line a pixel wide.
+/// A WIDENPATH record under a pen 0 wide fails and leaves the path, a
+/// line that FILLPATH fills nothing of; under a CreatePen pen 1 wide it
+/// widens the line to one a pixel wide, 50 pixels, as on Windows 98 SE
+/// ("WIDENPATH with a pen 1 wide, filled" and "0 wide").
 #[test]
 fn a_path_widened_with_a_thin_pen_fails() {
     let mut m = Machine::new("widen-thin");
@@ -1474,6 +1474,18 @@ fn a_path_widened_with_a_thin_pen_fails() {
         (62, &[0, 0, 0, 0]),
     ]);
     assert_eq!(m.play(&data, FULL), (FAILED, None));
+    let data = metafile(&[
+        (38, &[1, 0, 1, 0, 0]),
+        (37, &[1]),
+        (59, &[]),
+        (27, &[10, 10]),
+        (54, &[60, 60]),
+        (60, &[]),
+        (66, &[]),
+        BLACK,
+        (62, &[0, 0, 0, 0]),
+    ]);
+    assert_eq!(m.play(&data, FULL), (OK, Some(([10, 10, 59, 59], 50))));
 }
 
 /// OffsetRgn and OffsetClipRgn move a region as Windows 98 SE's 16-bit
@@ -1574,4 +1586,94 @@ fn mapping_calls_and_rect_regions_keep_16_bits() {
         assert_eq!(m.call("OffsetRgn", &[r, 10, 0]), 1);
         m.call("DeleteObject", &[r]);
     }
+}
+
+/// A SETDIBITSTODEVICE record of an RLE8 DIB without a size draws, and
+/// unlike a STRETCHDIBITS record leaves no error, as on Windows 98 SE
+/// ("SETDIBITSTODEVICE of RLE8 without a size").
+#[test]
+fn a_set_dib_record_of_rle_without_a_size_leaves_no_error() {
+    let mut m = Machine::new("set-rle");
+    let mut set = vec![0, 0, 50, 50, 10, 20, 0, 0, 1, 1, 76, 44, 120, 4, 0, 0, 1];
+    set.extend([40, 1, 1, 8 << 16 | 1, 1, 0, 0, 0, 1, 0]);
+    set.extend([0x00FF_0000, 0x0100_0001]);
+    let data = metafile(&[(80, &set)]);
+    assert_eq!(m.play(&data, FULL), (OK, Some(([10, 20, 10, 20], 1))));
+    assert_eq!(m.pixel(10, 20), RED);
+}
+
+/// Shrinks in BLACKONWHITE and WHITEONBLACK merge a palette's indices
+/// before they become colors: indices 1 (red) and 2 (green) give index
+/// 0, white, and index 3, gray, as on Windows 98 SE ("8-bit 1 2 1 2 to
+/// 1"), where merging the colors gave black and yellow.
+#[test]
+fn a_merging_shrink_merges_a_palettes_indices() {
+    let mut m = Machine::new("merge-indices");
+    let bits = m.words(0x300, &[0x0201_0201]);
+    let mut info = vec![40, 4, 1, 8 << 16 | 1, 0, 0, 0, 0, 4, 0];
+    info.extend([0x00FF_FFFF, 0x00FF_0000, 0x0000_FF00, 0x0080_8080]);
+    let info = m.words(0x340, &info);
+    for (mode, want) in [(1, 0xFF_FFFF), (2, 0x80_8080), (3, 0x00_FF00)] {
+        m.call("SetStretchBltMode", &[m.hdc, mode]);
+        let args = [m.hdc, 10, 12, 1, 1, 0, 0, 4, 1, bits, info, 0, 0x00CC_0020];
+        assert_eq!(m.call("StretchDIBits", &args), 1);
+        assert_eq!(m.pixel(10, 12), want, "mode {mode}");
+    }
+}
+
+/// A shrink between monochrome bitmaps shows source pixel i * s / d: rows
+/// 1, 0, 1, 1 to 2 show rows 0 and 2, and in BLACKONWHITE AND rows 0 and
+/// 1, and 2 and 3, as on Windows 98 SE ("mono COLORONCOLOR 1011 to 2
+/// down" and "mono BLACKONWHITE ...").
+#[test]
+fn a_monochrome_shrink_down_shows_i_times_s_over_d() {
+    let mut m = Machine::new("mono-down");
+    let bits = m.words(0x300, &[0x0000_0080, 0x0080_0080]);
+    let src = m.call("CreateBitmap", &[1, 4, 1, 1, bits]);
+    let dst = m.call("CreateBitmap", &[1, 2, 1, 1, 0]);
+    let (from, to) = (
+        m.call("CreateCompatibleDC", &[0]),
+        m.call("CreateCompatibleDC", &[0]),
+    );
+    m.call("SelectObject", &[from, src]);
+    m.call("SelectObject", &[to, dst]);
+    let out = m.at + 0x340;
+    for (mode, want) in [(3, [0x80, 0x80]), (1, [0x00, 0x80])] {
+        m.call("SetStretchBltMode", &[to, mode]);
+        let args = [to, 0, 0, 1, 2, from, 0, 0, 1, 4, 0x00CC_0020];
+        assert_eq!(m.call("StretchBlt", &args), 1);
+        assert_eq!(m.call("GetBitmapBits", &[dst, 4, out]), 4);
+        let rows = [m.cpu.bus.guest_read_8(out), m.cpu.bus.guest_read_8(out + 2)];
+        assert_eq!(rows, want, "mode {mode}");
+    }
+}
+
+/// A program's StretchDIBits keeps 16 bits of its destination: at x
+/// 0x7FFFFFF0, 32 wide, it draws the columns from -16 to 16, as Windows
+/// 98 SE does ("StretchDIBits at x 0x7FFFFFF0, 32 wide").
+#[test]
+fn stretch_di_bits_keeps_16_bits_of_its_destination() {
+    let mut m = Machine::new("stretch-16");
+    let bits = m.words(0x300, &[0x0201_0201]);
+    let mut info = vec![40, 4, 1, 8 << 16 | 1, 0, 0, 0, 0, 4, 0];
+    info.extend([0x00FF_FFFF, 0x00FF_0000, 0x0000_FF00, 0x0080_8080]);
+    let info = m.words(0x340, &info);
+    m.clear();
+    let args = [
+        m.hdc,
+        0x7FFF_FFF0,
+        10,
+        32,
+        10,
+        0,
+        0,
+        2,
+        1,
+        bits,
+        info,
+        0,
+        0x00CC_0020,
+    ];
+    assert_eq!(m.call("StretchDIBits", &args), 1);
+    assert_eq!(m.shown().map(|(b, _)| b), Some([0, 10, 15, 19]));
 }
