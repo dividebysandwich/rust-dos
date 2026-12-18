@@ -2467,10 +2467,8 @@ fn shfolder_file(ms: u32, ls: u32) -> Vec<u8> {
 /// built-in DLL answers as that version does on Windows 98 SE
 /// (`fixtures/probe-shfolder-versions`), with Common Files (2Bh) from the
 /// registry, and Common Administrative Tools (2Fh) and Administrative
-/// Tools (30h) as S_FALSE with no path until CSIDL_FLAG_CREATE makes them.
-/// Both are inside the shell's Common Programs and Programs, which are
-/// one folder on the built-in Windows, where that DLL makes both too.
-/// Windows Installer stopped Fur Fighters' install with Internal Error
+/// Tools (30h) as S_FALSE with no path until CSIDL_FLAG_CREATE makes them,
+/// and a token taken (`shfp.c` and `shfp2.c` there). Windows Installer stopped Fur Fighters' install with Internal Error
 /// 2103 when 30h failed. With Windows 98 SE's own DLL in the system
 /// folder, the shown one, the three are E_INVALIDARG
 /// (`shfolder_gives_the_folders_paths`). A newer copy beside the program
@@ -2481,32 +2479,47 @@ fn a_newer_shfolder_dll_gives_the_administrative_tools() {
     const S_FALSE_EMPTY: u8 = 0x81;
     const E_INVALIDARG_EMPTY: u8 = 0xD7;
     let tools = "C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools";
+    let common = "C:\\WINDOWS\\All Users\\Start Menu\\Programs\\Administrative Tools";
     let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
     // Windows 98 SE's own version, 5.00.2614.3500, as a file.
     let windows = shfolder_file(0x0005_0000, 0x0A36_0DAC);
-    let cases: &[(&str, &[u8], i32, &str, u8)] = &[
+    // The test's name, the DLL's file, the CSIDL, the token, the path
+    // expected and the exit code.
+    type Case<'a> = (&'a str, &'a [u8], i32, i32, &'a str, u8);
+    let cases: &[Case] = &[
         (
             "shfn_common_files",
             &installer,
             0x2B,
+            0,
             "C:\\Program Files\\Common Files",
             S_OK_SAME,
         ),
-        ("shfn_common_tools", &installer, 0x2F, "", S_FALSE_EMPTY),
+        ("shfn_common_tools", &installer, 0x2F, 0, "", S_FALSE_EMPTY),
         (
             "shfn_common_tools_make",
             &installer,
             0x802F,
-            tools,
+            0,
+            common,
             S_OK_SAME,
         ),
-        ("shfn_tools", &installer, 0x30, "", S_FALSE_EMPTY),
-        ("shfn_tools_make", &installer, 0x8030, tools, S_OK_SAME),
-        ("shfn_other", &installer, 0x31, "", E_INVALIDARG_EMPTY),
-        ("shfn_98se_tools", &windows, 0x8030, "", E_INVALIDARG_EMPTY),
+        ("shfn_tools", &installer, 0x30, 0, "", S_FALSE_EMPTY),
+        ("shfn_tools_make", &installer, 0x8030, 0, tools, S_OK_SAME),
+        ("shfn_other", &installer, 0x31, 0, "", E_INVALIDARG_EMPTY),
+        (
+            "shfn_98se_tools",
+            &windows,
+            0x8030,
+            0,
+            "",
+            E_INVALIDARG_EMPTY,
+        ),
+        ("shfn_token", &installer, 0x8030, 1, tools, S_OK_SAME),
+        ("shfn_98se_token", &windows, 0x24, 1, "", E_INVALIDARG_EMPTY),
     ];
-    for &(test, dll, csidl, expected, code) in cases {
-        let program = folder_path(csidl, 0, expected);
+    for &(test, dll, csidl, token, expected, code) in cases {
+        let program = folder_path(csidl, token, expected);
         let more = [("WINDOWS/SYSTEM/SHFOLDER.DLL", dll.to_vec())];
         assert_eq!(run_with(Win98Se, test, program, &more).0, code, "{test}");
     }

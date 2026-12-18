@@ -74,8 +74,47 @@ The newer one (`new`) answers three of them:
 It answers the others as Windows 98 SE's own does. 31h stays
 E_INVALIDARG.
 
-On the built-in Windows of main, the newer file makes Common
-Administrative Tools in `C:\WINDOWS\Start Menu\Programs`: the built-in
-registry has no "Common Programs" value in HKEY_LOCAL_MACHINE's Shell
-Folders, which Windows 98 SE has as `C:\WINDOWS\All
-Users\Start Menu\Programs`.
+On the built-in Windows of main, the newer file, loaded by its path,
+makes Common Administrative Tools in `C:\WINDOWS\Start Menu\Programs`,
+where Windows 98 SE gets the All Users folder.
+
+## The second probe
+
+`shfp2.c` asks the newer DLL what the first left open: CSIDLs 00h to
+3Bh without CSIDL_FLAG_CREATE; 2Bh, 2Fh and 30h again once their
+folders and values are there, and 30h after its folder is removed;
+30h with Shell Folders' value pointing elsewhere and User Shell
+Folders' value set to `%windir%\ADMY` (REG_EXPAND_SZ), to "" and to
+"ADMZ"; 2Fh with HKEY_LOCAL_MACHINE's Common Programs moved; 2Bh with
+CommonFilesDir moved and removed; SHGetFolderPathW, dwFlags 1 and a
+token of 1. A copy of it beside the newer DLL, started from another
+current directory, loads SHFOLDER.DLL by its bare name and logs the
+file it got. Its comment lists the cases. It is built as `shfp.c` is,
+with `-ladvapi32`, and run with `SHFP2.EXE` at `C:\SHFP\SHFP2.EXE` and
+`C:\SHFP\BES\SHFP2.EXE`, the newer DLL at `C:\SHFP\NEW\SHFOLDER.DLL`
+and `C:\SHFP\BES\SHFOLDER.DLL`, and the log `C:\SHFP\SHFP2.TXT`.
+`results2-win98se-86box.txt` is Windows 98 SE's log and
+`results2-rust-dos-main.txt` main's, which runs Microsoft's file.
+
+What the newer DLL does on Windows 98 SE:
+
+- LoadLibraryA("SHFOLDER.DLL") from a program beside a copy of it
+  loads that copy, ahead of the system folder's.
+- It answers the shell's folders below 1Ch and 20h to 22h with the
+  shell's paths, 24h to 26h, and the table's folders; where the first
+  probe asked Windows 98 SE's own DLL the same CSIDLs, the answers are
+  the same. It answers 2Bh, 2Fh and 30h besides. 31h and up fail with
+  E_INVALIDARG.
+- 2Fh and 30h without the flag give S_FALSE while the folder isn't
+  there, also once their value is in Shell Folders, and S_OK once it
+  is. With the flag they are made again. Shell Folders' value is only
+  written: one pointing elsewhere is replaced. User Shell Folders'
+  value is read, with REG_EXPAND_SZ expanded; "" and a path without a
+  drive give 80070003.
+- 2Fh stays in All Users' Start Menu when Common Programs moves.
+- 2Bh is CommonFilesDir, S_OK even when that folder isn't there, and
+  isn't made with the flag. Without CommonFilesDir it is S_FALSE with
+  an empty path.
+- SHGetFolderPathW answers as the A function does. dwFlags 1 and a
+  token of 1 are taken, where Windows 98 SE's own DLL gives
+  E_INVALIDARG.

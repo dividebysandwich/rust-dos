@@ -25,9 +25,9 @@
 //! Administrative Tools folders. The built-in DLL is the one that runs,
 //! so when the file Windows would load is newer, it answers as that
 //! version does (`fixtures/probe-shfolder-versions`): Common Files (2Bh)
-//! from the system, and Common Administrative Tools (2Fh) and
-//! Administrative Tools (30h) from its table, inside the shell's Common
-//! Programs and Programs folders.
+//! from the registry's CommonFilesDir, Common Administrative Tools (2Fh)
+//! and Administrative Tools (30h) from its table, and any token and
+//! flags taken.
 
 use super::registry::{self, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Open, REG_EXPAND_SZ, REG_SZ};
 use super::stubs::{Api, Conv, Dll};
@@ -87,11 +87,8 @@ const USER_SHELL_FOLDERS: &str =
 /// Folders hasn't the value. These are the paths of Windows 98 SE's DLL
 /// on a machine without user profiles: under the Windows folder, and the
 /// common ones under its All Users. The newer DLL's Administrative Tools
-/// are in the folders the shell gives for Programs and Common Programs,
-/// so they follow the shell as that DLL's do: on the built-in Windows,
-/// whose shell has one set of Start Menu folders (shell32/folders.rs),
-/// that DLL makes both in C:\WINDOWS\Start Menu\Programs
-/// (`fixtures/probe-shfolder-versions`).
+/// are at fixed paths too: they stay where they are when the Common
+/// Programs value of HKEY_LOCAL_MACHINE moves (`shfp2.c`).
 struct Entry {
     csidl: u32,
     root: u32,
@@ -105,8 +102,7 @@ enum Default {
     Path(&'static str),
     /// A folder of this name inside the shell's special folder of the
     /// CSIDL, which is made if it isn't there: My Pictures inside My
-    /// Documents (CSIDL_PERSONAL), and Administrative Tools inside Programs
-    /// (CSIDL_PROGRAMS) and Common Programs (CSIDL_COMMON_PROGRAMS).
+    /// Documents (CSIDL_PERSONAL).
     Inside(u32, &'static str),
 }
 
@@ -143,14 +139,16 @@ static TABLE: &[Entry] = &[
         csidl: 0x2F,
         root: HKEY_LOCAL_MACHINE,
         value: "Common Administrative Tools",
-        default: Default::Inside(0x17, "Administrative Tools"),
+        default: Default::Path(
+            "C:\\WINDOWS\\All Users\\Start Menu\\Programs\\Administrative Tools",
+        ),
         newer: true,
     },
     Entry {
         csidl: 0x30,
         root: HKEY_CURRENT_USER,
         value: "Administrative Tools",
-        default: Default::Inside(0x02, "Administrative Tools"),
+        default: Default::Path("C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools"),
         newer: true,
     },
 ];
@@ -221,7 +219,9 @@ fn writable(cpu: &Cpu, at: u32, len: u32) -> bool {
 fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, String) {
     let create = csidl & FLAG_CREATE != 0;
     let csidl = csidl & !FLAG_CREATE;
-    if token != 0 || flags != 0 {
+    // Windows Installer's newer DLL takes any token and flags
+    // (`shfp2.c`).
+    if (token != 0 || flags != 0) && !newer(cpu) {
         return (E_INVALIDARG, String::new());
     }
     // The shell's folders: SHGetSpecialFolderPathA, which makes them.
