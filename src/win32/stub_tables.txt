@@ -6518,6 +6518,13 @@ SetupDefaultQueueCallbackA
 SetupInstallFromInfSectionA
 SetupIterateCabinetA
 SetupGetInfInformationA
+SetupCopyOEMInfA
+SetupDiGetClassDevsA
+SetupDiEnumDeviceInfo
+SetupDiGetDeviceRegistryPropertyA
+SetupDiSetDeviceRegistryPropertyA
+SetupDiDestroyDeviceInfoList
+SetupDiGetDeviceInstanceIdA
 
 DLL WINTRUST.DLL
 WinVerifyTrust
