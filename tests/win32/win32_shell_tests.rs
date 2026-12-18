@@ -5,10 +5,11 @@
 //! FindExecutableA following the registry's associations, Notepad
 //! showing the file WinExec gives it, WinHelp opening a help file and
 //! showing it over a caller that raises its own window, and ShellExecuteA
-//! starting a DOS program and a PIF in a working folder, and a program's
-//! icons made by ExtractIconExA. Each runs on the interpreter and on the
-//! dynamic recompiler. The programs are PE files made with rust-dos-pe's
-//! builder, their code assembled with iced.
+//! starting a DOS program and a PIF in a working folder, a program's
+//! icons made by ExtractIconExA, and SHLWAPI's SHGetValueA expanding a
+//! value. Each runs on the interpreter and on the dynamic recompiler.
+//! The programs are PE files made with rust-dos-pe's builder, their code
+//! assembled with iced.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, CpuState, HostConsole};
@@ -1524,6 +1525,158 @@ fn notepad_shows_a_readme_that_winexec_opens() {
     );
 }
 
+/// A file of `size` bytes as the probe in fixtures/probe-notepad-large-file
+/// makes them: 31 bytes that start with "Hello", then lines of `line`
+/// bytes with their CR LF, or one line for 0.
+fn probe_file(size: usize, line: usize) -> Vec<u8> {
+    let mut text = format!("{:31}", "Hello, plain text").into_bytes();
+    text.extend(
+        (0..size - 31).map(|n| match line.checked_sub(n % line.max(1)) {
+            Some(2) => b'\r',
+            Some(1) => b'\n',
+            _ => b'a',
+        }),
+    );
+    text
+}
+
+/// Notepad opens the largest file that it opens on Windows 98 SE, which
+/// is smaller the more lines it has: of one line, of lines of 48 letters
+/// and of empty lines (fixtures/probe-notepad-large-file).
+#[test]
+fn notepad_opens_the_largest_file_it_can() {
+    let files = [(64_394, 0), (59_778, 50), (22_626, 2)].map(|(s, l)| probe_file(s, l));
+    for text in &files {
+        let shown = String::from_utf8(text[..255].to_vec()).unwrap();
+        check_readme_viewer(
+            "notepad_largest",
+            "notepad.exe",
+            "notepad C:\\README.TXT",
+            "Notepad",
+            "Readme - Notepad",
+            ("README.TXT", text),
+            &shown,
+        );
+    }
+}
+
+/// Notepad doesn't open a file of one byte more: it asks, and Yes opens
+/// the file in WordPad and No doesn't, with Notepad ended after both, as
+/// on Windows 98 SE (fixtures/probe-notepad-large-file). Panzer
+/// Commander's setup gives it a readme in Rich Text of 1.4 MB, whose RTF
+/// code it showed (#4401). WordPad gets the name of the file that Notepad
+/// found, with `.TXT` added to one typed without it.
+#[test]
+fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
+    const WM_COMMAND: i32 = 0x111;
+    const WM_CLOSE: i32 = 0x10;
+    let program_for = |name: &str, title: &str, answer: i32| {
+        let mut data = vec![0u8; 0x200];
+        put(&mut data, 0x00, format!("notepad.exe {name}").as_bytes());
+        put(&mut data, 0x20, b"#32770\0");
+        put(&mut data, 0x30, b"Error\0");
+        put(&mut data, 0x40, b"Notepad\0");
+        put(&mut data, 0x60, b"WordPadClass\0");
+        put(&mut data, 0x80, title.as_bytes());
+        let imports: &[(&str, &[&str])] = &[
+            ("KERNEL32.dll", &["ExitProcess", "WinExec", "Sleep"]),
+            (
+                "USER32.dll",
+                &[
+                    "FindWindowA",
+                    "PostMessageA",
+                    "IsWindowVisible",
+                    "GetDlgItem",
+                    "GetWindowTextA",
+                ],
+            ),
+        ];
+        program(imports, &data, |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0), 1])?;
+            check_eax(a, 33, 0)?;
+            // The question, over Notepad's window, which doesn't show.
+            find_in_time(a, l.import(2), l.import(3), l.at(0x20), l.at(0x30))?;
+            check_nonzero(a, 1)?;
+            call(a, l.import(3), &[l.at(0x40), 0])?;
+            check_nonzero(a, 2)?;
+            a.push(eax)?;
+            a.call(l.import(5))?;
+            check_eax(a, 0, 3)?;
+            a.push(0)?;
+            a.push(answer)?;
+            a.push(WM_COMMAND)?;
+            a.push(esi)?;
+            a.call(l.import(4))?;
+            find_in_time(a, l.import(2), l.import(3), l.at(0x60), l.at(0x80))?;
+            check_nonzero(a, 4)?;
+            // The text without its RTF code, in WordPad's edit control.
+            a.push(15)?;
+            a.push(esi)?;
+            a.call(l.import(6))?;
+            a.push(0x80)?;
+            a.push(l.at(0x100))?;
+            a.push(eax)?;
+            a.call(l.import(7))?;
+            a.mov(eax, dword_ptr(l.at(0x100)))?;
+            check_eax(a, i32::from_le_bytes(*b"Hell"), 6)?;
+            // Close WordPad so the machine returns to DOS.
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_CLOSE)?;
+            a.push(esi)?;
+            a.call(l.import(4))?;
+            call(a, l.import(2), &[500])?;
+            call(a, l.import(3), &[l.at(0x40), 0])?;
+            check_eax(a, 0, 5)?;
+            exit(a, l.import(0))
+        })
+    };
+    let mut rtf = br"{\rtf1\ansi Hello\par there".to_vec();
+    rtf.resize(64_394, b' ');
+    rtf.push(b'}');
+    let lines = probe_file(22_627, 2);
+    let cases = [
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 7, 0, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &lines),
+    ];
+    for (name, title, answer, wordpad, text) in cases {
+        let code = program_for(name, title, answer);
+        for core in CORES {
+            let files = [("T.EXE", code.clone()), ("README.TXT", text.clone())];
+            let mut cpu = machine("notepad-large", core, &files);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 0x2F | wordpad, "{core:?}: {name}, {answer}");
+        }
+    }
+}
+
+/// Wait up to 3 seconds for a window of the class and title at `class`
+/// and `title`: ESI and EAX are its handle, or 0.
+fn find_in_time(
+    a: &mut CodeAssembler,
+    sleep: AsmMemoryOperand,
+    find: AsmMemoryOperand,
+    class: i32,
+    title: i32,
+) -> Result<(), IcedError> {
+    let mut wait = a.create_label();
+    let mut found = a.create_label();
+    a.mov(edi, 300)?;
+    a.set_label(&mut wait)?;
+    call(a, sleep, &[10])?;
+    call(a, find, &[class, title])?;
+    a.mov(esi, eax)?;
+    a.test(eax, eax)?;
+    a.jne(found)?;
+    a.dec(edi)?;
+    a.jne(wait)?;
+    a.set_label(&mut found)?;
+    Ok(())
+}
+
 #[test]
 fn write_shows_an_rtf_readme_with_a_wri_extension() {
     check_readme_viewer(
@@ -2357,5 +2510,206 @@ fn extracticonex_makes_a_programs_icons() {
         let mut cpu = machine("extract_icon", core, &files);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// SHGetValueA gives a REG_EXPAND_SZ value expanded, as REG_SZ, and
+/// ExpandEnvironmentStringsA writes the pieces that fit into a buffer
+/// too small for the whole expansion. Flying Heroes' patch 1.10 imports
+/// SHGetValueA, and didn't start without it. The results are Windows 98
+/// SE's (`fixtures/probe-shgetvalue`): "%WINDIR%\x" gives
+/// "C:\WINDOWS\x" and 13 in 64 bytes; in 12 bytes, "C:\WINDOWS" and 11,
+/// still with ERROR_SUCCESS, over the rest of the string as it was;
+/// and ExpandEnvironmentStringsA in 12 bytes writes "C:\WINDOWS" with
+/// its zero and returns 13. A REG_SZ "abc" in 16 bytes gets a zero
+/// after its own, outside the size of 4, and the default value of a
+/// key that has none is an empty string, with that zero too.
+/// "%WINDIR%" in 9 bytes, where only a cut "C:\WINDOWS" fits, gives ""
+/// and 1, the zero over the string's "%". RegQueryValueExA gives that
+/// default value as an empty REG_SZ too, without the second zero, and
+/// RegCloseKey of a handle that isn't one gives ERROR_BADKEY. Read
+/// into 0 bytes, the default value gives ERROR_SUCCESS and the size 1,
+/// and nothing is written.
+#[test]
+fn sh_get_value_expands_a_value_into_the_room_it_has() {
+    const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
+    const REG_SZ: i32 = 1;
+    const REG_EXPAND_SZ: i32 = 2;
+    const STD_OUTPUT_HANDLE: i32 = -11;
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &[
+                "ExitProcess",
+                "ExpandEnvironmentStringsA",
+                "GetStdHandle",
+                "WriteFile",
+            ],
+        ),
+        (
+            "ADVAPI32.dll",
+            &[
+                "RegCloseKey",
+                "RegCreateKeyA",
+                "RegQueryValueExA",
+                "RegSetValueExA",
+            ],
+        ),
+        ("SHLWAPI.dll", &["SHGetValueA"]),
+    ];
+    // The data: the subkey, the values' names and their strings, then
+    // what each call gives, which the program writes to standard output.
+    const SUB: u32 = 0x00;
+    const NAME: u32 = 0x20;
+    const SZ_NAME: u32 = 0x24;
+    const SZ_TEXT: u32 = 0x28;
+    const RAW: u32 = 0x30;
+    const KEY: u32 = 0x40;
+    const WRITTEN: u32 = 0x44;
+    const WIN_NAME: u32 = 0x2C;
+    const WIN_TEXT: u32 = 0x48;
+    const OUT: u32 = 0x60;
+    // Each SHGetValueA call: result, type, size and buffer.
+    const WIDE: u32 = OUT; // 64 bytes of room
+    const NARROW: u32 = OUT + 0x60; // 12 bytes of room
+    const EXPAND: u32 = OUT + 0x90; // ExpandEnvironmentStringsA's
+    const SZ: u32 = OUT + 0xA0; // the REG_SZ value, 16 bytes of room
+    const DEFAULT: u32 = OUT + 0xC0; // the default value, 16 bytes
+    const WIN: u32 = OUT + 0xE0; // "%WINDIR%", 9 bytes of room
+    const QUERY: u32 = OUT + 0x100; // RegQueryValueExA's default value
+    const CLOSE: u32 = OUT + 0x120; // RegCloseKey of a handle that isn't one
+    const NO_ROOM: u32 = OUT + 0x130; // the default value, 0 bytes of room
+    const LEN: u32 = 0x150;
+    let mut data = vec![b'x'; (OUT + LEN) as usize];
+    put(&mut data, SUB as usize, b"Software\\SHGVTest\0");
+    put(&mut data, NAME as usize, b"e\0");
+    put(&mut data, SZ_NAME as usize, b"s\0");
+    put(&mut data, SZ_TEXT as usize, b"abc\0");
+    put(&mut data, RAW as usize, b"%WINDIR%\\x\0");
+    put(&mut data, WIN_NAME as usize, b"w\0");
+    put(&mut data, WIN_TEXT as usize, b"%WINDIR%\0");
+    put(&mut data, (WIDE + 8) as usize, &64u32.to_le_bytes());
+    put(&mut data, (NARROW + 8) as usize, &12u32.to_le_bytes());
+    put(&mut data, (SZ + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (DEFAULT + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (WIN + 8) as usize, &9u32.to_le_bytes());
+    put(&mut data, (QUERY + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (NO_ROOM + 8) as usize, &0u32.to_le_bytes());
+    let code = program(imports, &data, |a, l| {
+        call(a, l.import(5), &[HKEY_CURRENT_USER, l.at(SUB), l.at(KEY)])?;
+        let values = [
+            (NAME, REG_EXPAND_SZ, RAW, 11),
+            (SZ_NAME, REG_SZ, SZ_TEXT, 4),
+            (WIN_NAME, REG_EXPAND_SZ, WIN_TEXT, 9),
+        ];
+        for (name, kind, text, len) in values {
+            a.push(len)?;
+            a.push(l.at(text))?;
+            a.push(kind)?;
+            a.push(0)?;
+            a.push(l.at(name))?;
+            a.push(dword_ptr(l.at(KEY) as u64))?;
+            a.call(l.import(7))?;
+        }
+        let gets = [
+            (WIDE, l.at(NAME)),
+            (NARROW, l.at(NAME)),
+            (SZ, l.at(SZ_NAME)),
+            (DEFAULT, 0),
+            (WIN, l.at(WIN_NAME)),
+            (NO_ROOM, 0),
+        ];
+        for (at, name) in gets {
+            let args = [
+                HKEY_CURRENT_USER,
+                l.at(SUB),
+                name,
+                l.at(at + 4),
+                l.at(at + 12),
+                l.at(at + 8),
+            ];
+            call(a, l.import(8), &args)?;
+            a.mov(dword_ptr(l.at(at) as u64), eax)?;
+        }
+        a.push(l.at(QUERY + 8))?;
+        a.push(l.at(QUERY + 12))?;
+        a.push(l.at(QUERY + 4))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(KEY) as u64))?;
+        a.call(l.import(6))?;
+        a.mov(dword_ptr(l.at(QUERY) as u64), eax)?;
+        call(a, l.import(4), &[0x1234])?;
+        a.mov(dword_ptr(l.at(CLOSE) as u64), eax)?;
+        call(a, l.import(1), &[l.at(RAW), l.at(EXPAND + 4), 12])?;
+        a.mov(dword_ptr(l.at(EXPAND) as u64), eax)?;
+        call(a, l.import(2), &[STD_OUTPUT_HANDLE])?;
+        a.push(0)?;
+        a.push(l.at(WRITTEN))?;
+        a.push(LEN as i32)?;
+        a.push(l.at(OUT))?;
+        a.push(eax)?;
+        a.call(l.import(3))?;
+        a.xor(ebx, ebx)?;
+        exit(a, l.import(0))
+    });
+    // Result, type, size and the first bytes of the buffer.
+    let call_at = |out: &[u8], at: u32, bytes: usize| {
+        let at = (at - OUT) as usize;
+        let word = |i: usize| u32::from_le_bytes(out[at + i..at + i + 4].try_into().unwrap());
+        (
+            word(0),
+            word(4),
+            word(8),
+            out[at + 12..at + 12 + bytes].to_vec(),
+        )
+    };
+    for core in CORES {
+        let mut cpu = machine("sh_get_value", core, &[("T.EXE", code.clone())]);
+        // SHLWAPI is a DLL of Windows 98, and these are its results.
+        cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+        run_to_exit(&mut cpu);
+        let out = cpu.host_console.as_ref().unwrap().stdout.clone();
+        assert_eq!(out.len(), LEN as usize, "{core:?}: {}", printed(&cpu));
+        assert_eq!(
+            call_at(&out, WIDE, 14),
+            (0, 1, 13, b"C:\\WINDOWS\\x\0x".to_vec()),
+            "{core:?}: 64 bytes"
+        );
+        assert_eq!(
+            call_at(&out, NARROW, 12),
+            (0, 1, 11, b"C:\\WINDOWS\0x".to_vec()),
+            "{core:?}: 12 bytes"
+        );
+        assert_eq!(
+            call_at(&out, SZ, 6),
+            (0, 1, 4, b"abc\0\0x".to_vec()),
+            "{core:?}: REG_SZ"
+        );
+        assert_eq!(
+            call_at(&out, DEFAULT, 3),
+            (0, 1, 1, b"\0\0x".to_vec()),
+            "{core:?}: no default value"
+        );
+        assert_eq!(
+            call_at(&out, WIN, 11),
+            (0, 1, 1, b"\0WINDIR%\0xx".to_vec()),
+            "{core:?}: %WINDIR% in 9 bytes"
+        );
+        assert_eq!(
+            call_at(&out, QUERY, 2),
+            (0, 1, 1, b"\0x".to_vec()),
+            "{core:?}: RegQueryValueExA of no default value"
+        );
+        assert_eq!(
+            call_at(&out, NO_ROOM, 2),
+            (0, 1, 1, b"xx".to_vec()),
+            "{core:?}: no default value in 0 bytes"
+        );
+        let at = (CLOSE - OUT) as usize;
+        assert_eq!(&out[at..at + 4], &1010u32.to_le_bytes(), "{core:?}");
+        let at = (EXPAND - OUT) as usize;
+        assert_eq!(&out[at..at + 4], &13u32.to_le_bytes(), "{core:?}");
+        assert_eq!(&out[at + 4..at + 16], b"C:\\WINDOWS\0x", "{core:?}");
     }
 }

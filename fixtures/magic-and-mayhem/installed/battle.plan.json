@@ -26,6 +26,9 @@
     ],
     "/api/win32/ddraw": [
      "surfaces"
+    ],
+    "/api/memory?addr=lin:006e80f0&len=12&format=json": [
+     "hex"
     ]
    }
   }

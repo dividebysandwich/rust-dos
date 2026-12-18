@@ -17,7 +17,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::Adapter;
 use crate::video::composite::{CompositeEra, CompositeMode};
 use crate::video::mono::Monochrome;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::path::{Path, PathBuf};
 
 /// The least and the most RAM there is, in MB (`memsize`): the most with
@@ -165,12 +165,28 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(api) => config.gl_api = Some(api),
                             None => warn(format!("invalid gl_api '{value}' (auto, desktop or es)")),
                         },
+                        // `shader=xbrz` is the old spelling of
+                        // `upscaler=xbrz` without a look.
+                        "shader" if Upscaler::parse(value) == Some(Upscaler::Xbrz) => {
+                            config.shader = Some(Shader::None);
+                            config.shader_upscaler = Some(Upscaler::Xbrz);
+                        }
                         "shader" => match Shader::parse(value) {
-                            Some(shader) => config.shader = Some(shader),
+                            Some(shader) => {
+                                config.shader = Some(shader);
+                                config.shader_upscaler = None;
+                            }
                             None => warn(format!(
-                                "invalid shader '{}' (none, scanlines, aperture, crt or xbrz)",
+                                "invalid shader '{}' (none, scanlines, aperture or crt)",
                                 value
                             )),
+                        },
+                        "upscaler" => match Upscaler::parse(value) {
+                            Some(upscaler) => {
+                                config.upscaler = Some(upscaler);
+                                config.shader_upscaler = None;
+                            }
+                            None => warn(format!("invalid upscaler '{value}' (none, xbrz or 2xsai)")),
                         },
                         "crt_curvature" | "crt_glow" => match crate::video::shader::parse_amount(value) {
                             Some(percent) if key.eq_ignore_ascii_case("crt_curvature") => {
@@ -530,9 +546,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
-                        "pause_in_settings" => match parse_bool(value) {
-                            Some(on) => config.pause_in_settings = Some(on),
-                            None => warn(format!("invalid pause_in_settings '{}' (true or false)", value)),
+                        "pause_in_settings" => match crate::config::PauseInSettings::parse(value) {
+                            Some(pause) => config.pause_in_settings = Some(pause),
+                            None => warn(format!(
+                                "invalid pause_in_settings '{}' (all, not_mixer_stats, true or false)",
+                                value
+                            )),
                         },
                         "version_check" => match parse_version_check(value) {
                             Some(setting) => config.version_check = Some(setting),

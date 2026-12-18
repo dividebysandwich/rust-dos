@@ -576,6 +576,42 @@ fn save_states_come_back_as_they_were() {
     stop();
 }
 
+/// The BIOS's shift flags (40:17h): 02h left Shift, 04h Ctrl.
+fn shift_flags() -> u8 {
+    with_ram(|ram| ram[0x417])
+}
+
+/// A rewind loads a state saved while a key was held, after the player
+/// let go of that key and pressed another: the machine must hold what
+/// the frontend holds, or the game goes on with the key the player let
+/// go, as Prehistorik's hero walked on after a rewind.
+#[test]
+fn a_loaded_state_holds_the_keys_the_frontend_holds() {
+    let dir = scratch("held-keys");
+    fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("MARKER.COM"))));
+    run(60);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    unsafe { keyboard(true, key::LSHIFT, 0, RETROKMOD_SHIFT) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x02, "Shift held");
+    let size = retro_serialize_size();
+    let mut state = vec![0u8; size];
+    assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
+    unsafe { keyboard(false, key::LSHIFT, 0, 0) };
+    unsafe { keyboard(true, key::LCTRL, 0, RETROKMOD_CTRL) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x04, "Ctrl held in place of Shift");
+    assert!(unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) });
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x04, "Shift, let go, went up; Ctrl, held, went down again");
+    unsafe { keyboard(false, key::LCTRL, 0, 0) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0, "Ctrl's key-up reached the machine");
+    stop();
+}
+
 /// A zip archive of `files`, stored.
 fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
     let (mut data, mut central) = (Vec::new(), Vec::new());

@@ -449,8 +449,10 @@ against that DLL's results in `undname_vc6.txt`).
   follow the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a
   3dfx card alone (`voodoo=true`, or a Banshee or Voodoo3 as the
   display adapter), `MSIMG32.DLL`, `SHLWAPI.DLL`, `RICHED20.DLL`,
-  `WININET.DLL` and `SHFOLDER.DLL` from Windows 98 on, and a DLL that
-  `win32_dlls_replace` replaces with one of the folder's not at all.
+  `WININET.DLL`, `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL` and
+  `SETUPAPI.DLL` from Windows 98 on (`loader::from_windows_98`), and a
+  DLL that `win32_dlls_replace` replaces with one of the folder's not
+  at all.
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
   every entry forwards to `MSVCRT.DLL`'s function of the same name, but
@@ -486,6 +488,10 @@ against that DLL's results in `undname_vc6.txt`).
   `WRITE.EXE`, and `WORDPAD.EXE` in C:\Program Files\Accessories, are the
   same program with WordPad's window and an RTF reader; the boot makes
   that folder on C: (`boot.rs`).
+  From Windows 98 on, `IEXPLORE.EXE` in C:\Program Files\Internet
+  Explorer has Windows 98 SE's version resource and ends at once
+  (`iexplore.rs`), for setups that find the browser through its App
+  Paths key; the boot makes the folder and its PLUGINS folder.
   `WINHELP.EXE` and `WINHLP32.EXE` are the same message loop around
   WinHelpMain (`user32/winhelp/program.rs`), which opens the help file
   the command line names in WinHelpA's viewer; closing the viewer ends
@@ -554,6 +560,22 @@ All output goes through the emulated video hardware (`screen.rs`):
   realized in the foreground or the background, `PC_RESERVED` entries for
   `AnimatePalette`, `SetSystemPaletteUse`, and `WM_PALETTECHANGED` and
   `WM_QUERYNEWPALETTE` for the windows (`gdi32/palette.rs`).
+- **When the desktop is there**: Windows has it from its start. Here a
+  session starts on the DOS screen, and setting the desktop's mode clears
+  that text and the video memory. The first window that shows brings the
+  desktop up, and so do drawing on the screen and a DirectDraw surface in
+  video memory or of the screen (`ddraw/display.rs`, `ensure_mode`). A
+  program for the GUI subsystem that does none of these gets it after one
+  second (`win32::show_desktop_for`), so that a tool that ends by then
+  leaves the prompt's text. It waits while the program, or one started
+  after it, shows a console, which is the DOS screen, or while a DOS
+  program runs, and for a second after that, so that a tool's text stays
+  when the program that ran it ends. A desktop without a window on it
+  also goes when a program gets a console. A console whose program was
+  started with SW_HIDE doesn't count for any of this. Otherwise it goes
+  when the last window and the last such program have gone. It stays
+  while a program has a surface in video memory, which a mode set would
+  clear.
 - **DirectDraw** (`ddraw/`) in exclusive full-screen mode sets the mode
   the game asks for. Surfaces in video memory are in the card's memory,
   which each process that uses DirectDraw has mapped whole, so `Lock`
@@ -947,23 +969,46 @@ real mode it keeps for the real-mode code it calls (`realmode.rs`). A
 DOS program starts there as that process's child. Its start is queued
 by the function that starts it, which returns to its caller as on
 Windows (33 from WinExec, handles of a process and a thread from
-CreateProcessA). When the service trap that called the function is
-done, the system calls DOS's EXEC in real mode from a few bytes in the
-ROM (`INT 21h`, then the trap of the return to the system), keeping the
-caller's context in a real-mode frame of its own kind (`Kind::Exec`).
-The program runs full screen, and the Windows programs wait: their
-threads don't switch while the system waits for real-mode code. When
-the program ends, DOS goes back after the INT 21h, the trap returns to
-the system, and the process and thread objects get its exit code and
-are signaled. What Windows 98 keeps apart for each DOS machine is put
-back as it was before the program started: the vector table, DOS's
-current drive and directories, its memory strategy and upper memory
-link, the PICs' masks, the timer's rate, the mouse driver's event
-handler, and the calling thread's FPU and SSE registers. The desktop
-is painted again, and the caller goes on. A program that waits for the
-one it started (WaitForSingleObject, GetExitCodeProcess, GetModuleUsage
-of WinExec's 33, a loop looking for a file the program writes) finds it
-ended, and the files it wrote are on the same drives.
+CreateProcessA). A Win16 task's program starts when the service trap
+that called the function is done. A Win32 program goes on, and its DOS
+program starts at the first of these:
+
+- no Windows thread can run: they all wait, sleep or have ended, and
+  none is held while a CD drive reads for it (`cd_speed`);
+- a second has passed (`START_DELAY`);
+- the session's last Windows program has ended. The session then ends
+  once the DOS program has.
+
+To start it, the system calls DOS's EXEC in real mode from a few bytes
+in the ROM (`INT 21h`, then the trap of the return to the system),
+keeping the context it goes on in afterwards in a real-mode frame of its
+own kind (`Kind::Exec`).
+The program runs full screen, and it and the Windows threads take turns of
+100 ms and 20 ms, which give each about the share of the processor Windows
+98 SE gave them (`fixtures/probe-dos-child-suspended`, `dosturn.c`). At the
+end of the DOS program's turn, between two of its own instructions (not in
+the BIOS's code, a hardware interrupt's handler or a CD drive's wait), the
+system keeps its processor, mode included, the real-mode frames above its
+EXEC and its instance data, gives the Windows programs theirs and goes on
+from the EXEC frame's context as after an interrupt. At the end of their
+turn, or when none of their threads can run, the running thread's context or
+the idle loop's goes in the EXEC frame and the DOS program goes on. The DOS
+program keeps the screen in their turns: the desktop waits for its end,
+DirectDraw's and Glide's mode sets fail, GDI draws into the desktop's video
+memory, which text and VGA modes leave alone, or into a copy of it while the
+program shows a VESA mode. When the program ends, DOS goes back after the
+INT 21h, the trap returns to the system, and the process and thread objects
+get its exit code and are signaled. What Windows 98 keeps apart for each DOS
+machine is put back as it was before the program started: the vector table,
+DOS's current drive and directories, its memory strategy and upper memory
+link, the PICs' masks, the timer's rate, the mouse driver's event handler,
+and the FPU and SSE registers of the thread that ran. The desktop is painted
+again, or the mode DirectDraw or Glide set is set again, with DirectDraw's
+surfaces lost, and the Windows programs go on. A Win32 program that waits
+for the one it started (WaitForSingleObject, GetExitCodeProcess, a loop
+looking for a file the program writes) first finds it running and then
+ended. A Win16 task (GetModuleUsage of WinExec's 33) finds it ended. The
+files it wrote are on the same drives.
 
 Before EXEC, the DOS process's memory block is cut down to what it uses
 (its PSP, its DOS stub and its stack), so the program gets the rest of

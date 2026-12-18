@@ -16,7 +16,7 @@ of them:
 | Setting | Section | What it changes |
 |---|---|---|
 | `scale`, `fullscreen` | `[emulator]` | The window's size, or fullscreen ([the window and the picture](#the-window-and-the-picture)) |
-| `aspect`, `filter`, `shader` | `[emulator]` | How the picture is scaled up: its shape, how sharp its pixels are, and a CRT look ([the window and the picture](#the-window-and-the-picture), [CRT shaders](#crt-shaders)) |
+| `aspect`, `filter`, `upscaler`, `shader` | `[emulator]` | How the picture is scaled up: its shape, how sharp its pixels are, smoothed pixel art, and a CRT look ([the window and the picture](#the-window-and-the-picture), [pixel art upscalers](#pixel-art-upscalers), [CRT shaders](#crt-shaders)) |
 | `cycles` | `[emulator]` | The emulated CPU's speed: `auto` (the default), `max` or a number ([processor and speed](#processor-and-speed)) |
 | `cpu`, `memsize` | `[emulator]` | The processor and the memory. Windows games want `cpu=pentium_ii` ([processor and speed](#processor-and-speed), [memory](#memory)) |
 | `machine` | `[emulator]` | The video card the game finds ([choosing a video card](#choosing-a-video-card)) |
@@ -35,7 +35,8 @@ of them:
 * The picture: [video and rendering](#video-and-rendering), which explains
   the video card the game sees, what draws its picture on your computer and
   how the window shows it; [video cards](#video-cards), each card in detail;
-  the [frame rate cap](#frame-rate-cap) and [CRT shaders](#crt-shaders).
+  the [frame rate cap](#frame-rate-cap), [pixel art
+  upscalers](#pixel-art-upscalers) and [CRT shaders](#crt-shaders).
 * [Settings reference](#settings-reference): every setting in
   [`[emulator]`](#emulator), [`[sound]`](#sound), [`[mixer]`](#mixer),
   [`[joystick]`](#joystick), [`[network]`](#network), [`[serial]`](#serial),
@@ -161,10 +162,25 @@ Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, hold the right
 mouse button still for 1.5 seconds (`mouse_menu_hold`), or hold a
 gamepad's Select and Start together for a second (`pad_menu_hold`) to
 open the settings window over the running program. The program pauses
-while it is open, except on the Mixer page, where it plays on so you
-hear the volumes as you set them, and the Stats page, which shows it
-running; with `pause_in_settings` off, or in a LAN room, it never
-pauses. Ctrl+F12, Esc or the pad's hold again closes it.
+while it is open, on every page. On the Mixer page, the last seconds of
+each sound source play over again meanwhile, at the volumes you set, so
+you hear them change. Space on the Mixer and Stats pages (a gamepad's
+Start, or the RetroPad's Y in RetroArch) runs the program behind the
+page, to hear it or measure it, and pauses it again; a line at the
+bottom of the window says while it runs. With
+`pause_in_settings=not_mixer_stats` those two pages run it from the
+start, and with `false`, or in a LAN room, it never pauses. Ctrl+F12, Esc or the
+pad's hold again closes it.
+
+Tab and Shift+Tab go to the next page and the one before, as do
+Ctrl+Right and Ctrl+Left, and Ctrl+Page Down and Ctrl+Page Up; a click
+on a page's name goes to it. Up and Down select a setting, Left and
+Right change it, Enter lists its values or types one, F1 shows the help
+on it, and F2 saves the settings to the configuration file. With Num
+Lock off, the keypad's keys work as the keys printed under its digits:
+0 is Ins, the point Del, 8, 2, 4 and 6 the arrows, 7 Home, 1 End, 9
+Page Up and 3 Page Down. With Num Lock on, they type digits, as a
+Mac's keypad, which has no Num Lock, always does.
 
 With the gamepad, the D-pad or the left stick moves through the window,
 L and R change the page, and L2 and R2 scroll a page. The face buttons
@@ -197,7 +213,8 @@ into the window's text fields.
   with their BIOS unit (*00h*, *01h*, *80h*, *81h*), and **Create a disk
   image...** can mount a new image on one of its kind.
 * **Display:** the scale, fullscreen, fixed aspect ratio, variable
-  refresh rate (VRR), the scaling filter, the CRT shader and the monochrome monitor.
+  refresh rate (VRR), the scaling filter, the pixel art upscaler, the CRT
+  shader and the monochrome monitor.
 * **Emulator:** the CPU speed, the processor, the video card, the memory
   size, expanded and upper memory, the disk speeds, the joystick, rewind,
   the capture folder and whether recordings show the settings window and
@@ -376,7 +393,7 @@ renderer](#choosing-a-renderer).
 | A 3dfx game that runs slowly on a laptop | `voodoo_scale=1`, or `voodoo_renderer=software`; compare them on the Stats page |
 | Crisp, even pixels | `filter=sharp` (the default) and `aspect=4:3` |
 | The look of a monitor of the time | `shader=crt`, `aperture` or `scanlines`, at `scale=3` or more |
-| Smoothed pixel art | `shader=xbrz` |
+| Smoothed pixel art | `upscaler=xbrz` or `2xsai`, with or without a `shader` |
 | An even frame rate without tearing | `vrr=true` on a G-Sync or FreeSync display |
 
 ### Choosing a video card
@@ -684,19 +701,19 @@ with them. The settings window has them on its **Display** page.
   pixels of the picture. In the libretro core and the browser, `auto`
   keeps their size, since the frontend's scale is not known there, and
   so does a `--deterministic` run, whose pictures have them in.
-* `filter` is how the picture is scaled up: `sharp` (the default),
-  `hard` or `linear` (smooth). It applies without a CRT shader. `sharp`
-  gives every pixel of the picture the same size on the screen. At a
-  whole-number scale that is nearest-neighbour sampling; at others, such
-  as 640x480 in fullscreen on a 1920x1200 display (2.5 times) or a
-  320x200 picture shown at `aspect=4:3`, the edge between two pixels is
-  blended over less than one screen pixel, so one-pixel lines and text
-  strokes keep one width. `nearest`, its old name, is still read. `hard`
-  is nearest-neighbour sampling at every scale: nothing is blended, and
-  at a scale that isn't a whole number pixels come out in two widths.
-  Below twice the size, as with 1024x768 on a 1280x1024 display,
-  `sharp` often draws a one-pixel stroke as two half-tone screen pixels,
-  and `hard` keeps it crisp at the cost of the uneven widths.
+* `filter` is how the picture is scaled up: `sharp` (the default), `hard`
+  or `linear` (smooth). It applies without a CRT shader and without an
+  upscaler. `sharp` gives every pixel of the picture the same size on the
+  screen. At a whole-number scale that is nearest-neighbour sampling; at
+  others, such as 640x480 in fullscreen on a 1920x1200 display (2.5 times)
+  or a 320x200 picture shown at `aspect=4:3`, the edge between two pixels
+  is blended over less than one screen pixel, so one-pixel lines and text
+  strokes keep one width. `nearest`, its old name, is still read. `hard` is
+  nearest-neighbour sampling at every scale: nothing is blended, and at a
+  scale that isn't a whole number pixels come out in two widths. Below
+  twice the size, as with 1024x768 on a 1280x1024 display, `sharp` often
+  draws a one-pixel stroke as two half-tone screen pixels, and `hard` keeps
+  it crisp at the cost of the uneven widths.
 * `gl_api` is the OpenGL the window asks your graphics driver for. It
   takes effect at the next start, and the settings window doesn't have
   it: set it in the file. `auto` (the default) asks for desktop OpenGL 3
@@ -712,10 +729,11 @@ with them. The settings window has them on its **Display** page.
   renderer draws the window. The `[DISPLAY]` line at startup, and
   `/api/status`'s `display_gl`, say which API and version the window
   got.
-* `shader` gives the picture a look: `none` (the default), one of the
-  CRT looks `scanlines`, `aperture` or `crt`, or `xbrz`, which scales the
-  picture 2x with xBRZ, a pixel-art upscaler, without a CRT look. See
-  [CRT shaders](#crt-shaders).
+* `upscaler` draws the picture at 2x before the window or a CRT look
+  scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
+  pixel art. See [pixel art upscalers](#pixel-art-upscalers).
+* `shader` gives the picture a CRT look: `none` (the default),
+  `scanlines`, `aperture` or `crt`. See [CRT shaders](#crt-shaders).
 * `monochrome` shows the picture on a monochrome monitor: `off` (the
   default, a colour monitor), `white`, `amber` or `green`. Each colour
   shows as bright as it is, in the phosphor's colour, and the CRT
@@ -949,6 +967,52 @@ frame rate, and the debug server's `POST /api/fps_cap` changes it for
 the rest of a run. The almanac may set the cap for a game, as it sets
 the machine's settings (`almanac_auto`), to `auto`, a rate or `off`.
 
+### Pixel art upscalers
+
+`upscaler` in `[emulator]`, or the settings window's Display page, draws
+the picture at twice its size before anything else scales it. They suit
+games with drawn pixel art, such as Ultima VI, Dungeon Master II and Blood
+and Magic:
+
+* `none`: the game's own pixels (the default).
+* `xbrz`: xBRZ smooths jagged diagonal edges and keeps the rest sharp.
+* `2xsai`: 2xSaI follows diagonal lines too, and blends each pixel with its
+  neighbours, for a softer picture.
+
+![Civilization's title: the original, 2xSaI and xBRZ, without and with a CRT shader](docs/evidence/upscalers/civilization.jpg)
+
+Civilization's title screen, the same part of the same frame: the game's
+own pixels, then 2xSaI and xBRZ, without a shader and under
+`shader=crt`. xBRZ keeps the letters' flat colours and sharp edges, and
+2xSaI blends them with their neighbours.
+
+An upscaler recovers the original pixels of doubled VGA modes before
+scaling. The `scale` setting still controls the window's size
+independently. Cursors and settings overlays stay sharp, and the same
+native input is used in the browser and in shader captures.
+
+It goes with any of the [CRT shaders](#crt-shaders), which then show the
+smoothed picture as the monitor would. The scanlines stay those of the
+game's video mode: 400 for a 320x200 game, 480 for a 640x480 one.
+
+For magnified output, an upscaler reuses its 2x base picture until the
+native pixels or monochrome tint change. Resizing and overlays reuse that
+base. Without a CRT shader, smaller outputs resolve directly from the
+native picture, and the direct shader is used if the extra render targets
+are unavailable. A CRT shader then shows the picture without the upscaler.
+It does the same with a 3dfx or ToadForce picture that OpenGL draws
+bigger than the window shows it (`voodoo_scale`).
+
+`shader=xbrz`, the old way to ask for it, still works and means
+`upscaler=xbrz` without a CRT shader. When the settings window saves the
+file, it writes the two settings in its place. A game's profile with a
+`shader` line alone has that CRT shader with the configuration's upscaler,
+whichever way the configuration asks for it; `upscaler=none` in the profile
+turns the upscaler off for the game.
+
+The upscalers need the same OpenGL as the CRT shaders, and screenshots
+and recordings show them in the same way (below).
+
 ### CRT shaders
 
 `shader` in `[emulator]`, or the settings window's Display page, shows the
@@ -964,21 +1028,6 @@ picture as a monitor of the time would have:
   `crt_glow` how much light glows around its bright parts: `0` none,
   `100` the most, `20` the default. The Display page has both below the
   shader while the CRT look is chosen.
-
-For pixel art, `xbrz` scales the native picture 2x with xBRZ instead of
-giving it a CRT look. It recovers the original pixels of doubled VGA
-modes before scaling. The `scale` setting still controls the window's
-size independently. Cursors and settings overlays stay sharp, and the
-same native input is used in the browser and in shader captures.
-
-For magnified output, xBRZ reuses a filtered 2x base picture until the
-native pixels or monochrome tint change. Resizing and overlays reuse
-that base. Smaller outputs resolve directly from the native picture.
-If the extra render targets are unavailable, the direct shader is used.
-
-Choose `xbrz` when you want to magnify pixel art, such as DOS games,
-while smoothing jagged diagonal edges. It works well with Ultima VI,
-Dungeon Master II and Blood and Magic.
 
 With `monochrome`, the aperture grille and the shadow mask are left out, as
 a monochrome tube has a single phosphor; the scanlines, glow and curve stay.
@@ -2127,11 +2176,11 @@ order.
   `machine=` in its `[rust-dos]` or `[emulator]` section goes over the
   import's, as rust-dos's other settings there do (see
   [GAME-PACKAGES.md](GAME-PACKAGES.md#packages-made-for-dosbox)).
-* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `shader`,
-  `monochrome`, `composite`, `composite_era`, `monitor_effects` and
-  `fps_cap` decide how the window shows the picture: see [the window and
-  the picture](#the-window-and-the-picture). `crt_curvature` and `crt_glow`
-  shape the `crt` look ([CRT shaders](#crt-shaders)).
+* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `upscaler`,
+  `shader`, `monochrome`, `composite`, `composite_era`, `monitor_effects`
+  and `fps_cap` decide how the window shows the picture: see [the window
+  and the picture](#the-window-and-the-picture). `crt_curvature` and
+  `crt_glow` shape the `crt` look ([CRT shaders](#crt-shaders)).
 * `voodoo`, `voodoo_model`, `voodoo_memory`, `voodoo_renderer`,
   `voodoo_scale`, `voodoo_msaa`, `voodoo_anisotropy`, `voodoo_dither`,
   `voodoo_readback`, `voodoo_scale_shader`, `voodoo_texture_sampling` and
@@ -2603,9 +2652,12 @@ order.
   machine. **Esc** skips the memory test. A booted disk image has no POST
   of rust-dos's.
 * `pause_in_settings` pauses the program while the settings window is
-  open (but for the Mixer and Stats pages): `true` (the default) or
-  `false`, to let it run on behind the window. In a LAN room it always
-  runs on.
+  open: `all` (the default) or `true` on every page, `not_mixer_stats`
+  on all but the Mixer and Stats pages, where it plays on (what `true`
+  did before rust-dos had `all`), or `false`, to let it run on behind
+  the window. Space on the Mixer and Stats pages runs a paused
+  program there, and pauses a running one. In a LAN room it always runs
+  on.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`); one that is shows in a
   notification over the picture and in a line under the box above the
@@ -4053,8 +4105,21 @@ are the mouse's speed by the pad, by any means, and across, in percent;
 `mousewheelup` and `mousewheeldown` bind the mouse's wheel. While a game
 with a mapping plays, the first pad is its, not the game port's joystick
 (but for what it maps to `joy_` actions); in the libretro core, it is the
-first port played as **Gamepad as keyboard**. **P** on the Games page
-lists a game's mapping.
+first port played as **Gamepad as keyboard**.
+
+The settings window edits a mapping: **P** on the Games page, or
+**Emulator > Map the gamepad's buttons** for the game playing (with no
+game profile playing, it makes one first). Each input is a row, the face
+buttons named by where they are, then the action wheel's items. **Enter**
+on a row takes up to four keys pressed on the keyboard, ended by
+**Enter**; **L** lists every action to pick from, which a pad's **A** opens
+too, so a handheld with no keyboard can map a game; **W** types the words,
+**Del** clears a row, **R** goes back to what the profile has, and a
+button pressed on the pad finds its row. **F2** writes the section into
+the profile, changing only the `[gamepad]` lines that changed, and the
+game playing takes the new mapping at once. In the libretro core,
+RetroArch's own **Controls** menu remaps the pad's buttons to the
+RetroPad's first; the mapping then maps the RetroPad to the PC.
 
 ### Manuals and extras
 
@@ -4219,6 +4284,7 @@ as Win32s's; its file and other programs don't change.
 | `cyberswine-texture-leak` | Cyberswine (on the built-in Windows) | At the display setting QUALITY=4 the film stops for good in scene 95, about an hour in, on its last picture with the music still playing; a real PC does the same | Patches PROJECTOR.EXE as it loads so that its search for a free texture descriptor also takes the ones it has lost, which hold nothing and belong to no texture |
 | `hardcore-4x4-quit-fade` | Hardcore 4x4 (the European CD, on the built-in Windows) | Quitting a race from the pause menu can stop the game with a divide error, more often the faster the machine; a real PC does the same | Patches 4X4.EXE as it loads so that the quit's palette fade divides by 1 where it would divide by 0 |
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
+| `fur-fighters-level-effects` | Fur Fighters 1.2 (the CD, which has Acclaim's 1.2 patch in it, on the built-in Windows) | Starting a level from the front end quits to the desktop, without a message, at the end of the level's load: the character select's sparkle is still on the game's effect list when the load frees the list's memory and copies the level's sound over it, and the next walk of the list faults. Windows 98 SE on an emulated PC with a Sound Blaster 16 does the same; without a sound card the level starts | Patches FURFIGHTERS.EXE as it loads so that each reset of the game's memory pool first empties the effect list through the game's own call, as quitting a level already does. The effects of the screen being left end there, as they do when the pool's reset frees them |
 | `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `carma2-sw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), software (Direct Draw) version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_SW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |

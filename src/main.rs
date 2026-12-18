@@ -72,7 +72,7 @@ use rust_dos::win32::installed::Request;
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
 use crate::input::{
-    CAPTURED, apply_keyboard_layout, chord_key, pad_snapshot, pad_state, play_remote_pad, release_input, sdl_button_to_index, step_autoinput,
+    CAPTURED, apply_keyboard_layout, chord_key, match_host_input, pad_snapshot, pad_state, play_remote_pad, release_hotkey_mods, release_input, sdl_button_to_index, step_autoinput,
     sync_locks, ui_key,
 };
 use crate::main_host::MainHost;
@@ -348,6 +348,9 @@ fn main() -> Result<ExitCode, String> {
     let room_audio = audio_output.subsystem();
     let mut room_sound = sdl_audio::RoomDevice::new();
     sdl_audio::attach(&mut cpu, audio_output, &settings, &audio_mix, &room_sound);
+    // The sources' last seconds, which the settings window's Mixer page
+    // plays over again while the program waits.
+    cpu.bus.mixer.keep_history(true);
     cpu.bus.mixer.muted = args.mute;
     cpu.bus.log_string(&format!("[DISPLAY] {}", display.renderer()));
     if let Some(warning) = display.shader_warning() {
@@ -430,6 +433,8 @@ fn main() -> Result<ExitCode, String> {
     // Keys pressed on the machine and not released yet: their scan codes
     // and whether they have the E0 prefix.
     let mut held: HashMap<Scancode, (u8, bool)> = HashMap::new();
+    // The keys the debug server's host keyboard holds (`/api/host/keys`).
+    let mut host_keys_held: Vec<Scancode> = Vec::new();
     // What the hotkeys did, over the picture, and whether the machine is
     // paused (Alt+Pause).
     let mut osd = Osd::new();
@@ -516,6 +521,11 @@ fn main() -> Result<ExitCode, String> {
     let mut rewinding: Option<(u64, u32)> = None;
     let mut rewind_of: (Option<String>, Hardware, bool) = (None, machine.clone(), settings.rewind);
     let (state_done, state_results) = std::sync::mpsc::channel::<Result<String, String>>();
+    // A slot's save or load from its hotkey, which waits for a frame that
+    // says "please wait" to show (`SlotJob`), and whether the file of a
+    // save is being written, which the message stays up for.
+    let mut slot_job: Option<SlotJob> = None;
+    let mut slot_writing = false;
     macro_rules! capture_mouse {
         ($on:expr) => {{
             let on = $on;
@@ -648,7 +658,9 @@ fn main() -> Result<ExitCode, String> {
                         dbg.window_input(&mut cpu, key);
                         dbg.host_input(&cpu);
                     }
-                    rust_dos::config_ui::osk::Out::Ui(key) => ui.key(key, &mut host!()),
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    rust_dos::config_ui::osk::Out::Ui(key) => ui.pad_key(key, &mut host!()),
                 }
             }
         };
@@ -800,7 +812,14 @@ fn main() -> Result<ExitCode, String> {
         // the first frame of the program steering again would be armed
         // again as the frame ends.
         auto_capture.steering(cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns()));
-        for mut event in event_pump.poll_iter() {
+        // The debug server's host keyboard (`/api/host/keys`): its key
+        // events come before the host's, as if typed on its keyboard.
+        let mut host_key_events = Vec::new();
+        while let Some(request) = dbg.next_host_keys_request() {
+            let result = input::host_key_events(&request.held, &mut host_keys_held, display.window().id());
+            dbg.host_keys_done(request, result.map(|events| host_key_events.extend(events)));
+        }
+        for mut event in host_key_events.into_iter().chain(event_pump.poll_iter()) {
             // The sdl3 crate's Keycode is an enum of SDL's named keys, and
             // a key whose character has no name there (ü, ß, ù, ², a dead
             // key) comes with none. The key still goes to the machine by
@@ -892,6 +911,8 @@ fn main() -> Result<ExitCode, String> {
                     release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                     ctrl_alt.reset();
                     focused = false;
+                    // The debug server's host keys went up with the rest.
+                    host_keys_held.clear();
                     capture_mouse!(false);
                     if pacer.fast_forward() {
                         pacer.set_fast_forward(false, &cpu.bus.clock, std::time::Instant::now());
@@ -927,6 +948,17 @@ fn main() -> Result<ExitCode, String> {
                         if !repeat && let Some(key) = sdl_keys::hotkey(keycode, scancode) {
                             let combo = rust_dos::hotkeys::Combo { ctrl, alt, shift, key };
                             ui.hotkey_pressed(combo, &mut host!());
+                        }
+                        continue;
+                    }
+                    // The gamepad mapping's editor takes the PC's keys a
+                    // button presses as they are pressed, Enter and Esc
+                    // ending it.
+                    if ui.capturing_pad_keys() {
+                        if !repeat
+                            && let Some((scan, extended)) = scancode.and_then(sdl_keys::pc_scan)
+                        {
+                            ui.pad_key_pressed(scan, extended);
                         }
                         continue;
                     }
@@ -1060,15 +1092,25 @@ fn main() -> Result<ExitCode, String> {
                             continue;
                         }
                         let current = slot;
-                        if state == Action::SaveState {
-                            if let Err(e) = host!().save_slot(current) {
-                                osd.show(format!("Slot {} can't be saved: {}", current, e));
+                        if matches!(state, Action::SaveState | Action::LoadState) {
+                            // One at a time: a press while another waits
+                            // for its frame, or while a save's file is
+                            // being written, is ignored.
+                            if slot_job.is_some() || slot_writing {
+                                continue;
                             }
-                        } else if state == Action::LoadState {
-                            match host!().load_slot(current) {
-                                Ok(header) => osd.show(format!("Loaded slot {}: {}", current, describe_state(&header))),
-                                Err(e) => osd.show(format!("Slot {} can't be loaded: {}", current, e)),
+                            let load = state == Action::LoadState;
+                            if load {
+                                // The hotkey's modifiers are the emulator's:
+                                // the loaded machine doesn't get them
+                                // pressed again.
+                                release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                             }
+                            // Said over the picture first, in a frame of its
+                            // own, as a large state takes a while.
+                            let text = if load { "Loading, please wait" } else { "Saving, please wait" };
+                            osd.set_busy(Some(text.to_string()));
+                            slot_job = Some(SlotJob { load, slot: current, shown: false });
                         } else {
                             let back = state == Action::PreviousSlot;
                             slot = if back { (slot + slots::SLOTS - 2) % slots::SLOTS + 1 } else { slot % slots::SLOTS + 1 };
@@ -1139,7 +1181,11 @@ fn main() -> Result<ExitCode, String> {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                                // The keys held stay in `held`: rewinding's
+                                // end gives the machine those the host
+                                // holds then (`match_host_input`), but for
+                                // the hotkey's own modifiers.
+                                release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));
@@ -1355,6 +1401,9 @@ fn main() -> Result<ExitCode, String> {
                     // The machine goes on from where rewinding got to.
                     if ends(Action::Rewind) && rewinding.take().is_some() {
                         dbg.state_loaded_elsewhere(&cpu, "rewind");
+                        // The state holds the keys held when it was
+                        // saved, which the player may have let go since.
+                        match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                         // The game's achievements wait for their conditions
                         // to be false again.
                         achievements.reset();
@@ -1805,7 +1854,11 @@ fn main() -> Result<ExitCode, String> {
         }
         for input in dbg.take_ui_input() {
             match input {
-                debug::UiInput::Key(key) => ui.key(key, &mut host!()),
+                debug::UiInput::Key { scan, extended, .. } if ui.capturing_pad_keys() => {
+                    ui.pad_key_pressed(scan, extended)
+                }
+                debug::UiInput::Key { window: Some(key), .. } => ui.key(key, &mut host!()),
+                debug::UiInput::Key { window: None, .. } => {}
                 debug::UiInput::Click(x, y) => ui.click(x, y, &mut host!()),
             }
         }
@@ -1829,8 +1882,44 @@ fn main() -> Result<ExitCode, String> {
             dbg.host_pad_done(request, result);
         }
 
-        // A save state loaded: the keys held go up, and a video recording
-        // stops, as its time would jump. A strict-match load keeps the keys
+        // A slot's save or load, from its hotkey or the States page, once
+        // the frame saying so has shown. It runs before what follows a
+        // load (below), the batch and the frame's recording: the machine
+        // runs no instruction of a loaded state before that, and the time
+        // the job takes isn't the batch's, which `max` and `auto` take for
+        // the time the instructions took.
+        ui.poll_state_job(&mut host!());
+        let slot_due = slot_job.as_mut().is_some_and(|job| std::mem::replace(&mut job.shown, true));
+        if slot_due && let Some(SlotJob { load, slot: current, .. }) = slot_job.take() {
+            if load {
+                // The settings window, opened while the message showed,
+                // has the settings from before the load, which a change
+                // there would put back: it closes, as the States page's
+                // load closes it.
+                if ui.is_open() {
+                    ui.close();
+                }
+                let result = host!().load_slot(current);
+                osd.set_busy(None);
+                osd.show(match result {
+                    Ok(header) => format!("Loaded slot {}: {}", current, describe_state(&header)),
+                    Err(e) => format!("Slot {} can't be loaded: {}", current, e),
+                });
+            } else {
+                match host!().save_slot(current) {
+                    // The message stays until the file is written.
+                    Ok(()) => slot_writing = true,
+                    Err(e) => {
+                        osd.set_busy(None);
+                        osd.show(format!("Slot {} can't be saved: {}", current, e));
+                    }
+                }
+            }
+        }
+
+        // A save state loaded: the machine holds the keys the host holds
+        // (`match_host_input`), and a video recording stops, as its time
+        // would jump. A strict-match load keeps the keys
         // and mouse buttons the state was saved with: the keys held before it are
         // forgotten without a key-up reaching the restored machine.
         if std::mem::take(&mut state_loaded) {
@@ -1860,7 +1949,7 @@ fn main() -> Result<ExitCode, String> {
                 // The on-screen keyboard's key likewise.
                 osk.forget_held();
             } else {
-                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 dbg.release_keys(&mut cpu);
             }
             clipboard.stop_paste(&mut cpu);
@@ -1894,10 +1983,14 @@ fn main() -> Result<ExitCode, String> {
         let outs = osk.update(ui_pad, settings.pad_keyboard_hold, osk_target!(), now);
         osk_out!(outs);
         let ui_pad = if osk.keeps_pad() { 0 } else { ui_pad };
+        // The gamepad mapping's editor, finding a button's row, has the
+        // pad's presses: they move nothing else in the window.
+        let pad_found = ui.pad_inputs(ui_pad);
         for event in pad_nav.update(ui_pad, ui.is_open(), settings.pad_menu_hold, now) {
             match event {
                 rust_dos::config_ui::pad::PadEvent::Toggle => toggle_ui!(),
-                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.key(key, &mut host!()),
+                rust_dos::config_ui::pad::PadEvent::Key(_) if pad_found => {}
+                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.pad_key(key, &mut host!()),
             }
         }
 
@@ -1929,7 +2022,12 @@ fn main() -> Result<ExitCode, String> {
         // In a LAN room the machine plays on whatever the window shows:
         // the others' games would wait for it, or drop it.
         let ui_pauses = ui.pauses_machine() && cpu.bus.net.status().joined().is_none();
-        let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some();
+        // The machine waits for a slot's save or load, as it was when its
+        // key was pressed.
+        let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some() || slot_job.is_some();
+        // The Mixer page plays the sources' last seconds again while the
+        // window pauses the program, from their start each time it does.
+        cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
         // Pasted keys go once the keys held are up: the Ctrl and Shift of
         // Ctrl+Shift+V would change them.
         if !waiting && !ui.is_open() && held.is_empty() {
@@ -2400,6 +2498,9 @@ fn main() -> Result<ExitCode, String> {
         }
         // Save states written.
         for result in state_results.try_iter() {
+            if std::mem::take(&mut slot_writing) {
+                osd.set_busy(None);
+            }
             match result {
                 Ok(message) => osd.show(message),
                 Err(e) => {
@@ -2652,7 +2753,7 @@ fn main() -> Result<ExitCode, String> {
         ui.set_zoom(rust_dos::config_ui::zoom(frame_size, scale, settings.ui_scale));
         let mut composed_rows = 0..0;
         if !still {
-            screen.track_overlays(settings.shader == video::shader::Shader::Xbrz);
+            screen.track_overlays(settings.upscaler != video::shader::Upscaler::None);
             // Restore the affected base and overlay rows. A monochrome
             // monitor shows the cursors in its phosphor's colour, but not
             // the settings window.
@@ -2849,7 +2950,7 @@ fn main() -> Result<ExitCode, String> {
                 (voodoo_gl || toadforce_gl).then_some(&cached_frame),
                 ui.layer(),
                 composed_rows,
-                (settings.shader == video::shader::Shader::Xbrz).then_some(&cached_frame),
+                (settings.upscaler != video::shader::Upscaler::None).then_some(&cached_frame),
             )?;
             last_screen_key = Some(screen_key);
             if det.is_none() && voodoo_gl {
@@ -2906,6 +3007,15 @@ fn main() -> Result<ExitCode, String> {
         video_recording,
         sound_recording,
     )
+}
+
+/// A slot's save or load from its hotkey, waiting for the frame that
+/// says "please wait" to be shown first: the slot, and whether the frame
+/// has been (it runs at the next).
+struct SlotJob {
+    load: bool,
+    slot: u8,
+    shown: bool,
 }
 
 /// The emulated time between the states rewind takes.

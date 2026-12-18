@@ -7,7 +7,7 @@ use crate::joystick::JoystickType;
 use crate::lpt_dac::LptDacType;
 use crate::mixer::{Channel, ChorusPreset, ReverbPreset, SbFilter};
 use crate::video::composite::CompositeSettings;
-use crate::video::shader::CrtSettings;
+use crate::video::shader::{CrtSettings, Upscaler};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::path::absolute(PathBuf::from("target/test_config_unit").join(name)).unwrap();
@@ -654,13 +654,54 @@ fn a_cpu_unset_for_a_toadforce_leaves_the_saved_file() {
 }
 
 #[test]
-fn xbrz_config_parses_and_invalid_shader_help_lists_it() {
-    let config = parse("[emulator]\nshader=xbrz\n", Path::new("/cfg"), None);
-    assert_eq!(config.shader, Some(crate::video::shader::Shader::Xbrz));
-    assert!(config.warnings.is_empty());
-    let invalid = parse("[emulator]\nshader=unknown\n", Path::new("/cfg"), None);
-    assert_eq!(invalid.shader, None);
-    assert!(invalid.warnings.iter().any(|w| w.contains("invalid shader") && w.contains("xbrz")));
+fn the_last_line_that_sets_the_upscaler_wins() {
+    let read = |lines: &str| {
+        let config = parse(&format!("[emulator]\n{lines}"), Path::new("/cfg"), None);
+        assert!(config.warnings.is_empty(), "{lines}: {:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        (settings.upscaler, settings.shader)
+    };
+    use Upscaler::Xbrz;
+    assert_eq!(read("upscaler=xbrz\nshader=crt\n"), (Xbrz, Shader::Crt));
+    assert_eq!(read("shader=crt\nupscaler=XBRZ\n"), (Xbrz, Shader::Crt));
+    // `shader=xbrz` sets the upscaler without a look, and a look after it
+    // in the same text takes its place.
+    assert_eq!(read("shader=xbrz\n"), (Xbrz, Shader::None));
+    assert_eq!(read("shader=xbrz\nshader=crt\n"), (Upscaler::None, Shader::Crt));
+    assert_eq!(read("shader=crt\nshader=xbrz\n"), (Xbrz, Shader::None));
+    assert_eq!(read("shader=xbrz\nupscaler=none\n"), (Upscaler::None, Shader::None));
+    assert_eq!(read("upscaler=none\nshader=xbrz\n"), (Xbrz, Shader::None));
+    let invalid = parse("[emulator]\nupscaler=hq2x\n", Path::new("/cfg"), None);
+    assert_eq!(invalid.upscaler(), None);
+    assert!(invalid.warnings[0].contains("invalid upscaler 'hq2x' (none, xbrz or 2xsai)"));
+}
+
+#[test]
+fn saving_a_file_with_shader_xbrz_writes_the_upscaler() {
+    let original = "[emulator]\n# Smooth\nshader = xbrz\nscale=2\n";
+    let file = Settings::from_config(&parse(original, Path::new("."), None));
+    let crt = Settings { shader: Shader::Crt, ..file.clone() };
+    let plain = Settings { upscaler: Upscaler::None, ..file.clone() };
+    for changed in [&file, &crt, &plain] {
+        for text in [
+            update_text(original, &file, changed, &[], None),
+            complete_text(original, Path::new("."), &file, changed, &[], None),
+        ] {
+            assert!(!text.contains("shader = xbrz"), "{text}");
+            let saved = Settings::from_config(&parse(&text, Path::new("."), None));
+            assert_eq!(
+                (saved.upscaler, saved.shader),
+                (changed.upscaler, changed.shader),
+                "{text}"
+            );
+        }
+    }
+    let keys = set_keys(original);
+    assert!(keys.contains(&("emulator", "upscaler")) && keys.contains(&("emulator", "shader")));
+    // A file that doesn't use the old spelling keeps its lines.
+    let own = "[emulator]\nshader=crt\n";
+    let file = Settings::from_config(&parse(own, Path::new("."), None));
+    assert_eq!(update_text(own, &file, &file, &[], None), own);
 }
 
 #[test]
@@ -691,6 +732,38 @@ fn version_check_never_is_off_for_good_and_saving_keeps_it() {
     assert_eq!(off.version_check, Some(Setting::Off));
     let invalid = parse("[emulator]\nversion_check=maybe\n", Path::new("/cfg"), None);
     let warned = |w: &String| w.contains("invalid version_check") && w.contains("never");
+    assert!(invalid.warnings.iter().any(warned));
+}
+
+/// `pause_in_settings` pauses on every page by default (`all`), and so
+/// does `true`, which every file saved before `all` holds: F2 writes
+/// each setting. `not_mixer_stats` keeps the Mixer and Stats pages
+/// running, as `true` did, and `false` never pauses. Each is read back
+/// as it was written.
+#[test]
+fn pause_in_settings_is_all_by_default_and_for_true() {
+    use crate::config::PauseInSettings;
+    assert_eq!(Settings::default().pause_in_settings, PauseInSettings::All);
+    for (value, pause) in [
+        ("all", PauseInSettings::All),
+        ("ALL", PauseInSettings::All),
+        ("true", PauseInSettings::All),
+        ("on", PauseInSettings::All),
+        ("not_mixer_stats", PauseInSettings::NotMixerOrStats),
+        ("false", PauseInSettings::Never),
+    ] {
+        let text = format!("[emulator]\npause_in_settings={value}\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        assert_eq!(config.pause_in_settings, Some(pause), "{value}");
+        assert!(config.warnings.is_empty());
+        let settings = Settings::from_config(&config);
+        let written = update_text("", &Settings::default(), &settings, &[], None);
+        let again = Settings::from_config(&parse(&written, Path::new("/cfg"), None));
+        assert_eq!(again.pause_in_settings, pause, "{value} written as {written:?}");
+    }
+    let invalid = parse("[emulator]\npause_in_settings=some\n", Path::new("/cfg"), None);
+    let warned =
+        |w: &String| w.contains("invalid pause_in_settings") && w.contains("not_mixer_stats");
     assert!(invalid.warnings.iter().any(warned));
 }
 
@@ -1317,10 +1390,15 @@ fn picture_and_startup_choices_keep_their_configuration_names() {
             ("scanlines", Shader::Scanlines),
             ("aperture", Shader::Aperture),
             ("crt", Shader::Crt),
-            ("xbrz", Shader::Xbrz),
             ("none", Shader::None),
         ],
         |s| s.shader,
+    );
+    check_choices(
+        "emulator",
+        "upscaler",
+        &[("xbrz", Upscaler::Xbrz), ("2xsai", Upscaler::Sai), ("none", Upscaler::None)],
+        |s| s.upscaler,
     );
     check_choices(
         "emulator",
@@ -1623,6 +1701,7 @@ fn changed_settings() -> Settings {
         fps_cap: crate::frame_cap::Cap::Fps(30),
         filter: Filter::Linear,
         gl_api: GlApi::Es,
+        upscaler: Upscaler::Xbrz,
         shader: Shader::Crt,
         crt: CrtSettings { curvature: 70, glow: 90 },
         monochrome: Monochrome::Green,
@@ -1691,7 +1770,7 @@ fn changed_settings() -> Settings {
         mouse_menu_hold: false,
         pad_menu_hold: false,
         pad_keyboard_hold: false,
-        pause_in_settings: false,
+        pause_in_settings: crate::config::PauseInSettings::Never,
         win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
         almanac_auto: true,
@@ -2485,4 +2564,88 @@ fn a_code_page_437_file_loads_and_keeps_its_encoding() {
     let bytes = fs::read(&path).unwrap();
     assert!(std::str::from_utf8(&bytes).is_err());
     assert!(bytes.windows(9).any(|w| w == b"ECHO \xC9\xCD\xBB\n"));
+}
+
+fn pad_lines(lines: &[(&str, &str)]) -> Vec<(String, String)> {
+    lines.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+#[test]
+fn saving_a_gamepad_mapping_keeps_the_other_lines() {
+    let text = "\
+[game]
+name=Keen
+# The pad, as the readme has it
+[gamepad]
+; jump
+X = space Jump
+start=enter Menu
+x=space Old
+padmousespeed=150
+
+[drives]
+c=keen
+";
+    // x changes on the line that counts, start goes, b comes after the
+    // section's last line; the rest is as it was.
+    let entries = pad_lines(&[
+        ("x", "leftctrl+f10 Jump"),
+        ("padmousespeed", "150"),
+        ("b", "leftalt Fire"),
+    ]);
+    let expected = "\
+[game]
+name=Keen
+# The pad, as the readme has it
+[gamepad]
+; jump
+X = space Jump
+x=leftctrl+f10 Jump
+padmousespeed=150
+b=leftalt Fire
+
+[drives]
+c=keen
+";
+    let saved = with_gamepad(text, &entries);
+    assert_eq!(saved, expected);
+    // What parse reads of it is what was saved.
+    let read = parse(&saved, Path::new("/games"), None).game_pad;
+    let x = read.iter().rev().find(|(k, _)| k == "x").map(|(_, v)| v.as_str());
+    assert_eq!(x, Some("leftctrl+f10 Jump"));
+    // A value that didn't change leaves its line as it is written.
+    let same = pad_lines(&[("x", "space Old"), ("start", "enter Menu"), ("padmousespeed", "150")]);
+    assert_eq!(with_gamepad(text, &same), text);
+    // Windows line ends stay, and a file without the section gets one.
+    let crlf = "[game]\r\nname=Keen\r\n";
+    assert_eq!(
+        with_gamepad(crlf, &pad_lines(&[("a", "space")])),
+        "[game]\r\nname=Keen\r\n\r\n[gamepad]\r\na=space\r\n"
+    );
+    // A key cleared goes from every line it is on.
+    let cleared = with_gamepad(text, &pad_lines(&[("padmousespeed", "150")]));
+    assert!(!cleared.lines().any(|l| l.to_ascii_lowercase().starts_with('x')), "{}", cleared);
+}
+
+/// `parse` reads a `[gamepad]` line with nothing before its `=` as the
+/// empty key, which the editor saves with the others: the line wasn't
+/// found again, and each save added another copy of it at the end.
+#[test]
+fn saving_a_gamepad_mapping_keeps_a_line_without_a_key_once() {
+    let text = "[gamepad]\n=stray\nb=space Jump\n";
+    let entries = parse(text, Path::new("/games"), None).game_pad;
+    assert_eq!(with_gamepad(text, &entries), text);
+}
+
+/// A profile without a `[gamepad]` section gets one before `[autoexec]`,
+/// which profiles have last: after it, a command added at the end of the
+/// file later would be read as a pad's line.
+#[test]
+fn a_new_gamepad_section_goes_before_the_commands() {
+    let text = "[sdl]\nfullscreen=true\n\n[autoexec]\ngame.exe\n";
+    let saved = with_gamepad(text, &pad_lines(&[("b", "space Jump")]));
+    assert_eq!(
+        saved,
+        "[sdl]\nfullscreen=true\n\n[gamepad]\nb=space Jump\n\n[autoexec]\ngame.exe\n"
+    );
 }

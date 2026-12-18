@@ -803,13 +803,7 @@ fn compare(func: u32, value: u32, reference: u32) -> bool {
 
 /// The texture of the surface `id`, decoded or as kept.
 fn texture(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Arc<Texture>> {
-    let mut levels = vec![id];
-    while levels.len() < 16 {
-        let Some(next) = super::super::texture::next_level(cpu, *levels.last()?) else {
-            break;
-        };
-        levels.push(next);
-    }
+    let levels = super::super::texture::halving_levels(cpu, id);
     // What the texture is decoded from: each level's pixels, the
     // palette and whether the key is used.
     let mut version = 0xCBF2_9CE4_8422_2325u64;

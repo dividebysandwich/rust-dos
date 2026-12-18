@@ -113,11 +113,18 @@ pub trait Host {
         let _ = (variant, tool);
         self.launch_game(id)
     }
-    /// The game `id`'s gamepad mapping, for the player: each input, and
-    /// what it does.
-    fn game_pad(&self, id: &str) -> Vec<(String, String)> {
+    /// The `[gamepad]` lines of the game `id`'s profile, as
+    /// `config::parse` reads them: each key in lower case, and its value.
+    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
         let _ = id;
-        Vec::new()
+        Err("There are no game profiles here".to_string())
+    }
+    /// Make `lines` the `[gamepad]` lines of the game `id`'s profile
+    /// (`config::save_gamepad`), and the mapping the first pad plays with
+    /// if that game plays. Returns the profile's path.
+    fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
+        let _ = (id, lines);
+        Err("There are no game profiles here".to_string())
     }
     /// Make a profile of `game` with `settings`. Returns its id.
     fn create_game(&mut self, game: &NewGame, settings: &Settings) -> Result<String, String> {
@@ -263,6 +270,14 @@ pub trait Host {
     }
     /// Whether save states can be kept (there is somewhere to keep them).
     fn states_available(&self) -> bool {
+        false
+    }
+    /// Whether a save or load from the States page takes long enough to
+    /// say "please wait" in a frame of its own first: its call waits for
+    /// the next `ConfigUi::poll_state_job` or `ConfigUi::poll` after a
+    /// frame drew the message. Only a frontend that calls `poll` every
+    /// frame says so.
+    fn states_take_time(&self) -> bool {
         false
     }
     /// The save state slots with a state in them, of the game playing or of

@@ -71,7 +71,7 @@ fn surface_info(
         palette: id_of(s, sf.palette),
         clipper: id_of(s, sf.clipper),
         root: sf.root,
-        attached: sf.attached.iter().map(|&(id, _)| id).collect(),
+        attached: sf.attached.iter().map(|l| l.to()).collect(),
         version: sf.version,
     }
 }

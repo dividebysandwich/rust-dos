@@ -45,6 +45,9 @@ pub const WIDE_CURSOR_COUNTS_SAVED: u16 = 159;
 pub const ATTACHED_SAVED: u16 = 165;
 /// The W32 version that saves the new processes allowed in front.
 pub const LAUNCHED_SAVED: u16 = 183;
+/// The W32 version that saves the threads whose unowned windows open
+/// behind (`Input::boxed`).
+pub const BOXED_SAVED: u16 = 204;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
@@ -110,6 +113,11 @@ pub struct Input {
     /// They can take the foreground until the next press or until
     /// they give the foreground to another process.
     pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
+    /// The queues, with their processes, whose thread has ended a message
+    /// box owned by a window of another thread of its process. Their
+    /// unowned windows open behind that process's window in front
+    /// (`shown_behind`).
+    pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
     /// The Win16 process, whose tasks share an input queue.
     pub win16: u32,
     pub capture: u32,
@@ -1473,8 +1481,9 @@ pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
 // thread. One queue is in the foreground: the keyboard's messages go to
 // its focus, and its active window is drawn active and raised. A thread
 // whose queue isn't in the foreground changes its own active window and
-// focus behind the foreground one, except that a newly started program
-// may take the foreground on activation (`launcher_foreground`). It
+// focus behind the foreground one, except that a newly started program,
+// and a window that the foreground window of the thread's own process
+// owns, may take the foreground on activation (`launcher_foreground`). It
 // also moves when SetForegroundWindow may move it, when a click
 // activates a window, and when the foreground thread's active window
 // goes and the next window is another thread's. The queue it leaves and
@@ -1512,6 +1521,17 @@ const EV_ACTIVATE: u32 = 1;
 const EV_SELECT: u32 = 2;
 const EV_DEACTIVATE: u32 = 3;
 const EV_RESTORE: u32 = 4;
+/// The foreground came back to the queue after a DOS program that took
+/// it (`dos_program_ended`): its window is activated, and then restored
+/// if it is minimized (`EV_TASKBAR_RESTORE`).
+const EV_RETURN: u32 = 5;
+const EV_TASKBAR_RESTORE: u32 = 6;
+/// The DOS program ended before the queue took its deactivation, as its
+/// thread didn't look for messages meanwhile: the queue is deactivated
+/// first (`EV_LATE_DEACTIVATE`), and then has the foreground back
+/// (`EV_LATE_RETURN`, as `EV_RETURN`).
+const EV_LATE_DEACTIVATE: u32 = 7;
+const EV_LATE_RETURN: u32 = 8;
 
 /// The input queue the tasks of the Win16 process share.
 const WIN16_QUEUE: u32 = u32::MAX;
@@ -1829,6 +1849,95 @@ fn post_activation(cpu: &mut Cpu, queue: u32, kind: u32, hwnd: u32, other: u32) 
     crate::win32::thread::wake(cpu);
 }
 
+/// A Windows program started a DOS program, which takes the foreground,
+/// as its window does on Windows 98 SE: the queue in the foreground
+/// loses it (`EV_DEACTIVATE`), and a full-screen DirectDraw or Direct3D
+/// 8 program there gives the screen back to the desktop's mode and is
+/// minimized (`ddraw::directdraw::app_step`;
+/// fixtures/probe-dos-child-suspended, `dosscr.c`). WM_ACTIVATEAPP's
+/// lParam is 0 here, where Windows 98 SE gives the DOS program's thread.
+/// The queue and its active window, which `dos_program_ended` gives the
+/// foreground back to, or zeros if no queue had it.
+pub fn dos_program_starts(cpu: &mut Cpu) -> (u32, u32) {
+    let state = user(cpu);
+    let from = state.input.foreground;
+    if from == 0 {
+        return (0, 0);
+    }
+    let active = state.activation(from).active;
+    state.input.foreground = 0;
+    post_activation(cpu, from, EV_DEACTIVATE, 0, 0);
+    (from, active)
+}
+
+/// The DOS program that took the foreground from the queue `queue`
+/// (`dos_program_starts`) ended: unless another took the foreground
+/// meanwhile, the queue has it again and `hwnd` is activated, minimized
+/// if it was. The activation sends WM_ACTIVATEAPP, as Windows 98 SE does
+/// to a window that isn't minimized; DirectDraw keeps it from a
+/// minimized program that gave up the screen (`ddraw::directdraw`), which
+/// on Windows 98 SE gets none. If the queue's thread hasn't taken its
+/// deactivation yet, as it didn't look for messages while the program
+/// ran, it takes it first: a program that waits for the DOS program
+/// gets the messages of both when it looks again, in their order.
+pub fn dos_program_ended(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
+    let state = user(cpu);
+    if queue == 0 || state.input.foreground != 0 || !state.is_window(hwnd) {
+        return;
+    }
+    let untaken = state
+        .queues
+        .iter()
+        .any(|q| q.activation[0] == EV_DEACTIVATE && q.activation[3] == queue);
+    if untaken {
+        post_activation(cpu, queue, EV_LATE_DEACTIVATE, hwnd, 0);
+        return;
+    }
+    state.input.foreground = queue;
+    post_activation(cpu, queue, EV_RETURN, hwnd, 0);
+}
+
+/// `dos_program_starts` is undone, as the service that started the DOS
+/// program runs again: a deactivation that the queue `queue` hasn't taken
+/// yet goes, and the queue has the foreground again without a message.
+/// One it took is answered as at the program's end.
+pub fn dos_program_undone(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
+    let state = user(cpu);
+    if queue == 0 || state.input.foreground != 0 {
+        return;
+    }
+    let untaken = state
+        .queues
+        .iter()
+        .any(|q| q.activation[0] == EV_DEACTIVATE && q.activation[3] == queue);
+    if !untaken {
+        return dos_program_ended(cpu, (queue, hwnd));
+    }
+    cancel_activation(state, queue);
+    state.input.foreground = queue;
+    crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+}
+
+/// The one step after a DOS program that Windows 98 SE leaves to the
+/// player: a window that the DOS program had minimized
+/// (`dos_program_starts`) stays minimized there when the program ends,
+/// until the player restores it from the taskbar. The built-in Windows
+/// has no taskbar, so it restores the window itself, with
+/// ShowWindow(SW_RESTORE). A taskbar would take the place of this.
+/// DirectDraw then sets the program's mode again, as on Windows 98 SE
+/// (`ddraw::directdraw::app_step`).
+fn taskbar_restore(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
+    let state = user(cpu);
+    let minimized = state.window(hwnd).is_some_and(|w| w.style & WS_MINIMIZE != 0);
+    if !minimized {
+        let queue = state.window_queue(hwnd);
+        crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+        return None;
+    }
+    let args = [hwnd, window::SW_RESTORE];
+    Some(Next::call(address_of(cpu, "ShowWindow"), &args, step))
+}
+
 /// What the queue `queue` was still to do about the foreground isn't
 /// done: its thread does it now, or it has gone stale.
 fn cancel_activation(state: &mut State, queue: u32) {
@@ -1852,6 +1961,26 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
         EV_ACTIVATE | EV_SELECT if foreground && state.is_window(hwnd) => {
             let flags = if kind == EV_ACTIVATE { F_SWITCHED } else { 0 };
             let args = [hwnd, flags, other];
+            Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
+        }
+        EV_RETURN if foreground && state.is_window(hwnd) => {
+            // The restore comes when the thread next looks for messages,
+            // once the activation is done.
+            state.queue_mut(tid).activation = [EV_TASKBAR_RESTORE, hwnd, 0, queue];
+            let args = [hwnd, F_SWITCHED, other];
+            Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
+        }
+        EV_TASKBAR_RESTORE if foreground => taskbar_restore(cpu, hwnd, step),
+        // Another queue may have taken the foreground meanwhile; the
+        // deactivation comes all the same, and the return only if none did.
+        EV_LATE_DEACTIVATE if state.input.foreground != queue => {
+            state.queue_mut(tid).activation = [EV_LATE_RETURN, hwnd, 0, queue];
+            Some(Next::call(address_of(cpu, "DeactivateQueue"), &[0], step))
+        }
+        EV_LATE_RETURN if state.input.foreground == 0 && state.is_window(hwnd) => {
+            state.input.foreground = queue;
+            state.queue_mut(tid).activation = [EV_TASKBAR_RESTORE, hwnd, 0, queue];
+            let args = [hwnd, F_SWITCHED, other];
             Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
         }
         EV_DEACTIVATE if !foreground => Some(Next::call(
@@ -2097,7 +2226,7 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         && state.window_queue(top) == queue
                 });
                 if hwnd != 0 && top != active(cpu) && activatable {
-                    let args = [top, F_NOFOCUS | launcher_foreground(cpu), 0];
+                    let args = [top, F_NOFOCUS | launcher_foreground(cpu, top), 0];
                     return Next::call(address_of(cpu, "ActivateInQueue"), &args, 1);
                 }
                 t.step = 1;
@@ -2138,19 +2267,103 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// Windows 98 SE). Bob the Builder activates its window through
 /// DirectDraw before acquiring the foreground mouse. Waiting for
 /// ShowWindow loses that acquisition.
-fn launcher_foreground(cpu: &Cpu) -> u32 {
+///
+/// A window that the foreground window owns, in the same process, takes
+/// the foreground too: on Windows 98 SE a message box that a second
+/// thread opens for the main thread's window comes in front with the
+/// keyboard, as does an owned window it activates
+/// (fixtures/probe-thread-msgbox). F1 Championship Season 2000's setup
+/// waited for a click on its last message boxes, which stayed inactive.
+fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
     let input = &cpu.bus.win32.user.input;
-    if input.launched.contains(&super::current_pid(cpu)) {
+    if input.launched.contains(&super::current_pid(cpu)) || owned_from_foreground(cpu, hwnd) {
         F_FOREGROUND
     } else {
         0
     }
 }
 
+/// Whether the foreground window owns `hwnd`'s top-level window, while
+/// the foreground queue is another thread's of the running process: the
+/// case the probe shows. Owners further up a chain, and owners in the
+/// foreground queue that aren't its active window, weren't probed and
+/// don't count.
+fn owned_from_foreground(cpu: &Cpu, hwnd: u32) -> bool {
+    let state = &cpu.bus.win32.user;
+    if !other_thread_in_front(cpu) {
+        return false;
+    }
+    let front = state.foreground_window();
+    let top = state.top_level(hwnd);
+    front != 0 && state.window(top).is_some_and(|w| w.owner == front)
+}
+
+/// Whether the foreground queue is another thread's of the running
+/// process.
+fn other_thread_in_front(cpu: &Cpu) -> bool {
+    let foreground = cpu.bus.win32.user.input.foreground;
+    let pid = super::current_pid(cpu);
+    foreground != 0
+        && foreground != current_queue(cpu)
+        && pid != 0
+        && queue_pid(cpu, foreground) == pid
+}
+
+/// A message box of the running thread, owned by `owner`, has ended. If
+/// `owner` is another thread's window of the same process, the running
+/// thread's unowned windows open behind from now on (`shown_behind`):
+/// Windows 98 SE does so after such a box, whether EndDialog from a
+/// timer or Enter closed it, and not after a box with no owner, the main
+/// window disabled and enabled again, a thread timer, GetMessage, an
+/// owned window or a key (fixtures/probe-thread-msgbox, `first.c` and
+/// `msgbox.c`). A box that ends another way (WM_QUIT, its window or its
+/// owner destroyed) wasn't probed (#4539).
+pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
+    let queue = current_queue(cpu);
+    let pid = super::current_pid(cpu);
+    let theirs = user(cpu).window_queue(owner);
+    if pid == 0 || theirs == 0 || theirs == queue || queue_pid(cpu, theirs) != pid {
+        return;
+    }
+    let boxed = &mut user(cpu).input.boxed;
+    if !boxed.contains(&(pid, queue)) {
+        boxed.push((pid, queue));
+    }
+}
+
+/// Whether showing `hwnd`, an unowned top-level window of the running
+/// thread's queue, leaves it behind the foreground, active in its queue.
+/// On Windows 98 SE a second thread of the program in front shows its
+/// unowned windows so, whether they are made visible or shown with
+/// ShowWindow, once it has ended a message box owned by a window of
+/// another thread of its process (`message_box_ended`). Before that,
+/// they come in front (fixtures/probe-thread-msgbox). Owned windows that
+/// the foreground window doesn't own weren't probed, and keep main's
+/// rule. A newly started program's windows come in front all the same.
+/// So, as on main, does any window while the foreground queue has no
+/// active window and none on its way, which `may_take_foreground` lets
+/// any thread take; the probe didn't try that case.
+pub(super) fn shown_behind(cpu: &Cpu, hwnd: u32) -> bool {
+    let state = &cpu.bus.win32.user;
+    let foreground = state.input.foreground;
+    let in_front = state.foreground_window() != 0 || activation_pending(state, foreground);
+    let queue = current_queue(cpu);
+    state.window_queue(hwnd) == queue
+        && state.window(hwnd).is_some_and(|w| w.owner == 0)
+        && state
+            .input
+            .boxed
+            .contains(&(super::current_pid(cpu), queue))
+        && other_thread_in_front(cpu)
+        && in_front
+        && launcher_foreground(cpu, hwnd) == 0
+}
+
 /// SetActiveWindow(hwnd): the window that was active. Only a window of
 /// the running thread's queue can be activated. A background queue
-/// stays behind unless the program has just started or no queue is in
-/// the foreground.
+/// stays behind unless the program has just started, no queue is in
+/// the foreground, or the foreground window, in another thread of the
+/// same process, owns the window (`launcher_foreground`).
 pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
     let queue = current_queue(cpu);
@@ -2171,7 +2384,7 @@ pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if hwnd == previous && (hwnd == 0 || state.input.foreground != 0) {
         return Some(previous);
     }
-    start_activation(cpu, hwnd, launcher_foreground(cpu), 0)
+    start_activation(cpu, hwnd, launcher_foreground(cpu, hwnd), 0)
 }
 
 /// ActivateInQueue(hwnd, flags, thread), an internal function: `hwnd`
@@ -3960,7 +4173,8 @@ crate::state_fields!(Input {
     saver_due,
     narrow_cursor_counts,
     cursor_counts,
-    attached
+    attached,
+    boxed
 } skip {
     recentred
 });
@@ -4153,6 +4367,7 @@ mod tests {
             let mut newer = Writer::new();
             input.cursor_counts.save(&mut newer);
             input.attached.save(&mut newer);
+            input.boxed.save(&mut newer);
             w.buf.truncate(w.buf.len() - newer.buf.len());
             BTreeMap::from([(10u32, -2i16), (20, 3)]).save(w);
             42u32.save(w);

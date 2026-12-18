@@ -2347,7 +2347,7 @@ impl Cpu {
         // brings its own host. In a DOS machine of the built-in Windows the
         // host is Windows', which no DOS extender gets past.
         let own = loaded
-            && !crate::win32::dosvm::running(&self.bus.win32)
+            && !crate::win32::dosvm::dos_turn(&self.bus.win32)
             && crate::dpmi::passes_over(bytes);
         if loaded && (own || !matches!(placement, Placement::Child(_))) {
             if own && self.bus.dpmi.enabled {

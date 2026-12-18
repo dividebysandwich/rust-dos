@@ -1,0 +1,591 @@
+ansi code page 1252, oem 437
+system font: height 16, charset 0
+widths: 8 10 9 10 9 8 9 11 12 4 4
+lone lead byte 83h: 4
+draw e-x-k-kana: calc 36x16 = cand0 (cands 36x16 17x16 28x16 19x16 8x16); drawn = cand0
+draw e-x-k-kana noprefix: calc 36x16 = cand0 (cands 36x16 17x16 28x16 19x16 8x16); drawn = cand0
+draw kanji-e-x-k-kana: calc 56x16 = cand0 (cands 56x16 37x16 48x16); drawn = cand0
+draw kanji-e-x-k-kana noprefix: calc 56x16 = cand0 (cands 56x16 37x16 48x16); drawn = cand0
+draw e-x: calc 13x16 = cand0 (cands 13x16 9x16); drawn = cand0
+draw e-x noprefix: calc 13x16 = cand0 (cands 13x16 9x16); drawn = cand0
+draw k-x: calc 31x16 = cand0 (cands 31x16 18x16 27x16); drawn = cand0
+draw k-x noprefix: calc 31x16 = cand0 (cands 31x16 18x16 27x16); drawn = cand0
+draw k-kana: calc 33x16 = cand0 (cands 33x16 18x16 29x16); drawn = cand0
+draw k-kana noprefix: calc 33x16 = cand0 (cands 33x16 18x16 29x16); drawn = cand0
+draw k-dbcs: calc 34x16 = cand0 (cands 34x16 18x16 30x16 26x16 16x16); drawn = cand0
+draw k-dbcs noprefix: calc 34x16 = cand0 (cands 34x16 18x16 30x16 26x16 16x16); drawn = cand0
+draw k-dbcs-2: calc 53x16 = cand0 (cands 53x16 37x16 45x16 35x16); drawn = cand0
+draw k-dbcs-2 noprefix: calc 53x16 = cand0 (cands 53x16 37x16 45x16 35x16); drawn = cand0
+draw e-kana: calc 33x16 = cand0 (cands 33x16 29x16 18x16); drawn = cand0
+draw e-kana noprefix: calc 33x16 = cand0 (cands 33x16 29x16 18x16); drawn = cand0
+draw e-dbcs: calc 34x16 = cand0 (cands 34x16 30x16 18x16 26x16); drawn = cand0
+draw e-dbcs noprefix: calc 34x16 = cand0 (cands 34x16 30x16 18x16 26x16); drawn = cand0
+draw amp-dbcs: calc 30x16 = cand1 (cands 39x16 30x16 26x16); drawn = cand1 underline under chars 1-1 (x 8-11) runs 8-11
+draw amp-dbcs noprefix: calc 39x16 = cand0 (cands 39x16 30x16 26x16); drawn = cand0
+draw amp-dbcs-leadtrail: calc 26x16 = cand1 (cands 35x16 26x16 22x16); drawn = cand1 underline under chars 1-1 (x 8-11) runs 8-11
+draw amp-dbcs-leadtrail noprefix: calc 35x16 = cand0 (cands 35x16 26x16 22x16); drawn = cand0
+draw e-trailing: calc 22x16 = cand0 (cands 22x16 18x16); drawn = cand0
+draw e-trailing noprefix: calc 22x16 = cand0 (cands 22x16 18x16); drawn = cand0
+draw k-trailing: calc 22x16 = cand0 (cands 22x16 18x16 8x16); drawn = cand0
+draw k-trailing noprefix: calc 22x16 = cand0 (cands 22x16 18x16 8x16); drawn = cand0
+draw k-trailing-3: calc 31x16 = cand0 (cands 31x16 27x16 18x16 8x16); drawn = cand0
+draw k-trailing-3 noprefix: calc 31x16 = cand0 (cands 31x16 27x16 18x16 8x16); drawn = cand0
+draw k-only: calc 4x16 = cand0 (cands 4x16 0x16); drawn = cand0
+draw k-only noprefix: calc 4x16 = cand0 (cands 4x16 0x16); drawn = cand0
+draw amp-trailing: calc 18x16 = cand1 (cands 27x16 18x16); drawn = cand1 underline under chars -1-1 (x 18-21) runs 18-21
+draw amp-trailing noprefix: calc 27x16 = cand0 (cands 27x16 18x16); drawn = cand0
+draw e-e: calc 35x16 = cand0 (cands 35x16 27x16 31x16 18x16); drawn = cand0
+draw e-e noprefix: calc 35x16 = cand0 (cands 35x16 27x16 31x16 18x16); drawn = cand0
+draw k-k: calc 35x16 = cand0 (cands 35x16 18x16 27x16 22x16 31x16 8x16); drawn = cand0
+draw k-k noprefix: calc 35x16 = cand0 (cands 35x16 18x16 27x16 22x16 31x16 8x16); drawn = cand0
+draw amp-amp-e: calc 22x16 = cand2 (cands 31x16 18x16 22x16); drawn = cand2
+draw amp-amp-e noprefix: calc 31x16 = cand0 (cands 31x16 18x16 22x16); drawn = cand0
+draw amp-amp: calc 27x16 = cand1 (cands 36x16 27x16 18x16); drawn = cand1
+draw amp-amp noprefix: calc 36x16 = cand0 (cands 36x16 27x16 18x16); drawn = cand0
+draw amp-a-amp-b: calc 18x16 = cand1 (cands 36x16 18x16); drawn = cand1 underline under chars 1-1 (x 8-17) runs 8-17
+draw amp-a-amp-b noprefix: calc 36x16 = cand0 (cands 36x16 18x16); drawn = cand0
+draw e-a-e-b: calc 26x16 = cand0 (cands 26x16 18x16); drawn = cand0
+draw e-a-e-b noprefix: calc 26x16 = cand0 (cands 26x16 18x16); drawn = cand0
+draw e-only: calc 4x16 = cand0 (cands 4x16 0x16); drawn = cand0
+draw e-only noprefix: calc 4x16 = cand0 (cands 4x16 0x16); drawn = cand0
+draw e-k: calc 35x16 = cand0 (cands 35x16 18x16 27x16); drawn = cand0
+draw e-k noprefix: calc 35x16 = cand0 (cands 35x16 18x16 27x16); drawn = cand0
+draw e-then-amp: calc 22x16 = none (cands 31x16 18x16 27x16); drawn = none (ink x 1-21, y 3-14)
+draw e-then-amp noprefix: calc 31x16 = cand0 (cands 31x16 18x16 27x16); drawn = cand0
+draw amp-then-e: calc 22x16 = cand2 (cands 31x16 18x16 22x16); drawn = cand2 underline under chars 0-0 (x 0-7) runs 0-7
+draw amp-then-e noprefix: calc 31x16 = cand0 (cands 31x16 18x16 22x16); drawn = cand0
+draw k-amp: calc 31x16 = none (cands 40x16 27x16 18x16 36x16 27x16); drawn = none (ink x 0-29, y 3-14)
+draw k-amp noprefix: calc 40x16 = cand0 (cands 40x16 27x16 18x16 36x16 27x16); drawn = cand0
+draw e-amp: calc 22x16 = none (cands 31x16 27x16 18x16); drawn = none (ink x 0-21, y 3-14)
+draw e-amp noprefix: calc 31x16 = cand0 (cands 31x16 27x16 18x16); drawn = cand0
+draw amp-k: calc 31x16 = cand3 (cands 40x16 27x16 18x16 31x16); drawn = cand3 underline under chars 1-1 (x 8-11) runs 8-11
+draw amp-k noprefix: calc 40x16 = cand0 (cands 40x16 27x16 18x16 31x16); drawn = cand0
+draw e-lf-single: calc 26x16 = cand0 (cands 26x16 22x16 18x16); drawn = cand0
+draw e-lf-single noprefix: calc 26x16 = cand0 (cands 26x16 22x16 18x16); drawn = cand0
+draw k-lf-single: calc 26x16 = cand0 (cands 26x16 22x16 18x16); drawn = cand0
+draw k-lf-single noprefix: calc 26x16 = cand0 (cands 26x16 22x16 18x16); drawn = cand0
+draw e-lf: calc 12x32 = cand0 (cands 12x32 10x32 18x16 8x16); drawn = cand0
+draw e-lf noprefix: calc 12x32 = cand0 (cands 12x32 10x32 18x16 8x16); drawn = cand0
+draw k-lf: calc 12x32 = cand0 (cands 12x32 10x32 18x16 8x16); drawn = cand0
+draw k-lf noprefix: calc 12x32 = cand0 (cands 12x32 10x32 18x16 8x16); drawn = cand0
+draw amp-lf: calc 10x32 = cand1 (cands 17x32 10x32 18x16 8x16); drawn = cand1 underline under chars -1-0 (x 8-11) runs 8-11
+draw amp-lf noprefix: calc 17x32 = cand0 (cands 17x32 10x32 18x16 8x16); drawn = cand0
+draw e-crlf: calc 12x32 = cand0 (cands 12x32 10x32 10x32 18x16 8x16); drawn = cand0
+draw e-crlf noprefix: calc 12x32 = cand0 (cands 12x32 10x32 10x32 18x16 8x16); drawn = cand0
+draw k-crlf: calc 12x32 = cand0 (cands 12x32 10x32 10x32 18x16 8x16); drawn = cand0
+draw k-crlf noprefix: calc 12x32 = cand0 (cands 12x32 10x32 10x32 18x16 8x16); drawn = cand0
+draw k-cr-x: calc 19x32 = cand0 cand1 cand2 (cands 19x32 19x32 19x32 27x16 18x16); drawn = cand0
+draw k-cr-x noprefix: calc 19x32 = cand0 cand1 cand2 (cands 19x32 19x32 19x32 27x16 18x16); drawn = cand0
+draw tab-amp-4: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand1 underline under chars 0-0 (x 0-7) runs 0-7
+draw tab-amp-4 noprefix: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand0
+draw tab-amp-5: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand1 underline under chars 0-0 (x 0-7) runs 0-7
+draw tab-amp-5 noprefix: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand0
+draw tab-amp-6: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand1 underline under chars 0-0 (x 0-7) runs 0-7
+draw tab-amp-6 noprefix: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand0
+draw tab-amp-7: calc 74x16 = cand1 (cands 138x16 74x16 138x16); drawn = cand1 underline under chars 0-0 (x 0-7) runs 0-7
+draw tab-amp-7 noprefix: calc 138x16 = cand0 cand2 (cands 138x16 74x16 138x16); drawn = cand0
+draw tab-amp-two: calc 83x16 = cand1 (cands 92x16 83x16 92x16); drawn = cand1 underline under chars 0-3 (x 0-82) runs 0-7 74-82
+draw tab-amp-two noprefix: calc 92x16 = cand0 cand2 (cands 92x16 83x16 92x16); drawn = cand0
+draw tab-e-5: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand0
+draw tab-e-5 noprefix: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand0
+draw tab-k-4: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand0
+draw tab-k-4 noprefix: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand0
+draw tab-amp-amp-run: calc 73x16 = cand0 cand1 (cands 73x16 73x16); drawn = cand1 underline under chars 1-1 (x 8-17) runs 8-17
+draw tab-amp-amp-run noprefix: calc 73x16 = cand0 cand1 (cands 73x16 73x16); drawn = cand0
+draw tab-amp-before: calc 73x16 = cand0 cand1 (cands 73x16 73x16); drawn = cand1 underline under chars 2-2 (x 18-21) runs 18-21
+draw tab-amp-before noprefix: calc 73x16 = cand0 cand1 (cands 73x16 73x16); drawn = cand0
+draw tab-k-before: calc 83x16 = cand0 cand2 cand3 (cands 83x16 37x16 83x16 83x16 74x16); drawn = cand0
+draw tab-k-before noprefix: calc 83x16 = cand0 cand2 cand3 (cands 83x16 37x16 83x16 83x16 74x16); drawn = cand0
+draw tab-k-before-2: calc 74x16 = cand0 cand2 cand3 (cands 74x16 18x16 74x16 74x16 8x16); drawn = cand0
+draw tab-k-before-2 noprefix: calc 74x16 = cand0 cand2 cand3 (cands 74x16 18x16 74x16 74x16 8x16); drawn = cand0
+draw tab-ampamp-5: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand1
+draw tab-ampamp-5 noprefix: calc 74x16 = cand0 cand1 cand2 (cands 74x16 74x16 74x16); drawn = cand0
+draw center-amp-amp: calc 27x16 = cand1 (cands 36x16 27x16 18x16 36x16); drawn = cand1
+draw center-amp-amp noprefix: calc 36x16 = cand0 cand3 (cands 36x16 27x16 18x16 36x16); drawn = cand0
+draw right-amp-amp: calc 27x16 = cand1 (cands 36x16 27x16 18x16 36x16); drawn = cand1
+draw right-amp-amp noprefix: calc 36x16 = cand0 cand3 (cands 36x16 27x16 18x16 36x16); drawn = cand0
+draw center-k-k: calc 35x16 = cand0 (cands 35x16 27x16 18x16); drawn = cand0
+draw center-k-k noprefix: calc 35x16 = cand0 (cands 35x16 27x16 18x16); drawn = cand0
+draw right-k-trailing: calc 22x16 = cand0 (cands 22x16 8x16 18x16); drawn = cand0
+draw right-k-trailing noprefix: calc 22x16 = cand0 (cands 22x16 8x16 18x16); drawn = cand0
+dlg amp-x char 78: command 200; focus 100
+dlg amp-x syschar 78: command 200; focus 100
+dlg amp-x char 58: command 200; focus 100
+dlg amp-x syschar 58: command 200; focus 100
+dlg amp-x char 79: command none; focus 100
+dlg amp-x syschar 79: command none; focus 100
+dlg amp-x char BC: command none; focus 100
+dlg amp-x syschar BC: command none; focus 100
+dlg amp-x char 83: command none; focus 100
+dlg amp-x syschar 83: command none; focus 100
+dlg amp-x char 65: command none; focus 100
+dlg amp-x syschar 65: command none; focus 100
+dlg amp-x char 82: command none; focus 100
+dlg amp-x syschar 82: command none; focus 100
+dlg amp-x char 26: command none; focus 100
+dlg amp-x syschar 26: command none; focus 100
+dlg e-x char 78: command none; focus 100
+dlg e-x syschar 78: command none; focus 100
+dlg e-x char 58: command none; focus 100
+dlg e-x syschar 58: command none; focus 100
+dlg e-x char 79: command none; focus 100
+dlg e-x syschar 79: command none; focus 100
+dlg e-x char BC: command none; focus 100
+dlg e-x syschar BC: command none; focus 100
+dlg e-x char 83: command none; focus 100
+dlg e-x syschar 83: command none; focus 100
+dlg e-x char 65: command none; focus 100
+dlg e-x syschar 65: command none; focus 100
+dlg e-x char 82: command none; focus 100
+dlg e-x syschar 82: command none; focus 100
+dlg e-x char 26: command none; focus 100
+dlg e-x syschar 26: command none; focus 100
+dlg k-kana char 78: command none; focus 100
+dlg k-kana syschar 78: command none; focus 100
+dlg k-kana char 58: command none; focus 100
+dlg k-kana syschar 58: command none; focus 100
+dlg k-kana char 79: command none; focus 100
+dlg k-kana syschar 79: command none; focus 100
+dlg k-kana char BC: command none; focus 100
+dlg k-kana syschar BC: command none; focus 100
+dlg k-kana char 83: command none; focus 100
+dlg k-kana syschar 83: command none; focus 100
+dlg k-kana char 65: command none; focus 100
+dlg k-kana syschar 65: command none; focus 100
+dlg k-kana char 82: command none; focus 100
+dlg k-kana syschar 82: command none; focus 100
+dlg k-kana char 26: command none; focus 100
+dlg k-kana syschar 26: command none; focus 100
+dlg e-x-k-kana char 78: command none; focus 100
+dlg e-x-k-kana syschar 78: command none; focus 100
+dlg e-x-k-kana char 58: command none; focus 100
+dlg e-x-k-kana syschar 58: command none; focus 100
+dlg e-x-k-kana char 79: command none; focus 100
+dlg e-x-k-kana syschar 79: command none; focus 100
+dlg e-x-k-kana char BC: command none; focus 100
+dlg e-x-k-kana syschar BC: command none; focus 100
+dlg e-x-k-kana char 83: command none; focus 100
+dlg e-x-k-kana syschar 83: command none; focus 100
+dlg e-x-k-kana char 65: command none; focus 100
+dlg e-x-k-kana syschar 65: command none; focus 100
+dlg e-x-k-kana char 82: command none; focus 100
+dlg e-x-k-kana syschar 82: command none; focus 100
+dlg e-x-k-kana char 26: command none; focus 100
+dlg e-x-k-kana syschar 26: command none; focus 100
+dlg kanji-e-x-k-kana char 78: command none; focus 100
+dlg kanji-e-x-k-kana syschar 78: command none; focus 100
+dlg kanji-e-x-k-kana char 58: command none; focus 100
+dlg kanji-e-x-k-kana syschar 58: command none; focus 100
+dlg kanji-e-x-k-kana char 79: command none; focus 100
+dlg kanji-e-x-k-kana syschar 79: command none; focus 100
+dlg kanji-e-x-k-kana char BC: command none; focus 100
+dlg kanji-e-x-k-kana syschar BC: command none; focus 100
+dlg kanji-e-x-k-kana char 83: command none; focus 100
+dlg kanji-e-x-k-kana syschar 83: command none; focus 100
+dlg kanji-e-x-k-kana char 65: command none; focus 100
+dlg kanji-e-x-k-kana syschar 65: command none; focus 100
+dlg kanji-e-x-k-kana char 82: command none; focus 100
+dlg kanji-e-x-k-kana syschar 82: command none; focus 100
+dlg kanji-e-x-k-kana char 26: command none; focus 100
+dlg kanji-e-x-k-kana syschar 26: command none; focus 100
+dlg amp-x-k-kana char 78: command 200; focus 100
+dlg amp-x-k-kana syschar 78: command 200; focus 100
+dlg amp-x-k-kana char 58: command 200; focus 100
+dlg amp-x-k-kana syschar 58: command 200; focus 100
+dlg amp-x-k-kana char 79: command none; focus 100
+dlg amp-x-k-kana syschar 79: command none; focus 100
+dlg amp-x-k-kana char BC: command none; focus 100
+dlg amp-x-k-kana syschar BC: command none; focus 100
+dlg amp-x-k-kana char 83: command none; focus 100
+dlg amp-x-k-kana syschar 83: command none; focus 100
+dlg amp-x-k-kana char 65: command none; focus 100
+dlg amp-x-k-kana syschar 65: command none; focus 100
+dlg amp-x-k-kana char 82: command none; focus 100
+dlg amp-x-k-kana syschar 82: command none; focus 100
+dlg amp-x-k-kana char 26: command none; focus 100
+dlg amp-x-k-kana syschar 26: command none; focus 100
+dlg k-kana-amp-x char 78: command 200; focus 100
+dlg k-kana-amp-x syschar 78: command 200; focus 100
+dlg k-kana-amp-x char 58: command 200; focus 100
+dlg k-kana-amp-x syschar 58: command 200; focus 100
+dlg k-kana-amp-x char 79: command none; focus 100
+dlg k-kana-amp-x syschar 79: command none; focus 100
+dlg k-kana-amp-x char BC: command none; focus 100
+dlg k-kana-amp-x syschar BC: command none; focus 100
+dlg k-kana-amp-x char 83: command none; focus 100
+dlg k-kana-amp-x syschar 83: command none; focus 100
+dlg k-kana-amp-x char 65: command none; focus 100
+dlg k-kana-amp-x syschar 65: command none; focus 100
+dlg k-kana-amp-x char 82: command none; focus 100
+dlg k-kana-amp-x syschar 82: command none; focus 100
+dlg k-kana-amp-x char 26: command none; focus 100
+dlg k-kana-amp-x syschar 26: command none; focus 100
+dlg e-dbcs char 78: command none; focus 100
+dlg e-dbcs syschar 78: command none; focus 100
+dlg e-dbcs char 58: command none; focus 100
+dlg e-dbcs syschar 58: command none; focus 100
+dlg e-dbcs char 79: command none; focus 100
+dlg e-dbcs syschar 79: command none; focus 100
+dlg e-dbcs char BC: command none; focus 100
+dlg e-dbcs syschar BC: command none; focus 100
+dlg e-dbcs char 83: command none; focus 100
+dlg e-dbcs syschar 83: command none; focus 100
+dlg e-dbcs char 65: command none; focus 100
+dlg e-dbcs syschar 65: command none; focus 100
+dlg e-dbcs char 82: command none; focus 100
+dlg e-dbcs syschar 82: command none; focus 100
+dlg e-dbcs char 26: command none; focus 100
+dlg e-dbcs syschar 26: command none; focus 100
+dlg k-dbcs char 78: command none; focus 100
+dlg k-dbcs syschar 78: command none; focus 100
+dlg k-dbcs char 58: command none; focus 100
+dlg k-dbcs syschar 58: command none; focus 100
+dlg k-dbcs char 79: command none; focus 100
+dlg k-dbcs syschar 79: command none; focus 100
+dlg k-dbcs char BC: command none; focus 100
+dlg k-dbcs syschar BC: command none; focus 100
+dlg k-dbcs char 83: command none; focus 100
+dlg k-dbcs syschar 83: command none; focus 100
+dlg k-dbcs char 65: command none; focus 100
+dlg k-dbcs syschar 65: command none; focus 100
+dlg k-dbcs char 82: command none; focus 100
+dlg k-dbcs syschar 82: command none; focus 100
+dlg k-dbcs char 26: command none; focus 100
+dlg k-dbcs syschar 26: command none; focus 100
+dlg amp-dbcs char 78: command none; focus 100
+dlg amp-dbcs syschar 78: command none; focus 100
+dlg amp-dbcs char 58: command none; focus 100
+dlg amp-dbcs syschar 58: command none; focus 100
+dlg amp-dbcs char 79: command none; focus 100
+dlg amp-dbcs syschar 79: command none; focus 100
+dlg amp-dbcs char BC: command none; focus 100
+dlg amp-dbcs syschar BC: command none; focus 100
+dlg amp-dbcs char 83: command 200; focus 100
+dlg amp-dbcs syschar 83: command 200; focus 100
+dlg amp-dbcs char 65: command none; focus 100
+dlg amp-dbcs syschar 65: command none; focus 100
+dlg amp-dbcs char 82: command none; focus 100
+dlg amp-dbcs syschar 82: command none; focus 100
+dlg amp-dbcs char 26: command none; focus 100
+dlg amp-dbcs syschar 26: command none; focus 100
+dlg amp-dbcs-leadtrail char 78: command none; focus 100
+dlg amp-dbcs-leadtrail syschar 78: command none; focus 100
+dlg amp-dbcs-leadtrail char 58: command none; focus 100
+dlg amp-dbcs-leadtrail syschar 58: command none; focus 100
+dlg amp-dbcs-leadtrail char 79: command none; focus 100
+dlg amp-dbcs-leadtrail syschar 79: command none; focus 100
+dlg amp-dbcs-leadtrail char BC: command none; focus 100
+dlg amp-dbcs-leadtrail syschar BC: command none; focus 100
+dlg amp-dbcs-leadtrail char 83: command none; focus 100
+dlg amp-dbcs-leadtrail syschar 83: command none; focus 100
+dlg amp-dbcs-leadtrail char 65: command none; focus 100
+dlg amp-dbcs-leadtrail syschar 65: command none; focus 100
+dlg amp-dbcs-leadtrail char 82: command 200; focus 100
+dlg amp-dbcs-leadtrail syschar 82: command 200; focus 100
+dlg amp-dbcs-leadtrail char 26: command none; focus 100
+dlg amp-dbcs-leadtrail syschar 26: command none; focus 100
+dlg e-x-e-y char 78: command none; focus 100
+dlg e-x-e-y syschar 78: command none; focus 100
+dlg e-x-e-y char 58: command none; focus 100
+dlg e-x-e-y syschar 58: command none; focus 100
+dlg e-x-e-y char 79: command none; focus 100
+dlg e-x-e-y syschar 79: command none; focus 100
+dlg e-x-e-y char BC: command none; focus 100
+dlg e-x-e-y syschar BC: command none; focus 100
+dlg e-x-e-y char 83: command none; focus 100
+dlg e-x-e-y syschar 83: command none; focus 100
+dlg e-x-e-y char 65: command none; focus 100
+dlg e-x-e-y syschar 65: command none; focus 100
+dlg e-x-e-y char 82: command none; focus 100
+dlg e-x-e-y syschar 82: command none; focus 100
+dlg e-x-e-y char 26: command none; focus 100
+dlg e-x-e-y syschar 26: command none; focus 100
+dlg amp-y-e-x char 78: command none; focus 100
+dlg amp-y-e-x syschar 78: command none; focus 100
+dlg amp-y-e-x char 58: command none; focus 100
+dlg amp-y-e-x syschar 58: command none; focus 100
+dlg amp-y-e-x char 79: command 200; focus 100
+dlg amp-y-e-x syschar 79: command 200; focus 100
+dlg amp-y-e-x char BC: command none; focus 100
+dlg amp-y-e-x syschar BC: command none; focus 100
+dlg amp-y-e-x char 83: command none; focus 100
+dlg amp-y-e-x syschar 83: command none; focus 100
+dlg amp-y-e-x char 65: command none; focus 100
+dlg amp-y-e-x syschar 65: command none; focus 100
+dlg amp-y-e-x char 82: command none; focus 100
+dlg amp-y-e-x syschar 82: command none; focus 100
+dlg amp-y-e-x char 26: command none; focus 100
+dlg amp-y-e-x syschar 26: command none; focus 100
+dlg lead-then-x char 78: command 200; focus 100
+dlg lead-then-x syschar 78: command 200; focus 100
+dlg lead-then-x char 58: command 200; focus 100
+dlg lead-then-x syschar 58: command 200; focus 100
+dlg lead-then-x char 79: command none; focus 100
+dlg lead-then-x syschar 79: command none; focus 100
+dlg lead-then-x char BC: command none; focus 100
+dlg lead-then-x syschar BC: command none; focus 100
+dlg lead-then-x char 83: command none; focus 100
+dlg lead-then-x syschar 83: command none; focus 100
+dlg lead-then-x char 65: command none; focus 100
+dlg lead-then-x syschar 65: command none; focus 100
+dlg lead-then-x char 82: command none; focus 100
+dlg lead-then-x syschar 82: command none; focus 100
+dlg lead-then-x char 26: command none; focus 100
+dlg lead-then-x syschar 26: command none; focus 100
+dlg k-amp-x char 78: command 200; focus 100
+dlg k-amp-x syschar 78: command 200; focus 100
+dlg k-amp-x char 58: command 200; focus 100
+dlg k-amp-x syschar 58: command 200; focus 100
+dlg k-amp-x char 79: command none; focus 100
+dlg k-amp-x syschar 79: command none; focus 100
+dlg k-amp-x char BC: command none; focus 100
+dlg k-amp-x syschar BC: command none; focus 100
+dlg k-amp-x char 83: command none; focus 100
+dlg k-amp-x syschar 83: command none; focus 100
+dlg k-amp-x char 65: command none; focus 100
+dlg k-amp-x syschar 65: command none; focus 100
+dlg k-amp-x char 82: command none; focus 100
+dlg k-amp-x syschar 82: command none; focus 100
+dlg k-amp-x char 26: command none; focus 100
+dlg k-amp-x syschar 26: command none; focus 100
+dlg e-amp-x char 78: command 200; focus 100
+dlg e-amp-x syschar 78: command 200; focus 100
+dlg e-amp-x char 58: command 200; focus 100
+dlg e-amp-x syschar 58: command 200; focus 100
+dlg e-amp-x char 79: command none; focus 100
+dlg e-amp-x syschar 79: command none; focus 100
+dlg e-amp-x char BC: command none; focus 100
+dlg e-amp-x syschar BC: command none; focus 100
+dlg e-amp-x char 83: command none; focus 100
+dlg e-amp-x syschar 83: command none; focus 100
+dlg e-amp-x char 65: command none; focus 100
+dlg e-amp-x syschar 65: command none; focus 100
+dlg e-amp-x char 82: command none; focus 100
+dlg e-amp-x syschar 82: command none; focus 100
+dlg e-amp-x char 26: command none; focus 100
+dlg e-amp-x syschar 26: command none; focus 100
+dlg e-amp-x-amp-y char 78: command 200; focus 100
+dlg e-amp-x-amp-y syschar 78: command 200; focus 100
+dlg e-amp-x-amp-y char 58: command 200; focus 100
+dlg e-amp-x-amp-y syschar 58: command 200; focus 100
+dlg e-amp-x-amp-y char 79: command none; focus 100
+dlg e-amp-x-amp-y syschar 79: command none; focus 100
+dlg e-amp-x-amp-y char BC: command none; focus 100
+dlg e-amp-x-amp-y syschar BC: command none; focus 100
+dlg e-amp-x-amp-y char 83: command none; focus 100
+dlg e-amp-x-amp-y syschar 83: command none; focus 100
+dlg e-amp-x-amp-y char 65: command none; focus 100
+dlg e-amp-x-amp-y syschar 65: command none; focus 100
+dlg e-amp-x-amp-y char 82: command none; focus 100
+dlg e-amp-x-amp-y syschar 82: command none; focus 100
+dlg e-amp-x-amp-y char 26: command none; focus 100
+dlg e-amp-x-amp-y syschar 26: command none; focus 100
+dlg amp-e-x char 78: command none; focus 100
+dlg amp-e-x syschar 78: command none; focus 100
+dlg amp-e-x char 58: command none; focus 100
+dlg amp-e-x syschar 58: command none; focus 100
+dlg amp-e-x char 79: command none; focus 100
+dlg amp-e-x syschar 79: command none; focus 100
+dlg amp-e-x char BC: command none; focus 100
+dlg amp-e-x syschar BC: command none; focus 100
+dlg amp-e-x char 83: command none; focus 100
+dlg amp-e-x syschar 83: command none; focus 100
+dlg amp-e-x char 65: command none; focus 100
+dlg amp-e-x syschar 65: command none; focus 100
+dlg amp-e-x char 82: command none; focus 100
+dlg amp-e-x syschar 82: command none; focus 100
+dlg amp-e-x char 26: command none; focus 100
+dlg amp-e-x syschar 26: command none; focus 100
+dlg e-e-x char 78: command none; focus 100
+dlg e-e-x syschar 78: command none; focus 100
+dlg e-e-x char 58: command none; focus 100
+dlg e-e-x syschar 58: command none; focus 100
+dlg e-e-x char 79: command none; focus 100
+dlg e-e-x syschar 79: command none; focus 100
+dlg e-e-x char BC: command none; focus 100
+dlg e-e-x syschar BC: command none; focus 100
+dlg e-e-x char 83: command none; focus 100
+dlg e-e-x syschar 83: command none; focus 100
+dlg e-e-x char 65: command none; focus 100
+dlg e-e-x syschar 65: command none; focus 100
+dlg e-e-x char 82: command none; focus 100
+dlg e-e-x syschar 82: command none; focus 100
+dlg e-e-x char 26: command none; focus 100
+dlg e-e-x syschar 26: command none; focus 100
+dlg e-ampamp-x char 78: command none; focus 100
+dlg e-ampamp-x syschar 78: command none; focus 100
+dlg e-ampamp-x char 58: command none; focus 100
+dlg e-ampamp-x syschar 58: command none; focus 100
+dlg e-ampamp-x char 79: command none; focus 100
+dlg e-ampamp-x syschar 79: command none; focus 100
+dlg e-ampamp-x char BC: command none; focus 100
+dlg e-ampamp-x syschar BC: command none; focus 100
+dlg e-ampamp-x char 83: command none; focus 100
+dlg e-ampamp-x syschar 83: command none; focus 100
+dlg e-ampamp-x char 65: command none; focus 100
+dlg e-ampamp-x syschar 65: command none; focus 100
+dlg e-ampamp-x char 82: command none; focus 100
+dlg e-ampamp-x syschar 82: command none; focus 100
+dlg e-ampamp-x char 26: command none; focus 100
+dlg e-ampamp-x syschar 26: command none; focus 100
+menu amp-x 78: returned 200; menuchar 0
+menu amp-x 58: returned 200; menuchar 0
+menu amp-x 79: returned 0; menuchar 1
+menu amp-x BC: returned 0; menuchar 1
+menu amp-x 83: returned 0; menuchar 1
+menu amp-x 65: returned 0; menuchar 1
+menu amp-x 82: returned 0; menuchar 1
+menu amp-x 26: returned 0; menuchar 1
+menu e-x 78: returned 0; menuchar 1
+menu e-x 58: returned 0; menuchar 1
+menu e-x 79: returned 0; menuchar 1
+menu e-x BC: returned 0; menuchar 1
+menu e-x 83: returned 0; menuchar 1
+menu e-x 65: returned 0; menuchar 1
+menu e-x 82: returned 0; menuchar 1
+menu e-x 26: returned 0; menuchar 1
+menu k-kana 78: returned 0; menuchar 1
+menu k-kana 58: returned 0; menuchar 1
+menu k-kana 79: returned 0; menuchar 1
+menu k-kana BC: returned 0; menuchar 1
+menu k-kana 83: returned 0; menuchar 1
+menu k-kana 65: returned 0; menuchar 1
+menu k-kana 82: returned 0; menuchar 1
+menu k-kana 26: returned 0; menuchar 1
+menu e-x-k-kana 78: returned 0; menuchar 1
+menu e-x-k-kana 58: returned 0; menuchar 1
+menu e-x-k-kana 79: returned 0; menuchar 1
+menu e-x-k-kana BC: returned 0; menuchar 1
+menu e-x-k-kana 83: returned 0; menuchar 1
+menu e-x-k-kana 65: returned 0; menuchar 1
+menu e-x-k-kana 82: returned 0; menuchar 1
+menu e-x-k-kana 26: returned 0; menuchar 1
+menu kanji-e-x-k-kana 78: returned 0; menuchar 1
+menu kanji-e-x-k-kana 58: returned 0; menuchar 1
+menu kanji-e-x-k-kana 79: returned 0; menuchar 1
+menu kanji-e-x-k-kana BC: returned 0; menuchar 1
+menu kanji-e-x-k-kana 83: returned 0; menuchar 1
+menu kanji-e-x-k-kana 65: returned 0; menuchar 1
+menu kanji-e-x-k-kana 82: returned 0; menuchar 1
+menu kanji-e-x-k-kana 26: returned 0; menuchar 1
+menu amp-x-k-kana 78: returned 200; menuchar 0
+menu amp-x-k-kana 58: returned 200; menuchar 0
+menu amp-x-k-kana 79: returned 0; menuchar 1
+menu amp-x-k-kana BC: returned 0; menuchar 1
+menu amp-x-k-kana 83: returned 0; menuchar 1
+menu amp-x-k-kana 65: returned 0; menuchar 1
+menu amp-x-k-kana 82: returned 0; menuchar 1
+menu amp-x-k-kana 26: returned 0; menuchar 1
+menu k-kana-amp-x 78: returned 200; menuchar 0
+menu k-kana-amp-x 58: returned 200; menuchar 0
+menu k-kana-amp-x 79: returned 0; menuchar 1
+menu k-kana-amp-x BC: returned 0; menuchar 1
+menu k-kana-amp-x 83: returned 0; menuchar 1
+menu k-kana-amp-x 65: returned 0; menuchar 1
+menu k-kana-amp-x 82: returned 0; menuchar 1
+menu k-kana-amp-x 26: returned 0; menuchar 1
+menu e-dbcs 78: returned 0; menuchar 1
+menu e-dbcs 58: returned 0; menuchar 1
+menu e-dbcs 79: returned 0; menuchar 1
+menu e-dbcs BC: returned 0; menuchar 1
+menu e-dbcs 83: returned 0; menuchar 1
+menu e-dbcs 65: returned 0; menuchar 1
+menu e-dbcs 82: returned 0; menuchar 1
+menu e-dbcs 26: returned 0; menuchar 1
+menu k-dbcs 78: returned 0; menuchar 1
+menu k-dbcs 58: returned 0; menuchar 1
+menu k-dbcs 79: returned 0; menuchar 1
+menu k-dbcs BC: returned 0; menuchar 1
+menu k-dbcs 83: returned 0; menuchar 1
+menu k-dbcs 65: returned 0; menuchar 1
+menu k-dbcs 82: returned 0; menuchar 1
+menu k-dbcs 26: returned 0; menuchar 1
+menu amp-dbcs 78: returned 0; menuchar 1
+menu amp-dbcs 58: returned 0; menuchar 1
+menu amp-dbcs 79: returned 0; menuchar 1
+menu amp-dbcs BC: returned 0; menuchar 1
+menu amp-dbcs 83: returned 200; menuchar 0
+menu amp-dbcs 65: returned 0; menuchar 1
+menu amp-dbcs 82: returned 0; menuchar 1
+menu amp-dbcs 26: returned 0; menuchar 1
+menu amp-dbcs-leadtrail 78: returned 0; menuchar 1
+menu amp-dbcs-leadtrail 58: returned 0; menuchar 1
+menu amp-dbcs-leadtrail 79: returned 0; menuchar 1
+menu amp-dbcs-leadtrail BC: returned 0; menuchar 1
+menu amp-dbcs-leadtrail 83: returned 0; menuchar 1
+menu amp-dbcs-leadtrail 65: returned 0; menuchar 1
+menu amp-dbcs-leadtrail 82: returned 200; menuchar 0
+menu amp-dbcs-leadtrail 26: returned 0; menuchar 1
+menu e-x-e-y 78: returned 0; menuchar 1
+menu e-x-e-y 58: returned 0; menuchar 1
+menu e-x-e-y 79: returned 0; menuchar 1
+menu e-x-e-y BC: returned 0; menuchar 1
+menu e-x-e-y 83: returned 0; menuchar 1
+menu e-x-e-y 65: returned 0; menuchar 1
+menu e-x-e-y 82: returned 0; menuchar 1
+menu e-x-e-y 26: returned 0; menuchar 1
+menu amp-y-e-x 78: returned 0; menuchar 1
+menu amp-y-e-x 58: returned 0; menuchar 1
+menu amp-y-e-x 79: returned 200; menuchar 0
+menu amp-y-e-x BC: returned 0; menuchar 1
+menu amp-y-e-x 83: returned 0; menuchar 1
+menu amp-y-e-x 65: returned 0; menuchar 1
+menu amp-y-e-x 82: returned 0; menuchar 1
+menu amp-y-e-x 26: returned 0; menuchar 1
+menu lead-then-x 78: returned 200; menuchar 0
+menu lead-then-x 58: returned 200; menuchar 0
+menu lead-then-x 79: returned 0; menuchar 1
+menu lead-then-x BC: returned 0; menuchar 1
+menu lead-then-x 83: returned 0; menuchar 1
+menu lead-then-x 65: returned 0; menuchar 1
+menu lead-then-x 82: returned 0; menuchar 1
+menu lead-then-x 26: returned 0; menuchar 1
+menu k-amp-x 78: returned 200; menuchar 0
+menu k-amp-x 58: returned 200; menuchar 0
+menu k-amp-x 79: returned 0; menuchar 1
+menu k-amp-x BC: returned 0; menuchar 1
+menu k-amp-x 83: returned 0; menuchar 1
+menu k-amp-x 65: returned 0; menuchar 1
+menu k-amp-x 82: returned 0; menuchar 1
+menu k-amp-x 26: returned 0; menuchar 1
+menu e-amp-x 78: returned 200; menuchar 0
+menu e-amp-x 58: returned 200; menuchar 0
+menu e-amp-x 79: returned 0; menuchar 1
+menu e-amp-x BC: returned 0; menuchar 1
+menu e-amp-x 83: returned 0; menuchar 1
+menu e-amp-x 65: returned 0; menuchar 1
+menu e-amp-x 82: returned 0; menuchar 1
+menu e-amp-x 26: returned 0; menuchar 1
+menu e-amp-x-amp-y 78: returned 200; menuchar 0
+menu e-amp-x-amp-y 58: returned 200; menuchar 0
+menu e-amp-x-amp-y 79: returned 0; menuchar 1
+menu e-amp-x-amp-y BC: returned 0; menuchar 1
+menu e-amp-x-amp-y 83: returned 0; menuchar 1
+menu e-amp-x-amp-y 65: returned 0; menuchar 1
+menu e-amp-x-amp-y 82: returned 0; menuchar 1
+menu e-amp-x-amp-y 26: returned 0; menuchar 1
+menu amp-e-x 78: returned 0; menuchar 1
+menu amp-e-x 58: returned 0; menuchar 1
+menu amp-e-x 79: returned 0; menuchar 1
+menu amp-e-x BC: returned 0; menuchar 1
+menu amp-e-x 83: returned 0; menuchar 1
+menu amp-e-x 65: returned 0; menuchar 1
+menu amp-e-x 82: returned 0; menuchar 1
+menu amp-e-x 26: returned 0; menuchar 1
+menu e-e-x 78: returned 0; menuchar 1
+menu e-e-x 58: returned 0; menuchar 1
+menu e-e-x 79: returned 0; menuchar 1
+menu e-e-x BC: returned 0; menuchar 1
+menu e-e-x 83: returned 0; menuchar 1
+menu e-e-x 65: returned 0; menuchar 1
+menu e-e-x 82: returned 0; menuchar 1
+menu e-e-x 26: returned 0; menuchar 1
+menu e-ampamp-x 78: returned 0; menuchar 1
+menu e-ampamp-x 58: returned 0; menuchar 1
+menu e-ampamp-x 79: returned 0; menuchar 1
+menu e-ampamp-x BC: returned 0; menuchar 1
+menu e-ampamp-x 83: returned 0; menuchar 1
+menu e-ampamp-x 65: returned 0; menuchar 1
+menu e-ampamp-x 82: returned 0; menuchar 1
+menu e-ampamp-x 26: returned 0; menuchar 1
+done

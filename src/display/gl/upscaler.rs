@@ -1,7 +1,7 @@
-//! Source-sized xBRZ work, reused across overlays, captures and resizes.
+//! An upscaler's source-sized work, reused across overlays, captures and resizes.
 
 use super::{Program, compile_sources};
-use crate::video::shader::{self, Glsl, XbrzDamage, XbrzPass};
+use crate::video::shader::{self, Glsl, Upscaler, UpscalerDamage, UpscalerPass};
 use glow::HasContext;
 
 struct Target {
@@ -26,6 +26,9 @@ impl Target {
             gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             for name in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
                 gl.tex_parameter_i32(glow::TEXTURE_2D, name, glow::NEAREST as i32);
+            }
+            for name in [glow::TEXTURE_WRAP_S, glow::TEXTURE_WRAP_T] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, name, glow::CLAMP_TO_EDGE as i32);
             }
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(framebuffer));
             gl.framebuffer_texture_2d(
@@ -67,7 +70,7 @@ impl Target {
                 gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
             let error = gl.get_error();
             if !complete || error != glow::NO_ERROR {
-                return Err("xBRZ framebuffer allocation failed".into());
+                return Err("framebuffer allocation failed".into());
             }
         }
         self.size = size;
@@ -83,28 +86,39 @@ impl Target {
     }
 }
 
-pub(super) struct XbrzGpu {
+pub(super) struct UpscalerGpu {
     corners: Option<Target>,
     scaled: Option<Target>,
-    classify: Program,
+    /// The 2x picture with the overlays on it, and its mipmap, for a CRT
+    /// look to read.
+    composed: Option<Target>,
+    pub upscaler: Upscaler,
+    /// xBRZ's pass over the corners between the pixels, which its 2x pass
+    /// reads. 2xSaI has none.
+    classify: Option<Program>,
     resolve: Program,
     display: Program,
     source_size: (u32, u32),
     source: Option<glow::Texture>,
     corners_valid: bool,
     scaled_valid: bool,
-    corner_damage: XbrzDamage,
-    scaled_damage: XbrzDamage,
+    corner_damage: UpscalerDamage,
+    scaled_damage: UpscalerDamage,
     limit: u32,
     #[cfg(test)]
     pub draws: (usize, usize),
+    #[cfg(test)]
+    pub fail_composed: bool,
 }
 
-impl XbrzGpu {
-    pub fn new(gl: &glow::Context, glsl: Glsl) -> Result<Self, String> {
+impl UpscalerGpu {
+    pub fn new(gl: &glow::Context, glsl: Glsl, upscaler: Upscaler) -> Result<Self, String> {
         let mut programs = Vec::new();
-        for pass in [XbrzPass::Corners, XbrzPass::Resolve, XbrzPass::Display] {
-            match compile_sources(gl, glsl, "xBRZ pass", shader::xbrz_sources(pass, glsl)) {
+        for pass in [UpscalerPass::Corners, UpscalerPass::Resolve, UpscalerPass::Display] {
+            let Some(sources) = shader::upscaler_pass_sources(upscaler, pass, glsl) else {
+                continue;
+            };
+            match compile_sources(gl, glsl, &format!("{} {pass:?}", upscaler.name()), sources) {
                 Ok(program) => programs.push(program),
                 Err(error) => {
                     for program in programs {
@@ -127,18 +141,22 @@ impl XbrzGpu {
         Ok(Self {
             display: programs.pop().unwrap(),
             resolve: programs.pop().unwrap(),
-            classify: programs.pop().unwrap(),
+            classify: programs.pop(),
+            upscaler,
             corners: None,
             scaled: None,
+            composed: None,
             source_size: (0, 0),
             source: None,
             corners_valid: false,
             scaled_valid: false,
-            corner_damage: XbrzDamage::default(),
-            scaled_damage: XbrzDamage::default(),
+            corner_damage: UpscalerDamage::default(),
+            scaled_damage: UpscalerDamage::default(),
             limit,
             #[cfg(test)]
             draws: (0, 0),
+            #[cfg(test)]
+            fail_composed: false,
         })
     }
 
@@ -149,7 +167,7 @@ impl XbrzGpu {
         self.scaled_damage.clear();
     }
 
-    pub fn invalidate_regions(&mut self, damage: &XbrzDamage, size: (u32, u32)) {
+    pub fn invalidate_regions(&mut self, damage: &UpscalerDamage, size: (u32, u32)) {
         for rect in damage.expanded(size) {
             if self.corners_valid {
                 self.corner_damage.add(rect);
@@ -164,11 +182,23 @@ impl XbrzGpu {
         size.0 < self.limit && size.1 < self.limit
     }
 
+    /// Whether the 2x picture of `size` native pixels fits a texture.
+    pub fn holds_scaled(&self, size: (u32, u32)) -> bool {
+        self.supports(size) && self.scaled_size(size).is_some()
+    }
+
+    fn scaled_size(&self, size: (u32, u32)) -> Option<(u32, u32)> {
+        match (size.0.checked_mul(2), size.1.checked_mul(2)) {
+            (Some(w), Some(h)) if w <= self.limit && h <= self.limit => Some((w, h)),
+            _ => None,
+        }
+    }
+
     pub fn destroy(self, gl: &glow::Context) {
-        for target in [self.corners, self.scaled].into_iter().flatten() {
+        for target in [self.corners, self.scaled, self.composed].into_iter().flatten() {
             target.destroy(gl);
         }
-        for program in [self.classify, self.resolve, self.display] {
+        for program in [self.resolve, self.display].into_iter().chain(self.classify) {
             // SAFETY: GlScreen still owns the current context and programs.
             unsafe { gl.delete_program(program.program) };
         }
@@ -182,19 +212,85 @@ impl XbrzGpu {
         rect: (i32, i32, u32, u32),
         overlay: Option<glow::Texture>,
     ) -> Result<(), String> {
+        let cached = self.scaled_size(size).filter(|&(w, h)| rect.2 >= w && rect.3 >= h);
+        self.prepare(gl, source, size, cached)?;
+        // SAFETY: preparation validated these textures and restored the
+        // caller's framebuffer and raster state before the final draw.
+        unsafe {
+            let (program, texture) = if cached.is_some() {
+                (&self.display, self.scaled.as_ref().unwrap().texture)
+            } else {
+                (&self.resolve, source)
+            };
+            if cached.is_none() && let Some(corners) = &self.corners {
+                gl.active_texture(glow::TEXTURE2);
+                gl.bind_texture(glow::TEXTURE_2D, Some(corners.texture));
+            }
+            gl.viewport(rect.0, rect.1, rect.2 as i32, rect.3 as i32);
+            show(gl, program, texture, size, overlay, false);
+        }
+        Ok(())
+    }
+
+    /// The picture at 2x with `overlay` on it, as a texture with a mipmap
+    /// and its rows in the frame's order, for a CRT look to read. The
+    /// caller checked `holds_scaled`.
+    pub fn composed(
+        &mut self,
+        gl: &glow::Context,
+        source: glow::Texture,
+        size: (u32, u32),
+        overlay: Option<glow::Texture>,
+    ) -> Result<glow::Texture, String> {
+        let scaled = self.scaled_size(size).ok_or("the 2x picture exceeds the context limit")?;
+        self.prepare(gl, source, size, Some(scaled))?;
+        #[cfg(test)]
+        if self.fail_composed {
+            return Err("injected 2x texture failure".into());
+        }
+        offscreen(gl, || {
+            if self.composed.is_none() {
+                self.composed = Some(Target::new(gl)?);
+            }
+            let target = self.composed.as_mut().unwrap();
+            target.resize(gl, scaled)?;
+            // SAFETY: all objects belong to the current context, whose VAO
+            // the caller bound; `offscreen` restores the state.
+            unsafe {
+                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(target.framebuffer));
+                gl.viewport(0, 0, scaled.0 as i32, scaled.1 as i32);
+                let base = self.scaled.as_ref().unwrap().texture;
+                show(gl, &self.display, base, size, overlay, true);
+                gl.bind_texture(glow::TEXTURE_2D, Some(target.texture));
+                // The filters a look's frame texture has (`set_filter`), so
+                // that the look's glow samples this mipmap as it samples
+                // the frame's. Mesa's llvmpipe gives other roundings when
+                // the two filters differ, though the glow only minifies.
+                let (mipmap, linear) = (glow::LINEAR_MIPMAP_LINEAR as i32, glow::LINEAR as i32);
+                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, mipmap);
+                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, linear);
+                gl.generate_mipmap(glow::TEXTURE_2D);
+            }
+            Ok(target.texture)
+        })
+    }
+
+    /// Bring the corners of `source`, and with `cached`, its size, the 2x
+    /// picture up to date.
+    fn prepare(
+        &mut self,
+        gl: &glow::Context,
+        source: glow::Texture,
+        size: (u32, u32),
+        cached: Option<(u32, u32)>,
+    ) -> Result<(), String> {
         let halo = (
-            size.0.checked_add(1).ok_or("xBRZ width overflow")?,
-            size.1.checked_add(1).ok_or("xBRZ height overflow")?,
+            size.0.checked_add(1).ok_or("picture width overflow")?,
+            size.1.checked_add(1).ok_or("picture height overflow")?,
         );
         if halo.0 > self.limit || halo.1 > self.limit {
-            return Err("xBRZ corner texture exceeds the context limit".into());
+            return Err("the corner texture exceeds the context limit".into());
         }
-        let scaled_size = (size.0.checked_mul(2), size.1.checked_mul(2));
-        let scaled_size = match scaled_size {
-            (Some(w), Some(h)) if w <= self.limit && h <= self.limit => Some((w, h)),
-            _ => None,
-        };
-        let cached = scaled_size.filter(|&(w, h)| rect.2 >= w && rect.3 >= h);
         let needs_prepare = self.source != Some(source)
             || self.source_size != size
             || !self.corners_valid
@@ -204,15 +300,7 @@ impl XbrzGpu {
             // SAFETY: all objects belong to GlScreen's current context. The
             // caller bound its empty VAO; each target fits MAX_TEXTURE_SIZE.
             unsafe {
-                let framebuffer = gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING);
-                let mut scissor = [0; 4];
-                gl.get_parameter_i32_slice(glow::SCISSOR_BOX, &mut scissor);
-                let states = [glow::BLEND, glow::DITHER, glow::SCISSOR_TEST]
-                    .map(|state| (state, gl.is_enabled(state)));
-                for &(state, _) in &states {
-                    gl.disable(state);
-                }
-                let prepared = (|| {
+                offscreen(gl, || {
                     if self.source != Some(source) {
                         self.source = Some(source);
                         self.invalidate();
@@ -224,23 +312,25 @@ impl XbrzGpu {
                         self.source_size = size;
                         self.invalidate();
                     }
-                    if self.corners.is_none() {
-                        self.corners = Some(Target::new(gl)?);
-                    }
-                    let corners = self.corners.as_mut().unwrap();
-                    corners.resize(gl, halo)?;
-                    if !self.corners_valid || !self.corner_damage.rects().is_empty() {
-                        let damage = self.corners_valid.then_some(&self.corner_damage);
-                        draw_regions(gl, &self.classify, source, size, corners, damage, false);
-                        self.corner_damage.clear();
-                        self.corners_valid = true;
-                        #[cfg(test)]
-                        {
-                            self.draws.0 += 1;
+                    if let Some(classify) = &self.classify {
+                        if self.corners.is_none() {
+                            self.corners = Some(Target::new(gl)?);
                         }
+                        let corners = self.corners.as_mut().unwrap();
+                        corners.resize(gl, halo)?;
+                        if !self.corners_valid || !self.corner_damage.rects().is_empty() {
+                            let damage = self.corners_valid.then_some(&self.corner_damage);
+                            draw_regions(gl, classify, source, size, corners, damage, false);
+                            #[cfg(test)]
+                            {
+                                self.draws.0 += 1;
+                            }
+                        }
+                        gl.active_texture(glow::TEXTURE2);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(corners.texture));
                     }
-                    gl.active_texture(glow::TEXTURE2);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(corners.texture));
+                    self.corner_damage.clear();
+                    self.corners_valid = true;
                     if let Some(scaled_size) = cached {
                         if self.scaled.is_none() {
                             self.scaled = Some(Target::new(gl)?);
@@ -258,48 +348,67 @@ impl XbrzGpu {
                             }
                         }
                     }
-                    Ok::<_, String>(())
-                })();
-                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, framebuffer);
-                gl.scissor(scissor[0], scissor[1], scissor[2], scissor[3]);
-                for (state, enabled) in states {
-                    if enabled {
-                        gl.enable(state);
-                    }
-                }
-                gl.active_texture(glow::TEXTURE0);
-                prepared?;
+                    Ok(())
+                })?;
             }
-        }
-        // SAFETY: preparation validated these textures and restored the
-        // caller's framebuffer and raster state before the final draw.
-        unsafe {
-            let (program, texture) = if cached.is_some() {
-                (&self.display, self.scaled.as_ref().unwrap().texture)
-            } else {
-                (&self.resolve, source)
-            };
-            if cached.is_none() {
-                gl.active_texture(glow::TEXTURE2);
-                gl.bind_texture(
-                    glow::TEXTURE_2D,
-                    Some(self.corners.as_ref().unwrap().texture),
-                );
-            }
-            gl.viewport(rect.0, rect.1, rect.2 as i32, rect.3 as i32);
-            gl.use_program(Some(program.program));
-            gl.uniform_2_f32(program.source.as_ref(), size.0 as f32, size.1 as f32);
-            gl.uniform_1_i32(program.unflipped.as_ref(), 0);
-            gl.uniform_1_i32(program.overlay_enabled.as_ref(), overlay.is_some() as i32);
-            if let Some(overlay) = overlay {
-                gl.active_texture(glow::TEXTURE1);
-                gl.bind_texture(glow::TEXTURE_2D, Some(overlay));
-            }
-            gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-            gl.draw_arrays(glow::TRIANGLES, 0, 3);
         }
         Ok(())
+    }
+}
+
+/// Do `work`, which draws into framebuffers of its own, without the raster
+/// state of the caller, and restore that and its framebuffer.
+fn offscreen<T>(
+    gl: &glow::Context,
+    work: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    // SAFETY: GlScreen owns the current context.
+    unsafe {
+        let framebuffer = gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING);
+        let mut scissor = [0; 4];
+        gl.get_parameter_i32_slice(glow::SCISSOR_BOX, &mut scissor);
+        let states = [glow::BLEND, glow::DITHER, glow::SCISSOR_TEST]
+            .map(|state| (state, gl.is_enabled(state)));
+        for &(state, _) in &states {
+            gl.disable(state);
+        }
+        let done = work();
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, framebuffer);
+        gl.scissor(scissor[0], scissor[1], scissor[2], scissor[3]);
+        for (state, enabled) in states {
+            if enabled {
+                gl.enable(state);
+            }
+        }
+        gl.active_texture(glow::TEXTURE0);
+        done
+    }
+}
+
+/// Draw `texture` with the overlay into the framebuffer and viewport set,
+/// with the frame's first row at the top, or as the first row of a texture
+/// (`unflipped`).
+fn show(
+    gl: &glow::Context,
+    program: &Program,
+    texture: glow::Texture,
+    size: (u32, u32),
+    overlay: Option<glow::Texture>,
+    unflipped: bool,
+) {
+    // SAFETY: the caller owns the context, VAO and textures.
+    unsafe {
+        gl.use_program(Some(program.program));
+        gl.uniform_2_f32(program.source.as_ref(), size.0 as f32, size.1 as f32);
+        gl.uniform_1_i32(program.unflipped.as_ref(), unflipped as i32);
+        gl.uniform_1_i32(program.overlay_enabled.as_ref(), overlay.is_some() as i32);
+        if let Some(overlay) = overlay {
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, Some(overlay));
+        }
+        gl.active_texture(glow::TEXTURE0);
+        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+        gl.draw_arrays(glow::TRIANGLES, 0, 3);
     }
 }
 
@@ -309,7 +418,7 @@ fn draw_regions(
     source: glow::Texture,
     size: (u32, u32),
     target: &Target,
-    damage: Option<&XbrzDamage>,
+    damage: Option<&UpscalerDamage>,
     unflipped: bool,
 ) {
     // SAFETY: draw owns the current context and restores the scissor box

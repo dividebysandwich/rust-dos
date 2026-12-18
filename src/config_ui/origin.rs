@@ -43,6 +43,7 @@ impl Item {
             UiScale => ("emulator", &["ui_scale"]),
             FpsCap => ("emulator", &["fps_cap"]),
             Filter => ("emulator", &["filter"]),
+            Upscaler => ("emulator", &["upscaler"]),
             Shader => ("emulator", &["shader"]),
             CrtCurvature => ("emulator", &["crt_curvature"]),
             CrtGlow => ("emulator", &["crt_glow"]),
@@ -212,7 +213,8 @@ impl Item {
             // On the Hotkeys page, which marks the keys changed itself.
             HotkeyProfile => return Vec::new(),
             VrCenter | VrMarkKeyboard | VoodooOverlay | PortableMode | AlmanacFetch
-            | AlmanacReport | Awe32Download | Sc55Download | Autoexec | Rooms | Phonebook => {
+            | AlmanacReport | Awe32Download | Sc55Download | Autoexec | PadButtons | Rooms
+            | Phonebook => {
                 return Vec::new();
             }
         };

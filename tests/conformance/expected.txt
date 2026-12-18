@@ -3,12 +3,13 @@
 # summary, the checks that failed and the tests skipped (by file and line),
 # or how the program ended before its summary. Write them anew with
 # CONFORMANCE_BLESS=1 cargo test --test win32 conformance_tests::
-advapi32/registry: registry: 208 tests executed (0 marked as todo, 0 failures), 17 skipped.
+advapi32/registry: registry: 208 tests executed (0 marked as todo, 1 failure), 17 skipped.
 advapi32/registry: skipped registry.c:234 (x8)
 advapi32/registry: skipped registry.c:539
 advapi32/registry: skipped registry.c:658
 advapi32/registry: skipped registry.c:972
 advapi32/registry: skipped registry.c:1119
+advapi32/registry: failed registry.c:1206
 advapi32/registry: skipped registry.c:1450
 advapi32/registry: skipped registry.c:1705
 advapi32/registry: skipped registry.c:1859

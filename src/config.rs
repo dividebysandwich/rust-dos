@@ -21,7 +21,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::Adapter;
 use crate::video::composite::{CompositeEra, CompositeMode};
 use crate::video::mono::Monochrome;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -40,8 +40,8 @@ mod types;
 
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
-    replace_file, save, save_autoexec, set_keys, update_profile, update_text, with_autoexec,
-    with_entries, with_keys_of,
+    replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
+    with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
@@ -49,8 +49,8 @@ pub use settings::{Settings, parse_mouse_sensitivity};
 pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
-    Mt32Model, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace,
-    WindowsVersion,
+    Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
+    Win32Trace, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.
@@ -168,6 +168,10 @@ pub struct Config {
     /// The CRT look (`shader`), how far its tube bends (`crt_curvature`)
     /// and how much it glows (`crt_glow`).
     pub shader: Option<Shader>,
+    /// What scales the native picture 2x first (`upscaler`), and what a
+    /// later `shader=xbrz`, its old spelling, says it is (`upscaler()`).
+    pub upscaler: Option<Upscaler>,
+    pub shader_upscaler: Option<Upscaler>,
     pub crt_curvature: Option<u16>,
     pub crt_glow: Option<u16>,
     /// A monochrome monitor's phosphor (`monochrome`).
@@ -327,7 +331,7 @@ pub struct Config {
     pub pad_keyboard_hold: Option<bool>,
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
-    pub pause_in_settings: Option<bool>,
+    pub pause_in_settings: Option<PauseInSettings>,
     /// Whether the settings window opens at what a setup typed at the
     /// prompt installed in the built-in Windows (`win32_setup_list`).
     pub win32_setup_list: Option<bool>,
@@ -547,6 +551,17 @@ impl Config {
         let together = layered.warnings.iter().filter(|w| !by_line(w));
         warnings.extend(together.filter(|w| !below.warnings.contains(w)).cloned());
         warnings
+    }
+}
+
+impl Config {
+    /// The upscaler of the last line that sets it. `shader=xbrz`, from
+    /// when xBRZ was a look, sets it too, for as long as no later `shader`
+    /// line names another look. That is within one text: what a game's
+    /// profile is read over has the upscaler in a line of its own
+    /// (`settings::entries`), which a look in the profile leaves alone.
+    pub fn upscaler(&self) -> Option<Upscaler> {
+        self.shader_upscaler.or(self.upscaler)
     }
 }
 

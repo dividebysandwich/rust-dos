@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 197;
+const WIN32_VERSION: u16 = 206;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -96,9 +96,21 @@ const WIN32_VERSION: u16 = 197;
 /// scans, `dmusic::loader::SCANS_SAVED`, 190 has no record of
 /// scanned classes, `dmusic::loader::SCAN_CLASSES_SAVED`, and 191 has no
 /// MCIWnd timer intervals, `vfw::MCIWND_TIMERS_SAVED`. Versions through
-/// 194 lack the DrawDib replay rectangles, and 195 lacks the filter
-/// graph's `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`).
-/// Versions through 196 lack DCs that make monochrome compatible
+/// 194 lack the DrawDib replay rectangles, 195 lacks the filter graph's
+/// `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`),
+/// 196 has no time at which the desktop comes for a program without a
+/// window (`win32::DESKTOP_SAVED`), 197 has no DOS programs that wait
+/// to start, `dosvm::DOSVM_WAITING`, 198 lacks the projection that a
+/// Direct3D device's table fog follows
+/// (`d3d::device::PROJECTION_SET_SAVED`), 199 keeps DirectDraw's
+/// attachments as pairs (`ddraw::links`), 200 has no turns of a DOS
+/// program and the Windows threads, `dosvm::DOSVM_TURNS`, and 201 has
+/// no WebBrowser controls, `shdocvw::SAVED`. DirectInput's keyboards
+/// from versions through 202 keep their 104 keys
+/// (`dinput::objects::OLD_KEYS`), which their shape says. 203 has no
+/// threads whose unowned windows open behind, `input::BOXED_SAVED`,
+/// and 204 has no SETUPAPI INF files or queues, `setupapi::SAVED`.
+/// Versions through 205 lack DCs that make monochrome compatible
 /// bitmaps, `gdi32::dc::ONE_BIT_SAVED`, the colour table of the last
 /// upload, `gdi32::UPLOAD_COLORS_SAVED`, and which bitmaps nothing has
 /// drawn into, `gdi32::FRESH_SAVED`.
@@ -107,7 +119,7 @@ const WIN32_VERSION: u16 = 197;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 58] = [
+const WIN32_LOADS: [u16; 67] = [
     136,
     137,
     138,
@@ -165,6 +177,15 @@ const WIN32_LOADS: [u16; 58] = [
     194,
     195,
     196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203,
+    204,
+    205,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1302,10 +1323,10 @@ impl Bus {
         // The fonts' files, which a program of the state may have open.
         // A state with no program running has none, whatever programs ran
         // before the load, so the folder holds what the state alone says.
-        if self.win32.processes.is_empty() {
-            crate::win32::dll_files::hide_fonts(self);
-        } else {
+        if self.win32.active() {
             crate::win32::dll_files::show_fonts(self);
+        } else {
+            crate::win32::dll_files::hide_fonts(self);
         }
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
@@ -1513,7 +1534,16 @@ mod tests {
         (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
         (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
-        (197, 0x67B8_4D99_83A2_6B0F), // 1-bit DCs, the last upload's colors, fresh bitmaps
+        (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
+        (198, 0x30C0_C099_67A0_6657), // DOS programs that wait to start
+        (199, 0x30C0_C099_67A0_6657), // the projection a Direct3D device's fog follows
+        (200, 0xBAF1_48B6_4944_4D76), // the links between DirectDraw surfaces
+        (201, 0xC26B_D330_4AAC_1E62), // DOS programs' turns
+        (202, 0x8FF0_C595_B56E_0B3E), // SHDOCVW WebBrowser ActiveX control
+        (203, 0x8FF0_C595_B56E_0B3E), // DirectInput's keyboards of 128 keys
+        (204, 0x72C8_8C90_42E8_D146), // threads whose unowned windows open behind
+        (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
+        (206, 0x3411_5064_0778_E58A), // 1-bit DCs, the last upload's colors, fresh bitmaps
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

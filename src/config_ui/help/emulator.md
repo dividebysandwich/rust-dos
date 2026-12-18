@@ -534,6 +534,33 @@ Switch while the game runs: keys in its menus, the joystick in play.
 While the gamepad is keys, the right stick moves the mouse, and **L2**
 and **R2** are its right and left buttons in place of Tab and Backspace.
 
+# Map the gamepad's buttons {#pad-buttons}
+
+What each of the pad's buttons, sticks and triggers presses in a game:
+its profile's `[gamepad]` lines. This opens on the game playing; **P** on
+the Games page opens on any game. With no game profile playing, it makes
+one first, as *+ New game* does.
+
+The face buttons go by where they are: **B** the bottom one, **A** the
+right, **X** the top and **Y** the left, whatever letters your pad has
+there. Below the inputs are the action wheel's items, which show around
+the picture while a button bound to the wheel is held.
+
+- **Enter**, then up to four keys on the keyboard, binds the row to them
+  (pressed together). **Enter** ends, **Esc** cancels.
+- **L** lists the rest: mouse moves and buttons, the joystick, the action
+  wheel and every key by name. **Enter** binds the row to one, **Right**
+  adds one. With the pad, **A** opens this list.
+- **W** types what the button does, **Del** clears the row and **R** takes
+  the mapping back to what the profile has.
+- Opened from the keyboard, pressing a button on the pad finds its row;
+  **F** turns that off, so the pad moves through the list.
+- **F2** saves it into the profile, keeping the file's other lines. The
+  game playing uses it at once.
+
+In the libretro core, RetroArch's Controls menu decides which of your
+pad's buttons is which RetroPad button; this maps those to the PC.
+
 # Keyboard layout {#keyboard-layout}
 
 The keyboard layout DOS types in. **auto** takes your computer's layout.
@@ -634,10 +661,13 @@ games without the notice.
 
 # Pause in settings window {#pause-in-settings}
 
-When **on** (the default), the program pauses while this settings
-window is open, except on the Mixer and Stats pages. Turn it **off** to
-let the program run on behind the window. In a LAN room it always runs
-on, whatever this says, as the other players' games would wait for it.
+**On every page** (the default) pauses the program while this
+settings window is open. **Not on Mixer and Stats** lets it run on
+those two pages, to be heard and measured; **off** lets it run on behind
+the window. On the Mixer and Stats pages, **Space** (a gamepad's
+Start, or the RetroPad's Y) runs a paused program, and pauses a running
+one. In a LAN room it always runs on,
+whatever this says, as the other players' games would wait for it.
 
 # Rewind {#rewind}
 

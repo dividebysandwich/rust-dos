@@ -605,34 +605,6 @@ fn accelerator_order(state: &State, start: u32, dlg: u32) -> Vec<u32> {
     out
 }
 
-/// Whether the text's mnemonic (the character after a single &) is the
-/// character `key`.
-fn has_accelerator(text: &[u8], key: u32) -> bool {
-    let mut i = 0;
-    while i < text.len() {
-        if text[i] == b'&' {
-            match text.get(i + 1) {
-                Some(b'&') => {
-                    i += 2;
-                    continue;
-                }
-                Some(&c) => return c.to_ascii_uppercase() as u32 == upper(key),
-                None => return false,
-            }
-        }
-        i += 1;
-    }
-    false
-}
-
-fn upper(c: u32) -> u32 {
-    if c < 0x80 {
-        (c as u8).to_ascii_uppercase() as u32
-    } else {
-        c
-    }
-}
-
 /// MulDiv: a * b / c, rounded half away from zero.
 fn mul_div(a: i32, b: i32, c: i32) -> i32 {
     if c == 0 {
@@ -1703,6 +1675,9 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(201)
         }
         220 => {
+            if t.var(C_MODE) & M_MSGBOX != 0 {
+                super::input::message_box_ended(cpu, t.var(C_OWNER));
+            }
             let i = info(user(cpu), hwnd).unwrap_or_default();
             t.set(C_RESULT, i.result);
             if i.flags & DF_TASK_ENABLED != 0 {
@@ -2428,7 +2403,10 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Some(w) => (w.text.clone(), w.style),
                 None => return goto(541),
             };
-            if value & (DLGC_BUTTON | DLGC_STATIC) == 0 || !has_accelerator(&text, wp) {
+            let page = crate::win32::nls::ansi(cpu);
+            if value & (DLGC_BUTTON | DLGC_STATIC) == 0
+                || !super::text::matches_mnemonic(page, &text, wp)
+            {
                 return goto(541);
             }
             if value & DLGC_STATIC != 0 || s & 0x0F == BS_GROUPBOX {

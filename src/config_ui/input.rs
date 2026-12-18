@@ -24,7 +24,9 @@ impl ConfigUi {
     }
 
     fn key_here(&mut self, key: UiKey, host: &mut dyn Host) {
-        if !self.open {
+        // Nothing else while a save or load waits to start: its frame
+        // is up.
+        if !self.open || self.state_job.is_some() {
             return;
         }
         // A key between a rebind's key and its text: that key typed none.
@@ -58,6 +60,8 @@ impl ConfigUi {
             self.game_dialog_key(key, host);
         } else if self.autoexec.is_some() {
             self.autoexec_key(key, host);
+        } else if self.pad_editor.is_some() {
+            self.pad_editor_key(key, host);
         } else if self.rooms.is_some() {
             self.rooms_key(key, host);
         } else if self.scenes.is_some() {
@@ -149,6 +153,7 @@ impl ConfigUi {
                     && self.browser.is_none()
                     && self.game_dialog.is_none()
                     && self.autoexec.is_none()
+                    && self.pad_editor.is_none()
                     && self.rooms.is_none()
                     && self.scenes.is_none()
                     && self.phonebook.is_none()
@@ -219,6 +224,7 @@ impl ConfigUi {
                 }
             }
             Target::EditorLine(i) => self.autoexec_clicked(i, into),
+            Target::PadRow(i) => self.pad_row_clicked(i, host),
             Target::RoomRow(_) | Target::RoomField(_) | Target::RoomButton(_) | Target::RoomsOnline(_) => {
                 self.room_clicked(target, host)
             }
@@ -243,6 +249,7 @@ impl ConfigUi {
             self.confirm_delete = None;
             self.confirm_sc55 = None;
             self.confirm_glide = None;
+            self.run_toggled = false;
             self.hotkeys_page.cancel();
             self.selected_another();
         }
@@ -291,9 +298,14 @@ impl ConfigUi {
         let at = PAGES.iter().position(|&p| p == self.page).unwrap_or(0);
         match key {
             UiKey::Esc => self.close(),
-            UiKey::Tab => self.show_page(PAGES[(at + 1) % PAGES.len()]),
-            UiKey::BackTab => self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()]),
+            UiKey::Tab | UiKey::NextPage => self.show_page(PAGES[(at + 1) % PAGES.len()]),
+            UiKey::BackTab | UiKey::PrevPage => {
+                self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()])
+            }
             UiKey::Save => self.save(host),
+            UiKey::Char(' ') | UiKey::RunGame if self.page_can_run() => {
+                self.run_toggled = !self.run_toggled
+            }
             _ if self.page == Page::Drives => self.drives_key(key, host),
             _ if self.page == Page::Games => self.games_key(key, host),
             _ if self.page == Page::States => self.states_key(key, host),
@@ -396,6 +408,7 @@ impl ConfigUi {
                 }
                 Err(e) => self.error(e),
             },
+            (UiKey::Enter, Input::Link) if item == Item::PadButtons => self.open_running_pad(host),
             (UiKey::Enter, Input::Link) => self.open_autoexec(host),
             (UiKey::Delete | UiKey::Backspace, _) if item.clear(&mut self.settings) => self.changed(item, host),
             _ => {}

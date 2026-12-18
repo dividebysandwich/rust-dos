@@ -6,7 +6,9 @@ use super::dialog::{self, Field, TextField};
 use super::draw::{self, Grid, Layout, Rgb};
 use super::help;
 use super::item::{Applies, Input, Item};
-use super::{ConfigUi, Hit, PAGES, Page, Target, UiKey, bootable, fit, fit_hints, hints_width};
+use super::{
+    ConfigUi, Hit, PAGE_KEYS, PAGES, Page, Target, UiKey, bootable, fit, fit_hints, hints_width,
+};
 use crate::disk::DriveKind;
 use crate::mixer::Channel;
 use crate::mount::contract_home;
@@ -18,6 +20,7 @@ impl ConfigUi {
     pub fn draw(&mut self, frame: &mut Frame) {
         if self.open {
             draw::zoomed(frame, self.zoom, |frame| self.draw_window(frame));
+            self.state_job_drawn();
         }
     }
 
@@ -73,6 +76,8 @@ impl ConfigUi {
             self.draw_game_dialog(&mut g, content.clone());
         } else if self.autoexec.is_some() {
             self.draw_autoexec(&mut g, content.clone());
+        } else if self.pad_editor.is_some() {
+            self.draw_pad_editor(&mut g, content.clone());
         } else if self.rooms.is_some() {
             self.draw_rooms(&mut g, content.clone());
         } else if self.scenes.is_some() {
@@ -116,6 +121,13 @@ impl ConfigUi {
             Some(status) => {
                 let color = if status.error { draw::ERROR } else { draw::GOOD };
                 g.text_to(2, status_row, &fit(&status.text, cols - 4), color, cols - 2);
+            }
+            // The program running behind the page, which the window
+            // otherwise pauses: said instead of the file's name.
+            None if self.runs_on_page() => {
+                let text = "The game is running behind this page (Space pauses it)";
+                g.background(1, status_row, cols - 2, draw::SELECT);
+                g.text_to(2, status_row, &fit(text, cols - 4), draw::BRIGHT, cols - 2);
             }
             None => {
                 let text = match &self.config_file {
@@ -670,10 +682,17 @@ impl ConfigUi {
     /// The help topic on what is under the cursor: the setting selected,
     /// or the page, or the dialog open over it.
     pub(super) fn help_topic(&self) -> Option<&'static str> {
+        self.help_target().map(|(id, _)| id)
+    }
+
+    /// The help topic on what is under the cursor, and whether it is on a
+    /// page, where the window's keys change the page, rather than on a
+    /// dialog over it.
+    fn help_target(&self) -> Option<(&'static str, bool)> {
         if let Some((_, pick)) = &self.browser {
-            return Some(pick.help());
+            return Some((pick.help(), false));
         }
-        if self.manual.is_some() {
+        let dialog = if self.manual.is_some() {
             Some("manuals")
         } else if self.dialog.is_some() {
             Some("mount")
@@ -683,6 +702,8 @@ impl ConfigUi {
             Some("new-game")
         } else if self.autoexec.is_some() {
             Some("autoexec")
+        } else if self.pad_editor.is_some() {
+            Some("pad-buttons")
         } else if self.rooms.is_some() {
             Some("rooms")
         } else if self.scenes.is_some() {
@@ -692,14 +713,32 @@ impl ConfigUi {
         } else if self.almanac.is_some() {
             Some("almanac")
         } else {
-            self.page.help().or_else(|| self.item().map(Item::help))
+            None
+        };
+        match dialog {
+            Some(id) => Some((id, false)),
+            None => self.page.help().or_else(|| self.item().map(Item::help)).map(|id| (id, true)),
         }
+    }
+
+    /// Space's hint on the Mixer and Stats pages: run the program behind
+    /// the page, or pause it.
+    fn run_hint(&self) -> Option<(&'static str, &'static str, UiKey)> {
+        let what = if self.runs_on_page() { "Pause game" } else { "Run game" };
+        self.page_can_run().then_some(("Space", what, UiKey::Char(' ')))
     }
 
     /// F1: show the help on what is under the cursor, or close it.
     pub(super) fn toggle_help(&mut self) {
         if self.help.take().is_none() {
-            self.help = self.help_topic().and_then(help::topic).map(help::HelpView::new);
+            self.help = self.help_target().and_then(|(id, on_page)| {
+                let topic = help::topic(id)?;
+                Some(if on_page {
+                    help::HelpView::on_page(topic)
+                } else {
+                    help::HelpView::new(topic)
+                })
+            });
         }
     }
 
@@ -736,7 +775,7 @@ impl ConfigUi {
         let left = (g.cols - width) / 2;
         let right = left + width - 1;
         // As high as its text, up to the page's rows.
-        let lines = help::layout(help.body(), width - 4);
+        let lines = help::layout(&help.body(), width - 4);
         let top = content.start;
         let bottom = (top + lines.len() + 1).min(content.end - 1);
         for r in top..=bottom {
@@ -806,6 +845,8 @@ impl ConfigUi {
             vec![("Tab", "Next", Tab), ("Enter", "Create", Enter), ("Esc", "Cancel", Esc)]
         } else if self.autoexec.is_some() {
             vec![("F2", "Save", Save), ("Esc", "Cancel", Esc)]
+        } else if self.pad_editor.is_some() {
+            self.pad_editor_hints()
         } else if self.rooms.is_some() {
             self.room_hints()
         } else if self.scenes.is_some() {
@@ -825,7 +866,7 @@ impl ConfigUi {
                 ("Enter", "Load", Enter),
                 ("Ins", "Save", Insert),
                 ("Del", "Delete", Delete),
-                ("Tab", "Page", Tab),
+                (PAGE_KEYS, "Page", Tab),
                 ("Esc", "Close", Esc),
             ]
         } else if self.page == Page::Hotkeys && self.popup.is_none() {
@@ -844,8 +885,9 @@ impl ConfigUi {
             self.achievements_hints()
         } else if self.page == Page::Stats {
             let overlay = if self.overlay { "Hide overlay" } else { "Show overlay" };
-            let mut hints = vec![("Tab", "Page", Tab), ("Esc", "Close", Esc)];
+            let mut hints = vec![(PAGE_KEYS, "Page", Tab), ("Esc", "Close", Esc)];
             hints.extend(overlay_key.as_deref().map(|key| (key, overlay, Overlay)));
+            hints.extend(self.run_hint());
             hints
         } else if self.suggest.is_some() {
             vec![("Enter", "Add to games", Enter), ("Esc", "Not now", Esc)]
@@ -859,7 +901,7 @@ impl ConfigUi {
                 ("M", "Manuals", Char('m')),
                 ("P", "Pad", Char('p')),
                 ("R", "Reset", Char('r')),
-                ("Tab", "Page", Tab),
+                (PAGE_KEYS, "Page", Tab),
                 ("F2", "Save", Save),
                 ("Esc", "Close", Esc),
             ]
@@ -869,7 +911,7 @@ impl ConfigUi {
                 ("Enter", "Change", Enter),
                 ("Ins", mount, Insert),
                 ("Del", unmount, Delete),
-                ("Tab", "Page", Tab),
+                (PAGE_KEYS, "Page", Tab),
                 ("F2", "Save", Save),
                 ("Esc", "Close", Esc),
             ];
@@ -903,17 +945,25 @@ impl ConfigUi {
                 {
                     vec![("Enter", "Open", Enter)]
                 }
+                Some(Input::Link) if self.item() == Some(Item::PadButtons) => {
+                    vec![("Enter", "Open", Enter)]
+                }
                 Some(Input::Link) => vec![("Enter", "Edit", Enter)],
                 None => Vec::new(),
             };
             if self.item().is_some_and(|item| self.can_follow(item)) {
                 hints.insert(1, ("R", "Main value", Char('r')));
             }
-            hints.extend([("Tab", "Page", Tab), ("F2", "Save", Save), ("Esc", "Close", Esc)]);
+            hints.extend(self.run_hint());
+            hints.extend([(PAGE_KEYS, "Page", Tab), ("F2", "Save", Save), ("Esc", "Close", Esc)]);
             hints
         };
         // A rebind takes F1 as the key to bind.
-        if self.help.is_none() && self.help_topic().is_some() && !self.capturing_hotkey() {
+        if self.help.is_none()
+            && self.help_topic().is_some()
+            && !self.capturing_hotkey()
+            && !self.capturing_pad_keys()
+        {
             hints.push(("F1", "Help", Help));
         }
         fit_hints(&mut hints, g.cols - 4);

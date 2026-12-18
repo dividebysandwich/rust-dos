@@ -7,7 +7,7 @@ use crate::games::{GameEntry, NewGame};
 use crate::mount::MountSpec;
 use crate::sb::SbModel;
 use crate::timer::CpuSpeed;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::path::Path;
 
 fn drive_info(spec: &MountSpec) -> DriveInfo {
@@ -95,6 +95,13 @@ struct FakeHost {
     remembered: usize,
     /// Started with --no-config: no profiles can be made.
     no_config: bool,
+    /// The `[gamepad]` lines of every profile, and the lines saved to
+    /// each.
+    pad: Vec<(String, String)>,
+    pad_saves: Vec<(String, Vec<(String, String)>)>,
+    /// Saves and loads say "please wait" in a frame first, as the
+    /// desktop's do.
+    states_take_time: bool,
 }
 
 impl FakeHost {
@@ -148,6 +155,9 @@ impl FakeHost {
             remembered: 0,
             no_config: false,
             refreshed: 0,
+            pad: vec![],
+            pad_saves: vec![],
+            states_take_time: false,
         }
     }
 }
@@ -202,7 +212,8 @@ impl Host for FakeHost {
 
     fn apply(&mut self, settings: &Settings) -> Result<Option<String>, String> {
         self.applied.push(settings.clone());
-        if self.no_shaders && settings.shader != Shader::None {
+        let shades = settings.shader != Shader::None || settings.upscaler != Upscaler::None;
+        if self.no_shaders && shades {
             return Err("CRT shaders need OpenGL 3".to_string());
         }
         Ok(self.note.clone())
@@ -378,6 +389,10 @@ impl Host for FakeHost {
         true
     }
 
+    fn states_take_time(&self) -> bool {
+        self.states_take_time
+    }
+
     fn states(&self) -> Vec<SlotView> {
         self.states.clone()
     }
@@ -407,6 +422,16 @@ impl Host for FakeHost {
 
     fn autoexec(&self) -> Result<Vec<String>, String> {
         Ok(self.autoexec.clone())
+    }
+
+    fn game_pad(&self, _id: &str) -> Result<Vec<(String, String)>, String> {
+        Ok(self.pad.clone())
+    }
+
+    fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
+        self.pad_saves.push((id.to_string(), lines.to_vec()));
+        self.pad = lines.to_vec();
+        Ok(format!("/cfg/games/{}.conf", id).into())
     }
 
     fn save_autoexec(&mut self, lines: &[String]) -> Result<(), String> {
@@ -1345,12 +1370,9 @@ fn the_crt_shader_steps_through_the_looks() {
     use UiKey::*;
     ui.show_page(Page::Display);
     ui.row = ui.items().iter().position(|&i| i == Item::Shader).unwrap();
-    keys(&mut ui, &mut host, &[Right, Right, Right, Right, Right]);
+    keys(&mut ui, &mut host, &[Right, Right, Right, Right]);
     let looks: Vec<Shader> = host.applied.iter().map(|s| s.shader).collect();
-    assert_eq!(
-        looks,
-        [Shader::Scanlines, Shader::Aperture, Shader::Crt, Shader::Xbrz, Shader::None]
-    );
+    assert_eq!(looks, [Shader::Scanlines, Shader::Aperture, Shader::Crt, Shader::None]);
     assert_eq!(listed(&mut ui, &mut host), Shader::ALL.map(Shader::describe));
     pick(&mut ui, &mut host, "CRT");
     assert_eq!(host.applied.last().unwrap().shader, Shader::Crt);
@@ -1399,6 +1421,22 @@ fn the_crt_shader_steps_through_the_looks() {
     assert_eq!(ui.settings.shader, Shader::Scanlines);
     keys(&mut ui, &mut host, &[Save]);
     assert_eq!(host.saved.last().unwrap().shader, Shader::Scanlines);
+}
+
+#[test]
+fn the_upscaler_is_chosen_beside_the_crt_shader() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Display);
+    ui.row = ui.items().iter().position(|&i| i == Item::Upscaler).unwrap();
+    assert_eq!(ui.items()[ui.row + 1], Item::Shader);
+    assert_eq!(listed(&mut ui, &mut host), Upscaler::ALL.map(Upscaler::describe));
+    pick(&mut ui, &mut host, "xBRZ 2x");
+    ui.row += 1;
+    pick(&mut ui, &mut host, "CRT");
+    let applied = host.applied.last().unwrap();
+    assert_eq!((applied.upscaler, applied.shader), (Upscaler::Xbrz, Shader::Crt));
+    assert_eq!(Item::Upscaler.applies(), Applies::Now);
 }
 
 #[test]
@@ -1535,29 +1573,97 @@ fn the_mixer_page_switches_filters_and_effects() {
     assert_eq!(ui.item(), Some(Item::Chorus));
 }
 
+/// By default (`pause_in_settings=all`) the window pauses the program on
+/// every page, Mixer and Stats included, where a player felt exposed with
+/// it running; Space there runs it, and the page changing pauses it again.
 #[test]
-fn the_machine_plays_on_while_the_mixer_page_shows() {
-    let host = FakeHost::new();
+fn the_machine_waits_on_every_page_and_space_runs_it_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
     assert!(!ui.pauses_machine());
     ui.open(&Settings::default(), None, &host);
+    for page in PAGES {
+        ui.show_page(page);
+        assert!(ui.pauses_machine(), "{page:?}");
+    }
+    ui.show_page(Page::Mixer);
+    assert!(ui.previews_mixer(), "the Mixer page previews the sound while paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine() && !ui.previews_mixer(), "Space runs it");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "and pauses it again");
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "another page starts paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine());
+    ui.show_page(Page::Sound);
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "Space runs nothing on other pages");
+    ui.show_page(Page::Stats);
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "the window opening again starts paused");
+}
+
+/// `pause_in_settings=not_mixer_stats`, as `true` was before `all`: the
+/// Mixer and Stats pages run the program, and Space, or a gamepad's
+/// button for it, pauses it there.
+#[test]
+fn the_machine_plays_on_the_mixer_and_stats_pages_with_not_mixer_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    let pause_in_settings = PauseInSettings::NotMixerOrStats;
+    let settings = Settings { pause_in_settings, ..Settings::default() };
+    ui.open(&settings, None, &host);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Mixer);
-    assert!(!ui.pauses_machine());
+    assert!(!ui.pauses_machine() && !ui.previews_mixer());
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine() && ui.previews_mixer(), "Space pauses it");
     ui.show_page(Page::Sound);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Stats);
     assert!(!ui.pauses_machine(), "the Stats page shows it running");
+    ui.key(UiKey::RunGame, &mut host);
+    assert!(ui.pauses_machine(), "the pad's Space pauses it too");
 }
 
 #[test]
 fn the_machine_runs_on_with_pause_in_settings_off() {
-    let host = FakeHost::new();
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
-    let settings = Settings { pause_in_settings: false, ..Settings::default() };
+    let settings = Settings { pause_in_settings: PauseInSettings::Never, ..Settings::default() };
     ui.open(&settings, None, &host);
+    for page in [Page::Sound, Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        ui.key(UiKey::Char(' '), &mut host);
+        assert!(!ui.pauses_machine() && !ui.previews_mixer(), "{page:?}");
+    }
+}
+
+/// The hint names what Space does, and the status line says so while the
+/// program runs behind the page.
+#[test]
+fn space_s_hint_and_the_running_banner_show_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let space_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Char(' ')))).map(|h| h.width)
+    };
+    for page in [Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Run game".len()), "{page:?}");
+        ui.key(UiKey::Char(' '), &mut host);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Pause game".len()), "{page:?}");
+        assert!(ui.runs_on_page());
+    }
     ui.show_page(Page::Sound);
-    assert!(!ui.pauses_machine());
+    assert_eq!(space_hint(&mut ui, &mut frame), None);
 }
 
 #[test]
@@ -2257,6 +2363,7 @@ fn a_browser_gets_what_it_has() {
             Item::UiScale,
             Item::FpsCap,
             Item::Filter,
+            Item::Upscaler,
             Item::Shader,
             Item::Monochrome,
             Item::Composite,
@@ -2274,6 +2381,8 @@ fn a_browser_gets_what_it_has() {
     // The page records the canvas, into files of its own.
     ui.show_page(Page::Emulator);
     assert!(![Item::CaptureDir, Item::RecordUi, Item::RecordShader].iter().any(|i| ui.items().contains(i)));
+    // Its page maps no gamepad, and has no profile files to map one in.
+    assert!(!ui.items().contains(&Item::PadButtons));
 
     // Drives come from images the frontend picks, not a dialog of host paths.
     ui.show_page(Page::Drives);
@@ -2758,6 +2867,47 @@ fn the_states_page_saves_loads_and_empties_slots() {
     assert_eq!(ui.take_notice().as_deref(), Some("Loaded slot 4"));
 }
 
+/// A large state takes a while to save or load, which blocks: the page
+/// says "please wait" in a frame drawn before it starts, and the result
+/// after, so a player doesn't take the still picture for a hang.
+#[test]
+fn the_states_page_says_please_wait_in_a_frame_before_a_save_or_load() {
+    let mut host = FakeHost::new();
+    host.states_take_time = true;
+    let mut ui = opened(&host);
+    use UiKey::*;
+    ui.show_states(&host);
+    let mut frame = Frame::new(640, 400);
+    ui.key(Insert, &mut host);
+    assert_eq!(status(&ui), ("Saving, please wait", false));
+    ui.poll(&mut host);
+    assert!(host.states.is_empty(), "nothing saved before a frame shows the message");
+    ui.key(Down, &mut host);
+    assert_eq!(ui.row, 0, "keys wait too");
+    ui.draw(&mut frame);
+    assert!(host.states.is_empty());
+    ui.poll(&mut host);
+    assert_eq!(status(&ui), ("Saved to slot 1", false));
+    assert!(ui.states[0].header.is_some());
+    ui.key(Enter, &mut host);
+    assert_eq!(status(&ui), ("Loading, please wait", false));
+    ui.draw(&mut frame);
+    assert!(host.loaded.is_empty() && ui.is_open());
+    ui.poll(&mut host);
+    assert_eq!(host.loaded, [1]);
+    assert!(!ui.is_open());
+    assert_eq!(ui.take_notice().as_deref(), Some("Loaded slot 1"));
+    // Closed while it waits, the window drops it.
+    ui.open(&Settings::default(), None, &host);
+    ui.show_states(&host);
+    ui.key(Insert, &mut host);
+    ui.draw(&mut frame);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.poll(&mut host);
+    assert_eq!(host.states.len(), 1, "no second save");
+}
+
 #[test]
 fn the_emulator_page_edits_the_autoexec_commands() {
     let mut host = FakeHost::new();
@@ -3068,7 +3218,17 @@ fn the_room_this_instance_hosts_shows_who_is_in_it() {
 
 #[test]
 fn every_setting_page_and_dialog_has_help() {
-    let mut used = vec!["mount", "new-image", "new-game", "autoexec", "rooms", "vr-scenes", "manuals"];
+    // The window's keys follow every page's help.
+    let mut used = vec![
+        "mount",
+        "new-image",
+        "new-game",
+        "autoexec",
+        "rooms",
+        "vr-scenes",
+        "manuals",
+        "window-keys",
+    ];
     for page in PAGES {
         used.extend(page.help());
         for &item in page.items() {
@@ -3148,7 +3308,17 @@ fn f1_shows_help_on_pages_and_dialogs() {
     };
     ui.show_page(Page::Drives);
     assert_eq!(topic(&mut ui, &mut host), Some("drives"));
+    // A page's help ends with the window's keys; a dialog's, whose Tab
+    // goes to its next field, doesn't.
+    let keys_shown = |ui: &mut ConfigUi, host: &mut FakeHost| {
+        ui.key(UiKey::Help, host);
+        let shown = ui.help.as_ref().unwrap().body().contains("**Ctrl+Left**");
+        ui.key(UiKey::Esc, host);
+        shown
+    };
+    assert!(keys_shown(&mut ui, &mut host), "the Drives page's help");
     ui.key(UiKey::Insert, &mut host);
+    assert!(!keys_shown(&mut ui, &mut host), "the mount dialog's help");
     assert!(ui.dialog.is_some());
     assert_eq!(topic(&mut ui, &mut host), Some("mount"));
     assert!(ui.dialog.is_some(), "Esc closed the help, not the dialog");
@@ -4463,4 +4633,248 @@ fn r_takes_out_a_line_whose_main_value_the_game_can_t_have() {
     assert!(!status(&ui).1, "{:?}", status(&ui));
     ui.key(UiKey::Save, &mut host);
     assert_eq!(host.inherited.last().unwrap(), &[MEMSIZE]);
+}
+
+/// The Games page with the profile `keen`, whose `[gamepad]` has `lines`.
+fn pad_game(lines: &[(&str, &str)]) -> (ConfigUi, FakeHost) {
+    let mut host = FakeHost::new();
+    host.games.push(GameEntry { id: "keen".into(), name: "Keen".into(), command: "KEEN".into() });
+    host.pad = lines.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    (ui, host)
+}
+
+/// The editor's value of the input `key`.
+fn pad_value<'a>(ui: &'a ConfigUi, key: &str) -> Option<&'a str> {
+    ui.pad_editor.as_ref().expect("the editor is open").value(key)
+}
+
+/// Select the editor's row of the input `key`.
+fn pad_row(ui: &mut ConfigUi, host: &mut FakeHost, key: &str) {
+    let at = crate::padmap::INPUTS.iter().position(|i| *i == key).unwrap();
+    ui.key(UiKey::Home, host);
+    for _ in 0..at {
+        ui.key(UiKey::Down, host);
+    }
+}
+
+/// The PC key `name` pressed while the editor takes keys.
+fn press_pc_key(ui: &mut ConfigUi, name: &str) {
+    let key = crate::keyboard::lookup(name).unwrap();
+    ui.pad_key_pressed(key.scan, key.extended);
+}
+
+#[test]
+fn the_pad_editor_binds_the_keys_pressed() {
+    let (mut ui, mut host) = pad_game(&[("x", "space Jump"), ("padmousespeed", "150")]);
+    use UiKey::*;
+    // P opens the editor on the game's [gamepad] lines.
+    keys(&mut ui, &mut host, &[Char('p')]);
+    assert_eq!(pad_value(&ui, "x"), Some("space Jump"));
+    pad_row(&mut ui, &mut host, "x");
+    // Enter waits for keys: the front end hands them over, Enter too.
+    ui.key(Enter, &mut host);
+    assert!(ui.capturing_pad_keys());
+    ui.draw(&mut Frame::new(640, 400));
+    for name in ["leftctrl", "f10", "enter"] {
+        press_pc_key(&mut ui, name);
+    }
+    assert!(!ui.capturing_pad_keys());
+    assert_eq!(pad_value(&ui, "x"), Some("leftctrl+f10 Jump"), "the words stay");
+    // Esc in the middle leaves the binding as it was.
+    keys(&mut ui, &mut host, &[Enter]);
+    press_pc_key(&mut ui, "a");
+    press_pc_key(&mut ui, "escape");
+    assert_eq!(pad_value(&ui, "x"), Some("leftctrl+f10 Jump"));
+    // F2 writes every line, the ones the editor has no row for too.
+    keys(&mut ui, &mut host, &[Save]);
+    let lines = vec![
+        ("x".to_string(), "leftctrl+f10 Jump".to_string()),
+        ("padmousespeed".to_string(), "150".to_string()),
+    ];
+    assert_eq!(host.pad_saves, vec![("keen".to_string(), lines)]);
+    assert!(!status(&ui).1, "{:?}", status(&ui));
+}
+
+/// Only Enter and Esc end the keys taken, as the row asks. A fourth key
+/// that ended them left Enter, pressed after it as asked, to wait for keys
+/// again; and the text the key typed reached the rows, where an R typed by
+/// another layout's key restored the whole mapping.
+#[test]
+fn enter_binds_up_to_four_keys_and_a_fifth_is_refused() {
+    let (mut ui, mut host) = pad_game(&[("b", "leftctrl Fire")]);
+    use UiKey::*;
+    keys(&mut ui, &mut host, &[Char('p'), Enter]);
+    for name in ["q", "w", "e", "o"] {
+        press_pc_key(&mut ui, name);
+    }
+    assert!(ui.capturing_pad_keys());
+    // The text the last key types, an R on a Dvorak keyboard, goes to
+    // the keys taken, which drop it.
+    ui.text("r", &mut host);
+    press_pc_key(&mut ui, "t");
+    assert!(ui.capturing_pad_keys());
+    assert!(status(&ui).1, "a fifth key is refused: {:?}", status(&ui));
+    press_pc_key(&mut ui, "enter");
+    assert!(!ui.capturing_pad_keys());
+    assert_eq!(pad_value(&ui, "up"), Some("q+w+e+o"));
+}
+
+#[test]
+fn the_pad_picks_actions_from_a_list() {
+    let (mut ui, mut host) = pad_game(&[]);
+    use UiKey::*;
+    keys(&mut ui, &mut host, &[Char('p')]);
+    pad_row(&mut ui, &mut host, "a");
+    // The pad's Enter lists the actions, as it has no keys to press.
+    ui.pad_key(Enter, &mut host);
+    assert!(!ui.capturing_pad_keys());
+    ui.draw(&mut Frame::new(640, 400));
+    // A letter finds the next name with it: J the joystick's.
+    keys(&mut ui, &mut host, &[Char('j')]);
+    ui.pad_key(Enter, &mut host);
+    assert_eq!(pad_value(&ui, "a"), Some("joy_up"));
+    // Right adds one to what it has.
+    ui.pad_key(Enter, &mut host);
+    keys(&mut ui, &mut host, &[Char('j'), Char('j'), Char('j'), Char('j'), Char('j')]);
+    ui.pad_key(Right, &mut host);
+    ui.pad_key(Esc, &mut host);
+    assert_eq!(pad_value(&ui, "a"), Some("joy_up+joy_button1"));
+    // The list's first rows type the words and clear the row.
+    ui.pad_key(Enter, &mut host);
+    keys(&mut ui, &mut host, &[Home, Down, Enter, Char('U'), Char('p'), Enter]);
+    assert_eq!(pad_value(&ui, "a"), Some("joy_up+joy_button1 Up"));
+    ui.pad_key(Enter, &mut host);
+    keys(&mut ui, &mut host, &[Home, Enter]);
+    assert_eq!(pad_value(&ui, "a"), None);
+}
+
+#[test]
+fn the_pad_editor_clears_and_restores_rows() {
+    let (mut ui, mut host) = pad_game(&[("start", "enter Menu"), ("x", "space Jump")]);
+    use UiKey::*;
+    keys(&mut ui, &mut host, &[Char('p')]);
+    pad_row(&mut ui, &mut host, "start");
+    keys(&mut ui, &mut host, &[Delete]);
+    assert_eq!(pad_value(&ui, "start"), None);
+    // Esc with a change asks first.
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.pad_editor.is_some() && status(&ui).1);
+    // R takes the profile's mapping back, and Esc then leaves at once.
+    keys(&mut ui, &mut host, &[Char('r')]);
+    assert_eq!(pad_value(&ui, "start"), Some("enter Menu"));
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.pad_editor.is_none());
+    // A row cleared and saved goes from the lines.
+    keys(&mut ui, &mut host, &[Char('p')]);
+    pad_row(&mut ui, &mut host, "start");
+    keys(&mut ui, &mut host, &[Delete, Save]);
+    assert_eq!(host.pad_saves.last().unwrap().1, vec![("x".to_string(), "space Jump".to_string())]);
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.pad_editor.is_none(), "nothing left unsaved");
+}
+
+#[test]
+fn a_pad_button_pressed_finds_its_row() {
+    let (mut ui, mut host) = pad_game(&[]);
+    let bit = |name| crate::padmap::input_bit(name).unwrap();
+    // Opened by the keyboard, the editor has the pad's presses.
+    keys(&mut ui, &mut host, &[UiKey::Char('p')]);
+    assert!(ui.pad_inputs(bit("start")));
+    assert_eq!(ui.pad_editor.as_ref().unwrap().row, 15);
+    ui.pad_inputs(0);
+    assert!(ui.pad_inputs(bit("r3")));
+    assert_eq!(ui.pad_editor.as_ref().unwrap().row, 13);
+    // F turns it off: the pad moves through the window again.
+    keys(&mut ui, &mut host, &[UiKey::Char('f')]);
+    assert!(!ui.pad_inputs(bit("x")));
+    assert_eq!(ui.pad_editor.as_ref().unwrap().row, 13);
+}
+
+#[test]
+fn the_emulator_page_maps_the_game_playing() {
+    let (mut ui, mut host) = pad_game(&[("b", "leftctrl Fire")]);
+    let row = |ui: &ConfigUi| ui.items().iter().position(|&i| i == Item::PadButtons).unwrap();
+    // No game plays: a profile is made first, and the editor opens on it.
+    ui.show_page(Page::Emulator);
+    let at = row(&ui);
+    ui.select(at);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.game_dialog.as_ref().is_some_and(|d| d.for_pad));
+    keys(&mut ui, &mut host, &[UiKey::Char('Z'), UiKey::Tab, UiKey::Tab]);
+    for c in "ZAP".chars() {
+        ui.key(UiKey::Char(c), &mut host);
+    }
+    keys(&mut ui, &mut host, &[UiKey::Enter]);
+    assert_eq!(ui.pad_editor.as_ref().map(|e| e.id.as_str()), Some("z"));
+    keys(&mut ui, &mut host, &[UiKey::Esc]);
+    // With a game playing, the editor opens on its mapping; opened with
+    // the pad, the pad moves through it.
+    host.launched.push("keen".into());
+    ui.refresh_games(&host);
+    ui.pad_key(UiKey::Enter, &mut host);
+    let editor = ui.pad_editor.as_ref().expect("the editor");
+    assert_eq!((editor.id.as_str(), editor.finding), ("keen", false));
+    assert_eq!(pad_value(&ui, "b"), Some("leftctrl Fire"));
+}
+
+#[test]
+fn the_editor_names_keys_as_a_mapping_writes_them() {
+    use crate::keyboard::key_name;
+    assert_eq!(key_name(0x1D, false), Some("leftctrl"));
+    assert_eq!(key_name(0x1D, true), Some("rightctrl"));
+    assert_eq!(key_name(0x01, false), Some("escape"));
+    assert_eq!(key_name(0x1C, true), Some("kpenter"));
+    assert_eq!(key_name(0x48, true), Some("up"));
+    assert_eq!(key_name(0x48, false), Some("kp8"));
+    for name in crate::keyboard::key_names() {
+        assert!(crate::padmap::is_action(name), "{}", name);
+    }
+    for (name, _) in crate::padmap::OTHER_ACTIONS {
+        assert!(crate::padmap::is_action(name), "{}", name);
+    }
+}
+
+/// Ctrl+Left and Right (or Ctrl+Page Up and Down) change the page from
+/// any row of it, while Left and Right go on changing the value; a
+/// dialog's fields leave them alone.
+#[test]
+fn ctrl_left_and_right_change_the_page_and_left_and_right_the_value() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let at = PAGES.iter().position(|&p| p == Page::Sound).unwrap();
+    ui.key(UiKey::NextPage, &mut host);
+    assert_eq!(ui.page, PAGES[at + 1]);
+    ui.key(UiKey::PrevPage, &mut host);
+    ui.key(UiKey::PrevPage, &mut host);
+    assert_eq!(ui.page, PAGES[at - 1]);
+    ui.show_page(PAGES[0]);
+    ui.key(UiKey::PrevPage, &mut host);
+    assert_eq!(ui.page, PAGES[PAGES.len() - 1], "round from the first page to the last");
+
+    ui.show_page(Page::Drives);
+    ui.key(UiKey::Insert, &mut host);
+    assert!(ui.dialog.is_some());
+    ui.key(UiKey::NextPage, &mut host);
+    assert_eq!((ui.page, ui.dialog.is_some()), (Page::Drives, true), "a dialog keeps its page");
+}
+
+/// The hint says Shift+Tab goes back where there is room for it, and
+/// gives it up first, before any other hint, on a crowded page.
+#[test]
+fn the_page_hint_names_shift_tab_where_it_fits() {
+    let host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let tab_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        // The last: the tabs' row may have a ► for Tab too.
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Tab))).map(|h| h.width)
+    };
+    ui.show_page(Page::Sound);
+    assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab/Shift+Tab Page".len()));
+    ui.show_page(Page::Games);
+    assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab Page".len()));
 }

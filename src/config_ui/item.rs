@@ -113,6 +113,8 @@ pub(super) enum Item {
     Vfx1Steer,
     Vfx1StereoBios,
     Filter,
+    /// What scales the native picture 2x first.
+    Upscaler,
     Shader,
     /// How far the CRT look's tube bends and how much it glows, shown
     /// with that look.
@@ -281,6 +283,8 @@ pub(super) enum Item {
     /// its right stick is the mouse while it is keys.
     PadMode,
     PadMouse,
+    /// The game playing's gamepad mapping (pad_editor.rs).
+    PadButtons,
     /// The mixer's filters and effects.
     SpeakerFilter,
     SbFilter,
@@ -392,6 +396,7 @@ impl Item {
             Vfx1Steer => "  Head turns steer",
             Vfx1StereoBios => "  Shutter glasses' 3D BIOS",
             Filter => "Scaling filter",
+            Upscaler => "Pixel art upscaler",
             Shader => "CRT shader",
             CrtCurvature => "  Curvature",
             CrtGlow => "  Glow",
@@ -499,6 +504,7 @@ impl Item {
             Deadzone => "  Deadzone",
             PadMode => "Gamepad",
             PadMouse => "  Right stick as mouse",
+            PadButtons => "Map the gamepad's buttons...",
             SpeakerFilter => "PC speaker filter",
             SbFilter => "Sound Blaster filter",
             SbCoupling => "Sound Blaster coupling",
@@ -611,6 +617,10 @@ impl Item {
             Item::PadMenuHold => frontend.window,
             Item::PortableMode => frontend.window && frontend.host_files,
             Item::PadKeyboardHold => frontend.osk,
+            // A mapping is written into a profile's file; the browser's
+            // profiles aren't files, and its page maps no gamepad. There
+            // the row would make a profile and then fail to open it.
+            Item::PadButtons => frontend.host_files,
             // The frontend's own sound output has its own buffers.
             Item::AudioBlocksize | Item::AudioPrebuffer => frontend.window,
             // The browser has no sockets for a LAN.
@@ -729,8 +739,8 @@ impl Item {
     pub(super) fn applies(self) -> Applies {
         use Item::*;
         match self {
-            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Shader | CrtCurvature
-            | CrtGlow | Composite | CompositeEra => Applies::Now,
+            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Upscaler | Shader
+            | CrtCurvature | CrtGlow | Composite | CompositeEra => Applies::Now,
             Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
             | Win32SetupList
@@ -747,6 +757,7 @@ impl Item {
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
             // Read as a game starts.
             KnownGoodNotice => Applies::Now,
+            PadButtons => Applies::Now,
             Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
             VrMode | VrQuality | VrAmbientOcclusion | VrMsaa | VrScene | VrControllers | VrSpatialAudio | VrScreenFit | VrScreenGlow
             | VrCenter | VrSceneScale | VrSeat(_) | VrSeatTurn | VrKeyboard | VrMarkKeyboard | VrResolution | VrRefresh => Applies::Now,
@@ -777,7 +788,7 @@ impl Item {
             Item::SoundFont | Item::Mt32Roms | Item::Awe32Rom | Item::Sc55Roms | Item::VrScene => Input::File,
             Item::VeriteRom => Input::File,
             Item::PortableMode | Item::AlmanacFetch | Item::AlmanacReport => Input::Link,
-            Item::Autoexec | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
+            Item::Autoexec | Item::PadButtons | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
             | Item::VrMarkKeyboard => {
                 Input::Link
             }
@@ -871,6 +882,7 @@ impl Item {
                 crate::config::Filter::Linear => "linear (smooth)",
             }
             .to_string(),
+            Upscaler => s.upscaler.describe().to_string(),
             Shader => s.shader.describe().to_string(),
             CrtCurvature => percent_bar(s.crt.curvature, MAX_AMOUNT),
             CrtGlow => percent_bar(s.crt.glow, MAX_AMOUNT),
@@ -1009,7 +1021,12 @@ impl Item {
             MouseMenuHold => on_off(s.mouse_menu_hold),
             PadMenuHold => on_off(s.pad_menu_hold),
             PadKeyboardHold => on_off(s.pad_keyboard_hold),
-            PauseInSettings => on_off(s.pause_in_settings),
+            PauseInSettings => match s.pause_in_settings {
+                crate::config::PauseInSettings::All => "on every page",
+                crate::config::PauseInSettings::NotMixerOrStats => "not on Mixer and Stats",
+                crate::config::PauseInSettings::Never => "off",
+            }
+            .to_string(),
             ShellSuggestions => on_off(s.shell.autosuggest),
             ShellColors => on_off(s.shell.colors),
             SaveShellHistory => on_off(s.shell.save_history),
@@ -1133,7 +1150,7 @@ impl Item {
             TandySound => s.sound.tandy.describe().to_string(),
             Pit2GateAtStart => on_off(s.sound.pit2_gate_at_start),
             Cms => on_off(s.sound.cms),
-            Autoexec | Rooms | Phonebook => String::new(),
+            Autoexec | PadButtons | Rooms | Phonebook => String::new(),
             Ipx => match s.network.ipx {
                 crate::net::IpxMode::Auto => "auto (with LAN HOST or JOIN)",
                 crate::net::IpxMode::On => "on",

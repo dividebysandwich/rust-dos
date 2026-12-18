@@ -57,6 +57,7 @@ mod win32_opengl_tests;
 mod win32_palette_tests;
 mod win32_remove_directory_tests;
 mod win32_screen_tests;
+mod win32_shdocvw_tests;
 mod win32_shell_tests;
 mod win32_show_erase_tests;
 mod win32_shims_tests;

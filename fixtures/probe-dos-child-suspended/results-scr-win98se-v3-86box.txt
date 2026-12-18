@@ -1,0 +1,413 @@
+GetVersion C0000A04
+        0 ms: WM_SIZE 00000000 01E00280
+      220 ms: WM_SHOWWINDOW 00000001 00000000
+      495 ms: WM_QUERYNEWPALETTE 00000000 00000000
+      538 ms: WM_ACTIVATEAPP 00000001 FFFE953F
+      560 ms: WM_NCACTIVATE 00000001 00000000
+      642 ms: WM_ACTIVATE 00000001 00000000
+      746 ms: WM_SETFOCUS 00000000 00000000
+      870 ms: WM_NCACTIVATE 00000000 00000000
+      964 ms: WM_ACTIVATE 00000000 00000000
+     1010 ms: WM_ACTIVATEAPP 00000000 FFFEB7EF
+     1051 ms: WM_KILLFOCUS 00000000 00000000
+DirectDraw
+  DirectDrawCreate 00000000
+     4058 ms: WM_QUERYNEWPALETTE 00000000 00000000
+     4076 ms: WM_ACTIVATEAPP 00000001 00000000
+     4104 ms: WM_NCACTIVATE 00000001 00000000
+     4131 ms: WM_ACTIVATE 00000001 00000000
+     4184 ms: WM_SETFOCUS 00000000 00000000
+  SetCooperativeLevel 00000000
+     4275 ms: WM_DISPLAYCHANGE 00000010 01E00280
+  SetDisplayMode 00000000
+  primary 00000000
+  back buffer 00000000
+  off-screen surface in video memory 00000000
+     4472 ms: WM_NCACTIVATE 00000001 00000000
+  before: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 00000000, back 00000000, plain 00000000
+    Lock of the back buffer 00000000
+    color fill of the back buffer 00000000
+    Flip 00000000
+  before: screen 640x480x16, foreground ours, not minimized, files 00, IsLost primary 00000000 plain 00000000
+  case A: CreateProcessA("C:\DSP\DSPW.COM A", flags 00000020)
+     1031 ms: WM_NCACTIVATE 00000000 00000000
+     1086 ms: WM_ACTIVATE 00000000 00000000
+     1171 ms: WM_DISPLAYCHANGE 00000008 01E00280
+     1331 ms: WM_KILLFOCUS 00000000 00000000
+     1981 ms: WM_SIZE 00000001 00000000
+     2077 ms: WM_ACTIVATEAPP 00000000 FFFD277F
+     2115 ms: WM_QUERYNEWPALETTE 00000000 00000000
+     2140 ms: WM_NCACTIVATE 00200001 00000000
+     2167 ms: WM_ACTIVATE 00200001 00000000
+     2193 ms: screen 640x480x8, foreground ours, minimized, files 11, IsLost primary 887601C2 plain 887601C2
+     2228 ms: the DOS program ended
+  after SetForegroundWindow: screen 640x480x8, foreground ours, minimized, files 11, IsLost primary 887601C2 plain 887601C2
+  after: GetDisplayMode 00000000, 640x480 at 8 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  ShowWindow(SW_RESTORE) and SetForegroundWindow
+      283 ms: WM_SIZE 00000000 01E00280
+      293 ms: WM_SETFOCUS 00000000 00000000
+      310 ms: WM_ACTIVATE 00000001 00000000
+      348 ms: WM_DISPLAYCHANGE 00000010 01E00280
+      389 ms: WM_ACTIVATEAPP 00000001 FFFE8F27
+  then: screen 640x480x16, foreground ours, not minimized, files 11, IsLost primary 887601C2 plain 887601C2
+  after the window's restore: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  Restore: primary 00000000, plain 00000000
+  after Restore: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 00000000, back 00000000, plain 00000000
+    Lock of the back buffer 00000000
+    color fill of the back buffer 00000000
+    Flip 00000000
+  before: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 00000000, back 00000000, plain 00000000
+    Lock of the back buffer 00000000
+    color fill of the back buffer 00000000
+    Flip 00000000
+  before: screen 640x480x16, foreground ours, not minimized, files 00, IsLost primary 00000000 plain 00000000
+  case B: CreateProcessA("C:\DSP\DSPW.COM B", flags 0000002C)
+      122 ms: WM_NCACTIVATE 00000000 00000000
+      162 ms: WM_ACTIVATE 00000000 00000000
+      227 ms: WM_DISPLAYCHANGE 00000008 01E00280
+      382 ms: WM_KILLFOCUS 00000000 00000000
+      767 ms: WM_SIZE 00000001 00000000
+      932 ms: WM_ACTIVATEAPP 00000000 FFFD2683
+      998 ms: screen 640x480x8, foreground another, minimized, files 10, IsLost primary 887601C2 plain 887601C2
+     2007 ms: WM_QUERYNEWPALETTE 00000000 00000000
+     2016 ms: WM_NCACTIVATE 00200001 00000000
+     2050 ms: WM_ACTIVATE 00200001 00000000
+     2068 ms: screen 640x480x8, foreground ours, minimized, files 11, IsLost primary 887601C2 plain 887601C2
+     2085 ms: the DOS program ended
+  after SetForegroundWindow: screen 640x480x8, foreground ours, minimized, files 11, IsLost primary 887601C2 plain 887601C2
+  after: GetDisplayMode 00000000, 640x480 at 8 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  ShowWindow(SW_RESTORE) and SetForegroundWindow
+      280 ms: WM_SIZE 00000000 01E00280
+      289 ms: WM_SETFOCUS 00000000 00000000
+      306 ms: WM_ACTIVATE 00000001 00000000
+      345 ms: WM_DISPLAYCHANGE 00000010 01E00280
+      385 ms: WM_ACTIVATEAPP 00000001 FFFE8F27
+  then: screen 640x480x16, foreground ours, not minimized, files 11, IsLost primary 887601C2 plain 887601C2
+  after the window's restore: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  Restore: primary 00000000, plain 00000000
+  after Restore: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 00000000, back 00000000, plain 00000000
+    Lock of the back buffer 00000000
+    color fill of the back buffer 00000000
+    Flip 00000000
+     1570 ms: WM_DISPLAYCHANGE 00000008 01E00280
+     2920 ms: WM_DISPLAYCHANGE 00000010 01E00280
+     3000 ms: WM_DISPLAYCHANGE 00000020 01E00280
+     3096 ms: WM_DISPLAYCHANGE 00000008 01E00280
+Direct3DCreate8 00410080
+Direct3D 8, full screen
+     3630 ms: WM_DISPLAYCHANGE 00000010 01E00280
+  CreateDevice 00000000
+  before: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 8876086C
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  before: screen 640x480x16, foreground ours, not minimized, files 00, TestCooperativeLevel 00000000
+  case C: CreateProcessA("C:\DSP\DSPW.COM C", flags 00000020)
+      153 ms: WM_NCACTIVATE 00000000 00000000
+      162 ms: WM_ACTIVATE 00000000 00000000
+      203 ms: WM_DISPLAYCHANGE 00000008 01E00280
+      782 ms: WM_ACTIVATEAPP 00000000 FFFD4DA7
+      833 ms: screen 640x480x8, foreground another, minimized, files 10, TestCooperativeLevel 88760868
+     2068 ms: WM_QUERYNEWPALETTE 00000000 00000000
+     2077 ms: WM_NCACTIVATE 00200001 00000000
+     2095 ms: WM_ACTIVATE 00200001 00000000
+     2112 ms: screen 640x480x8, foreground ours, minimized, files 11, TestCooperativeLevel 88760868
+     2129 ms: the DOS program ended
+  after SetForegroundWindow: screen 640x480x8, foreground ours, minimized, files 11, TestCooperativeLevel 88760868
+  after: TestCooperativeLevel 88760868
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 88760868
+    ValidateDevice 88760827 (0 passes)
+    Present 88760868
+    then TestCooperativeLevel 88760868, Clear 00000000, Present 88760868
+  ShowWindow(SW_RESTORE) and SetForegroundWindow
+      276 ms: WM_SIZE 00000000 01E00280
+      285 ms: WM_SETFOCUS 00000000 00000000
+      302 ms: WM_ACTIVATE 00000001 00000000
+      341 ms: WM_DISPLAYCHANGE 00000010 01E00280
+      381 ms: WM_ACTIVATEAPP 00000001 FFFE8F27
+  then: screen 640x480x16, foreground ours, not minimized, files 11, TestCooperativeLevel 88760869
+  after the window's restore: TestCooperativeLevel 88760869
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 88760868
+    ValidateDevice 88760827 (0 passes)
+    Present 88760868
+    then TestCooperativeLevel 88760869, Clear 00000000, Present 88760868
+  Reset 00000000
+  after Reset: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 8876086C
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  before: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  before: screen 640x480x16, foreground ours, not minimized, files 00, TestCooperativeLevel 00000000
+  case D: CreateProcessA("C:\DSP\DSPW.COM D", flags 0000002C)
+      121 ms: WM_NCACTIVATE 00000000 00000000
+      130 ms: WM_ACTIVATE 00000000 00000000
+      171 ms: WM_DISPLAYCHANGE 00000008 01E00280
+     1861 ms: WM_ACTIVATEAPP 00000000 FFFD222F
+     1921 ms: screen 640x480x8, foreground another, minimized, files 10, TestCooperativeLevel 88760868
+     2046 ms: WM_QUERYNEWPALETTE 00000000 00000000
+     2055 ms: WM_NCACTIVATE 00200001 00000000
+     2072 ms: WM_ACTIVATE 00200001 00000000
+     2090 ms: screen 640x480x8, foreground ours, minimized, files 11, TestCooperativeLevel 88760868
+     2107 ms: the DOS program ended
+  after SetForegroundWindow: screen 640x480x8, foreground ours, minimized, files 11, TestCooperativeLevel 88760868
+  after: TestCooperativeLevel 88760868
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 88760868
+    ValidateDevice 88760827 (0 passes)
+    Present 88760868
+    then TestCooperativeLevel 88760868, Clear 00000000, Present 88760868
+  ShowWindow(SW_RESTORE) and SetForegroundWindow
+      276 ms: WM_SIZE 00000000 01E00280
+      285 ms: WM_SETFOCUS 00000000 00000000
+      302 ms: WM_ACTIVATE 00000001 00000000
+      341 ms: WM_DISPLAYCHANGE 00000010 01E00280
+      382 ms: WM_ACTIVATEAPP 00000001 FFFE8F27
+  then: screen 640x480x16, foreground ours, not minimized, files 11, TestCooperativeLevel 88760869
+  after the window's restore: TestCooperativeLevel 88760869
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 88760868
+    ValidateDevice 88760827 (0 passes)
+    Present 88760868
+    then TestCooperativeLevel 88760869, Clear 00000000, Present 88760868
+  Reset 00000000
+  after Reset: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 8876086C
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+     2201 ms: WM_NCACTIVATE 00000000 00000000
+     2211 ms: WM_ACTIVATE 00000000 00000000
+     2229 ms: WM_ACTIVATEAPP 00000000 FFFE7FAF
+     2246 ms: WM_KILLFOCUS 00000000 00000000
+ChangeDisplaySettings to 800x600x16: 0
+     2314 ms: WM_SHOWWINDOW 00000001 00000000
+     2362 ms: WM_ACTIVATEAPP 00000001 FFFE7FAF
+     2371 ms: WM_NCACTIVATE 00000001 00000000
+     2388 ms: WM_ACTIVATE 00000001 00000000
+     2406 ms: WM_SETFOCUS 00000000 00000000
+     2424 ms: WM_SIZE 00000000 01ED028C
+Direct3D 8, windowed
+  the desktop: 00000000, 800x600 format 23
+  CreateDevice 00000000
+  before: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 8876086C
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  before: screen 800x600x16, foreground ours, not minimized, files 00, TestCooperativeLevel 00000000
+  case E: CreateProcessA("C:\DSP\DSPW.COM E", flags 00000020)
+      129 ms: WM_NCACTIVATE 00000000 00000000
+      149 ms: WM_ACTIVATE 00000000 00000000
+      189 ms: WM_ACTIVATEAPP 00000000 FFFD2227
+      209 ms: WM_KILLFOCUS 00000000 00000000
+      254 ms: screen 800x600x16, foreground another, not minimized, files 10, TestCooperativeLevel 00000000
+     2099 ms: WM_ACTIVATEAPP 00000001 00000000
+     2108 ms: WM_NCACTIVATE 00000001 00000000
+     2125 ms: WM_ACTIVATE 00000001 00000000
+     2143 ms: WM_SETFOCUS 00000000 00000000
+     2161 ms: screen 800x600x16, foreground ours, not minimized, files 11, TestCooperativeLevel 00000000
+     2178 ms: the DOS program ended
+  after SetForegroundWindow: screen 800x600x16, foreground ours, not minimized, files 11, TestCooperativeLevel 00000000
+  after: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  ShowWindow(SW_RESTORE) and SetForegroundWindow
+  then: screen 800x600x16, foreground ours, not minimized, files 11, TestCooperativeLevel 00000000
+  after the window's restore: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  Reset 00000000
+  after Reset: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 8876086C
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  before: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  before: screen 800x600x16, foreground ours, not minimized, files 00, TestCooperativeLevel 00000000
+  case F: CreateProcessA("C:\DSP\DSPW.COM F", flags 0000002C)
+      124 ms: WM_NCACTIVATE 00000000 00000000
+      159 ms: WM_ACTIVATE 00000000 00000000
+      184 ms: WM_ACTIVATEAPP 00000000 FFFD2227
+      214 ms: WM_KILLFOCUS 00000000 00000000
+      264 ms: screen 800x600x16, foreground another, not minimized, files 10, TestCooperativeLevel 00000000
+     2146 ms: WM_ACTIVATEAPP 00000001 00000000
+     2165 ms: WM_NCACTIVATE 00000001 00000000
+     2182 ms: WM_ACTIVATE 00000001 00000000
+     2200 ms: WM_SETFOCUS 00000000 00000000
+     2218 ms: screen 800x600x16, foreground ours, not minimized, files 11, TestCooperativeLevel 00000000
+     2235 ms: the DOS program ended
+  after SetForegroundWindow: screen 800x600x16, foreground ours, not minimized, files 11, TestCooperativeLevel 00000000
+  after: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  ShowWindow(SW_RESTORE) and SetForegroundWindow
+  then: screen 800x600x16, foreground ours, not minimized, files 11, TestCooperativeLevel 00000000
+  after the window's restore: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+  Reset 00000000
+  after Reset: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 8876086C
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+ChangeDisplaySettings to 640x480x16 with a windowed device
+       46 ms: WM_DISPLAYCHANGE 00000010 01E00280
+  ChangeDisplaySettings 0
+  after it: TestCooperativeLevel 88760869
+    Clear 00000000
+    BeginScene 00000000, EndScene 00000000
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 8876086C
+    CopyRects of the back buffer 88760868
+    ValidateDevice 88760827 (0 passes)
+    Present 88760868
+    then TestCooperativeLevel 88760869, Clear 00000000, Present 88760868
+  Reset 00000000
+  after Reset: TestCooperativeLevel 00000000
+    Clear 00000000
+    BeginScene 00000000, EndScene 8876086C
+    GetBackBuffer 00000000
+    LockRect of the back buffer 00000000
+    CreateImageSurface 00000000
+    GetFrontBuffer 00000000
+    CopyRects of the back buffer 00000000
+    ValidateDevice 00000000 (0 passes)
+    Present 00000000
+    then TestCooperativeLevel 00000000, Clear 00000000, Present 00000000
+     1869 ms: WM_DISPLAYCHANGE 00000008 01E00280
+done

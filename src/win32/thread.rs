@@ -607,6 +607,11 @@ fn next_turn(cpu: &mut Cpu, running: At, ctx: Context) -> bool {
     false
 }
 
+/// Whether a thread of a program can run (`next_ready`).
+pub fn any_ready(win32: &Win32) -> bool {
+    next_ready(win32, None).is_some()
+}
+
 /// The next thread after `after` in turn that can run, if one can: the
 /// threads of all processes, in order.
 fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {
@@ -792,12 +797,15 @@ fn idle(cpu: &mut Cpu) {
     cpu.bus.win32.turn_due = None;
 }
 
-/// The idle loop's trap: a thread that can run does, or time passes to
-/// the next interrupt.
+/// The idle loop's trap: a thread that can run does, or else a DOS
+/// program that waits for that starts (dosvm.rs), or time passes to the
+/// next interrupt.
 pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
     match next_ready(&cpu.bus.win32, None) {
         Some(at) => enter(cpu, at),
+        None if super::dosvm::resume_idle(cpu) => {}
+        None if super::dosvm::start_idle(cpu) => {}
         None => cpu.idle = true,
     }
 }
@@ -1046,7 +1054,7 @@ pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>) {
     }
     let running = current(&cpu.bus.win32);
     let held = caller.map_or(running.is_some(), |caller| running == Some(caller))
-        && !super::dosvm::is_pending(cpu)
+        && !super::dosvm::starts_now(cpu)
         && process(cpu).current_thread().is_some_and(|t| t.wait.is_none());
     if !held {
         cpu.bus.drop_cd_time();

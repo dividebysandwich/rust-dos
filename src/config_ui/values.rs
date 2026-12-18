@@ -293,6 +293,7 @@ impl Item {
                 use crate::config::Filter;
                 each(s, [Filter::Sharp, Filter::Hard, Filter::Linear], |s, f| s.filter = f)
             }
+            Upscaler => each(s, crate::video::shader::Upscaler::ALL, |s, u| s.upscaler = u),
             Shader => each(s, crate::video::shader::Shader::ALL, |s, shader| s.shader = shader),
             Monochrome => each(s, crate::video::mono::Monochrome::ALL, |s, mono| s.monochrome = mono),
             MonitorEffects => each(s, crate::video::power::MonitorEffects::ALL, |s, e| s.monitor_effects = e),
@@ -424,7 +425,9 @@ impl Item {
             MouseMenuHold => on_off(|s, on| s.mouse_menu_hold = on),
             PadMenuHold => on_off(|s, on| s.pad_menu_hold = on),
             PadKeyboardHold => on_off(|s, on| s.pad_keyboard_hold = on),
-            PauseInSettings => on_off(|s, on| s.pause_in_settings = on),
+            PauseInSettings => {
+                each(s, crate::config::PauseInSettings::ALL, |s, pause| s.pause_in_settings = pause)
+            }
             ShellSuggestions => on_off(|s, on| s.shell.autosuggest = on),
             ShellColors => on_off(|s, on| s.shell.colors = on),
             SaveShellHistory => on_off(|s, on| s.shell.save_history = on),
@@ -571,7 +574,7 @@ impl Item {
             // Slid, typed, picked from the host's files or edited, and a
             // row of several, whose fields have their own.
             Cycles | AutoFps | CrtCurvature | CrtGlow | Memsize | Volume(_) | ReverbMix | ChorusMix | Deadzone | MouseSensitivity | UltraDir
-            | SoundFont | Mt32Roms | Awe32Rom | Awe32Download | Sc55Roms | Sc55Download | VoodooOverlay | CaptureDir | Autoexec | SbPorts | GusPorts | MacAddr
+            | SoundFont | Mt32Roms | Awe32Rom | Awe32Download | Sc55Roms | Sc55Download | VoodooOverlay | CaptureDir | Autoexec | PadButtons | SbPorts | GusPorts | MacAddr
             | VeriteRom
             | Rooms | Relay | Player | VrScene | VrScreenGlow | VrCenter | VrMarkKeyboard | VrSceneScale | VrSeat(_) | VrSeatTurn | VrResolution
             | VrLatitude | VrWeatherSound | Vfx1ViewSize

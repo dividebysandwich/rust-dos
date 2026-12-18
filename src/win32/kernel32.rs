@@ -1093,6 +1093,11 @@ pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
 }
 
+/// Whether a program has a file mapping, apart from the system's own page.
+pub fn programs_have_mappings(cpu: &Cpu) -> bool {
+    mapping::programs_have(&cpu.bus.win32.sections)
+}
+
 /// Let go of the file mappings no handle or view holds any more, when a
 /// mapping's object went, a view was unmapped or a process ended since
 /// the last sweep. Whether that changed anything.
@@ -1444,6 +1449,12 @@ pub mod files {
     /// looks without them.
     pub fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
         path::search(cpu, dirs, name)
+    }
+
+    /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes
+    /// it writes there, and the size the whole expansion needs.
+    pub fn expand_into(cpu: &mut Cpu, text: &[u8], room: u32) -> (Vec<u8>, u32) {
+        super::env::expand_into(cpu, text, room)
     }
 
     /// ExpandEnvironmentStringsA.

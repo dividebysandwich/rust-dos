@@ -1,0 +1,191 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "activity.frames_drawn",
+     "video.voodoo.triangles"
+    ]
+   },
+   "audio_peak": true
+  },
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "activity.frames_drawn"
+    ]
+   },
+   "audio_peak": true
+  },
+  "toadforce-gl": {
+   "window": "hidden",
+   "toadforce_gl": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "activity.frames_drawn"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 12000,
+   "shot": "s012000",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "s024000",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "shot": "s032000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 47,
+     "y": 445
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "shot": "s036000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 530,
+     "y": 445
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 530,
+     "y": 445
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 64000,
+   "shot": "s064000",
+   "input": [
+    {
+     "type": "key",
+     "key": "f7",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "s066000",
+   "input": [
+    {
+     "type": "key",
+     "key": "f2",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 68000,
+   "shot": "s068000",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 68600,
+   "shot": "s068600",
+   "input": [
+    {
+     "type": "key",
+     "key": "f3",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 71000,
+   "shot": "s071000",
+   "input": [
+    {
+     "type": "key",
+     "key": "f1",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "s080000"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090000"
+  }
+ ]
+}

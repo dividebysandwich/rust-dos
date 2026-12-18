@@ -14,7 +14,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::{Adapter, VideoSetup};
 use crate::video::composite::CompositeSettings;
 use crate::video::mono::Monochrome;
-use crate::video::shader::{CrtSettings, Shader};
+use crate::video::shader::{CrtSettings, Shader, Upscaler};
 use std::path::{Path, PathBuf};
 
 /// The settings in effect: the configuration with every value that is not
@@ -34,6 +34,8 @@ pub struct Settings {
     pub filter: Filter,
     /// The OpenGL the window asks for first (`gl_api`).
     pub gl_api: GlApi,
+    /// What scales the native picture 2x before the look (`upscaler`).
+    pub upscaler: Upscaler,
     pub shader: Shader,
     /// The CRT look's own settings.
     pub crt: CrtSettings,
@@ -153,9 +155,10 @@ pub struct Settings {
     /// A gamepad's Select and R held together for a second open the
     /// on-screen keyboard, and close it (config_ui/osk.rs).
     pub pad_keyboard_hold: bool,
-    /// The machine waits while the settings window is open (but for the
-    /// Mixer and Stats pages); never while in a LAN room.
-    pub pause_in_settings: bool,
+    /// Where the machine waits while the settings window is open: on
+    /// every page, on all but the Mixer and Stats pages, or on none;
+    /// never while in a LAN room.
+    pub pause_in_settings: crate::config::PauseInSettings,
     /// Whether the settings window opens at the programs a setup typed at
     /// the prompt installed in the built-in Windows.
     pub win32_setup_list: bool,
@@ -217,6 +220,7 @@ impl Default for Settings {
             fps_cap: crate::frame_cap::DEFAULT,
             filter: Filter::Sharp,
             gl_api: GlApi::Auto,
+            upscaler: Upscaler::None,
             shader: Shader::None,
             crt: CrtSettings::default(),
             monochrome: Monochrome::Off,
@@ -270,7 +274,7 @@ impl Default for Settings {
             mouse_menu_hold: true,
             pad_menu_hold: true,
             pad_keyboard_hold: true,
-            pause_in_settings: true,
+            pause_in_settings: crate::config::PauseInSettings::All,
             win32_setup_list: true,
             version_check: crate::version_check::Setting::On,
             almanac_auto: false,
@@ -361,6 +365,7 @@ impl Settings {
             fps_cap: config.fps_cap.unwrap_or(default.fps_cap),
             filter: config.filter.unwrap_or(default.filter),
             gl_api: config.gl_api.unwrap_or(default.gl_api),
+            upscaler: config.upscaler().unwrap_or(default.upscaler),
             shader: config.shader.unwrap_or(default.shader),
             crt: CrtSettings {
                 curvature: config.crt_curvature.unwrap_or(default.crt.curvature),
@@ -616,6 +621,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "fps_cap", Some(crate::frame_cap::name(settings.fps_cap))),
         (Emulator, "filter", Some(settings.filter.name().to_string())),
         (Emulator, "gl_api", Some(settings.gl_api.name().to_string())),
+        (Emulator, "upscaler", Some(settings.upscaler.name().to_string())),
         (Emulator, "shader", Some(settings.shader.name().to_string())),
         (Emulator, "crt_curvature", Some(settings.crt.curvature.to_string())),
         (Emulator, "crt_glow", Some(settings.crt.glow.to_string())),
@@ -734,7 +740,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "mouse_menu_hold", yes_no(settings.mouse_menu_hold)),
         (Emulator, "pad_menu_hold", yes_no(settings.pad_menu_hold)),
         (Emulator, "pad_keyboard_hold", yes_no(settings.pad_keyboard_hold)),
-        (Emulator, "pause_in_settings", yes_no(settings.pause_in_settings)),
+        (Emulator, "pause_in_settings", Some(settings.pause_in_settings.name().to_string())),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
         (Emulator, "almanac_auto", yes_no(settings.almanac_auto)),
         (Emulator, "rewind", yes_no(settings.rewind)),

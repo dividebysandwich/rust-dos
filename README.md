@@ -32,8 +32,9 @@ may not run yet.
 
 Download Rust-DOS for Windows, macOS, Linux, the browser, or RetroArch
 on a desktop or on Android, from the
-[releases page](https://github.com/dividebysandwich/rust-dos/releases); its
-notes say which file to take. Then pick what you want to do:
+[latest release](https://github.com/dividebysandwich/rust-dos/releases/latest);
+the end of its notes says which file to take. Then pick what you want to
+do:
 
 | I want to... | Go to |
 |---|---|
@@ -280,8 +281,9 @@ fixes](CONFIGURATION.md#game-fixes).
   [at every start](CONFIGURATION.md#booting-at-startup); your folders
   [reach the booted system](CONFIGURATION.md#host-folders-in-a-booted-system)
   as hard disks whose changes come back, or as CDs
-* **Display:** CRT shaders (scanlines, aperture grille, curved shadow mask)
-  and monochrome monitors (white, amber, green)
+* **Display:** CRT shaders (scanlines, aperture grille, curved shadow
+  mask), pixel art upscalers (xBRZ, 2xSaI) that go with any of them, and
+  monochrome monitors (white, amber, green)
 * **Settings window** (Ctrl+F12) that changes most settings without a
   restart, the display adapter included, and saves them to the configuration
   file

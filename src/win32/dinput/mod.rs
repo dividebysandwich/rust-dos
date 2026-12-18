@@ -1132,7 +1132,7 @@ fn create_device(
         None => is_wide(cpu, this),
     };
     let kind = objects::kind_of(cpu, &guid, version).ok_or(DIERR_DEVICENOTREG)?;
-    let device = device::Device::new(id, kind, objects::shape(cpu, kind));
+    let device = device::Device::new(id, kind, objects::shape(cpu, kind, eight));
     let this = new_object(cpu, DEVICE, eight, version, Some(device), wide).ok_or(E_OUTOFMEMORY)?;
     if let Some(o) = state(cpu).object_mut(id) {
         o.refs += 1;

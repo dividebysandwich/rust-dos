@@ -83,7 +83,9 @@ fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     for (file, bytes) in files {
-        fs::write(base.join(file), bytes).unwrap();
+        let path = base.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
     }
     base
 }
@@ -2417,6 +2419,161 @@ fn shfolder_gives_the_folders_paths() {
         let program = folder_path(csidl, token, expected);
         assert_eq!(run(Win98Se, test, program).0, code, "{test}");
     }
+}
+
+/// A DLL named SHFOLDER.DLL whose version resource says `ms`.`ls`, for
+/// the system folder: only its version is read.
+fn shfolder_file(ms: u32, ls: u32) -> Vec<u8> {
+    let mut b = Builder::dll(0x7000_0000, "SHFOLDER.DLL");
+    // mov eax, 1; ret 12
+    let text = b.section(
+        ".text",
+        &[0xB8, 1, 0, 0, 0, 0xC2, 0x0C, 0x00],
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(text);
+    // VS_VERSIONINFO: its header and key, padded to 4 bytes, and a
+    // VS_FIXEDFILEINFO of 13 dwords.
+    let mut version = Vec::new();
+    version.extend_from_slice(&[92, 0, 52, 0, 0, 0]);
+    for unit in "VS_VERSION_INFO\0".encode_utf16() {
+        version.extend_from_slice(&unit.to_le_bytes());
+    }
+    version.extend_from_slice(&[0, 0]);
+    let fixed = [
+        0xFEEF_04BD,
+        0x0001_0000,
+        ms,
+        ls,
+        ms,
+        ls,
+        0x3F,
+        0,
+        0x4_0004,
+        2,
+        0,
+        0,
+        0,
+    ];
+    for dword in fixed {
+        version.extend_from_slice(&u32::to_le_bytes(dword));
+    }
+    b.resource(16, 1, 0x409, &version);
+    b.build()
+}
+
+/// SHGetFolderPathA with Windows Installer 1.2's SHFOLDER.DLL
+/// (5.0.2919.200) in the system folder, as its setup leaves it: the
+/// built-in DLL answers as that version does on Windows 98 SE
+/// (`fixtures/probe-shfolder-versions`), with Common Files (2Bh) from the
+/// registry, and Common Administrative Tools (2Fh) and Administrative
+/// Tools (30h) as S_FALSE with no path until CSIDL_FLAG_CREATE makes them,
+/// both inside the shell's Programs folder, which is Common Programs too
+/// on the built-in Windows, and a token ignored (`shfp.c` to `shfp3.c`
+/// there). Windows Installer stopped Fur Fighters' install with Internal
+/// Error 2103 when 30h failed. With Windows 98 SE's own DLL in the system
+/// folder, the shown one, the three are E_INVALIDARG
+/// (`shfolder_gives_the_folders_paths`). A newer copy beside the program
+/// is the one Windows loads, before the system folder's.
+#[test]
+fn a_newer_shfolder_dll_gives_the_administrative_tools() {
+    const S_OK_SAME: u8 = 0x80;
+    const S_FALSE_EMPTY: u8 = 0x81;
+    const E_INVALIDARG_EMPTY: u8 = 0xD7;
+    let tools = "C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools";
+    let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
+    // Windows 98 SE's own version, 5.00.2614.3500, as a file.
+    let windows = shfolder_file(0x0005_0000, 0x0A36_0DAC);
+    // The test's name, the DLL's file, the CSIDL, the token, the path
+    // expected and the exit code.
+    type Case<'a> = (&'a str, &'a [u8], i32, i32, &'a str, u8);
+    let cases: &[Case] = &[
+        (
+            "shfn_common_files",
+            &installer,
+            0x2B,
+            0,
+            "C:\\Program Files\\Common Files",
+            S_OK_SAME,
+        ),
+        ("shfn_common_tools", &installer, 0x2F, 0, "", S_FALSE_EMPTY),
+        (
+            "shfn_common_tools_make",
+            &installer,
+            0x802F,
+            0,
+            tools,
+            S_OK_SAME,
+        ),
+        ("shfn_tools", &installer, 0x30, 0, "", S_FALSE_EMPTY),
+        ("shfn_tools_make", &installer, 0x8030, 0, tools, S_OK_SAME),
+        ("shfn_other", &installer, 0x31, 0, "", E_INVALIDARG_EMPTY),
+        (
+            "shfn_98se_tools",
+            &windows,
+            0x8030,
+            0,
+            "",
+            E_INVALIDARG_EMPTY,
+        ),
+        ("shfn_token", &installer, 0x8030, 1, tools, S_OK_SAME),
+        ("shfn_98se_token", &windows, 0x24, 1, "", E_INVALIDARG_EMPTY),
+    ];
+    for &(test, dll, csidl, token, expected, code) in cases {
+        let program = folder_path(csidl, token, expected);
+        let more = [("WINDOWS/SYSTEM/SHFOLDER.DLL", dll.to_vec())];
+        assert_eq!(run_with(Win98Se, test, program, &more).0, code, "{test}");
+    }
+    let program = folder_path(0x8030, 0, tools);
+    let more = [
+        ("SHFOLDER.DLL", installer.clone()),
+        ("WINDOWS/SYSTEM/SHFOLDER.DLL", windows.clone()),
+    ];
+    assert_eq!(
+        run_with(Win98Se, "shfn_beside", program, &more).0,
+        S_OK_SAME
+    );
+}
+
+/// With Windows Installer 1.2's SHFOLDER.DLL in the system folder,
+/// Administrative Tools made with CSIDL_FLAG_CREATE and then removed is
+/// S_FALSE with an empty path again when asked without the flag, as on
+/// Windows 98 SE (`fixtures/probe-shfolder-versions`, `shfp2.c`, "gone"):
+/// looking for it doesn't make the folder again. The exit code is the
+/// second call's result's low bits, with 80h for an empty path.
+#[test]
+fn a_removed_administrative_tools_folder_is_not_made_again() {
+    let imports: &[(&str, &[&str])] = &[
+        ("SHFOLDER.DLL", &["SHGetFolderPathA"]),
+        ("KERNEL32.DLL", &["RemoveDirectoryA"]),
+    ];
+    let data = vec![0xCC; 0x400];
+    let program = program(imports, &data, |a, l| {
+        for (csidl, at) in [(0x8030, 0), (0x30, 0x200)] {
+            if at != 0 {
+                a.push(l.at(0) as i32)?;
+                a.call(l.import(1))?;
+            }
+            a.push(l.at(at) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(csidl)?;
+            a.push(0)?;
+            a.call(l.import(0))?;
+        }
+        a.mov(ebx, eax)?;
+        a.and(ebx, 0x7F)?;
+        a.mov(eax, l.at(0x200) as i32)?;
+        a.cmp(byte_ptr(eax), 0)?;
+        a.setz(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 7)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
+    let more = [("WINDOWS/SYSTEM/SHFOLDER.DLL", installer)];
+    assert_eq!(run_with(Win98Se, "shfn_gone", program, &more).0, 0x81);
 }
 
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
@@ -4900,4 +5057,259 @@ fn console_titles_follow_child_console_attachment() {
     ];
     let (code, text) = run_with(Win98Se, "console_title_child", exe, &children);
     assert_eq!(code, 0, "console title child check {code} failed: {text}");
+}
+
+/// Push `args` (the first pushed last, as C does) and call `target`.
+fn call_args(
+    a: &mut CodeAssembler,
+    target: AsmMemoryOperand,
+    args: &[i32],
+) -> Result<(), IcedError> {
+    for &arg in args.iter().rev() {
+        a.push(arg)?;
+    }
+    a.call(target)
+}
+
+/// The INF the SETUPAPI test reads: a string, a quoted field, a line
+/// without a key, two lines of one key, and an install section whose
+/// file goes to a folder id the program sets.
+const SETUPAPI_INF: &[u8] = b"[Version]\r\n\
+Signature=\"$Chicago$\"\r\n\
+[Strings]\r\n\
+NAME=\"Probe\"\r\n\
+[First]\r\n\
+key1 = one, \"two, three\", %NAME%\r\n\
+nokey, field2\r\n\
+Key1 = second\r\n\
+[Install]\r\n\
+CopyFiles=Files.Copy\r\n\
+[DestinationDirs]\r\n\
+Files.Copy=49000\r\n\
+[Files.Copy]\r\n\
+INST.TXT,SRC.TXT,,0\r\n";
+
+/// Windows 98 has a SETUPAPI.DLL that reads INF files and copies files
+/// through queues, as the ADVPACK.DLL of DirectX Media 6.0's
+/// DXM6PTCH.EXE does (fixtures/probe-setupapi has what Windows 98 SE
+/// does). The program finds lines by key, case aside, reads fields with
+/// the strings put in, gets ERROR_INSUFFICIENT_BUFFER with the size for
+/// a buffer too small, ERROR_LINE_NOT_FOUND for a section that isn't
+/// there, and ERROR_INVALID_PARAMETER for a folder id below 0x8000. A
+/// queue's copy and an install's file go through its callback, which
+/// hears 7 notifications for each one file, and an install with flags
+/// past SPINST_FILES fails with ERROR_INVALID_FLAGS. It ends with the
+/// number of the first check that failed, or 0. Without the DLL, it
+/// doesn't start.
+#[test]
+fn setupapi_reads_infs_and_copies_through_queues() {
+    let names: &[&str] = &[
+        "SetupOpenInfFileA",
+        "SetupFindFirstLineA",
+        "SetupGetStringFieldA",
+        "SetupGetLineTextA",
+        "SetupFindNextMatchLineA",
+        "SetupSetDirectoryIdA",
+        "SetupOpenFileQueue",
+        "SetupInitDefaultQueueCallbackEx",
+        "SetupQueueCopyA",
+        "SetupCommitFileQueueA",
+        "SetupDefaultQueueCallbackA",
+        "SetupInstallFromInfSectionA",
+    ];
+    let kernel32: &[&str] = &["GetLastError", "GetFileAttributesA"];
+    let imports: &[(&str, &[&str])] = &[("SETUPAPI.DLL", names), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x300];
+    let mut put = |at: usize, text: &[u8]| data[at..at + text.len()].copy_from_slice(text);
+    put(0x000, b"C:\\TEST.INF\0");
+    put(0x020, b"First\0");
+    put(0x028, b"KEY1\0");
+    put(0x030, b"Missing\0");
+    put(0x040, b"C:\\DEST\0");
+    put(0x050, b"C:\\\0");
+    put(0x058, b"SRC.TXT\0");
+    put(0x060, b"COPY.TXT\0");
+    put(0x070, b"Disk\0");
+    put(0x078, b"Install\0");
+    put(0x080, b"C:\\DEST\\COPY.TXT\0");
+    put(0x0A0, b"C:\\DEST\\INST.TXT\0");
+    put(0x0C0, b"key1\0");
+    // Two INFCONTEXTs at 100h and 110h; the size at 120h, the INF at
+    // 124h, the queue at 128h, the default callback's context at 12Ch,
+    // the notifications counted at 130h, the callback's address at 134h;
+    // the buffer at 200h.
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let k =
+            |name: &str| l.import(names.len() + kernel32.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as i32;
+        let var = |offset: u32| dword_ptr(l.at(offset));
+        let mut fail = a.create_label();
+        // The callback: count, then the default callback's answer.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.inc(dword_ptr(l.at(0x130)))?;
+        a.jmp(f("SetupDefaultQueueCallbackA"))?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.mov(var(0x134), eax)?;
+
+        a.mov(ebx, 1)?;
+        call_args(a, f("SetupOpenInfFileA"), &[at(0), 0, 2, 0])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.mov(var(0x124), eax)?;
+
+        a.mov(ebx, 2)?;
+        for arg in [at(0x100), at(0x28), at(0x20)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x124))?;
+        a.call(f("SetupFindFirstLineA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 3)?;
+        let field = |n: i32| [at(0x100), n, at(0x200), 64, at(0x120)];
+        call_args(a, f("SetupGetStringFieldA"), &field(2))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x120), 11)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 4)?;
+        call_args(a, f("SetupGetStringFieldA"), &field(3))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x200), i32::from_le_bytes(*b"Prob"))?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 5)?;
+        let text = [at(0x100), 0, 0, 0, at(0x200), 3, at(0x120)];
+        call_args(a, f("SetupGetLineTextA"), &text)?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0x7A)?;
+        a.jne(fail)?;
+        a.cmp(var(0x120), 21)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 6)?;
+        call_args(
+            a,
+            f("SetupFindNextMatchLineA"),
+            &[at(0x100), at(0xC0), at(0x110)],
+        )?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        let second = [at(0x110), 1, at(0x200), 64, at(0x120)];
+        call_args(a, f("SetupGetStringFieldA"), &second)?;
+        a.cmp(var(0x200), i32::from_le_bytes(*b"seco"))?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 7)?;
+        for arg in [at(0x100), 0, at(0x30)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x124))?;
+        a.call(f("SetupFindFirstLineA"))?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0xE000_0102u32 as i32)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 8)?;
+        a.push(at(0x40))?;
+        a.push(5)?;
+        a.push(var(0x124))?;
+        a.call(f("SetupSetDirectoryIdA"))?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0x57)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 9)?;
+        a.push(at(0x40))?;
+        a.push(49000)?;
+        a.push(var(0x124))?;
+        a.call(f("SetupSetDirectoryIdA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 10)?;
+        a.call(f("SetupOpenFileQueue"))?;
+        a.mov(var(0x128), eax)?;
+        call_args(a, f("SetupInitDefaultQueueCallbackEx"), &[-1, 0, 0, 0, 0])?;
+        a.mov(var(0x12C), eax)?;
+        for arg in [0, at(0x60), at(0x40), 0, at(0x70), at(0x58), 0, at(0x50)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x128))?;
+        a.call(f("SetupQueueCopyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.push(var(0x12C))?;
+        a.push(var(0x134))?;
+        a.push(var(0x128))?;
+        a.push(0)?;
+        a.call(f("SetupCommitFileQueueA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x130), 7)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 11)?;
+        call_args(a, k("GetFileAttributesA"), &[at(0x80)])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+
+        // SetupInstallFromInfSectionA(owner, inf, section, flags, key,
+        // source, copy flags, callback, context, device set, device).
+        for (check, flags) in [(12, 0x7F), (13, 0x10)] {
+            a.mov(ebx, check)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(var(0x12C))?;
+            a.push(var(0x134))?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(flags)?;
+            a.push(at(0x78))?;
+            a.push(var(0x124))?;
+            a.push(0)?;
+            a.call(f("SetupInstallFromInfSectionA"))?;
+            if flags == 0x7F {
+                a.test(eax, eax)?;
+                a.jne(fail)?;
+                a.call(k("GetLastError"))?;
+                a.cmp(eax, 0x3EC)?;
+                a.jne(fail)?;
+            } else {
+                a.cmp(eax, 1)?;
+                a.jne(fail)?;
+                a.cmp(var(0x130), 14)?;
+                a.jne(fail)?;
+            }
+        }
+
+        a.mov(ebx, 14)?;
+        call_args(a, k("GetFileAttributesA"), &[at(0xA0)])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let more = [
+        ("TEST.INF", SETUPAPI_INF.to_vec()),
+        ("SRC.TXT", b"source".to_vec()),
+    ];
+    let (code, text) = run_with(Win98Se, "setupapi", exe, &more);
+    assert_eq!(code, 0, "SETUPAPI check {code} failed: {text}");
 }

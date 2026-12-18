@@ -324,7 +324,7 @@ GPU rendering, upload or readback. They do not replace a game benchmark.
 
 ## xBRZ preparation and rendering
 
-The CPU cases measure `XbrzFrame::prepare_rows` with persistent buffers at
+The CPU cases measure `UpscalerInput::prepare_rows` with persistent buffers at
 320x200 (a doubled VGA picture) and 640x480. They cover an unchanged
 picture, one pixel, a sprite, distant edits, one changed native row, a full
 change, and coverage changes in an overlay whose colour stays the same.

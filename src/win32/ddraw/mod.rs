@@ -47,6 +47,7 @@ pub(super) mod display;
 pub mod enumerate;
 mod gamma;
 mod gpu_blt;
+pub mod links;
 pub(super) mod inspect;
 mod palette;
 pub mod stamp;
@@ -60,8 +61,16 @@ use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use stamp::Stamped;
 use crate::cpu::Cpu;
 
-pub use display::owns_display;
+pub use display::{after_dos_program, owns_display};
+pub(crate) use surface::video_memory_to_change;
 pub use directdraw::activate_step;
+
+/// Whether the DirectDraw object `id` gave the screen up as its window
+/// lost the activation, and hasn't had it back
+/// (`directdraw::DirectDraw::deactivated`).
+pub fn deactivated(cpu: &mut Cpu, id: u32) -> bool {
+    directdraw::ddraw(cpu, id).is_some_and(|d| *d.deactivated)
+}
 
 pub static DLL: Dll = Dll {
     name: "DDRAW.DLL",
@@ -896,6 +905,7 @@ pub const DDERR_OUTOFVIDEOMEMORY: u32 = dderr(380);
 pub const DDERR_SURFACEALREADYATTACHED: u32 = dderr(410);
 pub const DDERR_SURFACEBUSY: u32 = dderr(430);
 pub const DDERR_SURFACELOST: u32 = dderr(450);
+pub const DDERR_SURFACENOTATTACHED: u32 = dderr(460);
 pub const DDERR_UNSUPPORTED: u32 = com::E_NOTIMPL;
 pub const DDERR_VERTICALBLANKINPROGRESS: u32 = dderr(537);
 pub const DDERR_INVALIDDIRECTDRAWGUID: u32 = dderr(561);
@@ -1224,6 +1234,12 @@ pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
     if let Some(i) = object.ifaces.iter().find(|i| i.vtable == vtable as u32) {
         return i.address;
     }
+    // DirectDraw holds a reference of each surface under the root of a
+    // complex one, on the interface of the version that made it, and a
+    // program's Release can take that one too
+    // (`fixtures/probe-ddraw-attach-mipmap/`, ddmip6.c).
+    let made_with = |s: &surface::Surface| s.root != 0 && surface::vtable_of(s.version) == vtable;
+    let refs = object.surface.as_ref().is_some_and(made_with) as u32;
     let counted = match d3d::shares(cpu, id, vtable) {
         Some(v) if v != vtable => iface(cpu, id, v),
         _ => 0,
@@ -1235,7 +1251,7 @@ pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
         object.ifaces.push(Iface {
             vtable: vtable as u32,
             address,
-            refs: 0,
+            refs,
             counted,
         });
     }
@@ -1302,6 +1318,17 @@ pub fn release(cpu: &mut Cpu, address: u32) -> u32 {
     }
     i.refs = i.refs.saturating_sub(1);
     let refs = i.refs;
+    // Where the program released DirectDraw's own reference of a part of
+    // a complex surface, Windows 98 SE says 0 and has it again (`iface`).
+    if let Some(s) = &object.surface
+        && s.root != 0
+        && refs == 0
+    {
+        if surface::vtable_of(s.version) == i.vtable as usize {
+            i.refs = 1;
+        }
+        return 0;
+    }
     if object.refs() == 0 {
         unreferenced(cpu, id);
     }

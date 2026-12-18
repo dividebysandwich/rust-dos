@@ -95,7 +95,8 @@ The pages of settings mark the values it sets with *this game*, and
 **F2** saves to the base file. **Del** deletes a profile and leaves the
 game's files in place.
 
-**M** shows the game's manuals.
+**M** shows the game's manuals. **P** opens the game's gamepad mapping,
+to change what each button presses.
 
 *Installed in Windows* lists the shortcuts Windows setups made, by
 group: **Enter** starts one, **A** adds it to the games as a profile
@@ -213,7 +214,10 @@ game's profile, as `achievements=` in `[game]`.
 # Stats {#stats}
 
 How well the game runs: **FPS**, the frames a second it draws, and
-**CPU**, how busy the emulator keeps one core of your computer.
+**CPU**, how busy the emulator keeps one core of your computer. The game
+waits while the window is open: **Space** (a gamepad's Start, or the
+RetroPad's Y) runs it behind this page, to measure it, and pauses it
+again.
 
 When **CPU** is near 100% (red), your computer can't keep up: set a
 lower *CPU speed (cycles)* on the Emulator page, or use a simpler CRT
@@ -230,3 +234,13 @@ or turn it off.
 
 **Ctrl+Shift+F12** shows these two numbers over the game while it runs,
 with a line of the frames the cap held and the time lost under them.
+
+# The window's keys {#window-keys}
+
+**Tab** and **Shift+Tab** go to the next page and the one before, as
+do **Ctrl+Right** and **Ctrl+Left**, or **Ctrl+PgDn** and **Ctrl+PgUp**;
+a click on a page's name goes to it. **Up** and **Down** select a
+setting, **Left** and **Right** change it, **Enter** lists its values
+or types one, **F2** saves and **Esc** closes the window. With Num Lock
+off, the keypad's keys are the ones printed under the digits: its **0**
+is **Ins** and its **.** is **Del**.

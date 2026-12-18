@@ -898,6 +898,7 @@ pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
         .map(|&(from, _, _)| from)
         .collect();
     attached.retain(|&(from, queue, _)| from != tid && queue != tid);
+    win32.user.input.boxed.retain(|&(_, queue)| queue != tid);
     for from in left {
         let pid = crate::win32::thread::find(win32, from).map_or(0, |(p, _)| win32.processes[p].id);
         let own = win32.user.queue_key(pid, from);
@@ -3262,6 +3263,13 @@ pub fn wait_for_input_idle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, super::ERROR_INVALID_HANDLE);
         return Some(WAIT_FAILED);
     };
+    // A DOS program that hasn't ended: WAIT_TIMEOUT for a timeout of 0,
+    // as on Windows 98 SE (fixtures/probe-dos-child-suspended, cases W
+    // and X). What a longer timeout gives isn't known (#4218): the call
+    // fails at once as for an ended program.
+    if ms == 0 && crate::win32::dosvm::is_process(&mut cpu.bus.win32, id) {
+        return Some(thread::WAIT_TIMEOUT);
+    }
     let processes = &cpu.bus.win32.processes;
     let Some(idle) = processes
         .iter()

@@ -363,6 +363,103 @@ const MSXML_SEED: &str = r#"REGEDIT4
 @="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
 "#;
 
+/// The registrations of SHDOCVW.DLL's WebBrowser ActiveX control
+/// (shdocvw/mod.rs), as Windows 98 SE ships it with Internet Explorer 5:
+/// the keys and values that
+/// `fixtures/probe-webbrowser/props-win98se-86box.txt` lists (test 14).
+const SHDOCVW_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\Control]
+@=""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL"
+"ThreadingModel"="Apartment"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\MiscStatus]
+@="0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\MiscStatus\1]
+@="131473"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ProgID]
+@="Shell.Explorer.2"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ToolboxBitmap32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\TypeLib]
+@="{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\Version]
+@="1.1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\VersionIndependentProgID]
+@="Shell.Explorer"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}]
+@="Microsoft Web Browser Version 1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL"
+"ThreadingModel"="Apartment"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\MiscStatus]
+@="0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\MiscStatus\1]
+@="131473"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ProgID]
+@="Shell.Explorer.1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ToolboxBitmap32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\TypeLib]
+@="{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\Version]
+@="1.1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\VersionIndependentProgID]
+@="Shell.Explorer"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer\CLSID]
+@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer\CurVer]
+@="Shell.Explorer.2"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.1]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.1\CLSID]
+@="{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2\CLSID]
+@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
+"#;
+
+/// The App Paths key of Internet Explorer's program (iexplore.rs), with
+/// the values and in the order Windows 98 SE has them
+/// (`fixtures/probe-iexplore-exe`). Setups find the browser through it.
+const IEXPLORE_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\App Paths\IEXPLORE.EXE]
+@="C:\\PROGRA~1\\INTERN~1\\iexplore.exe"
+"Path"="C:\\PROGRA~1\\INTERN~1;"
+"#;
+
 /// Internet Explorer's key, where programs read `Version` to find out
 /// whether Internet Explorer 4 or later is installed: Das Geheimnis der
 /// Ringe's quiz doesn't start without it (#4193).
@@ -476,7 +573,6 @@ pub enum Open {
     Error(u32),
 }
 
-const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_BADKEY: u32 = 1010;
 const ERROR_KEY_DELETED: u32 = 1018;
 
@@ -512,6 +608,8 @@ impl Registry {
         registry.import(SEED);
         if version.is_98() {
             registry.import(MSXML_SEED);
+            registry.import(SHDOCVW_SEED);
+            registry.import(IEXPLORE_SEED);
         }
         if let Some(text) = text {
             registry.import(text);
@@ -822,7 +920,10 @@ impl Registry {
     }
 
     /// The key the handle `hkey` of the process `process` names: a
-    /// predefined key or one the process opened.
+    /// predefined key or one the process opened. A handle that names
+    /// neither gives ERROR_BADKEY, as RegOpenKeyExA, RegQueryValueExA and
+    /// RegCloseKey give for 1234h on Windows 98 SE
+    /// (`fixtures/probe-shgetvalue`).
     pub fn open(&mut self, hkey: u32, process: u32) -> Open {
         if hkey == 0 {
             return Open::Error(ERROR_BADKEY);
@@ -833,7 +934,7 @@ impl Registry {
         match self.handle(hkey, process) {
             Some(Handle { key: Some(key), .. }) => Open::Key(*key),
             Some(Handle { key: None, .. }) => Open::Error(ERROR_KEY_DELETED),
-            None => Open::Error(ERROR_INVALID_HANDLE),
+            None => Open::Error(ERROR_BADKEY),
         }
     }
 
@@ -1763,6 +1864,110 @@ mod tests {
         }
     }
 
+    /// The WebBrowser control's keys under HKEY_CLASSES_ROOT, as
+    /// `fixtures/probe-webbrowser/props-win98se-86box.txt` (test 14) lists
+    /// them from Windows 98 SE: each key, then its values.
+    #[test]
+    fn the_web_browser_keys_are_windows_98_ses() {
+        let registry = Registry::seeded(None, Win98Se);
+        let mut lines = Vec::new();
+        for path in [
+            "CLSID\\{8856F961-340A-11D0-A96B-00C04FD705A2}",
+            "CLSID\\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}",
+            "Shell.Explorer",
+            "Shell.Explorer.1",
+            "Shell.Explorer.2",
+        ] {
+            let classes = registry.find(LOCAL_MACHINE, "Software\\Classes").unwrap();
+            let mut queue = vec![(path.to_string(), registry.find(classes, path).unwrap())];
+            while let Some((name, key)) = queue.pop() {
+                lines.push(format!("[{name}]"));
+                for v in &registry.key(key).values {
+                    let shown = if v.name.is_empty() { "@" } else { &v.name };
+                    lines.push(format!("  {shown}={}", v.text()));
+                }
+                let mut kids: Vec<_> = registry
+                    .key(key)
+                    .children
+                    .iter()
+                    .map(|&c| (format!("{name}\\{}", registry.key(c).name), c))
+                    .collect();
+                kids.sort_by_key(|(n, _)| std::cmp::Reverse(n.to_ascii_lowercase()));
+                queue.extend(kids);
+            }
+        }
+        let control = |c: &str, name: &str, progid: &str, has_control: bool| {
+            let k = format!("CLSID\\{{{c}}}");
+            let mut out = vec![format!("[{k}]"), format!("  @={name}")];
+            if has_control {
+                out.extend([format!("[{k}\\Control]"), "  @=".to_string()]);
+            }
+            out.extend([
+                format!("[{k}\\InProcServer32]"),
+                "  @=C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL".to_string(),
+                "  ThreadingModel=Apartment".to_string(),
+                format!("[{k}\\MiscStatus]"),
+                "  @=0".to_string(),
+                format!("[{k}\\MiscStatus\\1]"),
+                "  @=131473".to_string(),
+                format!("[{k}\\ProgID]"),
+                format!("  @={progid}"),
+                format!("[{k}\\ToolboxBitmap32]"),
+                "  @=C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257".to_string(),
+                format!("[{k}\\TypeLib]"),
+                "  @={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}".to_string(),
+                format!("[{k}\\Version]"),
+                "  @=1.1".to_string(),
+                format!("[{k}\\VersionIndependentProgID]"),
+                "  @=Shell.Explorer".to_string(),
+            ]);
+            out
+        };
+        let mut want = control(
+            "8856F961-340A-11D0-A96B-00C04FD705A2",
+            "Microsoft Web Browser",
+            "Shell.Explorer.2",
+            true,
+        );
+        want.extend(control(
+            "EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B",
+            "Microsoft Web Browser Version 1",
+            "Shell.Explorer.1",
+            false,
+        ));
+        for (name, clsid, cur) in [
+            (
+                "Shell.Explorer",
+                "8856F961-340A-11D0-A96B-00C04FD705A2",
+                true,
+            ),
+            (
+                "Shell.Explorer.1",
+                "EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B",
+                false,
+            ),
+            (
+                "Shell.Explorer.2",
+                "8856F961-340A-11D0-A96B-00C04FD705A2",
+                false,
+            ),
+        ] {
+            want.extend([
+                format!("[{name}]"),
+                "  @=Microsoft Web Browser".to_string(),
+                format!("[{name}\\CLSID]"),
+                format!("  @={{{clsid}}}"),
+            ]);
+            if cur {
+                want.extend([
+                    format!("[{name}\\CurVer]"),
+                    "  @=Shell.Explorer.2".to_string(),
+                ]);
+            }
+        }
+        assert_eq!(lines, want);
+    }
+
     /// Internet Explorer's values of a registry, with their types.
     fn internet_explorer(registry: &Registry) -> Vec<(String, u32, Vec<u8>)> {
         let key = registry
@@ -2114,7 +2319,7 @@ mod tests {
         assert!(matches!(registry.open(handle, 7), Open::Key(k) if k == key));
         assert!(matches!(
             registry.open(handle, 8),
-            Open::Error(ERROR_INVALID_HANDLE)
+            Open::Error(ERROR_BADKEY)
         ));
         let doomed = registry.find(LOCAL_MACHINE, "software\\doomed").unwrap();
         registry.delete(doomed);
