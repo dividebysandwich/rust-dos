@@ -59,7 +59,7 @@ pub fn frame(cpu: &mut Cpu, handle: u32) -> Option<Rect> {
 pub fn set_enh_meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[size, at] = args else { unreachable!() };
     // Too few bytes for a header fail with error 87. Windows 98 SE gave
-    // that for none, and for 50 in two runs of seven, no error in
+    // that for none, and for 50 in seven runs of twelve, no error in
     // the other five (fixtures/probe-enh-metafile, "set 50 bytes").
     if (size as usize) < HEADER {
         set_error(cpu, ERROR_INVALID_PARAMETER);
@@ -577,19 +577,20 @@ impl Player {
                 usage,
                 rop,
             ],
+            true,
         )
     }
 
     /// StretchDIBits with `args` (the DC, the destination, the source,
     /// the bits, the BITMAPINFO, the usage and the raster operation): a
-    /// DIB's record. Windows 98 SE plays one whose bits it stretched all
-    /// the same, and leaves error 87 after it on the screen and on a
-    /// top-down DIB section, but none on a bottom-up section or a bitmap
-    /// of GDI's. That holds for SETDIBITSTODEVICE, STRETCHDIBITS and
-    /// STRETCHBLT of a DIB, at 1.04, 1.5, twice and half the size
-    /// (fixtures/probe-enh-metafile). Printers weren't probed, and leave
-    /// none here.
-    fn dib_blit(&self, cpu: &mut Cpu, args: [u32; 13]) -> Option<bool> {
+    /// DIB's record. Windows 98 SE plays it, and leaves error 87 after it
+    /// on the screen and on a top-down DIB section, but none on a
+    /// bottom-up section or a bitmap of GDI's: after any BITBLT or
+    /// STRETCHBLT with a source (`blit`), and after a SETDIBITSTODEVICE
+    /// or STRETCHDIBITS whose bits it stretched, at 1.04, 1.5, twice and
+    /// half the size (fixtures/probe-enh-metafile). Printers weren't
+    /// probed, and leave none here.
+    fn dib_blit(&self, cpu: &mut Cpu, args: [u32; 13], blit: bool) -> Option<bool> {
         let [_, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
         let dc = gdi(cpu).dc(self.hdc)?;
         let (kind, target) = (dc.kind, dc.attrs.bitmap);
@@ -606,7 +607,7 @@ impl Player {
         let across = (x1 as i64 - x0 as i64).abs() != (ws as i64).abs();
         let down = (y1 as i64 - y0 as i64).abs() != (hs as i64).abs();
         let drawn = done(bitmap::stretch_di_bits(cpu, &args))?;
-        if drawn && reports && (across || down) {
+        if drawn && reports && (blit || across || down) {
             set_error(cpu, ERROR_INVALID_PARAMETER);
         }
         Some(drawn)
@@ -1008,22 +1009,17 @@ impl Player {
                 } else {
                     u(at + 4)? as i32 >> 16
                 };
-                let lines = lines.min(height.unsigned_abs()) as i32;
-                let band = lines.wrapping_mul(height.signum());
+                // Windows 98 SE plays a top-down DIB's rows as a bottom-up
+                // one's, from the bottom, where the call itself turns them
+                // (fixtures/probe-enh-metafile "SetDIBitsToDevice
+                // top-down"): the band's height is given as positive.
+                let band = lines.min(height.unsigned_abs());
                 if wide {
-                    cpu.bus.guest_write_32(info + 8, band as u32);
+                    cpu.bus.guest_write_32(info + 8, band);
                 } else {
                     cpu.bus.guest_write_16(info + 6, band as u16);
                 }
-                // StretchDIBits counts the source rectangle from the DIB's
-                // bottom, and SetDIBitsToDevice a top-down DIB's from its
-                // top.
                 let ys = u(36)?.wrapping_sub(start);
-                let ys = if height < 0 {
-                    (lines as u32).wrapping_sub(ys).wrapping_sub(h)
-                } else {
-                    ys
-                };
                 self.dib_blit(
                     cpu,
                     [
@@ -1041,6 +1037,7 @@ impl Player {
                         usage,
                         0x00CC_0020,
                     ],
+                    false,
                 )
             }
             // STRETCHDIBITS
@@ -1072,6 +1069,7 @@ impl Player {
                         u(64)?,
                         rop,
                     ],
+                    false,
                 )
             }
             // EXTCREATEFONTINDIRECTW: a LOGFONTW, and more that isn't

@@ -568,31 +568,33 @@ fn bitmaps_and_brushes_scale_with_the_frame() {
     assert_eq!(m.pixel(60, 60), RED);
 }
 
-/// A SETDIBITSTODEVICE record draws the rows that SetDIBitsToDevice
-/// (`bitmap::set_di_bits_to_device`) draws at its size, which counts a
-/// top-down DIB's from its top, where StretchDIBits, which plays the
-/// record scaled, counts every DIB's from its bottom. The two rows from
-/// the top of red, green, blue and black came out blue and black.
+/// A SETDIBITSTODEVICE record plays a top-down DIB as if it were
+/// bottom-up, its first row at the bottom, banded or not, where the call
+/// itself turns it (Windows 98 SE, "SetDIBitsToDevice top-down" in
+/// fixtures/probe-enh-metafile). Its rows are red, green, blue and black.
 #[test]
-fn a_top_down_dibs_rows_count_from_its_top() {
+fn a_records_top_down_dib_plays_bottom_up() {
     let mut m = Machine::new("top-down");
-    // 1 by 4 pixels, 24 bits each, top down: red, green, blue, black.
-    let header = [40, 1, -4i32 as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
     let rows = [0x00FF_0000u32, 0x0000_FF00, 0x0000_00FF, 0];
-    let mut set = vec![0, 0, 50, 50, 10, 20, 0, 0, 1, 2, 76, 40, 116, 16, 0, 0, 4];
-    set.extend(header);
-    set.extend(rows);
-    let data = metafile(&[(80, &set)]);
-    let green = 0xFF00;
-    assert_eq!(m.play(&data, FULL).0, OK);
-    assert_eq!([m.pixel(10, 20), m.pixel(10, 21)], [RED, green]);
-    // The same as the call itself draws.
-    let info = m.words(0x400, &header);
-    let bits = m.words(0x440, &rows);
-    m.clear();
-    let call = [m.hdc, 10, 20, 1, 2, 0, 0, 0, 4, bits, info, 0];
-    assert_eq!(m.call("SetDIBitsToDevice", &call), 4);
-    assert_eq!([m.pixel(10, 20), m.pixel(10, 21)], [RED, green]);
+    let (green, blue) = (0xFF00, 0xFF_0000);
+    for (what, height, ys, cy, start, scans, shown) in [
+        ("all", -4, 0, 4, 0, 4, vec![0, blue, green, RED]),
+        ("rows 0-1", -4, 0, 2, 0, 4, vec![green, RED]),
+        ("rows 2-3", -4, 2, 2, 0, 4, vec![0, blue]),
+        ("band 1-2", -4, 1, 2, 1, 2, vec![blue, green]),
+        ("band 1-2, row 1", -4, 1, 1, 1, 2, vec![green]),
+        ("bottom-up, rows 0-1", 4, 0, 2, 0, 4, vec![green, RED]),
+    ] {
+        let header = [40, 1, height as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+        let mut set = vec![0, 0, 50, 50, 10, 20, 0, ys, 1, cy, 76, 40, 116];
+        set.extend([4 * scans, 0, start, scans]);
+        set.extend(header);
+        set.extend(&rows[start as usize..(start + scans) as usize]);
+        let data = metafile(&[(80, &set)]);
+        assert_eq!(m.play(&data, FULL).0, OK, "{what}");
+        let drawn: Vec<u32> = (0..cy as i32).map(|y| m.pixel(10, 20 + y)).collect();
+        assert_eq!(drawn, shown, "{what}");
+    }
 }
 
 /// A SETDIBITSTODEVICE record has only the scan lines it draws, and with
@@ -709,7 +711,7 @@ fn text_scales_with_the_frame() {
     }
 }
 
-/// Skipper & Skito's text lines drifted right by up to 11 pixels on
+/// Skipper & Skito's text lines drifted right by up to 12 pixels on
 /// their printed pages, where each advance was rounded on its own.
 #[test]
 fn spaced_text_keeps_its_place_at_any_scale() {
@@ -975,4 +977,40 @@ fn a_metafile_in_both_clipboard_formats_stays_with_either() {
     assert_eq!(clip::empty_clipboard(&mut m.cpu, &[]), Some(1));
     assert_eq!(m.call("GetObjectType", &[h]), 0);
     assert_eq!(m.call("GetObjectType", &[other]), 0);
+}
+
+/// BITBLT and STRETCHBLT records with a DIB leave error 87 on a top-down
+/// section, at the DIB's size too, and none on a bottom-up one (Windows
+/// 98 SE, "BITBLT" and "STRETCHBLT ... at its size" in
+/// fixtures/probe-enh-metafile).
+#[test]
+fn a_blit_records_dib_leaves_error_87_on_a_top_down_section() {
+    let mut m = Machine::new("blit-error");
+    let header = [40, 1, 4, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+    let rows = [0x00FF_0000u32, 0x0000_FF00, 0x0000_00FF, 0];
+    let mut bitblt = vec![0, 0, 50, 50, 10, 20, 1, 4, SRCCOPY, 0, 0];
+    bitblt.extend([F1, 0, 0, F1, 0, 0, 0, 0, 100, 40, 140, 16]);
+    let mut stretchblt = bitblt[..19].to_vec();
+    stretchblt.extend([108, 40, 148, 16, 1, 4]);
+    bitblt.extend(header);
+    bitblt.extend(rows);
+    stretchblt.extend(header);
+    stretchblt.extend(rows);
+    let hdc = m.call("CreateCompatibleDC", &[0]);
+    let info = m.words(0x300, &[40, 64, 64, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    let section = m.call("CreateDIBSection", &[hdc, info, 0, m.at + 0x380, 0, 0]);
+    m.call("SelectObject", &[hdc, section]);
+    for (what, record) in [
+        ("BITBLT", (76, &bitblt[..])),
+        ("STRETCHBLT", (77, &stretchblt[..])),
+    ] {
+        let data = metafile(&[record]);
+        let shown = Some(([10, 20, 10, 23], 4));
+        assert_eq!(m.play(&data, FULL), ((1, 87), shown), "{what}");
+        let h = m.load(&data);
+        let rect = m.words(0x200, &FULL.map(|v| v as u32));
+        let played = m.result("PlayEnhMetaFile", &[hdc, h, rect]);
+        assert_eq!(played, OK, "{what}, bottom-up");
+        m.call("DeleteEnhMetaFile", &[h]);
+    }
 }
