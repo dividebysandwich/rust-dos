@@ -93,13 +93,15 @@ log, `results2-rust-dos-main.txt` main's and
 
 What Windows 98 SE does:
 
-- **The page before the first small view comes with the first
-  mapping and stays.** 825DA000 is free in the walk before any mapping,
-  and is a committed read/write page once the first view is at
-  825DB000. It is still there, readable, after every view and handle of
-  the probe is gone. FlushViewOfFile on it returns FALSE and leaves the
-  last error as it was. VirtualAlloc(MEM_COMMIT, PAGE_READONLY) on it
-  returns its address and leaves it read/write.
+- **The page before the first small view is still there once every
+  view is gone.** 825DA000 is free in the walk at the probe's start,
+  and a committed read/write page once the first view is at 825DB000.
+  It is still there, readable, after every view and handle of the
+  probe is gone. The third probe shows where it comes from. (This probe
+  read the last error before FlushViewOfFile ran, as the compiler
+  evaluates the arguments right to left; the third probe reads it
+  after.) VirtualAlloc(MEM_COMMIT, PAGE_READONLY) on it returns its
+  address and leaves it read/write.
 - **A view goes in the lowest free place that fits.** With the first
   of three one-page views (825DC000) and the third let go, the next
   one-page view goes to 825DC000. The third had gone to 82858000,
@@ -125,3 +127,70 @@ The branch does the first, second and fourth as Windows 98 SE does,
 within the built-in Windows' own arena from A0000000. It takes a
 mapping's place when the mapping is made (#4495), and a process sees
 only the mappings it has a view of (#4489).
+
+## The third probe
+
+`mapv3.c` walks the arena at each step up to the first view and logs
+only what changed: at its start, after its first write to its log,
+after a CreateFileMappingA that fails, after one that works and after
+its view. It then sets the last error to DEAD before each
+FlushViewOfFile and VirtualAlloc(MEM_COMMIT) and reads it after, on the
+page before the view, a free arena address, a private page, a view's
+old address and a view; commits with PAGE_READONLY and PAGE_NOACCESS
+the page before the view, a one-page view, a committed SEC_RESERVE
+view and a private page; lets go of a two-page hole low and a one-page
+hole higher up and maps one page; calls MapViewOfFileEx at an address
+that isn't a multiple of 64 KB; starts a second process that walks and
+maps a view of its own, and looks at the page before that view once it
+has exited; and calls UnmapViewOfFile on the page before the first
+view. It is built and run as `mapv.c` is, with `MAPV3.EXE` and
+`C:\MAPV\MAPV3.TXT`. `results3-win98se-86box.txt` is Windows 98 SE's
+log, `results3-rust-dos-main.txt` main's and
+`results3-rust-dos-branch.txt` the branch's.
+
+What Windows 98 SE does:
+
+- **The page before the first view is the system's.** 825DA000, with
+  an allocation of four pages at 825D5000 and one of 0x30000 bytes at
+  82828000, appears during the probe's first write to its log, before
+  it makes any mapping. The two calls to CreateFileMappingA add
+  nothing; the view adds only its own page. The second process's first
+  view goes to 825D5000, freed by then, after a committed page of
+  another of the system's allocations (825CE000), and that page is
+  still there once the process has exited. So the arena holds the
+  system's memory, shared by every process, and a view goes after it
+  in the lowest free place: no page comes with a mapping.
+- **A view goes in the lowest place that fits, also when a smaller
+  hole would.** With a two-page hole at 82859000 and a one-page hole at
+  8285E000, a one-page view goes to 82859000.
+- **FlushViewOfFile gives FALSE and ERROR_INVALID_ADDRESS** (487) for
+  the system's page, a free arena address, a private page and a view's
+  old address, and TRUE with the last error untouched for a view.
+- **VirtualAlloc(MEM_COMMIT) of a committed page:** on the system's
+  page, on a committed SEC_RESERVE view and on a private page it
+  returns the address, with the last error untouched, and the page
+  stays read/write whatever protection is asked. On an ordinary view
+  it fails with ERROR_NOT_ENOUGH_MEMORY (8), as on a free arena
+  address.
+- **MapViewOfFileEx at an address that isn't a multiple of 64 KB fails
+  with ERROR_NOT_ENOUGH_MEMORY**, even at the address where the mapping
+  would go.
+- **UnmapViewOfFile on the system's page fails with
+  ERROR_INVALID_ADDRESS,** and the page stays.
+
+The branch stands for the system's memory with one committed page, made
+in the lowest free place of its arena with the first mapping, shared by
+every process that maps a view and kept for good, so the first small
+view has readable bytes before it. Later views go right after it, as
+on Windows 98 SE, but the built-in Windows has none of the system's
+other allocations, so the bytes before a later view are readable only
+where another view or that page lies before it: before a 0x20000-byte
+view the branch has a readable page where Windows 98 SE had the
+system's reserved pages. The branch answers FlushViewOfFile,
+UnmapViewOfFile, MapViewOfFileEx and VirtualAlloc(MEM_COMMIT) on the
+system's page as Windows 98 SE does. VirtualAlloc(MEM_COMMIT) on an
+ordinary view, on a free address and on a committed private page with
+another protection keeps main's answers (#4504), and so does
+CreateFileMappingA with a bad file handle (#4505). The second process
+doesn't see the first one's view (#4489), so its first view goes on
+the page after that view, with an unmapped page before it.
