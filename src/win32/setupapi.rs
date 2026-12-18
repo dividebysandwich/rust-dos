@@ -1,0 +1,1395 @@
+//! SETUPAPI.DLL: the INF functions and file queues of Windows 98's
+//! setup API (5.0.1671.1 on Windows 98 SE), which the ADVPACK.DLL of
+//! Internet Explorer 5's time installs INF files with when their
+//! [Version] says `RequiredEngine=Setupapi`. DirectX Media 6.0's
+//! DXM6PTCH.EXE brings such an ADVPACK, which looks for SETUPAPI.DLL in
+//! the system folder and gives up the install without it.
+//!
+//! What a program can do with it, as fixtures/probe-setupapi shows on
+//! Windows 98 SE:
+//!
+//! - Open an INF file (SetupOpenInfFileA) and append others to it
+//!   (SetupOpenAppendInfFileA). A name without a folder is looked for in
+//!   Windows' INF folder, then the system folder. A section is the
+//!   lines of that name in each file, in the order they were opened.
+//! - Find lines (SetupFindFirstLineA, SetupFindNextLine,
+//!   SetupFindNextMatchLineA, SetupGetLineByIndexA) and read them
+//!   (SetupGetFieldCount, SetupGetStringFieldA, SetupGetLineTextA). An
+//!   INFCONTEXT holds the handle twice, the file and section as
+//!   `file << 16 | section` and the line's place in that file's
+//!   section. Field 0 is a line's key; a line without one has none, and
+//!   reading it fails with no error code, as reading past the last field
+//!   does. The text of a field has `%name%` strings and `%number%`
+//!   folders put in (inf.rs), the folders a program set with
+//!   SetupSetDirectoryIdA (from 0x8000 up) among them, and `%1%` is the
+//!   INF's folder.
+//! - Queue copies (SetupOpenFileQueue, SetupQueueCopyA) and carry them
+//!   out (SetupCommitFileQueueA), telling the program's callback about
+//!   each step, or install a section (SetupInstallFromInfSectionA): its
+//!   files through a queue, then its INI files and registry. Flags past
+//!   SPINST_FILES fail with ERROR_INVALID_FLAGS, and a section that
+//!   isn't there installs nothing and succeeds.
+//!
+//! A commit calls the program's callback, so it is a task (task.rs). It
+//! notifies, in Windows 98 SE's order: the queue's start, the copy
+//! queue's start with the number of copies, for each source disk the
+//! first time one of its files is copied that the disk is needed, for
+//! each copy its start, an error if it fails, and its end; then the
+//! copy queue's end and the queue's end. An empty queue notifies
+//! nothing. The callback can skip a disk or a file, give a new folder
+//! for a disk or a failed copy, retry it, or cancel the commit, which
+//! then fails with ERROR_CANCELLED.
+//!
+//! SetupDefaultQueueCallbackA, the callback setups pass on to, says to
+//! go on with each step. Windows' asks the user for a disk whose file
+//! isn't there and about a copy that failed, in dialog boxes the
+//! built-in Windows doesn't have: this one skips the file and says so in
+//! the log. Nor does it show the progress window Windows' shows for an
+//! owner window.
+
+use super::inf::{self, FileOp, Inf, Install, Line};
+use super::kernel32;
+use super::stubs::{Api, Conv, Dll};
+use super::task::{self, Next, Task};
+use crate::cpu::Cpu;
+
+/// The W32 save-state version that first saves `Process::setupapi`.
+pub(super) const SAVED: u16 = 205;
+
+pub(super) static DLL: Dll = Dll {
+    name: "SETUPAPI.DLL",
+    base: 0xBF32_0000,
+    apis: APIS,
+    vars: &[],
+    init: None,
+    term: None,
+    vtables: &[],
+    resources: None,
+};
+
+const fn stdcall(
+    name: &'static str,
+    ordinal: u16,
+    args: u8,
+    handler: super::stubs::Handler,
+) -> Api {
+    Api {
+        name,
+        ordinal,
+        args,
+        conv: Conv::Stdcall,
+        handler,
+    }
+}
+
+/// The functions. Append only (see `stubs`).
+static APIS: &[Api] = &[
+    stdcall("SetupOpenInfFileA", 264, 4, open_inf_file),
+    stdcall("SetupOpenAppendInfFileA", 261, 3, open_append_inf_file),
+    stdcall("SetupCloseInfFile", 59, 1, close_inf_file),
+    stdcall("SetupFindFirstLineA", 204, 4, find_first_line),
+    stdcall("SetupFindNextLine", 206, 2, find_next_line),
+    stdcall("SetupFindNextMatchLineA", 207, 3, find_next_match_line),
+    stdcall("SetupGetLineByIndexA", 221, 4, get_line_by_index),
+    stdcall("SetupGetFieldCount", 212, 1, get_field_count),
+    stdcall("SetupGetStringFieldA", 235, 5, get_string_field),
+    stdcall("SetupGetLineTextA", 225, 7, get_line_text),
+    stdcall("SetupSetDirectoryIdA", 312, 3, set_directory_id),
+    stdcall("SetupOpenFileQueue", 263, 0, open_file_queue),
+    stdcall("SetupCloseFileQueue", 58, 1, close_file_queue),
+    stdcall("SetupQueueCopyA", 283, 9, queue_copy),
+    stdcall("SetupCommitFileQueueA", 62, 4, commit_file_queue),
+    stdcall(
+        "SetupInitDefaultQueueCallback",
+        239,
+        1,
+        init_default_callback,
+    ),
+    stdcall(
+        "SetupInitDefaultQueueCallbackEx",
+        240,
+        5,
+        init_default_callback,
+    ),
+    stdcall(
+        "SetupTermDefaultQueueCallback",
+        320,
+        1,
+        term_default_callback,
+    ),
+    stdcall("SetupDefaultQueueCallbackA", 73, 4, default_queue_callback),
+    stdcall(
+        "SetupInstallFromInfSectionA",
+        249,
+        11,
+        install_from_inf_section,
+    ),
+];
+
+const INVALID_HANDLE_VALUE: u32 = 0xFFFF_FFFF;
+const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_ACCESS_DENIED: u32 = 5;
+const ERROR_INVALID_HANDLE: u32 = 6;
+const ERROR_INVALID_DATA: u32 = 13;
+const ERROR_INVALID_PARAMETER: u32 = 0x57;
+const ERROR_INSUFFICIENT_BUFFER: u32 = 0x7A;
+const ERROR_CANCELLED: u32 = 0x4C7;
+const ERROR_INVALID_FLAGS: u32 = 0x3EC;
+/// SETUPAPI's own: no line where one was looked for.
+const ERROR_LINE_NOT_FOUND: u32 = 0xE000_0102;
+
+/// The first folder id a program can give a folder (DIRID_USER).
+const DIRID_USER: u32 = 0x8000;
+
+/// SetupInstallFromInfSection's flags (SPINST_*) and what Windows 98
+/// SE's SETUPAPI takes of them.
+const SPINST_LOGCONFIG: u32 = 0x01;
+const SPINST_INIFILES: u32 = 0x02;
+const SPINST_REGISTRY: u32 = 0x04;
+const SPINST_INI2REG: u32 = 0x08;
+const SPINST_FILES: u32 = 0x10;
+const SPINST_KNOWN: u32 = 0x1F;
+
+/// SetupQueueCopy's copy styles (SP_COPY_*) that inf.rs's copy carries
+/// out: replace only a file that is there, keep a newer file, keep any
+/// file that is there.
+const SP_COPY_REPLACEONLY: u32 = 0x02;
+const SP_COPY_NEWER: u32 = 0x04;
+const SP_COPY_NOOVERWRITE: u32 = 0x08;
+const SP_COPY_FORCE_NOOVERWRITE: u32 = 0x1000;
+const SP_COPY_FORCE_NEWER: u32 = 0x2000;
+
+/// The same in an INF's CopyFiles flags (COPYFLG_*), which inf.rs takes.
+const COPYFLG_NOVERSIONCHECK: u16 = 0x04;
+const COPYFLG_NO_OVERWRITE: u16 = 0x10;
+const COPYFLG_REPLACEONLY: u16 = 0x400;
+
+/// The notifications of a queue's callback (SPFILENOTIFY_*).
+const NOTIFY_STARTQUEUE: u32 = 0x01;
+const NOTIFY_ENDQUEUE: u32 = 0x02;
+const NOTIFY_STARTSUBQUEUE: u32 = 0x03;
+const NOTIFY_ENDSUBQUEUE: u32 = 0x04;
+const NOTIFY_DELETEERROR: u32 = 0x07;
+const NOTIFY_RENAMEERROR: u32 = 0x0A;
+const NOTIFY_STARTCOPY: u32 = 0x0B;
+const NOTIFY_ENDCOPY: u32 = 0x0C;
+const NOTIFY_COPYERROR: u32 = 0x0D;
+const NOTIFY_NEEDMEDIA: u32 = 0x0E;
+
+/// What a callback answers (FILEOP_*), and the copy queue's operation.
+const FILEOP_ABORT: u32 = 0;
+const FILEOP_DOIT: u32 = 1;
+const FILEOP_SKIP: u32 = 2;
+const FILEOP_NEWPATH: u32 = 4;
+const FILEOP_COPY: u32 = 0;
+
+/// The handles: an INF's, a queue's and a default callback's context,
+/// each its place in its list after its own base. Programs only pass
+/// them back.
+const INF_BASE: u32 = 0x5E70_0000;
+const QUEUE_BASE: u32 = 0x5E71_0000;
+const CONTEXT_BASE: u32 = 0x5E72_0000;
+
+/// The longest name or line read from the program's memory.
+const MAX_TEXT: usize = 1024;
+/// MAX_PATH: the room of each path in the task's scratch space.
+const PATH: u32 = 260;
+
+/// What SETUPAPI has open in a process.
+#[derive(Clone, Debug, Default)]
+pub(super) struct State {
+    infs: Vec<Option<OpenInf>>,
+    queues: Vec<Option<Queue>>,
+    /// The default callback's contexts: the owner window of each.
+    contexts: Vec<Option<u32>>,
+    /// The names of the sections that contexts point to, by their
+    /// place: a context holds the place, as the program's memory has no
+    /// room for the name. They are added as sections are looked up, and
+    /// kept for the process.
+    sections: Vec<String>,
+}
+
+crate::state_fields!(State {
+    infs,
+    queues,
+    contexts,
+    sections
+});
+
+/// An open INF: its files, in the order they were opened, and the
+/// folders the program gave folder ids.
+#[derive(Clone, Debug, Default)]
+struct OpenInf {
+    files: Vec<InfFile>,
+    dirs: Vec<UserDir>,
+}
+
+crate::state_fields!(OpenInf { files, dirs });
+
+/// A file of an open INF: its full path and its text, parsed when used.
+#[derive(Clone, Debug, Default)]
+struct InfFile {
+    path: String,
+    text: Vec<u8>,
+}
+
+crate::state_fields!(InfFile { path, text });
+
+#[derive(Clone, Debug, Default)]
+struct UserDir {
+    id: u32,
+    dir: String,
+}
+
+crate::state_fields!(UserDir { id, dir });
+
+/// A file queue: its copies, the source disks they come from, and for
+/// a queue an install made, what the install does after the copies.
+#[derive(Clone, Debug, Default)]
+struct Queue {
+    copies: Vec<Copy>,
+    disks: Vec<Disk>,
+    then: Option<Then>,
+}
+
+crate::state_fields!(Queue {
+    copies,
+    disks,
+    then
+});
+
+/// A queued copy: the file's name and folder on its source disk (`disk`
+/// in the queue's list), the full path it is copied to, CopyFiles'
+/// flags as inf.rs takes them, and the folder a failed copy was given
+/// to try again from, if any.
+#[derive(Clone, Debug, Default)]
+struct Copy {
+    disk: u32,
+    path: String,
+    file: String,
+    target: String,
+    flags: u16,
+    retry_from: Option<String>,
+}
+
+crate::state_fields!(Copy {
+    disk,
+    path,
+    file,
+    target,
+    flags,
+    retry_from
+});
+
+/// A source disk: its folder (a new one if the callback gave one), its
+/// description and tag file, and in a commit whether it was asked for
+/// and whether it is skipped.
+#[derive(Clone, Debug, Default)]
+struct Disk {
+    root: String,
+    description: String,
+    tag: String,
+    asked: bool,
+    skipped: bool,
+}
+
+crate::state_fields!(Disk {
+    root,
+    description,
+    tag,
+    asked,
+    skipped
+});
+
+/// The parts of an install after its files: the INF, the section and
+/// the SPINST flags.
+#[derive(Clone, Debug, Default)]
+struct Then {
+    inf: u32,
+    section: String,
+    flags: u32,
+    source: Option<String>,
+}
+
+crate::state_fields!(Then {
+    inf,
+    section,
+    flags,
+    source
+});
+
+fn state(cpu: &mut Cpu) -> &mut State {
+    &mut super::process(cpu).setupapi.0
+}
+
+fn read_text(cpu: &mut Cpu, at: u32) -> Option<String> {
+    if at == 0 {
+        return None;
+    }
+    let bytes = cpu.bus.guest_read_asciiz(at, MAX_TEXT);
+    Some(crate::dosstr::from_bytes(&bytes))
+}
+
+/// The text the pointer at `at` points to, or "".
+fn text_at(cpu: &mut Cpu, at: u32) -> String {
+    let text = cpu.bus.guest_read_32(at);
+    read_text(cpu, text).unwrap_or_default()
+}
+
+fn fail(cpu: &mut Cpu, error: u32) -> Option<u32> {
+    super::set_last_error(cpu, error);
+    Some(0)
+}
+
+fn succeed(cpu: &mut Cpu, value: u32) -> Option<u32> {
+    super::set_last_error(cpu, 0);
+    Some(value)
+}
+
+/// `name` in the folder `dir`.
+fn join(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        return name.to_string();
+    }
+    if name.is_empty() {
+        // The folder's own path, without a '\' at its end unless it is a
+        // drive's root.
+        let trimmed = dir.trim_end_matches('\\');
+        return if trimmed.ends_with(':') {
+            format!("{trimmed}\\")
+        } else {
+            trimmed.to_string()
+        };
+    }
+    format!("{}\\{}", dir.trim_end_matches('\\'), name)
+}
+
+fn folder_of(path: &str) -> &str {
+    path.rsplit_once('\\').map_or("", |(dir, _)| dir)
+}
+
+/// The text `text` written to the program's `buffer` of `size` bytes,
+/// with its size, the zero included, at `required`: TRUE, or FALSE with
+/// ERROR_INSUFFICIENT_BUFFER and the buffer as it was when it is too
+/// small. A buffer of NULL asks for the size alone.
+fn give_text(cpu: &mut Cpu, text: &str, buffer: u32, size: u32, required: u32) -> Option<u32> {
+    let mut bytes = crate::dosstr::to_bytes(text);
+    bytes.push(0);
+    if required != 0 {
+        cpu.bus.guest_write_32(required, bytes.len() as u32);
+    }
+    if buffer == 0 {
+        return succeed(cpu, 1);
+    }
+    if (size as usize) < bytes.len() {
+        return fail(cpu, ERROR_INSUFFICIENT_BUFFER);
+    }
+    cpu.bus.guest_write_bytes(buffer, &bytes);
+    succeed(cpu, 1)
+}
+
+// INF files.
+
+/// The full path SETUPAPI opens for the INF `name`: one without a
+/// folder from Windows' INF folder, else the system folder.
+fn inf_path(cpu: &mut Cpu, name: &str) -> String {
+    if name.contains('\\') || name.contains(':') {
+        return kernel32::files::full_path(cpu, name);
+    }
+    let in_inf = join(&format!("{}\\INF", super::loader::WINDOWS_DIR), name);
+    if kernel32::files::is_file(cpu, &in_inf) {
+        return in_inf;
+    }
+    join(super::loader::SYSTEM_DIR, name)
+}
+
+/// The INF file `name`, read, or the error.
+fn read_inf(cpu: &mut Cpu, name: &str) -> Result<InfFile, u32> {
+    let path = inf_path(cpu, name);
+    match kernel32::read_path(cpu, &path) {
+        Ok((text, _, _)) => Ok(InfFile { path, text }),
+        Err(_) => Err(ERROR_FILE_NOT_FOUND),
+    }
+}
+
+/// SetupOpenInfFileA(name, class, style, error line): a handle to the
+/// INF, or INVALID_HANDLE_VALUE with the error. Windows 98 SE leaves the
+/// error line as it was, the file found or not.
+fn open_inf_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(name) = read_text(cpu, args[0]) else {
+        super::set_last_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(INVALID_HANDLE_VALUE);
+    };
+    let file = match read_inf(cpu, &name) {
+        Ok(file) => file,
+        Err(e) => {
+            cpu.bus
+                .log_string(&format!("[W32] SETUPAPI: the INF {name} isn't there"));
+            super::set_last_error(cpu, e);
+            return Some(INVALID_HANDLE_VALUE);
+        }
+    };
+    let open = OpenInf {
+        files: vec![file],
+        dirs: Vec::new(),
+    };
+    let infs = &mut state(cpu).infs;
+    let slot = match infs.iter().position(Option::is_none) {
+        Some(i) => {
+            infs[i] = Some(open);
+            i
+        }
+        None => {
+            infs.push(Some(open));
+            infs.len() - 1
+        }
+    };
+    succeed(cpu, INF_BASE + slot as u32)
+}
+
+fn open_inf(cpu: &mut Cpu, handle: u32) -> Option<&mut OpenInf> {
+    let i = handle.wrapping_sub(INF_BASE) as usize;
+    state(cpu).infs.get_mut(i)?.as_mut()
+}
+
+/// SetupOpenAppendInfFileA(name, inf, error line): the file appended to
+/// the INF. With no name, the files the first file's LayoutFile names;
+/// with none there it fails with ERROR_INVALID_DATA.
+fn open_append_inf_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[1];
+    let Some(first) = open_inf(cpu, handle).map(|inf| inf.files[0].clone()) else {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    };
+    let names = match read_text(cpu, args[0]) {
+        Some(name) => vec![name],
+        None => {
+            let parsed = Inf::parse(&first.text);
+            let layouts: Vec<String> = parsed
+                .line("Version", "LayoutFile")
+                .map(|l| l.fields.clone())
+                .unwrap_or_default();
+            if layouts.is_empty() {
+                return fail(cpu, ERROR_INVALID_DATA);
+            }
+            layouts
+        }
+    };
+    let mut files = Vec::new();
+    for name in names {
+        match read_inf(cpu, &name) {
+            Ok(file) => files.push(file),
+            Err(e) => return fail(cpu, e),
+        }
+    }
+    if let Some(inf) = open_inf(cpu, handle) {
+        inf.files.extend(files);
+    }
+    succeed(cpu, 1)
+}
+
+/// SetupCloseInfFile(inf).
+fn close_inf_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let i = args[0].wrapping_sub(INF_BASE) as usize;
+    if let Some(slot) = state(cpu).infs.get_mut(i) {
+        *slot = None;
+    }
+    Some(0)
+}
+
+/// The parsed files of an INF, with the folder of each, and the
+/// folders the program gave ids.
+struct Parsed {
+    files: Vec<(Inf, String)>,
+    dirs: Vec<UserDir>,
+}
+
+impl Parsed {
+    fn of(inf: &OpenInf) -> Parsed {
+        Parsed {
+            files: inf
+                .files
+                .iter()
+                .map(|f| (Inf::parse(&f.text), folder_of(&f.path).to_string()))
+                .collect(),
+            dirs: inf.dirs.clone(),
+        }
+    }
+
+    /// The folder of the id `id` for the file `file`: the program's,
+    /// the INF's own folder for 1, or Windows' standard ones.
+    fn dir(&self, file: usize, id: u16) -> Option<String> {
+        if let Some(d) = self.dirs.iter().find(|d| d.id == id as u32) {
+            return Some(d.dir.clone());
+        }
+        if id == inf::LDID_SRCPATH {
+            return Some(self.files[file].1.clone());
+        }
+        inf::standard_dir(id)
+    }
+
+    fn lines(&self, file: usize, section: &str) -> &[Line] {
+        self.files[file].0.lines(section)
+    }
+
+    /// The line at `line` of the section `section` in the file `file`.
+    fn line(&self, file: usize, section: &str, line: usize) -> Option<&Line> {
+        self.files.get(file)?.0.lines(section).get(line)
+    }
+
+    /// `text` with its strings and folders put in, for the file `file`.
+    fn expand(&self, file: usize, text: &str) -> String {
+        self.files[file].0.expand(text, &|id| self.dir(file, id))
+    }
+}
+
+/// An INFCONTEXT in the program's memory: the INF, the file, the
+/// section (by its name's place in `names`) and the line.
+#[derive(Clone, Copy)]
+struct Context {
+    inf: u32,
+    file: usize,
+    section: usize,
+    line: usize,
+}
+
+/// The place of the section `name` in `State::sections`.
+fn section_place(cpu: &mut Cpu, name: &str) -> usize {
+    let names = &mut state(cpu).sections;
+    match names.iter().position(|n| n.eq_ignore_ascii_case(name)) {
+        Some(i) => i,
+        None => {
+            names.push(name.to_string());
+            names.len() - 1
+        }
+    }
+}
+
+fn section_name(cpu: &mut Cpu, place: usize) -> String {
+    let names = &state(cpu).sections;
+    names.get(place).cloned().unwrap_or_default()
+}
+
+fn write_context(cpu: &mut Cpu, at: u32, c: Context) {
+    cpu.bus.guest_write_32(at, c.inf);
+    cpu.bus.guest_write_32(at + 4, c.inf);
+    cpu.bus
+        .guest_write_32(at + 8, (c.file as u32) << 16 | c.section as u32);
+    cpu.bus.guest_write_32(at + 12, c.line as u32);
+}
+
+fn read_context(cpu: &mut Cpu, at: u32) -> Option<Context> {
+    if at == 0 {
+        return None;
+    }
+    let inf = cpu.bus.guest_read_32(at);
+    let section = cpu.bus.guest_read_32(at + 8);
+    Some(Context {
+        inf,
+        file: (section >> 16) as usize,
+        section: section as u16 as usize,
+        line: cpu.bus.guest_read_32(at + 12) as usize,
+    })
+}
+
+/// The first line from the line `line` of the file `file` on, in that
+/// file's section `name` or a later file's, whose key is `key` if one
+/// is given.
+fn seek(
+    parsed: &Parsed,
+    name: &str,
+    mut file: usize,
+    mut line: usize,
+    key: Option<&str>,
+) -> Option<(usize, usize)> {
+    while file < parsed.files.len() {
+        let lines = parsed.lines(file, name);
+        while line < lines.len() {
+            let found = match key {
+                None => true,
+                Some(key) => lines[line]
+                    .key
+                    .as_deref()
+                    .is_some_and(|k| k.eq_ignore_ascii_case(key)),
+            };
+            if found {
+                return Some((file, line));
+            }
+            line += 1;
+        }
+        file += 1;
+        line = 0;
+    }
+    None
+}
+
+fn parsed(cpu: &mut Cpu, handle: u32) -> Option<Parsed> {
+    open_inf(cpu, handle).map(|inf| Parsed::of(inf))
+}
+
+/// Write the context of the line found in `section`, or fail with
+/// ERROR_LINE_NOT_FOUND.
+fn found(
+    cpu: &mut Cpu,
+    handle: u32,
+    section: &str,
+    at: Option<(usize, usize)>,
+    context: u32,
+) -> Option<u32> {
+    let Some((file, line)) = at else {
+        return fail(cpu, ERROR_LINE_NOT_FOUND);
+    };
+    let section = section_place(cpu, section);
+    if context != 0 {
+        let c = Context {
+            inf: handle,
+            file,
+            section,
+            line,
+        };
+        write_context(cpu, context, c);
+    }
+    succeed(cpu, 1)
+}
+
+/// SetupFindFirstLineA(inf, section, key, context): the section's first
+/// line, or its first with the key. A section that isn't there, or has
+/// no such line, fails alike with ERROR_LINE_NOT_FOUND.
+fn find_first_line(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(parsed) = parsed(cpu, args[0]) else {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    };
+    let Some(section) = read_text(cpu, args[1]) else {
+        return fail(cpu, ERROR_INVALID_PARAMETER);
+    };
+    let key = read_text(cpu, args[2]);
+    let at = seek(&parsed, &section, 0, 0, key.as_deref());
+    found(cpu, args[0], &section, at, args[3])
+}
+
+/// The line after the context `from`'s with the key `key`, if one is
+/// given, written to `to`.
+fn next_line(cpu: &mut Cpu, from: u32, key: Option<String>, to: u32) -> Option<u32> {
+    let Some(c) = read_context(cpu, from) else {
+        return fail(cpu, ERROR_INVALID_PARAMETER);
+    };
+    let Some(parsed) = parsed(cpu, c.inf) else {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    };
+    let name = section_name(cpu, c.section);
+    let at = seek(&parsed, &name, c.file, c.line + 1, key.as_deref());
+    found(cpu, c.inf, &name, at, to)
+}
+
+/// SetupFindNextLine(context in, context out).
+fn find_next_line(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    next_line(cpu, args[0], None, args[1])
+}
+
+/// SetupFindNextMatchLineA(context in, key, context out): the next line
+/// with the key, case aside; with no key, the next line.
+fn find_next_match_line(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let key = read_text(cpu, args[1]);
+    next_line(cpu, args[0], key, args[2])
+}
+
+/// SetupGetLineByIndexA(inf, section, index, context): the section's
+/// line `index`, counted through the files in order.
+fn get_line_by_index(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(parsed) = parsed(cpu, args[0]) else {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    };
+    let Some(section) = read_text(cpu, args[1]) else {
+        return fail(cpu, ERROR_INVALID_PARAMETER);
+    };
+    let mut index = args[2] as usize;
+    let mut at = None;
+    for file in 0..parsed.files.len() {
+        let count = parsed.lines(file, &section).len();
+        if index < count {
+            at = Some((file, index));
+            break;
+        }
+        index -= count;
+    }
+    found(cpu, args[0], &section, at, args[3])
+}
+
+/// The line a context points to, and its file's parse.
+fn context_line(cpu: &mut Cpu, at: u32) -> Option<(Parsed, usize, Line)> {
+    let c = read_context(cpu, at)?;
+    let parsed = parsed(cpu, c.inf)?;
+    let name = section_name(cpu, c.section);
+    let line = parsed.line(c.file, &name, c.line)?.clone();
+    Some((parsed, c.file, line))
+}
+
+/// SetupGetFieldCount(context): the line's fields, its key aside.
+fn get_field_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    match context_line(cpu, args[0]) {
+        Some((_, _, line)) => succeed(cpu, line.fields.len() as u32),
+        None => fail(cpu, ERROR_INVALID_PARAMETER),
+    }
+}
+
+/// SetupGetStringFieldA(context, index, buffer, size, required): field
+/// `index` of the line, 0 its key. A key the line doesn't have, or a
+/// field past its last, fails with no error code, as on Windows 98 SE.
+fn get_string_field(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((parsed, file, line)) = context_line(cpu, args[0]) else {
+        return fail(cpu, ERROR_INVALID_PARAMETER);
+    };
+    let index = args[1] as usize;
+    let text = if index == 0 {
+        line.key.clone()
+    } else {
+        line.fields.get(index - 1).cloned()
+    };
+    let Some(text) = text else {
+        return fail(cpu, 0);
+    };
+    let text = parsed.expand(file, &text);
+    give_text(cpu, &text, args[2], args[3], args[4])
+}
+
+/// SetupGetLineTextA(context, inf, section, key, buffer, size,
+/// required): the fields of the line, its key aside, joined by commas.
+/// With no context, the first line of the section with the key.
+fn get_line_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let found = if args[0] != 0 {
+        context_line(cpu, args[0])
+    } else {
+        let parsed = parsed(cpu, args[1]);
+        let section = read_text(cpu, args[2]);
+        let key = read_text(cpu, args[3]);
+        match (parsed, section) {
+            (Some(parsed), Some(section)) => match seek(&parsed, &section, 0, 0, key.as_deref()) {
+                Some((file, line)) => {
+                    let line = parsed.line(file, &section, line).cloned();
+                    line.map(|line| (parsed, file, line))
+                }
+                None => return fail(cpu, ERROR_LINE_NOT_FOUND),
+            },
+            _ => None,
+        }
+    };
+    let Some((parsed, file, line)) = found else {
+        return fail(cpu, ERROR_INVALID_PARAMETER);
+    };
+    let text: Vec<String> = line.fields.iter().map(|f| parsed.expand(file, f)).collect();
+    give_text(cpu, &text.join(","), args[4], args[5], args[6])
+}
+
+/// SetupSetDirectoryIdA(inf, id, folder): the folder of a program's own
+/// id, from DIRID_USER up; no folder takes the id's away. A smaller id
+/// fails with ERROR_INVALID_PARAMETER.
+fn set_directory_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (handle, id) = (args[0], args[1]);
+    let dir = read_text(cpu, args[2]);
+    if open_inf(cpu, handle).is_none() {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    }
+    if !(DIRID_USER..=0xFFFF).contains(&id) {
+        return fail(cpu, ERROR_INVALID_PARAMETER);
+    }
+    let inf = open_inf(cpu, handle).expect("checked above");
+    inf.dirs.retain(|d| d.id != id);
+    if let Some(dir) = dir {
+        let dir = dir.trim_end_matches('\\').to_string();
+        inf.dirs.push(UserDir { id, dir });
+    }
+    succeed(cpu, 1)
+}
+
+// File queues.
+
+fn new_queue(cpu: &mut Cpu, queue: Queue) -> usize {
+    let queues = &mut state(cpu).queues;
+    match queues.iter().position(Option::is_none) {
+        Some(i) => {
+            queues[i] = Some(queue);
+            i
+        }
+        None => {
+            queues.push(Some(queue));
+            queues.len() - 1
+        }
+    }
+}
+
+fn queue(cpu: &mut Cpu, place: usize) -> Option<&mut Queue> {
+    state(cpu).queues.get_mut(place)?.as_mut()
+}
+
+fn queue_place(handle: u32) -> usize {
+    handle.wrapping_sub(QUEUE_BASE) as usize
+}
+
+/// SetupOpenFileQueue(): a new, empty queue.
+fn open_file_queue(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let place = new_queue(cpu, Queue::default());
+    succeed(cpu, QUEUE_BASE + place as u32)
+}
+
+/// SetupCloseFileQueue(queue).
+fn close_file_queue(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    match state(cpu).queues.get_mut(queue_place(args[0])) {
+        Some(slot @ Some(_)) => {
+            *slot = None;
+            succeed(cpu, 1)
+        }
+        _ => fail(cpu, ERROR_INVALID_HANDLE),
+    }
+}
+
+impl Queue {
+    /// Queue the copy of `file`, in `path` on the disk of `root`,
+    /// `description` and `tag`, to `target`.
+    fn add(&mut self, disk: Disk, path: &str, file: &str, target: String, flags: u16) {
+        let place = match self.disks.iter().position(|d| {
+            d.root.eq_ignore_ascii_case(&disk.root)
+                && d.description == disk.description
+                && d.tag.eq_ignore_ascii_case(&disk.tag)
+        }) {
+            Some(i) => i,
+            None => {
+                self.disks.push(disk);
+                self.disks.len() - 1
+            }
+        };
+        self.copies.push(Copy {
+            disk: place as u32,
+            path: path.to_string(),
+            file: file.to_string(),
+            target,
+            flags,
+            retry_from: None,
+        });
+    }
+}
+
+/// SetupQueueCopyA(queue, source root, source path, source file,
+/// description, tag file, target folder, target file, style): the copy
+/// is queued, whether or not the source is there.
+fn queue_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let text = |cpu: &mut Cpu, i: usize| read_text(cpu, args[i]).unwrap_or_default();
+    let (root, path, file) = (text(cpu, 1), text(cpu, 2), text(cpu, 3));
+    let (description, tag) = (text(cpu, 4), text(cpu, 5));
+    let target_dir = text(cpu, 6);
+    let target = read_text(cpu, args[7]).unwrap_or_else(|| file.clone());
+    let style = args[8];
+    if file.is_empty() {
+        return fail(cpu, ERROR_INVALID_PARAMETER);
+    }
+    let mut flags = 0;
+    if style & (SP_COPY_NEWER | SP_COPY_FORCE_NEWER) == 0 {
+        flags |= COPYFLG_NOVERSIONCHECK;
+    }
+    if style & (SP_COPY_NOOVERWRITE | SP_COPY_FORCE_NOOVERWRITE) != 0 {
+        flags |= COPYFLG_NO_OVERWRITE;
+    }
+    if style & SP_COPY_REPLACEONLY != 0 {
+        flags |= COPYFLG_REPLACEONLY;
+    }
+    let disk = Disk {
+        root,
+        description,
+        tag,
+        ..Disk::default()
+    };
+    let Some(queue) = queue(cpu, queue_place(args[0])) else {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    };
+    queue.add(disk, &path, &file, join(&target_dir, &target), flags);
+    succeed(cpu, 1)
+}
+
+/// SetupCommitFileQueueA(owner, queue, callback, context).
+fn commit_file_queue(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let place = queue_place(args[1]);
+    if queue(cpu, place).is_none() {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    }
+    commit(cpu, place, args[0], args[2], args[3], false)
+}
+
+// The default callback.
+
+/// SetupInitDefaultQueueCallback(owner) and its Ex(owner, alternate
+/// window, message, reserved, reserved): a context for
+/// SetupDefaultQueueCallbackA.
+fn init_default_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let contexts = &mut state(cpu).contexts;
+    let place = match contexts.iter().position(Option::is_none) {
+        Some(i) => {
+            contexts[i] = Some(args[0]);
+            i
+        }
+        None => {
+            contexts.push(Some(args[0]));
+            contexts.len() - 1
+        }
+    };
+    succeed(cpu, CONTEXT_BASE + place as u32)
+}
+
+/// SetupTermDefaultQueueCallback(context).
+fn term_default_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let place = args[0].wrapping_sub(CONTEXT_BASE) as usize;
+    if let Some(slot) = state(cpu).contexts.get_mut(place) {
+        *slot = None;
+    }
+    Some(0)
+}
+
+/// SetupDefaultQueueCallbackA(context, notification, param1, param2):
+/// go on with each step. A disk whose file isn't there and a copy that
+/// failed would be questions to the user on Windows; here the file is
+/// skipped, and the log says so.
+fn default_queue_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (notification, param) = (args[1], args[2]);
+    match notification {
+        NOTIFY_NEEDMEDIA => {
+            let root = text_at(cpu, param + 12);
+            let file = text_at(cpu, param + 16);
+            let source = join(&root, &file);
+            if kernel32::files::is_file(cpu, &source) {
+                return Some(FILEOP_DOIT);
+            }
+            cpu.bus.log_string(&format!(
+                "[W32] SETUPAPI: the disk with {source} isn't there; its files are skipped \
+                 (Windows asks for it)"
+            ));
+            Some(FILEOP_SKIP)
+        }
+        NOTIFY_COPYERROR | NOTIFY_DELETEERROR | NOTIFY_RENAMEERROR => {
+            let target = text_at(cpu, param);
+            let error = cpu.bus.guest_read_32(param + 8);
+            cpu.bus.log_string(&format!(
+                "[W32] SETUPAPI: {target} failed with error {error}; it is skipped \
+                 (Windows asks what to do)"
+            ));
+            Some(FILEOP_SKIP)
+        }
+        _ => Some(FILEOP_DOIT),
+    }
+}
+
+// Installs.
+
+/// SetupInstallFromInfSectionA(owner, inf, section, flags, key, source
+/// root, copy flags, callback, context, device set, device): the
+/// section's files, then its INI files and registry.
+fn install_from_inf_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (owner, handle, flags) = (args[0], args[1], args[3]);
+    if flags & !SPINST_KNOWN != 0 {
+        return fail(cpu, ERROR_INVALID_FLAGS);
+    }
+    let Some(parsed) = parsed(cpu, handle) else {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    };
+    let Some(section) = read_text(cpu, args[2]) else {
+        return fail(cpu, ERROR_INVALID_PARAMETER);
+    };
+    let source = read_text(cpu, args[5]).filter(|s| !s.is_empty());
+    let mut queue = Queue {
+        then: Some(Then {
+            inf: handle,
+            section: section.clone(),
+            flags,
+            source: source.clone(),
+        }),
+        ..Queue::default()
+    };
+    if flags & SPINST_FILES != 0 {
+        let mut ops = Vec::new();
+        let dirs = |id: u16| install_dir(&parsed, source.as_deref(), id);
+        let install = Install {
+            inf: &parsed.files[0].0,
+            dirs: &dirs,
+        };
+        let _ = install.run(cpu, &section, inf::DO_FILES, &mut ops);
+        let (copies, others): (Vec<FileOp>, Vec<FileOp>) =
+            ops.into_iter().partition(|op| op.kind == inf::COPY);
+        // Deletions and renames come before the copies, as SETUPAPI's
+        // queue does them; the callback isn't told about them.
+        if inf::commit(cpu, &others).is_err() {
+            cpu.bus.log_string(&format!(
+                "[W32] SETUPAPI: [{section}] deleted or renamed not all"
+            ));
+        }
+        for op in copies {
+            let (disk, path) = source_disk(&parsed, &op, source.as_deref());
+            let file = op.source.rsplit_once('\\').map_or(&*op.source, |(_, f)| f);
+            queue.add(disk, &path, file, op.dest.clone(), op.flags);
+        }
+    }
+    let place = new_queue(cpu, queue);
+    commit(cpu, place, owner, args[7], args[8], true)
+}
+
+/// The folder of the id `id` in an install from `parsed`: the source
+/// root the caller gave for 1, else as for its lines.
+fn install_dir(parsed: &Parsed, source: Option<&str>, id: u16) -> Option<String> {
+    if id == inf::LDID_SRCPATH
+        && let Some(source) = source
+    {
+        return Some(source.trim_end_matches('\\').to_string());
+    }
+    parsed.dir(0, id)
+}
+
+/// The source disk of the copy `op`, from [SourceDisksFiles] and
+/// [SourceDisksNames], and the folder on it.
+fn source_disk(parsed: &Parsed, op: &FileOp, source: Option<&str>) -> (Disk, String) {
+    let root = folder_of(&op.source).to_string();
+    let file = op.source.rsplit_once('\\').map_or(&*op.source, |(_, f)| f);
+    let inf = &parsed.files[0].0;
+    let mut disk = Disk {
+        root,
+        ..Disk::default()
+    };
+    if let Some(line) = inf.line("SourceDisksFiles", file) {
+        let id = line.fields.first().cloned().unwrap_or_default();
+        if let Some(names) = inf.line("SourceDisksNames", &id) {
+            let field = |i: usize| {
+                let text = names.fields.get(i).map_or("", String::as_str);
+                inf.expand(text, &|id| install_dir(parsed, source, id))
+            };
+            disk.description = field(0);
+            disk.tag = field(1);
+        }
+    }
+    (disk, String::new())
+}
+
+/// Commit the queue at `place`: a task when there is a callback to call,
+/// done at once when there isn't one or nothing is queued. `temporary`
+/// when the queue is an install's, gone at the end.
+fn commit(
+    cpu: &mut Cpu,
+    place: usize,
+    owner: u32,
+    callback: u32,
+    context: u32,
+    temporary: bool,
+) -> Option<u32> {
+    let queue = queue(cpu, place).expect("the caller checked the queue");
+    for disk in &mut queue.disks {
+        disk.asked = false;
+        disk.skipped = false;
+    }
+    for copy in &mut queue.copies {
+        copy.retry_from = None;
+    }
+    let empty = queue.copies.is_empty();
+    if empty || callback == 0 {
+        if !empty {
+            let count = queue.copies.len();
+            for i in 0..count {
+                let _ = copy_one(cpu, place, i);
+            }
+        }
+        return Some(finish(cpu, place, temporary, true));
+    }
+    let mut vars = vec![0; V_COUNT];
+    vars[V_QUEUE] = place as u32;
+    vars[V_CALLBACK] = callback;
+    vars[V_CONTEXT] = context;
+    vars[V_OWNER] = owner;
+    vars[V_TEMPORARY] = temporary as u32;
+    task::start(cpu, task::SETUPAPI, vars, SCRATCH)
+}
+
+/// The paths of the copy `i` of the queue at `place`: its source and its
+/// target.
+fn copy_paths(cpu: &mut Cpu, place: usize, i: usize) -> (String, String) {
+    let queue = queue(cpu, place).expect("a committed queue");
+    let copy = &queue.copies[i];
+    let disk = &queue.disks[copy.disk as usize];
+    let dir = match &copy.retry_from {
+        Some(dir) => dir.clone(),
+        None => join(&disk.root, &copy.path),
+    };
+    (join(&dir, &copy.file), copy.target.clone())
+}
+
+/// Copy the file of the copy `i`: Ok, or the error.
+fn copy_one(cpu: &mut Cpu, place: usize, i: usize) -> Result<(), u32> {
+    let (source, target) = copy_paths(cpu, place, i);
+    let flags = queue(cpu, place).expect("a committed queue").copies[i].flags;
+    if !kernel32::files::is_file(cpu, &source) {
+        cpu.bus
+            .log_string(&format!("[W32] SETUPAPI: {source} isn't there to copy"));
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
+    let op = FileOp {
+        kind: inf::COPY,
+        dest: target,
+        source,
+        flags,
+    };
+    inf::commit(cpu, &[op]).map_err(|_| ERROR_ACCESS_DENIED)
+}
+
+/// The end of a commit: the queue gone if it was an install's, and the
+/// install's other parts done if it went through.
+fn finish(cpu: &mut Cpu, place: usize, temporary: bool, ok: bool) -> u32 {
+    let then = queue(cpu, place).and_then(|q| q.then.clone());
+    if temporary && let Some(slot) = state(cpu).queues.get_mut(place) {
+        *slot = None;
+    }
+    if !ok {
+        super::set_last_error(cpu, ERROR_CANCELLED);
+        return 0;
+    }
+    if let Some(then) = then {
+        install_rest(cpu, &then);
+    }
+    super::set_last_error(cpu, 0);
+    1
+}
+
+/// An install's INI files and registry, after its files.
+fn install_rest(cpu: &mut Cpu, then: &Then) {
+    let mut parts = 0;
+    if then.flags & SPINST_INIFILES != 0 {
+        parts |= inf::DO_INI;
+    }
+    if then.flags & SPINST_REGISTRY != 0 {
+        parts |= inf::DO_REG;
+    }
+    if then.flags & SPINST_INI2REG != 0 {
+        parts |= inf::DO_INI2REG;
+    }
+    if then.flags & SPINST_LOGCONFIG != 0 {
+        parts |= inf::DO_LOGCONFIG;
+    }
+    if parts == 0 {
+        return;
+    }
+    let Some(parsed) = parsed(cpu, then.inf) else {
+        return;
+    };
+    let dirs = |id: u16| install_dir(&parsed, then.source.as_deref(), id);
+    let install = Install {
+        inf: &parsed.files[0].0,
+        dirs: &dirs,
+    };
+    let _ = install.run(cpu, &then.section, parts, &mut Vec::new());
+}
+
+// The commit's task.
+
+/// Its variables: the queue's place, the callback, its context, the
+/// owner window, whether the queue is an install's, the copy it is at,
+/// and the error of that copy.
+const V_QUEUE: usize = 0;
+const V_CALLBACK: usize = 1;
+const V_CONTEXT: usize = 2;
+const V_OWNER: usize = 3;
+const V_TEMPORARY: usize = 4;
+const V_INDEX: usize = 5;
+const V_ERROR: usize = 6;
+const V_COUNT: usize = 7;
+
+/// Its scratch space: a FILEPATHS_A, a SOURCE_MEDIA_A, the strings they
+/// point to, and the buffer a callback writes a new folder to.
+const S_PATHS: u32 = 0;
+const S_MEDIA: u32 = 16;
+const S_TARGET: u32 = 40;
+const S_SOURCE: u32 = S_TARGET + PATH;
+const S_TAG: u32 = S_SOURCE + PATH;
+const S_DESCRIPTION: u32 = S_TAG + PATH;
+const S_ROOT: u32 = S_DESCRIPTION + PATH;
+const S_FILE: u32 = S_ROOT + PATH;
+const S_NEW_PATH: u32 = S_FILE + PATH;
+const SCRATCH: u32 = S_NEW_PATH + PATH;
+
+mod step {
+    pub const START: u16 = 0;
+    pub const QUEUE_STARTED: u16 = 1;
+    pub const SUBQUEUE_STARTED: u16 = 2;
+    pub const MEDIA: u16 = 3;
+    pub const COPY_STARTED: u16 = 4;
+    pub const COPY_FAILED: u16 = 5;
+    pub const COPY_ENDED: u16 = 6;
+    pub const SUBQUEUE_ENDED: u16 = 7;
+    pub const QUEUE_ENDED: u16 = 8;
+    pub const ABORTED: u16 = 9;
+}
+
+fn write_string(cpu: &mut Cpu, at: u32, text: &str) {
+    let mut bytes = crate::dosstr::to_bytes(text);
+    bytes.truncate(PATH as usize - 1);
+    bytes.push(0);
+    cpu.bus.guest_write_bytes(at, &bytes);
+}
+
+fn notify(t: &Task, notification: u32, p1: u32, p2: u32, step: u16) -> Next {
+    let args = [t.var(V_CONTEXT), notification, p1, p2];
+    Next::call(t.var(V_CALLBACK), &args, step)
+}
+
+fn place_of(t: &Task) -> usize {
+    t.var(V_QUEUE) as usize
+}
+
+/// Write the FILEPATHS_A of the copy the task is at, with `error`.
+fn write_paths(cpu: &mut Cpu, t: &Task, error: u32) -> u32 {
+    let (source, target) = copy_paths(cpu, place_of(t), t.var(V_INDEX) as usize);
+    let at = t.scratch;
+    write_string(cpu, at + S_TARGET, &target);
+    write_string(cpu, at + S_SOURCE, &source);
+    cpu.bus.guest_write_32(at + S_PATHS, at + S_TARGET);
+    cpu.bus.guest_write_32(at + S_PATHS + 4, at + S_SOURCE);
+    cpu.bus.guest_write_32(at + S_PATHS + 8, error);
+    cpu.bus.guest_write_32(at + S_PATHS + 12, 0);
+    at + S_PATHS
+}
+
+/// Write the SOURCE_MEDIA_A of the copy the task is at.
+fn write_media(cpu: &mut Cpu, t: &Task) -> u32 {
+    let i = t.var(V_INDEX) as usize;
+    let queue = queue(cpu, place_of(t)).expect("a committed queue");
+    let copy = queue.copies[i].clone();
+    let disk = queue.disks[copy.disk as usize].clone();
+    let at = t.scratch;
+    write_string(cpu, at + S_TAG, &disk.tag);
+    write_string(cpu, at + S_DESCRIPTION, &disk.description);
+    write_string(cpu, at + S_ROOT, &join(&disk.root, &copy.path));
+    write_string(cpu, at + S_FILE, &copy.file);
+    let media = at + S_MEDIA;
+    cpu.bus.guest_write_32(media, 0);
+    let tag = if disk.tag.is_empty() { 0 } else { at + S_TAG };
+    cpu.bus.guest_write_32(media + 4, tag);
+    cpu.bus.guest_write_32(media + 8, at + S_DESCRIPTION);
+    cpu.bus.guest_write_32(media + 12, at + S_ROOT);
+    cpu.bus.guest_write_32(media + 16, at + S_FILE);
+    cpu.bus.guest_write_32(media + 20, 0);
+    cpu.bus.guest_write_8(at + S_NEW_PATH, 0);
+    media
+}
+
+/// Go on at the copy `i`: ask for its disk the first time, else start
+/// it; after the last copy, end the copy queue.
+fn at_copy(cpu: &mut Cpu, t: &mut Task, mut i: usize) -> Next {
+    let place = place_of(t);
+    loop {
+        let queue = queue(cpu, place).expect("a committed queue");
+        if i >= queue.copies.len() {
+            return notify(t, NOTIFY_ENDSUBQUEUE, FILEOP_COPY, 0, step::SUBQUEUE_ENDED);
+        }
+        let disk = &queue.disks[queue.copies[i].disk as usize];
+        if disk.skipped {
+            i += 1;
+            continue;
+        }
+        t.set(V_INDEX, i as u32);
+        if !disk.asked {
+            let media = write_media(cpu, t);
+            let new_path = t.scratch + S_NEW_PATH;
+            return notify(t, NOTIFY_NEEDMEDIA, media, new_path, step::MEDIA);
+        }
+        let paths = write_paths(cpu, t, 0);
+        return notify(t, NOTIFY_STARTCOPY, paths, FILEOP_COPY, step::COPY_STARTED);
+    }
+}
+
+/// Copy the file the task is at, and tell the callback how it went.
+fn do_copy(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let i = t.var(V_INDEX) as usize;
+    match copy_one(cpu, place_of(t), i) {
+        Ok(()) => {
+            let paths = write_paths(cpu, t, 0);
+            notify(t, NOTIFY_ENDCOPY, paths, 0, step::COPY_ENDED)
+        }
+        Err(e) => {
+            t.set(V_ERROR, e);
+            let paths = write_paths(cpu, t, e);
+            cpu.bus.guest_write_8(t.scratch + S_NEW_PATH, 0);
+            let new_path = t.scratch + S_NEW_PATH;
+            notify(t, NOTIFY_COPYERROR, paths, new_path, step::COPY_FAILED)
+        }
+    }
+}
+
+fn abort(t: &Task) -> Next {
+    notify(t, NOTIFY_ENDQUEUE, 0, 0, step::ABORTED)
+}
+
+/// The new folder a callback wrote to the task's buffer.
+fn new_path(cpu: &mut Cpu, t: &Task) -> String {
+    read_text(cpu, t.scratch + S_NEW_PATH)
+        .unwrap_or_default()
+        .trim_end_matches('\\')
+        .to_string()
+}
+
+pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let place = place_of(t);
+    let temporary = t.var(V_TEMPORARY) != 0;
+    match t.step {
+        step::START => notify(t, NOTIFY_STARTQUEUE, t.var(V_OWNER), 0, step::QUEUE_STARTED),
+        step::QUEUE_STARTED if value == 0 => abort(t),
+        step::QUEUE_STARTED => {
+            let count = queue(cpu, place).map_or(0, |q| q.copies.len()) as u32;
+            notify(
+                t,
+                NOTIFY_STARTSUBQUEUE,
+                FILEOP_COPY,
+                count,
+                step::SUBQUEUE_STARTED,
+            )
+        }
+        step::SUBQUEUE_STARTED if value == 0 => abort(t),
+        step::SUBQUEUE_STARTED => at_copy(cpu, t, 0),
+        step::MEDIA => {
+            let i = t.var(V_INDEX) as usize;
+            let new = new_path(cpu, t);
+            let queue = queue(cpu, place).expect("a committed queue");
+            let disk = queue.copies[i].disk as usize;
+            match value {
+                FILEOP_ABORT => return abort(t),
+                FILEOP_SKIP => {
+                    queue.disks[disk].skipped = true;
+                    return at_copy(cpu, t, i + 1);
+                }
+                FILEOP_NEWPATH => {
+                    queue.disks[disk].root = new;
+                    queue.disks[disk].asked = true;
+                    for copy in queue.copies.iter_mut().filter(|c| c.disk == disk as u32) {
+                        copy.path.clear();
+                    }
+                }
+                _ => queue.disks[disk].asked = true,
+            }
+            at_copy(cpu, t, i)
+        }
+        step::COPY_STARTED => match value {
+            FILEOP_ABORT => abort(t),
+            FILEOP_SKIP => at_copy(cpu, t, t.var(V_INDEX) as usize + 1),
+            _ => do_copy(cpu, t),
+        },
+        step::COPY_FAILED => match value {
+            FILEOP_ABORT => abort(t),
+            FILEOP_SKIP => {
+                let paths = write_paths(cpu, t, 0);
+                notify(t, NOTIFY_ENDCOPY, paths, 0, step::COPY_ENDED)
+            }
+            FILEOP_NEWPATH => {
+                let new = new_path(cpu, t);
+                let i = t.var(V_INDEX) as usize;
+                if let Some(queue) = queue(cpu, place) {
+                    queue.copies[i].retry_from = Some(new);
+                }
+                do_copy(cpu, t)
+            }
+            _ => do_copy(cpu, t),
+        },
+        step::COPY_ENDED => at_copy(cpu, t, t.var(V_INDEX) as usize + 1),
+        step::SUBQUEUE_ENDED => notify(t, NOTIFY_ENDQUEUE, 1, 0, step::QUEUE_ENDED),
+        step::QUEUE_ENDED => Next::Done(finish(cpu, place, temporary, true)),
+        step::ABORTED => Next::Done(finish(cpu, place, temporary, false)),
+        _ => Next::Done(finish(cpu, place, temporary, false)),
+    }
+}

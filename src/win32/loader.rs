@@ -1457,6 +1457,7 @@ fn from_windows_98(file: &str) -> bool {
         super::shfolder::DLL.name,
         super::msxml::DLL.name,
         super::shdocvw::DLL.name,
+        super::setupapi::DLL.name,
     ]
     .contains(&file)
 }
