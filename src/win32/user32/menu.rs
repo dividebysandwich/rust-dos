@@ -2036,6 +2036,16 @@ const K_TRACK: u32 = 1;
 /// owner-drawn items (`paint_owner_drawn_bar`).
 const K_BAR: u32 = 2;
 
+/// The calling thread's menu loop, from initialization until tracking ends.
+pub(crate) fn tracking_on_current_thread(cpu: &Cpu) -> bool {
+    task::any_running_on_current_thread(cpu, TASK_MENU, |vars| {
+        vars.first() == Some(&K_TRACK)
+            && vars
+                .get(1 + Track::MODE_WORD)
+                .is_some_and(|mode| mode & M_END == 0)
+    })
+}
+
 /// The steps of tracking: going on with what is to do, and going on after
 /// CreateWindowExA, showing a popup, GetMessageA and WM_MENUCHAR.
 const S_RUN: u16 = 1;
@@ -2144,6 +2154,8 @@ struct Track {
 }
 
 impl Track {
+    const MODE_WORD: usize = 2;
+
     fn encode(&self) -> Vec<u32> {
         let mut v = vec![
             self.owner,
@@ -2197,7 +2209,7 @@ impl Track {
         Track {
             owner: at(0),
             flags: at(1),
-            mode: at(2),
+            mode: at(Self::MODE_WORD),
             result: at(3),
             x: at(4) as i32,
             y: at(5) as i32,
