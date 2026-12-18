@@ -5,10 +5,11 @@
 //! FindExecutableA following the registry's associations, Notepad
 //! showing the file WinExec gives it, WinHelp opening a help file and
 //! showing it over a caller that raises its own window, and ShellExecuteA
-//! starting a DOS program and a PIF in a working folder, and a program's
-//! icons made by ExtractIconExA. Each runs on the interpreter and on the
-//! dynamic recompiler. The programs are PE files made with rust-dos-pe's
-//! builder, their code assembled with iced.
+//! starting a DOS program and a PIF in a working folder, a program's
+//! icons made by ExtractIconExA, and SHLWAPI's SHGetValueA expanding a
+//! value. Each runs on the interpreter and on the dynamic recompiler.
+//! The programs are PE files made with rust-dos-pe's builder, their code
+//! assembled with iced.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, CpuState, HostConsole};
@@ -2509,5 +2510,118 @@ fn extracticonex_makes_a_programs_icons() {
         let mut cpu = machine("extract_icon", core, &files);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// SHGetValueA gives a REG_EXPAND_SZ value expanded, as REG_SZ, and
+/// ExpandEnvironmentStringsA writes the pieces that fit into a buffer
+/// too small for the whole expansion. Flying Heroes' patch 1.10 imports
+/// SHGetValueA, and didn't start without it. The results are Windows 98
+/// SE's (`fixtures/probe-shgetvalue`): "%WINDIR%\x" gives
+/// "C:\WINDOWS\x" and 13 in 64 bytes; in 12 bytes, "C:\WINDOWS" and 11,
+/// still with ERROR_SUCCESS, over the rest of the string as it was;
+/// and ExpandEnvironmentStringsA in 12 bytes writes "C:\WINDOWS" with
+/// its zero and returns 13.
+#[test]
+fn sh_get_value_expands_a_value_into_the_room_it_has() {
+    const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
+    const REG_EXPAND_SZ: i32 = 2;
+    const STD_OUTPUT_HANDLE: i32 = -11;
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &[
+                "ExitProcess",
+                "ExpandEnvironmentStringsA",
+                "GetStdHandle",
+                "WriteFile",
+            ],
+        ),
+        ("ADVAPI32.dll", &["RegCreateKeyA", "RegSetValueExA"]),
+        ("SHLWAPI.dll", &["SHGetValueA"]),
+    ];
+    // The data: the subkey, the value's name and its string, then what
+    // each call gives, which the program writes to standard output.
+    const SUB: u32 = 0x00;
+    const NAME: u32 = 0x20;
+    const RAW: u32 = 0x30;
+    const KEY: u32 = 0x40;
+    const WRITTEN: u32 = 0x44;
+    const OUT: u32 = 0x50;
+    // Each SHGetValueA call: result, type, size and buffer.
+    const WIDE: u32 = OUT; // 64 bytes of room
+    const NARROW: u32 = OUT + 0x60; // 12 bytes of room
+    const EXPAND: u32 = OUT + 0x90; // ExpandEnvironmentStringsA's
+    const LEN: u32 = 0xF0;
+    let mut data = vec![b'x'; (OUT + LEN) as usize];
+    put(&mut data, SUB as usize, b"Software\\SHGVTest\0");
+    put(&mut data, NAME as usize, b"e\0");
+    put(&mut data, RAW as usize, b"%WINDIR%\\x\0");
+    put(&mut data, (WIDE + 8) as usize, &64u32.to_le_bytes());
+    put(&mut data, (NARROW + 8) as usize, &12u32.to_le_bytes());
+    let code = program(imports, &data, |a, l| {
+        call(a, l.import(4), &[HKEY_CURRENT_USER, l.at(SUB), l.at(KEY)])?;
+        a.push(11)?;
+        a.push(l.at(RAW))?;
+        a.push(REG_EXPAND_SZ)?;
+        a.push(0)?;
+        a.push(l.at(NAME))?;
+        a.push(dword_ptr(l.at(KEY) as u64))?;
+        a.call(l.import(5))?;
+        for at in [WIDE, NARROW] {
+            let args = [
+                HKEY_CURRENT_USER,
+                l.at(SUB),
+                l.at(NAME),
+                l.at(at + 4),
+                l.at(at + 12),
+                l.at(at + 8),
+            ];
+            call(a, l.import(6), &args)?;
+            a.mov(dword_ptr(l.at(at) as u64), eax)?;
+        }
+        call(a, l.import(1), &[l.at(RAW), l.at(EXPAND + 4), 12])?;
+        a.mov(dword_ptr(l.at(EXPAND) as u64), eax)?;
+        call(a, l.import(2), &[STD_OUTPUT_HANDLE])?;
+        a.push(0)?;
+        a.push(l.at(WRITTEN))?;
+        a.push(LEN as i32)?;
+        a.push(l.at(OUT))?;
+        a.push(eax)?;
+        a.call(l.import(3))?;
+        a.xor(ebx, ebx)?;
+        exit(a, l.import(0))
+    });
+    // Result, type, size and the first bytes of the buffer.
+    let call_at = |out: &[u8], at: u32, bytes: usize| {
+        let at = (at - OUT) as usize;
+        let word = |i: usize| u32::from_le_bytes(out[at + i..at + i + 4].try_into().unwrap());
+        (
+            word(0),
+            word(4),
+            word(8),
+            out[at + 12..at + 12 + bytes].to_vec(),
+        )
+    };
+    for core in CORES {
+        let mut cpu = machine("sh_get_value", core, &[("T.EXE", code.clone())]);
+        // SHLWAPI is a DLL of Windows 98, and these are its results.
+        cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+        run_to_exit(&mut cpu);
+        let out = cpu.host_console.as_ref().unwrap().stdout.clone();
+        assert_eq!(out.len(), LEN as usize, "{core:?}: {}", printed(&cpu));
+        assert_eq!(
+            call_at(&out, WIDE, 14),
+            (0, 1, 13, b"C:\\WINDOWS\\x\0x".to_vec()),
+            "{core:?}: 64 bytes"
+        );
+        assert_eq!(
+            call_at(&out, NARROW, 12),
+            (0, 1, 11, b"C:\\WINDOWS\0x".to_vec()),
+            "{core:?}: 12 bytes"
+        );
+        let at = (EXPAND - OUT) as usize;
+        assert_eq!(&out[at..at + 4], &13u32.to_le_bytes(), "{core:?}");
+        assert_eq!(&out[at + 4..at + 16], b"C:\\WINDOWS\0x", "{core:?}");
     }
 }
