@@ -449,8 +449,10 @@ against that DLL's results in `undname_vc6.txt`).
   follow the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a
   3dfx card alone (`voodoo=true`, or a Banshee or Voodoo3 as the
   display adapter), `MSIMG32.DLL`, `SHLWAPI.DLL`, `RICHED20.DLL`,
-  `WININET.DLL` and `SHFOLDER.DLL` from Windows 98 on, and a DLL that
-  `win32_dlls_replace` replaces with one of the folder's not at all.
+  `WININET.DLL`, `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL` and
+  `SETUPAPI.DLL` from Windows 98 on (`loader::from_windows_98`), and a
+  DLL that `win32_dlls_replace` replaces with one of the folder's not
+  at all.
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
   every entry forwards to `MSVCRT.DLL`'s function of the same name, but

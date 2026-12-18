@@ -63,7 +63,7 @@ use values::cycle;
 
 use crate::games::{GameEntry, ProfileLayer};
 
-use crate::config::{SettingKey, Settings};
+use crate::config::{PauseInSettings, SettingKey, Settings};
 use crate::disk::{DriveInfo, DriveKind};
 use crate::mixer::{CHANNELS, Channel};
 use crate::mount::contract_home;
@@ -101,6 +101,9 @@ pub enum UiKey {
     Help,
     /// Save and exit the BIOS setup (F10).
     F10,
+    /// Run the program behind the Mixer or Stats page, or pause it: a
+    /// gamepad's Space there (Start, or the RetroPad's Y).
+    RunGame,
     Char(char),
 }
 
@@ -490,6 +493,13 @@ pub struct ConfigUi {
     /// Whether the performance overlay shows over the picture while the
     /// window is closed.
     overlay: bool,
+    /// Space on the Mixer or Stats page turned the program's running
+    /// there the other way from `pause_in_settings`'s, until the page
+    /// changes or the window closes.
+    run_toggled: bool,
+    /// The States page's save or load, waiting for its "please wait" to
+    /// show.
+    state_job: Option<states::StateJob>,
     /// Whether the sound overlay shows (Ctrl+Shift+A), and what it shows
     /// (`set_sound_view`).
     sound_overlay: bool,
@@ -656,6 +666,8 @@ impl ConfigUi {
             sc55_download: None,
             confirm_glide: None,
             glide_download: None,
+            run_toggled: false,
+            state_job: None,
         }
     }
 
@@ -663,17 +675,58 @@ impl ConfigUi {
         self.open
     }
 
-    /// Whether the machine waits while the window is open: it does,
-    /// except on the Mixer page, where it plays on to be heard, and the
-    /// Stats page, which shows it running, unless a manual is open over
-    /// them; never with `pause_in_settings` off.
+    /// Whether the machine waits while the window is open: on every
+    /// page with `pause_in_settings=all` (or `true`), and with
+    /// `not_mixer_stats` but for the Mixer and Stats pages, where it
+    /// plays on to be heard and measured. Space there runs or stops it
+    /// (`runs_on_page`). A manual or a launch's question over the page
+    /// pauses it all the same; nothing does with `false`.
     pub fn pauses_machine(&self) -> bool {
-        self.open && self.settings.pause_in_settings && (self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some() || !matches!(self.page, Page::Mixer | Page::Stats))
+        let over = self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some();
+        self.open
+            && self.settings.pause_in_settings != PauseInSettings::Never
+            && (over || !self.runs_on_page())
+    }
+
+    /// Whether the page is one that Space runs the program behind (Mixer
+    /// and Stats), as `pause_in_settings` allows.
+    fn page_can_run(&self) -> bool {
+        matches!(self.page, Page::Mixer | Page::Stats)
+            && self.settings.pause_in_settings != PauseInSettings::Never
+    }
+
+    /// Whether the program runs behind the Mixer or Stats page: there by
+    /// default with `pause_in_settings=not_mixer_stats`, and the other way after
+    /// Space.
+    pub(super) fn runs_on_page(&self) -> bool {
+        self.page_can_run()
+            && (self.settings.pause_in_settings == PauseInSettings::NotMixerOrStats)
+                != self.run_toggled
+    }
+
+    /// Whether the Mixer page plays the sources' last seconds over again
+    /// (`Mixer::preview`): while it pauses the program, with nothing over
+    /// it, so that a volume being set is heard.
+    pub fn previews_mixer(&self) -> bool {
+        self.open
+            && self.page == Page::Mixer
+            && self.pauses_machine()
+            && self.manual.is_none()
+            && self.chooser.is_none()
+            && self.confirm_launch.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
     /// to call every frame: the room browser and the Achievements page.
     pub fn poll(&mut self, host: &mut dyn Host) {
+        let open = self.open;
+        self.poll_state_job(host);
+        // A load closed the window: the rest waits for the next frame, as
+        // a download done now would apply the settings from before the
+        // load over the machine's.
+        if open && !self.open {
+            return;
+        }
         self.poll_rooms(host);
         self.poll_achievements(host);
         self.poll_awe32_download(host);
@@ -837,6 +890,8 @@ impl ConfigUi {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.run_toggled = false;
+        self.state_job = None;
         self.hotkeys_page.cancel();
         self.setup = None;
         self.layout = None;

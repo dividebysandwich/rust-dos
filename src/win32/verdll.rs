@@ -570,6 +570,8 @@ fn builtin_node(
         "GLIDE3X" => [3, 3, 0, 667],
         // Windows 98 SE's.
         "MSIMG32" => [5, 0, 1693, 1],
+        // Windows 98 SE's SETUPAPI.DLL (setupapi.rs).
+        "SETUPAPI" => [5, 0, 1671, 1],
         // Windows 98 SE's, from Internet Explorer 5.
         "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" => [5, 0, 2614, 3500],
         // Its IEXPLORE.EXE (iexplore.rs, fixtures/probe-iexplore-exe).
@@ -595,6 +597,7 @@ fn builtin_node(
     let text = match version {
         [4, 0, 0, 950] => "4.00.950".to_string(),
         [5, 0, 1693, 1] => "5.00.1693.1".to_string(),
+        [5, 0, 1671, 1] => "5.00.1671.1".to_string(),
         [5, 0, 1586, 1] => "5.00.1586.1".to_string(),
         [4, 3, 0, 1998] => "4.03.1998".to_string(),
         [4, 10, 0, 1998] => "4.10.1998".to_string(),
