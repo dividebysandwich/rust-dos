@@ -84,9 +84,10 @@ two left open:
     the first rounds didn't read, CAPABILITIES of a device whose key has
     the value, a NULL buffer of 100 with the type logged, HardwareID
     into buffers of D - 1, 1 and 2 bytes; Get, Set and
-    SetupDiGetDeviceInstanceIdA with a set that isn't one, and Get and
-    SetupDiGetDeviceInstanceIdA with no data and with data from the
-    present set given to the all-classes set; SetupDiEnumDeviceInfo with
+    SetupDiGetDeviceInstanceIdA with a set that isn't one, Get and
+    SetupDiGetDeviceInstanceIdA with no data, SetupDiGetDeviceInstanceIdA
+    with data from the present set given to the all-classes set;
+    SetupDiEnumDeviceInfo with
     cbSize 0 past the end;
 12. SetupDiSetDeviceRegistryPropertyA of Mfg, of FriendlyName `Ab` with a
     size of 8 and of 1200 bytes (with the size Get then gives), of
@@ -209,7 +210,8 @@ The third round shows:
   the INF folder's.
 - `HKLM\Enum` has 71 instance keys three levels down, with names in
   mixed case (`Root\Net\0000`), the number and order of the
-  DIGCF_ALLCLASSES set, whose IDs are the paths in capitals. The 48
+  DIGCF_ALLCLASSES set, whose IDs are the paths in capitals (the keys
+  in mixed case were all present devices'; #4633). The 48
   present devices come in the same order, the absent ones left out:
   `HKEY_DYN_DATA\Config Manager\Enum` orders its 49 nodes (one is
   `HTREE\ROOT\0`) otherwise. A present device's DevInst is its node's
@@ -226,10 +228,11 @@ The third round shows:
   the type nor the size. HardwareID into a buffer smaller than D fails
   with the buffer's size as the required size.
 - A set that isn't one fails Get, Set and the instance ID with
-  ERROR_INVALID_HANDLE; no data, and data from another set, with
+  ERROR_INVALID_HANDLE. Get and the instance ID fail with no data, and
+  the instance ID with data from another set, with
   ERROR_INVALID_PARAMETER. SetupDiEnumDeviceInfo checks the index before
   cbSize.
-- Set writes Mfg as REG_SZ, a string to its zero whatever the size (`Ab`
+- Set writes Mfg as REG_SZ, a string to its zero for a size past it (`Ab`
   with a size of 8 became 3 bytes), 1200 bytes whole, CompatibleIDs as
   HardwareID (the first ID and a comma), and LOCATION_INFORMATION as
   REG_SZ `LocationInformation`. SERVICE succeeds; UI_NUMBER fails with

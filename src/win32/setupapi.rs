@@ -1892,7 +1892,7 @@ fn get_inf_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // search 4 the system folder's; search 5 looks in the INF
             // folder alone, which is also what DevicePath holds there
             // (fixtures/probe-setupapi-devices). Whether search 5 follows a
-            // changed DevicePath wasn't probed: here it doesn't.
+            // changed DevicePath wasn't probed: here it doesn't (#4605).
             let searched = search != INFINFO_INF_NAME_IS_ABSOLUTE;
             if searched && name.contains(['\\', '/', ':']) {
                 return fail(cpu, ERROR_FILE_NOT_FOUND);
@@ -2076,7 +2076,9 @@ const DEVINFO_DATA_SIZE: u32 = 28;
 /// properties 0 to 12h, and fails the others with
 /// ERROR_INVALID_REG_PROPERTY. Those of 0 to 12h not here (SERVICE,
 /// PHYSICAL_DEVICE_OBJECT_NAME, the filters, the unused ones) failed
-/// with ERROR_INVALID_DATA, as a value the key doesn't have does.
+/// with ERROR_INVALID_DATA on the device probed, as a value the key
+/// doesn't have does; whether they read a value a key has wasn't shown,
+/// nor whether LOCATION_INFORMATION reads the value Set writes (#4633).
 const PROPERTIES: &[(u32, &str)] = &[
     (0x00, "DeviceDesc"),
     (0x01, "HardwareID"),
@@ -2110,7 +2112,8 @@ struct Device {
 /// HKEY_DYN_DATA\Config Manager\Enum naming their key) among them, as
 /// Windows 98 SE lists all classes' devices. With `present`, only those
 /// with a device node, in the same order. The instance id is the key's
-/// path in capitals, as 98 SE gives it whatever the keys' case.
+/// path in capitals, as 98 SE gave it for present devices whose keys are
+/// in mixed case; its absent devices' keys were all in capitals (#4633).
 fn registry_devices(cpu: &mut Cpu, present: bool) -> Vec<Device> {
     use super::registry::{HKEY_DYN_DATA, HKEY_LOCAL_MACHINE, Open};
     let registry = super::registry::get(cpu);
@@ -2243,8 +2246,9 @@ fn destroy_device_info_list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Manager\Enum. An absent device's DevInst wasn't probed; here it is
 /// the device's number in the set from 1. Reserved holds the set's
 /// number and the device's, by which the calls here find the device;
-/// data from another set fails with ERROR_INVALID_PARAMETER, as on 98
-/// SE.
+/// data from another set fails with ERROR_INVALID_PARAMETER, as 98 SE's
+/// SetupDiGetDeviceInstanceIdA did; Get and Set weren't given it there
+/// (#4633).
 fn enum_device_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, index, data) = (args[0], args[1], args[2]);
     let Some(set) = device_set(cpu, handle) else {
@@ -2423,11 +2427,12 @@ fn get_device_registry_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Windows 98 SE does, in fixtures/probe-setupapi-devices: the
 /// configuration flags take the bytes as given, as REG_BINARY; the
 /// description, friendly name, manufacturer and location as REG_SZ, the
-/// string to its zero whatever the size given (1200 bytes were kept
+/// string to its zero for a size at or past it (a smaller size wasn't
+/// probed, and cuts the string here: #4633; 1200 bytes were kept
 /// whole); the hardware and compatible IDs, given as a list, become the
 /// list's first ID with a comma after it and no zero, as REG_MULTI_SZ.
 /// SPDRP_SERVICE succeeds, and where it goes wasn't probed: here it is
-/// written nowhere. The class, UI_NUMBER and a property that isn't one
+/// written nowhere (#4633). The class, UI_NUMBER and a property that isn't one
 /// fail with ERROR_INVALID_REG_PROPERTY, no data with
 /// ERROR_INVALID_DATA, a cbSize that isn't 28 with
 /// ERROR_INVALID_PARAMETER, a set that isn't one with

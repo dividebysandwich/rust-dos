@@ -172,6 +172,8 @@ The second round of the probe (steps 4 to 7) shows:
   Search 3 doesn't find one by its full path, even into the INF folder;
   searches 4 and 5 with a path, and names with `/` or `:`, weren't
   probed, and the built-in one fails them all with ERROR_FILE_NOT_FOUND.
+  Whether search 5 follows a DevicePath changed to other folders wasn't
+  probed (#4605); the built-in one looks in the INF folder alone.
 - The callback that answered FILEEXTRACTED with an error didn't get
   another notification, and SetupIterateCabinetA hadn't returned 60
   seconds later. Its Flags were 34h there, where every other
