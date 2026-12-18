@@ -16,22 +16,28 @@
 //! - a file that is neither: TRUST_E_SUBJECT_FORM_UNKNOWN;
 //! - a file that isn't there: CRYPT_E_FILE_ERROR, with the last error
 //!   ERROR_FILE_NOT_FOUND;
-//! - another action: TRUST_E_PROVIDER_UNKNOWN.
+//! - an action that isn't one of Windows': TRUST_E_PROVIDER_UNKNOWN.
 //!
 //! A check of a file sets the last error to 0, or to ERROR_FILE_NOT_FOUND
-//! for one that isn't there; an unknown action leaves it as it was.
+//! for one that isn't there; an unknown action leaves it as it was. The
+//! built-in one answers every other action, such as Windows 98 SE's
+//! WIN_SPUB_ACTION_PUBLISHED_SOFTWARE, as an unknown one: those weren't
+//! probed (#4588).
 //!
 //! The digest is SHA-1 or MD5, whichever the signature names, over the
 //! parts of the file that Authenticode signs. A program's are the whole
 //! file but for its checksum, its certificate table's entry in the data
-//! directories and the table itself. A cabinet's are the whole file up
-//! to the signature but for the header's reserved fields, cbCFHeader
-//! and the header's reserved area, which holds where the signature is;
-//! that is the rule all 43 signed cabinets of DirectX 9.0c's October
-//! 2006 redistributable keep. The signature's certificates aren't
-//! checked: the built-in Windows trusts any signature whose digest
-//! matches, where Windows 98 SE also checks the certificates, as the
-//! SDK's WinVerifyTrust page says Authenticode does (#4585).
+//! directories and the table itself. A cabinet's are the whole file up to
+//! the signature but for the header's reserved fields, cbCFHeader and the
+//! header's reserved area, which holds where the signature is; that is the
+//! rule all 43 signed cabinets of DirectX 9.0c's October 2006
+//! redistributable keep. They are single cabinets with a header reserve of
+//! 20 bytes and none for folders and blocks, the only kind checked: in them
+//! the fields the rule leaves out can't be told from those another reading
+//! of Authenticode's rule would (#4588). The signature's certificates
+//! aren't checked: the built-in Windows trusts any signature whose digest
+//! matches, where Windows 98 SE also checks the certificates, as the SDK's
+//! WinVerifyTrust page says Authenticode does (#4585).
 
 use super::kernel32;
 use super::stubs::{Api, Conv, Dll};

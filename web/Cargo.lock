@@ -1075,6 +1075,7 @@ dependencies = [
  "rust-dos-zip",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "skrifa",
  "smoltcp",
