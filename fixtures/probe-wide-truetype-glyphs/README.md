@@ -32,3 +32,8 @@ rust-dos before the change drew every one of these letters into the
 same 60x80 box and gave a B width of 60 for all of them: Arial and
 Times New Roman fell back to the ROM font above 64 pixels, and a font a
 program adds lost what lay right of 64 pixels.
+
+With the change, rust-dos draws the same ink and gives the same ABC
+widths on 14 of the 16 lines. Arial's A differs by a column at its
+edge: at 192 B is 127 and C 1 (Windows 128 and 0), and at 100 the ink
+starts a column later, with A -1 and B 67 (Windows -2 and 69).
