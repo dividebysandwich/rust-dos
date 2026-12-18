@@ -1999,9 +1999,14 @@ const DOS_NAME: u32 = 0xB40;
 /// How many WM_ACTIVATEAPP with wParam FALSE the window's procedure got.
 const DOS_DEACTIVATIONS: u32 = 0xB50;
 /// The lParam of the last WM_DISPLAYCHANGE since the last
-/// WM_ACTIVATEAPP(FALSE), and its value at the last WM_ACTIVATEAPP(TRUE).
+/// WM_ACTIVATEAPP, and its value at the last WM_ACTIVATEAPP(TRUE) and
+/// the last WM_ACTIVATEAPP(FALSE); then the same of its wParam.
 const DOS_DISPLAYED: u32 = 0xB54;
 const DOS_DISPLAYED_AT_RETURN: u32 = 0xB58;
+const DOS_DISPLAYED_AT_LEAVE: u32 = 0xB5C;
+const DOS_DEPTH: u32 = 0xB60;
+const DOS_DEPTH_AT_RETURN: u32 = 0xB64;
+const DOS_DEPTH_AT_LEAVE: u32 = 0xB68;
 
 /// The data of a program that starts C:\D.COM, with a window class.
 fn dos_data() -> Vec<u8> {
@@ -2010,19 +2015,6 @@ fn dos_data() -> Vec<u8> {
     d[DOS_LINE as usize..DOS_LINE as usize + 9].copy_from_slice(b"C:\\D.COM\0");
     put32(&mut d, DOS_STARTUP, 68);
     d
-}
-
-/// A popup the screen's size, its handle at HWND.
-fn dos_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
-    let mut window = [Arg::I(0); 12];
-    window[1] = Arg::At(CLASS);
-    window[2] = Arg::At(CLASS);
-    window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
-    window[6] = Arg::I(640);
-    window[7] = Arg::I(480);
-    window[10] = Arg::I(0x40_0000);
-    c.api(a, l, CREATE_WINDOW, &window)?;
-    a.mov(dword_ptr(l.at(HWND)), eax)
 }
 
 /// A popup the screen's size of a class whose procedure counts the
@@ -2040,6 +2032,8 @@ fn dos_counting_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Resu
     a.jne(activate)?;
     a.mov(eax, dword_ptr(esp + 16))?;
     a.mov(dword_ptr(l.at(DOS_DISPLAYED)), eax)?;
+    a.mov(eax, dword_ptr(esp + 12))?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH)), eax)?;
     a.jmp(def)?;
     a.set_label(&mut activate)?;
     a.cmp(dword_ptr(esp + 8), WM_ACTIVATEAPP)?;
@@ -2047,11 +2041,20 @@ fn dos_counting_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Resu
     a.cmp(dword_ptr(esp + 12), 0)?;
     a.jne(active)?;
     a.inc(dword_ptr(l.at(DOS_DEACTIVATIONS)))?;
+    a.mov(eax, dword_ptr(l.at(DOS_DISPLAYED)))?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED_AT_LEAVE)), eax)?;
+    a.mov(eax, dword_ptr(l.at(DOS_DEPTH)))?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH_AT_LEAVE)), eax)?;
     a.mov(dword_ptr(l.at(DOS_DISPLAYED)), 0)?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH)), 0)?;
     a.jmp(def)?;
     a.set_label(&mut active)?;
     a.mov(eax, dword_ptr(l.at(DOS_DISPLAYED)))?;
     a.mov(dword_ptr(l.at(DOS_DISPLAYED_AT_RETURN)), eax)?;
+    a.mov(eax, dword_ptr(l.at(DOS_DEPTH)))?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH_AT_RETURN)), eax)?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED)), 0)?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH)), 0)?;
     a.set_label(&mut def)?;
     a.jmp(l.import(DOS_DEF_WINDOW_PROC))?;
     a.set_label(&mut start)?;
@@ -2101,7 +2104,10 @@ fn dos_messages(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), 
 
 /// A machine for a program that starts C:\D.COM, which ends at once.
 fn dos_machine(test: &str, exe: Vec<u8>) -> Box<rust_dos::cpu::Cpu> {
-    let cpu = machine(test, exe);
+    let mut cpu = machine(test, exe);
+    // A desktop of 256 colours, as in `dosscr.c`'s runs, so that the
+    // programs' modes of 16 bits change the display both ways.
+    cpu.bus.win32.depth = rust_dos::config::DesktopDepth::Palette;
     // mov ax,4C05h; int 21h
     let child = [0xB8, 0x05, 0x4C, 0xCD, 0x21];
     std::fs::write(format!("target/test_win32_d3d/{test}/D.COM"), child).unwrap();
@@ -2186,10 +2192,11 @@ fn a_direct3d_8_device_is_lost_after_a_dos_program() {
     {
         put32(&mut d, PRESENT + 4 * i as u32, v);
     }
+    d[DOS_NAME as usize..DOS_NAME as usize + 7].copy_from_slice(b"DosWin\0");
     let imports = [DOS_USER32, D3D8, DOS_KERNEL32];
     let (exe, data) = program(&imports, &d, |a, l| {
         let mut c = Calls { next: 0 };
-        dos_window(a, l, &mut c)?;
+        dos_counting_window(a, l, &mut c)?;
         dos_device(a, l, &mut c)?;
         dos_clear(a, l, &mut c, 0xFFFF_0000)?;
         dos_present(a, l, &mut c)?;
@@ -2237,6 +2244,20 @@ fn a_direct3d_8_device_is_lost_after_a_dos_program() {
     assert_eq!(r[23], D3DERR_DEVICENOTRESET, "once restored: {r:X?}");
     assert_eq!(r[24..28], [0; 4], "Reset to Present: {r:X?}");
     assert_eq!(shown, ((640, 480), vec![0, 255, 0]), "the picture");
+    let order = [
+        DOS_DEPTH_AT_LEAVE,
+        DOS_DISPLAYED_AT_LEAVE,
+        DOS_DEPTH_AT_RETURN,
+        DOS_DISPLAYED_AT_RETURN,
+    ]
+    .map(|at| peek(&cpu, data + at));
+    // The desktop's mode, then the device's, 640x480 at 16 bits.
+    let desktop = order[1];
+    assert_eq!(
+        order,
+        [8, desktop, 16, 480 << 16 | 640],
+        "WM_DISPLAYCHANGE before WM_ACTIVATEAPP, each way"
+    );
 }
 
 /// A windowed Direct3D 8 device isn't lost while a DOS program runs, and
@@ -2408,6 +2429,11 @@ fn directdraw_across_a_dos_program(test: &str, wait: bool) {
     assert_eq!(r[5], 1, "CreateProcessA");
     let deactivations = peek(&cpu, data + DOS_DEACTIVATIONS);
     assert_eq!(deactivations, 1, "WM_ACTIVATEAPP(FALSE): {r:X?}");
+    let left = peek(&cpu, data + DOS_DEPTH_AT_LEAVE);
+    if !wait {
+        // The desktop's mode comes before the deactivation.
+        assert_eq!(left, 8, "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(FALSE)");
+    }
     if wait {
         assert_eq!(r[6], 0, "the wait for the DOS program: {r:X?}");
     } else {
@@ -2484,5 +2510,7 @@ fn a_program_that_takes_the_foreground_before_the_dos_program_starts_loses_it() 
     assert_eq!(r[24..26], [0; 2], "restored, and Restore: {r:X?}");
     assert_eq!(size, (800, 600), "the program's mode");
     let displayed = peek(&cpu, data + DOS_DISPLAYED_AT_RETURN);
-    assert_eq!(displayed, 600 << 16 | 800, "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(TRUE)");
+    let depth = peek(&cpu, data + DOS_DEPTH_AT_RETURN);
+    let returned = (depth, displayed);
+    assert_eq!(returned, (16, 600 << 16 | 800), "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(TRUE)");
 }

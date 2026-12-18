@@ -811,12 +811,31 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 "[DDRAW] Window {hwnd:08X} of exclusive mode lost the activation: \
                  the desktop's mode back, the window {window}"
             ));
-            if state(cpu).display.mode_owner == id {
-                display::restore(cpu);
-            } else {
-                crate::win32::gdi32::palette::show_system_palette(cpu);
-                user32::paint::redraw_screen(cpu);
+            // The windows get the WM_DISPLAYCHANGE of the desktop's mode
+            // before this one is minimized and gets WM_ACTIVATEAPP, as in
+            // `probe-ddraw-deactivate`'s and `dosscr.c`'s logs.
+            let (_, notice) = user32::sysparams::holding_notice(cpu, |cpu| {
+                if state(cpu).display.mode_owner == id {
+                    display::restore(cpu);
+                } else {
+                    crate::win32::gdi32::palette::show_system_palette(cpu);
+                    user32::paint::redraw_screen(cpu);
+                }
+            });
+            if let Some((wparam, lparam)) = notice {
+                let message = [
+                    user32::message::HWND_BROADCAST,
+                    user32::sysparams::WM_DISPLAYCHANGE,
+                    wparam,
+                    lparam,
+                ];
+                let notify = user32::address_of(cpu, "SendNotifyMessageA");
+                return Next::call(notify, &message, 6);
             }
+            t.step = 6;
+            app_step(cpu, t, value)
+        }
+        (6, WINDOW_DEACTIVATE) => {
             if !minimizes || !cpu.bus.win32.user.is_window(hwnd) {
                 return deliver(cpu, t, 2);
             }
