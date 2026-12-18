@@ -1392,6 +1392,10 @@ impl Host for MainHost<'_, '_> {
         self.states.is_some()
     }
 
+    fn states_take_time(&self) -> bool {
+        true
+    }
+
     fn states(&self) -> Vec<config_ui::SlotView> {
         let Ok(dir) = self.slot_dir() else { return Vec::new() };
         slots::list(&dir)

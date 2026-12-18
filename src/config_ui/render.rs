@@ -20,6 +20,7 @@ impl ConfigUi {
     pub fn draw(&mut self, frame: &mut Frame) {
         if self.open {
             draw::zoomed(frame, self.zoom, |frame| self.draw_window(frame));
+            self.state_job_drawn();
         }
     }
 
