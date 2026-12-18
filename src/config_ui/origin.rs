@@ -207,6 +207,7 @@ impl Item {
             PrinterDpi => ("printer", &["dpi"]),
             PrinterMultipage => ("printer", &["multipage"]),
             PrinterTimeout => ("printer", &["timeout"]),
+            MoreSettings => return vec![],
             ShellSuggestions => ("shell", &["autosuggest"]),
             ShellColors => ("shell", &["colors"]),
             SaveShellHistory => ("shell", &["save_history"]),

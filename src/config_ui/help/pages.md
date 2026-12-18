@@ -244,3 +244,14 @@ setting, **Left** and **Right** change it, **Enter** lists its values
 or types one, **F2** saves and **Esc** closes the window. With Num Lock
 off, the keypad's keys are the ones printed under the digits: its **0**
 is **Ins** and its **.** is **Del**.
+
+# More settings {#more-settings}
+
+The settings few games need, such as a card's ports, IRQ and DMA
+channels, its memory and identity, the floppy controller or the
+network card's details, are under *More settings* at the end of a page.
+**Enter** (or **A** on the gamepad) or **Right** shows them under it,
+and **Enter** or **Left** folds them away again. The row counts them,
+and says how many differ from Rust-DOS's defaults, so a changed one is
+never out of sight without a word. Each page keeps its rows shown or
+folded until Rust-DOS quits.

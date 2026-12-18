@@ -349,9 +349,78 @@ pub(super) enum Item {
     PrinterDpi,
     PrinterMultipage,
     PrinterTimeout,
+    /// The last row of a page with rare rows: it shows them under it, or
+    /// folds them away (`ConfigUi::items`).
+    MoreSettings,
 }
 
 impl Item {
+    /// A row few players change, which a page folds under its "More
+    /// settings" row: ports, IRQs and DMA channels, a card's identity,
+    /// memory, gamma and anisotropy, the floppy controller, the PIT gate,
+    /// the VFX1's stereo BIOS, the IDE disks, the built-in Windows'
+    /// depth and setup list, and the network's details.
+    pub(super) fn rare(self) -> bool {
+        use Item::*;
+        matches!(
+            self,
+            SbPorts
+                | GusPorts
+                | Awe32Ram
+                | Pit2GateAtStart
+                | VoodooAnisotropy
+                | VoodooGamma
+                | VeriteMhz
+                | VeriteRom
+                | VeriteIrq
+                | ToadForceMemory
+                | ToadForceGamma
+                | ToadForceIdentity
+                | Win32Depth
+                | Win32SetupList
+                | IdeHardDisks
+                | FloppyController
+                | Vfx1Port
+                | Vfx1StereoBios
+                | IpxIrq
+                | IpxFrame
+                | NicBase
+                | NicIrq
+                | MacAddr
+                | SerialIrq(_)
+                | Uart
+        )
+    }
+
+    /// The label of a row under "More settings", away from the row its
+    /// own label is indented under.
+    pub(super) fn folded_label(self) -> &'static str {
+        use Item::*;
+        match self {
+            SbPorts => "Sound Blaster ports",
+            GusPorts => "Ultrasound ports",
+            Awe32Ram => "AWE32 RAM",
+            VeriteMhz => "Vérité RISC speed",
+            VeriteRom => "Vérité board ROM",
+            VeriteIrq => "Vérité IRQ",
+            ToadForceMemory => "ToadForce memory",
+            ToadForceGamma => "ToadForce gamma",
+            ToadForceIdentity => "ToadForce identity",
+            Vfx1Port => "VFX1 card port",
+            Vfx1StereoBios => "VFX1 glasses' 3D BIOS",
+            IpxIrq => "IPX IRQ",
+            IpxFrame => "IPX frame type",
+            NicBase => "Network card port",
+            NicIrq => "Network card IRQ",
+            MacAddr => "Ethernet address",
+            SerialIrq(0) => "COM1 IRQ",
+            SerialIrq(1) => "COM2 IRQ",
+            SerialIrq(2) => "COM3 IRQ",
+            SerialIrq(_) => "COM4 IRQ",
+            _ => self.label().trim_start(),
+        }
+    }
+
     pub(super) fn label(self) -> &'static str {
         use Item::*;
         match self {
@@ -544,6 +613,7 @@ impl Item {
             ModemTelnet => "Modem speaks telnet",
             Phonebook => "Modem phonebook...",
             PrinterOutput => "Printer (LPT1)",
+            MoreSettings => "More settings",
             PrinterPaper => "  Paper",
             PrinterDpi => "  Resolution",
             PrinterMultipage => "  Pages of a job",
@@ -757,6 +827,7 @@ impl Item {
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
             // Read as a game starts.
             KnownGoodNotice => Applies::Now,
+            MoreSettings => Applies::Now,
             PadButtons => Applies::Now,
             Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
             VrMode | VrQuality | VrAmbientOcclusion | VrMsaa | VrScene | VrControllers | VrSpatialAudio | VrScreenFit | VrScreenGlow
@@ -788,6 +859,7 @@ impl Item {
             Item::SoundFont | Item::Mt32Roms | Item::Awe32Rom | Item::Sc55Roms | Item::VrScene => Input::File,
             Item::VeriteRom => Input::File,
             Item::PortableMode | Item::AlmanacFetch | Item::AlmanacReport => Input::Link,
+            Item::MoreSettings => Input::Link,
             Item::Autoexec | Item::PadButtons | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
             | Item::VrMarkKeyboard => {
                 Input::Link
@@ -1200,6 +1272,8 @@ impl Item {
             },
             PrinterDpi => format!("{} dpi", s.printer.dpi),
             PrinterMultipage => if s.printer.multipage { "one document" } else { "a document each" }.to_string(),
+            // Drawn by `draw_settings`, with the count of its rows.
+            MoreSettings => String::new(),
             PrinterTimeout => match s.printer.timeout {
                 0 => "only when ejected".to_string(),
                 ms => format!("{} s without printing", ms as f64 / 1000.0),

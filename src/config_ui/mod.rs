@@ -517,6 +517,9 @@ pub struct ConfigUi {
     /// `installed` was read since the window opened (`read_installed`).
     installed_read: bool,
     installed_open: Vec<String>,
+    /// The pages whose rare rows show under their "More settings" row,
+    /// kept until the program quits.
+    unfolded: Vec<Page>,
     suggest: Option<installed::Suggest>,
     icons: Vec<((usize, usize), Vec<u8>)>,
     /// The `[autoexec]` commands being edited.
@@ -644,6 +647,7 @@ impl ConfigUi {
             installed: Vec::new(),
             installed_read: false,
             installed_open: Vec::new(),
+            unfolded: Vec::new(),
             suggest: None,
             icons: Vec::new(),
             autoexec: None,
@@ -968,10 +972,44 @@ impl ConfigUi {
     }
 
     /// The page's settings that the frontend has and that mean something
-    /// as the settings are.
+    /// as the settings are: the common ones, then the "More settings"
+    /// row with the rare ones under it while the page has them unfolded.
     fn items(&self) -> Vec<Item> {
         let shown = |item: &Item| item.available(self.frontend) && item.shown(&self.settings);
-        self.page.items().iter().copied().filter(shown).collect()
+        let (rare, mut items): (Vec<Item>, Vec<Item>) =
+            self.page.items().iter().copied().filter(shown).partition(|item| item.rare());
+        if !rare.is_empty() {
+            items.push(Item::MoreSettings);
+            if self.unfolded.contains(&self.page) {
+                items.extend(rare);
+            }
+        }
+        items
+    }
+
+    /// The rare rows of the page, shown or not, and those of them whose
+    /// settings differ from the defaults.
+    fn folded_rows(&self) -> (usize, usize) {
+        let shown = |item: &&Item| {
+            item.rare() && item.available(self.frontend) && item.shown(&self.settings)
+        };
+        let rows: Vec<Item> = self.page.items().iter().filter(shown).copied().collect();
+        let default = Settings::default();
+        let changed = crate::config::changed_keys(&self.settings, &default, self.home.as_deref());
+        let differs = |item: &Item| item.keys().iter().any(|key| changed.contains(key));
+        (rows.len(), rows.iter().filter(|item| differs(item)).count())
+    }
+
+    /// Show the page's rare rows under its "More settings" row, or fold
+    /// them away, the cursor staying on that row.
+    fn set_unfolded(&mut self, unfolded: bool) {
+        self.unfolded.retain(|&page| page != self.page);
+        if unfolded {
+            self.unfolded.push(self.page);
+        }
+        if let Some(row) = self.items().iter().position(|&i| i == Item::MoreSettings) {
+            self.row = row;
+        }
     }
 
     fn item(&self) -> Option<Item> {
