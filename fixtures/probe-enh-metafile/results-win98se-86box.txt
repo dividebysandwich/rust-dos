@@ -1,0 +1,368 @@
+GetVersion C0000A04
+bytes 168, GetObjectType 13
+header size 0: 0 err 0 touched 0
+header size 8: 0 err 0 touched 0
+header size 40: 0 err 0 touched 0
+header size 87: 0 err 0 touched 0
+header size 88: 88 err 0 touched 88
+header size 100: 88 err 0 touched 88
+header size 104: 88 err 0 touched 88
+header size 108: 88 err 0 touched 88
+header size 200: 88 err 0 touched 88
+header no buffer: 0 err 0
+header: nSize 100 nBytes 168 records 5 handles 4 micrometers -858993460,-858993460 frame 5000,5000
+bits size: 168 err 0
+bits 64: 0 err 87 first CC last CC
+bits 256: 168 same 168
+GetObject: 0 err 87
+DeleteMetaFile(enhanced): 0 err 87 type 13
+DeleteObject(enhanced): 0 err 0 type 13
+DeleteEnhMetaFile: 1 err 0 type 0
+DeleteEnhMetaFile again: 0 err 0
+DeleteMetaFile(0): 0 err 87
+DeleteEnhMetaFile(0): 0 err 0
+DeleteEnhMetaFile(WMF 1): 0 err 0
+DeleteEnhMetaFile(brush): 0 err 0 type 2
+header of a brush: 0 err 0
+bits of a brush: 0 err 87
+header of 0: 0 err 0
+set whole: 1 err 0 size 168
+set 16 bytes more: 1 err 0 size 168
+set 4 bytes less: 0 err 87 size 0
+set the header only: 0 err 87 size 0
+set 50 bytes: 0 err 87 size 0
+set none: 0 err 87 size 0
+set bad signature: 1 err 0 size 168
+set bad type: 1 err 0 size 168
+set other version: 1 err 0 size 168
+set wrong record count: 1 err 0 size 168
+set odd nBytes: 1 err 0 size 170
+file good: 1 err 0 size 168
+file good: DeleteFile while open 0 err 5
+file longer: 1 err 0 size 168
+file longer: DeleteFile while open 0 err 5
+file cut: 1 err 0 size 168
+file cut: DeleteFile while open 0 err 5
+file missing: 0 err 2 size 0
+file missing folder: 0 err 3 size 0
+file empty name: 0 err 161 size 0
+file no name: 0 err 0 size 0
+file text: 0 err 0 size 0
+file empty file: 0 err 0 size 0
+file cut in half: 0 err 0 size 0
+file cut in the header: 0 err 0 size 0
+file bad signature: 0 err 0 size 0
+file bad type: 0 err 0 size 0
+file other version: 1 err 0 size 168
+file other version: DeleteFile while open 0 err 5
+file wrong record count: 1 err 0 size 168
+file wrong record count: DeleteFile while open 0 err 5
+file written while a handle has it: 0 err 32
+file read while a handle has it: 1 err 0
+deleted after DeleteEnhMetaFile: 1
+same size: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+twice: 1 err 0 box 20,20-102,102 n 6889 hash 322CD4E2 at30 000000 mid 000000
+half: 1 err 0 box 5,5-24,24 n 400 hash 6DA2BB45 at30 FFFFFF mid 000000
+3:1 by 1:1 at 20,30: 1 err 0 box 50,40-171,80 n 5002 hash 4D1EF7BA at30 FFFFFF mid 000000
+right to left: 1 err 0 box 49,10-89,50 n 1681 hash 37D3C2C4 at30 FFFFFF mid 000000
+upside down: 1 err 0 box 10,49-50,89 n 1681 hash 904A8F9D at30 FFFFFF mid 000000
+empty target: 1 err 0 nothing
+2.21x: 1 err 0 box 22,22-113,113 n 8464 hash 3F508045 at30 000000 mid 000000
+1.5x: 1 err 0 box 15,15-76,76 n 3844 hash C7D405C9 at30 000000 mid 000000
+3x: 1 err 0 box 30,30-151,151 n 14884 hash 045A8619 at30 000000 mid 000000
+4x: 1 err 0 box 40,40-202,202 n 26569 hash 5795947E at30 FFFFFF mid 000000
+0.3x: 1 err 0 box 3,3-14,14 n 144 hash 494849C5 at30 FFFFFF mid 000000
+1:3 by 1:1: 1 err 0 box 10,30-50,151 n 5002 hash 4E1D9C45 at30 000000 mid 000000
+right to left twice: 1 err 0 box 98,20-178,102 n 6723 hash BD25D795 at30 FFFFFF mid 000000
+outline: 1 err 0 box 10,10-41,31 n 104 hash 651B2DED at30 FFFFFF mid FFFFFF
+outline twice: 1 err 0 box 20,20-83,63 n 212 hash 4688E1CD at30 FFFFFF mid FFFFFF
+outline half: 1 err 0 box 5,5-20,15 n 50 hash E2269D3C at30 FFFFFF mid FFFFFF
+outline right to left: 1 err 0 box 59,10-90,31 n 104 hash 334339CD at30 FFFFFF mid FFFFFF
+lines 1,1 51,1 51,35 half: 1 err 0 box 0,0-25,16 n 42 hash 695CB932 at30 FFFFFF mid FFFFFF
+lines 1,1 51,1 51,35 0.3x: 1 err 0 box 0,0-15,9 n 25 hash 16A01CA6 at30 FFFFFF mid FFFFFF
+lines 1,1 51,1 51,35 1.5x: 1 err 0 box 2,2-77,52 n 126 hash 17F29A47 at30 FFFFFF mid FFFFFF
+frame at 5,10: 1 err 0 box 5,0-45,40 n 1681 hash 4998F8C8 at30 000000 mid 000000
+frame at 5,10 twice: 1 err 0 box 10,0-92,82 n 6889 hash CE9C3A38 at30 000000 mid 000000
+empty frame: 1 err 0 nothing
+DC scaled twice at 7,9: 1 err 0 box 27,29-109,111 n 6889 hash 24D6F44D at30 000000 mid 000000
+anisotropic 10:1: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+anisotropic 10:1 twice: 1 err 0 box 20,20-101,101 n 6724 hash BD677025 at30 000000 mid 000000
+window org 5,5 viewport org 20,30: 1 err 0 box 25,35-65,75 n 1681 hash FB53A1DC at30 FFFFFF mid 000000
+window org 5,5 viewport org 20,30 twice: 1 err 0 box 50,70-132,152 n 6889 hash 6C1D0B90 at30 FFFFFF mid 000000
+orgs in MM_TEXT twice: 1 err 0 box 50,70-132,152 n 6889 hash 6C1D0B90 at30 FFFFFF mid 000000
+scaled viewport 2:1 and window 1:2 by 2:1: 1 err 0 box 40,5-202,24 n 3260 hash 81084F51 at30 FFFFFF mid 000000
+himetric: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+himetric twice: 1 err 0 box 20,20-101,101 n 6724 hash BD677025 at30 000000 mid 000000
+himetric, device 327 mm: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+himetric, device 328 mm: 0 err 87 nothing
+himetric, device 655 mm: 0 err 87 nothing
+himetric, device 656 mm: 0 err 87 nothing
+himetric, device 1024 mm: 0 err 87 nothing
+lometric: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+isotropic 100,100 in 100,50: 1 err 0 box 5,5-24,24 n 400 hash 6DA2BB45 at30 FFFFFF mid 000000
+world scale 2: 1 err 0 box 20,20-102,102 n 6889 hash 322CD4E2 at30 000000 mid 000000
+world move 10,10: 1 err 0 box 20,20-60,60 n 1681 hash 61061623 at30 000000 mid 000000
+world move 10,10 twice: 1 err 0 box 40,40-122,122 n 6889 hash F5A7DC2E at30 FFFFFF mid 000000
+world scale 2, left multiply move 10: 1 err 0 box 40,40-122,122 n 6889 hash F5A7DC2E at30 FFFFFF mid 000000
+world scale 2, right multiply move 10: 1 err 0 box 30,30-112,112 n 6889 hash 91F58974 at30 000000 mid 000000
+world scale 2, identity: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+world shear half, polygon: 0 err 87 box 10,20-59,39 n 1000 hash D8BAB16D at30 000000 mid 000000
+world quarter turn, rectangle: 0 err 87 nothing
+world quarter turn, polygon: 0 err 87 nothing
+program's red brush selected: 1 err 0 box 10,10-51,51 n 164 hash 41EA1349 at30 FFFFFF mid FFFFFF
+star, program's winding: 1 err 0 box 10,12-89,89 n 1465 hash 991F606A at30 FFFFFF mid FFFFFF
+star, program's alternate: 1 err 0 box 10,12-89,89 n 1465 hash 991F606A at30 FFFFFF mid FFFFFF
+program's R2_WHITE: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+LineTo from the program's position 5,20: 1 err 0 box 0,0-49,49 n 50 hash 5E278A2A at30 000000 mid 000000
+before: level 1 map 1 wo 0,0 we 1,1 vo 0,0 ve 1,1 pos 0,0
+before: text 000000 bk FFFFFF mode 2 rop 13 fill 1 stretch 1 align 0 clip 2 0,0-256,256
+before: stock pen 1 brush 1 font 1
+leaves everything changed: 1 err 0 nothing
+after: level 1 map 1 wo 0,0 we 1,1 vo 0,0 ve 1,1 pos 0,0
+after: text 000000 bk FFFFFF mode 2 rop 13 fill 1 stretch 1 align 0 clip 2 0,0-256,256
+after: stock pen 1 brush 1 font 1
+restores more than it saved: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+after it: level 1 text 00FF00
+program's clip 0,0-30,200: 1 err 0 box 10,10-29,50 n 820 hash A68DB2C5 at30 FFFFFF mid 000000
+clip set to none in the program's clip: 1 err 0 box 10,10-29,50 n 820 hash A68DB2C5 at30 FFFFFF mid 000000
+clip 0,20-100,40 in the program's clip: 1 err 0 box 10,20-29,39 n 400 hash 4AEBA9C5 at30 FFFFFF mid 000000
+clip 0,20-100,40: 1 err 0 box 10,20-50,39 n 820 hash 90DC1AC5 at30 000000 mid 000000
+clip 0,20-100,40 twice: 1 err 0 box 20,40-102,79 n 3320 hash 4EB3A4FD at30 FFFFFF mid 000000
+clip 0,20-100,40 at 50,60: 1 err 0 box 60,80-100,99 n 820 hash AC7BF515 at30 FFFFFF mid 000000
+clip 0,20-100,40 and 15,0-30,90: 1 err 0 box 15,20-29,39 n 300 hash 18109D95 at30 FFFFFF mid 000000
+intersect 0,20-100,40 twice: 1 err 0 box 20,40-102,79 n 3320 hash 4EB3A4FD at30 FFFFFF mid 000000
+exclude 0,20-100,40 twice: 1 err 0 box 20,20-102,102 n 3569 hash E75F6F1A at30 000000 mid FFFFFF
+intersect 0,20-100,40, offset 5,5 twice: 1 err 0 box 20,50-102,89 n 3320 hash DD999CFD at30 FFFFFF mid 000000
+meta region 0,20-100,40, clip none: 1 err 0 box 10,20-50,39 n 820 hash 90DC1AC5 at30 000000 mid 000000
+after clips: level 1 map 1 wo 0,0 we 1,1 vo 0,0 ve 1,1 pos 0,0
+after clips: text 000000 bk FFFFFF mode 2 rop 13 fill 1 stretch 1 align 0 clip 2 0,0-256,256
+after clips: stock pen 1 brush 1 font 1
+no rectangle: 0 err 13 nothing
+no rectangle in a path: 0 err 13
+its path's points: 0
+rectangle, in a path: 0 err 87 nothing
+its path's points: 0
+no DC: 0 err 87
+no metafile: 0 err 13
+a brush for a metafile: 0 err 13
+filled path, a hole: 1 err 0 box 10,10-59,59 n 2100 hash D1F44B31 at30 FFFFFF mid FFFFFF
+filled path, a hole, twice: 1 err 0 box 20,20-119,119 n 8400 hash 12A3C9B5 at30 0000FF mid FFFFFF
+the same winding: 1 err 0 box 10,10-59,59 n 2500 hash C78E7D99 at30 0000FF mid 0000FF
+curve stroked and filled: 1 err 0 box 10,20-90,50 n 1981 hash BDB06B24 at30 0000FF mid 0000FF
+stroked path, pen 4: 1 err 0 box 8,48-91,51 n 329 hash 2631F701 at30 FFFFFF mid FF0000
+stroked path, pen 4, twice: 1 err 0 box 16,96-183,103 n 1328 hash 38B5018D at30 FFFFFF mid FF0000
+polygon path as the clip: 1 err 0 box 20,20-40,40 n 441 hash 67FADC7B at30 000000 mid 000000
+polygon path as the clip, twice: 1 err 0 box 40,40-81,81 n 1764 hash 3E1AC8FD at30 FFFFFF mid 000000
+rectangle in a path: 0 err 87 nothing
+ellipse in a path: 0 err 87 nothing
+aborted path: 0 err 87 box 50,50-60,60 n 121 hash 63CE7FA0 at30 FFFFFF mid 000000
+LineTo, default pen: 1 err 0 box 0,0-49,29 n 50 hash 4D9A742A at30 FFFFFF mid 000000
+LineTo, default pen, twice: 1 err 0 box 0,0-99,59 n 100 hash 95E40211 at30 FFFFFF mid 000000
+pen 3: 1 err 0 box 19,39-71,41 n 159 hash A02EC5CC at30 FFFFFF mid FF0000
+pen 3 twice: 1 err 0 box 37,77-142,82 n 628 hash E04889D1 at30 FFFFFF mid FF0000
+extended pen 5 twice: 1 err 0 box 40,80-139,80 n 100 hash BFA0F081 at30 FFFFFF mid 000000
+ellipse twice: 1 err 0 box 20,40-120,100 n 4877 hash 0490ECE5 at30 FFFFFF mid 000000
+round rectangle twice: 1 err 0 box 20,40-120,100 n 6081 hash 4858760B at30 FFFFFF mid 000000
+arc: 1 err 0 box 36,10-60,35 n 35 hash EDB84119 at30 FFFFFF mid FFFFFF
+arc clockwise: 1 err 0 box 36,10-60,35 n 35 hash EDB84119 at30 FFFFFF mid FFFFFF
+ArcTo and LineTo: 0 err 87 box 5,5-89,89 n 85 hash 22F1EB44 at30 000000 mid 000000
+pie: 1 err 0 box 35,10-60,35 n 532 hash BFF9E130 at30 FFFFFF mid 000000
+chord: 1 err 0 box 35,10-60,35 n 207 hash A64CAC61 at30 FFFFFF mid 000000
+AngleArc 100 degrees: 0 err 87 nothing
+Polygon: 0 err 87 nothing
+Polygon with bounds: 0 err 87 nothing
+Polygon16: 1 err 0 box 10,10-60,60 n 150 hash 0327A5F1 at30 FFFFFF mid 000000
+PolyBezier: 0 err 87 nothing
+PolyPolygon: 0 err 87 nothing
+Polyline: 0 err 87 nothing
+Polyline16: 1 err 0 box 10,10-60,59 n 100 hash FE5762C3 at30 FFFFFF mid FFFFFF
+PolylineTo16 and LineTo: 1 err 0 box 10,10-89,90 n 249 hash CD6CB9AF at30 000000 mid FFFFFF
+PolylineTo: 0 err 87 nothing
+PolyBezier16: 1 err 0 box 10,20-90,50 n 102 hash CAD4A759 at30 FFFFFF mid FFFFFF
+PolyPolygon16: 1 err 0 box 10,10-90,89 n 140 hash FFE8E25F at30 FFFFFF mid FFFFFF
+PolyPolygon16 in red without a pen: 1 err 0 nothing
+PolyPolyline16: 1 err 0 box 10,10-90,89 n 140 hash FFE8E25F at30 FFFFFF mid FFFFFF
+SetPixelV twice: 1 err 0 box 60,60-80,80 n 2 hash 8362AB31 at30 FFFFFF mid FFFFFF
+ExtFloodFill twice: 1 err 0 box 40,40-123,123 n 7056 hash 634F0375 at30 FFFFFF mid 0000FF
+FillRgn 10,10-30,30 twice: 1 err 0 box 20,20-59,59 n 1600 hash AD110C85 at30 0000FF mid 0000FF
+PaintRgn 10,10-30,30 twice: 1 err 0 box 20,20-59,59 n 1600 hash AD110C85 at30 000000 mid 000000
+FrameRgn 10,10-30,30 by 2,3 twice: 1 err 0 box 20,20-59,59 n 1216 hash 139C2205 at30 0000FF mid FFFFFF
+FrameRgn 10,10-30,30 by 2,3: 1 err 0 box 10,10-29,29 n 176 hash 40A656C5 at30 FFFFFF mid FFFFFF
+FrameRgn 10,10-30,30 by 2,3, 4x: 1 err 0 box 40,40-119,119 n 6400 hash E025C0C5 at30 FFFFFF mid 0000FF
+InvertRgn 10,10-30,30 twice: 1 err 0 box 20,20-59,59 n 1600 hash AD110C85 at30 000000 mid 000000
+extended pen 5 of the API: 1 err 0 box 18,38-72,42 n 275 hash 70DB6D9A at30 FFFFFF mid 0000FF
+its type 1
+extended pen 5, one entry: 1 err 0 box 20,40-69,40 n 50 hash 98093472 at30 FFFFFF mid 000000
+extended pen 5, a path: 1 err 0 box 20,40-69,40 n 50 hash 98093472 at30 FFFFFF mid 000000
+StretchBlt PATCOPY: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 404040 mid 404040
+StretchBlt PATCOPY twice: 1 err 0 box 20,20-101,101 n 6724 hash BD677025 at30 404040 mid 404040
+BitBlt PATCOPY twice: 1 err 0 box 20,20-101,101 n 6724 hash BD677025 at30 404040 mid 404040
+StretchDIBits: 1 err 87 box 10,20-49,79 n 2400 hash 0D264625 at30 00FF00 mid 00FF00
+StretchDIBits twice: 1 err 87 box 20,40-99,159 n 9600 hash F015A645 at30 FFFFFF mid 00FF00
+StretchDIBits upside down: 1 err 0 nothing
+SetDIBitsToDevice: 1 err 0 box 10,20-13,21 n 8 hash 781F4E05 at30 FFFFFF mid 00FF00
+SetDIBitsToDevice twice: 1 err 87 box 20,40-27,43 n 32 hash D2F96325 at30 FFFFFF mid 00FF00
+SetDIBitsToDevice 1.04: 1 err 87 box 10,21-14,22 n 10 hash A5C6065D at30 FFFFFF mid 00FF00
+SetDIBitsToDevice 1.5: 1 err 87 box 15,30-20,32 n 18 hash AFDF7D52 at30 FFFFFF mid FF0000
+StretchDIBits to its size: 1 err 0 box 10,20-13,21 n 8 hash 781F4E05 at30 FFFFFF mid 00FF00
+StretchDIBits to its size, 1.04: 1 err 87 box 10,21-14,22 n 10 hash A5C6065D at30 FFFFFF mid 00FF00
+StretchDIBits to its size, 1.5: 1 err 87 box 15,30-20,32 n 18 hash AFDF7D52 at30 FFFFFF mid FF0000
+StretchDIBits to its size, twice: 1 err 87 box 20,40-27,43 n 32 hash D2F96325 at30 FFFFFF mid 00FF00
+StretchDIBits 4 by 2 to 5 by 3: 1 err 87 box 10,20-14,22 n 15 hash 32173749 at30 FFFFFF mid FF00FF
+StretchDIBits to its size, 1.04, mapping: 1 err 87
+StretchDIBits to its size, 1.04, palette: 1 err 87
+StretchDIBits to its size, 1.04, 100 by 60: 1 err 87
+StretchDIBits to its size, 1.04, bottom-up: 1 err 0
+StretchDIBits to its size, 1.04, all: 1 err 0
+StretchDIBits to its size, 1.00, all: 1 err 0
+StretchDIBits to its size, 1.04, bitmap: 1 err 0
+StretchDIBits to its size, 1.04, screen: 1 err 87
+SetDIBitsToDevice 1.04, top-down: 1 err 87
+SetDIBitsToDevice 1.04, bottom-up: 1 err 0
+SetDIBitsToDevice 1.04, bitmap: 1 err 0
+StretchBlt of a DIB 1.04, top-down: 1 err 87
+StretchBlt of a DIB 1.04, bottom-up: 1 err 0
+StretchBlt of a DIB 1.04, bitmap: 1 err 0
+StretchDIBits to its size, 2, bottom-up: 1 err 0
+StretchBlt of a DIB: 1 err 87 box 10,20-49,79 n 2400 hash 0D264625 at30 00FF00 mid 00FF00
+StretchBlt of a DIB twice: 1 err 87 box 20,40-99,159 n 9600 hash F015A645 at30 FFFFFF mid 00FF00
+BitBlt of a DIB twice: 1 err 87 box 20,40-27,43 n 32 hash D2F96325 at30 FFFFFF mid 00FF00
+SetDIBitsToDevice half: 1 err 87 box 5,10-6,10 n 2 hash 4A953932 at30 FFFFFF mid 000000
+StretchDIBits right to left: 1 err 0 nothing
+StretchBlt of a DIB upside down: 1 err 0 nothing
+StretchBlt of a DIB right to left: 1 err 0 nothing
+StretchBlt PATCOPY upside down: 1 err 0 nothing
+StretchDIBits of the API, height -60: 2 err 0 box 10,21-49,80 n 2400 hash 03ECB225 at30 FF00FF mid FF0000
+DIB pattern brush 8x8: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 00FF00 mid 00FF00
+DIB pattern brush 8x8 twice: 1 err 0 box 20,20-102,102 n 6889 hash 322CD4E2 at30 00FF00 mid 00FF00
+DIB pattern brush: 0 err 87 nothing
+DIB pattern brush twice: 0 err 87 nothing
+text 20 high, dx 18, mode 1, scale 1: 1 err 0 box 11,14-75,28 n 296 hash 4C5DE08D at30 FFFFFF mid FFFFFF
+text 20 high, dx 18, mode 1, scale 1, twice: 1 err 0 box 23,27-153,55 n 1168 hash 4EABBB95 at30 FFFFFF mid FFFFFF
+text 20 high, dx 18, mode 1, scale 1, 2 by 1: 1 err 0 box 23,14-153,28 n 600 hash A1ADD455 at30 FFFFFF mid FFFFFF
+text 20 high, dx 18, upside down: 1 err 0 box 11,94-75,108 n 296 hash 77B5608D at30 FFFFFF mid FFFFFF
+text 20 high, dx 18, mode 1, scale half: 1 err 0 box 11,14-75,28 n 296 hash 4C5DE08D at30 FFFFFF mid FFFFFF
+text 20 high, dx 18, mode 2: 1 err 0 box 11,14-75,28 n 296 hash 4C5DE08D at30 FFFFFF mid FFFFFF
+text without dx twice: 1 err 0 box 23,27-132,55 n 1168 hash 801C44C5 at30 FFFFFF mid FFFFFF
+text opaque and clipped in 10,10-90,60, twice: 1 err 0 box 20,20-179,119 n 16000 hash C6726B45 at30 0000FF mid 0000FF
+text at the position, which moves: 1 err 0 box 11,44-147,58 n 592 hash 49784EF5 at30 FFFFFF mid FFFFFF
+ExtTextOutA record: 1 err 0 box 11,14-75,28 n 296 hash 4C5DE08D at30 FFFFFF mid FFFFFF
+text turned 90 degrees: 1 err 0 box 13,24-27,88 n 296 hash 0D6FB7E5 at30 FFFFFF mid FFFFFF
+text 1 by 2: 1 err 0 box 11,27-75,55 n 576 hash 90DF48ED at30 000000 mid FFFFFF
+record 13 of 2 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 16 of 1 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 23 of 6 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 28 of 0 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 52 of 0 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 57 of 1 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 58 of 1 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 65 of 0 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 66 of 0 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 68 of 0 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 98 of 1 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 99 of 1 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 100 of 1 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 115 of 1 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 120 of 1 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 121 of 1 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 122 of 1 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 123 of 1 zeros: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+palette and its entry 1: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 FF0000 mid FF0000
+small text: 0 err 87 nothing
+gradient: 0 err 87 nothing
+selects what wasn't made: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+deletes what wasn't made: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 119: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 200: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+comment: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+FillPath without a path: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+RestoreDC without a save: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+an object past nHandles: 0 err 87 box 10,10-51,51 n 1764 hash 35088E89 at30 0000FF mid 0000FF
+deletes the selected brush: 1 err 0 box 10,10-51,51 n 1764 hash 35088E89 at30 0000FF mid 0000FF
+an index made twice: 1 err 0 box 10,10-51,51 n 1764 hash 35088E89 at30 00FF00 mid 00FF00
+SetBkMode 0 from opaque: 2, again: 1, err 0, mode 1
+SetBkMode 3: 1, err 0, mode 1
+SetBkMode 3 from opaque: 2, err 0, mode 1
+SetBkMode 5 from opaque: 2, err 0, mode 1
+SetBkMode 10002 from opaque: 2, err 0, mode 2
+SetBkMode 10001 from opaque: 2, err 0, mode 1
+SetBkMode FFFFFFFF from opaque: 2, err 0, mode 1
+SETBKMODE 0: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SETBKMODE 0 twice: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SETBKMODE 3: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+20 letters 7 apart, scale 1: 1 err 0 box 12,14-146,28 n 600 hash CB430F01 at30 FFFFFF mid FFFFFF
+20 letters 7 apart, scale 1.04: 1 err 0 box 12,14-151,28 n 600 hash 6D071675 at30 FFFFFF mid FFFFFF
+20 letters 7 apart, scale 1.5: 1 err 0 box 17,21-219,42 n 1320 hash C1E47E25 at30 000000 mid FFFFFF
+ExtTextOutW of 20 letters 7 apart, scale 1.04: 1 err 0 box 12,14-151,28 n 600 hash 6D071675 at30 FFFFFF mid FFFFFF
+path left open: 1 err 0 nothing
+  GetPath after it: -1 err 87
+  Rectangle after it: 1 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+  EndPath after it: 0, GetPath -1 err 87
+GetPath with no path: -1 err 87
+GetPath with an open path: -1 err 87
+square while the program's path is open: 0 err 87 nothing
+  EndPath 1, GetPath 2 err 0
+  StrokePath of it: 1 err 0 box 5,80-94,80 n 90 hash 5CC6425A at30 FFFFFF mid 000000
+BEGINPATH, ENDPATH, ABORTPATH while the program's path is open: 1 err 0 nothing
+  EndPath 1, GetPath 2 err 0
+  StrokePath of it: 1 err 0 box 5,80-94,80 n 90 hash 5CC6425A at30 FFFFFF mid 000000
+ExtTextOutW II at 100, dx -40 10: 1 err 0 box 102,14-103,28 n 30 hash 69E9FB26 at30 FFFFFF mid 000000
+ExtTextOutW II at 100, dx -40 10, scale 1.5: 1 err 0 box 152,21-214,42 n 132 hash D0B56C41 at30 FFFFFF mid FFFFFF
+ExtTextOutW II at 100, dx -40 10, scale 1 by 1.5: 1 err 0 box 102,21-144,42 n 132 hash 6449F161 at30 FFFFFF mid FFFFFF
+ExtTextOutW II at 100, dx -40 10, anisotropic 1 by 1: 1 err 0 box 102,14-103,28 n 30 hash 69E9FB26 at30 FFFFFF mid 000000
+ExtTextOutW II at 100, dx -40 10, x mirrored: 1 err 0 box 102,14-143,28 n 60 hash 99E24DB1 at30 FFFFFF mid FFFFFF
+FILLPATH of the program's closed path: 1 err 0 nothing
+  GetPath after it: 3 err 0
+STROKEPATH of the program's closed path: 1 err 0 box 10,10-60,60 n 150 hash CACEA4E3 at30 000000 mid 000000
+  GetPath after it: 3 err 0
+MOVETOEX and LINETO while the program's path is open: 1 err 0 nothing
+  EndPath 1, GetPath 2 err 0
+recorded Polygon: record 37: 80000004
+recorded Polygon: record 86: A A 3C 3C 3 A000A A003C 3C000A
+recorded Polygon: record 14: 0 10 14
+recorded Polygon: 1 err 0 box 10,10-60,60 n 1326 hash 62D95BA9 at30 000000 mid 000000
+recorded Polygon to 40000: record 37: 80000004
+recorded Polygon to 40000: record 86: FFFF9C40 A A 3C 3 A000A A9C40 3C000A
+recorded Polygon to 40000: record 14: 0 10 14
+recorded Polygon to 40000: 1 err 0 box 0,10-10,60 n 561 hash 0FCA75F6 at30 FFFFFF mid 000000
+recorded PolyPolygon: record 37: 80000004
+recorded PolyPolygon: record 91: A A 5A 5A 2 8 4 4 A000A A003C 3C000A A000A 460046 5A0046 46005A 460046
+recorded PolyPolygon: record 14: 0 10 14
+recorded PolyPolygon: 1 err 0 box 10,10-90,90 n 1557 hash D5510DFD at30 000000 mid FFFFFF
+recorded Rectangle and Ellipse: record 37: 80000004
+recorded Rectangle and Ellipse: record 43: A A 32 32
+recorded Rectangle and Ellipse: record 42: 3C A 5A 28
+recorded Rectangle and Ellipse: record 14: 0 10 14
+recorded Rectangle and Ellipse: 1 err 0 box 10,10-90,50 n 2430 hash B2CC92D0 at30 000000 mid 000000
+recorded geometric pen: record 27: 14 28
+recorded geometric pen: record 38: 1 0 5 5 FF
+recorded geometric pen: record 37: 1
+recorded geometric pen: record 37: 80000004
+recorded geometric pen: record 54: 46 28
+recorded geometric pen: record 14: 0 10 14
+recorded geometric pen: 1 err 0 box 18,38-72,42 n 275 hash 70DB6D9A at30 FFFFFF mid 0000FF
+recorded cosmetic pen: record 27: 14 28
+recorded cosmetic pen: record 38: 1 0 0 0 FF
+recorded cosmetic pen: record 37: 1
+recorded cosmetic pen: record 37: 80000004
+recorded cosmetic pen: record 54: 46 28
+recorded cosmetic pen: record 14: 0 10 14
+recorded cosmetic pen: 1 err 0 box 20,40-69,40 n 50 hash 98093472 at30 FFFFFF mid 0000FF
+recorded FrameRgn: record 72: 9 8 1E 1F 30 80000004 2 3 20 1 1 10 A A 1E 1E A A 1E 1E
+recorded FrameRgn: record 14: 0 10 14
+recorded FrameRgn: 1 err 0 box 10,10-29,29 n 176 hash 40A656C5 at30 FFFFFF mid FFFFFF
+recorded mono pattern brush: record 24: FF
+recorded mono pattern brush: record 25: FF00
+recorded mono pattern brush: record 93: 1 2 20 30 50 20 28 8 8 10001 0 0 0 0 0 0 0 FFFFFF AA FFFEFF55 FFFEFFAA FFFEFF55 FFFE00AA FFFE0055 FFFE00AA FFFE0055
+recorded mono pattern brush: record 37: 1
+recorded mono pattern brush: record 77: A A 32 32 A A 29 29 F00021 0 0 3F800000 0 0 3F800000 0 0 0 0 0 0 0 0 0 0
+recorded mono pattern brush: record 14: 0 10 14
+recorded mono pattern brush: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 0000FF mid 0000FF
+recorded Arc clockwise: record 57: 2
+recorded Arc clockwise: record 37: 80000004
+recorded Arc clockwise: record 45: A A 3C 3C 3C 23 23 A
+recorded Arc clockwise: record 14: 0 10 14
+recorded Arc clockwise: 1 err 0 box 36,10-60,35 n 35 hash EDB84119 at30 FFFFFF mid FFFFFF
+recorded PolyTextOutA: record 14: 0 10 14
+recorded PolyTextOutA: 1 err 0 nothing
+done
