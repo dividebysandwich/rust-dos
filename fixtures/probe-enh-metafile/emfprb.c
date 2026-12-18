@@ -10,6 +10,7 @@
 #define COBJMACROS
 #include <windows.h>
 #include <olectl.h>
+#include <winspool.h>
 
 void *memset(void *d, int c, unsigned int n)
 {
@@ -42,7 +43,9 @@ void *memcpy(void *d, const void *s, unsigned int n)
 
 static HANDLE file;
 /* Where a DIB variant is played. */
-enum { TOP_DOWN, BOTTOM_UP, DDB, SCREEN, WINDOW };
+enum { TOP_DOWN, BOTTOM_UP, DDB, SCREEN, WINDOW, PRINTER };
+/* A printer's DC, for the PRINTER target, while a page is open. */
+static HDC printer;
 /* Set: stretch_variant plays into a rectangle mirrored across (1) or
  * upside down (2). */
 static int mirror;
@@ -279,11 +282,13 @@ static void header_tests(void)
     put("GetObject: %lu err %lu", r, GetLastError());
     SetLastError(0);
     r = DeleteMetaFile((HMETAFILE)h);
-    put("DeleteMetaFile(enhanced): %lu err %lu type %lu", r, GetLastError(), GetObjectType(h));
+    i = GetLastError();
+    put("DeleteMetaFile(enhanced): %lu err %lu type %lu", r, i, GetObjectType(h));
     h = made();
     SetLastError(0);
     r = DeleteObject(h);
-    put("DeleteObject(enhanced): %lu err %lu type %lu", r, GetLastError(), GetObjectType(h));
+    i = GetLastError();
+    put("DeleteObject(enhanced): %lu err %lu type %lu", r, i, GetObjectType(h));
     h = made();
     SetLastError(0);
     r = DeleteEnhMetaFile(h);
@@ -305,7 +310,8 @@ static void header_tests(void)
     h2 = (HENHMETAFILE)CreateSolidBrush(RED);
     SetLastError(0);
     r = DeleteEnhMetaFile(h2);
-    put("DeleteEnhMetaFile(brush): %lu err %lu type %lu", r, GetLastError(), GetObjectType(h2));
+    i = GetLastError();
+    put("DeleteEnhMetaFile(brush): %lu err %lu type %lu", r, i, GetObjectType(h2));
     SetLastError(0);
     r = GetEnhMetaFileHeader(h2, 100, &hdr);
     put("header of a brush: %lu err %lu", r, GetLastError());
@@ -844,12 +850,14 @@ static void shape_tests(void)
     {
         /* The extended pen without a metafile. */
         LOGBRUSH lb = {BS_SOLID, RED, 0};
+        int k;
         HPEN p = ExtCreatePen(PS_GEOMETRIC | PS_ENDCAP_FLAT, 5, &lb, 0, 0), old;
         clear();
         old = SelectObject(dc, p);
         MoveToEx(dc, 20, 40, 0);
         SetLastError(0);
-        drawn("extended pen 5 of the API", LineTo(dc, 70, 40), GetLastError());
+        k = LineTo(dc, 70, 40);
+        drawn("extended pen 5 of the API", k, GetLastError());
         SelectObject(dc, old);
         MoveToEx(dc, 0, 0, 0);
         put("its type %lu", GetObjectType(p));
@@ -970,12 +978,12 @@ static void bitmap_tests(void)
     {
         /* StretchDIBits itself with a height below 0. */
         static const DWORD head[10] = {DIB_HEADER};
+        int k;
         clear();
         SetLastError(0);
-        drawn("StretchDIBits of the API, height -60",
-              StretchDIBits(dc, 10, 80, 40, -60, 0, 0, 4, 2, dib_bits,
-                            (const BITMAPINFO *)head, 0, SRCCOPY),
-              GetLastError());
+        k = StretchDIBits(dc, 10, 80, 40, -60, 0, 0, 4, 2, dib_bits, (const BITMAPINFO *)head,
+                          0, SRCCOPY);
+        drawn("StretchDIBits of the API, height -60", k, GetLastError());
     }
     begin(0, 0, 100, 100);
     NULLPEN;
@@ -1351,6 +1359,8 @@ static void stretch_variant(const char *what, DWORD kind, int mapping, int palet
         window = CreateWindowExA(0, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 300, 300, 0, 0,
                                  GetModuleHandleA(0), 0);
         target = GetDC(window);
+    } else if (where == PRINTER) {
+        target = printer;
     }
     if (mirror == 1)
         SetRect(&rc, side, 0, 0, side);
@@ -1691,6 +1701,75 @@ static HBITMAP screen_bitmap(int w, int h)
     return b;
 }
 
+/* What a bitmap of the screen's format keeps of 64 grey pixels of a
+ * 24-bit DIB, 0, 4, ... 252, set with SetDIBitsToDevice, and of the
+ * same greys set with SetPixel: as GetPixel reads it, as BitBlt copies
+ * it into a 24-bit DIB section, and as GetDIBits gives it in 24 bits. */
+static void bitmap_values(void)
+{
+    static BYTE bits[64 * 3], back[64 * 3 + 4];
+    DWORD header[10] = {40, 64, 1, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    char line[600];
+    HDC mem = CreateCompatibleDC(dc), dib = CreateCompatibleDC(dc);
+    HBITMAP ddb = screen_bitmap(64, 1), section;
+    HGDIOBJ was = SelectObject(mem, ddb), was2;
+    void *pixels = 0;
+    int k, way;
+    for (k = 0; k < 64; k++)
+        bits[k * 3] = bits[k * 3 + 1] = bits[k * 3 + 2] = (BYTE)(k * 4);
+    section = CreateDIBSection(dib, (BITMAPINFO *)header, DIB_RGB_COLORS, &pixels, 0, 0);
+    was2 = SelectObject(dib, section);
+    for (way = 0; way < 2; way++) {
+        const char *how = way ? "SetPixel" : "SetDIBitsToDevice";
+        if (way)
+            for (k = 0; k < 64; k++)
+                SetPixel(mem, k, 0, RGB(k * 4, k * 4, k * 4));
+        else
+            SetDIBitsToDevice(mem, 0, 0, 64, 1, 0, 0, 0, 1, bits, (BITMAPINFO *)header,
+                              DIB_RGB_COLORS);
+        GdiFlush();
+        line[0] = 0;
+        for (k = 0; k < 64; k++)
+            wsprintfA(line + lstrlenA(line), " %06lX", (DWORD)GetPixel(mem, k, 0));
+        put("bitmap values, %s, GetPixel:%s", how, line);
+        BitBlt(dib, 0, 0, 64, 1, mem, 0, 0, SRCCOPY);
+        GdiFlush();
+        line[0] = 0;
+        for (k = 0; k < 64; k++) {
+            BYTE *p = (BYTE *)pixels + k * 3;
+            wsprintfA(line + lstrlenA(line), " %02X%02X%02X", p[2], p[1], p[0]);
+        }
+        put("bitmap values, %s, BitBlt to 24 bits:%s", how, line);
+        memset(back, 0, sizeof back);
+        k = GetDIBits(mem, ddb, 0, 1, back, (BITMAPINFO *)header, DIB_RGB_COLORS);
+        header[0] = 40;
+        line[0] = 0;
+        for (k = 0; k < 64; k++)
+            wsprintfA(line + lstrlenA(line), " %02X%02X%02X", back[k * 3 + 2], back[k * 3 + 1],
+                      back[k * 3]);
+        put("bitmap values, %s, GetDIBits 24 bits:%s", how, line);
+    }
+    SelectObject(dib, was2);
+    DeleteObject(section);
+    SelectObject(mem, was);
+    DeleteObject(ddb);
+    DeleteDC(dib);
+    DeleteDC(mem);
+}
+
+/* DrawDib's calls, from MSVFW32.DLL. */
+typedef HANDLE(WINAPI *DrawDibOpenFn)(void);
+typedef BOOL(WINAPI *DrawDibDrawFn)(HANDLE, HDC, int, int, int, int, BITMAPINFOHEADER *, void *,
+                                    int, int, int, int, UINT);
+typedef BOOL(WINAPI *DrawDibCloseFn)(HANDLE);
+static DrawDibOpenFn draw_dib_open;
+static DrawDibDrawFn draw_dib_draw;
+static DrawDibCloseFn draw_dib_close;
+/* On a desktop of 8 bits a pixel, pixel k of a coded sweep is the
+ * system's static colour k (0x00BBGGRR as a DIB's bytes give it). */
+static int coded8;
+static DWORD codes[20];
+
 static void sweep_into(HDC to, int how, const char *what, int s, int d, int down, int top_down)
 {
     static DWORD pixels[24 * 24];
@@ -1704,13 +1783,14 @@ static void sweep_into(HDC to, int how, const char *what, int s, int d, int down
      * pixels' red / 8 (31 for white). */
     int coded = to != dc;
     memset(pixels, 0, sizeof pixels);
+#define CODE(k) (coded8 ? codes[k] : 0xF8F8UL | (DWORD)(k) << 19)
     if (down) {
         header[1] = 1;
         header[2] = top_down ? -s : s;
         /* A row a doubleword; row `row` in memory is pixel k from the top. */
         for (k = 0; k < s; k++) {
             row = top_down ? k : s - 1 - k;
-            v = coded ? 0xF8F8UL | (DWORD)k << 19 : ~(1UL << k) & 0xFFFFFF;
+            v = coded ? CODE(k) : ~(1UL << k) & 0xFFFFFF;
             b[row * 4] = (BYTE)v;
             b[row * 4 + 1] = (BYTE)(v >> 8);
             b[row * 4 + 2] = (BYTE)(v >> 16);
@@ -1719,7 +1799,7 @@ static void sweep_into(HDC to, int how, const char *what, int s, int d, int down
         header[1] = s;
         header[2] = 1;
         for (k = 0; k < s; k++) {
-            v = coded ? 0xF8F8UL | (DWORD)k << 19 : ~(1UL << k) & 0xFFFFFF;
+            v = coded ? CODE(k) : ~(1UL << k) & 0xFFFFFF;
             b[k * 3] = (BYTE)v;
             b[k * 3 + 1] = (BYTE)(v >> 8);
             b[k * 3 + 2] = (BYTE)(v >> 16);
@@ -1729,7 +1809,17 @@ static void sweep_into(HDC to, int how, const char *what, int s, int d, int down
         clear();
     else
         PatBlt(to, 0, 0, 100, 100, WHITENESS);
-    if (how) {
+    if (how == 2) {
+        /* DrawDibDraw of the DIB, in the target's stretch mode. */
+        HANDLE hdd = draw_dib_open();
+        if (down)
+            draw_dib_draw(hdd, to, 40, 10, 1, d, (BITMAPINFOHEADER *)header, pixels, 0, 0, 1, s,
+                          0);
+        else
+            draw_dib_draw(hdd, to, 10, 40, d, 1, (BITMAPINFOHEADER *)header, pixels, 0, 0, s, 1,
+                          0);
+        draw_dib_close(hdd);
+    } else if (how) {
         /* StretchBlt from a bitmap of the screen's format. */
         HDC from = CreateCompatibleDC(dc);
         HBITMAP ddb = screen_bitmap(down ? 1 : s, down ? s : 1);
@@ -1754,6 +1844,18 @@ static void sweep_into(HDC to, int how, const char *what, int s, int d, int down
     for (i = 0; i < d; i++) {
         if (coded) {
             v = GetPixel(to, down ? 40 : 10 + i, down ? 10 + i : 40);
+            if (coded8) {
+                for (k = 0; k < 20 && RGB(codes[k] >> 16, codes[k] >> 8 & 0xFF,
+                                          codes[k] & 0xFF) != v; k++)
+                    ;
+                /* A color that isn't one of the static ones, as RRGGBB. */
+                if (k < 20)
+                    wsprintfA(line + lstrlenA(line), " %d", k);
+                else
+                    wsprintfA(line + lstrlenA(line), " #%02X%02X%02X", GetRValue(v),
+                              GetGValue(v), GetBValue(v));
+                continue;
+            }
             wsprintfA(line + lstrlenA(line), " %d", (int)(v & 0xFF) >> 3);
             continue;
         }
@@ -1788,6 +1890,8 @@ static void sweep_line(const char *what, int s, int d, int down, int top_down)
 /* The same into a bottom-up DIB section and into a bitmap of the
  * screen's format, from a DIB and (StretchBlt) from such a bitmap: is
  * "down" the way the target's rows run in memory, or down the page? */
+static int target_from, target_ways = 2;
+
 static void sweep_targets(void)
 {
     static const int sources[] = {5, 8, 13};
@@ -1807,7 +1911,7 @@ static void sweep_targets(void)
     ddb = screen_bitmap(100, 100);
     for (t = 0; t < 2; t++) {
         was = SelectObject(to, t ? ddb : up);
-        for (how = 0; how < 2; how++)
+        for (how = target_from; how < target_ways; how++)
             for (m = 0; m < 2; m++) {
                 SetStretchBltMode(to, modes[m]);
                 for (i = 0; i < 3; i++) {
@@ -1815,7 +1919,9 @@ static void sweep_targets(void)
                     for (d = 1; d <= 3 * s; d++)
                         for (dir = 0; dir < 2; dir++) {
                             wsprintfA(what, "sweep %s %s %s %s", t ? "bitmap" : "bottom-up",
-                                      how ? "StretchBlt" : "StretchDIBits", names[m],
+                                      how == 2 ? "DrawDibDraw" : how ? "StretchBlt"
+                                                                     : "StretchDIBits",
+                                      names[m],
                                       dir ? "down" : "across");
                             sweep_into(to, how, what, s, d, dir, 0);
                         }
@@ -2102,7 +2208,7 @@ static void more_evidence(void)
     RECT box, rc;
     SIZE sz;
     POINT pt;
-    DWORD got, i;
+    DWORD got, i, err;
     UINT n;
     int k;
     /* Window records past 16 bits. */
@@ -2161,8 +2267,9 @@ static void more_evidence(void)
     memset(&hd, 0xAB, sizeof hd);
     SetLastError(0);
     n = GetEnhMetaFileHeader(e, sizeof hd, &hd);
-    put("header of nBytes 80: %u err %lu nSize %lu nBytes %lu records %lu bits %u", n,
-        GetLastError(), hd.nSize, hd.nBytes, hd.nRecords, GetEnhMetaFileBits(e, 0, 0));
+    err = GetLastError();
+    put("header of nBytes 80: %u err %lu nSize %lu nBytes %lu records %lu bits %u", n, err,
+        hd.nSize, hd.nBytes, hd.nRecords, GetEnhMetaFileBits(e, 0, 0));
     SetRect(&rc, 0, 0, 100, 100);
     clear();
     SetLastError(0);
@@ -2197,9 +2304,9 @@ static void more_evidence(void)
             EndPath(dc);
             SetLastError(0);
             k = WidenPath(dc);
+            err = GetLastError();
             put("WidenPath, %s pen %lu wide: %d err %lu points %d", i < 2 ? "CreatePen" :
-                i == 2 ? "cosmetic" : "geometric", widths[i], k, GetLastError(),
-                GetPath(dc, 0, 0, 0));
+                i == 2 ? "cosmetic" : "geometric", widths[i], k, err, GetPath(dc, 0, 0, 0));
             AbortPath(dc);
             SelectObject(dc, old_pen);
             DeleteObject(pen);
@@ -2557,16 +2664,16 @@ static void evidence_tests(void)
     DeleteFileA("C:\\EMFPRB\\B.EMF");
     /* DeleteMetaFile of other handles. */
     SetLastError(0);
-    put("DeleteMetaFile of a stock brush: %d err %lu",
-        DeleteMetaFile((HMETAFILE)GetStockObject(BLACK_BRUSH)), GetLastError());
+    k = DeleteMetaFile((HMETAFILE)GetStockObject(BLACK_BRUSH));
+    put("DeleteMetaFile of a stock brush: %d err %lu", k, GetLastError());
     brush = CreateSolidBrush(RED);
     SetLastError(0);
-    put("DeleteMetaFile of a brush: %d err %lu", DeleteMetaFile((HMETAFILE)brush),
-        GetLastError());
+    k = DeleteMetaFile((HMETAFILE)brush);
+    put("DeleteMetaFile of a brush: %d err %lu", k, GetLastError());
     DeleteObject(brush);
     SetLastError(0);
-    put("DeleteMetaFile of a deleted brush: %d err %lu", DeleteMetaFile((HMETAFILE)brush),
-        GetLastError());
+    k = DeleteMetaFile((HMETAFILE)brush);
+    put("DeleteMetaFile of a deleted brush: %d err %lu", k, GetLastError());
     /* The clipboard and its metafiles. */
     fresh();
     e1 = made();
@@ -2874,6 +2981,988 @@ static void path_and_dx_tests(void)
     SelectObject(dc, GetStockObject(WHITE_BRUSH));
 }
 
+/* ---- The third round: the cases the evidence pass of #4241 asked
+ * about. ---- */
+
+/* The answers that differed between runs, five times in one run. */
+static void repeats(void)
+{
+    static const DWORD sizes[4] = {4, 10, 0x1000, 0};
+    char what[80];
+    HENHMETAFILE h;
+    DWORD r, err, n, i;
+    for (n = 1; n <= 5; n++) {
+        begin(0, 0, 100, 100);
+        square();
+        h = made();
+        SetLastError(0);
+        r = GetEnhMetaFileHeader(h, 100, 0);
+        err = GetLastError();
+        put("run %lu, header no buffer: %lu err %lu", n, r, err);
+        SetLastError(0);
+        r = GetEnhMetaFileHeader(h, 0, 0);
+        err = GetLastError();
+        put("run %lu, header of size 0, no buffer: %lu err %lu", n, r, err);
+        DeleteEnhMetaFile(h);
+        for (i = 0; i < 4; i++) {
+            static const DWORD few[4] = {1, 8, 50, 87};
+            fresh();
+            wsprintfA(what, "run %lu, %lu bytes", n, few[i]);
+            bytes_test(what, few[i]);
+        }
+        for (i = 0; i < 4; i++) {
+            begin(0, 0, 100, 100);
+            NULLPEN; BLACKBRUSH;
+            rec(43, 4, 10, 10, 51, 51);
+            emf[at - 5] = sizes[i];
+            BRUSH(1, RED); SELECT(1); RECTANGLE(60, 60, 91, 91);
+            wsprintfA(what, "run %lu, a RECTANGLE record of size %lu", n, sizes[i]);
+            play(what, 0, 0, 100, 100);
+        }
+    }
+}
+
+/* WidenPath of the polyline `line` with `pen`: its answer, every point
+ * of the outline with its type, and the pixels FillPath fills. */
+static void widen(const char *what, HPEN pen, const POINT *line, int n)
+{
+    static POINT pts[1000];
+    static BYTE types[1000];
+    char text[400];
+    HGDIOBJ old = SelectObject(dc, pen), brush;
+    int i, k, count;
+    DWORD err;
+    for (k = 0; k < 2; k++) {
+        clear();
+        BeginPath(dc);
+        MoveToEx(dc, line[0].x, line[0].y, 0);
+        for (i = 1; i < n; i++)
+            LineTo(dc, line[i].x, line[i].y);
+        EndPath(dc);
+        SetLastError(0);
+        i = WidenPath(dc);
+        err = GetLastError();
+        if (k) {
+            brush = SelectObject(dc, GetStockObject(BLACK_BRUSH));
+            i = FillPath(dc);
+            drawn(what, i, err);
+            SelectObject(dc, brush);
+            break;
+        }
+        count = GetPath(dc, pts, types, 1000);
+        put("%s: %d err %lu points %d", what, i, err, count);
+        for (i = 0; i < count; i += 12) {
+            text[0] = 0;
+            for (k = i; k < count && k < i + 12; k++)
+                wsprintfA(text + lstrlenA(text), " %ld,%ld/%d", pts[k].x, pts[k].y, types[k]);
+            put("%s, points from %d:%s", what, i, text);
+        }
+        AbortPath(dc);
+        k = 0;
+    }
+    SelectObject(dc, old);
+}
+
+static void widen_tests(void)
+{
+    static const POINT lines[4][3] = {
+        {{20, 20}, {80, 20}}, {{20, 20}, {80, 50}}, {{20, 20}, {60, 60}},
+        {{20, 20}, {80, 20}, {80, 70}}};
+    static const char *names[4] = {"across", "slanted", "at 45", "a corner"};
+    static const int widths[] = {1, 2, 3, 4, 5, 6, 7, 10, 11, 20};
+    static const DWORD ends[3] = {PS_ENDCAP_FLAT | PS_JOIN_MITER, PS_ENDCAP_SQUARE | PS_JOIN_BEVEL,
+                                  PS_ENDCAP_ROUND | PS_JOIN_ROUND};
+    static const char *end_names[3] = {"flat, mitred", "square, bevelled", "round, round"};
+    LOGBRUSH lb = {BS_SOLID, 0, 0};
+    char what[100];
+    HPEN pen;
+    int i, w, e;
+    /* More widths of round pens, for the shape of their ends. */
+    for (i = 0; i < 3; i += 2)
+        for (w = 8; w <= 40; w++) {
+            if (w == 10 || w == 11 || w == 20 || (w > 20 && w % 5))
+                continue;
+            pen = CreatePen(PS_SOLID, w, 0);
+            wsprintfA(what, "WidenPath %s, CreatePen %d wide", names[i], w);
+            widen(what, pen, lines[i], 2);
+            DeleteObject(pen);
+        }
+    for (i = 0; i < 4; i++) {
+        for (w = 0; w < (int)(sizeof widths / sizeof *widths); w++) {
+            pen = CreatePen(PS_SOLID, widths[w], 0);
+            wsprintfA(what, "WidenPath %s, CreatePen %d wide", names[i], widths[w]);
+            widen(what, pen, lines[i], i == 3 ? 3 : 2);
+            DeleteObject(pen);
+        }
+        for (e = 0; e < 3; e++)
+            for (w = 1; w <= 10; w += 9) {
+                pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | ends[e], w, &lb, 0, 0);
+                wsprintfA(what, "WidenPath %s, ExtCreatePen %s %d wide", names[i], end_names[e],
+                          w);
+                widen(what, pen, lines[i], i == 3 ? 3 : 2);
+                DeleteObject(pen);
+            }
+    }
+}
+
+/* The first row's and first column's colours at x, y of the target dc,
+ * `w` by `h`. */
+static void edges(const char *what, int ret, int x, int y, int w, int h)
+{
+    char text[1000];
+    int i;
+    GdiFlush();
+    wsprintfA(text, "%s: %d, across", what, ret);
+    for (i = 0; i < w && i < 64; i++)
+        wsprintfA(text + lstrlenA(text), " %06lX", pixel(x + i, y));
+    lstrcatA(text, ", down");
+    for (i = 0; i < h && i < 64; i++)
+        wsprintfA(text + lstrlenA(text), " %06lX", pixel(x, y + i));
+    put("%s", text);
+}
+
+/* An icon and a bitmap of 32 by 32 whose pixel x, y is red x * 8 and
+ * green y * 8, copied, loaded and drawn at other sizes. */
+static void icon_tests(void)
+{
+    static const int sizes[][2] = {{16, 16}, {24, 24}, {20, 20}, {32, 16}, {16, 32}, {48, 48},
+                                   {64, 64}, {11, 13}, {8, 8}};
+    static const int modes[4] = {BLACKONWHITE, WHITEONBLACK, COLORONCOLOR, HALFTONE};
+    static BYTE file[22 + 40 + 32 * 32 * 3 + 32 * 4];
+    static BYTE white[32 * 4];
+    HDC sdc = GetDC(0), mdc = CreateCompatibleDC(sdc), cdc = CreateCompatibleDC(sdc);
+    HBITMAP color, mask, copy;
+    HGDIOBJ old, old2;
+    ICONINFO ii;
+    HICON icon, other;
+    HANDLE f;
+    DWORD got, *d;
+    BYTE *b;
+    char what[100];
+    int x, y, i, k;
+    color = CreateCompatibleBitmap(sdc, 32, 32);
+    old = SelectObject(mdc, color);
+    for (y = 0; y < 32; y++)
+        for (x = 0; x < 32; x++)
+            SetPixel(mdc, x, y, RGB(x * 8, y * 8, 0));
+    SelectObject(mdc, old);
+    memset(white, 0, sizeof white);
+    mask = CreateBitmap(32, 32, 1, 1, white);
+    ii.fIcon = TRUE;
+    ii.xHotspot = ii.yHotspot = 16;
+    ii.hbmMask = mask;
+    ii.hbmColor = color;
+    icon = CreateIconIndirect(&ii);
+    clear();
+    k = DrawIconEx(dc, 100, 100, icon, 32, 32, 0, 0, DI_NORMAL);
+    edges("gradient icon at its size", k, 100, 100, 32, 32);
+    for (i = 0; i < (int)(sizeof sizes / sizeof *sizes); i++) {
+        other = (HICON)CopyImage(icon, IMAGE_ICON, sizes[i][0], sizes[i][1], 0);
+        clear();
+        k = DrawIconEx(dc, 100, 100, other, sizes[i][0], sizes[i][1], 0, 0, DI_NORMAL);
+        wsprintfA(what, "CopyImage of the icon to %d by %d", sizes[i][0], sizes[i][1]);
+        edges(what, other != 0 && k, 100, 100, sizes[i][0], sizes[i][1]);
+        DestroyIcon(other);
+        copy = (HBITMAP)CopyImage(color, IMAGE_BITMAP, sizes[i][0], sizes[i][1], 0);
+        old = SelectObject(cdc, copy);
+        clear();
+        k = BitBlt(dc, 100, 100, sizes[i][0], sizes[i][1], cdc, 0, 0, SRCCOPY);
+        wsprintfA(what, "CopyImage of the bitmap to %d by %d", sizes[i][0], sizes[i][1]);
+        edges(what, copy != 0 && k, 100, 100, sizes[i][0], sizes[i][1]);
+        SelectObject(cdc, old);
+        DeleteObject(copy);
+    }
+    for (i = 0; i < 4; i++) {
+        SetStretchBltMode(dc, modes[i]);
+        clear();
+        k = DrawIconEx(dc, 100, 100, icon, 16, 16, 0, 0, DI_NORMAL);
+        wsprintfA(what, "DrawIconEx 32 to 16 in stretch mode %d", modes[i]);
+        edges(what, k, 100, 100, 16, 16);
+        clear();
+        k = DrawIconEx(dc, 100, 100, icon, 48, 48, 0, 0, DI_NORMAL);
+        wsprintfA(what, "DrawIconEx 32 to 48 in stretch mode %d", modes[i]);
+        edges(what, k, 100, 100, 48, 48);
+    }
+    SetStretchBltMode(dc, BLACKONWHITE);
+    /* The same pixels as a file: an icon of 24 bits, then a bitmap. */
+    memset(file, 0, sizeof file);
+    file[2] = 1;
+    file[4] = 1;
+    file[6] = 32;
+    file[7] = 32;
+    file[10] = 1;
+    file[12] = 24;
+    d = (DWORD *)(file + 14);
+    d[0] = 40 + 32 * 32 * 3 + 32 * 4;
+    d[1] = 22;
+    d = (DWORD *)(file + 22);
+    d[0] = 40;
+    d[1] = 32;
+    d[2] = 64;
+    d[3] = 24 << 16 | 1;
+    b = file + 62;
+    for (y = 0; y < 32; y++)
+        for (x = 0; x < 32; x++) {
+            /* Bottom-up rows of blue, green, red. */
+            b[((31 - y) * 32 + x) * 3 + 1] = (BYTE)(y * 8);
+            b[((31 - y) * 32 + x) * 3 + 2] = (BYTE)(x * 8);
+        }
+    f = CreateFileA("C:\\EMFPRB\\T.ICO", GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    WriteFile(f, file, sizeof file, &got, 0);
+    CloseHandle(f);
+    /* A BITMAPFILEHEADER of 14 bytes, then the header and pixels. */
+    memset(file, 0, 14);
+    file[0] = 'B';
+    file[1] = 'M';
+    *(DWORD *)(file + 2) = 14 + 40 + 32 * 32 * 3;
+    *(DWORD *)(file + 10) = 14 + 40;
+    memcpy(file + 14, file + 22, 40);
+    *(DWORD *)(file + 22) = 32;
+    memcpy(file + 54, file + 62, 32 * 32 * 3);
+    f = CreateFileA("C:\\EMFPRB\\T.BMP", GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    WriteFile(f, file, 14 + 40 + 32 * 32 * 3, &got, 0);
+    CloseHandle(f);
+    for (i = 0; i < (int)(sizeof sizes / sizeof *sizes); i++) {
+        other = (HICON)LoadImageA(0, "C:\\EMFPRB\\T.ICO", IMAGE_ICON, sizes[i][0], sizes[i][1],
+                                  LR_LOADFROMFILE);
+        clear();
+        k = DrawIconEx(dc, 100, 100, other, sizes[i][0], sizes[i][1], 0, 0, DI_NORMAL);
+        wsprintfA(what, "LoadImage of the icon file at %d by %d", sizes[i][0], sizes[i][1]);
+        edges(what, other != 0 && k, 100, 100, sizes[i][0], sizes[i][1]);
+        DestroyIcon(other);
+        for (k = 0; k < 2; k++) {
+            copy = (HBITMAP)LoadImageA(0, "C:\\EMFPRB\\T.BMP", IMAGE_BITMAP, sizes[i][0],
+                                       sizes[i][1],
+                                       LR_LOADFROMFILE | (k ? LR_CREATEDIBSECTION : 0));
+            old2 = SelectObject(cdc, copy);
+            clear();
+            x = BitBlt(dc, 100, 100, sizes[i][0], sizes[i][1], cdc, 0, 0, SRCCOPY);
+            wsprintfA(what, "LoadImage of the bitmap file%s at %d by %d",
+                      k ? " as a DIB section" : "", sizes[i][0], sizes[i][1]);
+            edges(what, copy != 0 && x, 100, 100, sizes[i][0], sizes[i][1]);
+            SelectObject(cdc, old2);
+            DeleteObject(copy);
+        }
+    }
+    DestroyIcon(icon);
+    DeleteObject(color);
+    DeleteObject(mask);
+    DeleteDC(cdc);
+    DeleteDC(mdc);
+    ReleaseDC(0, sdc);
+}
+
+/* StretchDIBits of the API at another size and at its own, and
+ * SetDIBitsToDevice, on each kind of target: the error each leaves. */
+static void stretch_calls(void)
+{
+    static const char *targets[5] = {"a top-down section", "a bottom-up section", "a bitmap",
+                                     "the screen", "a window"};
+    static DWORD header[10 + 256] = {40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    static const int sizes[][2] = {{4, 2}, {8, 4}, {2, 1}, {4, -2}, {-4, 2}, {5, 2}};
+    static BYTE pixels[64];
+    BITMAPINFO bi;
+    HDC target, other = 0, screen;
+    HBITMAP made_bitmap = 0;
+    HGDIOBJ old = 0;
+    HWND window = 0;
+    void *b;
+    char what[120];
+    int t, i, depth, k, d;
+    DWORD err;
+    for (i = 0; i < 64; i++)
+        pixels[i] = (BYTE)(i * 37);
+    for (i = 0; i < 256; i++)
+        header[10 + i] = i * 0x010101;
+    for (t = 0; t < 5; t++) {
+        target = dc;
+        other = 0;
+        if (t == 1) {
+            memset(&bi, 0, sizeof bi);
+            bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+            bi.bmiHeader.biWidth = 100;
+            bi.bmiHeader.biHeight = 100;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 24;
+            other = target = CreateCompatibleDC(0);
+            made_bitmap = CreateDIBSection(other, &bi, DIB_RGB_COLORS, &b, 0, 0);
+            old = SelectObject(other, made_bitmap);
+        } else if (t == 2) {
+            screen = GetDC(0);
+            other = target = CreateCompatibleDC(screen);
+            made_bitmap = CreateCompatibleBitmap(screen, 100, 100);
+            old = SelectObject(other, made_bitmap);
+            ReleaseDC(0, screen);
+        } else if (t == 3) {
+            target = GetDC(0);
+        } else if (t == 4) {
+            window = CreateWindowExA(0, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 300, 300, 0,
+                                     0, GetModuleHandleA(0), 0);
+            target = GetDC(window);
+        }
+        for (d = 0; d < 6; d++) {
+            static const int depths[6] = {1, 4, 8, 16, 24, 32};
+            depth = depths[d];
+            header[3] = depth << 16 | 1;
+            header[8] = depth <= 8 ? 1 << depth : 0;
+            for (i = 0; i < (int)(sizeof sizes / sizeof *sizes); i++) {
+                SetLastError(0);
+                k = StretchDIBits(target, 10, 10, sizes[i][0], sizes[i][1], 0, 0, 4, 2, pixels,
+                                  (BITMAPINFO *)header, DIB_RGB_COLORS, SRCCOPY);
+                err = GetLastError();
+                wsprintfA(what, "API StretchDIBits into %s, %d bits, 4 by 2 to %d by %d",
+                          targets[t], depth, sizes[i][0], sizes[i][1]);
+                put("%s: %d err %lu", what, k, err);
+            }
+            SetLastError(0);
+            k = SetDIBitsToDevice(target, 10, 10, 4, 2, 0, 0, 0, 2, pixels, (BITMAPINFO *)header,
+                                  DIB_RGB_COLORS);
+            err = GetLastError();
+            put("API SetDIBitsToDevice into %s, %d bits: %d err %lu", targets[t], depth, k, err);
+            header[2] = -2;
+            SetLastError(0);
+            k = StretchDIBits(target, 10, 10, 8, 4, 0, 0, 4, 2, pixels, (BITMAPINFO *)header,
+                              DIB_RGB_COLORS, SRCCOPY);
+            err = GetLastError();
+            put("API StretchDIBits of a top-down DIB into %s, %d bits, 4 by 2 to 8 by 4: %d err %lu",
+                targets[t], depth, k, err);
+            header[2] = 2;
+        }
+        if (other) {
+            SelectObject(other, old);
+            DeleteObject(made_bitmap);
+            DeleteDC(other);
+        } else if (t == 3) {
+            ReleaseDC(0, target);
+        } else if (t == 4) {
+            ReleaseDC(window, target);
+            DestroyWindow(window);
+        }
+    }
+    header[3] = 24 << 16 | 1;
+    header[8] = 0;
+}
+
+static void box_of(const char *what, int ret, HRGN r)
+{
+    RECT box;
+    int kind;
+    memset(&box, 0, sizeof box);
+    kind = r ? GetRgnBox(r, &box) : -1;
+    put("%s: %d kind %d box %ld,%ld-%ld,%ld", what, ret, kind, box.left, box.top, box.right,
+        box.bottom);
+}
+
+/* Regions and the mapping past 16 bits, by values whose low 16 bits are
+ * 0x8000 or more, and the calls that move or scale. */
+static void sixteen_bit_tests(void)
+{
+    static const LONG values[] = {40000, -40000, 0x18000, 0x1000A, 32767, 32768, -32768, -32769,
+                                  65535, 70000};
+    static const LONG moves[][3] = {{30000, 30010, 5000}, {32000, 32700, 1000},
+                                    {-30000, -29990, -5000}, {0, 10, 40000}, {0, 10, 0x18000},
+                                    {0, 10, 70000}, {-10, 10, 32767}};
+    static DWORD header[10] = {40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    static DWORD pixels[8] = {0xFF, 0xFF00, 0xFF0000, 0, 0xFF, 0xFF00, 0xFF0000, 0};
+    char what[120];
+    POINT pts[4], pt;
+    SIZE sz;
+    RECT rc;
+    HRGN r;
+    LONG v;
+    int i, k;
+    for (i = 0; i < (int)(sizeof values / sizeof *values); i++) {
+        v = values[i];
+        SetMapMode(dc, MM_ANISOTROPIC);
+        SetLastError(0);
+        k = SetViewportExtEx(dc, v, v, 0);
+        GetViewportExtEx(dc, &sz);
+        put("SetViewportExtEx %ld: %d err %lu ext %ld,%ld", v, k, GetLastError(), sz.cx, sz.cy);
+        SetLastError(0);
+        k = SetWindowExtEx(dc, v, v, 0);
+        GetWindowExtEx(dc, &sz);
+        put("SetWindowExtEx %ld: %d err %lu ext %ld,%ld", v, k, GetLastError(), sz.cx, sz.cy);
+        SetViewportExtEx(dc, 1, 1, 0);
+        SetWindowExtEx(dc, 1, 1, 0);
+        SetLastError(0);
+        k = ScaleViewportExtEx(dc, v, 1, v, 1, 0);
+        GetViewportExtEx(dc, &sz);
+        put("ScaleViewportExtEx 1 by %ld: %d err %lu ext %ld,%ld", v, k, GetLastError(), sz.cx,
+            sz.cy);
+        SetLastError(0);
+        k = ScaleWindowExtEx(dc, v, 1, v, 1, 0);
+        GetWindowExtEx(dc, &sz);
+        put("ScaleWindowExtEx 1 by %ld: %d err %lu ext %ld,%ld", v, k, GetLastError(), sz.cx,
+            sz.cy);
+        SetMapMode(dc, MM_TEXT);
+        SetLastError(0);
+        k = SetViewportOrgEx(dc, v, v, 0);
+        GetViewportOrgEx(dc, &pt);
+        put("SetViewportOrgEx %ld: %d err %lu org %ld,%ld", v, k, GetLastError(), pt.x, pt.y);
+        SetLastError(0);
+        k = SetWindowOrgEx(dc, v, v, 0);
+        GetWindowOrgEx(dc, &pt);
+        put("SetWindowOrgEx %ld: %d err %lu org %ld,%ld", v, k, GetLastError(), pt.x, pt.y);
+        SetViewportOrgEx(dc, 0, 0, 0);
+        SetWindowOrgEx(dc, 0, 0, 0);
+        SetLastError(0);
+        k = OffsetViewportOrgEx(dc, v, v, 0);
+        GetViewportOrgEx(dc, &pt);
+        put("OffsetViewportOrgEx %ld: %d err %lu org %ld,%ld", v, k, GetLastError(), pt.x, pt.y);
+        SetLastError(0);
+        k = OffsetWindowOrgEx(dc, v, v, 0);
+        GetWindowOrgEx(dc, &pt);
+        put("OffsetWindowOrgEx %ld: %d err %lu org %ld,%ld", v, k, GetLastError(), pt.x, pt.y);
+        SetViewportOrgEx(dc, 30000, 0, 0);
+        k = OffsetViewportOrgEx(dc, 30000, 0, 0);
+        GetViewportOrgEx(dc, &pt);
+        put("OffsetViewportOrgEx 30000 from 30000: %d org %ld,%ld", k, pt.x, pt.y);
+        SetViewportOrgEx(dc, 0, 0, 0);
+        SetWindowOrgEx(dc, 0, 0, 0);
+        r = CreateRectRgn(0, 0, v, 10);
+        wsprintfA(what, "CreateRectRgn 0,0-%ld,10", v);
+        box_of(what, r != 0, r);
+        if (r)
+            DeleteObject(r);
+        SetRect(&rc, 0, 0, v, 10);
+        r = CreateRectRgnIndirect(&rc);
+        wsprintfA(what, "CreateRectRgnIndirect 0,0-%ld,10", v);
+        box_of(what, r != 0, r);
+        if (r) {
+            k = SetRectRgn(r, 5, 0, v, 10);
+            wsprintfA(what, "SetRectRgn 5,0-%ld,10", v);
+            box_of(what, k, r);
+            DeleteObject(r);
+        }
+        r = CreateEllipticRgn(0, 0, v, 10);
+        wsprintfA(what, "CreateEllipticRgn 0,0-%ld,10", v);
+        box_of(what, r != 0, r);
+        if (r)
+            DeleteObject(r);
+        r = CreateRoundRectRgn(0, 0, v, 10, 4, 4);
+        wsprintfA(what, "CreateRoundRectRgn 0,0-%ld,10", v);
+        box_of(what, r != 0, r);
+        if (r)
+            DeleteObject(r);
+        pts[0].x = 0, pts[0].y = 0, pts[1].x = v, pts[1].y = 0;
+        pts[2].x = v, pts[2].y = 10, pts[3].x = 0, pts[3].y = 10;
+        r = CreatePolygonRgn(pts, 4, ALTERNATE);
+        wsprintfA(what, "CreatePolygonRgn to x %ld", v);
+        box_of(what, r != 0, r);
+        if (r)
+            DeleteObject(r);
+        /* StretchDIBits' destination y, width and height. */
+        clear();
+        SetLastError(0);
+        k = StretchDIBits(dc, 10, v, 8, 4, 0, 0, 4, 2, pixels, (BITMAPINFO *)header,
+                          DIB_RGB_COLORS, SRCCOPY);
+        wsprintfA(what, "StretchDIBits at y %ld, 8 by 4", v);
+        drawn(what, k, GetLastError());
+        clear();
+        SetLastError(0);
+        k = StretchDIBits(dc, 10, 10, v, 4, 0, 0, 4, 2, pixels, (BITMAPINFO *)header,
+                          DIB_RGB_COLORS, SRCCOPY);
+        wsprintfA(what, "StretchDIBits at 10,10, %ld by 4", v);
+        drawn(what, k, GetLastError());
+        clear();
+        SetLastError(0);
+        k = StretchDIBits(dc, 10, 10, 8, v, 0, 0, 4, 2, pixels, (BITMAPINFO *)header,
+                          DIB_RGB_COLORS, SRCCOPY);
+        wsprintfA(what, "StretchDIBits at 10,10, 8 by %ld", v);
+        drawn(what, k, GetLastError());
+        /* The mapping records with the value, then a square. */
+        for (k = 9; k <= 12; k++) {
+            begin(0, 0, 100, 100);
+            rec(17, 1, 8);
+            rec(k, 2, v, v);
+            square();
+            wsprintfA(what, "record %d of %ld, then a square", k, v);
+            play(what, 0, 0, 100, 100);
+        }
+    }
+    for (i = 0; i < (int)(sizeof moves / sizeof *moves); i++) {
+        r = CreateRectRgn(moves[i][0], 0, moves[i][1], 10);
+        k = OffsetRgn(r, moves[i][2], 0);
+        wsprintfA(what, "OffsetRgn of %ld,0-%ld,10 by %ld", moves[i][0], moves[i][1],
+                  moves[i][2]);
+        box_of(what, k, r);
+        DeleteObject(r);
+        r = CreateEllipticRgn(moves[i][0], 0, moves[i][1], 10);
+        k = OffsetRgn(r, moves[i][2], 0);
+        wsprintfA(what, "OffsetRgn of an ellipse %ld,0-%ld,10 by %ld", moves[i][0], moves[i][1],
+                  moves[i][2]);
+        box_of(what, k, r);
+        DeleteObject(r);
+        r = CreateRectRgn(moves[i][0], 0, moves[i][1], 10);
+        SelectClipRgn(dc, r);
+        DeleteObject(r);
+        k = OffsetClipRgn(dc, moves[i][2], 0);
+        GetClipBox(dc, &rc);
+        put("OffsetClipRgn of %ld,0-%ld,10 by %ld: %d clip %ld,%ld-%ld,%ld", moves[i][0],
+            moves[i][1], moves[i][2], k, rc.left, rc.top, rc.right, rc.bottom);
+        SelectClipRgn(dc, 0);
+    }
+    r = CreateRectRgn(0, 0, 10, 10);
+    SelectClipRgn(dc, r);
+    DeleteObject(r);
+    OffsetClipRgn(dc, 20000, 0);
+    k = OffsetClipRgn(dc, 20000, 0);
+    GetClipBox(dc, &rc);
+    put("OffsetClipRgn by 20000 twice: %d clip %ld,%ld-%ld,%ld", k, rc.left, rc.top, rc.right,
+        rc.bottom);
+    SelectClipRgn(dc, 0);
+}
+
+/* SetDIBitsToDevice of a band of a DIB of 8 rows, 1 wide, at (10, 20):
+ * what it returns and the rows it draws. */
+static void set_band(const char *what, int top_down, DWORD ys, DWORD cy, DWORD start,
+                     DWORD lines)
+{
+    static const DWORD rows[8] = {0x0000FF, 0x00FF00, 0xFF0000, 0x00FFFF, 0xFF00FF, 0xFFFF00,
+                                  0x000080, 0x008000};
+    DWORD header[10] = {40, 1, 8, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    char line[300];
+    int ret, y;
+    DWORD err;
+    header[2] = top_down ? -8 : 8;
+    clear();
+    SetLastError(0);
+    ret = SetDIBitsToDevice(dc, 10, 20, 1, cy, 0, ys, start, lines, rows + start,
+                            (BITMAPINFO *)header, DIB_RGB_COLORS);
+    err = GetLastError();
+    GdiFlush();
+    wsprintfA(line, "%s: %d err %lu, rows 16-31", what, ret, err);
+    for (y = 16; y < 32; y++)
+        wsprintfA(line + lstrlenA(line), " %06lX", pixel(10, y));
+    put("%s", line);
+}
+
+static void band_tests(void)
+{
+    static const DWORD cases[][4] = {{3, 2, 0, 4}, {0, 4, 4, 3}, {2, 6, 4, 4}, {5, 3, 0, 8},
+                                     {1, 6, 2, 3}, {0, 8, 2, 2}, {6, 2, 1, 7}, {0, 3, 5, 3}};
+    char what[120];
+    int i, t;
+    for (t = 0; t < 2; t++)
+        for (i = 0; i < (int)(sizeof cases / sizeof *cases); i++) {
+            wsprintfA(what, "API SetDIBitsToDevice %s, ys %lu cy %lu start %lu lines %lu",
+                      t ? "top-down" : "bottom-up", cases[i][0], cases[i][1], cases[i][2],
+                      cases[i][3]);
+            set_band(what, t, cases[i][0], cases[i][1], cases[i][2], cases[i][3]);
+        }
+}
+
+/* MSVFW32's DrawDib calls: whether they're all there. */
+static int load_draw_dib(void)
+{
+    HMODULE vfw = LoadLibraryA("MSVFW32.DLL");
+    draw_dib_open = (DrawDibOpenFn)GetProcAddress(vfw, "DrawDibOpen");
+    draw_dib_draw = (DrawDibDrawFn)GetProcAddress(vfw, "DrawDibDraw");
+    draw_dib_close = (DrawDibCloseFn)GetProcAddress(vfw, "DrawDibClose");
+    put("MSVFW32: %d", draw_dib_open && draw_dib_draw && draw_dib_close);
+    if (!draw_dib_open || !draw_dib_draw || !draw_dib_close) {
+        draw_dib_draw = 0;
+        return 0;
+    }
+    return 1;
+}
+
+/* DrawDibDraw shrinking and growing, as the sweeps do, into the DIB
+ * section in each stretch mode. */
+static void draw_dib_tests(void)
+{
+    static const int sources[] = {4, 5, 8, 13};
+    static const int modes[2] = {COLORONCOLOR, BLACKONWHITE};
+    static const char *names[2] = {"COLORONCOLOR", "BLACKONWHITE"};
+    char what[80];
+    int m, i, s, d, dir;
+    if (!load_draw_dib())
+        return;
+    for (m = 0; m < 2; m++) {
+        SetStretchBltMode(dc, modes[m]);
+        for (i = 0; i < 4; i++) {
+            s = sources[i];
+            for (d = 1; d <= 2 * s; d++)
+                for (dir = 0; dir < 2; dir++) {
+                    wsprintfA(what, "DrawDibDraw sweep %s %s", names[m],
+                              dir ? "down" : "across");
+                    sweep_into(dc, 2, what, s, d, dir, 0);
+                }
+        }
+    }
+    SetStretchBltMode(dc, BLACKONWHITE);
+}
+
+/* The printer: Windows 98 SE's HP LaserJet Series II driver, printing to
+ * a file. Run in a thread of its own, so that a driver that doesn't come
+ * back doesn't stop the probe. */
+static int printer_ok;
+
+/* The printer the probe installs, or where that can't be done, as in
+ * rust-dos, the default printer. */
+static char printer_name[64] = "Probe printer";
+
+/* The printer's DC with a page open, or 0. */
+static HDC open_printer(void)
+{
+    DOCINFOA di;
+    HDC p = CreateDCA(0, printer_name, 0, 0);
+    if (!p)
+        return 0;
+    memset(&di, 0, sizeof di);
+    di.cbSize = sizeof di;
+    di.lpszDocName = "probe";
+    di.lpszOutput = "C:\\EMFPRB\\P.PRN";
+    if (StartDoc(p, &di) <= 0 || StartPage(p) <= 0) {
+        DeleteDC(p);
+        return 0;
+    }
+    return p;
+}
+
+static void close_printer(HDC p)
+{
+    if (!p)
+        return;
+    EndPage(p);
+    EndDoc(p);
+    DeleteDC(p);
+}
+
+static DWORD WINAPI printer_thread(void *unused)
+{
+    static DWORD header[10] = {40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    static DWORD pixels[8] = {0xFF, 0xFF00, 0xFF0000, 0, 0xFF, 0xFF00, 0xFF0000, 0};
+    DOCINFOA di;
+    HANDLE f;
+    DWORD err;
+    int k;
+    DRIVER_INFO_3A info;
+    PRINTER_INFO_2A pi;
+    HANDLE added;
+    (void)unused;
+    /* Installed as Windows 98 SE's Add Printer would: the driver's
+     * files are in the system folder (README, "The printer"). */
+    memset(&info, 0, sizeof info);
+    info.pName = "HP LaserJet Series II";
+    info.pDriverPath = "HPPCL.DRV";
+    info.pDataFile = "HPPCL.DRV";
+    info.pConfigFile = "HPPCL.DRV";
+    info.pHelpFile = "UNIDRV.HLP";
+    info.pDependentFiles = "UNIDRV.DLL\0ICONLIB.DLL\0FINSTALL.DLL\0FINSTALL.HLP\0";
+    info.pDefaultDataType = "RAW";
+    {
+        HMODULE w = LoadLibraryA("WINSPOOL.DRV");
+        if (!w || !GetProcAddress(w, "AddPrinterDriverA")) {
+            char *c;
+            GetProfileStringA("windows", "device", "", printer_name, sizeof printer_name);
+            for (c = printer_name; *c && *c != ','; c++)
+                ;
+            *c = 0;
+            put("printer: no AddPrinterDriverA, the default printer instead");
+            goto make;
+        }
+    }
+    put("printer: adding the driver");
+    SetLastError(0);
+    k = AddPrinterDriverA(0, 3, (BYTE *)&info);
+    put("printer AddPrinterDriver: %d err %lu", k, GetLastError());
+    memset(&pi, 0, sizeof pi);
+    pi.pPrinterName = "Probe printer";
+    pi.pPortName = "FILE:";
+    pi.pDriverName = "HP LaserJet Series II";
+    pi.pPrintProcessor = "WINPRINT";
+    pi.pDatatype = "RAW";
+    SetLastError(0);
+    added = AddPrinterA(0, 2, (BYTE *)&pi);
+    put("printer AddPrinter: %d err %lu", added != 0, GetLastError());
+    if (added)
+        ClosePrinter(added);
+make:
+    put("printer: making its DC");
+    SetLastError(0);
+    printer = CreateDCA(0, printer_name, 0, 0);
+    put("printer CreateDC: %d err %lu", printer != 0, GetLastError());
+    if (!printer)
+        return 0;
+    put("printer caps: technology %d bits %d planes %d raster %X size %d,%d", 
+        GetDeviceCaps(printer, TECHNOLOGY), GetDeviceCaps(printer, BITSPIXEL),
+        GetDeviceCaps(printer, PLANES), GetDeviceCaps(printer, RASTERCAPS),
+        GetDeviceCaps(printer, HORZRES), GetDeviceCaps(printer, VERTRES));
+    memset(&di, 0, sizeof di);
+    di.cbSize = sizeof di;
+    di.lpszDocName = "probe";
+    di.lpszOutput = "C:\\EMFPRB\\P.PRN";
+    SetLastError(0);
+    k = StartDoc(printer, &di);
+    put("printer StartDoc: %d err %lu", k, GetLastError());
+    if (k <= 0) {
+        DeleteDC(printer);
+        printer = 0;
+        return 0;
+    }
+    SetLastError(0);
+    k = StartPage(printer);
+    put("printer StartPage: %d err %lu", k, GetLastError());
+    SetLastError(0);
+    err = GetPixel(printer, 10, 10);
+    put("printer GetPixel: %08lX err %lu", err, GetLastError());
+    put("printer stretch mode: %d", GetStretchBltMode(printer));
+    SetLastError(0);
+    k = StretchDIBits(printer, 10, 10, 4, 2, 0, 0, 4, 2, pixels, (BITMAPINFO *)header,
+                      DIB_RGB_COLORS, SRCCOPY);
+    err = GetLastError();
+    put("printer API StretchDIBits at its size: %d err %lu", k, err);
+    SetLastError(0);
+    k = StretchDIBits(printer, 10, 10, 40, 20, 0, 0, 4, 2, pixels, (BITMAPINFO *)header,
+                      DIB_RGB_COLORS, SRCCOPY);
+    err = GetLastError();
+    put("printer API StretchDIBits 10 times: %d err %lu", k, err);
+    stretch_variant("printer BITBLT at its size", 76, 0, 0, 100, 60, PRINTER, 100);
+    stretch_variant("printer BITBLT 1.04", 76, 0, 0, 100, 60, PRINTER, 104);
+    stretch_variant("printer STRETCHBLT 1.04", 77, 0, 0, 100, 60, PRINTER, 104);
+    stretch_variant("printer SETDIBITSTODEVICE at its size", 80, 0, 0, 100, 60, PRINTER, 100);
+    stretch_variant("printer STRETCHDIBITS at its size", 81, 0, 0, 100, 60, PRINTER, 100);
+    stretch_variant("printer STRETCHDIBITS 1.04", 81, 0, 0, 100, 60, PRINTER, 104);
+    stretch_variant("printer STRETCHDIBITS 1.04, mapping and palette", 81, 1, 1, 100, 60,
+                    PRINTER, 104);
+    k = EndPage(printer);
+    put("printer EndPage: %d", k);
+    k = EndDoc(printer);
+    put("printer EndDoc: %d", k);
+    printer_ok = 1;
+    DeleteDC(printer);
+    printer = 0;
+    f = CreateFileA("C:\\EMFPRB\\P.PRN", GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+    put("printer file: %d bytes %lu", f != INVALID_HANDLE_VALUE, GetFileSize(f, 0));
+    CloseHandle(f);
+    return 0;
+}
+
+static void printer_tests(void)
+{
+    DWORD id;
+    HANDLE t = CreateThread(0, 0, printer_thread, 0, 0, &id);
+    if (WaitForSingleObject(t, 120000) != WAIT_OBJECT_0) {
+        put("printer: no answer in 2 minutes");
+        TerminateThread(t, 0);
+        printer = 0;
+    }
+    CloseHandle(t);
+}
+
+static int palette_changed;
+
+static LRESULT CALLBACK probe_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    if (m == WM_PALETTECHANGED)
+        palette_changed++;
+    return DefWindowProcA(w, m, wp, lp);
+}
+
+static void pump(void)
+{
+    MSG msg;
+    while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE))
+        DispatchMessageA(&msg);
+}
+
+/* A foreground window of the probe's, which counts WM_PALETTECHANGED. */
+static HWND probe_window(void)
+{
+    static HWND w;
+    WNDCLASSA wc;
+    if (w)
+        return w;
+    memset(&wc, 0, sizeof wc);
+    wc.lpfnWndProc = probe_proc;
+    wc.hInstance = GetModuleHandleA(0);
+    wc.lpszClassName = "EMFPRBW";
+    wc.hbrBackground = GetStockObject(WHITE_BRUSH);
+    RegisterClassA(&wc);
+    w = CreateWindowExA(0, "EMFPRBW", "probe", WS_POPUP | WS_VISIBLE, 0, 0, 300, 300, 0, 0,
+                        wc.hInstance, 0);
+    SetForegroundWindow(w);
+    UpdateWindow(w);
+    pump();
+    return w;
+}
+
+/* The four colours of the metafile's palette. */
+static const DWORD ours[4] = {0x00102030, 0x00405060, 0x00708090, 0x00A0B0C0};
+
+/* Where the system palette has each of ours, and how many of `fill`'s
+ * colours are still in it. */
+static void system_palette(const char *what, HDC on)
+{
+    PALETTEENTRY pe[256];
+    char line[200];
+    int i, j, kept = 0;
+    GetSystemPaletteEntries(on, 0, 256, pe);
+    for (i = 0; i < 256; i++)
+        kept += pe[i].peGreen == 0x55 && pe[i].peRed >= 10 && pe[i].peRed < 246 &&
+                pe[i].peRed + pe[i].peBlue == 255;
+    wsprintfA(line, "%s: fill colours kept %d, ours at", what, kept);
+    for (j = 0; j < 4; j++) {
+        for (i = 0; i < 256; i++)
+            if (RGB(pe[i].peRed, pe[i].peGreen, pe[i].peBlue) == ours[j])
+                break;
+        wsprintfA(line + lstrlenA(line), " %d", i < 256 ? i : -1);
+    }
+    put("%s, messages %d", line, palette_changed);
+}
+
+/* On a desktop of 8 bits a pixel: a palette that fills the system's
+ * free entries realized in the foreground, then a metafile whose
+ * SELECTPALETTE and REALIZEPALETTE records bring four colours of their
+ * own, played into the window's DC, the printer's, and a memory DC. */
+static void palette_tests(void)
+{
+    static DWORD fill[2 + 236];
+    static DWORD four[3 + 4];
+    HWND w = probe_window();
+    HDC wdc = GetDC(w), mem;
+    HBITMAP ddb;
+    HPALETTE p1, p2, old;
+    HENHMETAFILE h;
+    RECT rc;
+    int i, k, kind;
+    DWORD err;
+    fill[0] = 0x300 | 236 << 16;
+    for (i = 0; i < 236; i++)
+        fill[1 + i] = (DWORD)(10 + i) | 0x55 << 8 | (DWORD)(245 - i) << 16;
+    p1 = CreatePalette((LOGPALETTE *)fill);
+    for (kind = 0; kind < 5; kind++) {
+        if (kind == 2 && !printer_ok)
+            continue;
+        palette_changed = 0;
+        old = SelectPalette(wdc, p1, FALSE);
+        k = RealizePalette(wdc);
+        pump();
+        system_palette("fill palette realized", wdc);
+        palette_changed = 0;
+        if (kind < 3) {
+            /* The records: CREATEPALETTE of four, SELECTPALETTE,
+             * REALIZEPALETTE, a brush of PALETTEINDEX(2), a square. */
+            begin(0, 0, 100, 100);
+            rec(49, 6, 1, 0x300 | 4 << 16, ours[0], ours[1], ours[2], ours[3]);
+            rec(48, 1, 1);
+            rec(52, 0);
+            BRUSH(2, 0x01000002); SELECT(2); NULLPEN;
+            RECTANGLE(10, 10, 51, 51);
+            h = made();
+            SetRect(&rc, 0, 0, 100, 100);
+            mem = kind == 1 ? CreateCompatibleDC(wdc) : kind == 2 ? open_printer() : wdc;
+            /* The memory DC draws on a bitmap of the screen's format,
+             * whose pixel the line gives; the printer's can't be read. */
+            ddb = kind == 1 ? CreateCompatibleBitmap(wdc, 100, 100) : 0;
+            if (ddb)
+                SelectObject(mem, ddb);
+            SetLastError(0);
+            k = PlayEnhMetaFile(mem, h, &rc);
+            err = GetLastError();
+            pump();
+            put("palette metafile into %s: %d err %lu pixel %06lX",
+                kind == 0 ? "the window" : kind == 1 ? "a memory DC" : "the printer", k, err,
+                kind == 2 ? 0xFFFFFFFF : GetPixel(mem, 20, 20));
+            system_palette("after it", wdc);
+            if (kind == 1) {
+                DeleteDC(mem);
+                DeleteObject(ddb);
+            }
+            else if (kind == 2)
+                close_printer(mem);
+            DeleteEnhMetaFile(h);
+        } else {
+            /* The API, as reference: in the background, then not. */
+            four[0] = 0x300 | 4 << 16;
+            for (i = 0; i < 4; i++)
+                four[1 + i] = ours[i];
+            p2 = CreatePalette((LOGPALETTE *)four);
+            SelectPalette(wdc, p2, kind == 3);
+            k = RealizePalette(wdc);
+            pump();
+            put("API SelectPalette %s, RealizePalette: %d", kind == 3 ? "TRUE" : "FALSE", k);
+            system_palette("after it", wdc);
+            SelectPalette(wdc, old, FALSE);
+            DeleteObject(p2);
+        }
+        SelectPalette(wdc, old, FALSE);
+    }
+    ReleaseDC(w, wdc);
+    DeleteObject(p1);
+}
+
+/* Switch the desktop to `bits` a pixel: whether it is so now. */
+static int set_depth(int bits)
+{
+    DEVMODEA dm;
+    PALETTEENTRY pe[256];
+    LONG r;
+    HDC screen;
+    int now, k, i;
+    memset(&dm, 0, sizeof dm);
+    dm.dmSize = sizeof dm;
+    dm.dmBitsPerPel = bits;
+    dm.dmFields = DM_BITSPERPEL;
+    r = ChangeDisplaySettingsA(&dm, 0);
+    screen = GetDC(0);
+    now = GetDeviceCaps(screen, BITSPIXEL);
+    put("ChangeDisplaySettings to %d bits: %ld, now %d", bits, r, now);
+    coded8 = now == 8;
+    if (coded8) {
+        GetSystemPaletteEntries(screen, 0, 256, pe);
+        for (k = 0; k < 20; k++) {
+            i = k < 10 ? k : 236 + k;
+            codes[k] = pe[i].peBlue | pe[i].peGreen << 8 | (DWORD)pe[i].peRed << 16;
+        }
+    }
+    ReleaseDC(0, screen);
+    return now == bits;
+}
+
+/* DrawDib into the targets of sweep_targets on this desktop, then the
+ * palette and the sweeps on desktops of 8, 24 and 32 bits. */
+static void depth_tests(void)
+{
+    static const int depths[3] = {8, 24, 32};
+    int i;
+    if (draw_dib_draw) {
+        target_from = 2;
+        target_ways = 3;
+        sweep_targets();
+        target_from = 0;
+    }
+    for (i = 0; i < 3; i++) {
+        if (!set_depth(depths[i]))
+            continue;
+        /* The palettes at 8 bits run with the printer's cases
+         * (-DPRINTER_ONLY): here, after the sweeps, Windows 98 SE's guest
+         * stopped answering in them. */
+        if (depths[i] != 8)
+            icon_tests();
+        bitmap_values();
+        stretch_calls();
+        sweep_targets();
+    }
+    target_ways = 2;
+    set_depth(16);
+}
+
+static void third_tests(void)
+{
+    repeats();
+    widen_tests();
+    icon_tests();
+    stretch_calls();
+    sixteen_bit_tests();
+    band_tests();
+    draw_dib_tests();
+    /* Not the printer: after the other cases Windows 98 SE ended in a
+     * fatal exception 0E while adding it, so it runs alone (built with
+     * -DPRINTER_ONLY, results-printer-win98se-86box.txt). */
+}
+
 void start(void)
 {
     BITMAPINFO bi;
@@ -2888,6 +3977,32 @@ void start(void)
     dc = CreateCompatibleDC(0);
     bitmap = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&bits, 0, 0);
     SelectObject(dc, bitmap);
+#ifdef PRINTER_ONLY
+    printer_tests();
+    if (set_depth(8))
+        palette_tests();
+    set_depth(24);
+    set_depth(32);
+    set_depth(16);
+    put("done");
+    CloseHandle(file);
+    ExitProcess(0);
+#endif
+#ifdef DEPTH_ONLY
+    load_draw_dib();
+    bitmap_values();
+    depth_tests();
+    put("done");
+    CloseHandle(file);
+    ExitProcess(0);
+#endif
+#ifdef THIRD_ONLY
+    third_tests();
+    depth_tests();
+    put("done");
+    CloseHandle(file);
+    ExitProcess(0);
+#endif
     header_tests();
     set_tests();
     file_tests();
@@ -2903,6 +4018,7 @@ void start(void)
     review_tests();
     stretch_tests();
     evidence_tests();
+    third_tests();
     /* Recorded metafiles only with /recorded: rust-dos doesn't record
      * them yet (#4197), and after the other cases Windows 98 SE's guest
      * hung in them twice, after "recorded geometric pen" whatever came
@@ -2912,6 +4028,9 @@ void start(void)
     /* Last: after the sweeps Windows 98 SE stopped in the recorded
      * metafiles' cases, twice at the same one. */
     sweep_tests();
+    /* The desktop's other depths run alone (built with -DDEPTH_ONLY,
+     * results-depth-win98se-86box.txt): after the other cases Windows
+     * 98 SE's guest stopped answering in them. */
     put("done");
     CloseHandle(file);
     ExitProcess(0);

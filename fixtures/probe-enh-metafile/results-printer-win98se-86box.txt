@@ -1,0 +1,43 @@
+GetVersion C0000A04
+printer: adding the driver
+printer AddPrinterDriver: 1 err 0
+printer AddPrinter: 1 err 0
+printer: making its DC
+printer CreateDC: 1 err 0
+printer caps: technology 2 bits 1 planes 1 raster 6E9B size 2400,3175
+printer StartDoc: 1 err 0
+printer StartPage: 1 err 0
+printer GetPixel: FFFFFFFF err 0
+printer stretch mode: 1
+printer API StretchDIBits at its size: 2 err 0
+printer API StretchDIBits 10 times: 2 err 0
+printer BITBLT at its size: 1 err 0
+printer BITBLT 1.04: 1 err 0
+printer STRETCHBLT 1.04: 1 err 0
+printer SETDIBITSTODEVICE at its size: 1 err 0
+printer STRETCHDIBITS at its size: 1 err 0
+printer STRETCHDIBITS 1.04: 1 err 0
+printer STRETCHDIBITS 1.04, mapping and palette: 1 err 0
+printer EndPage: 1237
+printer EndDoc: 1
+printer file: 1 bytes 1239
+ChangeDisplaySettings to 8 bits: 0, now 8
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 1
+palette metafile into the window: 1 err 0 pixel 808080
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+palette metafile into a memory DC: 1 err 0 pixel F3550C
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+palette metafile into the printer: 1 err 0 pixel FFFFFFFF
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+API SelectPalette TRUE, RealizePalette: 3
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+API SelectPalette FALSE, RealizePalette: 4
+after it: fill colours kept 232, ours at 10 11 12 13, messages 1
+ChangeDisplaySettings to 24 bits: 0, now 24
+ChangeDisplaySettings to 32 bits: -2, now 24
+ChangeDisplaySettings to 16 bits: 0, now 16
+done

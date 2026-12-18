@@ -9,7 +9,7 @@ header size 100: 88 err 0 touched 88
 header size 104: 88 err 0 touched 88
 header size 108: 88 err 0 touched 88
 header size 200: 88 err 0 touched 88
-header no buffer: 0 err 0
+header no buffer: 88 err 0
 header: nSize 100 nBytes 168 records 5 handles 4 micrometers -858993460,-858993460 frame 5000,5000
 bits size: 168 err 0
 bits 64: 0 err 87 first CC last CC
@@ -30,7 +30,7 @@ set whole: 1 err 0 size 168
 set 16 bytes more: 1 err 0 size 168
 set 4 bytes less: 0 err 87 size 0
 set the header only: 0 err 87 size 0
-set 50 bytes: 0 err 0 size 0
+set 50 bytes: 0 err 87 size 0
 set none: 0 err 87 size 0
 set bad signature: 1 err 0 size 168
 set bad type: 1 err 0 size 168
@@ -232,7 +232,7 @@ StretchDIBits right to left: 1 err 0 nothing
 StretchBlt of a DIB upside down: 1 err 0 nothing
 StretchBlt of a DIB right to left: 1 err 0 nothing
 StretchBlt PATCOPY upside down: 1 err 0 nothing
-StretchDIBits of the API, height -60: 2 err 0 box 10,21-49,80 n 2400 hash 03ECB225 at30 FF00FF mid FF0000
+StretchDIBits of the API, height -60: 2 err 87 box 10,21-49,80 n 2400 hash 03ECB225 at30 FF00FF mid FF0000
 DIB pattern brush 8x8: 1 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 00FF00 mid 00FF00
 DIB pattern brush 8x8 twice: 1 err 0 box 20,20-102,102 n 6889 hash 322CD4E2 at30 00FF00 mid 00FF00
 DIB pattern brush: 0 err 87 nothing
@@ -671,7 +671,7 @@ BITBLT SRCCOPY without a DIB, source scaled 2: 0 err 87 nothing
 a brush made as object 0: 0 err 87 nothing
 a RECTANGLE record of size 4: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 a RECTANGLE record of size 10: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
-a RECTANGLE record of size 4096: 0 err 1064 nothing
+a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 a RECTANGLE record of size 0: 0 err 87 nothing
 record 5 of 8 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 record 7 of 8 zeros: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
@@ -713,8 +713,8 @@ MoveFile while a handle has it: 0 err 5
 OpenFile OF_DELETE while a handle has it: 16 err 5
   the file is there after it: 1
 DeleteMetaFile of a stock brush: 0 err 0
-DeleteMetaFile of a brush: 0 err 0
-DeleteMetaFile of a deleted brush: 0 err 0
+DeleteMetaFile of a brush: 0 err 87
+DeleteMetaFile of a deleted brush: 0 err 87
 clipboard open: 1
 one in both formats, the first replaced: 0 208
 the second replaced too: 0 208 228
@@ -775,6 +775,1176 @@ CopyImage 32 to 16, drawn: 1 black 0 of 256, pixels 7F7F7F 7F7F7F
 replaced: alive 0, DSP gives the first 1, available 142
 a new metafile has the first's handle: 0
 emptied: the new one alive 228
+run 1, header no buffer: 0 err 0
+run 1, header of size 0, no buffer: 88 err 0
+set run 1, 1 bytes: 0 err 87 size 0
+set run 1, 8 bytes: 0 err 87 size 0
+set run 1, 50 bytes: 0 err 87 size 0
+set run 1, 87 bytes: 0 err 87 size 0
+run 1, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 1, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 1, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 1, a RECTANGLE record of size 0: 0 err 87 nothing
+run 2, header no buffer: 0 err 0
+run 2, header of size 0, no buffer: 88 err 0
+set run 2, 1 bytes: 0 err 87 size 0
+set run 2, 8 bytes: 0 err 87 size 0
+set run 2, 50 bytes: 0 err 87 size 0
+set run 2, 87 bytes: 0 err 87 size 0
+run 2, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 2, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 2, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 2, a RECTANGLE record of size 0: 0 err 87 nothing
+run 3, header no buffer: 0 err 0
+run 3, header of size 0, no buffer: 88 err 0
+set run 3, 1 bytes: 0 err 87 size 0
+set run 3, 8 bytes: 0 err 87 size 0
+set run 3, 50 bytes: 0 err 87 size 0
+set run 3, 87 bytes: 0 err 87 size 0
+run 3, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 3, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 3, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 3, a RECTANGLE record of size 0: 0 err 87 nothing
+run 4, header no buffer: 0 err 0
+run 4, header of size 0, no buffer: 88 err 0
+set run 4, 1 bytes: 0 err 87 size 0
+set run 4, 8 bytes: 0 err 87 size 0
+set run 4, 50 bytes: 0 err 87 size 0
+set run 4, 87 bytes: 0 err 87 size 0
+run 4, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 4, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 4, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 4, a RECTANGLE record of size 0: 0 err 87 nothing
+run 5, header no buffer: 0 err 0
+run 5, header of size 0, no buffer: 88 err 0
+set run 5, 1 bytes: 0 err 87 size 0
+set run 5, 8 bytes: 0 err 87 size 0
+set run 5, 50 bytes: 0 err 87 size 0
+set run 5, 87 bytes: 0 err 87 size 0
+run 5, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 5, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 5, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 5, a RECTANGLE record of size 0: 0 err 87 nothing
+WidenPath across, CreatePen 8 wide: 1 err 0 points 12
+WidenPath across, CreatePen 8 wide, points from 0: 20,16/6 17,17/2 16,20/2 16,20/2 17,23/2 20,24/2 80,24/2 83,23/2 84,20/2 84,20/2 83,17/2 80,16/3
+WidenPath across, CreatePen 8 wide: 1 err 0 box 16,16-83,23 n 528 hash C686C105 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 9 wide: 1 err 0 points 12
+WidenPath across, CreatePen 9 wide, points from 0: 20,16/6 17,17/2 16,20/2 16,20/2 17,23/2 20,25/2 80,25/2 83,23/2 84,20/2 84,20/2 83,17/2 80,16/3
+WidenPath across, CreatePen 9 wide: 1 err 0 box 16,16-83,24 n 590 hash 7EDC0CE6 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 12 wide: 1 err 0 points 20
+WidenPath across, CreatePen 12 wide, points from 0: 20,14/6 18,15/2 16,16/2 15,18/2 14,20/2 14,20/2 15,22/2 16,24/2 18,25/2 20,26/2 80,26/2 82,25/2
+WidenPath across, CreatePen 12 wide, points from 12: 84,24/2 85,22/2 86,20/2 86,20/2 85,18/2 84,16/2 82,15/2 80,14/3
+WidenPath across, CreatePen 12 wide: 1 err 0 box 14,14-85,25 n 816 hash 10603A29 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 13 wide: 1 err 0 points 20
+WidenPath across, CreatePen 13 wide, points from 0: 20,14/6 18,14/2 16,16/2 14,18/2 14,20/2 14,20/2 14,22/2 16,25/2 18,26/2 20,27/2 80,27/2 82,26/2
+WidenPath across, CreatePen 13 wide, points from 12: 85,25/2 86,22/2 86,20/2 86,20/2 86,18/2 85,15/2 82,14/2 80,14/3
+WidenPath across, CreatePen 13 wide: 1 err 0 box 14,14-85,26 n 906 hash 3D3D1BF8 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 14 wide: 1 err 0 points 20
+WidenPath across, CreatePen 14 wide, points from 0: 20,13/6 17,14/2 15,15/2 14,17/2 13,20/2 13,20/2 14,23/2 15,25/2 17,26/2 20,27/2 80,27/2 83,26/2
+WidenPath across, CreatePen 14 wide, points from 12: 85,25/2 86,23/2 87,20/2 87,20/2 86,17/2 85,15/2 83,14/2 80,13/3
+WidenPath across, CreatePen 14 wide: 1 err 0 box 13,13-86,26 n 984 hash 927E847C at30 FFFFFF mid 000000
+WidenPath across, CreatePen 15 wide: 1 err 0 points 20
+WidenPath across, CreatePen 15 wide, points from 0: 20,13/6 17,13/2 15,15/2 13,17/2 13,20/2 13,20/2 13,23/2 15,25/2 17,27/2 20,28/2 80,28/2 83,27/2
+WidenPath across, CreatePen 15 wide, points from 12: 85,25/2 87,23/2 87,20/2 87,20/2 87,17/2 85,15/2 83,13/2 80,13/3
+WidenPath across, CreatePen 15 wide: 1 err 0 box 13,13-86,27 n 1070 hash A003E02A at30 FFFFFF mid 000000
+WidenPath across, CreatePen 16 wide: 1 err 0 points 20
+WidenPath across, CreatePen 16 wide, points from 0: 20,12/6 17,13/2 14,14/2 13,17/2 12,20/2 12,20/2 13,23/2 14,26/2 17,27/2 20,28/2 80,28/2 83,27/2
+WidenPath across, CreatePen 16 wide, points from 12: 86,26/2 87,23/2 88,20/2 88,20/2 87,17/2 86,14/2 83,13/2 80,12/3
+WidenPath across, CreatePen 16 wide: 1 err 0 box 12,12-87,27 n 1152 hash E2FD3B7D at30 FFFFFF mid 000000
+WidenPath across, CreatePen 17 wide: 1 err 0 points 20
+WidenPath across, CreatePen 17 wide, points from 0: 20,12/6 17,12/2 14,14/2 12,17/2 12,20/2 12,20/2 12,23/2 14,26/2 17,28/2 20,29/2 80,29/2 83,28/2
+WidenPath across, CreatePen 17 wide, points from 12: 86,26/2 88,23/2 88,20/2 88,20/2 88,17/2 86,14/2 83,12/2 80,12/3
+WidenPath across, CreatePen 17 wide: 1 err 0 box 12,12-87,28 n 1242 hash 14B617FA at30 FFFFFF mid 000000
+WidenPath across, CreatePen 18 wide: 1 err 0 points 20
+WidenPath across, CreatePen 18 wide, points from 0: 20,11/6 17,12/2 14,14/2 12,17/2 11,20/2 11,20/2 12,23/2 14,26/2 17,28/2 20,29/2 80,29/2 83,28/2
+WidenPath across, CreatePen 18 wide, points from 12: 86,26/2 88,23/2 89,20/2 89,20/2 88,17/2 86,14/2 83,12/2 80,11/3
+WidenPath across, CreatePen 18 wide: 1 err 0 box 11,11-88,28 n 1308 hash 5CFD1D85 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 19 wide: 1 err 0 points 20
+WidenPath across, CreatePen 19 wide, points from 0: 20,11/6 16,11/2 13,13/2 11,16/2 11,20/2 11,20/2 11,24/2 13,27/2 16,29/2 20,30/2 80,30/2 84,29/2
+WidenPath across, CreatePen 19 wide, points from 12: 87,27/2 89,24/2 89,20/2 89,20/2 89,16/2 87,13/2 84,11/2 80,11/3
+WidenPath across, CreatePen 19 wide: 1 err 0 box 11,11-88,29 n 1432 hash 74BA67FD at30 FFFFFF mid 000000
+WidenPath across, CreatePen 25 wide: 1 err 0 points 20
+WidenPath across, CreatePen 25 wide, points from 0: 20,8/6 15,9/2 11,11/2 9,15/2 8,20/2 8,20/2 9,25/2 11,29/2 15,31/2 20,33/2 80,33/2 85,31/2
+WidenPath across, CreatePen 25 wide, points from 12: 89,29/2 91,25/2 92,20/2 92,20/2 91,15/2 89,11/2 85,9/2 80,8/3
+WidenPath across, CreatePen 25 wide: 1 err 0 box 8,8-91,32 n 1960 hash 329FCE5D at30 000000 mid 000000
+WidenPath across, CreatePen 30 wide: 1 err 0 points 20
+WidenPath across, CreatePen 30 wide, points from 0: 20,5/6 14,6/2 10,10/2 6,14/2 5,20/2 5,20/2 6,26/2 9,31/2 14,34/2 20,35/2 80,35/2 86,34/2
+WidenPath across, CreatePen 30 wide, points from 12: 91,31/2 94,26/2 95,20/2 95,20/2 94,14/2 91,9/2 86,6/2 80,5/3
+WidenPath across, CreatePen 30 wide: 1 err 0 box 5,5-94,34 n 2503 hash 4EE8BBF2 at30 000000 mid 000000
+WidenPath across, CreatePen 35 wide: 1 err 0 points 20
+WidenPath across, CreatePen 35 wide, points from 0: 20,3/6 13,4/2 8,8/2 4,13/2 3,20/2 3,20/2 4,27/2 8,32/2 13,36/2 20,38/2 80,38/2 87,36/2
+WidenPath across, CreatePen 35 wide, points from 12: 92,32/2 96,27/2 97,20/2 97,20/2 96,13/2 92,8/2 87,4/2 80,3/3
+WidenPath across, CreatePen 35 wide: 1 err 0 box 3,3-96,37 n 3012 hash 12AD6A35 at30 000000 mid 000000
+WidenPath across, CreatePen 40 wide: 1 err 0 points 20
+WidenPath across, CreatePen 40 wide, points from 0: 20,0/6 12,2/2 6,6/2 2,12/2 0,20/2 0,20/2 2,28/2 6,34/2 12,38/2 20,40/2 80,40/2 88,38/2
+WidenPath across, CreatePen 40 wide, points from 12: 94,34/2 98,28/2 100,20/2 100,20/2 98,12/2 94,6/2 88,2/2 80,0/3
+WidenPath across, CreatePen 40 wide: 1 err 0 box 0,0-99,39 n 3600 hash 8C501C4D at30 000000 mid 000000
+WidenPath at 45, CreatePen 8 wide: 1 err 0 points 12
+WidenPath at 45, CreatePen 8 wide, points from 0: 23,17/6 20,16/2 17,17/2 16,20/2 16,20/2 17,23/2 57,63/2 60,64/2 63,63/2 64,60/2 64,60/2 63,57/3
+WidenPath at 45, CreatePen 8 wide: 1 err 0 box 16,17-63,63 n 528 hash 652A90A5 at30 000000 mid 000000
+WidenPath at 45, CreatePen 9 wide: 1 err 0 points 12
+WidenPath at 45, CreatePen 9 wide, points from 0: 23,17/6 20,16/2 17,17/2 16,20/2 16,20/2 17,23/2 57,63/2 60,64/2 63,63/2 64,60/2 64,60/2 63,57/3
+WidenPath at 45, CreatePen 9 wide: 1 err 0 box 16,17-63,63 n 528 hash 652A90A5 at30 000000 mid 000000
+WidenPath at 45, CreatePen 12 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 12 wide, points from 0: 25,16/6 22,15/2 20,14/2 18,15/2 16,16/2 15,18/2 14,20/2 14,20/2 15,22/2 16,25/2 56,65/2 58,65/2
+WidenPath at 45, CreatePen 12 wide, points from 12: 60,66/2 62,65/2 64,64/2 65,62/2 66,60/2 66,60/2 65,58/2 65,56/3
+WidenPath at 45, CreatePen 12 wide: 1 err 0 box 14,15-65,65 n 818 hash 3516C020 at30 000000 mid 000000
+WidenPath at 45, CreatePen 13 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 13 wide, points from 0: 25,16/6 22,14/2 20,14/2 18,14/2 16,16/2 14,18/2 14,20/2 14,20/2 14,22/2 16,25/2 56,65/2 58,66/2
+WidenPath at 45, CreatePen 13 wide, points from 12: 60,66/2 62,66/2 65,65/2 66,62/2 66,60/2 66,60/2 66,58/2 65,56/3
+WidenPath at 45, CreatePen 13 wide: 1 err 0 box 14,14-65,65 n 841 hash 73B9600C at30 000000 mid 000000
+WidenPath at 45, CreatePen 14 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 14 wide, points from 0: 25,15/6 23,14/2 20,13/2 17,14/2 15,15/2 14,17/2 13,20/2 13,20/2 14,23/2 15,25/2 55,65/2 57,66/2
+WidenPath at 45, CreatePen 14 wide, points from 12: 60,67/2 63,66/2 65,65/2 66,63/2 67,60/2 67,60/2 66,57/2 65,55/3
+WidenPath at 45, CreatePen 14 wide: 1 err 0 box 13,14-66,66 n 944 hash 4ED1B732 at30 000000 mid 000000
+WidenPath at 45, CreatePen 15 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 15 wide, points from 0: 26,15/6 23,13/2 20,13/2 17,13/2 15,15/2 13,17/2 13,20/2 13,20/2 13,23/2 15,26/2 55,66/2 57,67/2
+WidenPath at 45, CreatePen 15 wide, points from 12: 60,67/2 63,67/2 65,65/2 67,63/2 67,60/2 67,60/2 67,57/2 66,55/3
+WidenPath at 45, CreatePen 15 wide: 1 err 0 box 13,13-66,66 n 1049 hash 6DA5AFCB at30 000000 mid 000000
+WidenPath at 45, CreatePen 16 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 16 wide, points from 0: 26,15/6 23,13/2 20,12/2 17,13/2 14,14/2 13,17/2 12,20/2 12,20/2 13,23/2 15,26/2 55,66/2 57,67/2
+WidenPath at 45, CreatePen 16 wide, points from 12: 60,68/2 63,67/2 66,66/2 67,63/2 68,60/2 68,60/2 67,57/2 66,55/3
+WidenPath at 45, CreatePen 16 wide: 1 err 0 box 12,13-67,67 n 1069 hash 391EBC31 at30 000000 mid 000000
+WidenPath at 45, CreatePen 17 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 17 wide, points from 0: 26,14/6 23,12/2 20,12/2 17,12/2 14,14/2 12,17/2 12,20/2 12,20/2 12,23/2 14,26/2 54,66/2 57,68/2
+WidenPath at 45, CreatePen 17 wide, points from 12: 60,68/2 63,68/2 66,66/2 68,63/2 68,60/2 68,60/2 68,57/2 66,54/3
+WidenPath at 45, CreatePen 17 wide: 1 err 0 box 12,12-67,67 n 1176 hash 4E7CA03B at30 000000 mid 000000
+WidenPath at 45, CreatePen 18 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 18 wide, points from 0: 27,14/6 23,12/2 20,11/2 17,12/2 14,14/2 12,17/2 11,20/2 11,20/2 12,23/2 14,27/2 54,67/2 57,68/2
+WidenPath at 45, CreatePen 18 wide, points from 12: 60,69/2 63,68/2 66,66/2 68,63/2 69,60/2 69,60/2 68,57/2 67,54/3
+WidenPath at 45, CreatePen 18 wide: 1 err 0 box 11,12-68,68 n 1272 hash 42A7B515 at30 000000 mid 000000
+WidenPath at 45, CreatePen 19 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 19 wide, points from 0: 27,14/6 24,11/2 20,11/2 16,11/2 13,13/2 11,16/2 11,20/2 11,20/2 11,24/2 13,27/2 53,67/2 56,69/2
+WidenPath at 45, CreatePen 19 wide, points from 12: 60,69/2 64,69/2 67,67/2 69,64/2 69,60/2 69,60/2 69,56/2 67,54/3
+WidenPath at 45, CreatePen 19 wide: 1 err 0 box 11,11-68,68 n 1361 hash BDA2A3B7 at30 000000 mid 000000
+WidenPath at 45, CreatePen 25 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 25 wide, points from 0: 29,11/6 25,9/2 20,8/2 15,9/2 11,11/2 9,15/2 8,20/2 8,20/2 9,25/2 11,29/2 51,69/2 55,71/2
+WidenPath at 45, CreatePen 25 wide, points from 12: 60,72/2 65,71/2 69,69/2 71,65/2 72,60/2 72,60/2 71,55/2 69,51/3
+WidenPath at 45, CreatePen 25 wide: 1 err 0 box 8,9-71,71 n 1896 hash 524AA00F at30 000000 mid 000000
+WidenPath at 45, CreatePen 30 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 30 wide, points from 0: 31,10/6 26,6/2 20,5/2 14,6/2 10,10/2 6,14/2 5,20/2 5,20/2 6,26/2 10,31/2 50,71/2 54,74/2
+WidenPath at 45, CreatePen 30 wide, points from 12: 60,75/2 66,74/2 71,71/2 74,66/2 75,60/2 75,60/2 74,54/2 71,50/3
+WidenPath at 45, CreatePen 30 wide: 1 err 0 box 5,6-74,74 n 2376 hash A2DBDBE1 at30 000000 mid 000000
+WidenPath at 45, CreatePen 35 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 35 wide, points from 0: 33,8/6 27,4/2 20,3/2 13,4/2 8,8/2 4,13/2 3,20/2 3,20/2 4,27/2 8,33/2 48,73/2 53,76/2
+WidenPath at 45, CreatePen 35 wide, points from 12: 60,77/2 67,76/2 72,72/2 76,67/2 77,60/2 77,60/2 76,53/2 73,48/3
+WidenPath at 45, CreatePen 35 wide: 1 err 0 box 3,4-76,76 n 2917 hash 2A8281B9 at30 000000 mid 000000
+WidenPath at 45, CreatePen 40 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 40 wide, points from 0: 34,6/6 28,2/2 20,0/2 12,2/2 6,6/2 2,12/2 0,20/2 0,20/2 2,28/2 6,34/2 46,74/2 52,78/2
+WidenPath at 45, CreatePen 40 wide, points from 12: 60,80/2 68,78/2 74,74/2 78,68/2 80,60/2 80,60/2 78,52/2 74,46/3
+WidenPath at 45, CreatePen 40 wide: 1 err 0 box 0,1-79,79 n 3440 hash 43E187A3 at30 000000 mid 000000
+WidenPath across, CreatePen 1 wide: 1 err 0 points 8
+WidenPath across, CreatePen 1 wide, points from 0: 20,20/6 20,20/2 20,20/2 20,21/2 80,21/2 80,20/2 80,20/2 80,20/3
+WidenPath across, CreatePen 1 wide: 1 err 0 box 20,20-79,20 n 60 hash 803002D9 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 2 wide: 1 err 0 points 10
+WidenPath across, CreatePen 2 wide, points from 0: 21,19/6 20,19/2 19,20/2 19,20/2 20,21/2 80,21/2 80,21/2 81,20/2 81,20/2 81,19/3
+WidenPath across, CreatePen 2 wide: 1 err 0 box 19,19-80,20 n 123 hash 07DC6C88 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 3 wide: 1 err 0 points 12
+WidenPath across, CreatePen 3 wide, points from 0: 21,19/6 20,19/2 19,20/2 19,20/2 19,20/2 20,22/2 80,22/2 80,21/2 81,20/2 81,20/2 81,20/2 81,19/3
+WidenPath across, CreatePen 3 wide: 1 err 0 box 19,19-80,21 n 183 hash B723D2E8 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 4 wide: 1 err 0 points 16
+WidenPath across, CreatePen 4 wide, points from 0: 21,18/6 20,18/2 19,19/2 18,20/2 18,20/2 18,20/2 19,21/2 20,22/2 80,22/2 80,22/2 81,21/2 82,20/2
+WidenPath across, CreatePen 4 wide, points from 12: 82,20/2 82,20/2 81,19/2 81,18/3
+WidenPath across, CreatePen 4 wide: 1 err 0 box 18,18-81,21 n 249 hash A87CA3DF at30 FFFFFF mid 000000
+WidenPath across, CreatePen 5 wide: 1 err 0 points 20
+WidenPath across, CreatePen 5 wide, points from 0: 21,18/6 20,18/2 19,18/2 18,19/2 18,20/2 18,20/2 18,20/2 18,21/2 19,22/2 20,23/2 80,23/2 80,22/2
+WidenPath across, CreatePen 5 wide, points from 12: 81,22/2 82,21/2 82,20/2 82,20/2 82,20/2 82,19/2 81,18/2 81,18/3
+WidenPath across, CreatePen 5 wide: 1 err 0 box 18,18-81,22 n 315 hash FAE622AB at30 FFFFFF mid 000000
+WidenPath across, CreatePen 6 wide: 1 err 0 points 20
+WidenPath across, CreatePen 6 wide, points from 0: 21,17/6 20,17/2 19,18/2 18,19/2 17,20/2 17,20/2 17,20/2 18,21/2 19,22/2 20,23/2 80,23/2 80,23/2
+WidenPath across, CreatePen 6 wide, points from 12: 81,22/2 82,21/2 83,20/2 83,20/2 83,20/2 82,19/2 81,18/2 81,17/3
+WidenPath across, CreatePen 6 wide: 1 err 0 box 17,17-82,22 n 379 hash 1C243908 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 7 wide: 1 err 0 points 12
+WidenPath across, CreatePen 7 wide, points from 0: 20,17/6 18,18/2 17,20/2 17,20/2 18,22/2 20,24/2 80,24/2 82,22/2 83,20/2 83,20/2 82,18/2 80,17/3
+WidenPath across, CreatePen 7 wide: 1 err 0 box 17,17-82,23 n 446 hash 94AEB283 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 10 wide: 1 err 0 points 12
+WidenPath across, CreatePen 10 wide, points from 0: 20,15/6 17,17/2 15,20/2 15,20/2 17,23/2 20,25/2 80,25/2 83,23/2 85,20/2 85,20/2 84,17/2 80,15/3
+WidenPath across, CreatePen 10 wide: 1 err 0 box 15,15-84,24 n 662 hash 2460903A at30 FFFFFF mid 000000
+WidenPath across, CreatePen 11 wide: 1 err 0 points 12
+WidenPath across, CreatePen 11 wide, points from 0: 20,15/6 16,16/2 15,20/2 15,20/2 16,24/2 20,26/2 80,26/2 84,24/2 85,20/2 85,20/2 84,16/2 80,15/3
+WidenPath across, CreatePen 11 wide: 1 err 0 box 15,15-84,25 n 744 hash C111CBE8 at30 FFFFFF mid 000000
+WidenPath across, CreatePen 20 wide: 1 err 0 points 20
+WidenPath across, CreatePen 20 wide, points from 0: 20,10/6 16,11/2 13,13/2 11,16/2 10,20/2 10,20/2 11,24/2 13,27/2 16,29/2 20,30/2 80,30/2 84,29/2
+WidenPath across, CreatePen 20 wide, points from 12: 87,27/2 89,24/2 90,20/2 90,20/2 89,16/2 87,13/2 84,11/2 80,10/3
+WidenPath across, CreatePen 20 wide: 1 err 0 box 10,10-89,29 n 1500 hash BAB358F6 at30 FFFFFF mid 000000
+WidenPath across, ExtCreatePen flat, mitred 1 wide: 1 err 0 points 4
+WidenPath across, ExtCreatePen flat, mitred 1 wide, points from 0: 20,20/6 20,21/2 80,21/2 80,20/3
+WidenPath across, ExtCreatePen flat, mitred 1 wide: 1 err 0 box 20,20-79,20 n 60 hash 803002D9 at30 FFFFFF mid 000000
+WidenPath across, ExtCreatePen flat, mitred 10 wide: 1 err 0 points 4
+WidenPath across, ExtCreatePen flat, mitred 10 wide, points from 0: 20,15/6 20,25/2 80,25/2 80,15/3
+WidenPath across, ExtCreatePen flat, mitred 10 wide: 1 err 0 box 20,15-79,24 n 600 hash 1DE853AD at30 FFFFFF mid 000000
+WidenPath across, ExtCreatePen square, bevelled 1 wide: 1 err 0 points 4
+WidenPath across, ExtCreatePen square, bevelled 1 wide, points from 0: 20,20/6 20,21/2 81,21/2 81,20/3
+WidenPath across, ExtCreatePen square, bevelled 1 wide: 1 err 0 box 20,20-80,20 n 61 hash 54B379AB at30 FFFFFF mid 000000
+WidenPath across, ExtCreatePen square, bevelled 10 wide: 1 err 0 points 4
+WidenPath across, ExtCreatePen square, bevelled 10 wide, points from 0: 15,15/6 15,25/2 85,25/2 85,15/3
+WidenPath across, ExtCreatePen square, bevelled 10 wide: 1 err 0 box 15,15-84,24 n 700 hash 750D50E9 at30 FFFFFF mid 000000
+WidenPath across, ExtCreatePen round, round 1 wide: 1 err 0 points 8
+WidenPath across, ExtCreatePen round, round 1 wide, points from 0: 20,20/6 20,20/2 20,20/2 20,21/2 80,21/2 80,20/2 80,20/2 80,20/3
+WidenPath across, ExtCreatePen round, round 1 wide: 1 err 0 box 20,20-79,20 n 60 hash 803002D9 at30 FFFFFF mid 000000
+WidenPath across, ExtCreatePen round, round 10 wide: 1 err 0 points 12
+WidenPath across, ExtCreatePen round, round 10 wide, points from 0: 20,15/6 17,17/2 15,20/2 15,20/2 17,23/2 20,25/2 80,25/2 83,23/2 85,20/2 85,20/2 84,17/2 80,15/3
+WidenPath across, ExtCreatePen round, round 10 wide: 1 err 0 box 15,15-84,24 n 662 hash 2460903A at30 FFFFFF mid 000000
+WidenPath slanted, CreatePen 1 wide: 1 err 0 points 8
+WidenPath slanted, CreatePen 1 wide, points from 0: 20,20/6 20,20/2 20,20/2 20,21/2 80,51/2 80,50/2 80,50/2 80,50/3
+WidenPath slanted, CreatePen 1 wide: 1 err 0 box 20,21-79,50 n 60 hash 19D92ED9 at30 FFFFFF mid 000000
+WidenPath slanted, CreatePen 2 wide: 1 err 0 points 10
+WidenPath slanted, CreatePen 2 wide, points from 0: 21,19/6 20,19/2 19,20/2 19,20/2 20,21/2 80,51/2 80,51/2 81,50/2 81,50/2 81,49/3
+WidenPath slanted, CreatePen 2 wide: 1 err 0 box 19,19-80,50 n 153 hash 49E7B97A at30 FFFFFF mid 000000
+WidenPath slanted, CreatePen 3 wide: 1 err 0 points 12
+WidenPath slanted, CreatePen 3 wide, points from 0: 21,19/6 20,19/2 19,20/2 19,20/2 19,20/2 20,22/2 80,52/2 80,51/2 81,50/2 81,50/2 81,50/2 81,49/3
+WidenPath slanted, CreatePen 3 wide: 1 err 0 box 19,19-80,51 n 213 hash 5D90FCAC at30 FFFFFF mid 000000
+WidenPath slanted, CreatePen 4 wide: 1 err 0 points 16
+WidenPath slanted, CreatePen 4 wide, points from 0: 22,19/6 20,18/2 20,18/2 19,19/2 18,20/2 18,20/2 18,20/2 19,22/2 79,52/2 80,52/2 80,52/2 81,51/2
+WidenPath slanted, CreatePen 4 wide, points from 12: 82,50/2 82,50/2 82,50/2 82,49/3
+WidenPath slanted, CreatePen 4 wide: 1 err 0 box 18,19-81,51 n 279 hash F5768242 at30 FFFFFF mid 000000
+WidenPath slanted, CreatePen 5 wide: 1 err 0 points 20
+WidenPath slanted, CreatePen 5 wide, points from 0: 22,18/6 20,18/2 20,18/2 19,18/2 18,19/2 18,20/2 18,20/2 18,20/2 18,21/2 19,22/2 79,52/2 80,52/2
+WidenPath slanted, CreatePen 5 wide, points from 12: 80,52/2 81,52/2 82,51/2 82,50/2 82,50/2 82,50/2 82,49/2 82,48/3
+WidenPath slanted, CreatePen 5 wide: 1 err 0 box 18,18-81,51 n 345 hash 4A2259AB at30 FFFFFF mid 000000
+WidenPath slanted, CreatePen 6 wide: 1 err 0 points 20
+WidenPath slanted, CreatePen 6 wide, points from 0: 22,18/6 20,17/2 20,17/2 19,18/2 18,19/2 17,20/2 17,20/2 17,20/2 18,21/2 19,23/2 79,53/2 80,53/2
+WidenPath slanted, CreatePen 6 wide, points from 12: 80,53/2 81,52/2 82,51/2 83,50/2 83,50/2 83,50/2 82,49/2 82,48/3
+WidenPath slanted, CreatePen 6 wide: 1 err 0 box 17,18-82,52 n 409 hash 94A97DF9 at30 FFFFFF mid 000000
+WidenPath slanted, CreatePen 7 wide: 1 err 0 points 12
+WidenPath slanted, CreatePen 7 wide, points from 0: 23,18/6 20,17/2 18,18/2 17,20/2 17,20/2 18,23/2 78,53/2 80,53/2 82,52/2 83,50/2 83,50/2 83,48/3
+WidenPath slanted, CreatePen 7 wide: 1 err 0 box 17,18-82,52 n 476 hash 9199607D at30 FFFFFF mid 000000
+WidenPath slanted, CreatePen 10 wide: 1 err 0 points 12
+WidenPath slanted, CreatePen 10 wide, points from 0: 24,17/6 20,15/2 17,17/2 15,20/2 15,20/2 17,24/2 77,54/2 80,55/2 83,53/2 85,50/2 85,50/2 84,47/3
+WidenPath slanted, CreatePen 10 wide: 1 err 0 box 15,16-84,54 n 694 hash 053B2595 at30 000000 mid 000000
+WidenPath slanted, CreatePen 11 wide: 1 err 0 points 12
+WidenPath slanted, CreatePen 11 wide, points from 0: 24,16/6 20,15/2 16,16/2 15,20/2 15,20/2 16,24/2 76,54/2 80,55/2 84,54/2 85,50/2 85,50/2 84,46/3
+WidenPath slanted, CreatePen 11 wide: 1 err 0 box 15,16-84,54 n 800 hash 27E2948C at30 000000 mid 000000
+WidenPath slanted, CreatePen 20 wide: 1 err 0 points 20
+WidenPath slanted, CreatePen 20 wide, points from 0: 24,11/6 20,10/2 16,11/2 13,13/2 11,16/2 10,20/2 10,20/2 11,24/2 13,27/2 16,29/2 76,59/2 80,60/2
+WidenPath slanted, CreatePen 20 wide, points from 12: 84,59/2 87,57/2 89,54/2 90,50/2 90,50/2 89,46/2 87,43/2 84,41/3
+WidenPath slanted, CreatePen 20 wide: 1 err 0 box 10,11-89,59 n 1620 hash 19595744 at30 000000 mid 000000
+WidenPath slanted, ExtCreatePen flat, mitred 1 wide: 1 err 0 points 4
+WidenPath slanted, ExtCreatePen flat, mitred 1 wide, points from 0: 20,20/6 20,21/2 80,51/2 80,50/3
+WidenPath slanted, ExtCreatePen flat, mitred 1 wide: 1 err 0 box 20,21-79,50 n 60 hash 19D92ED9 at30 FFFFFF mid 000000
+WidenPath slanted, ExtCreatePen flat, mitred 10 wide: 1 err 0 points 4
+WidenPath slanted, ExtCreatePen flat, mitred 10 wide, points from 0: 22,16/6 18,24/2 78,54/2 82,46/3
+WidenPath slanted, ExtCreatePen flat, mitred 10 wide: 1 err 0 box 18,17-81,53 n 600 hash B4543C5D at30 000000 mid 000000
+WidenPath slanted, ExtCreatePen square, bevelled 1 wide: 1 err 0 points 4
+WidenPath slanted, ExtCreatePen square, bevelled 1 wide, points from 0: 20,19/6 20,20/2 80,51/2 80,50/3
+WidenPath slanted, ExtCreatePen square, bevelled 1 wide: 1 err 0 box 20,20-79,50 n 60 hash F0DE9CD9 at30 FFFFFF mid 000000
+WidenPath slanted, ExtCreatePen square, bevelled 10 wide: 1 err 0 points 4
+WidenPath slanted, ExtCreatePen square, bevelled 10 wide, points from 0: 18,14/6 14,22/2 83,56/2 87,48/3
+WidenPath slanted, ExtCreatePen square, bevelled 10 wide: 1 err 0 box 14,15-86,55 n 688 hash E3C221CD at30 FFFFFF mid 000000
+WidenPath slanted, ExtCreatePen round, round 1 wide: 1 err 0 points 8
+WidenPath slanted, ExtCreatePen round, round 1 wide, points from 0: 20,20/6 20,20/2 20,20/2 20,21/2 80,51/2 80,50/2 80,50/2 80,50/3
+WidenPath slanted, ExtCreatePen round, round 1 wide: 1 err 0 box 20,21-79,50 n 60 hash 19D92ED9 at30 FFFFFF mid 000000
+WidenPath slanted, ExtCreatePen round, round 10 wide: 1 err 0 points 12
+WidenPath slanted, ExtCreatePen round, round 10 wide, points from 0: 24,17/6 20,15/2 17,17/2 15,20/2 15,20/2 17,24/2 77,54/2 80,55/2 83,53/2 85,50/2 85,50/2 84,47/3
+WidenPath slanted, ExtCreatePen round, round 10 wide: 1 err 0 box 15,16-84,54 n 694 hash 053B2595 at30 000000 mid 000000
+WidenPath at 45, CreatePen 1 wide: 1 err 0 points 8
+WidenPath at 45, CreatePen 1 wide, points from 0: 21,20/6 20,20/2 20,20/2 20,20/2 60,60/2 60,60/2 60,60/2 61,60/3
+WidenPath at 45, CreatePen 1 wide: 1 err 0 box 20,20-59,59 n 40 hash 607F482D at30 000000 mid 000000
+WidenPath at 45, CreatePen 2 wide: 1 err 0 points 10
+WidenPath at 45, CreatePen 2 wide, points from 0: 21,19/6 20,19/2 19,20/2 19,20/2 20,21/2 60,61/2 60,61/2 61,60/2 61,60/2 61,59/3
+WidenPath at 45, CreatePen 2 wide: 1 err 0 box 19,19-60,60 n 123 hash A5063C24 at30 000000 mid 000000
+WidenPath at 45, CreatePen 3 wide: 1 err 0 points 12
+WidenPath at 45, CreatePen 3 wide, points from 0: 22,20/6 20,19/2 20,19/2 19,20/2 19,20/2 19,21/2 59,61/2 60,61/2 60,61/2 61,60/2 61,60/2 62,60/3
+WidenPath at 45, CreatePen 3 wide: 1 err 0 box 19,20-60,60 n 162 hash 6A6A47AA at30 000000 mid 000000
+WidenPath at 45, CreatePen 4 wide: 1 err 0 points 16
+WidenPath at 45, CreatePen 4 wide, points from 0: 22,19/6 20,18/2 20,18/2 19,19/2 18,20/2 18,20/2 18,20/2 19,22/2 59,62/2 60,62/2 60,62/2 61,61/2
+WidenPath at 45, CreatePen 4 wide, points from 12: 62,60/2 62,60/2 62,60/2 62,59/3
+WidenPath at 45, CreatePen 4 wide: 1 err 0 box 18,19-61,61 n 249 hash 2A5B39F2 at30 000000 mid 000000
+WidenPath at 45, CreatePen 5 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 5 wide, points from 0: 22,19/6 21,18/2 20,18/2 20,18/2 19,18/2 18,19/2 18,20/2 18,20/2 18,20/2 18,22/2 58,62/2 59,62/2
+WidenPath at 45, CreatePen 5 wide, points from 12: 60,62/2 60,62/2 61,62/2 62,61/2 62,60/2 62,60/2 62,60/2 62,59/3
+WidenPath at 45, CreatePen 5 wide: 1 err 0 box 18,18-61,61 n 294 hash FA1289E4 at30 000000 mid 000000
+WidenPath at 45, CreatePen 6 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 6 wide, points from 0: 23,19/6 21,18/2 20,17/2 20,17/2 19,18/2 18,19/2 17,20/2 17,20/2 17,20/2 18,22/2 58,62/2 59,62/2
+WidenPath at 45, CreatePen 6 wide, points from 12: 60,63/2 60,63/2 61,62/2 62,61/2 63,60/2 63,60/2 63,60/2 63,59/3
+WidenPath at 45, CreatePen 6 wide: 1 err 0 box 17,18-62,62 n 339 hash F1538BC0 at30 000000 mid 000000
+WidenPath at 45, CreatePen 7 wide: 1 err 0 points 12
+WidenPath at 45, CreatePen 7 wide, points from 0: 23,18/6 20,17/2 18,18/2 17,20/2 17,20/2 18,23/2 58,63/2 60,63/2 62,62/2 63,60/2 63,60/2 63,58/3
+WidenPath at 45, CreatePen 7 wide: 1 err 0 box 17,18-62,62 n 426 hash 44D19493 at30 000000 mid 000000
+WidenPath at 45, CreatePen 10 wide: 1 err 0 points 12
+WidenPath at 45, CreatePen 10 wide, points from 0: 24,17/6 20,15/2 17,17/2 15,20/2 15,20/2 17,24/2 57,64/2 60,65/2 63,63/2 65,60/2 65,60/2 64,57/3
+WidenPath at 45, CreatePen 10 wide: 1 err 0 box 15,16-64,64 n 624 hash A134975D at30 000000 mid 000000
+WidenPath at 45, CreatePen 11 wide: 1 err 0 points 12
+WidenPath at 45, CreatePen 11 wide, points from 0: 24,16/6 20,15/2 16,16/2 15,20/2 15,20/2 16,24/2 56,64/2 60,65/2 64,64/2 65,60/2 65,60/2 64,56/3
+WidenPath at 45, CreatePen 11 wide: 1 err 0 box 15,16-64,64 n 720 hash 16A6F568 at30 000000 mid 000000
+WidenPath at 45, CreatePen 20 wide: 1 err 0 points 20
+WidenPath at 45, CreatePen 20 wide, points from 0: 27,13/6 24,11/2 20,10/2 16,11/2 13,13/2 11,16/2 10,20/2 10,20/2 11,24/2 13,27/2 53,67/2 56,69/2
+WidenPath at 45, CreatePen 20 wide, points from 12: 60,70/2 64,69/2 67,67/2 69,64/2 70,60/2 70,60/2 69,56/2 67,53/3
+WidenPath at 45, CreatePen 20 wide: 1 err 0 box 10,11-69,69 n 1420 hash 581EEA60 at30 000000 mid 000000
+WidenPath at 45, ExtCreatePen flat, mitred 1 wide: 1 err 0 points 4
+WidenPath at 45, ExtCreatePen flat, mitred 1 wide, points from 0: 20,20/6 20,21/2 60,61/2 60,60/3
+WidenPath at 45, ExtCreatePen flat, mitred 1 wide: 1 err 0 box 20,21-59,60 n 40 hash 36DD922D at30 FFFFFF mid 000000
+WidenPath at 45, ExtCreatePen flat, mitred 10 wide: 1 err 0 points 4
+WidenPath at 45, ExtCreatePen flat, mitred 10 wide, points from 0: 24,17/6 17,24/2 57,64/2 64,57/3
+WidenPath at 45, ExtCreatePen flat, mitred 10 wide: 1 err 0 box 17,18-63,63 n 560 hash 8B6C77A5 at30 000000 mid 000000
+WidenPath at 45, ExtCreatePen square, bevelled 1 wide: 1 err 0 points 4
+WidenPath at 45, ExtCreatePen square, bevelled 1 wide, points from 0: 20,19/6 20,20/2 60,61/2 60,60/3
+WidenPath at 45, ExtCreatePen square, bevelled 1 wide: 1 err 0 box 20,20-59,60 n 40 hash 7D20242D at30 000000 mid FFFFFF
+WidenPath at 45, ExtCreatePen square, bevelled 10 wide: 1 err 0 points 4
+WidenPath at 45, ExtCreatePen square, bevelled 10 wide, points from 0: 20,13/6 13,20/2 60,67/2 67,60/3
+WidenPath at 45, ExtCreatePen square, bevelled 10 wide: 1 err 0 box 13,14-66,66 n 658 hash 422E923A at30 000000 mid 000000
+WidenPath at 45, ExtCreatePen round, round 1 wide: 1 err 0 points 8
+WidenPath at 45, ExtCreatePen round, round 1 wide, points from 0: 21,20/6 20,20/2 20,20/2 20,20/2 60,60/2 60,60/2 60,60/2 61,60/3
+WidenPath at 45, ExtCreatePen round, round 1 wide: 1 err 0 box 20,20-59,59 n 40 hash 607F482D at30 000000 mid 000000
+WidenPath at 45, ExtCreatePen round, round 10 wide: 1 err 0 points 12
+WidenPath at 45, ExtCreatePen round, round 10 wide, points from 0: 24,17/6 20,15/2 17,17/2 15,20/2 15,20/2 17,24/2 57,64/2 60,65/2 63,63/2 65,60/2 65,60/2 64,57/3
+WidenPath at 45, ExtCreatePen round, round 10 wide: 1 err 0 box 15,16-64,64 n 624 hash A134975D at30 000000 mid 000000
+WidenPath a corner, CreatePen 1 wide: 1 err 0 points 13
+WidenPath a corner, CreatePen 1 wide, points from 0: 20,20/6 20,20/2 20,20/2 20,21/2 80,21/2 80,20/2 80,20/2 80,70/2 80,70/2 80,70/2 81,70/2 81,20/2
+WidenPath a corner, CreatePen 1 wide, points from 12: 80,20/3
+WidenPath a corner, CreatePen 1 wide: 1 err 0 box 20,20-80,69 n 110 hash E9E48B61 at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 2 wide: 1 err 0 points 15
+WidenPath a corner, CreatePen 2 wide, points from 0: 21,19/6 20,19/2 19,20/2 19,20/2 20,21/2 80,21/2 80,20/2 79,20/2 79,70/2 80,71/2 80,71/2 81,70/2
+WidenPath a corner, CreatePen 2 wide, points from 12: 81,70/2 81,20/2 81,19/3
+WidenPath a corner, CreatePen 2 wide: 1 err 0 box 19,19-80,70 n 222 hash 8D3251BD at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 3 wide: 1 err 0 points 18
+WidenPath a corner, CreatePen 3 wide, points from 0: 21,19/6 20,19/2 19,20/2 19,20/2 19,20/2 20,22/2 80,22/2 80,20/2 79,20/2 79,70/2 79,70/2 79,70/2
+WidenPath a corner, CreatePen 3 wide, points from 12: 80,71/2 80,71/2 82,71/2 82,21/2 81,20/2 81,19/3
+WidenPath a corner, CreatePen 3 wide: 1 err 0 box 19,19-81,70 n 330 hash C77A4083 at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 4 wide: 1 err 0 points 23
+WidenPath a corner, CreatePen 4 wide, points from 0: 21,18/6 20,18/2 19,19/2 18,20/2 18,20/2 18,20/2 19,21/2 20,22/2 80,22/2 80,20/2 78,20/2 78,70/2
+WidenPath a corner, CreatePen 4 wide, points from 12: 78,70/2 78,70/2 79,71/2 80,72/2 80,72/2 81,71/2 82,71/2 82,21/2 82,20/2 81,19/2 81,18/3
+WidenPath a corner, CreatePen 4 wide: 1 err 0 box 18,18-81,71 n 444 hash 3A57B867 at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 5 wide: 1 err 0 points 28
+WidenPath a corner, CreatePen 5 wide, points from 0: 21,18/6 20,18/2 19,18/2 18,19/2 18,20/2 18,20/2 18,20/2 18,21/2 19,22/2 20,23/2 80,23/2 80,20/2
+WidenPath a corner, CreatePen 5 wide, points from 12: 78,20/2 78,70/2 78,70/2 78,70/2 78,71/2 79,72/2 80,72/2 80,72/2 81,72/2 82,71/2 83,71/2 83,21/2
+WidenPath a corner, CreatePen 5 wide, points from 24: 82,20/2 82,19/2 81,18/2 81,18/3
+WidenPath a corner, CreatePen 5 wide: 1 err 0 box 18,18-82,71 n 557 hash 2629F441 at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 6 wide: 1 err 0 points 28
+WidenPath a corner, CreatePen 6 wide, points from 0: 21,17/6 20,17/2 19,18/2 18,19/2 17,20/2 17,20/2 17,20/2 18,21/2 19,22/2 20,23/2 80,23/2 80,20/2
+WidenPath a corner, CreatePen 6 wide, points from 12: 77,20/2 77,70/2 77,70/2 77,70/2 78,71/2 79,72/2 80,73/2 80,73/2 81,72/2 82,71/2 83,71/2 83,21/2
+WidenPath a corner, CreatePen 6 wide, points from 24: 83,20/2 82,19/2 81,18/2 81,17/3
+WidenPath a corner, CreatePen 6 wide: 1 err 0 box 17,17-82,72 n 667 hash 703067F0 at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 7 wide: 1 err 0 points 18
+WidenPath a corner, CreatePen 7 wide, points from 0: 20,17/6 18,18/2 17,20/2 17,20/2 18,22/2 20,24/2 80,24/2 80,20/2 77,20/2 77,70/2 78,72/2 80,73/2
+WidenPath a corner, CreatePen 7 wide, points from 12: 82,72/2 83,70/2 84,70/2 84,20/2 82,18/2 80,17/3
+WidenPath a corner, CreatePen 7 wide: 1 err 0 box 17,17-83,72 n 778 hash 77C40093 at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 10 wide: 1 err 0 points 18
+WidenPath a corner, CreatePen 10 wide, points from 0: 20,15/6 17,17/2 15,20/2 15,20/2 17,23/2 20,25/2 80,25/2 80,20/2 75,20/2 75,70/2 77,73/2 80,75/2
+WidenPath a corner, CreatePen 10 wide, points from 12: 83,73/2 85,70/2 85,70/2 85,20/2 84,17/2 80,15/3
+WidenPath a corner, CreatePen 10 wide: 1 err 0 box 15,15-84,74 n 1129 hash 26856D98 at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 11 wide: 1 err 0 points 18
+WidenPath a corner, CreatePen 11 wide, points from 0: 20,15/6 16,16/2 15,20/2 15,20/2 16,24/2 20,26/2 80,26/2 80,20/2 75,20/2 75,70/2 76,74/2 80,75/2
+WidenPath a corner, CreatePen 11 wide, points from 12: 84,74/2 85,70/2 86,70/2 86,20/2 84,16/2 80,15/3
+WidenPath a corner, CreatePen 11 wide: 1 err 0 box 15,15-85,74 n 1256 hash 4B451070 at30 FFFFFF mid FFFFFF
+WidenPath a corner, CreatePen 20 wide: 1 err 0 points 28
+WidenPath a corner, CreatePen 20 wide, points from 0: 20,10/6 16,11/2 13,13/2 11,16/2 10,20/2 10,20/2 11,24/2 13,27/2 16,29/2 20,30/2 80,30/2 80,20/2
+WidenPath a corner, CreatePen 20 wide, points from 12: 70,20/2 70,70/2 71,74/2 73,77/2 76,79/2 80,80/2 84,79/2 87,77/2 89,74/2 90,70/2 90,70/2 90,20/2
+WidenPath a corner, CreatePen 20 wide, points from 24: 89,16/2 87,13/2 84,11/2 80,10/3
+WidenPath a corner, CreatePen 20 wide: 1 err 0 box 10,10-89,79 n 2379 hash 7D35C0E8 at30 FFFFFF mid FFFFFF
+WidenPath a corner, ExtCreatePen flat, mitred 1 wide: 1 err 0 points 10
+WidenPath a corner, ExtCreatePen flat, mitred 1 wide, points from 0: 20,20/6 20,21/2 80,21/2 80,20/2 80,20/2 80,70/2 81,70/2 81,20/2 81,20/2 80,20/3
+WidenPath a corner, ExtCreatePen flat, mitred 1 wide: 1 err 0 box 20,20-80,69 n 110 hash E9E48B61 at30 FFFFFF mid FFFFFF
+WidenPath a corner, ExtCreatePen flat, mitred 10 wide: 1 err 0 points 10
+WidenPath a corner, ExtCreatePen flat, mitred 10 wide, points from 0: 20,15/6 20,25/2 80,25/2 80,20/2 75,20/2 75,70/2 85,70/2 85,20/2 85,15/2 80,15/3
+WidenPath a corner, ExtCreatePen flat, mitred 10 wide: 1 err 0 box 20,15-84,69 n 1075 hash C1B80DFD at30 FFFFFF mid FFFFFF
+WidenPath a corner, ExtCreatePen square, bevelled 1 wide: 1 err 0 points 9
+WidenPath a corner, ExtCreatePen square, bevelled 1 wide, points from 0: 20,20/6 20,21/2 80,21/2 80,20/2 80,20/2 80,71/2 81,71/2 81,20/2 80,20/3
+WidenPath a corner, ExtCreatePen square, bevelled 1 wide: 1 err 0 box 20,20-80,70 n 111 hash 642F0423 at30 FFFFFF mid FFFFFF
+WidenPath a corner, ExtCreatePen square, bevelled 10 wide: 1 err 0 points 9
+WidenPath a corner, ExtCreatePen square, bevelled 10 wide, points from 0: 15,15/6 15,25/2 80,25/2 80,20/2 75,20/2 75,75/2 85,75/2 85,20/2 80,15/3
+WidenPath a corner, ExtCreatePen square, bevelled 10 wide: 1 err 0 box 15,15-84,74 n 1160 hash 8B74D93A at30 FFFFFF mid FFFFFF
+WidenPath a corner, ExtCreatePen round, round 1 wide: 1 err 0 points 13
+WidenPath a corner, ExtCreatePen round, round 1 wide, points from 0: 20,20/6 20,20/2 20,20/2 20,21/2 80,21/2 80,20/2 80,20/2 80,70/2 80,70/2 80,70/2 81,70/2 81,20/2
+WidenPath a corner, ExtCreatePen round, round 1 wide, points from 12: 80,20/3
+WidenPath a corner, ExtCreatePen round, round 1 wide: 1 err 0 box 20,20-80,69 n 110 hash E9E48B61 at30 FFFFFF mid FFFFFF
+WidenPath a corner, ExtCreatePen round, round 10 wide: 1 err 0 points 18
+WidenPath a corner, ExtCreatePen round, round 10 wide, points from 0: 20,15/6 17,17/2 15,20/2 15,20/2 17,23/2 20,25/2 80,25/2 80,20/2 75,20/2 75,70/2 77,73/2 80,75/2
+WidenPath a corner, ExtCreatePen round, round 10 wide, points from 12: 83,73/2 85,70/2 85,70/2 85,20/2 84,17/2 80,15/3
+WidenPath a corner, ExtCreatePen round, round 10 wide: 1 err 0 box 15,15-84,74 n 1129 hash 26856D98 at30 FFFFFF mid FFFFFF
+gradient icon at its size: 1, across 000000 000000 00000F 000010 00001F 000020 00002F 000030 00003F 000040 00004F 000050 00005F 000060 00006F 000070 00007F 000080 00008F 000090 00009F 0000A0 0000AF 0000B0 0000BF 0000C0 0000CF 0000D0 0000DF 0000E0 0000EF 0000F0, down 000000 000000 000F00 001000 001F00 002000 002F00 003000 003F00 004000 004F00 005000 005F00 006000 006F00 007000 007F00 008000 008F00 009000 009F00 00A000 00AF00 00B000 00BF00 00C000 00CF00 00D000 00DF00 00E000 00EF00 00F000
+CopyImage of the icon to 16 by 16: 1, across 000000 00000F 00001F 00002F 00003F 00004F 00005F 00006F 00007F 00008F 00009F 0000AF 0000BF 0000CF 0000DF 0000EF, down 000000 000F00 001F00 002F00 003F00 004F00 005F00 006F00 007F00 008F00 009F00 00AF00 00BF00 00CF00 00DF00 00EF00
+CopyImage of the bitmap to 16 by 16: 1, across 000000 00000F 00001F 00002F 00003F 00004F 00005F 00006F 00007F 00008F 00009F 0000AF 0000BF 0000CF 0000DF 0000EF, down 000000 000F00 001F00 002F00 003F00 004F00 005F00 006F00 007F00 008F00 009F00 00AF00 00BF00 00CF00 00DF00 00EF00
+CopyImage of the icon to 24 by 24: 1, across 000000 000000 00000F 00001F 000020 00002F 00003F 000040 00004F 00005F 000060 00006F 00007F 000080 00008F 00009F 0000A0 0000AF 0000BF 0000CF 0000CF 0000DF 0000EF 0000EF, down 000000 000000 000F00 001F00 002000 002F00 003F00 004000 004F00 005F00 006000 006F00 007F00 008000 008F00 009F00 00AF00 00AF00 00BF00 00CF00 00CF00 00DF00 00EF00 00F000
+CopyImage of the bitmap to 24 by 24: 1, across 000000 000000 00000F 00001F 000020 00002F 00003F 000040 00004F 00005F 000060 00006F 00007F 000080 00008F 00009F 0000A0 0000AF 0000BF 0000CF 0000CF 0000DF 0000EF 0000EF, down 000000 000000 000F00 001F00 002000 002F00 003F00 004000 004F00 005F00 006000 006F00 007F00 008000 008F00 009F00 00AF00 00AF00 00BF00 00CF00 00CF00 00DF00 00EF00 00F000
+CopyImage of the icon to 20 by 20: 1, across 000000 00000F 000010 00001F 00002F 00003F 00004F 000050 00005F 00006F 00007F 00008F 00009F 0000A0 0000AF 0000BF 0000CF 0000DF 0000E0 0000EF, down 000000 000F00 001000 001F00 002F00 003F00 004F00 005000 006000 006F00 007F00 008F00 009F00 00A000 00AF00 00BF00 00CF00 00DF00 00E000 00F000
+CopyImage of the bitmap to 20 by 20: 1, across 000000 00000F 000010 00001F 00002F 00003F 00004F 000050 00005F 00006F 00007F 00008F 00009F 0000A0 0000AF 0000BF 0000CF 0000DF 0000E0 0000EF, down 000000 000F00 001000 001F00 002F00 003F00 004F00 005000 006000 006F00 007F00 008F00 009F00 00A000 00AF00 00BF00 00CF00 00DF00 00E000 00F000
+CopyImage of the icon to 32 by 16: 1, across 000000 000000 00000F 000010 00001F 000020 00002F 000030 00003F 000040 00004F 000050 00005F 000060 00006F 000070 00007F 000080 00008F 000090 00009F 0000A0 0000AF 0000B0 0000BF 0000C0 0000CF 0000D0 0000DF 0000E0 0000EF 0000F0, down 000000 000F00 001F00 002F00 003F00 004F00 005F00 006F00 007F00 008F00 009F00 00AF00 00BF00 00CF00 00DF00 00F000
+CopyImage of the bitmap to 32 by 16: 1, across 000000 000000 00000F 000010 00001F 000020 00002F 000030 00003F 000040 00004F 000050 00005F 000060 00006F 000070 00007F 000080 00008F 000090 00009F 0000A0 0000AF 0000B0 0000BF 0000C0 0000CF 0000D0 0000DF 0000E0 0000EF 0000F0, down 000000 000F00 001F00 002F00 003F00 004F00 005F00 006F00 007F00 008F00 009F00 00AF00 00BF00 00CF00 00DF00 00F000
+CopyImage of the icon to 16 by 32: 1, across 000000 00000F 00001F 00002F 00003F 00004F 00005F 00006F 00007F 00008F 00009F 0000AF 0000BF 0000CF 0000DF 0000EF, down 000000 000000 000F00 001000 001F00 002000 002F00 003000 003F00 004000 004F00 005000 005F00 006000 006F00 007000 007F00 008000 008F00 009000 009F00 00A000 00AF00 00B000 00BF00 00C000 00CF00 00D000 00DF00 00E000 00EF00 00F000
+CopyImage of the bitmap to 16 by 32: 1, across 000000 00000F 00001F 00002F 00003F 00004F 00005F 00006F 00007F 00008F 00009F 0000AF 0000BF 0000CF 0000DF 0000EF, down 000000 000000 000F00 001000 001F00 002000 002F00 003000 003F00 004000 004F00 005000 005F00 006000 006F00 007000 007F00 008000 008F00 009000 009F00 00A000 00AF00 00B000 00BF00 00C000 00CF00 00D000 00DF00 00E000 00EF00 00F000
+CopyImage of the icon to 48 by 48: 1, across 000000 000000 000000 00000F 00000F 000010 00001F 00001F 000020 00002F 00002F 000030 00003F 00003F 000040 00004F 00004F 000050 00005F 00005F 000060 00006F 00006F 000070 00007F 00007F 000080 00008F 00008F 000090 00009F 00009F 0000A0 0000AF 0000AF 0000B0 0000BF 0000BF 0000C0 0000CF 0000CF 0000D0 0000DF 0000DF 0000DF 0000EF 0000EF 0000EF, down 000000 000000 000000 000F00 000F00 001000 001F00 001F00 002000 002F00 002F00 003000 003F00 003F00 004000 004F00 004F00 005000 005F00 005F00 006000 006F00 006F00 007000 007F00 007F00 008000 008F00 008F00 009000 009F00 009F00 00A000 00AF00 00AF00 00B000 00BF00 00BF00 00C000 00CF00 00CF00 00D000 00DF00 00DF00 00E000 00EF00 00EF00 00F000
+CopyImage of the bitmap to 48 by 48: 1, across 000000 000000 000000 00000F 00000F 000010 00001F 00001F 000020 00002F 00002F 000030 00003F 00003F 000040 00004F 00004F 000050 00005F 00005F 000060 00006F 00006F 000070 00007F 00007F 000080 00008F 00008F 000090 00009F 00009F 0000A0 0000AF 0000AF 0000B0 0000BF 0000BF 0000C0 0000CF 0000CF 0000D0 0000DF 0000DF 0000DF 0000EF 0000EF 0000EF, down 000000 000000 000000 000F00 000F00 001000 001F00 001F00 002000 002F00 002F00 003000 003F00 003F00 004000 004F00 004F00 005000 005F00 005F00 006000 006F00 006F00 007000 007F00 007F00 008000 008F00 008F00 009000 009F00 009F00 00A000 00AF00 00AF00 00B000 00BF00 00BF00 00C000 00CF00 00CF00 00D000 00DF00 00DF00 00E000 00EF00 00EF00 00F000
+CopyImage of the icon to 64 by 64: 1, across 000000 000000 000000 000000 00000F 00000F 00000F 000010 00001F 00001F 00001F 000020 00002F 00002F 00002F 000030 00003F 00003F 00003F 000040 00004F 00004F 00004F 000050 00005F 00005F 00005F 000060 00006F 00006F 00006F 000070 00007F 00007F 00007F 000080 00008F 00008F 00008F 000090 00009F 00009F 00009F 0000A0 0000AF 0000AF 0000AF 0000B0 0000BF 0000BF 0000BF 0000C0 0000CF 0000CF 0000CF 0000CF 0000D0 0000DF 0000DF 0000E0 0000E0 0000EF 0000EF 0000EF, down 000000 000000 000000 000000 000F00 000F00 000F00 001000 001F00 001F00 001F00 002000 002F00 002F00 002F00 003000 003F00 003F00 003F00 004000 004F00 004F00 004F00 005000 005F00 005F00 005F00 006000 006F00 006F00 006F00 007000 007F00 007F00 007F00 008000 008F00 008F00 008F00 009000 009F00 009F00 009F00 00A000 00AF00 00AF00 00AF00 00B000 00BF00 00BF00 00BF00 00C000 00CF00 00CF00 00CF00 00D000 00DF00 00DF00 00DF00 00E000 00E000 00EF00 00EF00 00F000
+CopyImage of the bitmap to 64 by 64: 1, across 000000 000000 000000 000000 00000F 00000F 00000F 000010 00001F 00001F 00001F 000020 00002F 00002F 00002F 000030 00003F 00003F 00003F 000040 00004F 00004F 00004F 000050 00005F 00005F 00005F 000060 00006F 00006F 00006F 000070 00007F 00007F 00007F 000080 00008F 00008F 00008F 000090 00009F 00009F 00009F 0000A0 0000AF 0000AF 0000AF 0000B0 0000BF 0000BF 0000BF 0000C0 0000CF 0000CF 0000CF 0000CF 0000D0 0000DF 0000DF 0000E0 0000E0 0000EF 0000EF 0000EF, down 000000 000000 000000 000000 000F00 000F00 000F00 001000 001F00 001F00 001F00 002000 002F00 002F00 002F00 003000 003F00 003F00 003F00 004000 004F00 004F00 004F00 005000 005F00 005F00 005F00 006000 006F00 006F00 006F00 007000 007F00 007F00 007F00 008000 008F00 008F00 008F00 009000 009F00 009F00 009F00 00A000 00AF00 00AF00 00AF00 00B000 00BF00 00BF00 00BF00 00C000 00CF00 00CF00 00CF00 00D000 00DF00 00DF00 00DF00 00E000 00E000 00EF00 00EF00 00F000
+CopyImage of the icon to 11 by 13: 1, across 00000F 000020 00003F 000050 00006F 000080 000090 0000AF 0000C0 0000DF 0000F0, down 00000F 001F0F 002F0F 00400F 00500F 006F0F 007F0F 00900F 00A00F 00BF0F 00CF0F 00E00F 00F00F
+CopyImage of the bitmap to 11 by 13: 1, across 00000F 000020 00003F 000050 00006F 000080 000090 0000AF 0000C0 0000DF 0000F0, down 00000F 001F0F 002F0F 00400F 00500F 006F0F 007F0F 00900F 00A00F 00BF0F 00CF0F 00E00F 00F00F
+CopyImage of the icon to 8 by 8: 1, across 001010 001030 001050 001070 001090 0010B0 0010D0 0010F0, down 001010 003010 005010 007010 009010 00B010 00D010 00F010
+CopyImage of the bitmap to 8 by 8: 1, across 001010 001030 001050 001070 001090 0010B0 0010D0 0010F0, down 001010 003010 005010 007010 009010 00B010 00D010 00F010
+DrawIconEx 32 to 16 in stretch mode 1: 1, across 000000 000010 000020 000030 000040 000050 000060 000070 000080 000090 0000A0 0000B0 0000C0 0000D0 0000E0 0000F0, down 000000 001000 002000 003000 004000 005000 006000 007000 008000 009000 00A000 00B000 00C000 00D000 00E000 00F000
+DrawIconEx 32 to 48 in stretch mode 1: 1, across 000000 000000 000000 00000F 00000F 000010 00001F 00001F 000020 00002F 00002F 000030 00003F 00003F 000040 00004F 00004F 000050 00005F 00005F 000060 00006F 00006F 000070 00007F 00007F 000080 00008F 00008F 000090 00009F 00009F 0000A0 0000AF 0000AF 0000B0 0000BF 0000BF 0000C0 0000CF 0000CF 0000D0 0000DF 0000DF 0000E0 0000EF 0000EF 0000F0, down 000000 000000 000000 000F00 001000 001000 001F00 002000 002000 002F00 003000 003000 003F00 004000 004000 004F00 005000 005000 005F00 006000 006000 006F00 007000 007000 007F00 008000 008000 008F00 009000 009000 009F00 00A000 00A000 00AF00 00B000 00B000 00BF00 00C000 00C000 00CF00 00D000 00D000 00DF00 00E000 00E000 00EF00 00F000 00F000
+DrawIconEx 32 to 16 in stretch mode 2: 1, across 000000 000010 000020 000030 000040 000050 000060 000070 000080 000090 0000A0 0000B0 0000C0 0000D0 0000E0 0000F0, down 000000 001000 002000 003000 004000 005000 006000 007000 008000 009000 00A000 00B000 00C000 00D000 00E000 00F000
+DrawIconEx 32 to 48 in stretch mode 2: 1, across 000000 000000 000000 00000F 00000F 000010 00001F 00001F 000020 00002F 00002F 000030 00003F 00003F 000040 00004F 00004F 000050 00005F 00005F 000060 00006F 00006F 000070 00007F 00007F 000080 00008F 00008F 000090 00009F 00009F 0000A0 0000AF 0000AF 0000B0 0000BF 0000BF 0000C0 0000CF 0000CF 0000D0 0000DF 0000DF 0000E0 0000EF 0000EF 0000F0, down 000000 000000 000000 000F00 001000 001000 001F00 002000 002000 002F00 003000 003000 003F00 004000 004000 004F00 005000 005000 005F00 006000 006000 006F00 007000 007000 007F00 008000 008000 008F00 009000 009000 009F00 00A000 00A000 00AF00 00B000 00B000 00BF00 00C000 00C000 00CF00 00D000 00D000 00DF00 00E000 00E000 00EF00 00F000 00F000
+DrawIconEx 32 to 16 in stretch mode 3: 1, across 000000 000010 000020 000030 000040 000050 000060 000070 000080 000090 0000A0 0000B0 0000C0 0000D0 0000E0 0000F0, down 000000 001000 002000 003000 004000 005000 006000 007000 008000 009000 00A000 00B000 00C000 00D000 00E000 00F000
+DrawIconEx 32 to 48 in stretch mode 3: 1, across 000000 000000 000000 00000F 00000F 000010 00001F 00001F 000020 00002F 00002F 000030 00003F 00003F 000040 00004F 00004F 000050 00005F 00005F 000060 00006F 00006F 000070 00007F 00007F 000080 00008F 00008F 000090 00009F 00009F 0000A0 0000AF 0000AF 0000B0 0000BF 0000BF 0000C0 0000CF 0000CF 0000D0 0000DF 0000DF 0000E0 0000EF 0000EF 0000F0, down 000000 000000 000000 000F00 001000 001000 001F00 002000 002000 002F00 003000 003000 003F00 004000 004000 004F00 005000 005000 005F00 006000 006000 006F00 007000 007000 007F00 008000 008000 008F00 009000 009000 009F00 00A000 00A000 00AF00 00B000 00B000 00BF00 00C000 00C000 00CF00 00D000 00D000 00DF00 00E000 00E000 00EF00 00F000 00F000
+DrawIconEx 32 to 16 in stretch mode 4: 1, across 000000 000010 000020 000030 000040 000050 000060 000070 000080 000090 0000A0 0000B0 0000C0 0000D0 0000E0 0000F0, down 000000 001000 002000 003000 004000 005000 006000 007000 008000 009000 00A000 00B000 00C000 00D000 00E000 00F000
+DrawIconEx 32 to 48 in stretch mode 4: 1, across 000000 000000 000000 00000F 00000F 000010 00001F 00001F 000020 00002F 00002F 000030 00003F 00003F 000040 00004F 00004F 000050 00005F 00005F 000060 00006F 00006F 000070 00007F 00007F 000080 00008F 00008F 000090 00009F 00009F 0000A0 0000AF 0000AF 0000B0 0000BF 0000BF 0000C0 0000CF 0000CF 0000D0 0000DF 0000DF 0000E0 0000EF 0000EF 0000F0, down 000000 000000 000000 000F00 001000 001000 001F00 002000 002000 002F00 003000 003000 003F00 004000 004000 004F00 005000 005000 005F00 006000 006000 006F00 007000 007000 007F00 008000 008000 008F00 009000 009000 009F00 00A000 00A000 00AF00 00B000 00B000 00BF00 00C000 00C000 00CF00 00D000 00D000 00DF00 00E000 00E000 00EF00 00F000 00F000
+LoadImage of the icon file at 16 by 16: 1, across 000F00 000F10 000F20 000F30 000F40 000F50 000F60 000F70 000F80 000F90 000FA0 000FB0 000FC0 000FD0 000FE0 000FF0, down 000F00 001000 002000 003000 004000 005000 006000 007000 008000 009000 00A000 00B000 00C000 00D000 00E000 00F000
+LoadImage of the bitmap file at 16 by 16: 1, across 000F00 000F10 000F20 000F30 000F40 000F50 000F60 000F70 000F80 000F90 000FA0 000FB0 000FC0 000FD0 000FE0 000FF0, down 000F00 001000 002000 003000 004000 005000 006000 007000 008000 009000 00A000 00B000 00C000 00D000 00E000 00F000
+LoadImage of the bitmap file as a DIB section at 16 by 16: 1, across 000804 000814 000824 000834 000844 000854 000864 000874 000884 000894 0008A4 0008B4 0008C4 0008D4 0008E4 0008F4, down 000804 001404 002404 003404 004404 005404 006404 007404 008404 009404 00A404 00B404 00C404 00D404 00E404 00F404
+LoadImage of the icon file at 24 by 24: 1, across 000F00 00000F 000010 00001F 00002F 000030 000040 00004F 000050 000060 00006F 000070 000080 00008F 000090 0000A0 0000AF 0000B0 0000C0 0000CF 0000D0 0000E0 0000EF 0000F0, down 000F00 000F00 001000 002000 002F00 003000 004000 004F00 005000 006000 006F00 007000 008000 008F00 009000 00A000 00AF00 00B000 00C000 00CF00 00D000 00E000 00EF00 00FF00
+LoadImage of the bitmap file at 24 by 24: 1, across 000F00 00000F 000010 00001F 00002F 000030 000040 00004F 000050 000060 00006F 000070 000080 00008F 000090 0000A0 0000AF 0000B0 0000C0 0000CF 0000D0 0000E0 0000EF 0000F0, down 000F00 000F00 001000 002000 002F00 003000 004000 004F00 005000 006000 006F00 007000 008000 008F00 009000 00A000 00AF00 00B000 00C000 00CF00 00D000 00E000 00EF00 00FF00
+LoadImage of the bitmap file as a DIB section at 24 by 24: 1, across 000800 00070A 000714 00071F 00072A 000735 000740 00074A 000755 000760 00076B 000776 000780 00078C 000796 0007A1 0007AC 0007B6 0007C1 0007CC 0007D7 0007E1 0007EC 0007F7, down 000800 000A00 001500 002000 002B00 003500 004000 004B00 005600 006100 006B00 007600 008100 008C00 009600 00A100 00AC00 00B700 00C200 00CC00 00D700 00E200 00ED00 00F800
+LoadImage of the icon file at 20 by 20: 1, across 000F00 00000F 00001F 000020 000030 000040 00004F 00005F 000060 000070 000080 00008F 00009F 0000AF 0000B0 0000C0 0000D0 0000DF 0000EF 0000F0, down 000F00 000F00 001F00 002000 003000 004000 004F00 005F00 006F00 007000 008000 008F00 009F00 00AF00 00B000 00C000 00D000 00DF00 00EF00 00FF00
+LoadImage of the bitmap file at 20 by 20: 1, across 000F00 00000F 00001F 000020 000030 000040 00004F 00005F 000060 000070 000080 00008F 00009F 0000AF 0000B0 0000C0 0000D0 0000DF 0000EF 0000F0, down 000F00 000F00 001F00 002000 003000 004000 004F00 005F00 006F00 007000 008000 008F00 009F00 00AF00 00B000 00C000 00D000 00DF00 00EF00 00FF00
+LoadImage of the bitmap file as a DIB section at 20 by 20: 1, across 000800 00070C 000719 000726 000733 000740 00074E 00075A 000767 000775 000781 00078F 00079C 0007A9 0007B5 0007C3 0007D0 0007DD 0007EA 0007F7, down 000800 000D00 001A00 002700 003400 004100 004E00 005B00 006800 007500 008200 008F00 009C00 00A900 00B600 00C300 00D000 00DD00 00EA00 00F800
+LoadImage of the icon file at 32 by 16: 1, across 000F00 000F0F 000F10 000F1F 000F20 000F2F 000F30 000F3F 000F40 000F4F 000F50 000F5F 000F60 000F6F 000F70 000F7F 000F80 000F8F 000F90 000F9F 000FA0 000FAF 000FB0 000FBF 000FC0 000FCF 000FD0 000FDF 000FE0 000FEF 000FF0 000FFF, down 000F00 001000 002000 003000 004000 005000 006000 007000 008000 009000 00A000 00B000 00C000 00D000 00E000 00FF00
+LoadImage of the bitmap file at 32 by 16: 1, across 000F00 000F0F 000F10 000F1F 000F20 000F2F 000F30 000F3F 000F40 000F4F 000F50 000F5F 000F60 000F6F 000F70 000F7F 000F80 000F8F 000F90 000F9F 000FA0 000FAF 000FB0 000FBF 000FC0 000FCF 000FD0 000FDF 000FE0 000FEF 000FF0 000FFF, down 000F00 001000 002000 003000 004000 005000 006000 007000 008000 009000 00A000 00B000 00C000 00D000 00E000 00FF00
+LoadImage of the bitmap file as a DIB section at 32 by 16: 1, across 000800 000808 000810 000818 000820 000828 000830 000838 000840 000848 000850 000858 000860 000868 000870 000878 000880 000888 000890 000898 0008A0 0008A8 0008B0 0008B8 0008C0 0008C8 0008D0 0008D8 0008E0 0008E8 0008F0 0008F8, down 000800 001000 002100 003100 004200 005200 006300 007300 008400 009400 00A500 00B500 00C600 00D600 00E700 00F800
+LoadImage of the icon file at 16 by 32: 1, across 000000 000010 000020 000030 000040 000050 000060 000070 000080 000090 0000A0 0000B0 0000C0 0000D0 0000E0 0000F0, down 000000 000F00 001000 001F00 002000 002F00 003000 003F00 004000 004F00 005000 005F00 006000 006F00 007000 007F00 008000 008F00 009000 009F00 00A000 00AF00 00B000 00BF00 00C000 00CF00 00D000 00DF00 00E000 00EF00 00F000 00FF00
+LoadImage of the bitmap file at 16 by 32: 1, across 000000 000010 000020 000030 000040 000050 000060 000070 000080 000090 0000A0 0000B0 0000C0 0000D0 0000E0 0000F0, down 000000 000F00 001000 001F00 002000 002F00 003000 003F00 004000 004F00 005000 005F00 006000 006F00 007000 007F00 008000 008F00 009000 009F00 00A000 00AF00 00B000 00BF00 00C000 00CF00 00D000 00DF00 00E000 00EF00 00F000 00FF00
+LoadImage of the bitmap file as a DIB section at 16 by 32: 1, across 000000 000010 000021 000031 000042 000052 000063 000073 000084 000094 0000A5 0000B5 0000C6 0000D6 0000E7 0000F7, down 000000 000800 001000 001800 002000 002800 003000 003800 004000 004800 005000 005800 006000 006800 007000 007800 008000 008800 009000 009800 00A000 00A800 00B000 00B800 00C000 00C800 00D000 00D800 00E000 00E800 00F000 00F800
+LoadImage of the icon file at 48 by 48: 1, across 000F00 000000 00000F 00000F 000010 00001F 00001F 000020 00002F 00002F 000030 00003F 00003F 000040 00004F 00004F 000050 00005F 00005F 000060 00006F 00006F 000070 00007F 00007F 000080 00008F 00008F 000090 00009F 00009F 0000A0 0000AF 0000AF 0000B0 0000BF 0000BF 0000C0 0000CF 0000CF 0000D0 0000D0 0000DF 0000E0 0000E0 0000EF 0000F0 0000F0, down 000F00 000000 000F00 000F00 001000 001F00 001F00 002000 002F00 002F00 003000 003F00 003F00 004000 004F00 004F00 005000 005F00 005F00 006000 006F00 006F00 007000 007F00 007F00 008000 008F00 008F00 009000 009F00 009F00 00A000 00AF00 00AF00 00B000 00BF00 00BF00 00C000 00CF00 00CF00 00D000 00DF00 00DF00 00E000 00EF00 00EF00 00F000 00FF00
+LoadImage of the bitmap file at 48 by 48: 1, across 000F00 000000 00000F 00000F 000010 00001F 00001F 000020 00002F 00002F 000030 00003F 00003F 000040 00004F 00004F 000050 00005F 00005F 000060 00006F 00006F 000070 00007F 00007F 000080 00008F 00008F 000090 00009F 00009F 0000A0 0000AF 0000AF 0000B0 0000BF 0000BF 0000C0 0000CF 0000CF 0000D0 0000D0 0000DF 0000E0 0000E0 0000EF 0000F0 0000F0, down 000F00 000000 000F00 000F00 001000 001F00 001F00 002000 002F00 002F00 003000 003F00 003F00 004000 004F00 004F00 005000 005F00 005F00 006000 006F00 006F00 007000 007F00 007F00 008000 008F00 008F00 009000 009F00 009F00 00A000 00AF00 00AF00 00B000 00BF00 00BF00 00C000 00CF00 00CF00 00D000 00DF00 00DF00 00E000 00EF00 00EF00 00F000 00FF00
+LoadImage of the bitmap file as a DIB section at 48 by 48: 1, across 000800 000705 00070A 00070F 000714 000719 00071F 000724 000729 00072E 000734 000739 00073E 000744 000749 00074E 000753 000759 00075E 000763 000769 00076E 000773 000778 00077E 000783 000788 00078E 000793 000798 00079D 0007A2 0007A8 0007AD 0007B3 0007B8 0007BD 0007C2 0007C8 0007CD 0007D2 0007D7 0007DD 0007E2 0007E7 0007ED 0007F2 0007F7, down 000800 000500 000A00 000F00 001500 001A00 001F00 002400 002A00 002F00 003400 003A00 003F00 004400 004900 004F00 005400 005900 005E00 006400 006900 006E00 007400 007900 007E00 008300 008900 008E00 009300 009900 009E00 00A300 00A800 00AE00 00B300 00B800 00BD00 00C300 00C800 00CD00 00D300 00D800 00DD00 00E200 00E800 00ED00 00F200 00F800
+LoadImage of the icon file at 64 by 64: 1, across 000F00 000000 000000 00000F 00000F 000010 000010 00001F 00001F 000020 000020 00002F 00002F 000030 000030 00003F 00003F 000040 000040 00004F 00004F 000050 000050 00005F 00005F 000060 000060 00006F 00006F 000070 000070 00007F 00007F 000080 000080 00008F 00008F 000090 000090 00009F 00009F 0000A0 0000A0 0000AF 0000AF 0000B0 0000B0 0000BF 0000BF 0000C0 0000C0 0000CF 0000CF 0000CF 0000D0 0000DF 0000DF 0000DF 0000E0 0000E0 0000EF 0000EF 0000F0 0000F0, down 000F00 000000 000000 000F00 000F00 001000 001000 001F00 001F00 002000 002000 002F00 002F00 003000 003000 003F00 003F00 004000 004000 004F00 004F00 005000 005000 005F00 005F00 006000 006000 006F00 006F00 007000 007000 007F00 007F00 008000 008000 008F00 008F00 009000 009000 009F00 009F00 00A000 00A000 00AF00 00AF00 00B000 00B000 00BF00 00BF00 00C000 00C000 00CF00 00CF00 00D000 00D000 00DF00 00DF00 00E000 00E000 00EF00 00EF00 00F000 00F000 00FF00
+LoadImage of the bitmap file at 64 by 64: 1, across 000F00 000000 000000 00000F 00000F 000010 000010 00001F 00001F 000020 000020 00002F 00002F 000030 000030 00003F 00003F 000040 000040 00004F 00004F 000050 000050 00005F 00005F 000060 000060 00006F 00006F 000070 000070 00007F 00007F 000080 000080 00008F 00008F 000090 000090 00009F 00009F 0000A0 0000A0 0000AF 0000AF 0000B0 0000B0 0000BF 0000BF 0000C0 0000C0 0000CF 0000CF 0000CF 0000D0 0000DF 0000DF 0000DF 0000E0 0000E0 0000EF 0000EF 0000F0 0000F0, down 000F00 000000 000000 000F00 000F00 001000 001000 001F00 001F00 002000 002000 002F00 002F00 003000 003000 003F00 003F00 004000 004000 004F00 004F00 005000 005000 005F00 005F00 006000 006000 006F00 006F00 007000 007000 007F00 007F00 008000 008000 008F00 008F00 009000 009000 009F00 009F00 00A000 00A000 00AF00 00AF00 00B000 00B000 00BF00 00BF00 00C000 00C000 00CF00 00CF00 00D000 00D000 00DF00 00DF00 00E000 00E000 00EF00 00EF00 00F000 00F000 00FF00
+LoadImage of the bitmap file as a DIB section at 64 by 64: 1, across 000800 000703 000707 00070B 00070F 000713 000716 00071B 00071E 000723 000726 00072A 00072E 000732 000736 00073A 00073E 000742 000746 000749 00074E 000752 000755 00075A 00075D 000762 000765 000769 00076E 000771 000775 000779 00077D 000781 000785 000788 00078C 000791 000795 000799 00079D 0007A1 0007A4 0007A8 0007AC 0007B0 0007B4 0007B8 0007BC 0007C0 0007C4 0007C8 0007CC 0007CF 0007D4 0007D8 0007DC 0007DF 0007E4 0007E7 0007EB 0007EF 0007F3 0007F7, down 000800 000300 000700 000B00 000F00 001300 001700 001B00 001F00 002300 002700 002B00 002F00 003300 003700 003B00 003E00 004200 004600 004A00 004E00 005200 005600 005A00 005E00 006200 006600 006A00 006E00 007200 007600 007A00 007D00 008100 008500 008900 008D00 009100 009500 009900 009D00 00A100 00A500 00A900 00AD00 00B100 00B500 00B900 00BC00 00C000 00C400 00C800 00CC00 00D000 00D400 00D800 00DC00 00E000 00E400 00E800 00EC00 00F000 00F400 00F800
+LoadImage of the icon file at 11 by 13: 1, across 000F10 000F2F 000F40 000F5F 000F70 000F8F 000F9F 000FB0 000FCF 000FE0 000FFF, down 000F10 002010 003010 004F10 005F10 007010 008010 009F10 00AF10 00C010 00D010 00EF10 00FF10
+LoadImage of the bitmap file at 11 by 13: 1, across 000F10 000F2F 000F40 000F5F 000F70 000F8F 000F9F 000FB0 000FCF 000FE0 000FFF, down 000F10 002010 003010 004F10 005F10 007010 008010 009F10 00AF10 00C010 00D010 00EF10 00FF10
+LoadImage of the bitmap file as a DIB section at 11 by 13: 1, across 000810 000828 000840 000858 000870 000888 000898 0008B0 0008C8 0008E0 0008F8, down 000810 002010 003010 004810 005810 007010 008010 009810 00A810 00C010 00D010 00E810 00F810
+LoadImage of the icon file at 8 by 8: 1, across 001F1F 001F3F 001F5F 001F7F 001F9F 001FBF 001FDF 001FFF, down 001F1F 003F1F 005F1F 007F1F 009F1F 00BF1F 00DF1F 00FF1F
+LoadImage of the bitmap file at 8 by 8: 1, across 001F1F 001F3F 001F5F 001F7F 001F9F 001FBF 001FDF 001FFF, down 001F1F 003F1F 005F1F 007F1F 009F1F 00BF1F 00DF1F 00FF1F
+LoadImage of the bitmap file as a DIB section at 8 by 8: 1, across 001818 001838 001858 001878 001898 0018B8 0018D8 0018F8, down 001818 003818 005818 007818 009818 00B818 00D818 00F818
+API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a top-down section, 1 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a top-down section, 1 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 4 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a top-down section, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 4 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a top-down section, 4 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a top-down section, 4 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a top-down section, 4 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a top-down section, 4 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a top-down section, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 8 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a top-down section, 8 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 8 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a top-down section, 8 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a top-down section, 8 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a top-down section, 8 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a top-down section, 8 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a top-down section, 8 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 16 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a top-down section, 16 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 16 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a top-down section, 16 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a top-down section, 16 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a top-down section, 16 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a top-down section, 16 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a top-down section, 16 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 24 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a top-down section, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 24 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a top-down section, 24 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a top-down section, 24 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a top-down section, 24 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a top-down section, 24 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a top-down section, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 32 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a top-down section, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 32 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a top-down section, 32 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a top-down section, 32 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a top-down section, 32 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a top-down section, 32 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a top-down section, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bottom-up section, 1 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a bottom-up section, 1 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bottom-up section, 1 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bottom-up section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 4 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bottom-up section, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 4 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 4 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bottom-up section, 4 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 4 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bottom-up section, 4 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bottom-up section, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 8 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bottom-up section, 8 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 8 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 8 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bottom-up section, 8 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 8 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bottom-up section, 8 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bottom-up section, 8 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 16 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bottom-up section, 16 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 16 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 16 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bottom-up section, 16 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 16 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bottom-up section, 16 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bottom-up section, 16 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 24 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bottom-up section, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 24 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 24 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bottom-up section, 24 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 24 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bottom-up section, 24 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bottom-up section, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 32 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bottom-up section, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 32 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 32 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bottom-up section, 32 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 32 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bottom-up section, 32 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bottom-up section, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bitmap, 1 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a bitmap, 1 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bitmap, 1 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bitmap, 1 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bitmap, 1 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bitmap, 1 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bitmap, 1 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 4 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bitmap, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 4 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bitmap, 4 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bitmap, 4 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bitmap, 4 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bitmap, 4 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bitmap, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 8 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bitmap, 8 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a bitmap, 8 bits, 4 by 2 to 2 by 1: 2 err 0
+API StretchDIBits into a bitmap, 8 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bitmap, 8 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bitmap, 8 bits, 4 by 2 to 5 by 2: 2 err 0
+API SetDIBitsToDevice into a bitmap, 8 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bitmap, 8 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a bitmap, 16 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bitmap, 16 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a bitmap, 16 bits, 4 by 2 to 2 by 1: 2 err 0
+API StretchDIBits into a bitmap, 16 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bitmap, 16 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bitmap, 16 bits, 4 by 2 to 5 by 2: 2 err 0
+API SetDIBitsToDevice into a bitmap, 16 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bitmap, 16 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a bitmap, 24 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bitmap, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 24 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bitmap, 24 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bitmap, 24 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bitmap, 24 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bitmap, 24 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bitmap, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 32 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a bitmap, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 32 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a bitmap, 32 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a bitmap, 32 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a bitmap, 32 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a bitmap, 32 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a bitmap, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into the screen, 1 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into the screen, 1 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into the screen, 1 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into the screen, 1 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into the screen, 1 bits: 2 err 0
+API StretchDIBits of a top-down DIB into the screen, 1 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into the screen, 4 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into the screen, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into the screen, 4 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into the screen, 4 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into the screen, 4 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into the screen, 4 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into the screen, 4 bits: 2 err 0
+API StretchDIBits of a top-down DIB into the screen, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into the screen, 8 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into the screen, 8 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into the screen, 8 bits, 4 by 2 to 2 by 1: 2 err 0
+API StretchDIBits into the screen, 8 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into the screen, 8 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into the screen, 8 bits, 4 by 2 to 5 by 2: 2 err 0
+API SetDIBitsToDevice into the screen, 8 bits: 2 err 0
+API StretchDIBits of a top-down DIB into the screen, 8 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into the screen, 16 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into the screen, 16 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into the screen, 16 bits, 4 by 2 to 2 by 1: 2 err 0
+API StretchDIBits into the screen, 16 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into the screen, 16 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into the screen, 16 bits, 4 by 2 to 5 by 2: 2 err 0
+API SetDIBitsToDevice into the screen, 16 bits: 2 err 0
+API StretchDIBits of a top-down DIB into the screen, 16 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into the screen, 24 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into the screen, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into the screen, 24 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into the screen, 24 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into the screen, 24 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into the screen, 24 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into the screen, 24 bits: 2 err 0
+API StretchDIBits of a top-down DIB into the screen, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into the screen, 32 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into the screen, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into the screen, 32 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into the screen, 32 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into the screen, 32 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into the screen, 32 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into the screen, 32 bits: 2 err 0
+API StretchDIBits of a top-down DIB into the screen, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a window, 1 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a window, 1 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a window, 1 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a window, 1 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a window, 1 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a window, 1 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a window, 1 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a window, 1 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a window, 4 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a window, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a window, 4 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a window, 4 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a window, 4 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a window, 4 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a window, 4 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a window, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a window, 8 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a window, 8 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a window, 8 bits, 4 by 2 to 2 by 1: 2 err 0
+API StretchDIBits into a window, 8 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a window, 8 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a window, 8 bits, 4 by 2 to 5 by 2: 2 err 0
+API SetDIBitsToDevice into a window, 8 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a window, 8 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a window, 16 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a window, 16 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a window, 16 bits, 4 by 2 to 2 by 1: 2 err 0
+API StretchDIBits into a window, 16 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a window, 16 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a window, 16 bits, 4 by 2 to 5 by 2: 2 err 0
+API SetDIBitsToDevice into a window, 16 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a window, 16 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a window, 24 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a window, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a window, 24 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a window, 24 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a window, 24 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a window, 24 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a window, 24 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a window, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a window, 32 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a window, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a window, 32 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a window, 32 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a window, 32 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a window, 32 bits, 4 by 2 to 5 by 2: 2 err 87
+API SetDIBitsToDevice into a window, 32 bits: 2 err 0
+API StretchDIBits of a top-down DIB into a window, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+SetViewportExtEx 40000: 1 err 0 ext -25536,-25536
+SetWindowExtEx 40000: 1 err 0 ext -25536,-25536
+ScaleViewportExtEx 1 by 40000: 1 err 0 ext -25536,-25536
+ScaleWindowExtEx 1 by 40000: 1 err 0 ext -25536,-25536
+SetViewportOrgEx 40000: 1 err 0 org -25536,-25536
+SetWindowOrgEx 40000: 1 err 0 org -25536,-25536
+OffsetViewportOrgEx 40000: 1 err 0 org -25536,-25536
+OffsetWindowOrgEx 40000: 1 err 0 org -25536,-25536
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0-40000,10: 1 kind 1 box 0,0-0,0
+CreateRectRgnIndirect 0,0-40000,10: 1 kind 1 box 0,0-0,0
+SetRectRgn 5,0-40000,10: 1676 kind 1 box 0,0-0,0
+CreateEllipticRgn 0,0-40000,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-40000,10: 0 kind -1 box 0,0-0,0
+CreatePolygonRgn to x 40000: 1 kind 2 box -25536,0-0,10
+StretchDIBits at y 40000, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,10, 40000 by 4: 0 err 87 nothing
+StretchDIBits at 10,10, 8 by 40000: 0 err 87 nothing
+record 9 of 40000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 10 of 40000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 11 of 40000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 12 of 40000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SetViewportExtEx -40000: 1 err 0 ext 25536,25536
+SetWindowExtEx -40000: 1 err 0 ext 25536,25536
+ScaleViewportExtEx 1 by -40000: 1 err 0 ext 25536,25536
+ScaleWindowExtEx 1 by -40000: 1 err 0 ext 25536,25536
+SetViewportOrgEx -40000: 1 err 0 org 25536,25536
+SetWindowOrgEx -40000: 1 err 0 org 25536,25536
+OffsetViewportOrgEx -40000: 1 err 0 org 25536,25536
+OffsetWindowOrgEx -40000: 1 err 0 org 25536,25536
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0--40000,10: 1 kind 1 box 0,0-0,0
+CreateRectRgnIndirect 0,0--40000,10: 1 kind 1 box 0,0-0,0
+SetRectRgn 5,0--40000,10: 3468 kind 1 box 0,0-0,0
+CreateEllipticRgn 0,0--40000,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0--40000,10: 1 kind 3 box 0,0-25535,9
+CreatePolygonRgn to x -40000: 1 kind 2 box 0,0-25536,10
+StretchDIBits at y -40000, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,10, -40000 by 4: 0 err 87 nothing
+StretchDIBits at 10,10, 8 by -40000: 0 err 87 nothing
+record 9 of -40000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 10 of -40000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 11 of -40000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 12 of -40000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SetViewportExtEx 98304: 1 err 0 ext -32768,-32768
+SetWindowExtEx 98304: 1 err 0 ext -32768,-32768
+ScaleViewportExtEx 1 by 98304: 1 err 0 ext -32768,-32768
+ScaleWindowExtEx 1 by 98304: 1 err 0 ext -32768,-32768
+SetViewportOrgEx 98304: 1 err 0 org -32768,-32768
+SetWindowOrgEx 98304: 1 err 0 org -32768,-32768
+OffsetViewportOrgEx 98304: 1 err 0 org -32768,-32768
+OffsetWindowOrgEx 98304: 1 err 0 org -32768,-32768
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0-98304,10: 1 kind 1 box 0,0-0,0
+CreateRectRgnIndirect 0,0-98304,10: 1 kind 1 box 0,0-0,0
+SetRectRgn 5,0-98304,10: 3512 kind 1 box 0,0-0,0
+CreateEllipticRgn 0,0-98304,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-98304,10: 0 kind -1 box 0,0-0,0
+CreatePolygonRgn to x 98304: 1 kind 2 box -32768,0-0,10
+StretchDIBits at y 98304, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,10, 98304 by 4: 0 err 87 nothing
+StretchDIBits at 10,10, 8 by 98304: 0 err 87 nothing
+record 9 of 98304, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 10 of 98304, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 11 of 98304, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 12 of 98304, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SetViewportExtEx 65546: 1 err 0 ext 10,10
+SetWindowExtEx 65546: 1 err 0 ext 10,10
+ScaleViewportExtEx 1 by 65546: 1 err 0 ext 10,10
+ScaleWindowExtEx 1 by 65546: 1 err 0 ext 10,10
+SetViewportOrgEx 65546: 1 err 0 org 10,10
+SetWindowOrgEx 65546: 1 err 0 org 10,10
+OffsetViewportOrgEx 65546: 1 err 0 org 10,10
+OffsetWindowOrgEx 65546: 1 err 0 org 10,10
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0-65546,10: 1 kind 2 box 0,0-10,10
+CreateRectRgnIndirect 0,0-65546,10: 1 kind 2 box 0,0-10,10
+SetRectRgn 5,0-65546,10: 3532 kind 2 box 5,0-10,10
+CreateEllipticRgn 0,0-65546,10: 1 kind 3 box 0,0-9,9
+CreateRoundRectRgn 0,0-65546,10: 1 kind 3 box 0,0-9,9
+CreatePolygonRgn to x 65546: 1 kind 2 box 0,0-10,10
+StretchDIBits at y 65546, 8 by 4: 2 err 87 box 10,10-17,13 n 32 hash 3B53DBA5 at30 FFFFFF mid 00FF00
+StretchDIBits at 10,10, 65546 by 4: 2 err 87 box 10,10-19,13 n 40 hash F28E152D at30 FFFFFF mid 00FF00
+StretchDIBits at 10,10, 8 by 65546: 2 err 87 box 10,10-17,19 n 80 hash E8F71055 at30 FFFFFF mid 00FF00
+record 9 of 65546, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 10 of 65546, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 11 of 65546, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 12 of 65546, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SetViewportExtEx 32767: 1 err 0 ext 32767,32767
+SetWindowExtEx 32767: 1 err 0 ext 32767,32767
+ScaleViewportExtEx 1 by 32767: 1 err 0 ext 32767,32767
+ScaleWindowExtEx 1 by 32767: 1 err 0 ext 32767,32767
+SetViewportOrgEx 32767: 1 err 0 org 32767,32767
+SetWindowOrgEx 32767: 1 err 0 org 32767,32767
+OffsetViewportOrgEx 32767: 1 err 0 org 32767,32767
+OffsetWindowOrgEx 32767: 1 err 0 org 32767,32767
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0-32767,10: 1 kind 2 box 0,0-32767,10
+CreateRectRgnIndirect 0,0-32767,10: 1 kind 2 box 0,0-32767,10
+SetRectRgn 5,0-32767,10: 1740 kind 2 box 5,0-32767,10
+CreateEllipticRgn 0,0-32767,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-32767,10: 1 kind 3 box 0,0-32766,9
+CreatePolygonRgn to x 32767: 1 kind 2 box 0,0-32767,10
+StretchDIBits at y 32767, 8 by 4: 2 err 87 nothing
+StretchDIBits at 10,10, 32767 by 4: 0 err 87 nothing
+StretchDIBits at 10,10, 8 by 32767: 0 err 87 nothing
+record 9 of 32767, then a square: 1 err 0 nothing
+record 10 of 32767, then a square: 1 err 0 nothing
+record 11 of 32767, then a square: 1 err 0 nothing
+record 12 of 32767, then a square: 1 err 0 box 0,0-255,255 n 65536 hash EEA39DC5 at30 000000 mid 000000
+SetViewportExtEx 32768: 1 err 0 ext -32768,-32768
+SetWindowExtEx 32768: 1 err 0 ext -32768,-32768
+ScaleViewportExtEx 1 by 32768: 1 err 0 ext -32768,-32768
+ScaleWindowExtEx 1 by 32768: 1 err 0 ext -32768,-32768
+SetViewportOrgEx 32768: 1 err 0 org -32768,-32768
+SetWindowOrgEx 32768: 1 err 0 org -32768,-32768
+OffsetViewportOrgEx 32768: 1 err 0 org -32768,-32768
+OffsetWindowOrgEx 32768: 1 err 0 org -32768,-32768
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0-32768,10: 1 kind 1 box 0,0-0,0
+CreateRectRgnIndirect 0,0-32768,10: 1 kind 1 box 0,0-0,0
+SetRectRgn 5,0-32768,10: 1740 kind 1 box 0,0-0,0
+CreateEllipticRgn 0,0-32768,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-32768,10: 0 kind -1 box 0,0-0,0
+CreatePolygonRgn to x 32768: 1 kind 2 box -32768,0-0,10
+StretchDIBits at y 32768, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,10, 32768 by 4: 0 err 87 nothing
+StretchDIBits at 10,10, 8 by 32768: 0 err 87 nothing
+record 9 of 32768, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 10 of 32768, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 11 of 32768, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 12 of 32768, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SetViewportExtEx -32768: 1 err 0 ext -32768,-32768
+SetWindowExtEx -32768: 1 err 0 ext -32768,-32768
+ScaleViewportExtEx 1 by -32768: 1 err 0 ext -32768,-32768
+ScaleWindowExtEx 1 by -32768: 1 err 0 ext -32768,-32768
+SetViewportOrgEx -32768: 1 err 0 org -32768,-32768
+SetWindowOrgEx -32768: 1 err 0 org -32768,-32768
+OffsetViewportOrgEx -32768: 1 err 0 org -32768,-32768
+OffsetWindowOrgEx -32768: 1 err 0 org -32768,-32768
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0--32768,10: 1 kind 2 box -32768,0-0,10
+CreateRectRgnIndirect 0,0--32768,10: 1 kind 2 box -32768,0-0,10
+SetRectRgn 5,0--32768,10: 1740 kind 2 box -32768,0-5,10
+CreateEllipticRgn 0,0--32768,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0--32768,10: 0 kind -1 box 0,0-0,0
+CreatePolygonRgn to x -32768: 1 kind 2 box -32768,0-0,10
+StretchDIBits at y -32768, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,10, -32768 by 4: 0 err 87 nothing
+StretchDIBits at 10,10, 8 by -32768: 0 err 87 nothing
+record 9 of -32768, then a square: 0 err 87 nothing
+record 10 of -32768, then a square: 1 err 0 nothing
+record 11 of -32768, then a square: 1 err 0 nothing
+record 12 of -32768, then a square: 1 err 0 nothing
+SetViewportExtEx -32769: 1 err 0 ext 32767,32767
+SetWindowExtEx -32769: 1 err 0 ext 32767,32767
+ScaleViewportExtEx 1 by -32769: 1 err 0 ext 32767,32767
+ScaleWindowExtEx 1 by -32769: 1 err 0 ext 32767,32767
+SetViewportOrgEx -32769: 1 err 0 org 32767,32767
+SetWindowOrgEx -32769: 1 err 0 org 32767,32767
+OffsetViewportOrgEx -32769: 1 err 0 org 32767,32767
+OffsetWindowOrgEx -32769: 1 err 0 org 32767,32767
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0--32769,10: 1 kind 1 box 0,0-0,0
+CreateRectRgnIndirect 0,0--32769,10: 1 kind 1 box 0,0-0,0
+SetRectRgn 5,0--32769,10: 1740 kind 1 box 0,0-0,0
+CreateEllipticRgn 0,0--32769,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0--32769,10: 1 kind 3 box 0,0-32766,9
+CreatePolygonRgn to x -32769: 1 kind 2 box 0,0-32767,10
+StretchDIBits at y -32769, 8 by 4: 2 err 87 nothing
+StretchDIBits at 10,10, -32769 by 4: 0 err 87 nothing
+StretchDIBits at 10,10, 8 by -32769: 0 err 87 nothing
+record 9 of -32769, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 10 of -32769, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 11 of -32769, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 12 of -32769, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SetViewportExtEx 65535: 1 err 0 ext -1,-1
+SetWindowExtEx 65535: 1 err 0 ext -1,-1
+ScaleViewportExtEx 1 by 65535: 1 err 0 ext -1,-1
+ScaleWindowExtEx 1 by 65535: 1 err 0 ext -1,-1
+SetViewportOrgEx 65535: 1 err 0 org -1,-1
+SetWindowOrgEx 65535: 1 err 0 org -1,-1
+OffsetViewportOrgEx 65535: 1 err 0 org -1,-1
+OffsetWindowOrgEx 65535: 1 err 0 org -1,-1
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0-65535,10: 1 kind 1 box 0,0-0,0
+CreateRectRgnIndirect 0,0-65535,10: 1 kind 1 box 0,0-0,0
+SetRectRgn 5,0-65535,10: 1740 kind 1 box 0,0-0,0
+CreateEllipticRgn 0,0-65535,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-65535,10: 0 kind -1 box 0,0-0,0
+CreatePolygonRgn to x 65535: 1 kind 2 box -1,0-0,10
+StretchDIBits at y 65535, 8 by 4: 2 err 87 box 10,0-17,2 n 24 hash 18B2438D at30 FFFFFF mid 0000FF
+StretchDIBits at 10,10, 65535 by 4: 2 err 87 box 10,10-10,13 n 4 hash 4E3708A5 at30 FFFFFF mid 000000
+StretchDIBits at 10,10, 8 by 65535: 2 err 87 box 10,10-17,10 n 8 hash 5C49313D at30 FFFFFF mid 000000
+record 9 of 65535, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 10 of 65535, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 11 of 65535, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 12 of 65535, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+SetViewportExtEx 70000: 1 err 0 ext 4464,4464
+SetWindowExtEx 70000: 1 err 0 ext 4464,4464
+ScaleViewportExtEx 1 by 70000: 1 err 0 ext 4464,4464
+ScaleWindowExtEx 1 by 70000: 1 err 0 ext 4464,4464
+SetViewportOrgEx 70000: 1 err 0 org 4464,4464
+SetWindowOrgEx 70000: 1 err 0 org 4464,4464
+OffsetViewportOrgEx 70000: 1 err 0 org 4464,4464
+OffsetWindowOrgEx 70000: 1 err 0 org 4464,4464
+OffsetViewportOrgEx 30000 from 30000: 1 org -5536,0
+CreateRectRgn 0,0-70000,10: 1 kind 2 box 0,0-4464,10
+CreateRectRgnIndirect 0,0-70000,10: 1 kind 2 box 0,0-4464,10
+SetRectRgn 5,0-70000,10: 3532 kind 2 box 5,0-4464,10
+CreateEllipticRgn 0,0-70000,10: 1 kind 3 box 0,0-4463,9
+CreateRoundRectRgn 0,0-70000,10: 1 kind 3 box 0,0-4463,9
+CreatePolygonRgn to x 70000: 1 kind 2 box 0,0-4464,10
+StretchDIBits at y 70000, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,10, 70000 by 4: 2 err 87 box 10,10-255,13 n 984 hash 9DDD5875 at30 FFFFFF mid 000000
+StretchDIBits at 10,10, 8 by 70000: 2 err 87 box 10,10-17,255 n 1968 hash F324D0F5 at30 FFFFFF mid 00FF00
+record 9 of 70000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 10 of 70000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 11 of 70000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+record 12 of 70000, then a square: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+OffsetRgn of 30000,0-30010,10 by 5000: 2 kind 2 box -30536,0--30526,10
+OffsetRgn of an ellipse 30000,0-30010,10 by 5000: 0 kind -1 box 0,0-0,0
+OffsetClipRgn of 30000,0-30010,10 by 5000: 1 clip 0,0-0,0
+OffsetRgn of 32000,0-32700,10 by 1000: 2 kind 2 box -32536,0--31836,10
+OffsetRgn of an ellipse 32000,0-32700,10 by 1000: 0 kind -1 box 0,0-0,0
+OffsetClipRgn of 32000,0-32700,10 by 1000: 1 clip 0,0-0,0
+OffsetRgn of -30000,0--29990,10 by -5000: 2 kind 2 box 30536,0-30546,10
+OffsetRgn of an ellipse -30000,0--29990,10 by -5000: 0 kind -1 box 0,0-0,0
+OffsetClipRgn of -30000,0--29990,10 by -5000: 1 clip 0,0-0,0
+OffsetRgn of 0,0-10,10 by 40000: 2 kind 2 box -25536,0--25526,10
+OffsetRgn of an ellipse 0,0-10,10 by 40000: 3 kind 3 box -25536,0--25527,9
+OffsetClipRgn of 0,0-10,10 by 40000: 1 clip 0,0-0,0
+OffsetRgn of 0,0-10,10 by 98304: 2 kind 2 box -32768,0--32758,10
+OffsetRgn of an ellipse 0,0-10,10 by 98304: 3 kind 3 box -32768,0--32759,9
+OffsetClipRgn of 0,0-10,10 by 98304: 1 clip 0,0-0,0
+OffsetRgn of 0,0-10,10 by 70000: 2 kind 2 box 4464,0-4474,10
+OffsetRgn of an ellipse 0,0-10,10 by 70000: 3 kind 3 box 4464,0-4473,9
+OffsetClipRgn of 0,0-10,10 by 70000: 1 clip 0,0-0,0
+OffsetRgn of -10,0-10,10 by 32767: 2 kind 2 box 32757,0--32759,10
+OffsetRgn of an ellipse -10,0-10,10 by 32767: 3 kind 3 box 32757,0--32760,9
+OffsetClipRgn of -10,0-10,10 by 32767: 1 clip 0,0-0,0
+OffsetClipRgn by 20000 twice: 1 clip 0,0-0,0
+API SetDIBitsToDevice bottom-up, ys 3 cy 2 start 0 lines 4: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 4 start 4 lines 3: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 800000 00FFFF FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 2 cy 6 start 4 lines 4: 4 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 008000 800000 00FFFF FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 5 cy 3 start 0 lines 8: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 008000 800000 00FFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 1 cy 6 start 2 lines 3: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FF00FF FFFF00 0000FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 8 start 2 lines 2: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFF00 0000FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 6 cy 2 start 1 lines 7: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 008000 800000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 3 start 5 lines 3: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 008000 800000 00FFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 3 cy 2 start 0 lines 4: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 4 start 4 lines 3: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 020000 000000 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 2 cy 6 start 4 lines 4: 4 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 030000 020000 000000 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 5 cy 3 start 0 lines 8: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FF0000 00FF00 0000FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 1 cy 6 start 2 lines 3: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 008000 030000 020000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 8 start 2 lines 2: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 030000 020000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 6 cy 2 start 1 lines 7: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 0000FF FFFF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 3 start 5 lines 3: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 000000 040000 000000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+MSVFW32: 1
+DrawDibDraw sweep COLORONCOLOR across 4 to 1: 0
+DrawDibDraw sweep COLORONCOLOR down 4 to 1: 3
+DrawDibDraw sweep COLORONCOLOR across 4 to 2: 0 2
+DrawDibDraw sweep COLORONCOLOR down 4 to 2: 1 3
+DrawDibDraw sweep COLORONCOLOR across 4 to 3: 0 2 3
+DrawDibDraw sweep COLORONCOLOR down 4 to 3: 0 1 3
+DrawDibDraw sweep COLORONCOLOR across 4 to 4: 0 1 2 3
+DrawDibDraw sweep COLORONCOLOR down 4 to 4: 0 1 2 3
+DrawDibDraw sweep COLORONCOLOR across 4 to 5: 0 0 1 2 3
+DrawDibDraw sweep COLORONCOLOR down 4 to 5: 0 1 2 3 3
+DrawDibDraw sweep COLORONCOLOR across 4 to 6: 0 0 1 2 2 3
+DrawDibDraw sweep COLORONCOLOR down 4 to 6: 0 1 1 2 3 3
+DrawDibDraw sweep COLORONCOLOR across 4 to 7: 0 0 1 1 2 2 3
+DrawDibDraw sweep COLORONCOLOR down 4 to 7: 0 1 1 2 2 3 3
+DrawDibDraw sweep COLORONCOLOR across 4 to 8: 0 0 1 1 2 2 3 3
+DrawDibDraw sweep COLORONCOLOR down 4 to 8: 0 0 1 1 2 2 3 3
+DrawDibDraw sweep COLORONCOLOR across 5 to 1: 0
+DrawDibDraw sweep COLORONCOLOR down 5 to 1: 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 2: 0 3
+DrawDibDraw sweep COLORONCOLOR down 5 to 2: 1 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 3: 0 2 4
+DrawDibDraw sweep COLORONCOLOR down 5 to 3: 0 2 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 4: 0 2 3 4
+DrawDibDraw sweep COLORONCOLOR down 5 to 4: 0 1 2 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 5: 0 1 2 3 4
+DrawDibDraw sweep COLORONCOLOR down 5 to 5: 0 1 2 3 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 6: 0 0 1 2 3 4
+DrawDibDraw sweep COLORONCOLOR down 5 to 6: 0 1 2 3 4 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 7: 0 0 1 2 2 3 4
+DrawDibDraw sweep COLORONCOLOR down 5 to 7: 0 1 2 2 3 4 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 8: 0 0 1 1 2 3 3 4
+DrawDibDraw sweep COLORONCOLOR down 5 to 8: 0 1 1 2 3 3 4 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 9: 0 0 1 1 2 2 3 3 4
+DrawDibDraw sweep COLORONCOLOR down 5 to 9: 0 1 1 2 2 3 3 4 4
+DrawDibDraw sweep COLORONCOLOR across 5 to 10: 0 0 1 1 2 2 3 3 4 4
+DrawDibDraw sweep COLORONCOLOR down 5 to 10: 0 0 1 1 2 2 3 3 4 4
+DrawDibDraw sweep COLORONCOLOR across 8 to 1: 0
+DrawDibDraw sweep COLORONCOLOR down 8 to 1: 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 2: 0 4
+DrawDibDraw sweep COLORONCOLOR down 8 to 2: 3 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 3: 0 3 6
+DrawDibDraw sweep COLORONCOLOR down 8 to 3: 1 4 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 4: 0 2 4 6
+DrawDibDraw sweep COLORONCOLOR down 8 to 4: 1 3 5 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 5: 0 2 4 5 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 5: 0 2 3 5 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 6: 0 2 3 4 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 6: 0 1 3 4 5 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 7: 0 2 3 4 5 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 7: 0 1 2 3 4 5 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 8: 0 1 2 3 4 5 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 8: 0 1 2 3 4 5 6 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 9: 0 0 1 2 3 4 5 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 9: 0 1 2 3 4 5 6 7 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 10: 0 0 1 2 3 4 4 5 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 10: 0 1 2 3 3 4 5 6 7 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 11: 0 0 1 2 2 3 4 5 5 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 11: 0 1 2 2 3 4 5 5 6 7 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 12: 0 0 1 2 2 3 4 4 5 6 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 12: 0 1 1 2 3 3 4 5 5 6 7 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 13: 0 0 1 1 2 3 3 4 4 5 6 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 13: 0 1 1 2 3 3 4 4 5 6 6 7 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 14: 0 0 1 1 2 2 3 4 4 5 5 6 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 14: 0 1 1 2 2 3 3 4 5 5 6 6 7 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 15: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 15: 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7
+DrawDibDraw sweep COLORONCOLOR across 8 to 16: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7
+DrawDibDraw sweep COLORONCOLOR down 8 to 16: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7
+DrawDibDraw sweep COLORONCOLOR across 13 to 1: 0
+DrawDibDraw sweep COLORONCOLOR down 13 to 1: c
+DrawDibDraw sweep COLORONCOLOR across 13 to 2: 0 7
+DrawDibDraw sweep COLORONCOLOR down 13 to 2: 5 c
+DrawDibDraw sweep COLORONCOLOR across 13 to 3: 0 5 9
+DrawDibDraw sweep COLORONCOLOR down 13 to 3: 3 7 c
+DrawDibDraw sweep COLORONCOLOR across 13 to 4: 0 4 7 a
+DrawDibDraw sweep COLORONCOLOR down 13 to 4: 2 5 8 c
+DrawDibDraw sweep COLORONCOLOR across 13 to 5: 0 3 6 8 b
+DrawDibDraw sweep COLORONCOLOR down 13 to 5: 1 4 6 9 c
+DrawDibDraw sweep COLORONCOLOR across 13 to 6: 0 3 5 7 9 b
+DrawDibDraw sweep COLORONCOLOR down 13 to 6: 1 3 5 7 9 c
+DrawDibDraw sweep COLORONCOLOR across 13 to 7: 0 2 4 6 8 a c
+DrawDibDraw sweep COLORONCOLOR down 13 to 7: 0 2 4 6 8 a c
+DrawDibDraw sweep COLORONCOLOR across 13 to 8: 0 2 4 5 7 9 a c
+DrawDibDraw sweep COLORONCOLOR down 13 to 8: 0 2 3 5 7 8 a c
+DrawDibDraw sweep COLORONCOLOR across 13 to 9: 0 2 3 5 6 8 9 b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 9: 0 1 3 4 6 7 9 a c
+DrawDibDraw sweep COLORONCOLOR across 13 to 10: 0 2 3 4 6 7 8 a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 10: 0 1 2 4 5 6 8 9 a c
+DrawDibDraw sweep COLORONCOLOR across 13 to 11: 0 2 3 4 5 6 8 9 a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 11: 0 1 2 3 4 6 7 8 9 a c
+DrawDibDraw sweep COLORONCOLOR across 13 to 12: 0 2 3 4 5 6 7 8 9 a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 12: 0 1 2 3 4 5 6 7 8 9 a c
+DrawDibDraw sweep COLORONCOLOR across 13 to 13: 0 1 2 3 4 5 6 7 8 9 a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 13: 0 1 2 3 4 5 6 7 8 9 a b c
+DrawDibDraw sweep COLORONCOLOR across 13 to 14: 0 0 1 2 3 4 5 6 7 8 9 a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 14: 0 1 2 3 4 5 6 7 8 9 a b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 15: 0 0 1 2 3 4 5 6 6 7 8 9 a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 15: 0 1 2 3 4 5 6 6 7 8 9 a b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 16: 0 0 1 2 3 4 4 5 6 7 8 8 9 a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 16: 0 1 2 3 4 4 5 6 7 8 8 9 a b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 17: 0 0 1 2 3 3 4 5 6 6 7 8 9 9 a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 17: 0 1 2 3 3 4 5 6 6 7 8 9 9 a b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 18: 0 0 1 2 2 3 4 5 5 6 7 7 8 9 a a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 18: 0 1 2 2 3 4 5 5 6 7 7 8 9 a a b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 19: 0 0 1 2 2 3 4 4 5 6 6 7 8 8 9 a a b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 19: 0 1 2 2 3 4 4 5 6 6 7 8 8 9 a a b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 20: 0 0 1 1 2 3 3 4 5 5 6 7 7 8 9 9 a b b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 20: 0 1 1 2 3 3 4 5 5 6 7 7 8 9 9 a b b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 21: 0 0 1 1 2 3 3 4 4 5 6 6 7 8 8 9 9 a b b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 21: 0 1 1 2 3 3 4 4 5 6 6 7 8 8 9 9 a b b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 22: 0 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 a a b b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 22: 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 a a b b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 23: 0 0 1 1 2 2 3 3 4 5 5 6 6 7 7 8 9 9 a a b b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 23: 0 1 1 2 2 3 3 4 5 5 6 6 7 7 8 9 9 a a b b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 24: 0 0 1 1 2 2 3 3 4 4 5 5 6 7 7 8 8 9 9 a a b b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 24: 0 1 1 2 2 3 3 4 4 5 5 6 7 7 8 8 9 9 a a b b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 25: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 a a b b c
+DrawDibDraw sweep COLORONCOLOR down 13 to 25: 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 a a b b c c
+DrawDibDraw sweep COLORONCOLOR across 13 to 26: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 a a b b c c
+DrawDibDraw sweep COLORONCOLOR down 13 to 26: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 a a b b c c
+DrawDibDraw sweep BLACKONWHITE across 4 to 1: 0
+DrawDibDraw sweep BLACKONWHITE down 4 to 1: 3
+DrawDibDraw sweep BLACKONWHITE across 4 to 2: 0 2
+DrawDibDraw sweep BLACKONWHITE down 4 to 2: 1 3
+DrawDibDraw sweep BLACKONWHITE across 4 to 3: 0 2 3
+DrawDibDraw sweep BLACKONWHITE down 4 to 3: 0 1 3
+DrawDibDraw sweep BLACKONWHITE across 4 to 4: 0 1 2 3
+DrawDibDraw sweep BLACKONWHITE down 4 to 4: 0 1 2 3
+DrawDibDraw sweep BLACKONWHITE across 4 to 5: 0 0 1 2 3
+DrawDibDraw sweep BLACKONWHITE down 4 to 5: 0 1 2 3 3
+DrawDibDraw sweep BLACKONWHITE across 4 to 6: 0 0 1 2 2 3
+DrawDibDraw sweep BLACKONWHITE down 4 to 6: 0 1 1 2 3 3
+DrawDibDraw sweep BLACKONWHITE across 4 to 7: 0 0 1 1 2 2 3
+DrawDibDraw sweep BLACKONWHITE down 4 to 7: 0 1 1 2 2 3 3
+DrawDibDraw sweep BLACKONWHITE across 4 to 8: 0 0 1 1 2 2 3 3
+DrawDibDraw sweep BLACKONWHITE down 4 to 8: 0 0 1 1 2 2 3 3
+DrawDibDraw sweep BLACKONWHITE across 5 to 1: 0
+DrawDibDraw sweep BLACKONWHITE down 5 to 1: 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 2: 0 3
+DrawDibDraw sweep BLACKONWHITE down 5 to 2: 1 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 3: 0 2 4
+DrawDibDraw sweep BLACKONWHITE down 5 to 3: 0 2 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 4: 0 2 3 4
+DrawDibDraw sweep BLACKONWHITE down 5 to 4: 0 1 2 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 5: 0 1 2 3 4
+DrawDibDraw sweep BLACKONWHITE down 5 to 5: 0 1 2 3 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 6: 0 0 1 2 3 4
+DrawDibDraw sweep BLACKONWHITE down 5 to 6: 0 1 2 3 4 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 7: 0 0 1 2 2 3 4
+DrawDibDraw sweep BLACKONWHITE down 5 to 7: 0 1 2 2 3 4 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 8: 0 0 1 1 2 3 3 4
+DrawDibDraw sweep BLACKONWHITE down 5 to 8: 0 1 1 2 3 3 4 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 9: 0 0 1 1 2 2 3 3 4
+DrawDibDraw sweep BLACKONWHITE down 5 to 9: 0 1 1 2 2 3 3 4 4
+DrawDibDraw sweep BLACKONWHITE across 5 to 10: 0 0 1 1 2 2 3 3 4 4
+DrawDibDraw sweep BLACKONWHITE down 5 to 10: 0 0 1 1 2 2 3 3 4 4
+DrawDibDraw sweep BLACKONWHITE across 8 to 1: 0
+DrawDibDraw sweep BLACKONWHITE down 8 to 1: 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 2: 0 4
+DrawDibDraw sweep BLACKONWHITE down 8 to 2: 3 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 3: 0 3 6
+DrawDibDraw sweep BLACKONWHITE down 8 to 3: 1 4 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 4: 0 2 4 6
+DrawDibDraw sweep BLACKONWHITE down 8 to 4: 1 3 5 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 5: 0 2 4 5 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 5: 0 2 3 5 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 6: 0 2 3 4 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 6: 0 1 3 4 5 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 7: 0 2 3 4 5 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 7: 0 1 2 3 4 5 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 8: 0 1 2 3 4 5 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 8: 0 1 2 3 4 5 6 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 9: 0 0 1 2 3 4 5 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 9: 0 1 2 3 4 5 6 7 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 10: 0 0 1 2 3 4 4 5 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 10: 0 1 2 3 3 4 5 6 7 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 11: 0 0 1 2 2 3 4 5 5 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 11: 0 1 2 2 3 4 5 5 6 7 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 12: 0 0 1 2 2 3 4 4 5 6 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 12: 0 1 1 2 3 3 4 5 5 6 7 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 13: 0 0 1 1 2 3 3 4 4 5 6 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 13: 0 1 1 2 3 3 4 4 5 6 6 7 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 14: 0 0 1 1 2 2 3 4 4 5 5 6 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 14: 0 1 1 2 2 3 3 4 5 5 6 6 7 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 15: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 15: 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7
+DrawDibDraw sweep BLACKONWHITE across 8 to 16: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7
+DrawDibDraw sweep BLACKONWHITE down 8 to 16: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7
+DrawDibDraw sweep BLACKONWHITE across 13 to 1: 0
+DrawDibDraw sweep BLACKONWHITE down 13 to 1: c
+DrawDibDraw sweep BLACKONWHITE across 13 to 2: 0 7
+DrawDibDraw sweep BLACKONWHITE down 13 to 2: 5 c
+DrawDibDraw sweep BLACKONWHITE across 13 to 3: 0 5 9
+DrawDibDraw sweep BLACKONWHITE down 13 to 3: 3 7 c
+DrawDibDraw sweep BLACKONWHITE across 13 to 4: 0 4 7 a
+DrawDibDraw sweep BLACKONWHITE down 13 to 4: 2 5 8 c
+DrawDibDraw sweep BLACKONWHITE across 13 to 5: 0 3 6 8 b
+DrawDibDraw sweep BLACKONWHITE down 13 to 5: 1 4 6 9 c
+DrawDibDraw sweep BLACKONWHITE across 13 to 6: 0 3 5 7 9 b
+DrawDibDraw sweep BLACKONWHITE down 13 to 6: 1 3 5 7 9 c
+DrawDibDraw sweep BLACKONWHITE across 13 to 7: 0 2 4 6 8 a c
+DrawDibDraw sweep BLACKONWHITE down 13 to 7: 0 2 4 6 8 a c
+DrawDibDraw sweep BLACKONWHITE across 13 to 8: 0 2 4 5 7 9 a c
+DrawDibDraw sweep BLACKONWHITE down 13 to 8: 0 2 3 5 7 8 a c
+DrawDibDraw sweep BLACKONWHITE across 13 to 9: 0 2 3 5 6 8 9 b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 9: 0 1 3 4 6 7 9 a c
+DrawDibDraw sweep BLACKONWHITE across 13 to 10: 0 2 3 4 6 7 8 a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 10: 0 1 2 4 5 6 8 9 a c
+DrawDibDraw sweep BLACKONWHITE across 13 to 11: 0 2 3 4 5 6 8 9 a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 11: 0 1 2 3 4 6 7 8 9 a c
+DrawDibDraw sweep BLACKONWHITE across 13 to 12: 0 2 3 4 5 6 7 8 9 a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 12: 0 1 2 3 4 5 6 7 8 9 a c
+DrawDibDraw sweep BLACKONWHITE across 13 to 13: 0 1 2 3 4 5 6 7 8 9 a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 13: 0 1 2 3 4 5 6 7 8 9 a b c
+DrawDibDraw sweep BLACKONWHITE across 13 to 14: 0 0 1 2 3 4 5 6 7 8 9 a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 14: 0 1 2 3 4 5 6 7 8 9 a b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 15: 0 0 1 2 3 4 5 6 6 7 8 9 a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 15: 0 1 2 3 4 5 6 6 7 8 9 a b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 16: 0 0 1 2 3 4 4 5 6 7 8 8 9 a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 16: 0 1 2 3 4 4 5 6 7 8 8 9 a b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 17: 0 0 1 2 3 3 4 5 6 6 7 8 9 9 a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 17: 0 1 2 3 3 4 5 6 6 7 8 9 9 a b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 18: 0 0 1 2 2 3 4 5 5 6 7 7 8 9 a a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 18: 0 1 2 2 3 4 5 5 6 7 7 8 9 a a b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 19: 0 0 1 2 2 3 4 4 5 6 6 7 8 8 9 a a b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 19: 0 1 2 2 3 4 4 5 6 6 7 8 8 9 a a b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 20: 0 0 1 1 2 3 3 4 5 5 6 7 7 8 9 9 a b b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 20: 0 1 1 2 3 3 4 5 5 6 7 7 8 9 9 a b b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 21: 0 0 1 1 2 3 3 4 4 5 6 6 7 8 8 9 9 a b b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 21: 0 1 1 2 3 3 4 4 5 6 6 7 8 8 9 9 a b b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 22: 0 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 a a b b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 22: 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 a a b b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 23: 0 0 1 1 2 2 3 3 4 5 5 6 6 7 7 8 9 9 a a b b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 23: 0 1 1 2 2 3 3 4 5 5 6 6 7 7 8 9 9 a a b b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 24: 0 0 1 1 2 2 3 3 4 4 5 5 6 7 7 8 8 9 9 a a b b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 24: 0 1 1 2 2 3 3 4 4 5 5 6 7 7 8 8 9 9 a a b b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 25: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 a a b b c
+DrawDibDraw sweep BLACKONWHITE down 13 to 25: 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 a a b b c c
+DrawDibDraw sweep BLACKONWHITE across 13 to 26: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 a a b b c c
+DrawDibDraw sweep BLACKONWHITE down 13 to 26: 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 a a b b c c
 sweep COLORONCOLOR across 2 to 1: 0
 sweep COLORONCOLOR down 2 to 1: 0
 sweep COLORONCOLOR down top-down 2 to 1: 0
