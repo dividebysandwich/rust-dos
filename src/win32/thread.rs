@@ -799,6 +799,7 @@ pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
     match next_ready(&cpu.bus.win32, None) {
         Some(at) => enter(cpu, at),
+        None if super::dosvm::resume_idle(cpu) => {}
         None if super::dosvm::start_idle(cpu) => {}
         None => cpu.idle = true,
     }

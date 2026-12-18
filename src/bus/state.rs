@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 198;
+const WIN32_VERSION: u16 = 199;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -99,14 +99,15 @@ const WIN32_VERSION: u16 = 198;
 /// 194 lack the DrawDib replay rectangles, 195 lacks the filter graph's
 /// `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`),
 /// 196 has no time at which the desktop comes for a program without a
-/// window (`win32::DESKTOP_SAVED`), and 197 has no DOS programs that wait
-/// to start, `dosvm::DOSVM_WAITING`.
+/// window (`win32::DESKTOP_SAVED`), 197 has no DOS programs that wait
+/// to start, `dosvm::DOSVM_WAITING`, and 198 has no turns of a DOS
+/// program and the Windows threads, `dosvm::DOSVM_TURNS`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 58] = [
+const WIN32_LOADS: [u16; 59] = [
     136,
     137,
     138,
@@ -164,6 +165,7 @@ const WIN32_LOADS: [u16; 58] = [
     194,
     195,
     196,
+    198,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;

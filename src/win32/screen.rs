@@ -261,6 +261,9 @@ pub fn set_mode(cpu: &mut Cpu, width: u32, height: u32, bpp: u32) -> Option<Mode
 /// `set_mode`, the card's modes at `hz` (`card_timing`), as Glide sets
 /// them; the other adapters' at their own rate.
 pub fn set_mode_at(cpu: &mut Cpu, width: u32, height: u32, bpp: u32, hz: u32) -> Option<Mode> {
+    if held_by_dos(cpu) {
+        return None;
+    }
     if is_card(cpu) {
         card_set_mode(cpu, width, height, bpp, hz)?;
         let len = width * bpp / 8 * height;
@@ -277,6 +280,9 @@ pub fn set_mode_at(cpu: &mut Cpu, width: u32, height: u32, bpp: u32, hz: u32) ->
 /// Set the desktop's mode. At 8 bits a pixel the DAC gets the system
 /// palette.
 pub fn set_desktop_mode(cpu: &mut Cpu) {
+    if held_by_dos(cpu) {
+        return;
+    }
     let d = desktop(cpu);
     set_mode(cpu, d.width, d.height, d.bpp);
     if super::version::palette_desktop(cpu) {
@@ -350,8 +356,25 @@ pub fn desktop_size_owner(cpu: &Cpu) -> Option<u32> {
 /// Put the adapter back in text mode (mode 3), as the BIOS sets it: the
 /// card's own modes end.
 pub fn set_text_mode(cpu: &mut Cpu) {
+    if held_by_dos(cpu) {
+        return;
+    }
     // The BIOS's data it writes is reached by its physical address.
     super::dos(cpu, |cpu| crate::interrupts::int10::set_mode(cpu, 3));
+}
+
+/// Whether a DOS program has the screen while the Windows threads have
+/// their turn (`dosvm::windows_turn`): the Windows programs' mode sets
+/// wait for its end, which sets the desktop's mode, and DirectDraw's and
+/// Glide's, again (`dosvm::ended`). The adapter is left as it is, and the
+/// set fails.
+fn held_by_dos(cpu: &mut Cpu) -> bool {
+    if !super::dosvm::windows_turn(&cpu.bus.win32) {
+        return false;
+    }
+    cpu.bus
+        .log_string("[W32] A DOS program has the screen: the mode is set when it ends");
+    true
 }
 
 /// The format of a ToadForce's surfaces at `bpp` bits a pixel.
@@ -579,6 +602,9 @@ pub fn will_read(cpu: &mut Cpu, offset: u32, len: usize) {
 /// for a debugger's look, which changes nothing, and so can't have
 /// the card bring its memory up to date.
 pub fn peek(cpu: &Cpu, offset: u32, data: &mut [u8]) {
+    if super::dosvm::read_screen(&cpu.bus.win32, offset, data) {
+        return;
+    }
     let size = memory_size(cpu) as usize;
     let start = (offset as usize).min(size);
     let end = (start + data.len()).min(size);
@@ -737,6 +763,10 @@ pub fn write_taken(cpu: &mut Cpu, offset: u32, data: &[u8]) {
 }
 
 fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
+    if let Some(copy) = super::dosvm::screen_copy(&mut cpu.bus.win32) {
+        write_copy(copy, offset, data);
+        return;
+    }
     let size = memory_size(cpu) as usize;
     let start = (offset as usize).min(size);
     let end = (start + data.len()).min(size);
@@ -771,6 +801,15 @@ fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
     }
 }
 
+/// `write` into the copy of the desktop's memory that GDI draws into
+/// while a DOS program shows a VESA mode (`dosvm::screen_copy`): what is
+/// past its end goes nowhere.
+fn write_copy(copy: &mut [u8], offset: u32, data: &[u8]) {
+    let start = (offset as usize).min(copy.len());
+    let end = (start + data.len()).min(copy.len());
+    copy[start..end].copy_from_slice(&data[..end - start]);
+}
+
 /// Runs of bytes written into video memory, each as `write` writes it:
 /// run `(offset, len)` takes the next `len` bytes of `data`. The
 /// built-in DirectDraw's blits write their rows this way. A Banshee or
@@ -778,7 +817,7 @@ fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
 /// and queues them behind its 3D drawing, as its 2D engine would, where
 /// a `write` of each would wait for that drawing to be done.
 pub fn write_runs(cpu: &mut Cpu, runs: &[(u32, usize)], data: &[u8]) {
-    if cpu.bus.banshee().is_none() {
+    if cpu.bus.banshee().is_none() || super::dosvm::screen_copy(&mut cpu.bus.win32).is_some() {
         let mut from = 0;
         for &(offset, len) in runs {
             write(cpu, offset, &data[from..from + len]);
