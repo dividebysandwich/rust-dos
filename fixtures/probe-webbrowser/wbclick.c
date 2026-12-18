@@ -3,7 +3,9 @@
  * activation and a navigation, with and without IDocHostUIHandler on the
  * site, every window it makes under the host, and the events of link
  * clicks (WM_LBUTTONDOWN/UP posted to its innermost window) on a link to
- * another file, to "#anchor" on the same page, and with target="_blank".
+ * another file, to "#anchor" on the same page, and with target="_blank",
+ * and on links in a frame, to another file and with target="_blank";
+ * a DWebBrowserEvents (v1) sink beside the v2 sink in the clicks.
  * Writes C:\WBCLICK\WBCLICK.TXT. Built without the C runtime (build.cmd).
  */
 #include "wbcom.h"
@@ -22,6 +24,16 @@ static void make_pages(void)
     write_file(DIR "clicka.htm",
         "<html><head><title>Click A</title></head><body topmargin=0 leftmargin=0>"
         "<a href=\"t2.htm\"><font size=7>LINKLINK</font></a></body></html>");
+    write_file(DIR "clickf.htm",
+        "<html><head><title>Click F</title></head>"
+        "<frameset rows=\"100%,*\" frameborder=\"0\" border=\"0\">"
+        "<frame name=\"Main\" src=\"clicka.htm\" marginwidth=\"0\" marginheight=\"0\">"
+        "<frame src=\"t2.htm\"></frameset></html>");
+    write_file(DIR "clickg.htm",
+        "<html><head><title>Click G</title></head>"
+        "<frameset rows=\"100%,*\" frameborder=\"0\" border=\"0\">"
+        "<frame name=\"Main\" src=\"clickc.htm\" marginwidth=\"0\" marginheight=\"0\">"
+        "<frame src=\"t2.htm\"></frameset></html>");
     write_file(DIR "clickc.htm",
         "<html><head><title>Click C</title></head><body topmargin=0 leftmargin=0>"
         "<a href=\"t2.htm\" target=\"_blank\"><font size=7>LINKLINK</font></a>"
@@ -102,13 +114,48 @@ static int link_box(long *x, long *y, long *w, long *h)
     return ok;
 }
 
+/* The innermost Internet Explorer_Server window with the largest area: a
+   frame's own, in a frameset, and not one of a frame with no height. */
+static HWND g_best;
+static long g_best_area;
+
+static void find_ies(HWND parent)
+{
+    HWND c = GetWindow(parent, GW_CHILD);
+    while (c) {
+        char n[96];
+        RECT r;
+        n[0] = 0;
+        GetClassNameA(c, n, sizeof(n));
+        if (seq(n, "Internet Explorer_Server") && !find_class_rec(c, "Internet Explorer_Server")) {
+            long area;
+            GetWindowRect(c, &r);
+            area = (r.right - r.left) * (r.bottom - r.top);
+            if (!g_best || area > g_best_area) {
+                g_best = c;
+                g_best_area = area;
+            }
+        }
+        find_ies(c);
+        c = GetWindow(c, GW_HWNDNEXT);
+    }
+}
+
+static HWND innermost_ies(HWND parent)
+{
+    g_best = NULL;
+    g_best_area = 0;
+    find_ies(parent);
+    return g_best;
+}
+
 static void click_case(const char *label, HWND host, const WCHAR *page, int new_window)
 {
     long x = 0, y = 0, w = 0, h = 0;
     HWND ies;
     LPARAM pos;
     nav(label, page, 8000);
-    ies = find_class_rec(host, "Internet Explorer_Server");
+    ies = innermost_ies(host);
     if (!ies) {
         /* Another implementation: the innermost window, first child at
            each level. */
@@ -171,6 +218,7 @@ void __stdcall start(void)
     HWND host;
     HostSite site;
     EventSink e2 = {&kSinkVtbl, 1, &kDiidEvents2, "E2"};
+    EventSink e1 = {&kSinkVtbl, 1, &kDiidEvents1, "E1"};
     int pass;
 
     probe_begin(DIR "WBCLICK.TXT", 300000);
@@ -194,10 +242,16 @@ void __stdcall start(void)
             teardown(host);
             continue;
         }
-        /* Item 7: link clicks, in the site without IDocHostUIHandler. */
+        /* Item 7: link clicks, in the site without IDocHostUIHandler,
+           with a v1 sink beside E2. */
+        advise(g_self, &kDiidEvents1, (IUnknown *)&e1, "E1");
         click_case("7a link to another file", host, WDIR L"clicka.htm", 0);
         click_case("7b link to #anchor on the same page", host, WDIR L"clickb.htm", 0);
         click_case("7c link with target=_blank", host, WDIR L"clickc.htm", 1);
+        click_case("7d link in a frame to another file", host, WDIR L"clickf.htm", 0);
+        list_children(host);
+        log_document("7d");
+        click_case("7e link in a frame with target=_blank", host, WDIR L"clickg.htm", 1);
         teardown(host);
     }
     probe_end();

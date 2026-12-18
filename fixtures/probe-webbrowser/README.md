@@ -12,9 +12,14 @@ vt, followed through VT_BYREF, with VT_EMPTY, VT_NULL, a NULL BSTR and
 an empty one told apart), a host window and client site that log what
 the control asks of them, and a watchdog thread that logs any dialog
 box's class, title and number of controls, closes it, and ends the run
-at a deadline. A page's text that the probe didn't write, such as that
-of Windows' error page, is logged as its length in UTF-16 units and the
-FNV-1a hash (32 bits) of those units, each low byte first.
+at a deadline. A text that the probe didn't write, such as that of
+Windows' error page, a status text, a title or a window's caption, is
+logged as `text(N units, fnv1a=XXXXXXXX)`: its length in UTF-16 units
+and the FNV-1a hash (32 bits) of those units, each low byte first.
+"Done", the empty string and the probe's own texts (its pages' titles,
+file names, addresses and paths) are logged as they are; in a text that
+holds one of the probe's addresses, the address is kept in quotes and
+the parts around it are hashed, joined by `+`.
 Out-parameters are preset to 0xCCCCCCCC (0xCCCC for a VARIANT_BOOL or a
 VARIANT's vt), logged as `unwritten` when Windows left them. In the
 logs, `{sync}` marks a call made while the probe was inside a call to
@@ -29,28 +34,39 @@ such as a frame or the document.
   is pumped; pages with and without a `<title>`; a DWebBrowserEvents (v1)
   sink and an IPropertyNotifySink beside the v2 sink; two v2 sinks;
   navNoHistory and GoBack; a frameset, a frame as the target, a target
-  that names no frame, `_blank`, navOpenInNewWindow; an http URL with
-  Headers whose BeforeNavigate2 the sink cancels; fragment jumps, Refresh
-  and Refresh2.
+  that names no frame, `_blank`, navOpenInNewWindow, with the v1 sink
+  advised beside the v2 sink; a frame named `Main` and one with no name,
+  with the targets "main" and "MAIN" (1o); a BeforeNavigate2 sink that
+  cancels and calls Navigate2 with navOpenInNewWindow (1p), and one of a
+  frame that navigates the other frame (1q); an http URL with Headers
+  whose BeforeNavigate2 the sink cancels; fragment jumps, Refresh and
+  Refresh2.
 - `wbclick.c`, log `click-*.txt`: what the control asks of its site and
   calls on it in in-place activation and a navigation, with and without
   IDocHostUIHandler; the windows it makes; link clicks posted to its
   innermost window (a link to a file, to `#anchor`, with
-  `target="_blank"`).
+  `target="_blank"`, and the same two in a frame), with a v1 sink beside
+  the v2 one.
 - `wbfail.c`, log `fail-*.txt`: get_Document before and after a
   navigation; LocationURL for file names with a space and with bytes
   80h, 8Ch, 9Fh and E9h of code page 1252, and a navigation back to it;
   `%C3%A9` against `%E9`; http with no network, online and offline; a
-  file that doesn't exist; GoHome; GoSearch.
+  file that doesn't exist; GoHome; GoSearch; both again with the user's
+  `Start Page` and `Search Page` set to the probe's pages, and deleted
+  (8f, 8g); about:blank on a fresh control and after a page, `mailto:`,
+  `https:` and `ftp:` (10), with the top-level windows that appear.
 - `wbprops.c`, log `props-*.txt`: DllGetVersion with four sizes; the
   registry keys of the two classes and their ProgIDs; every IWebBrowser2
   property get on a control with no site, on an activated one before and
   after a navigation; each put followed by a get; the same through
   IDispatch; QueryInterface for more interfaces; type information;
   IProvideClassInfo2; the connection points; IViewObject::Draw;
-  GetUserType; IPersistStreamInit and IPersistPropertyBag. Each
-  persistence case runs in a child process of the probe, as on Windows
-  98 SE the stream cases end the program with an illegal operation.
+  GetUserType; IPersistStreamInit and IPersistPropertyBag; Invoke of
+  GoBack and GoForward with no history, ClientToWindow, PutProperty,
+  ExecWB with a command that doesn't exist and Quit, with every field of
+  the EXCEPINFO it fills (14). Each persistence case runs in a child
+  process of the probe, as on Windows 98 SE the stream cases end the
+  program with an illegal operation.
 - `wbjs.c`, log `jscript-*.txt`: a page whose script writes the cases
   of `jscript-dates.js`, `String()` of a date, navigator's fields,
   document.title before and after the `<title>` element and
@@ -60,7 +76,10 @@ such as a frame or the document.
 ## Running them
 
 `build.cmd` builds them from an x86 developer command prompt of Visual
-Studio 2019. Each runs on the standard Windows 98 SE machine of
+Studio 2019. `wbprobe.c` uses the C runtime, Windows 98's `msvcrt.dll`,
+and is built with MinGW: `i686-w64-mingw32-gcc -std=c99 -mwindows
+wbprobe.c -o wbprobe.exe -lole32 -loleaut32 -luuid -lshlwapi`. It logs
+Windows' status texts as the others do, and the rest as it is. Each runs on the standard Windows 98 SE machine of
 `tools/guest_probe.py` (no `--set`), and with `--rust-dos` on the
 built-in Windows, for example:
 

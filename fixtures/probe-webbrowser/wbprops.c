@@ -5,8 +5,9 @@
  * of mismatched types and methods by dispid; QueryInterface for more
  * interfaces; type information; IProvideClassInfo(2); the connection
  * points; IViewObject::Draw; GetUserType; IPersistStreamInit and
- * IPersistPropertyBag; DllGetVersion with three sizes; and the control's
- * registry keys. Writes C:\WBPROPS\WBPROPS.TXT. Built without the C
+ * IPersistPropertyBag; DllGetVersion with three sizes; the control's
+ * registry keys; and the EXCEPINFO that Invoke fills for methods that
+ * fail. Writes C:\WBPROPS\WBPROPS.TXT. Built without the C
  * runtime (build.cmd).
  */
 #include "wbcom.h"
@@ -22,7 +23,10 @@ static void g_bstr(const char *n, HRESULT hr, BSTR v)
     LB b;
     lb_init(&b);
     lb_f(&b, "%s get_%s hr=0x%08lX ", P, n, (unsigned long)hr);
-    lb_bstr(&b, v);
+    if (seq(n, "LocationName") || seq(n, "StatusText"))
+        lb_ui_text(&b, v);
+    else
+        lb_bstr(&b, v);
     lb_end(&b);
     free_bstr(v);
 }
@@ -209,7 +213,9 @@ static void disp_getprop(IDispatch *d, const WCHAR *name)
     lb_raw(&b, "10 Invoke GET ", -1);
     lb_wn(&b, name, -1, -1);
     lb_f(&b, " dispid=%ld hr=0x%08lX result ", (long)id, (unsigned long)hr);
+    g_ui_args = id == 210 || id == 404;
     lb_var_value(&b, &r, 0);
+    g_ui_args = 0;
     lb_end(&b);
     if (r.vt != (VARTYPE)0xCCCC)
         VariantClear(&r);
@@ -363,6 +369,112 @@ static void dispatch_part(void)
     v.lVal = 3;
     invoke_method(d, "Refresh2(VT_I4 3)", 105, &v);
     invoke_method(d, "Stop", 106, NULL);
+    d->lpVtbl->Release(d);
+}
+
+/* A BSTR of EXCEPINFO: unwritten, NULL, or its length and hash. */
+static void lb_ei_bstr(LB *b, const char *name, BSTR s)
+{
+    lb_f(b, " %s=", name);
+    if (s == (BSTR)SENT_PTR || !s)
+        lb_bstr(b, s);
+    else
+        lb_hashed(b, s, (int)SysStringLen(s));
+}
+
+static void lb_excepinfo(LB *b, EXCEPINFO *ei)
+{
+    if (ei->wCode == (WORD)0xCCCC)
+        lb_raw(b, " wCode=unwritten", -1);
+    else
+        lb_f(b, " wCode=%u", ei->wCode);
+    lb_ei_bstr(b, "source", ei->bstrSource);
+    lb_ei_bstr(b, "description", ei->bstrDescription);
+    lb_ei_bstr(b, "helpfile", ei->bstrHelpFile);
+    if (ei->dwHelpContext == SENT)
+        lb_raw(b, " helpcontext=unwritten", -1);
+    else
+        lb_f(b, " helpcontext=%lu", ei->dwHelpContext);
+    lb_f(b, " deferred=%s",
+        ei->pfnDeferredFillIn == SENT_PTR ? "unwritten" : (ei->pfnDeferredFillIn ? "set" : "NULL"));
+    if (ei->scode == (SCODE)SENT)
+        lb_raw(b, " scode=unwritten", -1);
+    else
+        lb_f(b, " scode=0x%08lX", (unsigned long)ei->scode);
+}
+
+/* Invoke of a method that fails, with an EXCEPINFO given. */
+static void invoke_excep(IDispatch *d, const char *label, DISPID id, VARIANT *args, UINT n)
+{
+    DISPPARAMS dp;
+    VARIANT r;
+    EXCEPINFO ei;
+    UINT ae = SENT;
+    HRESULT hr;
+    LB b;
+    dp.rgvarg = args;
+    dp.rgdispidNamedArgs = NULL;
+    dp.cArgs = n;
+    dp.cNamedArgs = 0;
+    var_sentinel(&r);
+    memset(&ei, 0xCC, sizeof(ei));
+    hr = d->lpVtbl->Invoke(d, id, &IID_NULL, LOCALE_USER_DEFAULT, DISPATCH_METHOD, &dp, &r,
+        &ei, &ae);
+    lb_init(&b);
+    lb_f(&b, "14 Invoke METHOD %s dispid=%ld hr=0x%08lX argErr=", label, (long)id,
+        (unsigned long)hr);
+    lb_f(&b, ae == SENT ? "unwritten" : "%u", ae);
+    lb_raw(&b, " result ", -1);
+    lb_var_value(&b, &r, 0);
+    lb_end(&b);
+    lb_init(&b);
+    lb_raw(&b, "14   EXCEPINFO", -1);
+    lb_excepinfo(&b, &ei);
+    lb_end(&b);
+    if (ei.pfnDeferredFillIn && ei.pfnDeferredFillIn != SENT_PTR) {
+        HRESULT h2 = ei.pfnDeferredFillIn(&ei);
+        lb_init(&b);
+        lb_f(&b, "14   after pfnDeferredFillIn hr=0x%08lX:", (unsigned long)h2);
+        lb_excepinfo(&b, &ei);
+        lb_end(&b);
+    }
+    pump_for(300);
+}
+
+/* Item 14: GoBack and GoForward with no history, ClientToWindow,
+   PutProperty, ExecWB with a command the control doesn't have, and Quit,
+   through Invoke with an EXCEPINFO. */
+static void excep_part(void)
+{
+    IDispatch *d = NULL;
+    VARIANT a[4];
+    long cx = 100, cy = 100;
+    W->lpVtbl->QueryInterface(W, &IID_IDispatch, (void **)&d);
+    invoke_excep(d, "GoBack", 100, NULL, 0);
+    invoke_excep(d, "GoForward", 101, NULL, 0);
+    /* ClientToWindow(pcx, pcy): rgvarg holds the last argument first. */
+    a[0].vt = VT_BYREF | VT_I4;
+    a[0].plVal = &cy;
+    a[1].vt = VT_BYREF | VT_I4;
+    a[1].plVal = &cx;
+    invoke_excep(d, "ClientToWindow", 301, a, 2);
+    put("14   cx=%ld cy=%ld", cx, cy);
+    /* PutProperty("probe", 1) */
+    a[0].vt = VT_I4;
+    a[0].lVal = 1;
+    a[1].vt = VT_BSTR;
+    a[1].bstrVal = SysAllocString(L"probe");
+    invoke_excep(d, "PutProperty", 302, a, 2);
+    SysFreeString(a[1].bstrVal);
+    /* ExecWB(9999, OLECMDEXECOPT_DODEFAULT, VT_EMPTY, VT_EMPTY) */
+    VariantInit(&a[0]);
+    VariantInit(&a[1]);
+    a[2].vt = VT_I4;
+    a[2].lVal = 0;
+    a[3].vt = VT_I4;
+    a[3].lVal = 9999;
+    invoke_excep(d, "ExecWB(9999)", 502, a, 4);
+    invoke_excep(d, "Quit", 300, NULL, 0);
     d->lpVtbl->Release(d);
 }
 
@@ -934,6 +1046,8 @@ void __stdcall start(void)
     const char *cl = GetCommandLineA();
     const char *arg = cl + slen(cl);
 
+    /* The title of Windows' dialogs about this program is its name. */
+    our_text_a("Wbprops", -1);
     /* The last word of the command line names a child's case. */
     while (arg > cl && arg[-1] == ' ')
         arg--;
@@ -996,6 +1110,7 @@ void __stdcall start(void)
     draw_case(g_self, "11 after navigation");
     misc_part(g_self);
     dispatch_part();
+    excep_part();
     all_puts(host);
     all_gets("10 after the puts");
 

@@ -4,7 +4,9 @@
  * windows and navNoHistory; the full sequence for pages with and without
  * a <title>; the state right after Navigate returns, before any message
  * is pumped; a DWebBrowserEvents (v1) sink and an IPropertyNotifySink
- * beside the v2 sink; two v2 sinks at once; fragment jumps and Refresh.
+ * beside the v2 sink; two v2 sinks at once; fragment jumps and Refresh;
+ * the v1 sink's events of frames and new windows; frame names in mixed
+ * case; and navigations that a BeforeNavigate2 handler starts.
  * Writes C:\WBEV\WBEV.TXT. Built without the C runtime (build.cmd).
  *
  * In the log, {sync} marks a call made while the probe was inside a call
@@ -37,6 +39,10 @@ static void make_pages(void)
     write_file(DIR "histc.htm", "<html><head><title>C</title></head><body>C</body></html>");
     write_file(DIR "left.htm", "<html><head><title>Left</title></head><body>L</body></html>");
     write_file(DIR "right.htm", "<html><head><title>Right</title></head><body>R</body></html>");
+    write_file(DIR "framesn.htm",
+        "<html><head><title>Named</title></head>"
+        "<frameset cols=\"50%,50%\"><frame name=\"Main\" src=\"left.htm\">"
+        "<frame src=\"right.htm\"></frameset></html>");
     /* A long page with an anchor far below the first screen. */
     n += wsprintfA(big + n, "<html><head><title>Long</title></head><body><p>top</p>");
     for (i = 0; i < 120; i++)
@@ -81,6 +87,52 @@ static void call_and_wait(const char *label, HRESULT hr, DWORD ms)
     log_state("after:");
 }
 
+static int g_hook_armed;
+
+/* 1p: the handler cancels the navigation and opens its own in a new
+   window. */
+static void hook_new_window(DISPPARAMS *dp)
+{
+    VARIANT *c = &dp->rgvarg[0];
+    VARIANT u, f, e;
+    HRESULT hr;
+    if (!g_hook_armed)
+        return;
+    g_hook_armed = 0;
+    if (c->vt == (VT_BYREF | VT_BOOL))
+        *c->pboolVal = VARIANT_TRUE;
+    put("  (handler: set Cancel=TRUE; calls Navigate2 page2.htm navOpenInNewWindow)");
+    u.vt = VT_BSTR;
+    u.bstrVal = SysAllocString(WDIR L"page2.htm");
+    f.vt = VT_I4;
+    f.lVal = 1;
+    VariantInit(&e);
+    hr = g_wb->lpVtbl->Navigate2(g_wb, &u, &f, &e, &e, &e);
+    SysFreeString(u.bstrVal);
+    put("  (handler: Navigate2 returned hr=0x%08lX; the handler returns)", (unsigned long)hr);
+}
+
+/* 1q: the handler of a frame's BeforeNavigate2 navigates another frame. */
+static void hook_frame(DISPPARAMS *dp)
+{
+    VARIANT t, e;
+    BSTR u;
+    HRESULT hr;
+    (void)dp;
+    if (!g_hook_armed)
+        return;
+    g_hook_armed = 0;
+    put("  (handler: calls Navigate page2.htm, TargetFrameName \"right\")");
+    u = SysAllocString(WDIR L"page2.htm");
+    t.vt = VT_BSTR;
+    t.bstrVal = SysAllocString(L"right");
+    VariantInit(&e);
+    hr = g_wb->lpVtbl->Navigate(g_wb, u, &e, &t, &e, &e);
+    SysFreeString(u);
+    SysFreeString(t.bstrVal);
+    put("  (handler: Navigate returned hr=0x%08lX; the handler returns)", (unsigned long)hr);
+}
+
 static void new_window_case(const char *label, const WCHAR *url, VARIANT *flags,
     VARIANT *target, int cancel)
 {
@@ -107,7 +159,7 @@ void __stdcall start(void)
     VARIANT e, flags, target, post, hdrs, missing;
     HRESULT hr;
 
-    probe_begin(DIR "WBEV.TXT", 300000);
+    probe_begin(DIR "WBEV.TXT", 420000);
     OleInitialize(NULL);
     make_pages();
     VariantInit(&e);
@@ -196,7 +248,8 @@ void __stdcall start(void)
         &flags, &target, &post, &hdrs, 8000);
     SysFreeString(target.bstrVal);
 
-    /* Item 1: target frames. */
+    /* Item 1: target frames, with a v1 sink beside E2 up to 1q. */
+    c1 = advise(g_self, &kDiidEvents1, (IUnknown *)&e1, "E1");
     nav("1h frameset", WDIR L"frames.htm", 8000);
     target.vt = VT_BSTR;
     target.bstrVal = SysAllocString(L"right");
@@ -222,6 +275,37 @@ void __stdcall start(void)
     flags.lVal = 1; /* navOpenInNewWindow */
     new_window_case("1m Flags=1 navOpenInNewWindow", WDIR L"page2.htm", &flags, &e, 0);
     log_state("1m state:");
+
+    /* Frame names: "Main" in mixed case, and a frame with no name. */
+    nav("1o frameset with a frame \"Main\" and one with no name", WDIR L"framesn.htm", 8000);
+    target.vt = VT_BSTR;
+    target.bstrVal = SysAllocString(L"main");
+    new_window_case("1o TargetFrameName \"main\"", WDIR L"page2.htm", &e, &target, 0);
+    log_state("1o state:");
+    SysFreeString(target.bstrVal);
+    target.bstrVal = SysAllocString(L"MAIN");
+    new_window_case("1o TargetFrameName \"MAIN\"", WDIR L"page3.htm", &e, &target, 0);
+    log_state("1o state:");
+    SysFreeString(target.bstrVal);
+
+    /* Navigations that a BeforeNavigate2 handler starts. */
+    nav("1p plain page", WDIR L"plain.htm", 8000);
+    g_before_hook = hook_new_window;
+    g_hook_armed = 1;
+    new_window_case("1p the handler cancels and calls Navigate2 navOpenInNewWindow",
+        WDIR L"page3.htm", &e, &e, 0);
+    g_before_hook = NULL;
+    log_state("1p state:");
+    nav("1q frameset", WDIR L"frames.htm", 8000);
+    g_before_hook = hook_frame;
+    g_hook_armed = 1;
+    target.bstrVal = SysAllocString(L"left");
+    nav_full("1q Navigate page3.htm to frame \"left\"; the handler navigates \"right\"",
+        WDIR L"page3.htm", &e, &target, &e, &e, 8000);
+    SysFreeString(target.bstrVal);
+    g_before_hook = NULL;
+    log_document("1q");
+    unadvise(g_self, &kDiidEvents1, c1, "E1");
 
     /* Item 1: an http URL with Flags and Headers; BeforeNavigate2 is
        cancelled, as the machine has no network. */
