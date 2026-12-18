@@ -325,6 +325,74 @@ void start(void)
             r = RegQueryValueA(bad, 0, name, (LONG *)&n);
             put("bad RegQueryValueA: r=%ld\r\n", r);
         }
+        {
+            /* Round 4: the unset default on other keys, a handle closed
+               with no other open of its key, RegQueryValueA, a set empty
+               string in no room, and SHGetValueA's errors without a
+               subkey. */
+            HKEY kf = 0, kv = 0, kc = 0, ko = 0;
+            char name[64];
+            LONG n;
+            DWORD i;
+            RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\SHGVProbe\\Bare", 0, 0, 0,
+                            KEY_ALL_ACCESS, 0, &kf, 0);
+            query_a("bare key default", kf, 0, 16);
+            query_n("bare key default room 0", kf, 0, 0, 0);
+            RegCreateKeyExA(kf, "Child", 0, 0, 0, KEY_ALL_ACCESS, 0, &kc, 0);
+            RegCloseKey(kc);
+            query_a("key with a subkey default", kf, "", 16);
+            RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\SHGVProbe\\Gone", 0, 0, 0,
+                            KEY_ALL_ACCESS, 0, &kv, 0);
+            RegSetValueExA(kv, "", 0, REG_SZ, (const BYTE *)"d", 2);
+            r = RegDeleteValueA(kv, "");
+            put("RegDeleteValueA default: r=%ld\r\n", r);
+            query_a("default deleted", kv, 0, 16);
+            query_a("HKCU default", HKEY_CURRENT_USER, 0, 16);
+            n = sizeof name;
+            for (i = 0; i < sizeof name; i++)
+                name[i] = 'x';
+            r = RegQueryValueA(kf, 0, name, &n);
+            put("RegQueryValueA unset room 64: r=%ld size=%ld buf=%02x%02x\r\n", r, n,
+                (unsigned char)name[0], (unsigned char)name[1]);
+            n = 0;
+            r = RegQueryValueA(kf, 0, name, &n);
+            put("RegQueryValueA unset room 0: r=%ld size=%ld\r\n", r, n);
+            n = 0;
+            r = RegQueryValueA(kf, 0, 0, &n);
+            put("RegQueryValueA unset no buffer: r=%ld size=%ld\r\n", r, n);
+            r = RegQueryInfoKeyA(kf, 0, 0, 0, 0, 0, 0, &i, 0, 0, 0, 0);
+            put("RegQueryInfoKeyA bare values: r=%ld n=%lu\r\n", r, i);
+            get_a(ga, "bare key default", kf, 0, 0, 16, 0);
+            get_a(ga, "bare key default room 0", kf, 0, 0, 0, 0);
+            RegCloseKey(kv);
+            RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\SHGVProbe", 0, KEY_READ, &ko);
+            query_n("empty room 0", ko, "empty", 0, 0);
+            RegCloseKey(ko);
+            /* A handle whose key nothing else holds open. */
+            r = RegCloseKey(kf);
+            put("RegCloseKey Bare: r=%ld\r\n", r);
+            query_a("Bare after close", kf, 0, 16);
+            r = RegCloseKey(kf);
+            put("RegCloseKey Bare again: r=%ld\r\n", r);
+            /* SHGetValueA's errors with no subkey, and a subkey on a
+               deleted key; a last error other than 1234 first. */
+            get_a(ga, "bad hkey no subkey", (HKEY)0x1234, 0, "sz", 16, 0);
+            get_a(ga, "NULL key no subkey", 0, "", "sz", 16, 0);
+            RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\SHGVProbe\\Del2", 0, 0, 0,
+                            KEY_ALL_ACCESS, 0, &kv, 0);
+            RegDeleteKeyA(HKEY_CURRENT_USER, "Software\\SHGVProbe\\Del2");
+            get_a(ga, "deleted key subkey", kv, "x", "v", 16, 0);
+            get_a(ga, "deleted key NULL", kv, 0, "v", 16, 0);
+            RegCloseKey(kv);
+            {
+                unsigned char b[8];
+                DWORD t = 0xAAAA, sz = 0;
+                SetLastError(777);
+                r = ga(HKEY_CURRENT_USER, "Software\\SHGVProbe", "e0", &t, b, &sz);
+                put("A e0 room 0 after 777: r=%ld type=%lx size=%lu err=%lu\r\n", r, t, sz,
+                    GetLastError());
+            }
+        }
     }
     if (gw) {
         get_w(gw, "sz", HKEY_CURRENT_USER, L"Software\\SHGVProbe", L"sz", 16, 0);
@@ -341,7 +409,8 @@ void start(void)
                                               "abc",        "%WINDIR%%WINDIR%", "50%",
                                               "a%SHGVS%b%SHGVS%", "%NOVAR%WINDIR%",
                                               "a%%b", "5%0x", "%WINDIR%%WINDIR%x",
-                                              "%SHGVE%x"};
+                                              "%SHGVE%x", "\"%1\" %WINDIR%", "% %WINDIR%",
+                                              "%a b%WINDIR%", "%A=B%WINDIR%", "%a\\b%WINDIR%"};
         unsigned char buf[64];
         char h[200];
         DWORD i, j, r, room, need;

@@ -30,11 +30,17 @@ call. The cases:
   and not set (by NULL and by "", with and without room), a value that
   isn't there, a key deleted under its handle and the NULL key;
 - a key handle that isn't one given to each registry function, one key
-  opened twice, and a handle closed twice.
+  opened twice, and a handle closed twice, both while another open of
+  its key holds it and when none does;
+- the unset default value of a key with no values, of one with only a
+  subkey, of one whose default was deleted, and of HKCU, through
+  RegQueryValueExA, RegQueryValueA and SHGetValueA, with and without
+  room, and SHGetValueA's errors with and without a subkey.
 
 Then ExpandEnvironmentStringsA, on strings with variables, text before,
 between and after them, a variable that isn't there, "%%" and a '%'
-without a second, with text after it too, with every size of buffer
+without a second, with text after it too, names with a space, '=', a
+quote or a backslash between two '%', with every size of buffer
 from 0 to one more than the expansion needs. The probe sets SHGVE to
 "" for a variable with an empty value, but Windows 98 SE removes it
 instead, as the SHGVE line shows.

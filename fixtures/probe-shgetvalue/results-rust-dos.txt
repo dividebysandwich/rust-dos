@@ -109,6 +109,27 @@ bad RegEnumValueA: r=1010
 bad RegQueryInfoKeyA: r=1010
 bad RegFlushKey: r=1010
 bad RegQueryValueA: r=1010
+Q bare key default: r=0 type=1 size=1 err=1234 buf=007878787878787878787878787878787878
+Q bare key default room 0: r=0 type=1 size=1 err=1234 buf=7878
+Q key with a subkey default: r=0 type=1 size=1 err=1234 buf=007878787878787878787878787878787878
+RegDeleteValueA default: r=0
+Q default deleted: r=0 type=1 size=1 err=1234 buf=007878787878787878787878787878787878
+Q HKCU default: r=0 type=1 size=1 err=1234 buf=007878787878787878787878787878787878
+RegQueryValueA unset room 64: r=0 size=1 buf=0078
+RegQueryValueA unset room 0: r=0 size=1
+RegQueryValueA unset no buffer: r=0 size=1
+RegQueryInfoKeyA bare values: r=0 n=0
+A bare key default: r=0 type=1 size=1 err=1234 buf=000078787878787878787878787878787878
+A bare key default room 0: r=0 type=1 size=1 err=1234 buf=7878
+Q empty room 0: r=234 type=1 size=1 err=1234 buf=7878
+RegCloseKey Bare: r=0
+Q Bare after close: r=1010 type=0 size=16 err=1234 buf=787878787878787878787878787878787878
+RegCloseKey Bare again: r=1010
+A bad hkey no subkey: r=1010 type=0 size=16 err=1234 buf=787878787878787878787878787878787878
+A NULL key no subkey: r=0 type=aaaa size=0 err=1234 buf=787878787878787878787878787878787878
+A deleted key subkey: r=1018 type=aaaa size=0 err=1234 buf=787878787878787878787878787878787878
+A deleted key NULL: r=1018 type=0 size=16 err=1234 buf=787878787878787878787878787878787878
+A e0 room 0 after 777: r=777 type=1 size=1 err=777
 ExpandEnvironmentStringsA "%WINDIR%\x" room 0: r=13 err=1234 buf=787878787878787878787878787878
 ExpandEnvironmentStringsA "%WINDIR%\x" room 1: r=13 err=1234 buf=787878787878787878787878787878
 ExpandEnvironmentStringsA "%WINDIR%\x" room 2: r=13 err=1234 buf=787878787878787878787878787878
@@ -261,4 +282,78 @@ ExpandEnvironmentStringsA "%SHGVE%x" room 7: r=9 err=203 buf=7878787878787878787
 ExpandEnvironmentStringsA "%SHGVE%x" room 8: r=9 err=203 buf=2553484756452578787878
 ExpandEnvironmentStringsA "%SHGVE%x" room 9: r=9 err=203 buf=2553484756452578007878
 ExpandEnvironmentStringsA "%SHGVE%x" room 10: r=9 err=203 buf=2553484756452578007878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 0: r=14 err=203 buf=78787878787878787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 1: r=14 err=203 buf=78787878787878787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 2: r=14 err=203 buf=22787878787878787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 3: r=14 err=203 buf=22787878787878787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 4: r=14 err=203 buf=22787878787878787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 5: r=14 err=203 buf=22787878787878787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 6: r=14 err=203 buf=22787878787878787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 7: r=14 err=203 buf=22253122202578787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 8: r=14 err=203 buf=22253122202578787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 9: r=14 err=203 buf=22253122202578787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 10: r=14 err=203 buf=22253122202578787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 11: r=14 err=203 buf=22253122202578787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 12: r=14 err=203 buf=22253122202578787878787878787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 13: r=14 err=203 buf=22253122202557494e44495278787878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 14: r=14 err=203 buf=22253122202557494e44495225007878
+ExpandEnvironmentStringsA ""%1" %WINDIR%" room 15: r=14 err=203 buf=22253122202557494e44495225007878
+ExpandEnvironmentStringsA "% %WINDIR%" room 0: r=11 err=203 buf=78787878787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 1: r=11 err=203 buf=78787878787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 2: r=11 err=203 buf=78787878787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 3: r=11 err=203 buf=78787878787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 4: r=11 err=203 buf=25202578787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 5: r=11 err=203 buf=25202578787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 6: r=11 err=203 buf=25202578787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 7: r=11 err=203 buf=25202578787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 8: r=11 err=203 buf=25202578787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 9: r=11 err=203 buf=25202578787878787878787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 10: r=11 err=203 buf=25202557494e44495278787878
+ExpandEnvironmentStringsA "% %WINDIR%" room 11: r=11 err=203 buf=25202557494e44495225007878
+ExpandEnvironmentStringsA "% %WINDIR%" room 12: r=11 err=203 buf=25202557494e44495225007878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 0: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 1: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 2: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 3: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 4: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 5: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 6: r=13 err=203 buf=256120622578787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 7: r=13 err=203 buf=256120622578787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 8: r=13 err=203 buf=256120622578787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 9: r=13 err=203 buf=256120622578787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 10: r=13 err=203 buf=256120622578787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 11: r=13 err=203 buf=256120622578787878787878787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 12: r=13 err=203 buf=256120622557494e44495278787878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 13: r=13 err=203 buf=256120622557494e44495225007878
+ExpandEnvironmentStringsA "%a b%WINDIR%" room 14: r=13 err=203 buf=256120622557494e44495225007878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 0: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 1: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 2: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 3: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 4: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 5: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 6: r=13 err=203 buf=25413d422578787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 7: r=13 err=203 buf=25413d422578787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 8: r=13 err=203 buf=25413d422578787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 9: r=13 err=203 buf=25413d422578787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 10: r=13 err=203 buf=25413d422578787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 11: r=13 err=203 buf=25413d422578787878787878787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 12: r=13 err=203 buf=25413d422557494e44495278787878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 13: r=13 err=203 buf=25413d422557494e44495225007878
+ExpandEnvironmentStringsA "%A=B%WINDIR%" room 14: r=13 err=203 buf=25413d422557494e44495225007878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 0: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 1: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 2: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 3: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 4: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 5: r=13 err=203 buf=787878787878787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 6: r=13 err=203 buf=25615c622578787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 7: r=13 err=203 buf=25615c622578787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 8: r=13 err=203 buf=25615c622578787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 9: r=13 err=203 buf=25615c622578787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 10: r=13 err=203 buf=25615c622578787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 11: r=13 err=203 buf=25615c622578787878787878787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 12: r=13 err=203 buf=25615c622557494e44495278787878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 13: r=13 err=203 buf=25615c622557494e44495225007878
+ExpandEnvironmentStringsA "%a\b%WINDIR%" room 14: r=13 err=203 buf=25615c622557494e44495225007878
 done

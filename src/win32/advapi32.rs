@@ -168,7 +168,6 @@ const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 const ERROR_MORE_DATA: u32 = 234;
-const ERROR_KEY_DELETED: u32 = 1018;
 const ERROR_NO_MORE_ITEMS: u32 = 259;
 const ERROR_BADKEY: u32 = 1010;
 
@@ -366,10 +365,11 @@ fn create_key(cpu: &mut Cpu, hkey: u32, sub: u32, phk: u32, disposition: u32) ->
 }
 
 /// RegCloseKey. The predefined keys don't close. The registry is saved
-/// if it changed, as `registry::save` says. A handle that was never one
-/// gives ERROR_BADKEY, as on Windows 98 SE (`fixtures/probe-shgetvalue`).
-/// One closed already gives ERROR_SUCCESS: Windows 98 SE's second close
-/// in the probe does, and Wine's registry test says Windows 95 does.
+/// if it changed, as `registry::save` says. A handle that isn't open,
+/// closed already or never one, gives ERROR_BADKEY, as on Windows 98 SE
+/// (`fixtures/probe-shgetvalue`). Windows 98 SE gives one key opened
+/// twice the same handle, so a second close succeeds while another open
+/// holds it (#4497); Wine's registry test meets that at registry.c:1206.
 pub(crate) fn reg_close_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hkey = args[0];
     if hkey == 0 {
@@ -379,13 +379,8 @@ pub(crate) fn reg_close_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(ERROR_SUCCESS);
     }
     let id = pid(cpu);
-    let registry = registry::get(cpu);
-    if !registry.close(hkey, id) {
-        return Some(if registry.was_given_out(hkey) {
-            ERROR_SUCCESS
-        } else {
-            ERROR_BADKEY
-        });
+    if !registry::get(cpu).close(hkey, id) {
+        return Some(ERROR_BADKEY);
     }
     registry::save(cpu);
     Some(ERROR_SUCCESS)
@@ -419,7 +414,9 @@ fn give_data(cpu: &mut Cpu, value: &[u8], kind: u32, at: (u32, u32, u32)) -> Opt
 
 /// RegQueryValueA: the default value of the subkey `args[1]` of the key
 /// `args[0]` (or of that key, with no subkey), as RegQueryValueExA gives
-/// it, an empty string when it has none.
+/// it, an empty string when it has none, which a buffer of 0 bytes gets
+/// as ERROR_SUCCESS and the size 1, as on Windows 98 SE
+/// (`fixtures/probe-shgetvalue`).
 pub(crate) fn reg_query_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hkey, sub, data, size] = args else {
         unreachable!()
@@ -433,7 +430,13 @@ pub(crate) fn reg_query_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(ERROR_INVALID_PARAMETER);
     }
     let value = registry::get(cpu).value(key, "").map(|v| v.data.clone());
-    let value = value.unwrap_or_else(|| vec![0]);
+    let Some(value) = value else {
+        if data == 0 || read_32(cpu, size)? == 0 {
+            write_32(cpu, size, 1);
+            return Some(ERROR_SUCCESS);
+        }
+        return give_data(cpu, &[0], REG_SZ, (0, data, size));
+    };
     give_data(cpu, &value, REG_SZ, (0, data, size))
 }
 
@@ -505,9 +508,10 @@ fn unset_default_without_room(cpu: &mut Cpu, ptype: u32, size: u32) -> u32 {
 /// same value, for each type and for a value that isn't there, with
 /// these differences:
 ///
-/// - When the key can't be opened, its error, with 0 for the size and
-///   the type as it was. A handle of a deleted key gives its error as
-///   RegQueryValueExA does, with the type 0 and the size as it was.
+/// - When the key can't be opened, its error. With a subkey, 0 for the
+///   size and the type as it was; without one, as RegQueryValueExA gives
+///   it, the type 0 and the size as it was, except for the NULL key,
+///   which gives ERROR_SUCCESS with the size 0 and the type as it was.
 /// - A REG_SZ string gets a zero after its data when the buffer has room
 ///   for one, which the size leaves out: "abc" in 16 bytes is "abc", 0,
 ///   0 with the size 4.
@@ -533,7 +537,11 @@ pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let key = match open(cpu, hkey) {
         Ok(key) => key,
-        Err(code) if code == ERROR_KEY_DELETED && path.is_empty() => {
+        Err(_) if hkey == 0 && path.is_empty() => {
+            write_32(cpu, size, 0);
+            return Some(ERROR_SUCCESS);
+        }
+        Err(code) if path.is_empty() => {
             write_32(cpu, ptype, 0);
             return Some(code);
         }
