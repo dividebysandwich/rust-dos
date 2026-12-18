@@ -1164,7 +1164,8 @@ fn set_bits(
         let hpal = gdi(cpu).dc(hdc).map_or(0, |d| d.attrs.palette);
         super::palette::DeviceMap::new(cpu, hpal)
     });
-    let mut xlat = draw::Translate::new(&src, map, 0, 0, 1).onto(&src, &dst);
+    let mut xlat = draw::Translate::new(&src, &dst, map, 0, 0, 1);
+    let rare = xlat.is_rare();
     let mono = MonoRule::of(&info, dc::device_depth(cpu));
     // RLE codes into a section of white and then black go to those colours;
     // any other table gets entry 1 for white (gaps.c).
@@ -1187,7 +1188,11 @@ fn set_bits(
             } else if dst.mono || (dst.bpp == 1 && (src.bpp > 8 || rle)) {
                 (mono.white(src.color_of(v), v, x) != inverted) as u32
             } else {
-                xlat.get(&src, v, x, &dst)
+                if rare {
+                    xlat.get_rare(&src, v, x, &dst)
+                } else {
+                    xlat.get(&src, v, &dst)
+                }
             };
             dst.put(x, row, nv);
         }

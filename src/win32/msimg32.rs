@@ -352,8 +352,8 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(map) if ddc.kind != dc::MEMORY => Some(map.on_screen(cpu)),
         map => map,
     };
-    let mut xlat = Translate::kept(cpu, &src.surface, map, src.bk_color, text, bk)
-        .onto(&src.surface, &c.surface);
+    let mut xlat = Translate::kept(cpu, &src.surface, &c.surface, map, src.bk_color, text, bk);
+    let rare = xlat.is_rare();
     let (ox, oy) = c.origin;
     let (sx0, sy0, sx1, sy1) = src.rect;
     let area = Rect::new(r.0, r.1, r.2, r.3).offset(ox, oy);
@@ -369,7 +369,11 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if src.surface.color_of(v) & 0xFF_FFFF == transparent {
                     continue;
                 }
-                let out = xlat.get(&src.surface, v, sx, &c.surface);
+                let out = if rare {
+                    xlat.get_rare(&src.surface, v, sx, &c.surface)
+                } else {
+                    xlat.get(&src.surface, v, &c.surface)
+                };
                 c.surface.put(px, py, out);
             }
         }

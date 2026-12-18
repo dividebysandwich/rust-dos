@@ -1221,6 +1221,87 @@ fn set_di_bits_errors_and_marks_are_windows() {
     assert!(misses.is_empty(), "{}", misses.join("\n"));
 }
 
+/// BitBlt, StretchBlt and TransparentBlt take 5:6:5 bits into 8-, 4- and
+/// 1-bit DIB sections as SetDIBits does, which the tests above hold to
+/// Windows 98 SE: through the inverse table, and into 1 bit by the
+/// source's column. Each has a loop of its own for these
+/// (`Translate::get_rare`), and a blit that took the common one would
+/// put the nearest colors, or the wrong column's rule.
+#[test]
+fn blits_take_deep_colors_into_sections_as_set_di_bits_does() {
+    const W: u32 = 64;
+    let tables: [Vec<u32>; 3] = [
+        (0..256u32).map(|k| (k * 37 % 256) << 16 | (k * 91 % 256) << 8 | (k * 173 % 256)).collect(),
+        (0..16u32).map(|k| (k * 79 % 256) << 16 | (k * 23 % 256) << 8 | (k * 151 % 256)).collect(),
+        vec![0, 0xFF_FFFF],
+    ];
+    for depth in [DesktopDepth::Palette, DesktopDepth::TrueColor24] {
+        let (mut cpu, screen) = gaps_machine(depth);
+        let memory = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+        let other = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+        // The source: a 16-bit section of 5:6:5 masks, one row of colors
+        // from all over the cube.
+        let header = [40, W, 1, 1 | 16 << 16, 3, 0, 0, 0, 0, 0];
+        for (i, word) in header.into_iter().chain(MASKS_565).enumerate() {
+            cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+        }
+        let out = INFO - 4;
+        let from = bitmap::create_dib_section(&mut cpu, &[screen, INFO, 0, out, 0, 0]).unwrap();
+        let at = cpu.bus.guest_read_32(out);
+        let mut seed = 0x1234_5678u32;
+        let mut row = Vec::new();
+        for x in 0..W {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let v = (seed >> 8) as u16;
+            cpu.bus.guest_write_16(at + 2 * x, v);
+            row.extend(v.to_le_bytes());
+        }
+        cpu.bus.guest_write_bytes(BITS, &row);
+        dc::select_object(&mut cpu, &[other, from]);
+        for table in &tables {
+            let bpp = match table.len() {
+                2 => 1,
+                16 => 4,
+                _ => 8,
+            };
+            let into = BITS + 0x10_0000;
+            let entries = |cpu: &mut Cpu, n: u32| -> Vec<u32> {
+                (0..n)
+                    .map(|x| {
+                        let byte = cpu.bus.guest_read_8(into + x * bpp / 8);
+                        u32::from(match bpp {
+                            8 => byte,
+                            4 => byte >> (4 - x % 2 * 4) & 15,
+                            _ => byte >> (7 - x % 8) & 1,
+                        })
+                    })
+                    .collect()
+            };
+            let image = section_of(&mut cpu, bpp, table, W, 1, into);
+            bitmap::set_di_bits(&mut cpu, &[screen, image, 0, 1, BITS, INFO, 0]);
+            let want = entries(&mut cpu, W);
+            dc::select_object(&mut cpu, &[memory, image]);
+            for name in ["BitBlt", "TransparentBlt"] {
+                section_of(&mut cpu, bpp, table, W, 1, into);
+                if name == "BitBlt" {
+                    draw::bit_blt(&mut cpu, &[memory, 0, 0, W, 1, other, 0, 0, 0x00CC_0020]);
+                } else {
+                    let args = [memory, 0, 0, W, 1, other, 0, 0, W, 1, 0x0003_0201];
+                    crate::win32::msimg32::transparent_blt(&mut cpu, &args);
+                }
+                assert_eq!(entries(&mut cpu, W), want, "{depth:?} {bpp} bits by {name}");
+            }
+            // Twice as wide: each source pixel goes on two.
+            let image = section_of(&mut cpu, bpp, table, 2 * W, 1, into);
+            dc::select_object(&mut cpu, &[memory, image]);
+            let args = [memory, 0, 0, 2 * W, 1, other, 0, 0, W, 1, 0x00CC_0020];
+            draw::stretch_blt(&mut cpu, &args);
+            let doubled: Vec<u32> = want.iter().flat_map(|&e| [e, e]).collect();
+            assert_eq!(entries(&mut cpu, 2 * W), doubled, "{depth:?} {bpp} bits by StretchBlt");
+        }
+    }
+}
+
 /// RLE codes and 5:6:5 bits go into 1-bit DIB sections as Windows 98 SE
 /// put them: the codes by the rule of a monochrome bitmap whatever the
 /// section's colors, the bits by their column in the source in a BitBlt.
