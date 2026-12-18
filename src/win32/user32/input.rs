@@ -2314,11 +2314,16 @@ fn other_thread_in_front(cpu: &Cpu) -> bool {
 /// unowned windows so, whether they are made visible or shown with
 /// ShowWindow, while a window that the foreground queue owns comes in
 /// front (fixtures/probe-thread-msgbox). A newly started program's
-/// windows come in front all the same.
+/// windows come in front all the same, as does any window while the
+/// foreground queue has no active window and none on its way, which
+/// `may_take_foreground` lets any thread take.
 pub(super) fn shown_behind(cpu: &Cpu, hwnd: u32) -> bool {
     let state = &cpu.bus.win32.user;
+    let foreground = state.input.foreground;
+    let in_front = state.foreground_window() != 0 || activation_pending(state, foreground);
     state.window_queue(hwnd) == current_queue(cpu)
         && other_thread_in_front(cpu)
+        && in_front
         && launcher_foreground(cpu, hwnd) == 0
 }
 

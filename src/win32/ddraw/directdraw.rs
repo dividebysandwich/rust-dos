@@ -688,12 +688,20 @@ fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         FOCUS_ACTIVE if t.var(DEVICE_TURNS) < 2 => {
             // The probe's focus window was the foreground one; what
-            // Windows does when it isn't hasn't been probed (#4216).
+            // Windows does when it isn't, or when the device window is
+            // another thread's, hasn't been probed (#4216). Another
+            // thread's device window, which the focus window owns, would
+            // take the foreground from it (`launcher_foreground`), and the
+            // turn back couldn't activate a window of another queue.
             let device = t.var(DEVICE_HWND);
             let focus = ddraw(cpu, id).map_or(0, |d| d.focus);
             let user = &cpu.bus.win32.user;
             let top = user.top_level(focus);
-            if focus == 0 || !user.is_window(device) || user.foreground_window() != top {
+            if focus == 0
+                || !user.is_window(device)
+                || user.foreground_window() != top
+                || user.window_queue(device) != user.window_queue(top)
+            {
                 return Next::Done(DD_OK);
             }
             Next::call(
