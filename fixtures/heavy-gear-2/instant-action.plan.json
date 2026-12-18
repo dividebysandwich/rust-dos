@@ -32,8 +32,8 @@
    "window": "hidden",
    "toadforce_gl": true,
    "renderer": [
-    "video.adapter",
-    "svga_toadforce"
+    "video.toadforce.renderer",
+    "OpenGL"
    ],
    "audio_peak": true,
    "answers": {

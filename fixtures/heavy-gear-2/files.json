@@ -2,7 +2,13 @@
  "args": {
   "game": {
    "Program Files/Activision/Heavy Gear 2/HEAVY GEAR 2.EXE": "19d62dbf30bd2679260cbcc55c29eb26",
-   "Program Files/Activision/Heavy Gear 2/BINDINGS.DEF": "8ca1360aa6ca1602f505f6cf8a13a755"
+   "Program Files/Activision/Heavy Gear 2/BINDINGS.DEF": "8ca1360aa6ca1602f505f6cf8a13a755",
+   "Program Files/Activision/Heavy Gear 2/SHELL.DLL": "3df87b7136d93d5fdc342c935037336c",
+   "Program Files/Activision/Heavy Gear 2/HG2SIM.DLL": "df3f03d9934917bdedb0b68727dd9bdc",
+   "Program Files/Activision/Heavy Gear 2/EARMUSF.EXE": "95168831de81a687b5bc9b3e310cf1b5",
+   "REGISTRY.REG": "32b86ba6a729980c88a9ccc86878652e",
+   "WINDOWS/config.ear": "ce9b315074be31b0f56c13e9477a1912",
+   "Program Files/Activision/Heavy Gear 2/INSTANTA.SGM": null
   },
   "disc": {
    ".": "538d5bb5ebbf1d571108023d037b8dc0",

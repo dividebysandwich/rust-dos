@@ -4,13 +4,21 @@
 
 Activision's Heavy Gear II of 1999, from its CD, with no patch: none
 was found on the disc, in its readme or in the patches bucket. The
-setup was the CD's, a Maximum install to `C:\Program Files\Activision\
-Heavy Gear 2` for "Greater than PII 300", without its DirectX Media 6.0
-step. `files.json` gives the XXH3-128 of the program, its
-`BINDINGS.DEF`, the cue sheet and each track.
+setup was the CD's, a Maximum install to
+`C:\Program Files\Activision\Heavy Gear 2` for "Greater than PII 300",
+without its DirectX Media 6.0 step. `HEAVY GEAR 2.EXE` is an 18 KB
+loader: the menus' `sscanf` calls and the key bindings are in
+`SHELL.DLL` and `HG2SIM.DLL`, and the game starts `EARMUSF.EXE`.
+`files.json` gives the XXH3-128 of those four programs, of
+`BINDINGS.DEF` and the install's `REGISTRY.REG`, of the cue sheet and of
+each track.
 
 - `--arg game=DIR` is the folder that is C: in the machine, with the
-  install under `Program Files` and the install's `REGISTRY.REG`.
+  install under `Program Files` and the install's `REGISTRY.REG`, as
+  the setup left it, before the game's first start. The game counts its
+  starts in `WINDOWS\config.ear` and writes `INSTANTA.SGM` when Instant
+  Action launches, so `files.json` gives the setup's `config.ear` and
+  refuses a folder with an `INSTANTA.SGM`.
 - `--arg disc=FILE` is the CD's cue sheet, which is D:. The game plays
   its films and music from it. run.py refuses a cue sheet with a
   subchannel file beside it: give it a folder that holds the sheet and
@@ -35,17 +43,20 @@ step. `files.json` gives the XXH3-128 of the program, its
   left corner, then by the button's place from there, with 200 ms
   between the events.
 - **Setups:** `voodoo3.conf` and `toadforce.conf`, the built-in
-  Windows 98 SE with `svga_voodoo3` or `svga_toadforce` (checked at
-  every stop by `video.adapter`), `pentium_ii`, 128 MB, the folder as
-  C: with an overlay. 150000 cycles, from 1999-06-01 12:00:00, with
-  `audio_peak`.
+  Windows 98 SE with an 800x600 desktop, `pentium_ii`, 128 MB, the
+  folder as C: with an overlay. `voodoo3` has `svga_voodoo3`, which the
+  plan checks at every stop by `video.adapter`. `toadforce` has
+  `svga_toadforce`, drawing with OpenGL, which the plan checks at every
+  stop by `video.toadforce.renderer`. 150000 cycles, from 1999-06-01
+  12:00:00, with `audio_peak`.
 - **What it shows:** the list of terrains, which the game splits into
   lines with `sscanf(p, "%[^\r\n" "\0" "]%n", ...)` (#4515): Old
   Carlsbad, Karaq Wastes, Ice Arena and so on. Then that the keys
   found by their DirectInput names work (#4514): keypad 8 walks the
-  gear forward, and Escape opens the mission menu. A build without
-  those fixes shows "Old Carlsbad", "d Carlsbad", "Carlsbad" in the
-  list, the gear doesn't move, and Escape does nothing.
+  gear forward, and Escape opens the mission menu. The scene needs the
+  fixes of #4516 and #4520. A build without them shows "Old Carlsbad",
+  "d Carlsbad", "Carlsbad" in the list, the gear doesn't move, and
+  Escape does nothing.
 
 ### Results
 
