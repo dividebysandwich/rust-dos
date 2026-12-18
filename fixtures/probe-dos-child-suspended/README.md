@@ -341,6 +341,12 @@ and `dswt.com`, `--run 'C:\DSP\DOSTURN.EXE'` and `--log
 The logs are `results-turn-win98se-86box.txt` and
 `results-turn-rust-dos-main.txt` (main at 774accb3b).
 
+`results-turn-rust-dos-branch.txt` is the same probe on the built-in
+Windows 98 SE of the change that adds the turns (#4475, at 17650b871):
+in T and S the thread runs a median 20.0 ms and is stopped a median
+100.0 ms; a Sleep(10) in U takes a median 20.0 ms (13.8 to 20.0 ms);
+and in W the DOS program finds GO.TXT and ends with 2Ah at 550 ms.
+
 On Windows 98 SE:
 
 - About 300 ms in, the foreground window has the class `tty` (WinOldAp's)
