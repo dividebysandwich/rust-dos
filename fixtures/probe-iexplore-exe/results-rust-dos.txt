@@ -1,0 +1,30 @@
+RegOpenKeyExA(HKLM, "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\iexplore.exe") = 0
+  "" type 1 size 34 "C:\PROGRA~1\INTERN~1\iexplore.exe"
+  "Path" type 1 size 22 "C:\PROGRA~1\INTERN~1;"
+  RegEnumValueA(2) = 259
+App Paths default = "C:\PROGRA~1\INTERN~1\iexplore.exe"
+GetFileAttributesA("C:\PROGRA~1\INTERN~1\iexplore.exe") = 00000020
+  GetFileVersionInfoSizeA = 588, error 0
+  file 5.0.2614.3500 product 5.0.2614.3500
+  flags mask 0000003F flags 00000000 os 00040004 type 00000001 subtype 00000000
+  translation 0409 04B0
+  ProductName: none
+GetFileAttributesA("C:\Program Files\Internet Explorer") = 00000010
+GetShortPathNameA = 20 "C:\PROGRA~1\INTERN~1"
+GetFileAttributesA("C:\Program Files\Internet Explorer\IEXPLORE.EXE") = 00000020
+  GetFileVersionInfoSizeA = 588, error 0
+  file 5.0.2614.3500 product 5.0.2614.3500
+  flags mask 0000003F flags 00000000 os 00040004 type 00000001 subtype 00000000
+  translation 0409 04B0
+GetFileAttributesA(Plugins) = 00000010
+SearchPathA(NULL, "IEXPLORE.EXE") = 0
+CreateProcessA("<App Paths default> C:\IEPROBE\PAGE.HTM") = 1, error 0
+  ended, exit code 00000000
+  browser windows: 0
+  after WM_CLOSE: ended, exit code 00000000
+ShellExecuteExA("IEXPLORE.EXE", page) = 0, error 2, hInstApp 2, hProcess null
+  no process handle
+  browser windows: 0
+RegOpenKeyExA(HKCR, "CLSID\{05589FA1-C356-11CE-BF01-00AA0055595A}") = 2
+RegOpenKeyExA(HKCR, "CLSID\{05589FA1-C356-11CE-BF01-00AA0055595A}\InprocServer32") = 2
+done

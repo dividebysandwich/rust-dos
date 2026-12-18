@@ -450,6 +450,16 @@ const SHDOCVW_SEED: &str = r#"REGEDIT4
 @="{8856F961-340A-11D0-A96B-00C04FD705A2}"
 "#;
 
+/// The App Paths key of Internet Explorer's program (iexplore.rs), with
+/// the values and in the order Windows 98 SE has them
+/// (`fixtures/probe-iexplore-exe`). Setups find the browser through it.
+const IEXPLORE_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\App Paths\IEXPLORE.EXE]
+@="C:\\PROGRA~1\\INTERN~1\\iexplore.exe"
+"Path"="C:\\PROGRA~1\\INTERN~1;"
+"#;
+
 /// Internet Explorer's key, where programs read `Version` to find out
 /// whether Internet Explorer 4 or later is installed: Das Geheimnis der
 /// Ringe's quiz doesn't start without it (#4193).
@@ -599,6 +609,7 @@ impl Registry {
         if version.is_98() {
             registry.import(MSXML_SEED);
             registry.import(SHDOCVW_SEED);
+            registry.import(IEXPLORE_SEED);
         }
         if let Some(text) = text {
             registry.import(text);
