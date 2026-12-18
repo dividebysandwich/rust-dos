@@ -26,7 +26,7 @@ use crate::cpu::Cpu;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// The W32 save-state version that first saves `Process::shdocvw`.
-pub(super) const SAVED: u16 = 197;
+pub(super) const SAVED: u16 = 199;
 
 pub(super) static DLL: Dll = Dll {
     name: "SHDOCVW.DLL",

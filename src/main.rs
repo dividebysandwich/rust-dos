@@ -2652,7 +2652,7 @@ fn main() -> Result<ExitCode, String> {
         ui.set_zoom(rust_dos::config_ui::zoom(frame_size, scale, settings.ui_scale));
         let mut composed_rows = 0..0;
         if !still {
-            screen.track_overlays(settings.shader == video::shader::Shader::Xbrz);
+            screen.track_overlays(settings.upscaler != video::shader::Upscaler::None);
             // Restore the affected base and overlay rows. A monochrome
             // monitor shows the cursors in its phosphor's colour, but not
             // the settings window.
@@ -2849,7 +2849,7 @@ fn main() -> Result<ExitCode, String> {
                 (voodoo_gl || toadforce_gl).then_some(&cached_frame),
                 ui.layer(),
                 composed_rows,
-                (settings.shader == video::shader::Shader::Xbrz).then_some(&cached_frame),
+                (settings.upscaler != video::shader::Upscaler::None).then_some(&cached_frame),
             )?;
             last_screen_key = Some(screen_key);
             if det.is_none() && voodoo_gl {

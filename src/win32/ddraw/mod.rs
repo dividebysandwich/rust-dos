@@ -60,8 +60,16 @@ use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use stamp::Stamped;
 use crate::cpu::Cpu;
 
-pub use display::owns_display;
+pub use display::{after_dos_program, owns_display};
+pub(crate) use surface::video_memory_to_change;
 pub use directdraw::activate_step;
+
+/// Whether the DirectDraw object `id` gave the screen up as its window
+/// lost the activation, and hasn't had it back
+/// (`directdraw::DirectDraw::deactivated`).
+pub fn deactivated(cpu: &mut Cpu, id: u32) -> bool {
+    directdraw::ddraw(cpu, id).is_some_and(|d| *d.deactivated)
+}
 
 pub static DLL: Dll = Dll {
     name: "DDRAW.DLL",
@@ -896,6 +904,7 @@ pub const DDERR_OUTOFVIDEOMEMORY: u32 = dderr(380);
 pub const DDERR_SURFACEALREADYATTACHED: u32 = dderr(410);
 pub const DDERR_SURFACEBUSY: u32 = dderr(430);
 pub const DDERR_SURFACELOST: u32 = dderr(450);
+pub const DDERR_SURFACENOTATTACHED: u32 = dderr(460);
 pub const DDERR_UNSUPPORTED: u32 = com::E_NOTIMPL;
 pub const DDERR_VERTICALBLANKINPROGRESS: u32 = dderr(537);
 pub const DDERR_INVALIDDIRECTDRAWGUID: u32 = dderr(561);

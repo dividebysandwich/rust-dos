@@ -1,0 +1,562 @@
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+target 00000000
+CreateDevice 00000000
+IDirect3DDevice2 of it 00000000
+CreateViewport 00000000
+SetCurrentViewport 00000000
+GetCaps 00000000: raster 001445A1, filters 0303033F, texture 0000008F
+MIPMAPLODBIAS 00000000
+-- formats alike, into complex levels
+565 and 565 into 565, 4 levels into 4 complex, palettes on 0 and 0, bytes from 11: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 2 29 7 17
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 1111 1111 1111 1111
+  drawn, TEXTUREMIN 4, 00000000: 1111 1111 1111 1111
+  drawn, TEXTUREMIN 6, 00000000: 1111 1111 1111 1111
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 1111 1111 1111 1111
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 1111 1111 1111 1111
+  after Load, dwords of each level in 16448 KB of the card's memory: 9282 1565 391 113
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 1111
+  level 1  drawn, TEXTUREMIN 1, 00000000: 1111
+  level 2  drawn, TEXTUREMIN 1, 00000000: 1111
+  level 3  drawn, TEXTUREMIN 1, 00000000: 1111
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 1111 1111 1111 1111
+1555 and 1555 into 1555, 4 levels into 4 complex, palettes on 0 and 0, bytes from 15: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 3 58 6 12
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2A15 2A15 2A15 2A15
+  drawn, TEXTUREMIN 4, 00000000: 2A15 2A15 2A15 2A15
+  drawn, TEXTUREMIN 6, 00000000: 2A15 2A15 2A15 2A15
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 2A15 2A15 2A15 2A15
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 2A15 2A15 2A15 2A15
+  after Load, dwords of each level in 16448 KB of the card's memory: 6147 1594 390 108
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 2A15
+  level 1  drawn, TEXTUREMIN 1, 00000000: 2A15
+  level 2  drawn, TEXTUREMIN 1, 00000000: 2A15
+  level 3  drawn, TEXTUREMIN 1, 00000000: 2A15
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2A15 2A15 2A15 2A15
+4444 and 4444 into 4444, 4 levels into 4 complex, palettes on 0 and 0, bytes from 19: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 21 3 15
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 9893 9893 9893 9893
+  drawn, TEXTUREMIN 4, 00000000: 9893 9893 9893 9893
+  drawn, TEXTUREMIN 6, 00000000: 9893 9893 9893 9893
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 9893 9893 9893 9893
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 9893 9893 9893 9893
+  after Load, dwords of each level in 16448 KB of the card's memory: 4592 1045 259 79
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 9893
+  level 1  drawn, TEXTUREMIN 1, 00000000: 9893
+  level 2  drawn, TEXTUREMIN 1, 00000000: 9893
+  level 3  drawn, TEXTUREMIN 1, 00000000: 9893
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 9893 9893 9893 9893
+565 and 565 into 565, 4 levels into 2 complex, palettes on 0 and 0, bytes from 1D: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 22
+  Load 887600FF
+  drawn, TEXTUREMIN 3, 00000000: 1D1D 1D1D
+  drawn, TEXTUREMIN 4, 00000000: 1D1D 1D1D
+  drawn, TEXTUREMIN 6, 00000000: 1D1D 1D1D
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 1D1D 1D1D
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 1D1D 1D1D
+  after Load, dwords of each level in 16448 KB of the card's memory: 6912 1046
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 1D1D
+  level 1  drawn, TEXTUREMIN 1, 00000000: 1D1D
+  Load back into system memory 80004001,  first bytes: 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 1D1D 1D1D
+565 and 565 into 565, 2 levels into 4 complex, palettes on 0 and 0, bytes from 21: 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 15 4 17 3
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2121 2121 2121 2121
+  drawn, TEXTUREMIN 4, 00000000: 2121 2121 2121 2121
+  drawn, TEXTUREMIN 6, 00000000: 2121 2121 2121 2121
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 2121 2121 2121 2121
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 2121 2121 2121 2121
+  after Load, dwords of each level in 16448 KB of the card's memory: 7247 1028 16 2
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 2121
+  level 1  drawn, TEXTUREMIN 1, 00000000: 2121
+  level 2  drawn, TEXTUREMIN 1, 00000000: 2121
+  level 3  drawn, TEXTUREMIN 1, 00000000: 2121
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2121 2121 2121 2121
+P8 and P8 into P8, 4 levels into 4 complex, palettes on 4 and 1, bytes from 25: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 19 4 20 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2124 2124 2124 2124
+  drawn, TEXTUREMIN 4, 00000000: 2124 2124 2124 2124
+  drawn, TEXTUREMIN 6, 00000000: 2124 2124 2124 2124
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 2124 2124 2124 2124
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 2124 2124 2124 2124
+  after Load, dwords of each level in 16448 KB of the card's memory: 2067 516 148 32
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 2124
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2124 2124 2124 2124
+P8 and P8 into P8, 4 levels into 4 complex, palettes on 1 and 1, bytes from 29: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 23 2 28 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2945 2945 2945 2945
+  drawn, TEXTUREMIN 4, 00000000: 2945 2945 2945 2945
+  drawn, TEXTUREMIN 6, 00000000: 2945 2945 2945 2945
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 2945 2945 2945 2945
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 2945 2945 2945 2945
+  after Load, dwords of each level in 16448 KB of the card's memory: 2071 514 156 32
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 2945
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2945 2945 2945 2945
+P8 and P8 into P8, 4 levels into 4 complex, palettes on 0 and 1, bytes from 2D: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 20 12 29 8
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: E71C E71C E71C E71C
+  drawn, TEXTUREMIN 4, 00000000: E71C E71C E71C E71C
+  drawn, TEXTUREMIN 6, 00000000: E71C E71C E71C E71C
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: E71C E71C E71C E71C
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: E71C E71C E71C E71C
+  after Load, dwords of each level in 16448 KB of the card's memory: 2068 524 157 40
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: E71C
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: E71C E71C E71C E71C
+P8 and P8 into P8, 4 levels into 4 complex, palettes on 4 and 4, bytes from 31: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 28 0 26 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 3186 3186 3186 3186
+  drawn, TEXTUREMIN 4, 00000000: 3186 3186 3186 3186
+  drawn, TEXTUREMIN 6, 00000000: 3186 3186 3186 3186
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 3186 3186 3186 3186
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 3186 3186 3186 3186
+  after Load, dwords of each level in 16448 KB of the card's memory: 2076 512 154 32
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 3186
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 3186 3186 3186 3186
+P8 and P8 into P8, 4 levels into 4 complex, palettes on 4 and 0, bytes from 35: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 36 0 44 0
+  Load 8876023C
+P8 and P8 into P8, 4 levels into 3 complex, palettes on 4 and 1, bytes from 39: 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 50 0 48
+  Load 887600FF
+  drawn, TEXTUREMIN 3, 00000000: 39C7 39C7 39C7
+  drawn, TEXTUREMIN 4, 00000000: 39C7 39C7 39C7
+  drawn, TEXTUREMIN 6, 00000000: 39C7 39C7 39C7
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 39C7 39C7 39C7
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 39C7 39C7 39C7
+  after Load, dwords of each level in 16448 KB of the card's memory: 2098 512 176
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 39C7
+  Load back into system memory 80004001,  first bytes: 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 39C7 39C7 39C7
+-- formats alike, into attached levels
+565 and 565 into 565, 4 levels into 4 attached, palettes on 0 and 0, bytes from 3D: 00000000 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 21 0 10 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 3D3D 3D3D 3D3D 3D3D
+  drawn, TEXTUREMIN 4, 00000000: 3D3D 3D3D 3D3D 3D3D
+  drawn, TEXTUREMIN 6, 00000000: 3D3D 3D3D 3D3D 3D3D
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 3D3D 3D3D 3D3D 3D3D
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 3D3D 3D3D 3D3D 3D3D
+  after Load, dwords of each level in 16448 KB of the card's memory: 7232 1024 256 64
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 3D3D
+  level 1  drawn, TEXTUREMIN 1, 00000000: 3E3E
+  level 2  drawn, TEXTUREMIN 1, 00000000: 3F3F
+  level 3  drawn, TEXTUREMIN 1, 00000000: 4040
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 3D3D 3D3D 3D3D 3D3D
+1555 and 1555 into 1555, 4 levels into 4 attached, palettes on 0 and 0, bytes from 41: 00000000 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 8281 8281 8281 8281
+  drawn, TEXTUREMIN 4, 00000000: 8281 8281 8281 8281
+  drawn, TEXTUREMIN 6, 00000000: 8281 8281 8281 8281
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 8281 8281 8281 8281
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 8281 8281 8281 8281
+  after Load, dwords of each level in 16448 KB of the card's memory: 4096 1024 256 64
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 8281
+  level 1  drawn, TEXTUREMIN 1, 00000000: 84A2
+  level 2  drawn, TEXTUREMIN 1, 00000000: 86A3
+  level 3  drawn, TEXTUREMIN 1, 00000000: 8884
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 8281 8281 8281 8281
+4444 and 4444 into 4444, 4 levels into 4 attached, palettes on 0 and 0, bytes from 45: 00000000 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 522A 522A 522A 522A
+  drawn, TEXTUREMIN 4, 00000000: 522A 522A 522A 522A
+  drawn, TEXTUREMIN 6, 00000000: 522A 522A 522A 522A
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 522A 522A 522A 522A
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 522A 522A 522A 522A
+  after Load, dwords of each level in 16448 KB of the card's memory: 4096 1024 256 64
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 522A
+  level 1  drawn, TEXTUREMIN 1, 00000000: 622C
+  level 2  drawn, TEXTUREMIN 1, 00000000: 722E
+  level 3  drawn, TEXTUREMIN 1, 00000000: 8A31
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 522A 522A 522A 522A
+565 and 565 into 565, 4 levels into 2 attached, palettes on 0 and 0, bytes from 49: 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0
+  Load 887600FF
+  drawn, TEXTUREMIN 3, 00000000: 4949 4949
+  drawn, TEXTUREMIN 4, 00000000: 4949 4949
+  drawn, TEXTUREMIN 6, 00000000: 4949 4949
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 4949 4949
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 4949 4949
+  after Load, dwords of each level in 16448 KB of the card's memory: 6912 1024
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 4949
+  level 1  drawn, TEXTUREMIN 1, 00000000: 4A4A
+  Load back into system memory 80004001,  first bytes: 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 4949 4949
+565 and 565 into 565, 2 levels into 4 attached, palettes on 0 and 0, bytes from 4D: 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 4D4D 4D4D 4D4D 4D4D
+  drawn, TEXTUREMIN 4, 00000000: 4D4D 4D4D 4D4D 4D4D
+  drawn, TEXTUREMIN 6, 00000000: 4D4D 4D4D 4D4D 4D4D
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 4D4D 4D4D 4D4D 4D4D
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 4D4D 4D4D 4D4D 4D4D
+  after Load, dwords of each level in 16448 KB of the card's memory: 7232 1024 0 0
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 4D4D
+  level 1  drawn, TEXTUREMIN 1, 00000000: 4E4E
+  level 2  drawn, TEXTUREMIN 1, 00000000: 4747
+  level 3  drawn, TEXTUREMIN 1, 00000000: 4848
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 4D4D 4D4D 4D4D 4D4D
+P8 and P8 into P8, 4 levels into 4 attached, palettes on 4 and 1, bytes from 51: 00000000 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 528A 528A 528A 528A
+  drawn, TEXTUREMIN 4, 00000000: 528A 528A 528A 528A
+  drawn, TEXTUREMIN 6, 00000000: 528A 528A 528A 528A
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 528A 528A 528A 528A
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 528A 528A 528A 528A
+  after Load, dwords of each level in 16448 KB of the card's memory: 2048 512 128 32
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 528A
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 528A 528A 528A 528A
+P8 and P8 into P8, 4 levels into 4 attached, palettes on 1 and 1, bytes from 55: 00000000 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 52AA 52AA 52AA 52AA
+  drawn, TEXTUREMIN 4, 00000000: 52AA 52AA 52AA 52AA
+  drawn, TEXTUREMIN 6, 00000000: 52AA 52AA 52AA 52AA
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 52AA 52AA 52AA 52AA
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 52AA 52AA 52AA 52AA
+  after Load, dwords of each level in 16448 KB of the card's memory: 2048 512 128 32
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 52AA
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 52AA 52AA 52AA 52AA
+P8 and P8 into P8, 4 levels into 4 attached, palettes on 0 and 1, bytes from 59: 00000000 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: BDF7 BDF7 BDF7 BDF7
+  drawn, TEXTUREMIN 4, 00000000: BDF7 BDF7 BDF7 BDF7
+  drawn, TEXTUREMIN 6, 00000000: BDF7 BDF7 BDF7 BDF7
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: BDF7 BDF7 BDF7 BDF7
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: BDF7 BDF7 BDF7 BDF7
+  after Load, dwords of each level in 16448 KB of the card's memory: 2048 512 128 32
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: BDF7
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: BDF7 BDF7 BDF7 BDF7
+P8 and P8 into P8, 4 levels into 4 attached, palettes on 4 and 4, bytes from 5D: 00000000 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0 0
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 5AEB 5AEB 5AEB 5AEB
+  drawn, TEXTUREMIN 4, 00000000: 5AEB 5AEB 5AEB 5AEB
+  drawn, TEXTUREMIN 6, 00000000: 5AEB 5AEB 5AEB 5AEB
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 5AEB 5AEB 5AEB 5AEB
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 5AEB 5AEB 5AEB 5AEB
+  after Load, dwords of each level in 16448 KB of the card's memory: 2048 512 128 32
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 5AEB
+  Load back into system memory 80004001,  first bytes: 00 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 5AEB 5AEB 5AEB 5AEB
+P8 and P8 into P8, 4 levels into 4 attached, palettes on 4 and 0, bytes from 61: 00000000 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0 0
+  Load 8876023C
+P8 and P8 into P8, 4 levels into 3 attached, palettes on 4 and 1, bytes from 65: 00000000 00000000 00000000 00000000 00000000
+  before Load, dwords of each level in 16448 KB of the card's memory: 0 0 0
+  Load 887600FF
+  drawn, TEXTUREMIN 3, 00000000: 632C 632C 632C
+  drawn, TEXTUREMIN 4, 00000000: 632C 632C 632C
+  drawn, TEXTUREMIN 6, 00000000: 632C 632C 632C
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 632C 632C 632C
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 632C 632C 632C
+  after Load, dwords of each level in 16448 KB of the card's memory: 2048 512 128
+  each level as a texture of its own:
+  level 0  drawn, TEXTUREMIN 1, 00000000: 632C
+  Load back into system memory 80004001,  first bytes: 00 00 00
+  stage states 00000000
+  drawn, TEXTUREMIN 3, 00000000: 632C 632C 632C
+-- other formats than the destination's
+565 and 4444 into 565, 2 levels into 2 complex, palettes on 0 and 0, bytes from 69: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 6969 6969
+  drawn, TEXTUREMIN 4, 00000000: 6969 6969
+  drawn, TEXTUREMIN 6, 00000000: 6969 6969
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 6969 6969
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 6969 6969
+4444 and 4444 into 565, 2 levels into 2 complex, palettes on 0 and 0, bytes from 6D: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 6D6D 6D6D
+  drawn, TEXTUREMIN 4, 00000000: 6D6D 6D6D
+  drawn, TEXTUREMIN 6, 00000000: 6D6D 6D6D
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 6D6D 6D6D
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 6D6D 6D6D
+1555 and 1555 into 565, 2 levels into 2 complex, palettes on 0 and 0, bytes from 71: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 7171 7171
+  drawn, TEXTUREMIN 4, 00000000: 7171 7171
+  drawn, TEXTUREMIN 6, 00000000: 7171 7171
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 7171 7171
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 7171 7171
+565 and 565 into 1555, 2 levels into 2 complex, palettes on 0 and 0, bytes from 75: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: EAD5 EAD5
+  drawn, TEXTUREMIN 4, 00000000: EAD5 EAD5
+  drawn, TEXTUREMIN 6, 00000000: EAD5 EAD5
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: EAD5 EAD5
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: EAD5 EAD5
+555 and 555 into 1555, 2 levels into 2 complex, palettes on 0 and 0, bytes from 79: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: F2D9 F2D9
+  drawn, TEXTUREMIN 4, 00000000: F2D9 F2D9
+  drawn, TEXTUREMIN 6, 00000000: F2D9 F2D9
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: F2D9 F2D9
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: F2D9 F2D9
+1555 and 555 into 1555, 2 levels into 2 complex, palettes on 0 and 0, bytes from 7D: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: FADD FADD
+  drawn, TEXTUREMIN 4, 00000000: FADD FADD
+  drawn, TEXTUREMIN 6, 00000000: FADD FADD
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: FADD FADD
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: FADD FADD
+4444 and 4444 into 1555, 2 levels into 2 complex, palettes on 0 and 0, bytes from 81: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 0301 0301
+  drawn, TEXTUREMIN 4, 00000000: 0301 0301
+  drawn, TEXTUREMIN 6, 00000000: 0301 0301
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 0301 0301
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 0301 0301
+565 and 565 into 4444, 2 levels into 2 complex, palettes on 0 and 0, bytes from 85: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 544A 544A
+  drawn, TEXTUREMIN 4, 00000000: 544A 544A
+  drawn, TEXTUREMIN 6, 00000000: 544A 544A
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 544A 544A
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 544A 544A
+1555 and 1555 into 4444, 2 levels into 2 complex, palettes on 0 and 0, bytes from 89: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 9C53 9C53
+  drawn, TEXTUREMIN 4, 00000000: 9C53 9C53
+  drawn, TEXTUREMIN 6, 00000000: 9C53 9C53
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 9C53 9C53
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 9C53 9C53
+8888 and 8888 into 565, 2 levels into 2 complex, palettes on 0 and 0, bytes from 8D: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 8D8D 8D8D
+  drawn, TEXTUREMIN 4, 00000000: 8D8D 8D8D
+  drawn, TEXTUREMIN 6, 00000000: 8D8D 8D8D
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 8D8D 8D8D
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 8D8D 8D8D
+8888 and 8888 into 1555, 2 levels into 2 complex, palettes on 0 and 0, bytes from 91: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 2311 2311
+  drawn, TEXTUREMIN 4, 00000000: 2311 2311
+  drawn, TEXTUREMIN 6, 00000000: 2311 2311
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 2311 2311
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 2311 2311
+8888 and 8888 into 4444, 2 levels into 2 complex, palettes on 0 and 0, bytes from 95: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 54CA 54CA
+  drawn, TEXTUREMIN 4, 00000000: 54CA 54CA
+  drawn, TEXTUREMIN 6, 00000000: 54CA 54CA
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 54CA 54CA
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 54CA 54CA
+888 and 888 into 565, 2 levels into 2 complex, palettes on 0 and 0, bytes from 99: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 9999 9999
+  drawn, TEXTUREMIN 4, 00000000: 9999 9999
+  drawn, TEXTUREMIN 6, 00000000: 9999 9999
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 9999 9999
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 9999 9999
+P8 and 565 into 565, 2 levels into 2 complex, palettes on 0 and 0, bytes from 9D: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 9D9D 9D9D
+  drawn, TEXTUREMIN 4, 00000000: 9D9D 9D9D
+  drawn, TEXTUREMIN 6, 00000000: 9D9D 9D9D
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 9D9D 9D9D
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 9D9D 9D9D
+565 and P8 into 565, 2 levels into 2 complex, palettes on 0 and 0, bytes from A1: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: A1A1 A1A1
+  drawn, TEXTUREMIN 4, 00000000: A1A1 A1A1
+  drawn, TEXTUREMIN 6, 00000000: A1A1 A1A1
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: A1A1 A1A1
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: A1A1 A1A1
+P8 and P8 into 565, 2 levels into 2 complex, palettes on 2 and 0, bytes from A5: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: A5A5 A5A5
+  drawn, TEXTUREMIN 4, 00000000: A5A5 A5A5
+  drawn, TEXTUREMIN 6, 00000000: A5A5 A5A5
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: A5A5 A5A5
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: A5A5 A5A5
+P8 and 565 into P8, 2 levels into 2 complex, palettes on 1 and 1, bytes from A9: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: AD55 AD55
+  drawn, TEXTUREMIN 4, 00000000: AD55 AD55
+  drawn, TEXTUREMIN 6, 00000000: AD55 AD55
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: AD55 AD55
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: AD55 AD55
+565 and 565 into P8, 2 levels into 2 complex, palettes on 0 and 1, bytes from AD: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 3, 00000000: 630C 630C
+  drawn, TEXTUREMIN 4, 00000000: 630C 630C
+  drawn, TEXTUREMIN 6, 00000000: 630C 630C
+  MIPMAPLODBIAS 1:
+  drawn, TEXTUREMIN 3, 00000000: 630C 630C
+  TEXTUREMAPBLEND COPY:
+  drawn, TEXTUREMIN 3, 00000000: 630C 630C
+-- the source's bytes, at 0,0 1,0 2,0 3,0 16,0 31,0 32,0 63,0 0,1 1,1 0,2 0,63 31,63 32,63 63,63
+565 into 565: pitch 128, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  pixels 0100 0302 0504 0706 2120 3F3E 4140 7F7E 0605 0807 0B0A 3C3B 7A79 7C7B BAB9
+4444 into 565: pitch 128, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  pixels 0100 0302 0504 0706 2120 3F3E 4140 7F7E 0605 0807 0B0A 3C3B 7A79 7C7B BAB9
+P8 into 565: pitch 64, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: A6A5
+  pixels 0100 0302 0504 0706 2120 3F3E 0605 4443 0605 0807 0B0A 3C3B 7A79 DF3D 0000
+888 into 565: pitch 256, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  pixels 0100 0302 0504 0706 2120 3F3E 4140 7F7E 0605 0807 0B0A 3C3B 7A79 7C7B BAB9
+8888 into 565: pitch 256, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  pixels 0100 0302 0504 0706 2120 3F3E 4140 7F7E 0605 0807 0B0A 3C3B 7A79 7C7B BAB9
+P8 into P8: pitch 64, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: C618
+  pixels 0000 0000 0000 0000 1082 18E3 2104 39E7 0020 0020 0841 39C7 5ACB 5ACB 7BCF
+565 into P8: pitch 128, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: C618
+  pixels 0000 0000 0000 0000 1082 18E3 2104 39E7 0020 0020 0841 39C7 5ACB 5ACB 7BCF
+8888 into P8: pitch 256, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: C618
+  pixels 0000 0000 0000 0000 1082 18E3 2104 39E7 0020 0020 0841 39C7 5ACB 5ACB 7BCF
+565 into 888: pitch 128, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  pixels 0100 0302 0504 0706 2120 3F3E 4140 7F7E 0605 0807 0B0A 3C3B 7A79 7C7B BAB9
+565 into 8888: pitch 128, Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  pixels 0100 0302 0504 0706 2120 3F3E 4140 7F7E 0605 0807 0B0A 3C3B 7A79 7C7B BAB9
+CreateSurface DXT1 caps 00405000 887601FE
+565 into DXT1: Load 80004005
+DXT1 into 565: pitch 2048, Load 88760037
+done

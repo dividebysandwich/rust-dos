@@ -42,10 +42,10 @@ pub fn current(cpu: &Cpu) -> WindowsVersion {
 /// The version the next program sees: the setting while no program
 /// runs, else the version the running ones see.
 pub fn shown(win32: &super::Win32) -> WindowsVersion {
-    if win32.processes.is_empty() {
-        win32.version
-    } else {
+    if win32.active() {
         win32.os
+    } else {
+        win32.version
     }
 }
 

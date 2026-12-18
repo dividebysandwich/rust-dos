@@ -1,0 +1,124 @@
+70000 bytes:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+70000 bytes:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 65536 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
+1400000 bytes of Rich Text:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 65536 characters: "Bold text  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
+70000 bytes, a name with a blank in quotes:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big one - WordPad", in front
+    Edit, 65536 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
+70000 bytes, a name with a blank and no quotes:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big one - WordPad", in front
+    Edit, 65536 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
+70000 bytes, named without .TXT:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 65536 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
+the largest file that opens, of lines of 48 letters: 59778
+that many bytes:
+  Notepad "Big - Notepad", in front
+    Edit, 59778 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad runs
+the largest file that opens, of lines of 0 letters: 22626
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of lines of 2 letters: 35202
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of lines of 6 letters: 46050
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of lines of 8 letters: 47938
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of lines of 18 letters: 54946
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of lines of 23 letters: 55938
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of lines of 98 letters: 62006
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of lines of 198 letters: 63258
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of lines of 498 letters: 64262
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+the largest file that opens, of one line: 64394
+a byte more:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after No:
+  Notepad ended with 0
+1000 bytes, shown maximized:
+  Notepad "Big - Notepad", in front, maximized
+    Edit, 1000 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad runs
+70000 bytes, shown maximized:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 65536 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
+70000 bytes, shown minimized:
+  a message box "Error", buttons Yes No, default 6, icon IDI_QUESTION, with an owner
+  behind it: Notepad's window, hidden
+  after Yes:
+  WordPadClass "Big - WordPad", in front
+    Edit, 65536 characters: "plain text of mine             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Notepad ended with 0
+done

@@ -55,8 +55,8 @@ pub enum Kind {
     /// real-mode callback, which goes on when that returns. `ctx` is the
     /// real-mode code's.
     Callback,
-    /// DOS's EXEC of a DOS program a Windows program started: the
-    /// program that started it goes on when it ends (dosvm.rs).
+    /// DOS's EXEC of a DOS program a Windows program started: the thread
+    /// that ran before it goes on when it ends (dosvm.rs).
     Exec,
     /// Real-mode code a Win32 program called through VWIN32's DPMI
     /// dispatch: the call structure, at this flat address of the

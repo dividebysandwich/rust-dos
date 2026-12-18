@@ -252,9 +252,10 @@ has takes its place.
 
 A Windows program can start a DOS program, as setups do to run a DOS
 installer. On Windows 98 the DOS program runs in a DOS box, full screen
-or in a window, while the Windows programs go on. Here it runs full
-screen, on the same drives, and the Windows programs wait until it
-ends; then the desktop comes back.
+or in a window, while the Windows programs go on. Here a 32-bit Windows
+program goes on until it waits for something or ends, or for a second.
+Then the DOS program runs full screen, on the same drives, and the
+Windows programs wait until it ends; then the desktop comes back.
 
 Starting a PIF, as a Start menu icon of a DOS game does, runs the
 program the PIF names, in its working folder (or the icon's) and with
@@ -296,6 +297,12 @@ The text, in the system's fixed font, scrolls and can be selected and
 copied. Notepad's menus aren't there, so nothing can be saved, and a
 file that isn't there opens an empty window instead of asking whether to
 make it.
+
+A file of more than 64,394 bytes is too large for Notepad, as on Windows
+95 and 98 SE, and the more lines a file has, the smaller is the largest
+one that opens: 59,778 bytes in lines of 48 letters. A message box asks
+whether to open a larger one in WordPad. Panzer Commander's setup gives
+Notepad a large readme in Rich Text, which WordPad shows as text.
 
 ### WordPad
 

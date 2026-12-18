@@ -8,14 +8,15 @@
 //! Wine's executebuffer.c runs them, which this is ported from.
 
 use super::super::{
-    DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_UNSUPPORTED,
+    DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOPALETTEATTACHED,
+    DDERR_UNSUPPORTED,
 };
 use super::device::{self, HANDLE_MATRIX, HANDLE_TEXTURE, device_of, get};
 use super::draw::setup_in;
 use super::pipeline::{self, Layout, Prim, Processed};
 use super::{
-    D3D_OK, D3DERR_EXECUTE_LOCKED, D3DERR_EXECUTE_NOT_LOCKED, D3dObject, probe, read_bytes,
-    read_dwords, write_dwords,
+    D3D_OK, D3DERR_EXECUTE_LOCKED, D3DERR_EXECUTE_NOT_LOCKED, D3DERR_TEXTURE_LOAD_FAILED,
+    D3dObject, probe, read_bytes, read_dwords, write_dwords,
 };
 use crate::cpu::Cpu;
 use crate::win32::trace3d::Pass;
@@ -287,11 +288,24 @@ pub fn execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0
         },
     };
-    run.go(cpu);
+    let result = run.go(cpu);
     if let Some(e) = get_buffer(cpu, bid) {
         e.data = run.data;
     }
-    Some(D3D_OK)
+    Some(result)
+}
+
+/// Execute's error for the error `e` of a TEXTURELOAD's load, which ends
+/// the buffer there: Windows 98 SE does so for levels of two formats in
+/// system memory and for a destination without a palette
+/// (`fixtures/probe-ddraw-attach-mipmap/`, ddmip7.c). None where the
+/// probe has no answer: the buffer goes on.
+fn load_stops(e: u32) -> Option<u32> {
+    match e {
+        com::E_NOTIMPL => Some(e),
+        DDERR_NOPALETTEATTACHED => Some(D3DERR_TEXTURE_LOAD_FAILED),
+        _ => None,
+    }
 }
 
 /// An Execute under way.
@@ -323,11 +337,12 @@ impl Run {
             .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    fn go(&mut self, cpu: &mut Cpu) {
+    /// Run the instructions: D3D_OK, or the error of one that stopped it.
+    fn go(&mut self, cpu: &mut Cpu) -> u32 {
         let mut at = self.data[2] as usize;
         for _ in 0..MAX_INSTRUCTIONS {
             if at.saturating_add(4) > self.bytes.len() {
-                return;
+                return D3D_OK;
             }
             let current = at;
             let (op, size, count) = (
@@ -367,12 +382,15 @@ impl Run {
                         let d = get(cpu, self.id).cloned().unwrap_or_default();
                         let surface = |h: u32| d.handle(h, HANDLE_TEXTURE).map(|h| h.object);
                         if let (Some(dest), Some(src)) = (surface(dest), surface(src)) {
-                            let _ = super::texture::load_surfaces(cpu, dest, src);
+                            let load = super::texture::load_surfaces(cpu, dest, src);
+                            if let Some(e) = load.err().and_then(load_stops) {
+                                return e;
+                            }
                         }
                     }
                     at += count * size;
                 }
-                D3DOP_EXIT => return,
+                D3DOP_EXIT => return D3D_OK,
                 D3DOP_BRANCHFORWARD => {
                     let mut jumped = false;
                     for i in 0..count {
@@ -405,6 +423,7 @@ impl Run {
                 _ => at += count * size,
             }
         }
+        D3D_OK
     }
 
     fn matrix(&self, cpu: &mut Cpu, op: u8, at: usize) {
@@ -563,5 +582,81 @@ impl Run {
             return;
         };
         super::draw::draw_processed(cpu, self.id, &setup, &self.vertices, &prims);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::ddraw::surface::{DDSCAPS_SYSTEMMEMORY, DDSCAPS_TEXTURE, Surface};
+    use crate::win32::ddraw::{Format, Object, add_object};
+
+    /// A TEXTURELOAD that fails ends the buffer with an error, as on
+    /// Windows 98 SE, and the instructions after it don't run. It was
+    /// left out, and Execute gave D3D_OK.
+    #[test]
+    fn a_textureload_that_fails_ends_the_buffer() {
+        let rgb565 = [16, 0xF800, 0x07E0, 0x001F, 0];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut texture = |[bits, r, g, b, a]: [u32; 5]| {
+            let surface = Surface {
+                caps: [DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY, 0, 0, 0],
+                width: 4,
+                height: 4,
+                pitch: 4 * bits / 8,
+                format: Format {
+                    bits,
+                    r,
+                    g,
+                    b,
+                    a,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let surface = Some(surface);
+            add_object(
+                &mut cpu,
+                Object {
+                    surface,
+                    ..Default::default()
+                },
+            )
+        };
+        let dest = texture(rgb565);
+        let other = texture([16, 0x7C00, 0x03E0, 0x001F, 0]);
+        let same = texture(rgb565);
+        for (src, hr) in [(other, com::E_NOTIMPL), (same, D3D_OK)] {
+            let mut device = device::Device::default();
+            let handles = [dest, src].map(|id| device.new_handle(HANDLE_TEXTURE, id));
+            let d3d = D3dObject {
+                device: Some(device),
+                ..Default::default()
+            };
+            let object = Object {
+                d3d: Some(d3d),
+                ..Default::default()
+            };
+            let id = add_object(&mut cpu, object);
+            // TEXTURELOAD, then SETSTATUS, which shows whether it ran.
+            let mut bytes = vec![D3DOP_TEXTURELOAD, 8, 1, 0];
+            bytes.extend(handles.into_iter().flat_map(u32::to_le_bytes));
+            bytes.extend([D3DOP_SETSTATUS, 24, 1, 0]);
+            bytes.extend([1; 24]);
+            bytes.extend([D3DOP_EXIT, 0, 0, 0]);
+            let mut run = Run {
+                id,
+                version: 1,
+                viewport: 0,
+                bytes,
+                vertices: Vec::new(),
+                data: Default::default(),
+                flags: 0,
+            };
+            assert_eq!(run.go(&mut cpu), hr);
+            assert_eq!(run.data[5] != 0, hr == D3D_OK, "{hr:X}");
+        }
+        let no_palette = load_stops(DDERR_NOPALETTEATTACHED);
+        assert_eq!(no_palette, Some(D3DERR_TEXTURE_LOAD_FAILED));
     }
 }

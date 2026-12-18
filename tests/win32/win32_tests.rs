@@ -6614,6 +6614,553 @@ fn a_dos_program_windows_started_finds_share() {
     assert_eq!(code, 0x71);
 }
 
+/// A parent that starts the DOS program `line` with CreateProcessA and
+/// the creation flags `flags`, in the folder `directory` if given, and
+/// then, if `wait`, logs what Windows 98 SE gives before the program has
+/// run, waits for it and ends with a code that holds what it found;
+/// else ends at once, with 1 for CreateProcessA's TRUE.
+fn dos_child_parent(line: &str, flags: u32, directory: Option<&str>, wait: bool) -> Vec<u8> {
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "ResumeThread",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at 0x90,
+    // the exit codes at 0xA0 and 0xA4, the directory at 0xB0.
+    let mut data = line.as_bytes().to_vec();
+    assert!(data.len() < 0x40);
+    data.resize(0xF0, 0);
+    data[0x40] = 68;
+    if let Some(directory) = directory {
+        assert!(directory.len() < 0x40);
+        data[0xB0..0xB0 + directory.len()].copy_from_slice(directory.as_bytes());
+    }
+    program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.push(l.at(0x90) as i32)?;
+        a.push(l.at(0x40) as i32)?;
+        a.push(directory.map_or(0, |_| l.at(0xB0) as i32))?;
+        a.push(0)?;
+        a.push(flags as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateProcessA"))?;
+        if !wait {
+            a.push(eax)?;
+            a.call(f("ExitProcess"))?;
+            return a.int3();
+        }
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("ResumeThread"))?;
+        a.mov(ebx, eax)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA4) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        // 1 for STILL_ACTIVE before the wait, 2 for ResumeThread's -1,
+        // the program's exit code in the high nibble.
+        a.xor(edx, edx)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
+        a.sete(dl)?;
+        a.cmp(ebx, -1)?;
+        a.sete(cl)?;
+        a.shl(cl, 1)?;
+        a.or(dl, cl)?;
+        a.mov(eax, dword_ptr(l.at(0xA4)))?;
+        a.shl(eax, 4)?;
+        a.or(eax, edx)?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A Win32 program's DOS program runs beside it on Windows 98 SE: it
+/// hasn't run when CreateProcessA returns (its exit code is
+/// STILL_ACTIVE), CREATE_SUSPENDED doesn't hold it, and ResumeThread of
+/// its thread gives -1 (fixtures/probe-dos-child-suspended). The parent
+/// asks before it waits, as the program starts once the wait blocks;
+/// then it gets the program's exit code, 5. With and without
+/// CREATE_SUSPENDED | DETACHED_PROCESS, so 53h.
+#[test]
+fn a_dos_program_starts_after_its_caller_goes_on() {
+    for (test, flags) in [("dos_child_later", 0x20), ("dos_child_suspended", 0x2C)] {
+        let parent = dos_child_parent("C:\\MARK.COM X", flags, None, true);
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 0x53, "flags {flags:X}");
+        assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+    }
+}
+
+/// The same for a DOS program on a CD whose drive has a speed
+/// (`cd_speed`): CreateProcessA takes the drive's time to read the file,
+/// and the program still hasn't run when it returns. The thread held for
+/// the drive left none that could run, so the DOS program ran to its end
+/// inside CreateProcessA.
+#[test]
+fn a_dos_program_on_a_slow_cd_starts_after_its_caller_goes_on() {
+    let parent = dos_child_parent("D:\\MARK.COM X", 0x20, None, true);
+    let base = scratch("dos_child_slow_cd", &[("T.EXE", parent)]);
+    let dir = cdimage::scratch("dos_child_slow_cd");
+    let marker = win16::dos_folder_marker();
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("MARK.COM", &marker)]);
+    fs::write(dir.join("DISC.ISO"), image).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_disk_settings(rust_dos::diskio::DiskSettings {
+        cd_speed: rust_dos::diskio::CdSpeed::Rated(2),
+        ..Default::default()
+    });
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus
+        .mount_drive(3, &dir.join("DISC.ISO"), options, false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 3000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x53);
+    assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+}
+
+/// What a Win32 program gets from the handles of its DOS program on
+/// Windows 98 SE (fixtures/probe-dos-child-suspended, `dosmore.c`). Before
+/// the program has run: ResumeThread gives -1 and leaves the last error,
+/// SuspendThread then gives 0 and ResumeThread 1 (cases N to P), and
+/// WaitForInputIdle with a timeout of 0 gives WAIT_TIMEOUT (W). After its
+/// end the thread's exit code is FFFFFFFFh (N to Z). TerminateProcess
+/// succeeds, and the process ends with the code it gives (X). Each check
+/// sets a bit of the exit code, so FFh. On main the program had ended
+/// inside CreateProcessA, so ResumeThread and SuspendThread failed with
+/// ERROR_INVALID_HANDLE, WaitForInputIdle and TerminateProcess failed,
+/// and the thread had the program's exit code.
+#[test]
+fn a_dos_programs_handles_before_it_runs() {
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "GetExitCodeThread",
+        "ResumeThread",
+        "SuspendThread",
+        "TerminateProcess",
+        "SetLastError",
+        "GetLastError",
+        "ExitProcess",
+    ];
+    let user: &[&str] = &["WaitForInputIdle"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("USER32.DLL", user)];
+    // The command lines at 0 and 0x20, STARTUPINFO at 0x40,
+    // PROCESS_INFORMATION at 0x90 and 0xA0, an exit code at 0xB0.
+    let mut data = b"C:\\MARK.COM X".to_vec();
+    data.resize(0x20, 0);
+    data.extend_from_slice(b"C:\\MARK.COM Y");
+    data.resize(0xC0, 0);
+    data[0x40] = 68;
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let start = |a: &mut CodeAssembler, line: u32, info: u32| {
+            let (line, info) = (l.at(line) as i32, l.at(info) as i32);
+            push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, l.at(0x40) as i32, info])?;
+            a.call(f("CreateProcessA"))
+        };
+        // Sets bit `bit` of ebx if eax is `value`.
+        let check = |a: &mut CodeAssembler, value: i32, bit: u32| {
+            a.cmp(eax, value)?;
+            a.sete(cl)?;
+            a.movzx(ecx, cl)?;
+            a.shl(ecx, bit)?;
+            a.or(ebx, ecx)
+        };
+        a.xor(ebx, ebx)?;
+        start(a, 0, 0x90)?;
+        a.push(0x5EED)?;
+        a.call(f("SetLastError"))?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("ResumeThread"))?;
+        check(a, -1, 0)?;
+        a.call(f("GetLastError"))?;
+        check(a, 0x5EED, 1)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("SuspendThread"))?;
+        check(a, 0, 2)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("ResumeThread"))?;
+        check(a, 1, 3)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(l.import(names.len()))?;
+        check(a, 0x102, 4)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xB0) as i32)?;
+        a.push(dword_ptr(l.at(0x94)))?;
+        a.call(f("GetExitCodeThread"))?;
+        a.mov(eax, dword_ptr(l.at(0xB0)))?;
+        check(a, -1, 5)?;
+        start(a, 0x20, 0xA0)?;
+        a.push(7)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("TerminateProcess"))?;
+        check(a, 1, 6)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xB0) as i32)?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.mov(eax, dword_ptr(l.at(0xB0)))?;
+        check(a, 7, 7)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_handles", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0xFF, "{:08b}", cpu.errorlevel);
+    // The program that was terminated never ran.
+    assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+}
+
+/// How `dos_child_poller` looks for its DOS program's end.
+#[derive(Clone, Copy, Debug)]
+enum Poll {
+    /// GetExitCodeProcess and Sleep(0).
+    ExitCode,
+    /// WaitForSingleObject with a timeout of 0.
+    ZeroWaits,
+    /// PeekMessage, until the program's file is there.
+    Messages,
+    /// Nothing but whether the program's file is there.
+    File,
+    /// The same, while a second thread never blocks.
+    FileBesideThread,
+}
+
+/// A parent that starts the DOS program `line` with CreateProcessA,
+/// looks for its end without ever blocking (`how`), and ends with the
+/// program's exit code.
+fn dos_child_poller(line: &str, how: Poll) -> Vec<u8> {
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "Sleep",
+        "ExitProcess",
+        "GetFileAttributesA",
+        "CreateThread",
+    ];
+    let user: &[&str] = &["PeekMessageA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("USER32.DLL", user)];
+    // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at 0x90,
+    // the exit code at 0xA0, a MSG at 0xB0, the marker's name at 0xD0.
+    let mut data = line.as_bytes().to_vec();
+    assert!(data.len() < 0x40);
+    data.resize(0xD0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"C:\\MARK.TXT\0");
+    program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        let mut busy = a.create_label();
+        let mut start = a.create_label();
+        // The call leaves the address of the loop behind it on the stack.
+        a.call(start)?;
+        a.set_label(&mut busy)?;
+        a.jmp(busy)?;
+        a.set_label(&mut start)?;
+        a.pop(ecx)?;
+        if matches!(how, Poll::FileBesideThread) {
+            a.push(l.at(0xA0) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(ecx)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("CreateThread"))?;
+        }
+        push_args(a, &[0, line, 0, 0, 0, 0, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        let mut again = a.create_label();
+        let mut ended = a.create_label();
+        a.set_label(&mut again)?;
+        match how {
+            Poll::ZeroWaits => {
+                a.push(0)?;
+                a.push(dword_ptr(l.at(0x90)))?;
+                a.call(f("WaitForSingleObject"))?;
+                a.test(eax, eax)?;
+                a.je(ended)?;
+            }
+            Poll::ExitCode => {
+                a.push(l.at(0xA0) as i32)?;
+                a.push(dword_ptr(l.at(0x90)))?;
+                a.call(f("GetExitCodeProcess"))?;
+                a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
+                a.jne(ended)?;
+                a.push(0)?;
+                a.call(f("Sleep"))?;
+            }
+            Poll::Messages | Poll::File | Poll::FileBesideThread => {
+                if matches!(how, Poll::Messages) {
+                    push_args(a, &[l.at(0xB0) as i32, 0, 0, 0, 1])?;
+                    a.call(l.import(names.len()))?;
+                }
+                a.push(l.at(0xD0) as i32)?;
+                a.call(f("GetFileAttributesA"))?;
+                a.cmp(eax, -1)?;
+                a.jne(ended)?;
+            }
+        }
+        a.jmp(again)?;
+        a.set_label(&mut ended)?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    })
+}
+
+/// A parent that never blocks sees its DOS program run and end, as on
+/// Windows 98 SE, where the program runs beside it
+/// (fixtures/probe-dos-child-suspended, `dospoll.c`, cases I to M). Here
+/// the program starts a second after CreateProcessA whatever the parent's
+/// threads do. Where it started only once they all waited, the parent
+/// looked for it for ever.
+#[test]
+fn a_dos_program_whose_caller_never_blocks_runs_and_ends() {
+    for (test, how) in [
+        ("dos_child_polled", Poll::ExitCode),
+        ("dos_child_zero_waits", Poll::ZeroWaits),
+        ("dos_child_peeked", Poll::Messages),
+        ("dos_child_file", Poll::File),
+        ("dos_child_busy_thread", Poll::FileBesideThread),
+    ] {
+        let parent = dos_child_poller("C:\\MARK.COM Z", how);
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        // A slow machine has fewer of the looks to run in the second.
+        cpu.bus.set_cycles_per_ms(2_000);
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        let start = cpu.bus.clock.now_micros();
+        assert!(run_to_exit(&mut cpu, 3000), "{test}: {}", printed(&cpu));
+        let took = cpu.bus.clock.now_micros() - start;
+        assert!((1_000_000..2_000_000).contains(&took), "{test}: {took} us");
+        assert_eq!(cpu.errorlevel, 5, "{test}");
+        assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" Z", "{test}");
+    }
+}
+
+/// Right after CreateProcessA a DOS program runs for GetExitCodeProcess
+/// and for a wait of 0 ms after it, and hasn't made its file, as on
+/// Windows 98 SE (fixtures/probe-dos-child-suspended, `dospoll.c`, cases
+/// G and H): looking at it doesn't run it to its end.
+#[test]
+fn a_dos_program_still_runs_at_the_first_looks() {
+    for (test, flags) in [("dos_child_looks", 0x20), ("dos_child_looks_2c", 0x2C)] {
+        let names: &[&str] = &[
+            "CreateProcessA",
+            "WaitForSingleObject",
+            "GetExitCodeProcess",
+            "ExitProcess",
+            "GetFileAttributesA",
+        ];
+        let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+        let mut data = b"C:\\MARK.COM X\0".to_vec();
+        data.resize(0xD0, 0);
+        data[0x40] = 68;
+        data.extend_from_slice(b"C:\\MARK.TXT\0");
+        let parent = program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+            push_args(a, &[0, line, 0, 0, 0, flags, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.push(0)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.mov(ebx, eax)?;
+            a.push(l.at(0xD0) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            // 1 for STILL_ACTIVE, 2 for the wait's time out, 4 for no file.
+            a.xor(edx, edx)?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x103)?;
+            a.sete(dl)?;
+            a.xor(ecx, ecx)?;
+            a.cmp(ebx, 0x102)?;
+            a.sete(cl)?;
+            a.lea(edx, dword_ptr(edx + ecx * 2))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.sete(cl)?;
+            a.lea(edx, dword_ptr(edx + ecx * 4))?;
+            a.push(edx)?;
+            a.call(f("ExitProcess"))?;
+            a.int3()
+        });
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 7, "{test}");
+    }
+}
+
+/// A batch file that deletes the program that started it, in a loop that
+/// ends once the file is gone, ends soon after the program on Windows 98
+/// SE (fixtures/probe-dos-child-suspended, `dosself.c`). The setups of
+/// Metal Gear Solid and Crimson Skies end so. The program is busy for
+/// half a second here before it ends. Where the batch file ran inside
+/// CreateProcessA, DEL failed for ever, as the program still ran.
+#[test]
+fn a_batch_file_deletes_the_program_that_started_it() {
+    for (test, busy) in [("dos_child_deletes", 0), ("dos_child_deletes_busy", 500)] {
+        let names: &[&str] = &["CreateProcessA", "GetTickCount", "ExitProcess"];
+        let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+        let mut data = b"C:\\D.BAT\0".to_vec();
+        data.resize(0xD0, 0);
+        data[0x40] = 68;
+        let parent = program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+            push_args(a, &[0, line, 0, 0, 0, 0x2C, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            a.call(f("GetTickCount"))?;
+            a.mov(ebx, eax)?;
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.call(f("GetTickCount"))?;
+            a.sub(eax, ebx)?;
+            a.cmp(eax, busy)?;
+            a.jb(again)?;
+            a.push(0)?;
+            a.call(f("ExitProcess"))?;
+            a.int3()
+        });
+        let batch = b"@echo off\r\n:again\r\n@del \"C:\\T.EXE\"\r\n\
+            @if exist \"C:\\T.EXE\" goto again\r\n@echo gone>C:\\DONE.TXT\r\n";
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("D.BAT"), batch).unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 3000), "{test}: {}", printed(&cpu));
+        assert!(base.join("DONE.TXT").exists(), "{test}");
+        assert!(!base.join("T.EXE").exists(), "{test}");
+    }
+}
+
+/// DOS programs the session's last process started and didn't wait for
+/// run once it has ended, in the order and the folders they were given,
+/// and then the session ends with the process's exit code. Crimson
+/// Skies' setup ends so. The second one adds the environment it was given
+/// to the file the first one wrote. DOS's own folder is the same
+/// afterwards.
+#[test]
+fn dos_programs_run_after_the_last_process_ends() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["CreateProcessA", "ExitProcess"])];
+    // The command lines, the folder, STARTUPINFO at 0x40,
+    // PROCESS_INFORMATION at 0x90 and the environment at 0xA0.
+    let mut data = b"C:\\MARK.COM Y\0".to_vec();
+    data.resize(0x18, 0);
+    data.extend_from_slice(b"C:\\ENV.COM\0");
+    data.resize(0x30, 0);
+    data.extend_from_slice(b"C:\\SUB\0");
+    data.resize(0xA0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"MARK=given\0\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let at = |offset: u32| l.at(offset) as i32;
+        for line in [0, 0x18] {
+            let (folder, startup, info) = (at(0x30), at(0x40), at(0x90));
+            push_args(a, &[0, at(line), 0, 0, 0, 0x2C, at(0xA0), folder, startup, info])?;
+            a.call(l.import(0))?;
+        }
+        a.push(3)?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_after_last", &[("T.EXE", parent)]);
+    fs::create_dir_all(base.join("SUB")).unwrap();
+    fs::write(base.join("MARK.COM"), win16::dos_folder_marker()).unwrap();
+    let mut env = vec![
+        0xB8, 0x02, 0x3D, // mov ax,3D02h
+        0xBA, 0x29, 0x01, // mov dx,name
+        0xCD, 0x21, // int 21h
+        0x72, 0x1D, // jc end
+        0x89, 0xC3, // mov bx,ax
+        0xB8, 0x02, 0x42, // mov ax,4202h
+        0x31, 0xC9, // xor cx,cx
+        0x31, 0xD2, // xor dx,dx
+        0xCD, 0x21, // int 21h
+        0x8E, 0x1E, 0x2C, 0x00, // mov ds,[2Ch]
+        0xB4, 0x40, // mov ah,40h
+        0xB9, 0x0A, 0x00, // mov cx,10
+        0x31, 0xD2, // xor dx,dx
+        0xCD, 0x21, // int 21h
+        0xB8, 0x00, 0x4C, // mov ax,4C00h
+        0xCD, 0x21, // int 21h
+        0xCD, 0x20, // end: int 20h
+    ];
+    env.extend(b"MARK.TXT\0");
+    fs::write(base.join("ENV.COM"), env).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 3);
+    assert_eq!(fs::read(base.join("SUB/MARK.TXT")).unwrap(), b" YMARK=given");
+    let (drive, dirs) = cpu.bus.disk.current_directories();
+    assert_eq!(drive, 2);
+    assert!(dirs.iter().any(|(d, dir)| *d == 2 && dir.is_empty()), "{dirs:?}");
+}
+
 /// CreateProcessA of a batch file: Windows 98 runs it with COMMAND.COM
 /// /C in a DOS box, and the programs it starts see its arguments. The
 /// batch file starts the DOS program D.COM with its first argument,
@@ -7295,6 +7842,48 @@ fn a_dos_program_gets_the_dpmi_memory_its_pif_allows_past_the_machines() {
     let mut expected = ((SIZE - 0x3000) ^ 0x5A5A_5A5A).to_le_bytes().to_vec();
     expected.extend_from_slice(&[0; 4]);
     assert_eq!(written.unwrap(), expected);
+}
+
+/// The same for a DOS program whose creator ends at once and was the last
+/// Windows program, as Redguard's launcher is: the DOS program still runs
+/// in the DOS machine its PIF describes, also from a save state made
+/// while only it is left. Run after the session, from the DOS prompt, it
+/// got no virtual memory.
+#[test]
+fn a_dos_program_keeps_its_pifs_dpmi_memory_once_its_creator_ended() {
+    const SIZE: u32 = 0x180_0000;
+    let mut pif = win16::pif("VM.COM", "C:\\GAME", "", "");
+    // The Windows 95 record's DPMI memory, at 1A8h in its data.
+    pif[0x21B + 0x1A8..0x21B + 0x1AA].copy_from_slice(&0x8000u16.to_le_bytes());
+    let parent = dos_child_parent("C:\\GAME\\VM.PIF", 0x20, None, false);
+    let base = scratch("dos_dpmi_creator_ended", &[("T.EXE", parent)]);
+    fs::create_dir_all(base.join("GAME")).unwrap();
+    fs::write(base.join("GAME/VM.PIF"), pif).unwrap();
+    fs::write(base.join("GAME/VM.COM"), dpmi_block_filler(SIZE)).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    let alone = |cpu: &Cpu| {
+        let now = rust_dos::win32::snapshot::snapshot(cpu);
+        now.active && now.processes.is_empty()
+    };
+    for _ in 0..400 {
+        if alone(&cpu) {
+            break;
+        }
+        cpu.bus.start_batch(cpu.bus.clock.icount + 10_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+    }
+    assert!(alone(&cpu), "{}", printed(&cpu));
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1);
+    let mut expected = ((SIZE - 0x3000) ^ 0x5A5A_5A5A).to_le_bytes().to_vec();
+    expected.extend_from_slice(&[0; 4]);
+    assert_eq!(fs::read(base.join("GAME/VM.BIN")).unwrap(), expected);
 }
 
 /// With its PIF's DPMI memory on Auto, a DOS program gets the memory
