@@ -1435,11 +1435,10 @@ pub fn texture_levels_bench(root: std::path::PathBuf) -> TextureLevelsBench {
         .collect();
     // CreateSurface's links: each level has the next attached, and the
     // top level has the others as its children.
+    let pairs: Vec<(usize, usize)> = (1..ids.len()).map(|i| (i - 1, i)).collect();
+    ddraw::links::make_complex(ddraw::state(&mut cpu), &ids, &pairs, false);
     for (i, &id) in ids.iter().enumerate() {
         let s = ddraw::state(&mut cpu).surface_mut(id).expect("a surface");
-        if let Some(&next) = ids.get(i + 1) {
-            s.attached.push((next, 0));
-        }
         s.root = if i == 0 { 0 } else { ids[0] };
         if i == 0 {
             s.children = ids[1..].to_vec();

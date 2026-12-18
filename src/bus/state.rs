@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 199;
+const WIN32_VERSION: u16 = 200;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -100,15 +100,16 @@ const WIN32_VERSION: u16 = 199;
 /// `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`),
 /// 196 has no time at which the desktop comes for a program without a
 /// window (`win32::DESKTOP_SAVED`), 197 has no DOS programs that wait
-/// to start, `dosvm::DOSVM_WAITING`, and 198 lacks the projection that
-/// a Direct3D device's table fog follows
-/// (`d3d::device::PROJECTION_SET_SAVED`).
+/// to start, `dosvm::DOSVM_WAITING`, 198 lacks the projection that a
+/// Direct3D device's table fog follows
+/// (`d3d::device::PROJECTION_SET_SAVED`), and 199 keeps DirectDraw's
+/// attachments as pairs (`ddraw::links`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 60] = [
+const WIN32_LOADS: [u16; 61] = [
     136,
     137,
     138,
@@ -168,6 +169,7 @@ const WIN32_LOADS: [u16; 60] = [
     196,
     197,
     198,
+    199,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1519,6 +1521,7 @@ mod tests {
         (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
         (198, 0x30C0_C099_67A0_6657), // DOS programs that wait to start
         (199, 0x30C0_C099_67A0_6657), // the projection a Direct3D device's fog follows
+        (200, 0xBAF1_48B6_4944_4D76), // the links between DirectDraw surfaces
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
