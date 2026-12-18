@@ -661,10 +661,13 @@ games without the notice.
 
 # Pause in settings window {#pause-in-settings}
 
-When **on** (the default), the program pauses while this settings
-window is open, except on the Mixer and Stats pages. Turn it **off** to
-let the program run on behind the window. In a LAN room it always runs
-on, whatever this says, as the other players' games would wait for it.
+**On every page** (the default) pauses the program while this
+settings window is open. **Not on Mixer and Stats** lets it run on
+those two pages, to be heard and measured; **off** lets it run on behind
+the window. On the Mixer and Stats pages, **Space** (a gamepad's
+Start, or the RetroPad's Y) runs a paused program, and pauses a running
+one. In a LAN room it always runs on,
+whatever this says, as the other players' games would wait for it.
 
 # Rewind {#rewind}
 

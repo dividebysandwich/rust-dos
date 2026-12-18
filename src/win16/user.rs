@@ -1528,9 +1528,11 @@ fn template32(cpu: &mut Cpu, at: u32, max: u32) -> u32 {
 
 fn dialog_box_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let instance = args[0] as u16;
-    let block = super::global::handle_to_sel(args[1] as u16);
+    let handle = args[1] as u16;
+    super::resource::materialize(cpu, handle);
+    let block = super::global::handle_to_sel(handle);
     let at = super::lin(cpu, block, 0);
-    let size = super::global::size(cpu, args[1] as u16).clamp(1, 0x8000);
+    let size = super::global::size(cpu, handle).clamp(1, 0x8000);
     let proc = proc32_of(cpu, args[3], KIND_DLGPROC, instance);
     let instance32 = instance32(cpu, instance);
     let template = template32(cpu, at, size);

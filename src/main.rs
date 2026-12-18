@@ -348,6 +348,9 @@ fn main() -> Result<ExitCode, String> {
     let room_audio = audio_output.subsystem();
     let mut room_sound = sdl_audio::RoomDevice::new();
     sdl_audio::attach(&mut cpu, audio_output, &settings, &audio_mix, &room_sound);
+    // The sources' last seconds, which the settings window's Mixer page
+    // plays over again while the program waits.
+    cpu.bus.mixer.keep_history(true);
     cpu.bus.mixer.muted = args.mute;
     cpu.bus.log_string(&format!("[DISPLAY] {}", display.renderer()));
     if let Some(warning) = display.shader_warning() {
@@ -2022,6 +2025,9 @@ fn main() -> Result<ExitCode, String> {
         // The machine waits for a slot's save or load, as it was when its
         // key was pressed.
         let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some() || slot_job.is_some();
+        // The Mixer page plays the sources' last seconds again while the
+        // window pauses the program, from their start each time it does.
+        cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
         // Pasted keys go once the keys held are up: the Ctrl and Shift of
         // Ctrl+Shift+V would change them.
         if !waiting && !ui.is_open() && held.is_empty() {

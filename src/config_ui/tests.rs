@@ -1573,29 +1573,97 @@ fn the_mixer_page_switches_filters_and_effects() {
     assert_eq!(ui.item(), Some(Item::Chorus));
 }
 
+/// By default (`pause_in_settings=all`) the window pauses the program on
+/// every page, Mixer and Stats included, where a player felt exposed with
+/// it running; Space there runs it, and the page changing pauses it again.
 #[test]
-fn the_machine_plays_on_while_the_mixer_page_shows() {
-    let host = FakeHost::new();
+fn the_machine_waits_on_every_page_and_space_runs_it_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
     assert!(!ui.pauses_machine());
     ui.open(&Settings::default(), None, &host);
+    for page in PAGES {
+        ui.show_page(page);
+        assert!(ui.pauses_machine(), "{page:?}");
+    }
+    ui.show_page(Page::Mixer);
+    assert!(ui.previews_mixer(), "the Mixer page previews the sound while paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine() && !ui.previews_mixer(), "Space runs it");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "and pauses it again");
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "another page starts paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine());
+    ui.show_page(Page::Sound);
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "Space runs nothing on other pages");
+    ui.show_page(Page::Stats);
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "the window opening again starts paused");
+}
+
+/// `pause_in_settings=not_mixer_stats`, as `true` was before `all`: the
+/// Mixer and Stats pages run the program, and Space, or a gamepad's
+/// button for it, pauses it there.
+#[test]
+fn the_machine_plays_on_the_mixer_and_stats_pages_with_not_mixer_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    let pause_in_settings = PauseInSettings::NotMixerOrStats;
+    let settings = Settings { pause_in_settings, ..Settings::default() };
+    ui.open(&settings, None, &host);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Mixer);
-    assert!(!ui.pauses_machine());
+    assert!(!ui.pauses_machine() && !ui.previews_mixer());
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine() && ui.previews_mixer(), "Space pauses it");
     ui.show_page(Page::Sound);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Stats);
     assert!(!ui.pauses_machine(), "the Stats page shows it running");
+    ui.key(UiKey::RunGame, &mut host);
+    assert!(ui.pauses_machine(), "the pad's Space pauses it too");
 }
 
 #[test]
 fn the_machine_runs_on_with_pause_in_settings_off() {
-    let host = FakeHost::new();
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
-    let settings = Settings { pause_in_settings: false, ..Settings::default() };
+    let settings = Settings { pause_in_settings: PauseInSettings::Never, ..Settings::default() };
     ui.open(&settings, None, &host);
+    for page in [Page::Sound, Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        ui.key(UiKey::Char(' '), &mut host);
+        assert!(!ui.pauses_machine() && !ui.previews_mixer(), "{page:?}");
+    }
+}
+
+/// The hint names what Space does, and the status line says so while the
+/// program runs behind the page.
+#[test]
+fn space_s_hint_and_the_running_banner_show_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let space_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Char(' ')))).map(|h| h.width)
+    };
+    for page in [Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Run game".len()), "{page:?}");
+        ui.key(UiKey::Char(' '), &mut host);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Pause game".len()), "{page:?}");
+        assert!(ui.runs_on_page());
+    }
     ui.show_page(Page::Sound);
-    assert!(!ui.pauses_machine());
+    assert_eq!(space_hint(&mut ui, &mut frame), None);
 }
 
 #[test]

@@ -41,7 +41,7 @@ const ERROR_INVALID_HANDLE: u32 = 6;
 /// The size of WSANETWORKEVENTS: lNetworkEvents and ten error codes.
 const NETWORK_EVENTS: usize = 44;
 /// The W32 version from which a socket keeps its WSAEventSelect.
-pub(crate) const EVENT_SELECT_SAVED: u16 = 206;
+pub(crate) const EVENT_SELECT_SAVED: u16 = 207;
 const SOCKADDR_LEN: usize = 16;
 const MSG_PEEK: u32 = 2;
 const MSG_DONTROUTE: u32 = 4;

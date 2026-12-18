@@ -245,6 +245,9 @@ impl Machine {
         }
         let sound = Rc::new(RefCell::new(Sound::default()));
         cpu.bus.audio_device = Some(Box::new(PageAudio(sound.clone())));
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the program waits.
+        cpu.bus.mixer.keep_history(true);
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         Machine {
@@ -467,6 +470,7 @@ impl Machine {
             }
         }
 
+        self.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         audio::pump_audio(&mut self.cpu.bus, waiting);
         self.cpu.bus.flush_log();
         let render_start = Instant::now();

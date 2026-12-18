@@ -1021,7 +1021,12 @@ impl Item {
             MouseMenuHold => on_off(s.mouse_menu_hold),
             PadMenuHold => on_off(s.pad_menu_hold),
             PadKeyboardHold => on_off(s.pad_keyboard_hold),
-            PauseInSettings => on_off(s.pause_in_settings),
+            PauseInSettings => match s.pause_in_settings {
+                crate::config::PauseInSettings::All => "on every page",
+                crate::config::PauseInSettings::NotMixerOrStats => "not on Mixer and Stats",
+                crate::config::PauseInSettings::Never => "off",
+            }
+            .to_string(),
             ShellSuggestions => on_off(s.shell.autosuggest),
             ShellColors => on_off(s.shell.colors),
             SaveShellHistory => on_off(s.shell.save_history),

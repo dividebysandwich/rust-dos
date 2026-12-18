@@ -155,9 +155,10 @@ pub struct Settings {
     /// A gamepad's Select and R held together for a second open the
     /// on-screen keyboard, and close it (config_ui/osk.rs).
     pub pad_keyboard_hold: bool,
-    /// The machine waits while the settings window is open (but for the
-    /// Mixer and Stats pages); never while in a LAN room.
-    pub pause_in_settings: bool,
+    /// Where the machine waits while the settings window is open: on
+    /// every page, on all but the Mixer and Stats pages, or on none;
+    /// never while in a LAN room.
+    pub pause_in_settings: crate::config::PauseInSettings,
     /// Whether the settings window opens at the programs a setup typed at
     /// the prompt installed in the built-in Windows.
     pub win32_setup_list: bool,
@@ -273,7 +274,7 @@ impl Default for Settings {
             mouse_menu_hold: true,
             pad_menu_hold: true,
             pad_keyboard_hold: true,
-            pause_in_settings: true,
+            pause_in_settings: crate::config::PauseInSettings::All,
             win32_setup_list: true,
             version_check: crate::version_check::Setting::On,
             almanac_auto: false,
@@ -739,7 +740,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "mouse_menu_hold", yes_no(settings.mouse_menu_hold)),
         (Emulator, "pad_menu_hold", yes_no(settings.pad_menu_hold)),
         (Emulator, "pad_keyboard_hold", yes_no(settings.pad_keyboard_hold)),
-        (Emulator, "pause_in_settings", yes_no(settings.pause_in_settings)),
+        (Emulator, "pause_in_settings", Some(settings.pause_in_settings.name().to_string())),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
         (Emulator, "almanac_auto", yes_no(settings.almanac_auto)),
         (Emulator, "rewind", yes_no(settings.rewind)),
