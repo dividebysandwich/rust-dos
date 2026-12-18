@@ -73,6 +73,7 @@ pub const GM_COMPATIBLE: u32 = 1;
 pub const AD_COUNTERCLOCKWISE: u32 = 1;
 pub const BLACKONWHITE: u32 = 1;
 pub const WHITEONBLACK: u32 = 2;
+pub const COLORONCOLOR: u32 = 3;
 
 /// The attributes of a DC that SaveDC keeps.
 #[derive(Clone, Debug, Default)]

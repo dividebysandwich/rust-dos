@@ -594,6 +594,31 @@ fn a_blit_to_monochrome_matches_the_background_colors_index() {
     assert_eq!(got, [0, 0xFF_FFFF, 0, 0]);
 }
 
+/// WinGStretchBlt, WING32's and the 16-bit WING.DLL's, drops rows and
+/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them: red and
+/// green shrunk to one pixel show one of them, not the black StretchBlt
+/// gives, and the DC keeps its mode.
+#[test]
+fn a_wing_shrink_drops_pixels_whatever_the_dcs_mode() {
+    let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
+    let cpu = &mut cpu;
+    let colors = [0xFF_0000, 0x00_FF00];
+    let src = dib_dc(cpu, BITS, &colors, true, |x, _| (x % 2) as u8);
+    let dst = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let pixels = bitmap::create_compatible_bitmap(cpu, &[screen, 2, 1]).unwrap();
+    dc::select_object(cpu, &[dst, pixels]);
+    let args = [dst, 0, 0, 1, 1, src, 0, 0, 4, 1, SRCCOPY];
+    assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
+    assert_eq!(draw::get_pixel(cpu, &[dst, 0, 0]), Some(0));
+    let args = [dst, 1, 0, 1, 1, src, 0, 0, 4, 1];
+    assert_eq!(crate::win32::wing_stretch_blt(cpu, &args), Some(TRUE));
+    let got = draw::get_pixel(cpu, &[dst, 1, 0]).unwrap();
+    let either = [0xFF_0000, 0x00_FF00, 0x00_00FF];
+    assert!(either.contains(&got), "{got:06X}");
+    let mode = dc::get_stretch_blt_mode(cpu, &[dst]);
+    assert_eq!(mode, Some(dc::BLACKONWHITE));
+}
+
 /// How long the game's blits take: a 32x32 tile and the whole screen.
 /// `cargo test --release --lib gdi32::draw_tests::bench -- --ignored
 /// --nocapture`.

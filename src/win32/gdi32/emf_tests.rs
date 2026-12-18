@@ -640,6 +640,22 @@ fn an_rle_records_dib_without_a_size_is_drawn() {
     assert_eq!(m.pixel(10, 20), RED);
 }
 
+/// A STRETCHDIBITS record of a DIB with no rows of it to draw draws
+/// nothing and plays: StretchDIBits gives back the source's height, 0,
+/// and that failed the record, where before it gave the DIB's.
+#[test]
+fn a_dib_record_of_no_rows_plays() {
+    let mut m = Machine::new("no-rows");
+    let header = [40, 1, 1, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+    let mut stretch = vec![0, 0, 50, 50, 10, 20, 0, 0, 1, 0, 80, 40, 120, 4];
+    stretch.extend([0, SRCCOPY, 1, 1]);
+    stretch.extend(header);
+    stretch.push(0x00FF_0000);
+    let data = metafile(&[(81, &stretch)]);
+    let ((result, _), shown) = m.play(&data, FULL);
+    assert_eq!((result, shown), (1, None));
+}
+
 /// A RESTOREDC record's number counts back, and one that isn't
 /// negative fails, however large: one that made the level i32::MAX
 /// overflowed adding 1.
@@ -1290,7 +1306,9 @@ fn an_extended_pen_is_a_pen_to_get_object_type() {
 
 /// GetEnhMetaFileA's metafile has its header's nBytes, fewer than the
 /// file's or more, as on Windows 98 SE ("file nBytes 80", "file short by
-/// 5000"), and one of 80 bytes plays without a fault.
+/// 5000"), and one of 80 bytes plays without a fault. Its header is the
+/// file's whole one: the emulator panicked on GetEnhMetaFileHeader of
+/// one with fewer bytes than a header.
 #[test]
 fn a_files_metafile_has_the_bytes_its_header_gives() {
     let mut data: Vec<u8> = metafile(&[NULL_PEN, BLACK, SQUARE])
@@ -1312,6 +1330,14 @@ fn a_files_metafile_has_the_bytes_its_header_gives() {
         let h = m.call("GetEnhMetaFileA", &[at]);
         assert_ne!(h, 0, "{name}");
         assert_eq!(m.call("GetEnhMetaFileBits", &[h, 0, 0]), bytes, "{name}");
+        let head = m.at + 0x900;
+        let got = m.call("GetEnhMetaFileHeader", &[h, 100, head]);
+        assert_eq!(got, 88, "{name}");
+        let mut header = [0u8; 88];
+        m.cpu.bus.guest_read_bytes(head, &mut header);
+        assert_eq!(header[..48], data[..48], "{name}");
+        assert_eq!(header[48..52], bytes.to_le_bytes(), "{name}");
+        assert_eq!(header[52..], data[52..88], "{name}");
         let rect = m.words(0x200, &FULL.map(|v| v as u32));
         m.call("PlayEnhMetaFile", &[m.hdc, h, rect]);
         assert_eq!(m.call("DeleteEnhMetaFile", &[h]), 1);
@@ -1372,6 +1398,51 @@ fn a_widened_line_is_filled() {
         "{right},{bottom}"
     );
     assert_eq!(n, 830);
+}
+
+/// A widened line stroked with a pen a pixel wide is its outline, as the
+/// Platform SDK's WidenPath has it: the middle stays white. A figure for
+/// each row of the line, as the path was, stroked every row.
+#[test]
+fn a_widened_line_is_stroked_round() {
+    let mut m = Machine::new("widen-stroke");
+    let data = metafile(&[
+        (38, &[1, 0, 10, 0, 0]),
+        (37, &[1]),
+        (59, &[]),
+        (27, &[10, 10]),
+        (54, &[60, 60]),
+        (60, &[]),
+        (66, &[]),
+        (37, &[0x8000_0007]),
+        (64, &[0, 0, 0, 0]),
+    ]);
+    let (result, shown) = m.play(&data, FULL);
+    assert_eq!(result, OK);
+    let ([left, top, right, bottom], n) = shown.expect("the outline");
+    assert!((4..=6).contains(&left) && (5..=7).contains(&top));
+    assert!((63..=65).contains(&right) && (63..=65).contains(&bottom));
+    assert!(n < 400, "{n}");
+    assert_eq!(m.pixel(35, 35), 0xFF_FFFF);
+}
+
+/// A WIDENPATH record under a pen a pixel wide fails and leaves the
+/// path, a line that FILLPATH fills nothing of: the Platform SDK's
+/// WidenPath succeeds only with a geometric pen or one wider than a
+/// pixel. The emulator widened it to a line a pixel wide.
+#[test]
+fn a_path_widened_with_a_thin_pen_fails() {
+    let mut m = Machine::new("widen-thin");
+    let data = metafile(&[
+        (59, &[]),
+        (27, &[10, 10]),
+        (54, &[60, 60]),
+        (60, &[]),
+        (66, &[]),
+        BLACK,
+        (62, &[0, 0, 0, 0]),
+    ]);
+    assert_eq!(m.play(&data, FULL), (FAILED, None));
 }
 
 /// OffsetRgn and OffsetClipRgn move a region as Windows 98 SE's 16-bit

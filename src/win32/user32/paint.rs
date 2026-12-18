@@ -2968,6 +2968,12 @@ fn draw_icon_step(
     let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[hdc]).filter(|&m| m != 0) else {
         return false;
     };
+    // At another size it drops rows and columns (COLORONCOLOR), whatever
+    // the DC's stretch mode: in the default BLACKONWHITE a shrink merges
+    // pixels, and a small icon drawn from a large one, such as a
+    // caption's, would come out darker. What Windows 98 SE's DrawIconEx
+    // does in each mode wasn't probed.
+    let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, gdi32::dc::COLORONCOLOR]);
     let blt = |cpu: &mut Cpu, bitmap: u32, sy: i32, rop: u32| {
         let old = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);
         let args = [
@@ -2990,6 +2996,9 @@ fn draw_icon_step(
         } else {
             blt(cpu, ic.mask, h, rop);
         }
+    }
+    if let Some(mode) = mode.filter(|&m| m != 0) {
+        gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
     }
     gdi32::dc::delete_dc(cpu, &[mem]);
     true

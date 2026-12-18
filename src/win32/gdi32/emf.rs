@@ -127,7 +127,10 @@ pub fn get_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // and with zeros after a shorter one's bytes: Windows 98 SE took 80
     // and 5,000 past the end (fixtures/probe-enh-metafile, "file nBytes
     // 80", "file short by 5000"). How far past it goes wasn't probed
-    // further; the emulator takes up to `PAST_THE_END`.
+    // further; the emulator takes up to `PAST_THE_END`. With fewer than
+    // a header's, the file's whole header stays for GetEnhMetaFileHeader
+    // (what Windows 98 SE gives for one wasn't probed), and the
+    // metafile's bytes are its nBytes all the same (`nbytes`).
     if data.len() < HEADER
         || dword(&data, 0) != Some(EMR_HEADER)
         || dword(&data, 40) != Some(SIGNATURE)
@@ -136,7 +139,7 @@ pub fn get_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(0);
     }
-    data.resize(bytes, 0);
+    data.resize(bytes.max(HEADER), 0);
     let file = files::full_path(cpu, &name);
     Some(add(cpu, Kind::EnhMetaFile { data, file }))
 }
@@ -221,17 +224,24 @@ pub fn get_enh_meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     };
+    let data = &data[..nbytes(&data)];
     if buffer != 0 {
         if (size as usize) < data.len() {
             set_error(cpu, ERROR_INVALID_PARAMETER);
             return Some(0);
         }
-        cpu.bus.guest_write_bytes(buffer, &data);
+        cpu.bus.guest_write_bytes(buffer, data);
         if cpu.bus.guest_faulted() {
             return None;
         }
     }
     Some(data.len() as u32)
+}
+
+/// How many of a metafile's bytes `data` are its own: its header's
+/// nBytes, which `get_enh_meta_file` keeps a whole header past.
+fn nbytes(data: &[u8]) -> usize {
+    dword(data, 48).map_or(data.len(), |n| (n as usize).min(data.len()))
 }
 
 /// PlayEnhMetaFile(hdc, metafile, rect): draws the metafile so that its
@@ -295,7 +305,7 @@ fn records(data: &[u8]) -> impl Iterator<Item = Result<&[u8], u32>> {
         let record = at
             .checked_add(size)
             .and_then(|end| data.get(at..end))
-            .filter(|_| size >= 8 && size % 4 == 0);
+            .filter(|_| size >= 8 && size.is_multiple_of(4));
         let Some(record) = record else {
             ended = true;
             return Some(Err(if size == 0 {
@@ -673,7 +683,9 @@ impl Player {
         // under a mapping upside down").
         let across = x1 as i64 - x0 as i64 != ws as i64;
         let down = y1 as i64 - y0 as i64 != hs as i64;
-        let drawn = done(bitmap::stretch_di_bits(cpu, &args))?;
+        // Whether it drew, not the rows StretchDIBits gives back, which
+        // are none for a record of no height.
+        let drawn = bitmap::stretch_dib_done(cpu, &args, false)?;
         if drawn && reports && (blit || across || down) {
             set_error(cpu, ERROR_INVALID_PARAMETER);
         }

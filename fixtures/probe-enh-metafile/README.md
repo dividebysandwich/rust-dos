@@ -124,18 +124,18 @@ committed with LF.
   total below 0 lies as far to the right.
 - **Stretching** (`sweep_tests` and `sweep_targets`: every size from 1
   to 60 of sources 2 to 24 pixels long, across and down, with
-  `StretchDIBits` and `StretchBlt`, into DIB sections and bitmaps of
-  GDI's). Pixel i of d shows source pixel min((i * s + a) div d, s - 1)
-  of s, where a is 0 at the same size; s - 1 for one pixel more and 0
-  for one less, when the source and the target are both DIBs or both
-  not; s / 2, less 1 across, when stretching; and s - d / 2, less 1
-  down the page, when shrinking. In `BLACKONWHITE` and `WHITEONBLACK`
-  a shrink ANDs or ORs the source pixels each target pixel leaves out
-  with the one it shows, unless both are bitmaps of GDI's. This fits
-  every line but eight of `StretchBlt` shrinking across from one
-  bitmap of GDI's to another, which the S3 ViRGE's display driver
-  draws. The probe reads a 16-bit bitmap's source pixel k as k + 1
-  (k > 0), so its lines are 1 higher than a DIB's.
+  `StretchDIBits` and `StretchBlt`, into DIB sections and into bitmaps
+  of the screen's 16-bit format). Pixel i of d shows source pixel
+  min((i * s + a) div d, s - 1) of s, where a is 0 at the same size;
+  s - 1 for one pixel more and 0 for one less, when the source and the
+  target are both DIBs or both bitmaps; s / 2, less 1 across, when
+  stretching; and s - d / 2, less 1 down the page, when shrinking. In
+  `BLACKONWHITE` a shrink ANDs the source pixels each target pixel
+  leaves out with the one it shows, unless both are bitmaps of the
+  screen's format. This fits every line but eight, `StretchBlt` shrinks
+  across from one such bitmap to another, which the S3 ViRGE's display
+  driver picks its own way. The probe reads a 16-bit bitmap's source
+  pixel k as k + 1 (k > 0), so those lines are 1 higher.
 - **`SetDIBitsToDevice`** returns the scan lines it was given that are
   in both the source rectangle and the DIB, and counts a top-down
   DIB's source rectangle from the bottom; `StretchDIBits` returns the
@@ -161,9 +161,11 @@ committed with LF.
 - **`GetEnhMetaFileA`** gives the metafile its header's `nBytes`, fewer
   than the file's (80) or more (5,000 past its end, with zeros after
   the file's bytes).
-- **Regions have 16-bit coordinates:** `OffsetRgn` and `OffsetClipRgn`
-  cut the offset to 16 bits and wrap each coordinate (by 40000 a
-  region at 0 goes to -25536; by 0x7FFF0000, nowhere).
+- **Regions have 16-bit coordinates:** `OffsetRgn` cuts the offset to
+  16 bits and wraps each coordinate: by 40000 a region at 0 goes to
+  -25536, by 0x7FFF0000 nowhere, by 0x7FFFFFF0 to -16. `OffsetClipRgn`
+  leaves a clip of 0,0-10,10 where it was by 0x7FFF0000, and empty by
+  30000, 40000 and 0x7FFFFFF0.
 - **The clipboard:** setting `CF_ENHMETAFILE` again deletes the
   metafile it had, even where `CF_DSPENHMETAFILE` has it too, and
   `EmptyClipboard` deletes all of them. A file whose metafile is on the
@@ -198,7 +200,8 @@ answer to go by:
   stretched unevenly or made wider, about a pixel off;
 - the right edge of a rectangle under `MM_ANISOTROPIC` without extents
   on a reference device 600 mm wide, a pixel further right;
-- the eight bitmap to bitmap shrinks across of the S3 ViRGE's driver;
+- the eight `StretchBlt` shrinks across between bitmaps of the screen's
+  format, which the S3 ViRGE's display driver picks its own way;
 - the `SETDIBITSTODEVICE` record of 600 by 32000 pixels, which Windows
   98 SE didn't come back from: the emulator draws nothing and plays on,
   as for a smaller one.
