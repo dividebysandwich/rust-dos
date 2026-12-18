@@ -41,6 +41,7 @@ instructions the family ran meanwhile on the probe's game-like loop:
   failed16        `failed` for a Win16 program (CALF16.EXE)
   refused16       `refused` for a Win16 program, of 8-bit bits, 24-bit
                   bits and RLE8 (CALF16.EXE)
+  rate            the family's instructions a ms on the loop (the bench)
 --check prints each case's measured and modelled time.
 """
 import re
@@ -544,6 +545,8 @@ def write_rust(path, families):
            "}",
            "",
            "pub struct Costs {",
+           "    /// The period CPU's instructions a ms on the probe's loop.",
+           "    pub rate: f64,",
            "    /// Into the display's format at 8, 16, 24 and 32 bits a pixel.",
            "    pub display: [Device; 4],",
            "    /// Into a monochrome bitmap, then DIB sections of 1, 4, 8, 16, 24",
@@ -599,6 +602,7 @@ def write_rust(path, families):
         k = bench * pass_ins / 1e6  # instructions a ns
         out.append(f"    // {title}: {bench * pass_ins:,.0f} instructions a ms.")
         out.append("    Costs {")
+        out.append(f"        rate: {bench * pass_ins:.0f}.0,")
         out.append("        display: [")
         for d in DEPTHS:
             m = disp[d]

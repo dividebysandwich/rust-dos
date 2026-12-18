@@ -13,7 +13,12 @@
 //! the costs are in instructions: what the period CPU ran meanwhile, on
 //! the probe's game-like loop. Charged as those instructions' time at
 //! the emulated speed, an upload takes the share of a game's time it
-//! took on the period PC whatever `cycles` is.
+//! took on the period PC at any `cycles` at or above the period CPU's
+//! rate (`Costs::rate`). Below it, an upload takes the period PC's
+//! time, as a blit does (`draw::stall_period`): Windows' code ran at
+//! least that fast on any PC of the family, and at `cycles=auto`'s
+//! starting 3000 the charge would otherwise make it 34 times slower
+//! than a Pentium II's.
 //!
 //! A Win16 program's call takes the Win32 time less a saving fitted
 //! per family (`Costs::win16`): a part for an image up to 64 KB or
@@ -437,9 +442,11 @@ pub fn new_table(cpu: &mut Cpu, colors: &[u32]) -> bool {
 }
 
 /// Let the time of `instructions` of the period CPU's pass: at the
-/// emulated speed, as many instructions' time.
+/// emulated speed, as many instructions' time, and no more than the
+/// period CPU took (`Costs::rate`).
 pub fn take(cpu: &mut Cpu, instructions: f64) {
-    let cycles = u64::from(cpu.bus.clock.cycles_per_ms()).max(1);
-    let ns = (instructions.max(0.0) * 1_000_000.0 / cycles as f64).round() as u64;
+    let rate = costs(cpu.model).rate;
+    let cycles = f64::from(cpu.bus.clock.cycles_per_ms()).max(rate);
+    let ns = (instructions.max(0.0) * 1_000_000.0 / cycles).round() as u64;
     cpu.bus.stall_charged(ns);
 }
