@@ -2233,6 +2233,56 @@ pub(crate) mod tests {
         assert_eq!(gpu_only(&v), 6);
     }
 
+    /// The pixels of the recording's `Pixels` commands in `frame`, one by
+    /// one: buffer, column, row and value.
+    fn recorded_pixels(frame: &Frame) -> Vec<(Option<u32>, u32, u32, u16)> {
+        let pixels = frame.commands.iter().filter_map(|c| match c {
+            Command::Pixels(p) => Some(p),
+            _ => None,
+        });
+        pixels
+            .flat_map(|p| (p.x..).zip(&p.values).map(|(x, &v)| (p.dest, x, p.y, v)))
+            .collect()
+    }
+
+    #[test]
+    fn gpu_reads_a_program_writing_a_buffer_leaves_it_on_the_gpu() {
+        // A program that writes pixels into the back buffer after the
+        // renderer drew it, and reads none there, as F1 Championship
+        // Season 2000 draws its dashboard each frame (#4512). Before, each
+        // write read its rows back and made the buffer hot, and every
+        // triangle after went to software too. Whole pixels, through the
+        // bus's way and the window's, now go to the recording over the
+        // renderer's picture with nothing read back, and the next frame
+        // stays on the GPU.
+        use super::super::LINEAR;
+        let log = Rc::default();
+        let mut v = gpu_frame_in_linear_buffer(&log);
+        let row = A + 10 * 1280;
+        v.banshee_linear_store(row + 40, 0xF800_07E0, 4);
+        v.banshee_linear_store(row + 46, 0x001F, 2);
+        v.write(LINEAR + row + 48, 0x7BEF_0001, u32::MAX, Now::default());
+        assert!(reads(&log).is_empty(), "{:?}", log.borrow());
+        assert_eq!(v.describe(Now::default())["gpu_writes_ahead"], 3);
+        let frame = v.take_mirror().unwrap();
+        let wrote = [(20, 0x07E0), (21, 0xF800), (23, 0x001F), (24, 1), (25, 0x7BEF)];
+        let dest = Some(A / 2);
+        let expected: Vec<_> = wrote.iter().map(|&(x, value)| (dest, x, 10, value)).collect();
+        assert_eq!(recorded_pixels(&frame), expected);
+        draw_frame(&mut v, A);
+        assert_eq!(gpu_only(&v), 6, "the next frame is the renderer's");
+        assert_eq!(v.describe(Now::default())["gpu_read_backs"], 0);
+        // Half a pixel needs the other half from the renderer: its row is
+        // read back first, hot, and so is a read's.
+        v.banshee_linear_store(row + 41, 0xAA, 1);
+        assert_eq!(reads(&log), [format!("read {dest:?} 10..11")]);
+        let pixel = v.banshee_linear_load(A + 20 * 1280, 2);
+        assert_eq!(pixel, 0x1234);
+        assert_eq!(reads(&log).len(), 2);
+        draw_frame(&mut v, A);
+        assert_eq!(gpu_only(&v), 6, "hot, the frame is drawn in software");
+    }
+
     #[test]
     fn without_a_depth_buffer_the_renderer_takes_the_triangles() {
         // A program that draws without a depth buffer leaves

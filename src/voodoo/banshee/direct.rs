@@ -100,7 +100,9 @@ impl Voodoo {
     /// and outside the command FIFOs' rings put them
     /// (`banshee_linear_write` of the dwords they are in, with their
     /// byte enables): after the drawing queued before, with the picture
-    /// marked changed and the recording told of each dword's bytes.
+    /// marked changed and the recording told of each dword's bytes. Whole
+    /// pixels of a 3D buffer that is behind the GPU go to the recording
+    /// without the rows read back (`gpu_write_ahead`).
     pub(crate) fn banshee_linear_store(&mut self, addr: u32, value: u32, len: u32) {
         debug_assert!((1..=4).contains(&len));
         if self.workers_queue() {
@@ -113,7 +115,7 @@ impl Voodoo {
         while left > 0 {
             let n = (4 - (at & 3)).min(left);
             let a = at & mask;
-            if !quiet {
+            if !quiet && !self.gpu_write_ahead(a, a + n) {
                 self.gpu_sync(a & !3, (a & !3) + 4);
             }
             blit2d::write(&self.fbi.ram, at, n, value, mask);

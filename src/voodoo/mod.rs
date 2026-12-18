@@ -746,13 +746,15 @@ pub struct Voodoo {
     /// alone; which bytes are, the tracker in `gpu` keeps), and the read
     /// backs and the jobs left to the renderer, for the debugger. Whether
     /// the renderer has the alpha planes the program read, the recording
-    /// keeps (`gpu_alpha`).
+    /// keeps (`gpu_alpha`). And the program's writes of whole pixels
+    /// that went to the renderer without a read back (`gpu_write_ahead`).
     gpu_reads: bool,
     gpu_behind: watch::WatchedCell<bool>,
     gpu_read_backs: Cell<u64>,
     /// What the reads back covered (`gpu::ReadRows`).
     gpu_rows: RefCell<gpu::ReadRows>,
     gpu_only: Cell<u64>,
+    gpu_writes_ahead: Cell<u64>,
     /// What the renderer has of the card's memory (`tracker`): which
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
     /// bytes only it has, in its copy of the memory or in its 3D buffers.
@@ -885,6 +887,7 @@ impl Voodoo {
             gpu_read_backs: Cell::new(0),
             gpu_rows: RefCell::default(),
             gpu_only: Cell::new(0),
+            gpu_writes_ahead: Cell::new(0),
             gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
             scanout_dirty: false,
             logged: 0,
@@ -2787,6 +2790,7 @@ impl Voodoo {
             "gpu_read_rows_drawn": self.gpu_rows.borrow().drawn_rows,
             "gpu_read_rows_undrawn": self.gpu_rows.borrow().undrawn_rows,
             "gpu_only_jobs": self.gpu_only.get(),
+            "gpu_writes_ahead": self.gpu_writes_ahead.get(),
             "released_jobs": self.backlog.borrow().released,
             "counters_read": self.counters_read.get(),
             "software_picture": self.picture_wanted(),

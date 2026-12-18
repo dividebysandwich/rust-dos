@@ -1166,7 +1166,17 @@ impl Voodoo {
         if self.workers_queue() && !in_ring {
             self.catch_up_workers();
         }
-        self.gpu_sync(addr & *self.fbi.mask, (addr & *self.fbi.mask) + 4);
+        // The bytes written, first to last: whole words of a 3D buffer
+        // that is behind the GPU go to the recording without reading the
+        // rows back (`gpu_write_ahead`), where no byte in between keeps
+        // what the memory has.
+        let at = addr & *self.fbi.mask;
+        let (first, last) = (mask.trailing_zeros() / 8, 4 - mask.leading_zeros() / 8);
+        let unbroken = first < last && mask >> (8 * first) == u32::MAX >> (32 - 8 * (last - first));
+        let ahead = !in_ring && unbroken && self.gpu_write_ahead(at + first, at + last);
+        if !ahead {
+            self.gpu_sync(at, at + 4);
+        }
         let ram = &self.fbi.ram;
         let fbmask = *self.fbi.mask;
         if mask == 0xFFFF_FFFF {
@@ -1188,10 +1198,7 @@ impl Voodoo {
             self.banshee_fifo_written(addr, now, effect);
         } else {
             self.display_dirty = true;
-            // The bytes written, first to last.
-            let addr = addr & fbmask;
-            let (first, last) = (mask.trailing_zeros() / 8, 4 - mask.leading_zeros() / 8);
-            self.mirror_memory(addr + first, addr + last);
+            self.mirror_memory(at + first, at + last);
         }
     }
 }
