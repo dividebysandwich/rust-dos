@@ -351,10 +351,12 @@ impl crate::savestate::State for Device {
         d.model.load(r)?;
         d.fog_column.load(r)?;
         // A state from before has no record of SetTransform. Take the
-        // column of a projection other than the identity, which
-        // SetTransform or an execute buffer set; an identity counts as
-        // none set.
-        if r.version().is_some_and(|v| v < PROJECTION_SET_SAVED) {
+        // column of a projection other than the identity, unless an
+        // execute buffer may have set it: IDirect3DDevice has no
+        // SetTransform, and a device with a matrix handle bound to the
+        // projection had it from one. An identity counts as none set.
+        let executed = d.version == 1 || d.bound[2] != 0;
+        if r.version().is_some_and(|v| v < PROJECTION_SET_SAVED) && !executed {
             let p = d
                 .transforms
                 .get(3)
