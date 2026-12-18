@@ -972,11 +972,20 @@ fn handles_behave_as_on_windows_98() {
     assert_eq!(m.result("DeleteEnhMetaFile", &[h]), (0, 0));
     let brush = m.call("CreateSolidBrush", &[RED]);
     assert_eq!(m.result("DeleteEnhMetaFile", &[brush]), (0, 0));
-    // DeleteMetaFile of a brush leaves error 87 and of a stock one none
-    // ("DeleteMetaFile of a brush" and "of a stock brush").
+    // DeleteMetaFile of a brush leaves error 87, and of a stock object 87
+    // or none by which it is ("DeleteMetaFile of a brush" and "of stock
+    // object").
     assert_eq!(m.result("DeleteMetaFile", &[brush]), (0, 87));
-    let black = m.call("GetStockObject", &[4]);
-    assert_eq!(m.result("DeleteMetaFile", &[black]), (0, 0));
+    for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17] {
+        let stock = m.call("GetStockObject", &[i]);
+        assert_ne!(stock, 0, "{i}");
+        let error = if matches!(i, 0 | 2 | 4 | 6 | 8 | 15) {
+            0
+        } else {
+            87
+        };
+        assert_eq!(m.result("DeleteMetaFile", &[stock]), (0, error), "{i}");
+    }
     assert_eq!(m.call("GetObjectType", &[brush]), OBJ_BRUSH);
     // Fewer bytes than the header says make no metafile.
     let bytes = m.words(0x1000, &data);
@@ -1396,6 +1405,55 @@ fn set_dibits_to_device_cuts_the_rows_to_the_band_as_windows_98_does() {
     }
 }
 
+/// SetDIBitsToDevice of rows the band doesn't have, as Windows 98 SE
+/// draws them: rows below it are drawn further down, and rows above it
+/// cut the height to 0 or less, which fails with error 87 and comes
+/// back, and a height under 0 draws the rows past the band up from the
+/// destination (results-depth-win98se-86box.txt, "API SetDIBitsToDevice
+/// bottom-up, ys 6 cy 2 start 0 lines 4" and the lines after it).
+#[test]
+fn set_dibits_to_device_of_rows_off_the_band_draws_as_windows_98_does() {
+    let mut m = Machine::new("dib-off-band");
+    let colors: [u32; 8] = [
+        0x0000FF, 0x00FF00, 0xFF0000, 0x00FFFF, 0xFF00FF, 0xFFFF00, 0x000080, 0x008000,
+    ];
+    let rows = m.words(0x400, &colors);
+    // Rows 16 to 25 drawn: the DIB's row by its index, or '-' for none.
+    for (top_down, ys, cy, start, lines, result, want) in [
+        (false, 6, 2, 0, 4, (-2, 87), "---43-----"),
+        (false, 4, 4, 0, 4, (0, 87), "----------"),
+        (false, 7, 1, 0, 2, (-5, 87), "54321-----"),
+        (false, 0, 2, 4, 4, (2, 0), "------54--"),
+        (false, 0, 1, 2, 6, (1, 0), "---------2"),
+        (false, 2, 1, 5, 2, (1, 0), "------5---"),
+        (false, 1, 2, 5, 3, (2, 0), "-----65---"),
+        (false, 0, 3, 5, 3, (3, 0), "----765---"),
+        (true, 6, 2, 0, 4, (-2, 87), "---34-----"),
+        (true, 7, 1, 0, 2, (-5, 87), "23456-----"),
+    ] {
+        let height = if top_down { -8i32 } else { 8 };
+        let info = m.words(
+            0x300,
+            &[40, 1, height as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0],
+        );
+        m.clear();
+        let at = rows + 4 * start;
+        let args = [m.hdc, 10, 20, 1, cy, 0, ys, start, lines, at, info, 0];
+        let what = format!("top-down {top_down}, ys {ys} cy {cy} start {start} lines {lines}");
+        let (r, error) = m.result("SetDIBitsToDevice", &args);
+        assert_eq!((r as i32, error), result, "{what}");
+        let drawn: Vec<u32> = (0..10).map(|y| m.pixel(10, 16 + y)).collect();
+        let want: Vec<u32> = want
+            .chars()
+            .map(|c| match c.to_digit(10) {
+                Some(i) => colors[i as usize].swap_bytes() >> 8,
+                None => 0xFF_FFFF,
+            })
+            .collect();
+        assert_eq!(drawn, want, "{what}");
+    }
+}
+
 /// GetObjectType of an extended pen is OBJ_PEN, as Windows 98 SE gives
 /// it for a geometric one (the probe's "its type").
 #[test]
@@ -1509,8 +1567,9 @@ fn a_widened_line_is_filled() {
 
 /// WidenPath with an ExtCreatePen pen keeps its flat or square ends, as
 /// on Windows 98 SE, and a CreatePen pen 9 wide has the box of Windows
-/// 98 SE's nib, as many pixels across as the pen less one and one more
-/// below the line than above ("WidenPath across, ExtCreatePen flat,
+/// 98 SE's nib, as many pixels across as the pen less one and 4 rows
+/// above and below the line, its points running one further below
+/// ("WidenPath across, ExtCreatePen flat,
 /// mitred 10 wide" and "square, bevelled", "WidenPath across, CreatePen
 /// 9 wide"). Its pixels are 593 where Windows has 590 (#4622).
 #[test]
@@ -1625,20 +1684,20 @@ fn regions_move_in_16_bits() {
 
 /// A record whose size is 0 ends playback with error 87, and one whose
 /// size is under 8, not a multiple of 4 or past the end with error 1064,
-/// as on Windows 98 SE ("a RECTANGLE record of size"): neither it nor
-/// the records after it are drawn.
+/// as on Windows 98 SE ("a RECTANGLE record of size"): the records after
+/// it aren't drawn.
 #[test]
 fn a_record_of_a_bad_size_ends_playback() {
     let mut m = Machine::new("bad-size");
-    // Under 8 or not a multiple of 4: the record is drawn and nothing
-    // after it; 0 or past the end: nothing. Windows 98 SE draws such
-    // records or not by the run (`records`).
+    // Past the end: the record is drawn and nothing after it; 0, under 8
+    // or not a multiple of 4: nothing. Windows 98 SE draws such records
+    // or not by the run, mostly so (`records`).
     let square = Some(([10, 10, 50, 50], 1681));
     for (size, error, drawn) in [
         (0, 87, None),
-        (4, 1064, square),
-        (10, 1064, square),
-        (4096, 1064, None),
+        (4, 1064, None),
+        (10, 1064, None),
+        (4096, 1064, square),
     ] {
         let mut data = metafile(&[NULL_PEN, BLACK, SQUARE, (43, &[60, 60, 91, 91])]);
         // The square's record is the third after the header.
@@ -1913,6 +1972,30 @@ fn stretch_di_bits_at_another_size_leaves_error_87() {
     assert_eq!(crate::win32::last_error(&mut m.cpu), 87);
 }
 
+/// A STRETCHDIBITS record's far edge keeps 32 bits: drawn at x 32764 or
+/// 32767, 8 wide, it is past the surface and leaves no error, where the
+/// call's wraps over it, as on Windows 98 SE and 95 (EMF16.EXE,
+/// "STRETCHDIBITS record at 32764,10, 8 by 4" and those by it).
+#[test]
+fn a_dib_records_far_edge_keeps_32_bits() {
+    let mut m = Machine::new("record-far-edge");
+    let header = [40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+    let rows = [0x0000_00FF, 0, 0, 0x0000_00FF, 0, 0];
+    for (x, error, shown) in [
+        (10, 87, Some(([10, 10, 17, 13], 32))),
+        (32764, 0, None),
+        (32767, 0, None),
+        (40000, 0, None),
+    ] {
+        let mut stretch = vec![x, 10, x + 7, 13, x, 10, 0, 0, 4, 2, 80, 40, 120, 24, 0];
+        stretch.extend([SRCCOPY, 8, 4]);
+        stretch.extend(header);
+        stretch.extend(rows);
+        let data = metafile(&[(81, &stretch)]);
+        assert_eq!(m.play(&data, FULL), ((1, error), shown), "at {x}");
+    }
+}
+
 /// StretchDIBits drawn at another size or mirrored leaves error 87 by
 /// the DIB, the target and the desktop's depth, as on Windows 98 SE on
 /// the S3 ViRGE's desktops of 8, 16 and 24 bits ("API StretchDIBits",
@@ -1942,15 +2025,33 @@ fn stretch_di_bits_leaves_error_87_by_the_dib_and_the_target() {
     let bitmap_dc = m.call("CreateCompatibleDC", &[0]);
     let bitmap = m.call("CreateCompatibleBitmap", &[screen, 64, 64]);
     m.call("SelectObject", &[bitmap_dc, bitmap]);
+    let mono_dc = m.call("CreateCompatibleDC", &[0]);
+    let mono = m.call("CreateBitmap", &[64, 64, 1, 1, 0]);
+    m.call("SelectObject", &[mono_dc, mono]);
     let bits = m.words(0x400, &[0; 16]);
     for (target, own, dc) in [
         ("a top-down section", false, m.hdc),
         ("a bottom-up section", false, bottom_up),
         ("a bitmap", true, bitmap_dc),
+        ("a monochrome bitmap", false, mono_dc),
         ("the screen", true, screen),
     ] {
+        // The sizes a bottom-up DIB of 1 bit grows to and leaves none.
+        let times: &[i32] = match target {
+            "a bottom-up section" | "a bitmap" => &[2, 3],
+            "a monochrome bitmap" => &[2],
+            _ => &[],
+        };
         for bpp in [1, 4, 8, 16, 24, 32] {
-            for (rows, w, h) in [(2, 8, 4), (2, 2, 1), (2, 4, -2), (-2, 8, 4)] {
+            let sizes = [
+                (2, 8, 4),
+                (2, 2, 1),
+                (2, 4, -2),
+                (-2, 8, 4),
+                (2, 12, 6),
+                (2, 16, 8),
+            ];
+            for (rows, w, h) in sizes {
                 // A DIB of 4 by `rows`, its color table all black.
                 let mut header = vec![40, 4, rows as u32, bpp << 16 | 1, 0, 0, 0, 0, 0, 0];
                 header.extend(vec![0; if bpp <= 8 { 1 << bpp } else { 0 }]);
@@ -1959,12 +2060,8 @@ fn stretch_di_bits_leaves_error_87_by_the_dib_and_the_target() {
                     dc, 10, 10, w as u32, h as u32, 0, 0, 4, 2, bits, header, 0, SRCCOPY,
                 ];
                 let (_, error) = m.result("StretchDIBits", &args);
-                let none = if own && h > 0 && gdis(bpp) {
-                    true
-                } else {
-                    let doubled = (w, h) == (8, 4) && rows > 0 && bpp == 1;
-                    doubled && dc != m.hdc && dc != screen
-                };
+                let grown = times.iter().any(|&k| (w, h) == (4 * k, 2 * k));
+                let none = (own && h > 0 && gdis(bpp)) || (grown && rows > 0 && bpp == 1);
                 let want = if none { 0 } else { 87 };
                 assert_eq!(
                     error, want,
@@ -1975,26 +2072,36 @@ fn stretch_di_bits_leaves_error_87_by_the_dib_and_the_target() {
     }
 }
 
-/// CreatePolygonRgn cuts its points to 16 bits, as Windows 98 SE does
-/// ("CreatePolygonRgn to x"): a square to x 40000 runs from -25536 to 0,
-/// one to 65546 from 0 to 10.
+/// CreatePolygonRgn and CreatePolyPolygonRgn cut their points to 16
+/// bits, as Windows 98 SE and 95 do ("CreatePolygonRgn to x",
+/// "CreatePolyPolygonRgn of 1" and "of 2"): a square to x 40000 runs
+/// from -25536 to 0, one to 65546 from 0 to 10.
 #[test]
-fn create_polygon_rgn_cuts_its_points_to_16_bits() {
+fn polygon_regions_cut_their_points_to_16_bits() {
     let mut m = Machine::new("polygon-16");
     for (x, want) in [
         (40000, [-25536, 0, 0, 10]),
         (65546, [0, 0, 10, 10]),
         (70000, [0, 0, 4464, 10]),
     ] {
-        let points = m.words(0x300, &[0, 0, x, 0, x, 10, 0, 10]);
-        let region = m.call("CreatePolygonRgn", &[points, 4, 1]);
-        assert_ne!(region, 0);
-        let rect = m.at + 0x400;
-        assert_eq!(m.call("GetRgnBox", &[region, rect]), 2, "{x}");
-        let got: Vec<i32> = (0..4)
-            .map(|i| m.cpu.bus.guest_read_32(rect + 4 * i) as i32)
-            .collect();
-        assert_eq!(got, want, "{x}");
+        let square = [0, 0, x, 0, x, 10, 0, 10];
+        let points = m.words(0x300, &[square, square].concat());
+        let counts = m.words(0x380, &[4, 4]);
+        for (name, args) in [
+            ("CreatePolygonRgn", [points, 4, 1, 0]),
+            ("CreatePolyPolygonRgn", [points, counts, 1, 2]),
+            ("CreatePolyPolygonRgn", [points, counts, 2, 2]),
+        ] {
+            let n = if name == "CreatePolygonRgn" { 3 } else { 4 };
+            let region = m.call(name, &args[..n]);
+            assert_ne!(region, 0);
+            let rect = m.at + 0x400;
+            assert_eq!(m.call("GetRgnBox", &[region, rect]), 2, "{name} {x}");
+            let got: Vec<i32> = (0..4)
+                .map(|i| m.cpu.bus.guest_read_32(rect + 4 * i) as i32)
+                .collect();
+            assert_eq!(got, want, "{name} {args:?} {x}");
+        }
     }
 }
 

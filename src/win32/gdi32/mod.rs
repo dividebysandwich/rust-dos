@@ -399,9 +399,10 @@ impl State {
         handle(index as usize)
     }
 
-    /// Whether `handle` is one of the stock objects.
-    pub fn is_stock(&self, handle: u32) -> bool {
-        slot(handle).is_some_and(|i| i < STOCK_COUNT && self.objects[i].is_some())
+    /// The index GetStockObject gives `handle` for, if it is one of the
+    /// stock objects.
+    pub fn stock_index(&self, handle: u32) -> Option<usize> {
+        slot(handle).filter(|&i| i < STOCK_COUNT && self.objects[i].is_some())
     }
 
     pub fn pen(&self, handle: u32) -> Option<&Pen> {

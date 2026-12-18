@@ -155,8 +155,12 @@ fn read_figures(cpu: &mut Cpu, at: u32, counts: &[u32]) -> Vec<Vec<(i32, i32)>> 
 }
 
 /// The region of the polygons of `counts` points at `at`, each point cut
-/// to 16 bits if `sixteen` is set.
-fn polygon_rgn(cpu: &mut Cpu, at: u32, counts: &[u32], mode: u32, sixteen: bool) -> Option<u32> {
+/// to 16 bits as Windows 9x's regions hold them: a square from 0,0 to
+/// 40000,10 is the one from -25536 to 0, and to 65546 the one to 10,
+/// made by CreatePolygonRgn or CreatePolyPolygonRgn of one polygon or
+/// two (fixtures/probe-enh-metafile, EMF16.EXE's "CreatePolygonRgn to
+/// x" and "CreatePolyPolygonRgn of").
+fn polygon_rgn(cpu: &mut Cpu, at: u32, counts: &[u32], mode: u32) -> Option<u32> {
     if mode != ALTERNATE && mode != WINDING {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
@@ -169,35 +173,32 @@ fn polygon_rgn(cpu: &mut Cpu, at: u32, counts: &[u32], mode: u32, sixteen: bool)
     if cpu.bus.guest_faulted() {
         return None;
     }
-    if sixteen {
-        for p in figures.iter_mut().flatten() {
-            *p = (p.0 as i16 as i32, p.1 as i16 as i32);
-        }
+    for p in figures.iter_mut().flatten() {
+        *p = (p.0 as i16 as i32, p.1 as i16 as i32);
     }
     let region = draw::polygon_region(&figures, mode == WINDING);
     Some(new_region(cpu, region))
 }
 
-/// CreatePolygonRgn(points, count, mode), its points cut to 16 bits as
-/// Windows 98 SE's regions hold them: a square from 0,0 to 40000,10 is
-/// the one from -25536 to 0, and to 65546 the one to 10
-/// (fixtures/probe-enh-metafile, "CreatePolygonRgn to x").
+/// CreatePolygonRgn(points, count, mode), its points in 16 bits
+/// (`polygon_rgn`).
 pub fn create_polygon_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if (args[1] as i32) < 0 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
-    polygon_rgn(cpu, args[0], &[args[1]], args[2], true)
+    polygon_rgn(cpu, args[0], &[args[1]], args[2])
 }
 
-/// CreatePolyPolygonRgn(points, counts, polygons, mode).
+/// CreatePolyPolygonRgn(points, counts, polygons, mode), its points in
+/// 16 bits (`polygon_rgn`).
 pub fn create_poly_polygon_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[2] > 0x1_0000 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
     let counts = read_words(cpu, args[1], args[2] as usize);
-    polygon_rgn(cpu, args[0], &counts, args[3], false)
+    polygon_rgn(cpu, args[0], &counts, args[3])
 }
 
 /// ExtCreateRegion(xform, size, data): the region of the RGNDATA's
@@ -367,7 +368,7 @@ pub fn rect_in_region(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SetRectRgn(hrgn, left, top, right, bottom), its corners in 16 bits
 /// as CreateRectRgn's (`rect_region_16`, "SetRectRgn 5,0-40000,10").
-/// Windows 98 SE gave back values such as 304 and 1380 that aren't 0,
+/// Windows 98 SE gave back values such as 1676 and 3468 that aren't 0,
 /// all the Platform SDK promises (SetRectRgn, Return Values); the
 /// emulator gives 1.
 pub fn set_rect_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

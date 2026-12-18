@@ -1286,25 +1286,53 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // past the band: Windows reads it all the same (fixtures/probe-enh-
     // metafile, the "API SetDIBitsToDevice ..., ys ... lines" lines, and
     // "SetDIBitsToDevice ys 1 cy 2, start 1 lines 2" and those by it).
+    // Rows that start below the band are drawn as far down as the rows
+    // asked for, once cut, are from the DIB's top ("ys 0 cy 2 start 4
+    // lines 4": 2 rows at 22, "ys 2 cy 1 start 5 lines 2": 1 at 22).
+    // Rows that all lie
+    // above it cut the height to 0 or less: it fails with error 87 and
+    // gives that height back, and a height under 0 draws as many rows
+    // up from the destination's, the row there taking row r0 and those
+    // above it the rows past the band ("ys 6 cy 2 start 0 lines 4": -2,
+    // and "ys 7 cy 1 start 0 lines 2": -5, in results-depth-win98se-
+    // 86box.txt).
     let (start, lines) = (start as i64, lines as i64);
     let (mut ys, mut cy) = (ys as i32 as i64, h as i32 as i64);
-    if ys < start {
+    let below = ys < start;
+    let mut above = false;
+    if below {
         ys = start;
     } else if ys + cy > start + lines {
         cy = start + lines - ys;
+        above = cy <= 0;
     }
-    if ys + cy > height {
+    if above {
+        set_error(cpu, super::ERROR_INVALID_PARAMETER);
+        if cy == 0 {
+            return Some(0);
+        }
+    } else if ys + cy > height {
         cy = height - ys;
     }
     let r0 = start + lines - (ys + cy);
-    let (j0, j1) = ((-r0).max(0), cy.min(lines - r0));
-    if j1 <= j0 {
-        return Some(0);
-    }
-    let n = j1 - j0;
+    // The first destination row drawn, counted from the one asked for,
+    // its row of the band, and how many are drawn.
+    let (shift, j0, n) = if above {
+        (cy + 1, cy + 1, -cy)
+    } else {
+        let (j0, j1) = ((-r0).max(0), cy.min(lines - r0));
+        if j1 <= j0 {
+            return Some(0);
+        }
+        (
+            if below { height - (ys + cy) + j0 } else { j0 },
+            j0,
+            j1 - j0,
+        )
+    };
     let (source, top) = if info.top_down() {
         let first = height - (ys + cy) + start + j0;
-        let at = bits.wrapping_add((first as usize * info.stride()) as u32);
+        let at = bits.wrapping_add((first * info.stride() as i64) as u32);
         let Some((rows, drawn)) = read_dib_drawn(cpu, &info, at, 0, n as u32) else {
             return Some(0);
         };
@@ -1312,12 +1340,22 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         // `band` has its scan lines the last first: row r is scan line
         // lines - 1 - r of the band, which `read_dib_drawn` may have cut.
-        let top = r0 + j0 - (lines - band.height as i64);
+        // Rows above the band are read on past it.
+        let (band, band_drawn) = if above {
+            let more = (lines - cy - 1) as u32;
+            let Some(band) = read_dib_drawn(cpu, &info, bits, start as u32, more) else {
+                return Some(0);
+            };
+            band
+        } else {
+            (band, band_drawn)
+        };
+        let top = r0 + j0 + band.height as i64 - lines;
         ((band, band_drawn), top)
     };
     let ((surface, drawn), n, top) = (source, n as i32, top as i32);
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
-    let y0 = y0.wrapping_add(j0 as i32);
+    let y0 = y0.wrapping_add(shift as i32);
     let source = Source {
         surface,
         bk_color: 0xFFFFFF,
@@ -1331,7 +1369,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some((source, (xs, top, xs.wrapping_add(w), top.wrapping_add(n)))),
         0x00CC_0020,
     );
-    Some(n as u32)
+    Some(if above { cy as i32 as u32 } else { n as u32 })
 }
 
 /// StretchDIBits(hdc, xdst, ydst, wdst, hdst, xsrc, ysrc, wsrc, hsrc,
@@ -1346,7 +1384,7 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for v in &mut args[1..5] {
         *v = *v as i16 as i32 as u32;
     }
-    let (_, _, leaves) = stretch_report(cpu, &args);
+    let (_, _, leaves) = stretch_report(cpu, &args, true);
     let done = stretch(cpu, &args, false, draw::Stretch::Gdi)?;
     // Drawn at another size, it leaves error 87 where Windows 98 SE does
     // ("StretchDIBits at x 10, 32 wide").
@@ -1359,39 +1397,47 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// Of StretchDIBits' `args`: whether its DC is one that Windows 98 SE
+/// Of StretchDIBits' `args`, the call's if `api` is set, else a
+/// STRETCHDIBITS record's: whether its DC is one that Windows 98 SE
 /// leaves error 87 on after a blit with a source, the screen, a window
 /// and a top-down DIB section, not a bottom-up section or a bitmap of
-/// GDI's (fixtures/probe-enh-metafile; printers weren't probed and leave
-/// none), as an enhanced metafile's DIB records do there after one
-/// drawn at another size; whether the DIB is drawn at another size; and
-/// whether StretchDIBits itself leaves error 87.
+/// GDI's, as an enhanced metafile's DIB records do there after one drawn
+/// at another size; whether the DIB is drawn at another size; and
+/// whether StretchDIBits itself leaves error 87. A printer leaves none
+/// (fixtures/probe-enh-metafile, results-printer-win98se-86box.txt,
+/// "printer API StretchDIBits" and the printer's records).
 ///
 /// The call does after a DIB drawn at another size or mirrored, the
 /// mapping's turns included ("STRETCHDIBITS under a mapping upside
 /// down"), into any of those and into a bottom-up section or a bitmap.
 /// On the S3 ViRGE's desktops of 8, 16 and 24 bits it doesn't after
 /// these ("API StretchDIBits" in results-win98se-86box.txt at 16 bits
-/// and results-depth-win98se-86box.txt at 8 and 24): a DIB of 8 bits on
-/// a desktop of 8 or 16 and one of 16 bits on a desktop of 16, not
-/// mirrored, into a bitmap of the screen's format, the screen or a
-/// window; and a bottom-up DIB of 1 bit drawn at twice its size, the
-/// only other size probed, into a bottom-up section or such a bitmap. A
-/// monochrome bitmap, not probed, goes as one of the screen's format,
-/// and a desktop of 32 bits, which the S3 ViRGE doesn't offer, as the
-/// one of 24.
-pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13]) -> (bool, bool, bool) {
+/// and results-depth-win98se-86box.txt at 8, 16 and 24): a DIB of 8
+/// bits on a desktop of 8 or 16 and one of 16 bits on a desktop of 16,
+/// not mirrored, into a bitmap of the screen's format, the screen or a
+/// window, not a monochrome bitmap; and a bottom-up DIB of 1 bit drawn
+/// at twice or three times its size into a bottom-up section or a
+/// bitmap of the screen's format, and at twice its size into a
+/// monochrome bitmap, but not at four times or at twice one way only.
+/// A desktop of 32 bits, which the S3 ViRGE doesn't offer, goes as the
+/// one of 24, unprobed (#4626).
+pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool) -> (bool, bool, bool) {
     let [hdc, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
     let Some(dc) = gdi(cpu).dc(hdc as u32) else {
         return (false, false, false);
     };
-    // The far edge in 16 bits, as Windows 98 SE's GDI has it: drawn at y
-    // 32767, 4 high, it reaches past -32768 and over the surface, and
-    // leaves error 87 though it draws nothing ("StretchDIBits at y 32767,
-    // 8 by 4"). A record's place past 16 bits keeps 32 bits.
-    let end = |a: i32, b: i32| match (i16::try_from(a), i16::try_from(b)) {
-        (Ok(a), Ok(b)) => a.wrapping_add(b) as i32,
-        _ => a.wrapping_add(b),
+    // The call's far edge in 16 bits, as Windows 98 SE's GDI has it:
+    // drawn at y 32767, 4 high, it reaches past -32768 and over the
+    // surface, and leaves error 87 though it draws nothing ("StretchDIBits
+    // at y 32767, 8 by 4"). A STRETCHDIBITS record's keeps 32 bits: one at
+    // x 32760 to 32767, 8 wide, leaves none (EMF16.EXE, "STRETCHDIBITS
+    // record at 32764,10" and those by it).
+    let end = |a: i32, b: i32| {
+        if api {
+            (a as i16).wrapping_add(b as i16) as i32
+        } else {
+            a.wrapping_add(b)
+        }
     };
     let (x0, y0) = dc.to_device(x, y);
     let (x1, y1) = dc.to_device(end(x, w), end(y, h));
@@ -1405,19 +1451,22 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13]) -> (bool, bool, bool) {
     if !clip.overlaps(&super::Rect::new(l, t, r, b)) {
         return (false, false, false);
     }
-    // The target: whether it is GDI's own (a bitmap, the screen or a
-    // window) and whether it runs bottom up (a bitmap or a bottom-up
-    // section). Other DCs, printers among them, leave no error.
+    // The target: whether it is GDI's own (a bitmap of the screen's
+    // format, the screen or a window), whether it runs bottom up (a
+    // bitmap or a bottom-up section), and whether it is a monochrome
+    // bitmap. Other DCs, printers among them, leave no error.
     let section = |cpu: &mut Cpu| {
         gdi(cpu)
             .bitmap(target)
-            .map(|b| b.dib.as_ref().map(|d| d.top_down))
+            .map(|b| (b.dib.as_ref().map(|d| d.top_down), b.bpp == 1))
     };
-    let (own, bottom_up) = match kind {
-        super::dc::DISPLAY | super::dc::WINDOW => (true, false),
+    let (own, bottom_up, mono) = match kind {
+        super::dc::DISPLAY | super::dc::WINDOW => (true, false, false),
         super::dc::MEMORY => match section(cpu) {
-            Some(Some(top_down)) => (false, !top_down),
-            _ => (true, true),
+            Some((Some(top_down), _)) => (false, !top_down, false),
+            Some((None, false)) => (true, true, false),
+            // A memory DC's own bitmap is monochrome too.
+            _ => (false, true, true),
         },
         _ => return (false, false, false),
     };
@@ -1433,12 +1482,9 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13]) -> (bool, bool, bool) {
     };
     let desktop = super::dc::device_depth(cpu);
     let gdis = own && !mirrored && matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16));
-    let doubled = bottom_up
-        && info.bpp == 1
-        && !info.top_down()
-        && (dx, dy) == (2 * ws, 2 * hs)
-        && ws > 0
-        && hs > 0;
+    let times: &[i64] = if mono { &[2] } else { &[2, 3] };
+    let grown = times.iter().any(|&k| (dx, dy) == (k * ws, k * hs));
+    let doubled = bottom_up && info.bpp == 1 && !info.top_down() && grown && ws > 0 && hs > 0;
     (reports, true, !gdis && !doubled)
 }
 

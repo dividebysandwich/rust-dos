@@ -1919,12 +1919,16 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         (dst, src)
     } else {
-        // Each -1 source axis uses the current DIB's size on that axis.
-        // Each -1 destination axis uses the resolved source size.
-        let dxs = if dxs == u32::MAX { hdr_size.0 } else { dxs };
-        let dys = if dys == u32::MAX { hdr_size.1 } else { dys };
-        let dxd = if dxd == u32::MAX { dxs } else { dxd };
-        let dyd = if dyd == u32::MAX { dys } else { dyd };
+        // A source axis of -1, or of any size under 0, uses the current
+        // DIB's size on that axis, and a destination axis under 0 the
+        // source's: DrawDib doesn't mirror. Windows 98 SE draws a DIB 5
+        // wide at -7 or -3 wide 5 wide, and from -5 wide the whole DIB
+        // (fixtures/probe-enh-metafile, "DrawDibDraw of 5 by 1 at 20,40"
+        // in results-depth-win98se-86box.txt).
+        let dxs = if (dxs as i32) < 0 { hdr_size.0 } else { dxs };
+        let dys = if (dys as i32) < 0 { hdr_size.1 } else { dys };
+        let dxd = if (dxd as i32) < 0 { dxs } else { dxd };
+        let dyd = if (dyd as i32) < 0 { dys } else { dyd };
         let rects = ([dxd, dyd], [xs, ys, dxs, dys]);
         if flags & DDF_UPDATE == 0 {
             *dd(cpu, slot).last_rects = Some(rects);
@@ -2076,7 +2080,10 @@ fn draw_cinepak_8(
 /// kind.
 fn drop_palette(cpu: &mut Cpu, slot: usize) {
     let d = dd(cpu, slot);
-    let hpals = [std::mem::take(&mut d.palette), std::mem::take(&mut d.halftone)];
+    let hpals = [
+        std::mem::take(&mut d.palette),
+        std::mem::take(&mut d.halftone),
+    ];
     for hpal in hpals {
         if crate::win32::gdi32::gdi(cpu).palette(hpal).is_some() {
             crate::win32::gdi32::delete_object(cpu, &[hpal]);
@@ -2223,6 +2230,53 @@ mod tests {
         let (r, g, b) = (got & 0xFF, got >> 8 & 0xFF, got >> 16);
         assert!(b == 0 && (r == 0) != (g == 0), "DrawDib drew {got:06X}");
         assert_eq!(draw::get_pixel(cpu, &[screen, 1, 0]), Some(0));
+    }
+
+    /// DrawDibDraw doesn't mirror: a destination under 0 wide is drawn at
+    /// the source's width and a source under 0 wide is the whole DIB, as
+    /// on Windows 98 SE ("DrawDibDraw of 5 by 1 at 20,40, -7 by 1 from 5
+    /// by 1" and the lines by it in fixtures/probe-enh-metafile/
+    /// results-depth-win98se-86box.txt).
+    #[test]
+    fn drawdib_takes_a_negative_size_as_the_sources() {
+        use crate::win32::gdi32::draw;
+        const INFO: u32 = 0x0008_0000;
+        const BITS: u32 = 0x0009_0000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        cpu.bus.win32.processes.push(Default::default());
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::Adapter;
+        cpu.bus
+            .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        crate::win32::user32::paint::ensure_desktop(cpu);
+        let screen = crate::win32::user32::paint::get_dc(cpu, &[0]).unwrap();
+        // A 24-bit DIB of 5 by 1: black, red, green, blue, white.
+        let mut header = [40, 5, 1].map(u32::to_le_bytes).concat();
+        header.extend_from_slice(&[1, 0, 24, 0]);
+        header.resize(40, 0);
+        cpu.bus.guest_write_bytes(INFO, &header);
+        let pixels = [
+            [0, 0, 0],
+            [0, 0, 0xFF],
+            [0, 0xFF, 0],
+            [0xFF, 0, 0],
+            [0xFF; 3],
+        ];
+        cpu.bus.guest_write_bytes(BITS, &pixels.concat());
+        let want = [0, 0x0000FF, 0x00FF00, 0xFF0000, 0xFFFFFF];
+        let hdd = draw_dib_open(cpu, &[]).unwrap();
+        for (dxd, dxs) in [(-7i32, 5i32), (-3, 5), (-7, -5), (5, -5)] {
+            // WHITENESS over the row first.
+            draw::pat_blt(cpu, &[screen, 0, 40, 40, 1, 0x00FF_0062]);
+            let args = [
+                hdd, screen, 20, 40, dxd as u32, 1, INFO, BITS, 0, 0, dxs as u32, 1, 0,
+            ];
+            assert_eq!(draw_dib_draw(cpu, &args), Some(1));
+            let got: Vec<u32> = (20..25)
+                .map(|x| draw::get_pixel(cpu, &[screen, x, 40]).unwrap())
+                .collect();
+            assert_eq!(got, want, "{dxd} from {dxs}");
+        }
     }
 
     /// On a display of 256 colours DrawDib dithers a 24-bit picture to the

@@ -103,10 +103,17 @@ pub fn get_meta_file_bits_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if metafile(cpu, args[0]).is_none() {
         // Error 87 for any handle but a metafile's, which Windows 98 SE
-        // leaves: 0, an enhanced metafile's, a brush's and a deleted
-        // brush's; a stock brush's leaves no error
-        // (fixtures/probe-enh-metafile, "DeleteMetaFile").
-        if !super::gdi(cpu).is_stock(args[0]) {
+        // leaves: 0, an enhanced metafile's, a brush's, a deleted
+        // brush's, a region's and most stock objects'. The white, grey
+        // and black brushes, the white and null pens and the default
+        // palette (stock objects 0, 2, 4, 6, 8 and 15) leave none
+        // (fixtures/probe-enh-metafile, "DeleteMetaFile" and
+        // "DeleteMetaFile of stock object" in results-depth-win98se-
+        // 86box.txt).
+        let quiet = super::gdi(cpu)
+            .stock_index(args[0])
+            .is_some_and(|i| matches!(i, 0 | 2 | 4 | 6 | 8 | 15));
+        if !quiet {
             set_error(cpu, super::ERROR_INVALID_PARAMETER);
         }
         return Some(0);

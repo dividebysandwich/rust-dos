@@ -1702,9 +1702,11 @@ pub enum Stretch {
 /// near end takes the source's ceil(i * S / D) in a shrink and
 /// floor(i * S / D) else, counted from the left across and from the
 /// bottom down (fixtures/probe-enh-metafile, "DrawDibDraw sweep", in
-/// COLORONCOLOR and BLACKONWHITE alike, from a bottom-up DIB; a
-/// top-down one wasn't probed). Mirrored rectangles, unprobed too, are
-/// scaled plainly (`scale`).
+/// COLORONCOLOR and BLACKONWHITE alike, from a bottom-up DIB; Windows
+/// 98 SE draws a top-down one wrongly, the emulator as this, #4635).
+/// DrawDibDraw doesn't mirror (msvfw32's `draw_dib_draw` takes a size
+/// under 0 as the DIB's or the source's), so a mirrored rectangle comes
+/// from no caller; it is scaled plainly (`scale`).
 pub(super) fn draw_dib_pick(p: i32, d: (i32, i32), s: (i32, i32), down: bool) -> i32 {
     let (dn, sn) = (d.1 as i64 - d.0 as i64, s.1 as i64 - s.0 as i64);
     if dn <= 0 || sn <= 0 {

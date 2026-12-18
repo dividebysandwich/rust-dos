@@ -310,17 +310,19 @@ pub(super) fn scratch_size(data: &[u8]) -> usize {
 
 /// The records of the metafile `data` after its header, each with its
 /// type and size, up to the last one (EMR_EOF) or the end of the data.
-/// A record whose size is 0 ends them with error 87, and one past the
-/// data with error 1064, before it is played. One whose size is under 8
-/// or not a multiple of 4 is played with the bytes that follow it, and
+/// A record whose size is 0 ends them with error 87, and one whose size
+/// is under 8 or not a multiple of 4 with error 1064, before it is
+/// played. One past the data is played with the bytes there are, and
 /// then ends them with error 1064. Windows 98 SE ends playback at such
 /// a record with error 1064 and draws nothing after it, but whether it
-/// draws the record itself varies, between boots and within one: a
-/// RECTANGLE of size 4 or 10 was drawn in one run's first case and not
-/// in its five repeats, and in all six cases of another, and one past
-/// the end the other way round (fixtures/probe-enh-metafile, "a
-/// RECTANGLE record of size", `repeats`). This draws the first kind, as
-/// a program's picture shows more so, and not the second.
+/// draws the record itself varies, between boots and within one. A
+/// RECTANGLE of size 4 or 10 wasn't drawn in 15 of the 16 runs of three
+/// boots, and one past the end was in 14, ending with error 1064 in 10
+/// of the 16 and with 87 in the others (fixtures/probe-enh-metafile,
+/// "a RECTANGLE record of size" in results-win98se-86box.txt and the
+/// `repeats` of results-depth-win98se-86box.txt and
+/// results-depth-boot2-win98se-86box.txt); this does as most of those
+/// runs did.
 fn records(data: &[u8]) -> impl Iterator<Item = Result<&[u8], u32>> {
     let mut at = dword(data, 4).unwrap_or(0) as usize;
     let mut ended = false;
@@ -338,16 +340,16 @@ fn records(data: &[u8]) -> impl Iterator<Item = Result<&[u8], u32>> {
             return None;
         }
         let Some(record) = at.checked_add(size).and_then(|end| data.get(at..end)) else {
-            ended = true;
-            return Some(Err(ERROR_EXCEPTION_IN_SERVICE));
+            failing = true;
+            return Some(Ok(&data[at..]));
         };
         if size == 0 {
             ended = true;
             return Some(Err(ERROR_INVALID_PARAMETER));
         }
         if size < 8 || !size.is_multiple_of(4) {
-            failing = true;
-            return Some(Ok(&data[at..]));
+            ended = true;
+            return Some(Err(ERROR_EXCEPTION_IN_SERVICE));
         }
         at += size;
         Some(Ok(record))
@@ -702,7 +704,7 @@ impl Player {
     /// 1.04, 1.5, twice and half the size (fixtures/probe-enh-metafile).
     fn dib_blit(&self, cpu: &mut Cpu, args: [u32; 13], blit: bool) -> Option<bool> {
         gdi(cpu).dc(self.hdc)?;
-        let (reports, stretched, _) = bitmap::stretch_report(cpu, &args);
+        let (reports, stretched, _) = bitmap::stretch_report(cpu, &args, false);
         // Whether it drew, not the rows StretchDIBits gives back, which
         // are none for a record of no height.
         let drawn = bitmap::stretch_dib_done(cpu, &args, false, draw::Stretch::Gdi)?;
