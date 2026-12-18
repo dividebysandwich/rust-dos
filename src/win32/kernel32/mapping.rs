@@ -93,10 +93,12 @@ pub(super) fn sweep(cpu: &mut Cpu) -> bool {
             section.views.retain(|(id, _, _)| running(id));
             changed = true;
         }
-        let alive = matches!(
-            win32.objects.get(section.object).map(|o| &o.kind),
-            Some(Kind::Mapping { section }) if *section as usize == index
-        );
+        // The system's own page stays for good.
+        let alive = is_system(section)
+            || matches!(
+                win32.objects.get(section.object).map(|o| &o.kind),
+                Some(Kind::Mapping { section }) if *section as usize == index
+            );
         if alive || !section.views.is_empty() {
             continue;
         }
@@ -133,8 +135,68 @@ pub(super) fn due(cpu: &Cpu) -> bool {
     cpu.bus.win32.mappings_due || cpu.bus.win32.objects.went
 }
 
-/// Where a mapping of `len` bytes can go: a place in the mappings' part of
-/// the shared arena that no mapping and no process has.
+/// The object of the system's own page (`system_section`), which has
+/// none.
+const NO_OBJECT: u32 = u32::MAX;
+
+/// Whether `section` is the system's own page at the bottom of the
+/// mappings' part of the arena (`system_section`).
+fn is_system(section: &Section) -> bool {
+    section.object == NO_OBJECT && section.base == ARENA.0
+}
+
+/// The system's own page of shared memory, made the first time a program
+/// makes a mapping: a committed, zeroed page at the bottom of the
+/// mappings' part of the arena, below the programs' mappings. Windows 98
+/// SE packs a program's small views a page apart in the shared arena,
+/// after memory of its own (`fixtures/probe-map-view`), so the bytes just
+/// before a new view can be read there: Windows Installer 1.2 reads the
+/// two bytes before its view of WININIT.INI when the file is empty. Its
+/// index in the list, or None when the place is taken, as by a mapping
+/// of a state saved before it was there.
+fn system_section(cpu: &mut Cpu) -> Option<usize> {
+    let win32 = &cpu.bus.win32;
+    if let Some(i) = win32
+        .sections
+        .iter()
+        .position(|s| s.as_ref().is_some_and(is_system))
+    {
+        return Some(i);
+    }
+    let taken = win32
+        .sections
+        .iter()
+        .flatten()
+        .any(|s| s.base < ARENA.0 + PAGE && ARENA.0 < s.end());
+    if taken {
+        return None;
+    }
+    let phys = memory::pool_page(&mut cpu.bus)?;
+    let win32 = &mut cpu.bus.win32;
+    let index = match win32.sections.iter().position(Option::is_none) {
+        Some(i) => i,
+        None => {
+            win32.sections.push(None);
+            win32.sections.len() - 1
+        }
+    };
+    win32.sections[index] = Some(Section {
+        object: NO_OBJECT,
+        base: ARENA.0,
+        size: PAGE,
+        protect: PAGE_READWRITE,
+        reserve: false,
+        pages: vec![phys],
+        copies: Default::default(),
+        file: None,
+        views: Vec::new(),
+    });
+    Some(index)
+}
+
+/// Where a mapping of `len` bytes can go: the first place in the
+/// mappings' part of the shared arena that no mapping and no process has,
+/// on a page boundary, as Windows 98 SE places them.
 fn place(cpu: &mut Cpu, len: u32) -> Option<u32> {
     let win32 = &cpu.bus.win32;
     let mut at = ARENA.0;
@@ -159,7 +221,7 @@ fn place(cpu: &mut Cpu, len: u32) -> Option<u32> {
             .map(|(_, stop)| stop)
             .max();
         match taken {
-            Some(stop) => at = stop.next_multiple_of(GRANULARITY),
+            Some(stop) => at = stop.next_multiple_of(PAGE),
             None => return Some(at),
         }
     }
@@ -287,6 +349,7 @@ pub(super) fn create_file_mapping_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     };
     let count = size.div_ceil(PAGE);
     let reserve = protect & SEC_RESERVE != 0 && file.is_none();
+    system_section(cpu);
     let Some(base) = count.checked_mul(PAGE).and_then(|len| place(cpu, len)) else {
         set_error(cpu, ERROR_NOT_ENOUGH_MEMORY);
         return Some(0);
@@ -376,14 +439,9 @@ fn map_into(cpu: &mut Cpu, index: usize, protect: u32) -> bool {
             Some(_) => return false,
             None => {
                 let len = section.pages.len() as u32 * PAGE;
-                let reserved = p.memory.reserve_region(
-                    Some(section.base),
-                    len,
-                    SHARED,
-                    SYSTEM,
-                    PAGE_NOACCESS,
-                    MEM_MAPPED,
-                );
+                let reserved = p
+                    .memory
+                    .reserve_view(section.base, len, SHARED, SYSTEM, MEM_MAPPED);
                 if reserved.is_none() {
                     return false;
                 }
@@ -479,6 +537,19 @@ fn map_view(
     if let Some(section) = cpu.bus.win32.sections[index].as_mut() {
         section.views.push((id, address, protect));
     }
+    // The process sees the system's own page below the mappings too.
+    let system = cpu
+        .bus
+        .win32
+        .sections
+        .iter()
+        .position(|s| s.as_ref().is_some_and(|s| is_system(s) && !s.viewed_by(id)));
+    if let Some(system) = system
+        && map_into(cpu, system, PAGE_READWRITE)
+        && let Some(section) = cpu.bus.win32.sections[system].as_mut()
+    {
+        section.views.push((id, ARENA.0, PAGE_READWRITE));
+    }
     cpu.tlb.flush();
     Some(address)
 }
@@ -502,7 +573,7 @@ fn view_at(cpu: &mut Cpu, at: u32) -> Option<usize> {
     let id = process(cpu).id;
     cpu.bus.win32.sections.iter().position(|s| {
         s.as_ref()
-            .is_some_and(|s| s.views.iter().any(|&(p, a, _)| (p, a) == (id, at)))
+            .is_some_and(|s| !is_system(s) && s.views.iter().any(|&(p, a, _)| (p, a) == (id, at)))
     })
 }
 
