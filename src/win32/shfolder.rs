@@ -23,10 +23,11 @@
 //! Windows Installer 1.2 installs a newer SHFOLDER.DLL (5.0.2919.200) in
 //! the system folder, and Windows Installer then asks it for the
 //! Administrative Tools folders. The built-in DLL is the one that runs,
-//! so with a newer file in the system folder it answers as that version
-//! does (`fixtures/probe-shfolder-versions`): Common Files (2Bh) from the
-//! system, and Common Administrative Tools (2Fh) and Administrative Tools
-//! (30h) from its table.
+//! so when the file Windows would load is newer, it answers as that
+//! version does (`fixtures/probe-shfolder-versions`): Common Files (2Bh)
+//! from the system, and Common Administrative Tools (2Fh) and
+//! Administrative Tools (30h) from its table, inside the shell's Common
+//! Programs and Programs folders.
 
 use super::registry::{self, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Open, REG_EXPAND_SZ, REG_SZ};
 use super::stubs::{Api, Conv, Dll};
@@ -85,7 +86,12 @@ const USER_SHELL_FOLDERS: &str =
 /// Shell Folders keys, its value there, and its path when User Shell
 /// Folders hasn't the value. These are the paths of Windows 98 SE's DLL
 /// on a machine without user profiles: under the Windows folder, and the
-/// common ones under its All Users.
+/// common ones under its All Users. The newer DLL's Administrative Tools
+/// are in the folders the shell gives for Programs and Common Programs,
+/// so they follow the shell as that DLL's do: on the built-in Windows,
+/// whose shell has one set of Start Menu folders (shell32/folders.rs),
+/// that DLL makes both in C:\WINDOWS\Start Menu\Programs
+/// (`fixtures/probe-shfolder-versions`).
 struct Entry {
     csidl: u32,
     root: u32,
@@ -97,9 +103,11 @@ struct Entry {
 
 enum Default {
     Path(&'static str),
-    /// My Pictures: inside My Documents (CSIDL_PERSONAL), made if it
-    /// isn't there.
-    InPersonal(&'static str),
+    /// A folder of this name inside the shell's special folder of the
+    /// CSIDL, which is made if it isn't there: My Pictures inside My
+    /// Documents (CSIDL_PERSONAL), and Administrative Tools inside Programs
+    /// (CSIDL_PROGRAMS) and Common Programs (CSIDL_COMMON_PROGRAMS).
+    Inside(u32, &'static str),
 }
 
 static TABLE: &[Entry] = &[
@@ -121,7 +129,7 @@ static TABLE: &[Entry] = &[
         csidl: 0x27,
         root: HKEY_CURRENT_USER,
         value: "My Pictures",
-        default: Default::InPersonal("My Pictures"),
+        default: Default::Inside(0x05, "My Pictures"),
         newer: false,
     },
     Entry {
@@ -135,16 +143,14 @@ static TABLE: &[Entry] = &[
         csidl: 0x2F,
         root: HKEY_LOCAL_MACHINE,
         value: "Common Administrative Tools",
-        default: Default::Path(
-            "C:\\WINDOWS\\All Users\\Start Menu\\Programs\\Administrative Tools",
-        ),
+        default: Default::Inside(0x17, "Administrative Tools"),
         newer: true,
     },
     Entry {
         csidl: 0x30,
         root: HKEY_CURRENT_USER,
         value: "Administrative Tools",
-        default: Default::Path("C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools"),
+        default: Default::Inside(0x02, "Administrative Tools"),
         newer: true,
     },
 ];
@@ -152,11 +158,14 @@ static TABLE: &[Entry] = &[
 /// Windows 98 SE's SHFOLDER.DLL's version, 5.00.2614.3500 (MS, LS).
 const WINDOWS_98_SE: u64 = (5 << 48) | (2614 << 16) | 3500;
 
-/// Whether the system folder's SHFOLDER.DLL is newer than Windows 98
-/// SE's, as Windows Installer 1.2 installs one.
+/// Whether the SHFOLDER.DLL that Windows would load is newer than
+/// Windows 98 SE's, as the one Windows Installer 1.2 puts in the system
+/// folder is. That is the first file of the name in the folders
+/// LoadLibrary looks in (`kernel32::search_file`), the program's first,
+/// so a newer copy beside the program counts; with none, the built-in
+/// DLL's own file in the system folder.
 fn newer(cpu: &mut Cpu) -> bool {
-    let path = format!("{}\\SHFOLDER.DLL", super::loader::SYSTEM_DIR);
-    super::verdll::file_version(cpu, &path).is_some_and(|v| v > WINDOWS_98_SE)
+    super::verdll::file_version(cpu, DLL.name).is_some_and(|v| v > WINDOWS_98_SE)
 }
 
 /// SHGetFolderPathA(hwnd, csidl, token, flags, path): the path of the
@@ -264,11 +273,11 @@ fn table_folder(cpu: &mut Cpu, entry: &Entry, create: bool) -> (u32, String) {
         Some(path) => path,
         None => match entry.default {
             Default::Path(path) => path.to_string(),
-            Default::InPersonal(name) => {
-                let Some(personal) = super::shell32::special_folder_path(cpu, 0x05) else {
+            Default::Inside(folder, name) => {
+                let Some(parent) = super::shell32::special_folder_path(cpu, folder) else {
                     return (E_PATH_NOT_FOUND, String::new());
                 };
-                format!("{}\\{name}", personal.trim_end_matches('\\'))
+                format!("{}\\{name}", parent.trim_end_matches('\\'))
             }
         },
     };

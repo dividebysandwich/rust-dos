@@ -2468,17 +2468,19 @@ fn shfolder_file(ms: u32, ls: u32) -> Vec<u8> {
 /// (`fixtures/probe-shfolder-versions`), with Common Files (2Bh) from the
 /// registry, and Common Administrative Tools (2Fh) and Administrative
 /// Tools (30h) as S_FALSE with no path until CSIDL_FLAG_CREATE makes them.
+/// Both are inside the shell's Common Programs and Programs, which are
+/// one folder on the built-in Windows, where that DLL makes both too.
 /// Windows Installer stopped Fur Fighters' install with Internal Error
 /// 2103 when 30h failed. With Windows 98 SE's own DLL in the system
 /// folder, the shown one, the three are E_INVALIDARG
-/// (`shfolder_gives_the_folders_paths`).
+/// (`shfolder_gives_the_folders_paths`). A newer copy beside the program
+/// is the one Windows loads, before the system folder's.
 #[test]
 fn a_newer_shfolder_dll_gives_the_administrative_tools() {
     const S_OK_SAME: u8 = 0x80;
     const S_FALSE_EMPTY: u8 = 0x81;
     const E_INVALIDARG_EMPTY: u8 = 0xD7;
-    let common = "C:\\WINDOWS\\All Users\\Start Menu\\Programs\\Administrative Tools";
-    let own = "C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools";
+    let tools = "C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools";
     let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
     // Windows 98 SE's own version, 5.00.2614.3500, as a file.
     let windows = shfolder_file(0x0005_0000, 0x0A36_0DAC);
@@ -2495,11 +2497,11 @@ fn a_newer_shfolder_dll_gives_the_administrative_tools() {
             "shfn_common_tools_make",
             &installer,
             0x802F,
-            common,
+            tools,
             S_OK_SAME,
         ),
         ("shfn_tools", &installer, 0x30, "", S_FALSE_EMPTY),
-        ("shfn_tools_make", &installer, 0x8030, own, S_OK_SAME),
+        ("shfn_tools_make", &installer, 0x8030, tools, S_OK_SAME),
         ("shfn_other", &installer, 0x31, "", E_INVALIDARG_EMPTY),
         ("shfn_98se_tools", &windows, 0x8030, "", E_INVALIDARG_EMPTY),
     ];
@@ -2508,6 +2510,15 @@ fn a_newer_shfolder_dll_gives_the_administrative_tools() {
         let more = [("WINDOWS/SYSTEM/SHFOLDER.DLL", dll.to_vec())];
         assert_eq!(run_with(Win98Se, test, program, &more).0, code, "{test}");
     }
+    let program = folder_path(0x8030, 0, tools);
+    let more = [
+        ("SHFOLDER.DLL", installer.clone()),
+        ("WINDOWS/SYSTEM/SHFOLDER.DLL", windows.clone()),
+    ];
+    assert_eq!(
+        run_with(Win98Se, "shfn_beside", program, &more).0,
+        S_OK_SAME
+    );
 }
 
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
