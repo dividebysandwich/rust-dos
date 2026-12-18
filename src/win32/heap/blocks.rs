@@ -44,8 +44,9 @@ pub struct Blocks {
     /// in a range takes its entry out; one that comes only fills a piece,
     /// so the entries hold. A program with several full ranges in front
     /// of the one with room then has each allocation skip them without a
-    /// search. Not saved, nor kept when a state loads.
-    full: Vec<Full>,
+    /// search. Keyed by where the range starts, as ranges don't overlap.
+    /// Not saved, nor kept when a state loads.
+    full: BTreeMap<u32, Full>,
 }
 
 /// A range of the heap with no free piece of `len` bytes or more.
@@ -63,7 +64,7 @@ impl Default for Blocks {
             nodes: Vec::new(),
             spare: Vec::new(),
             root: NIL,
-            full: Vec::new(),
+            full: BTreeMap::new(),
         }
     }
 }
@@ -141,29 +142,31 @@ impl Blocks {
     /// Whether the range that starts at `base` is known to have no free
     /// piece of `len` bytes or more.
     pub fn is_full(&self, base: u32, len: u32) -> bool {
-        self.full.iter().any(|f| f.base == base && len >= f.len)
+        self.full.get(&base).is_some_and(|f| len >= f.len)
     }
 
     /// Remember that the range `base..end` has no free piece of `len`
     /// bytes or more.
     pub fn set_full(&mut self, base: u32, end: u64, len: u32) {
-        match self.full.iter_mut().find(|f| f.base == base) {
-            Some(f) => f.len = f.len.min(len),
-            None => self.full.push(Full { base, end, len }),
-        }
+        let f = self.full.entry(base).or_insert(Full { base, end, len });
+        f.len = f.len.min(len);
     }
 
     /// The ranges it is known to have no room in.
     #[cfg(test)]
-    pub fn full(&self) -> &[Full] {
-        &self.full
+    pub fn full(&self) -> impl Iterator<Item = &Full> {
+        self.full.values()
     }
 
     /// A piece of the range that holds `at` may have grown: forget what
     /// was known of it.
     fn widened(&mut self, at: u32) {
-        let at = at as u64;
-        self.full.retain(|f| !(f.base as u64..f.end).contains(&at));
+        let Some((&base, f)) = self.full.range(..=at).next_back() else {
+            return;
+        };
+        if (at as u64) < f.end {
+            self.full.remove(&base);
+        }
     }
 
     pub fn clear(&mut self) {
