@@ -6,12 +6,15 @@
 //! the system folder and gives up the install without it.
 //!
 //! What a program can do with it, as fixtures/probe-setupapi shows on
-//! Windows 98 SE:
+//! Windows 98 SE where it says so (the parts it doesn't cover are
+//! #4579's):
 //!
 //! - Open an INF file (SetupOpenInfFileA) and append others to it
 //!   (SetupOpenAppendInfFileA). A name without a folder is looked for in
-//!   Windows' INF folder, then the system folder. A section is the
-//!   lines of that name in each file, in the order they were opened.
+//!   Windows' INF folder, then the system folder, as the Platform SDK's
+//!   SetupOpenInfFile page says; the probe shows only that it isn't
+//!   found elsewhere. A section is the lines of that name in each file,
+//!   in the order they were opened.
 //! - Find lines (SetupFindFirstLineA, SetupFindNextLine,
 //!   SetupFindNextMatchLineA, SetupGetLineByIndexA) and read them
 //!   (SetupGetFieldCount, SetupGetStringFieldA, SetupGetLineTextA). An
@@ -26,7 +29,7 @@
 //! - Queue copies (SetupOpenFileQueue, SetupQueueCopyA) and carry them
 //!   out (SetupCommitFileQueueA), telling the program's callback about
 //!   each step, or install a section (SetupInstallFromInfSectionA): its
-//!   files through a queue, then its INI files and registry. Flags past
+//!   files through a queue, then its registry and INI files. Flags past
 //!   SPINST_FILES fail with ERROR_INVALID_FLAGS, and a section that
 //!   isn't there installs nothing and succeeds. An install reads its
 //!   sections from every file of the INF, appended ones too, and finds a
@@ -47,9 +50,9 @@
 //!
 //! SetupDefaultQueueCallbackA, the callback setups pass on to, says to
 //! go on with each step. Windows' asks the user for a disk whose file
-//! isn't there and about a copy that failed, in dialog boxes the
-//! built-in Windows doesn't have: this one skips the file and says so in
-//! the log. Nor does it show the progress window Windows' shows for an
+//! isn't there and about a copy that failed (the Platform SDK's
+//! SetupDefaultQueueCallback page), in dialog boxes the built-in Windows
+//! doesn't have: this one skips the file and says so in the log. Nor does it show the progress window Windows' shows for an
 //! owner window.
 
 use super::inf::{self, FileOp, Inf, Install, Line};
@@ -517,8 +520,10 @@ impl Parsed {
                 .iter()
                 .map(|f| (Inf::parse(&f.text), folder_of(&f.path).to_string()))
                 .collect(),
+            // Each file ends at its own Ctrl+Z, as Inf::parse reads one.
             all: Inf::parse(&inf.files.iter().fold(Vec::new(), |mut all, f| {
-                all.extend_from_slice(&f.text);
+                let text = f.text.split(|&c| c == 0x1A).next().unwrap_or(&[]);
+                all.extend_from_slice(text);
                 all.extend_from_slice(b"\r\n");
                 all
             })),
@@ -995,7 +1000,7 @@ fn default_queue_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SetupInstallFromInfSectionA(owner, inf, section, flags, key, source
 /// root, copy flags, callback, context, device set, device): the
-/// section's files, then its INI files and registry.
+/// section's files, then its registry and INI files.
 fn install_from_inf_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (owner, handle, flags) = (args[0], args[1], args[3]);
     if flags & !SPINST_KNOWN != 0 {
@@ -1027,8 +1032,9 @@ fn install_from_inf_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let _ = install.run(cpu, &section, inf::DO_FILES, &mut ops);
         let (copies, others): (Vec<FileOp>, Vec<FileOp>) =
             ops.into_iter().partition(|op| op.kind == inf::COPY);
-        // Deletions and renames come before the copies, as SETUPAPI's
-        // queue does them; the callback isn't told about them.
+        // Deletions and renames are done before the copies, and the
+        // callback isn't told about them. What Windows does with them
+        // wasn't probed (#4579).
         if inf::commit(cpu, &others).is_err() {
             cpu.bus.log_string(&format!(
                 "[W32] SETUPAPI: [{section}] deleted or renamed not all"
@@ -1207,7 +1213,7 @@ fn finish(cpu: &mut Cpu, place: usize, temporary: bool, ok: bool) -> u32 {
     1
 }
 
-/// An install's INI files and registry, after its files.
+/// An install's registry and INI files, after its files.
 fn install_rest(cpu: &mut Cpu, then: &Then) {
     let mut parts = 0;
     if then.flags & SPINST_INIFILES != 0 {

@@ -34,8 +34,8 @@ and source files to `C:\SAPROBE`, and logs to
 5. SetupOpenAppendInfFileA with no name, with a file that isn't there
    and with `MORE.INF`, and the sections that both files have after
    it;
-6. a queue: SetupInitDefaultQueueCallbackEx with INVALID_HANDLE_VALUE as
-   the owner, two SetupQueueCopyA (one source missing), and
+6. a queue: SetupInitDefaultQueueCallbackEx with no owner and
+   INVALID_HANDLE_VALUE as the progress window, two SetupQueueCopyA (one source missing), and
    SetupCommitFileQueueA with a callback that logs each notification and
    passes it on to SetupDefaultQueueCallbackA, apart from a disk whose
    file isn't there and a failed copy, which would ask the user: it
@@ -88,9 +88,11 @@ rust-dos-lock shared --name guest-probe-setupapi -- \
 
 ## What it shows
 
-- An INF without a folder in its name isn't looked for in the current
-  folder: SetupOpenInfFileA fails with error 2, as for a file that
-  isn't there, and leaves the error line as it was.
+- An INF without a folder in its name that is only in the probe's
+  folder isn't found: SetupOpenInfFileA fails with error 2, as for a
+  file that isn't there, and leaves the error line as it was. (The
+  probe doesn't set the current folder, so this doesn't show whether
+  it is searched.)
 - A line's fields are its values, the key aside: field 0 is the key,
   and a line without one has no field 0. Reading a field that isn't
   there fails with the last error 0. Quotes go, with the commas and
@@ -111,15 +113,16 @@ rust-dos-lock shared --name guest-probe-setupapi -- \
   isn't there. A section both files have is the first file's lines,
   then the second's, whose line numbers start again at 0.
 - A copy is queued whether or not its source is there. The commit
-  notifies the queue's start (the owner, 0), the copy queue's start
-  (0, the number of copies), the source disk once, with the first
-  file's name, then for each file its start, an error with the code
-  for one that isn't there, and its end (with error 0 after a skip),
-  then the copy queue's end and the queue's end (1, 0). The default
-  callback answers 1 to the starts and to a disk whose file is there.
-  For a file's end and the queue's end it returned 760D80h in this run,
-  where the built-in one returns 1; the commit went on the same way
-  after either. An empty queue's commit succeeds and notifies nothing.
+  notifies the queue's start (0, 0 with no owner window), the copy
+  queue's start (0, the number of copies), the source disk once, with
+  the first file's name, then for each file its start, an error with the
+  code for one that isn't there, and its end (with error 0 after a
+  skip), then the copy queue's end and the queue's end (1, 0). The
+  default callback answers 1 to the starts and to a disk whose file is
+  there. For a file's end and the queue's end it returned 760D80h in
+  this run, where the built-in one returns 1; the commit went on the
+  same way after either. An empty queue's commit succeeds and notifies
+  nothing.
 - A disk skipped at its first file is asked for again at its next
   one, which is copied. A source that isn't there but is under its
   compressed name is copied from that name (the copy's notices give
@@ -129,12 +132,15 @@ rust-dos-lock shared --name guest-probe-setupapi -- \
   (`C:\SAPROBE\sub\inner`) and the file is copied from.
 - SetupInstallFromInfSectionA takes the flags 1 to 10h and fails with
   ERROR_INVALID_FLAGS for any other. A section that isn't there
-  installs nothing and succeeds. The registry part runs DelReg before
-  AddReg (the value both name stays), and the file part copies through
-  the callback as a commit does, with one copy.
+  installs nothing and succeeds. The registry part leaves the value
+  that both AddReg and DelReg name (the key wasn't there before, so
+  this doesn't show whether DelReg ran), and the file part copies
+  through the callback as a commit does, with one copy.
 
 The built-in Windows differs where the default callback would ask the
 user: Windows asks for a disk whose file isn't there and what to do
-about a copy that failed, in dialog boxes, where the built-in one skips
+about a copy that failed, in dialog boxes (the Platform SDK's
+SetupDefaultQueueCallback page; the probe's callback answers those
+itself, so it doesn't show them), where the built-in one skips
 the file and writes so in its log. It shows no progress window for an
 owner window either.
