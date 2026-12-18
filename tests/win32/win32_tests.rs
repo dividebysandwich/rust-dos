@@ -18512,6 +18512,62 @@ fn a_huge_printf_width_fills_only_the_buffer() {
     assert_eq!(code, 0xFF, "{}", text);
 }
 
+/// A scanset whose `]` comes after a 0 in sscanf's format, as Heavy Gear
+/// II's "%[^\r\n" "\0" "]%n" has: MSVCRT reads on to the `]`, and the
+/// format goes on after it, so %n and %d after it are stored. Stopping
+/// at the 0 leaves them as they were, and the game's list of terrains
+/// steps through its first name two characters at a time. The results
+/// are Windows 98 SE's (fixtures/probe-msvcrt-scanset-nul).
+#[test]
+fn a_scanset_reads_its_format_past_a_zero() {
+    let names: &[&str] = &["sscanf", "printf", "exit"];
+    let imports: &[(&str, &[&str])] = &[("MSVCRT.dll", names)];
+    let mut d = Data::default();
+    let lines = d.text("Old Carlsbad\r\nKaraq Wastes");
+    let line_format = d.add(b"%[^\r\n\0]%n\0");
+    let number = d.text("ab x7");
+    let number_format = d.add(b"%[^x\0]x%d%n\0");
+    let print = d.text("%d %s %d %d\n");
+    let text = d.add(&[0; 64]);
+    // n and d start as -1, which shows one not stored.
+    let n = d.add(&[0xFF; 4]);
+    let value = d.add(&[0xFF; 4]);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let show = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(dword_ptr(l.at(value)))?;
+            a.push(dword_ptr(l.at(n)))?;
+            a.push(l.at(text) as i32)?;
+            a.push(eax)?;
+            a.push(l.at(print) as i32)?;
+            a.call(f("printf"))?;
+            a.add(esp, 20)
+        };
+        a.push(l.at(n) as i32)?;
+        a.push(l.at(text) as i32)?;
+        a.push(l.at(line_format) as i32)?;
+        a.push(l.at(lines) as i32)?;
+        a.call(f("sscanf"))?;
+        a.add(esp, 16)?;
+        show(a)?;
+        a.mov(dword_ptr(l.at(n)), -1)?;
+        a.push(l.at(n) as i32)?;
+        a.push(l.at(value) as i32)?;
+        a.push(l.at(text) as i32)?;
+        a.push(l.at(number_format) as i32)?;
+        a.push(l.at(number) as i32)?;
+        a.call(f("sscanf"))?;
+        a.add(esp, 20)?;
+        show(a)?;
+        a.push(0)?;
+        a.call(f("exit"))?;
+        a.int3()
+    });
+    let (code, text) = run("msvcrt_scanset_zero", exe);
+    assert_eq!(text, "1 Old Carlsbad 12 -1\r\n2 ab  5 7\r\n");
+    assert_eq!(code, 0);
+}
+
 #[test]
 fn a_program_uses_msvcrt_files_heap_and_callbacks() {
     let names: &[&str] = &[
