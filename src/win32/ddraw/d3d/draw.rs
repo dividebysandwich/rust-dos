@@ -33,6 +33,8 @@ use std::borrow::Cow;
 pub const D3DDP_DONOTCLIP: u32 = 0x4;
 pub const D3DDP_DONOTUPDATEEXTENTS: u32 = 0x8;
 pub const D3DDP_DONOTLIGHT: u32 = 0x10;
+/// The color model of the Ramp device (`Device::model`).
+const D3DCOLOR_MONO: u32 = 1;
 /// D3DLIGHTSTATE_MATERIAL: the handle of the material Direct3D 3 to 6
 /// light with, 0 for none.
 const LIGHTSTATE_MATERIAL: usize = 1;
@@ -219,10 +221,20 @@ pub fn setup_in(
 /// and only while the material state names a material: with 0, a new
 /// device's, the vertex keeps its own diffuse colour, or is white
 /// without one (fixtures/probe-d3d-null-material, Windows 98 SE's
-/// DirectX 6.1 on each of its devices). Earthworm Jim 3D draws its rooms
-/// with no material.
-fn lights(version: u32, layout: &Layout, flags: u32, lighting: bool, material: u32) -> bool {
-    let old = layout.normal.is_some() && flags & D3DDP_DONOTLIGHT == 0 && material != 0;
+/// DirectX 6.1 on its RGB, MMX, reference and Voodoo 3 HAL devices).
+/// Earthworm Jim 3D draws its rooms with no material. The probe didn't
+/// draw on the Ramp device (`ramp`), which keeps the rule it had: a
+/// vertex with a normal is lit, and Direct3D 6 ignores DONOTLIGHT.
+fn lights(
+    version: u32,
+    layout: &Layout,
+    flags: u32,
+    lighting: bool,
+    material: u32,
+    ramp: bool,
+) -> bool {
+    let asked = flags & D3DDP_DONOTLIGHT == 0 || ramp && version == 3;
+    let old = layout.normal.is_some() && asked && (material != 0 || ramp);
     !layout.rhw
         && match version {
             7 | 8 => lighting,
@@ -253,7 +265,8 @@ fn setup_of(
         }
     }
     let handle = d.light_states[LIGHTSTATE_MATERIAL];
-    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle);
+    let ramp = d.model == D3DCOLOR_MONO;
+    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle, ramp);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -1501,17 +1514,22 @@ mod tests {
     fn old_devices_light_only_with_a_material_and_without_donotlight() {
         let normal = Layout::of(0x2 | 0x10 | 0x40).unwrap();
         let plain = Layout::of(0x2 | 0x40).unwrap();
-        for version in [1, 2, 3] {
-            assert!(!lights(version, &normal, 0, true, 0), "v{version} no material");
-            assert!(lights(version, &normal, 0, true, 7), "v{version} a material");
-            let off = lights(version, &normal, D3DDP_DONOTLIGHT, true, 7);
-            assert!(!off, "v{version} D3DDP_DONOTLIGHT");
-            assert!(!lights(version, &plain, 0, true, 7), "v{version} no normal");
+        for v in [1, 2, 3] {
+            let lit = |layout, flags, material| lights(v, layout, flags, true, material, false);
+            assert!(!lit(&normal, 0, 0), "v{v} no material");
+            assert!(lit(&normal, 0, 7), "v{v} a material");
+            assert!(!lit(&normal, D3DDP_DONOTLIGHT, 7), "v{v} D3DDP_DONOTLIGHT");
+            assert!(!lit(&plain, 0, 7), "v{v} no normal");
         }
-        assert!(!lights(3, &normal, 0, false, 7), "LIGHTING off");
+        assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
         // Direct3D 7 goes by LIGHTING alone.
-        assert!(lights(7, &normal, 0, true, 0));
-        assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0));
+        assert!(lights(7, &normal, 0, true, 0, false));
+        assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));
+        // The Ramp device, which the probe didn't draw on, lights as it
+        // did.
+        assert!(lights(2, &normal, 0, true, 0, true));
+        assert!(!lights(2, &normal, D3DDP_DONOTLIGHT, true, 0, true));
+        assert!(lights(3, &normal, D3DDP_DONOTLIGHT, true, 0, true));
     }
 
     #[test]

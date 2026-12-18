@@ -22,8 +22,9 @@ material's handle, then to 0 again, and draws each time:
   and XYZ|NORMAL|DIFFUSE through ProcessVertices with D3DVOP_LIGHT into
   a vertex buffer, whose first diffuse colour it logs.
 
-It does this on each device that Direct3D lists, the reference
-rasterizer included. The log is `C:\PRB\D3DMAT.TXT`.
+It does this on each device that Direct3D lists but the Ramp device,
+which draws only to 8-bit targets: the RGB, MMX and reference
+rasterizers and the card's HAL. The log is `C:\PRB\D3DMAT.TXT`.
 
 ## Running it
 
@@ -68,4 +69,5 @@ both cases.
 
 rust-dos before the change lit these vertices with an empty material,
 which made them black (0000), and `IDirect3DDevice3` ignored
-D3DDP_DONOTLIGHT.
+D3DDP_DONOTLIGHT. The Ramp device keeps that rule in rust-dos, since
+the probe doesn't show what it does.
