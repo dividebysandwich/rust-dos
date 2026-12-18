@@ -5317,8 +5317,8 @@ fn setupapi_reads_infs_and_copies_through_queues() {
 /// A cabinet of a few bytes with a header's reserved area of 20 bytes,
 /// laid out as DirectX 9.0c's signed cabinets are, and at its end a
 /// PKCS #7 blob that holds the digest of the signed parts and no
-/// signer. Windows 98 SE would refuse it, as it checks the signer; the
-/// built-in WINTRUST.DLL checks the digest alone (#4585).
+/// signer. The built-in WINTRUST.DLL checks the digest alone, where
+/// Windows also checks the signer (#4585).
 fn signed_cabinet() -> Vec<u8> {
     use sha1::{Digest, Sha1};
     fn der(tag: u8, inner: &[u8]) -> Vec<u8> {
