@@ -1,18 +1,23 @@
 /* D3DMAT.EXE: what Direct3D's lighting gives untransformed vertices on
    Windows 98 SE when the device has no material: the light state
    D3DLIGHTSTATE_MATERIAL left at 0, set to a material, and set back to
-   0. Lighting is on (no D3DDP_DONOTLIGHT) and the ambient light is white,
-   with no lights, so a lit vertex takes the material's ambient colour.
+   0. Lighting is on and the ambient light is grey, with no lights, so a
+   lit vertex takes the material's ambient colour times the grey, and an
+   unlit vertex without a colour is white. Each device's first draw has
+   no normal. A last pass draws with a released material's handle.
 
    It draws through IDirect3DDevice (an execute buffer whose
    PROCESSVERTICES transforms and lights D3DVERTEX), IDirect3DDevice2
    (D3DVERTEX, D3DLVERTEX) and IDirect3DDevice3 (vertex formats with
    and without a normal and a diffuse colour, with and without
-   D3DDP_DONOTLIGHT, and ProcessVertices with D3DVOP_LIGHT) on each device
+   D3DDP_DONOTLIGHT, through DrawPrimitive, DrawIndexedPrimitive, Begin
+   and Vertex, and DrawPrimitiveVB, with a specular colour, with
+   D3DRENDERSTATE_LIGHTING off, and ProcessVertices with D3DVOP_LIGHT,
+   D3DPV_DONOTCOPYDATA and a source without a colour) on each device
    there is, the RGB and reference rasterizers included, into a 16-bit
    surface in system memory (video memory for a HAL), and writes the
    colour in the middle of the surface, or for ProcessVertices the
-   diffuse colour of the first vertex it wrote. Writes C:\PRB\D3DMAT.TXT.
+   colours of the first vertex it wrote. Writes C:\PRB\D3DMAT.TXT.
    Built without the C runtime (build.cmd). */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -33,9 +38,12 @@ static void put(const char *fmt, ...)
     va_start(ap, fmt);
     n = wvsprintfA(line, fmt, ap);
     va_end(ap);
+    /* Opened and closed for each line, so that the file's length on the
+       disk counts each line even if the program stops. */
+    log = CreateFileA("C:\\PRB\\D3DMAT.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, OPEN_ALWAYS, 0, 0);
     SetFilePointer(log, 0, 0, FILE_END);
     WriteFile(log, line, n, &w, 0);
-    FlushFileBuffers(log);
+    CloseHandle(log);
 }
 
 static void zero(void *out, unsigned count)
@@ -53,6 +61,10 @@ static IDirect3D2 *i2;
 static IDirect3D3 *i3;
 static IDirect3DViewport3 *view;
 static IDirectDrawSurface4 *target;
+/* The red material's object, and whether this pass draws with it
+   released. */
+static IUnknown *red;
+static int stale_pass;
 
 /* A vertex with x, y, z, a normal and a diffuse colour
    (D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_DIFFUSE). */
@@ -77,7 +89,14 @@ typedef struct {
     DWORD color;
 } CVERTEX;
 
+/* NVERTEX with a specular colour. */
+typedef struct {
+    float x, y, z, nx, ny, nz;
+    DWORD color, specular;
+} SVERTEX;
+
 #define FVF_N (D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_DIFFUSE)
+#define FVF_S (FVF_N | D3DFVF_SPECULAR)
 #define FVF_G (D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_RESERVED1 | D3DFVF_DIFFUSE | D3DFVF_TEX2)
 #define GREEN 0xFF00FF00
 
@@ -228,40 +247,140 @@ static void draw1(const char *what, D3DVERTEX *v, DWORD pv)
     middle(what, hr);
 }
 
-/* ProcessVertices with D3DVOP_LIGHT of a strip of NVERTEX into a buffer
-   of D3DTLVERTEX: the first vertex's diffuse colour. */
-static void process(const char *what)
+/* ProcessVertices with D3DVOP_LIGHT and `pv` of a strip of `fvf`
+   (FVF_N, or XYZ|NORMAL) into a buffer of D3DTLVERTEX whose colours were
+   11223344 and 55667788: the first vertex's diffuse and specular
+   colours. */
+static void process(const char *what, DWORD fvf, DWORD pv)
 {
     D3DVERTEXBUFFERDESC bd;
     IDirect3DVertexBuffer *from = 0, *to = 0;
     void *p;
-    DWORD size, color = 0xDEADBEEF;
+    DWORD size, color = 0xDEADBEEF, specular = 0xDEADBEEF;
     HRESULT hr;
+    int i;
     zero(&bd, sizeof bd);
     bd.dwSize = sizeof bd;
     bd.dwCaps = D3DVBCAPS_SYSTEMMEMORY;
-    bd.dwFVF = FVF_N;
+    bd.dwFVF = fvf;
     bd.dwNumVertices = 4;
     hr = IDirect3D3_CreateVertexBuffer(i3, &bd, &from, 0, 0);
     bd.dwFVF = D3DFVF_TLVERTEX;
     if (!hr)
         hr = IDirect3D3_CreateVertexBuffer(i3, &bd, &to, 0, 0);
     if (!hr)
-        hr = IDirect3DVertexBuffer_Lock(from, DDLOCK_WAIT, &p, &size);
+        hr = IDirect3DVertexBuffer_Lock(to, DDLOCK_WAIT, &p, &size);
     if (!hr) {
-        nquad(p, 1);
+        D3DTLVERTEX *t = p;
+        zero(t, 4 * sizeof *t);
+        for (i = 0; i < 4; i++) {
+            t[i].color = 0x11223344;
+            t[i].specular = 0x55667788;
+        }
+        IDirect3DVertexBuffer_Unlock(to);
+        hr = IDirect3DVertexBuffer_Lock(from, DDLOCK_WAIT, &p, &size);
+    }
+    if (!hr) {
+        if (fvf == FVF_N)
+            nquad(p, 1);
+        else {
+            float *f = p;
+            zero(f, 4 * 6 * sizeof *f);
+            for (i = 0; i < 4; i++) {
+                f[6 * i] = corner[i][0];
+                f[6 * i + 1] = corner[i][1];
+                f[6 * i + 2] = .5f;
+                f[6 * i + 5] = -1;
+            }
+        }
         IDirect3DVertexBuffer_Unlock(from);
-        hr = IDirect3DVertexBuffer_ProcessVertices(to, D3DVOP_TRANSFORM | D3DVOP_LIGHT, 0, 4, from, 0, d3, 0);
+        hr = IDirect3DVertexBuffer_ProcessVertices(to, D3DVOP_TRANSFORM | D3DVOP_LIGHT, 0, 4, from, 0, d3, pv);
     }
     if (!hr && !IDirect3DVertexBuffer_Lock(to, DDLOCK_WAIT, &p, &size)) {
         color = ((D3DTLVERTEX *)p)->color;
+        specular = ((D3DTLVERTEX *)p)->specular;
         IDirect3DVertexBuffer_Unlock(to);
     }
-    put("    %s: diffuse %08lX, %08lX\r\n", what, color, hr);
+    put("    %s: diffuse %08lX, specular %08lX, %08lX\r\n", what, color, specular, hr);
     if (from)
         IDirect3DVertexBuffer_Release(from);
     if (to)
         IDirect3DVertexBuffer_Release(to);
+}
+
+/* The strip `v` drawn with DrawIndexedPrimitive (Device2 or Device3). */
+static void indexed(const char *what, DWORD fvf, D3DVERTEXTYPE vt, void *v, DWORD flags)
+{
+    static WORD index[4] = { 0, 1, 2, 3 };
+    HRESULT hr;
+    clear();
+    if (d3) {
+        IDirect3DDevice3_BeginScene(d3);
+        hr = IDirect3DDevice3_DrawIndexedPrimitive(d3, D3DPT_TRIANGLESTRIP, fvf, v, 4, index, 4, flags);
+        IDirect3DDevice3_EndScene(d3);
+    } else {
+        IDirect3DDevice2_BeginScene(d2);
+        hr = IDirect3DDevice2_DrawIndexedPrimitive(d2, D3DPT_TRIANGLESTRIP, vt, v, 4, index, 4, flags);
+        IDirect3DDevice2_EndScene(d2);
+    }
+    middle(what, hr);
+}
+
+/* The strip `v`, of vertices `size` bytes long, drawn with Begin,
+   Vertex and End (Device2 or Device3). */
+static void begun(const char *what, DWORD fvf, D3DVERTEXTYPE vt, void *v, int size, DWORD flags)
+{
+    HRESULT hr;
+    int i;
+    clear();
+    if (d3) {
+        IDirect3DDevice3_BeginScene(d3);
+        hr = IDirect3DDevice3_Begin(d3, D3DPT_TRIANGLESTRIP, fvf, flags);
+        for (i = 0; i < 4 && !hr; i++)
+            hr = IDirect3DDevice3_Vertex(d3, (BYTE *)v + i * size);
+        if (!hr)
+            hr = IDirect3DDevice3_End(d3, 0);
+        IDirect3DDevice3_EndScene(d3);
+    } else {
+        IDirect3DDevice2_BeginScene(d2);
+        hr = IDirect3DDevice2_Begin(d2, D3DPT_TRIANGLESTRIP, vt, flags);
+        for (i = 0; i < 4 && !hr; i++)
+            hr = IDirect3DDevice2_Vertex(d2, (BYTE *)v + i * size);
+        if (!hr)
+            hr = IDirect3DDevice2_End(d2, 0);
+        IDirect3DDevice2_EndScene(d2);
+    }
+    middle(what, hr);
+}
+
+/* A strip of NVERTEX drawn from a vertex buffer with DrawPrimitiveVB
+   (Device3). */
+static void from_buffer(const char *what, DWORD flags)
+{
+    D3DVERTEXBUFFERDESC bd;
+    IDirect3DVertexBuffer *b = 0;
+    void *p;
+    DWORD size;
+    HRESULT hr;
+    zero(&bd, sizeof bd);
+    bd.dwSize = sizeof bd;
+    bd.dwCaps = D3DVBCAPS_SYSTEMMEMORY;
+    bd.dwFVF = FVF_N;
+    bd.dwNumVertices = 4;
+    clear();
+    hr = IDirect3D3_CreateVertexBuffer(i3, &bd, &b, 0, 0);
+    if (!hr)
+        hr = IDirect3DVertexBuffer_Lock(b, DDLOCK_WAIT, &p, &size);
+    if (!hr) {
+        nquad(p, 1);
+        IDirect3DVertexBuffer_Unlock(b);
+        IDirect3DDevice3_BeginScene(d3);
+        hr = IDirect3DDevice3_DrawPrimitiveVB(d3, D3DPT_TRIANGLESTRIP, b, 0, 4, flags);
+        IDirect3DDevice3_EndScene(d3);
+    }
+    middle(what, hr);
+    if (b)
+        IDirect3DVertexBuffer_Release(b);
 }
 
 static void identity(void)
@@ -311,6 +430,8 @@ static D3DMATERIALHANDLE red_material(void)
         IDirect3DMaterial *mat;
         hr = IDirect3D_CreateMaterial(i1, &mat, 0);
         if (!hr)
+            red = (IUnknown *)mat;
+        if (!hr)
             hr = IDirect3DMaterial_SetMaterial(mat, &m);
         if (!hr)
             hr = IDirect3DMaterial_GetHandle(mat, d1, &h);
@@ -318,12 +439,16 @@ static D3DMATERIALHANDLE red_material(void)
         IDirect3DMaterial3 *mat;
         hr = IDirect3D3_CreateMaterial(i3, &mat, 0);
         if (!hr)
+            red = (IUnknown *)mat;
+        if (!hr)
             hr = IDirect3DMaterial3_SetMaterial(mat, &m);
         if (!hr)
             hr = IDirect3DMaterial3_GetHandle(mat, d3, &h);
     } else {
         IDirect3DMaterial2 *mat;
         hr = IDirect3D2_CreateMaterial(i2, &mat, 0);
+        if (!hr)
+            red = (IUnknown *)mat;
         if (!hr)
             hr = IDirect3DMaterial2_SetMaterial(mat, &m);
         if (!hr)
@@ -337,6 +462,7 @@ static D3DMATERIALHANDLE red_material(void)
 static void draws(D3DMATERIALHANDLE h)
 {
     NVERTEX n[4];
+    SVERTEX sv[4];
     D3DVERTEX v[4];
     D3DLVERTEX lv[4];
     GVERTEX g[4];
@@ -355,6 +481,29 @@ static void draws(D3DMATERIALHANDLE h)
         nquad(n, 1);
         draw("XYZ|NORMAL|DIFFUSE", FVF_N, 0, n, 0);
         draw("XYZ|NORMAL|DIFFUSE, DONOTLIGHT", FVF_N, 0, n, D3DDP_DONOTLIGHT);
+        indexed("DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE", FVF_N, 0, n, 0);
+        indexed("DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE, DONOTLIGHT", FVF_N, 0, n, D3DDP_DONOTLIGHT);
+        begun("Begin XYZ|NORMAL|DIFFUSE", FVF_N, 0, n, sizeof *n, 0);
+        begun("Begin XYZ|NORMAL|DIFFUSE, DONOTLIGHT", FVF_N, 0, n, sizeof *n, D3DDP_DONOTLIGHT);
+        from_buffer("DrawPrimitiveVB XYZ|NORMAL|DIFFUSE", 0);
+        from_buffer("DrawPrimitiveVB XYZ|NORMAL|DIFFUSE, DONOTLIGHT", D3DDP_DONOTLIGHT);
+        if (h) {
+            put("      LIGHTING (137) off: %08lX\r\n", render_state((D3DRENDERSTATETYPE)137, 0));
+            draw("XYZ|NORMAL|DIFFUSE, LIGHTING off", FVF_N, 0, n, 0);
+            render_state((D3DRENDERSTATETYPE)137, 1);
+        }
+        for (i = 0; i < 4; i++) {
+            sv[i].x = corner[i][0];
+            sv[i].y = corner[i][1];
+            sv[i].z = .5f;
+            sv[i].nx = sv[i].ny = 0;
+            sv[i].nz = -1;
+            sv[i].color = GREEN;
+            sv[i].specular = 0xFFFF0000;
+        }
+        render_state(D3DRENDERSTATE_SPECULARENABLE, 1);
+        draw("XYZ|NORMAL|DIFFUSE|SPECULAR (red), SPECULARENABLE", FVF_S, 0, sv, 0);
+        render_state(D3DRENDERSTATE_SPECULARENABLE, 0);
         {
             CVERTEX c[4];
             for (i = 0; i < 4; i++) {
@@ -374,7 +523,9 @@ static void draws(D3DMATERIALHANDLE h)
             g[i].color = GREEN;
         }
         draw("XYZ|NORMAL|RESERVED1|DIFFUSE|TEX2", FVF_G, 0, g, 0);
-        process("ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT");
+        process("ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT", FVF_N, 0);
+        process("ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT, DONOTCOPYDATA", FVF_N, D3DPV_DONOTCOPYDATA);
+        process("ProcessVertices XYZ|NORMAL, LIGHT", D3DFVF_XYZ | D3DFVF_NORMAL, 0);
     }
     zero(v, sizeof v);
     zero(lv, sizeof lv);
@@ -390,6 +541,14 @@ static void draws(D3DMATERIALHANDLE h)
         return;
     }
     draw(d3 ? "XYZ|NORMAL (D3DFVF_VERTEX)" : "D3DVT_VERTEX", D3DFVF_VERTEX, D3DVT_VERTEX, v, 0);
+    draw(d3 ? "XYZ|NORMAL (D3DFVF_VERTEX), DONOTLIGHT" : "D3DVT_VERTEX, DONOTLIGHT", D3DFVF_VERTEX,
+         D3DVT_VERTEX, v, D3DDP_DONOTLIGHT);
+    if (d2) {
+        indexed("DrawIndexedPrimitive D3DVT_VERTEX", 0, D3DVT_VERTEX, v, 0);
+        indexed("DrawIndexedPrimitive D3DVT_VERTEX, DONOTLIGHT", 0, D3DVT_VERTEX, v, D3DDP_DONOTLIGHT);
+        begun("Begin D3DVT_VERTEX", 0, D3DVT_VERTEX, v, sizeof *v, 0);
+        begun("Begin D3DVT_VERTEX, DONOTLIGHT", 0, D3DVT_VERTEX, v, sizeof *v, D3DDP_DONOTLIGHT);
+    }
     draw(d3 ? "D3DFVF_LVERTEX" : "D3DVT_LVERTEX", D3DFVF_LVERTEX, D3DVT_LVERTEX, lv, 0);
 }
 
@@ -403,7 +562,7 @@ static void one(int version, const GUID *id, const char *name, int hal)
     HRESULT hr;
 
     put("- %s through IDirect3DDevice%d\r\n", name, version);
-    d1 = 0, d2 = 0, d3 = 0, i1 = 0, i2 = 0, i3 = 0, view = 0, target = 0;
+    d1 = 0, d2 = 0, d3 = 0, i1 = 0, i2 = 0, i3 = 0, view = 0, target = 0, red = 0;
     zero(&sd, sizeof sd);
     sd.dwSize = sizeof sd;
     sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
@@ -481,7 +640,23 @@ static void one(int version, const GUID *id, const char *name, int hal)
     render_state(D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
     render_state(D3DRENDERSTATE_DITHERENABLE, 0);
     render_state(D3DRENDERSTATE_SHADEMODE, D3DSHADE_GOURAUD);
-    put("  AMBIENT white: %08lX\r\n", light_state(D3DLIGHTSTATE_AMBIENT, 0xFFFFFFFF));
+    put("  AMBIENT grey: %08lX\r\n", light_state(D3DLIGHTSTATE_AMBIENT, 0x00808080));
+    {
+        D3DLVERTEX lv[4];
+        int i;
+        zero(lv, sizeof lv);
+        for (i = 0; i < 4; i++) {
+            lv[i].x = corner[i][0];
+            lv[i].y = corner[i][1];
+            lv[i].z = .5f;
+            lv[i].color = GREEN;
+        }
+        put("  the device's first draw, without a normal\r\n");
+        if (d1)
+            draw1("D3DLVERTEX, TRANSFORM", (D3DVERTEX *)lv, D3DPROCESSVERTICES_TRANSFORM);
+        else
+            draw(d3 ? "D3DFVF_LVERTEX" : "D3DVT_LVERTEX", D3DFVF_LVERTEX, D3DVT_LVERTEX, lv, 0);
+    }
     if (!d1) {
         DWORD got = 0xDEADBEEF;
         if (d3)
@@ -489,6 +664,30 @@ static void one(int version, const GUID *id, const char *name, int hal)
         else
             IDirect3DDevice2_GetLightState(d2, D3DLIGHTSTATE_MATERIAL, &got);
         put("  a new device's MATERIAL: %08lX\r\n", got);
+    }
+    if (stale_pass) {
+        D3DVERTEX v[4];
+        int i;
+        h = red_material();
+        if (!h)
+            goto out;
+        put("  MATERIAL set to it: %08lX\r\n", light_state(D3DLIGHTSTATE_MATERIAL, h));
+        IUnknown_Release(red);
+        red = 0;
+        put("  the material released, MATERIAL set to its handle again: %08lX\r\n",
+            light_state(D3DLIGHTSTATE_MATERIAL, h));
+        zero(v, sizeof v);
+        for (i = 0; i < 4; i++) {
+            v[i].x = corner[i][0];
+            v[i].y = corner[i][1];
+            v[i].z = .5f;
+            v[i].nz = -1;
+        }
+        if (d1)
+            draw1("D3DVERTEX, TRANSFORMLIGHT", v, D3DPROCESSVERTICES_TRANSFORMLIGHT);
+        else
+            draw(d3 ? "XYZ|NORMAL (D3DFVF_VERTEX)" : "D3DVT_VERTEX", D3DFVF_VERTEX, D3DVT_VERTEX, v, 0);
+        goto out;
     }
     put("  no material set yet\r\n");
     draws(0);
@@ -546,6 +745,7 @@ void start(void)
     int i, v;
 
     log = CreateFileA("C:\\PRB\\D3DMAT.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
+    CloseHandle(log);
     /* Direct3D lists the reference rasterizer where this is set. */
     if (!RegCreateKeyExA(HKEY_LOCAL_MACHINE, "Software\\Microsoft\\Direct3D\\Drivers", 0, 0, 0, KEY_ALL_ACCESS, 0, &key, &how)) {
         RegSetValueExA(key, "EnumReference", 0, REG_DWORD, (BYTE *)&one_, 4);
@@ -563,10 +763,18 @@ void start(void)
     put("EnumDevices %08lX\r\n", hr);
     put("Each line has the 5-6-5 colour drawn over blue (001F) by a quad\r\n"
         "whose vertices are green (07E0) where they have a colour. The\r\n"
-        "ambient light is white and there are no lights: a lit vertex\r\n"
-        "takes the material's ambient colour, red (F800) for the material\r\n"
-        "made here.\r\n");
+        "ambient light is grey (808080) and there are no lights: a lit\r\n"
+        "vertex takes the material's ambient colour times the grey, dark\r\n"
+        "red for the material made here, and an unlit vertex without a\r\n"
+        "colour is white.\r\n");
     /* Ramp Emulation draws to 8 bits. */
+    for (i = 0; i < found; i++)
+        if (names[i][1] != 'a')
+            for (v = 1; v <= 3; v++)
+                one(v, &ids[i], names[i], hals[i]);
+    /* Last, as a released material's handle may crash. */
+    put("A material released while the state holds its handle:\r\n");
+    stale_pass = 1;
     for (i = 0; i < found; i++)
         if (names[i][1] != 'a')
             for (v = 1; v <= 3; v++)

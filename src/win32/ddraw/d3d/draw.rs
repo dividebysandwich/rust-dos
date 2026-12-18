@@ -215,16 +215,19 @@ pub fn setup_in(
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
-/// D3DRENDERSTATE_LIGHTING on or off (Direct3D 6 to 8) and the material
-/// handle of D3DLIGHTSTATE_MATERIAL (before Direct3D 7). Direct3D 3 to 6
-/// light a vertex with a normal, unless the draw says D3DDP_DONOTLIGHT,
-/// and only while the material state names a material: with 0, a new
-/// device's, the vertex keeps its own diffuse colour, or is white
-/// without one (fixtures/probe-d3d-null-material, Windows 98 SE's
-/// DirectX 6.1 on its RGB, MMX, reference and Voodoo 3 HAL devices).
-/// Earthworm Jim 3D draws its rooms with no material. The probe didn't
-/// draw on the Ramp device (`ramp`), which keeps the rule it had: a
-/// vertex with a normal is lit, and Direct3D 6 ignores DONOTLIGHT.
+/// D3DRENDERSTATE_LIGHTING on or off (`lighting`, which Direct3D 7 and 8
+/// go by) and the material handle of D3DLIGHTSTATE_MATERIAL (before
+/// Direct3D 7). Direct3D 3 to 6 light a vertex with a normal, unless
+/// the draw says D3DDP_DONOTLIGHT, and only while the material state
+/// names a material: with 0, a new device's, the vertex keeps its own
+/// diffuse and specular colours, or is white without them. That holds
+/// for DrawPrimitive, DrawIndexedPrimitive, Begin and Vertex, and
+/// DrawPrimitiveVB, and `IDirect3DDevice3` lights with LIGHTING off too
+/// (fixtures/probe-d3d-null-material, Windows 98 SE's DirectX 6.1 on
+/// its RGB device). Earthworm Jim 3D draws its rooms with no material.
+/// The probe didn't draw on the Ramp device (`ramp`), which keeps the
+/// rule it had: a vertex with a normal is lit, and Direct3D 6 ignores
+/// DONOTLIGHT and goes by LIGHTING.
 fn lights(
     version: u32,
     layout: &Layout,
@@ -238,7 +241,7 @@ fn lights(
     !layout.rhw
         && match version {
             7 | 8 => lighting,
-            3 => lighting && old,
+            3 if ramp => lighting && old,
             _ => old,
         }
 }
@@ -1521,7 +1524,8 @@ mod tests {
             assert!(!lit(&normal, D3DDP_DONOTLIGHT, 7), "v{v} D3DDP_DONOTLIGHT");
             assert!(!lit(&plain, 0, 7), "v{v} no normal");
         }
-        assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
+        // Direct3D 6 ignores LIGHTING.
+        assert!(lights(3, &normal, 0, false, 7, false), "LIGHTING off");
         // Direct3D 7 goes by LIGHTING alone.
         assert!(lights(7, &normal, 0, true, 0, false));
         assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));
@@ -1530,6 +1534,7 @@ mod tests {
         assert!(lights(2, &normal, 0, true, 0, true));
         assert!(!lights(2, &normal, D3DDP_DONOTLIGHT, true, 0, true));
         assert!(lights(3, &normal, D3DDP_DONOTLIGHT, true, 0, true));
+        assert!(!lights(3, &normal, 0, false, 0, true));
     }
 
     #[test]
