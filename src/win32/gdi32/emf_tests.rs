@@ -114,13 +114,18 @@ impl Machine {
         h
     }
 
+    /// Make the bitmap white.
+    fn clear(&mut self) {
+        let bits = self.cpu.bus.guest_read_32(self.at + 64);
+        let white = vec![0xFF; (3 * SIDE * SIDE) as usize];
+        self.cpu.bus.guest_write_bytes(bits, &white);
+    }
+
     /// Play the metafile `data` into `target` on white: what
     /// PlayEnhMetaFile returned and set, and what it shows.
     fn play(&mut self, data: &[u32], target: [i32; 4]) -> ((u32, u32), Shown) {
         let h = self.load(data);
-        let bits = self.cpu.bus.guest_read_32(self.at + 64);
-        let white = vec![0xFF; (3 * SIDE * SIDE) as usize];
-        self.cpu.bus.guest_write_bytes(bits, &white);
+        self.clear();
         let rect = self.words(0x200, &target.map(|v| v as u32));
         let result = self.result("PlayEnhMetaFile", &[self.hdc, h, rect]);
         assert_eq!(self.call("DeleteEnhMetaFile", &[h]), 1);
@@ -561,6 +566,33 @@ fn bitmaps_and_brushes_scale_with_the_frame() {
     let data = metafile(&[(39, &[1, 0, RED, 0]), (37, &[1]), (77, &fill)]);
     assert_eq!(m.play(&data, TWICE), (OK, Some(([20, 20, 101, 101], 6724))));
     assert_eq!(m.pixel(60, 60), RED);
+}
+
+/// A SETDIBITSTODEVICE record draws the rows that SetDIBitsToDevice
+/// (`bitmap::set_di_bits_to_device`) draws at its size, which counts a
+/// top-down DIB's from its top, where StretchDIBits, which plays the
+/// record scaled, counts every DIB's from its bottom. The two rows from
+/// the top of red, green, blue and black came out blue and black.
+#[test]
+fn a_top_down_dibs_rows_count_from_its_top() {
+    let mut m = Machine::new("top-down");
+    // 1 by 4 pixels, 24 bits each, top down: red, green, blue, black.
+    let header = [40, 1, -4i32 as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+    let rows = [0x00FF_0000u32, 0x0000_FF00, 0x0000_00FF, 0];
+    let mut set = vec![0, 0, 50, 50, 10, 20, 0, 0, 1, 2, 76, 40, 116, 16, 0, 0, 4];
+    set.extend(header);
+    set.extend(rows);
+    let data = metafile(&[(80, &set)]);
+    let green = 0xFF00;
+    assert_eq!(m.play(&data, FULL).0, OK);
+    assert_eq!([m.pixel(10, 20), m.pixel(10, 21)], [RED, green]);
+    // The same as the call itself draws.
+    let info = m.words(0x400, &header);
+    let bits = m.words(0x440, &rows);
+    m.clear();
+    let call = [m.hdc, 10, 20, 1, 2, 0, 0, 0, 4, bits, info, 0];
+    assert_eq!(m.call("SetDIBitsToDevice", &call), 4);
+    assert_eq!([m.pixel(10, 20), m.pixel(10, 21)], [RED, green]);
 }
 
 /// EXTCREATEFONTINDIRECTW's parameters for Arial 20 pixels high as

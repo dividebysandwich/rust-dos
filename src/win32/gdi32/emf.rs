@@ -1007,6 +1007,15 @@ impl Player {
                     cpu.bus
                         .guest_write_32(info + 8, lines.wrapping_mul(height.signum()) as u32);
                 }
+                // StretchDIBits counts the source rectangle from the DIB's
+                // bottom, and SetDIBitsToDevice a top-down DIB's from its
+                // top.
+                let ys = u(36)?.wrapping_sub(start);
+                let ys = if height < 0 {
+                    (lines as u32).wrapping_sub(ys).wrapping_sub(h)
+                } else {
+                    ys
+                };
                 self.dib_blit(
                     cpu,
                     [
@@ -1016,7 +1025,7 @@ impl Player {
                         w,
                         h,
                         u(32)?,
-                        u(36)?.wrapping_sub(start),
+                        ys,
                         w,
                         h,
                         bits,
