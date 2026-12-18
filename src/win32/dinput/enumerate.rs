@@ -177,6 +177,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         objects::instance(kind, objects::shape(cpu, kind), size, version, wide)
     } else {
         let (id, flags) = (t.var(V_DEVICE), t.var(V_FLAGS));
+        let eight = is_eight(cpu, id);
         let Some(d) = state(cpu).object(id).and_then(|o| o.device.as_ref()) else {
             return Next::Done(DI_OK);
         };
@@ -191,7 +192,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             .and_then(|f| f.offsets.get(k).copied())
             .filter(|&o| o != objects::NONE)
             .unwrap_or(objs[k].ofs);
-        objects::object_instance(d.kind, &objs[k], ofs, size, wide)
+        objects::object_instance(d.kind, &objs[k], ofs, size, wide, eight)
     };
     cpu.bus.guest_write_bytes(t.scratch, &bytes);
     Next::call(callback, &[t.scratch, reference], 1)

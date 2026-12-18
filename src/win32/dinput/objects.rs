@@ -13,6 +13,7 @@
 use super::DIERR_INVALIDPARAM;
 use crate::cpu::Cpu;
 use crate::win32::com::{E_POINTER, Guid};
+use crate::win32::user32::input::key_name_text;
 
 /// What a device is: its `kind`.
 pub const KEYBOARD: u32 = 1;
@@ -63,17 +64,151 @@ fn joystick_guid(index: u32) -> Guid {
     guid(0x6F1D_2B71 + index, 0xD5A0, 0x11CF)
 }
 
-/// The keys of the keyboard, an enhanced 101-key one with the three
-/// Windows keys, by their DIK codes.
+/// The keys of the keyboard, by their DIK codes: the 128 that
+/// DirectInput 8.0a and 9.0c give a PS/2 keyboard on Windows 98 SE, the
+/// 102nd key, the Brazilian keyboard's two, the power keys and the
+/// multimedia keys included (fixtures/probe-dinput-key-names). Windows
+/// 98 SE's own DirectX 6.1 has the same keys without the multimedia ones.
 static KEYS: &[u8] = &[
     0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10,
     0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20,
     0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30,
     0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40,
     0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50,
-    0x51, 0x52, 0x53, 0x57, 0x58, 0x9C, 0x9D, 0xB5, 0xB7, 0xB8, 0xC5, 0xC7, 0xC8, 0xC9, 0xCB, 0xCD,
-    0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xDB, 0xDC, 0xDD,
+    0x51, 0x52, 0x53, 0x56, 0x57, 0x58, 0x73, 0x7E, 0x90, 0x99, 0x9C, 0x9D, 0xA0, 0xA1, 0xA2, 0xA4,
+    0xAE, 0xB0, 0xB2, 0xB5, 0xB7, 0xB8, 0xC5, 0xC7, 0xC8, 0xC9, 0xCB, 0xCD, 0xCF, 0xD0, 0xD1, 0xD2,
+    0xD3, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xE3, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEB, 0xEC, 0xED,
 ];
+
+/// The keys' names, by their DIK codes, as DirectInput gives them on
+/// Windows 98 SE: the same in its own DirectX 6.1, in 8.0a and in 9.0c,
+/// for DirectInput 3 and 5 alike (fixtures/probe-dinput-key-names). They
+/// are DirectInput's own, not GetKeyNameText's: games find their keys by
+/// them, as Heavy Gear II finds "Numpad 8" and "Up Arrow" from its
+/// bindings file. The keys that type a character are named after it, in
+/// `key_name`.
+static KEY_NAMES: &[(u8, &str)] = &[
+    (0x01, "Escape"),
+    (0x0E, "Backspace"),
+    (0x0F, "Tab"),
+    (0x1C, "Enter"),
+    (0x1D, "Left Ctrl"),
+    (0x2A, "Left Shift"),
+    (0x36, "Right Shift"),
+    (0x37, "Numpad *"),
+    (0x38, "Left Alt"),
+    (0x39, "Space"),
+    (0x3A, "CapsLock"),
+    (0x45, "NumLock"),
+    (0x46, "ScrollLock"),
+    (0x47, "Numpad 7"),
+    (0x48, "Numpad 8"),
+    (0x49, "Numpad 9"),
+    (0x4A, "Numpad -"),
+    (0x4B, "Numpad 4"),
+    (0x4C, "Numpad 5"),
+    (0x4D, "Numpad 6"),
+    (0x4E, "Numpad +"),
+    (0x4F, "Numpad 1"),
+    (0x50, "Numpad 2"),
+    (0x51, "Numpad 3"),
+    (0x52, "Numpad 0"),
+    (0x53, "Numpad ."),
+    (0x56, "OEM Key 102"),
+    (0x57, "F11"),
+    (0x58, "F12"),
+    (0x73, "Non-US / ?"),
+    (0x7E, "Non-US Numpad ."),
+    (0x90, "Prev Track"),
+    (0x99, "Next Track"),
+    (0x9C, "Numpad Enter"),
+    (0x9D, "Right Ctrl"),
+    (0xA0, "Mute"),
+    (0xA1, "Calculator"),
+    (0xA2, "Play/Pause"),
+    (0xA4, "Media Stop"),
+    (0xAE, "Volume -"),
+    (0xB0, "Volume +"),
+    (0xB2, "Web/Home"),
+    (0xB5, "Numpad /"),
+    (0xB7, "SysRq"),
+    (0xB8, "Right Alt"),
+    (0xC5, "Pause"),
+    (0xC7, "Home"),
+    (0xC8, "Up Arrow"),
+    (0xC9, "PgUp"),
+    (0xCB, "Left Arrow"),
+    (0xCD, "Right Arrow"),
+    (0xCF, "End"),
+    (0xD0, "Down Arrow"),
+    (0xD1, "PgDn"),
+    (0xD2, "Insert"),
+    (0xD3, "Delete"),
+    (0xDB, "Left Win"),
+    (0xDC, "Right Win"),
+    (0xDD, "AppMenu"),
+    (0xDE, "Power"),
+    (0xDF, "Sleep"),
+    (0xE3, "Wake"),
+    (0xE5, "Search"),
+    (0xE6, "Favorites"),
+    (0xE7, "Refresh"),
+    (0xE8, "Web Stop"),
+    (0xE9, "Forward"),
+    (0xEA, "Back"),
+    (0xEB, "My Computer"),
+    (0xEC, "Mail"),
+    (0xED, "Media"),
+];
+
+/// The name of the key `dik` that DirectInput 3 to 7 give: KEY_NAMES's,
+/// else the character the key types on a US keyboard, as "Q" or "[",
+/// which is what Windows 98 SE gives for the other keys, F1 to F10
+/// included.
+fn key_name(dik: u8) -> Option<String> {
+    if let Some(&(_, name)) = KEY_NAMES.iter().find(|&&(k, _)| k == dik) {
+        return Some(name.to_string());
+    }
+    match dik {
+        0x3B..=0x44 => Some(format!("F{}", dik - 0x3A)),
+        0x02..=0x0D | 0x10..=0x1B | 0x1E..=0x29 | 0x2B..=0x35 => {
+            const ROWS: &[(u8, &[u8])] = &[
+                (0x02, b"1234567890-="),
+                (0x10, b"QWERTYUIOP[]"),
+                (0x1E, b"ASDFGHJKL;'`"),
+                (0x2B, b"\\ZXCVBNM,./"),
+            ];
+            let &(first, row) = ROWS.iter().rev().find(|&&(first, _)| dik >= first)?;
+            row.get((dik - first) as usize).map(|&c| (c as char).to_string())
+        }
+        _ => None,
+    }
+}
+
+/// The name of the key `dik` that DirectInput 8 gives: GetKeyNameText's
+/// name of its scan code, NumLock's and Pause's swapped as in
+/// `scan_code`. The keys GetKeyNameText doesn't name, and the
+/// multimedia keys, have DirectInput's own names, as in the earlier
+/// versions, but for four (DirectX 8.0a and 9.0c on Windows 98 SE,
+/// fixtures/probe-dinput-key-names).
+fn key_name_8(dik: u8) -> Option<String> {
+    let text = match dik {
+        0x45 => key_name_text(0x45, true),
+        0xC5 => key_name_text(0x45, false),
+        // The multimedia keys, whose scan codes are those of letters
+        // with E0 before them: GetKeyNameText names them after the
+        // letter, and DirectInput 8 by DirectInput's names.
+        0x90 | 0x99 | 0xA0..=0xA4 | 0xAE | 0xB0 | 0xB2 => None,
+        _ => key_name_text(dik & 0x7F, dik & 0x80 != 0),
+    };
+    text.or_else(|| match dik {
+        0xB7 => Some("SysRq".to_string()),
+        0xDB => Some("Left Windows".to_string()),
+        0xDC => Some("Right Windows".to_string()),
+        0xDD => Some("Application".to_string()),
+        _ => key_name(dik),
+    })
+}
 
 /// The place among the keyboard's objects of the key `dik`.
 pub fn key_index(dik: u8) -> Option<usize> {
@@ -159,19 +294,13 @@ pub fn objects(kind: u32, shape: (u32, u32)) -> Vec<Obj> {
     }
 }
 
-/// The name of the object `obj` of a device of `kind`.
-pub fn object_name(kind: u32, obj: &Obj) -> String {
+/// The name of the object `obj` of a device of `kind`, made by
+/// DirectInput 8 if `eight`: the keys have other names there.
+pub fn object_name(kind: u32, obj: &Obj, eight: bool) -> String {
     match kind {
         KEYBOARD => {
             let dik = obj.ofs as u8;
-            let name = match dik {
-                0xB7 => Some("Prnt Scrn".to_string()),
-                0xC5 => Some("Pause".to_string()),
-                0xDB => Some("Left Windows".to_string()),
-                0xDC => Some("Right Windows".to_string()),
-                0xDD => Some("Application".to_string()),
-                _ => crate::win32::user32::input::key_name(dik & 0x7F, dik & 0x80 != 0),
-            };
+            let name = if eight { key_name_8(dik) } else { key_name(dik) };
             name.unwrap_or_else(|| format!("Key {}", dik))
         }
         MOUSE => match obj.ofs {
@@ -377,21 +506,28 @@ pub const OBJECT_SIZES: [(u32, bool); 4] = [
 
 /// The DIDEVICEOBJECTINSTANCE of `obj` of a device of `kind`, where the
 /// data format has it at `ofs`, `size` bytes of it: the W form if
-/// `wide`.
-pub fn object_instance(kind: u32, obj: &Obj, ofs: u32, size: u32, wide: bool) -> Vec<u8> {
-    let b = object_instance_a(kind, obj, ofs, ansi_size(size, wide, 1));
+/// `wide`. `eight` for a device that DirectInput 8 made.
+pub fn object_instance(
+    kind: u32,
+    obj: &Obj,
+    ofs: u32,
+    size: u32,
+    wide: bool,
+    eight: bool,
+) -> Vec<u8> {
+    let b = object_instance_a(kind, obj, ofs, ansi_size(size, wide, 1), eight);
     if wide { widen(&b, &[32], size) } else { b }
 }
 
 /// The DIDEVICEOBJECTINSTANCEA, `size` bytes of it.
-fn object_instance_a(kind: u32, obj: &Obj, ofs: u32, size: u32) -> Vec<u8> {
+fn object_instance_a(kind: u32, obj: &Obj, ofs: u32, size: u32, eight: bool) -> Vec<u8> {
     let mut b = vec![0u8; size as usize];
     b[0..4].copy_from_slice(&size.to_le_bytes());
     b[4..20].copy_from_slice(&obj.guid.0);
     b[20..24].copy_from_slice(&ofs.to_le_bytes());
     b[24..28].copy_from_slice(&obj.ty.to_le_bytes());
     b[28..32].copy_from_slice(&obj.flags.to_le_bytes());
-    let name = object_name(kind, obj);
+    let name = object_name(kind, obj, eight);
     let name = &name.as_bytes()[..name.len().min(259)];
     b[32..32 + name.len()].copy_from_slice(name);
     b
@@ -499,6 +635,40 @@ pub fn read_format(cpu: &mut Cpu, at: u32, objs: &[Obj]) -> Result<Format, u32> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The keyboard's keys and their names, against what DirectX 8.0a's
+    /// DirectInput gave on Windows 98 SE in
+    /// fixtures/probe-dinput-key-names: 128 keys, named by DirectInput's
+    /// own names in DirectInput 5, as Heavy Gear II's bindings need, and
+    /// mostly by GetKeyNameText's in DirectInput 8. Taking
+    /// GetKeyNameText's in every version left the game's keypad and
+    /// arrows unbound.
+    #[test]
+    fn keys_are_named_as_directx_8_names_them() {
+        let log = include_str!(
+            "../../../fixtures/probe-dinput-key-names/results-win98se-dx8a-86box.txt"
+        );
+        let (five, eight) = log.split_once("DirectInput8Create 00000000").expect("both");
+        let five = &five[five.rfind("DirectInputCreateA").expect("version 5")..];
+        // "  enum instance 200 type 0000C804 ofs 200 "Up Arrow""
+        let names = |part: &str| -> Vec<(u32, String)> {
+            part.lines()
+                .filter_map(|l| l.trim().strip_prefix("enum instance "))
+                .map(|l| {
+                    let ofs = l.split(" ofs ").nth(1).expect("ofs");
+                    let (ofs, name) = ofs.split_once(' ').expect("name");
+                    (ofs.parse().expect("number"), name.trim_matches('"').to_string())
+                })
+                .collect()
+        };
+        let keys = objects(KEYBOARD, (0, 0));
+        let ours = |eight: bool| -> Vec<(u32, String)> {
+            keys.iter().map(|o| (o.ofs, object_name(KEYBOARD, o, eight))).collect()
+        };
+        assert_eq!(keys.len(), 128);
+        assert_eq!(ours(false), names(five));
+        assert_eq!(ours(true), names(eight));
+    }
 
     #[test]
     fn directx_3s_any_instance_names_any_object() {
