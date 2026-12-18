@@ -190,9 +190,6 @@ The two logs differ in these places:
   Flags, which are always 30h there;
 - the attributes of the file the probe made read-only, which keep the
   archive bit on the built-in Windows (SetFileAttributesA, #4603);
-- the searches for the INF in `C:\WINDOWS\INF`, which the built-in Windows
-  doesn't find, it seems because the file the probe writes there
-  doesn't stay; the probe doesn't check its writes (#4604);
 - the callback that answers FILEEXTRACTED with an error: the built-in
   iteration ends with that error, as the SDK's SetupIterateCabinet page
   says, where Windows 98 SE's didn't return.
