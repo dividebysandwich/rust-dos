@@ -33,6 +33,9 @@ use std::borrow::Cow;
 pub const D3DDP_DONOTCLIP: u32 = 0x4;
 pub const D3DDP_DONOTUPDATEEXTENTS: u32 = 0x8;
 pub const D3DDP_DONOTLIGHT: u32 = 0x10;
+/// D3DLIGHTSTATE_MATERIAL: the handle of the material Direct3D 3 to 6
+/// light with, 0 for none.
+const LIGHTSTATE_MATERIAL: usize = 1;
 
 /// The FVF code of a vertex type: IDirect3DDevice2's D3DVERTEXTYPE, or
 /// an FVF code from IDirect3DDevice3 on.
@@ -209,6 +212,25 @@ pub fn setup_in(
     })
 }
 
+/// Whether a draw of a device of `version` lights its vertices, with
+/// D3DRENDERSTATE_LIGHTING on or off (Direct3D 6 to 8) and the material
+/// handle of D3DLIGHTSTATE_MATERIAL (before Direct3D 7). Direct3D 3 to 6
+/// light a vertex with a normal, unless the draw says D3DDP_DONOTLIGHT,
+/// and only while the material state names a material: with 0, a new
+/// device's, the vertex keeps its own diffuse colour, or is white
+/// without one (fixtures/probe-d3d-null-material, Windows 98 SE's
+/// DirectX 6.1 on each of its devices). Earthworm Jim 3D draws its rooms
+/// with no material.
+fn lights(version: u32, layout: &Layout, flags: u32, lighting: bool, material: u32) -> bool {
+    let old = layout.normal.is_some() && flags & D3DDP_DONOTLIGHT == 0 && material != 0;
+    !layout.rhw
+        && match version {
+            7 | 8 => lighting,
+            3 => lighting && old,
+            _ => old,
+        }
+}
+
 /// The pipeline's setup for the device `d`, as `setup_in` says.
 fn setup_of(
     cpu: &mut Cpu,
@@ -230,12 +252,8 @@ fn setup_of(
             }
         }
     }
-    let lit = !layout.rhw
-        && match version {
-            7 | 8 => s(RS_LIGHTING) != 0,
-            3 => s(RS_LIGHTING) != 0 && layout.normal.is_some(),
-            _ => layout.normal.is_some() && flags & D3DDP_DONOTLIGHT == 0,
-        };
+    let material = d.light_states[LIGHTSTATE_MATERIAL];
+    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, material);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -247,7 +265,8 @@ fn setup_of(
             (lights, material(&d.material))
         } else {
             let lights = super::light::lights_of(cpu, viewport);
-            let m = super::material::of_handle(cpu, d, d.light_states[1]).unwrap_or_default();
+            let handle = d.light_states[LIGHTSTATE_MATERIAL];
+            let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
             (lights, m)
         };
         let a = pipeline::rgba(s(RS_AMBIENT));
@@ -1474,6 +1493,26 @@ mod tests {
         fn point(&mut self, v: &pipeline::ScreenVertex) {
             self.0.push(*v);
         }
+    }
+
+    /// Before Direct3D 7 a vertex with a normal is lit only while the
+    /// material state names a material, and never in a draw with
+    /// D3DDP_DONOTLIGHT, which Direct3D 6 honours too.
+    #[test]
+    fn old_devices_light_only_with_a_material_and_without_donotlight() {
+        let normal = Layout::of(0x2 | 0x10 | 0x40).unwrap();
+        let plain = Layout::of(0x2 | 0x40).unwrap();
+        for version in [1, 2, 3] {
+            assert!(!lights(version, &normal, 0, true, 0), "v{version} no material");
+            assert!(lights(version, &normal, 0, true, 7), "v{version} a material");
+            let off = lights(version, &normal, D3DDP_DONOTLIGHT, true, 7);
+            assert!(!off, "v{version} D3DDP_DONOTLIGHT");
+            assert!(!lights(version, &plain, 0, true, 7), "v{version} no normal");
+        }
+        assert!(!lights(3, &normal, 0, false, 7), "LIGHTING off");
+        // Direct3D 7 goes by LIGHTING alone.
+        assert!(lights(7, &normal, 0, true, 0));
+        assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0));
     }
 
     #[test]
