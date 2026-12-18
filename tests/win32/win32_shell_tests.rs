@@ -2527,7 +2527,9 @@ fn extracticonex_makes_a_programs_icons() {
 /// "%WINDIR%" in 9 bytes, where only a cut "C:\WINDOWS" fits, gives ""
 /// and 1, the zero over the string's "%". RegQueryValueExA gives that
 /// default value as an empty REG_SZ too, without the second zero, and
-/// RegCloseKey of a handle that isn't one gives ERROR_BADKEY.
+/// RegCloseKey of a handle that isn't one gives ERROR_BADKEY. Read
+/// into 0 bytes, the default value gives ERROR_SUCCESS and the size 1,
+/// and nothing is written.
 #[test]
 fn sh_get_value_expands_a_value_into_the_room_it_has() {
     const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
@@ -2576,7 +2578,8 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
     const WIN: u32 = OUT + 0xE0; // "%WINDIR%", 9 bytes of room
     const QUERY: u32 = OUT + 0x100; // RegQueryValueExA's default value
     const CLOSE: u32 = OUT + 0x120; // RegCloseKey of a handle that isn't one
-    const LEN: u32 = 0x130;
+    const NO_ROOM: u32 = OUT + 0x130; // the default value, 0 bytes of room
+    const LEN: u32 = 0x150;
     let mut data = vec![b'x'; (OUT + LEN) as usize];
     put(&mut data, SUB as usize, b"Software\\SHGVTest\0");
     put(&mut data, NAME as usize, b"e\0");
@@ -2591,6 +2594,7 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
     put(&mut data, (DEFAULT + 8) as usize, &16u32.to_le_bytes());
     put(&mut data, (WIN + 8) as usize, &9u32.to_le_bytes());
     put(&mut data, (QUERY + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (NO_ROOM + 8) as usize, &0u32.to_le_bytes());
     let code = program(imports, &data, |a, l| {
         call(a, l.import(5), &[HKEY_CURRENT_USER, l.at(SUB), l.at(KEY)])?;
         let values = [
@@ -2613,6 +2617,7 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
             (SZ, l.at(SZ_NAME)),
             (DEFAULT, 0),
             (WIN, l.at(WIN_NAME)),
+            (NO_ROOM, 0),
         ];
         for (at, name) in gets {
             let args = [
@@ -2695,6 +2700,11 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
             call_at(&out, QUERY, 2),
             (0, 1, 1, b"\0x".to_vec()),
             "{core:?}: RegQueryValueExA of no default value"
+        );
+        assert_eq!(
+            call_at(&out, NO_ROOM, 2),
+            (0, 1, 1, b"xx".to_vec()),
+            "{core:?}: no default value in 0 bytes"
         );
         let at = (CLOSE - OUT) as usize;
         assert_eq!(&out[at..at + 4], &1010u32.to_le_bytes(), "{core:?}");

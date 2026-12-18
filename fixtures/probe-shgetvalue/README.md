@@ -11,27 +11,33 @@ write: the result, the type, the size and the buffer, which it fills
 with 'x' first, and the last error, which it sets to 1234 before each
 call. The cases:
 
-- REG_SZ, REG_DWORD and REG_BINARY values and an empty string, with
-  room to spare, just enough room, too little, no buffer, and no type;
+- REG_SZ, REG_DWORD, REG_BINARY, REG_MULTI_SZ and REG_NONE values and
+  an empty string, with room to spare, just enough room, too little, no
+  buffer, and no type;
 - REG_EXPAND_SZ values: one that expands longer than it is
   (`%WINDIR%\x`, also as `%WINDIR%\abcdefghij`), one with no variable,
   one with a variable that isn't there and one that expands shorter,
   each with sizes of buffer around the string's and its expansion's,
   and without a buffer, and `%WINDIR%` and `ab%WINDIR%` with buffers
   that hold the string but cut its expansion after a piece of text or
-  before anything;
+  before anything, strings of 0 and 1 bytes, and strings stored with
+  bytes after their zero or without one;
 - a value that isn't there, a subkey that isn't there, a subkey with
   a leading backslash, a key handle that isn't one, the default value
   set and not set, and a NULL and an empty subkey with an open key;
 - SHGetValueW on a few of the same;
 - RegQueryValueExA on some of the same values, the default value set
-  and not set (by NULL and by ""), a value that isn't there, and with
-  RegOpenKeyExA and RegCloseKey, a key handle that isn't one.
+  and not set (by NULL and by "", with and without room), a value that
+  isn't there, a key deleted under its handle and the NULL key;
+- a key handle that isn't one given to each registry function, one key
+  opened twice, and a handle closed twice.
 
 Then ExpandEnvironmentStringsA, on strings with variables, text before,
 between and after them, a variable that isn't there, "%%" and a '%'
-without a second, with every size of buffer from 0 to one more than the
-expansion needs.
+without a second, with text after it too, with every size of buffer
+from 0 to one more than the expansion needs. The probe sets SHGVE to
+"" for a variable with an empty value, but Windows 98 SE removes it
+instead, as the SHGVE line shows.
 
 It writes `SHGVPROBE.TXT` next to the program. The unit tests in
 `src/win32/kernel32/env.rs` check ExpandEnvironmentStringsA's cases, and
@@ -57,4 +63,7 @@ SE image in 86Box (`results-win98se.txt`) and on the built-in Windows
 The built-in Windows has SHGetValueW as a missing function still: no
 program that needs it is known. Its lines on Windows 98 SE show that a
 subkey that isn't there leaves a value in the type that isn't one, an
-address in the probe's data. The other lines are the same in both.
+address in the probe's data. On Windows 98 SE, one key opened twice
+gets the same handle, which stays usable after one close (#4497); the
+built-in registry gives each open a handle of its own. The other lines
+are the same in both.

@@ -168,6 +168,7 @@ const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 const ERROR_MORE_DATA: u32 = 234;
+const ERROR_KEY_DELETED: u32 = 1018;
 const ERROR_NO_MORE_ITEMS: u32 = 259;
 const ERROR_BADKEY: u32 = 1010;
 
@@ -449,29 +450,45 @@ pub(crate) fn reg_query_value_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if data != 0 && size == 0 {
         return Some(ERROR_INVALID_PARAMETER);
     }
-    let Some(value) = value_or_default(cpu, key, &name) else {
+    let Some((value, unset)) = value_or_default(cpu, key, &name) else {
         write_32(cpu, ptype, 0);
         return Some(ERROR_FILE_NOT_FOUND);
     };
+    if unset && data != 0 && read_32(cpu, size)? == 0 {
+        return Some(unset_default_without_room(cpu, ptype, size));
+    }
     give_data(cpu, &value.data, value.kind, (ptype, data, size))
 }
 
-/// The value `name` of `key`, for RegQueryValueExA. A key's default value
-/// (NULL or "") that was never set is an empty REG_SZ string on Windows
-/// 98 SE (`fixtures/probe-shgetvalue`), as RegQueryValueA gives it.
-fn value_or_default(cpu: &mut Cpu, key: u32, name: &str) -> Option<registry::Value> {
+/// The value `name` of `key`, for RegQueryValueExA, and whether it is a
+/// default value that was never set. A key's default value (NULL or "")
+/// that was never set is an empty REG_SZ string on Windows 98 SE
+/// (`fixtures/probe-shgetvalue`), as RegQueryValueA gives it.
+fn value_or_default(cpu: &mut Cpu, key: u32, name: &str) -> Option<(registry::Value, bool)> {
     match registry::get(cpu).value(key, name).cloned() {
         Some(value) => {
             make_shell_folder(cpu, key, &value);
-            Some(value)
+            Some((value, false))
         }
-        None if name.is_empty() => Some(registry::Value {
-            name: String::new(),
-            kind: REG_SZ,
-            data: vec![0],
-        }),
+        None if name.is_empty() => Some((
+            registry::Value {
+                name: String::new(),
+                kind: REG_SZ,
+                data: vec![0],
+            },
+            true,
+        )),
         None => None,
     }
+}
+
+/// A default value that was never set, read into a buffer of 0 bytes:
+/// on Windows 98 SE, ERROR_SUCCESS, REG_SZ and the size 1, with nothing
+/// written in the buffer, from RegQueryValueExA and SHGetValueA alike.
+fn unset_default_without_room(cpu: &mut Cpu, ptype: u32, size: u32) -> u32 {
+    write_32(cpu, ptype, REG_SZ);
+    write_32(cpu, size, 1);
+    ERROR_SUCCESS
 }
 
 /// SHLWAPI's SHGetValueA(key, subkey, value, type, data, size): the
@@ -482,7 +499,8 @@ fn value_or_default(cpu: &mut Cpu, key: u32, name: &str) -> Option<registry::Val
 /// these differences:
 ///
 /// - When the key can't be opened, its error, with 0 for the size and
-///   the type as it was.
+///   the type as it was. A handle of a deleted key gives its error as
+///   RegQueryValueExA does, with the type 0 and the size as it was.
 /// - A REG_SZ string gets a zero after its data when the buffer has room
 ///   for one, which the size leaves out: "abc" in 16 bytes is "abc", 0,
 ///   0 with the size 4.
@@ -494,7 +512,9 @@ fn value_or_default(cpu: &mut Cpu, key: u32, name: &str) -> Option<registry::Val
 ///   its first zero, with a zero after it, and that length with the zero
 ///   as the size, though the expansion was cut: "%WINDIR%\x" in 12 bytes
 ///   gives "C:\WINDOWS" and 11, "ab%WINDIR%" in 11 bytes "ab" and 3, and
-///   "%WINDIR%" in 9 bytes "" and 1.
+///   "%WINDIR%" in 9 bytes "" and 1. A string of 0 bytes in a buffer of
+///   0 bytes writes nothing and gives REG_SZ, the size 1 and, as its
+///   result, the thread's last error.
 pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hkey, sub, name, ptype, data, size] = args else {
         unreachable!()
@@ -506,6 +526,10 @@ pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let key = match open(cpu, hkey) {
         Ok(key) => key,
+        Err(code) if code == ERROR_KEY_DELETED && path.is_empty() => {
+            write_32(cpu, ptype, 0);
+            return Some(code);
+        }
         Err(code) => {
             write_32(cpu, size, 0);
             return Some(code);
@@ -524,10 +548,13 @@ pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(ERROR_INVALID_PARAMETER);
     }
     let room = read_32(cpu, size)?;
-    let Some(value) = value_or_default(cpu, key, &name) else {
+    let Some((value, unset)) = value_or_default(cpu, key, &name) else {
         write_32(cpu, ptype, 0);
         return Some(ERROR_FILE_NOT_FOUND);
     };
+    if unset && data != 0 && room == 0 {
+        return Some(unset_default_without_room(cpu, ptype, size));
+    }
     let result = give_data(cpu, &value.data, value.kind, (ptype, data, size))?;
     let stored_len = value.data.len() as u32;
     if value.kind == REG_SZ && result == ERROR_SUCCESS && data != 0 && room > stored_len {
@@ -542,6 +569,12 @@ pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(result);
     }
     let raw = value.data.split(|&b| b == 0).next().unwrap_or_default();
+    if data != 0 && room == 0 {
+        // Only a string of 0 bytes fits in no room.
+        write_32(cpu, size, 1);
+        write_32(cpu, ptype, REG_SZ);
+        return Some(super::last_error(cpu));
+    }
     let (out, need) =
         super::kernel32::files::expand_into(cpu, raw, if data != 0 { room } else { 0 });
     let len = if data != 0 {
