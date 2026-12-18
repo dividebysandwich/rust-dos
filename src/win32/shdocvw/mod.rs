@@ -3246,19 +3246,42 @@ fn doc_part(url: &str) -> (&str, Option<&str>) {
 }
 
 /// The address the control keeps for `url`: a `file:` URL becomes its
-/// path, with the fragment kept.
+/// path, with the fragment kept, and an http, https or ftp address with
+/// no path gets "/" (`with_root_path`).
 fn stored_url(url: &str, cp: super::nls::CodePage) -> String {
     let is_file = url
         .as_bytes()
         .get(..5)
         .is_some_and(|b| b.eq_ignore_ascii_case(b"file:"));
     if !is_file {
-        return url.to_string();
+        return with_root_path(url);
     }
     let path = url_to_win_path(url, cp);
     match url.find('#') {
         Some(at) => format!("{path}{}", &url[at..]),
         None => path,
+    }
+}
+
+/// `url` with "/" after its host when it is an http, https or ftp address
+/// with an empty path: GoHome to the start page "http://www.msn.com" sends
+/// BeforeNavigate2, NavigateComplete2 and LocationURL with
+/// "http://www.msn.com/" (8d of `fail-win98se-86box.txt`), as RFC 3986
+/// (6.2.3) makes an empty path of these schemes "/".
+fn with_root_path(url: &str) -> String {
+    let lower = url.to_ascii_lowercase();
+    let Some(scheme) = ["http://", "https://", "ftp://"]
+        .into_iter()
+        .find(|s| lower.starts_with(s))
+    else {
+        return url.to_string();
+    };
+    let rest = &url[scheme.len()..];
+    match rest.find(['/', '?', '#']) {
+        Some(at) if rest.as_bytes()[at] == b'/' => url.to_string(),
+        Some(at) => format!("{}{}/{}", &url[..scheme.len()], &rest[..at], &rest[at..]),
+        None if rest.is_empty() => url.to_string(),
+        None => format!("{url}/"),
     }
 }
 
@@ -3375,10 +3398,8 @@ fn navigate(cpu: &mut Cpu, slot: usize, raw_url: &str, nav: Nav) -> Option<u32> 
     } else if lower.starts_with("mailto:") {
         events::mail_plan(&target.event_url, first)
     } else if lower.starts_with("ftp:") {
-        let page = fetch_page(cpu, events::BLANK).ok().map(Box::new);
-        if let Some(b) = browser(cpu, slot) {
-            b.pending_page = page;
-        }
+        // COMMIT reads its page, a blank one (`fetch_page`), also after a
+        // save state loads.
         events::ftp_plan(&target.event_url, first)
     } else if is_network(&stored) {
         if let Some(b) = browser(cpu, slot) {
@@ -3539,14 +3560,18 @@ fn navigate_in_frame(
 ) -> Option<u32> {
     let cp = super::nls::ansi(cpu);
     let stored = stored_url(resolved, cp);
-    let target = events::Target {
-        event_url: event_url(&stored, cp),
-        status_url: status_url(&stored),
-        ..events::Target::default()
-    };
-    let plan = events::frame_plan(frame, &target, &stored);
+    let plan = events::frame_plan(frame, &frame_target(&stored, cp), &stored);
     // The navigation of the page, if one is under way, goes on after it.
     events::insert(cpu, slot, with_click(plan, nav))
+}
+
+/// What the events of a frame's navigation to `stored` name.
+fn frame_target(stored: &str, cp: super::nls::CodePage) -> events::Target {
+    events::Target {
+        event_url: event_url(stored, cp),
+        status_url: status_url(stored),
+        ..events::Target::default()
+    }
 }
 
 /// A navigation to a new window: NewWindow2, which gives the object that
@@ -3583,7 +3608,7 @@ fn cancel_navigation(cpu: &mut Cpu, slot: usize) -> Option<u32> {
     let b = browser(cpu, slot)?;
     let front = b.events.front().cloned()?;
     if front.a == events::FRAME {
-        return cancel_frame(b, &front.frame);
+        return cancel_frame(b, &front.frame, cp);
     }
     let shown = b.saved_html.is_some().then(|| event_url(&b.url, cp));
     let ready = if shown.is_some() { 4 } else { 0 };
@@ -3633,11 +3658,12 @@ const BLANK_FRAME: &str = "<html><body bgcolor=\"#ffffff\"></body></html>";
 /// frame go. A page for it that came with its frameset isn't shown: the
 /// frame is left blank. A navigation of the frame alone (`FRAME_GO`)
 /// leaves it the page it shows.
-fn cancel_frame(b: &mut WebBrowser, frame: &str) -> Option<u32> {
+fn cancel_frame(b: &mut WebBrowser, frame: &str, cp: super::nls::CodePage) -> Option<u32> {
     b.events.pop_front();
     let mine = |e: &events::Ev| e.frame == frame;
     let alone = b.events.iter().any(|e| mine(e) && e.kind == events::FRAME_GO);
     b.events.retain(|e| !mine(e));
+    unmerge_frames(b, cp);
     if alone {
         return None;
     }
@@ -3661,6 +3687,37 @@ fn cancel_frame(b: &mut WebBrowser, frame: &str) -> Option<u32> {
     b.layout = None;
     b.layout_width = 0;
     (b.hwnd != 0).then_some(b.hwnd)
+}
+
+/// A frame navigation that a sink of another frame's BeforeNavigate2
+/// started shares that frame's status texts and downloads
+/// (`events::merge_frames`). With that frame's steps gone, it gets all of
+/// its own again, as when it is taken alone.
+fn unmerge_frames(b: &mut WebBrowser, cp: super::nls::CodePage) {
+    let goes: Vec<(String, String)> = b
+        .events
+        .iter()
+        .filter(|e| e.kind == events::FRAME_GO)
+        .map(|e| (e.frame.clone(), e.text.clone()))
+        .collect();
+    for (frame, go) in goes {
+        let plan = events::frame_plan(&frame, &frame_target(&go, cp), &go);
+        let own = |e: &events::Ev| e.frame == frame;
+        let left = b.events.iter().filter(|e| own(e)).count();
+        // The plan's steps but its YIELD carry the frame. One whose
+        // BeforeNavigate2 was sent has begun, and keeps what is left.
+        let begun = !b.events.iter().any(|e| own(e) && e.kind == events::BEFORE);
+        if begun || left + 1 >= plan.len() {
+            continue;
+        }
+        let Some(at) = b.events.iter().position(own) else {
+            continue;
+        };
+        b.events.retain(|e| !own(e));
+        for (i, e) in plan.into_iter().enumerate() {
+            b.events.insert(at + i, e);
+        }
+    }
 }
 
 /// The object that the events of the frame `frame`'s page carry: another
@@ -3854,11 +3911,13 @@ struct Page {
 }
 
 /// Read the page at `url`: Err for a file that can't be read. A network
-/// address gives the error page.
+/// address gives the error page, but for ftp:, whose folder view
+/// (`fail-win98se-86box.txt`, 10e) is a blank page here.
 fn fetch_page(cpu: &mut Cpu, url: &str) -> Result<Page, ()> {
     let lower = url.to_ascii_lowercase();
     let default_cp = super::nls::ansi(cpu);
-    let (raw_html, base_dir): (Vec<u8>, String) = if url.is_empty() || lower == "about:blank" {
+    let blank = url.is_empty() || lower == "about:blank" || lower.starts_with("ftp:");
+    let (raw_html, base_dir): (Vec<u8>, String) = if blank {
         (
             b"<html><body bgcolor=\"#ffffff\"></body></html>".to_vec(),
             String::new(),
@@ -4114,6 +4173,12 @@ fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str
     let cp = super::nls::ansi(cpu);
     let clock = emulated_clock(cpu);
     let key = dest_key.to_string();
+    // After a save state loads, the pages are parsed only when the control
+    // paints: without them every other frame would look unshown, and go.
+    let need_doc = browser(cpu, slot).is_some_and(|b| b.doc.is_none() && b.saved_html.is_some());
+    if need_doc {
+        rebuild_from_saved(cpu, slot);
+    }
     let Some(mut frames) = browser(cpu, slot).map(|b| {
         let mut frames = Frames {
             docs: std::mem::take(&mut b.frame_docs),
@@ -4172,7 +4237,7 @@ fn frames_shown(doc: &html::Document, docs: &HashMap<String, html::Document>) ->
     let mut pages = vec![doc];
     while let Some(page) = pages.pop() {
         for (key, _) in frame_srcs(page) {
-            if let Some(page) = frame_doc(docs, &key)
+            if let Some(page) = docs.get(&key)
                 && shown.insert(key)
             {
                 pages.push(page);
@@ -4203,30 +4268,42 @@ fn drop_unused_resources(b: &mut WebBrowser) {
 /// Rebuild `doc`, `frame_docs`, and `images` solely from persisted save-state
 /// bytes (zero disk I/O).
 fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
-    let (raw_html, base_dir, cp_num, clock_ms, resources, frame_urls) = match browser(cpu, slot) {
-        Some(b) => match &b.saved_html {
-            Some(h) => (
-                h.clone(),
-                b.saved_base_dir.clone(),
-                b.saved_code_page,
-                b.saved_clock_ms,
-                b.saved_resources.clone(),
-                b.frame_urls.clone(),
-            ),
-            None => return,
-        },
-        None => return,
+    let ansi = super::nls::ansi(cpu);
+    let Some((doc, frame_docs, images)) = browser(cpu, slot).and_then(|b| {
+        let cp = super::nls::CodePage::by_number(b.saved_code_page).unwrap_or(ansi);
+        let (doc, frame_docs) = parse_saved(b, cp)?;
+        Some((doc, frame_docs, decode_images(&b.saved_resources)))
+    }) else {
+        return;
     };
-    let cp = super::nls::CodePage::by_number(cp_num).unwrap_or_else(|| super::nls::ansi(cpu));
-    let clock = clock_from_epoch_ms(clock_ms);
+
+    clear_owned_fonts(cpu, slot);
+
+    if let Some(b) = browser(cpu, slot) {
+        b.doc = Some(doc);
+        b.frame_docs = frame_docs;
+        b.images = images;
+        b.layout = None;
+        b.layout_width = 0;
+    }
+}
+
+/// The page and the frames' pages that `b`'s saved bytes hold, parsed in
+/// the code page `cp`, or None without a page.
+fn parse_saved(
+    b: &WebBrowser,
+    cp: super::nls::CodePage,
+) -> Option<(html::Document, HashMap<String, html::Document>)> {
+    let raw_html = b.saved_html.as_ref()?;
+    let clock = clock_from_epoch_ms(b.saved_clock_ms);
     let kept = |key: &str| -> Option<Vec<u8>> {
-        let (_, bytes) = resources.iter().find(|(k, _)| k == key)?;
+        let (_, bytes) = b.saved_resources.iter().find(|(k, _)| k == key)?;
         Some(bytes.clone())
     };
     let script = |path: &str| kept(&resource_key("script", path));
-    let doc = parse_page(&raw_html, &base_dir, cp, clock, script);
+    let doc = parse_page(raw_html, &b.saved_base_dir, cp, clock, script);
     let mut frame_docs = HashMap::new();
-    for (key, url) in &frame_urls {
+    for (key, url) in &b.frame_urls {
         if let Some(bytes) = kept(&resource_key("frame", key)) {
             let clock = kept(&resource_key("clock", key))
                 .and_then(|ms| ms.try_into().ok())
@@ -4237,16 +4314,72 @@ fn rebuild_from_saved(cpu: &mut Cpu, slot: usize) {
             frame_docs.insert(key.clone(), frame);
         }
     }
-    let images = decode_images(&resources);
+    Some((doc, frame_docs))
+}
 
-    clear_owned_fonts(cpu, slot);
+/// After a save state loads: the frame keys of a state saved before frames
+/// kept their names' letters (`frame_key_of`), which had a frame's name in
+/// small letters, or the `src` alone of a frame with no name, become the
+/// keys that its saved pages give now. Such a state is told by its keys: a
+/// later one keeps only keys that its pages give, and an old one has a key
+/// that they don't give, but whose old form one of them has.
+pub(super) fn after_load(state: &mut State) {
+    for b in state.browsers.iter_mut().flatten() {
+        rekey_frames(b);
+    }
+}
 
-    if let Some(b) = browser(cpu, slot) {
-        b.doc = Some(doc);
-        b.frame_docs = frame_docs;
-        b.images = images;
-        b.layout = None;
-        b.layout_width = 0;
+fn rekey_frames(b: &mut WebBrowser) {
+    if b.frame_urls.is_empty() {
+        return;
+    }
+    let cp =
+        super::nls::CodePage::by_number(b.saved_code_page).unwrap_or(super::nls::CodePage::WESTERN);
+    let Some((doc, docs)) = parse_saved(b, cp) else {
+        return;
+    };
+    let keys: Vec<String> = b.frame_urls.iter().map(|(k, _)| k.clone()).collect();
+    let mut renames: Vec<(String, String)> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut pages = vec![&doc];
+    while let Some(page) = pages.pop() {
+        for (key, _) in frame_srcs(page) {
+            let old = key.strip_prefix(UNNAMED).unwrap_or(&key);
+            let saved = if keys.contains(&key) {
+                Some(key.clone())
+            } else {
+                keys.iter().find(|k| k.eq_ignore_ascii_case(old)).cloned()
+            };
+            let Some(saved) = saved.filter(|k| seen.insert(k.clone())) else {
+                continue;
+            };
+            if saved != key {
+                renames.push((saved.clone(), key));
+            }
+            pages.extend(docs.get(&saved));
+        }
+    }
+    for (old, new) in renames {
+        let urls = b.frame_urls.iter_mut().map(|(k, _)| k);
+        for k in urls.chain(b.frame_objs.iter_mut().map(|(k, _)| k)) {
+            if *k == old {
+                *k = new.clone();
+            }
+        }
+        for kind in ["frame", "clock"] {
+            let (from, to) = (resource_key(kind, &old), resource_key(kind, &new));
+            for (k, _) in &mut b.saved_resources {
+                if *k == from {
+                    *k = to.clone();
+                }
+            }
+        }
+        // Earlier versions matched an event's frame without case.
+        for e in &mut b.events {
+            if !e.frame.is_empty() && e.frame.eq_ignore_ascii_case(&old) {
+                e.frame = new.clone();
+            }
+        }
     }
 }
 
@@ -4287,21 +4420,6 @@ fn frame_key_of(el: &html::Element) -> Option<String> {
 /// or none for a frame without one (1o).
 pub(super) fn frame_name(key: &str) -> &str {
     if key.starts_with(UNNAMED) { "" } else { key }
-}
-
-/// The page of the frame `key` in `docs`. A save state of an earlier
-/// version keyed frames by their name in small letters, or by their `src`
-/// alone for a frame with no name.
-fn frame_doc<'a>(
-    docs: &'a HashMap<String, html::Document>,
-    key: &str,
-) -> Option<&'a html::Document> {
-    docs.get(key).or_else(|| {
-        let old = key.strip_prefix(UNNAMED).unwrap_or(key);
-        docs.iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(old))
-            .map(|(_, d)| d)
-    })
 }
 
 /// The key and `src` (empty without one) of each frame that has a key.
@@ -4443,7 +4561,7 @@ fn layout_frameset_rec(
                 open,
             );
         } else if let Some(fkey) = frame_key_of(child)
-            && let Some(fdoc) = frame_doc(frame_docs, &fkey)
+            && let Some(fdoc) = frame_docs.get(&fkey)
             && !open.contains(&fkey)
         {
             out.items.push(render::DrawItem::FillRect {
@@ -6428,7 +6546,8 @@ mod tests {
             ..WebBrowser::default()
         };
         let before = b.events.len();
-        assert_eq!(cancel_frame(&mut b, "left"), None);
+        let cp = super::super::nls::CodePage::WESTERN;
+        assert_eq!(cancel_frame(&mut b, "left", cp), None);
         assert!(b.events.iter().all(|e| e.frame != "left"), "{:?}", b.events);
         // The BeforeNavigate2, NavigateComplete2 and DocumentComplete.
         assert_eq!(before - b.events.len(), 3);
@@ -6579,5 +6698,113 @@ mod tests {
         }
         assert_eq!(home(&mut cpu), HOME_FALLBACK);
         assert_eq!(search(&mut cpu), SEARCH_FALLBACK);
+    }
+
+    /// 1q: a sink of the left frame's BeforeNavigate2 navigates the right
+    /// frame, whose steps go along with the left's, and cancels the left
+    /// one. The right frame then gets all of its own steps, its Done and
+    /// DownloadComplete among them, as when it is taken alone.
+    #[test]
+    fn a_frame_merged_with_a_cancelled_one_gets_its_own_steps() {
+        let cp = super::super::nls::CodePage::WESTERN;
+        let (l, r) = ("C:\\l2.htm", "C:\\r2.htm");
+        let left = events::frame_plan("left", &frame_target(l, cp), l);
+        let right = events::frame_plan("right", &frame_target(r, cp), r);
+        let merged = events::merge_frames(&left[2..], &right).unwrap();
+        let mut list = vec![left[1].clone()];
+        list.extend(merged);
+        let merged_list = list.clone();
+        let mut b = WebBrowser {
+            events: list.into(),
+            ..WebBrowser::default()
+        };
+        assert_eq!(cancel_frame(&mut b, "left", cp), None);
+        let got: Vec<events::Ev> = b.events.into_iter().collect();
+        assert_eq!(got, right);
+        // The right frame's own sink cancels instead, once the left's
+        // first steps are sent: the left frame keeps all that it has left.
+        let mut list = merged_list.clone();
+        let at = list.iter().position(|e| e.frame == "right").unwrap();
+        let left_rest: Vec<events::Ev> = list[at + 1..]
+            .iter()
+            .filter(|e| e.frame == "left")
+            .cloned()
+            .collect();
+        list.drain(..at);
+        let mut b = WebBrowser {
+            events: list.into(),
+            ..WebBrowser::default()
+        };
+        assert_eq!(cancel_frame(&mut b, "right", cp), None);
+        let got: Vec<events::Ev> = b.events.into_iter().collect();
+        assert_eq!(got, left_rest);
+    }
+
+    /// 10e: an ftp: address shows a blank page, which COMMIT reads when the
+    /// navigation has none read, as after a save state loads between
+    /// Navigate and COMMIT: not the error page of other network addresses.
+    #[test]
+    fn an_ftp_page_is_blank_without_a_page_read_before() {
+        let dir = crate::test_dir::path("shdocvw-ftp-commit");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.processes.push(Default::default());
+        let b = WebBrowser {
+            pending_nav_url: "ftp://ftp.example.com/".into(),
+            ..WebBrowser::default()
+        };
+        state(&mut cpu).browsers.push(Some(b));
+        commit(&mut cpu, 0);
+        let b = browser(&mut cpu, 0).unwrap();
+        let blank = b"<html><body bgcolor=\"#ffffff\"></body></html>";
+        assert_eq!(b.saved_html.as_deref(), Some(&blank[..]));
+        assert_eq!(b.url, "ftp://ftp.example.com/");
+    }
+
+    /// A save state from before frames kept their names' letters keyed the
+    /// frame "Main" as "main", and one with no name by its `src` alone.
+    /// Once it loads, the keys are the page's: Navigate(url, "Main") finds
+    /// the frame, and "main" doesn't (1o). A later state keeps its keys.
+    #[test]
+    fn an_older_states_frame_keys_become_the_pages() {
+        let index = "<frameset cols=\"50%,*\"><frame name=\"Main\" src=\"l.htm\">\
+                     <frame src=\"R.htm\"></frameset>";
+        let unnamed = format!("{UNNAMED}R.htm");
+        let browser_with = |keys: [&str; 2], event: &str| WebBrowser {
+            saved_html: Some(index.as_bytes().to_vec()),
+            saved_code_page: 1252,
+            frame_urls: vec![
+                (keys[0].into(), "C:\\l.htm".into()),
+                (keys[1].into(), "C:\\R.htm".into()),
+            ],
+            saved_resources: vec![
+                (resource_key("frame", keys[0]), b"<body>L</body>".to_vec()),
+                (resource_key("frame", keys[1]), b"<body>R</body>".to_vec()),
+            ],
+            frame_objs: vec![(keys[0].into(), 0x1234)],
+            events: vec![events::Ev {
+                kind: events::FRAME_GO,
+                frame: event.into(),
+                ..events::Ev::default()
+            }]
+            .into(),
+            ..WebBrowser::default()
+        };
+        let new = browser_with(["Main", &unnamed], "Main");
+        let mut s = State {
+            browsers: vec![
+                Some(browser_with(["main", "r.htm"], "MAIN")),
+                Some(new.clone()),
+            ],
+            ..State::default()
+        };
+        after_load(&mut s);
+        for b in s.browsers.iter().flatten() {
+            assert_eq!(b.frame_urls, new.frame_urls);
+            assert_eq!(b.saved_resources, new.saved_resources);
+            assert_eq!(b.frame_objs, new.frame_objs);
+            assert_eq!(b.events, new.events);
+            assert!(has_frame(b, "Main") && !has_frame(b, "main"));
+        }
     }
 }

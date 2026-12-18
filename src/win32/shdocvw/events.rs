@@ -1035,7 +1035,7 @@ const FRAME_REST: usize = 22;
 /// sink of that event started, as Windows interleaves them (1q): each
 /// frame's first steps, then each one's page, then their last steps.
 /// None when they aren't two frame plans as `frame_plan` makes them.
-fn merge_frames(rest: &[Ev], plan: &[Ev]) -> Option<Vec<Ev>> {
+pub(super) fn merge_frames(rest: &[Ev], plan: &[Ev]) -> Option<Vec<Ev>> {
     let first = &rest.first()?.frame;
     let other = &plan.get(1)?.frame;
     let frame_plan = |v: &[Ev], frame: &str| {
@@ -1084,7 +1084,7 @@ pub(super) fn insert(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
             return Some(S_OK);
         }
     }
-    let at = usize::from(firing);
+    let at = insert_at(&b.events, firing);
     for (i, e) in plan.into_iter().enumerate() {
         b.events.insert(at + i, e);
     }
@@ -1093,6 +1093,20 @@ pub(super) fn insert(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
         return Some(S_OK);
     }
     run(cpu, slot)
+}
+
+/// Where `insert` puts its steps in `events`: at the front, or while an
+/// event is sent, after it. A sink's call inside that event may have put
+/// steps before it that end with `RETURN` (`run_now`), and the event
+/// that one of their sinks gets is being sent then: the steps go after
+/// the event whose sink made the first such call, so that each `RETURN`
+/// still ends the task that took its steps.
+fn insert_at(events: &std::collections::VecDeque<Ev>, firing: bool) -> usize {
+    if !firing {
+        return 0;
+    }
+    let last_return = events.iter().rposition(|e| e.kind == RETURN);
+    last_return.map_or(1, |at| at + 2).min(events.len())
 }
 
 fn free_temps(cpu: &mut Cpu, t: &mut Task) {

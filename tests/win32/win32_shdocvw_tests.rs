@@ -87,6 +87,13 @@ const X: u32 = 0x6E0;
 const HANDLER_NAV: u32 = 0x6C0;
 const FLAG_NEW_WINDOW: u32 = 0x6C8;
 const RETURNED: u32 = 0xFFFF;
+/// Set, the sink's next DWebBrowserEvents NewWindow sets Processed and
+/// navigates the frame that the VARIANT `NEWWIN_TARGET` names to the BSTR
+/// at `NEWWIN_URL`.
+const NEWWIN_NAV: u32 = 0x800;
+const NEWWIN_TARGET: u32 = 0x810;
+const NEWWIN_URL: u32 = 0x820;
+const NEWWIN_NAME: u32 = 0x880;
 /// Invoke's arguments, last first, with names.
 const ARGS2: u32 = 0x700;
 const NAMED2: u32 = 0x720;
@@ -158,6 +165,8 @@ const WHITE: u32 = 0xFFFFFF;
 
 const BEFORE_NAVIGATE2: u32 = 250;
 const NEW_WINDOW2: u32 = 251;
+/// DWebBrowserEvents' NewWindow.
+const NEW_WINDOW_V1: u32 = 107;
 /// IWebBrowser2's Navigate, which the sink gets when it is the object
 /// that NewWindow2 gave.
 const NAVIGATE_DISPID: u32 = 104;
@@ -314,6 +323,28 @@ fn sink(a: &mut CodeAssembler, l: &super::win32_d3d_tests::Layout) -> Result<(),
     a.mov(dword_ptr(ecx), l.at(SINK) as i32)?;
     a.jmp(done)?;
     a.set_label(&mut not_window)?;
+
+    // DWebBrowserEvents' NewWindow: Processed, the last, set, and a
+    // navigation of a frame, when NEWWIN_NAV asks.
+    let mut not_v1_window = a.create_label();
+    a.cmp(eax, NEW_WINDOW_V1 as i32)?;
+    a.jne(not_v1_window)?;
+    a.cmp(dword_ptr(l.at(NEWWIN_NAV)), 0)?;
+    a.je(done)?;
+    a.mov(dword_ptr(l.at(NEWWIN_NAV)), 0)?;
+    a.mov(ecx, dword_ptr(esi + 8))?;
+    a.mov(word_ptr(ecx), -1)?;
+    a.push(0)?;
+    a.push(0)?;
+    a.push(l.at(NEWWIN_TARGET) as i32)?;
+    a.push(0)?;
+    a.push(l.at(NEWWIN_URL + 4) as i32)?;
+    a.mov(eax, dword_ptr(l.at(BROWSER)))?;
+    a.push(eax)?;
+    a.mov(eax, dword_ptr(eax))?;
+    a.call(dword_ptr(eax + 4 * NAVIGATE))?;
+    a.jmp(done)?;
+    a.set_label(&mut not_v1_window)?;
 
     // Navigate on the sink: its one argument, a BSTR, is logged.
     let mut copy = a.create_label();
@@ -1215,7 +1246,8 @@ fn poke(cpu: &mut Cpu, lin: u32, value: u32) {
 
 /// A Navigate to a frame by its name right after a save state loads,
 /// before the control has painted, goes to that frame: the frameset's
-/// frames are known from the state, and no NewWindow2 comes.
+/// frames are known from the state, and no NewWindow2 comes. The other
+/// frame stays one: a Navigate to it then goes to it too.
 #[test]
 fn a_frame_is_found_right_after_a_state_loads() {
     let index = "<html><head><title>Frameset</title></head><frameset cols=\"50%,50%\">\
@@ -1225,6 +1257,7 @@ fn a_frame_is_found_right_after_a_state_loads() {
         ("l.htm", "<html><body>L</body></html>"),
         ("r.htm", "<html><body>R</body></html>"),
         ("page.htm", "<html><body>P</body></html>"),
+        ("p2.htm", "<html><body>Q</body></html>"),
     ];
     // The program says it waits in `KEPT` 10, and goes on once `KEPT` 11
     // isn't 0.
@@ -1232,9 +1265,13 @@ fn a_frame_is_found_right_after_a_state_loads() {
     let mut d = data("C:\\index.htm");
     bstr_variant(&mut d, VARIANT1, TEXT, "right");
     bstr_variant(&mut d, VARIANT2, TEXT + 0x10, "page.htm");
+    bstr_variant(&mut d, ARGS2, TEXT + 0x30, "left");
+    bstr_variant(&mut d, ARGS2 + 0x10, TEXT + 0x40, "p2.htm");
     let program = host_program(&d, |c, a, l| {
         set_bstr(a, l, VARIANT1, TEXT)?;
         set_bstr(a, l, VARIANT2, TEXT + 0x10)?;
+        set_bstr(a, l, ARGS2, TEXT + 0x30)?;
+        set_bstr(a, l, ARGS2 + 0x10, TEXT + 0x40)?;
         c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::At(PATH + 4)))?;
         pump(c, a, l)?;
         pump(c, a, l)?;
@@ -1247,6 +1284,17 @@ fn a_frame_is_found_right_after_a_state_loads() {
         keep(a, l, 0)?;
         let target = Arg::At(VARIANT1);
         let args = [Arg::Val(VARIANT2 + 8), Arg::I(0), target, Arg::I(0), Arg::I(0)];
+        c.com(a, l, BROWSER, NAVIGATE, &args)?;
+        pump(c, a, l)?;
+        pump(c, a, l)?;
+        let target = Arg::At(ARGS2);
+        let args = [
+            Arg::Val(ARGS2 + 0x18),
+            Arg::I(0),
+            target,
+            Arg::I(0),
+            Arg::I(0),
+        ];
         c.com(a, l, BROWSER, NAVIGATE, &args)?;
         pump(c, a, l)?;
         pump(c, a, l)?;
@@ -1295,7 +1343,11 @@ fn a_frame_is_found_right_after_a_state_loads() {
             (BEFORE_NAVIGATE2, "C:\\page.htm"),
             (NAVIGATE_COMPLETE2, "C:\\page.htm"),
             (DOCUMENT_COMPLETE, "C:\\page.htm"),
-        ]
+            (BEFORE_NAVIGATE2, "C:\\p2.htm"),
+            (NAVIGATE_COMPLETE2, "C:\\p2.htm"),
+            (DOCUMENT_COMPLETE, "C:\\p2.htm"),
+        ],
+        "{later:?}"
     );
     let url = peek_wide(&cpu, peek(&cpu, data + URL));
     assert_eq!(url, "file:///C:/index.htm");
@@ -1407,7 +1459,7 @@ fn a_stuck_goback_sends_the_button_states_first() {
 fn frame_names_match_letter_for_letter() {
     const FRAME_BEFORE: u32 = 200;
     const FRAME_COMPLETE: u32 = 201;
-    const NEW_WINDOW: u32 = 107;
+    const NEW_WINDOW: u32 = NEW_WINDOW_V1;
     const POINT1: u32 = KEPT + 48;
     const COOKIE1: u32 = KEPT + 52;
     let index = "<html><head><title>F</title></head><frameset cols=\"50%,50%\">\
@@ -1505,4 +1557,118 @@ fn a_new_window_from_a_handler_comes_before_the_call_returns() {
     let complete = events[from..].iter().find(|e| e.0 == DOCUMENT_COMPLETE);
     assert_eq!(complete.map(|e| e.1.as_str()), Some("C:\\one.htm"));
     assert!(!ids.contains(&NAVIGATE_COMPLETE2), "{ids:?}");
+}
+
+/// `fail-win98se-86box.txt` (8d): GoHome goes to the user's start page,
+/// "http://www.msn.com" in a fresh Windows 98 SE's registry, with "/"
+/// after the host in BeforeNavigate2, NavigateComplete2, DocumentComplete
+/// and LocationURL.
+#[test]
+fn go_home_gives_the_start_page_a_root_path() {
+    const GO_HOME: u32 = 9;
+    let program = host_program(&data("C:\\x.htm"), |c, a, l| {
+        c.com(a, l, BROWSER, GO_HOME, &[])?;
+        keep(a, l, 0)?;
+        pump(c, a, l)?;
+        pump(c, a, l)?;
+        c.com(a, l, BROWSER, GET_LOCATION_URL, &[Arg::At(URL)])
+    });
+    let (cpu, data) = run("go_home", Win32Locale::EnUs, &[], program);
+    assert_eq!(peek(&cpu, data + KEPT), 0, "GoHome");
+    let events = events(&cpu, data);
+    let got: Vec<_> = addresses(&events)
+        .iter()
+        .map(|e| (e.0, e.1.as_str()))
+        .collect();
+    let home = "http://www.msn.com/";
+    assert_eq!(
+        got,
+        [
+            (BEFORE_NAVIGATE2, home),
+            (NAVIGATE_COMPLETE2, home),
+            (DOCUMENT_COMPLETE, home),
+        ]
+    );
+    assert_eq!(peek_wide(&cpu, peek(&cpu, data + URL)), home);
+}
+
+/// A BeforeNavigate2 sink that cancels and calls Navigate with
+/// navOpenInNewWindow (`events-win98se-86box.txt`, 1p) gets NewWindow2 and
+/// NewWindow inside that call. A NewWindow sink that sets Processed and
+/// navigates a frame of the page that is shown there starts that frame's
+/// navigation after the cancelled one: its events come, and the control
+/// ends complete.
+#[test]
+fn a_frame_navigated_inside_a_nested_new_window_goes_on() {
+    const POINT1: u32 = KEPT + 48;
+    const COOKIE1: u32 = KEPT + 52;
+    let index = "<html><head><title>Frameset</title></head><frameset cols=\"50%,50%\">\
+                 <frame name=left src=\"l.htm\"><frame name=right src=\"r.htm\"></frameset></html>";
+    let files = [
+        ("index.htm", index),
+        ("l.htm", "<html><body>L</body></html>"),
+        ("r.htm", "<html><body>R</body></html>"),
+        ("two.htm", "<html><body>2</body></html>"),
+        ("new.htm", "<html><body>N</body></html>"),
+        ("page.htm", "<html><body>P</body></html>"),
+    ];
+    let mut d = data("C:\\index.htm");
+    put32(&mut d, TEXT, 2 * "C:\\new.htm".len() as u32);
+    put(&mut d, TEXT + 4, &wide("C:\\new.htm"));
+    bstr_variant(&mut d, VARIANT1, 0x780, "C:\\two.htm");
+    put32(&mut d, NEWWIN_URL, 2 * "C:\\page.htm".len() as u32);
+    put(&mut d, NEWWIN_URL + 4, &wide("C:\\page.htm"));
+    bstr_variant(&mut d, NEWWIN_TARGET, NEWWIN_NAME, "right");
+    let program = host_program(&d, |c, a, l| {
+        set_bstr(a, l, NEWWIN_TARGET, NEWWIN_NAME)?;
+        c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::At(PATH + 4)))?;
+        pump(c, a, l)?;
+        pump(c, a, l)?;
+        let find = [Arg::At(IID_EVENTS1), Arg::At(POINT1)];
+        c.com(a, l, CONTAINER, FIND_CONNECTION_POINT, &find)?;
+        c.com(a, l, POINT1, ADVISE, &[Arg::At(SINK), Arg::At(COOKIE1)])?;
+        a.mov(eax, dword_ptr(l.at(EVENTS)))?;
+        keep(a, l, 0)?;
+        a.mov(dword_ptr(l.at(HANDLER_NAV)), 1)?;
+        a.mov(dword_ptr(l.at(NEWWIN_NAV)), 1)?;
+        c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::At(0x780 + 4)))?;
+        pump(c, a, l)?;
+        pump(c, a, l)?;
+        c.com(a, l, BROWSER, GET_READY_STATE, &[Arg::At(KEPT + 4)])?;
+        c.com(a, l, BROWSER, GET_LOCATION_URL, &[Arg::At(URL)])
+    });
+    let (cpu, data) = run(
+        "nested_new_window_frame",
+        Win32Locale::EnUs,
+        &files,
+        program,
+    );
+    let from = peek(&cpu, data + KEPT) as usize;
+    let events = events(&cpu, data);
+    let later = &events[from..];
+    let ids: Vec<u32> = later.iter().map(|e| e.0).collect();
+    let window = ids.iter().position(|&e| e == NEW_WINDOW_V1);
+    let returned = ids.iter().position(|&e| e == RETURNED);
+    assert!(
+        window.is_some() && window < returned,
+        "NewWindow in the call: {ids:?}"
+    );
+    let got: Vec<_> = addresses(later)
+        .iter()
+        .map(|e| (e.0, e.1.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (BEFORE_NAVIGATE2, "C:\\two.htm"),
+            (DOCUMENT_COMPLETE, "C:\\index.htm"),
+            (BEFORE_NAVIGATE2, "C:\\page.htm"),
+            (NAVIGATE_COMPLETE2, "C:\\page.htm"),
+            (DOCUMENT_COMPLETE, "C:\\page.htm"),
+        ],
+        "{ids:?}"
+    );
+    assert_eq!(peek(&cpu, data + KEPT + 4), 4, "ReadyState");
+    let url = peek_wide(&cpu, peek(&cpu, data + URL));
+    assert_eq!(url, "file:///C:/index.htm");
 }
