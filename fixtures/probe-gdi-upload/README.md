@@ -191,7 +191,15 @@ their end. The
   section (`p-`'s `table_` cases).
 - Into a bitmap of another depth than 1 or the display's, which fails,
   and calls that fail on their scan range, the bitmap's size, or line
-  counts from 0x8000.
+  counts from 0x8000. Uncompressed bits of 0xFFFF lines were timed in
+  a loop, and on the Pentium MMX, the K6-2, the Pentium Pro and the
+  Pentium II the first call left the screen's DC failing every
+  SetDIBits after it (`check_after_rgb8_linesffff` returned 0, below):
+  their 0xFFFF times, and those of the cases after them, are of calls
+  on that DC, and the Pentium Pro's 24-bit and RLE8 ones equal its
+  check's. Only the 486's and the Pentium's are of a working DC. A
+  timing of each such call on a fresh DC, with known memory after the
+  bits, is open (#4597).
 - CBM_INIT of a monochrome bitmap, from 1-bit bits of a black and
   white table (`m-`): a fixed cost and one per pixel, at each depth.
   The largest miss is 39 µs, the 486's 1x1 case. rust-dos charges it
@@ -250,7 +258,11 @@ charges LoadBitmap the CreateDIBitmap it makes (#4367).
 The 386 and the Pentium III weren't measured; rust-dos gives them the
 486's and the Pentium II's costs (#4349). Making a bitmap (#4347) and
 SetDIBitsToDevice and StretchDIBits (#4348) take time that rust-dos
-doesn't charge yet.
+doesn't charge yet. Calls of fewer lines into a 1-bit DIB section, RLE
+codes of 0xFFFF lines into targets other than the display's format and
+a 24-bit section, and new color tables of fewer than 256 entries into
+a monochrome bitmap weren't timed, and the 64 KB segment's cost rests
+on four cases of 2 and 4 segments (#4600).
 
 ### Behaviour
 
