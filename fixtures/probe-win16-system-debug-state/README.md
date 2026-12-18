@@ -82,9 +82,9 @@ Task queue absence, a nonzero task-lock state, and
 
 The last probe activates a modeless dialog, activates its ordinary
 sibling, and reactivates the dialog. The dialog stays live and visible
-through all three transitions. Both stock Windows 98 SE and the
-built-in release at c8c10aae report `0x08`, `0x00`, then `0x08`.
-The probe verifies the active window at each transition.
+through all three transitions. Stock Windows 98 SE reports `0x08`,
+`0x00`, then `0x08`. The probe verifies the active window at each
+transition.
 
 ```sh
 rust-dos-lock shared --name probe-win16-debug-state-active -- \
@@ -96,9 +96,9 @@ rust-dos-lock shared --name probe-win16-debug-state-active -- \
 ```
 
 The same command with `--no-86box --rust-dos RUST_DOS` and
-`--rust-dos-out FILE` records built-in Windows. The active-window
-result is byte-identical across both systems. The other three probes
-record the built-in results in `results-rust-dos.txt`. Built-in
+`--rust-dos-out FILE` records built-in Windows; that run of this probe
+isn't committed. The other three probes record the built-in results in
+`results-rust-dos.txt`. Built-in
 Windows runs the timer fallback to sample popup tracking. It reports
 the native menu-exit and active-dialog values, including the other
 Win16 task's view. The explicit system-modal results differ as
