@@ -1164,7 +1164,7 @@ fn set_bits(
         let hpal = gdi(cpu).dc(hdc).map_or(0, |d| d.attrs.palette);
         super::palette::DeviceMap::new(cpu, hpal)
     });
-    let mut xlat = draw::Translate::new(&src, map, 0, 0, 1);
+    let mut xlat = draw::Translate::new(&src, map, 0, 0, 1).onto(&src, &dst);
     let mono = MonoRule::of(&info, dc::device_depth(cpu));
     // RLE codes into a section of white and then black go to those colours;
     // any other table gets entry 1 for white (gaps.c).
