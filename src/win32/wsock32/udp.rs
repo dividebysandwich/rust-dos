@@ -116,15 +116,41 @@ pub(crate) struct Select {
 /// events WSAEventSelect or WSAAsyncSelect gave since the last
 /// WSAEnumNetworkEvents. `arrived` says that a datagram came since
 /// `signal_events` last looked.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct EventSelect {
     event: Option<u32>,
     record: u32,
     arrived: bool,
-    /// A datagram came that no FD_READ was given for.
+    /// A datagram came while FD_READ wasn't selected, and no FD_READ
+    /// was given for it since.
     unnoticed: bool,
-    /// A WSAEventSelect gave FD_WRITE.
-    write_given: bool,
+}
+
+/// The record of a socket loaded from a state saved before
+/// `EVENT_SELECT_SAVED`, until `settle` works it out.
+const RECORD_UNKNOWN: u32 = u32::MAX;
+
+/// What a socket of a state saved before `EVENT_SELECT_SAVED` loads
+/// as: its record unknown. `open` makes a new socket's empty.
+impl Default for EventSelect {
+    fn default() -> Self {
+        Self {
+            event: None,
+            record: RECORD_UNKNOWN,
+            arrived: false,
+            unnoticed: false,
+        }
+    }
+}
+
+/// The record of a socket from an older state: what its WSAAsyncSelect
+/// posted and no recv has reenabled since, so that the next datagram
+/// posts no second FD_READ (probe-winsock-udp, 16).
+fn settle(socket: &mut Socket) {
+    if socket.events.record == RECORD_UNKNOWN {
+        let select = &socket.select;
+        socket.events.record = select.mask & !select.armed & (FD_READ | FD_WRITE);
+    }
 }
 
 /// A datagram queued on a socket: where it came from and its bytes.
@@ -189,8 +215,7 @@ crate::state_fields!(EventSelect {
     event,
     record,
     arrived,
-    unnoticed,
-    write_given
+    unnoticed
 });
 crate::state_fields!(Queued { from, port, data });
 crate::state_fields!(Socket {
@@ -336,7 +361,12 @@ fn started(cpu: &mut Cpu) -> bool {
 /// The socket `id` if the running process has it.
 fn owned(cpu: &mut Cpu, id: u32) -> Option<&mut Socket> {
     let owner = crate::win32::process(cpu).id;
-    sockets(cpu).list.get_mut(&id).filter(|s| s.owner == owner)
+    let socket = sockets(cpu)
+        .list
+        .get_mut(&id)
+        .filter(|s| s.owner == owner)?;
+    settle(socket);
+    Some(socket)
 }
 
 /// The socket `id` of the running process, or the error: Winsock not
@@ -431,6 +461,10 @@ pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
                 armed: FD_READ | FD_WRITE,
                 ..Select::default()
             },
+            events: crate::savestate::Since(EventSelect {
+                record: 0,
+                ..EventSelect::default()
+            }),
             ..Socket::default()
         },
     );
@@ -870,6 +904,11 @@ fn receive(
         let socket = owned(cpu, id)?;
         socket.queue.pop_front();
         socket.queued -= datagram.data.len();
+        // A recv that empties the queue takes FD_READ out of the record
+        // (probe-winsock-eventselect, 10c).
+        if socket.queue.is_empty() {
+            socket.events.record &= !FD_READ;
+        }
     }
     // A datagram left gives FD_READ again (probe-winsock-eventselect,
     // 3d).
@@ -1130,40 +1169,26 @@ pub(in crate::win32) fn ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// WSAAsyncSelect(s, window, message, events). FD_WRITE posts once, at
 /// once, and FD_READ once for the datagrams that come until a recv
-/// (probe-winsock-udp, 16).
+/// (probe-winsock-udp, 16). It takes the place of a WSAEventSelect, and
+/// gives what `reselect` says. A handle that isn't a window fails,
+/// whatever the events, through WSOCK32 too
+/// (probe-winsock-eventselect, 9i, 10g).
 pub(in crate::win32) fn async_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, window, message, mask] = args else {
         unreachable!()
     };
     socket!(cpu, id);
-    // Window 0 fails even with no events (probe-winsock-eventselect, 9i).
-    if (mask != 0 || window == 0) && cpu.bus.win32.user.window(window).is_none() {
+    if cpu.bus.win32.user.window(window).is_none() {
         return fail(cpu, WSAEINVAL);
     }
     let socket = owned(cpu, id)?;
     socket.nonblocking = true;
-    // Another WSAAsyncSelect gives again what it asks for (8f). One after
-    // a WSAEventSelect gives nothing again: no FD_READ for a datagram
-    // that had one (9b), and no FD_WRITE once an event select gave it
-    // (8b, 9f; `signal_events`).
-    let armed = if socket.events.event.is_some() {
-        socket.select.armed
-    } else {
-        mask
-    };
-    socket.select = Select {
-        window,
-        message,
-        mask,
-        armed,
-    };
-    // It takes the place of a WSAEventSelect. Of the record it keeps
-    // FD_READ while it asks for it and a datagram is queued (8d, 8f,
-    // 9d), and adds what it posts (6b, 9d).
-    let readable = if socket.queue.is_empty() { 0 } else { FD_READ };
-    socket.events.record &= mask & readable;
+    socket.select.window = window;
+    socket.select.message = message;
+    socket.select.mask = mask;
     let event = std::mem::take(&mut socket.events.event);
     release_event(cpu, event);
+    reselect(cpu, id);
     crate::win32::thread::wake(cpu);
     Some(0)
 }
@@ -1183,13 +1208,10 @@ fn event_of(cpu: &mut Cpu, handle: u32) -> Option<u32> {
 /// WSAEventSelect(s, event, events), as Windows 98 SE's WS2_32 does it
 /// (probe-winsock-eventselect). It takes the place of WSAAsyncSelect
 /// and of an earlier WSAEventSelect, and makes the socket nonblocking:
-/// FIONBIO 0 fails until events 0 is selected (1i, 1n). Neither it nor
-/// events 0 resets the event (7a, 7b), and the record stays (4d). An
-/// event that hasn't been given since the socket was made or since the
-/// program reenabled it is given at once if it holds: FD_WRITE once
-/// while the socket goes from event select to event select (2b, 8c),
-/// and FD_READ while a datagram is queued that no FD_READ was given for
-/// (4a, 4e, 7c, 7d). Events 0 takes any handle, and leaves
+/// FIONBIO 0 fails until events 0 is selected (1i, 1n), and the socket
+/// stays nonblocking after it (9m). Neither it nor events 0 resets the
+/// event (7a, 7b). It gives what `reselect` says. Events 0 takes any
+/// handle, and leaves
 /// ERROR_INVALID_HANDLE as the last error for one that isn't an event
 /// (1h, 8e).
 pub(in crate::win32) fn event_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1214,27 +1236,76 @@ pub(in crate::win32) fn event_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
     };
     let socket = owned(cpu, id)?;
     socket.nonblocking |= mask != 0;
-    // After a WSAAsyncSelect, it clears the record of what that posted,
-    // and gives FD_READ again for a datagram that had its message (8f,
-    // 9i). A datagram that came with no FD_READ gives one (7d, 9a).
-    // Events 0 clears the record (9g).
-    if socket.select.window != 0 {
-        socket.select.armed |= mask & FD_READ;
-        socket.events.record = 0;
-    }
-    if mask & FD_READ != 0 && std::mem::take(&mut socket.events.unnoticed) {
-        socket.select.armed |= FD_READ;
-    }
-    if mask == 0 {
-        socket.events.record = 0;
-    }
     socket.select.window = 0;
     socket.select.message = 0;
     socket.select.mask = mask;
     let old = std::mem::replace(&mut socket.events.event, event);
     release_event(cpu, old);
-    signal_events(cpu);
+    reselect(cpu, id);
     Some(0)
+}
+
+/// What a WSAEventSelect or WSAAsyncSelect gives, once it has set the
+/// socket's new selection (probe-winsock-eventselect, 8 to 10). The
+/// record keeps only the events the new selection asks for (8d, 9g,
+/// 10e), and it gives those again at once: the event is set, or a
+/// message posted for each (4d, 8f, 9c, 9i, 10b, 10d, 10h), but not
+/// once WSAEnumNetworkEvents cleared them (4e, 8b, 9b, 9f, 10a, 10f).
+/// A datagram that came while FD_READ wasn't selected gets its FD_READ
+/// once it is (7d, 8a, 9a, 10k). Then come the events not given yet
+/// (`signal_events`).
+fn reselect(cpu: &mut Cpu, id: u32) {
+    let Some(socket) = owned(cpu, id) else {
+        return;
+    };
+    let mask = socket.select.mask;
+    socket.events.record &= mask;
+    if mask & FD_READ != 0 && std::mem::take(&mut socket.events.unnoticed) {
+        socket.select.armed |= FD_READ;
+    }
+    let again = socket.events.record;
+    notify(cpu, id, again);
+    signal_events(cpu);
+}
+
+/// Give a socket's events `bits`: set the event WSAEventSelect gave, or
+/// post WSAAsyncSelect's message for each.
+fn notify(cpu: &mut Cpu, id: u32, bits: u32) {
+    let Some(socket) = sockets(cpu).list.get(&id) else {
+        return;
+    };
+    if bits == 0 {
+        return;
+    }
+    let (event, window, message) = (
+        socket.events.event,
+        socket.select.window,
+        socket.select.message,
+    );
+    if let Some(event) = event {
+        crate::win32::winmm::callback::set_event(cpu, event);
+        return;
+    }
+    if window == 0 {
+        return;
+    }
+    // The messages' time, on GetTickCount's count as every message's is.
+    let time = now_ms(cpu);
+    for lparam in [FD_READ, FD_WRITE] {
+        if bits & lparam != 0 {
+            queue_window_notification(
+                &mut cpu.bus.win32.user,
+                Msg {
+                    hwnd: window,
+                    message,
+                    wparam: id,
+                    lparam,
+                    time,
+                    ..Msg::default()
+                },
+            );
+        }
+    }
 }
 
 /// WSAEnumNetworkEvents(s, event, record): the events recorded since
@@ -1366,43 +1437,33 @@ pub(in crate::win32) fn fd_is_set(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(read_set(cpu, args[1])?.contains(&args[0]) as u32)
 }
 
-/// Give the sockets' network events: set the event WSAEventSelect
-/// gave, or post WSAAsyncSelect's message, and record them for
-/// WSAEnumNetworkEvents (probe-winsock-eventselect, 3, 4, 9d, 9h). FD_READ
-/// is given when a datagram is queued and the program has reenabled it
-/// with a recv since it was last given, and when a datagram comes while
+/// Give the sockets' network events that weren't given yet, and record
+/// them for WSAEnumNetworkEvents (probe-winsock-eventselect, 3, 4, 9d,
+/// 10j). FD_WRITE is given once in a socket's life, at the first select
+/// that asks for it (2, 8b, 9f). FD_READ is given when a datagram is
+/// queued and the program has reenabled it with a recv since it was
+/// last given (probe-winsock-udp, 16), and when a datagram comes while
 /// FD_READ isn't in the record: a datagram that comes after
 /// WSAEnumNetworkEvents cleared it gives FD_READ again without a recv
-/// (3i, 9h), but the datagrams queued then don't (4e). A datagram that
-/// comes and gets no FD_READ leaves it to the next WSAEventSelect (9a).
-/// WSAEventSelect gives FD_WRITE once (2b, 8c); WSAAsyncSelect posts it
-/// at each call, until an event select gave it (8b, 8f, 9f).
+/// (3i, 9h), but the datagrams queued then don't (4e, 10i). One that
+/// comes while FD_READ isn't selected waits for `reselect`.
 fn signal_events(cpu: &mut Cpu) {
-    // The messages' time, on GetTickCount's count as every message's is.
-    let time = now_ms(cpu);
-    let mut set = Vec::new();
-    let mut posts = Vec::new();
+    let mut given = Vec::new();
     for (&id, socket) in sockets(cpu).list.iter_mut() {
+        settle(socket);
         let events = &mut *socket.events;
         let arrived = std::mem::take(&mut events.arrived);
         let select = &mut socket.select;
+        let selected = events.event.is_some() || select.window != 0;
+        let mask = if selected { select.mask } else { 0 };
         let readable = if socket.queue.is_empty() { 0 } else { FD_READ };
-        let mut ready = select.mask & select.armed & readable;
-        if arrived && events.record & FD_READ == 0 {
-            ready |= select.mask & readable;
-        }
-        if events.event.is_some() {
-            if !events.write_given {
-                ready |= select.mask & FD_WRITE;
+        let mut ready = mask & select.armed & (readable | FD_WRITE);
+        if arrived && readable != 0 && events.record & FD_READ == 0 {
+            if mask & FD_READ != 0 {
+                ready |= FD_READ;
+            } else {
+                events.unnoticed = true;
             }
-        } else if !events.write_given {
-            ready |= select.mask & select.armed & FD_WRITE;
-        }
-        if events.event.is_none() && select.window == 0 {
-            ready = 0;
-        }
-        if arrived && ready & FD_READ == 0 {
-            events.unnoticed = true;
         }
         if ready == 0 {
             continue;
@@ -1412,35 +1473,10 @@ fn signal_events(cpu: &mut Cpu) {
         if ready & FD_READ != 0 {
             events.unnoticed = false;
         }
-        match events.event {
-            Some(event) => {
-                events.write_given |= ready & FD_WRITE != 0;
-                set.push(event);
-            }
-            None => {
-                for event in [FD_READ, FD_WRITE] {
-                    if ready & event != 0 {
-                        posts.push((select.window, select.message, id, event));
-                    }
-                }
-            }
-        }
+        given.push((id, ready));
     }
-    for event in set {
-        crate::win32::winmm::callback::set_event(cpu, event);
-    }
-    for (hwnd, message, wparam, lparam) in posts {
-        queue_window_notification(
-            &mut cpu.bus.win32.user,
-            Msg {
-                hwnd,
-                message,
-                wparam,
-                lparam,
-                time,
-                ..Msg::default()
-            },
-        );
+    for (id, ready) in given {
+        notify(cpu, id, ready);
     }
 }
 
@@ -2214,7 +2250,7 @@ mod tests {
 
         // 8f: a second async select posts both again; an event select
         // after it gives FD_READ for the same datagram. An async select
-        // after that keeps the FD_READ of the next one in the record.
+        // after that posts the FD_READ still in the record again (10b).
         let f = bound(&mut cpu, lo, 3105);
         assert_eq!(
             async_select(&mut cpu, &[f, window, 0x405, FD_READ | FD_WRITE]),
@@ -2235,7 +2271,7 @@ mod tests {
             async_select(&mut cpu, &[f, window, 0x405, FD_READ]),
             Some(0)
         );
-        assert!(posted(&mut cpu).is_empty());
+        assert_eq!(posted(&mut cpu), vec![FD_READ]);
         assert_eq!(enumerate(&mut cpu, f, handle).0, FD_READ);
     }
 
@@ -2310,8 +2346,125 @@ mod tests {
         send_to(&mut cpu, s, lo, 3204, b"hh");
         assert_eq!(posted(&mut cpu), vec![FD_READ]);
 
-        // 9i: an async select with window 0 fails, even of no events.
+        // 9i, 10g: an async select with window 0, or a handle that
+        // isn't a window, fails, even of no events.
         assert_eq!(async_select(&mut cpu, &[h, 0, 0, 0]), Some(SOCKET_ERROR));
         assert_eq!(error(&mut cpu), WSAEINVAL);
+        let args = [h, 0x1234, 0x408, 0];
+        assert_eq!(async_select(&mut cpu, &args), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAEINVAL);
+    }
+
+    /// What a select gives again from the record, as
+    /// probe-winsock-eventselect's section 10 found it.
+    #[test]
+    fn a_select_gives_the_record_again() {
+        let (mut cpu, window, tid) = machine("winsock-event-select-record");
+        let (handle, id) = event(&mut cpu, true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let s = udp(&mut cpu);
+        let posted = |cpu: &mut Cpu| {
+            poll(cpu);
+            let queue = &mut cpu.bus.win32.user.queue_mut(tid).posted;
+            let lparams: Vec<u32> = queue.iter().map(|m| m.lparam).collect();
+            queue.clear();
+            lparams
+        };
+
+        // 10a: after the enum and events 0, async selects post nothing.
+        let a = bound(&mut cpu, lo, 3300);
+        assert_eq!(event_select(&mut cpu, &[a, handle, FD_READ]), Some(0));
+        send_to(&mut cpu, s, lo, 3300, b"a");
+        assert_eq!(enumerate(&mut cpu, a, handle).0, FD_READ);
+        assert_eq!(event_select(&mut cpu, &[a, handle, 0]), Some(0));
+        let args = [a, window, 0x410, FD_READ];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert!(posted(&mut cpu).is_empty());
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert!(posted(&mut cpu).is_empty());
+
+        // 10c: a recv that empties the queue takes FD_READ out of the
+        // record.
+        let c = bound(&mut cpu, lo, 3301);
+        assert_eq!(event_select(&mut cpu, &[c, handle, FD_READ]), Some(0));
+        send_to(&mut cpu, s, lo, 3301, b"c");
+        assert_eq!(recv(&mut cpu, &[c, DATA, 16, 0]), Some(1));
+        assert_eq!(enumerate(&mut cpu, c, handle).0, 0);
+
+        // 10d: the same select again sets the event for what is
+        // recorded; after the enum and events 0, nothing.
+        let d = bound(&mut cpu, lo, 3302);
+        assert_eq!(event_select(&mut cpu, &[d, handle, FD_READ]), Some(0));
+        send_to(&mut cpu, s, lo, 3302, b"d");
+        assert!(take(&mut cpu, id));
+        send_to(&mut cpu, s, lo, 3302, b"dd");
+        assert!(!take(&mut cpu, id));
+        assert_eq!(event_select(&mut cpu, &[d, handle, FD_READ]), Some(0));
+        assert!(take(&mut cpu, id));
+        assert_eq!(enumerate(&mut cpu, d, handle).0, FD_READ);
+        assert_eq!(event_select(&mut cpu, &[d, handle, 0]), Some(0));
+        assert_eq!(event_select(&mut cpu, &[d, handle, FD_READ]), Some(0));
+        assert!(!take(&mut cpu, id));
+        assert_eq!(enumerate(&mut cpu, d, handle).0, 0);
+
+        // 10e: a select keeps only what it asks for in the record.
+        let e = bound(&mut cpu, lo, 3303);
+        let args = [e, handle, FD_READ | FD_WRITE];
+        assert_eq!(event_select(&mut cpu, &args), Some(0));
+        send_to(&mut cpu, s, lo, 3303, b"e");
+        assert_eq!(event_select(&mut cpu, &[e, handle, FD_READ]), Some(0));
+        assert_eq!(enumerate(&mut cpu, e, handle).0, FD_READ);
+
+        // 10h: the FD_WRITE an event select gave and no enum cleared is
+        // posted at each async select.
+        let h = bound(&mut cpu, lo, 3304);
+        assert_eq!(event_select(&mut cpu, &[h, handle, FD_WRITE]), Some(0));
+        let args = [h, window, 0x411, FD_WRITE];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert_eq!(posted(&mut cpu), vec![FD_WRITE]);
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert_eq!(posted(&mut cpu), vec![FD_WRITE]);
+
+        // 10j: what an async select posts is recorded, FD_WRITE too.
+        let j = bound(&mut cpu, lo, 3305);
+        let args = [j, window, 0x412, FD_WRITE];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert_eq!(posted(&mut cpu), vec![FD_WRITE]);
+        assert_eq!(enumerate(&mut cpu, j, handle).0, FD_WRITE);
+
+        // 10k: a datagram that came while only FD_WRITE was selected
+        // gets FD_READ at the async select that asks for it.
+        let k = bound(&mut cpu, lo, 3306);
+        assert_eq!(event_select(&mut cpu, &[k, handle, FD_WRITE]), Some(0));
+        send_to(&mut cpu, s, lo, 3306, b"k");
+        let args = [k, window, 0x413, FD_READ];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert_eq!(posted(&mut cpu), vec![FD_READ]);
+    }
+
+    /// A socket of a state saved before `EVENT_SELECT_SAVED` keeps what
+    /// its WSAAsyncSelect posted: a second datagram with no recv posts
+    /// nothing (probe-winsock-udp, 16).
+    #[test]
+    fn an_older_state_keeps_what_was_posted() {
+        let (mut cpu, window, tid) = machine("winsock-event-select-old-state");
+        let lo = Ipv4Addr::LOCALHOST;
+        let s = udp(&mut cpu);
+        let posted = |cpu: &mut Cpu| {
+            poll(cpu);
+            let queue = &mut cpu.bus.win32.user.queue_mut(tid).posted;
+            let lparams: Vec<u32> = queue.iter().map(|m| m.lparam).collect();
+            queue.clear();
+            lparams
+        };
+        let a = bound(&mut cpu, lo, 3400);
+        let args = [a, window, 0x414, FD_READ];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        send_to(&mut cpu, s, lo, 3400, b"a");
+        assert_eq!(posted(&mut cpu), vec![FD_READ]);
+        let socket = sockets(&mut cpu).list.get_mut(&a).unwrap();
+        *socket.events = EventSelect::default();
+        send_to(&mut cpu, s, lo, 3400, b"aa");
+        assert!(posted(&mut cpu).is_empty());
     }
 }

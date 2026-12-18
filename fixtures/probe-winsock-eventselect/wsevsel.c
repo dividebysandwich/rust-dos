@@ -653,6 +653,171 @@ static void t9(void)
     CloseHandle(e);
 }
 
+/* ---- 10: follow-ups of the second evidence pass ---- */
+
+typedef int (PASCAL *async_t)(SOCKET, HWND, u_int, long);
+
+static void t10(void)
+{
+    u_short p;
+    SOCKET s = udp(), k;
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    HWND w = CreateWindowExA(0, "STATIC", "wsevsel10", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+    HWND gone = CreateWindowExA(0, "STATIC", "gone", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+    HMODULE ws1 = LoadLibraryA("WSOCK32.DLL");
+    async_t async1 = ws1 ? (async_t)GetProcAddress(ws1, "WSAAsyncSelect") : 0;
+    DestroyWindow(gone);
+
+    /* a: event select gave FD_READ, enum, events 0, async select. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    show_enum("10a enum", k, e);
+    T(WSAEventSelect(k, e, 0));
+    T(WSAAsyncSelect(k, w, WM_USER + 20, FD_READ));
+    Sleep(200);
+    P("10a async select after events 0: %d messages", pumped(w, WM_USER + 20));
+    T(WSAAsyncSelect(k, w, WM_USER + 20, FD_READ));
+    Sleep(200);
+    P("10a a second async select: %d messages", pumped(w, WM_USER + 20));
+    closesocket(k);
+
+    /* b: 8f's last step, counted: FD_READ given and recorded, a second
+       datagram, then an async select of FD_READ. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    send_to(s, p, 5);
+    Sleep(200);
+    T(WSAAsyncSelect(k, w, WM_USER + 21, FD_READ));
+    Sleep(200);
+    P("10b async select, FD_READ recorded: %d messages", pumped(w, WM_USER + 21));
+    show_enum("10b enum", k, e);
+    closesocket(k);
+
+    /* c: a recv that empties the queue, FD_READ recorded. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    recv1(k);
+    show_enum("10c enum after a recv emptied the queue", k, e);
+    closesocket(k);
+
+    /* d: two datagrams, the second with FD_READ recorded, then the same
+       select again; and events 0 then FD_READ with nothing new. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    ResetEvent(e);
+    send_to(s, p, 5);
+    Sleep(200);
+    T(WSAEventSelect(k, e, FD_READ));
+    P("10d the same select again: %s", state(e, 0));
+    show_enum("10d enum", k, e);
+    T(WSAEventSelect(k, e, 0));
+    T(WSAEventSelect(k, e, FD_READ));
+    P("10d events 0, then FD_READ, nothing new: %s", state(e, 0));
+    show_enum("10d enum again", k, e);
+    closesocket(k);
+
+    /* e: FD_READ and FD_WRITE recorded, then a select of FD_READ. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ | FD_WRITE));
+    send_to(s, p, 4);
+    Sleep(200);
+    T(WSAEventSelect(k, e, FD_READ));
+    show_enum("10e enum after a select of FD_READ", k, e);
+    closesocket(k);
+
+    /* f: 9b, then an event select of FD_READ again. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    show_enum("10f enum", k, e);
+    T(WSAAsyncSelect(k, w, WM_USER + 22, FD_READ));
+    Sleep(200);
+    P("10f %d messages", pumped(w, WM_USER + 22));
+    T(WSAEventSelect(k, e, FD_READ));
+    P("10f event select read: %s", state(e, 0));
+    show_enum("10f enum after", k, e);
+    closesocket(k);
+
+    /* g: windows that aren't, with and without events. */
+    k = bound(&p);
+    T(WSAAsyncSelect(k, (HWND)0x1234, WM_USER + 23, 0));
+    R("10g async select, window 1234h, no events");
+    T(WSAAsyncSelect(k, (HWND)0x1234, WM_USER + 23, FD_READ));
+    R("10g async select, window 1234h, FD_READ");
+    T(WSAAsyncSelect(k, gone, WM_USER + 23, 0));
+    R("10g async select, a destroyed window, no events");
+    T(WSAAsyncSelect(k, gone, WM_USER + 23, FD_READ));
+    R("10g async select, a destroyed window, FD_READ");
+    if (async1) {
+        T(async1(k, 0, 0, 0));
+        R("10g WSOCK32 async select, window 0, no events");
+    } else {
+        P("10g no WSOCK32 WSAAsyncSelect");
+    }
+    closesocket(k);
+
+    /* h: FD_WRITE given by an event select, then two async selects. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    T(WSAAsyncSelect(k, w, WM_USER + 24, FD_WRITE));
+    Sleep(200);
+    P("10h first async select: %d messages", pumped(w, WM_USER + 24));
+    T(WSAAsyncSelect(k, w, WM_USER + 24, FD_WRITE));
+    Sleep(200);
+    P("10h second async select: %d messages", pumped(w, WM_USER + 24));
+    closesocket(k);
+
+    /* i: 9h counted right after the enum. */
+    k = bound(&p);
+    T(WSAAsyncSelect(k, w, WM_USER + 25, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    P("10i %d messages", pumped(w, WM_USER + 25));
+    show_enum("10i enum", k, e);
+    Sleep(200);
+    P("10i after the enum: %d messages", pumped(w, WM_USER + 25));
+    closesocket(k);
+
+    /* j: the record of a posted FD_WRITE. */
+    k = bound(&p);
+    T(WSAAsyncSelect(k, w, WM_USER + 26, FD_WRITE));
+    Sleep(200);
+    P("10j %d messages", pumped(w, WM_USER + 26));
+    show_enum("10j enum after an async FD_WRITE", k, e);
+    closesocket(k);
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    T(WSAAsyncSelect(k, w, WM_USER + 26, FD_WRITE));
+    Sleep(200);
+    pumped(w, WM_USER + 26);
+    show_enum("10j enum, event FD_WRITE then async FD_WRITE", k, e);
+    closesocket(k);
+
+    /* k: an event select of FD_WRITE, a datagram, an async select of
+       FD_READ. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    send_to(s, p, 4);
+    Sleep(200);
+    T(WSAAsyncSelect(k, w, WM_USER + 27, FD_READ));
+    Sleep(200);
+    P("10k %d messages", pumped(w, WM_USER + 27));
+    closesocket(k);
+
+    closesocket(s);
+    DestroyWindow(w);
+    CloseHandle(e);
+}
+
 /* ---- running the sections ---- */
 
 typedef void (*section_t)(void);
@@ -710,6 +875,7 @@ void start(void)
     run("7 the event, and datagrams already queued", t7, 20000);
     run("8 switching, and events 0", t8, 20000);
     run("9 follow-ups", t9, 30000);
+    run("10 follow-ups of the second pass", t10, 30000);
     P("done");
     CloseHandle(logf);
     ExitProcess(0);

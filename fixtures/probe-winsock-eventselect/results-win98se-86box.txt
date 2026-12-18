@@ -210,4 +210,42 @@ main WSAStartup(0202): ret 0 err 0
 9l events 00000001, event: set
 9l enum again: ret 0 events 00000000
 9m recv on an empty queue after events 0: ret -1 err 10035
+== 10 follow-ups of the second pass
+10a enum: ret 0 events 00000001
+10a enum: iErrorCode[0] 0
+10a async select after events 0: 0 messages
+10a a second async select: 0 messages
+10b async select, FD_READ recorded: 1 messages
+10b enum: ret 0 events 00000001
+10b enum: iErrorCode[0] 0
+10c enum after a recv emptied the queue: ret 0 events 00000000
+10d the same select again: set
+10d enum: ret 0 events 00000001
+10d enum: iErrorCode[0] 0
+10d events 0, then FD_READ, nothing new: not set
+10d enum again: ret 0 events 00000000
+10e enum after a select of FD_READ: ret 0 events 00000001
+10e enum after a select of FD_READ: iErrorCode[0] 0
+10f enum: ret 0 events 00000001
+10f enum: iErrorCode[0] 0
+10f 0 messages
+10f event select read: not set
+10f enum after: ret 0 events 00000000
+10g async select, window 1234h, no events: ret -1 err 10022
+10g async select, window 1234h, FD_READ: ret -1 err 10022
+10g async select, a destroyed window, no events: ret -1 err 10022
+10g async select, a destroyed window, FD_READ: ret -1 err 10022
+10g WSOCK32 async select, window 0, no events: ret -1 err 10022
+10h first async select: 1 messages
+10h second async select: 1 messages
+10i 1 messages
+10i enum: ret 0 events 00000001
+10i enum: iErrorCode[0] 0
+10i after the enum: 0 messages
+10j 1 messages
+10j enum after an async FD_WRITE: ret 0 events 00000002
+10j enum after an async FD_WRITE: iErrorCode[1] 0
+10j enum, event FD_WRITE then async FD_WRITE: ret 0 events 00000002
+10j enum, event FD_WRITE then async FD_WRITE: iErrorCode[1] 0
+10k 1 messages
 done
