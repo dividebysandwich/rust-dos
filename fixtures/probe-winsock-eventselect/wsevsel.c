@@ -818,6 +818,146 @@ static void t10(void)
     CloseHandle(e);
 }
 
+/* ---- 11: follow-ups of the third evidence pass ---- */
+
+static void t11(void)
+{
+    u_short p;
+    SOCKET s = udp(), k;
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    HWND w = CreateWindowExA(0, "STATIC", "wsevsel11", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+    HWND gone;
+    HMODULE ws1 = LoadLibraryA("WSOCK32.DLL");
+    async_t async1 = ws1 ? (async_t)GetProcAddress(ws1, "WSAAsyncSelect") : 0;
+    u_long nb = 0;
+
+    /* a: a second datagram while FD_READ is recorded, the enum, then
+       the same select; with events 0 for the enum; through async. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    send_to(s, p, 5);
+    Sleep(200);
+    show_enum("11a enum", k, e);
+    T(WSAEventSelect(k, e, FD_READ));
+    P("11a the same select after the enum: %s", state(e, 0));
+    closesocket(k);
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    send_to(s, p, 5);
+    Sleep(200);
+    T(WSAEventSelect(k, e, 0));
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_READ));
+    P("11a events 0 in place of the enum: %s", state(e, 0));
+    closesocket(k);
+    k = bound(&p);
+    T(WSAAsyncSelect(k, w, WM_USER + 30, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    send_to(s, p, 5);
+    Sleep(200);
+    P("11a async %d messages", pumped(w, WM_USER + 30));
+    show_enum("11a async enum", k, e);
+    T(WSAAsyncSelect(k, w, WM_USER + 30, FD_READ));
+    Sleep(200);
+    P("11a async select after the enum: %d messages", pumped(w, WM_USER + 30));
+    closesocket(k);
+
+    /* b: FD_WRITE posted by an async select, the enum, then a select. */
+    k = bound(&p);
+    T(WSAAsyncSelect(k, w, WM_USER + 31, FD_WRITE));
+    Sleep(200);
+    P("11b %d messages", pumped(w, WM_USER + 31));
+    show_enum("11b enum", k, e);
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    P("11b event select write after the enum: %s", state(e, 0));
+    show_enum("11b enum after", k, e);
+    closesocket(k);
+    k = bound(&p);
+    T(WSAAsyncSelect(k, w, WM_USER + 31, FD_WRITE));
+    Sleep(200);
+    pumped(w, WM_USER + 31);
+    show_enum("11b async enum", k, e);
+    T(WSAAsyncSelect(k, w, WM_USER + 31, FD_WRITE));
+    Sleep(200);
+    P("11b async select write after the enum: %d messages", pumped(w, WM_USER + 31));
+    closesocket(k);
+
+    /* c: the same event select again, the event reset, no enum. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_READ));
+    P("11c read again, event reset: %s", state(e, 0));
+    closesocket(k);
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    P("11c write again, event reset: %s", state(e, 0));
+    closesocket(k);
+
+    /* d: a failed async select over a live one. */
+    gone = CreateWindowExA(0, "STATIC", "gone", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+    k = bound(&p);
+    T(WSAAsyncSelect(k, gone, WM_USER + 32, FD_READ));
+    DestroyWindow(gone);
+    T(WSAAsyncSelect(k, gone, 0, 0));
+    R("11d async select of 0, the window destroyed");
+    T(ioctlsocket(k, FIONBIO, &nb));
+    R("11d FIONBIO 0 after it");
+    closesocket(k);
+    k = bound(&p);
+    T(WSAAsyncSelect(k, w, WM_USER + 33, FD_READ));
+    T(WSAAsyncSelect(k, 0, 0, 0));
+    R("11d async select of 0, window 0, over a live one");
+    send_to(s, p, 4);
+    Sleep(200);
+    P("11d after a datagram: %d messages", pumped(w, WM_USER + 33));
+    T(ioctlsocket(k, FIONBIO, &nb));
+    R("11d FIONBIO 0 after it");
+    closesocket(k);
+
+    /* e: WSOCK32 with handles that aren't windows. */
+    k = bound(&p);
+    if (async1) {
+        T(async1(k, (HWND)0x1234, 0, 0));
+        R("11e WSOCK32, window 1234h, no events");
+        T(async1(k, (HWND)0x1234, WM_USER + 34, FD_READ));
+        R("11e WSOCK32, window 1234h, FD_READ");
+        T(async1(k, gone, 0, 0));
+        R("11e WSOCK32, a destroyed window, no events");
+        T(async1(k, gone, WM_USER + 34, FD_READ));
+        R("11e WSOCK32, a destroyed window, FD_READ");
+    }
+    closesocket(k);
+
+    /* f: an async select of FD_READ over a record of both. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ | FD_WRITE));
+    send_to(s, p, 4);
+    Sleep(200);
+    T(WSAAsyncSelect(k, w, WM_USER + 35, FD_READ));
+    Sleep(200);
+    P("11f %d messages", pumped(w, WM_USER + 35));
+    show_enum("11f enum", k, e);
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    P("11f event select write after: %s", state(e, 0));
+    closesocket(k);
+
+    closesocket(s);
+    DestroyWindow(w);
+    CloseHandle(e);
+}
+
 /* ---- running the sections ---- */
 
 typedef void (*section_t)(void);
@@ -876,6 +1016,7 @@ void start(void)
     run("8 switching, and events 0", t8, 20000);
     run("9 follow-ups", t9, 30000);
     run("10 follow-ups of the second pass", t10, 30000);
+    run("11 follow-ups of the third pass", t11, 30000);
     P("done");
     CloseHandle(logf);
     ExitProcess(0);

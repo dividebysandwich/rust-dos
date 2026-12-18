@@ -40,9 +40,10 @@ rust-dos-lock shared --name guest-probe-wsevsel -- \
 ```
 
 The log is `results-win98se-86box.txt`, with CRLF turned into LF.
-Sections 1 to 6 ran six times, section 7 five times, section 8 four
-times (its part 8f three times), section 9 twice and section 10 once,
-as they were added; each section gave the same lines in every run.
+Sections 1 to 6 ran seven times, section 7 six times, section 8 five
+times (its part 8f four times), section 9 three times, section 10
+twice and section 11 once, as they were added; each section gave the
+same lines in every run.
 
 ## Results
 
@@ -88,29 +89,34 @@ as they were added; each section gave the same lines in every run.
   the event select, a datagram sets the event and posts no message,
   and after the async select it posts one message and sets nothing
   (6).
-- The record, and what a select gives again (8 to 10): each
-  `WSAEventSelect` and `WSAAsyncSelect` keeps in the record only the
-  events its mask asks for (8d, 9g, 10e), and gives those at once
-  again: the event is set, or a message posted for each (4d, 8f, 9c,
-  9i, 10b, 10d, 10h). Once `WSAEnumNetworkEvents` cleared them, a
-  select gives them no more (4e, 8b, 9b, 9f, 10a, 10f). What an async
-  select posts is recorded, FD_WRITE too (9d, 10j), and the enum
-  doesn't post again (10i). A recv that empties the queue takes FD_READ
-  out of the record (10c).
+- The record, and what a select gives again (8 to 11): each
+  `WSAEventSelect` and `WSAAsyncSelect` gives again at once the
+  recorded events its mask asks for: the event is set, or a message
+  posted for each (8f, 9c, 9i, 10b, 10h, 11c, 11f), even with no new
+  datagram and the event reset (11c). Once `WSAEnumNetworkEvents`
+  cleared them, a select gives them no more (4e, 8b, 9b, 9f, 10a, 10f,
+  11a, 11b). The enum gives and clears only the recorded events the
+  selection asks for (8d, 9g, 10e): the others stay, and a later select
+  that asks for them gives them (11f), as a select of FD_READ after
+  events 0 does (11a). What an async select posts is recorded, FD_WRITE
+  too (9d, 10j), and the enum doesn't post again (10i). A recv that
+  empties the queue takes FD_READ out of the record (10c).
 - FD_WRITE is given once in a socket's life, at the first select of
   either kind that asks for it; after that only the record gives it
-  again (2, 8b, 9f, 10h).
+  again (2, 8b, 9f, 10h, 11b).
 - A datagram that comes while FD_READ isn't selected, and isn't in the
   record, gets its FD_READ at the next select that asks for it (7d, 8a,
   9a, 10k). An async-selected socket posts FD_READ for a datagram that
   comes after the enum, with no recv since (9h), as the event select
   gives it (3i).
-- `WSAAsyncSelect` fails with WSAEINVAL for window 0, a handle that
-  isn't a window and a destroyed window's, with events or without, and
-  through WSOCK32 too (9i, 10g). `WSAEventSelect` with a handle of 0
-  and events 0 cancels the selection: a datagram sets nothing and
-  FIONBIO 0 works (9g). After events 0 the socket stays nonblocking: a
-  recv with nothing queued fails with WSAEWOULDBLOCK (9m).
+- `WSAAsyncSelect` fails with WSAEINVAL for window 0, a handle that isn't
+  a window and a destroyed window's, with events or without, and through
+  WSOCK32 too (9i, 10g, 11e). The failed call leaves the selection as it
+  was: its messages still come, and FIONBIO 0 still fails (11d).
+  `WSAEventSelect` with a handle of 0 and events 0 cancels the selection:
+  a datagram sets nothing and FIONBIO 0 works (9g). After events 0 the
+  socket stays nonblocking: a recv with nothing queued fails with
+  WSAEWOULDBLOCK (9m).
 - The bits 40h, 80h, 100h and 200h are each taken (9j). A `connect`
   on a UDP socket with FD_CONNECT selected gives nothing (9k).
 - `WSAEnumNetworkEvents` with a NULL structure leaves the record and

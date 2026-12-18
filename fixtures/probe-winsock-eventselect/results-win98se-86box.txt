@@ -248,4 +248,36 @@ main WSAStartup(0202): ret 0 err 0
 10j enum, event FD_WRITE then async FD_WRITE: ret 0 events 00000002
 10j enum, event FD_WRITE then async FD_WRITE: iErrorCode[1] 0
 10k 1 messages
+== 11 follow-ups of the third pass
+11a enum: ret 0 events 00000001
+11a enum: iErrorCode[0] 0
+11a the same select after the enum: not set
+11a events 0 in place of the enum: set
+11a async 1 messages
+11a async enum: ret 0 events 00000001
+11a async enum: iErrorCode[0] 0
+11a async select after the enum: 0 messages
+11b 1 messages
+11b enum: ret 0 events 00000002
+11b enum: iErrorCode[1] 0
+11b event select write after the enum: not set
+11b enum after: ret 0 events 00000000
+11b async enum: ret 0 events 00000002
+11b async enum: iErrorCode[1] 0
+11b async select write after the enum: 0 messages
+11c read again, event reset: set
+11c write again, event reset: set
+11d async select of 0, the window destroyed: ret -1 err 10022
+11d FIONBIO 0 after it: ret -1 err 10022
+11d async select of 0, window 0, over a live one: ret -1 err 10022
+11d after a datagram: 1 messages
+11d FIONBIO 0 after it: ret -1 err 10022
+11e WSOCK32, window 1234h, no events: ret -1 err 10022
+11e WSOCK32, window 1234h, FD_READ: ret -1 err 10022
+11e WSOCK32, a destroyed window, no events: ret -1 err 10022
+11e WSOCK32, a destroyed window, FD_READ: ret -1 err 10022
+11f 1 messages
+11f enum: ret 0 events 00000001
+11f enum: iErrorCode[0] 0
+11f event select write after: set
 done

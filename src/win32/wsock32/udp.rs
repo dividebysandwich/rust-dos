@@ -148,8 +148,12 @@ impl Default for EventSelect {
 /// posts no second FD_READ (probe-winsock-udp, 16).
 fn settle(socket: &mut Socket) {
     if socket.events.record == RECORD_UNKNOWN {
-        let select = &socket.select;
+        let select = &mut socket.select;
         socket.events.record = select.mask & !select.armed & (FD_READ | FD_WRITE);
+        // An older state armed the events at the first WSAAsyncSelect
+        // that asked for them, so those it didn't ask for are still to
+        // be given (2a, 4a).
+        select.armed |= !select.mask & (FD_READ | FD_WRITE);
     }
 }
 
@@ -1246,11 +1250,12 @@ pub(in crate::win32) fn event_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 }
 
 /// What a WSAEventSelect or WSAAsyncSelect gives, once it has set the
-/// socket's new selection (probe-winsock-eventselect, 8 to 10). The
-/// record keeps only the events the new selection asks for (8d, 9g,
-/// 10e), and it gives those again at once: the event is set, or a
-/// message posted for each (4d, 8f, 9c, 9i, 10b, 10d, 10h), but not
-/// once WSAEnumNetworkEvents cleared them (4e, 8b, 9b, 9f, 10a, 10f).
+/// socket's new selection (probe-winsock-eventselect, 8 to 11). It
+/// gives again at once the recorded events it asks for: the event is
+/// set, or a message posted for each (8f, 9c, 9i, 10b, 10h, 11a, 11c,
+/// 11f), but not once WSAEnumNetworkEvents cleared them (4e, 8b, 9b,
+/// 9f, 10a, 10f, 11a, 11b). Recorded events it doesn't ask for stay in
+/// the record, out of the enum's sight (11a, 11f).
 /// A datagram that came while FD_READ wasn't selected gets its FD_READ
 /// once it is (7d, 8a, 9a, 10k). Then come the events not given yet
 /// (`signal_events`).
@@ -1259,11 +1264,10 @@ fn reselect(cpu: &mut Cpu, id: u32) {
         return;
     };
     let mask = socket.select.mask;
-    socket.events.record &= mask;
     if mask & FD_READ != 0 && std::mem::take(&mut socket.events.unnoticed) {
         socket.select.armed |= FD_READ;
     }
-    let again = socket.events.record;
+    let again = socket.events.record & mask;
     notify(cpu, id, again);
     signal_events(cpu);
 }
@@ -1309,9 +1313,10 @@ fn notify(cpu: &mut Cpu, id: u32, bits: u32) {
 }
 
 /// WSAEnumNetworkEvents(s, event, record): the events recorded since
-/// the last call, with an error code of 0 for each of them and the
-/// other codes left as they are (probe-winsock-eventselect, 2a). The
-/// record is cleared, and the event, if one is given, reset; a handle
+/// the last call that the selection asks for, with an error code of 0
+/// for each of them and the other codes left as they are
+/// (probe-winsock-eventselect, 2a). Those are cleared from the record,
+/// and the event, if one is given, reset; a handle
 /// that isn't an event leaves ERROR_INVALID_HANDLE as the last error,
 /// and the call still succeeds (1l, 1m).
 pub(in crate::win32) fn enum_network_events(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1332,7 +1337,11 @@ pub(in crate::win32) fn enum_network_events(cpu: &mut Cpu, args: &[u32]) -> Opti
             None => set_error(cpu, ERROR_INVALID_HANDLE),
         }
     }
-    let record = std::mem::take(&mut owned(cpu, id)?.events.record);
+    // It gives and clears what the selection asks for; the rest stays
+    // in the record for a later select (8d, 9g, 10e, 11f).
+    let socket = owned(cpu, id)?;
+    let record = socket.events.record & socket.select.mask;
+    socket.events.record &= !record;
     cpu.bus.guest_write_32(at, record);
     for bit in 0..10 {
         if record & 1 << bit != 0 {
@@ -2440,6 +2449,46 @@ mod tests {
         let args = [k, window, 0x413, FD_READ];
         assert_eq!(async_select(&mut cpu, &args), Some(0));
         assert_eq!(posted(&mut cpu), vec![FD_READ]);
+
+        // 11a: a second datagram while FD_READ is recorded gets nothing
+        // after the enum, but events 0 only hides the record.
+        let a = bound(&mut cpu, lo, 3307);
+        assert_eq!(event_select(&mut cpu, &[a, handle, FD_READ]), Some(0));
+        send_to(&mut cpu, s, lo, 3307, b"a");
+        send_to(&mut cpu, s, lo, 3307, b"aa");
+        assert_eq!(enumerate(&mut cpu, a, handle).0, FD_READ);
+        assert_eq!(event_select(&mut cpu, &[a, handle, FD_READ]), Some(0));
+        assert!(!take(&mut cpu, id));
+        let b = bound(&mut cpu, lo, 3308);
+        assert_eq!(event_select(&mut cpu, &[b, handle, FD_READ]), Some(0));
+        send_to(&mut cpu, s, lo, 3308, b"b");
+        send_to(&mut cpu, s, lo, 3308, b"bb");
+        assert_eq!(event_select(&mut cpu, &[b, handle, 0]), Some(0));
+        assert!(take(&mut cpu, id));
+        assert_eq!(event_select(&mut cpu, &[b, handle, FD_READ]), Some(0));
+        assert!(take(&mut cpu, id));
+
+        // 11b: FD_WRITE that an async select posted and the enum
+        // cleared isn't given again.
+        let w = bound(&mut cpu, lo, 3309);
+        let args = [w, window, 0x415, FD_WRITE];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert_eq!(posted(&mut cpu), vec![FD_WRITE]);
+        assert_eq!(enumerate(&mut cpu, w, handle).0, FD_WRITE);
+        assert_eq!(event_select(&mut cpu, &[w, handle, FD_WRITE]), Some(0));
+        assert!(!take(&mut cpu, id));
+
+        // 11f: what the enum doesn't give stays for a later select.
+        let f = bound(&mut cpu, lo, 3310);
+        let args = [f, handle, FD_READ | FD_WRITE];
+        assert_eq!(event_select(&mut cpu, &args), Some(0));
+        send_to(&mut cpu, s, lo, 3310, b"f");
+        let args = [f, window, 0x416, FD_READ];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert_eq!(posted(&mut cpu), vec![FD_READ]);
+        assert_eq!(enumerate(&mut cpu, f, handle).0, FD_READ);
+        assert_eq!(event_select(&mut cpu, &[f, handle, FD_WRITE]), Some(0));
+        assert!(take(&mut cpu, id));
     }
 
     /// A socket of a state saved before `EVENT_SELECT_SAVED` keeps what
@@ -2466,5 +2515,15 @@ mod tests {
         *socket.events = EventSelect::default();
         send_to(&mut cpu, s, lo, 3400, b"aa");
         assert!(posted(&mut cpu).is_empty());
+
+        // A socket that an older state never selected still gets its
+        // FD_WRITE at the first select (2a).
+        let b = bound(&mut cpu, lo, 3401);
+        let socket = sockets(&mut cpu).list.get_mut(&b).unwrap();
+        *socket.events = EventSelect::default();
+        socket.select.armed = 0;
+        let args = [b, window, 0x417, FD_WRITE];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert_eq!(posted(&mut cpu), vec![FD_WRITE]);
     }
 }
