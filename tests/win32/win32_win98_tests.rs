@@ -2468,8 +2468,10 @@ fn shfolder_file(ms: u32, ls: u32) -> Vec<u8> {
 /// (`fixtures/probe-shfolder-versions`), with Common Files (2Bh) from the
 /// registry, and Common Administrative Tools (2Fh) and Administrative
 /// Tools (30h) as S_FALSE with no path until CSIDL_FLAG_CREATE makes them,
-/// and a token taken (`shfp.c` and `shfp2.c` there). Windows Installer stopped Fur Fighters' install with Internal Error
-/// 2103 when 30h failed. With Windows 98 SE's own DLL in the system
+/// both inside the shell's Programs folder, which is Common Programs too
+/// on the built-in Windows, and a token ignored (`shfp.c` to `shfp3.c`
+/// there). Windows Installer stopped Fur Fighters' install with Internal
+/// Error 2103 when 30h failed. With Windows 98 SE's own DLL in the system
 /// folder, the shown one, the three are E_INVALIDARG
 /// (`shfolder_gives_the_folders_paths`). A newer copy beside the program
 /// is the one Windows loads, before the system folder's.
@@ -2479,7 +2481,6 @@ fn a_newer_shfolder_dll_gives_the_administrative_tools() {
     const S_FALSE_EMPTY: u8 = 0x81;
     const E_INVALIDARG_EMPTY: u8 = 0xD7;
     let tools = "C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools";
-    let common = "C:\\WINDOWS\\All Users\\Start Menu\\Programs\\Administrative Tools";
     let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
     // Windows 98 SE's own version, 5.00.2614.3500, as a file.
     let windows = shfolder_file(0x0005_0000, 0x0A36_0DAC);
@@ -2501,7 +2502,7 @@ fn a_newer_shfolder_dll_gives_the_administrative_tools() {
             &installer,
             0x802F,
             0,
-            common,
+            tools,
             S_OK_SAME,
         ),
         ("shfn_tools", &installer, 0x30, 0, "", S_FALSE_EMPTY),

@@ -111,10 +111,39 @@ What the newer DLL does on Windows 98 SE:
   written: one pointing elsewhere is replaced. User Shell Folders'
   value is read, with REG_EXPAND_SZ expanded; "" and a path without a
   drive give 80070003.
-- 2Fh stays in All Users' Start Menu when Common Programs moves.
+- 2Fh stays in All Users' Start Menu when Shell Folders' Common
+  Programs value moves. That value is only where the shell writes the
+  folder it found, so this doesn't show where 2Fh comes from: the third
+  probe does.
 - 2Bh is CommonFilesDir, S_OK even when that folder isn't there, and
   isn't made with the flag. Without CommonFilesDir it is S_FALSE with
   an empty path.
 - SHGetFolderPathW answers as the A function does. dwFlags 1 and a
-  token of 1 are taken, where Windows 98 SE's own DLL gives
-  E_INVALIDARG.
+  token of 1 are taken.
+
+## The third probe
+
+`shfp3.c` asks both DLLs for 05h, 1Ah, 1Ch, 24h, 26h, 2Bh and 30h with a
+token of 1 and of FFFFFFFF and with dwFlags 1, 2 and FFFFFFFF; moves
+User Shell Folders' Programs (HKEY_CURRENT_USER) and Common Programs
+(HKEY_LOCAL_MACHINE) and asks SHELL32 for 02h and 17h and the newer DLL
+for 802Fh and 8030h; and asks the newer DLL for 30h with dwFlags 0 and
+1 while User Shell Folders' Administrative Tools points elsewhere. Its
+comment lists the cases. It is built as `shfp2.c` is and run with the
+newer DLL at `C:\SHFP\NEW\SHFOLDER.DLL`, the program at
+`C:\SHFP\SHFP3.EXE` and the log `C:\SHFP\SHFP3.TXT`.
+`results3-win98se-86box.txt` is Windows 98 SE's log and
+`results3-rust-dos-main.txt` main's, which loads Microsoft's files by
+their paths as the pull request does too. Main's SHELL32 gives 17h as
+the user's Programs (#4488), and Microsoft's newer DLL makes 802Fh
+inside it.
+
+- Windows 98 SE's own DLL gives E_INVALIDARG and an empty path for
+  every nonzero token and dwFlags asked.
+- The newer DLL answers each of those as it does with 0 and 0. With
+  dwFlags 1 (SHGFP_TYPE_DEFAULT) it still gives User Shell Folders'
+  path.
+- SHELL32 gives 17h at the moved Common Programs, and the newer DLL
+  makes 802Fh inside it, as `C:\CPRG2\Administrative Tools`, and
+  writes that to Shell Folders. SHELL32 kept 02h where it was, and
+  8030h stayed inside it.

@@ -452,6 +452,10 @@ pub struct Process {
     /// since), which only AreFileApisANSI reads: the file functions take
     /// every name as ANSI. A save state doesn't keep it.
     pub(crate) file_apis_oem: bool,
+    /// Whether its SHFOLDER.DLL is newer than Windows 98 SE's, decided at
+    /// its first SHGetFolderPath call (shfolder.rs). A save state doesn't
+    /// keep it.
+    pub(crate) shfolder_newer: Option<bool>,
     /// The version of Windows its header says it was made for, as
     /// major << 16 | minor.
     subsystem_version: u32,
@@ -3136,6 +3140,7 @@ crate::state_fields!(Process {
     desktop_at,
 } skip {
     file_apis_oem,
+    shfolder_newer,
     older_images,
     decrypted_fix,
 });

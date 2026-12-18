@@ -27,7 +27,7 @@
 //! version does (`fixtures/probe-shfolder-versions`): Common Files (2Bh)
 //! from the registry's CommonFilesDir, Common Administrative Tools (2Fh)
 //! and Administrative Tools (30h) from its table, and any token and
-//! flags taken.
+//! flags ignored.
 
 use super::registry::{self, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Open, REG_EXPAND_SZ, REG_SZ};
 use super::stubs::{Api, Conv, Dll};
@@ -87,8 +87,10 @@ const USER_SHELL_FOLDERS: &str =
 /// Folders hasn't the value. These are the paths of Windows 98 SE's DLL
 /// on a machine without user profiles: under the Windows folder, and the
 /// common ones under its All Users. The newer DLL's Administrative Tools
-/// are at fixed paths too: they stay where they are when the Common
-/// Programs value of HKEY_LOCAL_MACHINE moves (`shfp2.c`).
+/// are in the shell's Programs and Common Programs: Common Administrative
+/// Tools follows Common Programs when User Shell Folders moves it
+/// (`shfp3.c`). The built-in shell gives the user's Programs for Common
+/// Programs (#4488), so both are there on the built-in Windows.
 struct Entry {
     csidl: u32,
     root: u32,
@@ -102,7 +104,8 @@ enum Default {
     Path(&'static str),
     /// A folder of this name inside the shell's special folder of the
     /// CSIDL, which is made if it isn't there: My Pictures inside My
-    /// Documents (CSIDL_PERSONAL).
+    /// Documents (CSIDL_PERSONAL), and Administrative Tools inside Programs
+    /// (CSIDL_PROGRAMS) and Common Programs (CSIDL_COMMON_PROGRAMS).
     Inside(u32, &'static str),
 }
 
@@ -139,16 +142,14 @@ static TABLE: &[Entry] = &[
         csidl: 0x2F,
         root: HKEY_LOCAL_MACHINE,
         value: "Common Administrative Tools",
-        default: Default::Path(
-            "C:\\WINDOWS\\All Users\\Start Menu\\Programs\\Administrative Tools",
-        ),
+        default: Default::Inside(0x17, "Administrative Tools"),
         newer: true,
     },
     Entry {
         csidl: 0x30,
         root: HKEY_CURRENT_USER,
         value: "Administrative Tools",
-        default: Default::Path("C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools"),
+        default: Default::Inside(0x02, "Administrative Tools"),
         newer: true,
     },
 ];
@@ -161,9 +162,18 @@ const WINDOWS_98_SE: u64 = (5 << 48) | (2614 << 16) | 3500;
 /// folder is. That is the first file of the name in the folders
 /// LoadLibrary looks in (`kernel32::search_file`), the program's first,
 /// so a newer copy beside the program counts; with none, the built-in
-/// DLL's own file in the system folder.
+/// DLL's own file in the system folder. Windows keeps the DLL it loaded,
+/// so a process decides once, at its first call: a file copied in later
+/// doesn't change what it gets. Windows decides when it loads the DLL,
+/// which is earlier where a program imports it and then copies a newer
+/// file before its first call.
 fn newer(cpu: &mut Cpu) -> bool {
-    super::verdll::file_version(cpu, DLL.name).is_some_and(|v| v > WINDOWS_98_SE)
+    if let Some(newer) = super::process(cpu).shfolder_newer {
+        return newer;
+    }
+    let newer = super::verdll::file_version(cpu, DLL.name).is_some_and(|v| v > WINDOWS_98_SE);
+    super::process(cpu).shfolder_newer = Some(newer);
+    newer
 }
 
 /// SHGetFolderPathA(hwnd, csidl, token, flags, path): the path of the
@@ -219,8 +229,9 @@ fn writable(cpu: &Cpu, at: u32, len: u32) -> bool {
 fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, String) {
     let create = csidl & FLAG_CREATE != 0;
     let csidl = csidl & !FLAG_CREATE;
-    // Windows Installer's newer DLL takes any token and flags
-    // (`shfp2.c`).
+    // Windows 98 SE's own DLL fails any token and flags; Windows
+    // Installer's newer one ignores them, dwFlags 1 (SHGFP_TYPE_DEFAULT)
+    // included (`shfp3.c`).
     if (token != 0 || flags != 0) && !newer(cpu) {
         return (E_INVALIDARG, String::new());
     }
