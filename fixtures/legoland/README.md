@@ -15,22 +15,21 @@ build or with other settings can give another hash, and the runner then
 refuses the run.
 
 The plan starts from power-on in built-in Windows 98 SE with Voodoo3,
-Pentium II, 128 MB and 100000 cycles. It shows the opening logos,
-the narrated introduction and Player Details. It exercises two
+Pentium II, 128 MB and 100000 cycles. It shows the opening logo at 10
+seconds, then waits for the Player Details screen that follows the
+narrated introduction, a picture that stays until the player clicks
+(`wait_frame`), and stops when it comes. On the way it exercises two
 DirectMusic directory scans and the loads of style and segment data
-that follow. The base without the fix exits to DOS before the second
-stop. The stops are at fixed emulated times, with no waits, so a build
-that changes how long the introduction takes moves what each stop
-shows.
+that follow. The base without the fix exits to DOS during the
+introduction, and the wait then fails.
 
 | Stop | Expected picture hash | Mixer peak |
 | --- | --- | --- |
 | 10000 ms, opening logo | `314d946001c9c3eba309384303634e03` | 17920 |
-| 65000 ms, narrated introduction | `ab24b5e52a600fb39f3cd899ee5d5e20` | 32768 |
-| 160000 ms, Player Details | `07dd58a7b83ef88a1b48c17edd639e04` | 32768 |
+| Player Details, met at 132645 ms | `07dd58a7b83ef88a1b48c17edd639e04` | 32768 |
 
-The release build of 02d725cf32b7261e968cca82bc2cdf3cefcfc06b gave
-these results, and its trace has two ScanDirectory, 213 EnumObject and
-242 GetObject calls through 160 s. The release build of main
-f5b1121ec3b3384b447893e655020a830c75fa39 gives the same pictures and
-peaks.
+The release builds of main 774accb3b and 3775c6144 give these results
+and meet the wait at the same time. Their traces have two
+`DMLOADER.Loader_ScanDirectory`, 213 `Loader_EnumObject` and 242
+`Loader_GetObject` calls by then, counting the collapsed "xN more"
+lines.

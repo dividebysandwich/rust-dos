@@ -33,15 +33,23 @@
   "stops": [
     {
       "ms": 10000,
-      "shot": "intro"
+      "shot": "intro",
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "287b4ec166ac1fb8d3cb246a",
+          "label": "player-details",
+          "timeout_ms": 400000
+        }
+      ]
     },
     {
-      "ms": 65000,
-      "shot": "after-intro"
-    },
-    {
-      "shot": "player-details",
-      "ms": 160000
+      "after": {
+        "wait": "player-details",
+        "ms": 0,
+        "limit_ms": 400000
+      },
+      "shot": "player-details"
     }
   ]
 }
