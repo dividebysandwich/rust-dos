@@ -318,11 +318,24 @@ same at each depth but where it says:
   the random table's cells, which took an entry a little farther.
 - Where SetDIBits returns 0 the last error is 87, but for the top-down
   rows above, and where RLE codes return 1 too, but into a 1-bit section
-  at a 16-bit desktop. It fails so without a DC or a bitmap (`gaps-`).
+  at a 16-bit desktop. It fails so without a DC or a bitmap (`gaps-`),
+  without a BITMAPINFO and for RLE codes of no size (`gapse-`). Into a
+  1-bit section taller than the DIB, RLE8 codes left the error alone
+  and RLE4 codes set 87, at 8 and 16 bits (#4602). CreateDIBitmap
+  without a header, of a width past 0x7FFF or with CBM_INIT of RLE
+  codes of no size makes nothing, with 87; without CBM_INIT the last
+  makes the bitmap.
 - GetObject gives a DIB section's sizes as signed 16-bit numbers; one of
   more than 0xFFFF isn't made, with no error (`gaps-`).
-- Win16 placed the rows as Win32 did in every case it ran, and made
-  the same colors white.
+- Win16 placed the rows as Win32 did in every case it ran (`ret3-`,
+  `rows-` and `edge-` of `w16`), and made the same colors white in a
+  monochrome bitmap (`mono-`, `mono3-` and `monom-` of `w16`). Its
+  RLE codes into 1-bit sections, the colors deeper bits get there and
+  what marks a DC weren't probed: `gaps.c`'s Win16 build has no
+  complete log. rust-dos gives Win16 programs Win32's behaviour there
+  (#4598).
+  A Win16 program has no GetLastError, so the last error it is left
+  with is Win32's alone.
 
 ### The DC
 

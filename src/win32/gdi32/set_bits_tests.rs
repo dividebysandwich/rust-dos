@@ -1239,9 +1239,107 @@ fn set_di_bits_errors_and_marks_are_windows() {
     assert!(misses.is_empty(), "{}", misses.join("\n"));
 }
 
-/// RLE codes and 5:6:5 bits go into 1-bit DIB sections as Windows 98 SE
-/// put them: the codes by the rule of a monochrome bitmap whatever the
-/// section's colors, the bits by their column in the source in a BitBlt.
+/// gaps.c's MORE_ERRORS (GAPSE32.EXE) on the Pentium II 350's ViRGE.
+const GAPSE: [(DesktopDepth, &str); 2] = [
+    (
+        DesktopDepth::Palette,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapse-pii350-virge-w32-8.txt"),
+    ),
+    (
+        DesktopDepth::HighColor,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapse-pii350-virge-w32-16.txt"),
+    ),
+];
+
+/// SetDIBits of RLE codes of no size, into 1-bit sections wider, shorter
+/// and taller than the DIB, and without a BITMAPINFO, and CreateDIBitmap's
+/// failures, return, set the last error and mark the DC as on Windows 98
+/// SE. Taller sections' last error is left out: it went with the codes'
+/// kind, not the desktop's depth (#4602).
+#[test]
+fn more_set_di_bits_errors_are_windows() {
+    let mut misses = Vec::new();
+    for (depth, log) in GAPSE {
+        let (mut cpu, screen) = gaps_machine(depth);
+        let mut ran = 0;
+        for line in log.lines() {
+            let Some(rest) = line.strip_prefix("more: ") else { continue };
+            let (name, values) = rest.split_once(": ").unwrap();
+            let number = |key: &str| -> Option<u32> {
+                let rest = &values[values.find(key)? + key.len()..];
+                rest.split(' ').next()?.trim().parse::<i32>().ok().map(|v| v as u32)
+            };
+            let kind = if name.contains("RLE4") {
+                "rle4"
+            } else if name.contains("RLE8") {
+                "rle8"
+            } else {
+                "rgb8"
+            };
+            let no_size = name.contains("no size");
+            let dc = get_dc(&mut cpu, &[0]).unwrap();
+            *gdi(&mut cpu).dc_mut(dc).unwrap().one_bit = false;
+            gaps_dib(&mut cpu, kind);
+            if no_size {
+                cpu.bus.guest_write_32(INFO + 20, 0);
+            }
+            set_error(&mut cpu, 0);
+            let got = if let Some(what) = name.strip_prefix("CreateDIBitmap, ") {
+                let header = if what.starts_with("no header") { 0 } else { INFO };
+                if what.contains("0x8000 wide") {
+                    cpu.bus.guest_write_32(INFO + 4, 0x8000);
+                }
+                let init = if what.ends_with("empty") { 0 } else { 4 };
+                let args = [screen, header, init, BITS, INFO, 0];
+                let made = bitmap::create_di_bitmap(&mut cpu, &args).unwrap();
+                (u32::from(made != 0), number("made="))
+            } else {
+                let w = if name.contains("wider") { 72 } else { 64 };
+                let h = match () {
+                    _ if name.contains("shorter") => 32,
+                    _ if name.contains("taller") => 48,
+                    _ => 40,
+                };
+                let image = match () {
+                    _ if name.starts_with("section1") => {
+                        section_of(&mut cpu, 1, &[0, 0xFF_FFFF], w, h, BITS + 0x10_0000)
+                    }
+                    _ if name.starts_with("mono") => {
+                        bitmap::create_bitmap(&mut cpu, &[w, h, 1, 1, 0]).unwrap()
+                    }
+                    _ => bitmap::create_compatible_bitmap(&mut cpu, &[screen, w, h]).unwrap(),
+                };
+                let at = if name == "no BITMAPINFO" { 0 } else { INFO };
+                let args = [dc, image, 0, 40, BITS, at, 0];
+                let returned = bitmap::set_di_bits(&mut cpu, &args).unwrap_or(0);
+                if let Some(after) = number("after=") {
+                    let made = bitmap::create_compatible_bitmap(&mut cpu, &[dc, 8, 8]).unwrap();
+                    let bpp = u32::from(gdi(&mut cpu).bitmap(made).unwrap().bpp);
+                    if bpp != after {
+                        misses.push(format!("{depth:?} {line}: compatible bitmaps of {bpp}"));
+                    }
+                }
+                (returned, number("returned="))
+            };
+            let error = crate::win32::last_error(&mut cpu);
+            if Some(got.0) != got.1 {
+                misses.push(format!("{depth:?} {line}: got {}", got.0));
+            }
+            if !name.contains("taller") && number("error=") != Some(error) {
+                misses.push(format!("{depth:?} {line}: error {error}"));
+            }
+            ran += 1;
+        }
+        assert!(ran >= 17, "{ran} cases");
+    }
+    assert!(misses.is_empty(), "{}", misses.join("\n"));
+}
+
+/// RLE codes and bits of 16, 24 and 32 bits go into 1-bit DIB sections
+/// as Windows 98 SE put them: by the rule of a monochrome bitmap, white
+/// to the section's color nearer white, and 5:6:5 bits by their
+/// column in the source in a BitBlt, a StretchDIBits and a BitBlt from a
+/// 16-bit bitmap of the display's format.
 #[test]
 fn one_bit_sections_take_windows_entries() {
     let mut misses = Vec::new();

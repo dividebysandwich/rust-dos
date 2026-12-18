@@ -91,8 +91,12 @@ fn color_to_quad(c: u32) -> u32 {
 
 /// Read the BITMAPINFO at `at`: with DIB_PAL_COLORS its color table's
 /// indices are entries of the palette of `hdc`. None if it isn't a DIB
-/// GDI draws.
+/// GDI draws, or no BITMAPINFO is given: SetDIBits then returns 0 with
+/// error 87 (gapse-*.txt).
 pub fn read_info(cpu: &mut Cpu, at: u32, usage: u32, hdc: u32) -> Option<DibInfo> {
+    if at == 0 {
+        return None;
+    }
     let size = cpu.bus.guest_read_32(at);
     if cpu.bus.guest_faulted() {
         return None;
@@ -699,8 +703,11 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         None
     };
+    // RLE codes of no size (biSizeImage 0) make nothing, with error 87
+    // (gaps.c's MORE_ERRORS, gapse-*.txt).
     if flags & CBM_INIT != 0 && bits != 0 && info.as_ref().is_some_and(DibInfo::rle_without_size)
     {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
     let mono = info.as_ref().is_some_and(black_and_white);
