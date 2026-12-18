@@ -288,19 +288,25 @@ pub(super) fn terminate_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// TerminateProcess(handle, code): the process ends.
+/// TerminateProcess(handle, code): the process ends. A DOS program a
+/// Windows program started stops too, whether it waits to start or runs
+/// (`dosvm::terminate_running`).
 pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(Kind::Process { id, exit_code: None }) = object::kind_of(cpu, args[0])
-        && crate::win32::dosvm::terminate_waiting(cpu, id, args[1])
+        && (crate::win32::dosvm::terminate_waiting(cpu, id, args[1])
+            || crate::win32::dosvm::terminate_running(cpu, id, args[1]))
     {
         return Some(TRUE);
     }
     let Some(p) = process_of(cpu, args[0]) else {
-        // A process that ended already ends again without fuss.
-        if exit_code_of(cpu, args[0], true).is_some() {
-            set_error(cpu, ERROR_ACCESS_DENIED);
-        } else {
-            set_error(cpu, ERROR_INVALID_HANDLE);
+        // A process that ended, a Win32 program or a DOS program, gives
+        // TRUE, with its exit code and the last error as they were, on
+        // Windows 98 SE (fixtures/probe-dos-child-suspended, `dosend.c`,
+        // cases AA to AH).
+        match exit_code_of(cpu, args[0], true) {
+            Some(Some(_)) => return Some(TRUE),
+            Some(None) => set_error(cpu, ERROR_ACCESS_DENIED),
+            None => set_error(cpu, ERROR_INVALID_HANDLE),
         }
         return Some(FALSE);
     };
