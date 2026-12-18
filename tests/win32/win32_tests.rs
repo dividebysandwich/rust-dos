@@ -7136,19 +7136,22 @@ fn a_dos_program_takes_turns_with_its_caller() {
 
 /// A DOS program that waits for the Win32 program that started it: it
 /// looks for GO.TXT with INT 21h AH=4Eh until it is there and ends with
-/// 2Ah. The parent makes GO.TXT 1.5 s after CreateProcessA, half a
+/// 2Ah, or after 5 s with 1. The parent makes GO.TXT 1.5 s after CreateProcessA, half a
 /// second after the program started, in a loop of GetTickCount that never
 /// blocks, and waits for the program. On Windows 98 SE the program ends
 /// soon after the file is made (`dosturn.c`, case W). Where the DOS
-/// program ran to its end once it started, it looked for the file for
-/// ever.
+/// program ran to its end once it started, it gave up.
 #[test]
 fn a_dos_program_waits_for_the_program_that_started_it() {
     let child = vec![
-        0xB4, 0x4E, 0x31, 0xC9, 0xBA, 0x10, 0x01, 0xCD, 0x21, // find GO.TXT
-        0x72, 0xF5, // jc again
-        0xB8, 0x2A, 0x4C, 0xCD, 0x21, // mov ax,4C2Ah; int 21h
-        b'C', b':', b'\\', b'G', b'O', b'.', b'T', b'X', b'T', 0, // at 110h
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0x8B, 0x3E, 0x6C, 0x00, 0x83, 0xC7, 0x5B, // di = ticks + 91
+        0xB4, 0x4E, 0x31, 0xC9, 0xBA, 0x29, 0x01, 0xCD, 0x21, // again: find GO.TXT
+        0x73, 0x0C, // jnc found
+        0x26, 0x3B, 0x3E, 0x6C, 0x00, 0x77, 0xEE, // until 5 s have passed
+        0xB8, 0x01, 0x4C, 0xCD, 0x21, // mov ax,4C01h; int 21h
+        0xB8, 0x2A, 0x4C, 0xCD, 0x21, // found: mov ax,4C2Ah; int 21h
+        b'C', b':', b'\\', b'G', b'O', b'.', b'T', b'X', b'T', 0, // at 129h
     ];
     let names: &[&str] = &[
         "CreateProcessA",
