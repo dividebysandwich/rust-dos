@@ -8,10 +8,10 @@ E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-41
 E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {sync} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005Cplain.htm"
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005Cplain.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005Cplain.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005Cplain.htm"
 E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -28,7 +28,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005Cplain.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -72,10 +72,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Ca b.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005Ca b.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005Ca b.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005Ca b.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005Ca b.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -89,7 +89,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005Ca b.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Ca b.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -118,10 +118,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Ca b.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005Ca b.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005Ca b.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005Ca b.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005Ca b.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -135,7 +135,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005Ca b.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Ca b.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -167,10 +167,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u20AC.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005C\u20AC.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005C\u20AC.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005C\u20AC.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005C\u20AC.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -184,7 +184,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005C\u20AC.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005C\u20AC.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -212,10 +212,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u20AC.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005C\u20AC.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005C\u20AC.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005C\u20AC.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005C\u20AC.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -229,7 +229,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005C\u20AC.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005C\u20AC.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -261,10 +261,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0152.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005C\u0152.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005C\u0152.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005C\u0152.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005C\u0152.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -278,7 +278,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005C\u0152.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005C\u0152.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -306,10 +306,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0152.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005C\u0152.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005C\u0152.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005C\u0152.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005C\u0152.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -323,7 +323,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005C\u0152.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005C\u0152.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -355,10 +355,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0178.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005C\u0178.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005C\u0178.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005C\u0178.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005C\u0178.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -372,22 +372,22 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005C\u0178.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005C\u0178.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "\u0178"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0178.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/\u0178.htm" Name hr=0x00000000 "\u0178"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Byte9F"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Byte9F"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0178.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/\u0178.htm" Name hr=0x00000000 "\u0178"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -400,10 +400,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0178.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005C\u0178.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005C\u0178.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005C\u0178.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005C\u0178.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -417,22 +417,22 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005C\u0178.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005C\u0178.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "\u0178"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0178.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/\u0178.htm" Name hr=0x00000000 "\u0178"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Byte9F"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Byte9F"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0178.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/\u0178.htm" Name hr=0x00000000 "\u0178"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -449,10 +449,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u00E9.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005C\u00E9.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005C\u00E9.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005C\u00E9.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005C\u00E9.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -466,22 +466,22 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005C\u00E9.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005C\u00E9.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "\u00E9"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u00E9.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/%E9.htm" Name hr=0x00000000 "\u00E9"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "ByteE9"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "ByteE9"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u00E9.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/%E9.htm" Name hr=0x00000000 "\u00E9"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -494,10 +494,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u00E9.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005C\u00E9.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005C\u00E9.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005C\u00E9.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005C\u00E9.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -511,22 +511,22 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005C\u00E9.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005C\u00E9.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "\u00E9"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u00E9.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/%E9.htm" Name hr=0x00000000 "\u00E9"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "ByteE9"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "ByteE9"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u00E9.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/%E9.htm" Name hr=0x00000000 "\u00E9"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -543,10 +543,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "file:///C:/WBFAIL/x.htm#frag" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005Cx.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005Cx.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005Cx.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005Cx.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -560,7 +560,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005Cx.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Cx.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -588,7 +588,7 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
@@ -609,8 +609,8 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -624,44 +624,43 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(48 units, fnv1a=EBAD70F3)
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm"
-  at event: RS hr=0x00000000 3 Busy hr=0x00000000 -1 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+  at event: RS hr=0x00000000 3 Busy hr=0x00000000 -1 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 text(48 units, fnv1a=EBAD70F3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(4 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/pagerror.gif..."
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
+-- DocumentComplete(self) seen; settling
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(91 units, fnv1a=26441904)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 642800 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm"
-  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 text(48 units, fnv1a=EBAD70F3)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
--- DocumentComplete(self) seen; settling
-E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
-after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 "Cannot find server"
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 text(18 units, fnv1a=9AEA69EC)
 9g LocationURL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" units: 0072 0065 0073 003A 002F 002F 0043 003A 005C 0057 0049 004E 0044 004F 0057 0053 005C 0053 0059 0053 0054 0045 004D 005C 0053 0048 0044 004F 0043 004C 0043 002E 0044 004C 004C 002F 0064 006E 0073 0065 0072 0072 006F 0072 002E 0068 0074 006D 0023 0066 0069 006C 0065 003A 002F 002F 0043 003A 005C 0057 0042 0046 0041 0049 004C 005C 0045 005C 00C3 00A9 002E 0068 0074 006D
 9g get_Document hr=0x00000000 disp(other)
 9g   QI(IHTMLDocument2) hr=0x00000000
-9g   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm"
+9g   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm"
 9g   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 === 9h cp1252 escape %E9: Navigate "file:///C:/WBFAIL/E/%E9.htm"
 Navigate returned hr=0x00000000
-before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 "Cannot find server"
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 text(18 units, fnv1a=9AEA69EC)
 -- pump
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005CE\u005C\u00E9.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBFAIL\u005CE\u005C\u00E9.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBFAIL\u005CE\u005C\u00E9.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005CE\u005C\u00E9.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005CE\u005C\u00E9.htm"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -672,25 +671,26 @@ E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBFAIL\u005CE\u005C\u00E9.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005CE\u005C\u00E9.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "\u00E9"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005CE\u005C\u00E9.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/E/%E9.htm" Name hr=0x00000000 "\u00E9"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Only E9"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Only E9"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005CE\u005C\u00E9.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/E/%E9.htm" Name hr=0x00000000 "\u00E9"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -711,10 +711,10 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Finding site: www.example.com"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(14 units, fnv1a=117D4CD9)+"www.example.com"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 100 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Detecting proxy settings..."
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Finding site: www.example.com"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(27 units, fnv1a=26DAE07D)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(14 units, fnv1a=117D4CD9)+"www.example.com"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 100 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
@@ -725,8 +725,8 @@ E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-415
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -739,19 +739,19 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "http://www.example.com/"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.example.com/"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.example.com/" Name hr=0x00000000 "http://www.example.com/"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(3 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/refresh.gif..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(90 units, fnv1a=46F79D48)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.example.com/"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.example.com/" Name hr=0x00000000 "http://www.example.com/"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
@@ -763,7 +763,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.exa
 8a LocationURL hr=0x00000000 "http://www.example.com/" units: 0068 0074 0074 0070 003A 002F 002F 0077 0077 0077 002E 0065 0078 0061 006D 0070 006C 0065 002E 0063 006F 006D 002F
 8a get_Document hr=0x00000000 disp(other)
 8a   QI(IHTMLDocument2) hr=0x00000000
-8a   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+8a   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
 8a   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 8 put_Offline(TRUE) hr=0x00000000, get -> -1
 === 8b http, Offline TRUE: Navigate "http://www.example.com/"
@@ -775,7 +775,7 @@ E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Finding site: www.example.com"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(14 units, fnv1a=117D4CD9)+"www.example.com"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 100 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
@@ -786,8 +786,8 @@ E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-415
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -800,19 +800,19 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "http://www.example.com/"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.example.com/"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.example.com/" Name hr=0x00000000 "http://www.example.com/"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(3 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/refresh.gif..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(90 units, fnv1a=46F79D48)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.example.com/"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.example.com/" Name hr=0x00000000 "http://www.example.com/"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
@@ -824,7 +824,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.exa
 8b LocationURL hr=0x00000000 "http://www.example.com/" units: 0068 0074 0074 0070 003A 002F 002F 0077 0077 0077 002E 0065 0078 0061 006D 0070 006C 0065 002E 0063 006F 006D 002F
 8b get_Document hr=0x00000000 disp(other)
 8b   QI(IHTMLDocument2) hr=0x00000000
-8b   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+8b   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
 8b   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 8 put_Offline(FALSE) hr=0x00000000
 === 8c file that doesn't exist: Navigate "C:\u005CWBFAIL\u005Cnosuch.htm"
@@ -834,7 +834,7 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "http://w
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Cnosuch.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
@@ -855,8 +855,8 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -870,43 +870,43 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm"
-  at event: RS hr=0x00000000 3 Busy hr=0x00000000 -1 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 "Cannot find server"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(3 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/refresh.gif..."
+  at event: RS hr=0x00000000 3 Busy hr=0x00000000 -1 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 text(18 units, fnv1a=9AEA69EC)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(90 units, fnv1a=46F79D48)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm"
-  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 "Cannot find server"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 text(18 units, fnv1a=9AEA69EC)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
-after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 "Cannot find server"
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 text(18 units, fnv1a=9AEA69EC)
 8c LocationURL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" units: 0072 0065 0073 003A 002F 002F 0043 003A 005C 0057 0049 004E 0044 004F 0057 0053 005C 0053 0059 0053 0054 0045 004D 005C 0053 0048 0044 004F 0043 004C 0043 002E 0044 004C 004C 002F 0064 006E 0073 0065 0072 0072 006F 0072 002E 0068 0074 006D 0023 0066 0069 006C 0065 003A 002F 002F 0043 003A 005C 0057 0042 0046 0041 0049 004C 005C 006E 006F 0073 0075 0063 0068 002E 0068 0074 006D
 8c get_Document hr=0x00000000 disp(other)
 8c   QI(IHTMLDocument2) hr=0x00000000
-8c   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm"
+8c   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm"
 8c   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 === 8d GoHome
 GoHome returned hr=0x00000000
-before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 "Cannot find server"
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 text(18 units, fnv1a=9AEA69EC)
 -- pump
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com/" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Finding site: www.msn.com"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(25 units, fnv1a=5985D6DF)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 100 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
@@ -917,8 +917,8 @@ E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-415
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -931,42 +931,42 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "http://www.msn.com/"
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(19 units, fnv1a=84BA501E)
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com/"
-  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 "http://www.msn.com/"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(3 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/refresh.gif..."
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 text(19 units, fnv1a=84BA501E)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(90 units, fnv1a=46F79D48)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com/"
-  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 "http://www.msn.com/"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 text(19 units, fnv1a=84BA501E)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- DocumentComplete(self) seen; settling
 -- pump end
-after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 "http://www.msn.com/"
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 text(19 units, fnv1a=84BA501E)
 8d LocationURL hr=0x00000000 "http://www.msn.com/" units: 0068 0074 0074 0070 003A 002F 002F 0077 0077 0077 002E 006D 0073 006E 002E 0063 006F 006D 002F
 8d get_Document hr=0x00000000 disp(other)
 8d   QI(IHTMLDocument2) hr=0x00000000
-8d   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+8d   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
 8d   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 === 8e GoSearch
 GoSearch returned hr=0x00000000
-before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 "http://www.msn.com/"
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 text(19 units, fnv1a=84BA501E)
 -- pump
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Finding site: www.microsoft.com"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(31 units, fnv1a=2FFDC613)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 100 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
@@ -977,8 +977,8 @@ E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-415
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -991,30 +991,540 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(59 units, fnv1a=589516C7)
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
-  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(3 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/refresh.gif..."
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 text(59 units, fnv1a=589516C7)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(90 units, fnv1a=46F79D48)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
-  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 text(59 units, fnv1a=589516C7)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- DocumentComplete(self) seen; settling
 -- pump end
-after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 text(59 units, fnv1a=589516C7)
 8e LocationURL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" units: 0068 0074 0074 0070 003A 002F 002F 0077 0077 0077 002E 006D 0069 0063 0072 006F 0073 006F 0066 0074 002E 0063 006F 006D 002F 0069 0073 0061 0070 0069 002F 0072 0065 0064 0069 0072 002E 0064 006C 006C 003F 0070 0072 0064 003D 0069 0065 0026 0061 0072 003D 0069 0065 0073 0065 0061 0072 0063 0068
 8e get_Document hr=0x00000000 disp(other)
 8e   QI(IHTMLDocument2) hr=0x00000000
-8e   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+8e   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
 8e   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
+8f before HKCU\...\Main "Start Page": type=1 text(18 units, fnv1a=4B3F1F41)
+8f before HKCU\...\Main "Search Page": type=1 text(59 units, fnv1a=589516C7)
+8f before HKLM\...\Main "Start Page": type=1 text(96 units, fnv1a=EB67B16D)
+8f before HKLM\...\Main "Search Page": type=1 text(59 units, fnv1a=589516C7)
+8f before HKLM\...\Main "Default_Page_URL": type=1 text(18 units, fnv1a=4B3F1F41)
+8f before HKLM\...\Main "Default_Search_URL": type=1 text(59 units, fnv1a=589516C7)
+set "Start Page" -> 0
+set "Search Page" -> 0
+=== 8f GoHome
+GoHome returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 text(59 units, fnv1a=589516C7)
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Chome.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005Chome.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005Chome.htm"
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Chome.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "home"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Chome.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/home.htm" Name hr=0x00000000 "home"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Home"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Chome.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/home.htm" Name hr=0x00000000 "home"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/home.htm" Name hr=0x00000000 "home"
+8f LocationURL hr=0x00000000 "file:///C:/WBFAIL/home.htm" units: 0066 0069 006C 0065 003A 002F 002F 002F 0043 003A 002F 0057 0042 0046 0041 0049 004C 002F 0068 006F 006D 0065 002E 0068 0074 006D
+8f get_Document hr=0x00000000 disp(other)
+8f   QI(IHTMLDocument2) hr=0x00000000
+8f   title hr=0x00000000 "Home" URL hr=0x00000000 "file://C:\u005CWBFAIL\u005Chome.htm"
+8f   body hr=0x00000000 obj innerText hr=0x00000000 text(1 units, fnv1a=C0EBD0D5)
+=== 8f GoSearch
+GoSearch returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/home.htm" Name hr=0x00000000 "home"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Csearch.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005Csearch.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005Csearch.htm"
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Csearch.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "search"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Csearch.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/search.htm" Name hr=0x00000000 "search"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Search"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Csearch.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/search.htm" Name hr=0x00000000 "search"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/search.htm" Name hr=0x00000000 "search"
+8f LocationURL hr=0x00000000 "file:///C:/WBFAIL/search.htm" units: 0066 0069 006C 0065 003A 002F 002F 002F 0043 003A 002F 0057 0042 0046 0041 0049 004C 002F 0073 0065 0061 0072 0063 0068 002E 0068 0074 006D
+8f get_Document hr=0x00000000 disp(other)
+8f   QI(IHTMLDocument2) hr=0x00000000
+8f   title hr=0x00000000 "Search" URL hr=0x00000000 "file://C:\u005CWBFAIL\u005Csearch.htm"
+8f   body hr=0x00000000 obj innerText hr=0x00000000 text(1 units, fnv1a=17021E86)
+delete "Start Page" -> 0
+delete "Search Page" -> 0
+8g after deleting HKCU\...\Main "Start Page": query error 2
+8g after deleting HKCU\...\Main "Search Page": query error 2
+8g after deleting HKLM\...\Main "Start Page": type=1 text(96 units, fnv1a=EB67B16D)
+8g after deleting HKLM\...\Main "Search Page": type=1 text(59 units, fnv1a=589516C7)
+8g after deleting HKLM\...\Main "Default_Page_URL": type=1 text(18 units, fnv1a=4B3F1F41)
+8g after deleting HKLM\...\Main "Default_Search_URL": type=1 text(59 units, fnv1a=589516C7)
+=== 8g GoHome
+GoHome returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/search.htm" Name hr=0x00000000 "search"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(31 units, fnv1a=2FFDC613)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 100 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=04CE88CC)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home" Name hr=0x00000000 text(77 units, fnv1a=04CE88CC)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(90 units, fnv1a=46F79D48)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home" Name hr=0x00000000 text(77 units, fnv1a=04CE88CC)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- DocumentComplete(self) seen; settling
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home" Name hr=0x00000000 text(77 units, fnv1a=04CE88CC)
+8g LocationURL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home" units: 0068 0074 0074 0070 003A 002F 002F 0077 0077 0077 002E 006D 0069 0063 0072 006F 0073 006F 0066 0074 002E 0063 006F 006D 002F 0069 0073 0061 0070 0069 002F 0072 0065 0064 0069 0072 002E 0064 006C 006C 003F 0070 0072 0064 003D 0069 0065 0026 0063 006C 0063 0069 0064 003D 0030 0078 0030 0034 0030 0039 0026 0070 0076 0065 0072 003D 0035 002E 0030 0026 0061 0072 003D 0068 006F 006D 0065
+8g get_Document hr=0x00000000 disp(other)
+8g   QI(IHTMLDocument2) hr=0x00000000
+8g   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+8g   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
+=== 8g GoSearch
+GoSearch returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home" Name hr=0x00000000 text(77 units, fnv1a=04CE88CC)
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(31 units, fnv1a=2FFDC613)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 100 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(59 units, fnv1a=589516C7)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 text(59 units, fnv1a=589516C7)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(90 units, fnv1a=46F79D48)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 text(59 units, fnv1a=589516C7)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- DocumentComplete(self) seen; settling
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 text(59 units, fnv1a=589516C7)
+8g LocationURL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" units: 0068 0074 0074 0070 003A 002F 002F 0077 0077 0077 002E 006D 0069 0063 0072 006F 0073 006F 0066 0074 002E 0063 006F 006D 002F 0069 0073 0061 0070 0069 002F 0072 0065 0064 0069 0072 002E 0064 006C 006C 003F 0070 0072 0064 003D 0069 0065 0026 0061 0072 003D 0069 0065 0073 0065 0061 0072 0063 0068
+8g get_Document hr=0x00000000 disp(other)
+8g   QI(IHTMLDocument2) hr=0x00000000
+8g   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+8g   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
+CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+SetClientSite hr=0x00000000
+DoVerb(INPLACEACTIVATE) hr=0x00000000
+advise E2: hr=0x00000000 cookie=1
+10 fresh: RS hr=0x00000000 0 Busy hr=0x00000000 0 URL hr=0x00000001 "" Name hr=0x00000001 ""
+=== 10a about:blank on a fresh control: Navigate "about:blank"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "about:blank" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"about:blank"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"about:blank"
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000001 "" Name hr=0x00000001 ""
+-- pump
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"about:blank"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "about:blank"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "about:blank"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"about:blank"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"about:blank"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "about:blank"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "about:blank"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- DocumentComplete(self) seen; settling
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+new visible top-level windows since the snapshot:
+(end of list)
+10a about:blank on a fresh control LocationURL hr=0x00000000 "about:blank" units: 0061 0062 006F 0075 0074 003A 0062 006C 0061 006E 006B
+10a about:blank on a fresh control get_Document hr=0x00000000 disp(other)
+10a about:blank on a fresh control   QI(IHTMLDocument2) hr=0x00000000
+10a about:blank on a fresh control   title hr=0x00000000 "" URL hr=0x00000000 "about:blank"
+10a about:blank on a fresh control   body hr=0x00000000 obj innerText hr=0x00000000 bstr(NULL)
+=== 10b plain page: Navigate "C:\u005CWBFAIL\u005Cplain.htm"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBFAIL\u005Cplain.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBFAIL\u005Cplain.htm"
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "plain"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Cplain.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/plain.htm" Name hr=0x00000000 "plain"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBFAIL\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Cplain.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/plain.htm" Name hr=0x00000000 "plain"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/plain.htm" Name hr=0x00000000 "plain"
+=== 10b about:blank after a page: Navigate "about:blank"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/plain.htm" Name hr=0x00000000 "plain"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "about:blank" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"about:blank"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"about:blank"
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"about:blank"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "about:blank"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "about:blank"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"about:blank"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"about:blank"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "about:blank"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "about:blank"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- DocumentComplete(self) seen; settling
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+new visible top-level windows since the snapshot:
+(end of list)
+10b about:blank after a page LocationURL hr=0x00000000 "about:blank" units: 0061 0062 006F 0075 0074 003A 0062 006C 0061 006E 006B
+10b about:blank after a page get_Document hr=0x00000000 disp(other)
+10b about:blank after a page   QI(IHTMLDocument2) hr=0x00000000
+10b about:blank after a page   title hr=0x00000000 "" URL hr=0x00000000 "about:blank"
+10b about:blank after a page   body hr=0x00000000 obj innerText hr=0x00000000 bstr(NULL)
+=== 10c mailto:: Navigate "mailto:someone@example.com"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "mailto:someone@example.com" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- no DocumentComplete(self) within 15000 ms
+-- pump end
+after: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+new visible top-level windows since the snapshot:
+  new top-level window: process=other class="MSOBMAIN_AppWindow" title="" style=0x14CA0000 exstyle=0x00000100 rect=(0,0)-(640,452) visible=1 id=0
+  (posted WM_CLOSE to it)
+(end of list)
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+10c mailto: LocationURL hr=0x00000000 "about:blank" units: 0061 0062 006F 0075 0074 003A 0062 006C 0061 006E 006B
+10c mailto: get_Document hr=0x00000000 disp(other)
+10c mailto:   QI(IHTMLDocument2) hr=0x00000000
+10c mailto:   title hr=0x00000000 "" URL hr=0x00000000 "about:blank"
+10c mailto:   body hr=0x00000000 obj innerText hr=0x00000000 bstr(NULL)
+=== 10d https:: Navigate "https://www.example.com/"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "https://www.example.com/" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(14 units, fnv1a=117D4CD9)+"www.example.com"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 100 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(77 units, fnv1a=53EE6110)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(71 units, fnv1a=76965F00)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(64 units, fnv1a=92B8273A)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "https://www.example.com/"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "https://www.example.com/"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "https://www.example.com/" Name hr=0x00000000 "https://www.example.com/"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(91 units, fnv1a=26441904)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 642800 [1]vt=0x0003 1000000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=9AEA69EC)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "https://www.example.com/"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "https://www.example.com/" Name hr=0x00000000 "https://www.example.com/"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 642800 [1]vt=0x0003 1000000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- DocumentComplete(self) seen; settling
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "https://www.example.com/" Name hr=0x00000000 "https://www.example.com/"
+new visible top-level windows since the snapshot:
+(end of list)
+10d https: LocationURL hr=0x00000000 "https://www.example.com/" units: 0068 0074 0074 0070 0073 003A 002F 002F 0077 0077 0077 002E 0065 0078 0061 006D 0070 006C 0065 002E 0063 006F 006D 002F
+10d https: get_Document hr=0x00000000 disp(other)
+10d https:   QI(IHTMLDocument2) hr=0x00000000
+10d https:   title hr=0x00000000 text(18 units, fnv1a=9AEA69EC) URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
+10d https:   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
+=== 10e ftp:: Navigate "ftp://ftp.example.com/"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "https://www.example.com/" Name hr=0x00000000 "https://www.example.com/"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "ftp://ftp.example.com/" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "ftp://ftp.example.com/"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "ftp://ftp.example.com/"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "ftp://ftp.example.com/" Name hr=0x00000000 "ftp://ftp.example.com/"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "ftp://ftp.example.com/"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "ftp://ftp.example.com/" Name hr=0x00000000 "ftp://ftp.example.com/"
+-- DocumentComplete(self) seen; settling
+watchdog: dialog class="#32770" title=text(16 units, fnv1a=7B123AF9) process=probe controls=3; closing it
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "ftp://ftp.example.com/" Name hr=0x00000000 "ftp://ftp.example.com/"
+new visible top-level windows since the snapshot:
+(end of list)
+10e ftp: LocationURL hr=0x00000000 "ftp://ftp.example.com/" units: 0066 0074 0070 003A 002F 002F 0066 0074 0070 002E 0065 0078 0061 006D 0070 006C 0065 002E 0063 006F 006D 002F
+10e ftp: get_Document hr=0x00000000 disp(other)
+10e ftp:   QI(IHTMLDocument2) hr=0x80004002
 done

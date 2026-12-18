@@ -44,8 +44,10 @@ The built-in Windows is Windows 95 unless `win32_version` says `98` or
 added doesn't start, and its message names the setting. Most games and
 setups were tested with `win32_version=98se`. The desktop is 800x600
 under every version unless [`win32_desktop`](../CONFIGURATION.md#emulator)
-sets another size. The settings window's *Windows version* and *Windows
-desktop size* rows set both.
+sets another size. It is the US English edition unless
+[`win32_locale`](../CONFIGURATION.md#emulator) names another language.
+The settings window's *Windows version*, *Windows language* and
+*Windows desktop size* rows set all three.
 
 When a game doesn't run, the [log file](../REFERENCE.md#log-file) says what
 the built-in Windows did last: its `[W32]` lines name each call, and the
@@ -403,10 +405,10 @@ Color) and the screen's size. OK or Apply changes the desktop's depth
 at once, as Windows 98 does, for the programs that run and for those
 started later, as the `win32_depth` setting, which the settings window
 shows as *Windows color depth* and can save. It lasts for the rest of
-the run, until the depth is set again: in the window, with
-`CONFIG -SET`, or by a game's profile or the almanac's settings with a
-`win32_depth` line. The other applets aren't there: their names go to
-the log.
+the run, until the depth is set again: in the window, with the libretro
+core's *Windows color depth* option, with `CONFIG -SET`, or by a game's
+profile or the almanac's settings with a `win32_depth` line. The other
+applets aren't there: their names go to the log.
 
 ### Text and dialogs
 
@@ -564,6 +566,13 @@ which image each protection needs and how to make it.
   Explorer's time, such as the Windows Media Audio runtime: its files,
   registry values and INI lines. Its device installer and GenInstallEx,
   which DirectX's own setups call, aren't there.
+- **DirectX 9.0c's setup.** The built-in Windows has its own DirectX,
+  so a game needs nothing that DXSETUP.EXE installs, but many games'
+  installers run it, and some stop when it fails. Its checks of
+  its cabinets (WINTRUST.DLL) and its extraction of them (SETUPAPI.DLL)
+  work, but its dxupdate.dll plugin needs SETUPAPI's SetupCopyOEMInfA
+  and device-information functions, which aren't written, and the setup
+  ends with "An internal system error occurred" (#4590).
 - **Functions not written yet.** A program that calls one stops with a
   message naming it. Please
   [open an issue](https://github.com/dividebysandwich/rust-dos/issues)

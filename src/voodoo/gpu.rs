@@ -1135,6 +1135,91 @@ impl Voodoo {
         }
     }
 
+    /// Whether a program's write of bytes `start..end`, whole 16-bit
+    /// words of the 3D buffers, may go into the memory without the rows
+    /// there read back first: some of them are behind the renderer's 3D
+    /// buffers, none is on a page of its copy of the memory that only
+    /// the GPU has, and each word is a pixel of a colour buffer the
+    /// recording draws, which the caller tells it of (`mirror_memory`).
+    /// Not of the auxiliary buffer: a word written there takes its rows'
+    /// alpha planes from the colour buffer that drew them
+    /// (`AlphaPlanes`), and a read back after would get depth. The GPU
+    /// then has the words as written over what it drew, and the rows
+    /// stay newer there: they don't turn hot, and the triangles drawn
+    /// into the buffer after stay on the GPU. A read of them still reads
+    /// them back hot, the word just written too. F1 Championship Season
+    /// 2000 writes its dashboard into the back buffer after each frame's
+    /// triangles, and read back for that, every triangle of the race was
+    /// drawn in software as well (#4512).
+    fn gpu_write_ahead(&self, start: u32, end: u32) -> bool {
+        let words = start.is_multiple_of(2) && end.is_multiple_of(2);
+        if !words || start >= end || !self.gpu_behind.get() {
+            return false;
+        }
+        {
+            let tracker = &self.gpu.borrow().tracker;
+            if !tracker.buffers_in(start, end) || tracker.gpu_in(start, end) {
+                return false;
+            }
+        }
+        let mirror = self.mirror.borrow();
+        let Some(key) = mirror.as_ref().and_then(|m| m.layout()) else {
+            return false;
+        };
+        let colour = |word| key.locate(word).is_some_and(|(dest, ..)| dest.is_some());
+        let ahead = (start / 2..end / 2).all(colour);
+        if ahead {
+            self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
+        }
+        ahead
+    }
+
+    /// Bytes `start..end` of the card's memory are about to be written
+    /// here for the program, all of those bytes if `whole` (no byte in
+    /// between keeps what the memory has): `gpu_sync` of the dwords they
+    /// are in, but for the 3D buffers. Whole pixels there that are behind
+    /// the GPU go to it without a read back (`gpu_write_ahead`), and the
+    /// rest is read back without keeping the hot bytes there hot
+    /// (`gpu_sync_cooling`): while a colour buffer has hot rows, every
+    /// job into it is drawn in software too, and a program that writes
+    /// into the buffer each frame and reads nothing there would keep
+    /// them hot for good, its rows never behind the GPU again for a
+    /// write to skip. Hot from a read, they cool a period after the
+    /// program's last read, as they do in a buffer nothing writes.
+    pub(crate) fn gpu_sync_write(&self, start: u32, end: u32, whole: bool) {
+        if whole && self.gpu_write_ahead(start, end) {
+            return;
+        }
+        let dwords = (start & !3, (end as u64).div_ceil(4) as u32 * 4);
+        let buffers = self.mirror_layout().is_some_and(|key| key.overlaps(start, end));
+        if buffers {
+            self.gpu_sync_cooling(dwords.0, dwords.1);
+        } else {
+            self.gpu_sync(dwords.0, dwords.1);
+        }
+    }
+
+    /// `len` bytes from byte `addr` on (which wrap at the memory's end)
+    /// are about to be written here for the program (`gpu_sync_write`,
+    /// none of them ahead of the read back): for runs of bytes, whose
+    /// words the recording may get by whole rows from the memory.
+    pub(crate) fn gpu_sync_bytes_written(&self, addr: u32, len: usize) {
+        let quiet = {
+            let tracker = &self.gpu.borrow().tracker;
+            !tracker.any_gpu() && !tracker.any_hot()
+        };
+        if quiet && !self.gpu_behind.get() {
+            return;
+        }
+        let start = addr & *self.fbi.mask;
+        let end = start as u64 + len as u64;
+        if end > *self.fbi.mask as u64 + 1 {
+            self.gpu_sync_write(0, self.fbi.ram.bytes() as u32, false);
+        } else {
+            self.gpu_sync_write(start, end as u32, false);
+        }
+    }
+
     /// Before writing a rectangle of a 3D buffer through linear video
     /// memory, read back the affected rows in one band. A one-row
     /// write does this itself. The 2D copy of memory isn't read here.

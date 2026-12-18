@@ -4305,6 +4305,8 @@ __WSAFDIsSet
 WSAAsyncGetHostByName
 WSAAsyncGetServByName
 WSACancelAsyncRequest
+WSAEventSelect
+WSAEnumNetworkEvents
 
 DLL MSIMG32.DLL
 vSetDdrawflag
@@ -6514,6 +6516,11 @@ SetupInitDefaultQueueCallbackEx
 SetupTermDefaultQueueCallback
 SetupDefaultQueueCallbackA
 SetupInstallFromInfSectionA
+SetupIterateCabinetA
+SetupGetInfInformationA
+
+DLL WINTRUST.DLL
+WinVerifyTrust
 
 MODULE KERNEL
 CallReturn16

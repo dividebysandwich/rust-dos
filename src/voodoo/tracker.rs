@@ -19,7 +19,9 @@
 //!   than by pages.
 //!
 //! Whatever reads or writes the card's memory where it is behind the GPU
-//! reads those bytes back first. A byte is never both dirty and newer in
+//! reads those bytes back first, but for a program's write of whole
+//! pixels of a 3D buffer, which the recording gets instead
+//! (`Voodoo::gpu_write_ahead`). A byte is never both dirty and newer in
 //! the renderer's copy of the memory: the GPU only draws into memory it
 //! has. The 3D buffers are apart from that copy, and a Voodoo Graphics'
 //! or Voodoo2's renderer keeps no copy, so its pages stay dirty.

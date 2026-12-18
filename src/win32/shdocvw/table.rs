@@ -63,8 +63,8 @@ pub(super) static APIS: &[Api] = &[
     method("WB_get_Busy", 2, wb_get_busy),
     // IWebBrowserApp.
     method("WB_Quit", 1, wb_quit),
-    method("WB_ClientToWindow", 3, wb_notimpl_logged),
-    method("WB_PutProperty", 6, wb_notimpl_logged),
+    method("WB_ClientToWindow", 3, wb_client_to_window),
+    method("WB_PutProperty", 6, wb_put_property),
     method("WB_GetProperty", 3, wb_get_property),
     method("WB_get_Name", 2, wb_get_name),
     method("WB_get_HWND", 2, wb_get_hwnd),
@@ -85,7 +85,7 @@ pub(super) static APIS: &[Api] = &[
     // IWebBrowser2.
     method("WB_Navigate2", 6, wb_navigate2),
     method("WB_QueryStatusWB", 3, wb_query_status_wb),
-    method("WB_ExecWB", 5, wb_notimpl_logged),
+    method("WB_ExecWB", 5, wb_exec_wb),
     method("WB_ShowBrowserBar", 4, wb_noop_ok),
     method("WB_get_ReadyState", 2, wb_get_ready_state),
     method("WB_get_Offline", 2, wb_get_offline),

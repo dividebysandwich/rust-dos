@@ -220,6 +220,7 @@ pub static DLLS: &[&Dll] = &[
     &super::msxml::DLL,
     &super::shdocvw::DLL,
     &super::setupapi::DLL,
+    &super::wintrust::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -905,6 +906,7 @@ mod tests {
         "MSXML.DLL",
         "SHDOCVW.DLL",
         "SETUPAPI.DLL",
+        "WINTRUST.DLL",
     ];
 
     #[test]

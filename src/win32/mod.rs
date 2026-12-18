@@ -15,6 +15,7 @@
 
 pub(crate) mod advapi32;
 pub(crate) mod boot;
+mod cabinet;
 pub(crate) mod call;
 pub(crate) mod com;
 mod comctl32;
@@ -119,11 +120,16 @@ mod wing32;
 mod wininet;
 pub(crate) mod winmm;
 mod winspool;
+mod wintrust;
 mod wnaspi32;
 mod wow32;
 mod ws2_32;
 mod wsock32;
 
+#[doc(hidden)]
+pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
+#[doc(hidden)]
+pub use heap::churn_bench_run as heap_churn_bench_run;
 pub use memory::{
     Kept, PageFileStatus, PagedRange, PagingCounts, page_file_status, paging_counts,
 };
@@ -913,10 +919,14 @@ impl Win32 {
 
     /// Make again what a state doesn't keep and the section's code
     /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
-    /// is looked up again when it is next needed.
+    /// is looked up again when it is next needed. The WebBrowser
+    /// controls' frames of an older state get the keys they have now.
     pub fn after_load(&mut self) {
         self.d3d8.after_load();
         self.win16.thhook_table = 0;
+        for process in &mut self.processes {
+            shdocvw::after_load(&mut process.shdocvw.0);
+        }
     }
 
     /// Whether a Windows program is running, or a DOS program one

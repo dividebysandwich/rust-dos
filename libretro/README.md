@@ -132,12 +132,18 @@ Windows 95 and 98 games, and Windows 3.1 programs, usually need no
 operating system image. The core has the built-in Windows: KERNEL32,
 USER32, GDI32, DirectX and the other system DLLs are written into the
 emulator, as its DOS is, so a Windows game starts from the DOS prompt
-like a DOS game, with no Windows files. It is off by default: turn it on
-with `win32=true` in the `[emulator]` section of `rust-dos.conf`, or
-with `windows=builtin` in a game profile's `[game]`, then load the
-game's `.exe`, folder or archive as content. A GOG install whose
+like a DOS game, with no Windows files. It starts when a Windows
+program runs: load the game's `.exe`, folder or archive as content. The
+core option **Built-in Windows** (*System*), `win32` in the `[emulator]`
+section of `rust-dos.conf` and `windows=builtin` in a game profile's
+`[game]` turn it on from the start, or off. A GOG install whose
 launcher starts a Windows program gets such a profile when it is
-imported. [builtin-windows.md](../docs/builtin-windows.md) says how to
+imported. The core options **Windows version**, **Windows language**,
+**Windows desktop size** and **Windows color depth** set
+`win32_version`, `win32_locale`, `win32_desktop` and `win32_depth`
+([CONFIGURATION.md](../CONFIGURATION.md#emulator)); a change takes
+effect for the next Windows program that starts when none runs.
+[builtin-windows.md](../docs/builtin-windows.md) says how to
 use it and install a game from its CD,
 [compatibility.md](../docs/compatibility.md#windows-games-on-the-built-in-windows)
 lists the games known to run, and
@@ -180,14 +186,14 @@ again.
 
 ## The 3dfx Voodoo with OpenGL
 
-With the core option **3dfx Voodoo** on and **3dfx renderer** set to Auto
+With the core option **3dfx Voodoo** on and **3D renderer** set to Auto
 (the default) or OpenGL, the frontend's OpenGL draws the card's picture, as
 the program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
 default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
 OpenGL ES 3 as RetroArch has on Android. The renderer is picked when content
-is loaded; without such a driver, or with **3dfx renderer** set to Software,
+is loaded; without such a driver, or with **3D renderer** set to Software,
 the software renderer draws the card. With OpenGL ES, antialiasing takes the
 pixels' resolved colours where a draw blends, as on a desktop driver without
 `GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
@@ -204,7 +210,7 @@ card's picture is the software one.
 
 With `machine=svga_toadforce`, the frontend's OpenGL draws the
 ToadForce's triangles, as the program's window does, unless `renderer` is
-`software` (the core option **3dfx renderer** set to Software). That
+`software` (the core option **3D renderer** set to Software). That
 needs RetroArch's `glcore` or `gl` video driver with desktop OpenGL 3.2;
 the core asks for it when content with a ToadForce is loaded. Without it
 the card draws on the processor, which a 3D game at a high resolution
@@ -214,6 +220,18 @@ while the settings window, the performance overlay, the action wheel or
 a monochrome monitor needs it. Other pictures, save states and the
 program's own reads of card memory are read back too, as is everything
 the GPU has before the frontend takes its OpenGL context away.
+
+The core options **ToadForce memory**, **ToadForce gamma** and
+**ToadForce identity** (*Video*) set `toadforce_memory`,
+`toadforce_gamma` and `toadforce_identity`.
+
+## Sound cards
+
+The core options under *Audio* set the Sound Blaster's port, IRQ, DMA
+and high DMA (`sbbase`, `irq`, `dma` and `hdma`) and the Gravis
+Ultrasound's port, IRQ and DMA (`gusbase`, `gusirq` and `gusdma`), for
+a game whose setup only offers other values. A change takes effect when
+no program runs.
 
 ## Controls
 

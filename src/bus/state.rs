@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 207;
+const WIN32_VERSION: u16 = 209;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -109,10 +109,12 @@ const WIN32_VERSION: u16 = 207;
 /// from versions through 202 keep their 104 keys
 /// (`dinput::objects::OLD_KEYS`), which their shape says. 203 has no
 /// threads whose unowned windows open behind, `input::BOXED_SAVED`,
-/// 204 has no SETUPAPI INF files or queues, `setupapi::SAVED`, and 205
-/// has no counts of loaded Win16 resources,
-/// `win16::resource::REFS_SAVED`.
-/// Versions through 206 lack DCs that make monochrome compatible
+/// 204 has no SETUPAPI INF files or queues, `setupapi::SAVED`, 205 has
+/// no counts of loaded Win16 resources, `win16::resource::REFS_SAVED`,
+/// 206 no values that a WebBrowser control's PutProperty stored,
+/// `shdocvw::PROPERTIES_SAVED`, and 207 has no sockets' WSAEventSelect,
+/// `udp::EVENT_SELECT_SAVED`.
+/// Versions through 208 lack DCs that make monochrome compatible
 /// bitmaps, `gdi32::dc::ONE_BIT_SAVED`, the colour table of the last
 /// upload, `gdi32::UPLOAD_COLORS_SAVED`, and which bitmaps nothing has
 /// drawn into, `gdi32::FRESH_SAVED`.
@@ -121,7 +123,7 @@ const WIN32_VERSION: u16 = 207;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 68] = [
+const WIN32_LOADS: [u16; 70] = [
     136,
     137,
     138,
@@ -189,6 +191,8 @@ const WIN32_LOADS: [u16; 68] = [
     204,
     205,
     206,
+    207,
+    208,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1552,7 +1556,9 @@ mod tests {
         (204, 0x72C8_8C90_42E8_D146), // threads whose unowned windows open behind
         (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
         (206, 0xFE16_D04A_0305_5A71), // Win16 resource references
-        (207, 0x123E_3318_2784_3B8F), // 1-bit DCs, the last upload's colors, fresh bitmaps
+        (207, 0x047B_4F9E_13C6_4228), // the values WebBrowser's PutProperty stored
+        (208, 0x48CA_6C51_B9F8_E1BA), // sockets' WSAEventSelect
+        (209, 0xA680_C8D5_EA44_B490), // 1-bit DCs, the last upload's colors, fresh bitmaps
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

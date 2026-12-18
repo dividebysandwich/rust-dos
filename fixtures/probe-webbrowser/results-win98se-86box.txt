@@ -90,10 +90,10 @@ event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 event dispid=250 cArgs=7 arg[1]="C:\WBPROBE\test.htm" arg[2]=0
 event dispid=106 cArgs=0
 event dispid=112 cArgs=1 arg[0]="{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
-event dispid=102 cArgs=1 arg[0]="Web site found. Waiting for reply..."
+event dispid=102 cArgs=1 arg[0]=text(36 units, fnv1a=AC6A1B42)
 event dispid=108 cArgs=2 arg[0]=0 arg[1]=10000
-event dispid=102 cArgs=1 arg[0]="Start downloading from site: file://C:\WBPROBE\test.htm"
-event dispid=102 cArgs=1 arg[0]="Downloading from site: file://C:\WBPROBE\test.htm"
+event dispid=102 cArgs=1 arg[0]=text(55 units, fnv1a=E6DCA645)
+event dispid=102 cArgs=1 arg[0]=text(49 units, fnv1a=22DF5855)
 event dispid=104 cArgs=0
 event dispid=102 cArgs=1 arg[0]=""
 event dispid=112 cArgs=1 arg[0]="{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -107,20 +107,20 @@ event dispid=106 cArgs=0
 event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
 event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
 event dispid=102 cArgs=1 arg[0]=""
-event dispid=102 cArgs=1 arg[0]="Opening page file://C:\WBPROBE\test.htm..."
+event dispid=102 cArgs=1 arg[0]=text(42 units, fnv1a=3A77C317)
 event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
 event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
 event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
 event dispid=113 cArgs=1 arg[0]="test"
 event dispid=252 cArgs=2 arg[1]="C:\WBPROBE\test.htm"
-event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
-event dispid=113 cArgs=1 arg[0]="Probe Title"
 event dispid=102 cArgs=1 arg[0]="Done"
 event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
 event dispid=108 cArgs=2 arg[0]=-1 arg[1]=10000
 event dispid=104 cArgs=0
+event dispid=113 cArgs=1 arg[0]="Probe Title"
 event dispid=259 cArgs=2 arg[1]="C:\WBPROBE\test.htm"
 event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
 nav1.LocationURL: hr=0x00000000 "file:///C:/WBPROBE/test.htm"
 dom.linkColor="#0000ff"
 dom.body.fontSize="12pt"
@@ -139,10 +139,10 @@ dom.c2.offsetLeft=17
 event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 event dispid=250 cArgs=7 arg[1]="C:\WBPROBE\Stra\u00DFe.htm" arg[2]=0
 event dispid=106 cArgs=0
-event dispid=102 cArgs=1 arg[0]="Web site found. Waiting for reply..."
+event dispid=102 cArgs=1 arg[0]=text(36 units, fnv1a=AC6A1B42)
 event dispid=108 cArgs=2 arg[0]=0 arg[1]=10000
-event dispid=102 cArgs=1 arg[0]="Start downloading from site: file://C:\WBPROBE\Stra\u00DFe.htm"
-event dispid=102 cArgs=1 arg[0]="Downloading from site: file://C:\WBPROBE\Stra\u00DFe.htm"
+event dispid=102 cArgs=1 arg[0]=text(57 units, fnv1a=BE6CCB75)
+event dispid=102 cArgs=1 arg[0]=text(51 units, fnv1a=384AF665)
 event dispid=104 cArgs=0
 event dispid=102 cArgs=1 arg[0]=""
 event dispid=112 cArgs=1 arg[0]="{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -157,7 +157,7 @@ event dispid=108 cArgs=2 arg[0]=0 arg[1]=0
 event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(-1)
 event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
 event dispid=102 cArgs=1 arg[0]=""
-event dispid=102 cArgs=1 arg[0]="Opening page file://C:\WBPROBE\Stra\u00DFe.htm..."
+event dispid=102 cArgs=1 arg[0]=text(44 units, fnv1a=D47DBBC7)
 event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(-1)
 event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
 event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)

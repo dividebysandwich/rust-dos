@@ -1,0 +1,305 @@
+wsevsel: WSAEventSelect probe
+GetVersion C0000A04
+0 before WSAStartup, select: ret -1 err 10093
+0 before WSAStartup, enum: ret -1 err 10093
+main WSAStartup(0202): ret 0 err 0
+== 1 argument checks
+1a bad socket: ret -1 err 10038
+1b event 0, FD_READ: ret -1 err 10022
+1c event 0x1234, FD_READ: ret -1 err 10022
+1d a mutex, FD_READ: ret -1 err 10022
+1e mask 400h: ret -1 err 10022
+1f mask 80000000h: ret -1 err 10022
+1g accept, connect, close and oob: ret 0 err 0
+1h event 0, mask 0: ret 0 err 6
+1i read and write: ret 0 err 0
+1i then FIONBIO 0: ret -1 err 10022
+1i then recv on the unbound socket: ret -1 err 10022
+1j enum, bad socket: ret -1 err 10038
+1k enum, NULL events: ret -1 err 10022
+1l enum, event 0x1234: ret 0 err 6
+1m enum, a mutex: ret 0 err 6
+1n mask 0: ret 0 err 0
+1n then FIONBIO 0: ret 0 err 0
+== 2 FD_WRITE
+2a unbound, read and write: ret 0 err 0
+2a event at once: set
+2a enum: ret 0 events 00000002
+2a enum: iErrorCode[1] 0
+2a event after the enum: not set
+2a enum again: ret 0 events 00000000
+2b select write again: ret 0 err 0
+2b event: not set
+2b enum with event 0: ret 0 events 00000000
+2b event after an enum with event 0: not set
+2c after a sendto: event not set
+2c enum: ret 0 events 00000000
+2d select read only: ret 0 err 0
+2d event: not set
+2d enum: ret 0 events 00000000
+2e a bound socket, write: ret 0 err 0
+2e event: set
+2e enum: ret 0 events 00000002
+2e enum: iErrorCode[1] 0
+== 3 FD_READ, auto-reset event, no enum
+3a select read: ret 0 err 0
+3a event: not set
+3b after one datagram: set
+3c after a second, no recv: not set
+3d recv: ret 4 err 0
+3d after the recv, one left: set
+3e recv: ret 5 err 0
+3e after the second recv, none left: not set
+3f recv, nothing there: ret -1 err 10035
+3f event: not set
+3g after a third datagram: set
+3h after a fourth: not set
+3h enum: ret 0 events 00000001
+3h enum: iErrorCode[0] 0
+3i after a fifth, enum but no recv: set
+3j recv: ret 6 err 0
+3j after the recv, two left: set
+3j enum: ret 0 events 00000001
+3j enum: iErrorCode[0] 0
+== 4 the record
+4a select read with a datagram queued: ret 0 err 0
+4a event: set
+4a enum: ret 0 events 00000001
+4a enum: iErrorCode[0] 0
+4a event after the enum: not set
+4b recv: ret 4 err 0
+4b event: not set
+4b enum: ret 0 events 00000000
+4c after a datagram: set
+4d select read again, before an enum: ret 0 err 0
+4d event: set
+4d enum: ret 0 events 00000001
+4d enum: iErrorCode[0] 0
+4e select read and write, datagram still there: ret 0 err 0
+4e event: set
+4e enum: ret 0 events 00000002
+4e enum: iErrorCode[1] 0
+4f recv: ret 5 err 0
+4f enum: ret 0 events 00000000
+== 5 cancelling and another event
+5a select read: ret 0 err 0
+5b mask 0: ret 0 err 0
+5b after a datagram: not set
+5b enum: ret 0 events 00000000
+5b recv: ret 4 err 0
+5c select read on e: ret 0 err 0
+5c select read on f: ret 0 err 0
+5c after a datagram: e not set, f set
+5d after closesocket with a datagram queued: f not set
+== 6 WSAAsyncSelect
+6a async select read: ret 0 err 0
+6a then event select read: ret 0 err 0
+6a after a datagram: event set, 0 messages
+6b async select read again: ret 0 err 0
+6b after a datagram: event not set, 1 messages
+6b enum: ret 0 events 00000001
+6b enum: iErrorCode[0] 0
+== 7 the event, and datagrams already queued
+7a select read, event set before, nothing queued: ret 0 err 0
+7a event: set
+7b mask 0, event set before: ret 0 err 0
+7b event: set
+7c select write only: ret 0 err 0
+7c enum: ret 0 events 00000002
+7c enum: iErrorCode[1] 0
+7c after a datagram: not set
+7c then select read, a datagram queued: ret 0 err 0
+7c event: set
+7c enum: ret 0 events 00000001
+7c enum: iErrorCode[0] 0
+7d select read, nothing queued: ret 0 err 0
+7d event: not set
+7d mask 0: ret 0 err 0
+7d select read again, a datagram queued: ret 0 err 0
+7d event: set
+7d enum: ret 0 events 00000001
+7d enum: iErrorCode[0] 0
+7e after another datagram: set
+7e enum: ret 0 events 00000001
+7e enum: iErrorCode[0] 0
+== 8 switching, and events 0
+8a async select 0: ret 0 err 0
+8a event select read and write: ret 0 err 0
+8a event: set, 0 messages
+8a enum: ret 0 events 00000003
+8a enum: iErrorCode[0] 0
+8a enum: iErrorCode[1] 0
+8b event select write: ret 0 err 0
+8b enum: ret 0 events 00000002
+8b enum: iErrorCode[1] 0
+8b async select write: ret 0 err 0
+8b 0 messages
+8b event select write again: ret 0 err 0
+8b event: not set
+8b enum: ret 0 events 00000000
+8c enum: ret 0 events 00000002
+8c enum: iErrorCode[1] 0
+8c write after events 0: ret 0 err 0
+8c event: not set
+8c enum: ret 0 events 00000000
+8d async select 0 with FD_READ recorded: ret 0 err 0
+8d enum: ret 0 events 00000000
+8f async select read and write: ret 0 err 0
+8f 2 messages
+8f async select again: ret 0 err 0
+8f 2 messages
+8f event select read: ret 0 err 0
+8f event: set
+8f enum after the event select: ret 0 events 00000001
+8f enum after the event select: iErrorCode[0] 0
+8f async select read, after a datagram recorded FD_READ: ret 0 err 0
+8f enum: ret 0 events 00000001
+8f enum: iErrorCode[0] 0
+8e events 0, a mutex: ret 0 err 6
+8e events 0, handle 0x1234: ret 0 err 6
+== 9 follow-ups
+9a enum after the first datagram: ret 0 events 00000001
+9a enum after the first datagram: iErrorCode[0] 0
+9a select read again: ret 0 err 0
+9a event: set
+9a enum: ret 0 events 00000001
+9a enum: iErrorCode[0] 0
+9b enum: ret 0 events 00000001
+9b enum: iErrorCode[0] 0
+9b async select read, a datagram queued that had its FD_READ: ret 0 err 0
+9b 0 messages
+9b enum after the async select: ret 0 events 00000000
+9c 1 messages
+9c event select write: ret 0 err 0
+9c event: set
+9c enum: ret 0 events 00000002
+9c enum: iErrorCode[1] 0
+9d 1 messages
+9d enum of an async-only socket: ret 0 events 00000001
+9d enum of an async-only socket: iErrorCode[0] 0
+9d recv, the queue empty, FD_READ recorded: ret 4 err 0
+9d enum after an async select with events: ret 0 events 00000000
+9f enum: ret 0 events 00000002
+9f enum: iErrorCode[1] 0
+9f async select write after events 0: 0 messages
+9g events 0, handle 0: ret 0 err 6
+9g after a datagram: not set
+9g enum: ret 0 events 00000000
+9g FIONBIO 0: ret 0 err 0
+9g events 0 with FD_READ recorded: ret 0 err 0
+9g enum after events 0: ret 0 events 00000000
+9h 1 messages
+9h enum: ret 0 events 00000001
+9h enum: iErrorCode[0] 0
+9h after a second datagram: 1 messages
+9i 1 messages
+9i async select, window 0, no events: ret -1 err 10022
+9i event select read: set
+9i enum: ret 0 events 00000001
+9i enum: iErrorCode[0] 0
+9j mask 40h: ret 0 err 0
+9j mask 80h: ret 0 err 0
+9j mask 100h: ret 0 err 0
+9j mask 200h: ret 0 err 0
+9k connect: ret 0 err 0
+9k event: not set
+9k enum: ret 0 events 00000000
+9l enum, NULL structure, FD_READ recorded: ret -1 err 10022
+9l event: set
+9l enum, handle 0x1234: ret 0 err 6
+9l events 00000001, event: set
+9l enum again: ret 0 events 00000000
+9m recv on an empty queue after events 0: ret -1 err 10035
+== 10 follow-ups of the second pass
+10a enum: ret 0 events 00000001
+10a enum: iErrorCode[0] 0
+10a async select after events 0: 0 messages
+10a a second async select: 0 messages
+10b async select, FD_READ recorded: 1 messages
+10b enum: ret 0 events 00000001
+10b enum: iErrorCode[0] 0
+10c enum after a recv emptied the queue: ret 0 events 00000000
+10d the same select again: set
+10d enum: ret 0 events 00000001
+10d enum: iErrorCode[0] 0
+10d events 0, then FD_READ, nothing new: not set
+10d enum again: ret 0 events 00000000
+10e enum after a select of FD_READ: ret 0 events 00000001
+10e enum after a select of FD_READ: iErrorCode[0] 0
+10f enum: ret 0 events 00000001
+10f enum: iErrorCode[0] 0
+10f 0 messages
+10f event select read: not set
+10f enum after: ret 0 events 00000000
+10g async select, window 1234h, no events: ret -1 err 10022
+10g async select, window 1234h, FD_READ: ret -1 err 10022
+10g async select, a destroyed window, no events: ret -1 err 10022
+10g async select, a destroyed window, FD_READ: ret -1 err 10022
+10g WSOCK32 async select, window 0, no events: ret -1 err 10022
+10h first async select: 1 messages
+10h second async select: 1 messages
+10i 1 messages
+10i enum: ret 0 events 00000001
+10i enum: iErrorCode[0] 0
+10i after the enum: 0 messages
+10j 1 messages
+10j enum after an async FD_WRITE: ret 0 events 00000002
+10j enum after an async FD_WRITE: iErrorCode[1] 0
+10j enum, event FD_WRITE then async FD_WRITE: ret 0 events 00000002
+10j enum, event FD_WRITE then async FD_WRITE: iErrorCode[1] 0
+10k 1 messages
+== 11 follow-ups of the third pass
+11a enum: ret 0 events 00000001
+11a enum: iErrorCode[0] 0
+11a the same select after the enum: not set
+11a events 0 in place of the enum: set
+11a async 1 messages
+11a async enum: ret 0 events 00000001
+11a async enum: iErrorCode[0] 0
+11a async select after the enum: 0 messages
+11b 1 messages
+11b enum: ret 0 events 00000002
+11b enum: iErrorCode[1] 0
+11b event select write after the enum: not set
+11b enum after: ret 0 events 00000000
+11b async enum: ret 0 events 00000002
+11b async enum: iErrorCode[1] 0
+11b async select write after the enum: 0 messages
+11c read again, event reset: set
+11c write again, event reset: set
+11d async select of 0, the window destroyed: ret -1 err 10022
+11d FIONBIO 0 after it: ret -1 err 10022
+11d async select of 0, window 0, over a live one: ret -1 err 10022
+11d after a datagram: 1 messages
+11d FIONBIO 0 after it: ret -1 err 10022
+11e WSOCK32, window 1234h, no events: ret -1 err 10022
+11e WSOCK32, window 1234h, FD_READ: ret -1 err 10022
+11e WSOCK32, a destroyed window, no events: ret -1 err 10022
+11e WSOCK32, a destroyed window, FD_READ: ret -1 err 10022
+11f 1 messages
+11f enum: ret 0 events 00000001
+11f enum: iErrorCode[0] 0
+11f event select write after: set
+== 12 follow-ups of the fourth pass
+12a read after events 0, one datagram: set
+12a enum: ret 0 events 00000001
+12a enum: iErrorCode[0] 0
+12b write after a select of read: set
+12b enum: ret 0 events 00000002
+12b enum: iErrorCode[1] 0
+12c write after events 0: set
+12c enum: ret 0 events 00000002
+12c enum: iErrorCode[1] 0
+12d enum under events 0: ret 0 events 00000000
+12d read after it: set
+12d enum after: ret 0 events 00000001
+12d enum after: iErrorCode[0] 0
+12d enum under write: ret 0 events 00000002
+12d enum under write: iErrorCode[1] 0
+12d read after the enum under write: set
+12d enum after it: ret 0 events 00000001
+12d enum after it: iErrorCode[0] 0
+12e 1 messages
+12e recv, one left: ret 4 err 0
+12e async select read again: 1 messages
+done
