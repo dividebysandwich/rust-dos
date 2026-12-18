@@ -1,0 +1,53 @@
+{
+  "cycles": 100000,
+  "start_time": "1996-06-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "empty",
+      "how": "copy"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "win98se": {
+      "window": "none",
+      "toadforce_gl": false,
+      "answers": {},
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ]
+    }
+  },
+  "stops": [
+    {
+      "ms": 5000,
+      "shot": "welcome",
+      "input": [
+        {
+          "type": "key",
+          "key": "x"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "e76f074328c718bc2987621e",
+          "label": "exit-dialog",
+          "timeout_ms": 15000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "exit-dialog",
+        "ms": 0,
+        "limit_ms": 20000
+      },
+      "shot": "exit-dialog"
+    }
+  ]
+}
