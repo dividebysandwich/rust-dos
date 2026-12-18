@@ -94,9 +94,12 @@ rust-dos-lock shared --name guest-probe-wintrust -- \
 
 - The digest leaves out a cabinet's first reserved field and its
   header's reserve area, and a program's checksum: changing those keeps
-  the file trusted. It covers iCabinet, cbCFHeader, the PE header, and
-  bytes after the signature: changing or adding those gives
-  TRUST_E_BAD_DIGEST.
+  the file trusted. It covers iCabinet, the PE header, and bytes after
+  the signature: changing or adding those gives TRUST_E_BAD_DIGEST. A
+  changed cbCFHeader (24h) moves where the rest of the cabinet starts,
+  so its failure doesn't show whether the digest covers it; the
+  redistributable's signed cabinets match their digests only with it
+  left out.
 - The content decides the form, not the name: the signed cabinet named
   `.DAT` is trusted, and text named `.CAB` fails with
   TRUST_E_SUBJECT_FORM_UNKNOWN, as do a DOS program's header without a
