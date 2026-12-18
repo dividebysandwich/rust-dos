@@ -1190,8 +1190,9 @@ fn map_as_data(
 
 /// LoadLibraryEx of the built-in DLL `index`, the file `file`, with
 /// LOAD_LIBRARY_AS_DATAFILE, while it isn't in the process: its file in
-/// the system directory (`stubs::file`), mapped as data, as Windows maps
-/// a DLL loaded that way, with no imports and no entry point
+/// the system directory, the drive's own if it has one and else the one
+/// the built-in Windows shows there (`stubs::file`), mapped as data, as
+/// Windows maps a DLL loaded that way, with no imports and no entry point
 /// (fixtures/probe-system-imports, the `data` step: QUARTZ.DLL brings
 /// nothing, and GetModuleHandle doesn't find it). It goes elsewhere than
 /// the built-in DLL's base, which a later plain load takes. One mapped as
@@ -1216,7 +1217,10 @@ fn builtin_as_data(
         }
         return Ok(m.base);
     }
-    let bytes = stubs::file(index, super::version::shown(&l.bus.win32));
+    let bytes = match read_file(l.bus, &path) {
+        Some(bytes) => bytes,
+        None => stubs::file(index, super::version::shown(&l.bus.win32)).into(),
+    };
     let image = pe::Image::load(&bytes).map_err(|e| LoadError {
         code: ERROR_BAD_FORMAT,
         message: format!("{} can't be loaded: {}.", file, e),
