@@ -395,6 +395,92 @@ static void t7(void)
     CloseHandle(e);
 }
 
+/* ---- 8: switching between WSAAsyncSelect and WSAEventSelect, and
+   events 0 ---- */
+
+static void t8(void)
+{
+    u_short p1, p2, p3, p4;
+    SOCKET a = bound(&p1), b = bound(&p2), c = bound(&p3), d = bound(&p4), s = udp();
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    HANDLE m = CreateMutexA(0, FALSE, 0);
+    HWND w = CreateWindowExA(0, "STATIC", "wsevsel8", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+    /* a: a cancelled async select first, a datagram queued. */
+    T(WSAAsyncSelect(a, w, WM_USER + 2, 0));
+    R("8a async select 0");
+    send_to(s, p1, 4);
+    Sleep(200);
+    T(WSAEventSelect(a, e, FD_READ | FD_WRITE));
+    R("8a event select read and write");
+    P("8a event: %s, %d messages", state(e, 0), pumped(w, WM_USER + 2));
+    show_enum("8a enum", a, e);
+    /* b: FD_WRITE given by an event select, then an async select. */
+    T(WSAEventSelect(b, e, FD_WRITE));
+    R("8b event select write");
+    show_enum("8b enum", b, e);
+    T(WSAAsyncSelect(b, w, WM_USER + 3, FD_WRITE));
+    R("8b async select write");
+    Sleep(200);
+    P("8b %d messages", pumped(w, WM_USER + 3));
+    T(WSAEventSelect(b, e, FD_WRITE));
+    R("8b event select write again");
+    P("8b event: %s", state(e, 0));
+    show_enum("8b enum", b, e);
+    /* c: FD_WRITE after events 0. */
+    T(WSAEventSelect(c, e, FD_WRITE));
+    show_enum("8c enum", c, e);
+    T(WSAEventSelect(c, e, 0));
+    T(WSAEventSelect(c, e, FD_WRITE));
+    R("8c write after events 0");
+    P("8c event: %s", state(e, 0));
+    show_enum("8c enum", c, e);
+    /* d: the record through an async select, with no datagram after. */
+    T(WSAEventSelect(d, e, FD_READ));
+    send_to(s, p4, 4);
+    Sleep(200);
+    T(WSAAsyncSelect(d, w, WM_USER + 4, 0));
+    R("8d async select 0 with FD_READ recorded");
+    show_enum("8d enum", d, e);
+    /* f: WSAAsyncSelect twice, with FD_WRITE given and a datagram that
+       had its FD_READ. */
+    {
+        u_short p6;
+        SOCKET f = bound(&p6);
+        T(WSAAsyncSelect(f, w, WM_USER + 5, FD_READ | FD_WRITE));
+        R("8f async select read and write");
+        send_to(s, p6, 4);
+        Sleep(200);
+        P("8f %d messages", pumped(w, WM_USER + 5));
+        T(WSAAsyncSelect(f, w, WM_USER + 5, FD_READ | FD_WRITE));
+        R("8f async select again");
+        Sleep(200);
+        P("8f %d messages", pumped(w, WM_USER + 5));
+        T(WSAEventSelect(f, e, FD_READ));
+        R("8f event select read");
+        P("8f event: %s", state(e, 0));
+        show_enum("8f enum after the event select", f, 0);
+        send_to(s, p6, 5);
+        Sleep(200);
+        T(WSAAsyncSelect(f, w, WM_USER + 5, FD_READ));
+        R("8f async select read, after a datagram recorded FD_READ");
+        show_enum("8f enum", f, e);
+        closesocket(f);
+    }
+    /* events 0 with a mutex, and with a closed handle value. */
+    T(WSAEventSelect(d, m, 0));
+    R("8e events 0, a mutex");
+    T(WSAEventSelect(d, (HANDLE)0x1234, 0));
+    R("8e events 0, handle 0x1234");
+    closesocket(a);
+    closesocket(b);
+    closesocket(c);
+    closesocket(d);
+    closesocket(s);
+    DestroyWindow(w);
+    CloseHandle(e);
+    CloseHandle(m);
+}
+
 /* ---- running the sections ---- */
 
 typedef void (*section_t)(void);
@@ -450,6 +536,7 @@ void start(void)
     run("5 cancelling and another event", t5, 20000);
     run("6 WSAAsyncSelect", t6, 20000);
     run("7 the event, and datagrams already queued", t7, 20000);
+    run("8 switching, and events 0", t8, 20000);
     P("done");
     CloseHandle(logf);
     ExitProcess(0);

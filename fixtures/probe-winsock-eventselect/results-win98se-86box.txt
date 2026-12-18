@@ -122,4 +122,39 @@ main WSAStartup(0202): ret 0 err 0
 7e after another datagram: set
 7e enum: ret 0 events 00000001
 7e enum: iErrorCode[0] 0
+== 8 switching, and events 0
+8a async select 0: ret 0 err 0
+8a event select read and write: ret 0 err 0
+8a event: set, 0 messages
+8a enum: ret 0 events 00000003
+8a enum: iErrorCode[0] 0
+8a enum: iErrorCode[1] 0
+8b event select write: ret 0 err 0
+8b enum: ret 0 events 00000002
+8b enum: iErrorCode[1] 0
+8b async select write: ret 0 err 0
+8b 0 messages
+8b event select write again: ret 0 err 0
+8b event: not set
+8b enum: ret 0 events 00000000
+8c enum: ret 0 events 00000002
+8c enum: iErrorCode[1] 0
+8c write after events 0: ret 0 err 0
+8c event: not set
+8c enum: ret 0 events 00000000
+8d async select 0 with FD_READ recorded: ret 0 err 0
+8d enum: ret 0 events 00000000
+8f async select read and write: ret 0 err 0
+8f 2 messages
+8f async select again: ret 0 err 0
+8f 2 messages
+8f event select read: ret 0 err 0
+8f event: set
+8f enum after the event select: ret 0 events 00000001
+8f enum after the event select: iErrorCode[0] 0
+8f async select read, after a datagram recorded FD_READ: ret 0 err 0
+8f enum: ret 0 events 00000001
+8f enum: iErrorCode[0] 0
+8e events 0, a mutex: ret 0 err 6
+8e events 0, handle 0x1234: ret 0 err 6
 done
