@@ -664,6 +664,7 @@ TlsFreeInternal
 ThunkInitLS
 CreatePipe
 GetConsoleTitleA
+EnumCalendarInfoA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

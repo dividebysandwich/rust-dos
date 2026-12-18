@@ -14,7 +14,8 @@
 //! and are made on the drive when a file or directory is made in them.
 //! So does a directory shown on its own, with system files or none,
 //! C:\WINDOWS\FONTS, which every Windows has and setups copy their
-//! fonts into.
+//! fonts into. A directory of the drive with a long name can have system
+//! files too, as C:\Program Files\Accessories has WordPad.
 
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +32,10 @@ pub(super) struct SystemFiles {
     /// (`show_system_dir`), named as in `dirs`: taking their files away
     /// leaves them shown.
     own_dirs: BTreeSet<String>,
+    /// The long name in capitals of a directory of `dirs` that has one,
+    /// with the DOS name it has there (`set_long_system_files`):
+    /// "C:\PROGRAM FILES\ACCESSORIES" and "C:\PROGRA~1\ACCESS~1".
+    long_dir: Option<(String, String)>,
     /// Programs that DOS's EXEC and the shell find by their full paths in
     /// capitals while no directory shows them (`set_exec_programs`).
     exec_programs: BTreeMap<String, Bytes>,
@@ -45,6 +50,26 @@ impl SystemFiles {
                 .dirs
                 .keys()
                 .any(|dir| dir == path || dir.starts_with(&format!("{}\\", path)))
+    }
+
+    /// `path`, fully qualified in capitals, in the DOS names `dirs` has:
+    /// each folder that it gives by the long name of `long_dir` by its DOS
+    /// name, so "C:\PROGRAM FILES\ACCESS~1\A.TXT" is
+    /// "C:\PROGRA~1\ACCESS~1\A.TXT".
+    fn in_dos_names(&self, path: String) -> String {
+        let Some((long, short)) = &self.long_dir else {
+            return path;
+        };
+        let mut names: Vec<&str> = path.split('\\').collect();
+        let known = long.split('\\').zip(short.split('\\'));
+        for (name, (long, short)) in names.iter_mut().zip(known) {
+            if *name == long {
+                *name = short;
+            } else if *name != short {
+                break;
+            }
+        }
+        names.join("\\")
     }
 }
 
@@ -105,6 +130,42 @@ impl DiskController {
         self.host_dirs.forget();
     }
 
+    /// `set_system_files` for a directory of the drive whose path `dir`
+    /// has long names, "C:\Program Files\Accessories": its files show by
+    /// those names and by the DOS names the drive gives them. Where the
+    /// drive doesn't have the directory, none show. There is one such
+    /// directory at a time, and this takes the files of the one before
+    /// away.
+    pub fn set_long_system_files(&mut self, dir: &str, files: Vec<(String, Bytes)>) {
+        if let Some((_, before)) = self.system_files.long_dir.take() {
+            self.set_system_files(&before, Vec::new());
+        }
+        if files.is_empty() {
+            return;
+        }
+        let Some(short) = self.dos_names_of(dir) else {
+            return;
+        };
+        self.set_system_files(&short, files);
+        self.system_files.long_dir = Some((dir.to_ascii_uppercase(), short));
+    }
+
+    /// The path in capitals of the directory `dir`, fully qualified and
+    /// given by its long names, in the DOS names the drive has for them.
+    /// None when the drive doesn't have it.
+    fn dos_names_of(&self, dir: &str) -> Option<String> {
+        let (drive, rest) = dir.split_once('\\')?;
+        let mut path = drive.to_ascii_uppercase();
+        for name in rest.split('\\') {
+            let names = self.long_names(&format!("{path}\\"))?;
+            let (_, short) = names
+                .iter()
+                .find(|(long, _)| long.eq_ignore_ascii_case(name))?;
+            path = format!("{path}\\{}", short.to_ascii_uppercase());
+        }
+        self.real_is_directory(&path).then_some(path)
+    }
+
     /// Programs (full path, contents) that DOS's EXEC and the shell's
     /// search find and nothing else does: no directory lists them, and
     /// opening one fails as for a file that isn't there. In place of those
@@ -163,6 +224,7 @@ impl DiskController {
         let Some(path) = self.qualify_path(dos_path) else {
             return false;
         };
+        let path = self.system_files.in_dos_names(path);
         self.system_files
             .leads_to_files(path.trim_end_matches('\\'))
     }
@@ -174,7 +236,7 @@ impl DiskController {
         if shown.dirs.is_empty() {
             return None;
         }
-        let path = self.qualify_path(dos_path)?;
+        let path = shown.in_dos_names(self.qualify_path(dos_path)?);
         let path = path.trim_end_matches('\\');
         let found = if let Some((dir, name)) = split(path)
             && let Some(data) = shown.dirs.get(dir).and_then(|files| files.get(name))
@@ -296,6 +358,7 @@ impl DiskController {
         let Some(dir) = self.qualify_directory(spec) else {
             return listed;
         };
+        let dir = shown.in_dos_names(dir);
         let dir = dir.trim_end_matches('\\');
         let pattern = spec.rsplit(['\\', '/', ':']).next().unwrap_or("");
         let files = shown.dirs.get(dir);

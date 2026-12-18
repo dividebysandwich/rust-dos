@@ -1071,6 +1071,21 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
             (capture, HTCLIENT)
         } else {
             if message != WM_MOUSEMOVE && takes_no_clicks(state, hwnd) {
+                // Built-in shell restore: without an Explorer taskbar,
+                // double-clicking a minimized disabled top-level window
+                // that has an enabled owned popup (such as a modal
+                // dialog hidden when the owner minimized) restores the
+                // owner and reveals its dialog (#4293).
+                if message == WM_LBUTTONDOWN
+                    && state.window(hwnd).is_some_and(|w| {
+                        !window::is_child_style(w.style)
+                            && w.style & (WS_VISIBLE | WS_DISABLED | WS_MINIMIZE)
+                                == WS_VISIBLE | WS_DISABLED | WS_MINIMIZE
+                    })
+                    && has_enabled_owned_popup(state, hwnd)
+                {
+                    restore_minimized_disabled_click(cpu, hwnd, time, x, y);
+                }
                 return;
             }
             (hwnd, hit_test(state, hwnd, x, y))
@@ -1490,11 +1505,24 @@ const WA_CLICKACTIVE: u32 = 2;
 /// What a queue has to do when its thread next looks for messages
 /// (`message::Queue::activation`): activate a window, as the foreground
 /// came to the queue (`EV_ACTIVATE`) or in the foreground queue
-/// (`EV_SELECT`); or deactivate, as the foreground went to another
-/// queue (`EV_DEACTIVATE`).
+/// (`EV_SELECT`); deactivate, as the foreground went to another queue
+/// (`EV_DEACTIVATE`); or restore a minimized disabled owner when the
+/// user double-clicks its desktop bar (`EV_RESTORE`).
 const EV_ACTIVATE: u32 = 1;
 const EV_SELECT: u32 = 2;
 const EV_DEACTIVATE: u32 = 3;
+const EV_RESTORE: u32 = 4;
+/// The foreground came back to the queue after a DOS program that took
+/// it (`dos_program_ended`): its window is activated, and then restored
+/// if it is minimized (`EV_TASKBAR_RESTORE`).
+const EV_RETURN: u32 = 5;
+const EV_TASKBAR_RESTORE: u32 = 6;
+/// The DOS program ended before the queue took its deactivation, as its
+/// thread didn't look for messages meanwhile: the queue is deactivated
+/// first (`EV_LATE_DEACTIVATE`), and then has the foreground back
+/// (`EV_LATE_RETURN`, as `EV_RETURN`).
+const EV_LATE_DEACTIVATE: u32 = 7;
+const EV_LATE_RETURN: u32 = 8;
 
 /// The input queue the tasks of the Win16 process share.
 const WIN16_QUEUE: u32 = u32::MAX;
@@ -1812,6 +1840,95 @@ fn post_activation(cpu: &mut Cpu, queue: u32, kind: u32, hwnd: u32, other: u32) 
     crate::win32::thread::wake(cpu);
 }
 
+/// A Windows program started a DOS program, which takes the foreground,
+/// as its window does on Windows 98 SE: the queue in the foreground
+/// loses it (`EV_DEACTIVATE`), and a full-screen DirectDraw or Direct3D
+/// 8 program there gives the screen back to the desktop's mode and is
+/// minimized (`ddraw::directdraw::app_step`;
+/// fixtures/probe-dos-child-suspended, `dosscr.c`). WM_ACTIVATEAPP's
+/// lParam is 0 here, where Windows 98 SE gives the DOS program's thread.
+/// The queue and its active window, which `dos_program_ended` gives the
+/// foreground back to, or zeros if no queue had it.
+pub fn dos_program_starts(cpu: &mut Cpu) -> (u32, u32) {
+    let state = user(cpu);
+    let from = state.input.foreground;
+    if from == 0 {
+        return (0, 0);
+    }
+    let active = state.activation(from).active;
+    state.input.foreground = 0;
+    post_activation(cpu, from, EV_DEACTIVATE, 0, 0);
+    (from, active)
+}
+
+/// The DOS program that took the foreground from the queue `queue`
+/// (`dos_program_starts`) ended: unless another took the foreground
+/// meanwhile, the queue has it again and `hwnd` is activated, minimized
+/// if it was. The activation sends WM_ACTIVATEAPP, as Windows 98 SE does
+/// to a window that isn't minimized; DirectDraw keeps it from a
+/// minimized program that gave up the screen (`ddraw::directdraw`), which
+/// on Windows 98 SE gets none. If the queue's thread hasn't taken its
+/// deactivation yet, as it didn't look for messages while the program
+/// ran, it takes it first: a program that waits for the DOS program
+/// gets the messages of both when it looks again, in their order.
+pub fn dos_program_ended(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
+    let state = user(cpu);
+    if queue == 0 || state.input.foreground != 0 || !state.is_window(hwnd) {
+        return;
+    }
+    let untaken = state
+        .queues
+        .iter()
+        .any(|q| q.activation[0] == EV_DEACTIVATE && q.activation[3] == queue);
+    if untaken {
+        post_activation(cpu, queue, EV_LATE_DEACTIVATE, hwnd, 0);
+        return;
+    }
+    state.input.foreground = queue;
+    post_activation(cpu, queue, EV_RETURN, hwnd, 0);
+}
+
+/// `dos_program_starts` is undone, as the service that started the DOS
+/// program runs again: a deactivation that the queue `queue` hasn't taken
+/// yet goes, and the queue has the foreground again without a message.
+/// One it took is answered as at the program's end.
+pub fn dos_program_undone(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
+    let state = user(cpu);
+    if queue == 0 || state.input.foreground != 0 {
+        return;
+    }
+    let untaken = state
+        .queues
+        .iter()
+        .any(|q| q.activation[0] == EV_DEACTIVATE && q.activation[3] == queue);
+    if !untaken {
+        return dos_program_ended(cpu, (queue, hwnd));
+    }
+    cancel_activation(state, queue);
+    state.input.foreground = queue;
+    crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+}
+
+/// The one step after a DOS program that Windows 98 SE leaves to the
+/// player: a window that the DOS program had minimized
+/// (`dos_program_starts`) stays minimized there when the program ends,
+/// until the player restores it from the taskbar. The built-in Windows
+/// has no taskbar, so it restores the window itself, with
+/// ShowWindow(SW_RESTORE). A taskbar would take the place of this.
+/// DirectDraw then sets the program's mode again, as on Windows 98 SE
+/// (`ddraw::directdraw::app_step`).
+fn taskbar_restore(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
+    let state = user(cpu);
+    let minimized = state.window(hwnd).is_some_and(|w| w.style & WS_MINIMIZE != 0);
+    if !minimized {
+        let queue = state.window_queue(hwnd);
+        crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+        return None;
+    }
+    let args = [hwnd, window::SW_RESTORE];
+    Some(Next::call(address_of(cpu, "ShowWindow"), &args, step))
+}
+
 /// What the queue `queue` was still to do about the foreground isn't
 /// done: its thread does it now, or it has gone stale.
 fn cancel_activation(state: &mut State, queue: u32) {
@@ -1837,11 +1954,44 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
             let args = [hwnd, flags, other];
             Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
         }
+        EV_RETURN if foreground && state.is_window(hwnd) => {
+            // The restore comes when the thread next looks for messages,
+            // once the activation is done.
+            state.queue_mut(tid).activation = [EV_TASKBAR_RESTORE, hwnd, 0, queue];
+            let args = [hwnd, F_SWITCHED, other];
+            Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
+        }
+        EV_TASKBAR_RESTORE if foreground => taskbar_restore(cpu, hwnd, step),
+        // Another queue may have taken the foreground meanwhile; the
+        // deactivation comes all the same, and the return only if none did.
+        EV_LATE_DEACTIVATE if state.input.foreground != queue => {
+            state.queue_mut(tid).activation = [EV_LATE_RETURN, hwnd, 0, queue];
+            Some(Next::call(address_of(cpu, "DeactivateQueue"), &[0], step))
+        }
+        EV_LATE_RETURN if state.input.foreground == 0 && state.is_window(hwnd) => {
+            state.input.foreground = queue;
+            state.queue_mut(tid).activation = [EV_TASKBAR_RESTORE, hwnd, 0, queue];
+            let args = [hwnd, F_SWITCHED, other];
+            Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
+        }
         EV_DEACTIVATE if !foreground => Some(Next::call(
             address_of(cpu, "DeactivateQueue"),
             &[other],
             step,
         )),
+        EV_RESTORE
+            if state.window(hwnd).is_some_and(|w| {
+                !window::is_child_style(w.style)
+                    && w.style & (WS_VISIBLE | WS_DISABLED | WS_MINIMIZE)
+                        == WS_VISIBLE | WS_DISABLED | WS_MINIMIZE
+            }) && has_enabled_owned_popup(state, hwnd) =>
+        {
+            Some(Next::call(
+                address_of(cpu, "ShowWindow"),
+                &[hwnd, window::SW_RESTORE],
+                step,
+            ))
+        }
         _ => None,
     }
 }
@@ -2187,9 +2337,14 @@ fn activation_changes(from: u32, queue: u32, hwnd: u32, previous: u32, flags: u3
 }
 
 fn iconic(state: &State, hwnd: u32) -> u32 {
-    state
+    if state
         .window(hwnd)
-        .is_some_and(|w| w.style & WS_MINIMIZE != 0) as u32
+        .is_some_and(|w| w.style & WS_MINIMIZE != 0)
+    {
+        0x20
+    } else {
+        0
+    }
 }
 
 /// An activation message for `hwnd`: sent, or to another thread's window
@@ -2302,7 +2457,8 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return Next::Done(previous);
                 }
                 if previous != hwnd && user(cpu).is_window(previous) {
-                    return activate_send(cpu, previous, WM_NCACTIVATE, FALSE, hwnd, 1);
+                    let wp = FALSE | iconic(user(cpu), previous) << 16;
+                    return activate_send(cpu, previous, WM_NCACTIVATE, wp, hwnd, 1);
                 }
                 t.step = 2;
             }
@@ -2320,6 +2476,24 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return Next::Done(previous);
                 }
                 state.activation_mut(queue).active = hwnd;
+                if hwnd != 0 {
+                    // Track the most recently activated popup on the
+                    // root owner for GetLastActivePopup
+                    // (fixtures/probe-min-disabled, P2b/P3c/E3a/E3c).
+                    let mut root = hwnd;
+                    let mut depth = 0;
+                    while depth < 32 {
+                        let next = state.window(root).map_or(0, |w| w.owner);
+                        if next == 0 {
+                            break;
+                        }
+                        root = next;
+                        depth += 1;
+                    }
+                    if let Some(w) = state.window_mut(root) {
+                        w.last_popup = hwnd;
+                    }
+                }
                 // In the foreground the window comes to the top.
                 let first = state.top_levels().into_iter().find(|&h| {
                     state
@@ -2397,7 +2571,8 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let state = user(cpu);
                 if state.is_window(hwnd) {
                     let foreground = (state.input.foreground == queue) as u32;
-                    return activate_send(cpu, hwnd, WM_NCACTIVATE, foreground, previous, 6);
+                    let wp = foreground | iconic(state, hwnd) << 16;
+                    return activate_send(cpu, hwnd, WM_NCACTIVATE, wp, previous, 6);
                 }
                 t.step = 7;
             }
@@ -2462,7 +2637,8 @@ fn deactivate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let active = state.activation(queue).active;
                 t.set(D_ACTIVE, active);
                 if state.is_window(active) {
-                    return activate_send(cpu, active, WM_NCACTIVATE, FALSE, 0, 1);
+                    let wp = FALSE | iconic(state, active) << 16;
+                    return activate_send(cpu, active, WM_NCACTIVATE, wp, 0, 1);
                 }
                 t.step = 2;
             }
@@ -2653,6 +2829,67 @@ fn can_activate(state: &State, h: u32) -> bool {
     })
 }
 
+/// Same as `can_activate`, allowing minimized windows (including tool
+/// windows) as a fallback when no non-minimized window can be activated,
+/// or when activating a destroyed popup's minimized owner
+/// (fixtures/probe-min-disabled, P2a/E2a/E2b/E2c).
+fn can_activate_minimized(state: &State, h: u32) -> bool {
+    state.window(h).is_some_and(|w| {
+        w.style & (WS_VISIBLE | WS_DISABLED) == WS_VISIBLE && !window::is_child_style(w.style)
+    })
+}
+
+/// Whether `owner` has a top-level owned popup that is enabled and either
+/// visible or hidden with its minimized owner.
+fn has_enabled_owned_popup(state: &State, owner: u32) -> bool {
+    state.top_levels().into_iter().any(|h| {
+        if h == owner {
+            return false;
+        }
+        let Some(w) = state.window(h) else {
+            return false;
+        };
+        if w.style & WS_DISABLED != 0
+            || (w.style & WS_VISIBLE == 0 && w.flags & window::HIDDEN_BY_OWNER == 0)
+        {
+            return false;
+        }
+        window::owned_by(state, h, owner)
+    })
+}
+
+/// Handle a left button press on a minimized disabled owner window: on a
+/// double-click, schedule `ShowWindow(hwnd, SW_RESTORE)` on its thread so
+/// the owner and its hidden modal popup can be restored without a taskbar.
+fn restore_minimized_disabled_click(cpu: &mut Cpu, hwnd: u32, time: u32, x: i32, y: i32) {
+    let state = user(cpu);
+    let [last_msg, last_hwnd, last_time, lx, ly] = state.input.last_click;
+    let (lx, ly) = (lx as i32, ly as i32);
+    let near = (x - lx).abs() <= metric(36) / 2 && (y - ly).abs() <= metric(37) / 2;
+    if last_msg == WM_LBUTTONDOWN
+        && last_hwnd == hwnd
+        && time.wrapping_sub(last_time) <= DOUBLE_CLICK_MS
+        && near
+    {
+        state.input.last_click = [0; 5];
+        let pid = state.window(hwnd).map_or(0, |w| w.pid);
+        if pid != 0 {
+            state.input.last_input = pid;
+        }
+        let queue = state.window_queue(hwnd);
+        // Do not overwrite a pending EV_DEACTIVATE on the target queue.
+        if !state
+            .queues
+            .iter()
+            .any(|q| q.activation[0] == EV_DEACTIVATE && q.activation[3] == queue)
+        {
+            post_activation(cpu, queue, EV_RESTORE, hwnd, 0);
+        }
+    } else {
+        state.input.last_click = [WM_LBUTTONDOWN, hwnd, time, x as u32, y as u32];
+    }
+}
+
 /// ActivateOtherWindow(hwnd): `hwnd`, the running thread's active
 /// window, is going away. Its owner, or the first other top-level window
 /// that can be, becomes active. In the foreground that may be another
@@ -2683,15 +2920,19 @@ pub fn other_window(cpu: &Cpu, hwnd: u32) -> u32 {
     let usable = |h: u32| {
         h != hwnd && can_activate(state, h) && (foreground || state.window_queue(h) == queue)
     };
+    let usable_min = |h: u32| {
+        h != hwnd
+            && can_activate_minimized(state, h)
+            && (foreground || state.window_queue(h) == queue)
+    };
     let owner = state.window(hwnd).map_or(0, |w| w.owner);
-    if owner != 0 && usable(owner) {
+    let tops = state.top_levels();
+    if owner != 0 && usable_min(owner) {
         owner
+    } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
+        h
     } else {
-        state
-            .top_levels()
-            .into_iter()
-            .find(|&h| usable(h))
-            .unwrap_or(0)
+        tops.iter().copied().find(|&h| usable_min(h)).unwrap_or(0)
     }
 }
 
@@ -2708,12 +2949,16 @@ pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
         return;
     }
     let usable = |h: u32| h != hwnd && can_activate(state, h) && state.window_queue(h) == queue;
+    let usable_min =
+        |h: u32| h != hwnd && can_activate_minimized(state, h) && state.window_queue(h) == queue;
     let owner = state.window(hwnd).map_or(0, |w| w.owner);
-    let next = if usable(owner) {
+    let tops = state.top_levels();
+    let next = if usable_min(owner) {
         owner
+    } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
+        h
     } else {
-        let next = state.top_levels().into_iter().find(|&h| usable(h));
-        next.unwrap_or(0)
+        tops.iter().copied().find(|&h| usable_min(h)).unwrap_or(0)
     };
     if next != 0 {
         post_activation(cpu, queue, EV_SELECT, next, 0);
@@ -2726,10 +2971,16 @@ pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
 /// foreground, as Windows activates the next window.
 pub fn foreground_gone(cpu: &mut Cpu) {
     let state = user(cpu);
-    let next = state
-        .top_levels()
-        .into_iter()
-        .find(|&h| can_activate(state, h));
+    let tops = state.top_levels();
+    let next = tops
+        .iter()
+        .copied()
+        .find(|&h| can_activate(state, h))
+        .or_else(|| {
+            tops.iter()
+                .copied()
+                .find(|&h| can_activate_minimized(state, h))
+        });
     let Some(next) = next else {
         return;
     };

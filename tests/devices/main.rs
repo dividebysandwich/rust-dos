@@ -7,6 +7,8 @@
 
 #[path = "../common/cdimage/mod.rs"]
 mod cdimage;
+#[path = "../common/tempdir/mod.rs"]
+mod tempdir;
 
 mod adlib_gold_tests;
 mod ata_tests;

@@ -28,6 +28,7 @@ pub(crate) use profile::{profile_text_value, profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
 pub(crate) use sync::{past_trap, run_apcs};
+mod system_messages;
 mod text;
 mod threads;
 pub(crate) mod time;
@@ -1058,6 +1059,7 @@ static APIS: &[Api] = &[
     stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
     stdcall("CreatePipe", 197, 4, pipe::create),
     stdcall("GetConsoleTitleA", 340, 2, console::get_console_title),
+    stdcall("EnumCalendarInfoA", 226, 4, locale::enum_calendar_info_a),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

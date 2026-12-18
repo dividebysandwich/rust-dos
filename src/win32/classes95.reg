@@ -5,9 +5,9 @@ REGEDIT4
 ; probe-file-dialog-defext lists them ("class" lines). The file dialogs
 ; keep a typed extension that has a key here. Only the extension keys
 ; are here: the types they name (ProgIDs such as Paint.Picture, with
-; their names, DefaultIcon and verbs) aren't, apart from those in the
-; seed of registry.rs, so a program that opens one gets
-; ERROR_FILE_NOT_FOUND where Windows has it (#4048).
+; their names, DefaultIcon and verbs) aren't, apart from those in
+; document_types.reg and the seed of registry.rs, so a program that
+; opens one gets ERROR_FILE_NOT_FOUND where Windows has it (#4048).
 
 [HKEY_LOCAL_MACHINE\Software\Classes\.icc]
 @="icmfile"
@@ -415,3 +415,15 @@ REGEDIT4
 
 [HKEY_LOCAL_MACHINE\Software\Classes\.IVF]
 @="IVFfile"
+
+; The icons of the types Notepad opens (fixtures/probe-document-classes);
+; the rest of them is in document_types.reg.
+
+[HKEY_LOCAL_MACHINE\Software\Classes\txtfile\DefaultIcon]
+@="C:\\WINDOWS\\SYSTEM\\shell32.dll,-152"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inifile\DefaultIcon]
+@="C:\\WINDOWS\\SYSTEM\\shell32.dll,-151"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inffile\DefaultIcon]
+@="C:\\WINDOWS\\SYSTEM\\shell32.dll,-151"

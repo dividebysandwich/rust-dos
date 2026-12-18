@@ -290,6 +290,11 @@ pub(super) fn terminate_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// TerminateProcess(handle, code): the process ends.
 pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(Kind::Process { id, exit_code: None }) = object::kind_of(cpu, args[0])
+        && crate::win32::dosvm::terminate_waiting(cpu, id, args[1])
+    {
+        return Some(TRUE);
+    }
     let Some(p) = process_of(cpu, args[0]) else {
         // A process that ended already ends again without fuss.
         if exit_code_of(cpu, args[0], true).is_some() {
@@ -308,6 +313,9 @@ pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// SuspendThread(handle): its count before. A thread that suspends
 /// itself stops here; one that ended gives -1 with ERROR_ACCESS_DENIED.
 pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(count) = dos_thread(cpu, args[0], 1) {
+        return Some(count);
+    }
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
     };
@@ -335,6 +343,9 @@ pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// suspended itself again before it resumes it for the next block
 /// (#2783).
 pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(count) = dos_thread(cpu, args[0], -1) {
+        return Some(count);
+    }
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
     };
@@ -352,6 +363,15 @@ pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     Some(before)
+}
+
+/// SuspendThread (`by` 1) or ResumeThread (-1) of the thread of a DOS
+/// program a Windows program started (`dosvm::suspend`).
+fn dos_thread(cpu: &mut Cpu, handle: u32, by: i32) -> Option<u32> {
+    let Some(Kind::Thread { id, exit_code: None }) = object::kind_of(cpu, handle) else {
+        return None;
+    };
+    crate::win32::dosvm::suspend(&mut cpu.bus.win32, id, by)
 }
 
 pub(super) fn get_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

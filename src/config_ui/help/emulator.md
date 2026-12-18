@@ -391,6 +391,25 @@ from a disk image instead.
 
 A change takes effect at the DOS prompt.
 
+# Windows version {#win32-version}
+
+The version of Windows the built-in Windows says it is: **95** (the
+default), **98** or **98 SE**. Most games and setups were tested under
+**98 SE**. Under 95 a program that needs a function Windows 98 added
+doesn't start, and its message names this setting. Set it in the
+game's profile to keep it for that game. A change takes effect for the
+next Windows program that starts when none runs.
+
+# Windows desktop size {#win32-desktop}
+
+The size of the built-in Windows' desktop, as Display Properties sets
+it on Windows. **auto** is 800x600. A game whose window is bigger
+than the desktop shows only its top left part: pick a bigger size. A
+game that fills the screen only in a 640x480 window shows inside a
+black border at 800x600: pick **640x480**. Set it in the game's profile
+to keep it for that game. A change takes effect for the next Windows
+program that starts when none runs.
+
 # Windows color depth {#win32-depth}
 
 The depth of the built-in Windows' desktop. **auto** is the display
@@ -604,6 +623,14 @@ after about 75 seconds, and the disk checks of MicroProse's games. Other
 programs don't change. **off** runs them all as a real PC would. To
 leave out one fix, name it in `game_fixes_off` in the configuration
 file; CONFIGURATION.md lists them.
+
+# Known-good notice {#known-good-notice}
+
+A game can come with a metadata file that says someone validated that
+it runs well with the configuration it comes with. When this is **on**
+(the default), a notice says so for a moment as such a game starts,
+with the configuration's revision and author. Turn it **off** to start
+games without the notice.
 
 # Pause in settings window {#pause-in-settings}
 

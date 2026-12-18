@@ -483,6 +483,9 @@ against that DLL's results in `undname_vc6.txt`).
   window, a multi-line edit control with the file's text. Started by
   WinExec or CreateProcessA, it is a process of its own and stays open
   after the program that started it ends, as on Windows 98.
+  `WRITE.EXE`, and `WORDPAD.EXE` in C:\Program Files\Accessories, are the
+  same program with WordPad's window and an RTF reader; the boot makes
+  that folder on C: (`boot.rs`).
   `WINHELP.EXE` and `WINHLP32.EXE` are the same message loop around
   WinHelpMain (`user32/winhelp/program.rs`), which opens the help file
   the command line names in WinHelpA's viewer; closing the viewer ends
@@ -515,7 +518,7 @@ against that DLL's results in `undname_vc6.txt`).
 
 All output goes through the emulated video hardware (`screen.rs`):
 
-- **GDI and windows**: one desktop in a mode of the display adapter: 640x480
+- **GDI and windows**: one desktop in a mode of the display adapter: 800x600
   at 32 bits a pixel on a VESA card, and at 16 on a Banshee or Voodoo3,
   which use the card's own modes, set through its registers as 3dfx's driver
   set them. Windows are drawn into it. The raster fonts are drawn from the
@@ -551,6 +554,22 @@ All output goes through the emulated video hardware (`screen.rs`):
   realized in the foreground or the background, `PC_RESERVED` entries for
   `AnimatePalette`, `SetSystemPaletteUse`, and `WM_PALETTECHANGED` and
   `WM_QUERYNEWPALETTE` for the windows (`gdi32/palette.rs`).
+- **When the desktop is there**: Windows has it from its start. Here a
+  session starts on the DOS screen, and setting the desktop's mode clears
+  that text and the video memory. The first window that shows brings the
+  desktop up, and so do drawing on the screen and a DirectDraw surface in
+  video memory or of the screen (`ddraw/display.rs`, `ensure_mode`). A
+  program for the GUI subsystem that does none of these gets it after one
+  second (`win32::show_desktop_for`), so that a tool that ends by then
+  leaves the prompt's text. It waits while the program, or one started
+  after it, shows a console, which is the DOS screen, or while a DOS
+  program runs, and for a second after that, so that a tool's text stays
+  when the program that ran it ends. A desktop without a window on it
+  also goes when a program gets a console. A console whose program was
+  started with SW_HIDE doesn't count for any of this. Otherwise it goes
+  when the last window and the last such program have gone. It stays
+  while a program has a surface in video memory, which a mode set would
+  clear.
 - **DirectDraw** (`ddraw/`) in exclusive full-screen mode sets the mode
   the game asks for. Surfaces in video memory are in the card's memory,
   which each process that uses DirectDraw has mapped whole, so `Lock`
@@ -944,10 +963,20 @@ real mode it keeps for the real-mode code it calls (`realmode.rs`). A
 DOS program starts there as that process's child. Its start is queued
 by the function that starts it, which returns to its caller as on
 Windows (33 from WinExec, handles of a process and a thread from
-CreateProcessA). When the service trap that called the function is
-done, the system calls DOS's EXEC in real mode from a few bytes in the
-ROM (`INT 21h`, then the trap of the return to the system), keeping the
-caller's context in a real-mode frame of its own kind (`Kind::Exec`).
+CreateProcessA). A Win16 task's program starts when the service trap
+that called the function is done. A Win32 program goes on, and its DOS
+program starts at the first of these:
+
+- no Windows thread can run: they all wait, sleep or have ended, and
+  none is held while a CD drive reads for it (`cd_speed`);
+- a second has passed (`START_DELAY`);
+- the session's last Windows program has ended. The session then ends
+  once the DOS program has.
+
+To start it, the system calls DOS's EXEC in real mode from a few bytes
+in the ROM (`INT 21h`, then the trap of the return to the system),
+keeping the context it goes on in afterwards in a real-mode frame of its
+own kind (`Kind::Exec`).
 The program runs full screen, and the Windows programs wait: their
 threads don't switch while the system waits for real-mode code. When
 the program ends, DOS goes back after the INT 21h, the trap returns to
@@ -956,11 +985,13 @@ are signaled. What Windows 98 keeps apart for each DOS machine is put
 back as it was before the program started: the vector table, DOS's
 current drive and directories, its memory strategy and upper memory
 link, the PICs' masks, the timer's rate, the mouse driver's event
-handler, and the calling thread's FPU and SSE registers. The desktop
-is painted again, and the caller goes on. A program that waits for the
-one it started (WaitForSingleObject, GetExitCodeProcess, GetModuleUsage
-of WinExec's 33, a loop looking for a file the program writes) finds it
-ended, and the files it wrote are on the same drives.
+handler, and the FPU and SSE registers of the thread that ran. The
+desktop is painted again, or the mode DirectDraw or Glide set is set
+again, with DirectDraw's surfaces lost, and the Windows programs go on.
+A Win32 program that waits for the one it started (WaitForSingleObject,
+GetExitCodeProcess, a loop looking for a file the program writes) first
+finds it running and then ended. A Win16 task (GetModuleUsage of
+WinExec's 33) finds it ended. The files it wrote are on the same drives.
 
 Before EXEC, the DOS process's memory block is cut down to what it uses
 (its PSP, its DOS stub and its stack), so the program gets the rest of

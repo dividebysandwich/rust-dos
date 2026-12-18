@@ -582,9 +582,7 @@ fn sibling_below_to_paint(state: &super::State, tid: u32, hwnd: u32) -> Option<u
     if w.ex_style & WS_EX_TRANSPARENT == 0 {
         return None;
     }
-    let siblings = &state.window(w.parent)?.children;
-    let at = siblings.iter().position(|&h| h == hwnd)?;
-    siblings[at + 1..]
+    super::window::siblings_below(state, hwnd)
         .iter()
         .copied()
         .filter(|&h| {
@@ -3264,6 +3262,13 @@ pub fn wait_for_input_idle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, super::ERROR_INVALID_HANDLE);
         return Some(WAIT_FAILED);
     };
+    // A DOS program that hasn't ended: WAIT_TIMEOUT for a timeout of 0,
+    // as on Windows 98 SE (fixtures/probe-dos-child-suspended, cases W
+    // and X). What a longer timeout gives isn't known (#4218): the call
+    // fails at once as for an ended program.
+    if ms == 0 && crate::win32::dosvm::is_process(&mut cpu.bus.win32, id) {
+        return Some(thread::WAIT_TIMEOUT);
+    }
     let processes = &cpu.bus.win32.processes;
     let Some(idle) = processes
         .iter()

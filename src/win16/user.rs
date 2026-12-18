@@ -546,6 +546,9 @@ fn get_active_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// taller (SM_CYCAPTION 20) and a menu bar one pixel lower (SM_CYMENU
 /// 18) than Win32 programs get. Their windows are drawn the same as
 /// Win32 ones, with the client area 42 pixels below the window's top.
+/// SM_CYFULLSCREEN, the work area less a caption, is one less with it:
+/// 432 at 640x480 and 552 at 800x600 on Windows 95 and 98 SE, where a
+/// Win32 program gets 433 and 553 (fixtures/probe-desktop-size).
 fn get_system_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::user32::sysparams;
     let index = args[0];
@@ -553,7 +556,7 @@ fn get_system_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(
         match index {
             SM_CYCAPTION => value.wrapping_add(1),
-            SM_CYMENU => value.wrapping_sub(1),
+            SM_CYMENU | SM_CYFULLSCREEN => value.wrapping_sub(1),
             _ => value,
         } & 0xFFFF,
     )
@@ -561,6 +564,7 @@ fn get_system_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 const SM_CYCAPTION: u32 = 4;
 const SM_CYMENU: u32 = 15;
+const SM_CYFULLSCREEN: u32 = 17;
 
 fn timer_resolution(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1000)
@@ -2359,5 +2363,20 @@ mod tests {
         assert_eq!(get_system_metrics(&mut cpu, &[15]), Some(18), "SM_CYMENU");
         assert_eq!(get_system_metrics(&mut cpu, &[4]), Some(20), "SM_CYCAPTION");
         assert_eq!(get_system_metrics(&mut cpu, &[33]), Some(4), "SM_CYFRAME");
+    }
+
+    /// Windows 95 and 98 SE give a Windows 3.1 program an
+    /// SM_CYFULLSCREEN one less than a Win32 program, its caption being
+    /// one taller (fixtures/probe-desktop-size).
+    #[test]
+    fn windows_3_programs_get_a_full_screen_one_caption_lower() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let win32 = crate::win32::user32::sysparams::get_system_metrics(&mut cpu, &[17]).unwrap();
+        assert_eq!(get_system_metrics(&mut cpu, &[17]), Some(win32 - 1));
+        assert_eq!(
+            get_system_metrics(&mut cpu, &[16]),
+            crate::win32::user32::sysparams::get_system_metrics(&mut cpu, &[16]),
+            "SM_CXFULLSCREEN"
+        );
     }
 }

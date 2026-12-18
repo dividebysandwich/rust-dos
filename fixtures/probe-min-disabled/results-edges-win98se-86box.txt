@@ -1,0 +1,48 @@
+GetVersion=C0000A04
+=== E1a: Bare WS_POPUP minimized, SetWindowTextA & WM_PRINT ===
+  style=B4000000 iconic=1
+  wr=(3000,3000,3160,3024) 160x24
+  SetWindowTextA ncpaint_imm=0 ncpaint_after_drain=0
+  WM_PRINT (0,0)=00C0C0C0 changed=1 (1,1)=00FFFFFF changed=1 (80,10)=00000080 changed=1 total_changed=3840
+=== E1b: WS_POPUP | WS_SYSMENU minimized ===
+  style=B4080000 iconic=1
+  wr=(3000,3000,3160,3024) 160x24
+  ht(l+10,t+10)=3 ht(l+80,t+10)=2 ht(r-10,t+10)=20 ht(r-26,t+10)=2
+  SetWindowTextA ncpaint_imm=0 ncpaint_after_drain=0
+=== E1c: WS_POPUP with WS_EX_TOOLWINDOW minimized ===
+  style=B4000000 exstyle=00000080 iconic=1
+  wr=(0,428,160,452) 160x24
+  ht(l+80,t+10)=2 ht(l+80,b-2)=2
+=== E2a: Destroy active DLG with minimized OWNER + normal OTHER ===
+  before: act=DLG own(min=1,ena=1) other(min=0,vis=1) dlg(vis=1)
+  after: act=OWNER fg=EXT
+=== E2b: Destroy active DLG with minimized OWNER + higher-Z minimized OTHER ===
+  before: act=DLG own(min=1) other(min=1) other_above_owner=1
+  after: act=OWNER fg=EXT
+=== E2c: Destroy active OTHER when only remaining is minimized WS_EX_TOOLWINDOW ===
+  before: act=OTHER tool(vis=1,min=1,ena=1)
+  after: act=TOOL fg=TOOL
+=== E3a: GetLastActivePopup multi-level chain A->B->C ===
+  act=C lap(A)=C lap(B)=B lap(C)=C
+=== E3b: GetLastActivePopup after destroying active owned popup ===
+  after act DLG1: act=DLG1 lap(A)=DLG1
+  after act DLG2: act=DLG2 lap(A)=DLG2
+  after destroy DLG2: act=A lap(A)=A
+=== E3c: Fresh P3d (ShowWindow SW_RESTORE on minimized disabled OWNER) ===
+  initial: act=DLG lap(OWNER)=DLG own(min=0) dlg(vis=1)
+  after minimize: act=NULL lap(OWNER)=DLG own(min=1) dlg(vis=0)
+  after SW_RESTORE: act=OWNER lap(OWNER)=OWNER own(min=0) dlg(vis=1)
+=== E4: WM_NCACTIVATE/WM_ACTIVATE on activating then deactivating minimized window ===
+  -- activating MINW (iconic=1) --
+  msg OTHER m=00000086 wp=00000000 lp=000001CC
+  msg OTHER m=00000006 wp=00000000 lp=000001CC
+  msg MINW m=00000086 wp=00200001 lp=000001D0
+  msg MINW m=00000006 wp=00200001 lp=000001D0
+  after act MINW: act=MINW iconic=1
+  -- activating OTHER (deactivating MINW) --
+  msg MINW m=00000086 wp=00200000 lp=000001D0
+  msg MINW m=00000006 wp=00200000 lp=000001D0
+  msg OTHER m=00000086 wp=00000001 lp=000001CC
+  msg OTHER m=00000006 wp=00000001 lp=000001CC
+  after act OTHER: act=OTHER iconic=1
+done

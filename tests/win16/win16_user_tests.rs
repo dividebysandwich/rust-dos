@@ -2131,3 +2131,174 @@ fn win31_dialog_uses_bold_font_to_size_its_controls() {
         assert_eq!(exit, width as u8, "version {version:x}: {log}");
     }
 }
+
+/// IsDialogMessage sends WM_GETDLGCODE with lParam pointing to MSG. When
+/// the target is a 16-bit subclassed control, lParam must be thunked to a
+/// 16:16 pointer to a MSG16 (and back to a 32-bit MSG in CallWindowProc),
+/// otherwise dereferencing lParam as LPMSG faults with #GP.
+#[test]
+fn win16_wm_getdlgcode_thunks_msg_pointer() {
+    const IS_DIALOG_MESSAGE: u16 = 90;
+    const GWL_WNDPROC: u16 = 0xFFFC;
+    const WM_GETDLGCODE: u16 = 0x0087;
+    const WM_KEYDOWN: u16 = 0x0100;
+    const VK_DOWN: u16 = 0x0028;
+
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP, [0, 0, 200, 100], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax (dialog)
+    p.create_window(b"EDIT\0", CHILD | WS_TABSTOP, [10, 10, 100, 20], true, 1);
+    p.code.emit(&[0x8B, 0xF8]); // mov di,ax (edit)
+    p.code.emit(&[0x57]).push(GWL_WNDPROC).emit(&[0x0E]); // push di; push -4; push cs
+    let proc_at = p.code.here() + 1;
+    p.code
+        .push(0)
+        .call("USER", SET_WINDOW_LONG)
+        .emit(&[
+            0xA3,
+            0x40,
+            0x00, // mov [40h],ax
+            0x89,
+            0x16,
+            0x42,
+            0x00, // mov [42h],dx
+            0x33,
+            0xC0, // xor ax,ax
+            0xA3,
+            0x44,
+            0x00, // mov [44h],ax (observed message)
+            0xA3,
+            0x46,
+            0x00, // mov [46h],ax (observed wParam)
+            0x89,
+            0x3E,
+            0x50,
+            0x00, // mov [50h],di (MSG16.hwnd)
+            0xC7,
+            0x06,
+            0x52,
+            0x00, // mov word [52h],WM_KEYDOWN
+            WM_KEYDOWN as u8,
+            (WM_KEYDOWN >> 8) as u8,
+            0xC7,
+            0x06,
+            0x54,
+            0x00, // mov word [54h],VK_DOWN
+            VK_DOWN as u8,
+            (VK_DOWN >> 8) as u8,
+            0xA3,
+            0x56,
+            0x00, // mov [56h],ax (lParam low)
+            0xA3,
+            0x58,
+            0x00, // mov [58h],ax (lParam high)
+            0xA3,
+            0x5A,
+            0x00, // mov [5Ah],ax (time low)
+            0xA3,
+            0x5C,
+            0x00, // mov [5Ch],ax (time high)
+            0xA3,
+            0x5E,
+            0x00, // mov [5Eh],ax (pt.x)
+            0xA3,
+            0x60,
+            0x00, // mov [60h],ax (pt.y)
+            0x56, // push si (dialog)
+            0x1E, // push ds
+        ])
+        .push(0x0050)
+        .call("USER", IS_DIALOG_MESSAGE)
+        .emit(&[
+            0x81,
+            0x3E,
+            0x44,
+            0x00, // cmp word [44h],WM_KEYDOWN
+            WM_KEYDOWN as u8,
+            (WM_KEYDOWN >> 8) as u8,
+            0x75,
+            0x0C, // jne fail2 (+12)
+            0x81,
+            0x3E,
+            0x46,
+            0x00, // cmp word [46h],VK_DOWN
+            VK_DOWN as u8,
+            (VK_DOWN >> 8) as u8,
+            0x75,
+            0x08, // jne fail3 (+8)
+            0xB0,
+            0x01, // mov al,1
+            0xEB,
+            0x06, // jmp exit (+6)
+            // fail2:
+            0xB0,
+            0x02, // mov al,2
+            0xEB,
+            0x02, // jmp exit (+2)
+            // fail3:
+            0xB0,
+            0x03, // mov al,3
+        ])
+        .exit_al();
+
+    let proc = p.code.here();
+    p.code
+        .emit(&[
+            0x55, // push bp
+            0x8B, 0xEC, // mov bp,sp
+            0xFF, 0x36, 0x42, 0x00, // push [42h] (old proc seg)
+            0xFF, 0x36, 0x40, 0x00, // push [40h] (old proc off)
+            0xFF, 0x76, 0x0E, // push [bp+0Eh] (hwnd)
+            0xFF, 0x76, 0x0C, // push [bp+0Ch] (msg)
+            0xFF, 0x76, 0x0A, // push [bp+0Ah] (wParam)
+            0xFF, 0x76, 0x08, // push [bp+8] (lParam high)
+            0xFF, 0x76, 0x06, // push [bp+6] (lParam low)
+        ])
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[
+            0x52, // push dx
+            0x50, // push ax
+            0x81,
+            0x7E,
+            0x0C, // cmp word [bp+0Ch],WM_GETDLGCODE
+            WM_GETDLGCODE as u8,
+            (WM_GETDLGCODE >> 8) as u8,
+            0x75,
+            0x19, // jne done (+25)
+            0x8B,
+            0x46,
+            0x08, // mov ax,[bp+8]
+            0x0B,
+            0x46,
+            0x06, // or ax,[bp+6]
+            0x74,
+            0x11, // jz done (+17)
+            0xC4,
+            0x5E,
+            0x06, // les bx,[bp+6]
+            0x26,
+            0x8B,
+            0x47,
+            0x02, // mov ax,es:[bx+2] (MSG16.message)
+            0xA3,
+            0x44,
+            0x00, // mov [44h],ax
+            0x26,
+            0x8B,
+            0x47,
+            0x04, // mov ax,es:[bx+4] (MSG16.wParam)
+            0xA3,
+            0x46,
+            0x00, // mov [46h],ax
+            // done:
+            0x58, // pop ax
+            0x5A, // pop dx
+            0x5D, // pop bp
+            0xCA,
+            0x0A,
+            0x00, // retf 0Ah
+        ]);
+    p.code.patch(proc_at, proc);
+    let (exit, log) = run("wm_getdlgcode_msg16", p.build());
+    assert_eq!(exit, 1, "{log}");
+}

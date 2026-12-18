@@ -38,7 +38,8 @@
 # How the picture is scaled up: sharp (pixels of equal size, blended at
 # their edges where the scale isn't a whole number), hard (nearest
 # neighbour: unblended, in two widths at such a scale) or linear
-# (smooth). Only without a CRT shader, which does its own scaling.
+# (smooth). Only without a CRT shader or an upscaler, which do their
+# own scaling.
 # nearest is the old name of sharp.
 #filter=sharp
 # The OpenGL the window asks the graphics driver for, at the next start:
@@ -47,6 +48,10 @@
 #   es       OpenGL ES 3.0 first, then desktop OpenGL 3 (for a device
 #            whose desktop OpenGL is slow or broken)
 #gl_api=auto
+# Draw the picture at twice its size first: none (the default), xbrz,
+# which smooths the diagonal edges of pixel art, or 2xsai, which is
+# softer. They go with any shader and need OpenGL 3.
+#upscaler=none
 # A CRT look for the picture:
 #   none       the pixels as they are (the default)
 #   scanlines  a flat screen with the scanlines of a VGA monitor
@@ -289,11 +294,10 @@
 # need them.
 #win32_depth=auto
 # The size of the built-in Windows' desktop, as Display Properties set it
-# on Windows: 640x480, 800x600 or 1024x768. Without the line it is
-# 640x480 under Windows 95 and 800x600 under 98 and 98 SE. Programs that
-# say they need 800x600 or more, such as Fields of Fire, need 800x600
-# under Windows 95.
-#win32_desktop=640x480
+# on Windows: 640x480, 800x600 or 1024x768, or auto, the default: 800x600
+# under Windows 95, 98 and 98 SE. A game that fills the screen only in a
+# 640x480 window needs 640x480.
+#win32_desktop=800x600
 # Where the built-in Windows reads Arial, Times New Roman and Courier New:
 # auto (the default), Windows' own files in the emulated C:\WINDOWS\FONTS,
 # then the computer's fonts folder on Windows and macOS; liberation, the
@@ -367,6 +371,10 @@
 # separated by commas. CONFIGURATION.md's "Game fixes" lists them.
 #game_fixes=true
 #game_fixes_off=
+# Say so for a moment as a game starts with a configuration that its
+# metadata file calls known-good: true (the default) or false.
+# CONFIGURATION.md's "Game metadata" describes the file.
+#known_good_notice=true
 # How fast hard disks are, as DOSBox Staging has it:
 #   maximum  as fast as possible, no slowdown (the default)
 #   fast     a mid-1990s hard disk (~15 MB/s)

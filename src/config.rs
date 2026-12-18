@@ -21,7 +21,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::Adapter;
 use crate::video::composite::{CompositeEra, CompositeMode};
 use crate::video::mono::Monochrome;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -39,8 +39,9 @@ mod settings;
 mod types;
 
 pub use edit::{
-    DriveChange, Saving, autoexec_lines, complete_text, load_autoexec, replace_file, save,
-    save_autoexec, update_text, with_autoexec, with_entries,
+    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
+    replace_file, save, save_autoexec, set_keys, update_profile, update_text, with_autoexec,
+    with_entries, with_keys_of,
 };
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
@@ -167,6 +168,10 @@ pub struct Config {
     /// The CRT look (`shader`), how far its tube bends (`crt_curvature`)
     /// and how much it glows (`crt_glow`).
     pub shader: Option<Shader>,
+    /// What scales the native picture 2x first (`upscaler`), and what a
+    /// later `shader=xbrz`, its old spelling, says it is (`upscaler()`).
+    pub upscaler: Option<Upscaler>,
+    pub shader_upscaler: Option<Upscaler>,
     pub crt_curvature: Option<u16>,
     pub crt_glow: Option<u16>,
     /// A monochrome monitor's phosphor (`monochrome`).
@@ -280,8 +285,10 @@ pub struct Config {
     pub win32_version: Option<WindowsVersion>,
     /// The depth of its desktop (`win32_depth`).
     pub win32_depth: Option<DesktopDepth>,
-    /// The size of its desktop (`win32_desktop`).
-    pub win32_desktop: Option<DesktopSize>,
+    /// The size of its desktop (`win32_desktop`): `Some(None)` for
+    /// `auto`, the version's, which a game profile sets over a size the
+    /// configuration file has.
+    pub win32_desktop: Option<Option<DesktopSize>>,
     /// Its system locale (`win32_locale`).
     pub win32_locale: Option<Win32Locale>,
     /// Where it reads the outlines of its TrueType faces (`win32_fonts`).
@@ -347,6 +354,9 @@ pub struct Config {
     /// by name (`game_fixes_off`).
     pub game_fixes: Option<bool>,
     pub game_fixes_off: Option<Vec<String>>,
+    /// The notice of a known-good configuration as a game starts
+    /// (`known_good_notice`, metadata.rs).
+    pub known_good_notice: Option<bool>,
     /// `[sound]`: the Sound Blaster (None: `sbtype=none`), the FM chip,
     /// the Gravis Ultrasound, and the MPU-401's synthesizer.
     pub sound: SoundConfig,
@@ -541,6 +551,17 @@ impl Config {
         let together = layered.warnings.iter().filter(|w| !by_line(w));
         warnings.extend(together.filter(|w| !below.warnings.contains(w)).cloned());
         warnings
+    }
+}
+
+impl Config {
+    /// The upscaler of the last line that sets it. `shader=xbrz`, from
+    /// when xBRZ was a look, sets it too, for as long as no later `shader`
+    /// line names another look. That is within one text: what a game's
+    /// profile is read over has the upscaler in a line of its own
+    /// (`settings::entries`), which a look in the profile leaves alone.
+    pub fn upscaler(&self) -> Option<Upscaler> {
+        self.shader_upscaler.or(self.upscaler)
     }
 }
 

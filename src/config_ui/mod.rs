@@ -12,6 +12,7 @@ mod autoexec;
 mod browser;
 mod cheats;
 mod dialog;
+mod badge;
 mod draw;
 pub use draw::{zoom, zoomed};
 mod drives;
@@ -26,6 +27,7 @@ mod input;
 mod item;
 mod launch;
 mod manual;
+mod origin;
 pub mod osd;
 pub mod osk;
 pub mod pad;
@@ -58,9 +60,9 @@ pub use host::Host;
 use item::{Input, Item};
 use values::cycle;
 
-use crate::games::GameEntry;
+use crate::games::{GameEntry, ProfileLayer};
 
-use crate::config::Settings;
+use crate::config::{SettingKey, Settings};
 use crate::disk::{DriveInfo, DriveKind};
 use crate::mixer::{CHANNELS, Channel};
 use crate::mount::contract_home;
@@ -201,8 +203,8 @@ impl Page {
                 VrResolution, VrFoveation, VrRefresh, VrGraphics,
             ],
             Page::Display => &[
-                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Shader, CrtCurvature,
-                CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
+                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Upscaler, Shader,
+                CrtCurvature, CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
             ],
             Page::Emulator => &[
                 Cycles, AutoFps, AutoBusyOs, Core, Fpu, Cpu, Post, Machine, Renderer, Voodoo, VoodooMemory, VoodooScale, VoodooScaleShader, VoodooMsaa,
@@ -210,11 +212,12 @@ impl Page {
                 VoodooAnisotropy, VoodooTextureSampling, VoodooGamma, VoodooOverlay, PowerVr, PowerVrFilter,
                 VeriteRisc, VeriteMhz, VeriteRom, VeriteIrq, ToadForceMemory, ToadForceGamma,
                 ToadForceIdentity,
-                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Depth, Win32SetupList,
+                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Version, Win32Desktop, Win32Depth,
+                Win32SetupList,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed,
                 FloppyDiskSpeed, CdSpeed, Joystick,
                 Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
-                ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
+                ShellSuggestions, ShellColors, SaveShellHistory, GameFixes, KnownGoodNotice,
                 PortableMode, VersionCheck, AlmanacAuto,
                 AlmanacFetch, AlmanacReport,
             ],
@@ -440,6 +443,10 @@ pub struct ConfigUi {
     games: Vec<GameEntry>,
     active_game: Option<String>,
     config_sources: Option<String>,
+    /// Where the settings of the game playing come from, and those of them
+    /// that the next save leaves to the configuration again (origin.rs).
+    profile_layer: Option<ProfileLayer>,
+    inherit: Vec<SettingKey>,
     game_dialog: Option<GameDialog>,
     confirm_delete: Option<usize>,
     confirm_reset: bool,
@@ -475,6 +482,10 @@ pub struct ConfigUi {
     /// Whether the performance overlay shows over the picture while the
     /// window is closed.
     overlay: bool,
+    /// Whether the sound overlay shows (Ctrl+Shift+A), and what it shows
+    /// (`set_sound_view`).
+    sound_overlay: bool,
+    sound_view: Option<crate::audio::SoundView>,
     /// The States page: the slots, whether there is anywhere to keep
     /// states, and the pictures the last frame drew in pixels (the cell
     /// of their top left corner).
@@ -582,6 +593,8 @@ impl ConfigUi {
             games: Vec::new(),
             active_game: None,
             config_sources: None,
+            profile_layer: None,
+            inherit: Vec::new(),
             game_dialog: None,
             confirm_delete: None,
             confirm_reset: false,
@@ -601,6 +614,8 @@ impl ConfigUi {
             stats: None,
             plots: Vec::new(),
             overlay: false,
+            sound_overlay: false,
+            sound_view: None,
             states: Vec::new(),
             states_available: false,
             pictures: Vec::new(),

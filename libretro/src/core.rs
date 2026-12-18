@@ -337,6 +337,9 @@ impl Core {
         }
         m.cpu.startup = Startup { notes, update: None, commands, ..Default::default() };
         m.cpu.start_dos();
+        if let Some(overlay) = &plan.overlay {
+            m.show_metadata(&overlay.file, m.settings.known_good_notice);
+        }
         if let Some(profile) = &plan.profile {
             // One with launch configurations offers them first.
             if rust_dos::games::launch_choices(&profile.dir, &profile.text).is_some() {

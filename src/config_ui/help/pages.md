@@ -90,8 +90,10 @@ doesn't switch profiles. Press **Enter** to start one.
   profile with its settings, CD and manuals.
 
 While a profile runs, **F2** saves changed settings to that profile.
-Otherwise it saves to the base file. **Del** deletes a profile and
-leaves the game's files in place.
+The pages of settings mark the values it sets with *this game*, and
+**R** on one takes the base's value again. Without a profile running,
+**F2** saves to the base file. **Del** deletes a profile and leaves the
+game's files in place.
 
 **M** shows the game's manuals.
 

@@ -25,20 +25,19 @@
 //!   and BAR 1 its linear frame buffer, so reading and writing it is
 //!   the first kind's.
 //!
-//! The desktop is 32 bits a pixel on the first and third kinds (24 on
-//! an S3 ViRGE), and 16 (5-6-5) on the second, as Windows 95 with a
-//! Voodoo3 was usually set up; it is at the start of video memory. With
-//! `win32_depth=8` it is 8 bits a pixel on all, its colours GDI's system
-//! palette, which the DAC (or the card's lookup table) holds, with
-//! `win32_depth=16` 16 bits a pixel (5-6-5) on all, and with `24` or
-//! `32` that depth where the adapter has it, else the adapter's True
-//! Color depth (`true_color`). Its own size is the one of `DESKTOP_SIZES`
-//! the `win32_desktop` setting names, as Display Properties set it on
-//! Windows, or without the setting the version's: 640x480 under Windows
-//! 95, 800x600 under 98 and 98 SE (`DesktopSize::for_version`).
-//! ChangeDisplaySettings can make it one of the adapter's other modes
-//! (`modes_at_sizes`) until it gives the desktop's own mode back or the
-//! process that set it ends.
+//! The desktop is 32 bits a pixel on the first and third kinds (24 on an S3
+//! ViRGE), and 16 (5-6-5) on the second, as Windows 95 with a Voodoo3 was
+//! usually set up; it is at the start of video memory. With `win32_depth=8`
+//! it is 8 bits a pixel on all, its colours GDI's system palette, which the
+//! DAC (or the card's lookup table) holds, with `win32_depth=16` 16 bits a
+//! pixel (5-6-5) on all, and with `24` or `32` that depth where the adapter
+//! has it, else the adapter's True Color depth (`true_color`). Its own size
+//! is the one of `DESKTOP_SIZES` the `win32_desktop` setting names, as
+//! Display Properties set it on Windows, or without the setting the
+//! version's: 800x600 under Windows 95, 98 and 98 SE
+//! (`DesktopSize::for_version`). ChangeDisplaySettings can make it one of
+//! the adapter's other modes (`modes_at_sizes`) until it gives the
+//! desktop's own mode back or the process that set it ends.
 
 use crate::config::DesktopSize;
 use crate::cpu::Cpu;
@@ -590,7 +589,7 @@ pub fn peek(cpu: &Cpu, offset: u32, data: &mut [u8]) {
     }
     match &cpu.bus.voodoo {
         Some(v) if v.banshee().is_some() => v.banshee_memory_read(start as u32, data),
-        _ => data.copy_from_slice(&cpu.bus.vbe.vram[start..end]),
+        _ => cpu.bus.vbe.host_read(start, data),
     }
 }
 
@@ -764,7 +763,7 @@ fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
         v.banshee_memory_write(start as u32, data);
         return;
     }
-    cpu.bus.vbe.vram[start..end].copy_from_slice(data);
+    cpu.bus.vbe.host_write(start, data);
     if cpu.bus.vbe.mode.is_some()
         && let Some((first, last)) = cpu.bus.vbe.frame_rows(start, end - start)
     {
@@ -876,7 +875,7 @@ fn drew(cpu: &mut Cpu, low: u32, high: u32, bytes: u64, drawn: Drawn) {
             let (start, len) = (from as usize, (to - from) as usize);
             let at = (from - low) as usize;
             cpu.bus.toadforce_ahead_over(start, len)
-                || cpu.bus.vbe.vram.get(start..start + len) != data.get(at..at + len)
+                || !cpu.bus.vbe.host_holds(start, &data[at..at + len])
         }
         Drawn::Changed => true,
         Drawn::Same => false,
@@ -1467,6 +1466,55 @@ mod tests {
         assert!(!has_gamma_ramp(&cpu));
         assert_eq!(gamma_ramp(&mut cpu), None);
         assert!(!set_gamma_ramp(&mut cpu, &ramp));
+    }
+
+    /// The low-level Vérité keeps the bytes of 8-bit and 16-bit pixels
+    /// swapped in its memory: what the driver writes has to be what the
+    /// picture shows and what the program reads there, and the other way
+    /// round. Written to the memory as it is, the pixels came out swapped
+    /// in pairs.
+    #[test]
+    fn a_verites_swapped_memory_holds_what_the_driver_writes() {
+        use crate::video::adapter::{Adapter, VideoSetup};
+        use crate::video::{Frame, frame_size, render_screen};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let setup = VideoSetup {
+            adapter: Adapter::Verite,
+            ..Default::default()
+        };
+        crate::video::bios::install(&mut cpu.bus, setup);
+        let settings = crate::verite::VeriteSettings {
+            risc: crate::verite::Risc::Lle,
+            ..Default::default()
+        };
+        cpu.bus.configure_verite(&settings);
+        for (bpp, swap) in [(8, 3), (16, 2), (32, 0)] {
+            set_mode(&mut cpu, 640, 480, bpp).unwrap();
+            assert_eq!(cpu.bus.vbe.host_xor, swap, "{bpp} bits");
+            // Red, then green, at 16 bits a pixel.
+            let data = [0x00, 0xF8, 0xE0, 0x07, 0x1F, 0x00, 0x55];
+            write(&mut cpu, 0, &data);
+            let lfb = cpu.bus.vbe.lfb_base.unwrap() as usize;
+            for (i, &byte) in data.iter().enumerate() {
+                assert_eq!(cpu.bus.read_8(lfb + i), byte, "{bpp} bits, byte {i}");
+            }
+            if bpp == 16 {
+                let (width, height) = frame_size(&cpu.bus);
+                let mut frame = Frame::new(width, height);
+                render_screen(&mut frame, &cpu.bus);
+                let shown = [&frame.rgba[..3], &frame.rgba[4..7]];
+                assert_eq!(shown, [[0xFF, 0, 0], [0, 0xFF, 0]]);
+            }
+            for i in 0..8 {
+                cpu.bus.write_8(lfb + 101 + i, 0x10 + i as u8);
+            }
+            let mut back = [0; 8];
+            read(&mut cpu, 101, &mut back);
+            let program = [0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17];
+            assert_eq!(back, program, "{bpp} bits");
+            assert!(cpu.bus.vbe.host_holds(101, &program), "{bpp} bits");
+            assert!(!cpu.bus.vbe.host_holds(100, &program), "{bpp} bits");
+        }
     }
 
     #[test]

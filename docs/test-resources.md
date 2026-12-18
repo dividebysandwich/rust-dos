@@ -50,18 +50,18 @@ A program's folder holds:
   the program's other scenes, such as an installed copy where they start
   from an empty folder, has a list of its own, `<scene>.files.json`,
   which the runner reads in place of `files.json`.
-- `<setup>.conf`: our rust-dos configuration, which names no host folder
-  or file. It sets `keyboard_layout` (to `us`, for example), because
-  `auto` takes the host keyboard's, and typed text depends on it. Its
-  `[autoexec]` starts with `CLS`, because the box above the first prompt
-  shows the configuration's path on the host. The plan takes no picture
-  before that. Each `[autoexec]` line takes emulated time, `CLS`
-  included, so adding or removing one can change a scene's later
-  results. Compare results only between runs with the same `[autoexec]`,
-  and after a change to it, make the expected results again. A scene on
-  the built-in Windows sets `win32_desktop` to the size it was recorded
-  at, since the desktop's default depends on `win32_version`: those
-  recorded before 98 and 98 SE started at 800x600 set `640x480`.
+- `<setup>.conf`: our rust-dos configuration, which names no host folder or
+  file. It sets `keyboard_layout` (to `us`, for example), because `auto`
+  takes the host keyboard's, and typed text depends on it. Its `[autoexec]`
+  starts with `CLS`, because the box above the first prompt shows the
+  configuration's path on the host. The plan takes no picture before that.
+  Each `[autoexec]` line takes emulated time, `CLS` included, so adding or
+  removing one can change a scene's later results. Compare results only
+  between runs with the same `[autoexec]`, and after a change to it, make
+  the expected results again. A scene on the built-in Windows sets
+  `win32_desktop` to the size it was recorded at, since the default can
+  change: those recorded while the desktop started at 640x480 (98 and 98 SE
+  before #4081, 95 until after 1.10.2) set `640x480`.
 - `<scene>.plan.json`: the input from power-on, for a `--deterministic` run
   with a fixed `--cycles` and `--start-time`. Its stops are at fixed
   emulated times, at breakpoints, or a time after a wait for the machine

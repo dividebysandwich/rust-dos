@@ -293,6 +293,7 @@ impl Item {
                 use crate::config::Filter;
                 each(s, [Filter::Sharp, Filter::Hard, Filter::Linear], |s, f| s.filter = f)
             }
+            Upscaler => each(s, crate::video::shader::Upscaler::ALL, |s, u| s.upscaler = u),
             Shader => each(s, crate::video::shader::Shader::ALL, |s, shader| s.shader = shader),
             Monochrome => each(s, crate::video::mono::Monochrome::ALL, |s, mono| s.monochrome = mono),
             MonitorEffects => each(s, crate::video::power::MonitorEffects::ALL, |s, e| s.monitor_effects = e),
@@ -377,6 +378,18 @@ impl Item {
                 use crate::config::Win32Mode;
                 each(s, [Win32Mode::Auto, Win32Mode::On, Win32Mode::Off], |s, mode| s.win32 = mode)
             }
+            Win32Version => {
+                use crate::config::WindowsVersion;
+                let versions =
+                    [WindowsVersion::Win95, WindowsVersion::Win98, WindowsVersion::Win98Se];
+                each(s, versions, |s, version| s.win32_version = version)
+            }
+            Win32Desktop => {
+                use crate::config::DesktopSize;
+                let sizes =
+                    [None, Some(DesktopSize::Vga), Some(DesktopSize::Svga), Some(DesktopSize::Xga)];
+                each(s, sizes, |s, size| s.win32_desktop = size)
+            }
             Win32Depth => {
                 // The depths Display Properties lists: the card has one
                 // True Color depth, which picking writes, also over the
@@ -422,6 +435,7 @@ impl Item {
             }),
             AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
             GameFixes => on_off(|s, on| s.game_fixes = on),
+            KnownGoodNotice => on_off(|s, on| s.known_good_notice = on),
             Rewind => on_off(|s, on| s.rewind = on),
             RecordUi => on_off(|s, on| s.record_ui = on),
             RecordShader => on_off(|s, on| s.record_shader = on),

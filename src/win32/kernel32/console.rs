@@ -341,6 +341,9 @@ pub(super) fn alloc_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         *process.console_initialized = true;
         set_error(cpu, 0);
     }
+    if crate::win32::running_shows_console(cpu) {
+        crate::win32::console_attached(cpu);
+    }
     Some(TRUE)
 }
 
@@ -348,6 +351,7 @@ pub(super) fn alloc_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// and duplicated handles. It leaves redirects and other processes'
 /// handles in place. A detached process gets ERROR_INVALID_FUNCTION.
 pub(super) fn free_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let shown = crate::win32::running_shows_console(cpu);
     let Some(id) = crate::win32::process(cpu).console.0.take() else {
         set_error(cpu, ERROR_INVALID_FUNCTION);
         return Some(FALSE);
@@ -368,6 +372,9 @@ pub(super) fn free_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         }
     }
     object::objects(cpu).release(id);
+    if shown {
+        crate::win32::text_screen_free(cpu);
+    }
     set_error(cpu, 0);
     Some(TRUE)
 }

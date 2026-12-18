@@ -1240,6 +1240,7 @@ fn underruns_and_frame_times_are_told_in_ms() {
         after: 1323,
         target: 882,
         emulated_ns: 0,
+        dropped: 0,
     });
     host.lap(Phase::Cpu);
     host.pump(Pump {

@@ -233,9 +233,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// process's, all its handles if `inherit`, and `startup`: a STARTUPINFOA
 /// and after it the C runtime's block that lpReserved2 points to, if
 /// there is one. The handles of the process and its main thread, and
-/// their ids; or the error. A DOS program starts once the service that
-/// called this has returned, and the caller goes on when it has ended
-/// (dosvm.rs).
+/// their ids; or the error. A Win32 program that starts a DOS program
+/// goes on, and the DOS program starts later. A Win16 task's starts once
+/// the service that called this has returned, and the task goes on when
+/// it has ended (dosvm.rs).
 pub(crate) fn spawn(
     cpu: &mut Cpu,
     app: Option<&str>,
@@ -297,8 +298,8 @@ fn spawn_in(
     };
     cpu.charge_program_read(&path, read as u32);
     if dosvm::is_program(&path, &file) {
-        // A DOS program runs in a DOS machine (dosvm.rs), once the
-        // caller's call has returned.
+        // A DOS program runs in a DOS machine (dosvm.rs): a Win16 task's
+        // once the caller's call has returned, a Win32 program's later.
         let spawned = dosvm::spawn(cpu, &path, arguments, &environment, directory)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));
@@ -469,6 +470,20 @@ fn spawn_windows(
     }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
+    let pid = created.process.1;
+    let mut processes = cpu.bus.win32.processes.iter();
+    let child = processes.find(|p| p.id == pid);
+    let (shows, gui) = child.map_or((false, false), |p| {
+        (
+            crate::win32::shows_console(&cpu.bus.win32, p),
+            p.console.0.is_none(),
+        )
+    });
+    if shows {
+        crate::win32::console_attached(cpu);
+    } else if gui {
+        crate::win32::show_desktop_for(cpu, pid);
+    }
     cpu.bus.win32.user.input.launched.push(created.process.1);
     Ok(handles(cpu, created.process, created.thread))
 }
@@ -544,6 +559,7 @@ fn spawn_win16(
     // program may then bring to the foreground, as it started the task.
     let win16 = cpu.bus.win32.win16.pid;
     set_parent(cpu, win16, parent);
+    crate::win32::show_desktop_for(cpu, win16);
     Ok(handles(cpu, spawned.process, spawned.thread))
 }
 

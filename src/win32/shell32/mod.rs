@@ -11,6 +11,7 @@ mod extract;
 pub mod installed;
 mod fileop;
 mod folder;
+pub(in crate::win32) use folder::pretty;
 mod folders;
 mod il;
 mod info;

@@ -1411,6 +1411,35 @@ pub fn leave_desktop(cpu: &mut Cpu) {
     user(cpu).desktop = false;
     super::saver::desktop_ended(cpu);
     crate::win32::screen::set_text_mode(cpu);
+    // It may come back for a program without a window
+    // (`win32::show_desktop_for`).
+    cpu.bus.reschedule_timers();
+}
+
+/// Take the desktop off the screen (`leave_desktop`) if only its
+/// background shows there: no window is visible, no DirectDraw, Glide or
+/// DISPDIB mode is set, and no program but `ending` (0 for none) has a
+/// surface in video memory, which the mode sets would clear. A program
+/// for the GUI subsystem that runs for a while has the desktop also
+/// before it makes a window (`win32::show_desktop_for`). When the
+/// built-in Windows ends such a program with a message on DOS's standard
+/// error (`win32::say`), the text screen has to be back first: the
+/// desktop's end as the program goes sets text mode again and would clear
+/// the message.
+pub fn leave_bare_desktop(cpu: &mut Cpu, ending: u32) {
+    use crate::win32::ddraw;
+    if !user(cpu).desktop || ddraw::owns_display(cpu) || ddraw::display::holds_surfaces(cpu, ending)
+    {
+        return;
+    }
+    let state = user(cpu);
+    let shown = state
+        .top_levels()
+        .into_iter()
+        .any(|top| state.window(top).is_some_and(|w| w.style & WS_VISIBLE != 0));
+    if !shown {
+        leave_desktop(cpu);
+    }
 }
 
 /// Paint the whole screen again: after the colors changed, or when the
@@ -1961,9 +1990,25 @@ fn begin_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     Next::Done(hdc)
 }
 
+/// Windows 98 SE defers a synchronous transparent window paint (child
+/// or top-level) behind a sibling of the same thread that has a paint
+/// of its own. Either sibling may be transparent. Pending paints of a
+/// sibling's children don't defer this paint.
+fn synchronous_paint_blocked(state: &State, hwnd: u32, window: &Window) -> bool {
+    window.ex_style & WS_EX_TRANSPARENT != 0
+        && super::window::siblings_below(state, hwnd)
+            .iter()
+            .any(|&h| {
+                state
+                    .window(h)
+                    .is_some_and(|sibling| sibling.tid == window.tid && needs_paint(sibling))
+            })
+}
+
 /// RedrawWindow's RDW_ERASENOW and RDW_UPDATENOW: the windows in the
 /// list erased, or sent WM_PAINT, each once.
 fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let root = t.var(V_HWND);
     let flags = t.var(V_FLAGS);
     loop {
         if t.step >= STEP_ERASE {
@@ -1993,6 +2038,25 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let paint = w.paint;
         let needs = needs_paint(w);
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
+            // Windows 98 leaves a transparent window and its
+            // descendants pending when a sibling underneath it still
+            // needs painting, both when the transparent window itself
+            // is dirty and when it is the root of UpdateWindow or
+            // RedrawWindow(RDW_UPDATENOW). The walk continues with the
+            // remaining windows without revisiting the skipped subtree,
+            // even if it then paints the sibling. When a parent walk
+            // visits a clean transparent child, it still descends into
+            // that child's descendants.
+            if (needs || hwnd == root) && synchronous_paint_blocked(state, hwnd, w) {
+                let mut next = at + 1;
+                while let Some(&desc) = t.vars.get(V_LIST + next)
+                    && state.is_descendant(hwnd, desc)
+                {
+                    next += 1;
+                }
+                t.set(V_AT, next as u32);
+                continue;
+            }
             t.set(V_AT, at as u32 + 1);
             if needs {
                 // UpdateWindow sends an internal paint's WM_PAINT once
