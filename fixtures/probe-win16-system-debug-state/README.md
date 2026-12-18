@@ -76,7 +76,10 @@ A same-task sibling still receives direct and posted messages but
 loses pointer delivery in the probe. A second task can observe the
 modal assignment. Supporting this UI state is tracked in #4360.
 Task queue absence, a nonzero task-lock state, and
-`MB_SYSTEMMODAL` message-box behavior remain unmeasured.
+`MB_SYSTEMMODAL` message-box behavior remain unmeasured. These and
+the other cases the probes don't separate (menu-bar tracking, focus
+against activation for `SDS_DIALOG`, hidden or private-class dialogs,
+a dialog opened inside a menu loop) are listed in #4473.
 
 ## Visible modeless dialog and active window
 
