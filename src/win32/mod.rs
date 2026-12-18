@@ -1079,6 +1079,11 @@ pub fn timer(cpu: &mut Cpu) {
             .into_iter()
             .flatten()
             .any(|t| t <= ticks);
+    // A timed wait that ended in a DOS program's turn ends that turn soon.
+    if thread::wait_due(w, 0).is_some_and(|d| d <= now) {
+        dosvm::wait_ended(cpu, now);
+    }
+    let w = &cpu.bus.win32;
     if !others && thread::wait_due(w, 0).is_none_or(|d| d > now) {
         cpu.bus.win32.wait_due = thread::wait_due(&cpu.bus.win32, now);
         cpu.bus.reschedule_timers();

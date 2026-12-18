@@ -326,9 +326,11 @@ In T and S the thread looks for the files every 5 ms or so, and a look
 that took more than 1 ms counts as a gap. About 300 ms in, it logs the
 foreground window's class and title and the screen's mode from
 EnumDisplaySettings, once; that look is counted neither as a gap nor
-in a run. DSTB's full speed is the most passes it made in one tick in
-case B, of the ticks with at most 1.5 times the median: a tick with
-more is one whose change came late and held two ticks' time. The probe
+in a run. DSTB's full speed here is the most passes it made in one
+tick in case B, of the ticks with at most 1.5 times the median: a tick
+with more is one whose change came late and held two ticks' time. It
+is B's fastest tick, not a clean baseline: B's average tick was 6.41
+million passes, below T's and S's. The probe
 logs each case's passes per tick over that, and leaves the changes of
 the tick count by other than one out of the per-tick figures.
 
@@ -340,15 +342,16 @@ The logs are `results-turn-win98se-86box.txt` and
 
 On Windows 98 SE:
 
-- The DOS program runs in a window: about 300 ms in, the foreground
-  window has the class `tty` and the title `DSTB`, and the screen stays
-  at 640x480 in 8 bits, as it was before.
+- About 300 ms in, the foreground window has the class `tty` (WinOldAp's)
+  and the title `DSTB`, and the screen mode Windows reports stays at
+  640x480 in 8 bits. That fits a DOS program in a window, but a
+  full-screen one may read the same, so it doesn't settle which.
 - The DOS program and the thread take turns, and the DOS program gets
   most of the time. The thread ran for about 20 ms at a time (median
   19.9 ms in both T and S, never more than 37 ms), and was then stopped
   for 5 to 495 ms (median 60 ms in T, 30 ms in S). In T it didn't run
   for 2537 ms of 3142, and in S for 2798 ms of 3163.
-- DSTB made 84% of its full speed's passes a tick in T and 93% in S,
+- DSTB made 84% of B's fastest tick's passes a tick in T and 93% in S,
   close to the thread's lost share (81% and 88%). Its full speed is
   9.43 million passes a tick in case B; in T, U and S the most in a
   tick is 9.61 million.
@@ -359,9 +362,10 @@ On Windows 98 SE:
   speed's passes a tick, with ticks as low as 1.7 million: something
   else of Windows runs too.
 - The tick count the DOS program sees doesn't always go up by one: in
-  B it went up by 9 once and back by 4 once, and in U back by 2 and
-  up by 11. Those changes came after a tick's worth of passes, so the
-  count was set, not late.
+  B it changed by +9, -4, -2, +3, +5, +2, +2 and +3, and in U by -2
+  and +11. Some came after about a tick's worth of passes and some
+  after less, so whether the count was set or late isn't known; those
+  ticks are left out of the per-tick figures.
 - The second file appeared 2.6 to 3.1 s after the first in T, U and
   S, and the wait for the process ended 0.45 to 0.74 s after it.
 - In case W the DOS program finds GO.TXT 51 ms after the thread made

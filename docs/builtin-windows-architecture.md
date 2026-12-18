@@ -978,10 +978,10 @@ in the ROM (`INT 21h`, then the trap of the return to the system),
 keeping the context it goes on in afterwards in a real-mode frame of its
 own kind (`Kind::Exec`).
 The program runs full screen, and it and the Windows threads take turns of
-80 ms and 20 ms, which give each the share of the processor Windows 98 SE
-gave them (`fixtures/probe-dos-child-suspended`, `dosturn.c`). At the end of
-the DOS program's turn, between two of its own instructions (not in the
-BIOS's code, a hardware interrupt's handler or a CD drive's wait), the
+100 ms and 20 ms, which give each about the share of the processor Windows
+98 SE gave them (`fixtures/probe-dos-child-suspended`, `dosturn.c`). At the
+end of the DOS program's turn, between two of its own instructions (not in
+the BIOS's code, a hardware interrupt's handler or a CD drive's wait), the
 system keeps its processor, mode included, the real-mode frames above its
 EXEC and its instance data, gives the Windows programs theirs and goes on
 from the EXEC frame's context as after an interrupt. At the end of their

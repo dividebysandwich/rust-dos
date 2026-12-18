@@ -607,6 +607,11 @@ fn next_turn(cpu: &mut Cpu, running: At, ctx: Context) -> bool {
     false
 }
 
+/// Whether a thread of a program can run (`next_ready`).
+pub fn any_ready(win32: &Win32) -> bool {
+    next_ready(win32, None).is_some()
+}
+
 /// The next thread after `after` in turn that can run, if one can: the
 /// threads of all processes, in order.
 fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {

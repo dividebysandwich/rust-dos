@@ -44,14 +44,15 @@
 //! (`start_due`), between two instructions of the thread that runs, so a
 //! program that polls for it and never blocks sees it run and end. Once it
 //! starts, it and the Windows threads take turns of `DOS_TURN` and
-//! `WINDOWS_TURN`, 80 ms and 20 ms, which give each the share of the
-//! processor that Windows 98 SE's scheduler gave them (`turn_over`): a
-//! program that watches it as it runs sees its work come a part at a time,
-//! and a DOS program can wait for a Windows program. The Windows threads'
-//! turn ends early when none of them can run (`resume_idle`), so an idle
-//! launcher costs the DOS program nothing. If the session's last process
-//! ends first, the program starts then, and the session ends once it has
-//! (`start_after_last_process`); one that runs goes on alone
+//! `WINDOWS_TURN`, 100 ms and 20 ms, which give each about the share of the
+//! processor that Windows 98 SE's scheduler gave them (`turn_over`), and a
+//! Windows thread whose timed wait ends gets it soon after (`wait_ended`):
+//! a program that watches it as it runs sees its work come a part at a
+//! time, and a DOS program can wait for a Windows program. The Windows
+//! threads' turn ends early when none of them can run (`resume_idle`), so
+//! an idle launcher costs the DOS program nothing. If the session's last
+//! process ends first, the program starts then, and the session ends once
+//! it has (`start_after_last_process`); one that runs goes on alone
 //! (`resume_after_last_process`). Redguard's launcher ends so, with the
 //! game started from a PIF. Crimson Skies' and Metal Gear Solid's setups
 //! start a batch file that deletes the setup's own program, in a loop that
@@ -395,11 +396,16 @@ pub const DOSVM_TURNS: u16 = 201;
 /// Windows 98 SE a thread that never blocks, beside a DOS program that
 /// never does either, ran a median 20 ms between stops and lost 81% and
 /// 88% of its time, and the DOS program made 84% and 93% of the loop
-/// passes it made alone (fixtures/probe-dos-child-suspended,
-/// `dosturn.c`, cases T and S against B). The stops themselves varied
-/// from 5 to 495 ms, by a rule we don't know; 80 ms each gives the DOS
-/// program the same share.
-const DOS_TURN: u64 = 80_000;
+/// passes in the fastest tick it made while the thread only waited
+/// (fixtures/probe-dos-child-suspended, `dosturn.c`, cases T and S
+/// against B). The stops themselves varied from 5 to 495 ms, by a rule we
+/// don't know; 100 ms gives the DOS program 83%, inside that range.
+const DOS_TURN: u64 = 100_000;
+/// How soon the DOS program's turn ends after a Windows thread's timed
+/// wait ends in it: a Sleep(10) beside a DOS program that never blocks
+/// took a median 19.9 ms on Windows 98 SE (case U), where a thread whose
+/// wait ends gets the processor back soon (`wait_ended`).
+const WAKE_DELAY: u64 = 10_000;
 const WINDOWS_TURN: u64 = 20_000;
 
 /// How long after a moment at which a turn couldn't end (the DOS program
@@ -657,6 +663,19 @@ pub fn stack_below_exec(win32: &super::Win32) -> Option<u16> {
     win32.dosvm.parked.as_ref().map(|_| session.exec_sp.wrapping_sub(8))
 }
 
+/// A Windows thread's timed wait ended in the DOS program's turn: the
+/// turn ends `WAKE_DELAY` later, if not before.
+pub fn wait_ended(cpu: &mut Cpu, now: u64) {
+    if !dos_turn(&cpu.bus.win32) {
+        return;
+    }
+    let due = &mut *cpu.bus.win32.dosvm.turn_due;
+    if *due != 0 && *due > now + WAKE_DELAY {
+        *due = now + WAKE_DELAY;
+        cpu.bus.reschedule_timers();
+    }
+}
+
 /// INT 2Fh AX=1680h, release the time slice, from the DOS program that
 /// runs: its turn ends at the next instruction it can end at
 /// (`turn_over`). Whether a DOS program a Windows program started made
@@ -665,8 +684,11 @@ pub fn release_turn(cpu: &mut Cpu) -> bool {
     if !dos_turn(&cpu.bus.win32) {
         return false;
     }
+    // With no Windows thread that can run, the turn would come straight
+    // back (`resume_idle`): the program goes on.
+    let ready = super::thread::any_ready(&cpu.bus.win32);
     let dosvm = &mut *cpu.bus.win32.dosvm;
-    if *dosvm.turn_due != 0 {
+    if *dosvm.turn_due != 0 && ready {
         *dosvm.turn_due = cpu.bus.clock.now_micros();
         cpu.bus.reschedule_timers();
     }
@@ -743,6 +765,18 @@ fn to_windows(cpu: &mut Cpu) {
     };
     windows.put(cpu);
     (cpu.bus.dta_segment, cpu.bus.dta_offset) = dta;
+    // DOS's EXEC kept its caller's registers below the SS:SP it wrote in
+    // the caller's PSP (2Eh), under any handler that hooked INT 21h
+    // first: the system's real-mode calls start below that.
+    let base = cpu.current_psp as u32 * 16;
+    let saved = cpu.bus.guest_read_16(base + 0x2E);
+    if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
+        // Only a value a little below the EXEC's own stack is that one.
+        let below = (*session.exec_sp).wrapping_sub(saved.wrapping_add(8));
+        if cpu.current_psp != 0 && (1..0x200).contains(&below) {
+            *session.exec_sp = saved.wrapping_add(8);
+        }
+    }
     cpu.bus.set_a20(true);
     if cpu.state == crate::cpu::CpuState::Halted {
         cpu.state = crate::cpu::CpuState::Running;
