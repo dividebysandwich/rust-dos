@@ -254,8 +254,9 @@ A Windows program can start a DOS program, as setups do to run a DOS
 installer. On Windows 98 the DOS program runs in a DOS box, full screen
 or in a window, while the Windows programs go on. Here a 32-bit Windows
 program goes on until it waits for something or ends, or for a second.
-Then the DOS program runs full screen, on the same drives, and the
-Windows programs wait until it ends; then the desktop comes back.
+Then the DOS program runs full screen, on the same drives, taking turns
+with the Windows programs, as on Windows 98; when it ends the desktop
+comes back.
 
 Starting a PIF, as a Start menu icon of a DOS game does, runs the
 program the PIF names, in its working folder (or the icon's) and with

@@ -7047,6 +7047,166 @@ fn a_dos_program_still_runs_at_the_first_looks() {
     }
 }
 
+/// A DOS program and the Win32 program that started it take turns, as on
+/// Windows 98 SE, where each ran beside the other
+/// (fixtures/probe-dos-child-suspended, `dosturn.c`, cases T and S). The
+/// DOS program makes A.TXT, waits 18 timer ticks and makes B.TXT. The
+/// parent never blocks: it looks for A.TXT, then finds B.TXT not there
+/// yet (bit 0), waits for the program and finds B.TXT (bit 1), and adds
+/// the program's exit code, 5, in the high nibble: 53h. Where the DOS
+/// program ran to its end once it started, the parent found both files
+/// at its first look that found A.TXT.
+#[test]
+fn a_dos_program_takes_turns_with_its_caller() {
+    let child = vec![
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x36, 0x01, 0xCD, 0x21, // create A.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0xA1, 0x6C, 0x00, 0x83, 0xC0, 0x12, // ax = ticks + 18
+        0x26, 0x3B, 0x06, 0x6C, 0x00, 0x77, 0xF9, // wait: until the ticks reach it
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x3F, 0x01, 0xCD, 0x21, // create B.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x05, 0x4C, 0xCD, 0x21, // mov ax,4C05h; int 21h
+        b'C', b':', b'\\', b'A', b'.', b'T', b'X', b'T', 0, // at 136h
+        b'C', b':', b'\\', b'B', b'.', b'T', b'X', b'T', 0, // at 13Fh
+    ];
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "GetFileAttributesA",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at 0x90,
+    // the exit code at 0xA0, the files' names at 0xD0 and 0xE0.
+    let mut data = b"C:\\TURN.COM\0".to_vec();
+    data.resize(0xD0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"C:\\A.TXT\0");
+    data.resize(0xE0, 0);
+    data.extend_from_slice(b"C:\\B.TXT\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        let mut look = a.create_label();
+        a.set_label(&mut look)?;
+        a.push(l.at(0xD0) as i32)?;
+        a.call(f("GetFileAttributesA"))?;
+        a.cmp(eax, -1)?;
+        a.je(look)?;
+        a.push(l.at(0xE0) as i32)?;
+        a.call(f("GetFileAttributesA"))?;
+        a.xor(ebx, ebx)?;
+        a.cmp(eax, -1)?;
+        a.sete(bl)?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xE0) as i32)?;
+        a.call(f("GetFileAttributesA"))?;
+        a.xor(ecx, ecx)?;
+        a.cmp(eax, -1)?;
+        a.setne(cl)?;
+        a.lea(ebx, dword_ptr(ebx + ecx * 2))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.mov(eax, dword_ptr(l.at(0xA0)))?;
+        a.shl(eax, 4)?;
+        a.or(eax, ebx)?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_turns", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("TURN.COM"), child).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_cycles_per_ms(2_000);
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 5000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x53, "{:X}", cpu.errorlevel);
+}
+
+/// A DOS program that waits for the Win32 program that started it: it
+/// looks for GO.TXT with INT 21h AH=4Eh until it is there and ends with
+/// 2Ah, or after 5 s with 1. The parent makes GO.TXT 1.5 s after
+/// CreateProcessA, half a second after the program started, in a loop of
+/// GetTickCount that never blocks, and waits for the program. On Windows
+/// 98 SE the program ends soon after the file is made (`dosturn.c`, case
+/// W). Where the DOS program ran to its end once it started, it gave up.
+#[test]
+fn a_dos_program_waits_for_the_program_that_started_it() {
+    let child = vec![
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0x8B, 0x3E, 0x6C, 0x00, 0x83, 0xC7, 0x5B, // di = ticks + 91
+        0xB4, 0x4E, 0x31, 0xC9, 0xBA, 0x29, 0x01, 0xCD, 0x21, // again: find GO.TXT
+        0x73, 0x0C, // jnc found
+        0x26, 0x3B, 0x3E, 0x6C, 0x00, 0x77, 0xEE, // until 5 s have passed
+        0xB8, 0x01, 0x4C, 0xCD, 0x21, // mov ax,4C01h; int 21h
+        0xB8, 0x2A, 0x4C, 0xCD, 0x21, // found: mov ax,4C2Ah; int 21h
+        b'C', b':', b'\\', b'G', b'O', b'.', b'T', b'X', b'T', 0, // at 129h
+    ];
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "GetTickCount",
+        "CreateFileA",
+        "CloseHandle",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"C:\\WAIT.COM\0".to_vec();
+    data.resize(0xD0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"C:\\GO.TXT\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        a.call(f("GetTickCount"))?;
+        a.mov(ebx, eax)?;
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.call(f("GetTickCount"))?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 1500)?;
+        a.jb(spin)?;
+        push_args(a, &[l.at(0xD0) as i32, 0x4000_0000, 0, 0, 2, 0x80, 0])?;
+        a.call(f("CreateFileA"))?;
+        a.push(eax)?;
+        a.call(f("CloseHandle"))?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_waits", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("WAIT.COM"), child).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_cycles_per_ms(2_000);
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 5000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x2A, "{:X}", cpu.errorlevel);
+}
+
 /// A batch file that deletes the program that started it, in a loop that
 /// ends once the file is gone, ends soon after the program on Windows 98
 /// SE (fixtures/probe-dos-child-suspended, `dosself.c`). The setups of

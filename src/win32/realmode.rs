@@ -85,7 +85,8 @@ impl Frame {
 
 /// The stack real-mode code the system calls runs on when its caller
 /// gives none: the DOS program's, where its DOS stub left it, below the
-/// stack of any real-mode code waiting for a callback there.
+/// stack of any real-mode code waiting for a callback there, and of a
+/// DOS program's EXEC that waits for its turn (`dosvm::stack_below_exec`).
 pub fn host_stack(cpu: &Cpu) -> (u16, u16) {
     let win32 = &cpu.bus.win32;
     let (ss, top) = win32.rm_stack;
@@ -95,6 +96,8 @@ pub fn host_stack(cpu: &Cpu) -> (u16, u16) {
         .filter(|f| f.kind == Kind::Callback && f.ctx.seg[Seg::SS as usize] == ss)
         .map(|f| f.ctx.gpr[ESP] as u16)
         .fold(top, u16::min);
+    // A DOS program's EXEC waits there in the Windows threads' turn.
+    let sp = super::dosvm::stack_below_exec(win32).map_or(sp, |below| sp.min(below));
     (ss, sp)
 }
 

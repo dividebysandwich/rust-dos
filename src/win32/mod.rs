@@ -968,8 +968,9 @@ impl Win32 {
     pub fn next_event(&self) -> Option<u64> {
         let saver = Some(self.user.input.saver_due).filter(|&due| due != 0);
         let dos = dosvm::start_time(self);
+        let turns = dosvm::turn_time(self);
         let desktop = self.desktop_waits();
-        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver, dos, desktop]
+        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver, dos, turns, desktop]
             .into_iter()
             .flatten()
             .min()?;
@@ -1057,6 +1058,15 @@ pub fn timer(cpu: &mut Cpu) {
             return;
         }
     }
+    // The DOS program's or the Windows threads' turn ended, and the rest
+    // of what is due is done at the next event, by the side that has the
+    // processor then.
+    if dosvm::turn_time(&cpu.bus.win32).is_some_and(|due| due <= now) {
+        let in_program = in_program(cpu);
+        if dosvm::turn_over(cpu, in_program) {
+            return;
+        }
+    }
     if cpu.bus.win32.turn_due.is_some_and(|due| due <= now) {
         let in_program = in_program(cpu);
         thread::turn_over(cpu, in_program);
@@ -1073,6 +1083,11 @@ pub fn timer(cpu: &mut Cpu) {
             .into_iter()
             .flatten()
             .any(|t| t <= ticks);
+    // A timed wait that ended in a DOS program's turn ends that turn soon.
+    if thread::wait_due(w, 0).is_some_and(|d| d <= now) {
+        dosvm::wait_ended(cpu, now);
+    }
+    let w = &cpu.bus.win32;
     if !others && thread::wait_due(w, 0).is_none_or(|d| d > now) {
         cpu.bus.win32.wait_due = thread::wait_due(&cpu.bus.win32, now);
         cpu.bus.reschedule_timers();
@@ -1552,7 +1567,7 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     }
     // A DOS program the built-in Windows started can't start a Windows
     // program yet: its stub runs.
-    if dosvm::running(&cpu.bus.win32) {
+    if dosvm::dos_turn(&cpu.bus.win32) {
         cpu.bus.log_string(&format!(
             "[W32] {} is a Windows program, started by a DOS program the built-in Windows runs: its DOS stub runs",
             filename
@@ -2574,8 +2589,9 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     if cpu.state == CpuState::Halted {
         cpu.state = CpuState::Running;
     }
-    // The session goes on for the DOS programs that still wait to start.
-    if !dosvm::start_after_last_process(cpu) {
+    // The session goes on for the DOS program that runs, which goes on
+    // alone, and for those that still wait to start.
+    if !dosvm::resume_after_last_process(cpu) && !dosvm::start_after_last_process(cpu) {
         end_session(cpu);
     }
 }
