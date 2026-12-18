@@ -252,8 +252,8 @@ fn setup_of(
             }
         }
     }
-    let material = d.light_states[LIGHTSTATE_MATERIAL];
-    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, material);
+    let handle = d.light_states[LIGHTSTATE_MATERIAL];
+    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -265,7 +265,6 @@ fn setup_of(
             (lights, material(&d.material))
         } else {
             let lights = super::light::lights_of(cpu, viewport);
-            let handle = d.light_states[LIGHTSTATE_MATERIAL];
             let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
             (lights, m)
         };
