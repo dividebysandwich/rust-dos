@@ -1,0 +1,19 @@
+version=c0000a04 desktop bits=16
+more: RLE8, no size: returned=0 error=87 compat before=16 after=16
+more: RLE4, no size: returned=0 error=87 compat before=16 after=16
+more: mono, RLE8, no size: returned=0 error=87 compat before=16 after=16
+more: section1, RLE8, no size: returned=0 error=87 compat before=16 after=16
+more: section1, RLE8, wider: returned=0 error=87 compat before=16 after=16
+more: section1, RLE8, shorter: returned=0 error=87 compat before=16 after=16
+more: section1, RLE8, taller: returned=1 error=0 compat before=16 after=1
+more: section1, RLE4, no size: returned=0 error=87 compat before=16 after=16
+more: section1, RLE4, wider: returned=0 error=87 compat before=16 after=16
+more: section1, RLE4, shorter: returned=0 error=87 compat before=16 after=16
+more: section1, RLE4, taller: returned=1 error=87 compat before=16 after=1
+more: no BITMAPINFO: returned=0 error=87
+more: CreateDIBitmap, no header: made=0 error=87
+more: CreateDIBitmap, no header, empty: made=0 error=87
+more: CreateDIBitmap, 0x8000 wide: made=0 error=87
+more: CreateDIBitmap, RLE8 of no size: made=0 error=87
+more: CreateDIBitmap, RLE8 of no size, empty: made=1 error=0
+done

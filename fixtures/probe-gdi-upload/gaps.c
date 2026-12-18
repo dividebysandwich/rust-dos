@@ -24,6 +24,17 @@
      they return, the memory around the bits known. Last, for those
      that read past the bits may fault.
 
+   GAPST32.EXE (-dMORE_TABLES) has colors and blits alone, into 1-bit
+   sections of other tables: white then black, the random pair the
+   other way, c0c0c0 then 404040 and back, ffffff then 000080, 003c00
+   then 0000c8 and back, ff0000 then 006600 and back, and c80000 then
+   006400 and back.
+
+   GAPSE32.EXE (-dMORE_ERRORS) logs the last error, and whether a DC
+   was marked, of cases errors and marks leave out: RLE codes of no
+   size, sections wider, shorter and taller than the DIB, no
+   BITMAPINFO, and CreateDIBitmap's other failures.
+
    ONEBIT32.EXE (-dONE_BIT) has RLE codes into monochrome bitmaps alone:
    whole pictures of several sizes and all their line counts.
 
@@ -110,9 +121,22 @@ static HBITMAP section(HDC dc, void FAR *FAR *p)
 #endif
 }
 
-/* Sections' tables. */
-enum { GREY, BLACK_WHITE, RANDOM, WHITE_BLACK };
-static const char *const table_names[4] = {"grey", "black and white", "random", "white and black"};
+/* Sections' tables. RANDOM's first two entries are dark and then
+   bright; RANDOM_SWAPPED has them the other way. SILVER_DARK is c0c0c0
+   then 404040, DARK_SILVER the reverse, WHITE_NAVY ffffff then 000080.
+   GREEN_BLUE is 003c00 then 0000c8, which 2R+5G+B orders one way and
+   R+2G+B and the distance from white the other; RED_GREEN ff0000 then
+   006600, equal by 2R+5G+B; BLUE_GREEN and GREEN_RED the reverse.
+   DIM_RED_GREEN is c80000 then 006400, equal by R+2G+B, where the red
+   is nearer white; GREEN_DIM_RED the reverse. */
+enum { GREY, BLACK_WHITE, RANDOM, WHITE_BLACK, RANDOM_SWAPPED, SILVER_DARK, DARK_SILVER,
+       WHITE_NAVY, GREEN_BLUE, BLUE_GREEN, RED_GREEN, GREEN_RED, DIM_RED_GREEN,
+       GREEN_DIM_RED };
+static const char *const table_names[14] = {
+    "grey",           "black and white",  "random",           "white and black",
+    "random swapped", "silver then dark", "dark then silver", "white then navy",
+    "green then blue", "blue then green", "red then green",   "green then red",
+    "dim red then green", "green then dim red"};
 
 static HBITMAP target(HDC dc, int section_bpp, int which, int w, int h)
 {
@@ -125,9 +149,19 @@ static HBITMAP target(HDC dc, int section_bpp, int which, int w, int h)
     header(&table, w, h, section_bpp, BI_RGB);
     seed = 31337;
     for (k = 0; k < 256; ++k) {
-        if (which == RANDOM) {
+        if (which == RANDOM || which == RANDOM_SWAPPED) {
             unsigned r = rnd() & 255, g = rnd() & 255, b = rnd() & 255;
-            color(&table.colors[k], r, g, b);
+            unsigned at = which == RANDOM_SWAPPED && k < 2 ? 1 - k : k;
+            color(&table.colors[at], r, g, b);
+        } else if (which >= SILVER_DARK) {
+            static const BYTE pairs[9][2][3] = {
+                {{192, 192, 192}, {64, 64, 64}}, {{64, 64, 64}, {192, 192, 192}},
+                {{255, 255, 255}, {0, 0, 128}},  {{0, 60, 0}, {0, 0, 200}},
+                {{0, 0, 200}, {0, 60, 0}},       {{255, 0, 0}, {0, 102, 0}},
+                {{0, 102, 0}, {255, 0, 0}},     {{200, 0, 0}, {0, 100, 0}},
+                {{0, 100, 0}, {200, 0, 0}}};
+            const BYTE *c = pairs[which - SILVER_DARK][k & 1];
+            color(&table.colors[k], c[0], c[1], c[2]);
         } else if (which == GREY) {
             color(&table.colors[k], k, k, k);
         } else {
@@ -166,14 +200,21 @@ static void colors(void)
 {
     static const char *const kinds[5] = {"rle8", "rle4", "rgb8", "rgb4", "rgb1"};
     static const unsigned used[5] = {256, 16, 256, 16, 2};
-    static const int tables[3] = {BLACK_WHITE, RANDOM, WHITE_BLACK};
+#ifdef MORE_TABLES
+    static const int tables[] = {WHITE_BLACK, RANDOM_SWAPPED, SILVER_DARK, DARK_SILVER,
+                                 WHITE_NAVY,  GREEN_BLUE,     BLUE_GREEN,  RED_GREEN,
+                                 GREEN_RED,   DIM_RED_GREEN,  GREEN_DIM_RED};
+#else
+    static const int tables[] = {BLACK_WHITE, RANDOM, WHITE_BLACK};
+#endif
+    const int count = (int)(sizeof(tables) / sizeof(tables[0]));
     char line[400];
     int k, t, r;
     unsigned i, n;
     for (k = 0; k < 5; ++k) {
         long sum;
         n = used[k];
-        for (t = -1; t < 3; ++t) {
+        for (t = -1; t < count; ++t) {
             /* RLE codes into a section leave it making 1-bit bitmaps. */
             HDC dc = CreateDC("DISPLAY", NULL, NULL, NULL);
             HBITMAP image = target(dc, t < 0 ? 0 : 1, t < 0 ? 0 : tables[t], 256, 1);
@@ -293,8 +334,15 @@ static int got(const BYTE *p, unsigned bpp, int i)
 
 static void blits(void)
 {
-    static const struct { unsigned bpp; int which; } targets[5] = {
+#ifdef MORE_TABLES
+    static const struct { unsigned bpp; int which; } targets[] = {
+        {1, WHITE_BLACK}, {1, RANDOM_SWAPPED}, {1, SILVER_DARK}, {1, DARK_SILVER},
+        {1, WHITE_NAVY},  {1, GREEN_BLUE},     {1, BLUE_GREEN},  {1, RED_GREEN},
+        {1, GREEN_RED},   {1, DIM_RED_GREEN},  {1, GREEN_DIM_RED}};
+#else
+    static const struct { unsigned bpp; int which; } targets[] = {
         {1, BLACK_WHITE}, {1, RANDOM}, {4, RANDOM}, {8, RANDOM}, {8, GREY}};
+#endif
     static const char *const ways[5] = {"BitBlt from a section", "StretchBlt from a section",
                                         "StretchDIBits", "SetDIBitsToDevice",
                                         "BitBlt from a display bitmap"};
@@ -302,7 +350,7 @@ static void blits(void)
     char line[300];
     int t, f, w, i;
     HDC other = CreateCompatibleDC(screen);
-    for (t = 0; t < 5; ++t) {
+    for (t = 0; t < (int)(sizeof(targets) / sizeof(targets[0])); ++t) {
         for (f = 0; f < 4; ++f) {
             HBITMAP image, from, ddb, old, other_old;
             void *fp;
@@ -607,6 +655,89 @@ static void mark_case(const char *name, int kind, int bpp, int w, int h, UINT st
     DeleteObject(image);
     DeleteDC(dc);
 }
+
+#ifdef MORE_ERRORS
+/* The last error and the DC's mark of the cases errors() and marks()
+   leave out: RLE codes of no size (biSizeImage 0), a bitmap wider,
+   shorter or taller than the DIB, no BITMAPINFO, and CreateDIBitmap's
+   other failures. */
+static void more_errors(void)
+{
+    static const struct {
+        const char *name;
+        int kind, bpp, w, h, no_size;
+    } cases[] = {
+        {"RLE8, no size", RLE8, -1, W, H, 1},
+        {"RLE4, no size", RLE4, -1, W, H, 1},
+        {"mono, RLE8, no size", RLE8, 0, W, H, 1},
+        {"section1, RLE8, no size", RLE8, 1, W, H, 1},
+        {"section1, RLE8, wider", RLE8, 1, W + 8, H, 0},
+        {"section1, RLE8, shorter", RLE8, 1, W, H - 8, 0},
+        {"section1, RLE8, taller", RLE8, 1, W, H + 8, 0},
+        {"section1, RLE4, no size", RLE4, 1, W, H, 1},
+        {"section1, RLE4, wider", RLE4, 1, W + 8, H, 0},
+        {"section1, RLE4, shorter", RLE4, 1, W, H - 8, 0},
+        {"section1, RLE4, taller", RLE4, 1, W, H + 8, 0},
+    };
+    char line[200];
+    int i, r, before;
+    DWORD e;
+    HBITMAP b;
+    HDC dc;
+    for (i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); ++i) {
+        dc = CreateDC("DISPLAY", NULL, NULL, NULL);
+        b = target(dc, cases[i].bpp, cases[i].bpp == 1 ? BLACK_WHITE : GREY, cases[i].w,
+                   cases[i].h);
+        before = compat_depth(dc);
+        make(cases[i].kind);
+        if (cases[i].no_size)
+            dib.header.biSizeImage = 0;
+        SetLastError(0);
+        r = set(dc, b, 0, H);
+        e = GetLastError();
+        sprintf(line, "more: %s: returned=%d error=%lu compat before=%d after=%d\r\n",
+                cases[i].name, r, e, before, compat_depth(dc));
+        say(line);
+        DeleteObject(b);
+        DeleteDC(dc);
+    }
+    make(RGB8);
+    b = CreateCompatibleBitmap(screen, W, H);
+    SetLastError(0);
+    r = SetDIBits(screen, b, 0, H, bits, NULL, DIB_RGB_COLORS);
+    e = GetLastError();
+    sprintf(line, "more: no BITMAPINFO: returned=%d error=%lu\r\n", r, e);
+    say(line);
+    DeleteObject(b);
+    {
+        static const struct {
+            const char *name;
+            int kind, no_header, no_size, w;
+            DWORD init;
+        } made[] = {
+            {"CreateDIBitmap, no header", RGB8, 1, 0, W, CBM_INIT},
+            {"CreateDIBitmap, no header, empty", RGB8, 1, 0, W, 0},
+            {"CreateDIBitmap, 0x8000 wide", RGB8, 0, 0, 0x8000, 0},
+            {"CreateDIBitmap, RLE8 of no size", RLE8, 0, 1, W, CBM_INIT},
+            {"CreateDIBitmap, RLE8 of no size, empty", RLE8, 0, 1, W, 0},
+        };
+        for (i = 0; i < (int)(sizeof(made) / sizeof(made[0])); ++i) {
+            make(made[i].kind);
+            if (made[i].no_size)
+                dib.header.biSizeImage = 0;
+            dib.header.biWidth = made[i].w;
+            SetLastError(0);
+            b = CreateDIBitmap(screen, made[i].no_header ? NULL : &dib.header, made[i].init,
+                               bits, (BITMAPINFO *)&dib, DIB_RGB_COLORS);
+            e = GetLastError();
+            sprintf(line, "more: %s: made=%d error=%lu\r\n", made[i].name, b != 0, e);
+            say(line);
+            if (b)
+                DeleteObject(b);
+        }
+    }
+}
+#endif
 
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -1039,10 +1170,18 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     one_bit();
     say("done\r\n");
     return 0;
+#elif defined(MORE_ERRORS)
+    more_errors();
+    say("done\r\n");
+    return 0;
 #else
     colors();
 #ifdef _WIN32
     blits();
+#ifdef MORE_TABLES
+    say("done\r\n");
+    return 0;
+#endif
     errors();
 #endif
     sizes();

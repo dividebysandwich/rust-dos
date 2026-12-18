@@ -35,7 +35,15 @@ numbers. No game's data is in them.
   error, RLE codes into 1-bit sections, blits of deep colors into
   sections, what marks a DC, the largest bitmaps and top-down line counts
   from 0x8000; `ONE_BIT` (`ONEBIT32.EXE`) RLE pictures of 14 sizes into
-  a monochrome bitmap. Its Win16 build hasn't a complete log.
+  a monochrome bitmap. `MORE_TABLES` (`GAPST32.EXE`) has the colors
+  and blits alone, into 1-bit sections of white and black, the random
+  pair the other way round, ffffff and 000080, and c0c0c0 and 404040,
+  003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400, each
+  either way round. `MORE_ERRORS` (`GAPSE32.EXE`) logs the last error,
+  and whether the DC was marked, for RLE codes of no size, 1-bit
+  sections wider, shorter and taller than the DIB, no BITMAPINFO, and
+  CreateDIBitmap's other failures. Its Win16 build hasn't a complete
+  log.
 - `depth.c` (`DEPTH8.EXE` to `DEPTH32.EXE`) sets the desktop's depth,
   then starts `C:\CAL.EXE`, the probe.
 - `ret.c` logs SetDIBits' return values and the bitmap's first and
@@ -60,7 +68,8 @@ numbers. No game's data is in them.
 - `inv.c` (`INV32.EXE`) puts every color of 5 bits a channel into 8-,
   4- and 1-bit DIB sections of eight color tables and logs the entries
   they get, from 16- (5:5:5 and 5:6:5), 24- and 32-bit bits, by
-  SetDIBits, BitBlt and StretchDIBits.
+  SetDIBits, BitBlt and StretchDIBits. `MORE` (`INVM32.EXE`) does so
+  for 1-bit sections of `GAPST32.EXE`'s eleven tables.
 - `edge.c` (`EDGE16.EXE`, `EDGE32.EXE`) logs what the others leave
   open: line counts from 0x8000 into 1-bit bitmaps, bitmaps of another
   size than the DIB, starts past scan 0, CreateDIBitmap without a DC,
@@ -74,6 +83,9 @@ numbers. No game's data is in them.
   CreateDIBSection make of sizes from 0x7FFF to 0x10028.
 
 `build.sh` builds them all with Open Watcom (`WATCOM` set to it).
+`build-mingw.sh` builds `GAPST32.EXE`, `INVM32.EXE`, `GAPSE32.EXE`
+and the depth changers with MinGW-w64's i686 compiler instead, with
+`start.c` for their entry point.
 
 ## Running them
 
@@ -126,7 +138,9 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
 `first-`, `huge2-`, `edge-`, `clear-`, `inv-` and `modes-` the other
 probes', `gaps-` and `onebit-` `gaps.c`'s, `p-` `CALP16.EXE`'s or
-`CALP32.EXE`'s and `t-` `CALT32.EXE`'s, at the depth at their end. The
+`CALP32.EXE`'s and `t-` `CALT32.EXE`'s, `gapst-` `GAPST32.EXE`'s,
+`gapse-` `GAPSE32.EXE`'s and `invm-` `INVM32.EXE`'s, at the depth at
+their end. The
 `-partial` logs are runs that ended in a crash (below): Win16's
 `ret3-`, `rows-` and `edge-`, and Win32's `clear-`.
 
