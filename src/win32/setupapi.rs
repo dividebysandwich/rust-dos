@@ -2020,7 +2020,7 @@ fn free_oem_name(cpu: &mut Cpu, inf_dir: &str) -> String {
 // Device information sets.
 
 /// The W32 save-state version that first saves `State::device_sets`.
-pub(super) const DEVICES_SAVED: u16 = 208;
+pub(super) const DEVICES_SAVED: u16 = 209;
 
 /// A device information set: the instance ids of its devices, each the
 /// path of its key under HKLM\Enum (`BIOS\*PNP0600\10`), in the order

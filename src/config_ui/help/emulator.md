@@ -400,6 +400,17 @@ doesn't start, and its message names this setting. Set it in the
 game's profile to keep it for that game. A change takes effect for the
 next Windows program that starts when none runs.
 
+# Windows language {#win32-locale}
+
+The language edition of Windows 98 the built-in Windows is, by its
+locale: **en-US English (United States)** is the default. A program
+made for another language's Windows, such as a Russian or a Japanese
+game, needs that language here to show its text: its letters are read
+in that language's code page, and the dates, numbers and sorting
+follow it. The keyboard still types the US layout's characters. Set it
+in the game's profile to keep it for that game. A change takes effect
+for the next Windows program that starts when none runs.
+
 # Windows desktop size {#win32-desktop}
 
 The size of the built-in Windows' desktop, as Display Properties sets
