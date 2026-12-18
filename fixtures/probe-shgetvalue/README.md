@@ -16,12 +16,17 @@ call. The cases:
 - REG_EXPAND_SZ values: one that expands longer than it is
   (`%WINDIR%\x`, also as `%WINDIR%\abcdefghij`), one with no variable,
   one with a variable that isn't there and one that expands shorter,
-  each with every size of buffer around the string's and its
-  expansion's, and without a buffer;
+  each with sizes of buffer around the string's and its expansion's,
+  and without a buffer, and `%WINDIR%` and `ab%WINDIR%` with buffers
+  that hold the string but cut its expansion after a piece of text or
+  before anything;
 - a value that isn't there, a subkey that isn't there, a subkey with
   a leading backslash, a key handle that isn't one, the default value
   set and not set, and a NULL and an empty subkey with an open key;
-- SHGetValueW on a few of the same.
+- SHGetValueW on a few of the same;
+- RegQueryValueExA on some of the same values, the default value set
+  and not set (by NULL and by ""), a value that isn't there, and with
+  RegOpenKeyExA and RegCloseKey, a key handle that isn't one.
 
 Then ExpandEnvironmentStringsA, on strings with variables, text before,
 between and after them, a variable that isn't there, "%%" and a '%'
@@ -34,7 +39,9 @@ It writes `SHGVPROBE.TXT` next to the program. The unit tests in
 `tests/win32/win32_shell_tests.rs` checks SHGetValueA's REG_EXPAND_SZ
 with a buffer that is large enough and one that is too small, the zero
 it writes after a REG_SZ string's data, and the empty string it gives
-for the default value of a key that has none.
+for the default value of a key that has none (RegQueryValueExA gives it
+too, without the second zero), a cut expansion that leaves the empty
+string, and RegCloseKey's ERROR_BADKEY for a handle that isn't one.
 
 `build.cmd` builds it with Visual Studio 2019's compiler in an x86
 developer command prompt, without the C runtime, and sets its subsystem
@@ -50,6 +57,4 @@ SE image in 86Box (`results-win98se.txt`) and on the built-in Windows
 The built-in Windows has SHGetValueW as a missing function still: no
 program that needs it is known. Its lines on Windows 98 SE show that a
 subkey that isn't there leaves a value in the type that isn't one, an
-address in the probe's data. A key handle that isn't one gives
-ERROR_BADKEY (1010) on Windows 98 SE and ERROR_INVALID_HANDLE (6) in
-the built-in registry, which every registry function shares.
+address in the probe's data. The other lines are the same in both.

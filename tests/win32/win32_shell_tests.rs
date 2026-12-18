@@ -2524,6 +2524,10 @@ fn extracticonex_makes_a_programs_icons() {
 /// its zero and returns 13. A REG_SZ "abc" in 16 bytes gets a zero
 /// after its own, outside the size of 4, and the default value of a
 /// key that has none is an empty string, with that zero too.
+/// "%WINDIR%" in 9 bytes, where only a cut "C:\WINDOWS" fits, gives ""
+/// and 1, the zero over the string's "%". RegQueryValueExA gives that
+/// default value as an empty REG_SZ too, without the second zero, and
+/// RegCloseKey of a handle that isn't one gives ERROR_BADKEY.
 #[test]
 fn sh_get_value_expands_a_value_into_the_room_it_has() {
     const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
@@ -2540,7 +2544,15 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
                 "WriteFile",
             ],
         ),
-        ("ADVAPI32.dll", &["RegCreateKeyA", "RegSetValueExA"]),
+        (
+            "ADVAPI32.dll",
+            &[
+                "RegCloseKey",
+                "RegCreateKeyA",
+                "RegQueryValueExA",
+                "RegSetValueExA",
+            ],
+        ),
         ("SHLWAPI.dll", &["SHGetValueA"]),
     ];
     // The data: the subkey, the values' names and their strings, then
@@ -2552,29 +2564,39 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
     const RAW: u32 = 0x30;
     const KEY: u32 = 0x40;
     const WRITTEN: u32 = 0x44;
-    const OUT: u32 = 0x50;
+    const WIN_NAME: u32 = 0x2C;
+    const WIN_TEXT: u32 = 0x48;
+    const OUT: u32 = 0x60;
     // Each SHGetValueA call: result, type, size and buffer.
     const WIDE: u32 = OUT; // 64 bytes of room
     const NARROW: u32 = OUT + 0x60; // 12 bytes of room
     const EXPAND: u32 = OUT + 0x90; // ExpandEnvironmentStringsA's
     const SZ: u32 = OUT + 0xA0; // the REG_SZ value, 16 bytes of room
     const DEFAULT: u32 = OUT + 0xC0; // the default value, 16 bytes
-    const LEN: u32 = 0xF0;
+    const WIN: u32 = OUT + 0xE0; // "%WINDIR%", 9 bytes of room
+    const QUERY: u32 = OUT + 0x100; // RegQueryValueExA's default value
+    const CLOSE: u32 = OUT + 0x120; // RegCloseKey of a handle that isn't one
+    const LEN: u32 = 0x130;
     let mut data = vec![b'x'; (OUT + LEN) as usize];
     put(&mut data, SUB as usize, b"Software\\SHGVTest\0");
     put(&mut data, NAME as usize, b"e\0");
     put(&mut data, SZ_NAME as usize, b"s\0");
     put(&mut data, SZ_TEXT as usize, b"abc\0");
     put(&mut data, RAW as usize, b"%WINDIR%\\x\0");
+    put(&mut data, WIN_NAME as usize, b"w\0");
+    put(&mut data, WIN_TEXT as usize, b"%WINDIR%\0");
     put(&mut data, (WIDE + 8) as usize, &64u32.to_le_bytes());
     put(&mut data, (NARROW + 8) as usize, &12u32.to_le_bytes());
     put(&mut data, (SZ + 8) as usize, &16u32.to_le_bytes());
     put(&mut data, (DEFAULT + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (WIN + 8) as usize, &9u32.to_le_bytes());
+    put(&mut data, (QUERY + 8) as usize, &16u32.to_le_bytes());
     let code = program(imports, &data, |a, l| {
-        call(a, l.import(4), &[HKEY_CURRENT_USER, l.at(SUB), l.at(KEY)])?;
+        call(a, l.import(5), &[HKEY_CURRENT_USER, l.at(SUB), l.at(KEY)])?;
         let values = [
             (NAME, REG_EXPAND_SZ, RAW, 11),
             (SZ_NAME, REG_SZ, SZ_TEXT, 4),
+            (WIN_NAME, REG_EXPAND_SZ, WIN_TEXT, 9),
         ];
         for (name, kind, text, len) in values {
             a.push(len)?;
@@ -2583,13 +2605,14 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
             a.push(0)?;
             a.push(l.at(name))?;
             a.push(dword_ptr(l.at(KEY) as u64))?;
-            a.call(l.import(5))?;
+            a.call(l.import(7))?;
         }
         let gets = [
             (WIDE, l.at(NAME)),
             (NARROW, l.at(NAME)),
             (SZ, l.at(SZ_NAME)),
             (DEFAULT, 0),
+            (WIN, l.at(WIN_NAME)),
         ];
         for (at, name) in gets {
             let args = [
@@ -2600,9 +2623,19 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
                 l.at(at + 12),
                 l.at(at + 8),
             ];
-            call(a, l.import(6), &args)?;
+            call(a, l.import(8), &args)?;
             a.mov(dword_ptr(l.at(at) as u64), eax)?;
         }
+        a.push(l.at(QUERY + 8))?;
+        a.push(l.at(QUERY + 12))?;
+        a.push(l.at(QUERY + 4))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(KEY) as u64))?;
+        a.call(l.import(6))?;
+        a.mov(dword_ptr(l.at(QUERY) as u64), eax)?;
+        call(a, l.import(4), &[0x1234])?;
+        a.mov(dword_ptr(l.at(CLOSE) as u64), eax)?;
         call(a, l.import(1), &[l.at(RAW), l.at(EXPAND + 4), 12])?;
         a.mov(dword_ptr(l.at(EXPAND) as u64), eax)?;
         call(a, l.import(2), &[STD_OUTPUT_HANDLE])?;
@@ -2653,6 +2686,18 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
             (0, 1, 1, b"\0\0x".to_vec()),
             "{core:?}: no default value"
         );
+        assert_eq!(
+            call_at(&out, WIN, 11),
+            (0, 1, 1, b"\0WINDIR%\0xx".to_vec()),
+            "{core:?}: %WINDIR% in 9 bytes"
+        );
+        assert_eq!(
+            call_at(&out, QUERY, 2),
+            (0, 1, 1, b"\0x".to_vec()),
+            "{core:?}: RegQueryValueExA of no default value"
+        );
+        let at = (CLOSE - OUT) as usize;
+        assert_eq!(&out[at..at + 4], &1010u32.to_le_bytes(), "{core:?}");
         let at = (EXPAND - OUT) as usize;
         assert_eq!(&out[at..at + 4], &13u32.to_le_bytes(), "{core:?}");
         assert_eq!(&out[at + 4..at + 16], b"C:\\WINDOWS\0x", "{core:?}");

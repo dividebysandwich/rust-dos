@@ -476,7 +476,6 @@ pub enum Open {
     Error(u32),
 }
 
-const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_BADKEY: u32 = 1010;
 const ERROR_KEY_DELETED: u32 = 1018;
 
@@ -822,7 +821,10 @@ impl Registry {
     }
 
     /// The key the handle `hkey` of the process `process` names: a
-    /// predefined key or one the process opened.
+    /// predefined key or one the process opened. A handle that names
+    /// neither gives ERROR_BADKEY, as RegOpenKeyExA, RegQueryValueExA and
+    /// RegCloseKey give for 1234h on Windows 98 SE
+    /// (`fixtures/probe-shgetvalue`).
     pub fn open(&mut self, hkey: u32, process: u32) -> Open {
         if hkey == 0 {
             return Open::Error(ERROR_BADKEY);
@@ -833,7 +835,7 @@ impl Registry {
         match self.handle(hkey, process) {
             Some(Handle { key: Some(key), .. }) => Open::Key(*key),
             Some(Handle { key: None, .. }) => Open::Error(ERROR_KEY_DELETED),
-            None => Open::Error(ERROR_INVALID_HANDLE),
+            None => Open::Error(ERROR_BADKEY),
         }
     }
 
@@ -2114,7 +2116,7 @@ mod tests {
         assert!(matches!(registry.open(handle, 7), Open::Key(k) if k == key));
         assert!(matches!(
             registry.open(handle, 8),
-            Open::Error(ERROR_INVALID_HANDLE)
+            Open::Error(ERROR_BADKEY)
         ));
         let doomed = registry.find(LOCAL_MACHINE, "software\\doomed").unwrap();
         registry.delete(doomed);

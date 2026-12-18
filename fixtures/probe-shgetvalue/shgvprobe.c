@@ -59,6 +59,22 @@ static void get_a(GetValueAFn f, const char *label, HKEY hkey, const char *sub,
     put("A %s: r=%ld type=%lx size=%lu err=%lu buf=%s\r\n", label, r, type, size, e, h);
 }
 
+/* RegQueryValueExA(hkey, value, ...), logged as get_a logs. */
+static void query_a(const char *label, HKEY hkey, const char *value, DWORD room)
+{
+    unsigned char buf[300];
+    char h[200];
+    DWORD type = 0xAAAA, size = room, e, i;
+    LONG r;
+    for (i = 0; i < sizeof buf; i++)
+        buf[i] = 'x';
+    SetLastError(1234);
+    r = RegQueryValueExA(hkey, value, 0, &type, buf, &size);
+    e = GetLastError();
+    hex(buf, room + 2, h);
+    put("Q %s: r=%ld type=%lx size=%lu err=%lu buf=%s\r\n", label, r, type, size, e, h);
+}
+
 static void get_w(GetValueWFn f, const char *label, HKEY hkey, const WCHAR *sub,
                   const WCHAR *value, DWORD room, int flags)
 {
@@ -106,6 +122,8 @@ void start(void)
     RegSetValueExA(key, "novar", 0, REG_EXPAND_SZ, (const BYTE *)"%NOVAR%x", 9);
     SetEnvironmentVariableA("SHGVS", "s");
     RegSetValueExA(key, "shrink", 0, REG_EXPAND_SZ, (const BYTE *)"%SHGVS%%SHGVS%", 15);
+    RegSetValueExA(key, "win", 0, REG_EXPAND_SZ, (const BYTE *)"%WINDIR%", 9);
+    RegSetValueExA(key, "abwin", 0, REG_EXPAND_SZ, (const BYTE *)"ab%WINDIR%", 11);
     RegCreateKeyExA(key, "Sub", 0, 0, 0, KEY_ALL_ACCESS, 0, &opened, 0);
     RegSetValueExA(opened, "", 0, REG_SZ, (const BYTE *)"deflt", 6);
     RegCloseKey(opened);
@@ -150,6 +168,12 @@ void start(void)
         get_a(ga, "shrink room 3", HKEY_CURRENT_USER, "Software\\SHGVProbe", "shrink", 3, 0);
         get_a(ga, "shrink no data", HKEY_CURRENT_USER, "Software\\SHGVProbe", "shrink", 0,
               SKIP_DATA);
+        get_a(ga, "win room 9", HKEY_CURRENT_USER, "Software\\SHGVProbe", "win", 9, 0);
+        get_a(ga, "win room 10", HKEY_CURRENT_USER, "Software\\SHGVProbe", "win", 10, 0);
+        get_a(ga, "win room 11", HKEY_CURRENT_USER, "Software\\SHGVProbe", "win", 11, 0);
+        get_a(ga, "abwin room 11", HKEY_CURRENT_USER, "Software\\SHGVProbe", "abwin", 11, 0);
+        get_a(ga, "abwin room 12", HKEY_CURRENT_USER, "Software\\SHGVProbe", "abwin", 12, 0);
+        get_a(ga, "abwin room 13", HKEY_CURRENT_USER, "Software\\SHGVProbe", "abwin", 13, 0);
         get_a(ga, "expand no size", HKEY_CURRENT_USER, "Software\\SHGVProbe", "expand", 0,
               SKIP_DATA | SKIP_SIZE);
         get_a(ga, "missing value", HKEY_CURRENT_USER, "Software\\SHGVProbe", "nope", 16, 0);
@@ -163,6 +187,29 @@ void start(void)
         get_a(ga, "null sub", opened, 0, "sz", 16, 0);
         get_a(ga, "empty sub", opened, "", "sz", 16, 0);
         RegCloseKey(opened);
+    }
+    {
+        LONG r;
+        HKEY k = 0;
+        RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\SHGVProbe", 0, KEY_READ, &k);
+        query_a("sz", k, "sz", 16);
+        query_a("sz exact", k, "sz", 4);
+        query_a("empty", k, "empty", 16);
+        query_a("dword", k, "dword", 16);
+        query_a("expand", k, "expand", 64);
+        query_a("default unset null", k, 0, 16);
+        query_a("default unset empty", k, "", 16);
+        query_a("missing value", k, "nope", 16);
+        RegCloseKey(k);
+        RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\SHGVProbe\\Sub", 0, KEY_READ, &k);
+        query_a("default set", k, 0, 16);
+        RegCloseKey(k);
+        k = (HKEY)0x5678;
+        r = RegOpenKeyExA((HKEY)0x1234, "Software\\SHGVProbe", 0, KEY_READ, &k);
+        put("RegOpenKeyExA bad hkey: r=%ld key=%lx\r\n", r, (DWORD)k);
+        query_a("bad hkey", (HKEY)0x1234, "sz", 16);
+        r = RegCloseKey((HKEY)0x1234);
+        put("RegCloseKey bad hkey: r=%ld\r\n", r);
     }
     if (gw) {
         get_w(gw, "sz", HKEY_CURRENT_USER, L"Software\\SHGVProbe", L"sz", 16, 0);

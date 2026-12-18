@@ -163,7 +163,6 @@ const TRUE: u32 = 1;
 const ERROR_SUCCESS: u32 = 0;
 const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_ACCESS_DENIED: u32 = 5;
-const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_BAD_NETPATH: u32 = 53;
 const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
@@ -366,7 +365,8 @@ fn create_key(cpu: &mut Cpu, hkey: u32, sub: u32, phk: u32, disposition: u32) ->
 }
 
 /// RegCloseKey. The predefined keys don't close. The registry is saved
-/// if it changed, as `registry::save` says.
+/// if it changed, as `registry::save` says. A handle that isn't one gives
+/// ERROR_BADKEY, as on Windows 98 SE (`fixtures/probe-shgetvalue`).
 pub(crate) fn reg_close_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hkey = args[0];
     if hkey == 0 {
@@ -377,7 +377,7 @@ pub(crate) fn reg_close_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let id = pid(cpu);
     if !registry::get(cpu).close(hkey, id) {
-        return Some(ERROR_INVALID_HANDLE);
+        return Some(ERROR_BADKEY);
     }
     registry::save(cpu);
     Some(ERROR_SUCCESS)
@@ -439,37 +439,62 @@ pub(crate) fn reg_query_value_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let name = string_at(cpu, name)?;
-    let key = key!(cpu, hkey);
+    let key = match open(cpu, hkey) {
+        Ok(key) => key,
+        Err(code) => {
+            write_32(cpu, ptype, 0);
+            return Some(code);
+        }
+    };
     if data != 0 && size == 0 {
         return Some(ERROR_INVALID_PARAMETER);
     }
-    let value = registry::get(cpu).value(key, &name).cloned();
-    let Some(value) = value else {
+    let Some(value) = value_or_default(cpu, key, &name) else {
         write_32(cpu, ptype, 0);
         return Some(ERROR_FILE_NOT_FOUND);
     };
-    make_shell_folder(cpu, key, &value);
     give_data(cpu, &value.data, value.kind, (ptype, data, size))
+}
+
+/// The value `name` of `key`, for RegQueryValueExA. A key's default value
+/// (NULL or "") that was never set is an empty REG_SZ string on Windows
+/// 98 SE (`fixtures/probe-shgetvalue`), as RegQueryValueA gives it.
+fn value_or_default(cpu: &mut Cpu, key: u32, name: &str) -> Option<registry::Value> {
+    match registry::get(cpu).value(key, name).cloned() {
+        Some(value) => {
+            make_shell_folder(cpu, key, &value);
+            Some(value)
+        }
+        None if name.is_empty() => Some(registry::Value {
+            name: String::new(),
+            kind: REG_SZ,
+            data: vec![0],
+        }),
+        None => None,
+    }
 }
 
 /// SHLWAPI's SHGetValueA(key, subkey, value, type, data, size): the
 /// value `args[2]` of the subkey `args[1]` of the key `args[0]` (of that
-/// key itself with NULL or ""), as RegQueryValueExA gives it, except
-/// where Windows 98 SE's (`fixtures/probe-shgetvalue`) differs. When the
-/// key can't be opened, its error, with 0 for the size and the type as
-/// it was. A key without a default value gives an empty string for it,
-/// and a REG_SZ string a zero after its data when the buffer has room
-/// for one: "abc" in 16 bytes is "abc", 0, 0 with the size 4. For
-/// REG_EXPAND_SZ:
+/// key itself with NULL or ""). What Windows 98 SE's does is in
+/// `fixtures/probe-shgetvalue`: what RegQueryValueExA gives for the
+/// same value, for each type and for a value that isn't there, with
+/// these differences:
 ///
-/// - When the string doesn't fit as it is, ERROR_MORE_DATA with
-///   REG_EXPAND_SZ and the size it has.
-/// - Without a buffer, REG_SZ and the larger of its size and its
-///   expansion's.
-/// - Otherwise the string expanded in the buffer with the room it has,
-///   as ExpandEnvironmentStringsA does, and REG_SZ with the length of
-///   what is there with its zero. A cut expansion still gives
-///   ERROR_SUCCESS: "%WINDIR%\x" in 12 bytes gives "C:\WINDOWS" and 11.
+/// - When the key can't be opened, its error, with 0 for the size and
+///   the type as it was.
+/// - A REG_SZ string gets a zero after its data when the buffer has room
+///   for one, which the size leaves out: "abc" in 16 bytes is "abc", 0,
+///   0 with the size 4.
+/// - A REG_EXPAND_SZ string that doesn't fit as it is gives
+///   ERROR_MORE_DATA with REG_EXPAND_SZ and its size. Without a buffer,
+///   REG_SZ and the larger of its size and its expansion's. Otherwise
+///   REG_SZ, ERROR_SUCCESS, and in the buffer the string that
+///   ExpandEnvironmentStringsA leaves in the room the buffer has, up to
+///   its first zero, with a zero after it, and that length with the zero
+///   as the size, though the expansion was cut: "%WINDIR%\x" in 12 bytes
+///   gives "C:\WINDOWS" and 11, "ab%WINDIR%" in 11 bytes "ab" and 3, and
+///   "%WINDIR%" in 9 bytes "" and 1.
 pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hkey, sub, name, ptype, data, size] = args else {
         unreachable!()
@@ -499,21 +524,9 @@ pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(ERROR_INVALID_PARAMETER);
     }
     let room = read_32(cpu, size)?;
-    let stored = registry::get(cpu).value(key, &name).cloned();
-    let value = match stored {
-        Some(value) => {
-            make_shell_folder(cpu, key, &value);
-            value
-        }
-        None if name.is_empty() => registry::Value {
-            name,
-            kind: REG_SZ,
-            data: vec![0],
-        },
-        None => {
-            write_32(cpu, ptype, 0);
-            return Some(ERROR_FILE_NOT_FOUND);
-        }
+    let Some(value) = value_or_default(cpu, key, &name) else {
+        write_32(cpu, ptype, 0);
+        return Some(ERROR_FILE_NOT_FOUND);
     };
     let result = give_data(cpu, &value.data, value.kind, (ptype, data, size))?;
     let stored_len = value.data.len() as u32;
@@ -532,17 +545,17 @@ pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (out, need) =
         super::kernel32::files::expand_into(cpu, raw, if data != 0 { room } else { 0 });
     let len = if data != 0 {
-        if !cpu.bus.guest_probe(data, out.len(), true) {
+        // The string ExpandEnvironmentStringsA leaves, up to the first
+        // zero, with a zero after it: what it wrote into a buffer of
+        // zeros, copied as a string. The bytes after that zero stay.
+        let text = out.split(|&b| b == 0).next().unwrap_or_default();
+        if !cpu.bus.guest_probe(data, text.len() + 1, true) {
             return None;
         }
-        cpu.bus.guest_write_bytes(data, &out);
-        // What the buffer holds now: the expansion over the string.
-        let mut held = value.data.clone();
-        if held.len() < out.len() {
-            held.resize(out.len(), 0);
-        }
-        held[..out.len()].copy_from_slice(&out);
-        held.iter().position(|&b| b == 0).unwrap_or(held.len()) as u32 + 1
+        cpu.bus.guest_write_bytes(data, text);
+        cpu.bus
+            .guest_write_bytes(data.wrapping_add(text.len() as u32), &[0]);
+        text.len() as u32 + 1
     } else {
         need.max(value.data.len() as u32)
     };
