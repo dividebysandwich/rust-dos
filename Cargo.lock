@@ -2385,6 +2385,7 @@ dependencies = [
  "md-5",
  "memchr",
  "mimalloc",
+ "miniz_oxide 0.9.1",
  "openxr",
  "oxideav-cinepak",
  "oxideav-core",

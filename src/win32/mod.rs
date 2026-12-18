@@ -15,6 +15,7 @@
 
 pub(crate) mod advapi32;
 pub(crate) mod boot;
+mod cabinet;
 pub(crate) mod call;
 pub(crate) mod com;
 mod comctl32;

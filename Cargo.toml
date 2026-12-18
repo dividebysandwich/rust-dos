@@ -144,6 +144,9 @@ ab_glyph_rasterizer = "0.1"
 skrifa = { version = "0.46", default-features = false, features = ["std"] }
 # zlib for the ZMBV video codec of the AVI recordings.
 flate2 = "1"
+# MSZIP blocks of cabinets, each of which can refer back to the one
+# before (src/win32/cabinet.rs).
+miniz_oxide = "0.9"
 # Checksums of BPS patches (src/archive/patch.rs).
 crc32fast = "1"
 base64 = "0.23.1"

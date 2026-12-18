@@ -6514,6 +6514,8 @@ SetupInitDefaultQueueCallbackEx
 SetupTermDefaultQueueCallback
 SetupDefaultQueueCallbackA
 SetupInstallFromInfSectionA
+SetupIterateCabinetA
+SetupGetInfInformationA
 
 DLL WINTRUST.DLL
 WinVerifyTrust

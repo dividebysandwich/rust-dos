@@ -1,0 +1,79 @@
+small: size 28 sum 000008ed; big: size 103982 sum 0082b952
+all: SetupIterateCabinetA(C:\SACAB\ZIP.CAB)
+ CABINETINFO: path "C:\SACAB\" file "" disk "" set 1191 number 0, param2 0, context 5acab
+ FILEINCABINET: "SMALL.TXT" size 28 error 0 date 5d92 time 8b12 attribs 0020 param2 "C:\SACAB\ZIP.CAB"
+ FILEEXTRACTED: target "C:\SACAB\OUT\SMALL.TXT" source "C:\SACAB\ZIP.CAB" error 0 flags 30, param2 0
+ FILEINCABINET: "BIG.TXT" size 103982 error 0 date 5d92 time 8b12 attribs 0020 param2 "C:\SACAB\ZIP.CAB"
+ FILEEXTRACTED: target "C:\SACAB\OUT\BIG.TXT" source "C:\SACAB\ZIP.CAB" error 0 flags 30, param2 0
+ = 1, error 0, 5 calls
+  C:\SACAB\OUT\SMALL.TXT: size 28 sum 000008ed attribs 20 date 5d92 time 4b12
+  C:\SACAB\OUT\BIG.TXT: size 103982 sum 0082b952 attribs 20 date 5d92 time 4b12
+skip: SetupIterateCabinetA(C:\SACAB\ZIP.CAB)
+ CABINETINFO: path "C:\SACAB\" file "" disk "" set 1191 number 0, param2 0, context 5acab
+ FILEINCABINET: "SMALL.TXT" size 28 error 0 date 5d92 time 8b12 attribs 0020 param2 "C:\SACAB\ZIP.CAB"
+ FILEINCABINET: "BIG.TXT" size 103982 error 0 date 5d92 time 8b12 attribs 0020 param2 "C:\SACAB\ZIP.CAB"
+ FILEEXTRACTED: target "C:\SACAB\OUT2\BIG.TXT" source "C:\SACAB\ZIP.CAB" error 0 flags 30, param2 0
+ = 1, error 0, 4 calls
+  C:\SACAB\OUT2\SMALL.TXT: not there
+  C:\SACAB\OUT2\BIG.TXT: size 103982 sum 0082b952 attribs 20 date 5d92 time 4b12
+abort: SetupIterateCabinetA(C:\SACAB\ZIP.CAB)
+ CABINETINFO: path "C:\SACAB\" file "" disk "" set 1191 number 0, param2 0, context 5acab
+ FILEINCABINET: "SMALL.TXT" size 28 error 0 date 5d92 time 8b12 attribs 0020 param2 "C:\SACAB\ZIP.CAB"
+ FILEEXTRACTED: target "C:\SACAB\OUT3\SMALL.TXT" source "C:\SACAB\ZIP.CAB" error 0 flags 30, param2 0
+ FILEINCABINET: "BIG.TXT" size 103982 error 0 date 5d92 time 8b12 attribs 0020 param2 "C:\SACAB\ZIP.CAB"
+ = 0, error 1234, 4 calls
+  C:\SACAB\OUT3\SMALL.TXT: size 28 sum 000008ed attribs 20 date 5d92 time 4b12
+  C:\SACAB\OUT3\BIG.TXT: not there
+cabinetinfo error: SetupIterateCabinetA(C:\SACAB\ZIP.CAB)
+ CABINETINFO: path "C:\SACAB\" file "" disk "" set 1191 number 0, param2 0, context 5acab
+ = 0, error 5, 1 calls
+  C:\SACAB\OUT5\SMALL.TXT: not there
+stored: SetupIterateCabinetA(C:\SACAB\STORED.CAB)
+ CABINETINFO: path "C:\SACAB\" file "" disk "" set 679 number 0, param2 0, context 5acab
+ FILEINCABINET: "SMALL.TXT" size 28 error 0 date 5d92 time 8b12 attribs 0020 param2 "C:\SACAB\STORED.CAB"
+ FILEEXTRACTED: target "C:\SACAB\OUT6\SMALL.TXT" source "C:\SACAB\STORED.CAB" error 0 flags 30, param2 0
+ = 1, error 0, 3 calls
+  C:\SACAB\OUT6\SMALL.TXT: size 28 sum 000008ed attribs 20 date 5d92 time 4b12
+no folder: SetupIterateCabinetA(C:\SACAB\ZIP.CAB)
+ CABINETINFO: path "C:\SACAB\" file "" disk "" set 1191 number 0, param2 0, context 5acab
+ FILEINCABINET: "SMALL.TXT" size 28 error 0 date 5d92 time 8b12 attribs 0020 param2 "C:\SACAB\ZIP.CAB"
+ = 0, error 3, 2 calls
+missing: SetupIterateCabinetA(C:\SACAB\MISSING.CAB)
+ = 0, error 2, 0 calls
+not a cabinet: SetupIterateCabinetA(C:\SACAB\INFO.INF)
+ = 0, error d, 0 calls
+current directory: C:\SACAB
+relative: SetupIterateCabinetA(ZIP.CAB)
+ CABINETINFO: path "" file "" disk "" set 1191 number 0, param2 0, context 5acab
+ FILEINCABINET: "SMALL.TXT" size 28 error 0 date 5d92 time 8b12 attribs 0020 param2 "ZIP.CAB"
+ FILEEXTRACTED: target "C:\SACAB\OUT8\SMALL.TXT" source "ZIP.CAB" error 0 flags 30, param2 0
+ FILEINCABINET: "BIG.TXT" size 103982 error 0 date 5d92 time 8b12 attribs 0020 param2 "ZIP.CAB"
+ FILEEXTRACTED: target "C:\SACAB\OUT8\BIG.TXT" source "ZIP.CAB" error 0 flags 30, param2 0
+ = 1, error 0, 5 calls
+open INFO.INF: handle
+handle, no buffer, search 1, room -1: = 1, error 4d, required 85
+handle, search 1, room 2048: = 1, error 4d, required 85
+  style 2 count 1
+  data 00 00 00 00 00 84 9e 5 f 8f dd 01 02 00 12 00 # 00 00 00 M 00 00 00 C : \ S A C A B \ I N F O . I N F 00 S i g n a t u r e 00 $ C h i c a g o $ 00 P r o v i d e r 00 P r o b e 00
+  after: cc cc cc cc
+handle, room 9, search 1, room 9: = 0, error 7a, required 85
+handle, room 0 with a buffer, search 1, room 0: = 0, error 7a, required 85
+absolute, search 2, room 2048: = 1, error 0, required 85
+  style 2 count 1
+  data 00 00 00 00 00 84 9e 5 f 8f dd 01 02 00 12 00 # 00 00 00 M 00 00 00 C : \ S A C A B \ I N F O . I N F 00 S i g n a t u r e 00 $ C h i c a g o $ 00 P r o v i d e r 00 P r o b e 00
+  after: cc cc cc cc
+absolute, missing, search 2, room 2048: = 0, error 2, required 43690
+default search, full path, search 3, room 2048: = 0, error 2, required 43690
+default search, name, search 3, room 2048: = 0, error 2, required 43690
+search 9, search 9, room 2048: = 0, error 57, required 43690
+open NT.INF: handle
+NT handle, search 1, room 2048: = 1, error 4d, required 71
+  style 2 count 1
+  data 00 00 00 00 00 84 9e 5 f 8f dd 01 01 00 10 00 17 00 00 00 ? 00 00 00 C : \ S A C A B \ N T . I N F 00 S i g n a t u r e 00 $ W i n d o w s   N T $ 00
+  after: cc cc cc cc
+append NT.INF: 1
+appended handle, search 1, room 2048: = 1, error 4d, required 148
+  style 2 count 2
+  data U 00 00 00 00 84 9e 5 f 8f dd 01 02 00 12 00 # 00 00 00 M 00 00 00 C : \ S A C A B \ I N F O . I N F 00 S i g n a t u r e 00 $ C h i c a g o $ 00 P r o v i d e r 00 P r o b e 00 00 00 00 00 00 84 9e 5 f 8f dd 01 01 00 10 00 17 00 00 00 ? 00 00 00 C : \ S A C A B \ N T . I N F 00 S i g n a t u r e 00 $ W i n d o w s   N T $ 00
+  after: cc cc cc cc
+done
