@@ -2266,14 +2266,15 @@ fn finds_internet_explorer() -> Vec<u8> {
         ("VERSION.DLL", version),
     ];
     program(&imports, &data, |a, l| {
-        let mut no_key = a.create_label();
+        // Without the key the checks go on at `attributes`: iced allows
+        // one label on an instruction, so that is also the key's label.
         let mut no_version = a.create_label();
         let mut attributes = a.create_label();
         a.xor(ebx, ebx)?;
         let open = [HKEY_LOCAL_MACHINE, l.at(0x100), 0, KEY_READ, l.at(0x40)];
         call(a, l.import("RegOpenKeyExA"), &open)?;
         a.test(eax, eax)?;
-        a.jne(no_key)?;
+        a.jne(attributes)?;
         a.push(l.at(0x48) as i32)?;
         a.push(l.at(0x200) as i32)?;
         a.push(l.at(0x44) as i32)?;
@@ -2282,7 +2283,7 @@ fn finds_internet_explorer() -> Vec<u8> {
         a.push(dword_ptr(l.at(0x40) as u64))?;
         a.call(l.import("RegQueryValueExA"))?;
         a.test(eax, eax)?;
-        a.jne(no_key)?;
+        a.jne(attributes)?;
         a.cmp(dword_ptr(l.at(0x44) as u64), 1)?;
         check(a, false, 0)?;
         call(a, l.import("GetFileVersionInfoSizeA"), &[l.at(0x200), l.at(0x4C)])?;
@@ -2322,7 +2323,6 @@ fn finds_internet_explorer() -> Vec<u8> {
         a.call(l.import("GetExitCodeProcess"))?;
         a.cmp(dword_ptr(l.at(0x58) as u64), 0)?;
         check(a, false, 4)?;
-        a.set_label(&mut no_key)?;
         a.set_label(&mut attributes)?;
         call(a, l.import("GetFileAttributesA"), &[l.at(0x170)])?;
         a.cmp(eax, 0x10)?;

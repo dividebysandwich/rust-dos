@@ -7,7 +7,7 @@ GetFileAttributesA("C:\PROGRA~1\INTERN~1\iexplore.exe") = 00000020
   GetFileVersionInfoSizeA = 588, error 0
   file 5.0.2614.3500 product 5.0.2614.3500
   flags mask 0000003F flags 00000000 os 00040004 type 00000001 subtype 00000000
-  translation 0409 04E4
+  translation 0409 04B0
   ProductName: none
 GetFileAttributesA("C:\Program Files\Internet Explorer") = 00000010
 GetShortPathNameA = 20 "C:\PROGRA~1\INTERN~1"
@@ -15,7 +15,7 @@ GetFileAttributesA("C:\Program Files\Internet Explorer\IEXPLORE.EXE") = 00000020
   GetFileVersionInfoSizeA = 588, error 0
   file 5.0.2614.3500 product 5.0.2614.3500
   flags mask 0000003F flags 00000000 os 00040004 type 00000001 subtype 00000000
-  translation 0409 04E4
+  translation 0409 04B0
 GetFileAttributesA(Plugins) = 00000010
 SearchPathA(NULL, "IEXPLORE.EXE") = 0
 CreateProcessA("<App Paths default> C:\IEPROBE\PAGE.HTM") = 1, error 0

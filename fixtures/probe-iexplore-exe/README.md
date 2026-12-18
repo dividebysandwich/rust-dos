@@ -72,9 +72,9 @@ ProductName is `DirectShow`.
 
 The built-in Windows has no browser window of its own (#4461), so its
 `IEXPLORE.EXE` opens none and ends at once with exit code 0, the code
-the real one ends with. Its version resource has the same fixed part,
-with strings of its own under the translation 0409 04E4 that every
-built-in file has (the real one's is 0409 04B0), and no ProductName.
-The setup reads only the version. ShellExecuteExA of a bare name
-doesn't look in App Paths on the built-in Windows (#4551), and the
-ActiveMovie Control isn't registered there (#4546).
+the real one ends with. Its version resource has the same fixed part
+and translation (0409 04B0), with strings of its own and no
+ProductName, as the other built-in files have. The setup reads only
+the version. ShellExecuteExA of a bare name doesn't look in App Paths
+on the built-in Windows (#4551), and the ActiveMovie Control isn't
+registered there (#4546).

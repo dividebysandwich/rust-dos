@@ -3006,9 +3006,11 @@ fn system_files_show_in_a_directory_with_a_long_name() {
     disk.close_file(h);
     fs::remove_file(&own).unwrap();
     // A second such directory shows its own files beside the first's,
-    // and taking one's away leaves the other's.
+    // and taking one's away leaves the other's. The folder is made on the
+    // host, past the listing of Program Files the disk keeps.
     let ie = "C:\\Program Files\\Internet Explorer";
     fs::create_dir_all(base.join("Program Files/Internet Explorer")).unwrap();
+    disk.host_dirs.forget();
     let ie_files = vec![("IEXPLORE.EXE".to_string(), Bytes::from(&b"MZie"[..]))];
     disk.set_long_system_files(ie, ie_files);
     for path in [
