@@ -44,7 +44,9 @@ pub const RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION: u32 = 57;
 pub const RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: u32 = 58;
 pub const RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: u32 = 59;
 pub const RETRO_ENVIRONMENT_SET_MESSAGE_EXT: u32 = 60;
+pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: u32 = 55;
 pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: u32 = 67;
+pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK: u32 = 69;
 
 pub const RETRO_PIXEL_FORMAT_XRGB8888: u32 = 1;
 
@@ -273,6 +275,22 @@ pub struct retro_core_option_v2_definition {
     pub category_key: *const c_char,
     pub values: [retro_core_option_value; RETRO_NUM_CORE_OPTION_VALUES_MAX],
     pub default_value: *const c_char,
+}
+
+/// Whether the frontend's menu shows an option.
+#[repr(C)]
+pub struct retro_core_option_display {
+    pub key: *const c_char,
+    pub visible: bool,
+}
+
+/// Called by the frontend when the options may need showing or hiding;
+/// true when that changed.
+pub type retro_core_options_update_display_callback_t = unsafe extern "C" fn() -> bool;
+
+#[repr(C)]
+pub struct retro_core_options_update_display_callback {
+    pub callback: Option<retro_core_options_update_display_callback_t>,
 }
 
 #[repr(C)]

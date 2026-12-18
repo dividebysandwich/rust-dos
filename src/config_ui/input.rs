@@ -339,6 +339,18 @@ impl ConfigUi {
 
     fn setting_key(&mut self, key: UiKey, host: &mut dyn Host) {
         let Some(item) = self.item() else { return };
+        // Enter shows or folds the rare rows, Right shows them and Left
+        // folds them, as a gamepad's A and D-pad do.
+        if item == Item::MoreSettings {
+            let unfolded = self.unfolded.contains(&self.page);
+            match key {
+                UiKey::Enter => self.set_unfolded(!unfolded),
+                UiKey::Right => self.set_unfolded(true),
+                UiKey::Left => self.set_unfolded(false),
+                _ => {}
+            }
+            return;
+        }
         // Before the rows of several, whose fields it takes together.
         if matches!(key, UiKey::Char('r' | 'R')) {
             return self.follow_configuration(item, host);

@@ -190,6 +190,17 @@ closes, the left one shows the help on what is selected, and the top
 one saves (F2). The [on-screen keyboard](#on-screen-keyboard) types
 into the window's text fields.
 
+The settings few games need are at the end of a page, under
+**More settings**: the sound cards' and the network card's ports, IRQs
+and DMA channels, the AWE32's RAM, the 3D cards' identity, memory,
+gamma and anisotropic filtering, the Vérité's details, the floppy
+controller, the IDE hard disks, Timer 2's gate, the VFX1's port and 3D
+BIOS, the built-in Windows' color depth and setup list, the IPX and
+Ethernet details, and the serial ports' IRQs and chip. Enter, Right or
+a click shows them under that row, and Enter or Left folds them again.
+The row counts them and says how many differ from the defaults. Each
+page keeps them shown or folded until Rust-DOS quits.
+
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
   CD image (Ins), change or
   swap the one a drive shows (Enter; this is how to change discs in the
