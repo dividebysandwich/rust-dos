@@ -33325,6 +33325,105 @@ fn a_font_file_a_program_adds_is_listed_and_drawn() {
     assert_eq!(cpu.errorlevel, 2 << 6 | 2 << 4 | 11);
 }
 
+/// A program adds Q.TTF, whose "A" is a square half the em wide
+/// (`gdi32::sample_truetype`), and draws it with TextOutA in black on
+/// white at 192 pixels to the em, where the square is 96 pixels a side:
+/// wider than the 64 columns a glyph's row held, which drew only its
+/// left 64 columns and gave 64 as its width, as Earthworm Jim 3D's
+/// letters, drawn at that size, lost their right parts. Its exit code:
+/// GetCharABCWidthsA's B for "A" in the low 7 bits, and in bit 7 whether
+/// the pixel 90 columns into the square, half way down, is black.
+#[test]
+fn an_added_truetype_glyph_wider_than_64_pixels_is_drawn_whole() {
+    let names: &[&str] = &[
+        "AddFontResourceA",
+        "CreateCompatibleDC",
+        "CreateBitmap",
+        "SelectObject",
+        "CreateFontIndirectA",
+        "PatBlt",
+        "TextOutA",
+        "GetCharABCWidthsA",
+        "GetPixel",
+    ];
+    let imports: &[(&str, &[&str])] = &[("GDI32.DLL", names)];
+    // The file's name at 0, a LOGFONTA at 0x10, the text at 0x50 and an
+    // ABC at 0x58.
+    let mut data = b"Q.TTF\0".to_vec();
+    data.resize(0x10, 0);
+    data.extend((-192i32).to_le_bytes());
+    data.resize(0x10 + 28, 0);
+    data.extend(b"Quick Face");
+    data.resize(0x50, 0);
+    data.extend(b"A");
+    data.resize(0x64, 0);
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut white = a.create_label();
+        a.push(l.at(0) as i32)?;
+        a.call(f("AddFontResourceA"))?;
+        a.push(0)?;
+        a.call(f("CreateCompatibleDC"))?;
+        a.mov(esi, eax)?;
+        // A 256 by 256 monochrome bitmap to draw on.
+        for arg in [0, 1, 1, 256, 256] {
+            a.push(arg)?;
+        }
+        a.call(f("CreateBitmap"))?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("SelectObject"))?;
+        a.push(l.at(0x10) as i32)?;
+        a.call(f("CreateFontIndirectA"))?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("SelectObject"))?;
+        // WHITENESS over the bitmap, then "A" at the top left.
+        for arg in [0x00FF_0062, 256, 256, 0, 0] {
+            a.push(arg)?;
+        }
+        a.push(esi)?;
+        a.call(f("PatBlt"))?;
+        a.push(1)?;
+        a.push(l.at(0x50) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("TextOutA"))?;
+        a.push(l.at(0x58) as i32)?;
+        a.push(0x41)?;
+        a.push(0x41)?;
+        a.push(esi)?;
+        a.call(f("GetCharABCWidthsA"))?;
+        a.mov(ebx, dword_ptr(l.at(0x5C)))?;
+        a.and(ebx, 0x7F)?;
+        // The square's left edge is A pixels from the pen, and its rows
+        // end at the baseline, 154 rows down: 90 columns in and 48 up.
+        a.mov(eax, 154 - 48)?;
+        a.push(eax)?;
+        a.mov(eax, dword_ptr(l.at(0x58)))?;
+        a.add(eax, 90)?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("GetPixel"))?;
+        a.test(eax, eax)?;
+        a.jne(white)?;
+        a.or(ebx, 0x80)?;
+        a.set_label(&mut white)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let ttf = rust_dos::win32::gdi32::sample_truetype("Quick Face");
+    let mut cpu = machine_with("wide_truetype_glyph", &[("T.EXE", exe), ("Q.TTF", ttf)]);
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    // The square is 96 columns wide, and the old code gave 64. No
+    // Windows run drew Q.TTF; in probe-wide-truetype-glyphs Windows
+    // 98 SE's B was the ink's width or one or two columns more.
+    let b = cpu.errorlevel & 0x7F;
+    assert!(cpu.errorlevel & 0x80 != 0, "column 90 left white: {b}");
+    assert!((96..=98).contains(&b), "B {b}");
+}
+
 /// Windows 95 and 98 load the installed fonts as they start: the files
 /// the registry's `CurrentVersion\Fonts` key lists and those of WIN.INI's
 /// `[Fonts]`. A setup that installed one added it with AddFontResourceA,

@@ -24,10 +24,10 @@ use skrifa::{FontRef, GlyphId, MetadataProvider, instance::LocationRef, instance
 
 /// The fonts of a collection read at most.
 const MOST_FONTS: u32 = 16;
-/// The widest a glyph is drawn, in pixels: a row is a u64.
-const MOST_WIDTH: i32 = 64;
 /// The largest size drawn, in pixels to the em.
-const MOST_PPEM: i32 = 255;
+pub(super) const MOST_PPEM: i32 = 255;
+/// The widest a glyph is drawn, in pixels: as wide as the rasterizer.
+const MOST_WIDTH: i32 = 4 * MOST_PPEM;
 
 /// A TrueType font of a file: the file's bytes, which a save state
 /// keeps, the font's index in them, and what GDI reads of it.
@@ -98,11 +98,13 @@ pub struct Metrics {
     pub max: i32,
 }
 
-/// A glyph drawn: its rows from the cell's top, the leftmost pixel in bit
-/// 0 at `offset` from the pen, and how far it moves on. `clipped` is a
-/// glyph wider than `MOST_WIDTH`, which lost its right part.
+/// A glyph drawn: its rows from the cell's top, `stride` words each, the
+/// leftmost pixel in bit 0 of a row's first word at `offset` from the
+/// pen, and how far it moves on. `clipped` is a glyph wider than
+/// `MOST_WIDTH`, which lost its right part.
 pub struct Drawn {
     pub rows: Vec<u64>,
+    pub stride: usize,
     pub advance: i32,
     pub offset: i32,
     pub clipped: bool,
@@ -306,6 +308,7 @@ impl Ttf {
                 .iter()
                 .map(|_| Drawn {
                     rows: Vec::new(),
+                    stride: 1,
                     advance: 0,
                     offset: 0,
                     clipped: false,
@@ -355,14 +358,22 @@ impl Ttf {
                     .unwrap_or_else(|| {
                         (metrics.advance_width(id).unwrap_or(0.0) * stretch).round() as i32
                     });
-                let (rows, offset, clipped) = pen.fill(stretch, m.ascent, m.height);
-                let rows = if bold {
-                    rows.into_iter().map(|r| r | r << 1).collect()
-                } else {
-                    rows
-                };
+                let (mut rows, stride, offset, clipped) = pen.fill(stretch, m.ascent, m.height);
+                if bold {
+                    // Each lit pixel lights the one right of it too, the
+                    // last column of a word the first of the next.
+                    for row in rows.chunks_mut(stride) {
+                        let mut carry = 0;
+                        for w in row {
+                            let next = *w >> 63;
+                            *w |= *w << 1 | carry;
+                            carry = next;
+                        }
+                    }
+                }
                 Drawn {
                     rows,
+                    stride,
                     advance: advance + bold as i32,
                     offset,
                     clipped,
@@ -543,11 +554,13 @@ impl Path {
     /// The outline filled one bit a pixel, stretched across by
     /// `stretch`, in a cell `height` rows high whose baseline is `ascent`
     /// rows down: each row's lit pixels from the column `offset` (the
-    /// return's second), lit where the outline covers at least half of
-    /// the pixel. A glyph wider than `MOST_WIDTH` loses its right part,
-    /// which the return's third tells.
-    fn fill(&self, stretch: f32, ascent: i32, height: i32) -> (Vec<u64>, i32, bool) {
-        let mut rows = vec![0u64; height.max(0) as usize];
+    /// return's third), lit where the outline covers at least half of
+    /// the pixel. A row is the return's second number of words, with a
+    /// column to spare right of the glyph for a bold font's smear. A
+    /// glyph wider than `MOST_WIDTH` loses its right part, which the
+    /// return's fourth tells.
+    fn fill(&self, stretch: f32, ascent: i32, height: i32) -> (Vec<u64>, usize, i32, bool) {
+        let height = height.max(0) as usize;
         let all = self.segments.iter().flat_map(|s| s.points());
         let (mut x0, mut x1, mut y0, mut y1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
         for &(x, y) in all {
@@ -555,17 +568,18 @@ impl Path {
             (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
         }
         if self.segments.is_empty() || x1 <= x0 || y1 <= y0 {
-            return (rows, 0, false);
+            return (vec![0; height], 1, 0, false);
         }
         let (left, top) = (x0.floor(), y0.floor());
         let full = (x1.ceil() - left) as i32;
+        let stride = (full.min(MOST_WIDTH) as usize + 1).div_ceil(64);
+        let mut rows = vec![0u64; height * stride];
         // The rasterizer keeps its rows in one buffer and sums coverage
         // across it, so a part of a line right of its last column lands
         // in the next row and fills that row where the glyph has a gap.
-        // It is as wide as the whole glyph, and the bitmap keeps the
-        // first `MOST_WIDTH` columns of it.
-        let width = full.clamp(1, 4 * MOST_PPEM) as usize;
-        let depth = ((y1.ceil() - top) as i32).clamp(1, 4 * height.max(1)) as usize;
+        // It is as wide as the whole glyph, up to `MOST_WIDTH` columns.
+        let width = full.clamp(1, MOST_WIDTH) as usize;
+        let depth = ((y1.ceil() - top) as i32).clamp(1, 4 * height.max(1) as i32) as usize;
         // The rasterizer drops the part of a line in its first row that
         // starts left of its first column, and puts it in the row above's
         // last column in the other rows. A point on the glyph's left edge
@@ -591,12 +605,14 @@ impl Path {
             if coverage >= 0.5
                 && let Some(x) = x.checked_sub(1)
                 && x < MOST_WIDTH as u32
-                && let Some(bits) = usize::try_from(row).ok().and_then(|i| rows.get_mut(i))
+                && let Ok(row) = usize::try_from(row)
+                && row < height
             {
-                *bits |= 1 << x;
+                let x = x as usize;
+                rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
-        (rows, left as i32, full > MOST_WIDTH)
+        (rows, stride, left as i32, full > MOST_WIDTH)
     }
 }
 
@@ -945,7 +961,8 @@ pub(super) mod tests {
             p.quad_to(c[0].0, c[0].1, c[1].0, c[1].1);
         }
         p.close();
-        let (rows, offset, _) = p.fill(1.0, 14, 18);
+        let (rows, stride, offset, _) = p.fill(1.0, 14, 18);
+        assert_eq!(stride, 1);
         let drawn: Vec<String> = rows[4..14]
             .iter()
             .map(|r| {
@@ -964,10 +981,12 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_glyph_wider_than_a_row_loses_only_its_right_part() {
-        // Two bars 10 pixels wide, 70 apart: the right one is past the
-        // bitmap's 64 columns, and its coverage stays out of the rows
-        // below instead of filling the gap after the left one.
+    fn a_glyph_wider_than_a_word_keeps_its_right_part() {
+        // Two bars 10 pixels wide, 70 apart: the right one is past a
+        // word's 64 columns, so a row takes two words, and the right bar
+        // is drawn in the second at columns 70 to 79. A row of one word
+        // lost it, as Earthworm Jim 3D's text at 192 pixels to the em lost
+        // the right part of each letter.
         let mut p = Path::default();
         for x in [0.0, 70.0] {
             p.move_to(x, 0.0);
@@ -976,9 +995,10 @@ pub(super) mod tests {
             p.line_to(x, 10.0);
             p.close();
         }
-        let (rows, offset, _) = p.fill(1.0, 12, 14);
-        assert_eq!(offset, 0);
-        assert!(rows[..2].iter().chain(&rows[12..]).all(|&r| r == 0));
-        assert!(rows[2..12].iter().all(|&r| r == 0x3FF), "{rows:x?}");
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14);
+        assert_eq!((stride, offset, clipped), (2, 0, false));
+        let row = |r: usize| &rows[r * stride..][..stride];
+        assert!((0..2).chain(12..14).all(|r| row(r) == [0, 0]));
+        assert!((2..12).all(|r| row(r) == [0x3FF, 0x3FF << 6]), "{rows:x?}");
     }
 }
