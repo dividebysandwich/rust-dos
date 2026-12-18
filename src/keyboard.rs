@@ -1012,6 +1012,25 @@ pub fn lookup(name: &str) -> Option<PcKey> {
     KEYS.iter().find(|(n, _)| *n == lower).map(|(_, key)| *key)
 }
 
+/// Names of `KEYS` that another name of the same key stands for: the
+/// names a gamepad mapping is written with are DOS.YML's.
+const ALIASES: [&str; 11] =
+    ["return", "esc", "lshift", "shift", "rshift", "ctrl", "lctrl", "rctrl", "alt", "lalt", "ralt"];
+
+/// Every PC key, once each, by the name a gamepad mapping writes it with:
+/// `leftctrl` for left Ctrl, `escape` for Esc.
+pub fn key_names() -> impl Iterator<Item = &'static str> {
+    KEYS.iter().map(|(name, _)| *name).filter(|name| !ALIASES.contains(name) && *name != "grave")
+}
+
+/// The name of the key with set-1 scan code `scan` (an E0 key's if
+/// `extended`), as `key_names` has it.
+pub fn key_name(scan: u8, extended: bool) -> Option<&'static str> {
+    key_names().find(|name| {
+        lookup(name).is_some_and(|key| key.scan == scan && key.extended == extended)
+    })
+}
+
 /// Map a character to (key, needs_shift) for typing text.
 pub fn char_to_key(c: char) -> Option<(PcKey, bool)> {
     match c {
