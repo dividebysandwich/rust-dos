@@ -45,8 +45,9 @@ such as a frame or the document.
   calls on it in in-place activation and a navigation, with and without
   IDocHostUIHandler; the windows it makes; link clicks posted to its
   innermost window (a link to a file, to `#anchor`, with
-  `target="_blank"`, and the same two in a frame), with a v1 sink beside
-  the v2 one.
+  `target="_blank"`, the same two in a frame, and in a frame named
+  `Main` links whose targets are "main" and "MAIN" (7f, 7g)), with a v1
+  sink beside the v2 one.
 - `wbfail.c`, log `fail-*.txt`: get_Document before and after a
   navigation; LocationURL for file names with a space and with bytes
   80h, 8Ch, 9Fh and E9h of code page 1252, and a navigation back to it;

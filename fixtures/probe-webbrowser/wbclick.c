@@ -4,7 +4,8 @@
  * site, every window it makes under the host, and the events of link
  * clicks (WM_LBUTTONDOWN/UP posted to its innermost window) on a link to
  * another file, to "#anchor" on the same page, and with target="_blank",
- * and on links in a frame, to another file and with target="_blank";
+ * and on links in a frame, to another file and with target="_blank",
+ * and in a frame named "Main" with the targets "main" and "MAIN";
  * a DWebBrowserEvents (v1) sink beside the v2 sink in the clicks.
  * Writes C:\WBCLICK\WBCLICK.TXT. Built without the C runtime (build.cmd).
  */
@@ -37,6 +38,25 @@ static void make_pages(void)
     write_file(DIR "clickc.htm",
         "<html><head><title>Click C</title></head><body topmargin=0 leftmargin=0>"
         "<a href=\"t2.htm\" target=\"_blank\"><font size=7>LINKLINK</font></a>"
+        "</body></html>");
+    /* A frame "Main" whose link targets "main" (7f) or "MAIN" (7g). */
+    write_file(DIR "clickh.htm",
+        "<html><head><title>Click H</title></head>"
+        "<frameset rows=\"100%,*\" frameborder=\"0\" border=\"0\">"
+        "<frame name=\"Main\" src=\"clicki.htm\" marginwidth=\"0\" marginheight=\"0\">"
+        "<frame src=\"t2.htm\"></frameset></html>");
+    write_file(DIR "clicki.htm",
+        "<html><head><title>Click I</title></head><body topmargin=0 leftmargin=0>"
+        "<a href=\"t2.htm\" target=\"main\"><font size=7>LINKLINK</font></a>"
+        "</body></html>");
+    write_file(DIR "clickj.htm",
+        "<html><head><title>Click J</title></head>"
+        "<frameset rows=\"100%,*\" frameborder=\"0\" border=\"0\">"
+        "<frame name=\"Main\" src=\"clickk.htm\" marginwidth=\"0\" marginheight=\"0\">"
+        "<frame src=\"t2.htm\"></frameset></html>");
+    write_file(DIR "clickk.htm",
+        "<html><head><title>Click K</title></head><body topmargin=0 leftmargin=0>"
+        "<a href=\"t2.htm\" target=\"MAIN\"><font size=7>LINKLINK</font></a>"
         "</body></html>");
     n += wsprintfA(big + n,
         "<html><head><title>Click B</title></head><body topmargin=0 leftmargin=0>"
@@ -252,6 +272,10 @@ void __stdcall start(void)
         list_children(host);
         log_document("7d");
         click_case("7e link in a frame with target=_blank", host, WDIR L"clickg.htm", 1);
+        click_case("7f link in frame Main with target=main", host, WDIR L"clickh.htm", 1);
+        log_document("7f");
+        click_case("7g link in frame Main with target=MAIN", host, WDIR L"clickj.htm", 1);
+        log_document("7g");
         teardown(host);
     }
     probe_end();
