@@ -490,6 +490,9 @@ pub struct ConfigUi {
     /// Whether the performance overlay shows over the picture while the
     /// window is closed.
     overlay: bool,
+    /// The States page's save or load, waiting for its "please wait" to
+    /// show.
+    state_job: Option<states::StateJob>,
     /// Whether the sound overlay shows (Ctrl+Shift+A), and what it shows
     /// (`set_sound_view`).
     sound_overlay: bool,
@@ -656,6 +659,7 @@ impl ConfigUi {
             sc55_download: None,
             confirm_glide: None,
             glide_download: None,
+            state_job: None,
         }
     }
 
@@ -674,6 +678,14 @@ impl ConfigUi {
     /// What the window keeps up to date while it is open, for the frontend
     /// to call every frame: the room browser and the Achievements page.
     pub fn poll(&mut self, host: &mut dyn Host) {
+        let open = self.open;
+        self.poll_state_job(host);
+        // A load closed the window: the rest waits for the next frame, as
+        // a download done now would apply the settings from before the
+        // load over the machine's.
+        if open && !self.open {
+            return;
+        }
         self.poll_rooms(host);
         self.poll_achievements(host);
         self.poll_awe32_download(host);
@@ -837,6 +849,7 @@ impl ConfigUi {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.state_job = None;
         self.hotkeys_page.cancel();
         self.setup = None;
         self.layout = None;

@@ -518,6 +518,11 @@ fn main() -> Result<ExitCode, String> {
     let mut rewinding: Option<(u64, u32)> = None;
     let mut rewind_of: (Option<String>, Hardware, bool) = (None, machine.clone(), settings.rewind);
     let (state_done, state_results) = std::sync::mpsc::channel::<Result<String, String>>();
+    // A slot's save or load from its hotkey, which waits for a frame that
+    // says "please wait" to show (`SlotJob`), and whether the file of a
+    // save is being written, which the message stays up for.
+    let mut slot_job: Option<SlotJob> = None;
+    let mut slot_writing = false;
     macro_rules! capture_mouse {
         ($on:expr) => {{
             let on = $on;
@@ -1084,18 +1089,25 @@ fn main() -> Result<ExitCode, String> {
                             continue;
                         }
                         let current = slot;
-                        if state == Action::SaveState {
-                            if let Err(e) = host!().save_slot(current) {
-                                osd.show(format!("Slot {} can't be saved: {}", current, e));
+                        if matches!(state, Action::SaveState | Action::LoadState) {
+                            // One at a time: a press while another waits
+                            // for its frame, or while a save's file is
+                            // being written, is ignored.
+                            if slot_job.is_some() || slot_writing {
+                                continue;
                             }
-                        } else if state == Action::LoadState {
-                            // The hotkey's modifiers are the emulator's: the
-                            // loaded machine doesn't get them pressed again.
-                            release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
-                            match host!().load_slot(current) {
-                                Ok(header) => osd.show(format!("Loaded slot {}: {}", current, describe_state(&header))),
-                                Err(e) => osd.show(format!("Slot {} can't be loaded: {}", current, e)),
+                            let load = state == Action::LoadState;
+                            if load {
+                                // The hotkey's modifiers are the emulator's:
+                                // the loaded machine doesn't get them
+                                // pressed again.
+                                release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                             }
+                            // Said over the picture first, in a frame of its
+                            // own, as a large state takes a while.
+                            let text = if load { "Loading, please wait" } else { "Saving, please wait" };
+                            osd.set_busy(Some(text.to_string()));
+                            slot_job = Some(SlotJob { load, slot: current, shown: false });
                         } else {
                             let back = state == Action::PreviousSlot;
                             slot = if back { (slot + slots::SLOTS - 2) % slots::SLOTS + 1 } else { slot % slots::SLOTS + 1 };
@@ -1867,6 +1879,41 @@ fn main() -> Result<ExitCode, String> {
             dbg.host_pad_done(request, result);
         }
 
+        // A slot's save or load, from its hotkey or the States page, once
+        // the frame saying so has shown. It runs before what follows a
+        // load (below), the batch and the frame's recording: the machine
+        // runs no instruction of a loaded state before that, and the time
+        // the job takes isn't the batch's, which `max` and `auto` take for
+        // the time the instructions took.
+        ui.poll_state_job(&mut host!());
+        let slot_due = slot_job.as_mut().is_some_and(|job| std::mem::replace(&mut job.shown, true));
+        if slot_due && let Some(SlotJob { load, slot: current, .. }) = slot_job.take() {
+            if load {
+                // The settings window, opened while the message showed,
+                // has the settings from before the load, which a change
+                // there would put back: it closes, as the States page's
+                // load closes it.
+                if ui.is_open() {
+                    ui.close();
+                }
+                let result = host!().load_slot(current);
+                osd.set_busy(None);
+                osd.show(match result {
+                    Ok(header) => format!("Loaded slot {}: {}", current, describe_state(&header)),
+                    Err(e) => format!("Slot {} can't be loaded: {}", current, e),
+                });
+            } else {
+                match host!().save_slot(current) {
+                    // The message stays until the file is written.
+                    Ok(()) => slot_writing = true,
+                    Err(e) => {
+                        osd.set_busy(None);
+                        osd.show(format!("Slot {} can't be saved: {}", current, e));
+                    }
+                }
+            }
+        }
+
         // A save state loaded: the machine holds the keys the host holds
         // (`match_host_input`), and a video recording stops, as its time
         // would jump. A strict-match load keeps the keys
@@ -1972,7 +2019,9 @@ fn main() -> Result<ExitCode, String> {
         // In a LAN room the machine plays on whatever the window shows:
         // the others' games would wait for it, or drop it.
         let ui_pauses = ui.pauses_machine() && cpu.bus.net.status().joined().is_none();
-        let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some();
+        // The machine waits for a slot's save or load, as it was when its
+        // key was pressed.
+        let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some() || slot_job.is_some();
         // Pasted keys go once the keys held are up: the Ctrl and Shift of
         // Ctrl+Shift+V would change them.
         if !waiting && !ui.is_open() && held.is_empty() {
@@ -2443,6 +2492,9 @@ fn main() -> Result<ExitCode, String> {
         }
         // Save states written.
         for result in state_results.try_iter() {
+            if std::mem::take(&mut slot_writing) {
+                osd.set_busy(None);
+            }
             match result {
                 Ok(message) => osd.show(message),
                 Err(e) => {
@@ -2949,6 +3001,15 @@ fn main() -> Result<ExitCode, String> {
         video_recording,
         sound_recording,
     )
+}
+
+/// A slot's save or load from its hotkey, waiting for the frame that
+/// says "please wait" to be shown first: the slot, and whether the frame
+/// has been (it runs at the next).
+struct SlotJob {
+    load: bool,
+    slot: u8,
+    shown: bool,
 }
 
 /// The emulated time between the states rewind takes.

@@ -24,7 +24,9 @@ impl ConfigUi {
     }
 
     fn key_here(&mut self, key: UiKey, host: &mut dyn Host) {
-        if !self.open {
+        // Nothing else while a save or load waits to start: its frame
+        // is up.
+        if !self.open || self.state_job.is_some() {
             return;
         }
         // A key between a rebind's key and its text: that key typed none.
