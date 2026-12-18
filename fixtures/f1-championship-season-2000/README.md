@@ -49,9 +49,12 @@ results.
   D:. 150000 cycles, from 2000-11-08 12:00:00. F1Config rates the
   machine Class 2 and keeps Direct3D Primary (the Voodoo3).
 - **What it reaches:** Direct3D through the Voodoo3 HAL at 640x480 in 16
-  bits, with the field ahead of the player from 14 s after `race`. The
-  emulator's log counts 1,933,517 `IDirect3DDevice2_DrawPrimitive` calls,
-  1,146 `IDirect3DTexture_Load` and 65,065 `Surface_Lock`, against 2,724
+  bits: an `IDirect3DDevice3` (from `IDirect3D3_CreateDevice`) that draws
+  transformed vertices (FVF 2C4h), which the log names by the slots it
+  shares with `IDirect3DDevice2` and `IDirect3DTexture`. The field is
+  ahead of the player from 14 s after `race`. The emulator's log counts
+  1,933,517 `IDirect3DDevice2_DrawPrimitive` calls, 1,146
+  `IDirect3DTexture_Load` and 65,065 `Surface_Lock`, against 2,724
   `Surface_Flip`, to the last stop. From `race`+14 s to `race`+36 s the
   card draws 2,061,350 triangles (`video.voodoo.triangles`), at 477 flips
   (`activity.flips`): about 4,300 a frame. In the race the log counts
