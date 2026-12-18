@@ -16,6 +16,7 @@
 //! procedure is another task needs nothing more.
 
 use super::call::{self, Call};
+use super::thread::Thread;
 use crate::cpu::Cpu;
 
 /// What comes after a step.
@@ -330,7 +331,24 @@ fn running_steps(cpu: &Cpu, kind: u16) -> impl Iterator<Item = (u16, &[u32])> {
         .into_iter()
         .flat_map(|p| &p.threads)
         .filter(|t| t.exit_code.is_none())
-        .flat_map(|t| &t.calls)
+        .flat_map(move |thread| thread_steps(thread, kind))
+}
+
+/// Whether the calling thread has a running task of this kind.
+pub(crate) fn any_running_on_current_thread(
+    cpu: &Cpu,
+    kind: u16,
+    test: impl Fn(&[u32]) -> bool,
+) -> bool {
+    super::running(cpu)
+        .and_then(|process| process.current_thread())
+        .is_some_and(|thread| thread_steps(thread, kind).any(|(_, vars)| test(vars)))
+}
+
+fn thread_steps(thread: &Thread, kind: u16) -> impl Iterator<Item = (u16, &[u32])> {
+    thread
+        .calls
+        .iter()
         .filter(|c| c.then == call::TASK)
         .filter(move |c| c.data.first().is_some_and(|&head| head as u16 == kind))
         .map(|c| {
