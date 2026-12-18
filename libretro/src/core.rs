@@ -819,6 +819,18 @@ impl Core {
 
     /// A key went down or up on the frontend's keyboard.
     pub fn key(&mut self, e: KeyEvent) {
+        // The gamepad mapping's editor takes the PC's keys a button
+        // presses as they are pressed, Enter and Esc ending it, before
+        // the core's own keys: Ctrl+F4 is a key a button can press, not
+        // a disk swap, as in the program.
+        if self.ui.capturing_pad_keys() {
+            if e.down
+                && let Some((scan, extended)) = keys::pc_scan(e.keycode)
+            {
+                self.ui.pad_key_pressed(scan, extended);
+            }
+            return;
+        }
         let ctrl = e.modifiers & RETROKMOD_CTRL != 0;
         let shift = e.modifiers & RETROKMOD_SHIFT != 0;
         if e.down && ctrl && e.keycode == key::F12 {
@@ -838,16 +850,6 @@ impl Core {
         // Ctrl+Shift+M: the running game's manuals, over the picture.
         if e.down && ctrl && shift && e.keycode == key::M {
             self.toggle_manuals();
-            return;
-        }
-        if self.ui.capturing_pad_keys() {
-            // The gamepad mapping's editor takes the PC's keys a button
-            // presses as they are pressed, Enter and Esc ending it.
-            if e.down
-                && let Some((scan, extended)) = keys::pc_scan(e.keycode)
-            {
-                self.ui.pad_key_pressed(scan, extended);
-            }
             return;
         }
         if self.ui.is_open() {
