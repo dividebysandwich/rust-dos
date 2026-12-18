@@ -297,3 +297,61 @@ differences:
 - A program that doesn't look for messages while the DOS program runs,
   as one that waits for it, gets its deactivation and its return
   together when it next looks. The probe always looked every 100 ms.
+
+## Turns: `dosturn.c`
+
+`dosturn.c` (DOSTURN.EXE) asks how a DOS program that a Win32 program
+started shares the processor with that program's thread. `dstb.asm`
+(DSTB.COM) creates `C:\DSP\<letter>1.TXT`, spins for 55 ticks (about
+3 s) on the BIOS tick count at 0040:006C without calling DOS or the
+BIOS, creates `<letter>2.TXT` and ends with 0. `dswt.asm` (DSWT.COM)
+looks for `C:\DSP\GO.TXT` with INT 21h AH=4Eh once a tick; when it
+finds it, it creates `DONE.TXT` and ends with 2Ah, and after 273 ticks
+(about 15 s) without it, it ends with 1. Times are counted with
+QueryPerformanceCounter from `CreateProcessA`'s return. The log is
+`C:\DSP\TURN.TXT`.
+
+| Case | The DOS program | What the Win32 thread does |
+|------|-----------------|----------------------------|
+| T | DSTB.COM | spins on QueryPerformanceCounter and records each gap of more than 1 ms between two reads, and the runs between them |
+| U | DSTB.COM | calls Sleep(10) in a loop and records how long each took |
+| S | DSTB.COM | case T again, after U |
+| W | DSWT.COM | sleeps 500 ms, creates GO.TXT, polls for DONE.TXT every 10 ms for up to 10 s, then waits up to 10 s |
+
+In T and S the thread looks for the files every 5 ms or so, and the
+time those looks take isn't counted as a gap. It ran as the others did,
+with `--put` of `dosturn.exe`, `dstb.com` and `dswt.com`, `--run
+'C:\DSP\DOSTURN.EXE'` and `--log 'C:\DSP\TURN.TXT'`, in 86Box and then
+on rust-dos with `--no-86box`. The logs are
+`results-turn-win98se-86box.txt` and `results-turn-rust-dos-main.txt`
+(main at 774accb3b).
+
+On Windows 98 SE:
+
+- The DOS program and the thread take turns. In case S the thread was
+  stopped 19 times in 2958 ms, for 10 to 425 ms (median 80 ms), and
+  ran 5 to 85 ms (median 20 ms) between: it didn't run for 2523 ms of
+  the 2958. In case T, the first DOS program the probe starts,
+  there were 45 gaps of 1.2 to 190 ms (median 20 ms), 1411 ms in all,
+  with runs of 0.2 to 380 ms (median 20 ms). The early gaps were short,
+  1 to 20 ms, and later ones grew to 60 to 280 ms.
+- The DOS program's spin took about 3 s in each case: the second file
+  appeared 2.7 to 3.0 s after the first.
+- While the DOS program spins, Sleep(10) takes 10.9 to 227 ms, with a
+  median of 19.9 ms (113 calls in case U).
+- In case W the DOS program finds GO.TXT 14 ms after the thread made
+  it, at 540 ms, and ends with 2Ah. The wait gives 0 at 578 ms.
+- In case T the first file appeared 579 ms after `CreateProcessA`,
+  which itself took 302 ms there and 3 ms later. The wait for the
+  process ended 1.9 s after the second file appeared in T, and 0.4 to
+  0.7 s after it in U and S.
+- In an earlier run, which had no case S, case T's second file
+  appeared only 73 ms after the first, and the thread lost 97 ms in 14
+  gaps. Case U ran as above. The probe doesn't show why.
+
+On main, `CreateProcessA` returns once the DOS program has ended, after
+about 3 s in T, U and S, with both files there, so the thread never
+sees a gap. In case W the DOS program runs inside `CreateProcessA`,
+never finds GO.TXT, gives up and ends with 1, and `CreateProcessA`
+returns after 14990 ms. GO.TXT is made after that, and DONE.TXT never
+appears.

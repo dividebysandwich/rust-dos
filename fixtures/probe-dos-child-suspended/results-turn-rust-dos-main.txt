@@ -1,0 +1,45 @@
+GetVersion C0000A04
+QueryPerformanceFrequency 1193180
+case T: the thread spins while DSTB.COM spins
+  CreateProcessA("C:\DSP\DSTB.COM T") returned after 3019.430 ms
+  at once: C:\DSP\T1.TXT there, C:\DSP\T2.TXT there
+  C:\DSP\T1.TXT appeared by 5.019 ms
+  C:\DSP\T2.TXT appeared by 5.029 ms
+  the loop ended after 5.048 ms: file 2 is there
+  gaps of more than 1 ms: 0; the last run 5.024 ms
+  looks for the files: 1, longest 0.024 ms, 0 over 1 ms
+  gaps: none
+  runs before them: none
+  the first (run, gap) pairs in ms:
+  time in gaps: 0.000 ms
+  wait 00000000 after 5.079 ms, exit code 00000000
+case U: the thread calls Sleep(10) while DSTB.COM spins
+  CreateProcessA("C:\DSP\DSTB.COM U") returned after 3015.752 ms
+  at once: C:\DSP\U1.TXT there, C:\DSP\U2.TXT there
+  C:\DSP\U1.TXT appeared by 10.028 ms
+  C:\DSP\U2.TXT appeared by 10.038 ms
+  the loop ended after 10.051 ms: file 2 is there
+  Sleep(10): 1, min 10.003 ms, median 10.003 ms, max 10.003 ms
+  the first Sleep(10) lengths in ms:
+    10.003
+  wait 00000000 after 10.078 ms, exit code 00000000
+case S: the thread spins while DSTB.COM spins
+  CreateProcessA("C:\DSP\DSTB.COM S") returned after 3010.752 ms
+  at once: C:\DSP\S1.TXT there, C:\DSP\S2.TXT there
+  C:\DSP\S1.TXT appeared by 5.019 ms
+  C:\DSP\S2.TXT appeared by 5.029 ms
+  the loop ended after 5.048 ms: file 2 is there
+  gaps of more than 1 ms: 0; the last run 5.024 ms
+  looks for the files: 1, longest 0.023 ms, 0 over 1 ms
+  gaps: none
+  runs before them: none
+  the first (run, gap) pairs in ms:
+  time in gaps: 0.000 ms
+  wait 00000000 after 5.079 ms, exit code 00000000
+case W: DSWT.COM waits for GO.TXT
+  CreateProcessA("C:\DSP\DSWT.COM") returned after 14989.510 ms
+  at once: DONE.TXT absent
+  GO.TXT made at 500.005 ms
+  DONE.TXT didn't appear by 10500.025 ms
+  wait 00000000 after 10500.028 ms, exit code 00000001
+done
