@@ -9935,6 +9935,131 @@ fn a_program_uses_heaps_global_memory_and_mappings() {
     );
 }
 
+/// Windows Installer 1.2 adds lines to WININIT.INI through a view of a
+/// mapping of the file, made with CreateFileMappingA for the file's size
+/// plus the new text, and first compares the two bytes before the end of
+/// the old text with "\r\n": with no WININIT.INI yet, the two bytes before
+/// the view. On Windows 98 SE they are there, committed and zero, and a
+/// second small mapping goes on the next page
+/// (`fixtures/probe-map-view`). A view at the bottom of an empty arena
+/// had nothing before it, so the read faulted and the installer of Fur
+/// Fighters stopped. FlushViewOfFile on the page before fails with
+/// ERROR_INVALID_ADDRESS, as on any address outside a view (`mapv3.c`).
+/// A bit each in the exit code.
+#[test]
+fn the_bytes_before_a_new_small_view_can_be_read() {
+    const GENERIC_READ_WRITE: i32 = 0xC000_0000u32 as i32;
+    const OPEN_ALWAYS: i32 = 4;
+    const FILE_FLAG_SEQUENTIAL_SCAN: i32 = 0x0800_0000;
+    const PAGE_READWRITE: i32 = 4;
+    const FILE_MAP_WRITE: i32 = 2;
+    const MEM_COMMIT: i32 = 0x1000;
+    let names: &[&str] = &[
+        "CreateFileA",
+        "CreateFileMappingA",
+        "MapViewOfFile",
+        "IsBadReadPtr",
+        "VirtualQuery",
+        "FlushViewOfFile",
+        "GetLastError",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The file's name at 0, VirtualQuery's answer at 0x20.
+    let mut data = b"WININIT.INI\0".to_vec();
+    data.resize(0x40, 0);
+    let (code, text) = run(
+        "map_view_before",
+        program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let file = l.at(0) as i32;
+            let info = l.at(0x20) as i32;
+            a.xor(ebx, ebx)?;
+            push_args(
+                a,
+                &[
+                    file,
+                    GENERIC_READ_WRITE,
+                    0,
+                    0,
+                    OPEN_ALWAYS,
+                    0x80 | FILE_FLAG_SEQUENTIAL_SCAN,
+                    0,
+                ],
+            )?;
+            a.call(f("CreateFileA"))?;
+            // Mapped for 0x4A bytes, the file growing to that size.
+            a.push(0)?;
+            a.push(0x4A)?;
+            a.push(0)?;
+            a.push(PAGE_READWRITE)?;
+            a.push(0)?;
+            a.push(eax)?;
+            a.call(f("CreateFileMappingA"))?;
+            push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
+            a.push(eax)?;
+            a.call(f("MapViewOfFile"))?;
+            a.mov(esi, eax)?;
+            // The two bytes before the view can be read, and are 0.
+            a.lea(eax, dword_ptr(esi - 2))?;
+            a.push(2)?;
+            a.push(eax)?;
+            a.call(f("IsBadReadPtr"))?;
+            a.cmp(eax, 0)?;
+            bit_if_equal(a, 0)?;
+            let mut skip = a.create_label();
+            a.test(ebx, 1)?;
+            a.jz(skip)?;
+            a.movzx(eax, word_ptr(esi - 2))?;
+            a.cmp(eax, 0)?;
+            bit_if_equal(a, 1)?;
+            a.set_label(&mut skip)?;
+            // VirtualQuery says the page before is committed and
+            // writable.
+            a.push(0x1C)?;
+            a.push(info)?;
+            a.lea(eax, dword_ptr(esi - 1))?;
+            a.push(eax)?;
+            a.call(f("VirtualQuery"))?;
+            a.mov(edx, info)?;
+            a.cmp(dword_ptr(edx + 0x10), MEM_COMMIT)?;
+            bit_if_equal(a, 2)?;
+            a.mov(edx, info)?;
+            a.cmp(dword_ptr(edx + 0x14), PAGE_READWRITE)?;
+            bit_if_equal(a, 3)?;
+            // A second small mapping goes on the next page.
+            push_args(a, &[-1, 0, PAGE_READWRITE, 0, 0x4A, 0])?;
+            a.call(f("CreateFileMappingA"))?;
+            push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
+            a.push(eax)?;
+            a.call(f("MapViewOfFile"))?;
+            a.sub(eax, esi)?;
+            a.cmp(eax, 0x1000)?;
+            bit_if_equal(a, 4)?;
+            // FlushViewOfFile on the page before the view.
+            a.push(0)?;
+            a.lea(eax, dword_ptr(esi - 0x1000))?;
+            a.push(eax)?;
+            a.call(f("FlushViewOfFile"))?;
+            a.cmp(eax, 0)?;
+            let mut flushed = a.create_label();
+            a.jne(flushed)?;
+            a.call(f("GetLastError"))?;
+            a.cmp(eax, 487)?;
+            bit_if_equal(a, 5)?;
+            a.set_label(&mut flushed)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(
+        code,
+        0x3F,
+        "the checks that failed: {:06b} {}",
+        !code & 0x3F,
+        text
+    );
+}
+
 /// Run T.EXE from a folder with `files` to its end, on a machine with
 /// `memory_mb` MB of RAM; its exit code and what it printed.
 fn run_files_in(test: &str, files: &[(&str, Vec<u8>)], memory_mb: usize) -> (u8, String) {

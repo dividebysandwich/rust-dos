@@ -796,13 +796,35 @@ impl Memory {
         protect: u32,
         kind: u32,
     ) -> Option<u32> {
+        self.reserve_aligned(at, len, lo, hi, protect, kind, GRANULARITY)
+    }
+
+    /// `reserve_region` at `at`, a page boundary, for a view of a file
+    /// mapping: Windows 98 SE places those a page apart in the shared
+    /// arena (`fixtures/probe-map-view`).
+    pub fn reserve_view(&mut self, at: u32, len: u32, lo: u32, hi: u32, kind: u32) -> Option<u32> {
+        self.reserve_aligned(Some(at), len, lo, hi, PAGE_NOACCESS, kind, PAGE)
+    }
+
+    /// `reserve_region`, with a place `at` that is a multiple of `align`.
+    #[allow(clippy::too_many_arguments)]
+    fn reserve_aligned(
+        &mut self,
+        at: Option<u32>,
+        len: u32,
+        lo: u32,
+        hi: u32,
+        protect: u32,
+        kind: u32,
+        align: u32,
+    ) -> Option<u32> {
         let len = len.checked_add(PAGE - 1)? & !(PAGE - 1);
         if len == 0 {
             return None;
         }
         let fits = |start: u64| start >= lo as u64 && start + len as u64 <= hi as u64;
         let start = match at {
-            Some(at) if at % GRANULARITY == 0 && fits(at as u64) => {
+            Some(at) if at % align == 0 && fits(at as u64) => {
                 // The regions are in order and don't overlap: only the
                 // first one that ends after `at` can be in the way.
                 let i = self.regions.partition_point(|r| r.end() <= at);
