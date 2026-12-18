@@ -47,7 +47,8 @@ rust-dos-lock shared --name guest-probe-dinames -- \
 
 The DirectX 8.0a and 9.0c runs give their image to `--image` and leave
 out `--rust-dos`. The logs have CRLF turned into LF. Nothing in them
-changes between runs.
+changes between runs. `results-rust-dos-branch.txt` is the probe on a
+build of #4520's branch, with `--no-86box` and `--rust-dos`.
 
 ## Results
 
@@ -70,4 +71,6 @@ changes between runs.
   all. DirectInput 8 of DirectX 9.0c enumerates 126, without 73h and
   7Eh; that of 8.0a enumerates 128.
 - The built-in DINPUT at main gave 104 keys, and GetKeyNameText's
-  names for every version.
+  names for every version. On #4520's branch its log matches DirectX
+  9.0c's in every enumerated key, every GetObjectInfo by offset, the
+  capabilities and DIPROP_KEYNAME.
