@@ -23,6 +23,7 @@
 //! memory.
 
 use super::com::{self, CLASS_E_NOAGGREGATION, Guid};
+use super::links::{self, Links};
 use super::{
     DD_OK, DDERR_CANNOTATTACHSURFACE, DDERR_CANNOTDETACHSURFACE, DDERR_CANTCREATEDC,
     DDERR_CANTDUPLICATE, DDERR_DCALREADYCREATED, DDERR_INVALIDCAPS, DDERR_INVALIDOBJECT,
@@ -296,16 +297,15 @@ pub struct Surface {
     /// The interfaces of its palette and clipper, which it holds.
     pub palette: u32,
     pub clipper: u32,
-    /// The surfaces attached to it, and the interface of each that it
-    /// holds, 0 for one of its complex surface.
-    pub attached: Vec<(u32, u32)>,
+    /// The surfaces attached to it.
+    pub attached: Links,
     /// The root of the complex surface it is part of, or 0; the root
     /// has the others.
     pub root: u32,
     pub children: Vec<u32>,
     /// The version of the interfaces it was made through: 1, 4 or 7.
     pub version: u32,
-    /// The front buffer's number of back buffers.
+    /// The number of back buffers CreateSurface made with it.
     pub backbuffers: u32,
     /// The mipmap levels from this one on.
     pub mipmaps: u32,
@@ -316,6 +316,9 @@ pub struct Surface {
     /// The gamma ramp IDirectDrawGammaControl set: 256 red, green and
     /// blue values, or none for the identity.
     pub gamma: Vec<u16>,
+    /// The DDSCAPS_BACKBUFFER it was made with, which it gets back when
+    /// it flips no more (`links`).
+    pub made: crate::savestate::Since<{ super::links::LINKS_SAVED }, u32>,
 }
 
 impl Surface {
@@ -885,17 +888,12 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
     {
         display::show(cpu, 0);
     }
-    for &(other, held) in &s.attached {
-        // A back buffer it flipped with no longer does.
-        if s.caps[0] & DDSCAPS_FLIP != 0
-            && let Some(b) = surface(cpu, other)
-            && chained_back_buffer(b)
-        {
-            b.caps[0] &= !DDSCAPS_FLIP;
-        }
-        if held != 0 {
-            super::release(cpu, held);
-        }
+    let (held, others) = links::dissolve(state(cpu), id);
+    for iface in held {
+        super::release(cpu, iface);
+    }
+    for other in others {
+        recount_levels(cpu, other);
     }
     for held in [s.palette, s.clipper] {
         if held != 0 {
@@ -907,17 +905,6 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
             let iface = u32::from_le_bytes([p.data[0], p.data[1], p.data[2], p.data[3]]);
             super::release(cpu, iface);
         }
-    }
-    // Others it is attached to let it go.
-    for other in state(cpu).ids(|o| {
-        o.surface
-            .as_ref()
-            .is_some_and(|t| t.attached.iter().any(|a| a.0 == id))
-    }) {
-        if let Some(t) = surface(cpu, other) {
-            t.attached.retain(|a| a.0 != id);
-        }
-        recount_levels(cpu, other);
     }
     for child in s.children {
         super::destroy(cpu, child);
@@ -1044,6 +1031,33 @@ pub fn dxt_format(f: &Format) -> Option<dxt::Format> {
         return None;
     }
     dxt::Format::from_fourcc(f.fourcc)
+}
+
+/// Whether a surface in system memory with `caps` takes the format `f`
+/// on a desktop of `bits` a pixel, as Windows 98 SE with DirectX 8.0a
+/// answers (`fixtures/probe-ddraw-attach-mipmap/`, ddmip6.c): a texture
+/// takes any, an offscreen plain surface any that isn't compressed (6.1
+/// also refuses 4444), and every other kind the desktop's only on a
+/// desktop of 8 bits, and 555 only on one of 16. Which format the probe's
+/// 16-bit desktop had isn't logged (#4479), so 565, the desktop's here,
+/// is taken too. No log has 24 or 32 bits, where every format that isn't
+/// compressed is taken.
+fn plain_takes(f: &Format, caps: &[u32; 4], bits: u32) -> bool {
+    if caps[0] & DDSCAPS_SYSTEMMEMORY == 0 || caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_ZBUFFER) != 0 {
+        return true;
+    }
+    if caps[0] & DDSCAPS_OFFSCREENPLAIN != 0 || bits > 16 {
+        return f.flags & DDPF_FOURCC == 0;
+    }
+    if bits == 16 {
+        let x555 = Format {
+            r: 0x7C00,
+            g: 0x03E0,
+            ..rgb_format(16)
+        };
+        return *f == rgb_format(16) || *f == x555;
+    }
+    *f == rgb_format(bits)
 }
 
 /// Check a pixel format a program gave: the ones surfaces can have.
@@ -1229,15 +1243,19 @@ fn make_for(
     if caps[0] & DDSCAPS_SYSTEMMEMORY != 0 && caps[0] & DDSCAPS_VIDEOMEMORY != 0 {
         return Err(DDERR_INVALIDCAPS);
     }
-    // Before IDirectDraw7 a back buffer can be made on its own, to be
-    // attached to a front buffer later (AddAttachedSurface), but not as
-    // the primary surface or a flipping chain.
-    let front_back = DDSCAPS_FRONTBUFFER | DDSCAPS_BACKBUFFER;
-    if caps[0] & DDSCAPS_BACKBUFFER != 0
-        && (version >= 7 || caps[0] & (DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP) != 0)
-        || caps[0] & front_back == front_back
+    // IDirectDraw makes a back or a front buffer on its own, to be
+    // attached to another later (AddAttachedSurface), and the later
+    // versions don't. It makes none that is both, or a plain surface made
+    // as a back buffer, or that is complex without flipping
+    // (`fixtures/probe-ddraw-attach-mipmap/`, ddmip6.c).
+    let front_back = caps[0] & (DDSCAPS_FRONTBUFFER | DDSCAPS_BACKBUFFER);
+    let flips = caps[0] & (DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP) != 0;
+    let back = front_back & DDSCAPS_BACKBUFFER != 0;
+    if back && (flips || caps[0] & DDSCAPS_OFFSCREENPLAIN != 0)
+        || front_back == DDSCAPS_FRONTBUFFER | DDSCAPS_BACKBUFFER
+        || front_back != 0 && !flips && (version > 1 || caps[0] & DDSCAPS_COMPLEX != 0)
+        || front_back != 0 && version >= 7
         || caps[1] & DDSCAPS2_VOLUME != 0
-        || caps[0] & DDSCAPS_FRONTBUFFER != 0 && version >= 7
     {
         return Err(DDERR_INVALIDCAPS);
     }
@@ -1332,7 +1350,14 @@ fn make_for(
         let f = if desc.flags & DDSD_PIXELFORMAT != 0 {
             match card_texture_format(cpu, dd, &desc.format, &caps) {
                 Some(f) => f,
-                None => check_format(&desc.format, &caps)?,
+                None => {
+                    let f = check_format(&desc.format, &caps)?;
+                    let desktop = display::current(cpu).2;
+                    if !card && !plain_takes(&f, &caps, desktop) {
+                        return Err(DDERR_INVALIDPIXELFORMAT);
+                    }
+                    f
+                }
             }
         } else if caps[0] & DDSCAPS_ZBUFFER != 0 {
             if desc.flags & DDSD_ZBUFFERBITDEPTH == 0 || ![16, 24, 32].contains(&desc.mipmaps) {
@@ -1425,6 +1450,7 @@ fn make_for(
             v => v,
         },
         mipmaps: if mipmap { levels } else { 0 },
+        made: crate::savestate::Since(caps[0] & DDSCAPS_BACKBUFFER),
         ..Surface::default()
     };
     for i in 0..4 {
@@ -1463,7 +1489,7 @@ fn make_for(
     };
     // What is attached to what, by place in the list, in the order
     // GetAttachedSurface and EnumAttachedSurfaces find them.
-    let mut links = Vec::new();
+    let mut pairs = Vec::new();
     if cube {
         // The faces asked for, each with its own levels. The root is the
         // first of them, and has the others attached, the last first as
@@ -1488,13 +1514,13 @@ fn make_for(
                 }
             }
         }
-        links.extend(tops[1..].iter().rev().map(|&top| (0, top)));
-        links.extend(chains);
+        pairs.extend(tops[1..].iter().rev().map(|&top| (0, top)));
+        pairs.extend(chains);
     } else {
         for level in 1..levels {
             list.push(sublevel(&base, level));
         }
-        links.extend((1..list.len()).map(|i| (i - 1, i)));
+        pairs.extend((1..list.len()).map(|i| (i - 1, i)));
     }
     let pid = super::current_pid(cpu);
     let mut ids = Vec::new();
@@ -1517,17 +1543,16 @@ fn make_for(
         if let Some(o) = state(cpu).object_mut(id) {
             o.creator = creator;
         }
-        if let Some(s) = surface(cpu, id) {
-            if i > 0 {
-                s.root = root;
-            }
-            let attached = links.iter().filter(|link| link.0 == i);
-            s.attached.extend(attached.map(|link| (ids[link.1], 0)));
+        if i > 0
+            && let Some(s) = surface(cpu, id)
+        {
+            s.root = root;
         }
     }
     if let Some(s) = surface(cpu, root) {
         s.children = ids[1..].to_vec();
     }
+    links::make_complex(state(cpu), &ids, &pairs, flip);
     // Their pixels: video memory, unless there is none and they didn't
     // ask for it.
     let wants_video = caps[0] & DDSCAPS_VIDEOMEMORY != 0;
@@ -1631,10 +1656,12 @@ pub fn duplicate_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if s.is_primary() || s.root != 0 || !s.children.is_empty() {
         return Some(DDERR_CANTDUPLICATE);
     }
-    // Nothing is attached to the copy. On Windows 98 SE one of a mipmap
-    // has a mipmap count of 0 (`fixtures/probe-ddraw-attach-mipmap/`).
+    // Nothing is attached to the copy, and it is attached to nothing. On
+    // Windows 98 SE it keeps the caps of a surface that flips, and one of
+    // a mipmap has a mipmap count of 0
+    // (`fixtures/probe-ddraw-attach-mipmap/`).
     let copy = Surface {
-        attached: Vec::new(),
+        attached: Links::default(),
         mipmaps: 0,
         palette: 0,
         clipper: 0,
@@ -2078,7 +2105,12 @@ const DDGFS_ISFLIPDONE: u32 = 0x2;
 /// behind the pending one.) A thread that does nothing but call it again
 /// waits for the flip (`still_to_show`). DDGFS_CANFLIP also fails with
 /// DDERR_SURFACEBUSY while a surface of the chain is locked or has a DC,
-/// as Flip does, and a lost surface gives DDERR_SURFACELOST.
+/// as Flip does, and a lost surface gives DDERR_SURFACELOST. A surface
+/// that doesn't flip gives DD_OK for both, on Windows 98 SE with DirectX
+/// 6.1 and 8.0a (`DDMIP6.EXE` in `fixtures/probe-ddraw-attach-mipmap/`):
+/// a plain surface, a texture, a mipmap and its level. The primary
+/// surface without back buffers, which no log has, keeps
+/// DDERR_NOTFLIPPABLE.
 pub fn get_flip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(usable(cpu, args[0]));
     if args[1] != DDGFS_CANFLIP && args[1] != DDGFS_ISFLIPDONE {
@@ -2088,10 +2120,11 @@ pub fn get_flip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDOBJECT);
     };
     if caps & DDSCAPS_FLIP == 0 {
-        return Some(DDERR_NOTFLIPPABLE);
+        let primary = caps & DDSCAPS_PRIMARYSURFACE != 0;
+        return Some(if primary { DDERR_NOTFLIPPABLE } else { DD_OK });
     }
     if args[1] == DDGFS_CANFLIP {
-        let busy = flip_chain(cpu, id)
+        let busy = links::ring(state(cpu), id)
             .iter()
             .any(|&m| state(cpu).surface(m).is_some_and(|s| s.locked || s.dc != 0));
         if busy {
@@ -2110,26 +2143,12 @@ pub fn get_flip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// The flip chain surface `id` is in, the front buffer first (`chain`);
-/// just `id` if it is in none.
-fn flip_chain(cpu: &mut Cpu, id: u32) -> Vec<u32> {
-    let fronts = state(cpu).ids(|o| {
-        o.surface
-            .as_ref()
-            .is_some_and(|s| s.caps[0] & DDSCAPS_FRONTBUFFER != 0)
-    });
-    fronts
-        .into_iter()
-        .map(|f| chain(cpu, f))
-        .find(|c| c.contains(&id))
-        .unwrap_or_else(|| vec![id])
-}
-
 /// Whether surface `id` is in the flip chain of a primary surface, whose
 /// flips show at a frame.
 fn on_display(cpu: &mut Cpu, id: u32) -> bool {
-    let front = flip_chain(cpu, id)[0];
-    state(cpu).surface(front).is_some_and(Surface::is_primary)
+    let st = &*state(cpu);
+    let front = links::front_of(st, id).unwrap_or(id);
+    st.surface(front).is_some_and(Surface::is_primary)
 }
 
 /// A call of Flip or GetFlipStatus that finds the last flip still to
@@ -2159,13 +2178,6 @@ fn frame_held(cpu: &mut Cpu, until: u64) -> Option<u32> {
 
 // Attached surfaces.
 
-/// Whether `s` is a back buffer that AddAttachedSurface made part of a
-/// flipping chain: one of its own, outside a complex surface.
-fn chained_back_buffer(s: &Surface) -> bool {
-    s.root == 0
-        && s.caps[0] & (DDSCAPS_BACKBUFFER | DDSCAPS_FLIP) == DDSCAPS_BACKBUFFER | DDSCAPS_FLIP
-}
-
 /// The mipmap `id` and the levels under it.
 fn levels_from(cpu: &mut Cpu, id: u32) -> Vec<u32> {
     let mut levels = vec![id];
@@ -2178,17 +2190,16 @@ fn levels_from(cpu: &mut Cpu, id: u32) -> Vec<u32> {
 /// The mipmaps that have the surface `id` as their next level. It can be
 /// under several.
 fn levels_above(cpu: &mut Cpu, id: u32) -> Vec<u32> {
-    let mut above = state(cpu).ids(|o| {
-        let s = o.surface.as_ref();
-        s.is_some_and(|s| s.attached.iter().any(|a| a.0 == id))
-    });
+    let mut above = links::linked_to(state(cpu), id);
     above.retain(|&top| super::d3d::texture::next_level(cpu, top) == Some(id));
     above
 }
 
 /// The surface `id` has another level under it, or one less: if it is a
-/// mipmap, count its levels again, and those of each mipmap above it. No
-/// level is under itself (`attach_level`), so this ends.
+/// mipmap, count its levels again, and those of each mipmap above it.
+/// `add_attached_surface` takes no level that is larger than the mipmap,
+/// nor a second of its size the other way round, so no mipmap is under
+/// itself, and this ends.
 fn recount_levels(cpu: &mut Cpu, id: u32) {
     let mut left = vec![id];
     while let Some(id) = left.pop() {
@@ -2206,55 +2217,92 @@ fn recount_levels(cpu: &mut Cpu, id: u32) {
     }
 }
 
-/// Whether the level `to` that a mipmap has attached is there by its
-/// interface `other`. A call names a level by one of its interfaces, and
-/// Windows 98 SE knows it by the one it was attached with, or the version
-/// that made the complex mipmap (`held` is 0): by another it isn't
-/// attached (`fixtures/probe-ddraw-attach-mipmap/`, ddmip7.c).
-fn attached_by(st: &super::State, (to, held): (u32, u32), other: u32) -> bool {
-    if held != 0 {
-        return held == other;
-    }
-    st.object(to).is_some_and(|o| {
-        let made = o.surface.as_ref().map(|s| vtable_of(s.version) as u32);
-        let mut own = o.ifaces.iter().filter(|i| Some(i.vtable) == made);
-        own.any(|i| i.address == other)
-    })
+/// Whether the DirectDraw object of the surface `id` has exclusive mode.
+fn exclusive(cpu: &mut Cpu, id: u32) -> bool {
+    let dd = state(cpu).object(id).map_or(0, |o| o.owner);
+    let level = super::directdraw::ddraw(cpu, dd).map_or(0, |d| d.level);
+    level & super::directdraw::DDSCL_EXCLUSIVE != 0
 }
 
-/// Attach the mipmap `other_id`, whose interface is `other`, under the
-/// mipmap `id`, as Windows 98 SE does with DirectX 6.1 and 8.0a
-/// (`fixtures/probe-ddraw-attach-mipmap/`): one takes one more level
-/// under it, of its own width and height or less, of any format, and
-/// both are in system memory or neither. Panzer Commander makes each
-/// level of a texture in system memory and attaches it to the one above.
-fn attach_level(cpu: &mut Cpu, id: u32, other_id: u32, other: u32) -> u32 {
-    let has_level = super::d3d::texture::next_level(cpu, id).is_some();
+/// How AddAttachedSurface joins two surfaces.
+enum Join {
+    /// `b` is the next level of the mipmap `a`.
+    Level,
+    /// One is the other's depth buffer.
+    Depth,
+    /// The two flip.
+    Flip,
+    /// A texture and a plain surface: nothing but the link.
+    Other,
+}
+
+/// What AddAttachedSurface makes of the surface `a`, the id `id`, and
+/// `b`, which is to be attached to it, or the error. Windows 98 SE does
+/// this with DirectX 6.1 and 8.0a, on an S3 ViRGE and a Voodoo3
+/// (`fixtures/probe-ddraw-attach-mipmap/`).
+fn pair(cpu: &mut Cpu, id: u32, a: &Surface, b: &Surface) -> Result<Join, u32> {
+    let is = |s: &Surface, cap: u32| s.caps[0] & cap != 0;
+    let same = |cap: u32| is(a, cap) == is(b, cap);
+    let sized = (a.width, a.height) == (b.width, b.height);
+    let on_card = a.memory == MEM_CARD || b.memory == MEM_CARD;
+    let no = Err(DDERR_CANNOTATTACHSURFACE);
+    // A primary surface takes others in exclusive mode only, as
+    // CreateSurface has it. The 3D-only card is always in that mode.
+    if a.is_primary() && !on_card && !exclusive(cpu, id) {
+        return Err(DDERR_NOEXCLUSIVEMODE);
+    }
     let st = &*state(cpu);
-    let (Some(a), Some(b)) = (st.surface(id), st.surface(other_id)) else {
-        return DDERR_INVALIDOBJECT;
-    };
-    let link = a.attached.iter().find(|x| x.0 == other_id);
-    if link.is_some_and(|&link| attached_by(st, link, other)) {
-        return DDERR_SURFACEALREADYATTACHED;
+    if is(b, DDSCAPS_ZBUFFER) {
+        // A depth buffer goes on a texture in video memory whatever the
+        // two sizes, and the device then draws into the texture with the
+        // depth buffer's pixels at the texture's: RenderWare games such as
+        // Zanzarah give their texture targets the screen's depth buffer,
+        // still attached to the back buffer. Other surfaces, a texture in
+        // system memory among them, take only one of their own size, and
+        // a surface takes one depth buffer. DirectX 7 on Windows 98 SE
+        // does this with 3dfx's Voodoo3 drivers 4.11.01.1151 and
+        // 4.12.01.0666. One in video memory goes on no surface in system
+        // memory.
+        let texture = is(a, DDSCAPS_TEXTURE) && !is(a, DDSCAPS_SYSTEMMEMORY);
+        let has = |l: &links::Link| st.surface(l.to()).is_some_and(|z| is(z, DDSCAPS_ZBUFFER));
+        let apart = is(a, DDSCAPS_SYSTEMMEMORY) && !is(b, DDSCAPS_SYSTEMMEMORY);
+        if is(a, DDSCAPS_ZBUFFER) || a.attached.iter().any(has) || apart || !(sized || texture) {
+            return no;
+        }
+        return Ok(Join::Depth);
     }
-    let apart = (a.caps[0] ^ b.caps[0]) & DDSCAPS_SYSTEMMEMORY != 0;
-    if has_level || apart || b.width > a.width || b.height > a.height {
-        return DDERR_CANNOTATTACHSURFACE;
+    if !same(DDSCAPS_SYSTEMMEMORY) {
+        return no;
     }
-    // Levels of one size could go round in a ring, which nothing that
-    // walks a mipmap would get out of.
-    if levels_from(cpu, other_id).contains(&id) {
-        return DDERR_CANNOTATTACHSURFACE;
+    if is(a, DDSCAPS_ZBUFFER) {
+        return if sized { Ok(Join::Depth) } else { no };
     }
-    super::add_ref(cpu, other);
-    if let Some(s) = surface(cpu, id) {
-        s.attached.push((other_id, other));
+    // Panzer Commander makes each level of a texture in system memory and
+    // attaches it to the one above.
+    if is(a, DDSCAPS_MIPMAP) && is(b, DDSCAPS_MIPMAP) {
+        let fits = b.width <= a.width && b.height <= a.height;
+        let has = super::d3d::texture::next_level(cpu, id).is_some();
+        return if fits && !has { Ok(Join::Level) } else { no };
     }
-    // From the level up: the copy that DuplicateSurface makes of a
-    // mipmap counts no level, itself included, until it is attached.
-    recount_levels(cpu, other_id);
-    DD_OK
+    if !same(DDSCAPS_TEXTURE) {
+        return Ok(Join::Other);
+    }
+    // One that flips already goes into no other ring, and a texture that
+    // flips takes no third. A duplicate of a surface that flips has its
+    // caps and is in no ring.
+    let flips = is(a, DDSCAPS_FLIP);
+    let full = flips && (is(a, DDSCAPS_TEXTURE) || !links::in_ring(st, id));
+    if !sized || is(b, DDSCAPS_FLIP) || full {
+        return no;
+    }
+    // The card swaps its own buffers, so a back buffer alone flips there,
+    // with a front buffer that doesn't yet.
+    if on_card {
+        let both = a.memory == b.memory;
+        let back = is(b, DDSCAPS_BACKBUFFER) && !is(a, DDSCAPS_BACKBUFFER) && !flips;
+        return Ok(if both && back { Join::Flip } else { Join::Other });
+    }
+    Ok(Join::Flip)
 }
 
 /// AddAttachedSurface(this, surface).
@@ -2276,68 +2324,27 @@ pub fn add_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_CANNOTATTACHSURFACE);
     }
     // IDirectDrawSurface7 attaches depth buffers only. An older interface
-    // of the same mipmap attaches a level too.
-    if a.caps[0] & b.caps[0] & DDSCAPS_MIPMAP != 0 {
-        return Some(match super::version(vtable) {
-            7.. => DDERR_CANNOTATTACHSURFACE,
-            _ => attach_level(cpu, id, other_id, other),
-        });
+    // of the same surface attaches the rest too.
+    if super::version(vtable) >= 7 && b.caps[0] & DDSCAPS_ZBUFFER == 0 {
+        return Some(DDERR_CANNOTATTACHSURFACE);
     }
-    if a.attached.iter().any(|x| x.0 == other_id) || b.attached.iter().any(|x| x.0 == id) {
+    let st = &*state(cpu);
+    if let Some(link) = links::find(st, id, other_id)
+        && (links::named_by(st, link, other) || !links::joins_mipmaps(st, id, other_id))
+    {
         return Some(DDERR_SURFACEALREADYATTACHED);
     }
-    let z = b.caps[0] & DDSCAPS_ZBUFFER != 0;
-    if a.version >= 7 && !z {
+    let join = hr!(pair(cpu, id, &a, &b));
+    // Two mipmaps of one size could go round in a ring. Windows makes one
+    // and never comes back from the call; here it is refused, since
+    // nothing that walks a mipmap's levels would come out of it.
+    if matches!(join, Join::Level) && levels_from(cpu, other_id).contains(&id) {
         return Some(DDERR_CANNOTATTACHSURFACE);
     }
-    // A depth buffer goes on a texture in video memory whatever the two
-    // sizes, and the device then draws into the texture with the depth
-    // buffer's pixels at the texture's: RenderWare games such as
-    // Zanzarah give their texture targets the screen's depth buffer,
-    // still attached to the back buffer. Other surfaces, a texture in
-    // system memory among them, take only one of their own size, and a
-    // surface takes one depth buffer. DirectX 7 on Windows 98 SE does
-    // this with 3dfx's Voodoo3 drivers 4.11.01.1151 and 4.12.01.0666.
-    let texture = a.caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY) == DDSCAPS_TEXTURE;
-    if (a.width != b.width || a.height != b.height) && !(z && texture) {
-        return Some(DDERR_CANNOTATTACHSURFACE);
-    }
-    if z && !attached_matching(cpu, id, &[DDSCAPS_ZBUFFER, 0, 0, 0]).is_empty() {
-        return Some(DDERR_CANNOTATTACHSURFACE);
-    }
-    if a.caps[0] & DDSCAPS_ZBUFFER != 0 {
-        return Some(DDERR_CANNOTATTACHSURFACE);
-    }
-    // A back buffer attached to a front buffer, or to a primary surface,
-    // that doesn't flip yet makes a flipping chain with it, as a complex
-    // surface's would be: Windows 98 gives both DDSCAPS_FLIP, and the
-    // primary DDSCAPS_FRONTBUFFER too. The back buffer's pixels take
-    // the front's place at a flip, so they must have its depth and be
-    // in video memory (the card swaps its own buffers instead), and a
-    // primary surface flips only in exclusive mode, as CreateSurface
-    // has it.
-    let dd = state(cpu).object(id).map_or(0, |o| o.owner);
-    let level = super::directdraw::ddraw(cpu, dd).map_or(0, |d| d.level);
-    let exclusive = level & super::directdraw::DDSCL_EXCLUSIVE != 0;
-    let on_card = a.memory == MEM_CARD && b.memory == MEM_CARD;
-    let flips = b.caps[0] & (DDSCAPS_BACKBUFFER | DDSCAPS_FLIP) == DDSCAPS_BACKBUFFER
-        && b.caps[0] & (DDSCAPS_ZBUFFER | DDSCAPS_SYSTEMMEMORY) == 0
-        && b.root == 0
-        && (on_card || b.format.bits == a.format.bits)
-        && a.caps[0] & DDSCAPS_BACKBUFFER == 0
-        && a.backbuffers == 0
-        && (a.caps[0] & DDSCAPS_FRONTBUFFER != 0 || a.is_primary() && exclusive);
     super::add_ref(cpu, other);
-    if let Some(s) = surface(cpu, id) {
-        s.attached.push((other_id, other));
-        if flips {
-            s.caps[0] |= DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER;
-            s.backbuffers += 1;
-        }
-    }
-    if flips && let Some(s) = surface(cpu, other_id) {
-        s.caps[0] |= DDSCAPS_FLIP;
-    }
+    links::add(state(cpu), id, other_id, other, matches!(join, Join::Flip));
+    recount_levels(cpu, other_id);
+    recount_levels(cpu, id);
     Some(DD_OK)
 }
 
@@ -2347,81 +2354,61 @@ pub fn delete_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDPARAMS);
     };
     let (vtable, id) = hr!(surface_of(cpu, this));
+    // NULL takes every surface that the program attached away
+    // (`fixtures/probe-ddraw-attach-mipmap/`, ddmip7.c).
+    if other == 0 {
+        let own = state(cpu).surface(id).map_or(vec![], |s| s.attached.0.clone());
+        for link in own.iter().filter(|l| !l.implicit()) {
+            detach(cpu, id, link.to());
+        }
+        return Some(DD_OK);
+    }
     let Ok((other_vtable, other_id)) = surface_of(cpu, other) else {
         return Some(DDERR_INVALIDPARAMS);
     };
     let st = &*state(cpu);
-    let Some(s) = st.surface(id) else {
-        return Some(DDERR_INVALIDOBJECT);
+    let Some(link) = links::find(st, id, other_id) else {
+        return Some(DDERR_SURFACENOTATTACHED);
     };
-    let mipmap = s.caps[0] & DDSCAPS_MIPMAP != 0;
-    let level = st
-        .surface(other_id)
-        .is_some_and(|b| b.caps[0] & DDSCAPS_MIPMAP != 0);
     // The first version's interface doesn't find a level that a program
     // attached by the third or fourth ones of both surfaces, with DirectX
     // 8.0a (6.1 gives DDERR_INVALIDPARAMS). No log has a level's third or
     // fourth attached by the first one of the mipmap above: it goes by
     // the level's here.
     let hidden = vtable == V_SURFACE1 && matches!(other_vtable, V_SURFACE3 | V_SURFACE4);
-    let linked = |&link: &(u32, u32)| {
-        let found = || (link.1 == 0 || !hidden) && attached_by(st, link, other);
-        link.0 == other_id && (!(mipmap && level) || found())
-    };
-    let Some(i) = s.attached.iter().position(linked) else {
-        // Windows 98 SE gives other kinds of surface this answer too,
-        // but for the front buffer on the last one of its chain, which
-        // has no link to it here (#4411).
-        return Some(if mipmap {
-            DDERR_SURFACENOTATTACHED
-        } else {
-            DDERR_CANNOTDETACHSURFACE
-        });
-    };
-    let (_, held) = s.attached[i];
-    if held == 0 {
+    let level = links::joins_mipmaps(st, id, other_id);
+    if level && (!link.implicit() && hidden || !links::named_by(st, link, other)) {
+        return Some(DDERR_SURFACENOTATTACHED);
+    }
+    // The links that DirectDraw made stay: a part of a complex surface,
+    // and the front buffer that the last one of a ring has attached.
+    if link.implicit() {
         return Some(DDERR_CANNOTDETACHSURFACE);
     }
-    let front = s.caps[0] & DDSCAPS_FLIP != 0;
-    if let Some(s) = surface(cpu, id) {
-        s.attached.remove(i);
-    }
-    // A back buffer attached to make a flipping chain leaves it.
-    let flipped = front
-        && state(cpu)
-            .surface(other_id)
-            .is_some_and(chained_back_buffer);
-    if flipped {
-        if let Some(s) = surface(cpu, id) {
-            s.backbuffers = s.backbuffers.saturating_sub(1);
-            if s.backbuffers == 0 {
-                s.caps[0] &= !(DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER);
-            }
-        }
-        if let Some(b) = surface(cpu, other_id) {
-            b.caps[0] &= !DDSCAPS_FLIP;
-        }
-    }
-    recount_levels(cpu, id);
-    super::release(cpu, held);
+    detach(cpu, id, other_id);
     Some(DD_OK)
+}
+
+/// Take the surface `other`, which the program attached, from `id`.
+fn detach(cpu: &mut Cpu, id: u32, other: u32) {
+    let held = links::remove(cpu, id, other);
+    recount_levels(cpu, id);
+    for iface in held {
+        super::release(cpu, iface);
+    }
 }
 
 /// The surfaces attached to the surface `id` whose caps have all of
 /// `caps`.
 pub fn attached_matching(cpu: &mut Cpu, id: u32, caps: &[u32; 4]) -> Vec<u32> {
-    let list = state(cpu)
-        .surface(id)
-        .map(|s| s.attached.clone())
-        .unwrap_or_default();
-    list.into_iter()
-        .map(|a| a.0)
-        .filter(|&a| {
-            state(cpu)
-                .surface(a)
-                .is_some_and(|s| (0..4).all(|i| s.caps[i] & caps[i] == caps[i]))
-        })
-        .collect()
+    let st = &*state(cpu);
+    let attached = st.surface(id).map(|s| s.attached.as_slice());
+    let ids = attached.unwrap_or_default().iter().map(|l| l.to());
+    ids.filter(|&a| {
+        st.surface(a)
+            .is_some_and(|s| (0..4).all(|i| s.caps[i] & caps[i] == caps[i]))
+    })
+    .collect()
 }
 
 /// GetAttachedSurface(this, caps, out).
@@ -2447,6 +2434,10 @@ pub fn get_attached_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         *c = cpu.bus.guest_read_32(caps_at + 4 * i as u32);
     }
     cpu.bus.guest_write_32(out, 0);
+    // Without a cap to look for, Windows 98 SE finds none.
+    if caps == [0; 4] {
+        return Some(DDERR_NOTFOUND);
+    }
     match attached_matching(cpu, id, &caps).first() {
         Some(&found) => Some(super::give(cpu, found, vtable, out)),
         None => Some(DDERR_NOTFOUND),
@@ -2471,35 +2462,6 @@ fn flip_waits(vtable: usize, flags: u32) -> bool {
     }
 }
 
-/// The surfaces of the flip chain whose front buffer is `front`, the
-/// front first.
-fn chain(cpu: &mut Cpu, front: u32) -> Vec<u32> {
-    let mut list = vec![front];
-    let mut at = front;
-    loop {
-        let st = &*state(cpu);
-        // The next buffer: the complex surface's own, or a back buffer
-        // attached to make the chain (AddAttachedSurface).
-        let next = st.surface(at).and_then(|s| {
-            let own = s.attached.iter().find(|a| a.1 == 0);
-            own.or_else(|| {
-                s.attached
-                    .iter()
-                    .find(|a| st.surface(a.0).is_some_and(chained_back_buffer))
-            })
-            .map(|a| a.0)
-        });
-        match next {
-            Some(next) if !list.contains(&next) => {
-                list.push(next);
-                at = next;
-            }
-            _ => break,
-        }
-    }
-    list
-}
-
 /// Flip(this, target, flags): the front buffer takes the pixels of the
 /// back buffer (or of `target`), the back buffers the next ones', and
 /// the last the front buffer's. A primary front buffer is shown from
@@ -2519,29 +2481,51 @@ pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(s) = state(cpu).surface(id).cloned() else {
         return Some(DDERR_INVALIDOBJECT);
     };
-    if s.caps[0] & DDSCAPS_FRONTBUFFER == 0 || s.backbuffers == 0 {
+    // A mipmap flips with the levels under it, each the front buffer of a
+    // ring of its own: where one has no back buffer, none flips. Those of
+    // a complex mipmap made with back buffers go with them.
+    let levels = match s.root == 0 && s.backbuffers > 0 {
+        true => vec![id],
+        false => levels_from(cpu, id),
+    };
+    let st = &*state(cpu);
+    if levels.iter().any(|&l| links::front_of(st, l) != Some(l)) {
         return Some(DDERR_NOTFLIPPABLE);
     }
-    let list = chain(cpu, id);
-    for &m in &list {
+    if s.is_primary() && !exclusive(cpu, id) && s.memory != MEM_CARD {
+        return Some(DDERR_NOEXCLUSIVEMODE);
+    }
+    let st = &*state(cpu);
+    let list = links::ring(st, id);
+    let under: Vec<Vec<u32>> = levels[1..].iter().map(|&l| links::ring(st, l)).collect();
+    let all: Vec<u32> = list.iter().chain(under.iter().flatten()).copied().collect();
+    for &m in &all {
         super::d3d::shadow::expose(cpu, m);
     }
     let target_id = if target != 0 {
         let Ok((_, t)) = surface_of(cpu, target) else {
             return Some(DDERR_INVALIDPARAMS);
         };
-        if t == id || !list.contains(&t) {
-            return Some(DDERR_INVALIDPARAMS);
+        if !list.contains(&t) {
+            return Some(DDERR_NOTFLIPPABLE);
         }
         Some(t)
     } else {
         None
     };
-    let busy = list
-        .iter()
-        .any(|&m| state(cpu).surface(m).is_some_and(|s| s.locked || s.dc != 0));
-    if busy {
+    // Surfaces attached to each other are lost and restored one by one.
+    let st = &*state(cpu);
+    let any = |f: &dyn Fn(&Surface) -> bool| all.iter().any(|&m| st.surface(m).is_some_and(f));
+    if any(&|s| s.lost.get()) {
+        return Some(DDERR_SURFACELOST);
+    }
+    if any(&|s| s.locked || s.dc != 0) {
         return Some(DDERR_SURFACEBUSY);
+    }
+    // Any ring takes its own front buffer as the target, and nothing
+    // moves.
+    if target_id == Some(id) {
+        return Some(DD_OK);
     }
     if s.memory == MEM_CARD {
         // With swaps still waiting for their retraces, a flip that doesn't
@@ -2643,33 +2627,17 @@ pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             changed(cpu, m);
         }
     }
-    // A buffer's memory goes round with its layout and with whether
-    // DirectDraw frees it: SetSurfaceDesc may have given one buffer the
-    // program's memory, which the buffer that takes it mustn't free.
-    let memory: Vec<(u32, u32, u32, bool)> = order
-        .iter()
-        .filter_map(|&m| {
-            let s = state(cpu).surface(m)?;
-            Some((s.memory, s.bits, s.pitch, s.owns_bits))
-        })
-        .collect();
     let first = if copies {
         copy_flip(cpu, id, order[1]);
         1
     } else {
         0
     };
-    let (ring, memory) = (&order[first..], &memory[first..]);
-    for (i, &m) in ring.iter().enumerate() {
-        let (memory, bits, pitch, owns_bits) = memory[(i + 1) % ring.len()];
-        if let Some(s) = surface(cpu, m) {
-            s.memory = memory;
-            s.bits = bits;
-            s.pitch = pitch;
-            s.owns_bits = owns_bits;
-        }
+    turn(cpu, &order[first..]);
+    for buffers in &under {
+        turn(cpu, buffers);
     }
-    for &m in &order {
+    for &m in order.iter().chain(under.iter().flatten()) {
         changed(cpu, m);
     }
     if primary {
@@ -2677,6 +2645,49 @@ pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         display::show(cpu, bits);
     }
     Some(DD_OK)
+}
+
+/// Each of `ring`'s surfaces takes the next one's pixels, and the last
+/// the first one's. Each keeps its own size and depth; a pitch goes with
+/// its memory, which SetSurfaceDesc may have given one buffer.
+///
+/// Windows gives each the next one's memory, so two of different depths
+/// read and write past the smaller one's end. Where the surfaces' sizes or
+/// formats differ, or a mipmap level lies in its top level's block
+/// (`shares_block`), the bytes go round here instead, as many as both
+/// have.
+fn turn(cpu: &mut Cpu, ring: &[u32]) {
+    let st = &*state(cpu);
+    let of = |m: &u32| st.surface(*m).cloned();
+    let buffers: Vec<Surface> = ring.iter().filter_map(of).collect();
+    let [first, ..] = &buffers[..] else {
+        return;
+    };
+    let alike = |s: &Surface| {
+        let complex = s.root != 0 || !s.children.is_empty();
+        let shape = |s: &Surface| (s.width, s.height, s.format);
+        shape(s) == shape(first) && !(shares_block(s) && complex)
+    };
+    if buffers.iter().all(alike) {
+        for (i, &m) in ring.iter().enumerate() {
+            let from = &buffers[(i + 1) % buffers.len()];
+            if let Some(s) = surface(cpu, m) {
+                (s.memory, s.bits, s.owns_bits) = (from.memory, from.bits, from.owns_bits);
+                s.pitch = from.pitch;
+            }
+        }
+        return;
+    }
+    let mut pixels = Vec::new();
+    for s in &buffers {
+        let mut bytes = vec![0; s.size() as usize];
+        read_bytes(cpu, s, 0, &mut bytes);
+        pixels.push(bytes);
+    }
+    for (i, s) in buffers.iter().enumerate() {
+        let from = &pixels[(i + 1) % buffers.len()];
+        write_bytes(cpu, s, 0, &from[..from.len().min(s.size() as usize)]);
+    }
 }
 
 /// A flip of the primary surface's chain that brings `next`, a buffer in
@@ -2717,10 +2728,10 @@ pub fn flip_to_gdi_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         o.owner == dd
             && o.surface
                 .as_ref()
-                .is_some_and(|s| s.is_primary() && s.backbuffers > 0)
+                .is_some_and(|s| s.is_primary() && s.attached.iter().any(|l| l.flips()))
     });
     for front in fronts {
-        let list = chain(cpu, front);
+        let list = links::ring(state(cpu), front);
         let gdi = list.iter().copied().find(|&m| {
             state(cpu)
                 .surface(m)
@@ -3238,16 +3249,23 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDCAPS);
     }
     // A surface of a complex surface, a mipmap's level among them, takes
-    // the program's memory for pixels of its own size and format: games
-    // fill each level of a system memory mipmap this way before Load
-    // (Demolition Racer's track). Windows lets it take another size too
-    // (Wine's `test_set_surface_desc`, `todo_wine`); here, as in Wine, it
-    // can't, since Load, the HALs and Flip take the chain's surfaces to
-    // keep their sizes (#2207).
-    if (s.root != 0 || !s.children.is_empty())
-        && (width, height, format) != (s.width, s.height, s.format)
-    {
-        return Some(DDERR_INVALIDPARAMS);
+    // the program's memory for its pixels: games fill each level of a
+    // system memory mipmap this way before Load (Demolition Racer's
+    // track). A mipmap's level takes another size too on Windows 98 SE
+    // (`fixtures/probe-ddraw-attach-mipmap/`), and Load and the HALs stop
+    // at a level that doesn't fit the one above. What another format
+    // does, and another size in a chain that flips, hasn't been tried
+    // there: they are turned down.
+    if s.root != 0 || !s.children.is_empty() {
+        let resized = (width, height) != (s.width, s.height);
+        if format != s.format || resized && s.caps[0] & DDSCAPS_MIPMAP == 0 {
+            return Some(DDERR_INVALIDPARAMS);
+        }
+    } else if s.caps[0] & DDSCAPS_FLIP != 0 {
+        // One that flips takes no other memory at all on Windows 98 SE,
+        // whatever the description says
+        // (`fixtures/probe-ddraw-attach-mipmap/`).
+        return Some(DDERR_INVALIDCAPS);
     }
     // A compressed surface's pitch is the size of its blocks, which
     // DDSD_PITCH doesn't set.
@@ -3532,7 +3550,8 @@ crate::state_fields!(Surface {
     uniqueness,
     priority,
     lod,
-    gamma
+    gamma,
+    made
 });
 
 #[cfg(test)]
@@ -3569,7 +3588,8 @@ mod attach_tests {
     /// The surface `other` attached to `id`, its interface not a real
     /// one.
     fn link(cpu: &mut Cpu, id: u32, other: u32) {
-        surface(cpu, id).unwrap().attached.push((other, 1));
+        links::add(state(cpu), id, other, 8, false);
+        recount_levels(cpu, other);
         recount_levels(cpu, id);
     }
 
@@ -3601,22 +3621,22 @@ mod attach_tests {
         let mut copy = made(MIPMAP);
         copy.mipmaps = 0;
         let copy = add(&mut cpu, copy);
-        // No program holds the copy, so it has no interface (0).
-        assert_eq!(attach_level(&mut cpu, top, copy, 0), DD_OK);
+        link(&mut cpu, top, copy);
         for (id, levels) in [(top, 2), (copy, 1)] {
             assert_eq!(surface(&mut cpu, id).unwrap().mipmaps, levels);
         }
     }
 
-    /// The level that a complex mipmap was made with is attached by the
-    /// interface of the version that made it, and by another one it gets
-    /// the answer of any second level, as on Windows 98 SE.
+    /// The level that a complex mipmap was made with is named by the
+    /// interface of the version that made it, and not by another one, as
+    /// on Windows 98 SE: AddAttachedSurface then answers as for any
+    /// second level.
     #[test]
-    fn a_complex_mipmaps_own_level_doesnt_attach_to_it() {
+    fn a_complex_mipmaps_own_level_is_named_by_its_own_interface() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let top = add(&mut cpu, made(MIPMAP));
         let level = add(&mut cpu, made(MIPMAP));
-        surface(&mut cpu, top).unwrap().attached.push((level, 0));
+        links::make_complex(state(&mut cpu), &[top, level], &[(0, 1)], false);
         let (first, fourth) = (0x1000, 0x2000);
         for (vtable, address) in [(V_SURFACE1, first), (V_SURFACE4, fourth)] {
             let iface = super::super::Iface {
@@ -3630,13 +3650,11 @@ mod attach_tests {
                 .ifaces
                 .push(iface);
         }
-        for (other, answer) in [
-            (first, DDERR_SURFACEALREADYATTACHED),
-            (fourth, DDERR_CANNOTATTACHSURFACE),
-        ] {
-            assert_eq!(attach_level(&mut cpu, top, level, other), answer);
-        }
-        assert_eq!(surface(&mut cpu, top).unwrap().attached.len(), 1);
+        let st = state(&mut cpu);
+        let link = links::find(st, top, level).unwrap();
+        assert!(links::named_by(st, link, first));
+        assert!(!links::named_by(st, link, fourth));
+        assert!(links::joins_mipmaps(st, top, level));
     }
 }
 

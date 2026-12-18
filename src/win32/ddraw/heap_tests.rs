@@ -140,8 +140,21 @@ fn a_plain_surface_is_a_heap_block_that_goes_back_whole() {
     });
 }
 
+/// Give the desktop `bits` a pixel: a surface in system memory that is
+/// neither plain nor a texture takes the desktop's format alone, as on
+/// Windows 98 SE.
+fn desktop_of(cpu: &mut Cpu, bits: u32) {
+    use crate::config::DesktopDepth;
+    cpu.bus.win32.desktop_depth = match bits {
+        8 => DesktopDepth::Palette,
+        16 => DesktopDepth::HighColor,
+        _ => DesktopDepth::TrueColor32,
+    };
+}
+
 /// A surface of `caps` a program asks CreateSurface for.
 fn created(cpu: &mut Cpu, dd: u32, caps: u32, width: u32, height: u32, bits: u32) -> u32 {
+    desktop_of(cpu, bits);
     let desc = desc(caps, width, height, bits);
     make_for(cpu, dd, 1, DDSCL_NORMAL, &desc, true).unwrap()[0]
 }
@@ -262,6 +275,7 @@ fn other_surfaces_have_pages_of_their_own() {
         (DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE, "a texture"),
     ] {
         let other = desc(caps, 64, 64, 16);
+        desktop_of(&mut cpu, 16);
         let id = make_for(&mut cpu, dd, 1, DDSCL_NORMAL, &other, true).unwrap()[0];
         check(&mut cpu, id, what);
     }
@@ -561,6 +575,7 @@ fn created_rounds(
     for round in 1..=3 {
         let mut made = Vec::new();
         for &(width, height, bits) in sizes {
+            desktop_of(&mut cpu, bits);
             desc(caps, width, height, bits).write(&mut cpu, at, 108);
             let hr = create_surface(&mut cpu, &[this, at, at + 112, 0]);
             if hr != Some(DD_OK) {

@@ -56,6 +56,14 @@ card's memory, which a lock of the render target maps. For pairs of
 formats with other sizes a pixel it then writes which of the source's
 bytes the destination's pixels have. Its log is `C:\PRB\DDMIP5.TXT`.
 
+`ddmip6.c` asks, through each version of the interfaces, about rules
+that the others have one case of: how often each surface of a complex
+one is referenced and what is left once it is released too often,
+GetFlipStatus of surfaces that don't flip, SetSurfaceDesc of a duplicate
+and of what it was made from, and which formats CreateSurface makes in
+system memory on a desktop of 8 and of 16 bits a pixel. Its log is
+`C:\PRB\DDMIP6.TXT`.
+
 `ddmip7.c` asks, with the render target and helpers of `ddmip5.c`, what
 those leave open: SetSurfaceDesc of mipmaps that nothing is attached to,
 the levels that a complex mipmap was made with attached to it again, the
@@ -66,7 +74,7 @@ Load of other formats and sizes, TEXTURELOAD of an execute buffer, and
 IDirect3DDevice7's Load from an attached chain. Its log is
 `C:\PRB\DDMIP7.TXT`.
 
-`build.cmd` builds the six programs with Visual Studio 2019's compiler in
+`build.cmd` builds the seven programs with Visual Studio 2019's compiler in
 an x86 developer command prompt, without the C runtime, and sets their
 subsystem version to 4.0 with `../probe-kernel32-win98/subsys.py`.
 
@@ -103,6 +111,8 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   into one of 8, before it wrote the case's line and called Load. 6.1
   answers that Load with 80004001. The cases after that one, all with
   textures of 4 bits, are in 6.1's log alone.
+- `ddmip6-win98se-86box.txt` and `ddmip6-win98se-dx8a-86box.txt`:
+  `DDMIP6.EXE` on the standard machine, with DirectX 6.1 and 8.0a.
 
 `DDMIP.EXE` and `DDMIP2.EXE` gave the same logs with the Voodoo 3 as with
 the ViRGE, with both versions of DirectX, and `DDMIP3.EXE` the same on the
@@ -208,11 +218,13 @@ memory: in its logs every texture is in system memory.
   level of the same place, whatever its size. At a level of another
   format than the destination's, the alpha bits included, it fails with
   E_NOTIMPL (80004001), with the levels before it copied. Between 565 and
-  DXT1 it converts. Of the palettes of 8-bit levels it takes
-  the source's top level's alone, into the palette of the destination's
-  top level, and fails with DDERR_NOPALETTEATTACHED (8876023C) before it
-  copies anything if only the source's has one. The palettes of the
-  levels below make no difference. IDirect3DTexture's Load does the same.
+  DXT1 it succeeds, and the first dword of each level is what a
+  conversion gives, which a copy of the bytes would give too (#4490). Of
+  the palettes of 8-bit levels it takes the source's top level's alone,
+  into the palette of the destination's top level, and fails with
+  DDERR_NOPALETTEATTACHED (8876023C) before it copies anything if only
+  the source's has one. The palettes of the levels below make no
+  difference. IDirect3DTexture's Load does the same.
   Each level's source color key goes with it, in video memory too, and a
   level without one leaves the destination's as it was.
 - Load into a managed texture (DDSCAPS2_TEXTUREMANAGE) does what it does
@@ -295,8 +307,10 @@ Mipmaps and Load do what the logs show, except:
 - The second of two mipmaps of one size attached to each other gets
   DDERR_CANNOTATTACHSURFACE, as a call that never returns helps nobody.
 - Load leaves a level as it was, and succeeds, where one side is DXT and
-  the other has another format and the same size. At another size it
-  fails.
+  the other has another format and the same size, other than between
+  DXT1 and 565 in system memory, which it converts. Into video memory it
+  leaves DXT1 into 565 as it was, where 3dfx's driver fails. At another
+  size it fails.
 - In video memory, the last row of P8 into 565 ends in zeros where the
   source's bytes end.
 - A level of 24 or 32 bits a pixel in video memory has rows of that many,
@@ -324,5 +338,21 @@ Mipmaps and Load do what the logs show, except:
   format, and stop at the first that doesn't. This is a choice of ours:
   the logs don't show which levels a card takes.
 
-Flipping pairs, plain surfaces, depth buffers, SetSurfaceDesc and
-CreateSurface's caps differ in more places, which #4411 lists.
+`results-rust-dos.txt`, `more-rust-dos.txt`, `more2-rust-dos.txt` and
+`ddmip6-rust-dos.txt` are `DDMIP.EXE`, `DDMIP2.EXE`, `DDMIP3.EXE` and
+`DDMIP6.EXE` in rust-dos, through `tools/guest_probe.py` with
+`--no-86box` and `--rust-dos-set win32_depth=8`, the 86Box machine's
+desktop depth. `DDMIP3.EXE` fills the primary surface with pixels of 16
+bits, which run past its end on a desktop of 8 bits. Windows goes on
+into the card's memory there, and rust-dos ends the program (#4485), so
+it runs with rust-dos's desktop of 16 bits. `compare.py` compares them
+line by line with DirectX 8.0a's logs, and `DDMIP3.EXE`'s with the
+Voodoo 3's, since rust-dos's card has texture memory as the Voodoo 3
+does. Every line matches but two kinds, which `compare.py` allows:
+
+- A Lock of a mipmap in video memory succeeds here, and gives what Load
+  wrote. With 3dfx's driver it fails, which `DDMIP3.EXE` logs as
+  DEADBEEF.
+- At 16 bits a pixel, a surface in system memory that is neither plain
+  nor a texture takes 555 alone on Windows, and 555 and the desktop's
+  565 here, since the probe doesn't log its desktop's format (#4479).
