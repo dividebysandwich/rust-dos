@@ -1203,6 +1203,14 @@ fn lock_surface(cpu: &mut Cpu, id: u32, at: u32, rect: u32) -> u32 {
     }
     // What the card drew into a 32-bit target's shadow is there.
     ddraw::d3d::shadow::expose(cpu, s.dd);
+    // A lock doesn't fail for a lost device's surface, whose pixels mean
+    // nothing (Microsoft's Direct3D 9 documentation, "Lost Devices",
+    // "Locking Operations").
+    let dd = if dd_surface::lost(cpu, s.dd) {
+        dd_surface::stand_in_memory(cpu, s.dd).unwrap_or(dd)
+    } else {
+        dd
+    };
     let Some(base) = dd_surface::address(cpu, &dd) else {
         return D3DERR_INVALIDCALL;
     };

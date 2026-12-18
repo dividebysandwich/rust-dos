@@ -37,3 +37,6 @@ prompt, then the message box on the desktop. At 120 s the first run
 still shows the prompt and the second the message box. The game loads
 sooner because its spinning thread no longer takes the processor from
 the one that loads.
+
+Since #4155 the desktop is on the screen from one second after the start,
+so the shots at 30 and 60 s show it in place of the prompt.

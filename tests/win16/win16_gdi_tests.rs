@@ -827,3 +827,91 @@ fn print_dlg_tells_a_win16_program_there_is_no_printer() {
     });
     assert_eq!(exit, 1, "{}", log);
 }
+
+/// A packed DIB lies on the stack, two RGBQUADs and 32 bottom-up rows
+/// of 32 bytes. DIRDIB's DC writes palette index 1 into the last row
+/// for red at (0,0), and leaves that memory with the caller on DeleteDC.
+/// See fixtures/probe-win16-dib-driver.
+#[test]
+fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
+    let mut code = Code::new();
+    code.emit(&[
+        0x81, 0xEC, 0x30, 0x04, // sub sp,1072
+        0x8B, 0xF4, // mov si,sp
+        0x16, 0x07, // push ss; pop es
+        0x8B, 0xFE, // mov di,si
+        0x33, 0xC0, // xor ax,ax
+        0xB9, 0x18, 0x02, // mov cx,536
+        0xFC, 0xF3, 0xAB, // cld; rep stosw
+    ]);
+    for (offset, value) in [(0, 40), (4, 32), (8, 32), (12, 1), (14, 8), (32, 2), (46, 255)] {
+        code.emit(&[0xC7, 0x44, offset, value, 0]); // mov word [si+offset],value
+    }
+    let at = code.here() + 2;
+    code.push_far(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("GDI", CREATE_DC)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    expect_positive(&mut code, 2);
+    let during = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+    expect_positive(&mut code, 15);
+    code.emit(&[0x57]).call("GDI", 462); // IsGDIObject
+    expect_ax(&mut code, 7, 10);
+    code.emit(&[0x57]).push(7).push(9).call("GDI", 51); // CreateCompatibleBitmap
+    expect_positive(&mut code, 11);
+    code.emit(&[0x50, 0x57, 0x50]).call("GDI", 45); // SelectObject
+    expect_ax(&mut code, 0, 12);
+    code.call("GDI", 69); // DeleteObject
+    expect_ax(&mut code, 1, 13);
+    for (cap, value, fail) in [
+        (8, 32, 3),
+        (10, 32, 4),
+        (12, 8, 5),
+        (24, 256, 6),
+        (38, 9913, 14),
+    ] {
+        code.emit(&[0x57]).push(cap).call("GDI", 80); // GetDeviceCaps
+        expect_ax(&mut code, value, fail);
+    }
+    code.emit(&[0x57])
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(255)
+        .call("GDI", 31); // SetPixel
+    expect_ax(&mut code, 255, 7);
+    code.emit(&[0x57]).call("GDI", 68); // DeleteDC
+    expect_ax(&mut code, 1, 8);
+    let after = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47);
+    expect_ax(&mut code, 0, 16);
+    code.emit(&[0x8B, 0x84, 0x10, 0x04]); // mov ax,[si+1040]
+    expect_ax(&mut code, 1, 9);
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(at, code.here());
+    code.emit(b"DIRDIB\0");
+    code.patch(during, code.here());
+    code.patch(after, code.here());
+    code.emit(b"DIB\0");
+    let exe = program(&code, CODE);
+    let (exit, log) = run("dirdib_missing", exe.clone());
+    assert_eq!(exit, 2, "{log}");
+    let mut driver = Code::new();
+    driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+    let (exit, log) = run_with("dirdib_empty", exe.clone(), |_, base| {
+        let image = win16::library("DIB", &driver, &[]);
+        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 2, "{log}");
+    let (exit, log) = run_with("dirdib_present", exe, |_, base| {
+        let exports = [("ENABLE", 0), ("DISABLE", 0), ("BITBLT", 0), ("PIXEL", 0)];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+}

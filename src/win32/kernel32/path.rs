@@ -18,10 +18,13 @@ use crate::win32::object::{self, FindEntry, Kind};
 use std::collections::HashMap;
 
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_CURRENT_DIRECTORY: u32 = 16;
 const ERROR_NOT_SAME_DEVICE: u32 = 17;
 const ERROR_NO_MORE_FILES: u32 = 18;
+const ERROR_BAD_NETPATH: u32 = 53;
 pub(super) const ERROR_FILE_EXISTS: u32 = 80;
 pub(super) const ERROR_INVALID_NAME: u32 = 123;
+const ERROR_BAD_PATHNAME: u32 = 161;
 pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
@@ -45,8 +48,16 @@ const MAX_PATH: usize = 260;
 
 /// A Win32 path as DOS takes it: '/' as '\', and the dots and spaces that
 /// end a name gone, as Windows drops them ("Remove Me." is "Remove Me").
+/// Leading drive prefixes ("C:..") stay intact so drive-relative "." and
+/// ".." keep their dots.
 pub(crate) fn dos_path(path: &str) -> String {
-    path.replace('/', "\\")
+    let s = path.replace('/', "\\");
+    let bytes = s.as_bytes();
+    let (prefix, rest) = match bytes {
+        [d, b':', ..] if d.is_ascii_alphabetic() => (&s[..2], &s[2..]),
+        _ => ("", s.as_str()),
+    };
+    let joined = rest
         .split('\\')
         .map(|part| match part.trim_end_matches(['.', ' ']) {
             _ if part == "." || part == ".." => part,
@@ -54,7 +65,8 @@ pub(crate) fn dos_path(path: &str) -> String {
             trimmed => trimmed,
         })
         .collect::<Vec<_>>()
-        .join("\\")
+        .join("\\");
+    format!("{prefix}{joined}")
 }
 
 /// Whether a path has wildcards, which no file's name has.
@@ -465,16 +477,12 @@ pub(super) fn get_temp_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the program is Explorer, in the Windows directory, which starts the
 /// RunOnce commands on Windows.
 fn search_directories(cpu: &mut Cpu) -> Vec<String> {
-    let program = crate::win32::running(cpu)
-        .map_or_else(|| format!("{}\\EXPLORER.EXE", WINDOWS), |p| p.path.clone());
     let mut dirs = vec![
-        program
-            .rsplit_once('\\')
-            .map_or(String::new(), |(d, _)| d.to_string()),
+        program_directory(cpu),
+        current_directory(cpu, cpu.bus.disk.get_current_drive()),
+        SYSTEM.to_string(),
+        WINDOWS.to_string(),
     ];
-    dirs.push(current_directory(cpu, cpu.bus.disk.get_current_drive()));
-    dirs.push(SYSTEM.to_string());
-    dirs.push(WINDOWS.to_string());
     if let Some(path) = environment(cpu, "PATH") {
         dirs.extend(
             path.split(';')
@@ -483,6 +491,16 @@ fn search_directories(cpu: &mut Cpu) -> Vec<String> {
         );
     }
     dirs
+}
+
+fn program_directory(cpu: &Cpu) -> String {
+    let Some(program) = crate::win32::running(cpu) else {
+        return WINDOWS.to_string();
+    };
+    program
+        .path
+        .rsplit_once('\\')
+        .map_or_else(String::new, |(dir, _)| dir.to_string())
 }
 
 /// Whether the name `name` says where the file is, so that SearchPathA
@@ -514,6 +532,50 @@ pub(super) fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<St
         .filter(|d| !d.is_empty())
         .map(|d| full_path(cpu, &format!("{}\\{}", d.trim_end_matches('\\'), name)))
         .find(|full| cpu.bus.disk.is_file(&dos_path(full)))
+}
+
+/// Find the copy usable by VerFindFile. Its explicit directories skip
+/// locked copies. Its remaining lookup chooses the first existing
+/// copy, then checks whether it can be read.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    let readable = |cpu: &mut Cpu, full: &str| {
+        let path = dos_path(full);
+        cpu.bus.disk.is_file(&path)
+            && !super::file::sharing_violation(cpu, &path, super::GENERIC_READ, super::FILE_SHARE_READ)
+    };
+    if names_directory(name) {
+        let full = full_path(cpu, name);
+        return readable(cpu, &full).then_some(full);
+    }
+
+    let dirs = if shared {
+        [WINDOWS, SYSTEM, app]
+    } else {
+        [app, WINDOWS, SYSTEM]
+    };
+    for dir in dirs.into_iter().filter(|dir| !dir.is_empty()) {
+        let dir = full_path(cpu, dir);
+        let full = full_path(cpu, &format!("{}\\{name}", dir.trim_end_matches('\\')));
+        if readable(cpu, &full) {
+            return Some(full);
+        }
+    }
+
+    let cwd = current_directory(cpu, cpu.bus.disk.get_current_drive());
+    let program = program_directory(cpu);
+    let path = environment(cpu, "PATH").unwrap_or_default();
+    let full = [cwd.as_str(), program.as_str()]
+        .into_iter()
+        .chain(path.split(';'))
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| full_path(cpu, &format!("{}\\{name}", dir.trim_end_matches('\\'))))
+        .find(|full| cpu.bus.disk.is_file(&dos_path(full)))?;
+    readable(cpu, &full).then_some(full)
 }
 
 /// Add `extension` to the path `name` if its file name has none, as
@@ -619,26 +681,63 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
 
 /// RemoveDirectoryA(path): an empty directory, not the current one.
 pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = path_arg(cpu, args[0])? else {
+    if args[0] == 0 {
+        set_error(cpu, ERROR_PATH_NOT_FOUND);
         return Some(FALSE);
-    };
+    }
+    let name = string_at(cpu, args[0])?;
+    let path = dos_path(&name);
     let done = unmake_directory(cpu, &path);
     Some(result(cpu, done))
 }
 
 /// Remove the empty directory `path` (as `dos_path` gives it).
+///
+/// Windows 98 SE compares the normalized path string case-insensitively
+/// against the process's single current directory before touching the
+/// disk, failing with ERROR_CURRENT_DIRECTORY (16) even on a read-only
+/// drive (`tests/win32/data/win98-remove-directory.txt`).
 pub(super) fn unmake_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
+    if path.is_empty() {
+        return Err(ERROR_BAD_PATHNAME);
+    }
     if has_wildcards(path) {
         return Err(ERROR_INVALID_NAME);
     }
     let full = full_path(cpu, path);
-    let full = trim_slash(&full);
-    match cpu.bus.disk.remove_directory(full) {
-        Ok(()) => Ok(()),
-        // The current directory: in use.
-        Err(0x10) => Err(ERROR_ACCESS_DENIED),
-        Err(code) => Err(code as u32),
+    if full.starts_with("\\\\") {
+        return Err(ERROR_BAD_NETPATH);
     }
+    // Trailing-space dot segments (". ", ".. ") would otherwise fold to
+    // "." / ".." in `DiskController::dos_component`; Windows 98 SE returns
+    // ERROR_ACCESS_DENIED (5) for ". " instead of ERROR_CURRENT_DIRECTORY
+    // (`tests/win32/data/win98-remove-directory.txt`).
+    if full
+        .get(3..)
+        .unwrap_or("")
+        .split('\\')
+        .any(|p| p != "." && p != ".." && matches!(p.trim_end_matches(' '), "." | ".."))
+    {
+        return Err(ERROR_ACCESS_DENIED);
+    }
+    let full = trim_slash(&full);
+    let cwd = current_directory(cpu, cpu.bus.disk.get_current_drive());
+    if full.to_uppercase() == trim_slash(&cwd).to_uppercase() {
+        return Err(ERROR_CURRENT_DIRECTORY);
+    }
+    let cleared = cpu
+        .bus
+        .disk
+        .remove_directory_for_win32(full)
+        .map_err(u32::from)?;
+    if let Some(drive) = cleared {
+        cpu.bus
+            .win32
+            .long_dirs
+            .retain(|(s, _)| drive_of(s) != drive);
+        crate::win32::dos(cpu, |cpu| crate::dos_data::write_cds(&mut cpu.bus, drive));
+    }
+    Ok(())
 }
 
 /// DeleteFileA(path): a file; a directory is access denied.

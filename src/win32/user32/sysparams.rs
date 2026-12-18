@@ -2,16 +2,15 @@
 //! with its standard color scheme, and the display's mode, which the
 //! screen's size follows.
 //!
-//! The screen is as large as the display mode: the desktop's, its own
-//! size (`win32_desktop`, by default 640x480 under Windows 95 and 800x600
-//! under 98 and 98 SE) unless ChangeDisplaySettings set another, or the
-//! one DirectDraw set while it has the display. GetSystemMetrics, the
-//! desktop window, the monitor, the cursor's range and the rest take
-//! their size from `screen_size`. A change of the mode
-//! (`set_display_mode`, DirectDraw's SetDisplayMode and
-//! RestoreDisplayMode, the end of the process that set it) resizes the
-//! desktop window, keeps the cursor on the screen and tells the top-level
-//! windows with WM_DISPLAYCHANGE (`display_changed`).
+//! The screen is as large as the display mode: the desktop's, its own size
+//! (`win32_desktop`, by default 800x600 under Windows 95, 98 and 98 SE)
+//! unless ChangeDisplaySettings set another, or the one DirectDraw set
+//! while it has the display. GetSystemMetrics, the desktop window, the
+//! monitor, the cursor's range and the rest take their size from
+//! `screen_size`. A change of the mode (`set_display_mode`, DirectDraw's
+//! SetDisplayMode and RestoreDisplayMode, the end of the process that set
+//! it) resizes the desktop window, keeps the cursor on the screen and tells
+//! the top-level windows with WM_DISPLAYCHANGE (`display_changed`).
 
 use super::{FALSE, TRUE, read_words, user, write_words};
 use crate::cpu::Cpu;

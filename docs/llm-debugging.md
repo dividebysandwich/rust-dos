@@ -36,8 +36,8 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   says `run-lock: waiting for ...` on stderr, so a script that polls
   `/api/status` should watch stderr too. `rust-dos-lock status` lists
   the runs holding it with their debug servers.
-- **Build mode:** use a release build. A debug build runs about 5x slower,
-  which changes timing-sensitive behaviour.
+- **Build mode:** use a quick build, or release for anything about speed.
+  "Choosing a build profile" below has the rules.
 - **No window:** `SDL_VIDEO_DRIVER=dummy` needs no window, and without a
   window `audio_output=auto` plays on the null output unless
   `SDL_AUDIO_DRIVER` names a driver. Nothing reaches the speakers, the
@@ -103,6 +103,97 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   module. A run with `--hidden` or the debug server shows no dialog for
   it, so nothing waits for a click.
 
+### Choosing a build profile
+
+**Use quick to find and fix a bug,** in DOS programs and Windows games
+alike. Build with `cargo build --profile quick --bin rust-dos` and run
+`$CARGO_TARGET_DIR/quick/rust-dos`. It is release compiled incrementally:
+no debug assertions, and integer overflow wraps as in release. Rebuilds
+after three small fixes took a tenth to a quarter of release's processor
+time. An edit of code that is used everywhere, such as the bus or the
+CPU, can cost up to a full build, about two thirds of release's. The
+program is slower than release's: a 3D game drawn in software took twice
+the processor time. So a check of the finished fix often needs release.
+
+The first row that fits decides:
+
+| What the build is for | Profile |
+| --- | --- |
+| A debugger with full symbols, or a check for overflows and `debug_assert!`s | dev |
+| Timings, `tools/icount.py`'s counts, and bugs that depend on the host's speed: low frame rates, stutter, crackling sound, underruns, input lag | release |
+| A build of main that other tasks share ("Builds of main" in `docs/comparing-builds.md`) | release |
+| Finding a bug, working on a fix, probes | quick |
+| The game check (step 3 in AGENTS.md) and comparisons of behaviour or pictures, with `--deterministic`, or live at fixed `--cycles` where quick keeps up | quick or release |
+| The same in any other live run, `cycles=auto` included | release |
+
+- **Check that it keeps up** in a live run: with a fixed `--cycles`, read
+  `activity.emulated_ns` from `/api/status` twice, at least five wall
+  seconds apart, in the scene that the bug is in. A menu or a loading
+  screen says nothing about a mission. Under 0.95 of the wall time, the
+  build falls behind, and the program gets other timing than it should,
+  which can hide a sound or timer bug. Switch to release then. If release
+  falls behind too, lower `--cycles` or wait until the machine is less
+  busy, and don't judge sound or timers by that run.
+- **At `cycles=auto` a slow build doesn't show.** `auto` slows the guest
+  down to match the host, so the ratio stays at 1 and the game runs on a
+  slower PC than it would with release. That can hide a bug or make a
+  broken fix look good, so a check of the finished fix at `auto` uses
+  release.
+- **`--deterministic` keeps a slow run in step, but changes what runs:**
+  the Voodoo cards and the ToadForce draw in software, `cycles` is fixed,
+  and input arrives only while the machine is paused ("Deterministic
+  comparisons" in `docs/comparing-builds.md`). Use it only when the bug
+  shows under it, and never for a bug in OpenGL drawing, in
+  `cycles=auto` pacing or in the timing of live input.
+- **Never take a speed from quick.** A performance bug is measured on
+  release builds, before and after.
+- **A comparison can have quick on one side and release on the other**,
+  such as main's shared release build, with `--deterministic`, or at the
+  same fixed `--cycles` where both keep up. If the two differ where the
+  change doesn't explain it, build both sides with the same profile
+  before you look further.
+- **The first quick build of a worktree is a full one,** and in a target
+  directory without a `quick/` folder it compiles the dependencies too.
+  So is the first one after another worktree used the directory: the
+  compiler keeps its incremental data for one source folder at a time.
+  Neither costs much more than a release build.
+- **The profiles write to different folders,** and the examples in this
+  file use the `release` path. Run the program from the folder you built
+  last. On Windows it needs `SDL3.dll` on `PATH` or beside it, so copy
+  the DLL into `quick/` too.
+- **Only the main crate has it.** `libretro/` and `web/` are workspaces of
+  their own, without this profile.
+- **Dev is slower still.** In a study at commit 48f7931f9 it took 2.7 to
+  4.1 times as long as release in two built-in Windows programs at fixed
+  cycles, and 7 to 12 times the processor time wherever the emulator's
+  own Rust code does the work. Dev panics where release wraps, and runs
+  the code behind `cfg!(debug_assertions)`. A panic that only dev shows
+  is a real bug: file an issue for it. `cargo test` writes a test build
+  to `debug/rust-dos` too, so run dev right after you build it.
+
+**Where these rules come from.** Fixes from main were built again with
+`-j 4` beside other work, so the processor time says more than the time
+on the clock. They are estimates for this choice, from one build each:
+never quote them as timings.
+
+| Build | Time on the clock | Processor time |
+| --- | ---: | ---: |
+| release, all of the workspace's crates | 366 s | 994 s |
+| quick, the first build in the target directory, dependencies included | 339 s | 1,048 s |
+| quick, a full build of the workspace's crates, as after another worktree's | 242 s | 626 s |
+| quick, after #4371's change (one file) | 54 s | 97 s |
+| quick, after #4375's change (one file, 29 lines) | 83 s | 240 s |
+| quick, after #4394's change (three files) | 85 s | 250 s |
+| quick, after a commit that changes no code | 24 to 29 s | 26 to 30 s |
+
+Release compiles the rust-dos crate whole after any edit, which is nearly
+all of its row's time. In mission 1 of G-Police (`fixtures/g-police`,
+built-in Windows 98 SE, software Voodoo3, `--deterministic`), quick with
+and without `lto = "off"` gave the same pictures, guest instruction counts
+and sound peaks at all 18 stops. Without it, the emulator took about as
+much processor time as release. With it, it took twice as much, and the
+150 emulated seconds took about 110 s longer on the clock.
+
 All examples below use `H=localhost:8086` and `J='-H content-type:application/json'`.
 
 ## 2. The basic loop: act, then look
@@ -125,14 +216,14 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   is 640x400, mode 12h and 320x240 "mode X" 640x480). `/api/status` →
   `video.frame` has it.
 - **Capture the display shader** with `/api/screenshot?shader=true`. This
-  explicitly renders and reads back one frame through the active shader,
-  independent of `record_shader`; the default endpoint stays unfiltered.
-  The response uses the filtered output size: the size the window shows
-  the picture at, without the black bars. With `shader=none` it is the
-  picture scaled as the window scales it (`filter`), which shows how
-  evenly its pixels come out at a scale that isn't a whole number. It
-  returns HTTP 409 with the SDL renderer, which has no OpenGL output to
-  read back. For example,
+  explicitly renders and reads back one frame through the active upscaler
+  and shader, independent of `record_shader`; the default endpoint stays
+  unfiltered. The response uses the filtered output size: the size the
+  window shows the picture at, without the black bars. With
+  `upscaler=none` and `shader=none` it is the picture scaled as the window
+  scales it (`filter`), which shows how evenly its pixels come out at a
+  scale that isn't a whole number. It returns HTTP 409 with the SDL
+  renderer, which has no OpenGL output to read back. For example,
   `curl -fsS "$H/api/screenshot?shader=true" -o xbrz.png` saves the
   filtered PNG; add `&format=raw` for RGB24 bytes and size headers.
 - **Find the highlighted item in a text-mode menu.** The text alone doesn't
@@ -257,6 +348,17 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   and one event. A check while the machine is paused or in the settings
   window counts as neither and ends a stretch. The first check after the
   start finds the queue empty, so `events` starts at 1.
+
+  The other way the sound breaks up is a skip: a frame after a stall
+  brings more than two frames' sound beyond the target, and the oldest
+  of it is dropped. `drops` counts the checks that dropped sound and
+  `dropped_ms` how much (in `/api/status`, `audio.drops` and
+  `audio.dropped_frames`). They leave out what fast forward and
+  `--unpaced` drop: those bring more sound than plays on purpose, and the
+  device gets silence for it. Gaps and skips don't show in `/ws/audio`
+  or recordings, which get the sound before the queue. The log has an
+  `[AUDIO]` line about new gaps and drops at most once a second, and the
+  sound overlay (Ctrl+Shift+A) shows the counts on the picture.
 
   The first check of a stretch after the device played sound keeps the
   queue 10 ms longer from then on, up to 60 ms over `blocksize` and
@@ -396,7 +498,10 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `esc`. While it is open the machine is paused, `/api/status` shows
   `"settings_window": true`, screenshots show the window, and keys and
   mouse clicks go to the window instead of the machine. Recordings and
-  Ctrl+F5's screenshots leave it out, unless `record_ui` is on.
+  Ctrl+F5's screenshots leave it out, unless `record_ui` is on. While
+  the gamepad mapping's editor waits for a button's keys, the keys sent
+  are those keys (`leftctrl` too), and `enter` or `esc` ends the wait.
+  Ctrl+F12 still closes the window then.
 - **A host gamepad:** `POST /api/host/pad {"held":["select","start"]}`
   plugs in an SDL virtual gamepad, as if one were plugged into the PC,
   and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,
@@ -415,6 +520,19 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   reaches the program whether or not its window has the focus (SDL's
   `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), as a hidden window never has
   it. Only the program has it, not the libretro core.
+- **The host's keyboard:** `POST /api/host/keys {"held":["Left
+  Alt","F11"]}` holds these keys, by SDL's scan code names (`A`, `Right`,
+  `Left Ctrl`, `Return`, `F11`), and lets go of the others held through
+  here (`{"held":[]}` lets go of all). The window takes their key events
+  at its next frame as if a player typed them, before the real
+  keyboard's: through `[hotkeys]` (Alt+F11's rewind, Alt+F12's fast
+  forward), the settings window and the keys the machine holds, which
+  `/api/input` keys bypass. The keys let go come up first, then the
+  others go down in the order named, each with the modifiers held. The
+  reply comes once the front end has taken them, or is 400 for a name
+  SDL doesn't know. It doesn't queue or wait, and a recording has the
+  keys that reach the machine as the window's. Only the program has it,
+  not the libretro core.
 
 ### Scripts that wait for the machine
 
@@ -1734,6 +1852,17 @@ curl -s $J -XPOST -d '{"until_ms":8000}' $H/api/control/resume
   `auto` or `max` from the configuration, a game's profile or the
   settings window become 3000 or the speed the machine has, and
   `/api/speed` takes only a number.
+- **Real time or as fast as the host can:** the front end still paces
+  the run to the wall clock, 60 frames a second, so a deterministic run
+  is never faster than real time, and a script that stops the machine
+  often waits a frame or more for each stop, since requests are taken
+  between frames. `--unpaced` runs each frame one input tick (10 ms) of
+  emulated time and doesn't wait for the next, so the run goes as fast
+  as the host can. It is the same run: the same instructions, memory
+  and pictures at the same emulated times. While the machine is paused,
+  a frame waits for the next request, or a frame's time at most, so a
+  request is taken at once and a paused run doesn't keep a processor
+  busy. The sound is muted, as when fast forwarding.
 - **Clock:** the real-time clock, DOS's date and time, file times and the
   BIOS tick count start at `--start-time` (default 1995-04-11 12:34:56)
   and run with emulated time, as does the creation date of a CD a booted
@@ -2461,7 +2590,11 @@ card from the program's memory (`direct`, with their vertices in
 vertices to transform that the card doesn't transform itself, execute
 buffers, or screen vertices the direct path declines (lines, points,
 wireframe, flat shading, a clip status the program reads, a vertex
-outside the guard band). `gl_draws` counts OpenGL's draws on a
+outside the guard band). `copies` counts the copies of textures the
+HAL made (`made`, with their `bytes`) and the palettes it wrote for
+palettized textures it samples in place (`palettes`): copies that go
+on rising in a scene that loads nothing are textures made again each
+frame. `gl_draws` counts OpenGL's draws on a
 ToadForce by where they were transformed and lit: `card` (and their
 vertices in `card_vertices`), `refused` (batches the HAL turned down
 at the flush, which weren't drawn) and the processor's by reason

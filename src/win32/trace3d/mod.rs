@@ -278,7 +278,7 @@ fn surface_iface(cpu: &Cpu, this: u32) -> String {
 /// The depth buffer attached to DirectDraw's surface `id`.
 fn z_buffer(cpu: &Cpu, id: u32) -> Option<u32> {
     let ddraw = &cpu.bus.win32.ddraw;
-    ddraw.surface(id)?.attached.iter().map(|a| a.0).find(|&a| {
+    ddraw.surface(id)?.attached.iter().map(|l| l.to()).find(|&a| {
         ddraw
             .surface(a)
             .is_some_and(|z| z.caps[0] & super::ddraw::surface::DDSCAPS_ZBUFFER != 0)

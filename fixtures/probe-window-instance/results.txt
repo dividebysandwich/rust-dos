@@ -1,0 +1,188 @@
+popup null nc stored=1 struct=1
+popup null create stored=1 struct=1
+custom child null nc stored=1 struct=1
+custom child null create stored=1 struct=1
+modal null parent=1 child=1 width=3
+modal indirect null parent=1 child=1 width=3
+modeless null parent=1 child=1 width=3
+modeless indirect null parent=1 child=1 width=3
+child null parent=1 child=1 width=3
+popup exe nc stored=1 struct=1
+popup exe create stored=1 struct=1
+custom child exe nc stored=1 struct=1
+custom child exe create stored=1 struct=1
+modal exe parent=1 child=1 width=3
+modal indirect exe parent=1 child=1 width=3
+modeless exe parent=1 child=1 width=3
+modeless indirect exe parent=1 child=1 width=3
+child exe parent=1 child=1 width=3
+no menu cbt 1 1
+no menu created/error 1 12345
+no menu instance 1 0
+valid menu cbt 1 1
+valid menu created/error 1 12345
+valid menu instance 1 0
+invalid menu created/error 0 12345
+child id cbt 1 1
+child id created/error 1 12345
+child id instance 1 0
+invalid popup created/error 0 12345
+invalid exe created/error 0 12345
+window as menu created/error 0 12345
+bad number created/error 0 12345
+popup child cbt 1 1
+popup child nc stored=1 struct=1
+popup child create stored=1 struct=1
+popup child created/error 1 12345
+popup child instance 1 0
+valid custom cbt 1 1
+valid custom nc stored=1 struct=1
+valid custom create stored=1 struct=1
+valid custom created/error 1 12345
+valid custom instance 1 0
+bad parent created/error 0 12345
+message parent cbt 1 1
+message parent nc stored=1 struct=1
+message parent given=3
+message parent create stored=1 struct=1
+message parent given=3
+message parent created/error 1 12345
+message parent listed 0 -1
+message parent parent/owner 0 0
+message parent valid/child 0 0
+message parent desktop/child 0 0
+bad parent menu created/error 0 12345
+message parent menu created/error 0 12345
+bad parent child created/error 0 12345
+message parent child cbt 1 1
+message parent child nc stored=1 struct=1
+message parent child given=3
+message parent child create stored=1 struct=1
+message parent child given=3
+message parent child created/error 1 12345
+message parent child same/real 1 1
+message parent child style -2046820352 0
+message parent child message/listed 1 0
+message parent child listed 0 1
+message parent child parent/owner 4 0
+message parent child valid/child 1 0
+message parent child desktop/child 0 1
+desktop popup cbt 1 1
+desktop popup nc stored=1 struct=1
+desktop popup given=2
+desktop popup create stored=1 struct=1
+desktop popup given=2
+desktop popup created/error 1 12345
+desktop popup listed 1 0
+desktop popup parent/owner 0 0
+desktop popup valid/child 0 0
+desktop popup desktop/child 0 0
+desktop child cbt 1 1
+desktop child nc stored=1 struct=1
+desktop child given=2
+desktop child create stored=1 struct=1
+desktop child given=2
+desktop child created/error 1 12345
+desktop child listed 1 0
+desktop child parent/owner 2 0
+desktop child valid/child 1 1
+desktop child desktop/child 1 1
+short popup cbt 1 1
+short popup nc stored=1 struct=1
+short popup given=3
+short popup create stored=1 struct=1
+short popup given=3
+short popup created/error 1 12345
+short popup listed 0 1
+short popup parent/owner 0 0
+short popup valid/child 0 0
+short popup desktop/child 0 0
+short child cbt 1 1
+short child nc stored=1 struct=1
+short child given=3
+short child create stored=1 struct=1
+short child given=3
+short child created/error 1 12345
+short child same/real 1 1
+short child style -2046820352 0
+short child message/listed 1 0
+short child listed 0 1
+short child parent/owner 4 0
+short child valid/child 1 0
+short child desktop/child 0 1
+overlapped cbt 1 1
+overlapped nc stored=1 struct=1
+overlapped given=3
+overlapped create stored=1 struct=1
+overlapped given=3
+overlapped created/error 1 12345
+overlapped listed 0 1
+overlapped parent/owner 0 0
+overlapped valid/child 0 0
+overlapped desktop/child 0 0
+both cbt 1 1
+both nc stored=1 struct=1
+both given=3
+both create stored=1 struct=1
+both given=3
+both created/error 1 12345
+both listed 0 1
+both parent/owner 0 0
+both valid/child 0 0
+both desktop/child 0 1
+both survives 1 0
+hook null cbt 1 1
+hook null nc stored=1 struct=1
+hook null create stored=1 struct=1
+mdi null mdi-window 1 1
+mdi null mdi-nc 1 1
+mdi null mdi-window 1 1
+mdi null mdi-create 1 1
+message null mdi-window 1 1
+message null mdi-nc 1 1
+message null mdi-window 1 1
+message null mdi-create 1 1
+hook exe cbt 1 1
+hook exe nc stored=1 struct=1
+hook exe create stored=1 struct=1
+mdi exe mdi-window 1 1
+mdi exe mdi-nc 1 1
+mdi exe mdi-window 1 1
+mdi exe mdi-create 1 1
+message exe mdi-window 1 1
+message exe mdi-nc 1 1
+message exe mdi-window 1 1
+message exe mdi-create 1 1
+other parent 2 1
+child null nc stored=1 struct=1
+child null create stored=1 struct=1
+child null parent-test 1 1
+foreign null name-failed 0 12345
+foreign null atom-failed 0 12345
+child exe nc stored=1 struct=1
+child exe create stored=1 struct=1
+child exe parent-test 1 1
+foreign exe name-failed 0 12345
+foreign exe atom-failed 0 12345
+child other parent-failed 0 12345
+foreign other nc stored=2 struct=2
+foreign other create stored=2 struct=2
+foreign other name 2 2
+foreign other nc stored=2 struct=2
+foreign other create stored=2 struct=2
+foreign other atom 2 2
+unknown class 0 12345
+local registered 1 1
+static null name 1 1
+static null atom 1 1
+two null name 1 1
+two null atom 1 1
+static exe name 1 1
+static exe atom 1 1
+two exe name 1 1
+two exe atom 1 1
+static other name 2 3
+static other atom 2 3
+two other name 2 2
+two other atom 2 2
+done

@@ -6904,11 +6904,13 @@ fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
 /// dword integer from memory), and each result is stored as 80 bits, with
 /// the status word of the pair. Each machine runs on its own, and then the
 /// stored bytes are compared. `FPU_SUM_ROUNDS` sets the rounds of 32768
-/// pairs for each control word (32 by default: two million pairs).
+/// pairs for each control word: 1 by default (65536 pairs, each kind of
+/// built operand hundreds of times or more), and 32 (two million pairs) in
+/// the Linux jobs' "Run tests" step of .github/workflows/rust.yml.
 #[test]
 fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
     let rounds: u64 = std::env::var("FPU_SUM_ROUNDS")
-        .map_or(32, |r| r.parse().expect("FPU_SUM_ROUNDS is a number"));
+        .map_or(1, |r| r.parse().expect("FPU_SUM_ROUNDS is a number"));
     assert!(rounds > 0, "FPU_SUM_ROUNDS is 0");
     const PAIRS: u32 = 32768;
     const IN: u32 = 24;
@@ -7067,7 +7069,7 @@ fn sum_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
     };
     let (x, y) = match rng.below(10) {
         // Random, of any size the sum can mix.
-        0 | 1 => (near(rng, 64), near(rng, 64)),
+        0 => (near(rng, 64), near(rng, 64)),
         // Close in size: carries, and borrows that cancel bits.
         2 => {
             let x = near(rng, 8);
@@ -7078,7 +7080,7 @@ fn sum_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
         // halfway point between two 24-bit values, split into x + y with
         // no rounding; and with a piece below s's last bit added, so that
         // the double sum is s but the exact sum is not.
-        3 | 4 => {
+        1 | 3 | 4 => {
             const LOW: [u64; 10] = [
                 0x1000_0000,
                 0x0FFF_FFFF,

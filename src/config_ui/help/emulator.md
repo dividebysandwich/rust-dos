@@ -391,6 +391,36 @@ from a disk image instead.
 
 A change takes effect at the DOS prompt.
 
+# Windows version {#win32-version}
+
+The version of Windows the built-in Windows says it is: **95** (the
+default), **98** or **98 SE**. Most games and setups were tested under
+**98 SE**. Under 95 a program that needs a function Windows 98 added
+doesn't start, and its message names this setting. Set it in the
+game's profile to keep it for that game. A change takes effect for the
+next Windows program that starts when none runs.
+
+# Windows language {#win32-locale}
+
+The language edition of Windows 98 the built-in Windows is, by its
+locale: **en-US English (United States)** is the default. A program
+made for another language's Windows, such as a Russian or a Japanese
+game, needs that language here to show its text: its letters are read
+in that language's code page, and the dates, numbers and sorting
+follow it. The keyboard still types the US layout's characters. Set it
+in the game's profile to keep it for that game. A change takes effect
+for the next Windows program that starts when none runs.
+
+# Windows desktop size {#win32-desktop}
+
+The size of the built-in Windows' desktop, as Display Properties sets
+it on Windows. **auto** is 800x600. A game whose window is bigger
+than the desktop shows only its top left part: pick a bigger size. A
+game that fills the screen only in a 640x480 window shows inside a
+black border at 800x600: pick **640x480**. Set it in the game's profile
+to keep it for that game. A change takes effect for the next Windows
+program that starts when none runs.
+
 # Windows color depth {#win32-depth}
 
 The depth of the built-in Windows' desktop. **auto** is the display
@@ -515,6 +545,33 @@ Switch while the game runs: keys in its menus, the joystick in play.
 While the gamepad is keys, the right stick moves the mouse, and **L2**
 and **R2** are its right and left buttons in place of Tab and Backspace.
 
+# Map the gamepad's buttons {#pad-buttons}
+
+What each of the pad's buttons, sticks and triggers presses in a game:
+its profile's `[gamepad]` lines. This opens on the game playing; **P** on
+the Games page opens on any game. With no game profile playing, it makes
+one first, as *+ New game* does.
+
+The face buttons go by where they are: **B** the bottom one, **A** the
+right, **X** the top and **Y** the left, whatever letters your pad has
+there. Below the inputs are the action wheel's items, which show around
+the picture while a button bound to the wheel is held.
+
+- **Enter**, then up to four keys on the keyboard, binds the row to them
+  (pressed together). **Enter** ends, **Esc** cancels.
+- **L** lists the rest: mouse moves and buttons, the joystick, the action
+  wheel and every key by name. **Enter** binds the row to one, **Right**
+  adds one. With the pad, **A** opens this list.
+- **W** types what the button does, **Del** clears the row and **R** takes
+  the mapping back to what the profile has.
+- Opened from the keyboard, pressing a button on the pad finds its row;
+  **F** turns that off, so the pad moves through the list.
+- **F2** saves it into the profile, keeping the file's other lines. The
+  game playing uses it at once.
+
+In the libretro core, RetroArch's Controls menu decides which of your
+pad's buttons is which RetroPad button; this maps those to the PC.
+
 # Keyboard layout {#keyboard-layout}
 
 The keyboard layout DOS types in. **auto** takes your computer's layout.
@@ -605,12 +662,23 @@ programs don't change. **off** runs them all as a real PC would. To
 leave out one fix, name it in `game_fixes_off` in the configuration
 file; CONFIGURATION.md lists them.
 
+# Known-good notice {#known-good-notice}
+
+A game can come with a metadata file that says someone validated that
+it runs well with the configuration it comes with. When this is **on**
+(the default), a notice says so for a moment as such a game starts,
+with the configuration's revision and author. Turn it **off** to start
+games without the notice.
+
 # Pause in settings window {#pause-in-settings}
 
-When **on** (the default), the program pauses while this settings
-window is open, except on the Mixer and Stats pages. Turn it **off** to
-let the program run on behind the window. In a LAN room it always runs
-on, whatever this says, as the other players' games would wait for it.
+**On every page** (the default) pauses the program while this
+settings window is open. **Not on Mixer and Stats** lets it run on
+those two pages, to be heard and measured; **off** lets it run on behind
+the window. On the Mixer and Stats pages, **Space** (a gamepad's
+Start, or the RetroPad's Y) runs a paused program, and pauses a running
+one. In a LAN room it always runs on,
+whatever this says, as the other players' games would wait for it.
 
 # Rewind {#rewind}
 
@@ -719,11 +787,16 @@ almanac.rust-dos.com collects players' reports on how games run in
 Rust-DOS and with which settings.
 
 *Fetch settings from Almanac* lists the games the almanac has for the
-program started last (a √ marks those whose version has this very
-file) and those named like it. Type another name and press **Enter** to
-search again. **Enter** on a game puts its settings in place: the ones a
-moderator blessed, or else the ones most reports chose. **F2** saves
-them, into the game's profile while one plays.
+program started last (a √ marks those whose version has this very file)
+and those named like it. Type another name and press **Enter** to search
+again. **Enter** on a game puts its settings in place: the ones a
+moderator blessed, or else the ones most reports chose. **F2** saves them,
+into the game's profile while one plays. Where players gave the game's
+program and installer, the game's profile gets them as its `[launch]` at
+once, unless it says how the game starts already: the next start installs
+the game if it isn't there, and starts it. **Enter** on another game puts
+that game's in place of a `[launch]` that the almanac gave, while the
+comment line in it that says so stays.
 
 *Report settings to Almanac* sends the settings as they are now, with
 how the game played: pick the rating with the arrow keys, fill in the

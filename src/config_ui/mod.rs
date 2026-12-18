@@ -12,6 +12,7 @@ mod autoexec;
 mod browser;
 mod cheats;
 mod dialog;
+mod badge;
 mod draw;
 pub use draw::{zoom, zoomed};
 mod drives;
@@ -26,9 +27,11 @@ mod input;
 mod item;
 mod launch;
 mod manual;
+mod origin;
 pub mod osd;
 pub mod osk;
 pub mod pad;
+mod pad_editor;
 mod perf;
 mod render;
 mod rooms;
@@ -58,9 +61,9 @@ pub use host::Host;
 use item::{Input, Item};
 use values::cycle;
 
-use crate::games::GameEntry;
+use crate::games::{GameEntry, ProfileLayer};
 
-use crate::config::Settings;
+use crate::config::{PauseInSettings, SettingKey, Settings};
 use crate::disk::{DriveInfo, DriveKind};
 use crate::mixer::{CHANNELS, Channel};
 use crate::mount::contract_home;
@@ -82,6 +85,11 @@ pub enum UiKey {
     Esc,
     Tab,
     BackTab,
+    /// The page before or after, from any field of a page: Ctrl+Left and
+    /// Right, Ctrl+Page Up and Down. Dialogs take Tab and Shift+Tab as
+    /// their next and previous field and leave these alone.
+    PrevPage,
+    NextPage,
     Backspace,
     Delete,
     Insert,
@@ -93,6 +101,9 @@ pub enum UiKey {
     Help,
     /// Save and exit the BIOS setup (F10).
     F10,
+    /// Run the program behind the Mixer or Stats page, or pause it: a
+    /// gamepad's Space there (Start, or the RetroPad's Y).
+    RunGame,
     Char(char),
 }
 
@@ -201,8 +212,8 @@ impl Page {
                 VrResolution, VrFoveation, VrRefresh, VrGraphics,
             ],
             Page::Display => &[
-                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Shader, CrtCurvature,
-                CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
+                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Upscaler, Shader,
+                CrtCurvature, CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
             ],
             Page::Emulator => &[
                 Cycles, AutoFps, AutoBusyOs, Core, Fpu, Cpu, Post, Machine, Renderer, Voodoo, VoodooMemory, VoodooScale, VoodooScaleShader, VoodooMsaa,
@@ -210,11 +221,12 @@ impl Page {
                 VoodooAnisotropy, VoodooTextureSampling, VoodooGamma, VoodooOverlay, PowerVr, PowerVrFilter,
                 VeriteRisc, VeriteMhz, VeriteRom, VeriteIrq, ToadForceMemory, ToadForceGamma,
                 ToadForceIdentity,
-                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Depth, Win32SetupList,
+                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Version, Win32Locale, Win32Desktop,
+                Win32Depth, Win32SetupList,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed,
                 FloppyDiskSpeed, CdSpeed, Joystick,
-                Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
-                ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
+                Deadzone, PadMode, PadMouse, PadButtons, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
+                ShellSuggestions, ShellColors, SaveShellHistory, GameFixes, KnownGoodNotice,
                 PortableMode, VersionCheck, AlmanacAuto,
                 AlmanacFetch, AlmanacReport,
             ],
@@ -359,6 +371,8 @@ enum Target {
     BrowserDrive(usize),
     /// A line of the `[autoexec]` editor.
     EditorLine(usize),
+    /// A row of the gamepad mapping's editor, or of its list of actions.
+    PadRow(usize),
     /// A row of the room browser, a control of its prompt, and a button of
     /// the room this instance hosts.
     RoomRow(usize),
@@ -440,6 +454,10 @@ pub struct ConfigUi {
     games: Vec<GameEntry>,
     active_game: Option<String>,
     config_sources: Option<String>,
+    /// Where the settings of the game playing come from, and those of them
+    /// that the next save leaves to the configuration again (origin.rs).
+    profile_layer: Option<ProfileLayer>,
+    inherit: Vec<SettingKey>,
     game_dialog: Option<GameDialog>,
     confirm_delete: Option<usize>,
     confirm_reset: bool,
@@ -475,6 +493,17 @@ pub struct ConfigUi {
     /// Whether the performance overlay shows over the picture while the
     /// window is closed.
     overlay: bool,
+    /// Space on the Mixer or Stats page turned the program's running
+    /// there the other way from `pause_in_settings`'s, until the page
+    /// changes or the window closes.
+    run_toggled: bool,
+    /// The States page's save or load, waiting for its "please wait" to
+    /// show.
+    state_job: Option<states::StateJob>,
+    /// Whether the sound overlay shows (Ctrl+Shift+A), and what it shows
+    /// (`set_sound_view`).
+    sound_overlay: bool,
+    sound_view: Option<crate::audio::SoundView>,
     /// The States page: the slots, whether there is anywhere to keep
     /// states, and the pictures the last frame drew in pixels (the cell
     /// of their top left corner).
@@ -492,6 +521,10 @@ pub struct ConfigUi {
     icons: Vec<((usize, usize), Vec<u8>)>,
     /// The `[autoexec]` commands being edited.
     autoexec: Option<AutoexecEditor>,
+    /// A game's gamepad mapping being edited (pad_editor.rs).
+    pad_editor: Option<pad_editor::PadEditor>,
+    /// The key being handled is one the pad pressed (`pad_key`).
+    from_pad: bool,
     /// The LAN's rooms being browsed.
     rooms: Option<RoomBrowser>,
     /// The VR scenes to choose from, rust-dos.com's list of them once
@@ -582,6 +615,8 @@ impl ConfigUi {
             games: Vec::new(),
             active_game: None,
             config_sources: None,
+            profile_layer: None,
+            inherit: Vec::new(),
             game_dialog: None,
             confirm_delete: None,
             confirm_reset: false,
@@ -601,6 +636,8 @@ impl ConfigUi {
             stats: None,
             plots: Vec::new(),
             overlay: false,
+            sound_overlay: false,
+            sound_view: None,
             states: Vec::new(),
             states_available: false,
             pictures: Vec::new(),
@@ -610,6 +647,8 @@ impl ConfigUi {
             suggest: None,
             icons: Vec::new(),
             autoexec: None,
+            pad_editor: None,
+            from_pad: false,
             rooms: None,
             scenes: None,
             scene_catalog: scenes::Catalog::default(),
@@ -627,6 +666,8 @@ impl ConfigUi {
             sc55_download: None,
             confirm_glide: None,
             glide_download: None,
+            run_toggled: false,
+            state_job: None,
         }
     }
 
@@ -634,17 +675,58 @@ impl ConfigUi {
         self.open
     }
 
-    /// Whether the machine waits while the window is open: it does,
-    /// except on the Mixer page, where it plays on to be heard, and the
-    /// Stats page, which shows it running, unless a manual is open over
-    /// them; never with `pause_in_settings` off.
+    /// Whether the machine waits while the window is open: on every
+    /// page with `pause_in_settings=all` (or `true`), and with
+    /// `not_mixer_stats` but for the Mixer and Stats pages, where it
+    /// plays on to be heard and measured. Space there runs or stops it
+    /// (`runs_on_page`). A manual or a launch's question over the page
+    /// pauses it all the same; nothing does with `false`.
     pub fn pauses_machine(&self) -> bool {
-        self.open && self.settings.pause_in_settings && (self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some() || !matches!(self.page, Page::Mixer | Page::Stats))
+        let over = self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some();
+        self.open
+            && self.settings.pause_in_settings != PauseInSettings::Never
+            && (over || !self.runs_on_page())
+    }
+
+    /// Whether the page is one that Space runs the program behind (Mixer
+    /// and Stats), as `pause_in_settings` allows.
+    fn page_can_run(&self) -> bool {
+        matches!(self.page, Page::Mixer | Page::Stats)
+            && self.settings.pause_in_settings != PauseInSettings::Never
+    }
+
+    /// Whether the program runs behind the Mixer or Stats page: there by
+    /// default with `pause_in_settings=not_mixer_stats`, and the other way after
+    /// Space.
+    pub(super) fn runs_on_page(&self) -> bool {
+        self.page_can_run()
+            && (self.settings.pause_in_settings == PauseInSettings::NotMixerOrStats)
+                != self.run_toggled
+    }
+
+    /// Whether the Mixer page plays the sources' last seconds over again
+    /// (`Mixer::preview`): while it pauses the program, with nothing over
+    /// it, so that a volume being set is heard.
+    pub fn previews_mixer(&self) -> bool {
+        self.open
+            && self.page == Page::Mixer
+            && self.pauses_machine()
+            && self.manual.is_none()
+            && self.chooser.is_none()
+            && self.confirm_launch.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
     /// to call every frame: the room browser and the Achievements page.
     pub fn poll(&mut self, host: &mut dyn Host) {
+        let open = self.open;
+        self.poll_state_job(host);
+        // A load closed the window: the rest waits for the next frame, as
+        // a download done now would apply the settings from before the
+        // load over the machine's.
+        if open && !self.open {
+            return;
+        }
         self.poll_rooms(host);
         self.poll_achievements(host);
         self.poll_awe32_download(host);
@@ -775,6 +857,7 @@ impl ConfigUi {
         self.browser = None;
         self.game_dialog = None;
         self.autoexec = None;
+        self.pad_editor = None;
         self.rooms = None;
         self.scenes = None;
         self.phonebook = None;
@@ -807,6 +890,8 @@ impl ConfigUi {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.run_toggled = false;
+        self.state_job = None;
         self.hotkeys_page.cancel();
         self.setup = None;
         self.layout = None;
@@ -909,11 +994,20 @@ fn hints_width(hints: &[(&str, &str, UiKey)], gap: usize) -> usize {
     words + gap * hints.len().saturating_sub(1)
 }
 
+/// The keys of the hint that changes the page.
+const PAGE_KEYS: &str = "Tab/Shift+Tab";
+
 /// Drops hints, rightmost first, until they fit in `width` columns at the
 /// narrow gap, keeping the first one and the ones every page shares (Tab,
 /// F2, F1 and above all Esc), so a crowded page still shows how to leave.
+/// The page's hint gives up its Shift+Tab first, before any hint goes.
 fn fit_hints(hints: &mut Vec<(&str, &str, UiKey)>, width: usize) {
     use UiKey::*;
+    if hints_width(hints, 1) > width
+        && let Some(hint) = hints.iter_mut().find(|h| h.0 == PAGE_KEYS)
+    {
+        hint.0 = "Tab";
+    }
     while hints_width(hints, 1) > width {
         let Some(at) = (1..hints.len()).rev().find(|&i| !matches!(hints[i].2, Esc | Help | Tab | Save)) else {
             break;

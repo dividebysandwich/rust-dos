@@ -166,6 +166,10 @@ pub const TEXTUREFILTER_BILINEAR: u32 = 1;
 pub const TEXFMT_8BIT: u32 = 0;
 pub const TEXFMT_YIQ_422: u32 = 1;
 pub const TEXFMT_P_8: u32 = 5;
+/// An 8-bit index into a palette of 6 bits each of alpha, red, green
+/// and blue (Glide 3's GR_TEXFMT_P_8_6666), on the Voodoo2, Banshee and
+/// Voodoo3.
+pub const TEXFMT_P_8_6666: u32 = 6;
 pub const TEXFMT_16BIT: u32 = 8;
 pub const TEXFMT_AYIQ_8422: u32 = 9;
 pub const TEXFMT_RGB_565: u32 = 0xA;
@@ -1672,6 +1676,37 @@ pub fn tex_download_palette(cpu: &mut Cpu, tmu: u32, palette: &[u32; 256], start
         let value = 0x8000_0000 | (i & 0xFE) << 23 | (palette[i as usize] & 0xFF_FFFF);
         hw::write(cpu, tmu_chip(tmu), NCC_TABLE + 4 + (i & 7) as usize, value);
     }
+}
+
+/// Entries `start` to `end` of the palette of TEXFMT_P_8_6666 textures,
+/// ARGB each, as the card keeps them: 6 bits of each channel
+/// (GR_TEXTABLE_PALETTE_6666_EXT).
+pub fn tex_download_palette_6666(
+    cpu: &mut Cpu,
+    tmu: u32,
+    palette: &[u32; 256],
+    start: u32,
+    end: u32,
+) {
+    let packed: [u32; 256] = std::array::from_fn(|i| pack_6666(palette[i]));
+    tex_download_palette(cpu, tmu, &packed, start, end);
+}
+
+/// An ARGB color as a 6-6-6-6 palette entry: the top 6 bits of alpha,
+/// red, green and blue in bits 23:18, 17:12, 11:6 and 5:0.
+pub fn pack_6666(argb: u32) -> u32 {
+    let c = |shift: u32| (argb >> (shift + 2)) & 0x3F;
+    c(24) << 18 | c(16) << 12 | c(8) << 6 | c(0)
+}
+
+/// A 6-6-6-6 palette entry as the ARGB the card samples: each 6-bit
+/// channel with its top 2 bits again below it.
+pub fn expand_6666(entry: u32) -> u32 {
+    let c = |shift: u32| {
+        let v = (entry >> shift) & 0x3F;
+        (v << 2) | (v >> 4)
+    };
+    c(18) << 24 | c(12) << 16 | c(6) << 8 | c(0)
 }
 
 /// Rows `t0` to `t1` of mipmap level `lod` of a texture whose largest

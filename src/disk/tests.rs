@@ -4,9 +4,10 @@ use std::fs;
 /// PSP that owns the files the tests open.
 const PSP: u16 = 0x1000;
 
-/// A fresh scratch directory under target/ for one test.
+/// A fresh scratch directory for one test, deleted with the test
+/// process's folder.
 fn scratch(name: &str) -> PathBuf {
-    let dir = PathBuf::from("target/test_disk_unit").join(name);
+    let dir = crate::test_dir::path("disk").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -2961,6 +2962,73 @@ fn system_files_show_in_a_directory_the_drive_lacks() {
     assert!(!disk.is_file("C:\\WINDOWS\\SYSTEM\\OTHER.DLL"));
 }
 
+/// A directory with a long name shows its system files by its long and
+/// its DOS names, lists once, and has none where the drive lacks it.
+#[test]
+fn system_files_show_in_a_directory_with_a_long_name() {
+    let base = scratch("system-files-long");
+    let dir = "C:\\Program Files\\Accessories";
+    let mut disk = DiskController::new(base.clone());
+    let files = || vec![("WORDPAD.EXE".to_string(), Bytes::from(&b"MZwordpad"[..]))];
+    disk.set_long_system_files(dir, files());
+    assert!(!disk.is_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE"));
+    fs::create_dir_all(base.join("Program Files/Accessories")).unwrap();
+    let mut disk = DiskController::new(base.clone());
+    disk.set_long_system_files(dir, files());
+    for path in [
+        "C:\\Program Files\\Accessories\\WordPad.exe",
+        "C:\\Progra~1\\Access~1\\WORDPAD.EXE",
+        "C:\\PROGRA~1\\Accessories\\WORDPAD.EXE",
+    ] {
+        assert!(disk.is_file(path), "{path}");
+        assert_eq!(disk.get_file_attribute(path), Ok(0x20), "{path}");
+    }
+    assert!(!disk.is_file("C:\\Accessories\\WORDPAD.EXE"));
+    assert!(!disk.is_file("C:\\Program Files\\WORDPAD.EXE"));
+    let names = |spec: &str| -> Vec<String> {
+        let listed = disk.list_directory(spec, 0x10).unwrap();
+        listed.into_iter().map(|e| e.filename).collect()
+    };
+    assert_eq!(names("C:\\*.*"), ["PROGRA~1"]);
+    for spec in [
+        "C:\\PROGRA~1\\ACCESS~1\\*.EXE",
+        "C:\\Program Files\\Accessories\\*.EXE",
+    ] {
+        assert_eq!(names(spec), ["WORDPAD.EXE"], "{spec}");
+    }
+    // A file of the drive's wins.
+    let own = base.join("Program Files/Accessories/WORDPAD.EXE");
+    fs::write(&own, b"own").unwrap();
+    let h = disk
+        .open_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE", 0, PSP)
+        .unwrap();
+    assert_eq!(disk.read_file(h, 16).unwrap(), b"own");
+    disk.close_file(h);
+    fs::remove_file(&own).unwrap();
+    // A second such directory shows its own files beside the first's,
+    // and taking one's away leaves the other's. The folder is made on the
+    // host, past the listing of Program Files the disk keeps.
+    let ie = "C:\\Program Files\\Internet Explorer";
+    fs::create_dir_all(base.join("Program Files/Internet Explorer")).unwrap();
+    disk.host_dirs.forget();
+    let ie_files = vec![("IEXPLORE.EXE".to_string(), Bytes::from(&b"MZie"[..]))];
+    disk.set_long_system_files(ie, ie_files);
+    for path in [
+        "C:\\Program Files\\Internet Explorer\\IEXPLORE.EXE",
+        "C:\\PROGRA~1\\INTERN~1\\iexplore.exe",
+        "C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE",
+    ] {
+        assert!(disk.is_file(path), "{path}");
+    }
+    assert!(!disk.is_file("C:\\PROGRA~1\\INTERN~1\\WORDPAD.EXE"));
+    // None shown, none there.
+    disk.set_long_system_files(dir, Vec::new());
+    assert!(!disk.is_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE"));
+    assert!(disk.is_file("C:\\PROGRA~1\\INTERN~1\\IEXPLORE.EXE"));
+    disk.set_long_system_files(ie, Vec::new());
+    assert!(!disk.is_file("C:\\PROGRA~1\\INTERN~1\\IEXPLORE.EXE"));
+}
+
 /// Written to, a system file becomes a file of the drive's, as Windows'
 /// own files are writable: setups copy their own COMMDLG.DLL over them.
 #[test]
@@ -4450,4 +4518,70 @@ fn a_folder_cd_puts_its_files_where_their_names_in_it_say() {
     assert_eq!(places[0].1, (fnv(b"DATA\\OTHER.DAT") + 2, 2));
     assert_ne!(places[0].0, places[0].1);
     assert_eq!(super::drives::fnv1a(b"a"), 0xAF63_DC4C_8601_EC8C, "FNV-1a's own test vector");
+}
+
+#[test]
+fn remove_directory_for_win32_keeps_empty_host_root_and_clears_other_drive_cwd() {
+    let base_c = scratch("rmdir_win32_c");
+    let base_d = scratch("rmdir_win32_d");
+    fs::create_dir_all(base_c.join("SUBC")).unwrap();
+    let mut disk = DiskController::new(base_c.clone());
+    disk.mount(3, &base_d, MountOptions::default(), false).unwrap();
+
+    // Removing an empty host drive's root must fail with access denied
+    // instead of deleting the mount directory on the host.
+    assert_eq!(disk.remove_directory_for_win32("D:\\"), Err(0x05));
+    assert!(base_d.exists());
+
+    // DOS remove_directory still enforces per-drive current directories.
+    assert!(disk.set_current_directory("C:\\SUBC"));
+    disk.set_current_drive(3);
+    assert_eq!(disk.remove_directory("C:\\SUBC"), Err(0x10));
+
+    // Win32's path removes it once D: is current and clears C:'s stale dir.
+    assert_eq!(disk.remove_directory_for_win32("C:\\SUBC"), Ok(Some(DRIVE_C)));
+    assert!(!base_c.join("SUBC").exists());
+    assert_eq!(disk.get_current_directory_of(DRIVE_C).as_deref(), Some(""));
+
+    // Removing an ancestor of a deleted child clears the stale subtree too.
+    fs::create_dir_all(base_c.join("PAR/CHD")).unwrap();
+    assert!(disk.set_current_directory("C:\\PAR\\CHD"));
+    disk.set_current_drive(3);
+    assert_eq!(disk.remove_directory_for_win32("C:\\PAR\\CHD"), Ok(Some(DRIVE_C)));
+    // Simulate C:'s dir still pointing under PAR when PAR is removed.
+    assert!(disk.set_current_directory("C:\\PAR"));
+    fs::create_dir_all(base_c.join("PAR/SUB")).unwrap();
+    assert!(disk.set_current_directory("C:\\PAR\\SUB"));
+    fs::remove_dir(base_c.join("PAR/SUB")).unwrap();
+    assert_eq!(disk.remove_directory_for_win32("C:\\PAR"), Ok(Some(DRIVE_C)));
+    assert_eq!(disk.get_current_directory_of(DRIVE_C).as_deref(), Some(""));
+
+    // Non-ASCII multi-byte UTF-8 current_dir straddling dos_form.len() must not panic.
+    fs::create_dir_all(base_c.join("A")).unwrap();
+    fs::create_dir_all(base_c.join("Ä/SUB")).unwrap();
+    assert!(disk.set_current_directory("C:\\Ä\\SUB"));
+    disk.set_current_drive(3);
+    assert_eq!(disk.remove_directory_for_win32("C:\\A"), Ok(None));
+    assert!(!base_c.join("A").exists());
+}
+
+#[test]
+fn remove_directory_for_win32_works_on_fat_image_long_names() {
+    let base = scratch("rmdir_win32_fat");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let blank = DiskImage::blank_hard_disk("fat.img", 8 << 20, Some("FAT")).unwrap();
+    blank.copy_to(&base.join("fat.img")).unwrap();
+    let mut disk = DiskController::new(base.join("c"));
+    disk.mount(3, &base.join("fat.img"), MountOptions::default(), true)
+        .unwrap();
+    disk.long_name_call(|d| d.create_directory(r"D:\My Folder"))
+        .unwrap();
+    disk.long_name_call(|d| assert!(d.set_current_directory(r"D:\My Folder")));
+    disk.set_current_drive(DRIVE_C);
+
+    // Works directly without an outer long_name_call and clears D:'s dir.
+    assert_eq!(disk.remove_directory_for_win32(r"D:\My Folder"), Ok(Some(DRIVE_D)));
+    assert!(!disk.long_name_call(|d| d.exists(r"D:\My Folder")));
+    assert_eq!(disk.get_current_directory_of(DRIVE_D).as_deref(), Some(""));
+    assert_eq!(disk.remove_directory_for_win32(r"D:\"), Err(0x05));
 }

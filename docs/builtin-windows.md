@@ -42,9 +42,12 @@ How it is built is in
 The built-in Windows is Windows 95 unless `win32_version` says `98` or
 `98se`. Under Windows 95 a program that imports a function Windows 98
 added doesn't start, and its message names the setting. Most games and
-setups were tested with `win32_version=98se`. Windows 95's desktop is
-640x480, and Windows 98's and 98 SE's is 800x600, unless
-[`win32_desktop`](../CONFIGURATION.md#emulator) sets another size.
+setups were tested with `win32_version=98se`. The desktop is 800x600
+under every version unless [`win32_desktop`](../CONFIGURATION.md#emulator)
+sets another size. It is the US English edition unless
+[`win32_locale`](../CONFIGURATION.md#emulator) names another language.
+The settings window's *Windows version*, *Windows language* and
+*Windows desktop size* rows set all three.
 
 When a game doesn't run, the [log file](../REFERENCE.md#log-file) says what
 the built-in Windows did last: its `[W32]` lines name each call, and the
@@ -101,7 +104,13 @@ brings what the built-in Windows lacks:
   The setup of an older DirectX that checks the version, as the DirectX
   6.1 on Prince of Persia 3D's CD does, ends at once and copies nothing.
   DirectX Media's DirectAnimation isn't built in, and Media Player
-  6.4's package (below) doesn't bring it.
+  6.4's package (below) doesn't bring it. A DirectX Media package that
+  installs its INF files through SETUPAPI.DLL, as the runtime patch
+  `DXM6PTCH.EXE` does, finds the built-in one under `98` and `98se`
+  and copies its files. It registers them, but for `datime.dll`, which
+  needs a URLMON.DLL the built-in Windows doesn't have (#4556). Where
+  a file would be missing or a copy fails, Windows' SETUPAPI asks what
+  to do; the built-in one skips the file and says so in the log.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
@@ -129,7 +138,10 @@ brings what the built-in Windows lacks:
   install Video for Windows 1.1e if it offers to. A setup that compares
   versions finds the built-in files newer and keeps them, and a copy
   that replaces them isn't loaded either, so the 16-bit Indeo codecs it
-  brings aren't used (#2306).
+  brings aren't used (#2306). A Win16 program can register its own
+  callback with MSVIDEO.ICInstall, look it up, open it and send it
+  messages. Registering a driver by file name makes the name visible
+  to ICInfo but does not load a driver DLL.
 - **MSXML 3 (`msxml3.dll`):** let the setup install it. Under
   `win32_version=98` and `98se` the built-in Windows has the MSXML.DLL
   of Windows 98 SE's Internet Explorer 5, whose XML DOM document
@@ -237,16 +249,22 @@ as Civilization: Call to Power does. Each is the file the built-in
 Windows draws that font from (`win32_fonts` in CONFIGURATION.md): the
 computer's own file, or for a font drawn from Liberation, a copy of the
 Liberation font without its hinting instructions, named Rust DOS Sans,
-Serif or Mono, which the rasterizers of the 1990s read. A file of that
-name that the drive has takes its place.
+Serif or Mono, which the rasterizers of the 1990s read. It also shows
+minimal NE stubs for Windows 98's standard 96-DPI `.FON` files
+(`VGASYS.FON`, `VGAFIX.FON`, `VGAOEM.FON`, `SSERIFE.FON`, `SERIFE.FON`,
+`COURE.FON`, `SMALLE.FON`, `SYMBOLE.FON` and `MODERN.FON`) so
+`AddFontResource` succeeds on them. A file of that name that the drive
+has takes its place.
 
 ### DOS programs started from Windows
 
 A Windows program can start a DOS program, as setups do to run a DOS
 installer. On Windows 98 the DOS program runs in a DOS box, full screen
-or in a window, while the Windows programs go on. Here it runs full
-screen, on the same drives, and the Windows programs wait until it
-ends; then the desktop comes back.
+or in a window, while the Windows programs go on. Here a 32-bit Windows
+program goes on until it waits for something or ends, or for a second.
+Then the DOS program runs full screen, on the same drives, taking turns
+with the Windows programs, as on Windows 98; when it ends the desktop
+comes back.
 
 Starting a PIF, as a Start menu icon of a DOS game does, runs the
 program the PIF names, in its working folder (or the icon's) and with
@@ -256,10 +274,13 @@ aren't used yet.
 ### Its programs with `win32=auto`
 
 With `win32=auto`, the built-in programs below, Explorer, Notepad,
-WinHelp, RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't
-in a directory listing until the built-in Windows starts, but the DOS
-prompt, a batch file and DOS's EXEC find them by their paths, and
-starting one starts the built-in Windows.
+`C:\WINDOWS\WRITE.EXE`, WinHelp, RegEdit, RunDLL32 and
+`C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a directory listing until the
+built-in Windows starts, but the DOS prompt, a batch file and DOS's EXEC
+find them by their paths, and starting one starts the built-in Windows.
+`C:\Program Files\Accessories\WORDPAD.EXE` and
+`C:\Program Files\Internet Explorer\IEXPLORE.EXE` are there only once
+it has started.
 
 ### Explorer
 
@@ -270,18 +291,50 @@ window, so the setup ends without an error. On Windows 98 SE the
 Explorer a program starts also ends with exit code 1, and a window for
 the folder stays open after it.
 
+Setups that send Program Manager commands instead open a group
+window. It shows the shortcuts in the group as large icons. Double-click
+a shortcut to open it. The group window closes when the setup exits.
+
+### Internet Explorer
+
+Under `win32_version=98` and `98se`,
+`C:\Program Files\Internet Explorer\IEXPLORE.EXE` is there with Windows
+98 SE's version, 5.00.2614.3500, with its `PLUGINS` folder beside it,
+and the registry's App Paths key for `IEXPLORE.EXE` names it, as on
+Windows 98 SE. Setups that look for the browser there find it: the Intel
+Indeo 5.11 setup on F1 World Grand Prix's CD then installs its browser
+plugin and its DirectShow filter. Started, it ends at once with exit
+code 0 and opens no window. On Windows 98 SE, Internet Explorer opens a
+window and ends with exit code 0 once it is closed. Under `95` neither
+the file nor the key is there.
+
 ### Notepad
 
-`C:\WINDOWS\NOTEPAD.EXE` is there, as on Windows 98, and the
-registry opens text files (`.txt`) with it. A setup that offers to show
-its readme when it ends starts it, by its name or by opening the file,
-and the readme opens in a window titled with its name
-(`readme.txt - Notepad`), which stays open after the setup ends. The
-DOS prompt comes back once it is closed too (Alt+F4 or its close
-button). The text, in the system's fixed font, scrolls and can be
-selected and copied. Notepad's menus aren't there, so nothing can be
-saved, and a file that isn't there opens an empty window instead of
-asking whether to make it.
+`C:\WINDOWS\NOTEPAD.EXE` is there, as on Windows 98, and the registry
+opens `.txt`, `.ini` and `.inf` files with it. A setup that offers to
+show its readme when it ends starts it, by its name or by opening the
+file, and the readme opens in a window titled with its name
+(`readme - Notepad`), which stays open after the setup ends. The DOS
+prompt comes back once it is closed too (Alt+F4 or its close button).
+The text, in the system's fixed font, scrolls and can be selected and
+copied. Notepad's menus aren't there, so nothing can be saved, and a
+file that isn't there opens an empty window instead of asking whether to
+make it.
+
+A file of more than 64,394 bytes is too large for Notepad, as on Windows
+95 and 98 SE, and the more lines a file has, the smaller is the largest
+one that opens: 59,778 bytes in lines of 48 letters. A message box asks
+whether to open a larger one in WordPad. Panzer Commander's setup gives
+Notepad a large readme in Rich Text, which WordPad shows as text.
+
+### WordPad
+
+`C:\Program Files\Accessories\WORDPAD.EXE` is there, as on Windows 95
+and 98, and the registry opens `.rtf`, `.doc` and `.wri` files with it.
+`C:\WINDOWS\WRITE.EXE` is the same program. A setup that opens an RTF
+readme shows its text in a window titled with the file's name
+(`Readme - WordPad`), without its fonts and pictures, in the same way
+as Notepad. Documents in Word's and Write's own formats aren't decoded.
 
 ### Help files
 
@@ -352,12 +405,20 @@ Color) and the screen's size. OK or Apply changes the desktop's depth
 at once, as Windows 98 does, for the programs that run and for those
 started later, as the `win32_depth` setting, which the settings window
 shows as *Windows color depth* and can save. It lasts for the rest of
-the run, until the depth is set again: in the window, with
-`CONFIG -SET`, or by a game's profile or the almanac's settings with a
-`win32_depth` line. The other applets aren't there: their names go to
-the log.
+the run, until the depth is set again: in the window, with the libretro
+core's *Windows color depth* option, with `CONFIG -SET`, or by a game's
+profile or the almanac's settings with a `win32_depth` line. The other
+applets aren't there: their names go to the log.
 
 ### Text and dialogs
+
+When a standard dialog template specifies a font, Windows 3.x programs
+get it in bold. Programs made for Windows 4.0 or later get normal
+weight. With an extended template, Windows 3.x programs get the
+requested weight and later programs get normal weight. The dialog
+manager uses the stock GUI font for 8-point MS Sans Serif in later
+programs and falls back to the system font for a missing face. It
+scales the dialog and its controls with the selected font.
 
 MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in
 its style, with one-pixel strokes. The other fonts are the VGA's ROM glyphs,
@@ -505,6 +566,13 @@ which image each protection needs and how to make it.
   Explorer's time, such as the Windows Media Audio runtime: its files,
   registry values and INI lines. Its device installer and GenInstallEx,
   which DirectX's own setups call, aren't there.
+- **DirectX 9.0c's setup.** The built-in Windows has its own DirectX,
+  so a game needs nothing that DXSETUP.EXE installs, but many games'
+  installers run it, and some stop when it fails. Its checks of
+  its cabinets (WINTRUST.DLL) and its extraction of them (SETUPAPI.DLL)
+  work, but its dxupdate.dll plugin needs SETUPAPI's SetupCopyOEMInfA
+  and device-information functions, which aren't written, and the setup
+  ends with "An internal system error occurred" (#4590).
 - **Functions not written yet.** A program that calls one stops with a
   message naming it. Please
   [open an issue](https://github.com/dividebysandwich/rust-dos/issues)

@@ -522,6 +522,37 @@ fn a_program_given_as_content_runs_and_is_where_achievements_look() {
 }
 
 #[test]
+fn a_known_good_configuration_beside_the_content_is_told() {
+    let dir = scratch("known-good");
+    let game = dir.join("game");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(game.join("MARKER.COM"), MARKER).unwrap();
+    let meta = "[configuration]\nknown_good=true\nauthor=Jane Doe\n";
+    fs::write(game.join("rust-dos.meta"), meta).unwrap();
+    let autoexec = "[autoexec]\nMARKER\n";
+    let off = "[emulator]\nknown_good_notice=false\n";
+    // A program loaded by its name, with the settings of the
+    // configuration beside it, and the folder, whose profile starts it.
+    for (conf, content, told) in [
+        ("[emulator]\nscale=2\n", "game/MARKER.COM", true),
+        (autoexec, "game/MARKER.COM", true),
+        (off, "game/MARKER.COM", false),
+        (autoexec, "game", true),
+    ] {
+        fs::write(game.join("rust-dos.conf"), conf).unwrap();
+        with(|fe| fe.messages.clear());
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join(content))));
+        run(2);
+        let messages = with(|fe| fe.messages.clone());
+        let notice = "Known-good configuration: Revision 1.0.0 by Jane Doe";
+        let count = messages.iter().filter(|m| *m == notice).count();
+        assert_eq!(count, told as usize, "{content} with {conf:?}: {messages:?}");
+        stop();
+    }
+}
+
+#[test]
 fn save_states_come_back_as_they_were() {
     let dir = scratch("states");
     fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
@@ -542,6 +573,42 @@ fn save_states_come_back_as_they_were() {
     assert_eq!(memory_hash(), after, "the same 30 frames again");
     assert!(!unsafe { retro_unserialize([0u8; 64].as_ptr() as *const c_void, 64) });
     assert_eq!(memory_hash(), after, "bad input changed RAM");
+    stop();
+}
+
+/// The BIOS's shift flags (40:17h): 02h left Shift, 04h Ctrl.
+fn shift_flags() -> u8 {
+    with_ram(|ram| ram[0x417])
+}
+
+/// A rewind loads a state saved while a key was held, after the player
+/// let go of that key and pressed another: the machine must hold what
+/// the frontend holds, or the game goes on with the key the player let
+/// go, as Prehistorik's hero walked on after a rewind.
+#[test]
+fn a_loaded_state_holds_the_keys_the_frontend_holds() {
+    let dir = scratch("held-keys");
+    fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("MARKER.COM"))));
+    run(60);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    unsafe { keyboard(true, key::LSHIFT, 0, RETROKMOD_SHIFT) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x02, "Shift held");
+    let size = retro_serialize_size();
+    let mut state = vec![0u8; size];
+    assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
+    unsafe { keyboard(false, key::LSHIFT, 0, 0) };
+    unsafe { keyboard(true, key::LCTRL, 0, RETROKMOD_CTRL) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x04, "Ctrl held in place of Shift");
+    assert!(unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) });
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x04, "Shift, let go, went up; Ctrl, held, went down again");
+    unsafe { keyboard(false, key::LCTRL, 0, 0) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0, "Ctrl's key-up reached the machine");
     stop();
 }
 
@@ -718,6 +785,37 @@ fn changed_options_reach_the_machine() {
     run(2);
     assert_eq!(with(|fe| fe.geometry.map(|g| g.aspect_ratio)), Some(16.0 / 9.0));
     stop();
+}
+
+/// Saved from the settings window, the option stood in the profile and
+/// over the option from then on.
+#[test]
+fn an_option_changed_while_a_game_plays_stays_out_of_its_profile() {
+    let dir = scratch("options-profile");
+    let file = dir.join("Marker.conf");
+    // Saving writes the old setting's line anew, which shows that it did.
+    let profile = "[game]\nname=Marker\n\n[emulator]\nvoodoo_renderer=software\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_aspect", "none")]);
+    assert!(load(Some(&file)));
+    run(60);
+    with(|fe| {
+        let aspect = CString::new("4:3").unwrap();
+        fe.variables.insert("rust_dos_aspect".into(), aspect);
+        fe.options_changed = true;
+    });
+    run(2);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    for (keycode, modifiers) in [(key::F12, RETROKMOD_CTRL), (key::F2, 0)] {
+        unsafe { keyboard(true, keycode, 0, modifiers) };
+        run(2);
+        unsafe { keyboard(false, keycode, 0, modifiers) };
+        run(2);
+    }
+    stop();
+    let saved = fs::read_to_string(&file).unwrap();
+    assert_eq!(saved, profile.replace("voodoo_renderer", "renderer"));
 }
 
 #[test]

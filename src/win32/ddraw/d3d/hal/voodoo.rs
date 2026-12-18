@@ -21,15 +21,19 @@
 //! power-of-two size up to 256, aspect up to 8 to 1, rows without
 //! padding) is sampled where it is, with the mipmap levels that follow
 //! it the way the card lays them out; its color key is the card's
-//! chroma key.
+//! chroma key. An 8-bit texture whose palette has alpha takes the
+//! card's palette of 6 bits each of alpha, red, green and blue, unless
+//! it is keyed and the chroma key can't tell the keyed entries from the
+//! others there.
 //!
 //! Other textures are copied into a heap of the card's memory, a block
 //! of video memory the HAL takes from DirectDraw when it first draws
 //! (on an add-on card, each texture unit's own memory), as 565, 1555
 //! or 4444, power-of-two sizes up to 256 and aspects up to 8 to 1. A
 //! texture is copied again when its surface changed (its uniqueness
-//! value, which Unlock, Blt and Load change), and the least recently
-//! used ones make room when the heap is full. A texture with a source
+//! value, which Unlock, Blt and Load change), or a level that
+//! AddAttachedSurface put under it, and the least recently used ones
+//! make room when the heap is full. A texture with a source
 //! color key, drawn with D3DRENDERSTATE_COLORKEYENABLE, is copied with
 //! the keyed texels' alpha 0, and the alpha test leaves them out: as
 //! 1555, or as 4444 when its alpha has steps between clear and opaque,
@@ -99,14 +103,18 @@ pub struct Hal {
     /// The 16-bit shadows of 24- and 32-bit render targets and depth
     /// buffers (`shadow.rs`).
     pub shadows: Vec<super::super::shadow::Shadow>,
-    /// The `Undrawn` reasons logged so far, one bit each, and
-    /// `GRADED_LOGGED`.
+    /// The `Undrawn` reasons logged so far, one bit each,
+    /// `GRADED_LOGGED` and `PALETTE_KEYED_LOGGED`.
     pub logged: u32,
 }
 
 /// The bit of `Hal::logged` for the first keyed copy that keeps alpha
 /// between clear and opaque.
 const GRADED_LOGGED: u32 = 1 << 31;
+
+/// The bit of `Hal::logged` for the first keyed texture sampled in
+/// place through the 6-6-6-6 palette, keyed by that palette's alpha.
+const PALETTE_KEYED_LOGGED: u32 = 1 << 30;
 
 crate::state_fields!(Hal {
     pid,
@@ -1070,21 +1078,22 @@ fn load(
 ) -> Option<([f32; 2], bool, bool)> {
     // A texture the device drew into is read from its surface.
     super::super::shadow::expose(cpu, id);
+    let mut palette_keys = None;
     let (start, info, keyed) = match in_place(cpu, id, key) {
         Some(p) => {
-            if p.info.format == api::TEXFMT_P_8 {
-                let pal = palette_argb(cpu, id);
-                let hash = hash_words(&pal);
-                if hal(cpu).palettes[tmu as usize] != hash {
-                    api::tex_download_palette(cpu, tmu, &pal, 0, 255);
-                    hal(cpu).palettes[tmu as usize] = hash;
-                }
-            }
             if let Some(color) = p.key {
                 api::chromakey_value(cpu, color);
                 api::chromakey_mode(cpu, api::CHROMAKEY_ENABLE);
             }
-            (p.start, p.info, false)
+            if p.palette_keys.is_some() && hal(cpu).logged & PALETTE_KEYED_LOGGED == 0 {
+                hal(cpu).logged |= PALETTE_KEYED_LOGGED;
+                cpu.bus.log_string(&format!(
+                    "[W32] DDRAW: Direct3D HAL: surface {id}, keyed, sampled in place \
+                     through the 6-6-6-6 palette, keyed by its alpha"
+                ));
+            }
+            palette_keys = p.palette_keys;
+            (p.start, p.info, p.palette_keys.is_some())
         }
         None => {
             let entry = cached(cpu, id, key, tmu)?;
@@ -1135,26 +1144,65 @@ fn load(
         clamp(d.stage(stage, TSS_ADDRESSU)),
         clamp(d.stage(stage, TSS_ADDRESSV)),
     );
-    if info.format == api::TEXFMT_P_8 {
-        let pal = palette_argb(cpu, id);
-        let hash = hash_words(&pal);
-        if hal(cpu).palettes[tmu as usize] != hash {
-            api::tex_download_palette(cpu, tmu, &pal, 0, 255);
-            hal(cpu).palettes[tmu as usize] = hash;
-        }
-    }
+    download_palette(cpu, id, tmu, info.format, palette_keys);
     let (w, h) = api::level_size(info.aspect, 0);
-    let graded = keyed && info.format == api::TEXFMT_ARGB_4444;
+    // A 6-6-6-6 palette keyed by its alpha keeps the other entries'
+    // alpha, as a 4-4-4-4 copy does.
+    let graded = keyed && matches!(info.format, api::TEXFMT_ARGB_4444 | api::TEXFMT_P_8_6666);
     Some(([w as f32, h as f32], keyed, graded))
 }
 
+/// Download the palette of the surface `id` to texture unit `tmu` for a
+/// texture of `format`, if the unit doesn't have it: the 8-bit palette
+/// of TEXFMT_P_8, or the 6-6-6-6 one of TEXFMT_P_8_6666. `keys`, the
+/// color key's range of entries, keys a 6-6-6-6 palette by its alpha,
+/// as `encode` keys a copy: those entries' alpha is 0, a clear entry's
+/// stays 0, and every other entry's is at least the lowest step above.
+fn download_palette(cpu: &mut Cpu, id: u32, tmu: u32, format: u32, keys: Option<(u32, u32)>) {
+    if !matches!(format, api::TEXFMT_P_8 | api::TEXFMT_P_8_6666) {
+        return;
+    }
+    let mut pal = palette_argb(cpu, id);
+    // The keyed entries' alpha is in the words the hash covers.
+    if let Some((low, high)) = keys {
+        key_by_alpha(&mut pal, low, high);
+    }
+    // The two formats' entries differ in the same registers.
+    let hash = hash_words(&pal) ^ ((format == api::TEXFMT_P_8_6666) as u32 * 0x6666_0000);
+    if hal(cpu).palettes[tmu as usize] != hash {
+        if format == api::TEXFMT_P_8 {
+            api::tex_download_palette(cpu, tmu, &pal, 0, 255);
+        } else {
+            api::tex_download_palette_6666(cpu, tmu, &pal, 0, 255);
+        }
+        hal(cpu).palettes[tmu as usize] = hash;
+    }
+}
+
+/// Key the ARGB palette `pal` by its alpha, the entries `low` to `high`
+/// the key's: their alpha 0, a clear entry's 0, and every other entry's
+/// at least 4, the lowest that the 6-6-6-6 palette's top 6 bits keep
+/// above 0.
+fn key_by_alpha(pal: &mut [u32; 256], low: u32, high: u32) {
+    for (i, c) in (0u32..).zip(pal.iter_mut()) {
+        let a = if (low..=high).contains(&i) || *c >> 24 == 0 {
+            0
+        } else {
+            (*c >> 24).max(4)
+        };
+        *c = a << 24 | *c & 0xFF_FFFF;
+    }
+}
+
 /// A texture surface in the card's memory, sampled where it is: the
-/// address of its top level, and the color its color key is, for the
-/// card's chroma key.
+/// address of its top level, the color its color key is, for the card's
+/// chroma key, or, for a 6-6-6-6 palette, the range of entries its
+/// color key gives alpha 0 (`download_palette`).
 struct InPlace {
     info: TexInfo,
     start: u32,
     key: Option<u32>,
+    palette_keys: Option<(u32, u32)>,
 }
 
 /// The surface `id` as a texture where it is, as 3dfx's driver drew
@@ -1170,15 +1218,9 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
     let (_, pitch) = surface::card_memory(cpu, id)?;
     // The fields it needs, without a copy of the surface's lists: this
     // runs at every draw that samples a texture on these cards.
-    let (w, h, f, key_set, key_low) = {
+    let (w, h, f, key_set, (key_low, key_high)) = {
         let s = state(cpu).surface(id)?;
-        (
-            s.width,
-            s.height,
-            s.format,
-            s.key_set,
-            s.keys[KEY_SRC_BLT].0,
-        )
+        (s.width, s.height, s.format, s.key_set, s.keys[KEY_SRC_BLT])
     };
     if !w.is_power_of_two() || !h.is_power_of_two() || w.max(h) > 256 || w.max(h) < 2 {
         return None;
@@ -1187,22 +1229,11 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         return None;
     }
     let paletted = f.flags & DDPF_PALETTEINDEXED8 != 0;
-    let format = match (paletted, f.bits, f.r, f.a) {
-        (true, 8, _, _) => api::TEXFMT_P_8,
-        (false, 16, 0xF800, 0) => api::TEXFMT_RGB_565,
-        (false, 16, 0x0F00, 0xF000) => api::TEXFMT_ARGB_4444,
-        (false, 16, 0x7C00, _) => api::TEXFMT_ARGB_1555,
-        _ => return None,
-    };
-    // The P8 format the HAL samples in place takes no alpha from the
-    // palette: a texture whose palette has some is sampled from a converted
-    // copy (`cached`). The Voodoo2's, Banshee's and Voodoo3's format 6,
-    // whose palette has 6-bit alpha, could sample it in place (#4080). Only
-    // a palette made with DDPCAPS_ALPHA can have alpha, so the entries of
-    // any other aren't read at each draw.
-    if paletted && has_alpha(cpu, id) && translucent(&palette_argb(cpu, id)) {
-        return None;
-    }
+    // A palette with alpha (made with DDPCAPS_ALPHA, an entry that isn't
+    // opaque) is the card's 6-6-6-6 palette, whose entries have alpha;
+    // only such a palette's entries are read here.
+    let alpha_palette = paletted && has_alpha(cpu, id) && translucent(&palette_argb(cpu, id));
+    let format = in_place_format(&f, alpha_palette)?;
     let bpp = f.bits / 8;
     if pitch != w * bpp {
         return None;
@@ -1221,7 +1252,7 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         let (lw, lh) = api::level_size(aspect, lod);
         let fits = state(cpu)
             .surface(level)
-            .is_some_and(|l| (l.width, l.height) == (lw, lh));
+            .is_some_and(|l| (l.width, l.height) == (lw, lh) && l.format == f);
         // A level of one row has no padding to step over, whatever its
         // pitch says: a 16-bit 1x1 level's is 4.
         if !fits || (lh > 1 && p != lw * bpp) || addr != next {
@@ -1239,7 +1270,7 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         }
     }
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
-    let key = keyed.then(|| {
+    let (key, palette_keys) = in_place_key(keyed, alpha_palette, (key_low, key_high), || {
         if paletted {
             palette_argb(cpu, id)[(key_low & 0xFF) as usize] & 0xFF_FFFF
         } else {
@@ -1254,9 +1285,49 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
             format,
         },
         start,
-
         key,
+        palette_keys,
     })
+}
+
+/// The card's format for a texture of format `f` sampled where it is,
+/// if it samples that format: an 8-bit one through the 6-6-6-6 palette
+/// if its palette has alpha (`alpha_palette`).
+fn in_place_format(f: &Format, alpha_palette: bool) -> Option<u32> {
+    let paletted = f.flags & DDPF_PALETTEINDEXED8 != 0;
+    Some(match (paletted, f.bits, f.r, f.a) {
+        (true, 8, _, _) if alpha_palette => api::TEXFMT_P_8_6666,
+        (true, 8, _, _) => api::TEXFMT_P_8,
+        (false, 16, 0xF800, 0) => api::TEXFMT_RGB_565,
+        (false, 16, 0x0F00, 0xF000) => api::TEXFMT_ARGB_4444,
+        (false, 16, 0x7C00, _) => api::TEXFMT_ARGB_1555,
+        _ => return None,
+    })
+}
+
+/// How a texture sampled in place is keyed, if `keyed`: the color for
+/// the card's chroma key (`color`, the key's color as the card samples
+/// it), or for a 6-6-6-6 palette, the range of entries `keys` whose alpha
+/// `download_palette` makes 0. The chroma key compares the color that
+/// palette gives, while Direct3D keys a palettized texture by its index,
+/// and entries that differ only in alpha or below the top 6 bits of each
+/// channel look alike there. The alpha test leaves out the texels of the
+/// clear entries, as it does a keyed copy's. The range is the key's
+/// values as they are, as `image` and Blt compare them: a key above
+/// 0xFF keys no entry.
+fn in_place_key(
+    keyed: bool,
+    alpha_palette: bool,
+    (low, high): (u32, u32),
+    color: impl FnOnce() -> u32,
+) -> (Option<u32>, Option<(u32, u32)>) {
+    if !keyed {
+        (None, None)
+    } else if alpha_palette {
+        (None, Some((low, high.max(low))))
+    } else {
+        (Some(color()), None)
+    }
 }
 
 /// A 16-bit texel as the texture unit makes it 8 bits a channel: each
@@ -1298,8 +1369,11 @@ fn translucent(pal: &[u32; 256]) -> bool {
 /// up to date.
 fn cached(cpu: &mut Cpu, id: u32, key: bool, tmu: u32) -> Option<Cached> {
     let (key_set, flags, uniqueness) = {
-        let s = state(cpu).surface(id)?;
-        (s.key_set, s.format.flags, s.uniqueness)
+        let st = &*state(cpu);
+        let s = st.surface(id)?;
+        // The copy has the levels that AddAttachedSurface put under it.
+        let attached = super::super::texture::attached_stamp(st, s);
+        (s.key_set, s.format.flags, s.uniqueness ^ attached)
     };
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
     let paletted = flags & DDPF_PALETTEINDEXED8 != 0;
@@ -1667,21 +1741,13 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
         w = h / 8;
     }
     let exact = w == s.width && h == s.height;
-    let mut levels = vec![id];
-    if exact {
-        let mut at = id;
-        while let Some(next) = super::super::texture::next_level(cpu, at) {
-            let n = levels.len() as u32;
-            let fits = state(cpu)
-                .surface(next)
-                .is_some_and(|l| l.width == (w >> n).max(1) && l.height == (h >> n).max(1));
-            if !fits || n >= 9 || (w >> n) == 0 && (h >> n) == 0 {
-                break;
-            }
-            levels.push(next);
-            at = next;
-        }
-    }
+    // The other HALs take these levels too, and `in_place` stops at one of
+    // another format as this does.
+    let levels = if exact {
+        super::super::texture::halving_levels(cpu, id)
+    } else {
+        vec![id]
+    };
     let big = w.max(h);
     let large_lod = 8 - big.trailing_zeros();
     let aspect = if w >= h {
@@ -2351,6 +2417,70 @@ mod tests {
         let opaque = super::super::super::texture::argb_entries(0x4, &entries);
         assert_eq!(texture_format(&s, false, &opaque), api::TEXFMT_RGB_565);
         assert_eq!(argb(0, &s, &opaque), 0xFF00_0000);
+    }
+
+    /// An 8-bit texture in video memory whose palette has alpha is
+    /// sampled where it is, through the card's 6-6-6-6 palette, keyed by
+    /// that palette's alpha, as the chroma key can't tell entries apart
+    /// that differ in alpha or in the low bits. Final Fantasy VIII's
+    /// textures all have such palettes, and changed palettes each frame
+    /// had them copied again each frame.
+    #[test]
+    fn a_palette_with_alpha_is_sampled_in_place_through_the_6666_palette() {
+        let f = Format {
+            flags: surface::DDPF_RGB | DDPF_PALETTEINDEXED8,
+            bits: 8,
+            ..Format::default()
+        };
+        assert_eq!(in_place_format(&f, true), Some(api::TEXFMT_P_8_6666));
+        assert_eq!(in_place_format(&f, false), Some(api::TEXFMT_P_8));
+        assert_eq!(api::pack_6666(0x7FFF_FFFF), 0x7F_FFFF);
+        assert_eq!(api::expand_6666(0x7F_FFFF), 0x7DFF_FFFF);
+        // Keyed by the palette's alpha, with no chroma key; the key's
+        // color isn't looked at.
+        let color = || panic!("no chroma key");
+        assert_eq!(
+            in_place_key(true, true, (0, 0), color),
+            (None, Some((0, 0)))
+        );
+        assert_eq!(
+            in_place_key(true, true, (3, 1), color),
+            (None, Some((3, 3)))
+        );
+        // A key above 0xFF stays as it is, so that it keys no entry, as
+        // it keys no texel of a copy.
+        assert_eq!(
+            in_place_key(true, true, (0x105, 0x105), color),
+            (None, Some((0x105, 0x105)))
+        );
+        assert_eq!(in_place_key(false, true, (0, 0), color), (None, None));
+        // Without alpha, the chroma key.
+        let key = in_place_key(true, false, (0, 0), || 0x12_34_56);
+        assert_eq!(key, (Some(0x12_34_56), None));
+    }
+
+    /// Keyed by its alpha, a 6-6-6-6 palette leaves out the key's entries
+    /// alone: an opaque entry of the key's color stays, a clear one that
+    /// isn't the key's stays clear, and alpha too low for 6 bits keeps
+    /// the lowest step.
+    #[test]
+    fn a_palette_keyed_by_alpha_keeps_entries_like_the_key() {
+        let mut pal = [0xFF00_0000; 256];
+        pal[0] = 0;
+        pal[1] = 0x7F00_0000;
+        pal[2] = 0x0012_3456;
+        pal[3] = 0x0300_0000;
+        pal[4] = 0x7F12_3456;
+        key_by_alpha(&mut pal, 0, 1);
+        let alpha = |i: usize| api::pack_6666(pal[i]) >> 18;
+        assert_eq!((alpha(0), alpha(1)), (0, 0));
+        assert_eq!((alpha(2), alpha(3)), (0, 1));
+        assert_eq!((alpha(4), alpha(5)), (0x1F, 0x3F));
+        assert_eq!(pal[4] & 0xFF_FFFF, 0x12_3456);
+        // A key above 0xFF keys none of them.
+        let mut pal = [0x7F00_0000; 256];
+        key_by_alpha(&mut pal, 0x105, 0x105);
+        assert!(pal.iter().all(|&c| c == 0x7F00_0000));
     }
 
     /// A keyed copy of a texture whose palette has alpha between clear

@@ -4,7 +4,7 @@
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
-use super::{Frame, dos, dpmi, global, ldt, local, module, resource, task};
+use super::{Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, task};
 use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
@@ -96,8 +96,8 @@ static APIS: &[Api16] = &[
     ),
     rust("FindResource", 60, "wrr", find_resource),
     rust("LoadResource", 61, "ww", load_resource),
-    rust("LockResource", 62, "w", global_lock),
-    rust("FreeResource", 63, "w", zero),
+    rust("LockResource", 62, "w", lock_resource),
+    rust("FreeResource", 63, "w", free_resource),
     rust("AccessResource", 64, "ww", access_resource),
     rust("SizeofResource", 65, "ww", sizeof_resource),
     rust("AllocResource", 66, "wwl", alloc_resource),
@@ -132,7 +132,7 @@ static APIS: &[Api16] = &[
     rust("GetExeVersion", 105, "", get_exe_version),
     rust("SetSwapAreaSize", 106, "w", set_swap_area_size),
     rust("SetErrorMode", 107, "w", set_error_mode),
-    rust("GlobalWire", 111, "w", global_lock),
+    rust("GlobalWire", 111, "w", global_wire),
     rust("GlobalUnWire", 112, "w", global_unlock),
     value("__AHSHIFT", 113, |_| ldt::AHSHIFT),
     value("__AHINCR", 114, |_| ldt::AHINCR),
@@ -593,8 +593,14 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GlobalLock (and LockResource, GlobalWire): the block's first byte.
+/// GlobalLock: the block's first byte. A non-discardable resource is
+/// already fixed for GlobalLock, so its lock count stays as it was.
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let sel = resource::lock_global(cpu, args[0] as u16);
+    Some((sel as u32) << 16)
+}
+
+fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let sel = global::lock(cpu, args[0] as u16);
     Some((sel as u32) << 16)
 }
@@ -800,7 +806,11 @@ fn global_dos_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// free, for the programs that work out USER's and GDI's free percent.
 /// A module without an automatic data segment of its own has DS's.
 fn get_heap_spaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let module = super::module_index(cpu, args[0] as u16).map(|i| &cpu.bus.win32.win16.modules[i]);
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(0);
+    }
+    let module = super::module_index(cpu, handle).map(|i| &cpu.bus.win32.win16.modules[i]);
     if module.is_some_and(|m| m.builtin.is_some()) {
         return Some(0xFFFF_FFFF);
     }
@@ -1560,9 +1570,8 @@ fn patch_code_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// entry points run; its instance, or an error below 32.
 fn load_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = super::string(cpu, args[0]);
-    let dir = module::task_dir(cpu);
     let mut inits = Vec::new();
-    let index = match module::load(cpu, &name, &dir, &mut inits) {
+    let index = match module::load_library(cpu, &name, &mut inits) {
         Ok(index) => index,
         Err(e) => {
             cpu.bus
@@ -1599,7 +1608,11 @@ pub fn then_libs(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opti
 }
 
 fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    module::release(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if super::icm::closes_on_release(cpu, handle) {
+        return super::icm::free_library(cpu, handle, crate::dpmi::Context::of(cpu));
+    }
+    module::release(cpu, handle);
     Some(1)
 }
 
@@ -1625,17 +1638,29 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = crate::dosstr::from_bytes(&bytes);
     let file = module::file_name_of(&name);
-    let base = file.split('.').next().unwrap_or("").to_ascii_uppercase();
-    // A module's name first, then the name of the file it was loaded
-    // from, as KERNEL does: GetModuleHandle("KRNL386.EXE") is KERNEL's
-    // handle, which Instalit's setups (Shadow of the Horned Rat) ask for
-    // to tell Windows 95 from Windows 3.1.
+    // The resident name must match the entire query. The filename
+    // comparison uses the basename of the loaded file.
     let modules = &cpu.bus.win32.win16.modules;
     let found = modules
         .iter()
-        .find(|m| m.name == base)
+        .find(|m| m.name.eq_ignore_ascii_case(&name))
         .or_else(|| modules.iter().find(|m| module::loaded_from(m, file)));
-    Some(found.map_or(0, |m| m.handle) as u32)
+    if let Some(module) = found {
+        return Some(module.handle as u32);
+    }
+    // Windows 98 SE gives the sentinel 1 for the bare name MSDOS.
+    if name.eq_ignore_ascii_case("MSDOS") {
+        return Some(u32::from(MSDOS_MODULE_SENTINEL));
+    }
+    // On Windows 98 SE, a failed lookup for TIMER yields the caller's
+    // code selector.
+    if name.eq_ignore_ascii_case("TIMER") {
+        let offset = u32::from(cpu.sp().wrapping_add(2));
+        let at = cpu.seg_cache(Seg::SS).base.wrapping_add(offset);
+        crate::idle::reads_also(cpu, at, 2);
+        return Some(cpu.bus.guest_read_16(at) as u32);
+    }
+    Some(0)
 }
 
 /// GetModuleUsage(module): how many times the module is loaded.
@@ -1671,6 +1696,11 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
+    let size = args[2] & 0xFFFF;
+    if handle == MSDOS_MODULE_SENTINEL {
+        // Windows clears the output for the MSDOS sentinel.
+        return Some(copy_string(cpu, args[1], size, b""));
+    }
     let path = if let Some(alias) = task::exec32(cpu, handle) {
         crate::dosstr::to_bytes(&alias.path)
     } else {
@@ -1679,16 +1709,15 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path)
     };
-    Some(copy_string(
-        cpu,
-        args[1],
-        args[2] as i32 as u32 & 0xFFFF,
-        &path,
-    ))
+    Some(copy_string(cpu, args[1], size, &path))
 }
 
 fn get_module_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(index) = super::module_index(cpu, args[0] as u16) else {
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(copy_string(cpu, args[1], args[2], b""));
+    }
+    let Some(index) = super::module_index(cpu, handle) else {
         return Some(0);
     };
     let name = cpu.bus.win32.win16.modules[index].name.clone().into_bytes();
@@ -1742,7 +1771,11 @@ fn get_exe_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn get_exp_win_ver(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let index = super::module_index(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(0);
+    }
+    let index = super::module_index(cpu, handle);
     Some(index.map_or(0x030A, |i| cpu.bus.win32.win16.modules[i].expected_version) as u32)
 }
 
@@ -1928,6 +1961,14 @@ fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(resource::load(cpu, args[0] as u16, args[1] as u16) as u32)
+}
+
+fn lock_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some((resource::lock(cpu, args[0] as u16) as u32) << 16)
+}
+
+fn free_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(resource::free(cpu, args[0] as u16) as u32)
 }
 
 fn sizeof_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

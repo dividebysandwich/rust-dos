@@ -27,6 +27,7 @@ pub enum Action {
     SettingsWindow,
     SaveStatesPage,
     PerformanceOverlay,
+    SoundOverlay,
     SoundVisualizer,
     Manuals,
     SaveState,
@@ -58,10 +59,11 @@ pub enum Action {
 impl Action {
     /// Every action, in the order the configuration and the documentation
     /// list them.
-    pub const ALL: [Action; 29] = [
+    pub const ALL: [Action; 30] = [
         Action::SettingsWindow,
         Action::SaveStatesPage,
         Action::PerformanceOverlay,
+        Action::SoundOverlay,
         Action::SoundVisualizer,
         Action::Manuals,
         Action::SaveState,
@@ -96,6 +98,7 @@ impl Action {
             Action::SettingsWindow => "settings_window",
             Action::SaveStatesPage => "save_states_page",
             Action::PerformanceOverlay => "performance_overlay",
+            Action::SoundOverlay => "sound_overlay",
             Action::SoundVisualizer => "sound_visualizer",
             Action::Manuals => "manuals",
             Action::SaveState => "save_state",
@@ -142,6 +145,7 @@ impl Action {
             Action::SettingsWindow => "Settings window",
             Action::SaveStatesPage => "Save states page",
             Action::PerformanceOverlay => "Performance overlay",
+            Action::SoundOverlay => "Sound overlay",
             Action::SoundVisualizer => "Sound visualizer",
             Action::Manuals => "Manuals",
             Action::SaveState => "Save state",
@@ -527,6 +531,7 @@ const RUST_DOS: &[(Action, &str)] = &[
     (Action::SettingsWindow, "Ctrl+F12"),
     (Action::SaveStatesPage, "Ctrl+F9"),
     (Action::PerformanceOverlay, "Ctrl+Shift+F12"),
+    (Action::SoundOverlay, "Ctrl+Shift+A"),
     (Action::SoundVisualizer, "Ctrl+Shift+S"),
     (Action::Manuals, "Ctrl+Shift+M"),
     (Action::SaveState, "Ctrl+F1"),
@@ -1138,6 +1143,8 @@ mod tests {
             "Home" if ctrl && shift => RecenterView,
             "D" if c && shift => Degauss,
             "S" if c && shift => SoundVisualizer,
+            // (Added with the key, after the checks were gone.)
+            "A" if c && shift => SoundOverlay,
             "F12" if c && shift => PerformanceOverlay,
             "F12" if c => SettingsWindow,
             "M" if c && shift => Manuals,

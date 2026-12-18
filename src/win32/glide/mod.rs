@@ -100,12 +100,19 @@ pub fn state(cpu: &mut Cpu) -> &mut State {
 
 /// A process ended: the Voodoo it had open is closed, and the screen is
 /// given back. Its memory, and its views of the card with it, is gone
-/// already.
-pub fn process_ended(cpu: &mut Cpu, pid: u32, _tids: &[u32]) {
-    if state(cpu).owner == pid {
+/// already. So is its copy of GLIDE3X.DLL's data, where 3dfx's library
+/// keeps Glide 3's vertex layout and depth range: if it had the DLL
+/// (`had_glide3`), the next program starts without them, unless another
+/// process has the card open and the state is that process's.
+pub fn process_ended(cpu: &mut Cpu, pid: u32, had_glide3: bool) {
+    let owner = state(cpu).owner;
+    if owner == pid {
         let s = state(cpu);
         s.screen.view = hw::View::default();
         s.screen.pipe_view = hw::View::default();
         api::close(cpu);
+    }
+    if had_glide3 && (owner == 0 || owner == pid) {
+        state(cpu).g3 = glide3::State::default();
     }
 }

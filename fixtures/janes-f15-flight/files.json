@@ -1,0 +1,17 @@
+{
+  "args": {
+    "install": {
+      "Janes/F15/F15.EXE": "5dd2bda713ea532a9fd14d0caee6d66f",
+      "Janes/F15/WRAPPER.DLL": "b23a2597e1b137f5d95826aeb08dbfee",
+      "Janes/F15/SKUNKSND.DLL": "2fd48f8bbf109cd61520e33b3250f2cd",
+      "Janes/F15/SKUNKUTL.DLL": "82e5067a8ae1596a6e7b812ccb1b3c78",
+      "Janes/F15/SKUNKVID.DLL": "d002ed046060cc2b4492fca56a78fc31",
+      "Janes/F15/SMACKW32.DLL": "176414ad1e434f748d8d85683fdab609",
+      "Janes/F15/MSS32.DLL": "da59a666e11c0476224f1ce4e377ff90"
+    },
+    "disc": {
+      ".": "894a30516888092e0faa5d92ae256ae2",
+      "F15_V102_F.mdf": "acefad05a717f0051077ecd155f194c4"
+    }
+  }
+}

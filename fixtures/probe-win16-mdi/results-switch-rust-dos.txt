@@ -1,0 +1,75 @@
+-- maximize second while first is maximized --
+active=first max=1 first-max=1 second-max=0 focus=first
+second WINDOWPOSCHANGING
+second CHILDACTIVATE active=first
+first MDI 0 second first active=first
+first WINDOWPOSCHANGING
+first WINDOWPOSCHANGED
+second WINDOWPOSCHANGING
+second WINDOWPOSCHANGING
+first KILLFOCUS
+second SETFOCUS
+second MDI 1 second first active=second
+second WINDOWPOSCHANGED
+active=second max=1 first-max=0 second-max=1 focus=second
+-- activate first while second is maximized --
+active=second max=1 first-max=0 second-max=1 focus=second
+first WINDOWPOSCHANGING
+first CHILDACTIVATE active=second
+second MDI 0 first second active=second
+second WINDOWPOSCHANGING
+second WINDOWPOSCHANGED
+first WINDOWPOSCHANGING
+first WINDOWPOSCHANGING
+first CHILDACTIVATE active=first
+first WINDOWPOSCHANGED
+first WINDOWPOSCHANGING
+second KILLFOCUS
+first SETFOCUS
+first MDI 1 first second active=first
+first WINDOWPOSCHANGED
+active=first max=1 first-max=1 second-max=0 focus=first
+-- next from first while it is maximized --
+active=first max=1 first-max=1 second-max=0 focus=first
+first WINDOWPOSCHANGING
+first WINDOWPOSCHANGED
+second WINDOWPOSCHANGING
+second CHILDACTIVATE active=first
+first MDI 0 second first active=first
+second WINDOWPOSCHANGING
+first KILLFOCUS
+second SETFOCUS
+second MDI 1 second first active=second
+second WINDOWPOSCHANGED
+second WINDOWPOSCHANGING
+second CHILDACTIVATE active=second
+second WINDOWPOSCHANGED
+second WINDOWPOSCHANGING
+second CHILDACTIVATE active=second
+active=second max=1 first-max=0 second-max=1 focus=second
+-- maximize already maximized second --
+active=second max=1 first-max=0 second-max=1 focus=second
+active=second max=1 first-max=0 second-max=1 focus=second
+-- activate first from normal second --
+active=second max=0 first-max=0 second-max=0 focus=second
+first WINDOWPOSCHANGING
+first CHILDACTIVATE active=second
+second MDI 0 first second active=second
+first WINDOWPOSCHANGING
+second KILLFOCUS
+first SETFOCUS
+first MDI 1 first second active=first
+first WINDOWPOSCHANGED
+active=first max=0 first-max=0 second-max=0 focus=first
+-- maximize second from normal first --
+active=first max=0 first-max=0 second-max=0 focus=first
+second WINDOWPOSCHANGING
+second CHILDACTIVATE active=first
+first MDI 0 second first active=first
+second WINDOWPOSCHANGING
+first KILLFOCUS
+second SETFOCUS
+second MDI 1 second first active=second
+second WINDOWPOSCHANGED
+active=second max=1 first-max=0 second-max=1 focus=second
+done

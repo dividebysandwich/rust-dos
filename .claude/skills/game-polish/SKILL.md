@@ -66,13 +66,21 @@ installs, runs or validates the game.
 ## Several games at once
 
 Given several games, polish each in a session of its own (a subagent per
-game), at most about three at once, and start the next game when one
-finishes. Every session plays the same commit, so build it once before
-the first session starts, as step 3 of Phase 0 describes, and give each
-session the build's folder instead of letting it build its own. Each
-session reads issues in Phase 2 and starts agents of its own, so give it
-the rules in "Links and attachments need approval" and "Outside code
-needs approval for each commit" in `AGENTS.md` too.
+game). Use the requested concurrency, or up to three games at once by
+default.
+
+When a slot opens, finish the batch's open pull requests before starting
+another game. Take each draft through review, evidence and validation,
+and mark it ready when it meets the project's pull request lifecycle.
+If that lifecycle requires a pull request to stay in draft, record the
+blocker on the pull request before using the free slot for the next game.
+
+Every session plays the same commit, so build it once before the first
+session starts, as step 3 of Phase 0 describes, and give each session
+the build's folder instead of letting it build its own. Each session
+reads issues in Phase 2 and starts agents of its own, so give it the
+rules in "Links and attachments need approval" and "Outside code needs
+approval once per session" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -371,14 +379,15 @@ paragraphs after this list say. For each one:
    Independent issues can be fixed in parallel, by subagents that each get
    one worktree, the issue, the paths in `$W` that belong to it, and the
    rules in "Links and attachments need approval" and "Outside code needs
-   approval for each commit" in `AGENTS.md`. Start builds, and give each
+   approval once per session" in `AGENTS.md`. Start builds, and give each
    fix its target directory, as "Several agents on one machine" in
    `AGENTS.md` says: one outside the repository, with several GB free for
-   the release build and clippy's. Each agent that builds holds one target
-   slot for all the fixes it builds, never one that another agent builds
-   in at the same time, and releases it when it hands back or won't build
-   for an hour ("Target slots" in `docs/cargo-targets.md`, which also says
-   how a slot is passed to a subagent, such as the reviewer in step 6).
+   the program's builds and clippy's. Each agent that builds holds one
+   target slot for all the fixes it builds, never one that another agent
+   builds in at the same time, and releases it when it hands back or won't
+   build for an hour ("Target slots" in `docs/cargo-targets.md`, which
+   also says how a slot is passed to a subagent, such as the reviewer in
+   step 6).
    The default branch's side of every comparison is the shared build from
    Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
@@ -434,13 +443,13 @@ paragraphs after this list say. For each one:
    reading of the bug and its blind spots. Give it only the pull
    request's number, its worktree and target directory, the machine's
    rules, and the rules in "Links and attachments need approval" and
-   "Outside code needs approval for each commit" in `AGENTS.md`, not
+   "Outside code needs approval once per session" in `AGENTS.md`, not
    your explanation of the change or why you think it is right. It
    runs, in the worktree, the code review skill (`/code-review`) with
-   the prompt in step 2 of `AGENTS.md`'s pull request lifecycle, which
-   treats the description's claims as unverified and checks each
-   against the code. For outside code it works from a checkout of main
-   instead, and reads and edits the worktree's files by their paths.
+   the prompt in "The review" in `docs/pull-requests.md`, which treats
+   the description's claims as unverified and checks each against the
+   code. For outside code it works from a checkout of main instead, and
+   reads and edits the worktree's files by their paths.
 
    Then check each finding yourself, as `AGENTS.md` asks: keep the fixes
    of those a test, a trace or a read of the code path confirms, and
@@ -461,11 +470,13 @@ paragraphs after this list say. For each one:
    given the same things as the reviewer. Settle its findings as that
    section says, and push, before step 7.
 7. **Validate against the game.** Build the worktree's release binary
-   from the pushed head, then run the game as in Phase 0 with that
-   binary, and with the shared build of the commit the branch starts
-   from for the default branch's side (if the branch starts from a newer
-   commit than the shared builds, build that commit once into a folder of
-   its own, as in Phase 0):
+   from the pushed head. A quick build will do only with
+   `--deterministic`, or at fixed `--cycles` where it keeps up ("Choosing
+   a build profile" in `docs/llm-debugging.md`). Then run the game as in
+   Phase 0 with that binary, and with the shared build of the commit the
+   branch starts from for the default branch's side (if the branch starts
+   from a newer commit than the shared builds, build that commit once
+   into a folder of its own, as in Phase 0):
    - Load the finding's save state and repeat the steps. A state may not
      load into a build whose machine changed; then replay from the
      prompt with the steps in the issue.
@@ -553,17 +564,17 @@ whoever runs the session.
 A finding no game or program shows isn't fixed in this session and
 isn't queued: a gap in the log that nothing a player sees, hears or
 does depends on, a case the specification or Windows has that no
-program reaches, an edge a review found by reading the code. Step 2 of
-`AGENTS.md`'s pull request lifecycle says which programs count. The
-finding's issue (from Phase 2, or from the review in step 6) says what
-the real system does and carries the `low-priority` label; list it in
-the report apart from the follow-ups. With `--no-issues`, the report
-alone lists it. It is picked up when a game shows it: that game is
-added to the issue, and the label is raised to the priority the game's
-problem calls for. Two more kinds stay out of the follow-ups, each with
-its reason in the report: the game's own behaviour, which the real PC
-shows too, and a fix that needs a decision with no clearly better
-option, which the report puts to the user.
+program reaches, an edge a review found by reading the code. "Issues
+that wait for a program" in `docs/pull-requests.md` says which programs
+count. The finding's issue (from Phase 2, or from the review in step 6)
+says what the real system does and carries the `low-priority` label;
+list it in the report apart from the follow-ups. With `--no-issues`,
+the report alone lists it. It is picked up when a game shows it: that
+game is added to the issue, and the label is raised to the priority the
+game's problem calls for. Two more kinds stay out of the follow-ups,
+each with its reason in the report: the game's own behaviour, which the
+real PC shows too, and a fix that needs a decision with no clearly
+better option, which the report puts to the user.
 
 Remove each worktree (`git worktree remove`) once its pull request is
 ready for review and nothing in it is still needed.

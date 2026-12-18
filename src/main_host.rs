@@ -157,6 +157,7 @@ impl MainHost<'_, '_> {
                 name: prepared.name,
                 saved: prepared.settings,
                 base,
+                below: prepared.base,
                 replaced,
                 programs_before,
                 input: None,
@@ -199,12 +200,15 @@ impl MainHost<'_, '_> {
             prepared.own_win32_depth,
         );
         self.saved.launcher = prepared.launcher;
+        let meta = rust_dos::metadata::started(self.cpu, &file);
+        self.saved.show_metadata(meta, prepared.settings.known_good_notice);
         self.saved.report_sources(self.cpu, Some(id));
         *self.game = Some(ActiveGame {
             id: id.to_string(),
             name: prepared.name,
             saved,
             base,
+            below: prepared.base,
             replaced,
             programs_before,
             input,
@@ -660,6 +664,7 @@ impl MainHost<'_, '_> {
 
     pub(crate) fn end_game(&mut self, game: ActiveGame) {
         self.saved.launcher = None;
+        self.saved.title = self.saved.own_title.clone();
         self.saved.report_sources(self.cpu, None);
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.achievements.game_ended();
@@ -694,7 +699,7 @@ impl Host for MainHost<'_, '_> {
             _ => new,
         };
         let old = std::mem::replace(self.settings, new.clone());
-        let shown = |s: &Settings| (s.scale, s.fullscreen, s.aspect, s.filter, s.shader, s.crt, s.monochrome, s.voodoo.scale_shader);
+        let shown = |s: &Settings| (s.scale, s.fullscreen, s.aspect, s.filter, (s.upscaler, s.shader), s.crt, s.monochrome, s.voodoo.scale_shader);
         if shown(new) != shown(&old) {
             self.display.apply(new)?;
         }
@@ -830,12 +835,14 @@ impl Host for MainHost<'_, '_> {
         Ok(())
     }
 
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         // While a game plays, into its profile.
         if let Some(game) = self.game.as_mut() {
             let dir = games_dir(self.saved.file.as_deref()).ok_or("No configuration file")?;
             let path = dir.join(format!("{}.conf", game.id));
-            config::save(&path, &game.saved, settings, &[], rust_dos::hostdirs::home_dir().as_deref(), config::Saving::Changes)?;
+            let home = rust_dos::hostdirs::home_dir();
+            let saving = config::Saving::Profile(inherit);
+            config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             game.saved = settings.clone();
             return Ok(());
         }
@@ -888,6 +895,12 @@ impl Host for MainHost<'_, '_> {
         self.game.as_ref().map(|g| g.id.clone())
     }
 
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        let bytes = std::fs::read(self.config_path().ok()?).ok()?;
+        Some(game.layer(&String::from_utf8_lossy(&bytes)))
+    }
+
     fn config_sources(&self) -> Option<String> {
         Some(self.saved.sources(self.game.as_ref().map(|g| g.id.as_str())))
     }
@@ -919,10 +932,27 @@ impl Host for MainHost<'_, '_> {
         self.start_game(id, &text, &dir)
     }
 
-    fn game_pad(&self, id: &str) -> Vec<(String, String)> {
-        let Ok((text, dir)) = self.game_profile(id) else { return Vec::new() };
-        let lines = rust_dos::config::parse(&text, &dir, None).game_pad;
-        rust_dos::padmap::PadMapping::parse(&lines).0.map(|m| m.labels()).unwrap_or_default()
+    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+        let (text, dir) = self.game_profile(id)?;
+        Ok(rust_dos::config::parse(&text, &dir, None).game_pad)
+    }
+
+    fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
+        let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
+        let path = dir.join(format!("{}.conf", id));
+        rust_dos::config::save_gamepad(&path, lines)?;
+        let saved = format!("[CONFIG] Saved the [gamepad] mapping to {}", path.display());
+        self.cpu.bus.log_string(&saved);
+        // The pad mapper takes the new mapping in the next frame, as it
+        // would a new game's.
+        if let Some(game) = self.game.as_mut().filter(|g| g.id == id) {
+            let (pad, warnings) = rust_dos::padmap::PadMapping::parse(lines);
+            for warning in warnings {
+                config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
+            }
+            game.pad = pad;
+        }
+        Ok(path)
     }
 
     fn launch_choices(&self, id: &str) -> Option<games::LaunchChoices> {
@@ -949,17 +979,37 @@ impl Host for MainHost<'_, '_> {
         let taken: Vec<String> = games::list(&dir).into_iter().map(|(e, _)| e.id).collect();
         let id = games::slug(&new.name, &taken);
         let base = self.game.as_ref().map_or(&self.saved.settings, |g| &g.base);
-        let mut drives = drive_changes(self.cpu, self.saved);
         let launcher = portable_launcher(self.saved.file.as_deref());
-        if launcher.is_some() {
-            for (drive, mut spec) in crate::config_file::mounted_drives(self.cpu) {
-                if !drives.iter().any(|(d, _)| *d == drive) {
-                    if let Ok(path) = std::path::absolute(&spec.path) {
-                        spec.path = path;
-                    }
-                    drives.push((drive, Some(spec)));
-                }
-            }
+        let mounted = crate::config_file::mounted_drives(self.cpu);
+        // A directory without a drive is on the drive at the prompt: the
+        // profile records that drive, and its commands change to it.
+        let drive = games::directory_drive(new, self.cpu.bus.disk.get_current_drive());
+        let new = &games::with_drive(new, drive);
+        // A portable launcher's profile has every drive. Any other has C:,
+        // the drive of the game's directory and the CDs in the drives now
+        // (the game may play from its CD), as they are now: those mounted
+        // at the start (-d, a folder dropped on the program, the
+        // configuration's) or saved with F2 are no change, and the game
+        // needs them whatever C: is later.
+        let keep: Vec<u8> = if launcher.is_some() {
+            mounted.keys().copied().collect()
+        } else {
+            std::iter::once(2u8)
+                .chain(Some(drive))
+                .chain(cd_drives(&mounted))
+                .collect()
+        };
+        let drives = games::profile_drives(drive_changes(self.cpu, self.saved), &mounted, keep);
+        // A game playing now keeps its changes in its saves (its drives'
+        // overlays): a second profile sharing them would lose them to its
+        // reset (R), and one without them misses what was put there, such
+        // as a game installed while it played.
+        let saves = drives.iter().flat_map(|(_, s)| s).find_map(|s| self.game_saves(s));
+        if let Some(game) = saves {
+            return Err(format!(
+                "The drives are the game {}'s, with its saves: make the profile once it has ended",
+                game
+            ));
         }
         let home = rust_dos::hostdirs::home_dir();
         let text = games::profile_text(new, base, settings, &drives, home.as_deref())?;
@@ -978,8 +1028,7 @@ impl Host for MainHost<'_, '_> {
 
     fn delete_game(&mut self, id: &str) -> Result<(), String> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
-        let path = dir.join(format!("{}.conf", id));
-        std::fs::remove_file(&path).map_err(|e| format!("cannot delete {}: {}", path.display(), e))
+        rust_dos::metadata::delete_profile(&dir.join(format!("{}.conf", id)))
     }
 
     fn reset_game(&mut self, id: &str) -> Result<(), String> {
@@ -1163,26 +1212,12 @@ impl Host for MainHost<'_, '_> {
             crate::config_file::mounted_drives(self.cpu)
         };
         // C:, its program's drive, and the CDs in the drives now (the
-        // game may play from its CD, with nothing on it in its link).
+        // game may play from its CD, with nothing on it in its link). A
+        // folder as the program found it (C: is `.` without a
+        // configuration) gets its full path.
         let cds = cd_drives(&mounted);
-        for drive in std::iter::once(2u8).chain(item.drive()).chain(cds) {
-            if !drives.iter().any(|(d, _)| *d == drive)
-                && let Some(spec) = mounted.get(&drive)
-            {
-                drives.push((drive, Some(spec.clone())));
-            }
-        }
-        // A folder as the program found it (C: is `.` without a
-        // configuration): a full path, as the profile's own folder isn't
-        // the one it was from.
-        for (_, spec) in drives.iter_mut() {
-            if let Some(spec) = spec
-                && spec.path.is_relative()
-                && let Ok(full) = std::path::absolute(&spec.path)
-            {
-                spec.path = full;
-            }
-        }
+        let keep = std::iter::once(2u8).chain(item.drive()).chain(cds);
+        let drives = games::profile_drives(drives, &mounted, keep);
         // A setup run while a game played went to that game's saves (its
         // drives' overlay): that game is what has it, and a second
         // profile sharing its saves would lose them to its reset (R).
@@ -1283,9 +1318,34 @@ impl Host for MainHost<'_, '_> {
         let new = about.into_profile(&text);
         if new != text {
             let path = dir.join(format!("{}.conf", game.id));
-            std::fs::write(&path, &new).map_err(|e| format!("{}: {}", path.display(), e))?;
+            rust_dos::config::replace_file(&path, new.as_bytes())?;
         }
         Ok(Some(rust_dos::almanac::About::of_profile(&new)))
+    }
+
+    fn almanac_save_launch(
+        &mut self,
+        launch: &rust_dos::launch::Launch,
+    ) -> Result<Option<String>, String> {
+        use rust_dos::make_config::LaunchFit;
+        let Some(game) = self.game.as_ref() else {
+            return Ok(None);
+        };
+        let (text, dir) = self.game_profile(&game.id)?;
+        Ok(Some(match rust_dos::make_config::with_launch(&text, launch) {
+            LaunchFit::Added(new) => {
+                // In one step, so a write that fails half way, on a full
+                // disk, leaves the profile as it was.
+                let path = dir.join(format!("{}.conf", game.id));
+                rust_dos::config::replace_file(&path, new.as_bytes())?;
+                format!("its profile starts {} from the next start", launch.command())
+            }
+            LaunchFit::HasLaunch => "its profile keeps its own [launch]".to_string(),
+            LaunchFit::OwnCommands => {
+                "its profile keeps its own commands, which start the game".to_string()
+            }
+            LaunchFit::Unreadable(problem) => return Err(problem),
+        }))
     }
 
     fn identify_game(&mut self, archive: &std::path::Path) -> Result<String, String> {
@@ -1296,7 +1356,7 @@ impl Host for MainHost<'_, '_> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
         let path = dir.join(format!("{}.conf", game.id));
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
-        std::fs::write(&path, games::set_achievements(&text, &hash)).map_err(|e| format!("{}: {}", path.display(), e))?;
+        rust_dos::config::replace_file(&path, games::set_achievements(&text, &hash).as_bytes())?;
         let name = game.name.clone();
         self.achievements.game_started(Some(hash.clone()), &name);
         Ok(format!("{} is known by {} now (hash {})", name, archive.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()), hash))
@@ -1330,6 +1390,10 @@ impl Host for MainHost<'_, '_> {
 
     fn states_available(&self) -> bool {
         self.states.is_some()
+    }
+
+    fn states_take_time(&self) -> bool {
+        true
     }
 
     fn states(&self) -> Vec<config_ui::SlotView> {

@@ -1848,6 +1848,9 @@ impl Cpu {
     /// (7 on a monochrome adapter), 80 columns by 25 rows, page 0.
     fn prompt_text_mode(&self) -> bool {
         let bus = &self.bus;
+        if bus.voodoo_output() || bus.toadforce_shows() {
+            return false;
+        }
         let mode = if bus.vga.setup().mono() { 0x07 } else { 0x03 };
         let rows_ok = !bus.vga.adapter.ega_bios() || bus.read_8(0x0484) == 24;
         (bus.read_8(0x0449) & 0x7F) == mode
@@ -2344,7 +2347,7 @@ impl Cpu {
         // brings its own host. In a DOS machine of the built-in Windows the
         // host is Windows', which no DOS extender gets past.
         let own = loaded
-            && !crate::win32::dosvm::running(&self.bus.win32)
+            && !crate::win32::dosvm::dos_turn(&self.bus.win32)
             && crate::dpmi::passes_over(bytes);
         if loaded && (own || !matches!(placement, Placement::Child(_))) {
             if own && self.bus.dpmi.enabled {
@@ -2882,6 +2885,24 @@ mod tests {
         cpu.close_program();
 
         assert!(!cpu.bus.voodoo.as_ref().unwrap().output());
+    }
+
+    #[test]
+    fn load_shell_exits_banshee_extended_mode() {
+        use crate::voodoo::banshee::{VGA_INIT0, VID_PROC_CFG};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.configure_voodoo(Some(Board::Voodoo3));
+        cpu.load_shell();
+        assert!(cpu.prompt_text_mode());
+        cpu.bus.voodoo_write_32(VGA_INIT0, 0x0000_1140);
+        cpu.bus.voodoo_write_32(VID_PROC_CFG, 0x0904_0081);
+        assert!(cpu.bus.banshee().unwrap().extended());
+        assert!(!cpu.prompt_text_mode());
+
+        cpu.load_shell();
+
+        assert!(!cpu.bus.banshee().unwrap().extended());
+        assert!(cpu.prompt_text_mode());
     }
 
     /// An MZ file of `len` bytes whose header counts `pages` pages, 24

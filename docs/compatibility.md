@@ -28,12 +28,17 @@ Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
 Explorer, a game's launcher or its autorun. `almanac_auto` takes the
 settings of a game only when the checksums match, and asks only for programs
-started at the prompt. The almanac carries the machine's settings only: the
-graphics card, processor, speed, memory, DPMI, the DOS and Windows versions,
-the Windows desktop's colour depth (`win32_depth`), size (`win32_desktop`)
-and system locale (`win32_locale`), the 3D cards and what draws them
-(OpenGL or software), the sound cards, the joystick and the disks'
-speeds.
+started at the prompt. Of the settings, the almanac carries the machine's
+only: the graphics card, processor, speed, memory, DPMI, the DOS and Windows
+versions, the Windows desktop's colour depth (`win32_depth`), size
+(`win32_desktop`) and system locale (`win32_locale`), the 3D cards and what
+draws them (OpenGL or software), the sound cards, the joystick and the
+disks' speeds. A version can also keep how the game starts: the game's
+program and its installer, which
+[`make-config`](../CONFIGURATION.md#making-a-games-configuration) writes
+into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
+settings from Almanac* into the profile of the game playing when it doesn't
+say how the game starts.
 
 A version a report adds is filed under its program's platform: DOS, Windows
 3.1 (an NE file) or Windows 95/98 (a PE file). An installer (`SETUP.EXE`,
@@ -55,12 +60,13 @@ What the almanac can't carry:
 
 * files to copy or remove, drivers, command-line switches and install
   steps;
-* the drives and commands of a game installed from its CD images: a
-  [game profile](../CONFIGURATION.md#game-profiles) that mounts the
-  images, runs the game's setup on the first start and starts the game
-  on every start after it. The paths under `~/game-files` are examples:
-  put your own. A game started from its profile runs with the profile's
-  settings, so these profiles carry them too;
+* the drives of a game installed from its CD images, and its commands where
+  the almanac has no launch for it: a [game
+  profile](../CONFIGURATION.md#game-profiles) that mounts the images, runs
+  the game's setup on the first start and starts the game on every start
+  after it. The paths under `~/game-files` are examples: put your own. A
+  game started from its profile runs with the profile's settings, so these
+  profiles carry them too;
 * settings outside its list, such as `win32_dlls` and `win32_trace`;
 * limits that are known;
 * games on a Windows 95 or 98 disk image. There the game is started by
@@ -73,15 +79,17 @@ What the almanac can't carry:
 Where an entry also names settings the almanac takes, they can be
 fetched from it or reported to it like any other.
 
-Most profiles start the game with a
-[`[launch]`](../CONFIGURATION.md#launch) section: `game=` is the program
-the setup installs, and `installer=` the setup, which runs while that
-program isn't there. `[autoexec]` keeps what has to come first, such as
-`SET TEMP`. A profile that writes its commands in `[autoexec]` instead
-does what `[launch]` can't say: it tests for one file and starts another
-(a batch file the installer writes), passes the installer arguments,
-starts the game from a folder other than its own (the CD's, as its
-shortcut does), or has steps between the install and the start, such as
+Most profiles start the game with a [`[launch]`](../CONFIGURATION.md#launch)
+section: `game=` is the program the setup installs, and `installer=` the
+setup, which runs while that program isn't there. `[autoexec]` keeps what
+has to come first, such as a `SET` line. Windows programs get TMP and TEMP
+naming `C:\WINDOWS\TEMP` without one ([a profile to start
+from](../CONFIGURATION.md#a-profile-to-start-from)), so the entries set them
+only to name another folder. A profile that writes its commands in
+`[autoexec]` instead does what `[launch]` can't say: it tests for one file
+and starts another (a batch file the installer writes), passes the installer
+arguments, starts the game from a folder other than its own (the CD's, as
+its shortcut does), or has steps between the install and the start, such as
 changing discs.
 
 A patch, a sound setup or another program that an entry runs after the
@@ -589,13 +597,12 @@ opcode, `win32_version=98se` when a message names the version, more
 `memsize` when it runs out. `win32_depth` and `win32_desktop` are in
 [`[emulator]`](../CONFIGURATION.md#emulator).
 
-Under Windows 98 and 98 SE these games draw a 640x480 screen, which the
-800x600 desktop shows inside a black border; `win32_desktop=640x480`
-makes them fill the screen: Autobahn Raser II, Civilization II: Test of
-Time, CyberStorm 2: Corporate Wars, Great Adventures by Fisher-Price:
-Pirate Ship, The Magic School Bus Explores the Human Body, the Ocean and
-the Solar System, Schoolhouse Rock! America Rock, and Smart Steps 1st
-to 4th Grade.
+These games draw a 640x480 screen, which the 800x600 desktop shows inside a
+black border; `win32_desktop=640x480` makes them fill the screen: Autobahn
+Raser II, Civilization II: Test of Time, CyberStorm 2: Corporate Wars, Great
+Adventures by Fisher-Price: Pirate Ship, The Magic School Bus Explores the
+Human Body, the Ocean and the Solar System, Schoolhouse Rock! America Rock,
+and Smart Steps 1st to 4th Grade.
 
 * **Adrenix** (the European CD, version 1.04): the CD image on D:, and
   an empty folder as C:. The first start runs the CD's InstallShield
@@ -623,10 +630,6 @@ to 4th Grade.
   C=~/game-files/adrenix/installed
   D=~/game-files/adrenix/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\ADRENIX\ADRENIXD.EXE
   installer=D:\SETUP.EXE
@@ -653,9 +656,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/age-of-empires-gold/installed
   D=~/game-files/age-of-empires-gold/aoe.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\PROGRA~1\MICROS~1\AGEOFE~1\EMPIRES.EXE
@@ -722,9 +722,6 @@ to 4th Grade.
   C=~/game-files/beasts-and-bumpkins/installed
   D=~/game-files/beasts-and-bumpkins/beasts-and-bumpkins.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\BEASTS AND BUMPKINS\BEASTS.EXE
   installer=D:\SETUP.EXE
@@ -752,9 +749,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/beetle-crazy-cup/installed
   D=~/game-files/beetle-crazy-cup/Beetle.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Beetle Crazy Cup\beetle.exe
@@ -788,10 +782,6 @@ to 4th Grade.
   C=~/game-files/biosys/installed
   D=~/game-files/biosys/disc1/Biosys.cue ~/game-files/biosys/disc2/Biosys.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\JUMPSTART SOLUTIONS\BIOSYS\BIOSYS.EXE
   installer=D:\SETUP.EXE
@@ -819,9 +809,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/civilization-2/installed
   D=~/game-files/civilization-2/civ2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\MPS\CIV2\CIV2.EXE
@@ -852,9 +839,6 @@ to 4th Grade.
   C=~/game-files/civilization-2-mge/installed
   D=~/game-files/civilization-2-mge/civ2-mge.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\MicroProse Software\Civilization II Multiplayer Gold Edition\civ2.exe
   installer=D:\SETUP.EXE
@@ -883,10 +867,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/cyberstorm-2/installed
   D=~/game-files/cyberstorm-2/cyberstorm-2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\SIERRA\STORM\STORM.EXE
@@ -921,9 +901,6 @@ to 4th Grade.
   C=~/game-files/cyberswine/installed
   D=~/game-files/cyberswine/Cyberswine.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\BDE\Projector.exe
   installer=D:\SETUP.EXE
@@ -953,10 +930,6 @@ to 4th Grade.
   C=~/game-files/deadlock-2/installed
   D=~/game-files/deadlock-2/deadlock2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\Accolade\Deadlock II\DEADLOCK.EXE
   installer=D:\SETUP\SETUP.EXE
@@ -984,9 +957,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/delta-force/installed
   D="~/game-files/delta-force/Delta Force (USA).cue" cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\NOVALOGIC\DELTA FORCE\DF.EXE
@@ -1019,10 +989,6 @@ to 4th Grade.
   C=~/game-files/demolition-racer/installed
   D=~/game-files/demolition-racer/demolition-racer.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\Infogrames\Demolition Racer\DR.exe
   installer=D:\SETUP.EXE
@@ -1051,9 +1017,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/diablo/installed
   D=~/game-files/diablo/disc.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Diablo\Diablo.exe
@@ -1084,9 +1047,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/drakan/installed
   D=~/game-files/drakan/drakan.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\PSYGNOSIS\DRAKAN\DRAKAN.EXE
@@ -1123,7 +1083,6 @@ to 4th Grade.
   D=~/game-files/redguard/disc1.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
   D:
   IF NOT EXIST C:\PROGRA~1\REDGUARD\REDGUARD.EXE SETUP.EXE
   MOUNT -u D
@@ -1149,12 +1108,14 @@ to 4th Grade.
   videos don't play. The game needs no registry keys: it starts at
   800x600 in 16 bits without them, and its Options set the rest. On the
   ToadForce it plays the first island, and saves and loads.
-* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`, for the
-  setup as well as the game, which checks the desktop's size. The disc image
-  goes on D:, and C: is an empty folder before the first start. The disc's
-  `SETUP.EXE` (InstallShield) runs on the built-in Windows: pick the
-  Complete install into its default folder, which `game=` below names, and
-  untick the readme and DirectX 5 at the end ([running the setup on first
+* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`, the
+  default, for the setup as well as the game, which checks the desktop's
+  size; the profile's line keeps it over a `640x480` the configuration file
+  may have. The disc image goes on D:, and C: is an empty folder before the
+  first start. The disc's `SETUP.EXE` (InstallShield) runs on the built-in
+  Windows: pick the Complete install into its default folder, which `game=`
+  below names, and untick the readme and DirectX 5 at the end
+  ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -1172,10 +1133,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/fields-of-fire/installed
   D=~/game-files/fields-of-fire/fields-of-fire.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\EMPIRE INTERACTIVE\FIELDS OF FIRE\FOF.EXE
@@ -1247,9 +1204,6 @@ to 4th Grade.
   C=~/game-files/galapagos/installed
   D=~/game-files/galapagos/galapagos.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Galapagos\Galapagos.exe
   installer=D:\SETUP.EXE
@@ -1286,9 +1240,6 @@ to 4th Grade.
   C=~/game-files/geosafari-animals/installed
   D=~/game-files/geosafari-animals/GSA.ISO cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\G_SAFARI\GEOANMLS.EXE
   installer=D:\SETUP.EXE
@@ -1318,9 +1269,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/glover/installed
   D=~/game-files/glover/GLOVER.iso cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\PROGRA~1\HASBRO~1\GLOVER\GLOVER.EXE
@@ -1363,10 +1311,6 @@ to 4th Grade.
   C=~/game-files/hardcore-4x4/installed
   D=~/game-files/hardcore-4x4/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\Gremlin Interactive\Hardcore 4x4\4x4.exe
   installer=D:\SETUP.EXE
@@ -1399,9 +1343,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/interstate-76/installed
   D=~/game-files/interstate-76/disc1.cue ~/game-files/interstate-76/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Activision\Interstate76\I76.EXE
@@ -1467,10 +1408,6 @@ to 4th Grade.
   C=~/game-files/war-of-the-worlds/installed
   D=~/game-files/war-of-the-worlds/disc1.cue ~/game-files/war-of-the-worlds/disc2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\JEFF WAYNE'S 'THE WAR OF THE WORLDS'\WOW.EXE
   installer=D:\SETUP.EXE
@@ -1499,10 +1436,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/leadfoot/installed
   D=~/game-files/leadfoot/disc.iso cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Ratbag\Leadfoot\Leadfoot.exe
@@ -1533,9 +1466,6 @@ to 4th Grade.
   C=~/game-files/mageslayer/installed
   D=~/game-files/mageslayer/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\MageSlayer\mageslay.exe
   installer=D:\SETUP.EXE
@@ -1562,9 +1492,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/magic-school-bus-solar-system/installed
   D=~/game-files/magic-school-bus-solar-system/MSBSOLAR.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\MSKIDS\MSBSOLAR\MSBSOLAR.EXE
@@ -1599,9 +1526,6 @@ to 4th Grade.
   C=~/game-files/mechcommander/installed
   D=~/game-files/mechcommander/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\FASAINTERACTIVE\MECHCMDR\MECHCMDR.EXE
   installer=D:\AUTORUN.EXE
@@ -1630,9 +1554,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/men-in-black/installed
   D=~/game-files/men-in-black/men-in-black.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Men In Black\MIB.exe
@@ -1663,9 +1584,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/monopoly/installed
   D=~/game-files/monopoly/monopoly.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\WESTWOOD\MONOPOLY\MONOPOLY.EXE
@@ -1710,10 +1628,6 @@ to 4th Grade.
   C=~/game-files/myth-the-fallen-lords/installed
   D="~/game-files/myth-the-fallen-lords/Myth - The Fallen Lords.cue" cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\MYTH_TFL\MYTH_TFL.EXE
   installer=D:\SETUP.EXE
@@ -1754,8 +1668,6 @@ to 4th Grade.
   D=~/game-files/myth-2/myth2.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
   D:
   CD \SETUP
   IF NOT EXIST C:\PROGRA~1\MYTHII~1\UNINST.ISU SETUP.EXE
@@ -1797,10 +1709,6 @@ to 4th Grade.
   C=~/game-files/myth-3/installed
   D=~/game-files/myth-3/myth-3.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\MUMBOJUMBO\MYTH III - THE WOLF AGE\MYTH3.EXE
   installer=D:\INSTALL\SETUP.EXE
@@ -1833,10 +1741,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/nocturne/installed
   D=~/game-files/nocturne/disc1.cue ~/game-files/nocturne/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\TERMINAL REALITY\NOCTURNE\NOCTURNE.EXE
@@ -1879,8 +1783,6 @@ to 4th Grade.
   D=~/game-files/outlaw-racers/disc.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
   IF NOT EXIST C:\OUTLAW~1\OR.EXE D:\DATA\SOLDSET.EXE
   C:
   CD \OUTLAW~1
@@ -1914,10 +1816,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/phoenix/installed
   D=~/game-files/phoenix/disc1.cue ~/game-files/phoenix/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\TEAM17\PHOENIX\Alternity.exe
@@ -2008,10 +1906,6 @@ to 4th Grade.
   C=~/game-files/rage-rally/installed
   D="~/game-files/rage-rally/Rage Rally.iso" cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\Rage Software\Rage Rally\rally.exe
   installer=D:\SETUP.EXE
@@ -2043,9 +1937,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/rent-a-hero/installed
   D=~/game-files/rent-a-hero/disc1.cue ~/game-files/rent-a-hero/disc2.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\NEOSOFTWARE\RENT-A-HERO\Rent-A-Hero.exe
@@ -2079,9 +1970,6 @@ to 4th Grade.
   C=~/game-files/sanity/installed
   D="~/game-files/sanity/Sanity - Aiken's Artifact.cue" cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\Fox\Sanity\lithtech\sanity.exe
   installer=D:\SETUP.EXE
@@ -2110,9 +1998,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/shipwreckers/installed
   D=~/game-files/shipwreckers/shipwreckers.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\Psygnosis\Shipwreckers!\Sw.exe
@@ -2181,7 +2066,6 @@ to 4th Grade.
   D=~/game-files/sorry/disc.iso cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
   D:
   CD \SETUP
   IF NOT EXIST "C:\Program Files\Hasbro Interactive\Sorry!\Play.exe" SETUP.EXE
@@ -2223,9 +2107,6 @@ to 4th Grade.
   C=~/game-files/ds9-the-fallen/installed
   D=~/game-files/ds9-the-fallen/StarTrekDeepSpaceNine-TheFallen-Win95-Eng.iso cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\DS9TheFallen\system\DS9.exe
   installer=D:\SETUP.EXE
@@ -2252,10 +2133,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/stratosphere/installed
   D=~/game-files/stratosphere/disc.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\STRATOSPHERE\STRAT.EXE
@@ -2289,10 +2166,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/sub-culture/installed
   D=~/game-files/sub-culture/sub-culture.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\CRITERION STUDIOS\SUB CULTURE\SC3DFX.EXE
@@ -2333,9 +2206,6 @@ to 4th Grade.
   C=~/game-files/test-drive-4/installed
   D=~/game-files/test-drive-4/TestDrive4.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\TEST DRIVE 4\TD4_3DFX.EXE
   installer=D:\SETUP.EXE
@@ -2362,9 +2232,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/timon-and-pumbaa/installed
   D=~/game-files/timon-and-pumbaa/jungle.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\DISNEY\JUNGLE\jungle.exe
@@ -2400,10 +2267,6 @@ to 4th Grade.
   C=~/game-files/tone-rebellion/installed
   D=~/game-files/tone-rebellion/tone-rebellion.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\TONE\FLOAT.EXE
   installer=D:\SETUP\SETUP.EXE
@@ -2438,10 +2301,6 @@ to 4th Grade.
   C=~/game-files/tribal-rage/installed
   D=~/game-files/tribal-rage/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\TRIBAL RAGE\TribalRage.exe
   installer=D:\SETUP.EXE
@@ -2474,9 +2333,6 @@ to 4th Grade.
   C=~/game-files/wages-of-war/installed
   D=~/game-files/wages-of-war/WagesOfWar.iso cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-
   [launch]
   game=C:\Program Files\WAGES OF WAR\WOW.EXE
   installer=D:\SETUP\SETUP.EXE
@@ -2505,9 +2361,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/wargames/installed
   D=~/game-files/wargames/wargames.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\WARGAMES\WARGAMES.EXE
@@ -2557,9 +2410,6 @@ to 4th Grade.
   [drives]
   C=~/game-files/zax/installed
   D=~/game-files/zax/zax.cue cdrom
-
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
 
   [launch]
   game=C:\Program Files\ZAX\ZAX.EXE

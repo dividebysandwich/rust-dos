@@ -1,0 +1,57 @@
+hook=1 worked=1 kbd hook posts, peek all found=1 msg=0100 hwnd=A new=0038 status=00380038
+hook=1 worked=1 kbd hook posts, peek keys found=1 msg=0100 hwnd=A new=0028 status=00280028
+hook=1 worked=1 kbd hook posts and rejects, peek keys found=0 new=0038 status=00380038
+hook=1 worked=1 mouse hook posts, peek all found=1 msg=0204 hwnd=A new=0038 status=00380038
+worked=1 hit test posts, peek all found=1 msg=0204 hwnd=A new=0038 status=00380038
+hook=1 worked=0 kbd hook rejects, post B timer B, peek A found=0 new=0000 status=00180000
+hook=1 worked=0 kbd hook rejects, post B timer B, peek keys found=0 new=0010 status=00180010
+key, post B timer B, peek keys found=1 msg=0100 hwnd=A new=0010 status=00180010
+move A, post B, peek B once found=1 msg=8000 hwnd=B new=0000 status=00020000
+move A, key B, peek B once found=1 msg=0100 hwnd=B new=0000 status=00030000
+move A, key A, click B, peek B once found=1 msg=0200 hwnd=B new=0000 status=00070000
+move A, no peek found=0 new=0002 status=00020002
+paint A, peek B noremove found=0 new=0000 status=00200000
+paint A, peek -1 found=0 new=0000 status=00200000
+post A, peek B found=0 new=0000 status=00080000
+post A, peek B noremove found=0 new=0000 status=00080000
+post A, peek -1 found=0 new=0000 status=00080000
+timer A, peek B found=0 new=0000 status=00100000
+timer A, peek B noremove found=0 new=0000 status=00100000
+timer A, no peek found=0 new=0010 status=00100010
+paint A, peek timers found=0 new=0020 status=00200020
+timer A, peek up to paint found=0 new=0010 status=00100010
+timer A, peek -1 found=0 new=0000 status=00100000
+handled=1 worked=0 sent B, peek B found=0 new=0000 status=00000000
+handled=1 worked=0 sent B, peek B noremove found=0 new=0000 status=00000000
+handled=1 worked=1 sent B posts, peek A found=0 new=0038 status=00380038
+handled=1 worked=1 sent B posts, peek keys found=0 new=0038 status=00380038
+timer A behind post A, peek all found=1 msg=8000 hwnd=A new=0000 status=00100000
+timer A behind post A, peek all noremove found=1 msg=8000 hwnd=A new=0000 status=00180000
+timer A, post B, peek B found=1 msg=8000 hwnd=B new=0000 status=00100000
+timer A behind post A, peek posted found=1 msg=8000 hwnd=A new=0010 status=00100010
+get posted, key queued found=1 msg=8000 hwnd=A new=0001 status=00010001
+get all, timer A behind post A found=1 msg=8000 hwnd=A new=0000 status=00100000
+get keys, post A queued found=1 msg=0100 hwnd=B new=0000 status=00080000
+peek keys, post A queued found=1 msg=0100 hwnd=B new=0000 status=00080000
+peek posted, key queued found=1 msg=8000 hwnd=A new=0001 status=00010001
+invalidate, update found=0 new=0000 status=00000000
+invalidate, status, validate, invalidate found=0 new=0020 status=00200020
+invalidate, status, invalidate found=0 new=0000 status=00200000
+read=1 hwnd=K move through popup, wait found=0 new=0002 status=00000002
+read=1 hwnd=K move through popup, empty peek, wait found=0 new=0000 status=00000000
+read=1 hwnd=K move through popup, key peek, wait found=0 new=0002 status=00000002
+read=1 hwnd=B move over B, wait found=0 new=0002 status=00000002
+read=1 hwnd=B move over B, empty peek, wait found=0 new=0000 status=00000000
+client right filter, post B timer B found=0 new=0010 status=001c0010
+move through popup, read all found=1 msg=0200 hwnd=K new=0002 status=00000002
+move over B, read all found=1 msg=0200 hwnd=B new=0002 status=00000002
+move over B, peek move noremove found=1 msg=0200 hwnd=B new=0002 status=00020002
+move over B, peek B once found=1 msg=0200 hwnd=B new=0002 status=00000002
+key, move over B, read move found=1 msg=0200 hwnd=B new=0003 status=00030003
+move over B, click B, read move found=1 msg=0200 hwnd=B new=0004 status=00060004
+move and click K, move over B, peek B once found=1 msg=0200 hwnd=B new=0002 status=00060002
+move over B, key, read move found=1 msg=0200 hwnd=B new=0001 status=00030001
+nc move over B, read all found=1 msg=00a0 hwnd=B new=0002 status=00000002
+move over B, get all found=1 msg=0200 hwnd=B new=0002 status=00100002
+timer check before=00100000 got=0200 after=00100002 timer=0 last=00100000
+done

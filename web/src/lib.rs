@@ -30,7 +30,7 @@ use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::mount::MountSpec;
 use rust_dos::timer::{CpuSpeed, Pacer};
 use rust_dos::video::mono::Monochrome;
-use rust_dos::video::shader::{self, Glsl, Shader};
+use rust_dos::video::shader::{self, Glsl, Shader, Upscaler};
 use rust_dos::video::{self, Frame};
 use wasm_bindgen::prelude::*;
 use web_time::{Duration, Instant};
@@ -62,19 +62,32 @@ pub fn start() {
     console_error_panic_hook::set_once();
 }
 
-/// The WebGL 2 shaders of the look `name` (`Machine::shader`): vertex, then
-/// fragment. Nothing for a name that isn't one. The CRT looks read the
-/// texture's mipmap.
+/// The WebGL 2 shaders of the look (`Machine::shader`), the upscaler
+/// (`Machine::upscaler`), the upscaler's pass or the look over an
+/// upscaler's picture (`crt-upscaled`) `name`: vertex, then fragment.
+/// Nothing for a name that isn't one. The CRT looks read the texture's
+/// mipmap.
 #[wasm_bindgen]
 pub fn shader_program(name: &str) -> Vec<String> {
-    let pass = match name {
-        "xbrz-corners" => Some(shader::XbrzPass::Corners),
-        "xbrz-resolve" => Some(shader::XbrzPass::Resolve),
-        "xbrz-display" => Some(shader::XbrzPass::Display),
-        _ => None,
-    };
-    if let Some(pass) = pass {
-        let (vertex, fragment) = shader::xbrz_sources(pass, Glsl::Es300);
+    if let Some(look) = name.strip_suffix("-upscaled") {
+        let sources = Shader::parse(look)
+            .and_then(|look| shader::upscaled_look_sources(look, Glsl::Es300));
+        return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
+    }
+    if let Some((upscaler, pass)) = name.split_once('-') {
+        let pass = match pass {
+            "corners" => shader::UpscalerPass::Corners,
+            "resolve" => shader::UpscalerPass::Resolve,
+            "display" => shader::UpscalerPass::Display,
+            _ => return Vec::new(),
+        };
+        let sources = Upscaler::parse(upscaler)
+            .and_then(|upscaler| shader::upscaler_pass_sources(upscaler, pass, Glsl::Es300));
+        return sources.map_or(Vec::new(), |(vertex, fragment)| vec![vertex, fragment]);
+    }
+    if let Some((vertex, fragment)) =
+        Upscaler::parse(name).and_then(|upscaler| shader::upscaler_sources(upscaler, Glsl::Es300))
+    {
         return vec![vertex, fragment];
     }
     match Shader::parse(name) {
@@ -171,8 +184,8 @@ pub struct Machine {
     /// RGBA snapshot last published to the page.
     next: Frame,
     composition: video::compose::Composition,
-    xbrz_frame: shader::XbrzFrame,
-    xbrz_overlay: bool,
+    upscaler_input: shader::UpscalerInput,
+    upscaler_overlay: bool,
     /// Whether `screen` has been composed once, so the page has a
     /// picture to keep.
     composed: bool,
@@ -232,6 +245,9 @@ impl Machine {
         }
         let sound = Rc::new(RefCell::new(Sound::default()));
         cpu.bus.audio_device = Some(Box::new(PageAudio(sound.clone())));
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the program waits.
+        cpu.bus.mixer.keep_history(true);
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         Machine {
@@ -249,8 +265,8 @@ impl Machine {
             screen: blank.clone(),
             next: blank,
             composition: video::compose::Composition::default(),
-            xbrz_frame: shader::XbrzFrame::default(),
-            xbrz_overlay: false,
+            upscaler_input: shader::UpscalerInput::default(),
+            upscaler_overlay: false,
             composed: false,
             osd: Osd::new(),
             paused: false,
@@ -295,6 +311,12 @@ impl Machine {
         self.shown_shader().name().to_string()
     }
 
+    /// What scales the native picture 2x first (`upscaler`, see
+    /// `shader_program`): its name, or "none" where the page can't.
+    pub fn upscaler(&self) -> String {
+        self.shown_upscaler().name().to_string()
+    }
+
     /// How far the tube of the CRT look shown bends, across and down
     /// (`u_curvature`, see `Shader::curvature`).
     pub fn shader_curvature(&self) -> Vec<f32> {
@@ -314,13 +336,17 @@ impl Machine {
         self.settings.monochrome != Monochrome::Off
     }
 
-    /// Whether the page draws with WebGL 2, which the CRT shaders need.
-    /// Without it, a shader in the configuration is a warning.
+    /// Whether the page draws with WebGL 2, which the CRT shaders and the
+    /// upscalers need. Without it, one in the configuration is a warning.
     pub fn set_shaders_available(&mut self, available: bool) {
         self.shaders = available;
-        if !available && self.settings.shader != Shader::None {
-            let warning =
-                format!("shader={} needs WebGL 2, which this browser doesn't have", self.settings.shader.name());
+        let Settings { shader, upscaler, .. } = &self.settings;
+        let wanted = [
+            (*shader != Shader::None).then(|| format!("shader={}", shader.name())),
+            (*upscaler != Upscaler::None).then(|| format!("upscaler={}", upscaler.name())),
+        ];
+        for wanted in wanted.into_iter().flatten().filter(|_| !available) {
+            let warning = format!("{wanted} needs WebGL 2, which this browser doesn't have");
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", warning));
             self.warnings.push(warning);
         }
@@ -444,6 +470,7 @@ impl Machine {
             }
         }
 
+        self.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         audio::pump_audio(&mut self.cpu.bus, waiting);
         self.cpu.bus.flush_log();
         let render_start = Instant::now();
@@ -498,61 +525,61 @@ impl Machine {
         self.render();
     }
 
-    /// Native input for xBRZ; the canvas keeps the composed screen's size.
+    /// Native input for the upscaler; the canvas keeps the composed screen's size.
     pub fn shader_width(&self) -> u32 {
-        self.xbrz_frame.source.width
+        self.upscaler_input.source.width
     }
 
     /// Height of the native input; the composed screen uses `screen_height`.
     pub fn shader_height(&self) -> u32 {
-        self.xbrz_frame.source.height
+        self.upscaler_input.source.height
     }
 
     /// RGBA pixels for `shader_width() * shader_height()`. Read them from
     /// the current WASM memory buffer.
     pub fn shader_pixels(&self) -> *const u8 {
-        self.xbrz_frame.source.rgba.as_ptr()
+        self.upscaler_input.source.rgba.as_ptr()
     }
 
     /// Revision of the native shader input, independent of overlays.
     pub fn shader_revision(&self) -> u32 {
-        self.xbrz_frame.source_revision()
+        self.upscaler_input.source_revision()
     }
 
     /// Pointer to x/y/width/height source rectangles at `shader_revision`.
     pub fn shader_damage(&self) -> *const u32 {
-        self.xbrz_frame.source_damage().rects().as_ptr().cast()
+        self.upscaler_input.source_damage().rects().as_ptr().cast()
     }
 
     /// Number of source rectangles, with four u32 values each.
     pub fn shader_damage_count(&self) -> u32 {
-        self.xbrz_frame.source_damage().rects().len() as u32
+        self.upscaler_input.source_damage().rects().len() as u32
     }
 
     /// Revision of the composed overlay texture.
     pub fn shader_overlay_revision(&self) -> u32 {
-        self.xbrz_frame.overlay_revision()
+        self.upscaler_input.overlay_revision()
     }
 
     /// First changed row at the current overlay revision.
     pub fn shader_overlay_top(&self) -> u32 {
-        self.xbrz_frame.overlay_rows().start as u32
+        self.upscaler_input.overlay_rows().start as u32
     }
 
     /// End of the changed band at the current overlay revision.
     pub fn shader_overlay_bottom(&self) -> u32 {
-        self.xbrz_frame.overlay_rows().end as u32
+        self.upscaler_input.overlay_rows().end as u32
     }
 
     /// RGBA overlay pixels for `screen_width() * screen_height()`. Read
     /// them from the current WASM memory buffer when the overlay is visible.
     pub fn shader_overlay_pixels(&self) -> *const u8 {
-        self.xbrz_frame.overlay.rgba.as_ptr()
+        self.upscaler_input.overlay.rgba.as_ptr()
     }
 
     /// Whether `shader_overlay_pixels()` contains visible overlay pixels.
     pub fn shader_overlay_visible(&self) -> bool {
-        self.xbrz_overlay
+        self.upscaler_overlay
     }
 
     /// Emulated instructions per millisecond, as the speed setting or the
@@ -1154,6 +1181,11 @@ impl Machine {
         if self.shaders { self.settings.shader } else { Shader::None }
     }
 
+    /// The upscaler the picture is drawn with.
+    fn shown_upscaler(&self) -> Upscaler {
+        if self.shaders { self.settings.upscaler } else { Upscaler::None }
+    }
+
     /// Show the settings window, if it is open, the drives as they are now,
     /// and what happened to them.
     fn drives_changed(&mut self, message: &str) {
@@ -1172,7 +1204,7 @@ impl Machine {
             // Blinking characters keep the cursor's time.
             self.cpu.bus.vga.set_blink(self.cursor_visible);
         }
-        let xbrz = self.shown_shader() == Shader::Xbrz;
+        let upscales = self.shown_upscaler() != Upscaler::None;
         let bus = &mut self.cpu.bus;
         // The CRTC picks up the Start Address the program flipped to at the
         // vertical retraces that passed.
@@ -1188,7 +1220,7 @@ impl Machine {
         } else {
             0..0
         };
-        self.screen.track_overlays(xbrz);
+        self.screen.track_overlays(upscales);
         let overlay_rows = if self.ui.is_open() || self.ui.overlay_shown() || !self.osd.is_empty() {
             0..height as usize
         } else {
@@ -1236,19 +1268,19 @@ impl Machine {
             )
             .unwrap_or(0..0)
         };
-        let shader_changed = if xbrz {
-            let (visible, shader_changed, _) = self.xbrz_frame.prepare_rows(
+        let shader_changed = if upscales {
+            let (visible, shader_changed, _) = self.upscaler_input.prepare_rows(
                 &self.screen,
                 Some(&self.picture),
                 self.settings.monochrome,
                 base_rows,
                 candidates,
             );
-            self.xbrz_overlay = visible;
+            self.upscaler_overlay = visible;
             shader_changed
         } else {
-            self.xbrz_frame.invalidate();
-            self.xbrz_overlay = false;
+            self.upscaler_input.invalidate();
+            self.upscaler_overlay = false;
             false
         };
         if same_size && screen_rows.is_empty() && self.composed {
@@ -1392,6 +1424,7 @@ impl PageHost<'_> {
             id: id.to_string(),
             name: prepared.name,
             base,
+            below: prepared.base,
             saved,
             replaced: Vec::new(),
             programs_before,
@@ -1423,8 +1456,12 @@ impl Host for PageHost<'_> {
     /// `monochrome` say (see `Machine::aspect`).
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let old = std::mem::replace(self.settings, new.clone());
-        if new.shader != old.shader && new.shader != Shader::None && !self.shaders {
-            return Err("CRT shaders need WebGL 2, which this browser doesn't have".to_string());
+        // Turning one of the two off needs no WebGL 2, whatever the other is.
+        let wanted = new.upscaler != old.upscaler && new.upscaler != Upscaler::None
+            || new.shader != old.shader && new.shader != Shader::None;
+        if wanted && !self.shaders {
+            return Err("CRT shaders and upscalers need WebGL 2, which this browser doesn't have"
+                .to_string());
         }
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
@@ -1445,6 +1482,13 @@ impl Host for PageHost<'_> {
             self.cpu.core = new.core;
         }
         rust_dos::hardware::apply_win32_depth(self.cpu, new, &old);
+        // The version, language and desktop size the settings window's
+        // rows pick, which the built-in Windows takes when the next
+        // program starts and none runs (`win32::version::start`,
+        // `nls::start`), as `apply_running` sets them for the other hosts.
+        self.cpu.bus.win32.version = new.win32_version;
+        self.cpu.bus.win32.locale = new.win32_locale;
+        self.cpu.bus.win32.desktop = new.win32_desktop();
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.
@@ -1504,10 +1548,11 @@ impl Host for PageHost<'_> {
     /// to keep (`take_saved_config`), or while a game plays, what changed
     /// into its profile's (`take_saved_games`). Its drives are in the
     /// page's hands.
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         if let Some(game) = self.game.as_mut() {
             let text = self.games.get(&game.id).cloned().unwrap_or_default();
-            self.games.insert(game.id.clone(), config::update_text(&text, &game.saved, settings, &[], None));
+            let text = config::update_profile(&text, &game.saved, settings, inherit, None);
+            self.games.insert(game.id.clone(), text);
             game.saved = settings.clone();
             self.requests.games = true;
             return Ok(());
@@ -1557,6 +1602,11 @@ impl Host for PageHost<'_> {
 
     fn active_game(&self) -> Option<String> {
         self.game.as_ref().map(|g| g.id.clone())
+    }
+
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        Some(game.layer(self.games.get(&game.id)?))
     }
 
     fn program_running(&self) -> bool {
@@ -1712,6 +1762,8 @@ impl Host for PageHost<'_> {
 /// layout.
 fn ui_key(key: &str, ctrl: bool, shift: bool) -> Option<UiKey> {
     Some(match key {
+        "ArrowLeft" | "PageUp" if ctrl => UiKey::PrevPage,
+        "ArrowRight" | "PageDown" if ctrl => UiKey::NextPage,
         "ArrowUp" => UiKey::Up,
         "ArrowDown" => UiKey::Down,
         "ArrowLeft" => UiKey::Left,
@@ -1845,7 +1897,7 @@ mod tests {
 
     #[test]
     fn persistent_composition_matches_full_after_dirty_rows_and_mode_changes() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
         m.set_shaders_available(true);
         for step in 0..40 {
             if step % 10 == 0 {
@@ -1861,11 +1913,13 @@ mod tests {
             m.cursor_visible = step % 2 == 0;
             m.last_blink = Instant::now();
             m.settings.monochrome = Monochrome::ALL[step / 4 % 4];
-            m.settings.shader = if step % 7 == 0 {
-                Shader::None
+            m.settings.upscaler = if step % 7 == 0 {
+                Upscaler::None
             } else {
-                Shader::Xbrz
+                Upscaler::Xbrz
             };
+            // A CRT look over the upscaler takes the same input.
+            m.settings.shader = if step % 5 == 0 { Shader::Crt } else { Shader::None };
             if step % 3 == 0 {
                 m.osd.show("Composition test");
             } else {
@@ -1879,8 +1933,8 @@ mod tests {
             m.ui.draw_overlay(&mut expected);
             m.osd.draw(&mut expected);
             assert_picture(&m.screen, &expected, &format!("step {step} screen"));
-            if m.shown_shader() == Shader::Xbrz {
-                let mut reference = shader::XbrzFrame::default();
+            if m.shown_upscaler() == Upscaler::Xbrz {
+                let mut reference = shader::UpscalerInput::default();
                 reference.prepare(
                     &m.screen,
                     Some(&m.picture),
@@ -1888,23 +1942,23 @@ mod tests {
                     0..m.screen.height as usize,
                 );
                 assert_picture(
-                    &m.xbrz_frame.source,
+                    &m.upscaler_input.source,
                     &reference.source,
                     &format!("step {step} source"),
                 );
                 assert_picture(
-                    &m.xbrz_frame.overlay,
+                    &m.upscaler_input.overlay,
                     &reference.overlay,
                     &format!("step {step} overlay"),
                 );
                 assert_eq!(
                     m.shader_damage_count() as usize,
-                    m.xbrz_frame.source_damage().rects().len(),
+                    m.upscaler_input.source_damage().rects().len(),
                     "step {step}"
                 );
                 assert_eq!(
                     m.shader_damage(),
-                    m.xbrz_frame.source_damage().rects().as_ptr().cast(),
+                    m.upscaler_input.source_damage().rects().as_ptr().cast(),
                     "step {step}"
                 );
             }
@@ -1912,36 +1966,47 @@ mod tests {
     }
 
     #[test]
+    fn the_page_gets_the_shaders_of_each_upscaler_and_its_passes() {
+        for name in ["xbrz", "2xsai", "xbrz-corners", "xbrz-resolve", "xbrz-display",
+            "2xsai-resolve", "2xsai-display", "none", "crt", "crt-upscaled"] {
+            assert_eq!(shader_program(name).len(), 2, "{name}");
+        }
+        for name in ["2xsai-corners", "none-resolve", "xbrz-other", "hq2x", "none-upscaled"] {
+            assert!(shader_program(name).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
     fn immediate_shader_refresh_prepares_a_new_video_mode() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.refresh_picture();
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
-        m.settings.shader = Shader::None;
+        m.settings.upscaler = Upscaler::None;
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x12);
         m.refresh_picture();
-        m.settings.shader = Shader::Xbrz;
+        m.settings.upscaler = Upscaler::Xbrz;
         m.refresh_picture();
         assert_eq!((m.shader_width(), m.shader_height()), (640, 480));
-        assert!(m.xbrz_frame.source.rgba == m.picture.rgba);
+        assert!(m.upscaler_input.source.rgba == m.picture.rgba);
     }
 
     #[test]
     fn xbrz_resumes_with_changed_overlay_at_identical_coverage() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.osd.show("OLD");
         m.render();
         let revision = m.shader_revision();
-        let previous = m.xbrz_frame.overlay.rgba.clone();
-        m.settings.shader = Shader::None;
+        let previous = m.upscaler_input.overlay.rgba.clone();
+        m.settings.upscaler = Upscaler::None;
         m.osd.show("NEW");
         m.render();
-        m.settings.shader = Shader::Xbrz;
+        m.settings.upscaler = Upscaler::Xbrz;
         m.render();
-        let mut expected = shader::XbrzFrame::default();
+        let mut expected = shader::UpscalerInput::default();
         // Resuming must recover coverage even when RGBA is unchanged.
         assert!(m.screen.rgba == m.next.rgba);
         expected.prepare(
@@ -1951,19 +2016,37 @@ mod tests {
             0..m.screen.height as usize,
         );
         assert_ne!(expected.overlay.rgba, previous);
-        assert_picture(&m.xbrz_frame.overlay, &expected.overlay, "resumed overlay");
+        assert_picture(&m.upscaler_input.overlay, &expected.overlay, "resumed overlay");
         assert_eq!(m.shader_revision(), revision);
+    }
+
+    /// An error for the CRT look that stays would end `apply` before the
+    /// speed of a game whose profile turns the upscaler off.
+    #[test]
+    fn turning_the_upscaler_off_without_webgl_applies_the_rest() {
+        let text = "[emulator]\nupscaler=xbrz\nshader=crt\ncycles=3000\n";
+        let mut m = Machine::new(text, "");
+        m.set_shaders_available(false);
+        let off = Settings {
+            upscaler: Upscaler::None,
+            cycles: CpuSpeed::Fixed(9000),
+            ..m.settings.clone()
+        };
+        m.with_ui(|_, host| host.apply(&off)).unwrap();
+        assert_eq!(m.cpu.bus.clock.cycles_per_ms(), 9000);
+        let on = Settings { upscaler: Upscaler::Xbrz, ..off };
+        assert!(m.with_ui(|_, host| host.apply(&on)).is_err());
     }
 
     #[test]
     fn xbrz_exposes_native_monochrome_input_and_separate_overlays() {
-        let mut m = Machine::new("[emulator]\nshader=xbrz\nmonochrome=amber\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\nmonochrome=amber\n", "");
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.render();
         assert_eq!((m.screen_width(), m.screen_height()), (640, 400));
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
-        let mut expected = shader::XbrzFrame::default();
+        let mut expected = shader::UpscalerInput::default();
         let overlay = expected
             .prepare(
                 &m.screen,
@@ -1972,8 +2055,8 @@ mod tests {
                 0..m.screen.height as usize,
             )
             .0;
-        assert_eq!(m.xbrz_frame.source, expected.source);
-        assert_eq!(m.shader_pixels(), m.xbrz_frame.source.rgba.as_ptr());
+        assert_eq!(m.upscaler_input.source, expected.source);
+        assert_eq!(m.shader_pixels(), m.upscaler_input.source.rgba.as_ptr());
         assert_eq!(m.shader_overlay_visible(), overlay);
         let source_revision = m.shader_revision();
         let overlay_revision = m.shader_overlay_revision();
@@ -1982,15 +2065,19 @@ mod tests {
         assert!(m.shader_overlay_visible());
         assert_eq!(m.shader_revision(), source_revision);
         assert_ne!(m.shader_overlay_revision(), overlay_revision);
-        assert_eq!(m.shader_overlay_pixels(), m.xbrz_frame.overlay.rgba.as_ptr());
+        assert_eq!(m.shader_overlay_pixels(), m.upscaler_input.overlay.rgba.as_ptr());
         assert_eq!((m.shader_width(), m.shader_height()), (320, 200));
         m.osd = Osd::new();
         m.render();
-        assert_eq!(m.xbrz_frame.source, expected.source);
+        assert_eq!(m.upscaler_input.source, expected.source);
         assert_eq!(m.shader_overlay_visible(), overlay);
         assert_eq!(m.shader_revision(), source_revision);
+        assert_eq!((m.upscaler().as_str(), m.shader().as_str()), ("xbrz", "none"));
+        m.settings.shader = Shader::Crt;
         m.set_shaders_available(false);
-        assert_eq!(m.shader(), "none");
+        assert_eq!((m.upscaler().as_str(), m.shader().as_str()), ("none", "none"));
+        assert!(m.warnings.iter().any(|w| w.starts_with("shader=crt needs WebGL 2")));
+        assert!(m.warnings.iter().any(|w| w.starts_with("upscaler=xbrz needs WebGL 2")));
         assert_eq!(m.screen_pixels(), m.screen.rgba.as_ptr());
     }
 

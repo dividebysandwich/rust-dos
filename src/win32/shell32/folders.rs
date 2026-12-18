@@ -205,6 +205,23 @@ pub fn path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     Some(path)
 }
 
+/// The path of the special folder `csidl` as `path` finds it, read
+/// without making the folder or the registry's value; None for folders
+/// that aren't on disk or aren't known.
+pub fn found_path(cpu: &Cpu, csidl: u32) -> Option<String> {
+    let (value, default) = match folder(csidl)? {
+        Folder::Desktop => (Some("Desktop"), "C:\\WINDOWS\\Desktop"),
+        Folder::Disk(value, default) => (value, default),
+        Folder::Virtual(_) => return None,
+    };
+    let found = value.and_then(|value| registry::user_text(cpu, SHELL_FOLDERS, value));
+    Some(
+        found
+            .filter(|path| !path.is_empty())
+            .unwrap_or_else(|| default.to_string()),
+    )
+}
+
 /// The Start Menu's Programs, where the registry says, read without
 /// making the folder or the registry's value as `path` does: for showing
 /// what is in it while no program runs.

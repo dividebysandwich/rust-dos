@@ -32,6 +32,27 @@
      "mode"
     ]
    }
+  },
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "activity.frames_drawn"
+    ],
+    "/api/win32/ddraw": [
+     "copies.made",
+     "copies.bytes",
+     "copies.palettes",
+     "binds.all"
+    ]
+   }
   }
  },
  "stops": [

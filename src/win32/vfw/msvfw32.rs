@@ -319,7 +319,7 @@ const ICERR_BADHANDLE: u32 = -8i32 as u32;
 /// at its next call, where 0 tells it that no codec does the job.
 /// Rent-A-Hero opens `vidc`/`IV50` to see that Indeo 5 is there before
 /// it starts, and stops when it isn't.
-fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, mode] = args else {
         unreachable!()
     };
@@ -336,7 +336,7 @@ fn ic_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// A new handle to the codec `fourcc` (in capitals), with no decoder
 /// yet.
-fn open(cpu: &mut Cpu, fourcc: u32) -> u32 {
+pub(crate) fn open(cpu: &mut Cpu, fourcc: u32) -> u32 {
     let vfw = &mut crate::win32::process(cpu).vfw;
     let slot = super::free_slot(&mut vfw.codecs);
     vfw.codecs[slot] = Some(fourcc);
@@ -694,7 +694,7 @@ fn decompress_query(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 
 /// here compresses or draws. Biosys finds the decoder of its Microsoft
 /// Video 1 films so, and Outlaw Racers that of its Cinepak ones, and
 /// both stop or show nothing when there is none.
-fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, input, output, mode] = args else {
         unreachable!()
     };
@@ -1576,9 +1576,9 @@ fn make_nearest_table(colours: &[[u8; 3]]) -> Vec<u8> {
 
 /// DrawDibDraw's flags.
 const DDF_UPDATE: u32 = 0x0002;
-const DDF_SAME_HDC: u32 = 0x0004;
 const DDF_SAME_DRAW: u32 = 0x0008;
 const DDF_DONTDRAW: u32 = 0x0010;
+const DDF_BUFFER: u32 = 0x0040;
 const DDF_BACKGROUNDPAL: u32 = 0x0200;
 
 const BI_RGB: u32 = 0;
@@ -1592,6 +1592,8 @@ const DIB_RGB_COLORS: u32 = 0;
 /// DrawDibProfileDisplay's PD_CAN_DRAW_DIB and PD_CAN_STRETCHDIB.
 const PD_CAN_DRAW_DIB: u32 = 0x0001;
 const PD_CAN_STRETCHDIB: u32 = 0x0002;
+
+const DRAW_RECTS_SAVED: u16 = 195;
 
 /// A DrawDib handle's state.
 #[derive(Clone, Debug, Default)]
@@ -1608,7 +1610,8 @@ pub struct DrawDib {
     /// Whether the decoder has a picture `buffer` doesn't have yet.
     dirty: bool,
     /// The last DrawDibDraw's source: its header and bits, which
-    /// DDF_UPDATE of an uncompressed DIB draws again.
+    /// DDF_UPDATE of an uncompressed DIB draws again. An unbuffered
+    /// 8-bit draw on a palette display retains only its header.
     last: (u32, u32),
     codec: Codec,
     /// Whether the compressed source has more than 8 bits a pixel, so
@@ -1618,6 +1621,9 @@ pub struct DrawDib {
     /// The palette of a Cinepak picture's 8-bit colours, made when it is
     /// first drawn on a display of 256 colours (`draw_cinepak_8`).
     palette: u32,
+    /// The last non-DDF_UPDATE draw's resolved `([dxd, dyd], [xs, ys, dxs, dys])`,
+    /// replayed by `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
+    last_rects: crate::savestate::Since<DRAW_RECTS_SAVED, Option<([u32; 2], [u32; 4])>>,
 }
 
 crate::state_fields!(DrawDib {
@@ -1627,7 +1633,8 @@ crate::state_fields!(DrawDib {
     height,
     buffer,
     dirty,
-    last
+    last,
+    last_rects
 } skip {
     codec,
     deep,
@@ -1846,7 +1853,10 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let d = dd(cpu, slot);
-    let same = flags & (DDF_SAME_HDC | DDF_SAME_DRAW) != 0 && d.hdc == hdc;
+    // DDF_SAME_DRAW skips setup and keeps cached dimensions, whereas
+    // DDF_SAME_HDC alone still re-runs setup for a new DIB size
+    // (fixtures/probe-drawdib-ysrc).
+    let same = flags & DDF_SAME_DRAW != 0 && d.hdc == hdc;
     let set_up = d.buffer != 0 || (d.compression == BI_RGB && d.width != 0);
     if (!same || !set_up) && flags & DDF_UPDATE == 0 && !begin(cpu, slot, hdc, info) {
         return Some(0);
@@ -1857,18 +1867,8 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let d = dd(cpu, slot);
     let (width, height) = (d.width, d.height);
-    // -1 for a size is the source's own.
-    let (dxs, dys) = if dxs == u32::MAX {
-        (width, height)
-    } else {
-        (dxs, dys)
-    };
-    let (dxd, dyd) = if dxd == u32::MAX {
-        (dxs, dys)
-    } else {
-        (dxd, dyd)
-    };
-    let (src_info, src_bits, deep) = if d.buffer != 0 {
+    let compressed = d.buffer != 0;
+    let (src_info, src_bits, deep, hdr_size) = if compressed {
         if flags & DDF_UPDATE == 0 && bits != 0 {
             decode(cpu, slot, info, bits);
         }
@@ -1877,16 +1877,57 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             write_picture(cpu, slot);
         }
         let d = dd(cpu, slot);
-        (d.buffer, d.buffer + HEADER, d.deep)
+        (d.buffer, d.buffer + HEADER, d.deep, (width, height))
     } else {
-        if flags & DDF_UPDATE == 0 {
-            d.last = (info, bits);
+        let updating = flags & DDF_UPDATE != 0;
+        let (at, bits) = if updating { d.last } else { (info, bits) };
+        let hdr = read_info(cpu, at);
+        let indexed = hdr.as_ref().is_some_and(|i| i.bit_count == 8)
+            && crate::win32::gdi32::palette::palette_device(cpu);
+        if updating && indexed && bits == 0 {
+            return Some(0);
         }
-        let (at, bits) = d.last;
-        let deep = read_info(cpu, at).is_some_and(|i| i.bit_count > 8);
-        (at, bits, deep)
+        if !updating {
+            // The UPDATE call cannot enable buffering retroactively.
+            dd(cpu, slot).last = if indexed && flags & DDF_BUFFER == 0 {
+                (at, 0)
+            } else {
+                (at, bits)
+            };
+        }
+        let deep = hdr.as_ref().is_some_and(|i| i.bit_count > 8);
+        let hdr_size = hdr.map_or((width, height), |i| {
+            (i.width.unsigned_abs(), i.height.unsigned_abs())
+        });
+        (at, bits, deep, hdr_size)
     };
-    if flags & DDF_DONTDRAW != 0 || src_bits == 0 {
+    let ([dxd, dyd], [xs, ys, dxs, dys]) = if flags & DDF_UPDATE != 0
+        && let Some((dst, src)) = *dd(cpu, slot).last_rects
+    {
+        // On Windows 98 SE, DDF_UPDATE draws at the caller's (xd, yd) with
+        // the previous draw's destination/source sizes; uncompressed DIBs
+        // also replay the previous (xs, ys), while compressed streams use
+        // the DDF_UPDATE call's (xs, ys) (fixtures/probe-drawdib-ysrc).
+        let src = if compressed {
+            [xs, ys, src[2], src[3]]
+        } else {
+            src
+        };
+        (dst, src)
+    } else {
+        // Each -1 source axis uses the current DIB's size on that axis.
+        // Each -1 destination axis uses the resolved source size.
+        let dxs = if dxs == u32::MAX { hdr_size.0 } else { dxs };
+        let dys = if dys == u32::MAX { hdr_size.1 } else { dys };
+        let dxd = if dxd == u32::MAX { dxs } else { dxd };
+        let dyd = if dyd == u32::MAX { dys } else { dyd };
+        let rects = ([dxd, dyd], [xs, ys, dxs, dys]);
+        if flags & DDF_UPDATE == 0 {
+            *dd(cpu, slot).last_rects = Some(rects);
+        }
+        rects
+    };
+    if (compressed && flags & DDF_DONTDRAW != 0) || src_bits == 0 {
         return Some(1);
     }
     let src_rect = (xs as i32, ys as i32, dxs as i32, dys as i32);
@@ -1899,6 +1940,11 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // the halftone palette. DrawDib asks the display, as GetDeviceCaps
     // tells every DC the display's depth.
     let halftone = deep && crate::win32::gdi32::palette::palette_device(cpu);
+    // DrawDibDraw measures ySrc from the top of the picture, while
+    // StretchDIBits measures it from the bottom (fixtures/probe-drawdib-ysrc).
+    let y_src = (height as i32)
+        .wrapping_sub(ys as i32)
+        .wrapping_sub(dys as i32) as u32;
     let drawn = bitmap::stretch_dib(
         cpu,
         &[
@@ -1908,7 +1954,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             dxd,
             dyd,
             xs,
-            ys,
+            y_src,
             dxs,
             dys,
             src_bits,
@@ -1926,7 +1972,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// palette, at twice the size when the whole picture is drawn at twice
 /// its size, and stretched to the destination `dst` (x, y, width,
 /// height) from the source rectangle `src` (x and y from the picture's
-/// bottom left). The codec's palette is selected into the DC and
+/// top left). The codec's palette is selected into the DC and
 /// realized for the drawing, so the pixels keep their indexes, which on
 /// Windows land on the same entries of the system palette. It is
 /// realized as a foreground palette unless `background`
@@ -1957,8 +2003,7 @@ fn draw_cinepak_8(
     if pw <= 0 || ph <= 0 || dxs <= 0 || dys <= 0 {
         return false;
     }
-    let top = h - ys - dys;
-    let from = (xs, top, xs + dxs, top + dys);
+    let from = (xs, ys, xs + dxs, ys + dys);
     let zoom = if from == (0, 0, w, h) && (pw, ph) == (2 * w, 2 * h) {
         2
     } else {
