@@ -6,4 +6,4 @@
 i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
     -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
     -Wl,--major-os-version,4,--minor-os-version,0 \
-    -o EMFPRB.EXE emfprb.c -lkernel32 -luser32 -lgdi32
+    -o EMFPRB.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32

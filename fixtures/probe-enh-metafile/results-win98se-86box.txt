@@ -9,7 +9,7 @@ header size 100: 88 err 0 touched 88
 header size 104: 88 err 0 touched 88
 header size 108: 88 err 0 touched 88
 header size 200: 88 err 0 touched 88
-header no buffer: 0 err 0
+header no buffer: 88 err 0
 header: nSize 100 nBytes 168 records 5 handles 4 micrometers -858993460,-858993460 frame 5000,5000
 bits size: 168 err 0
 bits 64: 0 err 87 first CC last CC
@@ -30,7 +30,7 @@ set whole: 1 err 0 size 168
 set 16 bytes more: 1 err 0 size 168
 set 4 bytes less: 0 err 87 size 0
 set the header only: 0 err 87 size 0
-set 50 bytes: 0 err 87 size 0
+set 50 bytes: 0 err 0 size 0
 set none: 0 err 87 size 0
 set bad signature: 1 err 0 size 168
 set bad type: 1 err 0 size 168
@@ -317,6 +317,39 @@ STROKEPATH of the program's closed path: 1 err 0 box 10,10-60,60 n 150 hash CACE
   GetPath after it: 3 err 0
 MOVETOEX and LINETO while the program's path is open: 1 err 0 nothing
   EndPath 1, GetPath 2 err 0
+SetDIBitsToDevice bottom-up, all: 1 err 0, rows 18-25 FFFFFF FFFFFF 000000 FF0000 00FF00 0000FF FFFFFF FFFFFF
+SetDIBitsToDevice bottom-up, rows 0-1: 1 err 0, rows 18-25 FFFFFF FFFFFF 00FF00 0000FF FFFFFF FFFFFF FFFFFF FFFFFF
+SetDIBitsToDevice bottom-up, rows 2-3: 1 err 0, rows 18-25 FFFFFF FFFFFF 000000 FF0000 FFFFFF FFFFFF FFFFFF FFFFFF
+SetDIBitsToDevice bottom-up, band 1-2: 1 err 0, rows 18-25 FFFFFF FFFFFF FF0000 00FF00 FFFFFF FFFFFF FFFFFF FFFFFF
+SetDIBitsToDevice bottom-up, band 1-2, row 1: 1 err 0, rows 18-25 FFFFFF FFFFFF 00FF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+SetDIBitsToDevice top-down, all: 1 err 0, rows 18-25 FFFFFF FFFFFF 000000 FF0000 00FF00 0000FF FFFFFF FFFFFF
+SetDIBitsToDevice top-down, rows 0-1: 1 err 0, rows 18-25 FFFFFF FFFFFF 00FF00 0000FF FFFFFF FFFFFF FFFFFF FFFFFF
+SetDIBitsToDevice top-down, rows 2-3: 1 err 0, rows 18-25 FFFFFF FFFFFF 000000 FF0000 FFFFFF FFFFFF FFFFFF FFFFFF
+SetDIBitsToDevice top-down, band 1-2: 1 err 0, rows 18-25 FFFFFF FFFFFF FF0000 00FF00 FFFFFF FFFFFF FFFFFF FFFFFF
+SetDIBitsToDevice top-down, band 1-2, row 1: 1 err 0, rows 18-25 FFFFFF FFFFFF 00FF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, all: 4 err 0, rows 18-25 FFFFFF FFFFFF 0000FF 00FF00 FF0000 000000 FFFFFF FFFFFF
+API StretchDIBits top-down, all: 4 err 0, rows 18-25 FFFFFF FFFFFF 0000FF 00FF00 FF0000 000000 FFFFFF FFFFFF
+STRETCHDIBITS top-down, all: 1 err 0, rows 18-25 FFFFFF FFFFFF 0000FF 00FF00 FF0000 000000 FFFFFF FFFFFF
+STRETCHBLT top-down, all: 1 err 87, rows 18-25 FFFFFF FFFFFF 0000FF 00FF00 FF0000 000000 FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, rows 0-1: 2 err 0, rows 18-25 FFFFFF FFFFFF FF0000 000000 FFFFFF FFFFFF FFFFFF FFFFFF
+API StretchDIBits top-down, rows 0-1: 2 err 0, rows 18-25 FFFFFF FFFFFF FF0000 000000 FFFFFF FFFFFF FFFFFF FFFFFF
+STRETCHDIBITS top-down, rows 0-1: 1 err 0, rows 18-25 FFFFFF FFFFFF FF0000 000000 FFFFFF FFFFFF FFFFFF FFFFFF
+STRETCHBLT top-down, rows 0-1: 1 err 87, rows 18-25 FFFFFF FFFFFF 0000FF 00FF00 FFFFFF FFFFFF FFFFFF FFFFFF
+STRETCHBLT bottom-up DIB at its size: 1 err 87, rows 18-25 FFFFFF FFFFFF 000000 FF0000 00FF00 0000FF FFFFFF FFFFFF
+STRETCHBLT top-down DIB at its size: 1 err 87, rows 18-25 FFFFFF FFFFFF 0000FF 00FF00 FF0000 000000 FFFFFF FFFFFF
+STRETCHBLT bottom-up DIB at its size, bottom-up target: 1 err 0
+STRETCHBLT top-down DIB at its size, bottom-up target: 1 err 0
+BITBLT bottom-up DIB: 1 err 87, rows 18-25 FFFFFF FFFFFF 000000 FF0000 00FF00 0000FF FFFFFF FFFFFF
+BITBLT top-down DIB: 1 err 87, rows 18-25 FFFFFF FFFFFF 0000FF 00FF00 FF0000 000000 FFFFFF FFFFFF
+BITBLT bottom-up DIB, bottom-up target: 1 err 0
+BITBLT top-down DIB, bottom-up target: 1 err 0
+picture of a metafile: 5000 by 5000
+Render all, y up: 0 err 0 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+Render all, y down: 0 err 0 box 10,49-50,89 n 1681 hash 904A8F9D at30 FFFFFF mid 000000
+Render left half, y up: 0 err 0 box 20,10-99,50 n 3280 hash C4E2C1B5 at30 000000 mid 000000
+Render right half, y up: 0 err 0 box 0,10-2,50 n 123 hash AF046290 at30 FFFFFF mid 000000
+Render top half, y up: 0 err 0 box 10,20-50,99 n 3280 hash 1C0C01C5 at30 000000 mid 000000
+Render twice its size, y up: 0 err 0 box 5,5-24,24 n 400 hash 6DA2BB45 at30 FFFFFF mid 000000
 recorded Polygon: record 37: 80000004
 recorded Polygon: record 86: A A 3C 3C 3 A000A A003C 3C000A
 recorded Polygon: record 14: 0 10 14

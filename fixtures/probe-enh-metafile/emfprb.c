@@ -7,7 +7,9 @@
  * points. Writes EMFPRB.TXT in C:\EMFPRB. Built without the C library
  * (build.sh). */
 #include <stdarg.h>
+#define COBJMACROS
 #include <windows.h>
+#include <olectl.h>
 
 void *memset(void *d, int c, unsigned int n)
 {
@@ -1336,6 +1338,235 @@ static void stretch_variant(const char *what, DWORD kind, int mapping, int palet
     DeleteEnhMetaFile(h);
 }
 
+/* The colours down column 10 from row 18 to 25, after a
+ * SETDIBITSTODEVICE record of a 1 by 4 DIB drawn at (10, 20). Its rows
+ * in memory are red, green, blue and black; `top_down` gives its height
+ * as -4, and the record holds `scans` of them from `start` on. */
+static void dib_rows(const char *what, int top_down, DWORD ys, DWORD cy, DWORD start,
+                     DWORD scans)
+{
+    static const DWORD rows[4] = {0x00FF0000, 0x0000FF00, 0x000000FF, 0};
+    HENHMETAFILE h;
+    RECT rc;
+    int ret, y;
+    DWORD err, i;
+    char line[200];
+    begin(0, 0, 100, 100);
+    rec(80, 27, 0, 0, 50, 50, 10, 20, 0, ys, 1, cy, 76, 40, 116, 4 * scans, 0, start,
+        scans, 40, 1, top_down ? -4 : 4, 24 << 16 | 1, 0, 0, 0, 0, 0, 0);
+    emf[at - 29 + 1] += 4 * scans;
+    for (i = 0; i < scans; i++)
+        emf[at++] = rows[start + i];
+    h = made();
+    SetRect(&rc, 0, 0, 100, 100);
+    clear();
+    SetLastError(0);
+    ret = PlayEnhMetaFile(dc, h, &rc);
+    err = GetLastError();
+    GdiFlush();
+    wsprintfA(line, "%s: %d err %lu, rows 18-25", what, ret, err);
+    for (y = 18; y < 26; y++)
+        wsprintfA(line + lstrlenA(line), " %06lX", pixel(10, y));
+    put("%s", line);
+    DeleteEnhMetaFile(h);
+}
+
+/* IPicture's IID, here so that no uuid library is needed. */
+static const GUID picture_iid = {0x7BF80980, 0xBF32, 0x101A,
+                                 {0x8B, 0xBB, 0x00, 0xAA, 0x00, 0x30, 0x0C, 0xAB}};
+
+/* IPicture::Render of a metafile with the square drawn at 10, 10 in a
+ * frame of 100 by 100 pixels, into 0, 0, 100 by 100, from the source
+ * rectangle given in HIMETRIC units. */
+static void render(const char *what, IPicture *pic, LONG xs, LONG ys, LONG cxs, LONG cys)
+{
+    HRESULT hr;
+    clear();
+    hr = IPicture_Render(pic, dc, 0, 0, 100, 100, xs, ys, cxs, cys, 0);
+    drawn(what, (int)hr, 0);
+}
+
+/* Column 10 from row 18 to 25 after a call: its result and colours. */
+static void column(const char *what, int ret, DWORD err)
+{
+    char line[200];
+    int y;
+    GdiFlush();
+    wsprintfA(line, "%s: %d err %lu, rows 18-25", what, ret, err);
+    for (y = 18; y < 26; y++)
+        wsprintfA(line + lstrlenA(line), " %06lX", pixel(10, y));
+    put("%s", line);
+}
+
+/* The same 1 by 4 DIB, top-down, drawn at (10, 20) by GDI's own calls
+ * and by STRETCHDIBITS and STRETCHBLT records, the source rectangle
+ * from row `ys`, `cy` rows. */
+static void top_down_calls(void)
+{
+    static const DWORD rows[4] = {0x00FF0000, 0x0000FF00, 0x000000FF, 0};
+    static const DWORD header[10] = {40, 1, -4, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    const BITMAPINFO *bi = (const BITMAPINFO *)header;
+    HENHMETAFILE h;
+    RECT rc;
+    int ret, k;
+    DWORD err, ys, cy, i;
+    for (k = 0; k < 2; k++) {
+        ys = 0;
+        cy = k ? 2 : 4;
+        clear();
+        SetLastError(0);
+        ret = SetDIBitsToDevice(dc, 10, 20, 1, cy, 0, ys, 0, 4, rows, bi, DIB_RGB_COLORS);
+        column(k ? "API SetDIBitsToDevice top-down, rows 0-1" : "API SetDIBitsToDevice top-down, all",
+               ret, GetLastError());
+        clear();
+        SetLastError(0);
+        ret = StretchDIBits(dc, 10, 20, 1, cy, 0, ys, 1, cy, rows, bi, DIB_RGB_COLORS, SRCCOPY);
+        column(k ? "API StretchDIBits top-down, rows 0-1" : "API StretchDIBits top-down, all", ret,
+               GetLastError());
+        begin(0, 0, 100, 100);
+        rec(81, 18, 0, 0, 50, 50, 10, 20, 0, ys, 1, cy, 80, 40, 120, 16, 0, SRCCOPY, 1, cy);
+        for (i = 0; i < 10; i++)
+            emf[at++] = header[i];
+        for (i = 0; i < 4; i++)
+            emf[at++] = rows[i];
+        emf[at - 34 + 1] += 56;
+        h = made();
+        SetRect(&rc, 0, 0, 100, 100);
+        clear();
+        SetLastError(0);
+        ret = PlayEnhMetaFile(dc, h, &rc);
+        err = GetLastError();
+        column(k ? "STRETCHDIBITS top-down, rows 0-1" : "STRETCHDIBITS top-down, all", ret, err);
+        DeleteEnhMetaFile(h);
+        begin(0, 0, 100, 100);
+        rec(77, 25, 0, 0, 50, 50, 10, 20, 1, cy, SRCCOPY, 0, ys, F1, 0, 0, F1, 0, 0, 0, 0, 108,
+            40, 148, 16, 1, cy);
+        for (i = 0; i < 10; i++)
+            emf[at++] = header[i];
+        for (i = 0; i < 4; i++)
+            emf[at++] = rows[i];
+        emf[at - 41 + 1] += 56;
+        h = made();
+        clear();
+        SetLastError(0);
+        ret = PlayEnhMetaFile(dc, h, &rc);
+        err = GetLastError();
+        column(k ? "STRETCHBLT top-down, rows 0-1" : "STRETCHBLT top-down, all", ret, err);
+        DeleteEnhMetaFile(h);
+    }
+}
+
+/* A 1 by 4 DIB at its size by a BITBLT (76) or STRETCHBLT (77) record,
+ * top-down or not, on the probe's top-down section or a bottom-up one:
+ * the result, the last error and, on the probe's, the colours. */
+static void blit_record(const char *what, DWORD kind, int top_down, int bottom_up_target)
+{
+    static const DWORD rows[4] = {0x00FF0000, 0x0000FF00, 0x000000FF, 0};
+    DWORD header[10] = {40, 1, 4, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    HENHMETAFILE h;
+    HDC target = dc;
+    HBITMAP section = 0, old = 0;
+    BITMAPINFO bi;
+    void *b;
+    RECT rc;
+    int ret;
+    DWORD err, i, words;
+    if (top_down)
+        header[2] = -4;
+    begin(0, 0, 100, 100);
+    if (kind == 76) {
+        rec(76, 23, 0, 0, 50, 50, 10, 20, 1, 4, SRCCOPY, 0, 0, F1, 0, 0, F1, 0, 0, 0, 0, 100, 40,
+            140, 16);
+        words = 25;
+    } else {
+        rec(77, 25, 0, 0, 50, 50, 10, 20, 1, 4, SRCCOPY, 0, 0, F1, 0, 0, F1, 0, 0, 0, 0, 108,
+            40, 148, 16, 1, 4);
+        words = 27;
+    }
+    for (i = 0; i < 10; i++)
+        emf[at++] = header[i];
+    for (i = 0; i < 4; i++)
+        emf[at++] = rows[i];
+    emf[at - words - 14 + 1] += 56;
+    h = made();
+    if (bottom_up_target) {
+        memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = 100;
+        bi.bmiHeader.biHeight = 100;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 24;
+        target = CreateCompatibleDC(0);
+        section = CreateDIBSection(target, &bi, DIB_RGB_COLORS, &b, 0, 0);
+        old = SelectObject(target, section);
+    }
+    SetRect(&rc, 0, 0, 100, 100);
+    clear();
+    SetLastError(0);
+    ret = PlayEnhMetaFile(target, h, &rc);
+    err = GetLastError();
+    if (bottom_up_target) {
+        put("%s: %d err %lu", what, ret, err);
+        SelectObject(target, old);
+        DeleteObject(section);
+        DeleteDC(target);
+    } else {
+        column(what, ret, err);
+    }
+    DeleteEnhMetaFile(h);
+}
+
+/* Rows of a SETDIBITSTODEVICE record's DIB, top-down and banded, and
+ * IPicture::Render of a metafile: from the review of #4241. */
+static void review_tests(void)
+{
+    PICTDESC desc;
+    IPicture *pic = 0;
+    HRESULT hr;
+    OLE_XSIZE_HIMETRIC w = 0;
+    OLE_YSIZE_HIMETRIC ht = 0;
+    dib_rows("SetDIBitsToDevice bottom-up, all", 0, 0, 4, 0, 4);
+    dib_rows("SetDIBitsToDevice bottom-up, rows 0-1", 0, 0, 2, 0, 4);
+    dib_rows("SetDIBitsToDevice bottom-up, rows 2-3", 0, 2, 2, 0, 4);
+    dib_rows("SetDIBitsToDevice bottom-up, band 1-2", 0, 1, 2, 1, 2);
+    dib_rows("SetDIBitsToDevice bottom-up, band 1-2, row 1", 0, 1, 1, 1, 2);
+    dib_rows("SetDIBitsToDevice top-down, all", 1, 0, 4, 0, 4);
+    dib_rows("SetDIBitsToDevice top-down, rows 0-1", 1, 0, 2, 0, 4);
+    dib_rows("SetDIBitsToDevice top-down, rows 2-3", 1, 2, 2, 0, 4);
+    dib_rows("SetDIBitsToDevice top-down, band 1-2", 1, 1, 2, 1, 2);
+    dib_rows("SetDIBitsToDevice top-down, band 1-2, row 1", 1, 1, 1, 1, 2);
+    top_down_calls();
+    blit_record("STRETCHBLT bottom-up DIB at its size", 77, 0, 0);
+    blit_record("STRETCHBLT top-down DIB at its size", 77, 1, 0);
+    blit_record("STRETCHBLT bottom-up DIB at its size, bottom-up target", 77, 0, 1);
+    blit_record("STRETCHBLT top-down DIB at its size, bottom-up target", 77, 1, 1);
+    blit_record("BITBLT bottom-up DIB", 76, 0, 0);
+    blit_record("BITBLT top-down DIB", 76, 1, 0);
+    blit_record("BITBLT bottom-up DIB, bottom-up target", 76, 0, 1);
+    blit_record("BITBLT top-down DIB, bottom-up target", 76, 1, 1);
+    begin(0, 0, 100, 100);
+    square();
+    memset(&desc, 0, sizeof desc);
+    desc.cbSizeofstruct = sizeof desc;
+    desc.picType = PICTYPE_ENHMETAFILE;
+    desc.emf.hemf = made();
+    hr = OleCreatePictureIndirect(&desc, &picture_iid, TRUE, (void **)&pic);
+    if (hr != S_OK || !pic) {
+        put("OleCreatePictureIndirect of a metafile: %08lX", hr);
+        return;
+    }
+    IPicture_get_Width(pic, &w);
+    IPicture_get_Height(pic, &ht);
+    put("picture of a metafile: %ld by %ld", w, ht);
+    render("Render all, y up", pic, 0, ht, w, -ht);
+    render("Render all, y down", pic, 0, 0, w, ht);
+    render("Render left half, y up", pic, 0, ht, w / 2, -ht);
+    render("Render right half, y up", pic, w / 2, ht, w / 2, -ht);
+    render("Render top half, y up", pic, 0, ht, w, -ht / 2);
+    render("Render twice its size, y up", pic, 0, ht, 2 * w, -2 * ht);
+    IPicture_Release(pic);
+}
+
 static void game_tests(void)
 {
     static const WCHAR is[20] = {'I', 'I', 'I', 'I', 'I', 'I', 'I', 'I', 'I', 'I',
@@ -1542,6 +1773,7 @@ void start(void)
     odd_tests();
     game_tests();
     path_and_dx_tests();
+    review_tests();
     /* rust-dos doesn't record enhanced metafiles yet (#4197). */
     if (GetProcAddress(GetModuleHandleA("GDI32.DLL"), "CreateEnhMetaFileA"))
         recorded_tests();
