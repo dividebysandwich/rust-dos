@@ -123,14 +123,13 @@ pub fn get_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     };
     let bytes = dword(&data, 48).unwrap_or(0) as usize;
-    // The metafile has the nBytes of its header, cut from a longer file
-    // and with zeros after a shorter one's bytes: Windows 98 SE took 80
-    // and 5,000 past the end (fixtures/probe-enh-metafile, "file nBytes
-    // 80", "file short by 5000"). How far past it goes wasn't probed
-    // further; the emulator takes up to `PAST_THE_END`. With fewer than
-    // a header's, the file's whole header stays for GetEnhMetaFileHeader
-    // (what Windows 98 SE gives for one wasn't probed), and the
-    // metafile's bytes are its nBytes all the same (`nbytes`).
+    // GetEnhMetaFileBits gives the nBytes of its header (`nbytes`), with
+    // zeros after a shorter file's bytes: Windows 98 SE took 80 and 5,000
+    // past the end (fixtures/probe-enh-metafile, "file nBytes 80", "file
+    // short by 5000"). How far past it goes wasn't probed further; the
+    // emulator takes up to `PAST_THE_END`. A longer file keeps all its
+    // bytes: GetEnhMetaFileHeader gives its 88 bytes and PlayEnhMetaFile
+    // plays all its records ("header of nBytes 80").
     if data.len() < HEADER
         || dword(&data, 0) != Some(EMR_HEADER)
         || dword(&data, 40) != Some(SIGNATURE)
@@ -139,7 +138,7 @@ pub fn get_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(0);
     }
-    data.resize(bytes.max(HEADER), 0);
+    data.resize(bytes.max(data.len()), 0);
     let file = files::full_path(cpu, &name);
     Some(add(cpu, Kind::EnhMetaFile { data, file }))
 }
@@ -239,7 +238,7 @@ pub fn get_enh_meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// How many of a metafile's bytes `data` are its own: its header's
-/// nBytes, which `get_enh_meta_file` keeps a whole header past.
+/// nBytes, past which `get_enh_meta_file` keeps the rest of a file.
 fn nbytes(data: &[u8]) -> usize {
     dword(data, 48).map_or(data.len(), |n| (n as usize).min(data.len()))
 }

@@ -1365,8 +1365,12 @@ fn a_files_metafile_has_the_bytes_its_header_gives() {
         assert_eq!(header[..48], data[..48], "{name}");
         assert_eq!(header[48..52], bytes.to_le_bytes(), "{name}");
         assert_eq!(header[52..], data[52..88], "{name}");
+        // Both play their square, A.EMF's past its nBytes too
+        // (fixtures/probe-enh-metafile, "PlayEnhMetaFile of nBytes 80").
         let rect = m.words(0x200, &FULL.map(|v| v as u32));
-        m.call("PlayEnhMetaFile", &[m.hdc, h, rect]);
+        assert_eq!(m.call("PlayEnhMetaFile", &[m.hdc, h, rect]), 1, "{name}");
+        assert_eq!(m.pixel(30, 30), 0, "{name}");
+        m.clear();
         assert_eq!(m.call("DeleteEnhMetaFile", &[h]), 1);
     }
 }
@@ -1536,4 +1540,38 @@ fn a_monochrome_shrink_in_black_on_white_keeps_black() {
     assert_eq!(m.call("GetBitmapBits", &[dst, 2, out]), 2);
     // Pixel 1 has source pixels 2 and 3, the first of them black.
     assert_eq!(m.cpu.bus.guest_read_8(out) & 0xC0, 0x80);
+}
+
+/// A program's SetViewportExtEx and the other three keep 16 bits of each
+/// value, and a CreateRectRgn past 16 bits is empty
+/// (fixtures/probe-enh-metafile, "SetViewportExtEx 1000000" to "OffsetRgn
+/// by 10").
+#[test]
+fn mapping_calls_and_rect_regions_keep_16_bits() {
+    let mut m = Machine::new("map-16");
+    m.call("SetMapMode", &[m.hdc, 8]);
+    let p = m.at + 0x400;
+    for (set, get) in [
+        ("SetViewportExtEx", "GetViewportExtEx"),
+        ("SetWindowExtEx", "GetWindowExtEx"),
+    ] {
+        assert_eq!(m.call(set, &[m.hdc, 1_000_000, 1_000_000, 0]), 1);
+        m.call(get, &[m.hdc, p]);
+        assert_eq!(m.cpu.bus.guest_read_32(p), 16960, "{set}");
+    }
+    let far = -2_000_000_000i32 as u32;
+    for (set, get) in [
+        ("SetViewportOrgEx", "GetViewportOrgEx"),
+        ("SetWindowOrgEx", "GetWindowOrgEx"),
+    ] {
+        assert_eq!(m.call(set, &[m.hdc, far, 0, 0]), 1);
+        m.call(get, &[m.hdc, p]);
+        assert_eq!(m.cpu.bus.guest_read_32(p), 27648, "{set}");
+    }
+    for left in [0, -40000i32 as u32] {
+        let r = m.call("CreateRectRgn", &[left, 0, 40000, 10]);
+        assert_eq!(m.call("GetRgnBox", &[r, p]), 1);
+        assert_eq!(m.call("OffsetRgn", &[r, 10, 0]), 1);
+        m.call("DeleteObject", &[r]);
+    }
 }

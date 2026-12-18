@@ -1701,6 +1701,37 @@ fn change_point(
     Some(TRUE)
 }
 
+/// The point or extent of a program's SetWindowOrgEx, SetViewportOrgEx,
+/// SetWindowExtEx or SetViewportExtEx call, (hdc, x, y, old), as Windows
+/// 9x's 16-bit GDI keeps it: each value cut to 16 bits, so that 1000000
+/// is 16960 and -2000000000 is 27648, and the call succeeds
+/// (fixtures/probe-enh-metafile, "SetViewportExtEx 1000000" and the
+/// three after it). The emulator's own callers keep 32 bits.
+fn cut_to_16(args: &[u32]) -> [u32; 4] {
+    let cut = |v: u32| v as i16 as i32 as u32;
+    [args[0], cut(args[1]), cut(args[2]), args[3]]
+}
+
+/// SetWindowOrgEx as a program calls it (`cut_to_16`).
+pub fn set_window_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_window_org_ex(cpu, &cut_to_16(args))
+}
+
+/// SetViewportOrgEx as a program calls it (`cut_to_16`).
+pub fn set_viewport_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_viewport_org_ex(cpu, &cut_to_16(args))
+}
+
+/// SetWindowExtEx as a program calls it (`cut_to_16`).
+pub fn set_window_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_window_ext_ex(cpu, &cut_to_16(args))
+}
+
+/// SetViewportExtEx as a program calls it (`cut_to_16`).
+pub fn set_viewport_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_viewport_ext_ex(cpu, &cut_to_16(args))
+}
+
 pub fn set_window_org_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let p = (args[1] as i32, args[2] as i32);
     change_point(cpu, args[0], args[3], |a| {
