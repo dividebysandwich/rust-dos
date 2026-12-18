@@ -175,11 +175,13 @@ The core options are in five groups: *System*, *Video*, *Audio*, *Input*
 and *Advanced*, which has what few games need: the sound cards' ports,
 IRQs and DMA channels, the ToadForce's memory, gamma and identity, and
 the built-in Windows' color depth. A card's options show only while the
-machine has that card, as an option or `rust-dos.conf` sets it: the
-ToadForce's with the ToadForce, the 3dfx OpenGL options with a 3dfx
-card, the Vérité's with the Vérité, the Sound Blaster's and the
-Ultrasound's with those cards, and the built-in Windows' unless it is
-off. A frontend without core options of version 2 shows them all.
+machine has that card, as the layers above give it or an option just
+changed in the menu does: the ToadForce's with the ToadForce, the 3dfx
+OpenGL options with a 3dfx card, the Vérité's with the Vérité, the Sound
+Blaster's and the Ultrasound's with those cards, and the built-in
+Windows' unless it is off. A frontend without core options of version 2,
+or one that can't call the core back to show and hide them, shows them
+all.
 
 A SoundFont (`soundfont=`) and MT-32 ROMs (`mt32roms=`) are set in
 `rust-dos.conf`; relative paths are relative to its folder, so they can be put

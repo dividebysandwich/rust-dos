@@ -855,25 +855,51 @@ impl Cards {
 }
 
 /// The frontend's environment callback, for the display callback, and the
-/// cards of the machine as its settings last were, None before it starts.
+/// cards of the machine as its settings last were, with the options those
+/// settings were made with; None before it starts.
 static ENV: std::sync::Mutex<Option<retro_environment_t>> = std::sync::Mutex::new(None);
-static MACHINE: std::sync::Mutex<Option<Cards>> = std::sync::Mutex::new(None);
+static MACHINE: std::sync::Mutex<Option<(Cards, Values)>> = std::sync::Mutex::new(None);
 /// Each card's option as the menu was last told to show it.
 static SHOWN: std::sync::Mutex<BTreeMap<&'static str, bool>> =
     std::sync::Mutex::new(BTreeMap::new());
 
-/// The machine's settings changed: what the menu shows follows them
-/// where an option leaves the card to rust-dos.conf.
-pub fn machine_changed(settings: &rust_dos::config::Settings) {
-    *MACHINE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Cards::of(settings));
+/// The machine's settings changed: what the menu shows follows them.
+/// `options` are the options they were made with.
+pub fn machine_changed(settings: &rust_dos::config::Settings, options: &Values) {
+    let machine = (Cards::of(settings), options.clone());
+    *MACHINE.lock().unwrap_or_else(|e| e.into_inner()) = Some(machine);
+    // Told now, as the frontend may call back only when an option
+    // changes, not when its menu opens.
+    if !SHOWN.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        update_display();
+    }
+}
+
+/// The cards whose options the menu shows: the machine's, under the
+/// options changed since its settings were made, which it gets once the
+/// frontend's menu closes. An option the settings were made with stays
+/// under what is over it, the content's configuration, a game's profile
+/// or a saved state, which the settings have already. Before the machine
+/// starts, every card under the options.
+fn shown_cards(machine: Option<&(Cards, Values)>, values: &Values) -> Cards {
+    let Some((cards, made_with)) = machine else {
+        return Cards::ALL.with_options(values);
+    };
+    let mut changed = Values::default();
+    for (key, value) in &values.0 {
+        if made_with.get(key) != Some(value.as_str()) {
+            changed.set(key, value);
+        }
+    }
+    cards.with_options(&changed)
 }
 
 /// Tell the frontend which options to show: each card's options only
 /// with that card (`Cards::show`). True if any of them changed.
 fn update_display() -> bool {
     let Some(env) = *ENV.lock().unwrap_or_else(|e| e.into_inner()) else { return false };
-    let machine = (*MACHINE.lock().unwrap_or_else(|e| e.into_inner())).unwrap_or(Cards::ALL);
-    let cards = machine.with_options(&read(env));
+    let machine = MACHINE.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let cards = shown_cards(machine.as_ref(), &read(env));
     let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
     let mut changed = false;
     for def in definitions() {
@@ -906,11 +932,16 @@ fn declare_display(env: retro_environment_t) {
         retro_core_options_update_display_callback { callback: Some(update_display_callback) };
     // SAFETY: the call takes a retro_core_options_update_display_callback,
     // which the frontend copies.
-    unsafe {
+    let taken = unsafe {
         env(
             RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK,
             &callback as *const _ as *mut c_void,
-        );
+        )
+    };
+    // A frontend that never calls back would keep the options hidden as
+    // they are now: it shows them all.
+    if !taken {
+        return;
     }
     SHOWN.lock().unwrap_or_else(|e| e.into_inner()).clear();
     update_display();
@@ -1035,6 +1066,28 @@ mod tests {
         for def in definitions() {
             assert!(Cards::ALL.show(def.key), "{}", def.key);
         }
+    }
+
+    /// An option that a layer over it overrides, such as the content's
+    /// own rust-dos.conf, leaves the machine's card shown; an option
+    /// changed since the settings were made goes over them.
+    #[test]
+    fn only_options_changed_since_go_over_the_machine_s_cards() {
+        use rust_dos::config::Settings;
+        use rust_dos::video::adapter::Adapter;
+        let toadforce = Cards::of(&Settings { machine: Adapter::ToadForce, ..Settings::default() });
+        let mut made_with = Values::default();
+        made_with.set("machine", "svga");
+        let machine = (toadforce, made_with.clone());
+        // The content's rust-dos.conf picked the ToadForce over the option.
+        assert!(shown_cards(Some(&machine), &made_with).show("toadforce_gamma"));
+        // The option changed in the menu picks the card the machine gets.
+        let mut values = made_with.clone();
+        values.set("machine", "svga_verite");
+        let cards = shown_cards(Some(&machine), &values);
+        assert!(!cards.show("toadforce_gamma") && cards.show("verite_risc"));
+        // Before the machine starts, every card under the options.
+        assert!(!shown_cards(None, &made_with).show("toadforce_gamma"));
     }
 
     /// The ports, IRQs and DMA channels, the ToadForce's details and the
