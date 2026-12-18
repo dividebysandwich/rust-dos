@@ -4807,6 +4807,34 @@ fn a_toadforce_lights_vertices_with_the_devices_lights_and_material() {
     assert_eq!(p[40 * 64 + 40], 0);
 }
 
+/// Direct3D 6 lights a vertex that has a normal only while
+/// D3DLIGHTSTATE_MATERIAL names a material. A new device has none: its
+/// vertices keep their diffuse colour, and one without a colour is
+/// white, as on Windows 98 SE's DirectX 6.1
+/// (fixtures/probe-d3d-null-material). Lit with an empty material, they
+/// were black, and Earthworm Jim 3D's rooms with them.
+#[test]
+fn direct3d6_lights_nothing_without_a_material() {
+    let fvf = D3DFVF_XYZ | D3DFVF_NORMAL;
+    let normal = Some([0.0, 0.0, -1.0]);
+    let top_left = [[-1.0, 1.0, 0.5], [0.0, 1.0, 0.5], [-1.0, 0.0, 0.5]];
+    let top_right = [[0.0, 1.0, 0.5], [1.0, 1.0, 0.5], [0.0, 0.0, 0.5]];
+    let green = world_triangle(top_left, normal, Some(GREEN));
+    let scene = Scene {
+        api: Api::D3D6,
+        clear: BLUE,
+        ..toadforce_scene(vec![
+            Step::State(RS_CULLMODE, 1),
+            Step::World(fvf | D3DFVF_DIFFUSE, green, 3),
+            Step::World(fvf, world_triangle(top_right, normal, None), 3),
+        ])
+    };
+    let p = draw_scene("d3d6_no_material", &scene);
+    assert_eq!(p[5 * 64 + 5], 0x07E0, "a vertex's own colour");
+    assert_eq!(p[5 * 64 + 40], 0xFFFF, "white without one");
+    assert_eq!(p[40 * 64 + 40], 0x001F, "the clear's blue");
+}
+
 /// A spot light behind a camera that looks the other way round, at a
 /// small triangle in the middle of its cone.
 fn spot_scene(card: bool) -> Scene {

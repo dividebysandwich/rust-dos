@@ -30,7 +30,7 @@ pub(super) const SAVED: u16 = 202;
 
 /// The W32 save-state version that first saves the values PutProperty
 /// stored (`WebBrowser::properties`).
-pub(super) const PROPERTIES_SAVED: u16 = 206;
+pub(super) const PROPERTIES_SAVED: u16 = 207;
 
 pub(super) static DLL: Dll = Dll {
     name: "SHDOCVW.DLL",
