@@ -3668,7 +3668,8 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 /// A second thread of the program in front activates a window that the
 /// main thread's window owns, and it comes to the foreground; its own
 /// unowned window, made visible, is active in its queue but stays
-/// behind, as on Windows 98 SE (fixtures/probe-thread-msgbox). F1
+/// behind. Windows 98 SE does both in fixtures/probe-thread-msgbox, where
+/// the unowned window is an overlapped one and not a popup. F1
 /// Championship Season 2000's setup opens its last message boxes so,
 /// and they waited for a click instead of Enter.
 #[test]

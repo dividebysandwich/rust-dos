@@ -46,10 +46,15 @@ on the standard machine of `docs/guest-probes.md`.
   the active window of the second thread's queue, while the main
   window keeps the foreground. Enter goes to the main window.
 - When the box closes, the main window has the foreground again.
-- **With another program in front, the result varied.** In one run
-  the box stayed behind it, and Enter went to the other program. In
-  the run in this folder the box came in front. The change leaves
-  this case as it was.
+- **With another program in front, the box came in front** in the run
+  in this folder, and Enter closed it. An earlier version of the probe,
+  whose log isn't kept, left the box behind the other program in the
+  same case, so the result may depend on something the probe doesn't
+  log, such as the time since the last input. The change leaves this
+  case as it was: the box stays behind.
+
+`results-rust-dos-branch.txt` is the change's log, which is Windows 98
+SE's but for the case of another program in front.
 
 In `results-rust-dos-main.txt`, from rust-dos 5a8e47949, every box
 stayed behind the main window, active in its queue, with Enter going
