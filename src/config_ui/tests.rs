@@ -5034,6 +5034,7 @@ fn a_changed_known_good_configuration_can_be_restored_from_the_games_page() {
     // The row goes once the configuration has them.
     assert_eq!(ui.restore_row(), None);
     assert_eq!(ui.row_count(), rows);
+}
 
 /// The Sound page's rare rows fold under its last row, "More settings":
 /// Enter, Right and a click on the selected row show them, Enter and
