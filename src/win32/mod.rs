@@ -119,6 +119,7 @@ mod wing32;
 mod wininet;
 pub(crate) mod winmm;
 mod winspool;
+mod wintrust;
 mod wnaspi32;
 mod wow32;
 mod ws2_32;

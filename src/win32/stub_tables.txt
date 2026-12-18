@@ -6515,6 +6515,9 @@ SetupTermDefaultQueueCallback
 SetupDefaultQueueCallbackA
 SetupInstallFromInfSectionA
 
+DLL WINTRUST.DLL
+WinVerifyTrust
+
 MODULE KERNEL
 CallReturn16
 Thunk16
