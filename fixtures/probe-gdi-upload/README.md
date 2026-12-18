@@ -284,8 +284,19 @@ same at each depth but where it says:
   -28672, 0xFFFE -2, and 0xFFFF 0; 0x8000 sets nothing and returns 0.
 - RLE codes into a monochrome bitmap or a 1-bit DIB section set all
   their rows and return 1. From 0x8000 lines, or from a scan line past
-  0, they set nothing and return 0, but from scan 1 at an 8-bit
-  desktop it returned 1, and from scan 2 it faulted (below).
+  0, they set nothing and return 0, but from scan 1 at an 8-bit desktop
+  it returned 1, and from scan 2 it faulted (below). Of fewer lines than
+  the picture has, they set those lines and return 1 where the rows left
+  out take at most 20 bytes as a monochrome bitmap's rows of 16-bit
+  words: that fits every `lines:` listing of `onebit-` where the whole
+  picture still worked, 14 sizes from 1x1 to 416x158, and `few` of
+  `gaps-` (64x40: 39 lines, into a section too). A limit of 21 to 23
+  bytes would fit too. Below it, `few` set nothing and returned 0 for 1,
+  2, 3 and 20 lines at every depth on both cards, and rust-dos does so,
+  with the last error 87, which wasn't logged there. `onebit-` mostly
+  returned 1 there and set fewer rows than asked, or returned 0 and set
+  one row, and `p-`'s `part_bitmap1_rle8` returned 1: Windows reads
+  memory it shouldn't there (#4632).
 - A bitmap narrower, wider or shorter than the DIB gets nothing, of
   every format into every target.
 - CreateDIBitmap without a DC makes nothing, in Win32 and Win16.
@@ -347,15 +358,17 @@ same at each depth but where it says:
   codes and 4-, 8-, 16-, 24- and 32-bit bits went into 1-bit sections as
   Win32's did, entry for entry, in all eleven tables at 8 and 16 bits
   (`gapst-` of `w16`, whose listings equal `gapst-` of `w32`), and its
-  sizes and DC marks were Win32's (`gaps-pii350-virge-w16-8-partial`). One
-  difference there comes from GDI's cache of DCs: Win16's GetDC(NULL) gave
-  a DC other than the one marked earlier, so it made 8-bit bitmaps where
-  Win32's, given the marked one back, made 1-bit ones. The run then
-  stopped in `few`: Win16's RLE8 codes of one line into a monochrome
-  bitmap returned 1, where Win32's returned 0, and the call with two lines
-  never came back. rust-dos gives Win16 programs Win32's results in both
-  (#4598). A Win16 program has no GetLastError, so the last error it is
-  left with is Win32's alone.
+  sizes and DC marks were Win32's (`gaps-pii350-virge-w16-8-partial`).
+  One difference there comes from GDI's cache of DCs: Win16's
+  GetDC(NULL) gave a DC other than the one marked earlier, so it made
+  8-bit bitmaps where Win32's, given the marked one back, made 1-bit
+  ones. The run then stopped in `few`: Win16's RLE8 codes of one line
+  into a monochrome bitmap returned 1 and set no row, where Win32's
+  returned 0, and the call with two lines never came back. rust-dos
+  gives Win16 programs Win32's results in both: Win16's one result came
+  just before a call that never came back, and Win32's were the same at
+  every depth on both cards (#4598, #4632). A Win16 program has no
+  GetLastError, so the last error it is left with is Win32's alone.
 
 ### The DC
 
