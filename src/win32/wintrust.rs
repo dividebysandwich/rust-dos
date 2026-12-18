@@ -17,7 +17,9 @@
 //! - a file that can't be read: CRYPT_E_FILE_ERROR, with the last error
 //!   ERROR_FILE_NOT_FOUND for one that isn't there, ERROR_PATH_NOT_FOUND
 //!   in a folder that isn't there and ERROR_ACCESS_DENIED for a folder;
-//! - a file choice without a file: ERROR_INVALID_PARAMETER as the result;
+//! - a file choice without a file: ERROR_INVALID_PARAMETER as the result,
+//!   in one run whose log the probe doesn't keep; in the kept run the
+//!   call didn't return;
 //! - an action that isn't one of Windows': TRUST_E_PROVIDER_UNKNOWN.
 //!
 //! A check of a file sets the last error to 0 or to why it couldn't be
@@ -25,8 +27,9 @@
 //! every other action, such as Windows 98 SE's
 //! WIN_SPUB_ACTION_PUBLISHED_SOFTWARE, as an unknown one: those weren't
 //! probed (#4588). With no WINTRUST_DATA or no action, Windows 98 SE's
-//! didn't return to the probe; the built-in one answers
-//! TRUST_E_SUBJECT_FORM_UNKNOWN and TRUST_E_PROVIDER_UNKNOWN.
+//! didn't return to the probe in runs whose logs it doesn't keep; the
+//! built-in one answers TRUST_E_SUBJECT_FORM_UNKNOWN and
+//! TRUST_E_PROVIDER_UNKNOWN.
 //!
 //! The digest is SHA-1 or MD5, whichever the signature names, over the
 //! parts of the file that Authenticode signs: the whole file but for the
@@ -36,14 +39,16 @@
 //! the signature is. The probe changed bytes to check this: a program's
 //! checksum and a cabinet's bytes 4 and 38h leave it trusted, while its PE
 //! header, iCabinet (22h) and bytes appended after the signature give a bad
-//! digest. A changed cbCFHeader moves where the rest of the cabinet starts,
-//! so it fails either way. The content decides whether a file is a program
-//! or a cabinet, not its name, and a DOS program without a PE header is
-//! neither. Only single cabinets with a header reserve of 20 bytes were
-//! checked (#4588). The signature's certificates aren't checked: the
-//! built-in Windows trusts any signature whose digest matches, where
-//! Windows 98 SE also checks the certificates, as the SDK's WinVerifyTrust
-//! page says Authenticode does (#4585).
+//! digest. A changed cbCFHeader (24h) moves where the rest of the cabinet
+//! starts, so it fails whether or not the digest covers it; that it doesn't
+//! rests on the redistributable's signed cabinets, whose digests match only
+//! with it left out. The content decides whether a file is a program or a
+//! cabinet, not its name, and a DOS program without a PE header is neither.
+//! Only single cabinets with a header reserve of 20 bytes were checked
+//! (#4588). The signature's certificates aren't checked: the built-in
+//! Windows trusts any signature whose digest matches, where Windows 98 SE
+//! also checks the certificates, as the SDK's WinVerifyTrust page says
+//! Authenticode does (#4585).
 
 use super::kernel32;
 use super::stubs::{Api, Conv, Dll};
@@ -192,7 +197,9 @@ fn pe_signature(file: &[u8], pe: usize) -> Option<Signed<'_>> {
         0x20B => (optional + 108, optional + 112),
         _ => return None,
     };
-    // NumberOfRvaAndSizes: entry 4 has to be among the directories.
+    // NumberOfRvaAndSizes: entry 4 has to be among the directories. A
+    // program whose count stops before it, or whose optional header
+    // isn't PE32's or PE32+'s, wasn't probed (#4588).
     if u32_at(file, count)? < 5 {
         return None;
     }
