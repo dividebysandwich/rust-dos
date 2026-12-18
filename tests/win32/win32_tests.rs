@@ -7055,7 +7055,7 @@ fn a_dos_program_still_runs_at_the_first_looks() {
 /// yet (bit 0), waits for the program and finds B.TXT (bit 1), and adds
 /// the program's exit code, 5, in the high nibble: 53h. Where the DOS
 /// program ran to its end once it started, the parent found both files
-/// at its first look.
+/// at its first look that found A.TXT.
 #[test]
 fn a_dos_program_takes_turns_with_its_caller() {
     let child = vec![
@@ -7136,11 +7136,11 @@ fn a_dos_program_takes_turns_with_its_caller() {
 
 /// A DOS program that waits for the Win32 program that started it: it
 /// looks for GO.TXT with INT 21h AH=4Eh until it is there and ends with
-/// 2Ah, or after 5 s with 1. The parent makes GO.TXT 1.5 s after CreateProcessA, half a
-/// second after the program started, in a loop of GetTickCount that never
-/// blocks, and waits for the program. On Windows 98 SE the program ends
-/// soon after the file is made (`dosturn.c`, case W). Where the DOS
-/// program ran to its end once it started, it gave up.
+/// 2Ah, or after 5 s with 1. The parent makes GO.TXT 1.5 s after
+/// CreateProcessA, half a second after the program started, in a loop of
+/// GetTickCount that never blocks, and waits for the program. On Windows
+/// 98 SE the program ends soon after the file is made (`dosturn.c`, case
+/// W). Where the DOS program ran to its end once it started, it gave up.
 #[test]
 fn a_dos_program_waits_for_the_program_that_started_it() {
     let child = vec![

@@ -364,16 +364,17 @@ pub fn set_text_mode(cpu: &mut Cpu) {
 }
 
 /// Whether a DOS program has the screen while the Windows threads have
-/// their turn (`dosvm::windows_turn`): the Windows programs' mode sets
-/// wait for its end, which sets the desktop's mode, and DirectDraw's and
-/// Glide's, again (`dosvm::ended`). The adapter is left as it is, and the
-/// set fails.
+/// their turn (`dosvm::windows_turn`): the adapter is left as it is, and
+/// a Windows program's mode set fails. A desktop's mode set is left out,
+/// and the program's end sets the desktop's mode again, or the mode a
+/// DirectDraw or Glide program had when the DOS program started
+/// (`dosvm::ended`).
 fn held_by_dos(cpu: &mut Cpu) -> bool {
     if !super::dosvm::windows_turn(&cpu.bus.win32) {
         return false;
     }
     cpu.bus
-        .log_string("[W32] A DOS program has the screen: the mode is set when it ends");
+        .log_string("[W32] A DOS program has the screen: the Windows program's mode set fails");
     true
 }
 
@@ -1014,11 +1015,13 @@ pub fn colors(cpu: &Cpu) -> Vec<u32> {
 /// through the card's dacAddr and dacData into its lookup table, or in
 /// a ToadForce's `PALETTE`. Where that changes them, the picture shown
 /// changes with them, whatever bytes the next blit to it writes there
-/// (`Activity::recolored`). While a program owns the raw VGA, the DAC
-/// holds its colors and Windows' display driver is off. GDI's palette
-/// goes back in the DAC with the desktop's mode (`set_desktop_mode`).
+/// (`Activity::recolored`). While a program owns the raw VGA, or a DOS
+/// program has the screen in the Windows threads' turn
+/// (`dosvm::windows_turn`), the DAC holds that program's colors and
+/// Windows' display driver is off. GDI's palette goes back in the DAC with
+/// the desktop's mode (`set_desktop_mode`).
 pub fn set_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
-    if cpu.bus.win32.raw_vga_shown() {
+    if cpu.bus.win32.raw_vga_shown() || super::dosvm::windows_turn(&cpu.bus.win32) {
         return;
     }
     let before = self::colors(cpu);

@@ -988,7 +988,7 @@ goes on from the EXEC frame's context as after an interrupt. At the end
 of their turn, or when none of their threads can run, the running
 thread's context or the idle loop's goes in the EXEC frame and the DOS
 program goes on. The DOS program keeps the screen in their turns: the
-desktop's, DirectDraw's and Glide's mode sets wait for its end, GDI
+desktop waits for its end, DirectDraw's and Glide's mode sets fail, GDI
 draws into the desktop's video memory, which text and VGA modes leave
 alone, or into a copy of it while the program shows a VESA mode. When
 the program ends, DOS goes back after the INT 21h, the trap returns to

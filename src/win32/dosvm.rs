@@ -85,11 +85,12 @@
 //! Its memory and files are freed by DOS when it ends, and the screen
 //! is the desktop again, in its mode, with the mouse's range over it
 //! (`ddraw::after_dos_program`). In the Windows threads' turns the DOS
-//! program keeps the screen: the desktop's, DirectDraw's and Glide's mode
-//! sets wait for its end (`windows_turn`), and so do the desktop and the
-//! cursor. GDI draws into the desktop's video memory, which the text and
-//! VGA modes leave alone, or into a copy of it while the program shows a
-//! VESA mode of its own (`screen_copy`). A Win32 program's DOS program
+//! program keeps the screen: the desktop and the cursor wait for its end,
+//! and the adapter's mode sets of DirectDraw, Glide and
+//! ChangeDisplaySettings fail (`windows_turn`). GDI draws into the
+//! desktop's video memory, which the text and VGA modes leave alone, or
+//! into a copy of it while the program shows a VESA mode of its own
+//! (`screen_copy`). A Win32 program's DOS program
 //! takes the foreground as it starts, as its window does on Windows 98
 //! SE, and gives it back as it ends (`user32::input::dos_program_starts`).
 
@@ -219,8 +220,22 @@ impl Machine {
         }
     }
 
-    /// Put the machine back as it was.
+    /// Put the machine back as it was, as the DOS program ends: the mouse
+    /// events that wait for the program's handler are dropped, and a call
+    /// of it that never returned is forgotten.
     fn put_back(self, cpu: &mut Cpu) {
+        self.put(cpu);
+        cpu.bus.mouse.pending_callback_events = 0;
+        crate::mouse::clear_callback_busy(&mut cpu.bus);
+    }
+
+    /// Give a side the machine it had at the end of its last turn. The
+    /// mouse events that wait for a handler, and a call of the handler
+    /// that runs, stay as they are: a click in the Windows threads' turn
+    /// reaches the DOS program's handler in its next turn, and a turn
+    /// that ended inside the handler goes on there, with no second call
+    /// of it begun in the meantime.
+    fn put(self, cpu: &mut Cpu) {
         if let Ok(image) = <[u8; 108]>::try_from(self.fpu.as_slice()) {
             control::load_image(cpu, &image);
         }
@@ -242,8 +257,6 @@ impl Machine {
         }
         let mouse = &mut bus.mouse;
         (mouse.callback_mask, mouse.callback_cs, mouse.callback_ip) = self.mouse;
-        mouse.pending_callback_events = 0;
-        crate::mouse::clear_callback_busy(bus);
         let (strategy, linked) = self.memory;
         cpu.alloc_strategy = strategy;
         super::dos(cpu, |cpu| crate::mcb::link_upper(&mut cpu.bus, linked));
@@ -329,7 +342,7 @@ impl Instance {
         super::dos(cpu, |cpu| cpu.bus.guest_write_bytes(0, &self.vectors));
         cpu.current_psp = self.psp;
         directories::put_back(cpu, self.directories);
-        self.machine.put_back(cpu);
+        self.machine.put(cpu);
     }
 }
 
@@ -371,9 +384,11 @@ pub const DOSVM_TURNS: u16 = 199;
 /// How long the DOS program runs before the Windows threads get the
 /// processor, and how long they then have it, in microseconds. On
 /// Windows 98 SE a thread that never blocks, beside a DOS program that
-/// never does either, ran 20 ms between stops and was stopped for 20 ms,
-/// as medians, and a Sleep(10) took 19.9 ms
-/// (fixtures/probe-dos-child-suspended, `dosturn.c`, cases T, S and U).
+/// never does either, ran a median 20 ms between stops, and was stopped
+/// for a median 20 ms in the first such run and 80 ms in a later one; a
+/// Sleep(10) took a median 19.9 ms (fixtures/probe-dos-child-suspended,
+/// `dosturn.c`, cases T, S and U). The turns here are those medians of
+/// the first run: the scheduler's rule for the longer stops isn't known.
 const DOS_TURN: u64 = 20_000;
 const WINDOWS_TURN: u64 = 20_000;
 
@@ -542,8 +557,9 @@ pub struct State {
 }
 
 /// Whether the Windows threads have their turn while a DOS program runs,
-/// which has the screen: the desktop's, DirectDraw's and Glide's modes
-/// wait for its end (`screen::set_mode_at`, `paint::ensure_desktop`).
+/// which has the screen: the desktop waits for its end
+/// (`paint::ensure_desktop`), and the adapter's mode sets fail
+/// (`screen::set_mode_at`).
 #[inline]
 pub fn windows_turn(win32: &super::Win32) -> bool {
     win32.dosvm.parked.is_some()
@@ -600,7 +616,10 @@ pub fn turn_time(win32: &super::Win32) -> Option<u64> {
 pub fn turn_over(cpu: &mut Cpu, in_program: bool) -> bool {
     let now = cpu.bus.clock.now_micros();
     let dosvm = &cpu.bus.win32.dosvm;
-    if dosvm.running.is_none() {
+    // With no Windows process left, the DOS program has no threads to
+    // take turns with (`resume_after_last_process`).
+    let alone = dosvm.parked.is_none() && cpu.bus.win32.processes.is_empty();
+    if dosvm.running.is_none() || alone {
         *cpu.bus.win32.dosvm.turn_due = 0;
         return false;
     }
@@ -640,6 +659,10 @@ pub fn resume_after_last_process(cpu: &mut Cpu) -> bool {
         return false;
     }
     to_dos(cpu);
+    // No thread is left to take turns with: no turn of the DOS program
+    // ends, as for one that starts after the last process (`start`).
+    *cpu.bus.win32.dosvm.turn_due = 0;
+    cpu.bus.reschedule_timers();
     true
 }
 
@@ -648,11 +671,15 @@ pub fn resume_after_last_process(cpu: &mut Cpu) -> bool {
 /// code above its EXEC, while a CD drive holds a call (`Bus::hold`), in
 /// the handler of a hardware interrupt (the PICs have one in service,
 /// which the Windows threads' interrupts would wait behind), in the
-/// BIOS's code, or in a DPMI client's code at a level other than 3.
+/// BIOS's code, or in a DPMI client's code at a level other than 3. A
+/// BIOS or DOS service that waits for a key runs its trap again until one
+/// comes (`Cpu::hle_retry`, `Cpu::idle`), which goes on in the program's
+/// next turn: a program that waits for input gives the Windows threads
+/// their turns too.
 fn can_pause(cpu: &Cpu) -> bool {
     let frames = &cpu.bus.win32.real_mode;
     let pic = &cpu.bus.pic;
-    let own_code = if cpu.pm() {
+    let own_code = cpu.hle_retry || cpu.idle || if cpu.pm() {
         cpu.cpl == 3
     } else {
         cpu.snapshot().seg[crate::cpu::Seg::CS as usize].selector != ROM_SEG
