@@ -72,7 +72,7 @@ use rust_dos::win32::installed::Request;
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
 use crate::input::{
-    CAPTURED, apply_keyboard_layout, chord_key, pad_snapshot, pad_state, play_remote_pad, release_input, sdl_button_to_index, step_autoinput,
+    CAPTURED, apply_keyboard_layout, chord_key, match_host_input, pad_snapshot, pad_state, play_remote_pad, release_input, sdl_button_to_index, step_autoinput,
     sync_locks, ui_key,
 };
 use crate::main_host::MainHost;
@@ -1148,7 +1148,9 @@ fn main() -> Result<ExitCode, String> {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                                // The keys held stay in `held`: rewinding's
+                                // end gives the machine those the host
+                                // holds then (`match_host_input`).
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));
@@ -1364,6 +1366,9 @@ fn main() -> Result<ExitCode, String> {
                     // The machine goes on from where rewinding got to.
                     if ends(Action::Rewind) && rewinding.take().is_some() {
                         dbg.state_loaded_elsewhere(&cpu, "rewind");
+                        // The state holds the keys held when it was
+                        // saved, which the player may have let go since.
+                        match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                         // The game's achievements wait for their conditions
                         // to be false again.
                         achievements.reset();
@@ -1838,8 +1843,9 @@ fn main() -> Result<ExitCode, String> {
             dbg.host_pad_done(request, result);
         }
 
-        // A save state loaded: the keys held go up, and a video recording
-        // stops, as its time would jump. A strict-match load keeps the keys
+        // A save state loaded: the machine holds the keys the host holds
+        // (`match_host_input`), and a video recording stops, as its time
+        // would jump. A strict-match load keeps the keys
         // and mouse buttons the state was saved with: the keys held before it are
         // forgotten without a key-up reaching the restored machine.
         if std::mem::take(&mut state_loaded) {
@@ -1869,7 +1875,7 @@ fn main() -> Result<ExitCode, String> {
                 // The on-screen keyboard's key likewise.
                 osk.forget_held();
             } else {
-                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 dbg.release_keys(&mut cpu);
             }
             clipboard.stop_paste(&mut cpu);

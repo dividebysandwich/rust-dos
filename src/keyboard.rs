@@ -822,8 +822,17 @@ pub fn drop_unseen_keys(bus: &mut Bus) {
 /// Let go of every key the machine holds, as the host takes the keyboard
 /// away: their break codes, and Shift, Ctrl and Alt up. The locks stay.
 pub fn release_all(bus: &mut Bus) {
+    release_all_but(bus, &[]);
+}
+
+/// `release_all`, but for the keys of `keep` (scan code, extended), which
+/// stay down without a break code. A front end calls it after a state
+/// replaced the machine (a rewind, a state loaded), whose keys are those
+/// held when the state was saved, with the keys the host holds now, and
+/// then presses those the state didn't hold.
+pub fn release_all_but(bus: &mut Bus, keep: &[(u8, bool)]) {
     for id in 0..512 {
-        if bus.kbd.is_held(id) {
+        if bus.kbd.is_held(id) && !keep.iter().any(|&(scan, extended)| key_id(scan, extended) == id) {
             key_event(bus, (id & 0x7F) as u8, id >= 256, false, None);
         }
     }
