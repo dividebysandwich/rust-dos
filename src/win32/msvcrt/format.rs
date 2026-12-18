@@ -588,7 +588,7 @@ pub fn open_scanset(format: &[u16]) -> bool {
         while at(i).is_some_and(|c| {
             c == b'*' as u16
                 || (b'0' as u16..=b'9' as u16).contains(&c)
-                || [b'h', b'l', b'w', b'L', b'I'].map(u16::from).contains(&c)
+                || (*b"hlwLI").map(u16::from).contains(&c)
         }) {
             i += 1;
         }
