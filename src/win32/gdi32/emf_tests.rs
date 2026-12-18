@@ -1998,13 +1998,29 @@ fn a_dib_records_far_edge_keeps_32_bits() {
 
 /// StretchDIBits drawn at another size or mirrored leaves error 87 by
 /// the DIB, the target and the desktop's depth, as on Windows 98 SE on
-/// the S3 ViRGE's desktops of 8, 16 and 24 bits ("API StretchDIBits",
-/// results-win98se-86box.txt and results-depth-win98se-86box.txt),
-/// though the same picture's STRETCHDIBITS record leaves none on a
-/// bottom-up section or a bitmap.
+/// the S3 ViRGE's desktops of 8, 16 and 24 bits and the S3 Trio64's of
+/// 32 ("API StretchDIBits", results-win98se-86box.txt,
+/// results-depth-win98se-86box.txt and results-depth-trio64-win98se-
+/// 86box.txt), though the same picture's STRETCHDIBITS record leaves
+/// none on a bottom-up section or a bitmap.
 #[test]
 fn stretch_di_bits_leaves_error_87_by_the_dib_and_the_target() {
-    let mut m = Machine::new("stretch-87-targets");
+    for bpp in [8, 16, 32] {
+        stretch_di_bits_at_depth(bpp);
+    }
+}
+
+fn stretch_di_bits_at_depth(desktop: u32) {
+    let mut m = Machine::new(&format!("stretch-87-targets-{desktop}"));
+    // A DEVMODE of `desktop` bits a pixel: dmSize, dmFields DM_BITSPERPEL
+    // and dmBitsPerPel.
+    let mut mode = vec![0; 39];
+    mode[9] = 156;
+    mode[10] = 0x4_0000;
+    mode[26] = desktop;
+    let mode = m.words(0x100, &mode);
+    let changed = crate::win32::user32::sysparams::change_display_settings(&mut m.cpu, &[mode, 0]);
+    assert_eq!(changed, Some(0));
     let name = m.words(
         0x200,
         &[u32::from_le_bytes(*b"DISP"), u32::from_le_bytes(*b"LAY\0")],
@@ -2012,9 +2028,10 @@ fn stretch_di_bits_leaves_error_87_by_the_dib_and_the_target() {
     let screen = m.call("CreateDCA", &[name, 0, 0, 0]);
     assert_ne!(screen, 0);
     let depth = m.call("GetDeviceCaps", &[screen, 12]);
+    assert_eq!(depth, desktop);
     // Whether a DIB of `bits` stretched without a mirror into GDI's own
     // targets leaves none.
-    let gdis = |bits: u32| matches!((bits, depth), (8, 8 | 16) | (16, 16));
+    let gdis = |bits: u32| matches!((bits, depth), (8, 8 | 16) | (16, 16) | (32, 32));
     let bottom_up = m.call("CreateCompatibleDC", &[0]);
     let info = m.words(0x300, &[40, 64, 64, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
     let section = m.call(

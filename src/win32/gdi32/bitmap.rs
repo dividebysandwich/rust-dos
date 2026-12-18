@@ -1410,17 +1410,18 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The call does after a DIB drawn at another size or mirrored, the
 /// mapping's turns included ("STRETCHDIBITS under a mapping upside
 /// down"), into any of those and into a bottom-up section or a bitmap.
-/// On the S3 ViRGE's desktops of 8, 16 and 24 bits it doesn't after
-/// these ("API StretchDIBits" in results-win98se-86box.txt at 16 bits
-/// and results-depth-win98se-86box.txt at 8, 16 and 24): a DIB of 8
-/// bits on a desktop of 8 or 16 and one of 16 bits on a desktop of 16,
-/// not mirrored, into a bitmap of the screen's format, the screen or a
-/// window, not a monochrome bitmap; and a bottom-up DIB of 1 bit drawn
-/// at twice or three times its size into a bottom-up section or a
-/// bitmap of the screen's format, and at twice its size into a
-/// monochrome bitmap, but not at four times or at twice one way only.
-/// A desktop of 32 bits, which the S3 ViRGE doesn't offer, goes as the
-/// one of 24, unprobed (#4626).
+/// On the S3 ViRGE's desktops of 8, 16 and 24 bits and the S3 Trio64's
+/// of 32 it doesn't after these ("API StretchDIBits" in
+/// results-win98se-86box.txt at 16 bits, results-depth-win98se-86box.txt
+/// at 8, 16 and 24 and results-depth-trio64-win98se-86box.txt at 32):
+/// a DIB of 8 bits on a desktop of 8 or 16, one of 16 bits on a desktop
+/// of 16 and one of 32 on a desktop of 32, not mirrored, into a bitmap
+/// of the screen's format, the screen or a window, not a monochrome
+/// bitmap; and a bottom-up DIB of 1 bit drawn at twice or three times
+/// its size into a bottom-up section or a bitmap of the screen's
+/// format, and at twice its size into a monochrome bitmap, but not at
+/// four times or at twice one way only. The Trio64's 8- and 16-bit
+/// desktops answer as the ViRGE's.
 pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool) -> (bool, bool, bool) {
     let [hdc, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
     let Some(dc) = gdi(cpu).dc(hdc as u32) else {
@@ -1481,7 +1482,7 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool) -> (bool, bool
         return (reports, true, true);
     };
     let desktop = super::dc::device_depth(cpu);
-    let gdis = own && !mirrored && matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16));
+    let gdis = own && !mirrored && matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16) | (32, 32));
     let times: &[i64] = if mono { &[2] } else { &[2, 3] };
     let grown = times.iter().any(|&k| (dx, dy) == (k * ws, k * hs));
     let doubled = bottom_up && info.bpp == 1 && !info.top_down() && grown && ws > 0 && hs > 0;
