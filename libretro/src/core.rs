@@ -251,6 +251,7 @@ impl Core {
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
 
         let saved_drives = host::mounted_drives(&cpu);
+        options::machine_changed(&settings);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),

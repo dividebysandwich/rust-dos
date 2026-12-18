@@ -171,6 +171,16 @@ Settings come in layers, each over the one before:
    setting to `rust-dos.conf` until it is changed;
 4. the content's own profile or `rust-dos.conf`.
 
+The core options are in five groups: *System*, *Video*, *Audio*, *Input*
+and *Advanced*, which has what few games need: the sound cards' ports,
+IRQs and DMA channels, the ToadForce's memory, gamma and identity, and
+the built-in Windows' color depth. A card's options show only while the
+machine has that card, as an option or `rust-dos.conf` sets it: the
+ToadForce's with the ToadForce, the 3dfx OpenGL options with a 3dfx
+card, the Vérité's with the Vérité, the Sound Blaster's and the
+Ultrasound's with those cards, and the built-in Windows' unless it is
+off. A frontend without core options of version 2 shows them all.
+
 A SoundFont (`soundfont=`) and MT-32 ROMs (`mt32roms=`) are set in
 `rust-dos.conf`; relative paths are relative to its folder, so they can be put
 beside it. The MT-32 also needs munt's library (`libmt32emu`) on the system.
@@ -222,12 +232,12 @@ program's own reads of card memory are read back too, as is everything
 the GPU has before the frontend takes its OpenGL context away.
 
 The core options **ToadForce memory**, **ToadForce gamma** and
-**ToadForce identity** (*Video*) set `toadforce_memory`,
+**ToadForce identity** (*Advanced*) set `toadforce_memory`,
 `toadforce_gamma` and `toadforce_identity`.
 
 ## Sound cards
 
-The core options under *Audio* set the Sound Blaster's port, IRQ, DMA
+The core options under *Advanced* set the Sound Blaster's port, IRQ, DMA
 and high DMA (`sbbase`, `irq`, `dma` and `hdma`) and the Gravis
 Ultrasound's port, IRQ and DMA (`gusbase`, `gusirq` and `gusdma`), for
 a game whose setup only offers other values. A change takes effect when
