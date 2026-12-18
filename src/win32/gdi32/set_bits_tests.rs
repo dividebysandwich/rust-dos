@@ -1595,11 +1595,14 @@ fn more_set_di_bits_errors_are_windows() {
 /// RLE codes and bits of 16, 24 and 32 bits go into 1-bit DIB sections
 /// as Windows 98 SE put them: by the rule of a monochrome bitmap, white
 /// to the section's color nearer white, and 5:6:5 bits by their
-/// column in the source in a BitBlt and a StretchDIBits.
+/// column in the source in a BitBlt and a StretchDIBits, also from a
+/// 16-bit bitmap of the display's format as the Trio64's driver did.
 #[test]
 fn one_bit_sections_take_windows_entries() {
     let mut misses = Vec::new();
+    let mut displays = 0;
     for (depth, log) in GAPS.into_iter().chain(GAPST).chain(GAPSW) {
+        let trio64 = log == GAPS[1].1;
         let (mut cpu, screen) = gaps_machine(depth);
         let memory = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
         let other = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
@@ -1696,11 +1699,11 @@ fn one_bit_sections_take_windows_entries() {
                 ran += 1;
             } else if let Some(rest) = line.strip_prefix("offsets: ")
                 && let Some((way, rest)) = rest.split_once(" bits) from ")
-                // BitBlt from a bitmap of the display's format doesn't
-                // match the ViRGE's listings yet: its 16-bit bitmaps went
-                // into 1 bit as 5:5:5 bits do, where rust-dos makes them
-                // 5:6:5 (#4610).
-                && !way.contains("display")
+                // rust-dos's bitmaps of the display's format are 5:6:5 at
+                // 16 bits, as the Trio64's driver made them. The ViRGE's
+                // went into 1 bit as 5:5:5 bits do, and at 24 bits in a
+                // way no rule tried fits (#4610).
+                && (trio64 || !way.contains("display"))
             {
                 let digit = |at: usize| u32::from(rest.as_bytes()[at] - b'0');
                 let (sx, dx) = (digit(0), digit(5));
@@ -1717,6 +1720,24 @@ fn one_bit_sections_take_windows_entries() {
                 for (i, &(v, _)) in want.iter().enumerate() {
                     cpu.bus.guest_write_16(at + 2 * (i as u32 + sx), v as u16);
                 }
+                // A bitmap of the display's format, set from the bits as
+                // gaps.c did.
+                let from = if way.contains("display") {
+                    // The RLE codes above marked `screen`, which gaps.c's
+                    // colors kept off it with DCs of their own.
+                    *gdi(&mut cpu).dc_mut(screen).unwrap().one_bit = false;
+                    let ddb = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 128, 1]);
+                    let ddb = ddb.unwrap();
+                    cpu.bus.guest_write_bytes(BITS, &[0; 256]);
+                    for (i, &(v, _)) in want.iter().enumerate() {
+                        cpu.bus.guest_write_16(BITS + 2 * (i as u32 + sx), v as u16);
+                    }
+                    bitmap::set_di_bits(&mut cpu, &[screen, ddb, 0, 1, BITS, INFO, 0]);
+                    ddb
+                } else {
+                    from
+                };
+                displays += usize::from(way.contains("display"));
                 dc::select_object(&mut cpu, &[memory, image]);
                 if way.starts_with("StretchDIBits") {
                     let args = [memory, dx, 0, 126, 1, sx, 0, 126, 1, at, INFO, 0, 0x00CC_0020];
@@ -1736,6 +1757,7 @@ fn one_bit_sections_take_windows_entries() {
         assert!(ran >= 10, "{ran} cases");
     }
     assert!(misses.is_empty(), "{} differ:\n{}", misses.len(), misses.join("\n"));
+    assert_eq!(displays, 8, "the Trio64's display bitmap lines");
 }
 
 /// CreateDIBSection makes nothing over 0xFFFF pixels wide or high, with no

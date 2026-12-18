@@ -1820,7 +1820,13 @@ impl Translate {
             }
         });
         let cache = (src.bpp > 8 && map.is_some()).then(std::collections::HashMap::new);
-        // As `convert` would take a deeper color into a color table.
+        // As `convert` would take a deeper color into a color table. A
+        // source of the display's format goes by its masks too: 5:6:5 at
+        // 16 bits on every card (`surface::ddb_masks`), as the Trio64's
+        // driver made its bitmaps, which went into a 1-bit section as
+        // 5:6:5 bits do (gaps-pii350-trio64-w32-16.txt). The ViRGE's
+        // went as 5:5:5 bits do, and at 24 bits 3 of 127 values went
+        // otherwise than here, so rust-dos departs from it there (#4610).
         let rare = (map.is_none() && src.bpp > 8 && !dst.mono && dst.bpp <= 8).then(|| {
             if dst.bpp == 1 {
                 let rule = super::bitmap::MonoRule::of_bits(src.bpp, src.masks);

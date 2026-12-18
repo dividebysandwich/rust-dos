@@ -339,6 +339,19 @@ same at each depth but where it says:
   SetDIBitsToDevice from 16, 24 and 32 bits (`gaps-`, `gapst-`,
   `gapsw-`); 5:6:5 goes by the pixel's column in the source. Bits with
   a color table take the nearest.
+- BitBlt from a bitmap of the display's format into a 1-bit section: the
+  Trio64's 16-bit bitmaps set from 5:6:5 bits went as 5:6:5 bits do, the
+  ViRGE's as those bits made 5:5:5 do, in every pixel listed (`gaps-`,
+  `gapst-` and `gapsw-` at 16 bits). rust-dos's bitmaps of the display's
+  format are 5:6:5 at 16 bits on every card, as the Trio64's driver made
+  them, so on the ViRGE its results depart from Windows' there (#4610).
+  At 24 bits the ViRGE's bitmap of 5:6:5 bits set by SetDIBits went into
+  1 bit otherwise than rust-dos's for 3 of the 127 values listed, in
+  every line. No widening of 5:6:5 to 8 bits a channel that was tried
+  (repeating the top bits, as rust-dos does, zeros, rounding, half a
+  step and ones, with green of 6 bits or 5, also by the pixel's column)
+  fits them all with a limit on R+2G+B, nor with one on any sum of
+  weights from 1 to 8 (#4610).
 - Colors of 16, 24 and 32 bits go into a color table through an
   inverse table: only a color's 5-bit cell counts, and the cell takes
   the entry nearest its middle, 8 c + 4 a channel, the first of those
