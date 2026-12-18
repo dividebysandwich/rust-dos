@@ -917,7 +917,7 @@ impl Voodoo {
         if self.workers_queue() {
             self.catch_up_workers();
         }
-        self.gpu_sync_bytes(addr, data.len());
+        self.gpu_sync_bytes_written(addr, data.len());
         let mask = *self.fbi.mask;
         let start = addr & mask;
         if start as usize + data.len() <= self.fbi.ram.bytes() {
@@ -980,7 +980,7 @@ impl Voodoo {
         }
         let mut from = 0;
         for &(start, len) in &split {
-            self.gpu_sync_bytes(start as u32, len);
+            self.gpu_sync_bytes_written(start as u32, len);
             self.fbi.ram.write_bytes(start, &data[from..from + len]);
             from += len;
             self.mirror_memory(start as u32, (start + len) as u32);

@@ -1139,8 +1139,11 @@ impl Voodoo {
     /// words of the 3D buffers, may go into the memory without the rows
     /// there read back first: some of them are behind the renderer's 3D
     /// buffers, none is on a page of its copy of the memory that only
-    /// the GPU has, and each word is a pixel of a buffer the recording
-    /// draws, which the caller tells it of (`mirror_memory`). The GPU
+    /// the GPU has, and each word is a pixel of a colour buffer the
+    /// recording draws, which the caller tells it of (`mirror_memory`).
+    /// Not of the auxiliary buffer: a word written there takes its rows'
+    /// alpha planes from the colour buffer that drew them
+    /// (`AlphaPlanes`), and a read back after would get depth. The GPU
     /// then has the words as written over what it drew, and the rows
     /// stay newer there: they don't turn hot, and the triangles drawn
     /// into the buffer after stay on the GPU. A read of them still reads
@@ -1163,7 +1166,8 @@ impl Voodoo {
         let Some(key) = mirror.as_ref().and_then(|m| m.layout()) else {
             return false;
         };
-        let ahead = (start / 2..end / 2).all(|word| key.locate(word).is_some());
+        let colour = |word| key.locate(word).is_some_and(|(dest, ..)| dest.is_some());
+        let ahead = (start / 2..end / 2).all(colour);
         if ahead {
             self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
         }
@@ -1192,6 +1196,27 @@ impl Voodoo {
             self.gpu_sync_cooling(dwords.0, dwords.1);
         } else {
             self.gpu_sync(dwords.0, dwords.1);
+        }
+    }
+
+    /// `len` bytes from byte `addr` on (which wrap at the memory's end)
+    /// are about to be written here for the program (`gpu_sync_write`,
+    /// none of them ahead of the read back): for runs of bytes, whose
+    /// words the recording may get by whole rows from the memory.
+    pub(crate) fn gpu_sync_bytes_written(&self, addr: u32, len: usize) {
+        let quiet = {
+            let tracker = &self.gpu.borrow().tracker;
+            !tracker.any_gpu() && !tracker.any_hot()
+        };
+        if quiet && !self.gpu_behind.get() {
+            return;
+        }
+        let start = addr & *self.fbi.mask;
+        let end = start as u64 + len as u64;
+        if end > *self.fbi.mask as u64 + 1 {
+            self.gpu_sync_write(0, self.fbi.ram.bytes() as u32, false);
+        } else {
+            self.gpu_sync_write(start, end as u32, false);
         }
     }
 

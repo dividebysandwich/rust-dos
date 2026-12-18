@@ -100,10 +100,10 @@ impl Voodoo {
     /// and outside the command FIFOs' rings put them
     /// (`banshee_linear_write` of the dwords they are in, with their
     /// byte enables): after the drawing queued before, with the picture
-    /// marked changed and the recording told of each dword's bytes. In the 3D
-    /// buffers, whole pixels behind the GPU go to the recording without
-    /// the rows read back, and hot bytes don't stay hot for a write
-    /// (`gpu_sync_write`).
+    /// marked changed and the recording told of each dword's bytes. In
+    /// the 3D buffers, whole pixels behind the GPU go to the recording
+    /// without the rows read back, and hot bytes don't stay hot for a
+    /// write (`gpu_sync_write`).
     pub(crate) fn banshee_linear_store(&mut self, addr: u32, value: u32, len: u32) {
         debug_assert!((1..=4).contains(&len));
         if self.workers_queue() {

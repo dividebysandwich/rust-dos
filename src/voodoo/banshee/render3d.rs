@@ -2293,6 +2293,13 @@ pub(crate) mod tests {
             gpu_only(&v) > before
         });
         assert!(back.is_some_and(|frame| frame > 1), "{back:?}");
+        // A whole word of the depth buffer comes back first, as its rows'
+        // alpha planes are the colour buffer's that drew them.
+        log.borrow_mut().clear();
+        let ahead = v.describe(Now::default())["gpu_writes_ahead"].clone();
+        v.banshee_linear_store(0x40_0000 + 10 * 1280, 0x1111, 2);
+        assert_eq!(reads(&log), ["read None 10..11".to_string()]);
+        assert_eq!(v.describe(Now::default())["gpu_writes_ahead"], ahead);
     }
 
     #[test]
