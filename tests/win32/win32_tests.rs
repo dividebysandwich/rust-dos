@@ -7048,7 +7048,7 @@ fn a_dos_program_still_runs_at_the_first_looks() {
 }
 
 /// A DOS program and the Win32 program that started it take turns, as on
-/// Windows 98 SE, whose scheduler gives each turns of about 20 ms
+/// Windows 98 SE, where each ran beside the other
 /// (fixtures/probe-dos-child-suspended, `dosturn.c`, cases T and S). The
 /// DOS program makes A.TXT, waits 18 timer ticks and makes B.TXT. The
 /// parent never blocks: it looks for A.TXT, then finds B.TXT not there

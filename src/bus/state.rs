@@ -1521,7 +1521,7 @@ mod tests {
         (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
         (198, 0x30C0_C099_67A0_6657), // DOS programs that wait to start
         (199, 0x30C0_C099_67A0_6657), // the projection a Direct3D device's fog follows
-        (200, 0x6DA6_263A_F315_6FA7), // DOS programs' turns
+        (200, 0xBAD4_9D5C_947B_BE49), // DOS programs' turns
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

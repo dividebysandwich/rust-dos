@@ -123,6 +123,13 @@ pub fn handle(cpu: &mut Cpu) {
         0x1680 => {
             cpu.bus.activity.poll();
             cpu.bus.release_time_slice();
+            // In a DOS machine of the built-in Windows that takes turns
+            // with the Windows threads, the call is supported, AL=00h
+            // (Ralf Brown's Interrupt List, INT 2F/AX=1680h), and the
+            // program's turn ends (win32/dosvm.rs).
+            if crate::win32::dosvm::release_turn(cpu) {
+                cpu.set_reg8(iced_x86::Register::AL, 0x00);
+            }
         }
         0x1100 => super::mscdex::redirector_check(cpu),
         _ if cpu.get_ah() == 0x15 => super::mscdex::handle(cpu, cpu.get_al()),
