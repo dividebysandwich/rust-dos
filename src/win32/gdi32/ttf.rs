@@ -25,7 +25,7 @@ use skrifa::{FontRef, GlyphId, MetadataProvider, instance::LocationRef, instance
 /// The fonts of a collection read at most.
 const MOST_FONTS: u32 = 16;
 /// The largest size drawn, in pixels to the em.
-const MOST_PPEM: i32 = 255;
+pub(super) const MOST_PPEM: i32 = 255;
 /// The widest a glyph is drawn, in pixels: as wide as the rasterizer.
 const MOST_WIDTH: i32 = 4 * MOST_PPEM;
 

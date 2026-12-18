@@ -1111,10 +1111,10 @@ fn truetype_char(page: CodePage, b: u8) -> Option<u16> {
 /// The glyphs of a TrueType font of the size `s`: each byte's character
 /// drawn from the outlines `outline` (`outlines::of`), hinted, and moving
 /// on by the width Windows 98 gives it. A size whose height isn't the
-/// cell's (lower than 4 rows or higher than 128), one with a glyph wider
-/// than the rasterizer draws (`ttf::Drawn::clipped`), or one without
-/// outlines, has the ROM glyphs fitted to those widths instead, less a
-/// column between characters.
+/// cell's (lower than 4 rows or higher than twice `ttf::MOST_PPEM`), one
+/// with a glyph wider than the rasterizer draws (`ttf::Drawn::clipped`),
+/// or one without outlines, has the ROM glyphs fitted to those widths
+/// instead, less a column between characters.
 fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyphs {
     let page = CodePage::by_number(key.page as u32).unwrap_or(CodePage::WESTERN);
     let advances: Vec<i32> = (0..=255u8)
@@ -1491,8 +1491,9 @@ fn realize_truetype(
         device_width,
     );
     // The ROM glyphs are drawn over the cell, of which the 16-row ones
-    // fill the most.
-    let cell = size.height.clamp(4, 128);
+    // fill the most. A cell as high as the size lets the outlines draw
+    // every size the rasterizer takes: no face is twice its em high.
+    let cell = size.height.clamp(4, 2 * ttf::MOST_PPEM);
     let base = if cell <= 9 {
         8
     } else if cell <= 14 {
@@ -4223,6 +4224,20 @@ mod tests {
         assert!(f.height <= 128 && f.glyphs.outlined && !f.lean);
         let w = glyph_bitmap(&f, b'W');
         assert!(w.width > 64, "{}", w.width);
+    }
+
+    /// Arial at 192 pixels to the em, as Earthworm Jim 3D draws its
+    /// text, is 215 rows high and drawn from its outlines: its "W" is
+    /// 178 pixels wide on Windows 98 SE
+    /// (fixtures/probe-wide-truetype-glyphs). Cells were at most 128
+    /// rows, so it had the ROM glyphs, 60 wide.
+    #[test]
+    fn arial_at_192_pixels_is_drawn_from_its_outlines() {
+        let log = Log::of(&logfont(-192, 0, 400, 0, 0, "Arial"));
+        let f = realize(&log, -192, 0);
+        assert!(f.height > 128 && f.glyphs.outlined, "{}", f.height);
+        let w = glyph_bitmap(&f, b'W');
+        assert!((170..=186).contains(&w.width), "{}", w.width);
     }
 
     const RUSSIAN: System = System {
