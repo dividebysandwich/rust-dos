@@ -512,14 +512,14 @@ fn fnv(data: &[u8]) -> u64 {
 #[test]
 fn blits_to_the_palette_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Palette);
-    assert_eq!(hash, 0x6214_5df4_5c22_a965, "{hash:#018x}");
+    assert_eq!(hash, 0xcf92_4561_8d6e_7231, "{hash:#018x}");
 }
 
 /// The Voodoo3's own desktop is 16 bits a pixel.
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0x1280_930d_72d1_d005, "{hash:#018x}");
+    assert_eq!(hash, 0xe50f_10e5_b266_c6ed, "{hash:#018x}");
 }
 
 /// The Voodoo3's desktop of `win32_depth=32` holds what an S3 Trio's

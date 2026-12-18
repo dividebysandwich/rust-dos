@@ -1278,18 +1278,17 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let (w, h) = (w as i32, h as i32);
     let (xs, ys) = (xs as i32, ys as i32);
-    // The source rectangle in the rows of `src`: a bottom-up DIB's
-    // coordinates start at its bottom, and `src` has the scan lines from
-    // `start` on, the last first.
-    let (top, rows) = if info.top_down() {
-        (ys - start as i32, src.height)
+    // The source rectangle in the rows of `src`. The coordinates start
+    // at the DIB's bottom even where its rows run top down: Windows 98
+    // SE draws rows 2 and 3 of a top-down DIB of 4 for a ys of 0 and a
+    // height of 2 (the probe, fixtures/probe-enh-metafile). `src` has
+    // the scan lines from `start` on, the last first.
+    let top = if info.top_down() {
+        src.height - (ys - start as i32) - h
     } else {
         // Scan line s is row (start + n - 1 - s) of `src`.
-        let n = src.height;
-        let top_scan = ys + h - 1;
-        (start as i32 + n - 1 - top_scan, n)
+        start as i32 + src.height - 1 - (ys + h - 1)
     };
-    let _ = (height, rows);
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
     let source = Source {
         surface: src,
@@ -1304,11 +1303,16 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some((source, (xs, top, xs + w, top + h))),
         0x00CC_0020,
     );
-    Some(lines.min(height as u32))
+    // The scan lines it was asked for that the band and the DIB have:
+    // what Windows 98 SE gives back for whole DIBs, parts and bands.
+    let first = ys.max(start as i32);
+    let end = (ys + h).min(start as i32 + lines as i32).min(height);
+    Some((end - first).max(0) as u32)
 }
 
 /// StretchDIBits(hdc, xdst, ydst, wdst, hdst, xsrc, ysrc, wsrc, hsrc,
-/// bits, info, usage, rop): the scan lines of the DIB.
+/// bits, info, usage, rop): the source's height, as Windows 98 SE gives
+/// it back, past the DIB's rows too.
 pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     stretch_dib(cpu, args, false)
 }
@@ -1366,8 +1370,14 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
     } else {
         None
     };
-    draw::blit_from(cpu, hdc, (x0, y0, x1, y1), source, rop);
-    Some(height as u32)
+    // DrawDib's dithered picture is drawn at its size.
+    let how = if halftone {
+        draw::Stretch::Plain
+    } else {
+        draw::Stretch::Gdi
+    };
+    draw::blit_with(cpu, hdc, (x0, y0, x1, y1), source, rop, how);
+    Some((hs as i32).unsigned_abs())
 }
 
 /// GetDIBColorTable(hdc, start, count, colors): the color table of the

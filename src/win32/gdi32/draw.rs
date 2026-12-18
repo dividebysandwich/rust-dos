@@ -1488,7 +1488,7 @@ pub fn blit(
         }
         None => None,
     };
-    blit_from(cpu, hdst, (x0, y0, x1, y1), source, rop)
+    blit_with(cpu, hdst, (x0, y0, x1, y1), source, rop, Stretch::Gdi)
 }
 
 /// The pixels from `a` to `b`, first and after last: a range that runs
@@ -1508,6 +1508,79 @@ fn scale(p: i32, d0: i32, d1: i32, s0: i32, s1: i32) -> i32 {
     }
     let f = (p - d0) as i64 * d.signum();
     (s0 as i64 + f * s.abs() / d.abs() * s.signum()) as i32
+}
+
+/// Which way GDI's stretches on Windows 98 SE pick their pixels, by what
+/// they go from and to (the probe's sweeps, fixtures/probe-enh-metafile
+/// `sweep_tests` and `sweep_targets`).
+#[derive(Clone, Copy)]
+struct Picking {
+    /// A stretch by one pixel repeats or leaves out the last: from a DIB
+    /// to a DIB, or from a bitmap of the screen's format to another.
+    ends: bool,
+    /// Shrinks in BLACKONWHITE or WHITEONBLACK mode merge pixels: all but
+    /// those between bitmaps of the screen's format, which the display
+    /// driver stretches.
+    merge: bool,
+}
+
+/// The pixel of `s` that the stretch shows in pixel `i` of `d` (`s` and
+/// `d` above 0), across or `down`: the source pixel at (i * s + a) / d,
+/// with an `a` of its own for growing and shrinking that differs by one
+/// between the two ways. The sweeps have 3,876 cases it fits, sources of
+/// 2 to 24 pixels to 1 to 60, from bottom-up and top-down DIBs, all but
+/// 10 shrinks across between bitmaps of the screen's format, which the
+/// probe image's display driver (an S3 ViRGE's) does its own way.
+fn picked(i: i64, s: i64, d: i64, down: bool, ends: bool) -> i64 {
+    let a = if d == s || (ends && d + 1 == s) {
+        0
+    } else if ends && d == s + 1 {
+        s - 1
+    } else if d > s {
+        s / 2 - i64::from(!down)
+    } else {
+        s - d / 2 - i64::from(down)
+    };
+    (i * s + a).div_euclid(d).clamp(0, s - 1)
+}
+
+/// The source pixels, first and last, that a GDI stretch shows in the
+/// destination's `p` (see `scale` for the rest). One pixel, but where
+/// the stretch shrinks and merges (`Picking`, the mode's), those from the
+/// one after the last pixel's to its own: the BLACKONWHITE cases of the
+/// sweeps. A stretch by one pixel that leaves out the last merges none.
+fn picks(
+    p: i32,
+    (d0, d1): (i32, i32),
+    (s0, s1): (i32, i32),
+    down: bool,
+    how: Picking,
+) -> (i32, i32) {
+    let (d, s) = ((d1 - d0) as i64, (s1 - s0) as i64);
+    if d == 0 || s == 0 {
+        return (s0, s0);
+    }
+    let i = (p - d0) as i64 * d.signum();
+    let (n, m) = (s.abs(), d.abs());
+    let last = picked(i, n, m, down, how.ends);
+    let first = match i {
+        _ if !how.merge || m >= n || (how.ends && m + 1 == n) => last,
+        0 => 0,
+        _ => picked(i - 1, n, m, down, how.ends) + 1,
+    };
+    let at = |k: i64| (s0 as i64 + k * s.signum()) as i32;
+    (at(first), at(last))
+}
+
+/// How a stretched blit picks its source pixels.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stretch {
+    /// As GDI's StretchBlt and StretchDIBits do on Windows 98 SE, in the
+    /// destination DC's stretch mode (`picks`).
+    Gdi,
+    /// Plain scaling (`scale`): for the players that stretch with code
+    /// of their own.
+    Plain,
 }
 
 /// A raster operation's work on one pixel.
@@ -1632,9 +1705,21 @@ pub fn take_call_time(cpu: &mut Cpu, dc: &Dc) {
 pub fn blit_from(
     cpu: &mut Cpu,
     hdst: u32,
+    dst: (i32, i32, i32, i32),
+    source: Option<(Source, (i32, i32, i32, i32))>,
+    rop: u32,
+) -> bool {
+    blit_with(cpu, hdst, dst, source, rop, Stretch::Plain)
+}
+
+/// `blit_from` with GDI's stretching (`Stretch`).
+pub fn blit_with(
+    cpu: &mut Cpu,
+    hdst: u32,
     (x0, y0, x1, y1): (i32, i32, i32, i32),
     source: Option<(Source, (i32, i32, i32, i32))>,
     rop: u32,
+    how: Stretch,
 ) -> bool {
     let Some(ddc) = dc_of(cpu, hdst) else {
         return false;
@@ -1709,6 +1794,18 @@ pub fn blit_from(
             .then_some((sx0 + src.origin.0 - x0 - ox, sy0 + src.origin.1 - y0 - oy))
     });
     let mut values = Vec::new();
+    // A shrink in BLACKONWHITE or WHITEONBLACK mode ANDs or ORs the
+    // pixels it leaves out into those it keeps (the Platform SDK's
+    // SetStretchBltMode; BLACKONWHITE measured in the sweeps).
+    let mode = ddc.attrs.stretch;
+    let combine = matches!(mode, super::dc::BLACKONWHITE | super::dc::WHITEONBLACK);
+    let picking = source.as_ref().map(|(src, _)| {
+        let (from, to) = (src.surface.is_dib(), c.surface.is_dib());
+        Picking {
+            ends: from == to,
+            merge: combine && (from || to),
+        }
+    });
     for clip in &rects {
         let area = clip.intersect(&dst_rect);
         if let (Some((src, _)), Some((dx, dy)), Some(t)) = (&source, shift, &mut xlat) {
@@ -1753,20 +1850,50 @@ pub fn blit_from(
         }
         pixels += area.pixels();
         for y in area.top..area.bottom {
-            let sy = source.as_ref().map_or(0, |(src, (_, sy0, _, sy1))| {
-                scale(y - oy, y0, y1, *sy0, *sy1) + src.origin.1
+            let ys = source.as_ref().map_or((0, 0), |(src, (_, sy0, _, sy1))| {
+                let (a, b) = match (how, picking) {
+                    (Stretch::Gdi, Some(p)) => picks(y - oy, (y0, y1), (*sy0, *sy1), true, p),
+                    _ => {
+                        let v = scale(y - oy, y0, y1, *sy0, *sy1);
+                        (v, v)
+                    }
+                };
+                (a + src.origin.1, b + src.origin.1)
             });
             for x in area.left..area.right {
                 let s = match &source {
                     Some((src, (sx0, _, sx1, _))) => {
-                        let sx = scale(x - ox, x0, x1, *sx0, *sx1) + src.origin.0;
-                        if !src.surface.has(sx, sy) || src.skips(sx, sy) {
-                            continue;
+                        let (a, b) = match (how, picking) {
+                            (Stretch::Gdi, Some(p)) => {
+                                picks(x - ox, (x0, x1), (*sx0, *sx1), false, p)
+                            }
+                            _ => {
+                                let v = scale(x - ox, x0, x1, *sx0, *sx1);
+                                (v, v)
+                            }
+                        };
+                        let xs = (a + src.origin.0, b + src.origin.0);
+                        let mut got = None;
+                        for sy in ys.0.min(ys.1)..=ys.0.max(ys.1) {
+                            for sx in xs.0.min(xs.1)..=xs.0.max(xs.1) {
+                                if !src.surface.has(sx, sy) || src.skips(sx, sy) {
+                                    continue;
+                                }
+                                let v = src.surface.get(sx, sy);
+                                let v = match &mut xlat {
+                                    Some(t) => t.get(&src.surface, v, &c.surface),
+                                    None => 0,
+                                };
+                                got = Some(match got {
+                                    None => v,
+                                    Some(g) if mode == super::dc::WHITEONBLACK => g | v,
+                                    Some(g) => g & v,
+                                });
+                            }
                         }
-                        let v = src.surface.get(sx, sy);
-                        match &mut xlat {
-                            Some(t) => t.get(&src.surface, v, &c.surface),
-                            None => 0,
+                        match got {
+                            Some(v) => v,
+                            None => continue,
                         }
                     }
                     None => 0,
@@ -2402,6 +2529,113 @@ pub fn flatten_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             path.push((x, y, kind));
         }
+    }
+    dc::with(cpu, hdc, |d| d.path = path);
+    Some(TRUE)
+}
+
+/// WidenPath(hdc): the path becomes the outline of what the DC's pen
+/// draws along it, with round ends and joins. Windows 98 SE fills a
+/// line widened so (fixtures/probe-enh-metafile, "WIDENPATH of a line,
+/// filled": 764 pixels where these round ends make 830). The outline is
+/// kept as the rows of pixels it covers, each a closed figure, so that a
+/// fill of it fills what the pen covers.
+pub fn widen_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let hdc = args[0];
+    let Some(dc) = dc_of(cpu, hdc) else {
+        return Some(FALSE);
+    };
+    if dc.path_state != PATH_CLOSED {
+        return Some(FALSE);
+    }
+    let pen = gdi(cpu).pen(dc.attrs.pen).cloned().unwrap_or_default();
+    let r = dc.width_to_device(pen.width).max(1) as f64 / 2.0;
+    // The pen covers the pixels whose centers are within `r` of a line:
+    // each line's part of a row is one run, the union of the runs of
+    // the two discs at its ends and of the band between them.
+    let mut lines: Vec<((f64, f64), (f64, f64))> = Vec::new();
+    for (f, closed) in path_polygons(&dc.path) {
+        let n = f.len();
+        let point = |i: usize| (f[i % n].0 as f64, f[i % n].1 as f64);
+        match n {
+            0 => {}
+            1 => lines.push((point(0), point(0))),
+            _ => {
+                let count = if closed { n } else { n - 1 };
+                lines.extend((0..count).map(|i| (point(i), point(i + 1))))
+            }
+        }
+    }
+    let disc = |(x, y): (f64, f64), cy: f64| {
+        let h = r * r - (cy - y) * (cy - y);
+        (h >= 0.0).then(|| (x - h.sqrt(), x + h.sqrt()))
+    };
+    let run = |&(a, b): &((f64, f64), (f64, f64)), cy: f64| {
+        let mut out: Option<(f64, f64)> = None;
+        let mut add = |i: Option<(f64, f64)>| {
+            if let Some((lo, hi)) = i.filter(|(lo, hi)| lo <= hi) {
+                out = Some(out.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
+            }
+        };
+        add(disc(a, cy));
+        add(disc(b, cy));
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx.hypot(dy);
+        if length > 0.0 {
+            // Points x on the row with |cross| <= r * length and the
+            // projection between the ends: each a range of x.
+            let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+            let mut within = |k: f64, c: f64, min: f64, max: f64| {
+                // min <= k * x + c <= max
+                if k == 0.0 {
+                    if c < min || c > max {
+                        (lo, hi) = (1.0, 0.0);
+                    }
+                } else {
+                    let (p, q) = ((min - c) / k, (max - c) / k);
+                    lo = lo.max(p.min(q));
+                    hi = hi.min(p.max(q));
+                }
+            };
+            let ty = cy - a.1;
+            within(-dy, dx * ty + dy * a.0, -r * length, r * length);
+            within(dx, dy * ty - dx * a.0, 0.0, length * length);
+            add(Some((lo, hi)));
+        }
+        out
+    };
+    let rows = lines.iter().flat_map(|&(a, b)| [a.1, b.1]);
+    let top = rows.clone().fold(f64::INFINITY, f64::min) - r;
+    let bottom = rows.fold(f64::NEG_INFINITY, f64::max) + r;
+    let mut spans = Vec::new();
+    if top <= bottom {
+        // Rows past 16 bits' ends, which no device has, are left out.
+        let row = |v: f64| v.clamp(-65536.0, 65536.0) as i32;
+        let (first, last) = (row((top - 0.5).ceil()), row((bottom - 0.5).floor()));
+        for y in first..=last {
+            let cy = y as f64 + 0.5;
+            let mut runs: Vec<(i32, i32)> = lines
+                .iter()
+                .filter_map(|l| run(l, cy))
+                .map(|(lo, hi)| ((lo - 0.5).ceil() as i32, (hi - 0.5).floor() as i32 + 1))
+                .filter(|(x0, x1)| x0 < x1)
+                .collect();
+            runs.sort_unstable();
+            for (x0, x1) in runs {
+                match spans.last_mut() {
+                    Some((sy, _, end)) if *sy == y && x0 <= *end => *end = (*end).max(x1),
+                    _ => spans.push((y, x0, x1)),
+                }
+            }
+        }
+    }
+    let region = Region::from_spans(&spans);
+    let mut path = Vec::new();
+    for b in &region.rects {
+        path.push((b.left, b.top, PT_MOVETO));
+        path.push((b.right, b.top, PT_LINETO));
+        path.push((b.right, b.bottom, PT_LINETO));
+        path.push((b.left, b.bottom, PT_LINETO | PT_CLOSEFIGURE));
     }
     dc::with(cpu, hdc, |d| d.path = path);
     Some(TRUE)

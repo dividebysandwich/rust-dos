@@ -72,6 +72,7 @@ pub const MM_ANISOTROPIC: u32 = 8;
 pub const GM_COMPATIBLE: u32 = 1;
 pub const AD_COUNTERCLOCKWISE: u32 = 1;
 pub const BLACKONWHITE: u32 = 1;
+pub const WHITEONBLACK: u32 = 2;
 
 /// The attributes of a DC that SaveDC keeps.
 #[derive(Clone, Debug, Default)]
@@ -1026,7 +1027,11 @@ pub fn set_bk_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // 0 included, is TRANSPARENT, without an error
     // (fixtures/probe-enh-metafile). Skipper & Skito's worksheets have
     // SETBKMODE 0 records.
-    let mode = if args[1] as u16 == OPAQUE as u16 { OPAQUE } else { TRANSPARENT };
+    let mode = if args[1] as u16 == OPAQUE as u16 {
+        OPAQUE
+    } else {
+        TRANSPARENT
+    };
     set_attr(cpu, args[0], 0, |a| std::mem::replace(&mut a.bk_mode, mode))
 }
 

@@ -460,6 +460,12 @@ impl Surface {
         Rect::new(0, 0, self.width, self.height)
     }
 
+    /// A DIB's pixels, a function's or a DIB section's, rather than a
+    /// bitmap of the device's format or the screen.
+    pub fn is_dib(&self) -> bool {
+        self.target == Target::Memory || self.dib.is_some()
+    }
+
     /// The rectangle of the pixels loaded.
     pub fn loaded(&self) -> Rect {
         Rect::new(
