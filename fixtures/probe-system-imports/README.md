@@ -20,7 +20,11 @@ gained:
 - `com`: CoCreateInstance of DirectShow's filter graph;
 - `crtnoresolve`: the program sets an unhandled exception filter and
   loads MSVCRT.DLL with DONT_RESOLVE_DLL_REFERENCES, and reads back the
-  filter in place.
+  filter in place;
+- `dataplain`: LoadLibraryExA("QUARTZ.DLL") with
+  LOAD_LIBRARY_AS_DATAFILE, then LoadLibraryA("QUARTZ.DLL");
+- `exeplain` and `exenoresolve`: LoadLibraryExA of the Windows
+  folder's NOTEPAD.EXE, without and with DONT_RESOLVE_DLL_REFERENCES.
 
 It appends to `C:\IMPTAB\IMPTAB.TXT` as it goes.
 
@@ -61,3 +65,8 @@ python tools/guest_probe.py --kind windows --image w98se-dx9c.img \
 - CoCreateInstance of the filter graph brings QUARTZ.DLL and the same
   imports (OLE32.DLL was there already, as the program loaded it to
   call CoCreateInstance).
+- LoadLibrary("QUARTZ.DLL") after a data load of it brings QUARTZ.DLL
+  and the same imports, as if the data load hadn't been.
+- NOTEPAD.EXE brings COMDLG32.DLL, SHELL32.DLL, COMCTL32.DLL and
+  SHLWAPI.DLL with DONT_RESOLVE_DLL_REFERENCES as without it, so
+  Windows 98 SE ignores the flag for a program file too.

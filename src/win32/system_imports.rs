@@ -356,6 +356,37 @@ static IMPORTS: &[(&str, &[&str])] = &[
         &["ADVAPI32.DLL", "KERNEL32.DLL", "USER32.DLL"],
     ),
     (
+        "SETUPAPI.DLL",
+        &[
+            "NTDLL.DLL",
+            "KERNEL32.DLL",
+            "USER32.DLL",
+            "GDI32.DLL",
+            "ADVAPI32.DLL",
+            "SHELL32.DLL",
+            "LZ32.DLL",
+            "COMDLG32.DLL",
+            "COMCTL32.DLL",
+            "VERSION.DLL",
+            "WINSPOOL.DRV",
+            "CFGMGR32.DLL",
+            "MPR.DLL",
+            "RPCRT4.DLL",
+        ],
+    ),
+    (
+        "SHDOCVW.DLL",
+        &[
+            "KERNEL32.DLL",
+            "SHLWAPI.DLL",
+            "GDI32.DLL",
+            "USER32.DLL",
+            "ADVAPI32.DLL",
+            "COMCTL32.DLL",
+            "SHELL32.DLL",
+        ],
+    ),
+    (
         "SHELL32.DLL",
         &[
             "GDI32.DLL",
@@ -392,6 +423,17 @@ static IMPORTS: &[(&str, &[&str])] = &[
     ),
     ("WINMM.DLL", &["KERNEL32.DLL", "USER32.DLL", "ADVAPI32.DLL"]),
     ("WINSPOOL.DRV", &["KERNEL32.DLL", "GDI32.DLL", "USER32.DLL"]),
+    (
+        "WINTRUST.DLL",
+        &[
+            "MSVCRT.DLL",
+            "CRYPT32.DLL",
+            "MSOSS.DLL",
+            "USER32.DLL",
+            "KERNEL32.DLL",
+            "ADVAPI32.DLL",
+        ],
+    ),
     ("WNASPI32.DLL", &["KERNEL32.DLL"]),
     ("WOW32.DLL", &["KERNEL32.DLL"]),
     (
@@ -430,6 +472,26 @@ mod tests {
     fn every_dll_in_the_table_is_built_in() {
         for (name, _) in IMPORTS {
             assert!(super::super::stubs::find_dll(name).is_some(), "{name}");
+        }
+    }
+
+    /// A built-in DLL added later gets its row, from the probe, or a place
+    /// among those the module comment names.
+    #[test]
+    fn every_built_in_dll_has_a_row_or_a_reason() {
+        let none = [
+            "KERNEL32.DLL",
+            "IMM32.DLL",
+            "GLIDE2X.DLL",
+            "GLIDE3X.DLL",
+            "WING32.DLL",
+        ];
+        for dll in super::super::stubs::DLLS {
+            let row = IMPORTS
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(dll.name));
+            let exempt = none.iter().any(|name| name.eq_ignore_ascii_case(dll.name));
+            assert!(row != exempt, "{}", dll.name);
         }
     }
 }

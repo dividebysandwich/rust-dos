@@ -4902,6 +4902,63 @@ fn quartz_brings_msvcrt_under_windows_98() {
     assert_eq!(quartz(Win95, "quartz_msvcrt", 0), 0);
 }
 
+/// A program that loads QUARTZ.DLL as data, then with LoadLibraryA, and
+/// ends with a bit for each time MSVCRT.DLL is in the process: after the
+/// data load (1), after the plain one (2); and 8 if a load failed.
+fn msvcrt_with_quartz_after_data() -> Vec<u8> {
+    let names: &[&str] = &["LoadLibraryExA", "GetModuleHandleA", "LoadLibraryA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"QUARTZ.DLL\0\0MSVCRT.DLL\0".to_vec();
+    data.resize(32, 0);
+    program(imports, &data, |a, l| {
+        let (quartz, msvcrt) = (l.at(0) as i32, l.at(12) as i32);
+        let here = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.push(msvcrt)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            a.jz(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        let failed = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let mut loaded = a.create_label();
+            a.test(eax, eax)?;
+            a.jnz(loaded)?;
+            a.or(ebx, 8)?;
+            a.set_label(&mut loaded)?;
+            a.nop()
+        };
+        a.push(ebx)?;
+        a.xor(ebx, ebx)?;
+        // LOAD_LIBRARY_AS_DATAFILE.
+        a.push(2)?;
+        a.push(0)?;
+        a.push(quartz)?;
+        a.call(l.import(0))?;
+        failed(a)?;
+        here(a, 1)?;
+        a.push(quartz)?;
+        a.call(l.import(2))?;
+        failed(a)?;
+        here(a, 2)?;
+        a.mov(eax, ebx)?;
+        a.pop(ebx)?;
+        a.ret()
+    })
+}
+
+/// On Windows 98 SE a data load maps QUARTZ.DLL without its imports, and
+/// a LoadLibrary after it loads the DLL with them
+/// (fixtures/probe-system-imports). The built-in QUARTZ.DLL that a data
+/// load attached brings them at the plain load (`loader::NO_IMPORTS`).
+#[test]
+fn quartz_loaded_as_data_first_brings_msvcrt_later() {
+    let exe = msvcrt_with_quartz_after_data();
+    assert_eq!(run(Win98Se, "quartz_data_then_plain", exe).0, 2);
+}
+
 /// A program that makes DirectShow's filter graph with CoCreateInstance,
 /// and ends with a bit for each time MSVCRT.DLL is in the process: before
 /// (1) and after (2); and 4 if CoCreateInstance failed.

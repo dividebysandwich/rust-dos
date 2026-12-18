@@ -117,6 +117,9 @@ pub(super) const GUEST: u32 = 0x40;
 pub(super) const DETACHED: u32 = 0x80;
 /// A DLL targeting Windows before 4.0, for USER's dialog fonts.
 pub(super) const WIN3_DLL: u32 = 0x100;
+/// A built-in DLL that a data load (LOAD_LIBRARY_AS_DATAFILE) attached,
+/// without the DLLs it imports: a later plain load brings them (#4202).
+pub(super) const NO_IMPORTS: u32 = 0x200;
 
 /// LoadLibraryExA's flags.
 pub(super) const DONT_RESOLVE_DLL_REFERENCES: u32 = 0x01;
@@ -930,15 +933,6 @@ pub(super) fn load_module(
     flags: u32,
     importer: &str,
 ) -> Result<u32, LoadError> {
-    // Windows 98 SE loads the DLL's imports and runs its entry point with
-    // DONT_RESOLVE_DLL_REFERENCES as without it: QUARTZ.DLL brings its
-    // imports, and MSVCRT.DLL's entry point sets its filter
-    // (fixtures/probe-system-imports).
-    let flags = if super::version::shown(&l.bus.win32).is_98() {
-        flags & !DONT_RESOLVE_DLL_REFERENCES
-    } else {
-        flags
-    };
     // A relative path with a folder in it, as the mTropolis player loads
     // its plug-ins (`mPlugins\Basic.x32`, beside the program): the first
     // file it names along the search path, loaded by that full path. Its
@@ -1115,7 +1109,12 @@ pub(super) fn load_module(
             });
         }
     };
-    let resolve = flags & DONT_RESOLVE_DLL_REFERENCES == 0;
+    // Windows 98 SE loads a module's imports, and a DLL's entry point
+    // runs, with DONT_RESOLVE_DLL_REFERENCES as without it: QUARTZ.DLL
+    // and NOTEPAD.EXE bring their imports, and MSVCRT.DLL's entry point
+    // sets its filter (fixtures/probe-system-imports).
+    let ignored = super::version::shown(&l.bus.win32).is_98();
+    let resolve = flags & DONT_RESOLVE_DLL_REFERENCES == 0 || ignored;
     let entry = if image.headers.is_dll() && image.headers.entry != 0 && resolve {
         base + image.headers.entry
     } else {
@@ -1168,20 +1167,26 @@ pub(super) fn load_module(
 
 /// Load the built-in DLL `index` for `l`: with the program it stays, and
 /// for LoadLibrary it holds a reference more, as a DLL file does. Its base.
-/// One that isn't in the process yet first gets the DLLs its Windows 98
-/// counterpart imports (`system_imports`), as Windows loads a DLL's
-/// imports and runs their entry points before its own: QUARTZ.DLL brings
-/// MSVCRT.DLL, whose entry point sets the unhandled exception filter. It
-/// holds a reference on each, which FreeLibrary gives back. Loaded as
-/// data (LOAD_LIBRARY_AS_DATAFILE) it gets none, as on Windows 98 SE
+/// One that isn't in the process yet, or that only a data load attached,
+/// first gets the DLLs its Windows 98 counterpart imports
+/// (`system_imports`), as Windows loads a DLL's imports and runs their
+/// entry points before its own: QUARTZ.DLL brings MSVCRT.DLL, whose
+/// entry point sets the unhandled exception filter. It holds a reference
+/// on each, which FreeLibrary gives back. Loaded as data
+/// (LOAD_LIBRARY_AS_DATAFILE) it gets none, as on Windows 98 SE
 /// (fixtures/probe-system-imports).
 fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
     let dll_base = stubs::DLLS[index].base;
-    let there = l.process.modules.iter().any(|m| m.base == dll_base);
-    let deps = if there || flags & LOAD_LIBRARY_AS_DATAFILE != 0 {
-        Vec::new()
-    } else {
+    let found = l.process.modules.iter().find(|m| m.base == dll_base);
+    let there = found.is_some();
+    let data = flags & LOAD_LIBRARY_AS_DATAFILE != 0;
+    // Its imports come with its first load that isn't as data, also when
+    // a data load attached it before.
+    let due = !data && found.is_none_or(|m| m.flags & NO_IMPORTS != 0);
+    let deps = if due {
         load_system_imports(l, index)
+    } else {
+        Vec::new()
     };
     if l.static_load {
         return map_builtin(l.bus, l.memory, l.process, index);
@@ -1192,9 +1197,13 @@ fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
         module.refs += 1;
         if there {
             l.raised.push(base);
-        } else {
-            module.deps = deps;
         }
+        module.deps.extend(deps);
+    }
+    if data && !there {
+        module.flags |= NO_IMPORTS;
+    } else if !data {
+        module.flags &= !NO_IMPORTS;
     }
     Some(base)
 }
@@ -1933,8 +1942,13 @@ pub(super) fn roll_back(
         .map(|m| m.base)
         .filter(|b| !before.contains(b))
         .collect();
-    for base in new {
+    for &base in &new {
         unmap(bus, memory, process, base);
+    }
+    // A module that was there can have taken some of them as imports
+    // (`load_builtin`, after a data load).
+    for m in process.modules.iter_mut() {
+        m.deps.retain(|d| !new.contains(d));
     }
     for &base in raised {
         if let Some(m) = process.modules.iter_mut().find(|m| m.base == base) {

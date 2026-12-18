@@ -5,9 +5,11 @@
    program again for each way of loading QUARTZ.DLL (LoadLibrary, as
    data, with DONT_RESOLVE_DLL_REFERENCES, through CoCreateInstance of
    the filter graph) and lists the modules the process gained, and for
-   LoadLibrary those still there after FreeLibrary; and whether
-   MSVCRT.DLL loaded with DONT_RESOLVE_DLL_REFERENCES replaces the
-   program's unhandled exception filter. Appends to
+   LoadLibrary those still there after FreeLibrary; whether MSVCRT.DLL
+   loaded with DONT_RESOLVE_DLL_REFERENCES replaces the program's
+   unhandled exception filter; what LoadLibrary of QUARTZ.DLL brings
+   after a data load of it; and what loading NOTEPAD.EXE brings, with
+   and without DONT_RESOLVE_DLL_REFERENCES. Appends to
    C:\IMPTAB\IMPTAB.TXT, then shuts Windows down. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -26,6 +28,7 @@ static const char *const dlls[] = {
     "RICHED32.DLL", "RPCRT4.DLL",   "SHELL32.DLL",  "SHFOLDER.DLL", "SHLWAPI.DLL",
     "TAPI32.DLL",   "USER32.DLL",   "VERSION.DLL",  "WININET.DLL",  "WINMM.DLL",
     "WNASPI32.DLL", "WOW32.DLL",    "WS2_32.DLL",   "WSOCK32.DLL",
+    "SETUPAPI.DLL", "SHDOCVW.DLL",  "WINTRUST.DLL", "WINSPOOL.DRV",
     "KERNEL32.DLL", "IMM32.DLL",
 };
 
@@ -184,6 +187,21 @@ static void child(const char *mode)
         m = LoadLibraryExA("QUARTZ.DLL", NULL, LOAD_LIBRARY_AS_DATAFILE);
     else if (lstrcmpA(mode, "noresolve") == 0)
         m = LoadLibraryExA("QUARTZ.DLL", NULL, DONT_RESOLVE_DLL_REFERENCES);
+    else if (lstrcmpA(mode, "dataplain") == 0) {
+        HMODULE d = LoadLibraryExA("QUARTZ.DLL", NULL, LOAD_LIBRARY_AS_DATAFILE);
+        out += wsprintfA(out, "QUARTZ.DLL loaded as data first: %08lx\r\n", (DWORD)d);
+        m = LoadLibraryA("QUARTZ.DLL");
+    } else if (lstrcmpA(mode, "exeplain") == 0 || lstrcmpA(mode, "exenoresolve") == 0) {
+        DWORD flags = mode[3] == 'n' ? DONT_RESOLVE_DLL_REFERENCES : 0;
+        char path[MAX_PATH];
+        GetWindowsDirectoryA(path, MAX_PATH);
+        lstrcatA(path, "\\NOTEPAD.EXE");
+        m = LoadLibraryExA(path, NULL, flags);
+        out += wsprintfA(out, "NOTEPAD.EXE loaded %s: %08lx, error %lu\r\n", mode, (DWORD)m,
+                         m == NULL ? GetLastError() : 0);
+        gained("gained", names, count);
+        return;
+    }
     else if (lstrcmpA(mode, "crtnoresolve") == 0) {
         LPTOP_LEVEL_EXCEPTION_FILTER f;
         SetUnhandledExceptionFilter(mine);
@@ -260,6 +278,9 @@ void entry(void)
     run("noresolve");
     run("com");
     run("crtnoresolve");
+    run("dataplain");
+    run("exeplain");
+    run("exenoresolve");
     out += wsprintfA(out, "done\r\n");
     flush();
     ExitWindowsEx(EWX_SHUTDOWN | EWX_FORCE, 0);
