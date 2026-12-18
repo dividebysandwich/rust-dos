@@ -388,7 +388,7 @@ impl Session {
 
 /// The W32 section's version that added the turns of the DOS program and
 /// the Windows threads (`State::parked`).
-pub const DOSVM_TURNS: u16 = 200;
+pub const DOSVM_TURNS: u16 = 201;
 
 /// How long the DOS program runs before the Windows threads get the
 /// processor, and how long they then have it, in microseconds. On

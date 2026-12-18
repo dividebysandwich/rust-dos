@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 200;
+const WIN32_VERSION: u16 = 201;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -102,14 +102,15 @@ const WIN32_VERSION: u16 = 200;
 /// window (`win32::DESKTOP_SAVED`), 197 has no DOS programs that wait
 /// to start, `dosvm::DOSVM_WAITING`, 198 lacks the projection that a
 /// Direct3D device's table fog follows
-/// (`d3d::device::PROJECTION_SET_SAVED`), and 199 has no turns of a DOS
+/// (`d3d::device::PROJECTION_SET_SAVED`), 199 keeps DirectDraw's
+/// attachments as pairs (`ddraw::links`), and 200 has no turns of a DOS
 /// program and the Windows threads, `dosvm::DOSVM_TURNS`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 61] = [
+const WIN32_LOADS: [u16; 62] = [
     136,
     137,
     138,
@@ -170,6 +171,7 @@ const WIN32_LOADS: [u16; 61] = [
     197,
     198,
     199,
+    200,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1521,7 +1523,8 @@ mod tests {
         (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
         (198, 0x30C0_C099_67A0_6657), // DOS programs that wait to start
         (199, 0x30C0_C099_67A0_6657), // the projection a Direct3D device's fog follows
-        (200, 0xBAD4_9D5C_947B_BE49), // DOS programs' turns
+        (200, 0xBAF1_48B6_4944_4D76), // the links between DirectDraw surfaces
+        (201, 0x8E1C_4E3F_5163_28A4), // DOS programs' turns
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

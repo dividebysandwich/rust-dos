@@ -766,7 +766,7 @@ pub fn offer_of(cpu: &mut Cpu, id: u32) -> super::hal::Offer {
 /// The depth buffer attached to the surface `id`.
 pub fn z_buffer(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let s = state(cpu).surface(id)?;
-    let list: Vec<u32> = s.attached.iter().map(|a| a.0).collect();
+    let list: Vec<u32> = s.attached.iter().map(|l| l.to()).collect();
     list.into_iter().find(|&a| {
         state(cpu)
             .surface(a)

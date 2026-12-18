@@ -2888,8 +2888,7 @@ mod tests {
             })
             .collect();
         for (above, level) in [(ids[0], ids[1]), (ids[1], ids[2])] {
-            let above = state(&mut cpu).surface_mut(above).unwrap();
-            above.attached.push((level, 1));
+            crate::win32::ddraw::links::add(state(&mut cpu), above, level, 8, false);
         }
         assert_eq!(halving_levels(&mut cpu, ids[0]), ids);
         let before = stamp_of(state(&mut cpu), ids[0]);
