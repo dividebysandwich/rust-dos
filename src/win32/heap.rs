@@ -648,14 +648,25 @@ impl ChurnBench {
     }
 }
 
-/// A `ChurnBench` on a machine with `root` as its C:: 8,000 blocks given
-/// out in one range of 4 MB, its pages taken as committed, and a third
-/// of them freed again at random.
+/// A `ChurnBench` on a machine with `root` as its C:: `full` ranges of
+/// 1 MB filled with blocks that stay, then 8,000 blocks given out in a
+/// range of 4 MB after them, and a third of those freed again at random.
+/// The ranges' pages are taken as committed. Full ranges in front of the
+/// one with room are what a growable heap that a program has used for a
+/// while has: each allocation has first fit look at them first.
 #[doc(hidden)]
-pub fn churn_bench(root: std::path::PathBuf) -> ChurnBench {
-    let len = 0x40_0000;
-    let mut heap = Heap::new(0x100_0000, len, false);
-    heap.segments[0].committed = len;
+pub fn churn_bench(root: std::path::PathBuf, full: u32) -> ChurnBench {
+    let mut heap = Heap::new(0x100_0000, 0x10_0000, false);
+    heap.segments.clear();
+    for i in 0..=full {
+        let len = if i == full { 0x40_0000 } else { 0x10_0000 };
+        heap.segments.push(Segment {
+            base: 0x100_0000 + i * 0x10_0000,
+            reserved: len,
+            committed: len,
+        });
+    }
+    let last = heap.segments[full as usize].base;
     let mut b = ChurnBench {
         cpu: crate::cpu::Cpu::new(root),
         memory: Memory::default(),
@@ -663,6 +674,16 @@ pub fn churn_bench(root: std::path::PathBuf) -> ChurnBench {
         live: Vec::new(),
         seed: 0x1234_5678,
     };
+    // Fill the ranges in front until a block goes in the last one.
+    loop {
+        let size = churn_size(b.next());
+        let at = b.heap.alloc(&mut b.memory, &mut b.cpu.bus, size);
+        let at = at.expect("room in the last range");
+        if at >= last {
+            b.heap.free(&b.memory, &mut b.cpu.bus, at);
+            break;
+        }
+    }
     for _ in 0..8_000 {
         let size = churn_size(b.next());
         let at = b.heap.alloc(&mut b.memory, &mut b.cpu.bus, size);

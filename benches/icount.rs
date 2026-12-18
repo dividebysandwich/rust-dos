@@ -307,9 +307,11 @@ mod counted {
     // 4,000 blocks allocated and 4,000 freed, one of each in turn, in a
     // heap of thousands of small blocks with holes among them, as
     // MSVCRT's malloc and free use the process heap
-    // (`win32::heap::Heap::alloc`).
+    // (`win32::heap::Heap::alloc`): in a heap of one range, and in one
+    // with five full ranges in front of the one with room.
     #[library_benchmark]
-    #[bench::blocks_8000(rust_dos::win32::heap_churn_bench(scratch("icount_heap_churn")))]
+    #[bench::one_range(rust_dos::win32::heap_churn_bench(scratch("icount_heap_churn"), 0))]
+    #[bench::full_ranges_5(rust_dos::win32::heap_churn_bench(scratch("icount_heap_churn5"), 5))]
     fn heap_churn(mut b: rust_dos::win32::HeapChurnBench) -> rust_dos::win32::HeapChurnBench {
         black_box(rust_dos::win32::heap_churn_bench_run(&mut b));
         b
