@@ -213,7 +213,9 @@ impl Machine {
     /// metadata, and with `notice` have the frontend say that it is
     /// known-good.
     pub fn show_metadata(&mut self, conf: &Path, notice: bool) {
-        let meta = rust_dos::metadata::started(&mut self.cpu, conf, notice);
+        // No hint to restore: the core's settings window has no restore
+        // row (`Host::restore_known_good`).
+        let meta = rust_dos::metadata::started(&mut self.cpu, conf, notice, None);
         let notice = meta.filter(|_| notice).and_then(|m| m.notice());
         self.notices.extend(notice.map(|(title, detail)| format!("{title}: {detail}")));
     }

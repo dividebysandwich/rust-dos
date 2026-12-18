@@ -4242,19 +4242,24 @@ As the game starts, Rust-DOS compares the configuration with them. If it
 has them, the notice "Known-good configuration" shows as before. If not,
 a warning shows instead: "Configuration changed since it was validated
 (revision 1.2.0)", with the first setting that differs, how many more
-do, and "Ctrl+F12 to restore". The log lists every difference: a setting
-changed (`emulator.cycles: 20000 -> 30000`), added, or removed, with the
-default it now falls back to. If the `[known_good]` section no longer
-matches `config_hash`, the warning says the known-good settings were
-edited. In the libretro core, the warning is the frontend's message.
-`known_good_notice=false` turns the warning off with the notice.
+do, and the key of the settings window, as "Ctrl+F12 to restore". The
+log lists every difference: a setting changed (`emulator.cycles: 20000
+-> 30000`), added, or removed, with the default it now falls back to. If
+the `[known_good]` section no longer matches `config_hash`, or the
+metadata has a `config_hash` without the section, the warning says the
+known-good settings were edited. In the libretro core, the warning is
+the frontend's message, without the key: restore the settings there
+with `rust-dos known-good --restore`. `known_good_notice=false` turns
+the warning off with the notice.
 
 While the configuration in use differs, the settings window's Games
 page has the row **Restore known-good settings**. Enter lists the
 differences and asks; Enter again writes the recorded values back into
 the file, through the code F2 saves with, so comments and the player's
-own settings stay, and applies them to the machine. Drives and
-`[launch]` lines are left to change by hand.
+own settings stay, and applies them to the machine. A setting added
+since loses its line, so that in a game's profile the configuration
+below gives it again. Drives and `[launch]` lines are left to change by
+hand.
 
 From the command line:
 

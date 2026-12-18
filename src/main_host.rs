@@ -200,8 +200,10 @@ impl MainHost<'_, '_> {
             prepared.own_win32_depth,
         );
         self.saved.launcher = prepared.launcher;
-        let meta =
-            rust_dos::metadata::started(self.cpu, &file, prepared.settings.known_good_notice);
+        let hotkeys = prepared.settings.hotkeys.table();
+        let key = hotkeys.key_text(rust_dos::hotkeys::Action::SettingsWindow);
+        let notice = prepared.settings.known_good_notice;
+        let meta = rust_dos::metadata::started(self.cpu, &file, notice, key.as_deref());
         self.saved.show_metadata(meta, prepared.settings.known_good_notice);
         self.saved.report_sources(self.cpu, Some(id));
         *self.game = Some(ActiveGame {
@@ -910,12 +912,17 @@ impl Host for MainHost<'_, '_> {
     fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
         let path = self.config_path()?;
         let restored = rust_dos::known_good::restore(&path)?;
-        let settings = restored.applied_to(current);
         // What the file has now is what F2 compares with.
-        match self.game.as_mut() {
-            Some(game) => game.saved = restored.applied_to(&game.saved),
-            None => self.saved.settings = restored.applied_to(&self.saved.settings),
-        }
+        let settings = match self.game.as_mut() {
+            Some(game) => {
+                game.saved = restored.applied_over(&game.saved, &game.below);
+                restored.applied_over(current, &game.below)
+            }
+            None => {
+                self.saved.settings = restored.applied_to(&self.saved.settings);
+                restored.applied_to(current)
+            }
+        };
         self.cpu.bus.log_string(&format!(
             "[CONFIG] Restored the known-good settings of {}",
             path.display()

@@ -65,11 +65,15 @@ cycles=20000
 cpu=pentium
 fullscreen=false
 mouse_sensitivity=150
+[network]
+lan=discover
 [drives]
 c=D:\\Elsewhere\\Quake
 [autoexec]
 c:
-quake.exe
+# a comment and a blank line run nothing
+
+  quake.exe
 ";
     assert_eq!(
         get(&list(other), "emulator.core"),
@@ -192,6 +196,11 @@ fn edited_known_good_settings_are_told_apart() {
     assert_eq!(check_file(&conf).unwrap().1, Check::Edited);
     assert!(restore(&conf).is_err());
 
+    // The hash without its [known_good] section.
+    let section = text.find("\n[known_good]").expect("the section");
+    std::fs::write(&file, format!("{}\n", &text[..section])).unwrap();
+    assert_eq!(check_file(&conf).unwrap().1, Check::Edited);
+
     std::fs::write(&file, "[configuration]\nknown_good=true\n").unwrap();
     assert_eq!(check_file(&conf).unwrap().1, Check::Unrecorded);
 }
@@ -228,6 +237,16 @@ fn restoring_puts_back_what_counts_and_keeps_the_rest() {
     // The running settings: what restoring changed, over what they were.
     let mut running = Settings::from_config(&config::parse(&changed, Path::new(""), None));
     running.fullscreen = true;
+    // The IRQ added since loses its line rather than getting the default.
+    assert!(
+        text.lines()
+            .all(|l| l.trim() != "irq=5" && !l.starts_with("irq=")),
+        "{text}"
+    );
+    assert_eq!(restored.removed, [("sound", "irq")]);
+    // In a game's profile, the configuration below gives it again.
+    let below = Settings::from_config(&config::parse("[sound]\nirq=10\n", Path::new(""), None));
+    assert_eq!(restored.applied_over(&running, &below).sound.sb.irq, 10);
     let applied = restored.applied_to(&running);
     assert_eq!(applied.cycles.to_string(), "20000");
     assert_eq!(applied.sound.sb.irq, Settings::default().sound.sb.irq);
@@ -254,7 +273,7 @@ fn the_warning_names_the_first_difference_and_how_many_more() {
         ..Default::default()
     };
     assert!(meta.notice().is_some());
-    assert_eq!(meta.warning(), None);
+    assert_eq!(meta.warning(Some("Ctrl+F12")), None);
     meta.check = Some(Check::Differs(differences(
         &list(CONF),
         &list(
@@ -264,7 +283,7 @@ fn the_warning_names_the_first_difference_and_how_many_more() {
         ),
     )));
     assert_eq!(meta.notice(), None);
-    let (title, detail) = meta.warning().unwrap();
+    let (title, detail) = meta.warning(Some("Ctrl+F12")).unwrap();
     assert_eq!(
         title,
         "Configuration changed since it was validated (revision 1.2.0)"
@@ -273,14 +292,19 @@ fn the_warning_names_the_first_difference_and_how_many_more() {
         detail,
         "emulator.cycles: 20000 -> 30000 and 1 more. Ctrl+F12 to restore"
     );
+    // The libretro core, whose settings window can't restore them.
+    assert_eq!(
+        meta.warning(None).unwrap().1,
+        "emulator.cycles: 20000 -> 30000 and 1 more"
+    );
     meta.check = Some(Check::Edited);
     assert_eq!(
-        meta.warning().unwrap().1,
+        meta.warning(Some("Ctrl+F12")).unwrap().1,
         "The known-good settings were edited"
     );
     meta.check = Some(Check::Matches);
     assert!(meta.notice().is_some());
-    assert_eq!(meta.warning(), None);
+    assert_eq!(meta.warning(Some("Ctrl+F12")), None);
 }
 
 #[test]

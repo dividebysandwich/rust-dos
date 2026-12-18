@@ -258,8 +258,9 @@ impl Metadata {
 
     /// The warning that a known-good configuration no longer has the
     /// settings it was validated with: the first difference, how many
-    /// more there are, and how to put them back.
-    pub fn warning(&self) -> Option<(String, String)> {
+    /// more there are, and the key of the settings window, whose Games
+    /// page puts them back, where the front end has that page.
+    pub fn warning(&self, restore_key: Option<&str>) -> Option<(String, String)> {
         use crate::known_good::Check;
         if !self.known_good {
             return None;
@@ -276,7 +277,10 @@ impl Metadata {
                     0 | 1 => String::new(),
                     n => format!(" and {} more", n - 1),
                 };
-                format!("{first}{more}. Ctrl+F12 to restore")
+                match restore_key {
+                    Some(key) => format!("{first}{more}. {key} to restore"),
+                    None => format!("{first}{more}"),
+                }
             }
             Check::Unrecorded | Check::Matches => return None,
         };
@@ -308,9 +312,15 @@ impl Metadata {
 
 /// As a game starts with the configuration file `conf`: log its metadata,
 /// check the configuration against its known-good settings and log how
-/// it differs, warn of that with `notice`, and return the metadata, for
-/// the front end to show.
-pub fn started(cpu: &mut Cpu, conf: &Path, notice: bool) -> Option<Metadata> {
+/// it differs, warn of that with `notice` (naming `restore_key`, as
+/// `Metadata::warning` does), and return the metadata, for the front end
+/// to show.
+pub fn started(
+    cpu: &mut Cpu,
+    conf: &Path,
+    notice: bool,
+    restore_key: Option<&str>,
+) -> Option<Metadata> {
     use crate::known_good::Check;
     let (meta, warnings) = beside(conf);
     for warning in warnings {
@@ -343,7 +353,7 @@ pub fn started(cpu: &mut Cpu, conf: &Path, notice: bool) -> Option<Metadata> {
         _ => {}
     }
     if notice {
-        cpu.bus.notices.extend(meta.warning());
+        cpu.bus.notices.extend(meta.warning(restore_key));
     }
     Some(meta)
 }

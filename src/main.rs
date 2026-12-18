@@ -447,7 +447,8 @@ fn main() -> Result<ExitCode, String> {
     if let Some(source) = &config.source {
         // A game started with --game has metadata of its own.
         let show = settings.known_good_notice && startup_game.is_none();
-        let meta = rust_dos::metadata::started(&mut cpu, source, show);
+        let key = settings.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
+        let meta = rust_dos::metadata::started(&mut cpu, source, show, key.as_deref());
         saved.show_metadata(meta, show);
         saved.own_title = saved.title.clone();
     }

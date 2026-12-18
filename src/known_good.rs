@@ -110,6 +110,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("network", "online"),
     ("network", "relay"),
     ("network", "player"),
+    ("network", "lan"),
     ("network", "lanhost"),
     ("network", "room"),
     ("network", "password"),
@@ -135,8 +136,11 @@ pub fn defaults() -> BTreeMap<String, String> {
     setting_values(&Settings::default()).into_iter().collect()
 }
 
-/// The `key=value` lines of the section `name` of `text`, as written.
+/// The `key=value` lines of the section `name` of `text`, as
+/// `config::parse` reads them: the key in lower case, without the spaces
+/// around `=`. A line without `=` isn't read.
 fn section_lines(text: &str, name: &str) -> Vec<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = Vec::new();
     let mut inside = false;
     for line in text.lines() {
@@ -145,11 +149,26 @@ fn section_lines(text: &str, name: &str) -> Vec<String> {
             inside = section.trim().eq_ignore_ascii_case(name);
             continue;
         }
-        if inside && !line.is_empty() && !line.starts_with(['#', ';']) {
-            lines.push(line.to_string());
+        if !inside || line.is_empty() || line.starts_with(['#', ';']) {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            let key = key.trim().to_ascii_lowercase();
+            lines.push(format!("{key}={}", value.trim()));
         }
     }
     lines
+}
+
+/// The `[autoexec]` lines that are commands, trimmed: `config::parse`
+/// skips blank lines and comments, which run nothing.
+fn commands(lines: &[String]) -> Vec<String> {
+    lines
+        .iter()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty() && !line.starts_with(['#', ';']))
+        .map(str::to_string)
+        .collect()
 }
 
 /// A drive's type and options, without the host path, as its
@@ -193,8 +212,9 @@ pub fn canonical(text: &str, dir: &Path) -> Vec<(String, String)> {
     if let Some(windows) = &parsed.game_windows {
         list.push(("game.windows".to_string(), windows.clone()));
     }
-    for (i, line) in config::autoexec_lines(text).iter().enumerate() {
-        list.push((format!("autoexec.{:03}", i + 1), line.trim().to_string()));
+    let autoexec = commands(&config::autoexec_lines(text));
+    for (i, line) in autoexec.into_iter().enumerate() {
+        list.push((format!("autoexec.{:03}", i + 1), line));
     }
     for (i, line) in section_lines(text, "launch").iter().enumerate() {
         list.push((format!("launch.{:03}", i + 1), line.clone()));
@@ -218,7 +238,9 @@ pub fn hash(list: &[(String, String)]) -> String {
 /// Whether the canonical `key` is a setting, which has a default, and not
 /// a drive, `[game]`'s `windows` or a line.
 fn is_setting(key: &str) -> bool {
-    !["drives.", "game.", "autoexec.", "launch."].iter().any(|p| key.starts_with(p))
+    !["drives.", "game.", "autoexec.", "launch."]
+        .iter()
+        .any(|p| key.starts_with(p))
 }
 
 /// How a configuration's settings differ from its known-good ones.
@@ -275,7 +297,8 @@ impl Difference {
 pub enum Check {
     /// The metadata has no known-good settings.
     Unrecorded,
-    /// `[known_good]` doesn't hash to `config_hash`: someone edited it.
+    /// `[known_good]` doesn't hash to `config_hash`, or is gone: someone
+    /// edited it.
     Edited,
     /// The configuration has its known-good settings.
     Matches,
@@ -319,12 +342,16 @@ pub fn differences(was: &[(String, String)], now: &[(String, String)]) -> Vec<Di
 /// profile has the settings of the package's configuration, which the
 /// profile translates, so it has none to check the profile against.
 pub fn check(meta: &Metadata, text: &str, dir: &Path) -> Check {
-    let (Some(recorded), Some(settings)) = (&meta.config_hash, &meta.known_good_settings) else {
-        return Check::Unrecorded;
-    };
     if meta.copied {
         return Check::Unrecorded;
     }
+    let Some(recorded) = &meta.config_hash else {
+        return Check::Unrecorded;
+    };
+    // A hash whose `[known_good]` section was taken out was edited too.
+    let Some(settings) = &meta.known_good_settings else {
+        return Check::Edited;
+    };
     let mut sorted = settings.clone();
     sorted.sort();
     if hash(&sorted) != *recorded || sorted != *settings {
@@ -454,6 +481,24 @@ pub fn restored_settings(current: &Settings, list: &[(String, String)]) -> Setti
     config::with_keys_of(current, &good, &keys, None)
 }
 
+/// The settings that `now` has and the known-good `list` doesn't: those
+/// added since it was recorded.
+pub fn added_settings(
+    now: &[(String, String)],
+    list: &[(String, String)],
+) -> Vec<config::SettingKey> {
+    let recorded: std::collections::BTreeSet<&str> = list.iter().map(|(k, _)| k.as_str()).collect();
+    config::setting_entries(&Settings::default(), None)
+        .into_iter()
+        .filter(|(section, key, _)| counts(section, key))
+        .map(|(section, key, _)| (section, key))
+        .filter(|(section, key)| {
+            let name = format!("{section}.{key}");
+            now.iter().any(|(k, _)| *k == name) && !recorded.contains(name.as_str())
+        })
+        .collect()
+}
+
 /// The `[autoexec]` lines of the known-good `list`.
 pub fn autoexec_of(list: &[(String, String)]) -> Vec<String> {
     list.iter()
@@ -483,9 +528,12 @@ pub fn by_hand(differences: &[Difference]) -> Vec<&Difference> {
 pub fn restored_text(text: &str, dir: &Path, list: &[(String, String)]) -> String {
     let current = Settings::from_config(&config::parse(text, dir, None));
     let target = restored_settings(&current, list);
-    let text = config::update_text(text, &current, &target, &[], None);
+    // A setting added since loses its line, so that in a game's profile
+    // the configuration below gives it again, as when it was recorded.
+    let added = added_settings(&canonical(text, dir), list);
+    let text = config::update_profile(text, &current, &target, &added, None);
     let autoexec = autoexec_of(list);
-    if config::autoexec_lines(&text) == autoexec {
+    if commands(&config::autoexec_lines(&text)) == autoexec {
         text
     } else {
         config::with_autoexec(&text, &autoexec)
@@ -500,6 +548,9 @@ pub struct Restored {
     /// The settings the file had before, and has now.
     pub before: Settings,
     pub after: Settings,
+    /// The settings whose lines restoring took out, as they were added
+    /// since: in a game's profile, the configuration below it gives them.
+    pub removed: Vec<config::SettingKey>,
 }
 
 impl Restored {
@@ -509,6 +560,12 @@ impl Restored {
     pub fn applied_to(&self, current: &Settings) -> Settings {
         let changed = config::changed_keys(&self.before, &self.after, None);
         config::with_keys_of(current, &self.after, &changed, None)
+    }
+
+    /// `applied_to` for a game's profile laid over `below`: the settings
+    /// whose lines restoring took out are `below`'s.
+    pub fn applied_over(&self, current: &Settings, below: &Settings) -> Settings {
+        config::with_keys_of(&self.applied_to(current), below, &self.removed, None)
     }
 }
 
@@ -532,7 +589,9 @@ pub fn restore(conf: &Path) -> Result<Restored, String> {
         Check::Matches => Vec::new(),
         Check::Differs(differences) => differences,
     };
-    let text = read_text(conf)?;
+    let data =
+        crate::hostfs::read(conf).map_err(|e| format!("cannot read {}: {}", conf.display(), e))?;
+    let text = crate::dosstr::decode_cp437(&data);
     let dir = conf.parent().unwrap_or(Path::new("."));
     let before = Settings::from_config(&config::parse(&text, dir, None));
     if differences.is_empty() {
@@ -540,17 +599,25 @@ pub fn restore(conf: &Path) -> Result<Restored, String> {
             differences,
             after: before.clone(),
             before,
+            removed: Vec::new(),
         });
     }
     let list = meta.known_good_settings.unwrap_or_default();
+    let removed = added_settings(&canonical(&text, dir), &list);
     let new = restored_text(&text, dir, &list);
-    crate::hostfs::write(conf, &new)
-        .map_err(|e| format!("cannot write {}: {}", conf.display(), e))?;
+    // As the settings window saves: in the encoding the file was read in,
+    // and replaced in one step, so a failed write leaves the old file.
+    let bytes = match std::str::from_utf8(&data) {
+        Ok(_) => new.as_bytes().to_vec(),
+        Err(_) => crate::dosstr::encode_cp437(&new),
+    };
+    config::replace_file(conf, &bytes)?;
     let after = Settings::from_config(&config::parse(&new, dir, None));
     Ok(Restored {
         differences,
         before,
         after,
+        removed,
     })
 }
 
