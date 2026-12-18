@@ -71,6 +71,7 @@ struct dcase {
 #define FB "\x82\x82"     /* full-width b, whose trail byte is a lead byte */
 #define KANJI "\x8f\x49\x97\xb9" /* two kanji */
 #define SL DT_SINGLELINE
+#define TB DT_EXPANDTABS
 
 static const struct dcase dcases[] = {
     {"e-x-k-kana", "(" E "X" K SI ")", SL,
@@ -112,6 +113,14 @@ static const struct dcase dcases[] = {
     {"e-crlf", "A" E "\r\nB", 0, {"A\r\nB", "A\nB", "AB", "A"}},
     {"k-crlf", "A" K "\r\nB", 0, {"A\r\nB", "A\nB", "AB", "A"}},
     {"k-cr-x", "A" K "\rX" "B", 0, {"A\rXB", "A\nXB", "AXB", "AB"}},
+    /* DT_EXPANDTABS: whether a prefix's width moves the next tab stop */
+    {"tab-amp-4", "&AAAA\tD", SL | TB, {"AAAA\tD", "&AAAA\tD"}},
+    {"tab-amp-5", "&AAAAA\tD", SL | TB, {"AAAAA\tD", "&AAAAA\tD"}},
+    {"tab-amp-6", "&AAAAAA\tD", SL | TB, {"AAAAAA\tD", "&AAAAAA\tD"}},
+    {"tab-amp-7", "&AAAAAAA\tD", SL | TB, {"AAAAAAA\tD", "&AAAAAAA\tD"}},
+    {"tab-amp-two", "&A\tB&C", SL | TB, {"A\tBC", "&A\tB&C"}},
+    {"tab-e-5", E "AAAAA\tD", SL | TB, {"AAAAA\tD", E "AAAAA\tD"}},
+    {"tab-k-4", "A" K SI "AAAA\tD", SL | TB, {"AAAAA\tD", "A" K SI "AAAA\tD"}},
 };
 
 static HDC dc;

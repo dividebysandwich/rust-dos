@@ -83,10 +83,10 @@ fn width_of(cpu: &mut Cpu, hdc: u32, text: &[u8]) -> i32 {
 }
 
 /// A line DrawTextA lays out: its characters (prefixes taken out), where
-/// the prefixed character is, and its width.
+/// the underlined characters are (see `Scan::underlines`), and its width.
 struct Line {
     chars: Vec<u8>,
-    prefix: Option<usize>,
+    underlines: Vec<usize>,
     width: i32,
 }
 
@@ -113,15 +113,17 @@ struct Scan {
     /// Where each of `chars` came from in the text: for a prefixed one,
     /// its prefix, so a line broken before it starts with the prefix.
     from: Vec<usize>,
-    /// The underlined character's index in `chars`; `chars.len()` for a
-    /// prefix with nothing after it on the line, whose underline is drawn
-    /// after the text.
-    prefix: Option<usize>,
+    /// The underlined characters' indexes in `chars`, one at most for
+    /// each run between tabs with DT_EXPANDTABS and for the line without.
+    /// A prefix with nothing after it in its run gives the index of the
+    /// tab or of the line's end, and its underline goes after the run.
+    underlines: Vec<usize>,
     /// Where the line ends in the text: at its line end, or the text's.
     end: usize,
     /// The bytes whose widths DT_CALCRECT takes off the line's width as
-    /// drawn without prefix processing (see `calc_width`).
-    minus: Vec<u8>,
+    /// drawn without prefix processing (see `calc_width`), each with
+    /// where in the text the prefix that gives it is.
+    minus: Vec<(usize, u8)>,
 }
 
 /// Take a line of `text` from `start` and process its prefixes, as
@@ -143,8 +145,12 @@ fn scan_line(page: CodePage, text: &[u8], start: usize, flags: u32) -> Scan {
     let kanji = prefixes && kanji_prefixes(page);
     let single = flags & DT_SINGLELINE != 0;
     let breaks = |c: u8| !single && (c == b'\r' || c == b'\n');
+    // Windows 98 SE processes each run between expanded tabs on its own.
+    let tabs = flags & DT_EXPANDTABS != 0;
     let mut chars = Vec::new();
     let mut from = Vec::new();
+    let mut underlines = Vec::new();
+    // The underline of the run so far.
     let mut prefix = None;
     // The first of the prefixes before the next character.
     let mut pending: Option<usize> = None;
@@ -173,6 +179,16 @@ fn scan_line(page: CodePage, text: &[u8], start: usize, flags: u32) -> Scan {
             continue;
         }
         let at = i;
+        if tabs && c == b'\t' {
+            if pending.take().is_some() {
+                prefix = Some(chars.len());
+            }
+            underlines.extend(prefix.take());
+            from.push(at);
+            chars.push(c);
+            i += 1;
+            continue;
+        }
         if prefixes && c == b'&' {
             // "&&": one ampersand.
             removed += 1;
@@ -191,14 +207,13 @@ fn scan_line(page: CodePage, text: &[u8], start: usize, flags: u32) -> Scan {
     if pending.is_some() {
         prefix = Some(chars.len());
     }
+    underlines.extend(prefix);
     let shown = (end - start).saturating_sub(removed);
     if chars.len() > shown {
         chars.truncate(shown);
         from.truncate(shown);
     }
-    if prefix.is_some_and(|p| p > chars.len()) {
-        prefix = None;
-    }
+    underlines.retain(|&p| p <= chars.len());
     // What DT_CALCRECT takes off. Windows 98 SE measures the line as it
     // is, then takes off the width of each '&' that isn't one of "&&"
     // (in code page 932) or of one of each "&&" (in others), of each
@@ -211,23 +226,23 @@ fn scan_line(page: CodePage, text: &[u8], start: usize, flags: u32) -> Scan {
         let c = text[j];
         if c == b'&' && text.get(j + 1) == Some(&b'&') {
             if !kanji {
-                minus.push(b'&');
+                minus.push((j, b'&'));
             }
             j += 2;
             continue;
         }
         if c == b'&' || (kanji && c == CH_ENGLISHPREFIX) {
-            minus.push(c);
+            minus.push((j, c));
         } else if kanji && c == CH_KANJIPREFIX {
-            minus.push(c);
-            minus.push(text.get(j + 1).copied().unwrap_or(0));
+            minus.push((j, c));
+            minus.push((j, text.get(j + 1).copied().unwrap_or(0)));
         }
         j += 1;
     }
     Scan {
         chars,
         from,
-        prefix,
+        underlines,
         end,
         minus,
     }
@@ -243,11 +258,40 @@ fn calc_width(
     expand: bool,
     tab: i32,
 ) -> i32 {
-    let mut w = tabbed_width(cpu, hdc, &text[start..scan.end], expand, tab);
-    for &b in &scan.minus {
-        w -= width_of(cpu, hdc, &[b]);
+    let expand = expand && tab > 0;
+    runs_width(text, start, scan, expand, tab, |b| width_of(cpu, hdc, b))
+}
+
+/// `calc_width`, with `width` measuring bytes. With `expand`, each run
+/// between tabs is measured less the widths its own prefixes take off
+/// before the next run goes to the next tab stop, as the drawn runs
+/// are, so a prefix's width doesn't move a tab stop.
+fn runs_width(
+    text: &[u8],
+    start: usize,
+    scan: &Scan,
+    expand: bool,
+    tab: i32,
+    mut width: impl FnMut(&[u8]) -> i32,
+) -> i32 {
+    let mut x = 0;
+    let mut at = start;
+    loop {
+        let end = match text[at..scan.end].iter().position(|&c| c == b'\t') {
+            Some(p) if expand => at + p,
+            _ => scan.end,
+        };
+        let mut w = width(&text[at..end]);
+        for &(_, b) in scan.minus.iter().filter(|m| (at..end).contains(&m.0)) {
+            w -= width(&[b]);
+        }
+        x += w.max(0);
+        if end == scan.end {
+            return x;
+        }
+        x = (x / tab + 1) * tab;
+        at = end + 1;
     }
-    w.max(0)
 }
 
 /// Take the next line of `text` from `*pos`, as DrawTextA breaks lines:
@@ -270,7 +314,7 @@ fn next_line(
     let Scan {
         mut chars,
         from,
-        mut prefix,
+        mut underlines,
         end,
         ..
     } = scan;
@@ -295,9 +339,7 @@ fn next_line(
         if len < chars.len() {
             next = from.get(used).copied().unwrap_or(end);
             chars.truncate(len);
-            if prefix.is_some_and(|p| p >= len) {
-                prefix = None;
-            }
+            underlines.retain(|&p| p < len);
             line_width = tabbed_width(cpu, hdc, &chars, expand, tab);
             cut = true;
         }
@@ -318,9 +360,8 @@ fn next_line(
         }
         chars.extend_from_slice(b"...");
         line_width = tabbed_width(cpu, hdc, &chars, expand, tab);
-        if prefix.is_some_and(|p| p >= chars.len() - 3) {
-            prefix = None;
-        }
+        let kept = chars.len() - 3;
+        underlines.retain(|&p| p < kept);
     }
     // A line end goes with the line.
     if next == end && end < text.len() {
@@ -336,7 +377,7 @@ fn next_line(
     *pos = next;
     Line {
         chars,
-        prefix,
+        underlines,
         // A whole line has the width DT_CALCRECT measures, which can
         // differ from the drawn one (see `scan_line`).
         width: if cut { line_width } else { full },
@@ -472,13 +513,12 @@ fn draw_line(
         let seg = &chars[start..end];
         font::draw_text(cpu, hdc, (xseg, y), options, Some(rect), seg, None);
         // The underline is as wide as the prefixed byte alone, the lead
-        // byte of a double-byte character too, and after the text as wide
-        // as a NUL, as Windows 98 SE draws them.
-        if let Some(p) = line.prefix.filter(|&p| p >= start && p <= end)
-            && (p < end || end == chars.len())
-        {
+        // byte of a double-byte character too, and after the run's text
+        // as wide as a NUL, as Windows 98 SE draws them.
+        for &p in line.underlines.iter().filter(|&&p| p >= start && p <= end) {
             let left = xseg + width_of(cpu, hdc, &chars[start..p]);
-            let w = width_of(cpu, hdc, chars.get(p..p + 1).unwrap_or(&[0]));
+            let byte = if p < end { &chars[p..p + 1] } else { &[0][..] };
+            let w = width_of(cpu, hdc, byte);
             underscore(cpu, hdc, left, y + ascent + 1, w, clip);
         }
         if end >= chars.len() {
@@ -1771,7 +1811,9 @@ mod tests {
     /// as one line with DT_SINGLELINE, or its first line without.
     fn scanned(page: CodePage, text: &[u8], flags: u32) -> (Vec<u8>, Option<usize>) {
         let s = scan_line(page, text, 0, flags);
-        (s.chars, s.prefix)
+        let underline = s.underlines.last().copied();
+        assert!(s.underlines.len() <= 1, "{:?}", s.underlines);
+        (s.chars, underline)
     }
 
     /// What Windows 98 SE draws for the prefixes of code page 932
@@ -1834,7 +1876,10 @@ mod tests {
     #[test]
     fn calcrect_takes_off_the_prefixes_widths() {
         let sjis = CodePage::by_number(932).unwrap();
-        let minus = |page, t: &[u8]| scan_line(page, t, 0, DT_SINGLELINE).minus;
+        let minus = |page, t: &[u8]| -> Vec<u8> {
+            let s = scan_line(page, t, 0, DT_SINGLELINE);
+            s.minus.iter().map(|m| m.1).collect()
+        };
         assert_eq!(minus(sjis, b"(\x1eX\x1f\xbc)"), b"\x1e\x1f\xbc");
         // Each 1Fh with the byte after it, a hidden one too.
         assert_eq!(minus(sjis, b"A\x1f\x1fXB"), b"\x1f\x1f\x1fX");
@@ -1844,6 +1889,45 @@ mod tests {
         assert_eq!(minus(sjis, b"A&&B"), b"");
         assert_eq!(minus(CodePage::WESTERN, b"A&&B"), b"&");
         assert_eq!(minus(CodePage::WESTERN, b"A\x1fB&"), b"&");
+    }
+
+    /// With DT_EXPANDTABS, each run between tabs loses its own prefixes'
+    /// widths before the next tab stop is found: the prefixes don't move
+    /// a tab stop, and the line measures as it is drawn.
+    #[test]
+    fn calcrect_takes_prefixes_off_each_tab_run() {
+        // Every byte 10 wide, tab stops every 40.
+        let width = |b: &[u8]| 10 * b.len() as i32;
+        let calc = |page, t: &[u8]| {
+            let s = scan_line(page, t, 0, DT_SINGLELINE | DT_EXPANDTABS);
+            runs_width(t, 0, &s, true, 40, width)
+        };
+        let w = CodePage::WESTERN;
+        // "ABC" ends at 30, so "D" goes at the stop at 40. Measured with
+        // the '&', the run would reach 40 and put "D" at 80.
+        assert_eq!(calc(w, b"&ABC\tD"), 50);
+        assert_eq!(calc(w, b"&A\tB&C"), 60);
+        let sjis = CodePage::by_number(932).unwrap();
+        assert_eq!(calc(sjis, b"\x1eX\x1f\xbc\tY"), 50);
+        // Without DT_EXPANDTABS the tab is a character like any other.
+        let s = scan_line(w, b"&ABC\tD", 0, DT_SINGLELINE);
+        assert_eq!(runs_width(b"&ABC\tD", 0, &s, false, 40, width), 50);
+    }
+
+    /// With DT_EXPANDTABS each run between tabs gets its own underline
+    /// (tab-amp-two in the probe underlines A and C).
+    #[test]
+    fn each_tab_run_has_its_own_underline() {
+        let w = CodePage::WESTERN;
+        let flags = DT_SINGLELINE | DT_EXPANDTABS;
+        let s = scan_line(w, b"&A\tB&C", 0, flags);
+        assert_eq!((s.chars, s.underlines), (b"A\tBC".to_vec(), vec![0, 3]));
+        // A prefix before a tab underlines the place after its run.
+        let s = scan_line(w, b"AB&\tC", 0, flags);
+        assert_eq!((s.chars, s.underlines), (b"AB\tC".to_vec(), vec![2]));
+        // Without DT_EXPANDTABS the last prefix of the line wins.
+        let s = scan_line(w, b"&A\tB&C", 0, DT_SINGLELINE);
+        assert_eq!(s.underlines, vec![3]);
     }
 
     /// Mnemonics as Windows 98 SE's dialogs and menus match them

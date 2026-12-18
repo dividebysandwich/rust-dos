@@ -77,10 +77,17 @@ characters, and does the same with '&'):
   prefix takes (e-lf-single, k-lf-single).
 - DT_CALCRECT doesn't measure what is drawn. It measures the line as it
   is and takes off the width of each '&', 1Eh and 1Fh and of the byte
-  after each 1Fh (a NUL at the end), counting the 1Fh and '&' that a
-  1Fh hides too. "&&" takes nothing off in code page 932 and one '&' in
-  1252 (amp-amp). So "A\x1f\x83\x65B" measures 28 where it draws 29,
-  and "A\x1f\x1fXB" 12 where it draws "AXB".
+  after each 1Fh (a NUL at the text's end; before a line end rust-dos
+  takes the line end's width, which the probe can't tell from a NUL's),
+  counting the 1Fh and '&' that a 1Fh hides too. "&&" takes nothing off
+  in code page 932 and one '&' in 1252 (amp-amp). So "A\x1f\x83\x65B"
+  measures 28 where it draws 29, and "A\x1f\x1fXB" 12 where it draws
+  "AXB".
+- With DT_EXPANDTABS each run between tabs is processed on its own: it
+  has its own underline, so "&A\tB&C" underlines both A and C, and
+  DT_CALCRECT takes a run's prefixes off before it finds the next tab
+  stop, so a prefix doesn't move one (tab-amp-4 to tab-amp-7, where the
+  '&' would carry the run past a stop, tab-amp-two, tab-e-5, tab-k-4).
 - DT_NOPREFIX draws every byte.
 
 Mnemonics, the same in dialogs and menus, WM_CHAR and WM_SYSCHAR:
@@ -108,5 +115,8 @@ in every candidate, underline and mnemonic, but for these:
   where Windows gives 8), which moves k-dbcs, k-dbcs-2, k-amp, k-lf,
   k-crlf and k-cr-x onto other candidates. The sizes follow the rule
   above with rust-dos's own widths.
+- The underline under a double-byte character: rust-dos measures its
+  lead byte alone as the whole character, so the underline is as wide
+  as the character (e-dbcs: 17 pixels where Windows draws 8).
 - The focus after a mnemonic: rust-dos moves it to the button, on main
   too.
