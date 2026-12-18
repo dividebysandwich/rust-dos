@@ -1148,7 +1148,7 @@ impl Voodoo {
     /// 2000 writes its dashboard into the back buffer after each frame's
     /// triangles, and read back for that, every triangle of the race was
     /// drawn in software as well (#4512).
-    pub(crate) fn gpu_write_ahead(&self, start: u32, end: u32) -> bool {
+    fn gpu_write_ahead(&self, start: u32, end: u32) -> bool {
         let words = start.is_multiple_of(2) && end.is_multiple_of(2);
         if !words || start >= end || !self.gpu_behind.get() {
             return false;
@@ -1168,6 +1168,31 @@ impl Voodoo {
             self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
         }
         ahead
+    }
+
+    /// Bytes `start..end` of the card's memory are about to be written
+    /// here for the program, all of those bytes if `whole` (no byte in
+    /// between keeps what the memory has): `gpu_sync` of the dwords they
+    /// are in, but for the 3D buffers. Whole pixels there that are behind
+    /// the GPU go to it without a read back (`gpu_write_ahead`), and the
+    /// rest is read back without keeping the hot bytes there hot
+    /// (`gpu_sync_cooling`): while a colour buffer has hot rows, every
+    /// job into it is drawn in software too, and a program that writes
+    /// into the buffer each frame and reads nothing there would keep
+    /// them hot for good, its rows never behind the GPU again for a
+    /// write to skip. Hot from a read, they cool a period after the
+    /// program's last read, as they do in a buffer nothing writes.
+    pub(crate) fn gpu_sync_write(&self, start: u32, end: u32, whole: bool) {
+        if whole && self.gpu_write_ahead(start, end) {
+            return;
+        }
+        let dwords = (start & !3, (end as u64).div_ceil(4) as u32 * 4);
+        let buffers = self.mirror_layout().is_some_and(|key| key.overlaps(start, end));
+        if buffers {
+            self.gpu_sync_cooling(dwords.0, dwords.1);
+        } else {
+            self.gpu_sync(dwords.0, dwords.1);
+        }
     }
 
     /// Before writing a rectangle of a 3D buffer through linear video

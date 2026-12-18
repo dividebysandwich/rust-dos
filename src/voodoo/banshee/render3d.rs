@@ -2250,11 +2250,11 @@ pub(crate) mod tests {
         // A program that writes pixels into the back buffer after the
         // renderer drew it, and reads none there, as F1 Championship
         // Season 2000 draws its dashboard each frame (#4512). Before, each
-        // write read its rows back and made the buffer hot, and every
-        // triangle after went to software too. Whole pixels, through the
-        // bus's way and the window's, now go to the recording over the
-        // renderer's picture with nothing read back, and the next frame
-        // stays on the GPU.
+        // write read its rows back and made the buffer hot, the writes
+        // kept it hot, and every triangle after went to software too.
+        // Whole pixels, through the bus's way and the window's, now go to
+        // the recording over the renderer's picture with nothing read
+        // back, and the next frame stays on the GPU.
         use super::super::LINEAR;
         let log = Rc::default();
         let mut v = gpu_frame_in_linear_buffer(&log);
@@ -2281,6 +2281,18 @@ pub(crate) mod tests {
         assert_eq!(reads(&log).len(), 2);
         draw_frame(&mut v, A);
         assert_eq!(gpu_only(&v), 6, "hot, the frame is drawn in software");
+        // Hot, the rows are the memory's, and writes alone don't keep
+        // them hot: with no read after, the frames go back to the GPU
+        // within two periods, though the program writes every frame.
+        use super::super::super::gpu::HOT_FRAMES;
+        let back = (1..=2 * HOT_FRAMES + 1).find(|_| {
+            let before = gpu_only(&v);
+            draw_frame(&mut v, A);
+            v.banshee_linear_store(row + 40, 0xF800_07E0, 4);
+            v.write(LINEAR + row + 48, 0x7BEF_0001, u32::MAX, Now::default());
+            gpu_only(&v) > before
+        });
+        assert!(back.is_some_and(|frame| frame > 1), "{back:?}");
     }
 
     #[test]

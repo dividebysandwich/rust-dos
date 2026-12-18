@@ -1166,16 +1166,15 @@ impl Voodoo {
         if self.workers_queue() && !in_ring {
             self.catch_up_workers();
         }
-        // The bytes written, first to last: whole words of a 3D buffer
-        // that is behind the GPU go to the recording without reading the
-        // rows back (`gpu_write_ahead`), where no byte in between keeps
-        // what the memory has.
+        // The bytes written, first to last, and whether every byte in
+        // between is written (`gpu_sync_write`).
         let at = addr & *self.fbi.mask;
         let (first, last) = (mask.trailing_zeros() / 8, 4 - mask.leading_zeros() / 8);
-        let unbroken = first < last && mask >> (8 * first) == u32::MAX >> (32 - 8 * (last - first));
-        let ahead = !in_ring && unbroken && self.gpu_write_ahead(at + first, at + last);
-        if !ahead {
+        if in_ring || first >= last {
             self.gpu_sync(at, at + 4);
+        } else {
+            let whole = mask >> (8 * first) == u32::MAX >> (32 - 8 * (last - first));
+            self.gpu_sync_write(at + first, at + last, whole);
         }
         let ram = &self.fbi.ram;
         let fbmask = *self.fbi.mask;
