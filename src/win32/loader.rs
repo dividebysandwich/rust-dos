@@ -1444,11 +1444,11 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// and a Windows 95 machine only with one of them; and RICHED20.DLL, Rich
 /// Edit 2.0, which Windows 95 doesn't ship beside its Rich Edit 1.0
 /// (RICHED32.DLL), so a Windows 95 machine has it only from another
-/// product's setup. SETUPAPI.DLL is Windows 98 SE's under both Windows 98
-/// settings; the first edition's wasn't probed (#4580). The registry of
-/// the built-in Windows 95 says that Internet Explorer 4 is installed all
-/// the same (`registry::INTERNET_EXPLORER_95`), as Windows 95 OSR2.5's
-/// does, while its DLLs stay under Windows 98.
+/// product's setup. SETUPAPI.DLL and WINTRUST.DLL are Windows 98 SE's
+/// under both Windows 98 settings; the first edition's weren't probed
+/// (#4580). The registry of the built-in Windows 95 says that Internet
+/// Explorer 4 is installed all the same (`registry::INTERNET_EXPLORER_95`),
+/// as Windows 95 OSR2.5's does, while its DLLs stay under Windows 98.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
@@ -1459,6 +1459,7 @@ fn from_windows_98(file: &str) -> bool {
         super::msxml::DLL.name,
         super::shdocvw::DLL.name,
         super::setupapi::DLL.name,
+        super::wintrust::DLL.name,
     ]
     .contains(&file)
 }

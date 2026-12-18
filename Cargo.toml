@@ -155,6 +155,9 @@ sha2 = "0.11"
 # The hashes RetroAchievements knows games by, and signs unlocks with
 # (src/achievements).
 md-5 = "0.11"
+# Authenticode digests of signed programs and cabinets that the built-in
+# WINTRUST.DLL checks (src/win32/wintrust.rs).
+sha1 = "0.10"
 # Compressed audio tracks of CD images (Ogg Vorbis, FLAC, MP3).
 symphonia = { version = "0.6", default-features = false, features = ["ogg", "vorbis", "flac", "mp3", "wav", "pcm"], optional = true }
 # CD images in MAME's compressed CHD files (src/cdrom/chd.rs).

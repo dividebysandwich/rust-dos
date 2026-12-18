@@ -100,6 +100,7 @@ static LISTS: &[(&str, &str)] = &[
     ("WININET.DLL", include_str!("ordinals/wininet_dll.txt")),
     ("WINMM.DLL", include_str!("ordinals/winmm_dll.txt")),
     ("WINSPOOL.DRV", include_str!("ordinals/winspool_drv.txt")),
+    ("WINTRUST.DLL", include_str!("ordinals/wintrust_dll.txt")),
     ("WNASPI32.DLL", include_str!("ordinals/wnaspi32_dll.txt")),
     ("WOW32.DLL", include_str!("ordinals/wow32_dll.txt")),
     ("WS2_32.DLL", include_str!("ordinals/ws2_32_dll.txt")),
