@@ -5,16 +5,16 @@
 //! game, and the Emulator page's *Map the gamepad's buttons* on the game
 //! playing.
 //!
-//! A row takes up to four keys pressed on the keyboard, which the front
-//! end hands over (`pad_key_pressed`) while the editor waits for them, as
-//! the Hotkeys page takes its keys; or an action picked from a list of
-//! them all, for a player with a pad alone. While it finds (`finding`),
-//! a button pressed on the pad selects its row, and the pad moves
-//! nothing else in the window: it finds when opened by the keyboard or
-//! the mouse, and not when opened with the pad, which then moves through
-//! it as through the rest of the window. F2 writes the lines into the
-//! profile (`config::save_gamepad`), and the game playing takes them at
-//! once.
+//! A row takes up to four keys pressed on the keyboard until Enter,
+//! which the front end hands over (`pad_key_pressed`) while the editor
+//! waits for them, as the Hotkeys page takes its keys; or an action
+//! picked from a list of them all, for a player with a pad alone. While
+//! it finds (`finding`), a button pressed on the pad selects its row, and
+//! the pad moves nothing else in the window: it finds when opened by the
+//! keyboard or the mouse, and not when opened with the pad, which then
+//! moves through it as through the rest of the window. F2 writes the
+//! lines into the profile (`config::save_gamepad`), and the game playing
+//! takes them at once.
 
 use super::dialog::TextField;
 use super::draw::{self, Grid};
@@ -111,10 +111,18 @@ pub struct PadEditor {
     held: u32,
     /// Esc was pressed with changes: pressed again, it drops them.
     leaving: bool,
-    /// The key that ended the keys taken, as the fourth one: the front
-    /// end sends the text it types after the key, which isn't the
-    /// editor's (an R would restore the whole mapping).
-    typed: Option<&'static str>,
+}
+
+/// What a key pressed while the editor takes keys did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Taken {
+    /// It is among the keys now, or was already: more can come.
+    More,
+    /// Enter or Esc ended the taking, or there was none.
+    Ended,
+    /// A fifth key, left out: a button presses up to four, which Enter
+    /// binds.
+    Full,
 }
 
 /// The input or wheel item a row is, as the player knows it: the face
@@ -206,7 +214,6 @@ impl PadEditor {
             finding,
             held: 0,
             leaving: false,
-            typed: None,
         }
     }
 
@@ -316,34 +323,36 @@ impl PadEditor {
         matches!(self.mode, Mode::Keys(_))
     }
 
-    /// The key `name` pressed while taking keys. Enter ends it; Esc ends
-    /// it and keeps the binding. Returns whether it ended.
-    fn key_pressed(&mut self, name: &'static str) -> bool {
+    /// The key `name` pressed while taking keys. Enter ends it, binding
+    /// the row to the keys taken; Esc ends it and keeps the binding. Only
+    /// these end it, as the row says, so that the text the front end
+    /// sends after a key always reaches the taking, which drops it: a
+    /// fourth key that ended it would type into the rows, where an R
+    /// restores the whole mapping.
+    fn key_pressed(&mut self, name: &'static str) -> Taken {
         let Mode::Keys(keys) = &mut self.mode else {
-            return false;
+            return Taken::Ended;
         };
         match name {
             "escape" => {
                 self.mode = Mode::Rows;
-                return true;
+                return Taken::Ended;
             }
             "enter" => {}
-            _ if keys.contains(&name) => return false,
+            _ if keys.contains(&name) => return Taken::More,
+            _ if keys.len() >= MAX_ACTIONS => return Taken::Full,
             _ => {
                 keys.push(name);
-                if keys.len() < MAX_ACTIONS {
-                    return false;
-                }
-                self.typed = Some(name);
+                return Taken::More;
             }
         }
         let Mode::Keys(keys) = std::mem::replace(&mut self.mode, Mode::Rows) else {
-            return true;
+            return Taken::Ended;
         };
         if !keys.is_empty() {
             self.bind(keys.into_iter().map(str::to_string).collect());
         }
-        true
+        Taken::Ended
     }
 
     /// The pad's inputs now: while finding, a press selects its row.
@@ -407,8 +416,13 @@ impl ConfigUi {
         let Some(name) = crate::keyboard::key_name(scan, extended) else {
             return self.error("That key isn't one of the PC's");
         };
-        if editor.key_pressed(name) {
-            self.status = None;
+        match editor.key_pressed(name) {
+            Taken::More => {}
+            Taken::Ended => self.status = None,
+            Taken::Full => self.error(format!(
+                "A button presses up to {} keys: Enter binds these, Esc cancels",
+                MAX_ACTIONS
+            )),
         }
     }
 
@@ -437,24 +451,12 @@ impl ConfigUi {
         self.from_pad = false;
     }
 
-    /// Whether `text` is what the key that ended the keys taken typed,
-    /// which the window drops.
-    pub(super) fn typed_by_pad_keys(&mut self, text: &str) -> bool {
-        let Some(name) = self.pad_editor.as_mut().and_then(|e| e.typed.take()) else {
-            return false;
-        };
-        name.chars().count() == 1 && text.eq_ignore_ascii_case(name)
-    }
-
     pub(super) fn pad_editor_key(&mut self, key: UiKey, host: &mut dyn Host) {
         let page = self.visible.saturating_sub(2);
         let from_pad = self.from_pad;
         let Some(editor) = &mut self.pad_editor else {
             return;
         };
-        if !matches!(key, UiKey::Char(_)) {
-            editor.typed = None;
-        }
         match &mut editor.mode {
             Mode::Keys(_) => {
                 // From a click on a hint: the keyboard's keys come
@@ -708,8 +710,10 @@ impl ConfigUi {
                 let width = cols - 3 - bind_col;
                 let text = if keys.is_empty() {
                     "Press up to 4 keys, then Enter (Esc: cancel)".to_string()
-                } else {
+                } else if keys.len() < MAX_ACTIONS {
                     format!("{}+...  (Enter: done, Esc: cancel)", keys.join("+"))
+                } else {
+                    format!("{}  (Enter: done, Esc: cancel)", keys.join("+"))
                 };
                 g.background(bind_col, row, width, draw::FIELD);
                 g.text_to(bind_col, row, &fit(&text, width), draw::KEY, cols - 3);

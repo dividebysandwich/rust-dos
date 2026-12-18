@@ -9,7 +9,7 @@ use crate::mount::contract_home;
 impl ConfigUi {
     /// Typed text, from the keyboard's text input.
     pub fn text(&mut self, text: &str, host: &mut dyn Host) {
-        if self.hotkeys_page.typed_by_rebind(text) || self.typed_by_pad_keys(text) {
+        if self.hotkeys_page.typed_by_rebind(text) {
             return;
         }
         for c in text.chars().filter(|c| !c.is_control()) {

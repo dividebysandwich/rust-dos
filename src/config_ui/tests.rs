@@ -4558,18 +4558,28 @@ fn the_pad_editor_binds_the_keys_pressed() {
     assert!(!status(&ui).1, "{:?}", status(&ui));
 }
 
+/// Only Enter and Esc end the keys taken, as the row asks. A fourth key
+/// that ended them left Enter, pressed after it as asked, to wait for keys
+/// again; and the text the key typed reached the rows, where an R typed by
+/// another layout's key restored the whole mapping.
 #[test]
-fn the_fourth_key_ends_the_keys_and_its_text_goes_nowhere() {
+fn enter_binds_up_to_four_keys_and_a_fifth_is_refused() {
     let (mut ui, mut host) = pad_game(&[("b", "leftctrl Fire")]);
     use UiKey::*;
     keys(&mut ui, &mut host, &[Char('p'), Enter]);
-    for name in ["q", "w", "e", "r"] {
+    for name in ["q", "w", "e", "o"] {
         press_pc_key(&mut ui, name);
     }
-    assert!(!ui.capturing_pad_keys());
-    // The text R typed after it would restore the mapping as R.
+    assert!(ui.capturing_pad_keys());
+    // The text the last key types, an R on a Dvorak keyboard, goes to
+    // the keys taken, which drop it.
     ui.text("r", &mut host);
-    assert_eq!(pad_value(&ui, "up"), Some("q+w+e+r"));
+    press_pc_key(&mut ui, "t");
+    assert!(ui.capturing_pad_keys());
+    assert!(status(&ui).1, "a fifth key is refused: {:?}", status(&ui));
+    press_pc_key(&mut ui, "enter");
+    assert!(!ui.capturing_pad_keys());
+    assert_eq!(pad_value(&ui, "up"), Some("q+w+e+o"));
 }
 
 #[test]
