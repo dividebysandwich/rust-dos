@@ -7,7 +7,7 @@ use crate::games::{GameEntry, NewGame};
 use crate::mount::MountSpec;
 use crate::sb::SbModel;
 use crate::timer::CpuSpeed;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::path::Path;
 
 fn drive_info(spec: &MountSpec) -> DriveInfo {
@@ -37,6 +37,10 @@ struct FakeHost {
     /// The drives booted from.
     booted: Vec<u8>,
     saved: Vec<Settings>,
+    /// The settings each save left to the configuration, and the layers of
+    /// the game playing.
+    inherited: Vec<Vec<crate::config::SettingKey>>,
+    layer: Option<crate::games::ProfileLayer>,
     /// The drives `choose_image` was asked for.
     images: Vec<Option<u8>>,
     /// Whether CRT shaders are refused, as without OpenGL 3.
@@ -107,6 +111,8 @@ impl FakeHost {
             unmounts: vec![],
             booted: vec![],
             saved: vec![],
+            inherited: vec![],
+            layer: None,
             images: vec![],
             no_shaders: false,
             games: vec![],
@@ -196,7 +202,8 @@ impl Host for FakeHost {
 
     fn apply(&mut self, settings: &Settings) -> Result<Option<String>, String> {
         self.applied.push(settings.clone());
-        if self.no_shaders && settings.shader != Shader::None {
+        let shades = settings.shader != Shader::None || settings.upscaler != Upscaler::None;
+        if self.no_shaders && shades {
             return Err("CRT shaders need OpenGL 3".to_string());
         }
         Ok(self.note.clone())
@@ -248,9 +255,18 @@ impl Host for FakeHost {
         Ok(())
     }
 
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(
+        &mut self,
+        settings: &Settings,
+        inherit: &[crate::config::SettingKey],
+    ) -> Result<(), String> {
         self.saved.push(settings.clone());
+        self.inherited.push(inherit.to_vec());
         Ok(())
+    }
+
+    fn profile_layer(&self) -> Option<crate::games::ProfileLayer> {
+        self.layer.clone()
     }
 
     fn choose_image(&mut self, drive: Option<u8>) -> Result<(), String> {
@@ -1330,12 +1346,9 @@ fn the_crt_shader_steps_through_the_looks() {
     use UiKey::*;
     ui.show_page(Page::Display);
     ui.row = ui.items().iter().position(|&i| i == Item::Shader).unwrap();
-    keys(&mut ui, &mut host, &[Right, Right, Right, Right, Right]);
+    keys(&mut ui, &mut host, &[Right, Right, Right, Right]);
     let looks: Vec<Shader> = host.applied.iter().map(|s| s.shader).collect();
-    assert_eq!(
-        looks,
-        [Shader::Scanlines, Shader::Aperture, Shader::Crt, Shader::Xbrz, Shader::None]
-    );
+    assert_eq!(looks, [Shader::Scanlines, Shader::Aperture, Shader::Crt, Shader::None]);
     assert_eq!(listed(&mut ui, &mut host), Shader::ALL.map(Shader::describe));
     pick(&mut ui, &mut host, "CRT");
     assert_eq!(host.applied.last().unwrap().shader, Shader::Crt);
@@ -1384,6 +1397,22 @@ fn the_crt_shader_steps_through_the_looks() {
     assert_eq!(ui.settings.shader, Shader::Scanlines);
     keys(&mut ui, &mut host, &[Save]);
     assert_eq!(host.saved.last().unwrap().shader, Shader::Scanlines);
+}
+
+#[test]
+fn the_upscaler_is_chosen_beside_the_crt_shader() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Display);
+    ui.row = ui.items().iter().position(|&i| i == Item::Upscaler).unwrap();
+    assert_eq!(ui.items()[ui.row + 1], Item::Shader);
+    assert_eq!(listed(&mut ui, &mut host), Upscaler::ALL.map(Upscaler::describe));
+    pick(&mut ui, &mut host, "xBRZ 2x");
+    ui.row += 1;
+    pick(&mut ui, &mut host, "CRT");
+    let applied = host.applied.last().unwrap();
+    assert_eq!((applied.upscaler, applied.shader), (Upscaler::Xbrz, Shader::Crt));
+    assert_eq!(Item::Upscaler.applies(), Applies::Now);
 }
 
 #[test]
@@ -1984,7 +2013,7 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
         "hidden with the built-in Windows off"
     );
     pick(&mut ui, &mut host, "on");
-    ui.key(UiKey::Down, &mut host);
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32Depth).unwrap();
     assert_eq!(ui.item(), Some(Item::Win32Depth));
     assert_eq!(Item::Win32Depth.label(), "Windows color depth");
     assert_eq!(Item::Win32Depth.applies(), Applies::AtPrompt);
@@ -2023,9 +2052,66 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
         host.applied.last().unwrap().win32_depth,
         DesktopDepth::Adapter
     );
-    ui.key(UiKey::Up, &mut host);
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
     pick(&mut ui, &mut host, "off");
     assert!(!ui.items().contains(&Item::Win32Depth));
+}
+
+/// The built-in Windows' version and desktop size are rows on the
+/// Emulator page while it can run programs, and change at the prompt.
+/// The desktop size, unset, is the default 800x600 and shows as auto.
+#[test]
+fn the_windows_version_and_desktop_size_are_rows() {
+    use crate::config::{DesktopSize, WindowsVersion};
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let win32 = at(&ui, Item::Win32).unwrap();
+    assert_eq!(at(&ui, Item::Win32Version), Some(win32 + 1), "after the built-in Windows");
+    assert_eq!(at(&ui, Item::Win32Desktop), Some(win32 + 2));
+    assert_eq!(at(&ui, Item::Win32Depth), Some(win32 + 3));
+    for (item, label) in [
+        (Item::Win32Version, "Windows version"),
+        (Item::Win32Desktop, "Windows desktop size"),
+    ] {
+        assert_eq!(item.label(), label);
+        assert_eq!(item.applies(), Applies::AtPrompt);
+    }
+
+    // Under the default Windows 95 the desktop is 800x600 too.
+    assert_eq!(ui.settings.win32_version, WindowsVersion::Win95);
+    ui.row = at(&ui, Item::Win32Desktop).unwrap();
+    assert_eq!(Item::Win32Desktop.value(&ui.settings, None), "auto (800x600)");
+    assert_eq!(
+        listed(&mut ui, &mut host),
+        ["auto (800x600)", "640x480", "800x600", "1024x768"]
+    );
+    pick(&mut ui, &mut host, "640x480");
+    let applied = host.applied.last().unwrap();
+    assert_eq!(applied.win32_desktop, Some(DesktopSize::Vga));
+    assert_eq!(applied.win32_desktop(), DesktopSize::Vga);
+    // The list selects the size the row shows.
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 1);
+    ui.key(UiKey::Esc, &mut host);
+    // auto leaves the setting unset again: the version's size.
+    pick(&mut ui, &mut host, "auto (800x600)");
+    let applied = host.applied.last().unwrap();
+    assert_eq!(applied.win32_desktop, None);
+    assert_eq!(applied.win32_desktop(), DesktopSize::Svga);
+
+    ui.row = at(&ui, Item::Win32Version).unwrap();
+    assert_eq!(Item::Win32Version.value(&ui.settings, None), "95");
+    assert_eq!(listed(&mut ui, &mut host), ["95", "98", "98 SE"]);
+    pick(&mut ui, &mut host, "98 SE");
+    assert_eq!(host.applied.last().unwrap().win32_version, WindowsVersion::Win98Se);
+    assert_eq!(Item::Win32Version.value(&ui.settings, None), "98 SE");
+
+    ui.row = at(&ui, Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "off");
+    assert_eq!(at(&ui, Item::Win32Version), None, "hidden with the built-in Windows off");
+    assert_eq!(at(&ui, Item::Win32Desktop), None);
 }
 
 /// An S3 ViRGE's True Color desktop is 24 bits a pixel, and the window
@@ -2185,6 +2271,7 @@ fn a_browser_gets_what_it_has() {
             Item::UiScale,
             Item::FpsCap,
             Item::Filter,
+            Item::Upscaler,
             Item::Shader,
             Item::Monochrome,
             Item::Composite,
@@ -4070,4 +4157,325 @@ fn win_with_nothing_installed_selects_a_row_there_is() {
     let mut ui = opened(&host);
     ui.show_installed(&mut host, &[]);
     assert!(ui.row < ui.row_count());
+}
+
+/// A row that named the wrong line of the file would say that the game
+/// has a value it hasn't, and R would change another setting.
+#[test]
+fn each_row_names_the_settings_it_changes() {
+    let start = Settings::default();
+    let drives = FakeHost::new().drives;
+    let frontend = ConfigUi::new().frontend;
+    let mut rows: Vec<Item> = PAGES.iter().flat_map(|p| p.items().iter().copied()).collect();
+    rows.extend([Item::SbBase, Item::SbIrq, Item::SbDma, Item::SbHdma]);
+    rows.extend([Item::GusBase, Item::GusIrq, Item::GusDma]);
+    let mut wrong = Vec::new();
+    for item in rows {
+        for (section, key) in item.keys() {
+            let line = format!("[{section}]\n{key}=1\n");
+            assert_eq!(crate::config::set_keys(&line), [(section, key)], "{item:?}");
+        }
+        let mut values = item.choices(&start, &drives, frontend);
+        for dir in [-1, 1] {
+            let mut stepped = start.clone();
+            item.step(&mut stepped, dir, &drives, frontend);
+            values.push(stepped);
+        }
+        for text in ["1", "20", "3000", "x.y", "02:00:00:00:00:01"] {
+            let mut typed = start.clone();
+            if item.input() == Input::Text && item.set_text(&mut typed, text).is_ok() {
+                values.push(typed);
+            }
+        }
+        for value in values.into_iter().filter(|v| *v != start) {
+            let changed = crate::config::changed_keys(&start, &value, None);
+            let back = crate::config::with_keys_of(&value, &start, &item.keys(), None);
+            if back != start {
+                wrong.push(format!("{item:?}: {:?}, changes {changed:?}", item.keys()));
+            }
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The layers of a game whose profile has `text`, over a configuration
+/// with `base`.
+fn layer(base: &str, text: &str) -> (Settings, crate::games::ProfileLayer) {
+    let text = format!("[game]\nname=Keen\n{text}\n[autoexec]\nKEEN\n");
+    let base = crate::config::parse(base, std::path::Path::new("/"), None);
+    let base = Settings::from_config(&base);
+    let dir = std::path::Path::new("/cfg/games");
+    let prepared = crate::games::prepare("keen", &base, &text, dir, None).unwrap();
+    let game = crate::games::ActiveGame {
+        id: "keen".into(),
+        name: prepared.name,
+        base,
+        below: prepared.base,
+        saved: prepared.settings.clone(),
+        replaced: Vec::new(),
+        programs_before: 0,
+        input: None,
+        pad: None,
+        choose_after: false,
+        saves_lock: None,
+        lan: None,
+    };
+    (prepared.settings, game.layer(&text))
+}
+
+/// Opened on the Emulator page while a game with the profile `text` plays.
+fn playing(host: &mut FakeHost, base: &str, text: &str) -> ConfigUi {
+    let (settings, layer) = layer(base, text);
+    host.launched.push("keen".into());
+    host.layer = Some(layer);
+    let mut ui = ConfigUi::new();
+    ui.open(&settings, Some("/cfg/games/keen.conf".into()), host);
+    ui.show_page(Page::Emulator);
+    ui
+}
+
+#[test]
+fn rows_say_whether_the_game_or_the_configuration_sets_them() {
+    use super::origin::Origin;
+    let mut host = FakeHost::new();
+    // EMS has a line with the value the configuration has too.
+    let profile = "[emulator]\ncycles=10000\nems=true\n";
+    let mut ui = playing(&mut host, "[emulator]\ncycles=3000\numb=false\n", profile);
+    let rows = [Item::Cycles, Item::Ems, Item::Umb, Item::Autoexec];
+    let expected = [Origin::Game, Origin::Game, Origin::Main, Origin::Main];
+    assert_eq!(ui.origins(&rows), expected);
+
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    let note = ui.origin_note().unwrap();
+    assert!(note.starts_with("This game's value. Main configuration: 3000"), "{note}");
+    ui.row = ui.items().iter().position(|&i| i == Item::Umb).unwrap();
+    assert_eq!(ui.origin_note(), None);
+    ui.key(UiKey::Right, &mut host);
+    assert_eq!(ui.origins(&rows)[2], Origin::Unsaved);
+
+    let row = |g: &Grid, r: usize| (0..g.cols).map(|c| g.cell(c, r) as char).collect::<String>();
+    let mut g = Grid::new(76, 8);
+    g.text(27, 0, "10000", super::draw::BRIGHT);
+    // A long value keeps its end: the word has no room.
+    g.text(27, 1, &"x".repeat(33), super::draw::BRIGHT);
+    ui.scroll = 0;
+    ui.draw_origins(&mut g, 0..4, &[Item::Cycles, Item::Ems, Item::Umb, Item::Autoexec], (27, 62));
+    assert!(row(&g, 0)[27..62].ends_with("this game"), "{}", row(&g, 0));
+    assert!(!row(&g, 1).contains("this"), "{}", row(&g, 1));
+    assert!(row(&g, 2).contains("not saved"), "{}", row(&g, 2));
+    assert_eq!(row(&g, 3).trim(), "");
+
+    // No game plays: nothing is marked, changes included.
+    let ui = opened(&FakeHost::new());
+    assert_eq!(ui.origins(&rows), [Origin::Main; 4]);
+}
+
+#[test]
+fn r_leaves_a_setting_to_the_configuration_again() {
+    use super::origin::Origin;
+    const CYCLES: crate::config::SettingKey = ("emulator", "cycles");
+    let base = "[emulator]\ncycles=3000\n";
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\nems=false\n");
+    let origin = |ui: &ConfigUi| ui.origins(&[Item::Cycles])[0];
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+
+    ui.key(UiKey::Char('r'), &mut host);
+    assert_eq!(ui.settings.cycles, crate::timer::CpuSpeed::Fixed(3000));
+    assert!(!ui.settings.ems, "the other settings stay the game's");
+    assert_eq!(origin(&ui), Origin::Unsaved);
+    // Closed and opened again before it is saved.
+    let settings = ui.settings.clone();
+    ui.close();
+    ui.open(&settings, Some("/cfg/games/keen.conf".into()), &host);
+    host.layer = Some(layer(base, "[emulator]\nems=false\n").1);
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[CYCLES]);
+    assert_eq!(origin(&ui), Origin::Main);
+
+    // A value picked after R is the game's own.
+    host.layer = Some(layer(base, "[emulator]\ncycles=10000\n").1);
+    ui.open(&settings, Some("/cfg/games/keen.conf".into()), &host);
+    ui.key(UiKey::Char('r'), &mut host);
+    ui.key(UiKey::Right, &mut host);
+    ui.key(UiKey::Save, &mut host);
+    assert!(host.inherited.last().unwrap().is_empty());
+}
+
+#[test]
+fn r_keeps_the_windows_that_the_profile_asks_for() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "windows=builtin\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
+    let before = ui.settings.clone();
+    ui.key(UiKey::Char('r'), &mut host);
+    assert!(status(&ui).1, "{:?}", status(&ui));
+    assert!(ui.settings == before);
+}
+
+/// The row takes Left, Right and Enter for its fields, and dropped R.
+#[test]
+fn r_leaves_a_row_of_several_to_the_configuration() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "[sound]\nirq=5\n", "[sound]\nirq=7\n");
+    ui.show_page(Page::Sound);
+    ui.row = ui.items().iter().position(|&i| i == Item::SbPorts).unwrap();
+    assert!(ui.can_follow(Item::SbPorts), "the key hints offer R");
+    ui.key(UiKey::Char('r'), &mut host);
+    assert_eq!(ui.settings.sound.sb.irq, 5);
+    ui.key(UiKey::Save, &mut host);
+    assert!(host.inherited.last().unwrap().contains(&("sound", "irq")));
+}
+
+/// The word would look like a part of the value being typed.
+#[test]
+fn the_value_being_typed_has_no_word_in_its_field() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.edit.is_some());
+    let mut g = Grid::new(76, 8);
+    g.text(27, 0, "10000", super::draw::BRIGHT);
+    let items = ui.items();
+    ui.scroll = 0;
+    ui.draw_origins(&mut g, 0..4, &items, (27, 62));
+    let typed: String = (27..62).map(|c| g.cell(c, 0) as char).collect();
+    assert_eq!(typed.trim_end(), "10000");
+}
+
+/// A picture 200 pixels wide leaves the values no columns, and the width
+/// of the marks went below zero.
+#[test]
+fn the_marks_fit_a_small_picture() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\n");
+    for width in (160..330).step_by(8) {
+        ui.draw(&mut Frame::new(width, 200));
+    }
+}
+
+/// The status line kept what R or F2 had said of the row before, so it
+/// said nothing of where the next one's value comes from.
+#[test]
+fn the_status_line_tells_of_the_row_selected() {
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, "", "[emulator]\ncycles=10000\nems=false\n");
+    let row = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item).unwrap();
+    for key in [UiKey::Char('r'), UiKey::Save] {
+        ui.row = row(&ui, Item::Cycles);
+        ui.key(key, &mut host);
+        assert_ne!(status(&ui).0, "");
+        while ui.row < row(&ui, Item::Ems) {
+            ui.key(UiKey::Down, &mut host);
+        }
+        assert_eq!(status(&ui).0, "", "{key:?}");
+        assert!(ui.origin_note().is_some());
+    }
+}
+
+/// Another game whose profile has the configuration's value on a line of
+/// its own lost the line at the next F2.
+#[test]
+fn r_holds_for_the_game_it_was_pressed_in() {
+    let base = "[emulator]\ncycles=3000\n";
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    ui.close();
+    let (settings, mut next) = layer(base, "[emulator]\ncycles=3000\n");
+    next.run.0 = "next".into();
+    host.layer = Some(next);
+    ui.open(&settings, Some("/cfg/games/next.conf".into()), &host);
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[]);
+}
+
+/// The profile keeps a value picked by hand, the configuration's too.
+#[test]
+fn a_value_picked_after_r_stays_in_the_profile() {
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncycles=3000\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    let pressed = [UiKey::Char('r'), UiKey::Right, UiKey::Left];
+    keys(&mut ui, &mut host, &pressed);
+    assert_eq!(ui.settings.cycles, crate::timer::CpuSpeed::Fixed(3000));
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[]);
+}
+
+/// The BIOS setup saves the settings as the window has them, R's too.
+#[test]
+fn the_setup_leaves_what_r_did_to_the_configuration() {
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncycles=3000\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncycles=10000\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    let settings = ui.settings.clone();
+    ui.close();
+    ui.open_setup(&settings, Some("/cfg/games/keen.conf".into()), &host);
+    keys(&mut ui, &mut host, &[UiKey::F10, UiKey::Enter]);
+    assert_eq!(host.inherited.last().unwrap(), &[("emulator", "cycles")]);
+}
+
+/// A profile that sets nothing changes nothing, whatever the
+/// configuration has: a value that came out of `prepare` different would
+/// be marked as the game's.
+#[test]
+fn a_profile_without_settings_marks_no_rows() {
+    let start = Settings::default();
+    let drives = FakeHost::new().drives;
+    let frontend = ConfigUi::new().frontend;
+    let mut wrong = Vec::new();
+    for item in PAGES.iter().flat_map(|p| p.items().iter().copied()) {
+        for base in item.choices(&start, &drives, frontend) {
+            let text = crate::config::update_text("", &start, &base, &[], None);
+            let (_, layer) = layer(&text, "");
+            if !layer.affected.is_empty() {
+                wrong.push(format!("{item:?}: {:?}", layer.affected));
+            }
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A 386 takes 64 MB, so a game that has one changes a larger `memsize`
+/// of the configuration with no line for it.
+#[test]
+fn a_value_another_of_the_game_s_settings_changes_is_the_game_s() {
+    use super::origin::Origin;
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncpu=pentium\nmemsize=128\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncpu=386\n");
+    assert_eq!(ui.settings.memsize, Some(64));
+    assert_eq!(ui.origins(&[Item::Memsize]), [Origin::Game]);
+    ui.row = ui.items().iter().position(|&i| i == Item::Memsize).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    assert!(status(&ui).1, "{:?}", status(&ui));
+    assert_eq!(ui.settings.memsize, Some(64));
+}
+
+/// R refused a value that another of the game's settings limits, and the
+/// profile's own line for it could only go in a text editor.
+#[test]
+fn r_takes_out_a_line_whose_main_value_the_game_can_t_have() {
+    use super::origin::Origin;
+    const MEMSIZE: crate::config::SettingKey = ("emulator", "memsize");
+    let mut host = FakeHost::new();
+    let base = "[emulator]\ncpu=pentium\nmemsize=128\n";
+    let mut ui = playing(&mut host, base, "[emulator]\ncpu=386\nmemsize=32\n");
+    ui.row = ui.items().iter().position(|&i| i == Item::Memsize).unwrap();
+    assert!(ui.can_follow(Item::Memsize));
+    ui.key(UiKey::Char('r'), &mut host);
+    // What the next start gives without the line.
+    assert_eq!(ui.settings.memsize, Some(64));
+    assert_eq!(ui.origins(&[Item::Memsize]), [Origin::Unsaved]);
+    assert!(!status(&ui).1, "{:?}", status(&ui));
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.inherited.last().unwrap(), &[MEMSIZE]);
 }

@@ -1,9 +1,9 @@
 //! The `Host` trait: what the settings window asks of the emulator.
 
 use super::{BootView, SlotView};
-use crate::config::Settings;
+use crate::config::{SettingKey, Settings};
 use crate::disk::DriveInfo;
-use crate::games::{GameEntry, NewGame};
+use crate::games::{GameEntry, NewGame, ProfileLayer};
 use crate::mount::MountSpec;
 use std::path::{Path, PathBuf};
 
@@ -15,8 +15,10 @@ pub trait Host {
     fn mount(&mut self, spec: MountSpec, replace: bool) -> Result<PathBuf, String>;
     fn unmount(&mut self, drive: u8) -> Result<(), String>;
     fn drives(&self) -> Vec<DriveInfo>;
-    /// Save the settings and the drives to the configuration file.
-    fn save(&mut self, settings: &Settings) -> Result<(), String>;
+    /// Save the settings and the drives to the configuration file, or the
+    /// settings to the profile of the game playing, whose lines for
+    /// `inherit` go: the configuration's values hold for them again.
+    fn save(&mut self, settings: &Settings, inherit: &[SettingKey]) -> Result<(), String>;
     /// Center the VR headset's view where the head is now, as
     /// Ctrl+Shift+Home does. Returns what to tell the user.
     fn center_vr(&mut self) -> Result<String, String> {
@@ -75,6 +77,10 @@ pub trait Host {
     }
     /// The game launched and not ended yet, by its id.
     fn active_game(&self) -> Option<String> {
+        None
+    }
+    /// Where the settings of the game playing come from.
+    fn profile_layer(&self) -> Option<ProfileLayer> {
         None
     }
     /// The files supplying the current settings, in precedence order.

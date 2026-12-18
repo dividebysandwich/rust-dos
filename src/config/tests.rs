@@ -7,7 +7,7 @@ use crate::joystick::JoystickType;
 use crate::lpt_dac::LptDacType;
 use crate::mixer::{Channel, ChorusPreset, ReverbPreset, SbFilter};
 use crate::video::composite::CompositeSettings;
-use crate::video::shader::CrtSettings;
+use crate::video::shader::{CrtSettings, Upscaler};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::path::absolute(PathBuf::from("target/test_config_unit").join(name)).unwrap();
@@ -487,6 +487,64 @@ fn config_set_of_an_old_renderer_line_replaces_the_renderer() {
     assert!(warnings.iter().any(|w| w.contains("two renderers")), "{warnings:?}");
 }
 
+/// Without its line taken out, the profile would keep the value it had
+/// when the player left the setting to the configuration.
+#[test]
+fn a_profile_leaves_a_setting_to_the_configuration_again() {
+    let home = None;
+    let text = "# mine\n[emulator]\ncycles=10000\nvoodoo_renderer=opengl\nems=false\n\n\
+                [autoexec]\nKEEN\n";
+    let keys = [("emulator", "cycles"), ("emulator", "renderer")];
+    assert_eq!(set_keys(text), [("emulator", "renderer"), keys[0], ("emulator", "ems")]);
+    let base = Settings::from_config(&parse("[emulator]\ncycles=3000\n", Path::new("/"), home));
+    let playing = crate::games::prepare("keen", &base, text, Path::new("/"), home).unwrap();
+    let settings = with_keys_of(&playing.settings, &base, &keys, home);
+    assert_eq!(settings.cycles, base.cycles);
+    assert_eq!(settings.renderer, base.renderer);
+    assert!(!settings.ems);
+    let saved = update_profile(text, &playing.settings, &settings, &keys, home);
+    assert_eq!(set_keys(&saved), [("emulator", "ems")], "{saved}");
+    assert!(saved.starts_with("# mine\n") && saved.ends_with("[autoexec]\nKEEN\n"), "{saved}");
+    // The next start follows a change to the configuration.
+    let base = Settings::from_config(&parse("[emulator]\ncycles=7777\n", Path::new("/"), home));
+    let again = crate::games::prepare("keen", &base, &saved, Path::new("/"), home).unwrap();
+    assert_eq!(again.settings.cycles, base.cycles);
+}
+
+/// Reading a file leaves out a card on another's ports, which the
+/// settings window only warns of: R on any row turned the card off.
+#[test]
+fn taking_a_setting_leaves_cards_that_clash_as_they_are() {
+    let cycles = crate::timer::CpuSpeed::Fixed(10_000);
+    let mut settings = Settings { cycles, ..Settings::default() };
+    settings.sound.gus.enabled = true;
+    settings.sound.gus.base = settings.sound.sb.base;
+    settings.sound.adlibgold_installed = true;
+    settings.sound.adlibgold.base = settings.sound.sb.base;
+    let mut base = Settings::default();
+    base.sound.gus.enabled = false;
+    let new = with_keys_of(&settings, &base, &[("emulator", "cycles")], None);
+    let mut expected = settings.clone();
+    expected.cycles = base.cycles;
+    assert_eq!(new, expected);
+    // The cards' own settings are taken like any other.
+    let keys = [("sound", "gus"), ("sound", "adlibgold")];
+    let new = with_keys_of(&settings, &base, &keys, None);
+    assert!(!new.sound.gus.enabled && !new.sound.adlibgold_installed);
+}
+
+/// A game's CONFIG -SET would otherwise leave the modem without the
+/// configuration file's numbers.
+#[test]
+fn config_set_keeps_the_phonebook() {
+    let file = parse("[phonebook]\n555-0199 = base.example\n", Path::new("/cfg"), None);
+    let entries = [("emulator".to_string(), "scale".to_string(), "2".to_string())];
+    let (new, _) = with_entries(&Settings::from_config(&file), &entries, Path::new("/cfg"), None);
+    assert_eq!(new.scale, 2);
+    let addresses: Vec<_> = new.serial.phonebook.iter().map(|e| e.address.as_str()).collect();
+    assert_eq!(addresses, ["base.example:23"]);
+}
+
 #[test]
 fn toadforce_gamma_is_off_or_a_glide_gamma() {
     let get = |value: &str| {
@@ -596,13 +654,54 @@ fn a_cpu_unset_for_a_toadforce_leaves_the_saved_file() {
 }
 
 #[test]
-fn xbrz_config_parses_and_invalid_shader_help_lists_it() {
-    let config = parse("[emulator]\nshader=xbrz\n", Path::new("/cfg"), None);
-    assert_eq!(config.shader, Some(crate::video::shader::Shader::Xbrz));
-    assert!(config.warnings.is_empty());
-    let invalid = parse("[emulator]\nshader=unknown\n", Path::new("/cfg"), None);
-    assert_eq!(invalid.shader, None);
-    assert!(invalid.warnings.iter().any(|w| w.contains("invalid shader") && w.contains("xbrz")));
+fn the_last_line_that_sets_the_upscaler_wins() {
+    let read = |lines: &str| {
+        let config = parse(&format!("[emulator]\n{lines}"), Path::new("/cfg"), None);
+        assert!(config.warnings.is_empty(), "{lines}: {:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        (settings.upscaler, settings.shader)
+    };
+    use Upscaler::Xbrz;
+    assert_eq!(read("upscaler=xbrz\nshader=crt\n"), (Xbrz, Shader::Crt));
+    assert_eq!(read("shader=crt\nupscaler=XBRZ\n"), (Xbrz, Shader::Crt));
+    // `shader=xbrz` sets the upscaler without a look, and a look after it
+    // in the same text takes its place.
+    assert_eq!(read("shader=xbrz\n"), (Xbrz, Shader::None));
+    assert_eq!(read("shader=xbrz\nshader=crt\n"), (Upscaler::None, Shader::Crt));
+    assert_eq!(read("shader=crt\nshader=xbrz\n"), (Xbrz, Shader::None));
+    assert_eq!(read("shader=xbrz\nupscaler=none\n"), (Upscaler::None, Shader::None));
+    assert_eq!(read("upscaler=none\nshader=xbrz\n"), (Xbrz, Shader::None));
+    let invalid = parse("[emulator]\nupscaler=hq2x\n", Path::new("/cfg"), None);
+    assert_eq!(invalid.upscaler(), None);
+    assert!(invalid.warnings[0].contains("invalid upscaler 'hq2x' (none, xbrz or 2xsai)"));
+}
+
+#[test]
+fn saving_a_file_with_shader_xbrz_writes_the_upscaler() {
+    let original = "[emulator]\n# Smooth\nshader = xbrz\nscale=2\n";
+    let file = Settings::from_config(&parse(original, Path::new("."), None));
+    let crt = Settings { shader: Shader::Crt, ..file.clone() };
+    let plain = Settings { upscaler: Upscaler::None, ..file.clone() };
+    for changed in [&file, &crt, &plain] {
+        for text in [
+            update_text(original, &file, changed, &[], None),
+            complete_text(original, Path::new("."), &file, changed, &[], None),
+        ] {
+            assert!(!text.contains("shader = xbrz"), "{text}");
+            let saved = Settings::from_config(&parse(&text, Path::new("."), None));
+            assert_eq!(
+                (saved.upscaler, saved.shader),
+                (changed.upscaler, changed.shader),
+                "{text}"
+            );
+        }
+    }
+    let keys = set_keys(original);
+    assert!(keys.contains(&("emulator", "upscaler")) && keys.contains(&("emulator", "shader")));
+    // A file that doesn't use the old spelling keeps its lines.
+    let own = "[emulator]\nshader=crt\n";
+    let file = Settings::from_config(&parse(own, Path::new("."), None));
+    assert_eq!(update_text(own, &file, &file, &[], None), own);
 }
 
 #[test]
@@ -861,6 +960,15 @@ pit2_gate_at_start=maybe
 ", Path::new("/cfg"), None);
     assert!(!config.sound.pit2_gate_at_start);
     assert!(config.warnings[0].contains("pit2_gate_at_start"), "{:?}", config.warnings);
+}
+
+#[test]
+fn the_known_good_notice_is_on_unless_a_profile_turns_it_off() {
+    let base = Settings::from_config(&parse("", Path::new("/cfg"), None));
+    assert!(base.known_good_notice);
+    let profile = "[game]\nname=X\n[emulator]\nknown_good_notice=false\n[autoexec]\nX\n";
+    let prepared = crate::games::prepare("x", &base, profile, Path::new("/"), None).unwrap();
+    assert!(!prepared.settings.known_good_notice);
 }
 
 #[test]
@@ -1250,10 +1358,15 @@ fn picture_and_startup_choices_keep_their_configuration_names() {
             ("scanlines", Shader::Scanlines),
             ("aperture", Shader::Aperture),
             ("crt", Shader::Crt),
-            ("xbrz", Shader::Xbrz),
             ("none", Shader::None),
         ],
         |s| s.shader,
+    );
+    check_choices(
+        "emulator",
+        "upscaler",
+        &[("xbrz", Upscaler::Xbrz), ("2xsai", Upscaler::Sai), ("none", Upscaler::None)],
+        |s| s.upscaler,
     );
     check_choices(
         "emulator",
@@ -1556,6 +1669,7 @@ fn changed_settings() -> Settings {
         fps_cap: crate::frame_cap::Cap::Fps(30),
         filter: Filter::Linear,
         gl_api: GlApi::Es,
+        upscaler: Upscaler::Xbrz,
         shader: Shader::Crt,
         crt: CrtSettings { curvature: 70, glow: 90 },
         monochrome: Monochrome::Green,
@@ -1634,6 +1748,7 @@ fn changed_settings() -> Settings {
         idle_hint: true,
         game_fixes: false,
         game_fixes_off: vec!["jukebox-sb-mix".to_string(), "microprose-dswap".to_string()],
+        known_good_notice: false,
         sound,
         disk: DiskSettings {
             hard_disk_speed: DiskSpeed::Medium,
@@ -2101,13 +2216,13 @@ fn the_desktop_size_is_read() {
         assert_eq!(size.name(), name);
         assert_eq!(DesktopSize::parse(&name.to_uppercase()), Some(size), "{name}");
     }
-    // Without the setting the desktop is the version's: 640x480 for
-    // Windows 95, the default version, 800x600 for 98 and 98 SE.
+    // Without the setting the desktop is the version's: 800x600 under
+    // Windows 95, the default version, and under 98 and 98 SE.
     let config = parse("[emulator]\n", Path::new("/cfg"), None);
     assert_eq!(Settings::from_config(&config).win32_desktop, None);
-    assert_eq!(Settings::from_config(&config).win32_desktop(), DesktopSize::Vga);
+    assert_eq!(Settings::from_config(&config).win32_desktop(), DesktopSize::Svga);
     for (version, size) in [
-        ("95", DesktopSize::Vga),
+        ("95", DesktopSize::Svga),
         ("98", DesktopSize::Svga),
         ("98se", DesktopSize::Svga),
     ] {
@@ -2121,6 +2236,30 @@ fn the_desktop_size_is_read() {
     }
     let config = parse("[emulator]\nwin32_desktop=1280x1024\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
+}
+
+/// `auto` is the version's size, also over a size an earlier line set, as
+/// a game profile's line stands over the configuration file's; the
+/// settings window writes it into a profile whose game picked it.
+#[test]
+fn an_auto_desktop_size_stands_over_a_set_one() {
+    let config = parse("[emulator]\nwin32_desktop=AUTO\n", Path::new("/cfg"), None);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    assert_eq!(config.win32_desktop, Some(None));
+    assert_eq!(Settings::from_config(&config).win32_desktop, None);
+    let layered = "[emulator]\nwin32_desktop=640x480\n\n[emulator]\nwin32_desktop=auto\n";
+    let settings = Settings::from_config(&parse(layered, Path::new("/cfg"), None));
+    assert_eq!(settings.win32_desktop, None);
+    assert_eq!(settings.win32_desktop(), DesktopSize::Svga);
+    // A profile without the line, over a configuration with 640x480:
+    // picking auto writes it, so it stands over the file's size.
+    let base = Settings { win32_desktop: Some(DesktopSize::Vga), ..Settings::default() };
+    let picked = Settings { win32_desktop: None, ..base.clone() };
+    let profile = update_text("[game]\nname=Test\n", &base, &picked, &[], None);
+    assert!(profile.contains("win32_desktop=auto"), "{profile}");
+    let text = format!("[emulator]\nwin32_desktop=640x480\n\n{profile}");
+    let settings = Settings::from_config(&parse(&text, Path::new("/cfg"), None));
+    assert_eq!(settings.win32_desktop(), DesktopSize::Svga, "{text}");
 }
 
 #[test]

@@ -1,8 +1,8 @@
 //! Native xBRZ input and the composed pixels drawn over its output.
 
-use crate::video::{Frame, mono, shader::XbrzDamage};
+use crate::video::{Frame, mono, shader::UpscalerDamage};
 
-pub struct XbrzFrame {
+pub struct UpscalerInput {
     pub source: Frame,
     pub overlay: Frame,
     mono: Option<mono::Monochrome>,
@@ -13,13 +13,13 @@ pub struct XbrzFrame {
     source_revision: u32,
     overlay_revision: u32,
     source_rows: std::ops::Range<usize>,
-    source_damage: XbrzDamage,
-    scratch_damage: XbrzDamage,
+    source_damage: UpscalerDamage,
+    scratch_damage: UpscalerDamage,
     overlay_rows: std::ops::Range<usize>,
     inputs_valid: bool,
 }
 
-impl Default for XbrzFrame {
+impl Default for UpscalerInput {
     fn default() -> Self {
         Self {
             source: Frame::new(0, 0),
@@ -31,15 +31,15 @@ impl Default for XbrzFrame {
             source_revision: 0,
             overlay_revision: 0,
             source_rows: 0..0,
-            source_damage: XbrzDamage::default(),
-            scratch_damage: XbrzDamage::default(),
+            source_damage: UpscalerDamage::default(),
+            scratch_damage: UpscalerDamage::default(),
             overlay_rows: 0..0,
             inputs_valid: false,
         }
     }
 }
 
-impl XbrzFrame {
+impl UpscalerInput {
     /// Changes only when native pixels, tint or source geometry change.
     pub fn source_revision(&self) -> u32 {
         self.source_revision
@@ -62,7 +62,7 @@ impl XbrzFrame {
     }
 
     /// Source rectangles retained until the next source revision.
-    pub fn source_damage(&self) -> &XbrzDamage {
+    pub fn source_damage(&self) -> &UpscalerDamage {
         &self.source_damage
     }
 
@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn bounded_coverage_tracks_equal_colour_moves_and_transparency() {
         let base = Frame::from_rgb(8, 4, vec![80; 8 * 4 * 3]);
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         prepared.prepare_rows(&base, Some(&base), mono::Monochrome::Off, 0..0, 0..0);
         let source = prepared.source_revision();
         let mut screen = base.clone();
@@ -334,8 +334,8 @@ mod tests {
 
     #[test]
     fn producer_bands_match_full_preparation_across_input_changes() {
-        let mut bounded = XbrzFrame::default();
-        let mut full = XbrzFrame::default();
+        let mut bounded = UpscalerInput::default();
+        let mut full = UpscalerInput::default();
         for (width, height, doubled) in [(24, 16, false), (48, 32, true), (0, 0, false)] {
             let mut base = Frame::from_rgb(width, height, vec![80; (width * height * 3) as usize]);
             base.doubled = doubled;
@@ -403,7 +403,7 @@ mod tests {
     #[test]
     fn source_damage_is_disjoint_retained_and_invalidation_rechecks_hints() {
         let mut base = Frame::from_rgb(32, 24, vec![80; 32 * 24 * 3]);
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         prepared.prepare_rows(&base, Some(&base), mono::Monochrome::Off, 0..0, 0..0);
         base.rgba[(2 * 32 + 3) * 4] ^= 127;
         base.rgba[(20 * 32 + 27) * 4] ^= 127;
@@ -436,7 +436,7 @@ mod tests {
         let mut screen = base.clone();
         screen.track_overlays(true);
         screen.mark_overlay_rect(1, 1, 2, 1);
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         prepared.prepare(&screen, Some(&base), mono::Monochrome::Off, 0..6);
         let source = prepared.source_revision();
         screen.rgba[(8 + 1) * 4] ^= 127;
@@ -482,7 +482,7 @@ mod tests {
             composed.track_overlays(true);
             composed.mark_overlay(0, 0);
             composed.rgba[..4].copy_from_slice(&[11, 222, 33, 255]);
-            let mut prepared = XbrzFrame::default();
+            let mut prepared = UpscalerInput::default();
             assert!(
                 prepared
                     .prepare(&composed, Some(&base), mono::Monochrome::Amber, 0..2)
@@ -521,7 +521,7 @@ mod tests {
         screen.track_overlays(true);
         screen.mark_overlay(1, 0);
         screen.rgba[7] = 0;
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         for _ in 0..3 {
             assert!(
                 !prepared
@@ -539,7 +539,7 @@ mod tests {
 
     #[test]
     fn overlay_matches_scalar_reference_through_coverage_and_pixel_changes() {
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         for (width, height, doubled) in [(9, 6, false), (18, 12, true), (0, 0, false)] {
             let mut base = Frame::from_rgb(width, height, vec![80; (width * height * 3) as usize]);
             base.doubled = doubled;
@@ -616,7 +616,7 @@ mod tests {
         let base = Frame::from_rgb(8, 4, vec![80; 96]);
         let mut screen = base.clone();
         screen.track_overlays(true);
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         prepared.prepare(&screen, Some(&base), mono::Monochrome::Off, 0..4);
         assert_eq!(prepared.coverage.capacity(), 0);
         screen.mark_overlay_rect(0, 0, 8, 4);
@@ -644,7 +644,7 @@ mod tests {
     #[test]
     fn partial_native_rows_preserve_other_rows_and_tint() {
         let mut base = Frame::from_rgb(3, 3, (0..27).map(|i| i * 7).collect());
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         for mono in mono::Monochrome::ALL {
             prepared.prepare(&base, Some(&base), mono, 0..3);
             base.rgba[16] ^= 127;
@@ -664,7 +664,7 @@ mod tests {
         let mut base = Frame::from_rgb(2, 1, vec![40, 80, 120, 1, 2, 3]);
         let mut screen = base.clone();
         screen.track_overlays(true);
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         prepared.prepare(&screen, Some(&base), mono::Monochrome::Off, 0..1);
         let revision = prepared.source_revision();
         assert_eq!(prepared.source_rows(), 0..1);
@@ -697,7 +697,7 @@ mod tests {
         );
         doubled.doubled = true;
         doubled.track_overlays(true);
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         for base in [&native, &doubled] {
             for mono in mono::Monochrome::ALL {
                 let mut composed = base.clone();
@@ -734,7 +734,7 @@ mod tests {
         let base = Frame::from_rgb(1, 1, vec![200, 40, 40]);
         let mut screen = base.clone();
         screen.clear([11, 222, 33]);
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         screen.track_overlays(true);
         screen.mark_overlay(0, 0);
         assert_eq!(
@@ -765,7 +765,7 @@ mod tests {
         let mut screen = base.clone();
         screen.track_overlays(true);
         screen.mark_overlay(0, 0);
-        let mut prepared = XbrzFrame::default();
+        let mut prepared = UpscalerInput::default();
         assert_eq!(
             prepared.prepare(&screen, Some(&base), mono::Monochrome::Off, 0..1),
             (true, true, true)

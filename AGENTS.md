@@ -520,11 +520,11 @@ which tests.
   runs `cargo test --lib stub_tables` before the push. New ones go at
   their table's end, and the test's bless records them in
   `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
-- Build locally only what CI can't give: the `--release` program that a
-  game check, a comparison or a timing runs, and a test build only for a
-  test that has to run before the push (a probe, a test CI doesn't run,
-  a failure to debug). A repro before the game check can take another
-  profile ("Choosing a build profile" in `docs/llm-debugging.md`).
+- Build locally only what CI can't give: the program that a repro, game
+  check or comparison runs (`--profile quick` or `--release`) or a timing
+  (`--release`), and a test build only for a test that has to run before
+  the push (a probe, a test CI doesn't run, a failure to debug). See
+  "Choosing a build profile" in `docs/llm-debugging.md`.
 - Run tests without `--release`, unless they, their docs or their CI job
   use it, as the conformance tests' do.
 - **Read `docs/writing-tests.md` before you add, change or run a
@@ -572,6 +572,6 @@ column 77 or so, counting indentation, and never goes past 80.
   paragraphs you didn't touch as they are.
 - Tables, code blocks, headings, URLs and other things that can't be
   broken stay on one line.
-- Don't wrap what GitHub shows in a pull request, an issue or a comment:
-  it shows each line break. So the visible text of
-  `.github/pull_request_template.md` isn't wrapped either.
+- Don't wrap what GitHub shows in a pull request, issue, comment or
+  release: it shows line breaks. `docs/download-guide.md` and
+  `.github/pull_request_template.md`'s visible text aren't wrapped.

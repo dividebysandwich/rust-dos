@@ -1,0 +1,16 @@
+version C0000A04
+main thread sleeps 60000 ms with no window
+sleep +5s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +10s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +15s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +20s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +25s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +30s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +35s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +40s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +45s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +50s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+sleep +55s: mode 640x480 8 bits; pixel 632,8 808000, desktop colour 808000, same 1; visible windows 0, own 0
+slept
+window shown: mode 640x480 8 bits; pixel 100,50 FFFFFF, desktop colour 808000, same 0; visible windows 1, own 1
+done

@@ -113,6 +113,8 @@ pub(super) enum Item {
     Vfx1Steer,
     Vfx1StereoBios,
     Filter,
+    /// What scales the native picture 2x first.
+    Upscaler,
     Shader,
     /// How far the CRT look's tube bends and how much it glows, shown
     /// with that look.
@@ -177,6 +179,10 @@ pub(super) enum Item {
     Dpmi,
     /// The built-in Windows, which runs Windows programs from the prompt.
     Win32,
+    /// The built-in Windows' version (`win32_version`).
+    Win32Version,
+    /// The built-in Windows' desktop size (`win32_desktop`).
+    Win32Desktop,
     /// The built-in Windows' desktop depth (`win32_depth`).
     Win32Depth,
     Win32SetupList,
@@ -215,6 +221,9 @@ pub(super) enum Item {
     AlmanacAuto,
     /// The fixes for particular games (`game_fixes`, game_fixes.rs).
     GameFixes,
+    /// The notice of a known-good configuration (`known_good_notice`,
+    /// metadata.rs).
+    KnownGoodNotice,
     /// The almanac's settings for the game, to pick from, and a report of
     /// the settings it plays with (almanac.rs).
     AlmanacFetch,
@@ -385,6 +394,7 @@ impl Item {
             Vfx1Steer => "  Head turns steer",
             Vfx1StereoBios => "  Shutter glasses' 3D BIOS",
             Filter => "Scaling filter",
+            Upscaler => "Pixel art upscaler",
             Shader => "CRT shader",
             CrtCurvature => "  Curvature",
             CrtGlow => "  Glow",
@@ -426,6 +436,8 @@ impl Item {
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
             Win32 => "Built-in Windows",
+            Win32Version => "Windows version",
+            Win32Desktop => "Windows desktop size",
             Win32Depth => "Windows color depth",
             Win32SetupList => "Show what a setup installed",
             DosVersion => "Reported DOS version",
@@ -449,6 +461,7 @@ impl Item {
             VersionCheck => "Check for updates",
             AlmanacAuto => "Auto-apply Almanac settings",
             GameFixes => "Game fixes",
+            KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",
             AlmanacReport => "Report settings to Almanac...",
             Rewind => "Rewind",
@@ -611,6 +624,8 @@ impl Item {
             Item::AlmanacAuto | Item::AlmanacFetch | Item::AlmanacReport => {
                 frontend.window && super::almanac::ASKS
             }
+            // The browser's profiles have no files beside them.
+            Item::KnownGoodNotice => frontend.host_files,
             // The browser has nowhere for printouts to go.
             Item::PrinterOutput
             | Item::PrinterPaper
@@ -665,8 +680,8 @@ impl Item {
             Item::ReverbMix => s.mixer.reverb != ReverbPreset::Off,
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
             Item::RewindMemory => s.rewind,
-            // The desktop is the built-in Windows'.
-            Item::Win32Depth => s.win32.runs_programs(),
+            // The version and the desktop are the built-in Windows'.
+            Item::Win32Version | Item::Win32Desktop | Item::Win32Depth => s.win32.runs_programs(),
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -717,8 +732,8 @@ impl Item {
     pub(super) fn applies(self) -> Applies {
         use Item::*;
         match self {
-            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Shader | CrtCurvature
-            | CrtGlow | Composite | CompositeEra => Applies::Now,
+            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Upscaler | Shader
+            | CrtCurvature | CrtGlow | Composite | CompositeEra => Applies::Now,
             Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
             | Win32SetupList
@@ -733,6 +748,8 @@ impl Item {
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
+            // Read as a game starts.
+            KnownGoodNotice => Applies::Now,
             Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
             VrMode | VrQuality | VrAmbientOcclusion | VrMsaa | VrScene | VrControllers | VrSpatialAudio | VrScreenFit | VrScreenGlow
             | VrCenter | VrSceneScale | VrSeat(_) | VrSeatTurn | VrKeyboard | VrMarkKeyboard | VrResolution | VrRefresh => Applies::Now,
@@ -857,6 +874,7 @@ impl Item {
                 crate::config::Filter::Linear => "linear (smooth)",
             }
             .to_string(),
+            Upscaler => s.upscaler.describe().to_string(),
             Shader => s.shader.describe().to_string(),
             CrtCurvature => percent_bar(s.crt.curvature, MAX_AMOUNT),
             CrtGlow => percent_bar(s.crt.glow, MAX_AMOUNT),
@@ -958,6 +976,17 @@ impl Item {
                 crate::config::Win32Mode::Off => "off",
             }
             .to_string(),
+            Win32Version => match s.win32_version {
+                crate::config::WindowsVersion::Win95 => "95",
+                crate::config::WindowsVersion::Win98 => "98",
+                crate::config::WindowsVersion::Win98Se => "98 SE",
+            }
+            .to_string(),
+            // Unset, it follows the version (`DesktopSize::for_version`).
+            Win32Desktop => match s.win32_desktop {
+                Some(size) => size.name().to_string(),
+                None => format!("auto ({})", s.win32_desktop().name()),
+            },
             Win32Depth => {
                 use crate::config::DesktopDepth;
                 match s.win32_depth {
@@ -991,6 +1020,7 @@ impl Item {
             VersionCheck => on_off(s.version_check.is_on()),
             AlmanacAuto => on_off(s.almanac_auto),
             GameFixes => on_off(s.game_fixes),
+            KnownGoodNotice => on_off(s.known_good_notice),
             PortableMode | AlmanacFetch | AlmanacReport => String::new(),
             Rewind => on_off(s.rewind),
             RewindMemory => format!("{} MB", s.rewind_memory),

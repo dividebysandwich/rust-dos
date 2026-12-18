@@ -2,10 +2,12 @@
 // process heap: a game that draws through the built-in OPENGL32 makes
 // tens of thousands of draws a second, each with a few dozen small
 // blocks, and the heap's calls took 7.7 % of the host's time in Soldier
-// of Fortune II's fights (#2363). The other systems' allocators are
-// left as they are, and a build without the `mimalloc` feature keeps
-// Rust's.
-#[cfg(all(windows, feature = "mimalloc"))]
+// of Fortune II's fights (#2363). Also on musl (Alpine Linux), whose
+// malloc takes one lock for every block: in a GLQuake demo it took about
+// 6 % of the emulator's own time, and mimalloc about 3 %. The other
+// systems' allocators are left as they are, and a build without the
+// `mimalloc` feature keeps Rust's.
+#[cfg(all(any(windows, target_env = "musl"), feature = "mimalloc"))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -105,6 +107,9 @@ impl Drop for FreshOverlays {
         rust_dos::savestate::overlays::remove_fresh();
     }
 }
+
+/// The window's title, after the game's where its metadata gives one.
+const WINDOW_TITLE: &str = "Rust DOS Emulator";
 
 fn main() -> Result<ExitCode, String> {
     let mut args = startup::parse_args(command_line::args());
@@ -298,7 +303,7 @@ fn main() -> Result<ExitCode, String> {
     let textures = std::cell::OnceCell::new();
     let mut display = Display::open(
         &video_subsystem,
-        "Rust DOS Emulator",
+        WINDOW_TITLE,
         &settings,
         &textures,
         args.hidden,
@@ -356,11 +361,22 @@ fn main() -> Result<ExitCode, String> {
     let mut saved = Saved {
         file: config.source.clone(),
         launcher: None,
+        own_title: None,
+        title: None,
+        known_good: None,
         autoexec: config.autoexec.clone(),
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
     };
     saved.report_sources(&mut cpu, None);
+    if let Some(source) = &config.source {
+        // A game started with --game has metadata of its own.
+        let show = settings.known_good_notice && startup_game.is_none();
+        let meta = rust_dos::metadata::started(&mut cpu, source);
+        saved.show_metadata(meta, show);
+        saved.own_title = saved.title.clone();
+    }
+    let mut shown_title = None;
     let mut dbg = start_debug_hub(&mut cpu, &args, &det, &settings)?;
     run_lock::record_server(&mut run_lock, dbg.server());
     dbg.display = display.renderer().to_string();
@@ -736,6 +752,17 @@ fn main() -> Result<ExitCode, String> {
 
     // Main Loop
     'running: loop {
+        // The game in the window's title.
+        if saved.title != shown_title {
+            shown_title = saved.title.clone();
+            display.set_title(&match &shown_title {
+                Some(title) => format!("{title} - {WINDOW_TITLE}"),
+                None => WINDOW_TITLE.to_string(),
+            });
+        }
+        if let Some(notice) = saved.known_good.take() {
+            osd.set_badge(notice);
+        }
         // What the VR headset's thread has to say.
         for note in display.poll_headset() {
             cpu.bus.log_string(&format!("[VR] {}", note));
@@ -2478,6 +2505,7 @@ fn main() -> Result<ExitCode, String> {
             || video_recording.is_some()
             || ui.is_open()
             || ui.overlay_shown()
+            || osd.badge_shown()
             || (dbg.wants_frame() && det.is_some())
             || settings.monochrome.phosphor().is_some();
         if let Some(v) = &mut cpu.bus.voodoo {
@@ -2502,6 +2530,7 @@ fn main() -> Result<ExitCode, String> {
             || video_recording.is_some()
             || ui.is_open()
             || ui.overlay_shown()
+            || osd.badge_shown()
             || dbg.wants_frame()
             || det.is_some()
             || settings.monochrome.phosphor().is_some();
@@ -2623,7 +2652,7 @@ fn main() -> Result<ExitCode, String> {
         ui.set_zoom(rust_dos::config_ui::zoom(frame_size, scale, settings.ui_scale));
         let mut composed_rows = 0..0;
         if !still {
-            screen.track_overlays(settings.shader == video::shader::Shader::Xbrz);
+            screen.track_overlays(settings.upscaler != video::shader::Upscaler::None);
             // Restore the affected base and overlay rows. A monochrome
             // monitor shows the cursors in its phosphor's colour, but not
             // the settings window.
@@ -2820,7 +2849,7 @@ fn main() -> Result<ExitCode, String> {
                 (voodoo_gl || toadforce_gl).then_some(&cached_frame),
                 ui.layer(),
                 composed_rows,
-                (settings.shader == video::shader::Shader::Xbrz).then_some(&cached_frame),
+                (settings.upscaler != video::shader::Upscaler::None).then_some(&cached_frame),
             )?;
             last_screen_key = Some(screen_key);
             if det.is_none() && voodoo_gl {

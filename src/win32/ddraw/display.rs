@@ -28,6 +28,7 @@
 //! buffer (or the card's BAR1) is, so that Lock gives it the pixels
 //! themselves.
 
+use super::surface::MEM_VIDEO;
 use super::{DD_OK, DDERR_INVALIDMODE, DDERR_OUTOFVIDEOMEMORY, current_pid, state};
 use crate::cpu::Cpu;
 use crate::win32::memory::{MEM_MAPPED, PAGE, PAGE_READWRITE, SHARED, SYSTEM, USER, WRITABLE};
@@ -152,6 +153,30 @@ pub fn flip_poll_failed(cpu: &mut Cpu) -> bool {
 /// picture in its mode, or nowhere for Glide (`screen::gdi_mode`).
 pub fn owns_display(cpu: &mut Cpu) -> bool {
     state(cpu).display.mode.0 != 0
+}
+
+/// Put the desktop on the screen if it isn't there yet, before a surface
+/// takes video memory, also for a console program, whose DOS screen then
+/// goes. On Windows the desktop has its mode before any program starts.
+/// Here the first window that shows sets it, or what else brings the
+/// desktop up (`paint::ensure_desktop`), and that clears the memory of a
+/// VESA adapter with whatever a program has put there. Before it an S3's
+/// frame buffer isn't enabled: reads give FFh and writes go nowhere.
+pub fn ensure_mode(cpu: &mut Cpu) {
+    if !owns_display(cpu) {
+        crate::win32::user32::paint::ensure_desktop(cpu);
+    }
+}
+
+/// Whether a running program but `ending` (0 for none) has a surface in
+/// video memory, the primary one included, which is lost without a word
+/// to the program if the display goes to text mode and back.
+pub fn holds_surfaces(cpu: &Cpu, ending: u32) -> bool {
+    let win32 = &cpu.bus.win32;
+    let runs = |pid: u32| pid != ending && win32.processes.iter().any(|p| p.id == pid);
+    win32.ddraw.objects.iter().flatten().any(|o| {
+        (o.surface.as_ref()).is_some_and(|s| s.memory == MEM_VIDEO && !s.lost.get()) && runs(o.pid)
+    })
 }
 
 /// The mode DirectDraw set, which is the screen's (USER32's
@@ -496,6 +521,9 @@ fn restore_screen(cpu: &mut Cpu) {
         crate::win32::user32::paint::restore_desktop(cpu);
     } else {
         screen::set_text_mode(cpu);
+        // The desktop may wait for the display
+        // (`win32::show_desktop_for`).
+        cpu.bus.reschedule_timers();
     }
 }
 

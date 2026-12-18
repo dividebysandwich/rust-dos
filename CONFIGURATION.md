@@ -16,7 +16,7 @@ of them:
 | Setting | Section | What it changes |
 |---|---|---|
 | `scale`, `fullscreen` | `[emulator]` | The window's size, or fullscreen ([the window and the picture](#the-window-and-the-picture)) |
-| `aspect`, `filter`, `shader` | `[emulator]` | How the picture is scaled up: its shape, how sharp its pixels are, and a CRT look ([the window and the picture](#the-window-and-the-picture), [CRT shaders](#crt-shaders)) |
+| `aspect`, `filter`, `upscaler`, `shader` | `[emulator]` | How the picture is scaled up: its shape, how sharp its pixels are, smoothed pixel art, and a CRT look ([the window and the picture](#the-window-and-the-picture), [pixel art upscalers](#pixel-art-upscalers), [CRT shaders](#crt-shaders)) |
 | `cycles` | `[emulator]` | The emulated CPU's speed: `auto` (the default), `max` or a number ([processor and speed](#processor-and-speed)) |
 | `cpu`, `memsize` | `[emulator]` | The processor and the memory. Windows games want `cpu=pentium_ii` ([processor and speed](#processor-and-speed), [memory](#memory)) |
 | `machine` | `[emulator]` | The video card the game finds ([choosing a video card](#choosing-a-video-card)) |
@@ -35,7 +35,8 @@ of them:
 * The picture: [video and rendering](#video-and-rendering), which explains
   the video card the game sees, what draws its picture on your computer and
   how the window shows it; [video cards](#video-cards), each card in detail;
-  the [frame rate cap](#frame-rate-cap) and [CRT shaders](#crt-shaders).
+  the [frame rate cap](#frame-rate-cap), [pixel art
+  upscalers](#pixel-art-upscalers) and [CRT shaders](#crt-shaders).
 * [Settings reference](#settings-reference): every setting in
   [`[emulator]`](#emulator), [`[sound]`](#sound), [`[mixer]`](#mixer),
   [`[joystick]`](#joystick), [`[network]`](#network), [`[serial]`](#serial),
@@ -197,7 +198,8 @@ into the window's text fields.
   with their BIOS unit (*00h*, *01h*, *80h*, *81h*), and **Create a disk
   image...** can mount a new image on one of its kind.
 * **Display:** the scale, fullscreen, fixed aspect ratio, variable
-  refresh rate (VRR), the scaling filter, the CRT shader and the monochrome monitor.
+  refresh rate (VRR), the scaling filter, the pixel art upscaler, the CRT
+  shader and the monochrome monitor.
 * **Emulator:** the CPU speed, the processor, the video card, the memory
   size, expanded and upper memory, the disk speeds, the joystick, rewind,
   the capture folder and whether recordings show the settings window and
@@ -284,6 +286,18 @@ where **F2** (or Ctrl+S) will save. See
 for examples. Choosing a file with `-c` selects one base. Starting a
 profile merges its settings over its base until the game ends.
 
+While a profile runs, the pages of settings show which values are the
+game's own. A value its profile sets is light blue, with *this game*
+beside it, and one you changed is amber, with *not saved*, until F2
+writes it into the profile. The others come from the base. With such a
+setting selected, the line at the bottom says what the base has, and
+**R** gives the setting that value. F2 then comments out the setting's
+line in the profile, so the game follows the base for it again. **R**
+can't undo what another line of the profile does: `windows=builtin`
+still sets `win32`, and `cpu=386` still takes at most 64 MB of the
+base's `memsize`. The Hotkeys and Achievements pages don't mark their
+rows.
+
 While a profile runs, F2 saves settings you changed to that profile and
 leaves its drive list alone. Otherwise F2 saves the settings of every
 page and changed drives to the active configuration. Settings missing
@@ -364,7 +378,7 @@ renderer](#choosing-a-renderer).
 | A 3dfx game that runs slowly on a laptop | `voodoo_scale=1`, or `voodoo_renderer=software`; compare them on the Stats page |
 | Crisp, even pixels | `filter=sharp` (the default) and `aspect=4:3` |
 | The look of a monitor of the time | `shader=crt`, `aperture` or `scanlines`, at `scale=3` or more |
-| Smoothed pixel art | `shader=xbrz` |
+| Smoothed pixel art | `upscaler=xbrz` or `2xsai`, with or without a `shader` |
 | An even frame rate without tearing | `vrr=true` on a G-Sync or FreeSync display |
 
 ### Choosing a video card
@@ -672,19 +686,19 @@ with them. The settings window has them on its **Display** page.
   pixels of the picture. In the libretro core and the browser, `auto`
   keeps their size, since the frontend's scale is not known there, and
   so does a `--deterministic` run, whose pictures have them in.
-* `filter` is how the picture is scaled up: `sharp` (the default),
-  `hard` or `linear` (smooth). It applies without a CRT shader. `sharp`
-  gives every pixel of the picture the same size on the screen. At a
-  whole-number scale that is nearest-neighbour sampling; at others, such
-  as 640x480 in fullscreen on a 1920x1200 display (2.5 times) or a
-  320x200 picture shown at `aspect=4:3`, the edge between two pixels is
-  blended over less than one screen pixel, so one-pixel lines and text
-  strokes keep one width. `nearest`, its old name, is still read. `hard`
-  is nearest-neighbour sampling at every scale: nothing is blended, and
-  at a scale that isn't a whole number pixels come out in two widths.
-  Below twice the size, as with 1024x768 on a 1280x1024 display,
-  `sharp` often draws a one-pixel stroke as two half-tone screen pixels,
-  and `hard` keeps it crisp at the cost of the uneven widths.
+* `filter` is how the picture is scaled up: `sharp` (the default), `hard`
+  or `linear` (smooth). It applies without a CRT shader and without an
+  upscaler. `sharp` gives every pixel of the picture the same size on the
+  screen. At a whole-number scale that is nearest-neighbour sampling; at
+  others, such as 640x480 in fullscreen on a 1920x1200 display (2.5 times)
+  or a 320x200 picture shown at `aspect=4:3`, the edge between two pixels
+  is blended over less than one screen pixel, so one-pixel lines and text
+  strokes keep one width. `nearest`, its old name, is still read. `hard` is
+  nearest-neighbour sampling at every scale: nothing is blended, and at a
+  scale that isn't a whole number pixels come out in two widths. Below
+  twice the size, as with 1024x768 on a 1280x1024 display, `sharp` often
+  draws a one-pixel stroke as two half-tone screen pixels, and `hard` keeps
+  it crisp at the cost of the uneven widths.
 * `gl_api` is the OpenGL the window asks your graphics driver for. It
   takes effect at the next start, and the settings window doesn't have
   it: set it in the file. `auto` (the default) asks for desktop OpenGL 3
@@ -700,10 +714,11 @@ with them. The settings window has them on its **Display** page.
   renderer draws the window. The `[DISPLAY]` line at startup, and
   `/api/status`'s `display_gl`, say which API and version the window
   got.
-* `shader` gives the picture a look: `none` (the default), one of the
-  CRT looks `scanlines`, `aperture` or `crt`, or `xbrz`, which scales the
-  picture 2x with xBRZ, a pixel-art upscaler, without a CRT look. See
-  [CRT shaders](#crt-shaders).
+* `upscaler` draws the picture at 2x before the window or a CRT look
+  scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
+  pixel art. See [pixel art upscalers](#pixel-art-upscalers).
+* `shader` gives the picture a CRT look: `none` (the default),
+  `scanlines`, `aperture` or `crt`. See [CRT shaders](#crt-shaders).
 * `monochrome` shows the picture on a monochrome monitor: `off` (the
   default, a colour monitor), `white`, `amber` or `green`. Each colour
   shows as bright as it is, in the phosphor's colour, and the CRT
@@ -937,6 +952,52 @@ frame rate, and the debug server's `POST /api/fps_cap` changes it for
 the rest of a run. The almanac may set the cap for a game, as it sets
 the machine's settings (`almanac_auto`), to `auto`, a rate or `off`.
 
+### Pixel art upscalers
+
+`upscaler` in `[emulator]`, or the settings window's Display page, draws
+the picture at twice its size before anything else scales it. They suit
+games with drawn pixel art, such as Ultima VI, Dungeon Master II and Blood
+and Magic:
+
+* `none`: the game's own pixels (the default).
+* `xbrz`: xBRZ smooths jagged diagonal edges and keeps the rest sharp.
+* `2xsai`: 2xSaI follows diagonal lines too, and blends each pixel with its
+  neighbours, for a softer picture.
+
+![Civilization's title: the original, 2xSaI and xBRZ, without and with a CRT shader](docs/evidence/upscalers/civilization.jpg)
+
+Civilization's title screen, the same part of the same frame: the game's
+own pixels, then 2xSaI and xBRZ, without a shader and under
+`shader=crt`. xBRZ keeps the letters' flat colours and sharp edges, and
+2xSaI blends them with their neighbours.
+
+An upscaler recovers the original pixels of doubled VGA modes before
+scaling. The `scale` setting still controls the window's size
+independently. Cursors and settings overlays stay sharp, and the same
+native input is used in the browser and in shader captures.
+
+It goes with any of the [CRT shaders](#crt-shaders), which then show the
+smoothed picture as the monitor would. The scanlines stay those of the
+game's video mode: 400 for a 320x200 game, 480 for a 640x480 one.
+
+For magnified output, an upscaler reuses its 2x base picture until the
+native pixels or monochrome tint change. Resizing and overlays reuse that
+base. Without a CRT shader, smaller outputs resolve directly from the
+native picture, and the direct shader is used if the extra render targets
+are unavailable. A CRT shader then shows the picture without the upscaler.
+It does the same with a 3dfx or ToadForce picture that OpenGL draws
+bigger than the window shows it (`voodoo_scale`).
+
+`shader=xbrz`, the old way to ask for it, still works and means
+`upscaler=xbrz` without a CRT shader. When the settings window saves the
+file, it writes the two settings in its place. A game's profile with a
+`shader` line alone has that CRT shader with the configuration's upscaler,
+whichever way the configuration asks for it; `upscaler=none` in the profile
+turns the upscaler off for the game.
+
+The upscalers need the same OpenGL as the CRT shaders, and screenshots
+and recordings show them in the same way (below).
+
 ### CRT shaders
 
 `shader` in `[emulator]`, or the settings window's Display page, shows the
@@ -952,21 +1013,6 @@ picture as a monitor of the time would have:
   `crt_glow` how much light glows around its bright parts: `0` none,
   `100` the most, `20` the default. The Display page has both below the
   shader while the CRT look is chosen.
-
-For pixel art, `xbrz` scales the native picture 2x with xBRZ instead of
-giving it a CRT look. It recovers the original pixels of doubled VGA
-modes before scaling. The `scale` setting still controls the window's
-size independently. Cursors and settings overlays stay sharp, and the
-same native input is used in the browser and in shader captures.
-
-For magnified output, xBRZ reuses a filtered 2x base picture until the
-native pixels or monochrome tint change. Resizing and overlays reuse
-that base. Smaller outputs resolve directly from the native picture.
-If the extra render targets are unavailable, the direct shader is used.
-
-Choose `xbrz` when you want to magnify pixel art, such as DOS games,
-while smoothing jagged diagonal edges. It works well with Ultima VI,
-Dungeon Master II and Blood and Magic.
 
 With `monochrome`, the aperture grille and the shadow mask are left out, as
 a monochrome tube has a single phosphor; the scanlines, glow and curve stay.
@@ -2115,11 +2161,11 @@ order.
   `machine=` in its `[rust-dos]` or `[emulator]` section goes over the
   import's, as rust-dos's other settings there do (see
   [GAME-PACKAGES.md](GAME-PACKAGES.md#packages-made-for-dosbox)).
-* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `shader`,
-  `monochrome`, `composite`, `composite_era`, `monitor_effects` and
-  `fps_cap` decide how the window shows the picture: see [the window and
-  the picture](#the-window-and-the-picture). `crt_curvature` and `crt_glow`
-  shape the `crt` look ([CRT shaders](#crt-shaders)).
+* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `upscaler`,
+  `shader`, `monochrome`, `composite`, `composite_era`, `monitor_effects`
+  and `fps_cap` decide how the window shows the picture: see [the window
+  and the picture](#the-window-and-the-picture). `crt_curvature` and
+  `crt_glow` shape the `crt` look ([CRT shaders](#crt-shaders)).
 * `voodoo`, `voodoo_model`, `voodoo_memory`, `voodoo_renderer`,
   `voodoo_scale`, `voodoo_msaa`, `voodoo_anisotropy`, `voodoo_dither`,
   `voodoo_readback`, `voodoo_scale_shader`, `voodoo_texture_sampling` and
@@ -2155,7 +2201,7 @@ order.
   DLLs are written into the emulator: KERNEL32, ADVAPI32 and MSVCRT for
   heaps and virtual memory, files, modules, threads, structured exceptions,
   child processes, the registry and the C runtime; USER32 and GDI32 for
-  windows, dialogs and drawing on a 640x480 desktop in a VESA mode; DDRAW,
+  windows, dialogs and drawing on an 800x600 desktop in a VESA mode; DDRAW,
   DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6 games: DirectDraw in
   full screen on the card's VESA modes or in a window, DirectSound and wave
   audio in the `windows` mixer channel, MIDI to the MPU-401's synthesizer,
@@ -2250,7 +2296,8 @@ order.
   VideoForWindowsVersion returns its value only under `98se`. The values of
   the other two versions aren't known, so under `95` and `98` a program that
   calls it ends, and its message names the setting. A change takes effect
-  for the next program that starts when none runs.
+  for the next program that starts when none runs. The settings window has
+  it on its Emulator page, as *Windows version*.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:
@@ -2356,22 +2403,25 @@ order.
   a `win32_depth` line in the profile of a game that starts or in the
   almanac's settings for a program.
 * `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
-  `800x600` or `1024x768`, as Display Properties set it on Windows.
-  Without it, Windows 95 (`win32_version=95`, the default) starts at
-  640x480, and Windows 98 and 98 SE start at 800x600, a size most of their
-  games fit or ask for. GetSystemMetrics, EnumDisplaySettings and the
-  `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and the
-  desktop shows at that size. Programs that say they need 800x600 or more,
-  such as Fields of Fire, need `800x600` under Windows 95. A game that
-  draws in a 640x480 window with GDI and fills the screen only on a
-  640x480 desktop needs `640x480` under 98 and 98 SE; [the compatibility
-  notes](docs/compatibility.md#windows-games-on-the-built-in-windows) name
-  those. A program can still change the size with ChangeDisplaySettings
-  while it runs; its end gives this size back. Like `win32_depth`, a
-  change takes effect for the next program that starts when none runs.
-  The settings window of an earlier rust-dos saved `win32_desktop=640x480`
-  into the configuration file with the other settings, which keeps Windows
-  98 and 98 SE at 640x480: remove the line to start them at 800x600.
+  `800x600` or `1024x768`, as Display Properties set it on Windows. Without
+  it, or with `auto`, which a game's profile sets over a size the
+  configuration file has, Windows 95 (`win32_version=95`, the default), 98
+  and 98 SE start at 800x600, which holds a 640x480 window with its frame,
+  and an 800x600 one such as Das Geheimnis der Ringe's launcher, which
+  doesn't change the screen's size. GetSystemMetrics, EnumDisplaySettings
+  and the `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and
+  the desktop shows at that size. The settings window's *Windows desktop
+  size* row sets it too. A game that draws in a 640x480 window with GDI and
+  fills the screen only on a 640x480 desktop needs `640x480`; [the
+  compatibility notes](docs/compatibility.md#windows-games-on-the-built-in-windows)
+  name those. A program can still change the size with ChangeDisplaySettings
+  while it runs; its end gives this size back. Like `win32_depth`, a change
+  takes effect for the next program that starts when none runs. The settings
+  window of an earlier rust-dos saved `win32_desktop=640x480` into the
+  configuration file with the other settings, which keeps the desktop at
+  640x480: remove the line, or set the row to *auto*, to start at 800x600.
+  The almanac leaves out a recommended 640x480 beside Windows 95: reports
+  sent it as Windows 95's default until 800x600 became the default.
 * `win32_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where
@@ -2482,6 +2532,10 @@ order.
   would. `game_fixes_off` leaves out the fixes it names, separated by
   commas (`game_fixes_off=jukebox-mod-hang`). [Game fixes](#game-fixes)
   lists them. A change takes effect at the DOS prompt.
+* `known_good_notice` shows a notice as a game starts with a
+  configuration that its [metadata file](#game-metadata) calls
+  known-good: `true` (the default) or `false`. In a game's profile, it
+  applies to that game.
 
 #### Disks
 
@@ -2722,17 +2776,18 @@ order.
 * `mt32` plays a Roland MT-32 or CM-32L, emulated by
   [munt](https://github.com/munt/munt). rust-dos loads munt's library
   when the MT-32 is chosen, so it has to be installed: `munt` on Arch
-  (from the AUR), `libmt32emu2` on Debian and Ubuntu, and `brew install
-  mt32emu` on macOS; the Windows downloads come with it (`mt32emu-2.dll`
-  beside `rust-dos.exe`, under munt's LGPL 2.1). `mt32lib` gives the
-  library's path if the system doesn't find it. The MT-32's ROMs are not
-  part of it: `mt32roms` is the directory with a control ROM and a PCM
-  ROM of the same model, whatever the files are called. Without the
-  setting rust-dos looks in `mt32-roms` in its configuration directory,
-  in DOSBox's `mt32-roms`, and in `/usr/share/mt32-rom-data`.
-  `mt32model` picks the ROMs to play with: `auto` (the CM-32L's if they
-  are there, else the MT-32's), `mt32` or `cm32l`. What a game shows on
-  the MT-32's display appears over the picture.
+  (from the AUR) and `brew install mt32emu` on macOS. Debian and Ubuntu
+  have no package of it: build it from munt's source. The Windows
+  downloads come with it (`mt32emu-2.dll` beside `rust-dos.exe`, under
+  munt's LGPL 2.1). `mt32lib` gives the library's path if the system
+  doesn't find it. The MT-32's ROMs are not part of it: `mt32roms` is the
+  directory with a control ROM and a PCM ROM of the same model, whatever
+  the files are called. Without the setting rust-dos looks in `mt32-roms`
+  in its configuration directory, in DOSBox's `mt32-roms`, and in
+  `/usr/share/mt32-rom-data`. `mt32model` picks the ROMs to play with:
+  `auto` (the CM-32L's if they are there, else the MT-32's), `mt32` or
+  `cm32l`. What a game shows on the MT-32's display appears over the
+  picture.
 * `sc55` plays a Roland Sound Canvas: the SC-55, SC-55mkII, SC-55ST,
   SC-155 (mkII), CM-300/SCC-1, SCB-55 or RLP-3237, built into rust-dos as
   a port of [Nuked-SC55](https://github.com/jcmoyer/Nuked-SC55), which
@@ -3497,11 +3552,17 @@ EXIT
 
 A profile lives in the `games` folder beside the active configuration,
 in the [portable data folder](#portable-mode) or in the browser's
-storage. It gives the game's name in `[game]`, overrides settings from
-the base, mounts the drives it needs and starts the game. The game's
-folder and disc images stay where you keep them. The profile's
-`[drives]` names them by path. For example, `rust-dos --game keen4`
-starts the following profile. See
+storage. It gives the game's name in `[game]`, mounts the drives it
+needs and starts the game. Its settings go over those of the base, the
+configuration file Rust-DOS started with (usually `rust-dos.conf`). A
+setting the profile doesn't list keeps the base's value, so a profile
+needs only what the game changes, and most are short. If one doesn't
+start its game, see [what to
+check](TUTORIALS.md#a-profile-looks-almost-empty-or-doesnt-start-the-game).
+
+The game's folder and disc images stay where you keep them. The
+profile's `[drives]` names them by path. For example,
+`rust-dos --game keen4` starts the following profile. See
 [where the files go](TUTORIALS.md#where-the-files-go) for a whole layout.
 
 ```ini
@@ -3555,10 +3616,10 @@ arguments.
 
 Importing a Rust-DOS profile (a `.conf` with a `[game]` or `[drives]`
 section and none of DOSBox's) copies every section and its companion
-`.reg` file into the games folder. The copy gets its own `uuid`. Paths
-to drives, manuals, linked launchers and achievement archives are
-adjusted to point to the same files. In portable mode, paths on the
-same volume are relative to the copy.
+`.reg` and `.meta` files into the games folder. The copy gets its own
+`uuid`. Paths to drives, manuals, linked launchers and achievement
+archives are adjusted to point to the same files. In portable mode,
+paths on the same volume are relative to the copy.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
@@ -3607,17 +3668,47 @@ notes=Smooth at cycles=10000; the Sound Blaster needs EMS off
 uuid=0f8fad5b-d9cb-469f-a165-70867728950e
 ```
 
+### A profile with every setting
+
+To give a game a copy of your whole configuration, so that later changes
+to those settings in the base don't reach it:
+
+1. With no profile running, press **F2** in the settings window. It
+   adds a line to your `rust-dos.conf` for each setting that has none or
+   only a commented one, as the copy has only what the file sets. A
+   setting left for Rust-DOS to choose, such as `cpu` or `memsize`,
+   still gets no line, and the profile follows the base for it.
+2. On the **Games** page, choose **+ Import** and pick your
+   `rust-dos.conf`. It needs a `[drives]` or `[game]` section, which
+   marks it as Rust-DOS's own. Every section is copied into a new
+   profile in the `games` folder.
+3. Open the new file in a text editor. Set the game's `name=` in
+   `[game]`, and put the commands that start the game in `[autoexec]`,
+   in place of the startup commands copied from the base. A profile
+   without commands doesn't start.
+4. In the same file, delete `username` and `token` from `[achievements]`
+   and `password` from `[network]`, if they are there. The game then
+   takes them from the base, also after you log in again, and you can
+   share the profile without giving away your login.
+
+The copy doesn't have `overlay=true` unless you add it to `[game]`.
+
+### Keeping the game's files unchanged
+
 A profile with `overlay=true` in `[game]` keeps the game's files as they
-were installed. New and imported profiles, and those of archives, have it. What the game
-writes on its own drives (the host directories and disk images in its
-`[drives]`, but not CD-ROMs or `-ro` drives) goes to `saves/<profile>/<drive letter>` beside
-the `games` folder instead: saved games, setup changes, patches. Files the
-game deletes are hidden, and listed in that folder's `.rust-dos-deleted`.
-That folder holds everything the game changed, so it is the one to back up
-or sync, and **R** on the Games page deletes it, taking the game back to
-how it was installed. A drive with its own `-overlay` keeps it. In the
-libretro core, `saves` is in the core's folder in the frontend's save
-directory.
+were installed. New profiles have it, and so do those imported from a
+GOG game or a DOSBox setup. Those of packages and archives have it
+unless the package's own configuration says otherwise. An imported
+Rust-DOS profile has it only if the original does. What the game writes
+on its own drives (the host directories and disk images in its
+`[drives]`, but not CD-ROMs or `-ro` drives) goes to
+`saves/<profile>/<drive letter>` beside the `games` folder instead:
+saved games, setup changes, patches. Files the game deletes are hidden,
+and listed in that folder's `.rust-dos-deleted`. That folder holds
+everything the game changed, so it is the one to back up or sync, and
+**R** on the Games page deletes it, taking the game back to how it was
+installed. A drive with its own `-overlay` keeps it. In the libretro
+core, `saves` is in the core's folder in the frontend's save directory.
 
 ### Windows games
 
@@ -3685,7 +3776,7 @@ profile:
 | `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
 | `win32_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
 | `win32_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
-| `win32_desktop` | leave it out, or `1024x768` for a game that says it needs that screen resolution | With `win32_version=98se` the desktop is 800x600, which holds a 640x480 window with its frame and passes the check of a game that needs 800x600, such as Fields of Fire (Windows 95's is 640x480). A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
+| `win32_desktop` | leave it out, or `800x600` or `1024x768` for a game that says it needs that screen resolution | The desktop is 800x600 under every version, which holds a 640x480 window with its frame. A game that checks for 800x600, such as Fields of Fire, keeps it with `800x600` over a `640x480` the configuration file may have. A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
 | `cycles` | leave it at `auto` | The game's timers follow the emulated clock, and `auto` finds the speed its frames need |
 
 `[launch]` takes the long names the setup shows ([`[launch]`](#launch)).
@@ -3928,9 +4019,9 @@ last. Go through these in order:
 3. **It says it needs 256 colours, a 16 bit screen mode or True
    Color:** set `win32_depth=8` for 256 colours, `win32_depth=16` for
    16 bits, `win32_depth=32` for True Color. If it says it needs a
-   screen resolution of 800x600 under Windows 95, set
-   `win32_desktop=800x600` (Windows 98 and 98 SE start at 800x600). If it
-   needs 1024x768, set `win32_desktop=1024x768`.
+   screen resolution of 800x600 or 1024x768, set `win32_desktop` to that
+   size: the desktop starts at 800x600 unless the configuration file
+   has a `win32_desktop` line, as one an earlier settings window saved.
 4. **It says there isn't enough memory:** raise `memsize`.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
@@ -4030,6 +4121,71 @@ or 7z archive (`pool.zip/EXTRAS/Rules.pdf`). **Ins** in the list adds a
 file to the profile. A game played from a [package](GAME-PACKAGES.md) has
 the files in the package's `EXTRAS` folder too.
 [GAME-PACKAGES.md](GAME-PACKAGES.md) is a guide to manuals and packages.
+
+### Game metadata
+
+A game can come with a metadata file, which says which game and version
+it is and whether someone validated its configuration. It is beside the
+configuration file and has its name: `games/keen4.meta` for the profile
+`games/keen4.conf`, `rust-dos.meta` for `rust-dos.conf`, `game.meta` for
+`--config game.conf`. The file and each line in it are optional:
+
+```ini
+[game]
+title=Commander Keen 4
+release_date=1991-12-15
+edition=Shareware
+
+[patch]
+version=1.4
+latest=true
+
+[configuration]
+known_good=true
+author=Jane Doe
+revision=1.2.0
+```
+
+| Section | Setting | Meaning |
+|---|---|---|
+| `[game]` | `title` | The game's title, shown in the window's title while it plays |
+| `[game]` | `release_date` | When it came out: a year, a month (`1991-12`) or a day |
+| `[game]` | `edition` | Which edition it is, such as `CD` or `Gold` |
+| `[patch]` | `version` | The version of the game that is used |
+| `[patch]` | `latest` | `true` if that is confirmed to be the latest version, `false` if there is a later one. Leave it out if nobody has checked |
+| `[configuration]` | `known_good` | `true` if someone validated that the game runs well with this configuration |
+| `[configuration]` | `author` | Who made the configuration and this file |
+| `[configuration]` | `revision` | The configuration's revision, `1.0.0` without this line |
+
+With `known_good=true`, the notice "Known-good configuration" shows at
+the top of the picture for four seconds as the game starts, with the
+revision and the author. `known_good_notice=false` in `[emulator]`, or
+**Known-good notice** on the settings window's Emulator page, turns it
+off. In the libretro core, it is the frontend's message. The log has all
+of the file, and a warning for each line that can't be read.
+
+![A test program starting with the notice and its title in the window](docs/evidence/known-good-notice/notice.jpg)
+
+*A test program of rust-dos's own as it starts: the notice, and the
+game's title in the window's title.*
+
+![The Known-good notice row on the Emulator page](docs/evidence/known-good-notice/setting.jpg)
+
+*The switch for the notice on the settings window's Emulator page.*
+
+Rust-DOS takes the file's word for it: it doesn't check whether the
+configuration was changed since. After changing one, raise its
+`revision` and set `known_good` once the game has been tried with it.
+
+A [package](GAME-PACKAGES.md) has its `rust-dos.meta` at its root. So
+has a folder that is imported as a whole, such as a GOG install or one
+with DOSBox configuration files, whatever those files are called.
+Importing a game copies its file beside the profile. Importing or
+dropping a package again updates the copy. Importing anything else
+again, such as a GOG folder or a configuration file, makes another
+profile, with a copy of its own. A `.meta` file you wrote beside the
+profile yourself is left alone. Deleting a profile on the Games page
+deletes its metadata too. The browser build has no metadata files.
 
 ## Game fixes
 
@@ -5328,10 +5484,11 @@ default; set the game up for that port, at any speed.
 
 A relay on a server lets players meet over the internet without setting
 up their routers, as the public one at `relay.rust-dos.com` does.
-`rust-dos-relay` is a small program of its own, in every release package
-beside rust-dos, that needs neither a display nor SDL or a sound library
-(to build it alone: `cargo build --release --no-default-features --bin
-rust-dos-relay`, which needs neither SDL's development files nor ALSA's).
+`rust-dos-relay` is a small program of its own, beside rust-dos in the
+Windows, macOS and Linux packages except the AppImage, that needs neither
+a display nor SDL or a sound library (to build it alone: `cargo build
+--release --no-default-features --bin rust-dos-relay`, which needs neither
+SDL's development files nor ALSA's).
 `rust-dos --relay [PORT]` does the same without starting the emulator.
 
 * `--port` is its UDP port (default 21213), which the server's firewall
@@ -5522,11 +5679,12 @@ instead, and the log says why.
 The headset is driven through OpenXR, which needs the OpenXR loader: on
 Linux, your distribution's `openxr` package (`libopenxr_loader.so.1`,
 `libopenxr-loader1` on Debian and Ubuntu, which the `.deb` recommends), or
-else the `libopenxr_loader.so.1` beside `rust-dos`, which the `.tar.gz` has; on
-Windows, `openxr_loader.dll` beside `rust-dos.exe`, which the `.msi` and the
-`.zip` have (built yourself, take it from the Khronos OpenXR SDK's
-releases). The active runtime (SteamVR, Monado, ...) draws
-with the window's OpenGL context, in one of three ways (`[vr] graphics`):
+else the `libopenxr_loader.so.1` beside `rust-dos`, which the `.tar.gz` has
+(all but the `-musl` one); on Windows, `openxr_loader.dll` beside
+`rust-dos.exe`, which the `.msi` and the `.zip` have (built yourself, take
+it from the Khronos OpenXR SDK's releases). The active runtime (SteamVR,
+Monado, ...) draws with the window's OpenGL context, in one of three ways
+(`[vr] graphics`):
 
 * OpenGL through GLX (X11) on Linux and WGL on Windows, which SteamVR
   takes. With `--vr` and a runtime that takes it, rust-dos opens its window

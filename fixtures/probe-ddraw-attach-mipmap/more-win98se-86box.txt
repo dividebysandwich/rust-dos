@@ -1,0 +1,792 @@
+DirectDrawCreate 00000000, DirectDrawCreateEx not there
+-- the other way round
+- plain surfaces
+detach 2 from 1, not attached: 887601CC
+1 <- 2: 00000000
+1 <- 2 again: 8876019A
+2 <- 1: 8876019A
+detach 1 from 2: 88760014
+detach 2 from 1: 00000000
+release 1: 0
+release 2: 0
+- textures
+detach 2 from 1, not attached: 887601CC
+1 <- 2: 00000000
+1 <- 2 again: 8876019A
+2 <- 1: 8876019A
+detach 1 from 2: 88760014
+detach 2 from 1: 00000000
+release 1: 0
+release 2: 0
+- a mipmap and its level
+detach 2 from 1, not attached: 887601CC
+1 <- 2: 00000000
+1 <- 2 again: 8876019A
+2 <- 1: 8876000A
+detach 1 from 2: 887601CC
+detach 2 from 1: 00000000
+release 1: 0
+release 2: 0
+- a texture and a plain surface
+detach 2 from 1, not attached: 887601CC
+1 <- 2: 00000000
+1 <- 2 again: 8876019A
+2 <- 1: 00000000
+detach 1 from 2: 00000000
+detach 2 from 1: 00000000
+release 1: 0
+release 2: 0
+-- what the surfaces of a chain find, caps 00000840
+1 <- 2: 00000000
+  GetAttachedSurface of 1: 4 is 2, 10 is 2, 20 887600FF, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  EnumAttachedSurfaces of 1: 2 00000000
+  EnumAttachedSurfaces of 2: 1 00000000
+Flip 1 to 1: 00000000
+2 <- 3: 00000000
+  GetAttachedSurface of 1: 4 is 2, 10 is 2, 20 887600FF, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 is 3, 20 887600FF, 40 is 3, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  EnumAttachedSurfaces of 1: 2 00000000
+  EnumAttachedSurfaces of 2: 3 00000000
+  EnumAttachedSurfaces of 3: 1 00000000
+2 <- 4, between 2 and 3: 00000000
+  GetAttachedSurface of 1: 4 is 2, 10 is 2, 20 887600FF, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 is 4, 20 887600FF, 40 is 4, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 4: 4 887600FF, 10 is 3, 20 887600FF, 40 is 3, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  EnumAttachedSurfaces of 1: 2 00000000
+  EnumAttachedSurfaces of 2: 4 00000000
+  EnumAttachedSurfaces of 3: 1 00000000
+  EnumAttachedSurfaces of 4: 3 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000854, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000850, back buffers -1
+  4: 64x64, 16 bits, pitch 128, pixel 4444, caps 00000850, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 4444, caps 00000854, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000850, back buffers -1
+  4: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000850, back buffers -1
+Flip 1 to 4: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 4444, caps 00000854, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000850, back buffers -1
+  4: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000850, back buffers -1
+Flip 1 to 3: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 4444, caps 00000854, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000850, back buffers -1
+  4: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000850, back buffers -1
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+-- what the surfaces of a chain find, caps 00001800
+1 <- 2: 00000000
+  GetAttachedSurface of 1: 4 is 2, 10 is 2, 20 887600FF, 40 887600FF, 1000 is 2, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 is 1, 20 is 1, 40 887600FF, 1000 is 1, 0 887600FF, GetFlipStatus 00000000 00000000
+  EnumAttachedSurfaces of 1: 2 00000000
+  EnumAttachedSurfaces of 2: 1 00000000
+Flip 1 to 1: 00000000
+2 <- 3: 8876000A
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+-- other surfaces on a pair that flips
+textures 1 <- 2: 00000000
+1 <- a 32x32 mipmap: 8876000A
+1 <- a 64x64 plain surface: 00000000
+2 <- a 64x64 plain surface: 00000000
+a 64x64 plain surface <- 2: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00001830, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 00001814, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 00001830, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 00001814, back buffers -1
+release 1: 0
+release 2: 1
+release 3: 0
+release 4: 0
+plain 1 <- 2: 00000000
+1 <- a 64x64 texture: 00000000
+2 <- a 64x64 texture: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000854, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000854, back buffers -1
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+- mipmaps with levels, and a texture
+mip 1 <- mip 32x32 2: 00000000
+mip 1 <- texture 3: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00401830, back buffers -1
+  2: 32x32, 16 bits, pitch 64, pixel 2222, caps 00401800, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00001814, back buffers -1
+  levels: 64x64 32x32, end 887600FF
+Flip 1: 88760246
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00401830, back buffers -1
+  2: 32x32, 16 bits, pitch 64, pixel 2222, caps 00401800, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00001814, back buffers -1
+Flip 1: 88760246
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00401830, back buffers -1
+  2: 32x32, 16 bits, pitch 64, pixel 2222, caps 00401800, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00001814, back buffers -1
+detach 3 from 1: 00000000
+texture 4 <- mip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00401814, back buffers -1
+  2: 32x32, 16 bits, pitch 64, pixel 2222, caps 00401800, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00001800, back buffers -1
+  4: 64x64, 16 bits, pitch 128, pixel 4444, caps 00001830, back buffers -1
+Flip 4: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 4444, caps 00401814, back buffers -1
+  2: 32x32, 16 bits, pitch 64, pixel 2222, caps 00401800, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00001800, back buffers -1
+  4: 64x64, 16 bits, pitch 128, pixel 1111, caps 00001830, back buffers -1
+  levels: 64x64 32x32, end 887600FF
+  levels: 64x64 64x64 32x32, end 887600FF
+release 1: 1
+release 2: 1
+release 3: 0
+release 4: 0
+mip 1 <- texture 3, first: 00000000
+mip 1 <- mip 32x32 2: 00000000
+  levels: 64x64 32x32, end 887600FF
+Flip 1: 88760246
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00401830, back buffers -1
+  2: 32x32, 16 bits, pitch 64, pixel 2222, caps 00401800, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00001814, back buffers -1
+release 1: 0
+release 2: 0
+release 3: 0
+-- counts
+chain: 00000000
+chain: 00000000
+chain: 00000000
+a 32x32 to the 128x128: 8876000A
+the 16x16 from the 32x32: 00000000
+  level: 128x128 caps 00401800, MIPMAPCOUNT set 3, refs 1
+  level: 64x64 caps 00401800, MIPMAPCOUNT set 2, refs 2
+  level: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  level: 16x16 caps 00401800, MIPMAPCOUNT set 1, refs 1
+the 32x32 from the 64x64: 00000000
+  level: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  level: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  level: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  level: 16x16 caps 00401800, MIPMAPCOUNT set 1, refs 1
+a 32x32 to the 64x64: 00000000
+  top: 128x128 caps 00401800, MIPMAPCOUNT set 3, refs 1
+-- copies
+- DuplicateSurface of a lone mipmap
+DuplicateSurface: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 0, refs 1
+another <- the copy: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  another: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+detach it: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  another: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+the copy <- another: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 2, refs 1
+Flip the copy: 88760246
+detach it: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+SetSurfaceDesc of the copy to 32x32: 88760064
+- DuplicateSurface of a chain's last level
+1 <- 2: 00000000
+DuplicateSurface: 00000000
+  copy: 32x32 caps 00401800, MIPMAPCOUNT set 0, refs 1
+another <- the copy: 00000000
+  copy: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  another: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+detach it: 00000000
+  copy: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  another: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+the copy <- another: 00000000
+  copy: 32x32 caps 00401800, MIPMAPCOUNT set 2, refs 1
+Flip the copy: 88760246
+detach it: 00000000
+  copy: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 1
+SetSurfaceDesc of the copy to 32x32: 88760064
+- DuplicateSurface of a chain's top
+1 <- 2: 00000000
+DuplicateSurface: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 0, refs 1
+another <- the copy: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 2
+  another: 128x128 caps 00401800, MIPMAPCOUNT set 2, refs 1
+detach it: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  another: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+the copy <- another: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 2, refs 1
+Flip the copy: 88760246
+detach it: 00000000
+  copy: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+SetSurfaceDesc of the copy to 32x32: 88760064
+- DuplicateSurface of a flipping front
+1 <- 2: 00000000
+DuplicateSurface: 00000000
+  copy: 64x64 caps 00000870, MIPMAPCOUNT not set 0, refs 1
+another <- the copy: 8876000A
+  copy: 64x64 caps 00000870, MIPMAPCOUNT not set 0, refs 1
+  another: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+detach it: 887601CC
+  copy: 64x64 caps 00000870, MIPMAPCOUNT not set 0, refs 1
+  another: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+the copy <- another: 8876000A
+  copy: 64x64 caps 00000870, MIPMAPCOUNT not set 0, refs 1
+Flip the copy: 88760246
+detach it: 887601CC
+  copy: 64x64 caps 00000870, MIPMAPCOUNT not set 0, refs 1
+SetSurfaceDesc of the copy to 32x32: 88760064
+- DuplicateSurface of its back buffer
+1 <- 2: 00000000
+DuplicateSurface: 00000000
+  copy: 64x64 caps 00000854, MIPMAPCOUNT not set 0, refs 1
+another <- the copy: 8876000A
+  copy: 64x64 caps 00000854, MIPMAPCOUNT not set 0, refs 1
+  another: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+detach it: 887601CC
+  copy: 64x64 caps 00000854, MIPMAPCOUNT not set 0, refs 1
+  another: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+the copy <- another: 8876000A
+  copy: 64x64 caps 00000854, MIPMAPCOUNT not set 0, refs 1
+Flip the copy: 88760246
+detach it: 887601CC
+  copy: 64x64 caps 00000854, MIPMAPCOUNT not set 0, refs 1
+SetSurfaceDesc of the copy to 32x32: 88760064
+-- SetSurfaceDesc of attached surfaces
+- caps 00000840
+1 <- 2: 00000000
+surface 1
+SetSurfaceDesc of memory alone: 88760064
+SetSurfaceDesc of the same size and format: 88760064
+SetSurfaceDesc of another format: 88760064
+SetSurfaceDesc of another size: 88760064
+surface 2
+SetSurfaceDesc of memory alone: 88760064
+SetSurfaceDesc of the same size and format: 88760064
+SetSurfaceDesc of another format: 88760064
+SetSurfaceDesc of another size: 88760064
+  1: 64x64, 16 bits, pitch 128, pixel 0000, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 0000, caps 00000854, back buffers -1
+release 1: 0
+release 2: 0
+- caps 00001800
+1 <- 2: 00000000
+surface 1
+SetSurfaceDesc of memory alone: 88760064
+SetSurfaceDesc of the same size and format: 88760064
+SetSurfaceDesc of another format: 88760064
+SetSurfaceDesc of another size: 88760064
+surface 2
+SetSurfaceDesc of memory alone: 88760064
+SetSurfaceDesc of the same size and format: 88760064
+SetSurfaceDesc of another format: 88760064
+SetSurfaceDesc of another size: 88760064
+  1: 64x64, 16 bits, pitch 128, pixel 0000, caps 00001830, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 0000, caps 00001814, back buffers -1
+release 1: 0
+release 2: 0
+- caps 00401800
+1 <- 2: 00000000
+surface 1
+SetSurfaceDesc of memory alone: 88760064
+SetSurfaceDesc of the same size and format: 88760064
+SetSurfaceDesc of another format: 88760064
+SetSurfaceDesc of another size: 88760064
+surface 2
+SetSurfaceDesc of memory alone: 88760064
+SetSurfaceDesc of the same size and format: 88760064
+SetSurfaceDesc of another format: 88760064
+SetSurfaceDesc of another size: 88760064
+  1: 64x64, 16 bits, pitch 128, pixel 0000, caps 00401800, back buffers -1
+  2: 32x32, 16 bits, pitch 64, pixel 0000, caps 00401800, back buffers -1
+release 1: 0
+release 2: 0
+- a texture with a plain surface attached
+1 <- 2: 00000000
+SetSurfaceDesc of 1, another size: 00000000
+SetSurfaceDesc of 2, another size: 00000000
+release 1: 0
+release 2: 0
+- a complex mipmap under a larger one
+SetSurfaceDesc of the complex one, another size: 00000000
+1 <- 2: 00000000
+SetSurfaceDesc of the complex one, another size: 00000000
+SetSurfaceDesc of its level, another size: 00000000
+release 1: 0
+release 2: 0
+-- Load of chains of two levels into a complex mipmap of two
+128 <- 64: 00000000
+into 565:
+Load: 00000000
+  pixels: 128x128 1111 64x64 2222
+release 1: 0
+release 2: 0
+128 <- 64: 00000000
+into 565:
+Load, IDirect3DTexture: 00000000
+  pixels: 128x128 1111 64x64 2222
+release 1: 0
+release 2: 0
+128 <- 32: 00000000
+into 565:
+Load: 00000000
+  pixels: 128x128 1111 64x64 2222
+release 1: 0
+release 2: 0
+128 <- 32: 00000000
+into 565:
+Load, IDirect3DTexture: 00000000
+  pixels: 128x128 1111 64x64 2222
+release 1: 0
+release 2: 0
+64 <- 64: 00000000
+into 565:
+Load: 00000000
+  pixels: 64x64 1111 32x32 2222
+release 1: 0
+release 2: 0
+64 <- 64: 00000000
+into 565:
+Load, IDirect3DTexture: 00000000
+  pixels: 64x64 1111 32x32 2222
+release 1: 0
+release 2: 0
+565 <- 4444: 00000000
+into 565:
+Load: 80004001
+  pixels: 64x64 1111 32x32 0000
+release 1: 0
+release 2: 0
+565 <- 4444: 00000000
+into 565:
+Load, IDirect3DTexture: 80004001
+  pixels: 64x64 1111 32x32 0000
+release 1: 0
+release 2: 0
+P8 <- 565: 00000000
+into P8:
+Load: 80004001
+  pixels: 64x64 1111 32x32 0000
+release 1: 0
+release 2: 0
+P8 <- 565: 00000000
+into P8:
+Load, IDirect3DTexture: 80004001
+  pixels: 64x64 1111 32x32 0000
+release 1: 0
+release 2: 0
+565 <- P8: 00000000
+into 565:
+Load: 80004001
+  pixels: 64x64 1111 32x32 0000
+release 1: 0
+release 2: 0
+565 <- P8: 00000000
+into 565:
+Load, IDirect3DTexture: 80004001
+  pixels: 64x64 1111 32x32 0000
+release 1: 0
+release 2: 0
+4444 <- 4444: 00000000
+into 565:
+Load: 80004001
+  pixels: 64x64 0000 32x32 0000
+release 1: 0
+release 2: 0
+4444 <- 4444: 00000000
+into 565:
+Load, IDirect3DTexture: 80004001
+  pixels: 64x64 0000 32x32 0000
+release 1: 0
+release 2: 0
+P8 <- P8: 00000000
+into 565:
+Load: 80004001
+  pixels: 64x64 0000 32x32 0000
+release 1: 0
+release 2: 0
+P8 <- P8: 00000000
+into 565:
+Load, IDirect3DTexture: 80004001
+  pixels: 64x64 0000 32x32 0000
+release 1: 0
+release 2: 0
+565 <- 565: 00000000
+into P8:
+Load: 80004001
+  pixels: 64x64 0000 32x32 0000
+release 1: 0
+release 2: 0
+565 <- 565: 00000000
+into P8:
+Load, IDirect3DTexture: 80004001
+  pixels: 64x64 0000 32x32 0000
+release 1: 0
+release 2: 0
+-- Load of P8 levels through IDirect3DTexture
+from 0 to 0
+Load, IDirect3DTexture: 00000000
+  to: 64 11 8876023C, 32 22 8876023C,
+from 0 to 1
+Load, IDirect3DTexture: 00000000
+  to: 64 11 red 30, 32 22 8876023C,
+from 1 to 0
+Load, IDirect3DTexture: 8876023C
+  to: 64 00 8876023C, 32 00 8876023C,
+from 1 to 1
+Load, IDirect3DTexture: 00000000
+  to: 64 11 red 10, 32 22 8876023C,
+from 2 to 0
+Load, IDirect3DTexture: 00000000
+  to: 64 11 8876023C, 32 22 8876023C,
+from 2 to 1
+Load, IDirect3DTexture: 00000000
+  to: 64 11 red 30, 32 22 8876023C,
+from 3 to 0
+Load, IDirect3DTexture: 8876023C
+  to: 64 00 8876023C, 32 00 8876023C,
+from 3 to 1
+Load, IDirect3DTexture: 00000000
+  to: 64 11 red 10, 32 22 8876023C,
+-- what Flip moves, caps 00000840
+1 <- 2: 00000000
+  before: 1 memory of 1, key 00000000 5, palette 00000000 red 10; 2 memory of 2, key 00000000 6, palette 00000000 red 20
+Flip: 00000000
+  after: 1 memory of 2, key 00000000 5, palette 00000000 red 10; 2 memory of 1, key 00000000 6, palette 00000000 red 20
+release 1: 0
+release 2: 0
+-- what Flip moves, caps 00001800
+1 <- 2: 00000000
+  before: 1 memory of 1, key 00000000 5, palette 00000000 red 10; 2 memory of 2, key 00000000 6, palette 00000000 red 20
+Flip: 00000000
+  after: 1 memory of 2, key 00000000 5, palette 00000000 red 10; 2 memory of 1, key 00000000 6, palette 00000000 red 20
+release 1: 0
+release 2: 0
+-- formats
+IDirectDrawSurface4, mip 565 <- 565: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 2
+  2: caps 00401800 00000000 00000000 00000000, count 1
+Flip: 88760246
+detach: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 1
+  2: caps 00401800 00000000 00000000 00000000, count 1
+IDirectDrawSurface4, mip 565 <- DXT1: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 2
+  2: caps 00401800 00000000 00000000 00000000, count 1
+Flip: 88760246
+detach: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 1
+  2: caps 00401800 00000000 00000000 00000000, count 1
+IDirectDrawSurface4, mip DXT1 <- 565: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 2
+  2: caps 00401800 00000000 00000000 00000000, count 1
+Flip: 88760246
+detach: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 1
+  2: caps 00401800 00000000 00000000 00000000, count 1
+IDirectDrawSurface4, mip DXT1 <- DXT1: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 2
+  2: caps 00401800 00000000 00000000 00000000, count 1
+Flip: 88760246
+detach: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 1
+  2: caps 00401800 00000000 00000000 00000000, count 1
+IDirectDrawSurface4, mip P8 <- 565: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 2
+  2: caps 00401800 00000000 00000000 00000000, count 1
+Flip: 88760246
+detach: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 1
+  2: caps 00401800 00000000 00000000 00000000, count 1
+IDirectDrawSurface4, mip 565 <- P8: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 2
+  2: caps 00401800 00000000 00000000 00000000, count 1
+Flip: 88760246
+detach: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 1
+  2: caps 00401800 00000000 00000000 00000000, count 1
+IDirectDrawSurface4, mip 565 <- 8888: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 2
+  2: caps 00401800 00000000 00000000 00000000, count 1
+Flip: 88760246
+detach: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 1
+  2: caps 00401800 00000000 00000000 00000000, count 1
+IDirectDrawSurface4, mip 8888 <- 565: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 2
+  2: caps 00401800 00000000 00000000 00000000, count 1
+Flip: 88760246
+detach: 00000000
+  1: caps 00401800 00000000 00000000 00000000, count 1
+  2: caps 00401800 00000000 00000000 00000000, count 1
+IDirectDrawSurface4, texture 565 <- 565: 00000000
+  1: caps 00001830 00000000 00000000 00000000, count -1
+  2: caps 00001814 00000000 00000000 00000000, count -1
+Flip: 00000000
+detach: 00000000
+  1: caps 00001800 00000000 00000000 00000000, count -1
+  2: caps 00001800 00000000 00000000 00000000, count -1
+IDirectDrawSurface4, texture DXT1 <- DXT1: 00000000
+  1: caps 00001830 00000000 00000000 00000000, count -1
+  2: caps 00001814 00000000 00000000 00000000, count -1
+Flip: 00000000
+detach: 00000000
+  1: caps 00001800 00000000 00000000 00000000, count -1
+  2: caps 00001800 00000000 00000000 00000000, count -1
+IDirectDrawSurface4, texture 565 <- DXT1: 00000000
+  1: caps 00001830 00000000 00000000 00000000, count -1
+  2: caps 00001814 00000000 00000000 00000000, count -1
+Flip: 00000000
+detach: 00000000
+  1: caps 00001800 00000000 00000000 00000000, count -1
+  2: caps 00001800 00000000 00000000 00000000, count -1
+IDirectDrawSurface4, texture 565 <- 565 32x32: 8876000A
+IDirectDrawSurface4, plain 565 <- 565: 00000000
+  1: caps 00000870 00000000 00000000 00000000, count -1
+  2: caps 00000854 00000000 00000000 00000000, count -1
+Flip: 00000000
+detach: 00000000
+  1: caps 00000840 00000000 00000000 00000000, count -1
+  2: caps 00000840 00000000 00000000 00000000, count -1
+CreateSurface 1 80004005
+CreateSurface 1 80004005
+IDirectDrawSurface7, mip 565 <- 565: 80004005
+CreateSurface 1 80004005
+CreateSurface 3 80004005
+IDirectDrawSurface7, mip 565 <- DXT1: 80004005
+CreateSurface 3 80004005
+CreateSurface 1 80004005
+IDirectDrawSurface7, mip DXT1 <- 565: 80004005
+CreateSurface 3 80004005
+CreateSurface 3 80004005
+IDirectDrawSurface7, mip DXT1 <- DXT1: 80004005
+CreateSurface 0 80004005
+CreateSurface 1 80004005
+IDirectDrawSurface7, mip P8 <- 565: 80004005
+CreateSurface 1 80004005
+CreateSurface 0 80004005
+IDirectDrawSurface7, mip 565 <- P8: 80004005
+CreateSurface 1 80004005
+CreateSurface 2 80004005
+IDirectDrawSurface7, mip 565 <- 8888: 80004005
+CreateSurface 2 80004005
+CreateSurface 1 80004005
+IDirectDrawSurface7, mip 8888 <- 565: 80004005
+CreateSurface 1 80004005
+CreateSurface 1 80004005
+IDirectDrawSurface7, texture 565 <- 565: 80004005
+CreateSurface 3 80004005
+CreateSurface 3 80004005
+IDirectDrawSurface7, texture DXT1 <- DXT1: 80004005
+CreateSurface 1 80004005
+CreateSurface 3 80004005
+IDirectDrawSurface7, texture 565 <- DXT1: 80004005
+CreateSurface 1 80004005
+CreateSurface 1 80004005
+IDirectDrawSurface7, texture 565 <- 565 32x32: 80004005
+CreateSurface 1 80004005
+CreateSurface 1 80004005
+IDirectDrawSurface7, plain 565 <- 565: 80004005
+-- exclusive mode
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+primary surface, 0 buffers: 00000000
+640x480 caps 00004040 00000000
+640x480 caps 00004040 00000000
+primary <- 2: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004054, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+primary <- 3: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004050, MIPMAPCOUNT not set 0, refs 2
+  surface: 640x480 caps 10004054, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+detach 3 from 1: 00000000
+detach 2 from 1: 00000000
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004040, MIPMAPCOUNT not set 0, refs 1
+primary <- 2 again: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004054, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+detach 2 from 1: 00000000
+release 1: 0
+release 2: 0
+release 3: 0
+primary surface, 0 buffers: 00000000
+640x480 caps 00004004 00000000
+640x480 caps 00004004 00000000
+primary <- 2: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004014, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+primary <- 3: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004010, MIPMAPCOUNT not set 0, refs 2
+  surface: 640x480 caps 10004014, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+detach 3 from 1: 00000000
+detach 2 from 1: 00000000
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004004, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004004, MIPMAPCOUNT not set 0, refs 1
+primary <- 2 again: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004014, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+detach 2 from 1: 00000000
+release 1: 0
+release 2: 0
+release 3: 0
+primary surface, 0 buffers: 00000000
+640x480 caps 00000840 00000000
+640x480 caps 00000840 00000000
+primary <- 2: 8876000A
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 88760246
+primary <- 3: 8876000A
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 88760246
+detach 3 from 1: 887601CC
+detach 2 from 1: 887601CC
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+primary <- 2 again: 8876000A
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 88760246
+detach 2 from 1: 887601CC
+release 1: 0
+release 2: 0
+release 3: 0
+primary surface, 0 buffers: 00000000
+640x480 caps 00000004 00000000
+640x480 caps 00000004 00000000
+primary <- 2: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004014, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+primary <- 3: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004010, MIPMAPCOUNT not set 0, refs 2
+  surface: 640x480 caps 10004014, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+detach 3 from 1: 00000000
+detach 2 from 1: 00000000
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004004, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004004, MIPMAPCOUNT not set 0, refs 1
+primary <- 2 again: 00000000
+  surface: 640x480 caps 1000C230, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004014, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+detach 2 from 1: 00000000
+release 1: 0
+release 2: 0
+release 3: 0
+primary surface, 0 buffers: 00000000
+640x480 caps 00000804 00000000
+640x480 caps 00000804 00000000
+primary <- 2: 8876000A
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000804, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 88760246
+primary <- 3: 8876000A
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000804, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000804, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 88760246
+detach 3 from 1: 887601CC
+detach 2 from 1: 887601CC
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000804, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000804, MIPMAPCOUNT not set 0, refs 1
+primary <- 2 again: 8876000A
+  surface: 640x480 caps 1000C200, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 00000804, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 88760246
+detach 2 from 1: 887601CC
+release 1: 0
+release 2: 0
+release 3: 0
+primary surface, 1 buffers: 00000000
+640x480 caps 00004040 00000000
+a complex primary <- 2: 00000000
+  surface: 640x480 caps 1000C238, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004054, MIPMAPCOUNT not set 0, refs 2
+its back buffer <- 2: 8876000A
+  surface: 640x480 caps 1000C238, MIPMAPCOUNT not set 0, refs 1
+  surface: 640x480 caps 10004054, MIPMAPCOUNT not set 0, refs 2
+  surface: 640x480 caps 10004018, MIPMAPCOUNT not set 0, refs 2
+Flip 1: 00000000
+release 1: 0
+release 2: 0
+-- lost surfaces
+1 <- 2: 00000000
+2 <- 3: 00000000
+SetDisplayMode 00000000
+IsLost 887601C2
+IsLost 887601C2
+IsLost 887601C2
+IsLost 887601C2
+SetDisplayMode 00000000
+IsLost 887601C2
+IsLost 887601C2
+IsLost 887601C2
+IsLost 887601C2
+Flip 1: 887601C2
+Restore 1: 00000000, IsLost 00000000 887601C2 887601C2 887601C2
+Flip 1: 887601C2
+Flip 1 to 2: 887601C2
+IsLost 00000000 887601C2 887601C2 887601C2
+Restore 2: 00000000, IsLost 00000000 00000000 887601C2 887601C2
+Flip 1: 887601C2
+Flip 1 to 2: 887601C2
+IsLost 00000000 00000000 887601C2 887601C2
+Restore 3: 00000000, IsLost 00000000 00000000 00000000 887601C2
+Flip 1: 00000000
+Flip 1 to 2: 00000000
+IsLost 00000000 00000000 00000000 887601C2
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+-- a back buffer released twice, caps 00000840
+1 <- 2: 00000000
+release 2: 1
+release 2: 0
+  1: 64x64 caps 00000840, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 88760246
+1 <- 3: 00000000
+  1: 64x64 caps 00000870, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 00000000
+release 1: 0
+release 3: 0
+release 4: 0
+-- a back buffer released twice, caps 00001800
+1 <- 2: 00000000
+release 2: 1
+release 2: 0
+  1: 64x64 caps 00001800, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 88760246
+1 <- 3: 00000000
+  1: 64x64 caps 00001830, MIPMAPCOUNT not set 0, refs 1
+Flip 1: 00000000
+release 1: 0
+release 3: 0
+release 4: 0
+done
