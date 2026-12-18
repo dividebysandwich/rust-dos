@@ -393,10 +393,11 @@ fn copy_other_format(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface
 }
 
 /// Whether Load converts between the levels' formats: between DXT1 and
-/// 565, either way, into system memory, as Windows 98 SE does
-/// (`fixtures/probe-ddraw-attach-mipmap/`). The logs have no other pair
-/// with DXT, and into the Voodoo 3's memory Load of DXT1 into 565 fails.
-/// Those other pairs leave the level as it was.
+/// 565, either way, into system memory, where Windows 98 SE succeeds
+/// (`fixtures/probe-ddraw-attach-mipmap/`). Its logs fit a conversion,
+/// but would fit a copy of the bytes too (#4490). They have no other
+/// pair with DXT, and into the Voodoo 3's memory Load of DXT1 into 565
+/// fails. Those other pairs leave the level as it was.
 fn converts(d: &surface::Surface, s: &surface::Surface) -> bool {
     let dxt1 = |x: &surface::Surface| {
         surface::dxt_format(&x.format) == Some(crate::video::dxt::Format::Dxt1)
@@ -449,7 +450,8 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Whether the two levels' formats differ, where Load fails into system
-/// memory. Pairs with DXT aren't among them: `convert_level` does those.
+/// memory. Pairs with DXT aren't among them: `converts` says which of
+/// those `convert_level` converts, and the rest are left as they were.
 fn formats_differ(a: &surface::Surface, b: &surface::Surface) -> bool {
     a.format != b.format && !a.compressed() && !b.compressed()
 }

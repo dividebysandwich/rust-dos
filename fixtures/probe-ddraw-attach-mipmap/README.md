@@ -218,11 +218,13 @@ memory: in its logs every texture is in system memory.
   level of the same place, whatever its size. At a level of another
   format than the destination's, the alpha bits included, it fails with
   E_NOTIMPL (80004001), with the levels before it copied. Between 565 and
-  DXT1 it converts. Of the palettes of 8-bit levels it takes
-  the source's top level's alone, into the palette of the destination's
-  top level, and fails with DDERR_NOPALETTEATTACHED (8876023C) before it
-  copies anything if only the source's has one. The palettes of the
-  levels below make no difference. IDirect3DTexture's Load does the same.
+  DXT1 it succeeds, and the first dword of each level is what a
+  conversion gives, which a copy of the bytes would give too (#4490). Of
+  the palettes of 8-bit levels it takes the source's top level's alone,
+  into the palette of the destination's top level, and fails with
+  DDERR_NOPALETTEATTACHED (8876023C) before it copies anything if only
+  the source's has one. The palettes of the levels below make no
+  difference. IDirect3DTexture's Load does the same.
   Each level's source color key goes with it, in video memory too, and a
   level without one leaves the destination's as it was.
 - Load into a managed texture (DDSCAPS2_TEXTUREMANAGE) does what it does

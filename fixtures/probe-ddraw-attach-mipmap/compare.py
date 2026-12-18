@@ -10,7 +10,8 @@ script prints it and exits with 1. With every line matched or allowed
 it prints how many lines it compared and exits with 0.
 
 rust-dos's logs come from tools/guest_probe.py with --no-86box and
---rust-dos-set win32_depth=8, the desktop depth of the 86Box machine.
+--rust-dos-set win32_depth=8, the desktop depth of the 86Box machine,
+but DDMIP3.EXE's, which runs with 16 (README.md says why).
 rust-dos's default card has texture memory, so DDMIP3.EXE's log goes
 against the run with the Voodoo 3, whose card has some too: the S3
 ViRGE has none, and refuses textures and depth buffers in video memory.
