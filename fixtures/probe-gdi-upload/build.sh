@@ -69,6 +69,7 @@ win32 -fe=HUGE32.EXE huge.c
 win32 -fe=MODES32.EXE modes.c
 win32 -fe=INV32.EXE inv.c
 win16 -ml -fe=GAPS16.EXE gaps.c
+win16 -ml -dMORE_TABLES -fe=GAPST16.EXE gaps.c
 win32 -fe=GAPS32.EXE gaps.c
 win32 -dONE_BIT -fe=ONEBIT32.EXE gaps.c
 rm -f ./*.o ./*.obj ./*.res ./*.BMP
