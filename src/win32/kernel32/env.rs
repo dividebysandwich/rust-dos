@@ -160,8 +160,8 @@ pub(super) fn expand_into(cpu: &mut Cpu, text: &[u8], room: u32) -> (Vec<u8>, u3
 
 /// ExpandEnvironmentStringsA: the string `args[0]` expanded into
 /// `args[1]` (`args[2]` bytes). Returns the size it needs with its zero.
-/// When that doesn't fit, it writes the pieces that do (`fit`). Windows
-/// 95 returns 0 for no buffer, and for no string.
+/// When that doesn't fit, it writes the pieces that do (`fit`). No
+/// buffer or no string gives 0, which no probe has checked (#4507).
 pub(super) fn expand_environment_strings_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[src, to, size] = args else {
         unreachable!()
