@@ -1,6 +1,8 @@
 /* D3DFOG.EXE: whether Direct3D's table fog goes by z or by w on Windows
    98 SE for a program that draws transformed vertices and sets no
-   projection matrix, an affine one or a perspective one.
+   projection matrix, an affine one or a perspective one, and for
+   untransformed vertices with no projection matrix and with the
+   identity.
 
    It draws through IDirect3DDevice (execute buffers), IDirect3DDevice2,
    IDirect3DDevice3 and IDirect3DDevice7 on each device there is, Microsoft's RGB and
@@ -49,6 +51,13 @@ static IDirect3DDevice7 *d7;
 static IDirect3DViewport3 *view;
 static IDirectDrawSurface4 *target;
 static IDirectDrawSurface7 *target7;
+/* 1: draw untransformed vertices (D3DLVERTEX), which Direct3D transforms
+   with the device's matrices: by DrawPrimitive, or for d1 an execute
+   buffer's PROCESSVERTICES with D3DPROCESSVERTICES_TRANSFORM. 2: through
+   ProcessVertices into a vertex buffer that DrawPrimitiveVB draws, on
+   d3. */
+static int untransformed;
+static IDirect3D3 *i3vb;
 
 /* Run one execute buffer on d1: `count` vertices, then an instruction
    with `n` operands of `size` bytes. */
@@ -81,7 +90,7 @@ static HRESULT execute(const D3DTLVERTEX *v, int count, BYTE op, BYTE size, WORD
             in->bSize = sizeof *pv;
             in->wCount = 1;
             zero(pv, sizeof *pv);
-            pv->dwFlags = D3DPROCESSVERTICES_COPY;
+            pv->dwFlags = untransformed ? D3DPROCESSVERTICES_TRANSFORM : D3DPROCESSVERTICES_COPY;
             pv->dwCount = count;
             p = (BYTE *)(pv + 1);
         }
@@ -149,10 +158,59 @@ static void quad(D3DTLVERTEX *v, float x, float z, float w)
 
 static const float depth[4][2] = { { .5f, 1 }, { .5f, 1000 }, { .25f, 1000 }, { .25f, 1 } };
 
+/* Quad i as untransformed vertices: with identity matrices its z is
+   depth[i][0] and its w 1, in the same place on the screen. */
+static void lquad(D3DLVERTEX *v, int i)
+{
+    int k;
+    zero(v, 4 * sizeof *v);
+    for (k = 0; k < 4; k++) {
+        v[k].x = i * .5f - 1 + (k & 1) * .5f;
+        v[k].y = 1 - (float)(k >> 1) * 2;
+        v[k].z = depth[i][0];
+        v[k].color = 0xFFFFFFFF;
+        v[k].specular = 0xFF000000;
+    }
+}
+
+/* Quad i through ProcessVertices and DrawPrimitiveVB on d3. */
+static HRESULT through_buffer(int i)
+{
+    D3DVERTEXBUFFERDESC bd;
+    IDirect3DVertexBuffer *from = 0, *to = 0;
+    void *p;
+    DWORD size;
+    HRESULT hr;
+    zero(&bd, sizeof bd);
+    bd.dwSize = sizeof bd;
+    bd.dwCaps = D3DVBCAPS_SYSTEMMEMORY;
+    bd.dwFVF = D3DFVF_LVERTEX;
+    bd.dwNumVertices = 4;
+    hr = IDirect3D3_CreateVertexBuffer(i3vb, &bd, &from, 0, 0);
+    bd.dwFVF = D3DFVF_TLVERTEX;
+    if (!hr)
+        hr = IDirect3D3_CreateVertexBuffer(i3vb, &bd, &to, 0, 0);
+    if (!hr)
+        hr = IDirect3DVertexBuffer_Lock(from, DDLOCK_WAIT, &p, &size);
+    if (!hr) {
+        lquad(p, i);
+        IDirect3DVertexBuffer_Unlock(from);
+        hr = IDirect3DVertexBuffer_ProcessVertices(to, D3DVOP_TRANSFORM, 0, 4, from, 0, d3, 0);
+    }
+    if (!hr)
+        hr = IDirect3DDevice3_DrawPrimitiveVB(d3, D3DPT_TRIANGLESTRIP, to, 0, 4, 0);
+    if (from)
+        IDirect3DVertexBuffer_Release(from);
+    if (to)
+        IDirect3DVertexBuffer_Release(to);
+    return hr;
+}
+
 /* Draw the four quads and write the colour of each. */
 static void draw(const char *what)
 {
     D3DTLVERTEX v[4];
+    D3DLVERTEX lv[4];
     DDSURFACEDESC2 sd;
     HRESULT hr = 0, lock;
     int i;
@@ -166,7 +224,19 @@ static void draw(const char *what)
         IDirect3DDevice2_BeginScene(d2);
     for (i = 0; i < 4; i++) {
         quad(v, (float)(i * 16), depth[i][0], depth[i][1]);
-        if (one_only) {
+        lquad(lv, i);
+        if (untransformed == 2)
+            hr |= through_buffer(i);
+        else if (untransformed && one_only) {
+            static const D3DTRIANGLE tri[2] = { { 0, 1, 2 }, { 2, 1, 3 } };
+            hr |= execute((D3DTLVERTEX *)lv, 4, D3DOP_TRIANGLE, sizeof *tri, 2, tri);
+        } else if (untransformed && d7)
+            hr |= IDirect3DDevice7_DrawPrimitive(d7, D3DPT_TRIANGLESTRIP, D3DFVF_LVERTEX, lv, 4, 0);
+        else if (untransformed && d3)
+            hr |= IDirect3DDevice3_DrawPrimitive(d3, D3DPT_TRIANGLESTRIP, D3DFVF_LVERTEX, lv, 4, 0);
+        else if (untransformed)
+            hr |= IDirect3DDevice2_DrawPrimitive(d2, D3DPT_TRIANGLESTRIP, D3DVT_LVERTEX, lv, 4, 0);
+        else if (one_only) {
             static const D3DTRIANGLE tri[2] = { { 0, 1, 2 }, { 2, 1, 3 } };
             hr |= execute(v, 4, D3DOP_TRIANGLE, sizeof *tri, 2, tri);
         } else if (d7)
@@ -307,7 +377,24 @@ static void viewport_again(void)
     }
 }
 
-/* `other`: the device's other old interface sets the matrix. */
+/* Untransformed vertices, drawn in each way the device has. */
+static void untransformed_fog(void)
+{
+    put("  untransformed vertices\r\n");
+    untransformed = 1;
+    fog(1);
+    if (d3) {
+        put("  untransformed vertices through ProcessVertices\r\n");
+        untransformed = 2;
+        fog(1);
+    }
+    untransformed = 0;
+}
+
+/* `other`: 1, the device's other old interface sets the matrix; 2,
+   MultiplyTransform multiplies the projection by the identity; 3, the
+   projection is set to a perspective matrix, and then to the identity
+   through an execute buffer of the device's IDirect3DDevice. */
 static void one(int version, const GUID *id, const char *name, int hal, int other)
 {
     int reference = hal || (name[0] == 'R' && name[1] == 'e');
@@ -423,6 +510,30 @@ static void one(int version, const GUID *id, const char *name, int hal, int othe
             IDirect3DDevice2_SetCurrentViewport(d2, (IDirect3DViewport2 *)view);
         }
     }
+    i3vb = i3;
+    if (other == 2) {
+        D3DMATRIX m;
+        zero(&m, sizeof m);
+        m._11 = m._22 = m._33 = m._44 = 1;
+        hr = d3 ? IDirect3DDevice3_MultiplyTransform(d3, D3DTRANSFORMSTATE_PROJECTION, &m)
+                : IDirect3DDevice2_MultiplyTransform(d2, D3DTRANSFORMSTATE_PROJECTION, &m);
+        put("  MultiplyTransform of the projection by the identity %08lX\r\n", hr);
+        fog(1);
+        goto out;
+    }
+    if (other == 3) {
+        set("a perspective projection matrix", D3DTRANSFORMSTATE_PROJECTION, 1);
+        fog(1);
+        hr = IDirect3DDevice2_QueryInterface(d2, &IID_IDirect3DDevice, (void **)&d1);
+        put("  its IDirect3DDevice %08lX\r\n", hr);
+        if (hr)
+            goto out;
+        one_only = 1;
+        set("an identity projection matrix through it", D3DTRANSFORMSTATE_PROJECTION, 0);
+        one_only = 0;
+        fog(1);
+        goto out;
+    }
     if (other) {
         hr = version == 1 ? IDirect3DDevice_QueryInterface(d1, &IID_IDirect3DDevice2, (void **)&d2)
                           : IDirect3DDevice2_QueryInterface(d2, &IID_IDirect3DDevice, (void **)&d1);
@@ -441,6 +552,7 @@ static void one(int version, const GUID *id, const char *name, int hal, int othe
     fog(1);
     if (!reference)
         goto more;
+    untransformed_fog();
     put("  texture perspective off\r\n");
     fog(0);
     viewport_again();
@@ -452,6 +564,8 @@ static void one(int version, const GUID *id, const char *name, int hal, int othe
 more:
     set("an identity projection matrix", D3DTRANSFORMSTATE_PROJECTION, 0);
     fog(1);
+    if (reference)
+        untransformed_fog();
     set("a perspective projection matrix", D3DTRANSFORMSTATE_PROJECTION, 1);
     fog(1);
     if (!reference)
@@ -548,6 +662,12 @@ void start(void)
     for (i = 0; i < found; i++)
         for (v = hals[i] && (caps[i] & D3DPRASTERCAPS_FOGTABLE) || (names[i][0] == 'R' && names[i][1] == 'e') ? 1 : 3; v < 3; v++)
             one(v, &ids[i], names[i], hals[i], 1);
+    for (i = 0; i < found; i++)
+        if (hals[i] && (caps[i] & D3DPRASTERCAPS_FOGTABLE) || (names[i][0] == 'R' && names[i][1] == 'e')) {
+            one(2, &ids[i], names[i], hals[i], 2);
+            one(3, &ids[i], names[i], hals[i], 2);
+            one(2, &ids[i], names[i], hals[i], 3);
+        }
     put("done\r\n");
     ExitProcess(0);
 }

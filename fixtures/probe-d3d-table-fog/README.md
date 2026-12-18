@@ -3,7 +3,7 @@
 `D3DFOG.EXE` shows whether the table fog of a Direct3D device goes by a
 vertex's z or by its w, for transformed vertices (D3DTLVERTEX) and
 programs that set no projection matrix, an affine one or a perspective
-one. Issue #4403.
+one, and for untransformed ones. Issue #4403.
 
 It draws four white quads, whose z and w are 0.5 and 1, 0.5 and 1000,
 0.25 and 1000, and 0.25 and 1, with black fog: linear from 0 to 1 and
@@ -16,8 +16,15 @@ DrawPrimitive, on each device with table fog that Direct3D lists.
 On a device that can fog by w it also turns TEXTUREPERSPECTIVE off, sets
 the viewport again, sets world and view matrices, goes back from a
 perspective matrix to an identity, and sets a matrix on an
-`IDirect3DDevice2` through an execute buffer of its `IDirect3DDevice`.
-The log is `C:\PRB\D3DFOG.TXT`.
+`IDirect3DDevice2` through an execute buffer of its `IDirect3DDevice`,
+on a new device and after a perspective one set through SetTransform.
+It draws the quads as untransformed vertices (D3DLVERTEX) too, with no
+projection and with the identity, whose w is then 1 and z as above: by
+DrawPrimitive, by an execute buffer's PROCESSVERTICES with
+D3DPROCESSVERTICES_TRANSFORM, and through ProcessVertices and
+DrawPrimitiveVB on `IDirect3DDevice3`. On new `IDirect3DDevice2` and
+`IDirect3DDevice3` devices it multiplies the projection by the identity
+with MultiplyTransform. The log is `C:\PRB\D3DFOG.TXT`.
 
 ## Running it
 
@@ -54,7 +61,15 @@ On the reference rasterizer:
 
 - `IDirect3DDevice` has its matrices from execute buffers
   (D3DOP_STATETRANSFORM), which change nothing here. A matrix that one
-  sets on an `IDirect3DDevice2` changes nothing either.
+  sets on an `IDirect3DDevice2` changes nothing either: on a new device it
+  stays by w, and after a perspective matrix set through SetTransform an
+  identity from an execute buffer leaves it by w.
+- Untransformed vertices go by the same rule, drawn in any of the three
+  ways: by w before a projection is set, where w is 1 for all of them,
+  and by z after an identity.
+- MultiplyTransform of the projection by the identity on a new
+  `IDirect3DDevice2` or `IDirect3DDevice3` leaves it by w: it doesn't
+  count as setting one.
 - GetTransform gives the identity before any SetTransform, on every
   version that has it (`IDirect3DDevice` has none).
 - World and view matrices, EndScene and the viewport change nothing.

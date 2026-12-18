@@ -572,10 +572,6 @@ pub struct Setup {
     /// other cards limit a depth to their range, so for them the
     /// pipeline cuts.
     pub tl_depth_cut: bool,
-    /// Whether the draw's vertices are transformed already (D3DTLVERTEX,
-    /// D3DFVF_XYZRHW), which decides what table fog goes by before a
-    /// projection is set (`Drawn::fog_by_w`).
-    pub screen_vertices: bool,
     /// D3DRENDERSTATE_LOCALVIEWER, for the texture coordinates made
     /// of a reflection: the line of sight they throw back is the one
     /// to the vertex with it, and straight ahead without, whether the
@@ -616,7 +612,6 @@ impl Default for Setup {
             world: IDENTITY,
             view: IDENTITY,
             projection: IDENTITY,
-            screen_vertices: false,
             view_map: ViewMap::dx7(0, 0, 1, 1, 0.0, 1.0),
             planes: Vec::new(),
             lighting: None,

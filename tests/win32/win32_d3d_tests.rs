@@ -1233,6 +1233,7 @@ const DEV3_END_SCENE: u32 = 10;
 const DEV3_SET_CURRENT_VIEWPORT: u32 = 12;
 const DEV3_SET_RENDER_STATE: u32 = 22;
 const DEV3_SET_TRANSFORM: u32 = 25;
+const DEV3_MULTIPLY_TRANSFORM: u32 = 27;
 const DEV3_DRAW_PRIMITIVE: u32 = 28;
 const VP3_CLEAR: u32 = 12;
 const VP3_CLEAR2: u32 = 20;
@@ -4428,6 +4429,7 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
 /// rasterizer does this on Windows 98 SE
 /// (`fixtures/probe-d3d-table-fog/`). Panzer Commander sets no
 /// projection and draws its fog through IDirect3DDevice2 (#4403).
+/// MultiplyTransform doesn't set one, and changes one that was set.
 #[test]
 fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
     let at_w = |x: f32, w: f32| {
@@ -4444,7 +4446,8 @@ fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
         }
         Step::Call(method, vec![transform], m.map(f32::to_bits).to_vec())
     };
-    let (world, projection) = (1, 3);
+    // The projection, multiplied by the matrix.
+    let (world, projection, multiplied) = (1, 3, 103);
     let (affine, perspective) = ([0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0]);
     let cases = [
         ("fog6_none", Api::D3D6, vec![], true),
@@ -4468,6 +4471,18 @@ fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
             vec![(projection, affine), (projection, perspective)],
             true,
         ),
+        (
+            "fog6_multiplied",
+            Api::D3D6,
+            vec![(multiplied, affine)],
+            true,
+        ),
+        (
+            "fog6_identity_then_multiplied",
+            Api::D3D6,
+            vec![(projection, affine), (multiplied, perspective)],
+            true,
+        ),
         ("fog7_none", Api::D3D7, vec![], false),
         (
             "fog7_perspective",
@@ -4483,7 +4498,10 @@ fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
         };
         let mut steps: Vec<Step> = transforms
             .into_iter()
-            .map(|(t, w)| set(method, t, w))
+            .map(|(t, w)| match t == multiplied {
+                true => set(DEV3_MULTIPLY_TRANSFORM, projection, w),
+                false => set(method, t, w),
+            })
             .collect();
         steps.extend([
             Step::State(RS_FOGENABLE, 1),

@@ -283,7 +283,6 @@ fn setup_of(
         world: d.transforms[1],
         view: d.transforms[2],
         projection: d.transforms[3],
-        screen_vertices: layout.rhw,
         view_map,
         planes,
         lighting,

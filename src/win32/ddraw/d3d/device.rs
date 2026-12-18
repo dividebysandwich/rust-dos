@@ -128,8 +128,8 @@ impl std::ops::DerefMut for Device {
     }
 }
 
-/// The W32 save-state version from which a device has whether
-/// SetTransform set its projection (`Drawn::projection_set`).
+/// The W32 save-state version from which a device has the projection
+/// that its table fog follows (`Drawn::fog_column`).
 pub const PROJECTION_SET_SAVED: u16 = 198;
 
 /// What a device's draws are made from: its states, textures,
@@ -175,10 +175,12 @@ pub struct Drawn {
     pub textures: Vec<u32>,
     /// The transforms, by D3DTRANSFORMSTATETYPE.
     pub transforms: Vec<Matrix>,
-    /// Whether SetTransform set the projection. Before Direct3D 7, table
-    /// fog goes by w until it did (`Drawn::fog_by_w`). A matrix that an
-    /// execute buffer makes the projection doesn't count.
-    pub projection_set: Since<PROJECTION_SET_SAVED, bool>,
+    /// The last column of the projection that SetTransform set, and
+    /// MultiplyTransform changed since; none before SetTransform sets
+    /// one. Before Direct3D 7, table fog follows it (`Drawn::fog_by_w`),
+    /// and a matrix that an execute buffer makes the projection doesn't
+    /// change it.
+    pub fog_column: Since<PROJECTION_SET_SAVED, Option<[f32; 4]>>,
     /// The matrix handles execute buffers made the world, view and
     /// projection transform.
     pub bound: [u32; 3],
@@ -214,16 +216,20 @@ pub struct Drawn {
 impl Drawn {
     /// Whether a card that can fog by z and by w fogs by w, with the
     /// projection matrix `projection`: where w is the distance from the
-    /// eye, which Direct3D tells from the matrix' last column. A device
-    /// of a version before 7 starts with w for transformed vertices
-    /// (`screen`), and takes up the matrix once SetTransform gives it
-    /// one. Microsoft's reference rasterizer does so on Windows 98 SE
-    /// (`fixtures/probe-d3d-table-fog/`). The probe draws transformed
-    /// vertices only, so others go by the matrix from the start.
-    pub fn fog_by_w(&self, projection: &Matrix, screen: bool) -> bool {
+    /// eye, which Direct3D tells from the matrix' last column. Before
+    /// Direct3D 7 the column is `fog_column`'s, and a device fogs by w
+    /// until SetTransform sets a projection, whether Direct3D or the
+    /// program transformed the vertices. Microsoft's reference
+    /// rasterizer does so on Windows 98 SE
+    /// (`fixtures/probe-d3d-table-fog/`).
+    pub fn fog_by_w(&self, projection: &Matrix) -> bool {
         let p = projection;
-        (self.version < 7 && screen && !*self.projection_set)
-            || [p[3], p[7], p[11], p[15]] != [0.0, 0.0, 0.0, 1.0]
+        let column = if self.version < 7 {
+            *self.fog_column
+        } else {
+            Some([p[3], p[7], p[11], p[15]])
+        };
+        column.is_none_or(|c| c != [0.0, 0.0, 0.0, 1.0])
     }
 
     /// `wrap` and `wrap_uv` from the render states.
@@ -299,7 +305,7 @@ impl crate::savestate::State for Device {
         d.color_off.save(w);
         d.tnl.save(w);
         d.model.save(w);
-        d.projection_set.save(w);
+        d.fog_column.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -344,7 +350,20 @@ impl crate::savestate::State for Device {
         d.color_off.load(r)?;
         d.tnl.load(r)?;
         d.model.load(r)?;
-        d.projection_set.load(r)
+        d.fog_column.load(r)?;
+        // A state from before has no record of SetTransform: a device
+        // with a projection other than the identity was given one.
+        if r.version().is_some_and(|v| v < PROJECTION_SET_SAVED) {
+            let p = d
+                .transforms
+                .get(3)
+                .copied()
+                .unwrap_or(super::pipeline::IDENTITY);
+            if p != super::pipeline::IDENTITY {
+                *d.fog_column = Some([p[3], p[7], p[11], p[15]]);
+            }
+        }
+        Ok(())
     }
 }
 
