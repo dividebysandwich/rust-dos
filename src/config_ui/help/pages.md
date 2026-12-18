@@ -88,6 +88,12 @@ doesn't switch profiles. Press **Enter** to start one.
 - *+ Import a game's package, a GOG game or DOSBox .conf*: turns a
   game's package, a game bought on GOG or one set up for DOSBox into a
   profile with its settings, CD and manuals.
+- *Restore known-good settings*: shown while the configuration in use
+  no longer has the settings its metadata says the game was validated
+  with. **Enter** lists what differs and asks; **Enter** again writes
+  the validated values back into the file, keeping its comments and
+  your own settings, such as the window, volumes and hotkeys. Drives
+  and `[launch]` lines are changed by hand.
 
 While a profile runs, **F2** saves changed settings to that profile.
 The pages of settings mark the values it sets with *this game*, and

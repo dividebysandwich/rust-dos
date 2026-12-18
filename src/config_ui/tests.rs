@@ -95,6 +95,10 @@ struct FakeHost {
     remembered: usize,
     /// Started with --no-config: no profiles can be made.
     no_config: bool,
+    /// The configuration's known-good settings as `known_good` gives
+    /// them, and the settings restoring them gives.
+    known_good: Option<(String, crate::known_good::Check)>,
+    restored: Option<Settings>,
     /// The `[gamepad]` lines of every profile, and the lines saved to
     /// each.
     pad: Vec<(String, String)>,
@@ -154,6 +158,8 @@ impl FakeHost {
             added: vec![],
             remembered: 0,
             no_config: false,
+            known_good: None,
+            restored: None,
             refreshed: 0,
             pad: vec![],
             pad_saves: vec![],
@@ -289,6 +295,20 @@ impl Host for FakeHost {
 
     fn games(&self) -> Vec<GameEntry> {
         self.games.clone()
+    }
+
+    fn known_good(&self) -> Option<(String, crate::known_good::Check)> {
+        self.known_good.clone()
+    }
+
+    fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
+        let mut settings = current.clone();
+        settings.cycles = self.restored.take().ok_or("nothing to restore")?.cycles;
+        self.known_good = self
+            .known_good
+            .take()
+            .map(|(revision, _)| (revision, crate::known_good::Check::Matches));
+        Ok((settings, "Restored".to_string()))
     }
 
     fn active_game(&self) -> Option<String> {
@@ -4961,6 +4981,59 @@ fn the_page_hint_names_shift_tab_where_it_fits() {
     assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab/Shift+Tab Page".len()));
     ui.show_page(Page::Games);
     assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab Page".len()));
+}
+
+#[test]
+fn a_changed_known_good_configuration_can_be_restored_from_the_games_page() {
+    use crate::known_good::{Check, Difference};
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    host.games.push(GameEntry { id: "keen".into(), name: "Keen".into(), command: "KEEN".into() });
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    // Without a difference, no row: the games, + New game and the import.
+    let rows = ui.row_count();
+    host.known_good = Some(("1.2.0".into(), Check::Matches));
+    ui.refresh_games(&host);
+    assert_eq!(ui.row_count(), rows);
+    assert_eq!(ui.restore_row(), None);
+
+    let cycles = Difference::Changed {
+        key: "emulator.cycles".into(),
+        was: "20000".into(),
+        now: "30000".into(),
+    };
+    let drive = Difference::Added { key: "drives.D".into(), now: "cdrom".into() };
+    host.known_good = Some(("1.2.0".into(), Check::Differs(vec![cycles, drive])));
+    ui.refresh_games(&host);
+    assert_eq!(ui.row_count(), rows + 1);
+    let at = ui.restore_row().expect("the row");
+    assert_eq!(ui.restore_label(), "Restore known-good settings (2 changed)...");
+    let mut frame = Frame::new(640, 400);
+    ui.draw(&mut frame);
+
+    // Enter asks first; Esc keeps the settings.
+    ui.select(at);
+    keys(&mut ui, &mut host, &[Enter]);
+    assert!(ui.confirm_known_good);
+    ui.draw(&mut frame);
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(!ui.confirm_known_good && ui.is_open());
+    assert!(host.applied.is_empty());
+
+    // Enter, Enter restores them, into the machine too.
+    let good = Settings {
+        cycles: crate::timer::CpuSpeed::parse("20000").unwrap(),
+        ..Settings::default()
+    };
+    host.restored = Some(good.clone());
+    keys(&mut ui, &mut host, &[Enter, Enter]);
+    assert_eq!(ui.settings.cycles, good.cycles);
+    assert_eq!(host.applied.last().map(|s| s.cycles), Some(good.cycles));
+    assert_eq!(status(&ui), ("Restored", false));
+    // The row goes once the configuration has them.
+    assert_eq!(ui.restore_row(), None);
+    assert_eq!(ui.row_count(), rows);
 }
 
 /// The Sound page's rare rows fold under its last row, "More settings":

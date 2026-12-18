@@ -89,6 +89,7 @@ pub mod lan_command;
 pub mod mcb;
 pub mod mem_command;
 pub mod memfs;
+pub mod known_good;
 pub mod metadata;
 pub mod menu_hold;
 pub mod mixer;

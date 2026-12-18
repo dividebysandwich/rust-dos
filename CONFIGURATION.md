@@ -2566,8 +2566,8 @@ order.
   lists them. A change takes effect at the DOS prompt.
 * `known_good_notice` shows a notice as a game starts with a
   configuration that its [metadata file](#game-metadata) calls
-  known-good: `true` (the default) or `false`. In a game's profile, it
-  applies to that game.
+  known-good, or a warning if it has changed since: `true` (the
+  default) or `false`. In a game's profile, it applies to that game.
 
 #### Disks
 
@@ -4192,6 +4192,12 @@ latest=true
 known_good=true
 author=Jane Doe
 revision=1.2.0
+config_hash=sha256:...
+
+[known_good]
+emulator.cpu=486
+emulator.cycles=20000
+sound.sbtype=sb16
 ```
 
 | Section | Setting | Meaning |
@@ -4204,6 +4210,8 @@ revision=1.2.0
 | `[configuration]` | `known_good` | `true` if someone validated that the game runs well with this configuration |
 | `[configuration]` | `author` | Who made the configuration and this file |
 | `[configuration]` | `revision` | The configuration's revision, `1.0.0` without this line |
+| `[configuration]` | `config_hash` | The hash of the `[known_good]` section, written by `rust-dos known-good` |
+| `[known_good]` | `section.key` | The settings the configuration was validated with, written by `rust-dos known-good` |
 
 With `known_good=true`, the notice "Known-good configuration" shows at
 the top of the picture for four seconds as the game starts, with the
@@ -4221,9 +4229,65 @@ game's title in the window's title.*
 
 *The switch for the notice on the settings window's Emulator page.*
 
-Rust-DOS takes the file's word for it: it doesn't check whether the
-configuration was changed since. After changing one, raise its
-`revision` and set `known_good` once the game has been tried with it.
+#### Known-good settings
+
+Once a game runs well with a configuration, record its settings:
+
+```
+rust-dos known-good games/keen4.conf
+```
+
+This writes `known_good=true`, `config_hash` and a `[known_good]`
+section into the metadata file beside it, keeping its other lines. The
+section lists the settings that make the emulated machine and the game
+what they are, one `section.key=value` a line: those that differ from
+Rust-DOS's defaults, the drives by letter and type (not where the host
+keeps them), `[game]`'s `windows`, and the `[autoexec]` and `[launch]`
+lines. It leaves out what is the player's: the window and how the
+picture is shown, volumes and the mixer, hotkeys, the mouse and
+gamepad (`[gamepad]` too), the VR view, the notice itself, and settings
+that name host files or the online room. Comments, the order of lines
+and settings written out at their defaults don't count.
+
+As the game starts, Rust-DOS compares the configuration with them. If it
+has them, the notice "Known-good configuration" shows as before. If not,
+a warning shows instead: "Configuration changed since it was validated
+(revision 1.2.0)", with the first setting that differs, how many more
+do, and the key of the settings window, as "Ctrl+F12 to restore". The
+log lists every difference: a setting changed (`emulator.cycles: 20000
+-> 30000`), added, or removed, with the default it now falls back to. If
+the `[known_good]` section no longer matches `config_hash`, or the
+metadata has a `config_hash` without the section, the warning says the
+known-good settings were edited. In the libretro core, the warning is
+the frontend's message, without the key: restore the settings there
+with `rust-dos known-good --restore`. `known_good_notice=false` turns
+the warning off with the notice.
+
+While the configuration in use differs, the settings window's Games
+page has the row **Restore known-good settings**. Enter lists the
+differences and asks; Enter again writes the recorded values back into
+the file, through the code F2 saves with, so comments and the player's
+own settings stay, and applies them to the machine. A setting added
+since loses its line, so that in a game's profile the configuration
+below gives it again. Drives and `[launch]` lines are left to change by
+hand.
+
+From the command line:
+
+* `rust-dos known-good CONFIG --check` lists the differences and writes
+  nothing. It exits with 0 if the configuration has its known-good
+  settings, 1 if it doesn't, and 2 if there are none or they were
+  edited.
+* `rust-dos known-good CONFIG --restore` puts them back. It exits with
+  0, with 1 if drives or `[launch]` lines still differ and are listed
+  to change by hand, and with 2 if there are none or they were edited.
+
+The metadata file an import copies beside a game's profile has the
+package's own known-good settings, which the profile translates, so a
+start doesn't check the profile against them. Recording the profile's
+settings makes the copy your own file, which a later import leaves
+alone. After changing a configuration on purpose, raise its `revision`
+and record it again once the game has been tried with it.
 
 A [package](GAME-PACKAGES.md) has its `rust-dos.meta` at its root. So
 has a folder that is imported as a whole, such as a GOG install or one
@@ -5935,9 +5999,9 @@ exits instead, since the run asked for the lock.
 * `rust-dos run` takes it as the emulator does, but reads no
   configuration file, so `run_lock` doesn't apply to it: give it
   `--no-run-lock` or `--run-lock DIR` instead (`rust-dos --no-run-lock
-  run ...`). `rust-dos unpack`, `rust-dos commit` and `rust-dos report`
-  take no lock. The libretro core and `rust-dos-relay` take no lock
-  either.
+  run ...`). `rust-dos unpack`, `rust-dos commit`, `rust-dos report`
+  and `rust-dos known-good` take no lock. The libretro core and
+  `rust-dos-relay` take no lock either.
 
 `rust-dos-lock` holds the lock around any command, so that builds and
 scripts count too, and lists who holds it. `rust-dos lock` does the same

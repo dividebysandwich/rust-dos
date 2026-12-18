@@ -25,6 +25,7 @@ mod image;
 mod installed;
 mod input;
 mod item;
+mod known_good;
 mod launch;
 mod manual;
 mod origin;
@@ -431,6 +432,11 @@ pub struct ConfigUi {
     /// The question before a board's Glide DOS overlay is downloaded,
     /// and the download going on.
     confirm_glide: Option<&'static crate::voodoo::overlay::Overlay>,
+    /// The known-good settings' revision and how the configuration in
+    /// use compares with them (`Host::known_good`), and the question
+    /// before they are restored.
+    known_good: Option<(String, crate::known_good::Check)>,
+    confirm_known_good: bool,
     glide_download: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     /// The selected setting's value being typed, or picked from a list.
     edit: Option<TextField>,
@@ -669,6 +675,8 @@ impl ConfigUi {
             confirm_sc55: None,
             sc55_download: None,
             confirm_glide: None,
+            known_good: None,
+            confirm_known_good: false,
             glide_download: None,
             run_toggled: false,
             state_job: None,
@@ -874,6 +882,7 @@ impl ConfigUi {
         self.confirm_delete = None;
         self.confirm_sc55 = None;
         self.confirm_glide = None;
+        self.confirm_known_good = false;
         self.cheats.edit = None;
         self.achievements.edit = None;
         self.hotkeys_page.cancel();

@@ -667,8 +667,10 @@ file; CONFIGURATION.md lists them.
 A game can come with a metadata file that says someone validated that
 it runs well with the configuration it comes with. When this is **on**
 (the default), a notice says so for a moment as such a game starts,
-with the configuration's revision and author. Turn it **off** to start
-games without the notice.
+with the configuration's revision and author. If the configuration
+was changed since, a warning names the first setting that differs
+instead, and the Games page can restore them. Turn it **off** to start
+games without the notice or the warning.
 
 # Pause in settings window {#pause-in-settings}
 

@@ -117,6 +117,7 @@ impl ConfigUi {
             self.inherit.clear();
         }
         self.profile_layer = layer;
+        self.known_good = host.known_good();
         self.installed = host.installed_programs();
         self.row = self.row.min(self.row_count().saturating_sub(1));
     }
@@ -155,6 +156,13 @@ impl ConfigUi {
                 "Active configuration".into(),
                 text.clone(),
             ));
+            return;
+        }
+        if self.restore_row() == Some(self.row) {
+            if key == UiKey::Enter {
+                self.confirm_known_good = true;
+                self.status = None;
+            }
             return;
         }
         if self.row >= self.installed_base() {
@@ -311,6 +319,10 @@ impl ConfigUi {
                 self.select_row(g, row);
             }
             self.hits.push(Hit { row, col: 1, width: cols - 2, target: Target::Row(i) });
+            if self.restore_row() == Some(i) {
+                g.text(2, row, &self.restore_label(), draw::ERROR);
+                continue;
+            }
             let Some(game) = self.games.get(i) else {
                 let text = if i == self.games.len() { "+ New game from the current settings..." } else { "+ Import a game's package, a GOG game or DOSBox .conf..." };
                 g.text(2, row, text, draw::KEY);

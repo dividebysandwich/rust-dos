@@ -249,6 +249,7 @@ impl ConfigUi {
             self.confirm_delete = None;
             self.confirm_sc55 = None;
             self.confirm_glide = None;
+            self.confirm_known_good = false;
             self.run_toggled = false;
             self.hotkeys_page.cancel();
             self.selected_another();
@@ -290,6 +291,9 @@ impl ConfigUi {
         }
         if self.confirm_glide.is_some() {
             return self.glide_confirm_key(key);
+        }
+        if self.confirm_known_good {
+            return self.known_good_confirm_key(key, host);
         }
         if let Some(row) = Self::navigate(key, self.row, self.row_count(), self.visible) {
             self.select(row);
