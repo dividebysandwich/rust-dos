@@ -7,10 +7,10 @@ E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-41
 E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBJS\u005Cdates.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {sync} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBJS\u005Cdates.htm"
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBJS\u005Cdates.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBJS\u005Cdates.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBJS\u005Cdates.htm"
 E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -27,7 +27,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBJS\u005Cdates.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBJS\u005Cdates.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -46,8 +46,8 @@ E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBJS/dates.htm" Name hr=0x00000000 "dates"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
 after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBJS/dates.htm" Name hr=0x00000000 "dates"
 15 body innerText hr=0x00000000, line by line:

@@ -290,6 +290,28 @@ static HRESULT STDMETHODCALLTYPE sink_gti(IDispatch *t, UINT i, LCID l, ITypeInf
 static HRESULT STDMETHODCALLTYPE sink_gion(IDispatch *t, REFIID r, LPOLESTR *n, UINT c, LCID l, DISPID *d) {
     (void)t; (void)r; (void)n; (void)c; (void)l; (void)d; return DISP_E_UNKNOWNNAME;
 }
+/* FNV-1a of a BSTR's UTF-16 units, each low byte first. */
+static unsigned long fnv1a(BSTR b) {
+    unsigned long h = 0x811C9DC5UL;
+    for (UINT k = 0; k < SysStringLen(b); ++k) {
+        h = ((h ^ (b[k] & 0xFF)) * 0x01000193UL) & 0xFFFFFFFFUL;
+        h = ((h ^ (b[k] >> 8)) * 0x01000193UL) & 0xFFFFFFFFUL;
+    }
+    return h;
+}
+
+/* A status text that isn't Windows' wording: empty, or "Done". */
+static int our_status(BSTR b) {
+    /* Not lstrcmpW, which Windows 98 doesn't implement. */
+    static const WCHAR done[] = L"Done";
+    UINT n = SysStringLen(b);
+    if (n == 0) return 1;
+    if (n != 4) return 0;
+    for (UINT k = 0; k < n; ++k)
+        if (b[k] != done[k]) return 0;
+    return 1;
+}
+
 static HRESULT STDMETHODCALLTYPE sink_invoke(
     IDispatch *this, DISPID id, REFIID r, LCID l, WORD f,
     DISPPARAMS *dp, VARIANT *vr, EXCEPINFO *ei, UINT *ae) {
@@ -300,7 +322,13 @@ static HRESULT STDMETHODCALLTYPE sink_invoke(
         for (int i = (int)dp->cArgs - 1; i >= 0; --i) {
             VARIANT *v = &dp->rgvarg[i];
             VARIANT *u = (v->vt == (VT_BYREF | VT_VARIANT) && v->pvarVal) ? v->pvarVal : v;
-            if (u->vt == VT_BSTR && u->bstrVal) {
+            if (u->vt == VT_BSTR && u->bstrVal && id == 102 && !our_status(u->bstrVal)) {
+                /* Windows' own status texts: their length and FNV-1a
+                   hash, as wbcom.h logs them. */
+                fprintf(out, " arg[%d]=text(%u units, fnv1a=%08lX)",
+                        (int)dp->cArgs - 1 - i, SysStringLen(u->bstrVal),
+                        fnv1a(u->bstrVal));
+            } else if (u->vt == VT_BSTR && u->bstrVal) {
                 fprintf(out, " arg[%d]=\"", (int)dp->cArgs - 1 - i);
                 for (UINT k = 0; k < SysStringLen(u->bstrVal); ++k) {
                     WCHAR ch = u->bstrVal[k];

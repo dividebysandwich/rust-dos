@@ -99,6 +99,13 @@ pub(super) const LATER: u32 = 29;
 /// the navigation, `b` the `READ_*` flags and `text` the address of the
 /// page that is shown.
 pub(super) const READ: u32 = 30;
+/// The end of the steps that a sink's call started inside an event
+/// (`run_now`): the task that took them ends there, returning `b` to the
+/// call, and the one that sent the event goes on with its next sink. `a`
+/// is 1 for such a call, 0 for one from outside any event, and
+/// `RETURN_GO_ON` for one from outside whose sinks started steps that
+/// follow it.
+pub(super) const RETURN: u32 = 31;
 
 /// `READ`'s flags: the control's first navigation, GoBack or GoForward,
 /// and a page that is shown.
@@ -124,14 +131,45 @@ const C0: &str = "{265b75c0-4158-11d0-90f6-00c04fd497ea}";
 const P118: &str = "{118D6040-8494-11d2-BBFE-0060977B464C}";
 const P04A: &str = "{04AED800-8494-11d2-BBFE-0060977B464C}";
 const D0F: &str = "{D0FCA420-D3F5-11CF-B211-00AA004AE837}";
-const FOUND: &str = "Web site found. Waiting for reply...";
+/// The status text of a server found, while the control waits for its
+/// answer. The texts are ours; Windows sends its own words at the same
+/// places.
+const FOUND: &str = "Server located, awaiting its answer...";
 const DONE: &str = "Done";
+/// The empty page's address.
+pub(super) const BLANK: &str = "about:blank";
 /// The error page's address in its status texts.
 pub(super) const ERROR_PAGE: &str = "res://C:\\WINDOWS\\SYSTEM\\SHDOCLC.DLL/dnserror.htm";
 /// The title of the page shown for an address that can't be reached.
-pub(super) const CANNOT_FIND: &str = "Cannot find server";
-const PICTURES: &str = "(3 items remaining) Downloading picture \
-                        res://C:\\WINDOWS\\SYSTEM\\SHDOCLC.DLL/refresh.gif...";
+pub(super) const CANNOT_FIND: &str = "Address Not Reachable";
+/// The error page's picture that Windows reads last, and how many files
+/// are left then.
+const PICTURE: &str = "res://C:\\WINDOWS\\SYSTEM\\SHDOCLC.DLL/refresh.gif";
+const PICTURES_LEFT: i32 = 3;
+
+/// The status text of a picture being read, with `n` files left.
+fn pictures(n: i32, url: &str) -> Ev {
+    status(&format!("{n} files left. Fetching image {url}..."))
+}
+
+/// The status text of a download from `url` that starts.
+fn requesting(url: &str) -> Ev {
+    status(&format!("Requesting {url}..."))
+}
+
+/// The status text of the document from `url` being received.
+fn receiving(url: &str) -> Ev {
+    status(&format!("Receiving data from {url}..."))
+}
+
+/// The status text of a host name being looked up.
+fn looking_up(host: &str) -> String {
+    format!("Looking up {host}...")
+}
+
+/// The status text of the check for a proxy before the first network
+/// request.
+const PROXY: &str = "Checking how this PC connects to the network...";
 
 fn ev(kind: u32) -> Ev {
     Ev {
@@ -222,8 +260,9 @@ fn of_frame(frame: &str, e: Ev) -> Ev {
     }
 }
 
+/// The status text of the page at `url` being opened.
 fn opening(url: &str) -> Ev {
-    status(&format!("Opening page {url}..."))
+    status(&format!("Rendering {url}..."))
 }
 
 /// CSC_NAVIGATEBACK and CSC_NAVIGATEFORWARD, as Windows sends them
@@ -271,6 +310,12 @@ fn head(first: bool) -> Vec<Ev> {
 /// `events-win98se-86box.txt`). `first` is the control's first navigation,
 /// whose first part runs in Navigate (1a).
 pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
+    // about:blank (10a and 10b of `fail-win98se-86box.txt`) has no status
+    // of a found server and ends with other progress. Those navigate the
+    // control itself; about:blank through GoBack or GoForward
+    // (`history_plan`) or in a frame (`frame_plan`) wasn't probed, and
+    // the control sends a file's steps there.
+    let blank = t.event_url.eq_ignore_ascii_case(BLANK);
     let mut v = head(first);
     v.push(text(PROPERTY, C1));
     v.push(before(&t.event_url, "", SELF));
@@ -278,13 +323,12 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
     if first {
         v.push(text(PROPERTY, D0F));
     }
-    v.push(status(FOUND));
-    v.push(progress(0, 10000));
-    v.push(status(&format!(
-        "Start downloading from site: {}",
-        t.status_url
-    )));
-    v.push(status(&format!("Downloading from site: {}", t.status_url)));
+    if !blank {
+        v.push(status(FOUND));
+        v.push(progress(0, 10000));
+    }
+    v.push(requesting(&t.status_url));
+    v.push(receiving(&t.status_url));
     v.push(ev(CHANGED));
     v.push(ev(DL_DONE));
     v.push(status(""));
@@ -311,12 +355,23 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
         v.push(command(-1));
         v.push(text(TITLE, &t.title));
         v.push(status(DONE));
-        v.push(progress(10000, 10000));
-        v.push(progress(-1, 10000));
+        if blank {
+            v.push(progress(-1, 0));
+        } else {
+            v.push(progress(10000, 10000));
+            v.push(progress(-1, 10000));
+        }
         v.push(ev(DL_DONE));
         v.push(state(4, false));
         v.push(ev(CHANGED));
         v.push(done(DOC_DONE, &t.event_url, SELF));
+        if blank {
+            v.push(progress(0, 0));
+            if first {
+                v.push(command(-1));
+            }
+            return v;
+        }
         v.push(progress(10000, 10000));
         v.push(later(LAST_PROGRESS_MS));
         v.push(progress(0, 0));
@@ -375,6 +430,53 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
     v
 }
 
+/// A mailto: address (10c of `fail-win98se-86box.txt`): Windows hands it
+/// to the mail program. The control keeps its page and address, its
+/// ReadyState stays at 1, and no NavigateComplete2 or DocumentComplete
+/// comes. Two status texts "Done" end it, the first sent to the control
+/// from another thread and the second from its message loop. On Windows
+/// they came once the probe had closed the mail program's window, some
+/// 18 seconds later; with no mail program here, they come from the
+/// message loop once the rest is sent.
+pub(super) fn mail_plan(url: &str, first: bool) -> Vec<Ev> {
+    let mut v = head(first);
+    v.push(text(PROPERTY, C1));
+    v.push(before(url, "", SELF));
+    v.push(ev(DL_BEGIN));
+    pair(&mut v);
+    v.push(command(-1));
+    v.push(ev(DL_DONE));
+    v.push(status(""));
+    properties(&mut v);
+    v.push(status(""));
+    pair(&mut v);
+    v.push(command(-1));
+    v.push(command(-1));
+    v.extend([ev(YIELD), status(DONE), ev(YIELD), status(DONE)]);
+    v
+}
+
+/// An ftp: address (10e): Windows shows the server as a folder, with no
+/// status texts or progress, and the control stays not busy.
+pub(super) fn ftp_plan(url: &str, first: bool) -> Vec<Ev> {
+    let mut v = head(first);
+    v.push(text(PROPERTY, C1));
+    v.push(before(url, "", SELF));
+    v.push(ev(DL_BEGIN));
+    pair(&mut v);
+    v.push(ev(DL_DONE));
+    v.push(ev(HISTORY));
+    pair(&mut v);
+    v.push(command(-1));
+    v.push(ev(COMMIT));
+    v.push(text(TITLE, url));
+    v.push(done(NAV_DONE, url, SELF));
+    v.push(state(4, false));
+    v.push(ev(CHANGED));
+    v.push(done(DOC_DONE, url, SELF));
+    v
+}
+
 /// The status address of a frame's page, given by its event address.
 fn status_url_of(event_url: &str) -> String {
     if event_url.len() >= 2 && event_url.as_bytes()[1] == b':' {
@@ -387,8 +489,8 @@ fn status_url_of(event_url: &str) -> String {
 /// A network address, which can't be reached: the error page shows, and
 /// the address stays the control's (8a with Offline FALSE, 8b with TRUE,
 /// in `fail-win98se-86box.txt`). `detect` is the process's first
-/// address looked up online: only 8a says "Detecting proxy settings...",
-/// and GoHome and GoSearch (8d, 8e), online after it, don't.
+/// address looked up online: only 8a has the status text of the check for
+/// a proxy, and GoHome and GoSearch (8d, 8e), online after it, don't.
 pub(super) fn network_plan(
     url: &str,
     host: &str,
@@ -396,7 +498,7 @@ pub(super) fn network_plan(
     detect: bool,
     first: bool,
 ) -> Vec<Ev> {
-    let finding = format!("Finding site: {host}");
+    let finding = looking_up(host);
     let mut v = head(first);
     v.push(text(PROPERTY, C1));
     v.push(before(url, "", SELF));
@@ -406,7 +508,7 @@ pub(super) fn network_plan(
         v.push(command(-1));
         v.push(status(&finding));
         v.push(progress(100, 10000));
-        v.push(status("Detecting proxy settings..."));
+        v.push(status(PROXY));
     }
     v.push(status(&finding));
     v.push(progress(100, 10000));
@@ -416,10 +518,8 @@ pub(super) fn network_plan(
     v.push(progress(10000, 10000));
     properties(&mut v);
     v.push(ev(DL_BEGIN));
-    v.push(status(&format!(
-        "Start downloading from site: {ERROR_PAGE}"
-    )));
-    v.push(status(&format!("Downloading from site: {ERROR_PAGE}")));
+    v.push(requesting(ERROR_PAGE));
+    v.push(receiving(ERROR_PAGE));
     v.push(ev(CHANGED));
     v.push(ev(DL_DONE));
     v.push(status(""));
@@ -446,7 +546,7 @@ pub(super) fn network_plan(
         v.push(command(-1));
         v.push(text(TITLE, CANNOT_FIND));
     }
-    v.push(status(PICTURES));
+    v.push(pictures(PICTURES_LEFT, PICTURE));
     v.push(progress(583_300, 1_000_000));
     v.push(status(DONE));
     v.push(progress(-1, 1_000_000));
@@ -500,10 +600,8 @@ pub(super) fn missing_plan(
     v.push(text(PROPERTY, C1));
     v.push(before(error_url, "", SELF));
     v.push(ev(DL_BEGIN));
-    v.push(status(&format!(
-        "Start downloading from site: {ERROR_PAGE}"
-    )));
-    v.push(status(&format!("Downloading from site: {ERROR_PAGE}")));
+    v.push(requesting(ERROR_PAGE));
+    v.push(receiving(ERROR_PAGE));
     v.push(ev(CHANGED));
     v.push(ev(DL_DONE));
     v.push(status(""));
@@ -528,7 +626,7 @@ pub(super) fn missing_plan(
     v.push(text(TITLE, CANNOT_FIND));
     v.push(done(NAV_DONE, error_url, SELF));
     v.push(ev(CHANGED));
-    v.push(status(PICTURES));
+    v.push(pictures(PICTURES_LEFT, PICTURE));
     v.push(progress(583_300, 1_000_000));
     v.push(status(DONE));
     v.push(progress(1_000_000, 1_000_000));
@@ -611,11 +709,8 @@ pub(super) fn frame_plan(frame: &str, t: &Target, go: &str) -> Vec<Ev> {
     v.push(before(&t.event_url, frame, FRAME));
     v.push(ev(DL_BEGIN));
     v.push(status(FOUND));
-    v.push(status(&format!(
-        "Start downloading from site: {}",
-        t.status_url
-    )));
-    v.push(status(&format!("Downloading from site: {}", t.status_url)));
+    v.push(requesting(&t.status_url));
+    v.push(receiving(&t.status_url));
     v.push(ev(DL_DONE));
     v.push(status(""));
     v.push(status(""));
@@ -663,11 +758,44 @@ pub(super) fn refresh_plan(status_url: &str, title: &str) -> Vec<Ev> {
     ]
 }
 
+/// NewWindow2, then DWebBrowserEvents' NewWindow with the address and
+/// `target`, the frame name that Navigate was given (1j to 1o), or its
+/// FrameNewWindow when `who` is `FRAME`, for a link in a frame
+/// (`click-win98se-86box.txt`, 7e).
+fn new_window_ev(url: &str, target: &str, who: i32) -> Ev {
+    Ev {
+        a: who,
+        frame: target.to_string(),
+        ..text(NEW_WINDOW, url)
+    }
+}
+
 /// A navigation to a new window (1j to 1m): NewWindow2 while Navigate
 /// runs, then a CommandStateChange from the message loop. Opening the
 /// window is #4461's.
-pub(super) fn new_window_plan(url: &str) -> Vec<Ev> {
-    vec![text(NEW_WINDOW, url), ev(YIELD), command(-1)]
+pub(super) fn new_window_plan(url: &str, target: &str, who: i32) -> Vec<Ev> {
+    vec![new_window_ev(url, target, who), ev(YIELD), command(-1)]
+}
+
+/// A navigation to a new window that a sink starts inside an event (1p):
+/// NewWindow2 before the call returns, and no CommandStateChange of its
+/// own after it.
+pub(super) fn new_window_now(url: &str, target: &str, who: i32) -> Vec<Ev> {
+    vec![new_window_ev(url, target, who), ev(RETURN)]
+}
+
+/// GoBack or GoForward with nowhere to go, on a control that has
+/// navigated (14 of `props-win98se-86box.txt`): the Back and Forward
+/// states before the call returns `result`.
+pub(super) fn cannot_go(result: u32) -> Vec<Ev> {
+    let mut v = Vec::new();
+    pair(&mut v);
+    v.push(Ev {
+        kind: RETURN,
+        b: result as i32,
+        ..Ev::default()
+    });
+    v
 }
 
 /// The steps of a navigation to a file up to its BeforeNavigate2, then
@@ -743,9 +871,11 @@ fn sink_list(b: &WebBrowser, who: Who) -> &[u32] {
 /// The sinks that get `e`, in the order they get it: DWebBrowserEvents2's
 /// before DWebBrowserEvents', except for CommandStateChange (2a of
 /// `events-win98se-86box.txt`), each in the order it was advised (5).
-/// DWebBrowserEvents has no DocumentComplete, NewWindow2 or events of
-/// frames. Each is given as its list and place there (`who << 16 |
-/// place`), and the sink.
+/// DWebBrowserEvents has no DocumentComplete. A frame's BeforeNavigate2
+/// and NavigateComplete2 are its FrameBeforeNavigate and
+/// FrameNavigateComplete, and NewWindow2 its NewWindow (1h to 1q). Each
+/// is given as its list and place there (`who << 16 | place`), and the
+/// sink.
 fn sinks_for(b: &WebBrowser, e: &Ev) -> Vec<(u32, u32)> {
     let live = |who: Who| {
         sink_list(b, who)
@@ -759,12 +889,11 @@ fn sinks_for(b: &WebBrowser, e: &Ev) -> Vec<(u32, u32)> {
         return live(Who::Notify);
     }
     let v2 = live(Who::V2);
-    let v1_gets = match e.kind {
-        DOC_DONE | NEW_WINDOW => false,
-        BEFORE | NAV_DONE => e.a == SELF,
-        _ => true,
+    let v1 = if e.kind == DOC_DONE {
+        Vec::new()
+    } else {
+        live(Who::V1)
     };
-    let v1 = if v1_gets { live(Who::V1) } else { Vec::new() };
     if e.kind == COMMAND {
         [v1, v2].concat()
     } else {
@@ -835,6 +964,13 @@ const HEADERS_VAR: u32 = 208;
 const CANCEL: u32 = 224;
 const PPDISP: u32 = 228;
 const IID_NULL: u32 = 240;
+/// The BSTR of the frame's name that BeforeNavigate2, FrameBeforeNavigate
+/// and NewWindow pass, or 0 for none.
+const NAME: u32 = 256;
+/// What the call returns once the steps after its `RETURN_GO_ON` are
+/// taken, and whether there is one (`finish`).
+const RESULT: u32 = 260;
+const KEPT: u32 = 264;
 
 /// The VARIANTs that a sink gets by reference, which it can change: VB's
 /// `URL = LCase(URL)` frees the BSTR that was there.
@@ -880,9 +1016,73 @@ pub(super) fn start(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
     run(cpu, slot)
 }
 
+/// Whether the control is sending an event, one whose sink may be what
+/// calls it now.
+pub(super) fn firing(cpu: &mut Cpu, slot: usize) -> bool {
+    browser(cpu, slot).is_some_and(|b| b.firing_gen != 0 && b.firing_gen == b.event_gen)
+}
+
+/// Take the steps `steps`, which end with `RETURN`, before the event
+/// that is being sent goes on, as a call that a sink makes inside it
+/// does on Windows (1p).
+pub(super) fn run_now(cpu: &mut Cpu, slot: usize, steps: Vec<Ev>) -> Option<u32> {
+    let Some(b) = browser(cpu, slot) else {
+        return Some(S_OK);
+    };
+    // `RETURN` leaves the control sending an event only if it was.
+    let was_firing = b.firing_gen != 0 && b.firing_gen == b.event_gen;
+    for mut e in steps.into_iter().rev() {
+        if e.kind == RETURN {
+            e.a = was_firing as i32;
+        }
+        b.events.push_front(e);
+    }
+    run(cpu, slot)
+}
+
+/// The frame plan's steps after its BeforeNavigate2, where its
+/// `FRAME_GO` is among them and how many there are (`frame_plan`).
+const FRAME_GO_AT: usize = 16;
+const FRAME_REST: usize = 22;
+
+/// The steps of the frame whose BeforeNavigate2 is being sent, `rest`
+/// (those after it), and the frame plan `plan` of another frame that a
+/// sink of that event started, as Windows interleaves them (1q): each
+/// frame's first steps, then each one's page, then their last steps.
+/// None when they aren't two frame plans as `frame_plan` makes them.
+pub(super) fn merge_frames(rest: &[Ev], plan: &[Ev]) -> Option<Vec<Ev>> {
+    let first = &rest.first()?.frame;
+    let other = &plan.get(1)?.frame;
+    let frame_plan = |v: &[Ev], frame: &str| {
+        v.iter().all(|e| e.frame == *frame) && v[FRAME_GO_AT].kind == FRAME_GO
+    };
+    if first.is_empty()
+        || first == other
+        || rest.len() < FRAME_REST
+        || plan.len() != FRAME_REST + 2
+        || plan[0].kind != YIELD
+        || !frame_plan(&rest[..FRAME_REST], first)
+        || !frame_plan(&plan[2..], other)
+    {
+        return None;
+    }
+    let (l, r) = (&rest[..FRAME_REST], &plan[2..]);
+    let mut v = l[..9].to_vec();
+    v.extend_from_slice(&plan[1..2]);
+    v.extend_from_slice(&r[..9]);
+    v.extend_from_slice(&l[9..18]);
+    v.extend_from_slice(&r[11..18]);
+    v.extend([l[21].clone(), r[21].clone(), l[18].clone(), l[19].clone()]);
+    v.extend([l[20].clone(), r[20].clone()]);
+    v.extend_from_slice(&rest[FRAME_REST..]);
+    Some(v)
+}
+
 /// Take the steps `plan` before those that the control hasn't taken,
 /// which stay: a navigation of a frame or to a new window doesn't stop
-/// the one of the page. Inside an event, they come after it.
+/// the one of the page. Inside an event, they come after it, and a
+/// frame's that a sink of another frame's BeforeNavigate2 starts goes
+/// along with that frame's (1q).
 pub(super) fn insert(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
     let Some(b) = browser(cpu, slot) else {
         return Some(S_OK);
@@ -891,7 +1091,15 @@ pub(super) fn insert(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
         return start(cpu, slot, plan);
     }
     let firing = b.firing_gen == b.event_gen;
-    let at = usize::from(firing);
+    if firing && b.events.front().is_some_and(|e| e.kind == BEFORE && e.a == FRAME) {
+        let rest: Vec<Ev> = b.events.iter().skip(1).cloned().collect();
+        if let Some(merged) = merge_frames(&rest, &plan) {
+            b.events.truncate(1);
+            b.events.extend(merged);
+            return Some(S_OK);
+        }
+    }
+    let at = insert_at(&mut b.events, firing);
     for (i, e) in plan.into_iter().enumerate() {
         b.events.insert(at + i, e);
     }
@@ -902,6 +1110,43 @@ pub(super) fn insert(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
     run(cpu, slot)
 }
 
+/// Where `insert` puts its steps in `events`: at the front, or while an
+/// event is sent, after it. A sink's call inside that event may have put
+/// steps before it that end with `RETURN` (`run_now`), and the event
+/// that one of their sinks gets is being sent then: the steps go after
+/// the event whose sink made the first such call, so that each `RETURN`
+/// still ends the task that took its steps.
+///
+/// When that first call came from outside any event (PutProperty, or
+/// GoBack with nowhere to go, called by the program), its `RETURN` ends
+/// the only task there is: the steps go right after it, and it is marked
+/// `RETURN_GO_ON`, so that the task takes them before the call returns.
+fn insert_at(events: &mut std::collections::VecDeque<Ev>, firing: bool) -> usize {
+    if !firing {
+        return 0;
+    }
+    match events.iter().rposition(|e| e.kind == RETURN) {
+        Some(at) if events[at].a != 1 => {
+            events[at].a = RETURN_GO_ON;
+            at + 1
+        }
+        last_return => last_return.map_or(1, |at| at + 2).min(events.len()),
+    }
+}
+
+/// A `RETURN`'s `a` for the end of a call from outside any event whose
+/// sinks started steps that come after it (`insert_at`).
+const RETURN_GO_ON: i32 = 2;
+
+/// The task's end: the result that a `RETURN_GO_ON` kept, or S_OK.
+fn finish(cpu: &mut Cpu, t: &mut Task) -> Next {
+    free_temps(cpu, t);
+    if cpu.bus.guest_read_32(t.scratch + KEPT) != 0 {
+        return Next::Done(cpu.bus.guest_read_32(t.scratch + RESULT));
+    }
+    Next::Done(S_OK)
+}
+
 fn free_temps(cpu: &mut Cpu, t: &mut Task) {
     for i in [V_TEXT, V_EMPTY] {
         let s = t.var(i);
@@ -909,6 +1154,11 @@ fn free_temps(cpu: &mut Cpu, t: &mut Task) {
             oleaut32::free_bstr(cpu, s);
             t.set(i, 0);
         }
+    }
+    let name = cpu.bus.guest_read_32(t.scratch + NAME);
+    if name != 0 {
+        oleaut32::free_bstr(cpu, name);
+        cpu.bus.guest_write_32(t.scratch + NAME, 0);
     }
 }
 
@@ -938,8 +1188,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         if !browser(cpu, slot).is_some_and(|b| b.event_gen == list) {
             // Gone, or another navigation took the list.
-            free_temps(cpu, t);
-            return Next::Done(S_OK);
+            return finish(cpu, t);
         }
         if t.var(V_CANCELLED) != 0 {
             t.set(V_CANCELLED, 0);
@@ -952,28 +1201,40 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
             continue;
         }
         let Some(b) = browser(cpu, slot) else {
-            return Next::Done(S_OK);
+            return finish(cpu, t);
         };
         b.firing_gen = list;
         let Some(e) = b.events.front().cloned() else {
             b.firing_gen = 0;
-            free_temps(cpu, t);
-            return Next::Done(S_OK);
+            return finish(cpu, t);
         };
         if e.kind >= YIELD {
             b.events.pop_front();
+            if e.kind == RETURN {
+                if e.a != 1 {
+                    b.firing_gen = 0;
+                }
+                if e.a == RETURN_GO_ON && !b.events.is_empty() {
+                    // The steps that a sink started come before the call
+                    // returns, as they would from a call of its own.
+                    cpu.bus.guest_write_32(t.scratch + RESULT, e.b as u32);
+                    cpu.bus.guest_write_32(t.scratch + KEPT, 1);
+                    continue;
+                }
+                free_temps(cpu, t);
+                return Next::Done(e.b as u32);
+            }
             if e.kind == YIELD || e.kind == LATER {
                 let hwnd = b.hwnd;
                 if hwnd != 0 {
                     b.firing_gen = 0;
-                    free_temps(cpu, t);
                     if e.kind == YIELD {
                         user32::message::post_message(cpu, &[hwnd, WM_EVENTS, 0, 0]);
                     } else {
                         let ms = e.a as u32;
                         user32::message::set_timer(cpu, &[hwnd, EVENTS_TIMER_ID, ms, 0]);
                     }
-                    return Next::Done(S_OK);
+                    return finish(cpu, t);
                 }
                 continue;
             }
@@ -1016,6 +1277,16 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
         if !browser(cpu, slot).is_some_and(|b| still_advised(b, code, sink)) {
             continue;
         }
+        // NewWindow comes only when no sink of NewWindow2 cancelled it
+        // (1l) or gave an object. Windows wasn't probed with an object
+        // given: the control leaves NewWindow out then too.
+        if e.kind == NEW_WINDOW
+            && Who::of(code) == Who::V1
+            && (cpu.bus.guest_read_16(t.scratch + CANCEL) != 0
+                || cpu.bus.guest_read_32(t.scratch + PPDISP) != 0)
+        {
+            continue;
+        }
         if let Some(next) = call(cpu, slot, t, &e, sink, Who::of(code)) {
             return next;
         }
@@ -1032,9 +1303,16 @@ fn prepare(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev) {
         let s = alloc_bstr(cpu, &e.text);
         t.set(V_TEXT, s);
     }
-    if e.kind == BEFORE {
+    if matches!(e.kind, BEFORE | NEW_WINDOW) {
         let s = alloc_bstr(cpu, "");
         t.set(V_EMPTY, s);
+        let name = super::frame_name(&e.frame);
+        let s = if name.is_empty() {
+            0
+        } else {
+            alloc_bstr(cpu, name)
+        };
+        cpu.bus.guest_write_32(t.scratch + NAME, s);
     }
     if e.kind == COMMAND {
         let (back, forward) = browser(cpu, slot).map_or((false, false), |b| can_go(b));
@@ -1159,10 +1437,12 @@ fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -
         BEFORE if v2 => {
             let d = disp(cpu)?;
             let url = alloc_bstr(cpu, &e.text);
-            let frame = if e.frame.is_empty() {
+            // A frame with no name gives none (1o).
+            let name = super::frame_name(&e.frame);
+            let frame = if name.is_empty() {
                 0
             } else {
-                alloc_bstr(cpu, &e.frame)
+                alloc_bstr(cpu, name)
             };
             let post = post_array(cpu, slot, e);
             variant(cpu, s + URL_VAR, VT_BSTR, url);
@@ -1181,20 +1461,36 @@ fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -
             clear = CLEAR_ALL;
             (250, STEP_BEFORE)
         }
-        BEFORE => {
-            // DWebBrowserEvents' BeforeNavigate (2a): BSTRs, empty ones
-            // for the frame and headers.
+        BEFORE | NEW_WINDOW if !v2 => {
+            // DWebBrowserEvents' BeforeNavigate (2a), FrameBeforeNavigate
+            // and NewWindow (1h to 1q): BSTRs, the frame's name or an
+            // empty one, and empty headers. NewWindow's last argument is
+            // Processed.
             let empty = t.var(V_EMPTY);
-            let post = post_array(cpu, slot, e);
+            let name = match cpu.bus.guest_read_32(s + NAME) {
+                0 => empty,
+                name => name,
+            };
+            // NewWindow's PostData is empty (1j).
+            let post = if e.kind == BEFORE {
+                post_array(cpu, slot, e)
+            } else {
+                0
+            };
             post_data(cpu, s + POST_INNER, post);
             args.push((VT_BSTR, text));
             args.push((VT_I4, 0));
-            args.push((VT_BSTR, empty));
+            args.push((VT_BSTR, name));
             args.push((VT_BYREF | VT_VARIANT, s + POST_INNER));
             args.push((VT_BSTR, empty));
             args.push((VT_BYREF | VT_BOOL, s + CANCEL));
             clear = CLEAR_POST;
-            (100, STEP_BEFORE)
+            match (e.kind, e.a) {
+                (NEW_WINDOW, FRAME) => (204, STEP_SINK),
+                (NEW_WINDOW, _) => (107, STEP_SINK),
+                (_, FRAME) => (200, STEP_BEFORE),
+                _ => (100, STEP_BEFORE),
+            }
         }
         NAV_DONE | DOC_DONE if v2 => {
             let d = disp(cpu)?;
@@ -1207,7 +1503,7 @@ fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -
         }
         NAV_DONE => {
             args.push((VT_BSTR, text));
-            (101, STEP_SINK)
+            (if e.a == FRAME { 201 } else { 101 }, STEP_SINK)
         }
         NEW_WINDOW => {
             args.push((VT_BYREF | VT_DISPATCH, s + PPDISP));
@@ -1355,6 +1651,66 @@ mod tests {
             .collect()
     }
 
+    fn blank() -> Target {
+        Target {
+            event_url: BLANK.into(),
+            status_url: BLANK.into(),
+            name: BLANK.into(),
+            title: BLANK.into(),
+            frames: Vec::new(),
+        }
+    }
+
+    /// 10a and 10b of `fail-win98se-86box.txt`: about:blank has no status
+    /// of a found server, and its progress ends at -1 of 0, then 0 of 0
+    /// right after DocumentComplete, on a fresh control with one more
+    /// CommandStateChange.
+    #[test]
+    fn about_blank_has_its_own_progress() {
+        for first in [true, false] {
+            let plan = load_plan(&blank(), first);
+            let all = shown(&plan);
+            assert!(!all.contains(&format!("102 {FOUND}")), "{all:?}");
+            assert!(!all.iter().any(|e| e == "108 0 10000"), "{all:?}");
+            let done = all.iter().position(|e| e == "102 Done").unwrap();
+            let mut tail = vec!["102 Done", "108 -1 0", "104", "PN", "259 about:blank"];
+            tail.push("108 0 0");
+            if first {
+                tail.push("105 -1");
+            }
+            assert_eq!(all[done..], tail[..], "first: {first}");
+            assert!(!plan.iter().any(|e| e.kind == LATER));
+        }
+    }
+
+    /// 10c: mailto: leaves the control where it was: no page, address or
+    /// history of its own. Two status texts "Done" end it.
+    #[test]
+    fn mailto_leaves_the_page() {
+        let plan = mail_plan("mailto:a@b.c", false);
+        let kinds: Vec<u32> = plan.iter().map(|e| e.kind).collect();
+        for kind in [NAV_DONE, DOC_DONE, COMMIT, HISTORY, READ] {
+            assert!(!kinds.contains(&kind), "{kinds:?}");
+        }
+        let all = shown(&plan);
+        let tail = ["105 2", "105 1", "105 -1", "105 -1", "102 Done", "102 Done"];
+        assert_eq!(all[all.len() - 6..], tail);
+    }
+
+    /// 10e: ftp: has no status texts or progress, and is not busy when
+    /// NavigateComplete2 comes.
+    #[test]
+    fn ftp_has_no_status_or_progress() {
+        let url = "ftp://ftp.example.com/";
+        let plan = ftp_plan(url, false);
+        assert!(!plan.iter().any(|e| e.kind == STATUS || e.kind == PROGRESS));
+        assert!(!plan.iter().any(|e| e.kind == STATE && e.b != 0));
+        let all = shown(&plan);
+        let title = all.iter().position(|e| *e == format!("113 {url}")).unwrap();
+        assert_eq!(all[title + 1], format!("252 {url}"));
+        assert_eq!(all.last().unwrap(), &format!("259 {url}"));
+    }
+
     /// 1b of `events-win98se-86box.txt`, a later navigation to a file,
     /// copied from the log: everything comes from the message loop.
     #[test]
@@ -1371,10 +1727,10 @@ mod tests {
             "112 {265b75c1-4158-11d0-90f6-00c04fd497ea}",
             "250 C:\\WBEV\\page2.htm ",
             "106",
-            "102 Web site found. Waiting for reply...",
+            "102 Server located, awaiting its answer...",
             "108 0 10000",
-            "102 Start downloading from site: file://C:\\WBEV\\page2.htm",
-            "102 Downloading from site: file://C:\\WBEV\\page2.htm",
+            "102 Requesting file://C:\\WBEV\\page2.htm...",
+            "102 Receiving data from file://C:\\WBEV\\page2.htm...",
             "104",
             "102 ",
             "112 {265b75c0-4158-11d0-90f6-00c04fd497ea}",
@@ -1388,7 +1744,7 @@ mod tests {
             "105 2",
             "105 1",
             "102 ",
-            "102 Opening page file://C:\\WBEV\\page2.htm...",
+            "102 Rendering file://C:\\WBEV\\page2.htm...",
             "105 2",
             "105 1",
             "105 -1",
@@ -1510,21 +1866,111 @@ mod tests {
         );
         let right = of("right");
         assert_eq!(right[0], "250 C:\\r.htm right");
-        assert_eq!(&right[2..], ["252 C:\\r.htm", "102 Opening page file://C:\\WBEV\\page2.htm...", "259 C:\\r.htm"]);
+        assert_eq!(&right[2..], ["252 C:\\r.htm", "102 Rendering file://C:\\WBEV\\page2.htm...", "259 C:\\r.htm"]);
         let own = plan.iter().filter(|e| matches!(e.kind, NAV_DONE | DOC_DONE) && e.a == SELF);
         assert_eq!(own.count(), 2, "the frameset's own events name no frame");
     }
 
-    /// 8a and 8d: "Detecting proxy settings..." comes only the first time
-    /// an address is looked up online.
+    /// 8a and 8d: the status text of the check for a proxy comes only the
+    /// first time an address is looked up online.
     #[test]
     fn the_proxy_is_detected_once() {
         let url = "http://www.msn.com/";
         let has = |detect| {
             shown(&network_plan(url, "www.msn.com", true, detect, false))
-                .contains(&"102 Detecting proxy settings...".to_string())
+                .contains(&format!("102 {PROXY}"))
         };
         assert!(has(true));
         assert!(!has(false));
+    }
+
+    /// 1q: a sink of the left frame's BeforeNavigate2 navigates the right
+    /// one. Windows sends both frames' first steps, then their pages, then
+    /// their last steps.
+    #[test]
+    fn a_frame_that_a_sink_navigates_goes_along() {
+        let at = |page: &str| Target {
+            event_url: format!("C:\\WBEV\\{page}"),
+            status_url: format!("file://C:\\WBEV\\{page}"),
+            ..Target::default()
+        };
+        let left = frame_plan("left", &at("page3.htm"), "C:\\WBEV\\page3.htm");
+        let right = frame_plan("right", &at("page2.htm"), "C:\\WBEV\\page2.htm");
+        assert_eq!(left[1].kind, BEFORE);
+        let merged = merge_frames(&left[2..], &right).expect("two frame plans");
+        let page3 = "file://C:\\WBEV\\page3.htm";
+        let page2 = "file://C:\\WBEV\\page2.htm";
+        let head = |url: &str| {
+            [
+                "106".to_string(),
+                format!("102 {FOUND}"),
+                format!("102 Requesting {url}..."),
+                format!("102 Receiving data from {url}..."),
+                "104".into(),
+                "102 ".into(),
+                "102 ".into(),
+                "105 2".into(),
+                "105 1".into(),
+            ]
+        };
+        let mut want: Vec<String> = head(page3).to_vec();
+        want.push("250 C:\\WBEV\\page2.htm right".into());
+        want.extend(head(page2));
+        want.push(format!("102 Rendering {page3}..."));
+        for s in ["106", "105 2", "105 1", "102 ", "105 2", "105 1"] {
+            want.push(s.into());
+        }
+        want.push("252 C:\\WBEV\\page3.htm".into());
+        for s in ["105 2", "105 1", "102 ", "105 2", "105 1"] {
+            want.push(s.into());
+        }
+        want.push("252 C:\\WBEV\\page2.htm".into());
+        for s in ["105 -1", "105 -1", "102 Done", "104"] {
+            want.push(s.into());
+        }
+        want.push("259 C:\\WBEV\\page3.htm".into());
+        want.push("259 C:\\WBEV\\page2.htm".into());
+        assert_eq!(shown(&merged), want);
+        // One Rendering, DownloadBegin, Done and DownloadComplete for both.
+        assert_eq!(merged.len(), left.len() - 2 + right.len() - 5);
+        let goes = merged.iter().filter(|e| e.kind == FRAME_GO).count();
+        assert_eq!(goes, 2);
+        assert!(merge_frames(&left[2..], &new_window_plan("C:\\x.htm", "", SELF)).is_none());
+    }
+
+    /// DWebBrowserEvents gets a frame's BeforeNavigate2 and
+    /// NavigateComplete2, as FrameBeforeNavigate and FrameNavigateComplete,
+    /// and NewWindow2, as NewWindow, but no DocumentComplete (1h to 1q).
+    #[test]
+    fn dwebbrowserevents_gets_frames_and_new_windows() {
+        let b = WebBrowser {
+            sinks_events2: vec![10],
+            sinks_events: vec![20],
+            ..WebBrowser::default()
+        };
+        let both = vec![(0, 10), (1 << 16, 20)];
+        let frame = |kind| Ev {
+            kind,
+            a: FRAME,
+            frame: "Main".into(),
+            ..Ev::default()
+        };
+        assert_eq!(sinks_for(&b, &frame(BEFORE)), both);
+        assert_eq!(sinks_for(&b, &frame(NAV_DONE)), both);
+        assert_eq!(sinks_for(&b, &frame(DOC_DONE)), [(0, 10)]);
+        let window = &new_window_plan("C:\\x.htm", "main", SELF)[0];
+        assert_eq!(window.frame, "main");
+        assert_eq!(sinks_for(&b, window), both);
+    }
+
+    /// 1p: a new window that a sink opens inside an event gets its
+    /// NewWindow2 before the call returns, and no CommandStateChange of
+    /// its own.
+    #[test]
+    fn a_new_window_inside_an_event_comes_at_once() {
+        let now = new_window_now("C:\\x.htm", "", SELF);
+        assert_eq!(now.len(), 2);
+        assert_eq!(now[0].kind, NEW_WINDOW);
+        assert_eq!(now[1].kind, RETURN);
     }
 }

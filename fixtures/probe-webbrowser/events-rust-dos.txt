@@ -8,10 +8,10 @@ E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-41
 E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {sync} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cplain.htm"
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cplain.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -28,7 +28,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cplain.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -55,10 +55,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -72,7 +72,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cpage2.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -99,10 +99,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cpage3.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cpage3.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -116,7 +116,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cpage3.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -149,14 +149,14 @@ E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1
 E1 {msg} 100 BeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cnotitle.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
-E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
 E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cnotitle.htm"
-E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cnotitle.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cnotitle.htm"
-E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cnotitle.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cnotitle.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cnotitle.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cnotitle.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cnotitle.htm"+text(3 units, fnv1a=B4CB16B3)
 PN {msg} OnChanged dispid=-525
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
@@ -185,8 +185,8 @@ E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cnotitle.htm..."
-E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cnotitle.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cnotitle.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cnotitle.htm"+text(3 units, fnv1a=B4CB16B3)
 E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
@@ -232,14 +232,14 @@ E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1
 E1 {msg} 100 BeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cplain.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
-E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
 E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cplain.htm"
-E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cplain.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cplain.htm"
-E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cplain.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 PN {msg} OnChanged dispid=-525
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
@@ -268,8 +268,8 @@ E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cplain.htm..."
-E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cplain.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
@@ -317,14 +317,14 @@ E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1
 E2b {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2b {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
-E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
 E2b {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
-E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
-E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2b {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
@@ -351,8 +351,8 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x
 E2b {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cpage2.htm..."
-E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cpage2.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2b {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2b {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
@@ -394,10 +394,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Chistp.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Chistp.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Chistp.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Chistp.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Chistp.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -411,7 +411,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Chistp.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Chistp.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -438,10 +438,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Chista.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Chista.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Chista.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Chista.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Chista.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -455,7 +455,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Chista.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Chista.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -482,10 +482,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Chistb.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Chistb.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Chistb.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Chistb.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Chistb.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -499,7 +499,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Chistb.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Chistb.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -526,10 +526,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Chistc.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Chistc.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Chistc.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Chistc.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Chistc.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -543,7 +543,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Chistc.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Chistc.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -579,7 +579,7 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(-1)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Chistb.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Chistb.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -613,7 +613,7 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(-1)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Chistp.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Chistp.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -647,7 +647,7 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(-1)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Chistb.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Chistb.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -672,10 +672,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -689,7 +689,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cpage2.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -716,10 +716,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x2011 array(dims=1 lo=0 hi=2 elem=1) bytes 61 3D 31 [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cpage3.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cpage3.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -733,7 +733,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cpage3.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -760,10 +760,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x2011 array(dims=1 lo=0 hi=2 elem=1) bytes 61 3D 31 [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cplain.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cplain.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -777,7 +777,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cplain.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -797,74 +797,133 @@ E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
 after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+advise E1: hr=0x00000000 cookie=1
 === 1h frameset: Navigate "C:\u005CWBEV\u005Cframes.htm"
 Navigate returned hr=0x00000000
 before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
 -- pump
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframes.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 100 BeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cframes.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cframes.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cframes.htm"
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 "left" [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cleft.htm" [1]vt=0x0003 0 [2]vt=0x0008 "left" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 333300 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 333300 [1]vt=0x0003 1000000
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cframes.htm..."
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "frames"
+E1 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "frames"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframes.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
+E1 {msg} 101 NavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cframes.htm"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 "right" [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cright.htm" [1]vt=0x0003 0 [2]vt=0x0008 "right" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cright.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cright.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cright.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cframes.htm..."
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Frameset"
+E1 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Frameset"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframes.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
 after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 === 1i TargetFrameName "right" (an existing frame): Navigate "C:\u005CWBEV\u005Cpage2.htm"
@@ -872,26 +931,47 @@ Navigate returned hr=0x00000000
 before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 -- pump
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 "right" [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [1]vt=0x0003 0 [2]vt=0x0008 "right" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Cpage2.htm"
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Cpage2.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm"
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- no DocumentComplete(self) within 8000 ms
 -- pump end
@@ -899,9 +979,11 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBE
 1i get_Document hr=0x80004001 disp(NULL)
 === 1j TargetFrameName "nosuch" (no such frame): Navigate "C:\u005CWBEV\u005Cpage3.htm"
 E2 {sync} 251 NewWindow2 flags=1 cArgs=2 named=0: [0]vt=0x4009 -> disp(NULL) [1]vt=0x400B -> bool(0)
+E1 {sync} 107 NewWindow flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm" [1]vt=0x0003 0 [2]vt=0x0008 "nosuch" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
 Navigate returned hr=0x00000000
 before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 -- pump
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- no DocumentComplete(self) within 5000 ms
 -- pump end
@@ -911,9 +993,11 @@ new visible top-level windows since the snapshot:
 1j state: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 === 1k TargetFrameName "_blank": Navigate "C:\u005CWBEV\u005Cpage3.htm"
 E2 {sync} 251 NewWindow2 flags=1 cArgs=2 named=0: [0]vt=0x4009 -> disp(NULL) [1]vt=0x400B -> bool(0)
+E1 {sync} 107 NewWindow flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
 Navigate returned hr=0x00000000
 before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 -- pump
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- no DocumentComplete(self) within 5000 ms
 -- pump end
@@ -927,6 +1011,7 @@ E2 {sync} 251 NewWindow2 flags=1 cArgs=2 named=0: [0]vt=0x4009 -> disp(NULL) [1]
 Navigate returned hr=0x00000000
 before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 -- pump
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- no DocumentComplete(self) within 5000 ms
 -- pump end
@@ -936,9 +1021,11 @@ new visible top-level windows since the snapshot:
 1l state: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 === 1m Flags=1 navOpenInNewWindow: Navigate "C:\u005CWBEV\u005Cpage2.htm"
 E2 {sync} 251 NewWindow2 flags=1 cArgs=2 named=0: [0]vt=0x4009 -> disp(NULL) [1]vt=0x400B -> bool(0)
+E1 {sync} 107 NewWindow flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
 Navigate returned hr=0x00000000
 before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
 -- pump
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- no DocumentComplete(self) within 5000 ms
 -- pump end
@@ -946,6 +1033,482 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBE
 new visible top-level windows since the snapshot:
 (end of list)
 1m state: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
+=== 1o frameset with a frame "Main" and one with no name: Navigate "C:\u005CWBEV\u005Cframesn.htm"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframesn.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 100 BeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cframesn.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cframesn.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cframesn.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cframesn.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cframesn.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 "Main" [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cleft.htm" [1]vt=0x0003 0 [2]vt=0x0008 "Main" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 333300 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 333300 [1]vt=0x0003 1000000
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframesn.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframesn.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "framesn"
+E1 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "framesn"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframesn.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+E1 {msg} 101 NavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cframesn.htm"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cright.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cright.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cright.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframesn.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframesn.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Named"
+E1 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Named"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframesn.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+=== 1o TargetFrameName "main": Navigate "C:\u005CWBEV\u005Cpage2.htm"
+E2 {sync} 251 NewWindow2 flags=1 cArgs=2 named=0: [0]vt=0x4009 -> disp(NULL) [1]vt=0x400B -> bool(0)
+E1 {sync} 107 NewWindow flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [1]vt=0x0003 0 [2]vt=0x0008 "main" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+-- pump
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- no DocumentComplete(self) within 5000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+new visible top-level windows since the snapshot:
+(end of list)
+1o state: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+=== 1o TargetFrameName "MAIN": Navigate "C:\u005CWBEV\u005Cpage3.htm"
+E2 {sync} 251 NewWindow2 flags=1 cArgs=2 named=0: [0]vt=0x4009 -> disp(NULL) [1]vt=0x400B -> bool(0)
+E1 {sync} 107 NewWindow flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm" [1]vt=0x0003 0 [2]vt=0x0008 "MAIN" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+-- pump
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- no DocumentComplete(self) within 5000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+new visible top-level windows since the snapshot:
+(end of list)
+1o state: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+=== 1p plain page: Navigate "C:\u005CWBEV\u005Cplain.htm"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/framesn.htm" Name hr=0x00000000 "framesn"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 100 BeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cplain.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "plain"
+E1 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "plain"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cplain.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+E1 {msg} 101 NavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cplain.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E1 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cplain.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+=== 1p the handler cancels and calls Navigate2 navOpenInNewWindow: Navigate "C:\u005CWBEV\u005Cpage3.htm"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+  (handler: set Cancel=TRUE; calls Navigate2 page2.htm navOpenInNewWindow)
+E2 {msg} 251 NewWindow2 flags=1 cArgs=2 named=0: [0]vt=0x4009 -> disp(NULL) [1]vt=0x400B -> bool(0)
+E1 {msg} 107 NewWindow flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+  (handler: Navigate2 returned hr=0x00000000; the handler returns)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cplain.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- DocumentComplete(self) seen; settling
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+new visible top-level windows since the snapshot:
+(end of list)
+1p state: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+=== 1q frameset: Navigate "C:\u005CWBEV\u005Cframes.htm"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/plain.htm" Name hr=0x00000000 "plain"
+-- pump
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframes.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 100 BeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cframes.htm" [1]vt=0x0003 0 [2]vt=0x0008 "" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E1 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 "left" [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cleft.htm" [1]vt=0x0003 0 [2]vt=0x0008 "left" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 333300 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 333300 [1]vt=0x0003 1000000
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "frames"
+E1 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "frames"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframes.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
+E1 {msg} 101 NavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cframes.htm"
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 "right" [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cright.htm" [1]vt=0x0003 0 [2]vt=0x0008 "right" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cright.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cright.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cleft.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cframes.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cright.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Frameset"
+E1 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Frameset"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cframes.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+E1 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
+=== 1q Navigate page3.htm to frame "left"; the handler navigates "right": Navigate "C:\u005CWBEV\u005Cpage3.htm"
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
+-- pump
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 "left" [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+  (handler: calls Navigate page2.htm, TargetFrameName "right")
+  (handler: Navigate returned hr=0x00000000; the handler returns)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm" [1]vt=0x0003 0 [2]vt=0x0008 "left" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 "right" [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E1 {msg} 200 FrameBeforeNavigate flags=1 cArgs=6 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm" [1]vt=0x0003 0 [2]vt=0x0008 "right" [3]vt=0x400C -> vt=0x0000 empty [4]vt=0x0008 "" [5]vt=0x400B -> bool(0)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Cpage2.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Cpage3.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm"
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm"
+E1 {msg} 201 FrameNavigateComplete flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm"
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E1 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E1 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E1 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage3.htm"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(other) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Cpage2.htm"
+-- no DocumentComplete(self) within 8000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
+1q get_Document hr=0x80004001 disp(NULL)
+unadvise E1: hr=0x00000000
 === 1n http URL, Flags=2, Headers (the sink cancels BeforeNavigate2): Navigate "http://www.example.com/"
 Navigate returned hr=0x00000000
 before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/frames.htm" Name hr=0x00000000 "frames"
@@ -968,10 +1531,10 @@ before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBEV\u005Clong.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x2011 array(dims=1 lo=0 hi=2 elem=1) bytes 61 3D 31 [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBEV\u005Clong.htm"
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBEV\u005Clong.htm"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBEV\u005Clong.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBEV\u005Clong.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -985,7 +1548,7 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Clong.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Clong.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
@@ -1059,7 +1622,7 @@ Refresh returned hr=0x00000000
 before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/long.htm#" Name hr=0x00000000 "long"
 -- pump
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Clong.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Clong.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
@@ -1075,7 +1638,7 @@ Refresh2 returned hr=0x00000000
 before pump: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBEV/long.htm#" Name hr=0x00000000 "long"
 -- pump
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBEV\u005Clong.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBEV\u005Clong.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
