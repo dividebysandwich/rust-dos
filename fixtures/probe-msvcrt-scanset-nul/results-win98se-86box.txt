@@ -1,0 +1,8 @@
+GetVersion C0000A04
+MSVCRT.DLL loaded, sscanf found
+f1 %[^\r\n<0>]%n on "Old Carlsbad\r\nKaraq Wastes" (format of 9 bytes): returns 1, text "Old Carlsbad", d -1, n 12
+f1 %[^\r\n<0>]%n on "Karaq Wastes" (format of 9 bytes): returns 1, text "Karaq Wastes", d -1, n 12
+f2 %[a<0>b]%n on "abba c" (format of 8 bytes): returns 1, text "abba", d -1, n 4
+f3 %[^x<0>]x%d%n on "ab x7" (format of 11 bytes): returns 2, text "ab ", d 7, n 5
+f4 %[^\r\n]%n on "Old Carlsbad\r\nKaraq Wastes" (format of 8 bytes): returns 1, text "Old Carlsbad", d -1, n 12
+done
