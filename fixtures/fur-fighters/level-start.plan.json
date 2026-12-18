@@ -20,11 +20,13 @@
     "video.adapter",
     "svga_voodoo3"
    ],
+   "audio_peak": true,
    "answers": {
     "/api/status": [
      "program",
      "video.mode",
-     "icount"
+     "icount",
+     "video.voodoo.triangles"
     ]
    }
   }
