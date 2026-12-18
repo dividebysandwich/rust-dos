@@ -617,6 +617,10 @@ impl Item {
             Item::PadMenuHold => frontend.window,
             Item::PortableMode => frontend.window && frontend.host_files,
             Item::PadKeyboardHold => frontend.osk,
+            // A mapping is written into a profile's file; the browser's
+            // profiles aren't files, and its page maps no gamepad. There
+            // the row would make a profile and then fail to open it.
+            Item::PadButtons => frontend.host_files,
             // The frontend's own sound output has its own buffers.
             Item::AudioBlocksize | Item::AudioPrebuffer => frontend.window,
             // The browser has no sockets for a LAN.

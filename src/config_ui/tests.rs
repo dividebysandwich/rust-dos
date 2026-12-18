@@ -2305,6 +2305,8 @@ fn a_browser_gets_what_it_has() {
     // The page records the canvas, into files of its own.
     ui.show_page(Page::Emulator);
     assert!(![Item::CaptureDir, Item::RecordUi, Item::RecordShader].iter().any(|i| ui.items().contains(i)));
+    // Its page maps no gamepad, and has no profile files to map one in.
+    assert!(!ui.items().contains(&Item::PadButtons));
 
     // Drives come from images the frontend picks, not a dialog of host paths.
     ui.show_page(Page::Drives);
