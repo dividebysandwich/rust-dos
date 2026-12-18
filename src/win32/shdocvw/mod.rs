@@ -1590,8 +1590,10 @@ const SEARCH_FALLBACK: &str = "http://www.microsoft.com/isapi/redir.dll?prd=ie&a
 
 /// The page `name` of `IE_MAIN`: the user's value, or without one the
 /// machine's, with its `{SUB_*}` parts filled in, or `fallback` without
-/// either. 8g shows Windows 98 SE going to the machine's start page,
-/// filled in, once the user's values are deleted.
+/// either. With the user's values deleted, 8g shows Windows 98 SE going
+/// to the address the machine's start page fills in to, which is also
+/// what `HOME_FALLBACK` holds: the probe doesn't tell whether Windows
+/// reads the machine's value or has the address built in (#4581).
 fn ie_page(cpu: &mut Cpu, name: &str, fallback: &str) -> String {
     use super::registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, string_value};
     if let Some(url) = string_value(cpu, HKEY_CURRENT_USER, IE_MAIN, name)
@@ -1609,8 +1611,9 @@ fn ie_page(cpu: &mut Cpu, name: &str, fallback: &str) -> String {
 /// The machine's start page `url` with its parts filled in: the product
 /// ("ie"), the locale id `lcid` and the version ("5.0"), as 8g shows them
 /// for English (United States), 0x0409. Only that locale was probed, so
-/// how Windows writes an id with letters in it (upper or lower case) is
-/// a guess.
+/// which locale's id Windows takes (the system's, the user's or Internet
+/// Explorer's own language) and how it writes letters in it are guesses
+/// (#4581).
 fn fill_page_template(url: &str, lcid: u32) -> String {
     url.replace("{SUB_PRD}", "ie")
         .replace("{SUB_CLSID}", &format!("0x{lcid:04x}"))
@@ -2143,25 +2146,31 @@ fn kept_size(vt: u16) -> Option<usize> {
     })
 }
 
-/// The characters of the BSTR `s`, as many bytes as its length gives,
-/// none for NULL or one that can't be read.
-fn bstr_bytes(cpu: &mut Cpu, s: u32) -> Vec<u8> {
+/// The type PutProperty keeps a NULL BSTR under, so that GetProperty
+/// gives NULL back: VT_BSTR with VT_RESERVED, which no VARIANT it is
+/// handed carries.
+const NULL_BSTR_KEPT: u16 = VT_BSTR | 0x8000;
+
+/// The characters of the BSTR `s` (not NULL), as many bytes as its
+/// length gives, or None for one that can't be read or is over 16 MB.
+fn bstr_bytes(cpu: &mut Cpu, s: u32) -> Option<Vec<u8>> {
     if s < 4 || !cpu.bus.guest_probe(s - 4, 4, false) {
-        return Vec::new();
+        return None;
     }
     let len = cpu.bus.guest_read_32(s - 4) as usize;
-    if len > 1 << 20 || !cpu.bus.guest_probe(s, len, false) {
-        return Vec::new();
+    if len > 1 << 24 || !cpu.bus.guest_probe(s, len, false) {
+        return None;
     }
     let mut bytes = vec![0; len];
     cpu.bus.guest_read_bytes(s, &mut bytes);
-    bytes
+    Some(bytes)
 }
 
 /// The value of the VARIANT whose 16 bytes are `v`, as PutProperty keeps
-/// it: a copy, with that of a VT_BYREF one read from where it points, as
-/// VariantCopyInd takes it. None for a value it doesn't keep: an
-/// interface, an array, a record, or a pointer that can't be read.
+/// it: a copy, with that of a VT_BYREF one read from where it points
+/// (Windows wasn't probed with a VT_BYREF value), and a NULL BSTR as
+/// `NULL_BSTR_KEPT`. None for a value it doesn't keep: an interface, an
+/// array, a record, or a pointer or string that can't be read.
 fn property_value(cpu: &mut Cpu, mut v: [u8; 16]) -> Option<(u16, Vec<u8>)> {
     for _ in 0..4 {
         let vt = u16::from_le_bytes([v[0], v[1]]);
@@ -2181,7 +2190,10 @@ fn property_value(cpu: &mut Cpu, mut v: [u8; 16]) -> Option<(u16, Vec<u8>)> {
         return match base {
             VT_BSTR => {
                 let s = if byref { cpu.bus.guest_read_32(ptr) } else { ptr };
-                Some((VT_BSTR, bstr_bytes(cpu, s)))
+                if s == 0 {
+                    return Some((NULL_BSTR_KEPT, Vec::new()));
+                }
+                Some((VT_BSTR, bstr_bytes(cpu, s)?))
             }
             VT_DECIMAL => {
                 let mut d = v;
@@ -2219,6 +2231,10 @@ fn property_value(cpu: &mut Cpu, mut v: [u8; 16]) -> Option<(u16, Vec<u8>)> {
 fn write_property(cpu: &mut Cpu, at: u32, vt: u16, bytes: &[u8]) -> u32 {
     cpu.bus.guest_fill(at, 16, 0);
     match vt {
+        NULL_BSTR_KEPT => {
+            cpu.bus.guest_write_16(at, VT_BSTR);
+            return S_OK;
+        }
         VT_BSTR => {
             let s = oleaut32::bstr_of_bytes(cpu, bytes);
             if s == 0 {

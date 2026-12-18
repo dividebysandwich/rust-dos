@@ -1704,8 +1704,8 @@ const GET_PROPERTY: u32 = 35;
 
 /// GetProperty gives a copy of what PutProperty stored under the name, as
 /// exdisp.idl's IWebBrowserApp says: a new BSTR for a string, a number as
-/// it was put, the last value put, and VT_EMPTY for a name with none.
-/// Windows wasn't probed for GetProperty; before, the control dropped
+/// it was put, the last value put, a NULL BSTR as NULL, and VT_EMPTY
+/// for a name with none. Windows wasn't probed for GetProperty; before, the control dropped
 /// the value and GetProperty gave VT_EMPTY for every name.
 #[test]
 fn get_property_gives_what_put_property_stored() {
@@ -1713,6 +1713,8 @@ fn get_property_gives_what_put_property_stored() {
     const NAME_N: u32 = 0x920;
     const NAME_NONE: u32 = 0x940;
     const VALUE: u32 = 0x960;
+    const NAME_Z: u32 = 0x980;
+    const OUT_Z: u32 = 0x9E0;
     const OUT_S: u32 = 0x9A0;
     const OUT_N: u32 = 0x9B0;
     const OUT_NONE: u32 = 0x9C0;
@@ -1724,7 +1726,9 @@ fn get_property_gives_what_put_property_stored() {
     put(&mut d, NAME_NONE + 4, &wide("none"));
     put32(&mut d, VALUE, 2 * "hello".len() as u32);
     put(&mut d, VALUE + 4, &wide("hello"));
-    for out in [OUT_S, OUT_N, OUT_NONE, OUT_INVOKE] {
+    put32(&mut d, NAME_Z, 2);
+    put(&mut d, NAME_Z + 4, &wide("z"));
+    for out in [OUT_S, OUT_N, OUT_NONE, OUT_INVOKE, OUT_Z] {
         put32(&mut d, out, 0x0003); // VT_I4, which GetProperty replaces
         put32(&mut d, out + 8, 0xCCCC_CCCC);
     }
@@ -1746,7 +1750,10 @@ fn get_property_gives_what_put_property_stored() {
             let put_number = [Arg::At(NAME_N + 4), Arg::I(3), Arg::I(0), Arg::I(n), Arg::I(0)];
             c.com(a, l, BROWSER, PUT_PROPERTY, &put_number)?;
         }
-        for (name, out) in [(NAME_S, OUT_S), (NAME_N, OUT_N), (NAME_NONE, OUT_NONE)] {
+        let put_null = [Arg::At(NAME_Z + 4), Arg::I(8), Arg::I(0), Arg::I(0), Arg::I(0)];
+        c.com(a, l, BROWSER, PUT_PROPERTY, &put_null)?;
+        let gets = [(NAME_S, OUT_S), (NAME_N, OUT_N), (NAME_NONE, OUT_NONE), (NAME_Z, OUT_Z)];
+        for (name, out) in gets {
             c.com(a, l, BROWSER, GET_PROPERTY, &[Arg::At(name + 4), Arg::At(out)])?;
         }
         keep(a, l, 1)?;
@@ -1774,6 +1781,7 @@ fn get_property_gives_what_put_property_stored() {
     assert_eq!(peek(&cpu, copy - 4), 10, "its length");
     assert_eq!((vt(OUT_N), peek(&cpu, data + OUT_N + 8)), (3, 7), "the last I4");
     assert_eq!(vt(OUT_NONE), 0, "VT_EMPTY");
+    assert_eq!((vt(OUT_Z), peek(&cpu, data + OUT_Z + 8)), (8, 0), "a NULL BSTR");
     let invoked = (vt(OUT_INVOKE), peek(&cpu, data + OUT_INVOKE + 8));
     assert_eq!(invoked, (3, 7), "through Invoke");
 }
