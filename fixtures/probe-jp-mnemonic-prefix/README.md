@@ -29,7 +29,7 @@ python tools/guest_probe.py --kind windows --image IMAGE \
   `win32_locale=ja-JP` and `en-US`, on its built-in Windows 98 SE with
   the configuration `guest_probe.py` writes.
 - `results-rust-dos-branch-ja.txt`, `results-rust-dos-branch-en.txt`:
-  the change, 9dc39d90e, the same way.
+  the change, 7d920b2e6, the same way.
 
 ## Reading the log
 
