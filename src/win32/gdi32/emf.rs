@@ -661,34 +661,17 @@ impl Player {
     /// StretchDIBits with `args` (the DC, the destination, the source,
     /// the bits, the BITMAPINFO, the usage and the raster operation): a
     /// DIB's record. Windows 98 SE plays it, and leaves error 87 after it
-    /// on the screen and on a top-down DIB section, but none on a
-    /// bottom-up section or a bitmap of GDI's: after any BITBLT or
-    /// STRETCHBLT with a source (`blit`), and after a SETDIBITSTODEVICE
-    /// or STRETCHDIBITS whose bits it stretched, at 1.04, 1.5, twice and
-    /// half the size (fixtures/probe-enh-metafile). Printers weren't
-    /// probed, and leave none here.
+    /// where StretchDIBits does (`bitmap::stretch_report`): after any
+    /// BITBLT or STRETCHBLT with a source (`blit`), and after a
+    /// SETDIBITSTODEVICE or STRETCHDIBITS whose bits it stretched, at
+    /// 1.04, 1.5, twice and half the size (fixtures/probe-enh-metafile).
     fn dib_blit(&self, cpu: &mut Cpu, args: [u32; 13], blit: bool) -> Option<bool> {
-        let [_, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
-        let dc = gdi(cpu).dc(self.hdc)?;
-        let (kind, target) = (dc.kind, dc.attrs.bitmap);
-        let (x0, y0) = dc.to_device(x, y);
-        let (x1, y1) = dc.to_device(x.wrapping_add(w), y.wrapping_add(h));
-        let reports = match kind {
-            dc::DISPLAY | dc::WINDOW => true,
-            dc::MEMORY => gdi(cpu)
-                .bitmap(target)
-                .and_then(|b| b.dib.as_ref())
-                .is_some_and(|d| d.top_down),
-            _ => false,
-        };
-        // A size the mapping turns counts as stretched too ("STRETCHDIBITS
-        // under a mapping upside down").
-        let across = x1 as i64 - x0 as i64 != ws as i64;
-        let down = y1 as i64 - y0 as i64 != hs as i64;
+        gdi(cpu).dc(self.hdc)?;
+        let (reports, stretched) = bitmap::stretch_report(cpu, &args);
         // Whether it drew, not the rows StretchDIBits gives back, which
         // are none for a record of no height.
         let drawn = bitmap::stretch_dib_done(cpu, &args, false)?;
-        if drawn && reports && (blit || across || down) {
+        if drawn && reports && (blit || stretched) {
             set_error(cpu, ERROR_INVALID_PARAMETER);
         }
         Some(drawn)

@@ -1677,3 +1677,41 @@ fn stretch_di_bits_keeps_16_bits_of_its_destination() {
     assert_eq!(m.call("StretchDIBits", &args), 1);
     assert_eq!(m.shown().map(|(b, _)| b), Some([0, 10, 15, 19]));
 }
+
+/// A program's StretchDIBits drawn at another size on a top-down DIB
+/// section leaves error 87, and at its size none, as on Windows 98 SE
+/// ("StretchDIBits at x 10, 32 wide").
+#[test]
+fn stretch_di_bits_at_another_size_leaves_error_87() {
+    let mut m = Machine::new("stretch-87");
+    let bits = m.words(0x300, &[0x0201_0201]);
+    let mut info = vec![40, 4, 1, 8 << 16 | 1, 0, 0, 0, 0, 4, 0];
+    info.extend([0x00FF_FFFF, 0x00FF_0000, 0x0000_FF00, 0x0080_8080]);
+    let info = m.words(0x340, &info);
+    for (w, err) in [(32, 87), (2, 0)] {
+        crate::win32::gdi32::set_error(&mut m.cpu, 0);
+        let args = [m.hdc, 10, 10, w, 1, 0, 0, 2, 1, bits, info, 0, 0x00CC_0020];
+        assert_eq!(m.call("StretchDIBits", &args), 1);
+        assert_eq!(crate::win32::last_error(&mut m.cpu), err, "{w}");
+    }
+}
+
+/// A monochrome bitmap stretched into a DIB section is black and white,
+/// not the DC's text and background colors, which a blit at its size
+/// takes ("mono 1001 to 8" and "mono 1001 BitBlt").
+#[test]
+fn a_stretched_monochrome_bitmap_is_black_and_white_in_a_dib_section() {
+    let mut m = Machine::new("mono-colors");
+    let bits = m.words(0x300, &[0x90]);
+    let src = m.call("CreateBitmap", &[4, 1, 1, 1, bits]);
+    let from = m.call("CreateCompatibleDC", &[0]);
+    m.call("SelectObject", &[from, src]);
+    m.call("SetTextColor", &[m.hdc, 0x00_00FF]);
+    m.call("SetBkColor", &[m.hdc, 0x00_FF00]);
+    let args = [m.hdc, 10, 10, 4, 1, from, 0, 0, 0x00CC_0020];
+    assert_eq!(m.call("BitBlt", &args), 1);
+    assert_eq!([m.pixel(10, 10), m.pixel(11, 10)], [0x00_FF00, 0x00_00FF]);
+    let args = [m.hdc, 10, 12, 8, 1, from, 0, 0, 4, 1, 0x00CC_0020];
+    assert_eq!(m.call("StretchBlt", &args), 1);
+    assert_eq!([m.pixel(10, 12), m.pixel(12, 12)], [0xFF_FFFF, 0]);
+}

@@ -1286,10 +1286,14 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A program's values can be anything: they wrap, as the
     // coordinates after them do.
     let top = if info.top_down() {
-        src.height.wrapping_sub(ys.wrapping_sub(start as i32)).wrapping_sub(h)
+        src.height
+            .wrapping_sub(ys.wrapping_sub(start as i32))
+            .wrapping_sub(h)
     } else {
         // Scan line s is row (start + n - 1 - s) of `src`.
-        (start as i32).wrapping_add(src.height).wrapping_sub(ys.wrapping_add(h))
+        (start as i32)
+            .wrapping_add(src.height)
+            .wrapping_sub(ys.wrapping_add(h))
     };
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
     let source = Source {
@@ -1308,7 +1312,9 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // The scan lines it was asked for that the band and the DIB have:
     // what Windows 98 SE gives back for whole DIBs, parts and bands.
     let first = (ys as i64).max(start as i64);
-    let end = (ys as i64 + h as i64).min(start as i64 + lines as i64).min(height as i64);
+    let end = (ys as i64 + h as i64)
+        .min(start as i64 + lines as i64)
+        .min(height as i64);
     Some((end - first).max(0) as u32)
 }
 
@@ -1324,7 +1330,44 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for v in &mut args[1..5] {
         *v = *v as i16 as i32 as u32;
     }
-    stretch_dib(cpu, &args, false)
+    let (reports, stretched) = stretch_report(cpu, &args);
+    let done = stretch(cpu, &args, false)?;
+    // Drawn at another size, it leaves error 87 where Windows 98 SE does
+    // ("StretchDIBits at x 10, 32 wide").
+    if done.is_ok() && reports && stretched {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+    }
+    Some(match done {
+        Ok(()) => (args[8] as i32).unsigned_abs(),
+        Err(code) => code,
+    })
+}
+
+/// Of StretchDIBits' `args`: whether its DC is one that Windows 98 SE
+/// leaves error 87 on after a DIB drawn at another size, the screen and
+/// a top-down DIB section, not a bottom-up section or a bitmap of GDI's
+/// (fixtures/probe-enh-metafile; printers weren't probed and leave
+/// none), and whether the DIB is drawn at another size, one the mapping
+/// turns included ("STRETCHDIBITS under a mapping upside down").
+pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13]) -> (bool, bool) {
+    let [hdc, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
+    let Some(dc) = gdi(cpu).dc(hdc as u32) else {
+        return (false, false);
+    };
+    let (x0, y0) = dc.to_device(x, y);
+    let (x1, y1) = dc.to_device(x.wrapping_add(w), y.wrapping_add(h));
+    let (kind, target) = (dc.kind, dc.attrs.bitmap);
+    let reports = match kind {
+        super::dc::DISPLAY | super::dc::WINDOW => true,
+        super::dc::MEMORY => gdi(cpu)
+            .bitmap(target)
+            .and_then(|b| b.dib.as_ref())
+            .is_some_and(|d| d.top_down),
+        _ => false,
+    };
+    let across = x1 as i64 - x0 as i64 != ws as i64;
+    let down = y1 as i64 - y0 as i64 != hs as i64;
+    (reports, across || down)
 }
 
 /// StretchDIBits, with a DIB of more than 8 bits a pixel stretched and

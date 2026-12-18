@@ -1164,7 +1164,7 @@ fn an_rle_dib_leaves_the_pixels_it_skips() {
 fn a_stretched_rle_dib_leaves_the_pixels_it_skips() {
     let (mut cpu, mem, info, bits) = rle_case();
     let args = [mem, 10, 20, 8, 4, 0, 0, 4, 2, bits, info, 0, SRCCOPY];
-    assert_eq!(bitmap::stretch_di_bits(&mut cpu, &args), Some(2));
+    assert_eq!(bitmap::stretch_dib(&mut cpu, &args, false), Some(2));
     let top = vec![5; 8];
     let bottom = vec![9, 9, 9, 9, 5, 5, 9, 9];
     assert_eq!(

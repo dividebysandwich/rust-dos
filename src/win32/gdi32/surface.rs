@@ -460,6 +460,11 @@ impl Surface {
         Rect::new(0, 0, self.width, self.height)
     }
 
+    /// Whether it is a DIB section's pixels.
+    pub fn is_dib_section(&self) -> bool {
+        self.dib.is_some()
+    }
+
     /// The display driver's pixels rather than GDI's own: the screen, or
     /// a bitmap of GDI's in the screen's format, `depth` bits a pixel. A
     /// DIB, a DIB section and a monochrome bitmap aren't.

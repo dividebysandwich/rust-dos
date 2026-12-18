@@ -1552,9 +1552,10 @@ fn scale(p: i32, d0: i32, d1: i32, s0: i32, s1: i32) -> i32 {
 /// they go from and to (the probe's sweeps, fixtures/probe-enh-metafile
 /// `sweep_tests` and `sweep_targets`). Those into or from the screen or a
 /// bitmap of its format are the display driver's, an S3 ViRGE's in the
-/// probe (`Surface::drivers`). A monochrome bitmap, one of another depth
-/// and a printer's page go as DIBs, GDI's own pixels: they weren't
-/// probed.
+/// probe (`Surface::drivers`). A monochrome bitmap goes as a DIB into a
+/// DIB section ("mono 1001 to 2"), and between two of them `plain`; a
+/// bitmap of another depth and a printer's page go as DIBs, GDI's own
+/// pixels, unprobed.
 #[derive(Clone, Copy)]
 struct Picking {
     /// A stretch by one pixel repeats or leaves out the last: from a DIB
@@ -1612,9 +1613,14 @@ fn picks(
     let (n, m) = (s.abs(), d.abs());
     let at = |k: i64| (s0 as i64 + k * s.signum()) as i32;
     if how.plain && m < n {
-        let one = |i: i64| ((i as i128 * n as i128).div_euclid(m as i128)).clamp(0, n as i128 - 1) as i64;
+        let one =
+            |i: i64| ((i as i128 * n as i128).div_euclid(m as i128)).clamp(0, n as i128 - 1) as i64;
         let first = one(i);
-        let last = if how.merge { (one(i + 1) - 1).clamp(first, n - 1) } else { first };
+        let last = if how.merge {
+            (one(i + 1) - 1).clamp(first, n - 1)
+        } else {
+            first
+        };
         return (at(first), at(last));
     }
     let last = picked(i, n, m, down, how.ends);
@@ -1807,8 +1813,26 @@ pub fn blit_with(
     } else {
         Fill::Solid(0)
     };
-    let text = value_through(cpu, &ddc, &c.surface, ddc.attrs.text_color, map.as_ref());
-    let bk = value_through(cpu, &ddc, &c.surface, ddc.attrs.bk_color, map.as_ref());
+    // A monochrome bitmap stretched into a DIB section is black and
+    // white on Windows 98 SE, whatever the DC's text and background
+    // colors, which a blit at its size takes (fixtures/probe-enh-metafile,
+    // "mono 1001 to 2 in COLORONCOLOR", "mono 1001 to 8" and "mono 1001
+    // BitBlt"). Into other targets that wasn't probed.
+    let stretched = source.as_ref().is_some_and(|(_, (sx0, sy0, sx1, sy1))| {
+        sx1.wrapping_sub(*sx0) != x1.wrapping_sub(x0)
+            || sy1.wrapping_sub(*sy0) != y1.wrapping_sub(y0)
+    });
+    let black_and_white = how == Stretch::Gdi
+        && stretched
+        && c.surface.is_dib_section()
+        && source.as_ref().is_some_and(|(src, _)| src.surface.mono);
+    let (text_color, bk_color) = if black_and_white {
+        (0, 0xFF_FFFF)
+    } else {
+        (ddc.attrs.text_color, ddc.attrs.bk_color)
+    };
+    let text = value_through(cpu, &ddc, &c.surface, text_color, map.as_ref());
+    let bk = value_through(cpu, &ddc, &c.surface, bk_color, map.as_ref());
     // The source's colors on the screen (`DeviceMap::on_screen`). The
     // brush's go through the palette's entries above, as FillRect's do:
     // only DIBs and bitmaps of GDI's were measured going to the nearest
