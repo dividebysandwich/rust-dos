@@ -157,4 +157,57 @@ main WSAStartup(0202): ret 0 err 0
 8f enum: iErrorCode[0] 0
 8e events 0, a mutex: ret 0 err 6
 8e events 0, handle 0x1234: ret 0 err 6
+== 9 follow-ups
+9a enum after the first datagram: ret 0 events 00000001
+9a enum after the first datagram: iErrorCode[0] 0
+9a select read again: ret 0 err 0
+9a event: set
+9a enum: ret 0 events 00000001
+9a enum: iErrorCode[0] 0
+9b enum: ret 0 events 00000001
+9b enum: iErrorCode[0] 0
+9b async select read, a datagram queued that had its FD_READ: ret 0 err 0
+9b 0 messages
+9b enum after the async select: ret 0 events 00000000
+9c 1 messages
+9c event select write: ret 0 err 0
+9c event: set
+9c enum: ret 0 events 00000002
+9c enum: iErrorCode[1] 0
+9d 1 messages
+9d enum of an async-only socket: ret 0 events 00000001
+9d enum of an async-only socket: iErrorCode[0] 0
+9d recv, the queue empty, FD_READ recorded: ret 4 err 0
+9d enum after an async select with events: ret 0 events 00000000
+9f enum: ret 0 events 00000002
+9f enum: iErrorCode[1] 0
+9f async select write after events 0: 0 messages
+9g events 0, handle 0: ret 0 err 6
+9g after a datagram: not set
+9g enum: ret 0 events 00000000
+9g FIONBIO 0: ret 0 err 0
+9g events 0 with FD_READ recorded: ret 0 err 0
+9g enum after events 0: ret 0 events 00000000
+9h 1 messages
+9h enum: ret 0 events 00000001
+9h enum: iErrorCode[0] 0
+9h after a second datagram: 1 messages
+9i 1 messages
+9i async select, window 0, no events: ret -1 err 10022
+9i event select read: set
+9i enum: ret 0 events 00000001
+9i enum: iErrorCode[0] 0
+9j mask 40h: ret 0 err 0
+9j mask 80h: ret 0 err 0
+9j mask 100h: ret 0 err 0
+9j mask 200h: ret 0 err 0
+9k connect: ret 0 err 0
+9k event: not set
+9k enum: ret 0 events 00000000
+9l enum, NULL structure, FD_READ recorded: ret -1 err 10022
+9l event: set
+9l enum, handle 0x1234: ret 0 err 6
+9l events 00000001, event: set
+9l enum again: ret 0 events 00000000
+9m recv on an empty queue after events 0: ret -1 err 10035
 done

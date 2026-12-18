@@ -481,6 +481,178 @@ static void t8(void)
     CloseHandle(m);
 }
 
+/* ---- 9: follow-ups of the evidence pass ---- */
+
+static void t9(void)
+{
+    u_short pa, pb, pc, pd, pe, pf, pg, ph;
+    SOCKET a = bound(&pa), b = bound(&pb), c = bound(&pc), d = bound(&pd);
+    SOCKET f = bound(&pf), g = bound(&pg), h = bound(&ph), s = udp(), k;
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    HWND w = CreateWindowExA(0, "STATIC", "wsevsel9", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+    static const long bits[] = {0x40, 0x80, 0x100, 0x200};
+    u_long nb = 0;
+    int i;
+    char label[64];
+    struct sockaddr_in to;
+    WSANETWORKEVENTS n;
+
+    /* a: FD_READ again after events 0, for a datagram that came after
+       one that had its FD_READ. */
+    T(WSAEventSelect(a, e, FD_READ));
+    send_to(s, pa, 4);
+    Sleep(200);
+    show_enum("9a enum after the first datagram", a, e);
+    T(WSAEventSelect(a, e, 0));
+    send_to(s, pa, 5);
+    Sleep(200);
+    T(WSAEventSelect(a, e, FD_READ));
+    R("9a select read again");
+    P("9a event: %s", state(e, 0));
+    show_enum("9a enum", a, e);
+
+    /* b: what an async select after an event select posts, counted. */
+    T(WSAEventSelect(b, e, FD_READ));
+    send_to(s, pb, 4);
+    Sleep(200);
+    show_enum("9b enum", b, e);
+    T(WSAAsyncSelect(b, w, WM_USER + 6, FD_READ));
+    R("9b async select read, a datagram queued that had its FD_READ");
+    Sleep(200);
+    P("9b %d messages", pumped(w, WM_USER + 6));
+    show_enum("9b enum after the async select", b, e);
+
+    /* c: an event select for FD_WRITE after an async select posted it. */
+    T(WSAAsyncSelect(c, w, WM_USER + 7, FD_READ | FD_WRITE));
+    Sleep(200);
+    P("9c %d messages", pumped(w, WM_USER + 7));
+    T(WSAEventSelect(c, e, FD_WRITE));
+    R("9c event select write");
+    P("9c event: %s", state(e, 0));
+    show_enum("9c enum", c, e);
+
+    /* d: an async select's own notifications and the record; then an
+       async select with events after the record was emptied by recv. */
+    T(WSAAsyncSelect(d, w, WM_USER + 8, FD_READ));
+    send_to(s, pd, 4);
+    Sleep(200);
+    P("9d %d messages", pumped(w, WM_USER + 8));
+    show_enum("9d enum of an async-only socket", d, e);
+    recv1(d);
+    T(WSAEventSelect(d, e, FD_READ));
+    send_to(s, pd, 4);
+    Sleep(200);
+    recv1(d);
+    R("9d recv, the queue empty, FD_READ recorded");
+    T(WSAAsyncSelect(d, w, WM_USER + 8, FD_READ));
+    show_enum("9d enum after an async select with events", d, e);
+
+    /* f: FD_WRITE, events 0, then an async select of FD_WRITE. */
+    T(WSAEventSelect(f, e, FD_WRITE));
+    show_enum("9f enum", f, e);
+    T(WSAEventSelect(f, e, 0));
+    T(WSAAsyncSelect(f, w, WM_USER + 9, FD_WRITE));
+    Sleep(200);
+    P("9f async select write after events 0: %d messages", pumped(w, WM_USER + 9));
+
+    /* g: the cancel with handle 0, and events 0 and blocking. */
+    T(WSAEventSelect(g, e, FD_READ));
+    T(WSAEventSelect(g, 0, 0));
+    R("9g events 0, handle 0");
+    send_to(s, pg, 4);
+    Sleep(200);
+    P("9g after a datagram: %s", state(e, 0));
+    show_enum("9g enum", g, e);
+    T(ioctlsocket(g, FIONBIO, &nb));
+    R("9g FIONBIO 0");
+    recv1(g);
+    T(WSAEventSelect(g, e, FD_READ));
+    send_to(s, pg, 4);
+    Sleep(200);
+    T(WSAEventSelect(g, e, 0));
+    R("9g events 0 with FD_READ recorded");
+    show_enum("9g enum after events 0", g, e);
+    recv1(g);
+
+    /* h: an async-selected socket after the enum cleared its record. */
+    T(WSAAsyncSelect(h, w, WM_USER + 10, FD_READ));
+    send_to(s, ph, 4);
+    Sleep(200);
+    P("9h %d messages", pumped(w, WM_USER + 10));
+    show_enum("9h enum", h, e);
+    send_to(s, ph, 5);
+    Sleep(200);
+    P("9h after a second datagram: %d messages", pumped(w, WM_USER + 10));
+
+    /* i: the cancel of an async select with window 0, then an event
+       select of FD_READ for a datagram whose message was posted. */
+    k = bound(&pe);
+    T(WSAAsyncSelect(k, w, WM_USER + 11, FD_READ));
+    send_to(s, pe, 4);
+    Sleep(200);
+    P("9i %d messages", pumped(w, WM_USER + 11));
+    T(WSAAsyncSelect(k, 0, 0, 0));
+    R("9i async select, window 0, no events");
+    T(WSAEventSelect(k, e, FD_READ));
+    P("9i event select read: %s", state(e, 0));
+    show_enum("9i enum", k, e);
+    closesocket(k);
+
+    /* j: the bits 40h to 200h one at a time. */
+    k = udp();
+    for (i = 0; i < 4; i++) {
+        wsprintfA(label, "9j mask %lXh", bits[i]);
+        T(WSAEventSelect(k, e, bits[i]));
+        R(label);
+    }
+
+    /* k: FD_CONNECT and connect on a UDP socket. */
+    T(WSAEventSelect(k, e, FD_READ | FD_CONNECT));
+    ResetEvent(e);
+    to = sa(LOOP, pa);
+    T(connect(k, (struct sockaddr *)&to, sizeof to));
+    R("9k connect");
+    Sleep(200);
+    P("9k event: %s", state(e, 0));
+    show_enum("9k enum", k, e);
+    closesocket(k);
+
+    /* l: the enum's error paths and the record. */
+    k = bound(&pe);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, pe, 4);
+    Sleep(200);
+    T(WSAEnumNetworkEvents(k, e, 0));
+    R("9l enum, NULL structure, FD_READ recorded");
+    P("9l event: %s", state(e, 0));
+    memset(&n, 0xCC, sizeof n);
+    T(WSAEnumNetworkEvents(k, (HANDLE)0x1234, &n));
+    R("9l enum, handle 0x1234");
+    P("9l events %08X, event: %s", n.lNetworkEvents, state(e, 0));
+    show_enum("9l enum again", k, e);
+    closesocket(k);
+
+    /* m, last, as it may block: recv on an empty queue after events
+       0, on a socket only WSAEventSelect made nonblocking. */
+    k = bound(&pe);
+    T(WSAEventSelect(k, e, FD_READ));
+    T(WSAEventSelect(k, e, 0));
+    recv1(k);
+    R("9m recv on an empty queue after events 0");
+    closesocket(k);
+
+    closesocket(a);
+    closesocket(b);
+    closesocket(c);
+    closesocket(d);
+    closesocket(f);
+    closesocket(g);
+    closesocket(h);
+    closesocket(s);
+    DestroyWindow(w);
+    CloseHandle(e);
+}
+
 /* ---- running the sections ---- */
 
 typedef void (*section_t)(void);
@@ -537,6 +709,7 @@ void start(void)
     run("6 WSAAsyncSelect", t6, 20000);
     run("7 the event, and datagrams already queued", t7, 20000);
     run("8 switching, and events 0", t8, 20000);
+    run("9 follow-ups", t9, 30000);
     P("done");
     CloseHandle(logf);
     ExitProcess(0);
