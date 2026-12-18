@@ -1236,6 +1236,43 @@ static void list_new_top(int close_them)
 
 /* ---- DOM ---- */
 
+/* The body texts of the pages that the probes write. Only these are
+   logged as they are: a page's text that isn't one of them comes from
+   Windows (its error page), and the log keeps only its length and hash. */
+static const char *const g_our_texts[] = {"Plain body", "Space", "Byte80", "Byte8C",
+    "Byte9F", "ByteE9", "X", "OnlyE9", 0};
+
+static int is_our_text(BSTR s)
+{
+    int i, j, n = (int)SysStringLen(s);
+    for (i = 0; g_our_texts[i]; i++) {
+        const char *t = g_our_texts[i];
+        for (j = 0; j < n && t[j] && s[j] == (WCHAR)(unsigned char)t[j]; j++)
+            ;
+        if (j == n && !t[j])
+            return 1;
+    }
+    return 0;
+}
+
+/* A page's text: ours as it is, any other as its length in UTF-16 units
+   and the FNV-1a hash (32 bits) of those units, low byte first. */
+static void lb_page_text(LB *b, BSTR s)
+{
+    DWORD h = 2166136261u;
+    UINT i, n;
+    if (s == (BSTR)SENT_PTR || !s || is_our_text(s)) {
+        lb_bstr(b, s);
+        return;
+    }
+    n = SysStringLen(s);
+    for (i = 0; i < n; i++) {
+        h = (h ^ (s[i] & 0xFF)) * 16777619u;
+        h = (h ^ (s[i] >> 8)) * 16777619u;
+    }
+    lb_f(b, "text(%u units, fnv1a=%08lX)", n, (unsigned long)h);
+}
+
 static void log_document(const char *prefix)
 {
     IDispatch *d = (IDispatch *)SENT_PTR;
@@ -1270,7 +1307,7 @@ static void log_document(const char *prefix)
         lb_f(&b, "%s   body hr=0x%08lX %s innerText hr=0x%08lX ", prefix, (unsigned long)h3,
             body == NULL ? "NULL" : (body == (IHTMLElement *)SENT_PTR ? "unwritten" : "obj"),
             (unsigned long)h4);
-        lb_bstr(&b, txt);
+        lb_page_text(&b, txt);
         lb_end(&b);
         free_bstr(t);
         free_bstr(u);
@@ -1287,15 +1324,12 @@ static HWND g_seen[MAX_SEEN];
 static int g_seen_n;
 static volatile LONG g_finished;
 
+/* Counts a dialog's controls. Their texts are Windows' and stay out of
+   the log. */
 static BOOL CALLBACK wd_child_proc(HWND w, LPARAM l)
 {
-    LB *b = (LB *)l;
-    char cls[64], t[256];
-    cls[0] = t[0] = 0;
-    GetClassNameA(w, cls, sizeof(cls));
-    GetWindowTextA(w, t, sizeof(t));
-    if (t[0])
-        lb_f(b, " [%s \"%s\"]", cls, t);
+    (void)w;
+    (*(int *)l)++;
     return TRUE;
 }
 
@@ -1318,14 +1352,15 @@ static BOOL CALLBACK wd_top_proc(HWND w, LPARAM l)
     {
         LB b;
         DWORD pid = 0;
+        int controls = 0;
         char title[128];
         title[0] = 0;
         GetWindowTextA(w, title, sizeof(title));
         GetWindowThreadProcessId(w, &pid);
+        EnumChildWindows(w, wd_child_proc, (LPARAM)&controls);
         lb_init(&b);
-        lb_f(&b, "watchdog: dialog class=\"%s\" title=\"%s\" process=%s texts:", cls, title,
-            pid == GetCurrentProcessId() ? "probe" : "other");
-        EnumChildWindows(w, wd_child_proc, (LPARAM)&b);
+        lb_f(&b, "watchdog: dialog class=\"%s\" title=\"%s\" process=%s controls=%d", cls,
+            title, pid == GetCurrentProcessId() ? "probe" : "other", controls);
         lb_raw(&b, "; closing it", -1);
         lb_end(&b);
     }

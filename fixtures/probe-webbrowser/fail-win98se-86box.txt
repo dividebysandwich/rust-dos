@@ -97,15 +97,15 @@ E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "a b"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Ca b.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/a%20b.htm" Name hr=0x00000000 "a b"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 50 [1]vt=0x0003 10000
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Space"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Space"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Ca b.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/a%20b.htm" Name hr=0x00000000 "a b"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -142,15 +142,15 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "a b"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Ca b.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/a%20b.htm" Name hr=0x00000000 "a b"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Space"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Space"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005Ca b.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/a%20b.htm" Name hr=0x00000000 "a b"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -285,15 +285,15 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "\u0152"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0152.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/\u0152.htm" Name hr=0x00000000 "\u0152"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Byte8C"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Byte8C"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0152.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/\u0152.htm" Name hr=0x00000000 "\u0152"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -424,15 +424,15 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "\u0178"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0178.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/\u0178.htm" Name hr=0x00000000 "\u0178"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Byte9F"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Byte9F"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u0178.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/\u0178.htm" Name hr=0x00000000 "\u0178"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -473,15 +473,15 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "\u00E9"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u00E9.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBFAIL/%E9.htm" Name hr=0x00000000 "\u00E9"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "ByteE9"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "ByteE9"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBFAIL\u005C\u00E9.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/%E9.htm" Name hr=0x00000000 "\u00E9"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -650,7 +650,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005C
 9g get_Document hr=0x00000000 disp(other)
 9g   QI(IHTMLDocument2) hr=0x00000000
 9g   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm"
-9g   body hr=0x00000000 obj innerText hr=0x00000000 "The page cannot be displayed\u000D\u000AThe page you are looking for is currently unavailable. The Web site might be experiencing technical difficulties, or you may need to adjust your browser settings.\u000D\u000A\u000D\u000A\u000D\u000A\u000D\u000APlease try the following:\u000D\u000AClick the  Refresh button, or try again later.\u000D\u000A\u000D\u000AIf you typed the page address in the Address bar, make sure that it is spelled correctly.\u000D\u000A\u000D\u000ATo check your connection settings, click the Tools menu, and then click Internet Options. On the Connections tab, click Settings. The settings should match those provided by your local area network (LAN) administrator or Internet ...(1384 units)"
+9g   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 === 9h cp1252 escape %E9: Navigate "file:///C:/WBFAIL/E/%E9.htm"
 Navigate returned hr=0x00000000
 before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005CE\u005C\u00C3\u00A9.htm" Name hr=0x00000000 "Cannot find server"
@@ -746,16 +746,16 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "http://www.example.com/"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.example.com/"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.example.com/" Name hr=0x00000000 "http://www.example.com/"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(3 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/refresh.gif..."
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.example.com/"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.example.com/" Name hr=0x00000000 "http://www.example.com/"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- DocumentComplete(self) seen; settling
 -- pump end
@@ -764,7 +764,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.exa
 8a get_Document hr=0x00000000 disp(other)
 8a   QI(IHTMLDocument2) hr=0x00000000
 8a   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-8a   body hr=0x00000000 obj innerText hr=0x00000000 "The page cannot be displayed\u000D\u000AThe page you are looking for is currently unavailable. The Web site might be experiencing technical difficulties, or you may need to adjust your browser settings.\u000D\u000A\u000D\u000A\u000D\u000A\u000D\u000APlease try the following:\u000D\u000AClick the  Refresh button, or try again later.\u000D\u000A\u000D\u000AIf you typed the page address in the Address bar, make sure that it is spelled correctly.\u000D\u000A\u000D\u000ATo check your connection settings, click the Tools menu, and then click Internet Options. On the Connections tab, click Settings. The settings should match those provided by your local area network (LAN) administrator or Internet ...(1384 units)"
+8a   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 8 put_Offline(TRUE) hr=0x00000000, get -> -1
 === 8b http, Offline TRUE: Navigate "http://www.example.com/"
 Navigate returned hr=0x00000000
@@ -825,7 +825,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.exa
 8b get_Document hr=0x00000000 disp(other)
 8b   QI(IHTMLDocument2) hr=0x00000000
 8b   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-8b   body hr=0x00000000 obj innerText hr=0x00000000 "The page cannot be displayed\u000D\u000AThe page you are looking for is currently unavailable. The Web site might be experiencing technical difficulties, or you may need to adjust your browser settings.\u000D\u000A\u000D\u000A\u000D\u000A\u000D\u000APlease try the following:\u000D\u000AClick the  Refresh button, or try again later.\u000D\u000A\u000D\u000AIf you typed the page address in the Address bar, make sure that it is spelled correctly.\u000D\u000A\u000D\u000ATo check your connection settings, click the Tools menu, and then click Internet Options. On the Connections tab, click Settings. The settings should match those provided by your local area network (LAN) administrator or Internet ...(1384 units)"
+8b   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 8 put_Offline(FALSE) hr=0x00000000
 === 8c file that doesn't exist: Navigate "C:\u005CWBFAIL\u005Cnosuch.htm"
 Navigate returned hr=0x00000000
@@ -877,17 +877,17 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm"
   at event: RS hr=0x00000000 3 Busy hr=0x00000000 -1 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 "Cannot find server"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(3 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/refresh.gif..."
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 "Cannot find server"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1000000 [1]vt=0x0003 1000000
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -896,7 +896,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005C
 8c get_Document hr=0x00000000 disp(other)
 8c   QI(IHTMLDocument2) hr=0x00000000
 8c   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm"
-8c   body hr=0x00000000 obj innerText hr=0x00000000 "The page cannot be displayed\u000D\u000AThe page you are looking for is currently unavailable. The Web site might be experiencing technical difficulties, or you may need to adjust your browser settings.\u000D\u000A\u000D\u000A\u000D\u000A\u000D\u000APlease try the following:\u000D\u000AClick the  Refresh button, or try again later.\u000D\u000A\u000D\u000AIf you typed the page address in the Address bar, make sure that it is spelled correctly.\u000D\u000A\u000D\u000ATo check your connection settings, click the Tools menu, and then click Internet Options. On the Connections tab, click Settings. The settings should match those provided by your local area network (LAN) administrator or Internet ...(1384 units)"
+8c   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 === 8d GoHome
 GoHome returned hr=0x00000000
 before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 "Cannot find server"
@@ -956,7 +956,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn
 8d get_Document hr=0x00000000 disp(other)
 8d   QI(IHTMLDocument2) hr=0x00000000
 8d   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-8d   body hr=0x00000000 obj innerText hr=0x00000000 "The page cannot be displayed\u000D\u000AThe page you are looking for is currently unavailable. The Web site might be experiencing technical difficulties, or you may need to adjust your browser settings.\u000D\u000A\u000D\u000A\u000D\u000A\u000D\u000APlease try the following:\u000D\u000AClick the  Refresh button, or try again later.\u000D\u000A\u000D\u000AIf you typed the page address in the Address bar, make sure that it is spelled correctly.\u000D\u000A\u000D\u000ATo check your connection settings, click the Tools menu, and then click Internet Options. On the Connections tab, click Settings. The settings should match those provided by your local area network (LAN) administrator or Internet ...(1384 units)"
+8d   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 === 8e GoSearch
 GoSearch returned hr=0x00000000
 before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 "http://www.msn.com/"
@@ -998,16 +998,16 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "(3 items remaining) Downloading picture res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/refresh.gif..."
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Cannot find server"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" Name hr=0x00000000 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- DocumentComplete(self) seen; settling
 -- pump end
@@ -1016,5 +1016,5 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.mic
 8e get_Document hr=0x00000000 disp(other)
 8e   QI(IHTMLDocument2) hr=0x00000000
 8e   title hr=0x00000000 "Cannot find server" URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm"
-8e   body hr=0x00000000 obj innerText hr=0x00000000 "The page cannot be displayed\u000D\u000AThe page you are looking for is currently unavailable. The Web site might be experiencing technical difficulties, or you may need to adjust your browser settings.\u000D\u000A\u000D\u000A\u000D\u000A\u000D\u000APlease try the following:\u000D\u000AClick the  Refresh button, or try again later.\u000D\u000A\u000D\u000AIf you typed the page address in the Address bar, make sure that it is spelled correctly.\u000D\u000A\u000D\u000ATo check your connection settings, click the Tools menu, and then click Internet Options. On the Connections tab, click Settings. The settings should match those provided by your local area network (LAN) administrator or Internet ...(1384 units)"
+8e   body hr=0x00000000 obj innerText hr=0x00000000 text(1384 units, fnv1a=97AAB861)
 done

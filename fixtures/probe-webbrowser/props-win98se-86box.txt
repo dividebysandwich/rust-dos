@@ -135,9 +135,7 @@
 11 GetUserType(3) hr=0x00000000 "Microsoft Web Browser"
 11 bare IViewObject::Draw hr=0x80040007; 0 of 300 sampled pixels changed; pixel(5,5)=0xFF00FF pixel(100,75)=0xFF00FF
 11 persistence case s1, in a child process:
-watchdog: dialog class="#32770" title="Wbprops" process=other texts: [Button "&Close"] [Button "De&bug"] [Button "&Details>>"] [Static "This program has performed an illegal operation and will be shut down.
-
-If the problem persists, contact the program vendor."]; closing it
+watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
 11   s1: a control with no site, after InitNew
 11   s1 InitNew hr=0x00000000
 11   s1 second InitNew hr=0x00000000
@@ -145,8 +143,7 @@ If the problem persists, contact the program vendor."]; closing it
 11   s1 IsDirty hr=0x00000001
 11   s1 CreateStreamOnHGlobal hr=0x00000000; calling Save(fClearDirty=TRUE)
 11   s1 Save returned hr=0x00000000
-11   watchdog: dialog class="#32770" title="Wbprops" process=other texts: [Button "&Close"] [Button "De&bug"] [Button "&Details>>"] [Static "This program has performed an illegal operation and will be shut down.
-11   If the problem persists, contact the program vendor."]; closing it
+11   watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
 11   watchdog: deadline of 25000 ms passed; ending the run
 11   done
 11   child s1: wait=0 exit code=0x00000003 (0 when it ended normally)
@@ -156,8 +153,7 @@ If the problem persists, contact the program vendor."]; closing it
 11   s2 IsDirty hr=0x00000001
 11   s2 CreateStreamOnHGlobal hr=0x00000000; calling Save(fClearDirty=TRUE)
 11   s2 Save returned hr=0x00000000
-11   watchdog: dialog class="#32770" title="Wbprops" process=other texts: [Button "&Close"] [Button "De&bug"] [Button "&Details>>"] [Static "This program has performed an illegal operation and will be shut down.
-11   If the problem persists, contact the program vendor."]; closing it
+11   watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
 11   watchdog: deadline of 25000 ms passed; ending the run
 11   done
 11   child s2: wait=0 exit code=0x00000003 (0 when it ended normally)
@@ -170,8 +166,7 @@ If the problem persists, contact the program vendor."]; closing it
 11   s3 IsDirty hr=0x00000001
 11   s3 CreateStreamOnHGlobal hr=0x00000000; calling Save(fClearDirty=TRUE)
 11   s3 Save returned hr=0x00000000
-11   watchdog: dialog class="#32770" title="Wbprops" process=other texts: [Button "&Close"] [Button "De&bug"] [Button "&Details>>"] [Static "This program has performed an illegal operation and will be shut down.
-11   If the problem persists, contact the program vendor."]; closing it
+11   watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
 11   watchdog: deadline of 25000 ms passed; ending the run
 11   done
 11   child s3: wait=0 exit code=0x00000003 (0 when it ended normally)
@@ -181,8 +176,7 @@ If the problem persists, contact the program vendor."]; closing it
 11   DoVerb(INPLACEACTIVATE) hr=0x00000000
 11   s4: an activated control after a navigation
 11   === s4 navigation: Navigate "C:\u005CWBPROPS\u005Cplain.htm"
-11   watchdog: dialog class="#32770" title="Wbprops" process=other texts: [Button "&Close"] [Button "De&bug"] [Button "&Details>>"] [Static "This program has performed an illegal operation and will be shut down.
-11   If the problem persists, contact the program vendor."]; closing it
+11   watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
 11   Navigate returned hr=0x00000000
 11   before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000001 "" Name hr=0x00000001 ""
 11   -- pump
@@ -331,15 +325,15 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "plain"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBPROPS\u005Cplain.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBPROPS\u005Cplain.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end

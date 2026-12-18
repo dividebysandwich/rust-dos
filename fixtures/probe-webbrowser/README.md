@@ -10,13 +10,17 @@ The later probes share `wbcom.h`: a log written without the C runtime,
 an event sink that logs every argument of every event (each VARIANT's
 vt, followed through VT_BYREF, with VT_EMPTY, VT_NULL, a NULL BSTR and
 an empty one told apart), a host window and client site that log what
-the control asks of them, and a watchdog thread that logs and closes any
-dialog box and ends the run at a deadline. Out-parameters are preset to
-0xCCCCCCCC (0xCCCC for a VARIANT_BOOL or a VARIANT's vt), logged as
-`unwritten` when Windows left them. In the logs, `{sync}` marks a call
-made while the probe was inside a call to the control and `{msg}` one
-made while it dispatched a message. `disp(self)` is the control itself
-and `disp(other)` another object, such as a frame or the document.
+the control asks of them, and a watchdog thread that logs any dialog
+box's class, title and number of controls, closes it, and ends the run
+at a deadline. A page's text that the probe didn't write, such as that
+of Windows' error page, is logged as its length in UTF-16 units and the
+FNV-1a hash (32 bits) of those units, each low byte first.
+Out-parameters are preset to 0xCCCCCCCC (0xCCCC for a VARIANT_BOOL or a
+VARIANT's vt), logged as `unwritten` when Windows left them. In the
+logs, `{sync}` marks a call made while the probe was inside a call to
+the control and `{msg}` one made while it dispatched a message.
+`disp(self)` is the control itself and `disp(other)` another object,
+such as a frame or the document.
 
 - `wbev.c`, log `events-*.txt`: events of navigations. BeforeNavigate2's
   arguments for Navigate with its optional arguments VT_EMPTY, as
