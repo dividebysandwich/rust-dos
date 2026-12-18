@@ -2005,14 +2005,62 @@ class StateCache(Tools):
         self.cached("a")
         [entry] = self.cache.glob("*/host-*")
         self.assertEqual((entry / "copies" / "C" / "GAME.EXE").read_bytes(), b"game")
+        # Marked, to show which copy the run from the state has.
+        (entry / "copies" / "C" / "SAVED.DAT").write_bytes(b"saved")
         bodies = self.root / "bodies.txt"
         self.cached("b", bodies=str(bodies))
         [load] = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
-        copy = self.root / "work" / "run" / "state-copy-C"
+        # A strict-match load compares the folder it takes with the one
+        # mounted, so it names the run's own copy-C, which the run mounted.
+        copy = self.root / "work" / "run" / "copy-C"
         self.assertEqual(load["folders"], {"C": str(copy)})
         self.assertEqual(load["overlays"], {})
-        copied = self.root / "work" / "b" / "state-copy-C" / "GAME.EXE"
-        self.assertEqual(copied.read_bytes(), b"game")
+        copied = self.root / "work" / "b" / "copy-C"
+        self.assertEqual((copied / "SAVED.DAT").read_bytes(), b"saved")
+        self.assertEqual((copied / "GAME.EXE").read_bytes(), b"game")
+
+    def test_a_stop_with_a_key_held_down_before_it_is_refused(self):
+        down = {"type": "key", "key": "a", "action": "down"}
+        up = {"type": "key", "key": "a", "action": "up"}
+        self.plan["stops"][0]["input"] = [down]
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
+        self.refused("leaves key a held down", extra=extra)
+        button = {"type": "mouse", "action": "down", "button": "right"}
+        self.plan["stops"][0]["input"] = [button]
+        self.refused("leaves mouse right held down", extra=extra)
+        self.plan["stops"][0]["input"] = [down, up]
+        self.assertTrue(self.cached("a")["cache"]["made"])
+
+    def test_a_breakpoints_stop_is_refused_as_the_save(self):
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][1] = {"break": spot}
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
+        self.refused("a breakpoint's stop isn't one", extra=extra)
+
+    def test_a_load_that_cleared_something_starts_again_from_power_on(self):
+        self.cached("a")
+        again = self.cached("b", cleared={"held_keys": 1})
+        self.assertEqual(again["same"]["start"], "power-on")
+        self.assertIn("cleared what the run had set: ['held_keys']", again["cache"]["why"])
+
+    def test_a_wait_not_met_by_the_save_makes_no_state(self):
+        # The fake delivers a batch's input only once its waits are met,
+        # so a run can't reach this with its input delivered: save() is
+        # called as play() would call it.
+        wait = [{"type": "wait_text", "text": "x", "label": "late"}]
+        self.plan["stops"][0]["input"] = wait
+        cache = self.run.StateCache(self.cache, self.plan, "gl", 1, {}, {})
+        result = {"inputs": [{"stop": 0, "delivered_ns": 5}], "waits": []}
+        cache.save(None, None, result, {"ns": 1, "icount": 1})
+        self.assertIn("the wait 'late' wasn't met by the save", cache.why)
+        self.assertIsNone(cache.tmp)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_the_wrappers_refuse_a_cached_state(self):
+        sound_capture = load("sound_capture")
+        rand_override = load("civilization/rand_override")
+        self.assertEqual(sound_capture.play(["plan", "--state-at", "1"]), 20)
+        self.assertEqual(rand_override.main(["--mode", "original", "--state-at=1"]), 20)
 
     def test_a_wait_met_before_the_save_is_kept_for_a_stop_after_it(self):
         self.plan["stops"][0]["input"] = [{"type": "wait_text", "text": "x", "label": "menu"}]

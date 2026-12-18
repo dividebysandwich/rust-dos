@@ -240,9 +240,9 @@ where the variable was left out. The emulator doesn't report its workers,
 so they don't confirm it.
 
 --state-at N starts the run from a state saved at the plan's stop N,
-counted from 0 as result.json and compare.py count them: any stop but the
-last, of any kind. It comes from a cache of states (docs/test-resources.md,
-"Save states"). The cache is the folder CACHE, or the one the environment
+counted from 0 as result.json and compare.py count them: an "ms" or an
+"after" stop that isn't the last. It comes from a cache of states
+(docs/test-resources.md, "Save states"). The cache is the folder CACHE, or the one the environment
 variable RUST_DOS_STATE_CACHE names when --state-cache isn't given. It is
 outside any checkout, DIR and the --args. Without a cache, or with
 --no-state-cache, the run plays the plan from power-on. A check whose
@@ -255,12 +255,15 @@ the hashes and listing of the --args, the disc images' and the ROMs' paths
 environment (but for its folders, log and port), the stop's number, and
 the SDL libraries that the emulator loaded and, with toadforce_gl,
 /api/status's "display" (the GPU and its driver). A state that fits is
-loaded at the startup pause, with strict_match and check_files, onto new
-folders of the run: the overlay's copy goes in DIR/run/state-overlay-X,
-and a "copy" drive is copied again from the cache to
-DIR/run/state-copy-X. A load that is refused, or leaves a drive
-unchecked, ends that emulator, and the run starts again from power-on,
-with the state left as it is.
+loaded at the startup pause, with strict_match and check_files: the
+overlay's copy goes in a new folder, DIR/run/state-overlay-X, and the
+cache's copy of a "copy" drive replaces the run's DIR/run/copy-X, which
+the emulator mounted, before the load. A load that is refused, or
+leaves a drive unchecked, or whose "debugger_reset" says it cleared
+anything, ends that emulator, and the run starts again from power-on,
+with the state left as it is. A state can't be saved
+where the input before the stop leaves a key, a mouse button or a pad
+input held down: the run is refused.
 
 Where no state fits, the run plays from power-on and saves one at the
 stop, before its input, with strict_match and check_files, in a new
@@ -1475,12 +1478,18 @@ class StateCache:
     def load(self, server, run, result):
         """Load the state with the checks on, and take what the run had
         before it from its record. Returns the machine's status."""
-        body = load_body(self.entry, self.drives(), self.context, run)
+        try:
+            body = load_body(self.entry, self.drives(), self.context, run)
+        except OSError as error:
+            raise Unusable(f"the state's drives can't be copied: {error}") from None
         code, reply = server.state("load", body)
         if code != 200:
             raise Unusable(f"the load was refused: {code} {str(reply.get('error'))[:300]}")
         if reply.get("unchecked"):
             raise Unusable(f"the load left drives unchecked: {reply['unchecked']}")
+        cleared = cleared_by_load(reply)
+        if cleared:
+            raise Unusable(f"the load cleared what the run had set: {cleared}")
         status, ns, icount = server.now()
         if (ns, icount) != (self.record["ns"], self.record["icount"]):
             raise Unusable(f"the state is at {ns} ns, {icount}, not as recorded")
@@ -1507,16 +1516,25 @@ class StateCache:
         if pending:
             self.why = f"the wait {sorted(pending)[0]!r} wasn't met by the save"
             return
-        (self.folder / self.hash).mkdir(parents=True, exist_ok=True)
-        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="tmp-", dir=self.folder / self.hash))
+        try:
+            (self.folder / self.hash).mkdir(parents=True, exist_ok=True)
+            self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="tmp-", dir=self.folder / self.hash))
+        except OSError as error:
+            self.why = f"the cache can't be written: {error}"
+            return
         body = {"path": str(self.tmp / "scene.state"), "strict_match": True, "check_files": True}
         code, reply = server.state("save", body)
         if code != 200:
             self.why = f"the save failed: {code} {str(reply.get('error'))[:300]}"
             return
-        for letter, how in self.drives().items():
-            if how == "copy":
-                shutil.copytree(run / f"copy-{letter}", self.tmp / "copies" / letter)
+        try:
+            for letter, how in self.drives().items():
+                if how == "copy":
+                    shutil.copytree(run / f"copy-{letter}", self.tmp / "copies" / letter)
+        except OSError as error:
+            # keep() and the end of the run delete the folder.
+            self.why = f"the drives can't be copied into the cache: {error}"
+            return
         self.record |= {"ns": stop["ns"], "icount": stop["icount"]}
         # A stop after a wait: what a run from the state saves of it.
         fields = ("after", "target_ms")
@@ -1565,20 +1583,32 @@ class StateCache:
             return
         verify = self.tmp / "check"
         if verify.exists():
-            shutil.rmtree(verify)
+            remove(verify)
         write_json(self.tmp / "record.json", self.record)
         target = self.folder / self.hash / f"host-{self.host}"
-        try:
-            self.tmp.rename(target)
-        except OSError:
-            self.why = f"{target.name} was made by another run first"
-            return
+        # A virus scanner can hold the new files for a while, as in
+        # rename().
+        for attempt in range(20):
+            if target.exists():
+                self.why = f"{target.name} was made by another run first"
+                return
+            try:
+                self.tmp.rename(target)
+                break
+            except OSError as error:
+                if attempt == 19:
+                    raise
+                time.sleep(0.5)
         self.tmp, self.made = None, True
 
     def discard(self):
-        """Delete this run's unfinished state, if any."""
+        """Delete this run's unfinished state, if any. One that can't be
+        deleted is left, and `why` says so: no other run touches it."""
         if self.tmp is not None:
-            shutil.rmtree(self.tmp, ignore_errors=True)
+            try:
+                remove(self.tmp)
+            except Incomplete as error:
+                self.why = f"{self.why}; {error}" if self.why else str(error)
             self.tmp = None
 
     def summary(self):
@@ -1602,16 +1632,32 @@ def bytes_hash(data):
     return state.hexdigest()
 
 
+def cleared_by_load(reply):
+    """What a strict load's "debugger_reset" says it cleared: breakpoints,
+    queued input, held keys, a stop under way and the like. A run loads
+    at the startup pause, before it has set any, so anything here means
+    the machine isn't where the run thinks. Returns the names, or the
+    reply's value when it isn't the object that lists them."""
+    reset = reply.get("debugger_reset")
+    if not isinstance(reset, dict):
+        return [repr(reset)]
+    return sorted(name for name, value in reset.items() if value)
+
+
 def load_body(entry, drives, context, run):
     """The body of the load of the state in `entry` into the run in
     `run`: each plain folder drive's folder, a new folder of the run for
-    each overlay, and a new copy of each copied drive."""
+    each overlay, and each copied drive's folder, copy-X, which the run
+    mounted and which now gets the state's copy in place of its own. A
+    strict-match load compares the folder it takes with the one mounted,
+    so it has to be that one. No program has run yet to hold its files."""
     folders, overlays = dict(context["folders"]), {}
     for letter, how in drives.items():
         if how == "overlay":
             overlays[letter] = str(run / f"state-overlay-{letter}")
         else:
-            copy = run / f"state-copy-{letter}"
+            copy = run / f"copy-{letter}"
+            shutil.rmtree(copy)
             shutil.copytree(entry / "copies" / letter, copy)
             folders[letter] = str(copy)
     body = {"path": str(entry / "scene.state"), "strict_match": True, "check_files": True}
@@ -1901,6 +1947,11 @@ def state_cache(run_, work):
         0 <= at < len(plan["stops"]) - 1,
         f"--state-at {at} isn't the number of a stop of the plan before its last",
     )
+    # A breakpoint stops the machine within an emulated millisecond, and
+    # a save and load there isn't shown to give the run from power-on.
+    need("break" not in plan["stops"][at], f"--state-at {at}: a breakpoint's stop isn't one")
+    held = held_down(plan["stops"][:at])
+    need(not held, f"--state-at {at}: the input before it leaves {', '.join(held)} held down")
     folder = options.state_cache
     if folder is None and not options.no_state_cache:
         folder = os.environ.get(CACHE_ENV) or None
@@ -1945,6 +1996,33 @@ def state_cache(run_, work):
         if not isinstance(drive["arg"], list) and source.is_dir() and drive["how"] != "copy":
             folders[letter] = str(source)
     return StateCache(folder, plan, options.setup, at, key, {"folders": folders})
+
+
+def held_down(stops):
+    """What the input of `stops` presses and doesn't release: keys, mouse
+    buttons and pad inputs, as "key a", "mouse left" or "pad start". An
+    emulator that loads a state ignores the release of what it didn't
+    press itself, so a state can't be saved while one is down."""
+    down = []
+    for stop in stops:
+        for event in stop.get("input", ()):
+            if not isinstance(event, dict) or event.get("action") not in ("down", "up"):
+                continue
+            kind = event.get("type")
+            if kind == "key":
+                names = [f"key {event.get('key')}"]
+            elif kind == "mouse":
+                names = [f"mouse {event.get('button', 'left')}"]
+            elif kind == "pad":
+                names = [f"pad {name}" for name in event.get("inputs", ())]
+            else:
+                continue
+            for name in names:
+                if event["action"] == "down" and name not in down:
+                    down.append(name)
+                elif event["action"] == "up" and name in down:
+                    down.remove(name)
+    return down
 
 
 def command_for(exe, plan, setup, run):
@@ -2093,6 +2171,8 @@ def check_state(run_, cache):
         body = load_body(cache.tmp, cache.drives(), cache.context, run)
         code, reply = server.state("load", body)
         need(code == 200 and not reply.get("unchecked"), f"the load: {code} {reply}", Incomplete)
+        cleared = cleared_by_load(reply)
+        need(not cleared, f"the load cleared what was set: {cleared}", Incomplete)
         _, ns, icount = server.now()
         saved = (cache.record["ns"], cache.record["icount"])
         need((ns, icount) == saved, "not as saved", Incomplete)

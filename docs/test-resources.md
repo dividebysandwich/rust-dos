@@ -254,40 +254,46 @@ The runner's cache works like this (`--state-at`, `--state-cache` and
   from power-on, saves the state, and keeps it for later runs on that
   machine. Without a cache folder or a stop, or with
   `--no-state-cache`, it plays the plan.
-- **Saved at a stop of the plan:** the save is at one of the plan's own
-  stops, which every run of the plan makes, from power-on or from a
-  state. Deterministic mode guarantees the same run only with the same
-  stops. `--state-at` gives the stop's number, counted from 0 as
-  `result.json` and `compare.py` count them, and the stop can be of any
-  kind: `ms`, `break` or `after`. It can't be the last stop, because the
-  check of a new state (below) needs a later one. Every input sent
-  before it has to be delivered there, and every wait met. A run from
-  the state keeps what the stop counts from: for a stop after a wait,
-  the wait's time and the stop's `after` and `target_ms`, from the
-  record of the run that made the state. The save comes before the plan
-  sends that stop's input, which a run from the state then sends. No
-  input is queued there, and no key is held down: an emulator that loads
-  the state ignores the release of a key it didn't press itself, so the
-  key would stay down. The save uses `"strict_match"` and
-  `"check_files"`, and the runner copies the writable drives while the
-  machine is still paused there.
+- **Saved at a stop of the plan:** the save is at one of the plan's stops,
+  timed (`ms`) or after a wait (`after`), which every run of the plan
+  makes, from power-on or from a state. Deterministic mode guarantees the
+  same run only with the same stops. Both kinds qualify because the
+  emulator pauses for either at the boundary of an emulated millisecond,
+  the same pause point. `--state-at` names the stop by its number, counted
+  from 0 as `result.json` and `compare.py` count them. A plan that gains
+  or loses a stop gets new states, since the plan's hash is in the key. It
+  can't be the last stop, because the check of a new state (below) needs a
+  later one, which can be of any kind. A breakpoint's stop (`break`) isn't
+  a save point yet: a breakpoint stops the machine within a millisecond,
+  and no test shows that a save and load there give the run from power-on.
+  Every input sent before the stop has to be delivered there and every
+  wait met, or no state is made. A run from the state keeps what the stop
+  counts from: for a stop after a wait, the wait's time and the stop's
+  `after` and `target_ms`, from the record of the run that made the state.
+  The save comes before the plan sends that stop's input, which a run from
+  the state then sends. No input is queued there, and no key is held down:
+  an emulator that loads the state ignores the release of a key it didn't
+  press itself, so the key would stay down. The runner refuses a stop
+  where the input before it leaves a key, a mouse button or a pad input
+  down. The save uses `"strict_match"` and `"check_files"`, and the runner
+  copies the writable drives while the machine is still paused there.
 - **When one is reused:** only when all of these are the same as when the
   state was made: the emulator's program and the libraries it loads, the
   settings of the deterministic run that makes the state (its command
   line, and the environment variables that can change the run, such as
   `RUST_DOS_*` and `SDL_*`), the plan, the committed configuration, the
-  runner, the hashes of every other input, the stop of the save, and,
-  where OpenGL draws, the GPU and its driver. It also needs its unchanged
-  copy of each writable drive as it was at the save. What every run has of
-  its own doesn't count: its folders, log and port, and the run lock's
-  variables. Folder drives are compared by what they hold. Disc images are
-  compared by their paths too, because a load mounts them from the paths
-  in the state, and so are the ROMs' folders, which a strict-match load
-  compares. If anything differs, the runner makes a new state beside the
-  old one. If a state that fits is refused at the load, or the host can't
-  be checked, the runner plays the plan from power-on and makes none. It
-  never overwrites or deletes a state. Loading without an error doesn't
-  show that a state fits.
+  runner, the hashes of every other input, the stop of the save and its
+  emulated time, and, where OpenGL draws, the GPU and its driver. It also
+  needs its unchanged copy of each writable drive as it was at the save.
+  What every run has of its own doesn't count: its folders, log and port,
+  and the run lock's variables. Folder drives are compared by what they
+  hold. Disc images are compared by their paths too, because a load mounts
+  them from the paths in the state, and so are the ROMs' folders, which a
+  strict-match load compares. If anything differs, the runner makes a new
+  state beside the old one. If a state that fits is refused at the load,
+  or the host can't be checked, the runner plays the plan from power-on
+  and makes none. It never overwrites or deletes a state. Loading without
+  an error doesn't show that a state fits.
 - **Each build has its own:** a check that compares main with a branch
   never loads one build's state in the other. A state made by main can
   hold main's version of what the branch changes.
@@ -318,11 +324,14 @@ The runner's cache works like this (`--state-at`, `--state-cache` and
   run's for it, and the cache keeps the copy with the state. A writable
   drive mounted from a disk image can't be cached this way. Where the
   runner can't copy or check a writable drive, it plays the plan.
-- **Loaded with the checks on:** each load uses `"check_files"`, and in
-  a deterministic run `"strict_match"` too. If the load is refused, or
-  its reply has `unchecked`, the runner doesn't use the state, and
-  starts again with new copies of the installed files. "Checks that
-  can't be deterministic", below, has the load for those runs.
+- **Loaded with the checks on:** each load uses `"check_files"`, and in a
+  deterministic run `"strict_match"` too. If the load is refused, or its
+  reply has `unchecked`, or its `"debugger_reset"` says it cleared
+  anything (breakpoints, queued input, held keys, a stop under way: a run
+  loads at the startup pause, before it sets any), the runner doesn't use
+  the state, and starts again with new copies of the installed files.
+  "Checks that can't be deterministic", below, has the load for those
+  runs.
 - **Private:** the cache folder is outside the repository, the work
   folder and the arguments' folders, and is always given by the caller,
   by the option or the environment variable. No committed file names

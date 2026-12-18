@@ -326,7 +326,13 @@ class Fake(http.server.BaseHTTPRequestHandler):
         fake.ns, fake.icount, fake.loaded = saved["ns"], saved["icount"], True
         fake.locks = saved["locks"]
         fake.ns += faults.get("load_moves", 0)
-        reply = {"loaded": str(state), "header": {}, "debugger_reset": True}
+        # reset_after_load in src/debug/state.rs: what a strict load
+        # cleared.
+        cleared = {"breakpoints": 0, "watchpoints": 0, "overrides": 0, "break_on": []}
+        cleared |= {"run_to": False, "step": False, "pause_waits": 0, "run": False}
+        cleared |= {"input": 0, "held_keys": 0, "until_ms": False, "until_wait": False}
+        cleared |= faults.get("cleared", {})
+        reply = {"loaded": str(state), "header": {}, "debugger_reset": cleared}
         if faults.get("unchecked"):
             reply["unchecked"] = ["drive C: wasn't checked"]
         return self.answer(reply)
