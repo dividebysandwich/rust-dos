@@ -252,7 +252,7 @@ which Windows 95 doesn't leave after a stretch.
 - **Elliptic and round-rectangle regions** leave out their right and
   bottom edges, cut their coordinates to 16 bits and fail past limits
   that depend on their size, which the probe found by halving (the
-  "last ..., first failing" lines). The emulator's differ (#ISSUE_ELLIPSE).
+  "last ..., first failing" lines). The emulator's differ (#4616).
 - **Offsets and scales:** `OffsetWindowOrgEx` and the viewport's wrap
   the origin to 16 bits. `ScaleWindowExtEx` and the viewport's keep 16
   bits of each factor (3 by 65540/2 is 6) and saturate as 16-bit
@@ -269,17 +269,20 @@ which Windows 95 doesn't leave after a stretch.
   none; the same goes for a `STRETCHDIBITS` record. Destinations
   stretched too far (over 16381 wide or 8190 high from these small
   sources) and some whose far edge passes 16 bits fail instead
-  (#ISSUE_STRETCH).
+  (#4617).
 - **A palette in the background:** with a window's foreground palette
   holding every free entry of the 256-colour system palette, a palette
   of 8 colours realized in the background maps PALETTEINDEX and
   PALETTERGB brushes and pens to the nearest colour the screen shows;
   `SetPixel` puts the entry its colour mapped to, which shows the other
   palette's colour. `RealizePalette` returned 6, and 0 after
-  `UnrealizeObject` (#ISSUE_REALIZE).
+  `UnrealizeObject` (#4619). In a memory DC with a bitmap of the
+  screen's format and a palette of its own, `GetPixel` gives back that
+  palette's colours, where the emulator gives the colours the screen
+  shows for the entries it drew (#4621).
 - **A shape past 16 bits:** under a window origin of -32767 or a
   viewport origin of 32767 a square at 10,10 fills the whole surface
-  (#ISSUE_WRAP).
+  (#4618).
 
 ## Other desktops and the printer: EMFPRBD.EXE and EMFPRBP.EXE
 
@@ -302,10 +305,10 @@ on every target and the sweeps. The S3 ViRGE has no 32-bit mode
   8 (0 stays 0, 31 gives FF); `BitBlt` into a 24-bit DIB and
   `GetDIBits` give L * 8 with its low 3 bits all set when L is odd
   ("bitmap values"). The emulator's bitmaps keep 6 bits of green and
-  give back L * 8 + L / 4 (#ISSUE_DDB16).
+  give back L * 8 + L / 4 (#4615).
 - **`SetPixel` on the 8-bit desktop** puts the nearest of the 16 VGA
   colours into a bitmap, not the nearest of the 20 static ones: a grey
-  of 0x94 is 808080 where A4A0A0 is nearer (#ISSUE_SETPIXEL8).
+  of 0x94 is 808080 where A4A0A0 is nearer (#4624).
 - **`DrawDibDraw`** picks as it does in the first probe, into a bitmap
   and a bottom-up section alike. On the 8-bit desktop it dithers a
   24-bit DIB to the halftone palette, picking the source pixels the
@@ -328,14 +331,15 @@ cabinets, which aren't part of this folder, and prints to a file:
 leaves error 87 there. On the 8-bit desktop it plays a metafile that
 realizes its own palette into a window, a memory DC and the printer,
 and calls `RealizePalette` after `SelectPalette` in the foreground and
-the background (#ISSUE_REALIZE).
+the background (#4619).
 
 ## Skipper & Skito's own pages
 
 `EMFPLAY.EXE` (`emfplay.c`) plays each metafile in a folder on a white
 24-bit DIB at 100 dots per inch of its frame, logs what
 `PlayEnhMetaFile` returns, and plays it again record by record where
-`EnumEnhMetaFile` is there, listing the records that fail. Played on
+`EnumEnhMetaFile` is there, listing the records that fail (the
+emulator has no `EnumEnhMetaFile` yet, #4620). Played on
 the game's 70 metafiles (`PRINT\D\*.emf`) on Windows 98 SE in 86Box,
 all 70 returned 1 with no error and no record failed
 (`results-emfplay-win98se-86box.txt`, which holds the files' names and
@@ -355,7 +359,7 @@ answer to go by:
   line where Windows 98 SE has 8), and the pixels it fills are within
   2% of Windows' in half the cases, its box the same in 64 of 94, but a
   slanted line 1 wide fills 90 pixels against 60, and a 10 wide line
-  from 10,10 to 60,60 823 against 764 (#ISSUE_WIDEN);
+  from 10,10 to 60,60 823 against 764 (#4622);
 - turned text (escapement), which the emulator draws level, and text
   stretched unevenly or made wider, about a pixel off (#4572);
 - the right edge of a rectangle under `MM_ANISOTROPIC` without extents
@@ -363,17 +367,17 @@ answer to go by:
 - the eight `StretchBlt` shrinks across between bitmaps of the screen's
   format, which the S3 ViRGE's display driver picks its own way, and
   the values its 16-bit bitmaps give back, the "gradient icon" line's
-  too (#ISSUE_DDB16, #ISSUE_CARDS);
+  too (#4615, #4626);
 - icons and bitmaps that `LoadImage`, `CopyImage` and `DrawIconEx` make
   at another size, which the emulator makes by dropping rows and
   columns where Windows 98 SE averages them (#4574);
 - elliptic and round-rectangle regions, and `OffsetRgn` of them
-  (#ISSUE_ELLIPSE), and a rectangle `OffsetRgn` wraps inside out,
-  which the emulator's region drops (#ISSUE_INSIDE_OUT);
+  (#4616), and a rectangle `OffsetRgn` wraps inside out,
+  which the emulator's region drops (#4623);
 - `StretchDIBits` to a destination stretched too far or past 16 bits,
   which Windows 98 SE refuses and the emulator draws, and the row a
-  mirrored shrink of 2 rows to 1 shows ("8 by 65535") (#ISSUE_STRETCH);
-- a square under a viewport origin of 32767 (#ISSUE_WRAP);
+  mirrored shrink of 2 rows to 1 shows ("8 by 65535") (#4617);
+- a square under a viewport origin of 32767 (#4618);
 - `IsClipboardFormatAvailable`'s TRUE, 142 on Windows 98 SE, and
   `SetRectRgn`'s, such as 1740, where the emulator gives 1: the
   Platform SDK promises only a value that isn't 0;
@@ -385,7 +389,7 @@ answer to go by:
 
 `EMFPRBD.EXE` matches on the 16- and 8-bit desktops but for the 16-bit
 bitmaps' values, `SetPixel`'s colours on the 8-bit desktop
-(#ISSUE_SETPIXEL8) and the eight `StretchBlt` shrinks. The emulator
+(#4624) and the eight `StretchBlt` shrinks. The emulator
 has no 24-bit desktop, and the S3 ViRGE no 32-bit one, so those passes
 don't compare. `EMFPRBP.EXE` runs on the emulator's own printer, which
 has no `AddPrinterDriverA` and prints in colour to a PDF rather than
@@ -393,7 +397,7 @@ to the file `StartDoc` names; on it the DIB calls and records leave
 the same errors as on Windows 98 SE's. Apart from that printer's caps
 and `EndPage`'s value (1237 there, 1 here, both success), it differs in
 `GetPixel` on the printer, which gives white where Windows 98 SE gives
-`CLR_INVALID` (#ISSUE_GETPIXEL_PRINTER), and in `RealizePalette`'s
-counts (#ISSUE_REALIZE).
+`CLR_INVALID` (#4625), and in `RealizePalette`'s
+counts (#4619).
 
 None of the game's metafiles has turned text.

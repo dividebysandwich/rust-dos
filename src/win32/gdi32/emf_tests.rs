@@ -1478,7 +1478,7 @@ fn a_stretch_dib_record_without_a_dib_draws_nothing() {
 /// A WIDENPATH record makes the path the outline of the pen's stroke,
 /// which FILLPATH fills: Windows 98 SE filled a 10 wide line from 10, 10
 /// to 60, 60 as 5,6-64,64 and 764 pixels ("WIDENPATH of a line,
-/// filled"); the emulator's fill 823 (#ISSUE_WIDEN).
+/// filled"); the emulator's fill 823 (#4622).
 #[test]
 fn a_widened_line_is_filled() {
     let mut m = Machine::new("widen");
@@ -1512,7 +1512,7 @@ fn a_widened_line_is_filled() {
 /// 98 SE's nib, as many pixels across as the pen less one and one more
 /// below the line than above ("WidenPath across, ExtCreatePen flat,
 /// mitred 10 wide" and "square, bevelled", "WidenPath across, CreatePen
-/// 9 wide"). Its pixels are 593 where Windows has 590 (#ISSUE_WIDEN).
+/// 9 wide"). Its pixels are 593 where Windows has 590 (#4622).
 #[test]
 fn widened_ends_are_the_pens() {
     let mut m = Machine::new("widen-ends");

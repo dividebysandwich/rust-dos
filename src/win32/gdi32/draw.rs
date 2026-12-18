@@ -2733,8 +2733,8 @@ pub fn flatten_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// (fixtures/probe-enh-metafile, "WIDENPATH of a line, filled": 764
 /// where these make 823), and its flat and square ends on a slanted
 /// line keep to whole points ("WidenPath slanted, ExtCreatePen flat":
-/// 600 where these make 690). The difference stays by the maintainer's
-/// decision in #4509 (#ISSUE_WIDEN).
+/// 600 where these make 690). #4509 leaves the difference to
+/// #4622.
 pub fn widen_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hdc = args[0];
     let Some(dc) = dc_of(cpu, hdc) else {
@@ -2785,7 +2785,7 @@ pub fn widen_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // inside the bands. Windows 98 SE's flat and square ends end where
     // these do ("WidenPath across, ExtCreatePen flat, mitred 10 wide"
     // and "square, bevelled"); its round ones and its joins put their
-    // points elsewhere (#ISSUE_WIDEN).
+    // points elsewhere (#4622).
     enum Shape {
         /// The nib's ellipse, by its center.
         Disc((f64, f64)),

@@ -234,8 +234,8 @@ impl Region {
     /// wrapping past 16 bits' ends (fixtures/probe-enh-metafile,
     /// "OffsetRgn by"). A rectangle that wraps inside out goes, where
     /// Windows 98 SE keeps a simple region whose box runs from 32757 to
-    /// -32759 ("OffsetRgn of -10,0-10,10 by 32767"), a difference kept by
-    /// the maintainer's decision in #4509 (#ISSUE_INSIDE_OUT). One with
+    /// -32759 ("OffsetRgn of -10,0-10,10 by 32767"), a difference #4509
+    /// leaves to #4623. One with
     /// a coordinate past 16 bits, which Windows
     /// 98 SE's regions can't hold and the emulator's region calls take,
     /// moves by the offset cut to 16 bits as `offset` moves it, so that
