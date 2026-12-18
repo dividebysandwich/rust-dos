@@ -133,7 +133,7 @@ static void terminate(const char *label, const char *program, char letter,
     PROCESS_INFORMATION pi;
     char line[MAX_PATH + 64], comspec[MAX_PATH];
     DWORD t1, r, e;
-    BOOL open = program[3] == 'T';
+    BOOL open = program[2] == 'T';
     put("case %s: TerminateProcess of %s%s as it runs\r\n", label, program,
         shell ? " through COMMAND.COM /C" : "");
     names(letter);
@@ -227,6 +227,32 @@ static void orphan(void)
     files();
 }
 
+/* AH: TerminateProcess of a Win32 process, a copy of this program that
+   ends at once with 5, once it has ended. */
+static void win32_ended(void)
+{
+    PROCESS_INFORMATION pi;
+    char line[MAX_PATH + 64], self[MAX_PATH];
+    DWORD r, e, code = 0xDEADBEEF;
+    put("case AH: TerminateProcess of a Win32 process once it has ended\r\n");
+    GetModuleFileNameA(0, self, sizeof self);
+    wsprintfA(line, "%s quit", self);
+    if (!start(line, &pi))
+        return;
+    WaitForSingleObject(pi.hProcess, 15000);
+    GetExitCodeProcess(pi.hProcess, &code);
+    put("  ended with %08lX\r\n", code);
+    SetLastError(0x5EED);
+    r = TerminateProcess(pi.hProcess, 0x12345);
+    e = GetLastError();
+    code = 0xDEADBEEF;
+    GetExitCodeProcess(pi.hProcess, &code);
+    put("  TerminateProcess(0x12345) gave %lu, last error %lu; exit code "
+        "%08lX\r\n", r, e, code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+}
+
 static void child(const char *p)
 {
     PROCESS_INFORMATION pi;
@@ -261,6 +287,8 @@ void start_(void)
     if (p[0] == 'c' && p[1] == 'h' && p[2] == 'i' && p[3] == 'l' &&
         p[4] == 'd' && p[5] == ' ')
         child(p + 6);
+    if (p[0] == 'q' && p[1] == 'u' && p[2] == 'i' && p[3] == 't')
+        ExitProcess(5);
     log = CreateFileA("C:\\DSP\\END.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0,
                       CREATE_ALWAYS, 0, 0);
     put("GetVersion %08lX\r\n", GetVersion());
@@ -271,6 +299,7 @@ void start_(void)
     terminate("AG", "DSPW.COM", 'G', TRUE);
     ended();
     orphan();
+    win32_ended();
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);

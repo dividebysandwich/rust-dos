@@ -1041,35 +1041,63 @@ pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
     true
 }
 
-/// End the DOS processes from `psp`, the DOS program's current one, up to
-/// the session's DOS process that started the program, as INT 21h AH=4Ch
-/// ends each with `code`: their DPMI clients and IPX sockets go, their
-/// files are closed and their memory freed, and the context EXEC kept for
-/// each goes. A PSP a program made itself leads to its parent by the
-/// PSP's 16h.
-fn end_processes(cpu: &mut Cpu, mut psp: u16, code: u8) {
+/// End the DOS processes of the DOS machine, the latest first, as INT 21h
+/// AH=4Ch ends each with `code` (`end_process`). They are the PSPs a
+/// program made itself (INT 21h AH=26h or 55h) on the way from `current`,
+/// DOS's current PSP, by their 16h to a process EXEC started, and then
+/// the processes EXEC started from the session's EXEC of the program on,
+/// whose contexts go with them. A current PSP that leads elsewhere, one a
+/// program made current with AH=50h, isn't the machine's and stays: the
+/// processes EXEC started end all the same.
+fn end_processes(cpu: &mut Cpu, current: u16, code: u8) {
     let session = cpu.bus.win32.psp;
-    for _ in 0..64 {
-        if psp == 0 || psp == session {
-            return;
-        }
-        cpu.current_psp = psp;
-        cpu.note_exit(code, false);
-        crate::dpmi::process_ended(cpu, psp);
-        if let Some(ipx) = &mut cpu.bus.net.ipx {
-            ipx.program_ended(psp);
-        }
-        crate::dos_files::close_all(&mut cpu.bus, psp);
-        crate::mcb::free_owned_by(&mut cpu.bus, psp);
-        let parent = match cpu.exec_context(psp) {
-            Some(at) => cpu.process_stack.remove(at).psp,
-            None => cpu.bus.guest_read_16(psp as u32 * 16 + 0x16),
-        };
+    let stack = &cpu.process_stack;
+    let first = stack
+        .iter()
+        .rposition(|c| c.psp == session)
+        .unwrap_or(stack.len());
+    let started: Vec<u16> = stack[first..].iter().map(|c| c.child).collect();
+    let mut made = Vec::new();
+    let mut psp = current;
+    while psp != 0 && psp != session && !started.contains(&psp) && made.len() < 64 {
+        made.push(psp);
+        let parent = cpu.bus.guest_read_16(psp as u32 * 16 + 0x16);
         if parent == psp {
-            return;
+            break;
         }
         psp = parent;
     }
+    if psp == session || started.contains(&psp) {
+        for psp in made {
+            end_process(cpu, psp, code);
+        }
+    }
+    let ended = cpu.process_stack.split_off(first);
+    for context in ended.into_iter().rev() {
+        if context.child != 0 {
+            end_process(cpu, context.child, code);
+        }
+        // What the parent's return puts back that isn't the Windows
+        // programs' own, as their registers, PSP and DTA are.
+        cpu.program = context.program;
+        cpu.code386 = context.code386;
+        cpu.heap_pointer = context.heap_pointer;
+    }
+}
+
+/// End the DOS process `psp` as INT 21h AH=4Ch does: its DPMI clients
+/// and IPX sockets go, its files are closed and its memory freed, and the
+/// COMMAND.COM it ran goes with its batch files.
+fn end_process(cpu: &mut Cpu, psp: u16, code: u8) {
+    cpu.current_psp = psp;
+    cpu.note_exit(code, false);
+    crate::dpmi::process_ended(cpu, psp);
+    if let Some(ipx) = &mut cpu.bus.net.ipx {
+        ipx.program_ended(psp);
+    }
+    crate::command_com::process_ended(cpu, psp);
+    crate::dos_files::close_all(&mut cpu.bus, psp);
+    crate::mcb::free_owned_by(&mut cpu.bus, psp);
 }
 
 /// The DOS program's process ends with `code`. Its thread's exit code is

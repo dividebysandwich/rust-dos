@@ -417,8 +417,13 @@ whether a window of the class `tty` (the DOS box's) is there, whether
 the second file appears within 4 s, and whether the third opens with
 no sharing. It ran as the others did, with `--put` of `dosend.exe`,
 `dsto.com` and `dspw.com`, `--run 'C:\DSP\DOSEND.EXE'` and `--log
-'C:\DSP\END.TXT'`, twice: `results-end-win98se-86box.txt` (without
-cases AE to AG) and `results-end2-win98se-86box.txt`.
+'C:\DSP\END.TXT'`, twice, with earlier builds of `dosend.c`:
+`results-end-win98se-86box.txt` without cases AE to AG and with other
+words in its log, and `results-end2-win98se-86box.txt` with the test of
+`DSTO.COM`'s name on its fourth letter, which is never T, so that it
+waited for the first file alone before the 200 ms pause. The third
+file was there all the same, as its 4 bytes show. `dosend.c` tests the
+third letter now.
 
 On Windows 98 SE:
 

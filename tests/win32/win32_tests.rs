@@ -7263,8 +7263,10 @@ fn a_batch_file_deletes_the_program_that_started_it() {
 /// TerminateProcess with 12345h and ends with a bit for each of: a wait
 /// of 0 ms signaled (bit 0), the exit code 12345h (bit 1), no B.TXT 2 s
 /// later (bit 2), C.TXT opened with no sharing (bit 3), and TRUE from
-/// TerminateProcess (bit 4). The batch file runs TO.COM in COMMAND.COM,
-/// which stops with it. Where TerminateProcess found only programs that
+/// TerminateProcess (bit 4); then a second batch file, TWO.BAT, runs and
+/// makes D.TXT (bit 5). The batch file TO.BAT runs TO.COM in COMMAND.COM,
+/// which stops with it, and TWO.BAT's COMMAND.COM, at the same place,
+/// starts afresh. Where TerminateProcess found only programs that
 /// wait to start, it gave FALSE and TO.COM ran to its end.
 #[test]
 fn terminateprocess_stops_a_dos_program_that_runs() {
@@ -7303,7 +7305,13 @@ fn terminateprocess_stops_a_dos_program_that_runs() {
         let mut data = line.as_bytes().to_vec();
         data.resize(0xD0, 0);
         data[0x40] = 68;
-        for name in ["C:\\A.TXT", "C:\\B.TXT", "C:\\C.TXT"] {
+        for name in [
+            "C:\\A.TXT",
+            "C:\\B.TXT",
+            "C:\\C.TXT",
+            "C:\\TWO.BAT",
+            "C:\\D.TXT",
+        ] {
             data.extend_from_slice(name.as_bytes());
             data.resize(data.len().next_multiple_of(0x10), 0);
         }
@@ -7348,7 +7356,10 @@ fn terminateprocess_stops_a_dos_program_that_runs() {
             a.shl(ecx, 2)?;
             a.or(edi, ecx)?;
             // GENERIC_READ | GENERIC_WRITE, no sharing, OPEN_EXISTING.
-            push_args(a, &[l.at(0xF0) as i32, 0xC000_0000u32 as i32, 0, 0, 3, 0x80, 0])?;
+            push_args(
+                a,
+                &[l.at(0xF0) as i32, 0xC000_0000u32 as i32, 0, 0, 3, 0x80, 0],
+            )?;
             a.call(f("CreateFileA"))?;
             a.xor(ecx, ecx)?;
             a.cmp(eax, -1)?;
@@ -7360,6 +7371,20 @@ fn terminateprocess_stops_a_dos_program_that_runs() {
             a.sete(cl)?;
             a.shl(ecx, 4)?;
             a.or(edi, ecx)?;
+            // A batch file started next runs from its start (bit 5).
+            let two = l.at(0x100) as i32;
+            push_args(a, &[0, two, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            a.push(-1)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.push(l.at(0x110) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.setne(cl)?;
+            a.shl(ecx, 5)?;
+            a.or(edi, ecx)?;
             a.push(edi)?;
             a.call(f("ExitProcess"))?;
             a.int3()
@@ -7368,6 +7393,7 @@ fn terminateprocess_stops_a_dos_program_that_runs() {
         fs::write(base.join("T.EXE"), parent).unwrap();
         fs::write(base.join("TO.COM"), &child).unwrap();
         fs::write(base.join("TO.BAT"), b"@C:\\TO.COM\r\n").unwrap();
+        fs::write(base.join("TWO.BAT"), b"@echo two>C:\\D.TXT\r\n").unwrap();
         let mut cpu = Cpu::new(base.clone());
         cpu.bus.win32.enabled = true;
         cpu.host_console = Some(HostConsole::default());
@@ -7375,7 +7401,7 @@ fn terminateprocess_stops_a_dos_program_that_runs() {
         cpu.load_shell();
         assert!(cpu.load_executable("T.EXE", None));
         assert!(run_to_exit(&mut cpu, 5000), "{test}: {}", printed(&cpu));
-        assert_eq!(cpu.errorlevel, 0x1F, "{test}: {:X}", cpu.errorlevel);
+        assert_eq!(cpu.errorlevel, 0x3F, "{test}: {:X}", cpu.errorlevel);
         assert!(!base.join("B.TXT").exists(), "{test}");
     }
 }
