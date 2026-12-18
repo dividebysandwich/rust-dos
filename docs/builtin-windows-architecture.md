@@ -977,8 +977,20 @@ To start it, the system calls DOS's EXEC in real mode from a few bytes
 in the ROM (`INT 21h`, then the trap of the return to the system),
 keeping the context it goes on in afterwards in a real-mode frame of its
 own kind (`Kind::Exec`).
-The program runs full screen, and the Windows programs wait: their
-threads don't switch while the system waits for real-mode code. When
+The program runs full screen, and it and the Windows threads take
+turns of 20 ms, as Windows 98 SE's scheduler gives them
+(`fixtures/probe-dos-child-suspended`, `dosturn.c`). At the end of the
+DOS program's turn, between two of its own instructions (not in the
+BIOS's code, a hardware interrupt's handler or a CD drive's wait), the
+system keeps its processor, mode included, the real-mode frames above
+its EXEC and its instance data, gives the Windows programs theirs and
+goes on from the EXEC frame's context as after an interrupt. At the end
+of their turn, or when none of their threads can run, the running
+thread's context or the idle loop's goes in the EXEC frame and the DOS
+program goes on. The DOS program keeps the screen in their turns: the
+desktop's, DirectDraw's and Glide's mode sets wait for its end, GDI
+draws into the desktop's video memory, which text and VGA modes leave
+alone, or into a copy of it while the program shows a VESA mode. When
 the program ends, DOS goes back after the INT 21h, the trap returns to
 the system, and the process and thread objects get its exit code and
 are signaled. What Windows 98 keeps apart for each DOS machine is put
