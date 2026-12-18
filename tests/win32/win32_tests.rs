@@ -9944,10 +9944,8 @@ fn a_program_uses_heaps_global_memory_and_mappings() {
 /// (`fixtures/probe-map-view`). A view at the bottom of an empty arena
 /// had nothing before it, so the read faulted and the installer of Fur
 /// Fighters stopped. FlushViewOfFile on the page before fails with
-/// ERROR_INVALID_ADDRESS, as on any address outside a view, and
-/// MapViewOfFileEx fails an address that isn't a multiple of 64 KB with
-/// ERROR_NOT_ENOUGH_MEMORY, even where the mapping lies (`mapv3.c`). A
-/// bit each in the exit code.
+/// ERROR_INVALID_ADDRESS, as on any address outside a view (`mapv3.c`).
+/// A bit each in the exit code.
 #[test]
 fn the_bytes_before_a_new_small_view_can_be_read() {
     const GENERIC_READ_WRITE: i32 = 0xC000_0000u32 as i32;
@@ -9964,7 +9962,6 @@ fn the_bytes_before_a_new_small_view_can_be_read() {
         "VirtualQuery",
         "FlushViewOfFile",
         "GetLastError",
-        "MapViewOfFileEx",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     // The file's name at 0, VirtualQuery's answer at 0x20.
@@ -10050,31 +10047,15 @@ fn the_bytes_before_a_new_small_view_can_be_read() {
             a.cmp(eax, 487)?;
             bit_if_equal(a, 5)?;
             a.set_label(&mut flushed)?;
-            // A third small mapping, viewed with MapViewOfFileEx where it
-            // lies, two pages after the first view.
-            push_args(a, &[-1, 0, PAGE_READWRITE, 0, 0x4A, 0])?;
-            a.call(f("CreateFileMappingA"))?;
-            a.lea(edx, dword_ptr(esi + 0x2000))?;
-            a.push(edx)?;
-            push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
-            a.push(eax)?;
-            a.call(f("MapViewOfFileEx"))?;
-            a.cmp(eax, 0)?;
-            let mut mapped = a.create_label();
-            a.jne(mapped)?;
-            a.call(f("GetLastError"))?;
-            a.cmp(eax, 8)?;
-            bit_if_equal(a, 6)?;
-            a.set_label(&mut mapped)?;
             a.mov(eax, ebx)?;
             a.ret()
         }),
     );
     assert_eq!(
         code,
-        0x7F,
-        "the checks that failed: {:07b} {}",
-        !code & 0x7F,
+        0x3F,
+        "the checks that failed: {:06b} {}",
+        !code & 0x3F,
         text
     );
 }

@@ -161,13 +161,15 @@ pub(super) fn programs_have(sections: &[Option<Section>]) -> bool {
 /// the lowest free place of the mappings' part of the arena, made with
 /// the first mapping, so that it lies below the programs' mappings. It
 /// stands for the system's own memory there. On Windows 98 SE the shared
-/// arena holds committed memory of the system's before any program maps
-/// a file, in every process, and it stays when processes end; views go
+/// arena holds committed memory of the system's that a program finds
+/// there before it maps a file, which a second process sees too; views go
 /// in the lowest place free, so a small view lies just after such memory
 /// and the bytes before it can be read (`fixtures/probe-map-view`,
 /// `mapv2.c` and `mapv3.c`). Windows Installer 1.2 reads the two bytes
-/// before its view of WININIT.INI when the file is empty. Its index in
-/// the list, or None when no page is left.
+/// before its view of WININIT.INI when the file is empty. How long that
+/// memory stays once its process ends isn't probed; this page stays for
+/// good, and a process sees it only once it maps a view (#4489). Its
+/// index in the list, or None when no page is left.
 fn system_section(cpu: &mut Cpu) -> Option<usize> {
     let win32 = &cpu.bus.win32;
     if let Some(i) = win32
@@ -524,12 +526,6 @@ fn map_view(
         Some(ERROR_INVALID_PARAMETER)
     } else if !offset.is_multiple_of(GRANULARITY) {
         Some(ERROR_MAPPED_ALIGNMENT)
-    } else if !at.is_multiple_of(GRANULARITY) {
-        // Microsoft's MapViewOfFileEx reference: the address is a
-        // multiple of the allocation granularity. Windows 98 SE fails one
-        // that isn't with ERROR_NOT_ENOUGH_MEMORY, also where the mapping
-        // lies (`mapv3.c`).
-        Some(ERROR_NOT_ENOUGH_MEMORY)
     } else if at != 0 && at != section.base + offset {
         Some(ERROR_INVALID_ADDRESS)
     } else {

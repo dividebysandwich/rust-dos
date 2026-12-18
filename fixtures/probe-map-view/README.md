@@ -156,10 +156,15 @@ What Windows 98 SE does:
   it makes any mapping. The two calls to CreateFileMappingA add
   nothing; the view adds only its own page. The second process's first
   view goes to 825D5000, freed by then, after a committed page of
-  another of the system's allocations (825CE000), and that page is
-  still there once the process has exited. So the arena holds the
-  system's memory, shared by every process, and a view goes after it
-  in the lowest free place: no page comes with a mapping.
+  another of the system's allocations (825CE000), which was there
+  before the probe started and is still there once the second process
+  has exited. The second process's walk at its start, before it maps
+  anything, has 825DA000 in it too. So the arena holds the system's
+  memory, which every process sees, and a view goes after it in the
+  lowest free place: no page comes with a mapping. How long 825DA000
+  stays once the probe's process ends isn't probed, and 825D5000 and
+  the allocation at 82828000 had gone by the time the second process
+  started.
 - **A view goes in the lowest place that fits, also when a smaller
   hole would.** With a two-page hole at 82859000 and a one-page hole at
   8285E000, a one-page view goes to 82859000.
@@ -172,23 +177,26 @@ What Windows 98 SE does:
   stays read/write whatever protection is asked. On an ordinary view
   it fails with ERROR_NOT_ENOUGH_MEMORY (8), as on a free arena
   address.
-- **MapViewOfFileEx at an address that isn't a multiple of 64 KB fails
-  with ERROR_NOT_ENOUGH_MEMORY**, even at the address where the mapping
-  would go.
+- **MapViewOfFileEx at 825DC000, a page that a view had just left, of a
+  mapping not viewed yet, fails with ERROR_NOT_ENOUGH_MEMORY.** That
+  doesn't show why: the address isn't a multiple of 64 KB, and the
+  mapping had no place yet. The branch leaves MapViewOfFileEx as main
+  has it (#4508).
 - **UnmapViewOfFile on the system's page fails with
   ERROR_INVALID_ADDRESS,** and the page stays.
 
 The branch stands for the system's memory with one committed page, made
 in the lowest free place of its arena with the first mapping, shared by
-every process that maps a view and kept for good, so the first small
+every process that maps a view and kept for good (the second process
+sees it only once it maps a view, #4489), so the first small
 view has readable bytes before it. Later views go right after it, as
 on Windows 98 SE, but the built-in Windows has none of the system's
 other allocations, so the bytes before a later view are readable only
 where another view or that page lies before it: before a 0x20000-byte
 view the branch has a readable page where Windows 98 SE had the
 system's reserved pages. The branch answers FlushViewOfFile,
-UnmapViewOfFile, MapViewOfFileEx and VirtualAlloc(MEM_COMMIT) on the
-system's page as Windows 98 SE does. VirtualAlloc(MEM_COMMIT) on an
+UnmapViewOfFile and VirtualAlloc(MEM_COMMIT) on the system's page as
+Windows 98 SE does. VirtualAlloc(MEM_COMMIT) on an
 ordinary view, on a free address and on a committed private page with
 another protection keeps main's answers (#4504), and so does
 CreateFileMappingA with a bad file handle (#4505). The second process
