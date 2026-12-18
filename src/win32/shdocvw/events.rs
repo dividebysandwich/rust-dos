@@ -92,6 +92,17 @@ pub(super) const RELOAD: u32 = 26;
 pub(super) const PENDING: u32 = 27;
 /// The control's window gets the focus.
 pub(super) const FOCUS: u32 = 28;
+/// The rest comes `a` milliseconds later, from a timer.
+pub(super) const LATER: u32 = 29;
+
+/// The id of the timer that `LATER` sets on the control's window.
+pub(super) const EVENTS_TIMER_ID: u32 = 0x5742_0002;
+
+/// How long the last ProgressChange of a page read from a file waits. In
+/// every such navigation of the logs it comes after the probes' 20 ms
+/// pump that follows DocumentComplete, and before the 500 ms that the
+/// probes wait for more: 100 ms is a value between the two.
+const LAST_PROGRESS_MS: i32 = 100;
 
 /// The events' object: the control, or one of its frames.
 pub(super) const SELF: i32 = 0;
@@ -135,6 +146,14 @@ fn progress(a: i32, b: i32) -> Ev {
         kind: PROGRESS,
         a,
         b,
+        ..Ev::default()
+    }
+}
+
+fn later(ms: i32) -> Ev {
+    Ev {
+        kind: LATER,
+        a: ms,
         ..Ev::default()
     }
 }
@@ -271,6 +290,7 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
         v.push(ev(CHANGED));
         v.push(done(DOC_DONE, &t.event_url, SELF));
         v.push(progress(10000, 10000));
+        v.push(later(LAST_PROGRESS_MS));
         v.push(progress(0, 0));
         return v;
     }
@@ -322,6 +342,7 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
     for _ in 0..t.frames.len() + 1 {
         v.push(command(-1));
     }
+    v.push(later(LAST_PROGRESS_MS));
     v.push(progress(0, 0));
     v
 }
@@ -337,15 +358,23 @@ fn status_url_of(event_url: &str) -> String {
 
 /// A network address, which can't be reached: the error page shows, and
 /// the address stays the control's (8a with Offline FALSE, 8b with TRUE,
-/// in `fail-win98se-86box.txt`).
-pub(super) fn network_plan(url: &str, host: &str, online: bool, first: bool) -> Vec<Ev> {
+/// in `fail-win98se-86box.txt`). `detect` is the process's first
+/// address looked up online: only 8a says "Detecting proxy settings...",
+/// and GoHome and GoSearch (8d, 8e), online after it, don't.
+pub(super) fn network_plan(
+    url: &str,
+    host: &str,
+    online: bool,
+    detect: bool,
+    first: bool,
+) -> Vec<Ev> {
     let finding = format!("Finding site: {host}");
     let mut v = head(first);
     v.push(text(PROPERTY, C1));
     v.push(before(url, "", SELF));
     v.push(ev(DL_BEGIN));
     pair(&mut v);
-    if online {
+    if online && detect {
         v.push(command(-1));
         v.push(status(&finding));
         v.push(progress(100, 10000));
@@ -466,6 +495,8 @@ pub(super) fn missing_plan(
     pair(&mut v);
     v.push(command(-1));
     v.push(ev(COMMIT));
+    // READYSTATE_INTERACTIVE at NavigateComplete2 (8c).
+    v.push(state(3, true));
     v.push(text(TITLE, CANNOT_FIND));
     v.push(done(NAV_DONE, error_url, SELF));
     v.push(ev(CHANGED));
@@ -481,6 +512,7 @@ pub(super) fn missing_plan(
     v.push(done(DOC_DONE, error_url, SELF));
     v.push(progress(1_000_000, 1_000_000));
     v.push(command(-1));
+    v.push(later(LAST_PROGRESS_MS));
     v.push(progress(0, 0));
     v
 }
@@ -488,7 +520,12 @@ pub(super) fn missing_plan(
 /// GoBack and GoForward (1d's "first GoBack from C" and GoForward): the
 /// page is read again, without the download's events.
 pub(super) fn history_plan(t: &Target) -> Vec<Ev> {
-    let mut v = head(false);
+    // GoBack and GoForward send the Back and Forward states twice before
+    // they return, as they are before the move.
+    let mut v = vec![state(1, false), ev(CHANGED)];
+    pair(&mut v);
+    pair(&mut v);
+    v.push(ev(YIELD));
     v.push(text(PROPERTY, C1));
     v.push(before(&t.event_url, "", SELF));
     v.push(ev(DL_BEGIN));
@@ -720,6 +757,11 @@ pub(super) fn start(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
     if let Some(b) = browser(cpu, slot) {
         b.events = plan.into();
         b.event_gen = b.event_gen.wrapping_add(1).max(1);
+        // The last navigation's `LATER` timer would run these early.
+        let hwnd = b.hwnd;
+        if hwnd != 0 {
+            user32::message::kill_timer(cpu, &[hwnd, EVENTS_TIMER_ID]);
+        }
     }
     run(cpu, slot)
 }
@@ -766,12 +808,17 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
         };
         if e.kind >= YIELD {
             b.events.pop_front();
-            if e.kind == YIELD {
+            if e.kind == YIELD || e.kind == LATER {
                 let hwnd = b.hwnd;
                 if hwnd != 0 {
                     b.firing_gen = 0;
                     free_temps(cpu, t);
-                    user32::message::post_message(cpu, &[hwnd, WM_EVENTS, 0, 0]);
+                    if e.kind == YIELD {
+                        user32::message::post_message(cpu, &[hwnd, WM_EVENTS, 0, 0]);
+                    } else {
+                        let ms = e.a as u32;
+                        user32::message::set_timer(cpu, &[hwnd, EVENTS_TIMER_ID, ms, 0]);
+                    }
                     return Next::Done(S_OK);
                 }
                 continue;
@@ -1156,5 +1203,43 @@ mod tests {
         let nav = got.iter().position(|g| g.starts_with("252")).unwrap();
         assert_eq!(got[nav + 1], "PN");
         assert_eq!(got.iter().filter(|g| *g == "PN").count(), 5);
+    }
+
+    /// 1a and 1b: the last ProgressChange of a page read from a file
+    /// comes after the probe's 20 ms pump that follows DocumentComplete,
+    /// so from a timer, not with the events before it.
+    #[test]
+    fn the_last_progress_waits_for_a_timer() {
+        for first in [true, false] {
+            let plan = load_plan(&target(), first);
+            let n = plan.len();
+            assert_eq!(plan[n - 2].kind, LATER, "first={first}");
+            assert_eq!(shown(&plan[n - 1..]), ["108 0 0"]);
+        }
+    }
+
+    /// 1d: GoBack and GoForward send Back's and Forward's states twice
+    /// before they return.
+    #[test]
+    fn going_back_sends_the_command_states_at_once() {
+        let plan = history_plan(&target());
+        let yield_at = plan.iter().position(|e| e.kind == YIELD).unwrap();
+        assert_eq!(
+            shown(&plan[..yield_at]),
+            ["PN", "105 2", "105 1", "105 2", "105 1"]
+        );
+    }
+
+    /// 8a and 8d: "Detecting proxy settings..." comes only the first time
+    /// an address is looked up online.
+    #[test]
+    fn the_proxy_is_detected_once() {
+        let url = "http://www.msn.com/";
+        let has = |detect| {
+            shown(&network_plan(url, "www.msn.com", true, detect, false))
+                .contains(&"102 Detecting proxy settings...".to_string())
+        };
+        assert!(has(true));
+        assert!(!has(false));
     }
 }

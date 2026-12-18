@@ -288,11 +288,15 @@ pub static CLASSES: &[com::Class] = &[
 pub(super) struct State {
     browsers: Vec<Option<WebBrowser>>,
     class_registered: bool,
+    /// An address was looked up online, after "Detecting proxy
+    /// settings..." (`fail-win98se-86box.txt`, 8a).
+    proxy_detected: bool,
 }
 
 crate::state_fields!(State {
     browsers,
-    class_registered
+    class_registered,
+    proxy_detected
 });
 
 /// One WebBrowser ActiveX control instance.
@@ -366,7 +370,10 @@ struct WebBrowser {
     firing_gen: u32,
     /// Whether the control has started a navigation.
     navigated: bool,
-    /// The program's post data for the navigation under way.
+    /// The program's post data for the navigation under way. A
+    /// navigation that BeforeNavigate2 cancels keeps it, and the next one
+    /// without post data of its own sends it: Windows 98 SE does that
+    /// (1n, then 6a, in `events-win98se-86box.txt`).
     pending_post: Option<Vec<u8>>,
     /// navNoHistory: the new address takes the place of the current one
     /// in the history.
@@ -1532,6 +1539,9 @@ fn wb_stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let ready = if b.saved_html.is_some() { 4 } else { 0 };
         plan.push(events::state(ready, false));
         b.pending_page = None;
+    }
+    if let Some(b) = browser(cpu, slot) {
+        b.pending_post = None;
     }
     plan.extend(events::stop_plan());
     events::start(cpu, slot, plan)
@@ -3040,7 +3050,7 @@ fn navigate(cpu: &mut Cpu, slot: usize, raw_url: &str, nav: Nav) -> Option<u32> 
         b.pending_nav_push_history = nav.push;
         b.pending_nav_history_pos = nav.target;
         b.pending_nav_replace = nav.replace;
-        b.pending_post = nav.post.clone();
+        b.pending_post = nav.post.clone().or_else(|| b.pending_post.take());
         b.pending_page = None;
         let shown_url = b.saved_html.is_some().then(|| event_url(&b.url, cp));
         (first, b.offline, b.ready_state as i32, shown_url)
@@ -3062,7 +3072,8 @@ fn navigate(cpu: &mut Cpu, slot: usize, raw_url: &str, nav: Nav) -> Option<u32> 
         if let Some(b) = browser(cpu, slot) {
             b.pending_page = Some(Box::new(error_page()));
         }
-        events::network_plan(&ev, &host_of(&stored), !offline, first)
+        let detect = !offline && !std::mem::replace(&mut state(cpu).proxy_detected, true);
+        events::network_plan(&ev, &host_of(&stored), !offline, detect, first)
     } else {
         match fetch_page(cpu, new_doc) {
             Ok(page) => {
@@ -3113,7 +3124,20 @@ fn start_plan(cpu: &mut Cpu, slot: usize, plan: Vec<events::Ev>, nav: &Nav) -> O
             });
         }
     }
-    steps.extend(plan);
+    let jumps = plan.iter().any(|e| e.kind == events::JUMP);
+    for e in plan {
+        let done = e.kind == events::DOC_DONE;
+        steps.push(e);
+        if done && jumps && nav.hover.is_some() {
+            // 7b: a click on a link to a place in the page clears the
+            // status text after DocumentComplete, as the page has moved
+            // under the mouse and the link isn't under it any more.
+            steps.push(events::Ev {
+                kind: events::STATUS,
+                ..events::Ev::default()
+            });
+        }
+    }
     events::start(cpu, slot, steps)
 }
 
@@ -3156,7 +3180,6 @@ fn cancel_navigation(cpu: &mut Cpu, slot: usize) {
     plan.extend(events::cancelled_plan(shown.as_deref()));
     b.events = plan.into();
     b.pending_page = None;
-    b.pending_post = None;
     b.pending_nav_url.clear();
 }
 
@@ -4254,10 +4277,21 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_DESTROY => {
             user32::message::kill_timer(cpu, &[hwnd, REFRESH_TIMER_ID]);
+            user32::message::kill_timer(cpu, &[hwnd, events::EVENTS_TIMER_ID]);
             if let Some(slot) = browser_by_hwnd(cpu, hwnd)
                 && let Some(b) = browser(cpu, slot)
             {
                 b.hwnd = 0;
+            }
+            Some(0)
+        }
+        WM_TIMER if wp == events::EVENTS_TIMER_ID => {
+            user32::message::kill_timer(cpu, &[hwnd, events::EVENTS_TIMER_ID]);
+            let slot = browser_by_hwnd(cpu, hwnd)?;
+            let waiting = browser(cpu, slot)
+                .is_some_and(|b| !b.events.is_empty() && b.firing_gen != b.event_gen);
+            if waiting {
+                return events::run(cpu, slot);
             }
             Some(0)
         }
