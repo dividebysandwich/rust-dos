@@ -190,6 +190,10 @@ pub struct Session {
     /// (`realmode::host_stack`): the frame of that INT 21h, which DOS
     /// returns through when the program ends, is just below it.
     exec_sp: crate::savestate::Since<DOSVM_TURNS, u16>,
+    /// Whether `exec_sp` was moved below the registers DOS's EXEC saved,
+    /// which happens once, at the first of the Windows threads' turns:
+    /// their own calls' saves come after.
+    exec_saved: crate::savestate::Since<DOSVM_TURNS, bool>,
 }
 
 /// What of the machine a DOS program can change that Windows 98 keeps
@@ -402,10 +406,13 @@ pub const DOSVM_TURNS: u16 = 201;
 /// don't know; 100 ms gives the DOS program 83%, inside that range.
 const DOS_TURN: u64 = 100_000;
 /// How soon the DOS program's turn ends after a Windows thread's timed
-/// wait ends in it: a Sleep(10) beside a DOS program that never blocks
-/// took a median 19.9 ms on Windows 98 SE (case U), where a thread whose
-/// wait ends gets the processor back soon (`wait_ended`).
+/// wait ends in it (`wait_ended`), but not before `MIN_DOS_TURN` from its
+/// start, so a timer the DOS program set itself still ticks in it. Our
+/// choice: a Sleep(10) beside a DOS program that never blocks took a
+/// median 19.9 ms on Windows 98 SE (case U), and nothing yet shows how
+/// other waits fare (#4503).
 const WAKE_DELAY: u64 = 10_000;
+const MIN_DOS_TURN: u64 = 20_000;
 const WINDOWS_TURN: u64 = 20_000;
 
 /// How long after a moment at which a turn couldn't end (the DOS program
@@ -664,29 +671,39 @@ pub fn stack_below_exec(win32: &super::Win32) -> Option<u16> {
 }
 
 /// A Windows thread's timed wait ended in the DOS program's turn: the
-/// turn ends `WAKE_DELAY` later, if not before.
+/// turn ends `WAKE_DELAY` later, or `MIN_DOS_TURN` after it began, if not
+/// before.
 pub fn wait_ended(cpu: &mut Cpu, now: u64) {
     if !dos_turn(&cpu.bus.win32) {
         return;
     }
     let due = &mut *cpu.bus.win32.dosvm.turn_due;
-    if *due != 0 && *due > now + WAKE_DELAY {
-        *due = now + WAKE_DELAY;
+    if *due == 0 {
+        return;
+    }
+    // A turn not cut short yet began `DOS_TURN` before its end; one that
+    // was ends sooner than this anyway.
+    let end = (now + WAKE_DELAY).max((*due).saturating_sub(DOS_TURN) + MIN_DOS_TURN);
+    if end < *due {
+        *due = end;
         cpu.bus.reschedule_timers();
     }
 }
 
 /// INT 2Fh AX=1680h, release the time slice, from the DOS program that
-/// runs: its turn ends at the next instruction it can end at
-/// (`turn_over`). Whether a DOS program a Windows program started made
+/// runs: when a Windows thread can run, its turn ends at the next
+/// instruction it can end at (`turn_over`). Whether a DOS program a Windows program started made
 /// the call, for which the call is supported (AL=00h).
 pub fn release_turn(cpu: &mut Cpu) -> bool {
     if !dos_turn(&cpu.bus.win32) {
         return false;
     }
-    // With no Windows thread that can run, the turn would come straight
-    // back (`resume_idle`): the program goes on.
-    let ready = super::thread::any_ready(&cpu.bus.win32);
+    // With no Windows thread that can run, or whose timed wait has ended,
+    // the turn would come straight back (`resume_idle`): the program goes
+    // on. Our choice; how 98 SE treats the call isn't probed (#4218).
+    let now = cpu.bus.clock.now_micros();
+    let ready = super::thread::any_ready(&cpu.bus.win32)
+        || super::thread::wait_due(&cpu.bus.win32, 0).is_some_and(|d| d <= now);
     let dosvm = &mut *cpu.bus.win32.dosvm;
     if *dosvm.turn_due != 0 && ready {
         *dosvm.turn_due = cpu.bus.clock.now_micros();
@@ -770,12 +787,20 @@ fn to_windows(cpu: &mut Cpu) {
     // first: the system's real-mode calls start below that.
     let base = cpu.current_psp as u32 * 16;
     let saved = cpu.bus.guest_read_16(base + 0x2E);
+    let saved_ss = cpu.bus.guest_read_16(base + 0x30);
+    let (ss, _) = realmode::host_stack(cpu);
     if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
-        // Only a value a little below the EXEC's own stack is that one.
+        // Only a value a little below the EXEC's own stack, on the same
+        // stack, is that one.
         let below = (*session.exec_sp).wrapping_sub(saved.wrapping_add(8));
-        if cpu.current_psp != 0 && (1..0x200).contains(&below) {
+        if !*session.exec_saved
+            && cpu.current_psp != 0
+            && saved_ss == ss
+            && (1..0x200).contains(&below)
+        {
             *session.exec_sp = saved.wrapping_add(8);
         }
+        *session.exec_saved = true;
     }
     cpu.bus.set_a20(true);
     if cpu.state == crate::cpu::CpuState::Halted {
@@ -1651,6 +1676,7 @@ crate::state_fields!(Session {
     foreground_window,
     dta,
     exec_sp,
+    exec_saved,
 });
 crate::state_fields!(Machine {
     fpu,

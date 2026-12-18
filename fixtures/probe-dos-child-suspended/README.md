@@ -328,11 +328,12 @@ foreground window's class and title and the screen's mode from
 EnumDisplaySettings, once; that look is counted neither as a gap nor
 in a run. DSTB's full speed here is the most passes it made in one
 tick in case B, of the ticks with at most 1.5 times the median: a tick
-with more is one whose change came late and held two ticks' time. It
-is B's fastest tick, not a clean baseline: B's average tick was 6.41
-million passes, below T's and S's. The probe
-logs each case's passes per tick over that, and leaves the changes of
-the tick count by other than one out of the per-tick figures.
+with more is one whose change came late and held two ticks' time. The
+probe logs each case's passes per tick over that, and leaves the
+changes of the tick count by other than one out of the per-tick
+figures (min, median, max). The average passes a tick it logs for a
+case are over all its changes, odd ones included, so a case with odd
+changes reads lower there than its one-tick changes show.
 
 It ran as the others did, with `--put` of `dosturn.exe`, `dstb.com`
 and `dswt.com`, `--run 'C:\DSP\DOSTURN.EXE'` and `--log
@@ -356,10 +357,12 @@ On Windows 98 SE:
   9.43 million passes a tick in case B; in T, U and S the most in a
   tick is 9.61 million.
 - While the thread sleeps 10 ms at a time (case U), each Sleep(10)
-  takes 11 to 145 ms (median 19.9 ms), and DSTB makes 87% of its full
-  speed's passes a tick, with a median tick at full speed.
-- Even when the thread only waits (case B), DSTB makes 68% of its full
-  speed's passes a tick, with ticks as low as 1.7 million: something
+  takes 11 to 145 ms (median 19.9 ms), and DSTB's one-tick changes
+  average its full speed (87% over all its changes, with its +11).
+  No run shows how long a Sleep(10) takes with no DOS program.
+- When the thread only waits (case B), DSTB averages 8.27 million
+  passes over its one-tick changes (68% of full speed over all of
+  them, odd ones included), with ticks as low as 1.7 million: something
   else of Windows runs too.
 - The tick count the DOS program sees doesn't always go up by one: in
   B it changed by +9, -4, -2, +3, +5, +2, +2 and +3, and in U by -2
