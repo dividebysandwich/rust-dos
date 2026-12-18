@@ -2251,11 +2251,11 @@ fn a_direct3d_8_device_is_lost_after_a_dos_program() {
         DOS_DISPLAYED_AT_RETURN,
     ]
     .map(|at| peek(&cpu, data + at));
-    // The desktop's mode, then the device's, 640x480 at 16 bits.
-    let desktop = order[1];
+    // The desktop's mode, 640x480 at 8 bits, then the device's, 640x480
+    // at 16, as in `dosscr.c`'s logs (01E00280).
     assert_eq!(
         order,
-        [8, desktop, 16, 480 << 16 | 640],
+        [8, 480 << 16 | 640, 16, 480 << 16 | 640],
         "WM_DISPLAYCHANGE before WM_ACTIVATEAPP, each way"
     );
 }
@@ -2429,11 +2429,18 @@ fn directdraw_across_a_dos_program(test: &str, wait: bool) {
     assert_eq!(r[5], 1, "CreateProcessA");
     let deactivations = peek(&cpu, data + DOS_DEACTIVATIONS);
     assert_eq!(deactivations, 1, "WM_ACTIVATEAPP(FALSE): {r:X?}");
-    let left = peek(&cpu, data + DOS_DEPTH_AT_LEAVE);
-    if !wait {
-        // The desktop's mode comes before the deactivation.
-        assert_eq!(left, 8, "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(FALSE)");
-    }
+    // The desktop's mode, 640x480 at 8 bits, comes before the
+    // deactivation, as in `dosscr.c`'s logs (01E00280). A program that
+    // waits for the DOS program looks for messages only after it ended,
+    // and the last notice before its late deactivation is the device's
+    // mode, at 16 bits. No probe covers that case (the probe's README).
+    let left = [DOS_DEPTH_AT_LEAVE, DOS_DISPLAYED_AT_LEAVE].map(|at| peek(&cpu, data + at));
+    let depth = if wait { 16 } else { 8 };
+    assert_eq!(
+        left,
+        [depth, 480 << 16 | 640],
+        "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(FALSE)"
+    );
     if wait {
         assert_eq!(r[6], 0, "the wait for the DOS program: {r:X?}");
     } else {
