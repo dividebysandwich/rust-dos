@@ -130,7 +130,7 @@ impl std::ops::DerefMut for Device {
 
 /// The W32 save-state version from which a device has the projection
 /// that its table fog follows (`Drawn::fog_column`).
-pub const PROJECTION_SET_SAVED: u16 = 198;
+pub const PROJECTION_SET_SAVED: u16 = 199;
 
 /// What a device's draws are made from: its states, textures,
 /// transforms, lights and viewport, and the surfaces it draws into.

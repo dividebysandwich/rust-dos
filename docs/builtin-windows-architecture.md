@@ -963,10 +963,20 @@ real mode it keeps for the real-mode code it calls (`realmode.rs`). A
 DOS program starts there as that process's child. Its start is queued
 by the function that starts it, which returns to its caller as on
 Windows (33 from WinExec, handles of a process and a thread from
-CreateProcessA). When the service trap that called the function is
-done, the system calls DOS's EXEC in real mode from a few bytes in the
-ROM (`INT 21h`, then the trap of the return to the system), keeping the
-caller's context in a real-mode frame of its own kind (`Kind::Exec`).
+CreateProcessA). A Win16 task's program starts when the service trap
+that called the function is done. A Win32 program goes on, and its DOS
+program starts at the first of these:
+
+- no Windows thread can run: they all wait, sleep or have ended, and
+  none is held while a CD drive reads for it (`cd_speed`);
+- a second has passed (`START_DELAY`);
+- the session's last Windows program has ended. The session then ends
+  once the DOS program has.
+
+To start it, the system calls DOS's EXEC in real mode from a few bytes
+in the ROM (`INT 21h`, then the trap of the return to the system),
+keeping the context it goes on in afterwards in a real-mode frame of its
+own kind (`Kind::Exec`).
 The program runs full screen, and the Windows programs wait: their
 threads don't switch while the system waits for real-mode code. When
 the program ends, DOS goes back after the INT 21h, the trap returns to
@@ -975,11 +985,13 @@ are signaled. What Windows 98 keeps apart for each DOS machine is put
 back as it was before the program started: the vector table, DOS's
 current drive and directories, its memory strategy and upper memory
 link, the PICs' masks, the timer's rate, the mouse driver's event
-handler, and the calling thread's FPU and SSE registers. The desktop
-is painted again, and the caller goes on. A program that waits for the
-one it started (WaitForSingleObject, GetExitCodeProcess, GetModuleUsage
-of WinExec's 33, a loop looking for a file the program writes) finds it
-ended, and the files it wrote are on the same drives.
+handler, and the FPU and SSE registers of the thread that ran. The
+desktop is painted again, or the mode DirectDraw or Glide set is set
+again, with DirectDraw's surfaces lost, and the Windows programs go on.
+A Win32 program that waits for the one it started (WaitForSingleObject,
+GetExitCodeProcess, a loop looking for a file the program writes) first
+finds it running and then ended. A Win16 task (GetModuleUsage of
+WinExec's 33) finds it ended. The files it wrote are on the same drives.
 
 Before EXEC, the DOS process's memory block is cut down to what it uses
 (its PSP, its DOS stub and its stack), so the program gets the rest of

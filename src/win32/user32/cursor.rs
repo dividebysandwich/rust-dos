@@ -184,7 +184,8 @@ fn picture(cpu: &mut Cpu, ic: &Icon) -> Option<CursorImage> {
 pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i32, i32))> {
     let user = &win32.user;
     let input = &user.input;
-    let shows = win32.active() && user.desktop && super::input::display_cursor_count(win32) >= 0;
+    let count = super::input::display_cursor_count(win32);
+    let shows = has_screen(win32) && user.desktop && count >= 0;
     let since = now.saturating_sub(*input.cursor_since);
     (shows
         && input.cursor_handle != 0
@@ -203,17 +204,24 @@ pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i3
 pub fn hidden(win32: &crate::win32::Win32) -> bool {
     let on_screen = pointer_screen(win32).is_some() || win32.glide_open();
     let hides = super::input::display_cursor_count(win32) < 0 || win32.dinput.mouse_taken();
-    win32.active() && on_screen && hides
+    has_screen(win32) && on_screen && hides
 }
 
 /// The screen the host's pointer spans while the built-in Windows has
 /// the mouse, a Win32 program running with the desktop or a DirectDraw
 /// mode on the screen: Windows' screen (`screen_size`), which the
 /// mouse's range covers and in whose pixels programs get the cursor.
-/// None otherwise, for the DOS driver's virtual screen.
+/// None otherwise, for the DOS driver's virtual screen, also while a DOS
+/// program they started has the screen.
 pub fn pointer_screen(win32: &crate::win32::Win32) -> Option<(i32, i32)> {
     let shows = win32.user.desktop || win32.ddraw.display.mode.0 != 0;
-    (win32.active() && shows).then(|| screen_size(win32))
+    (has_screen(win32) && shows).then(|| screen_size(win32))
+}
+
+/// Whether the Windows programs have the screen: one runs, and no DOS
+/// program they started does, which has the screen to itself.
+fn has_screen(win32: &crate::win32::Win32) -> bool {
+    win32.active() && !crate::win32::dosvm::running(win32)
 }
 
 /// The size of the screen the cursor moves over, in its pixels:
@@ -283,5 +291,22 @@ mod tests {
         win32.ddraw.display.mode = (0, 0, 0);
         win32.glide.owner = 1;
         assert!(hidden(&win32), "Glide is on the screen");
+    }
+
+    /// A DOS program that a Windows program started has the screen and
+    /// the mouse: the DirectDraw or Glide mode that comes back after it
+    /// neither gives the pointer its size nor hides it.
+    #[test]
+    fn a_dos_program_has_the_pointer_to_itself() {
+        let mut win32 = crate::win32::Win32::default();
+        win32.processes.push(Default::default());
+        win32.user.input.set_cursor_count(0, -1);
+        win32.ddraw.display.mode = (800, 600, 16);
+        win32.glide.owner = 1;
+        assert_eq!(pointer_screen(&win32), Some((800, 600)));
+        assert!(hidden(&win32));
+        *win32.dosvm = crate::win32::dosvm::State::test_running();
+        assert_eq!(pointer_screen(&win32), None);
+        assert!(!hidden(&win32));
     }
 }

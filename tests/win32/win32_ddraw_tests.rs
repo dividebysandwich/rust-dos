@@ -6355,6 +6355,57 @@ fn display_bitmaps_take_the_mode_directdraw_set() {
     assert_ne!(r[19], 0, "and still goes into a memory DC");
 }
 
+/// A DOS program has the screen in text mode also when the program in a
+/// DirectDraw mode shows no window, so that no desktop is on the screen.
+/// It ran in the DirectDraw mode then, with its text nowhere to be seen.
+#[test]
+fn a_dos_program_has_the_text_screen_when_no_window_is_shown() {
+    const LINE: u32 = PIXELS;
+    const STARTUP: u32 = PIXELS + 0x10;
+    let mut d = data();
+    put(&mut d, LINE, b"C:\\D.COM\0");
+    put32(&mut d, STARTUP, 68);
+    let kernel32 = ("KERNEL32.DLL", &["CreateProcessA", "Sleep"][..]);
+    let (program, _) = program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, DIRECT_DRAW_CREATE, &create)?;
+        let level = [Arg::I(0), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let mut child = [Arg::I(0); 10];
+        child[1] = Arg::At(LINE);
+        child[8] = Arg::At(STARTUP);
+        child[9] = Arg::At(ENTRIES);
+        c.api(a, l, DIRECT_DRAW_CREATE_CLIPPER + 1, &child)?;
+        c.api(a, l, DIRECT_DRAW_CREATE_CLIPPER + 2, &[Arg::I(10)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("dos_child_no_window", program);
+    // It makes the file RUNS and stays there.
+    let mut child = vec![
+        0xB4, 0x3C, // mov ah,3Ch
+        0x31, 0xC9, // xor cx,cx
+        0xBA, 0x0B, 0x01, // mov dx,name
+        0xCD, 0x21, // int 21h
+        0xEB, 0xFE, // jmp $
+    ];
+    child.extend_from_slice(b"RUNS\0");
+    let base = PathBuf::from("target/test_win32_ddraw/dos_child_no_window");
+    fs::write(base.join("D.COM"), child).unwrap();
+    for _ in 0..400 {
+        if base.join("RUNS").exists() {
+            break;
+        }
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+    }
+    assert!(base.join("RUNS").exists(), "{}", printed(&cpu));
+    let text = rust_dos::video::VideoMode::Text80x25Color;
+    assert_eq!(cpu.bus.video_mode, text);
+}
+
 const IID_IDIRECTDRAW4: [u8; 16] = [
     0x9A, 0x50, 0x59, 0x9C, 0xBD, 0x39, 0xD1, 0x11, 0x8C, 0x4A, 0x00, 0xC0, 0x4F, 0xD9, 0x30, 0xC5,
 ];
