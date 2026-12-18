@@ -15,11 +15,10 @@ how easily the result can be checked.
   operate the emulator UI or inspect what appears on screen. Record
   the reproduction steps and observations for debugging. Apply the
   coding allowlist if the visual model also edits code.
-- Use a stronger reasoning model, such as ChatGPT Astra or Claude
-  Fable, for complex technical design, especially when decisions span
-  interacting subsystems or affect shared invariants. Switch to one
-  when an investigation stalls and progress requires deeper static
-  analysis or reverse engineering.
+- Use a top reasoning model, such as Claude Fable, ChatGPT Astra,
+  Carbon or Muse Wonder, for decisions and design ("Reviews and
+  decisions" below). Switch to one when an investigation stalls and
+  progress requires deeper static analysis or reverse engineering.
 
 Keep the task in its current session while it can make progress.
 When delegation helps, reuse a small pool of subagents and give each
@@ -29,13 +28,41 @@ lacks or the review rules call for independent context. When another
 model takes over the same investigation, pass along the open question,
 reproduction steps, evidence gathered and checks already run.
 
-Use a fast coding model, such as ChatGPT Sol, for reviews to limit
-token spend. Reserve ChatGPT Astra and Claude Fable for design and
-investigation work. Follow [the pull request rules](pull-requests.md),
+## Reviews and decisions
+
+A review and a decision are different work, and take different models.
+
+**A review** checks a change that already exists: whether it does what
+its description says, breaks nothing and follows the rules, against the
+code and the evidence. Run it on a coding model, such as ChatGPT Sol,
+Claude Opus or Claude Sonnet, never on a top reasoning model, to limit
+token spend. Follow [the pull request rules](pull-requests.md),
 including the review command's reasoning setting and the requirement
-for a fresh reviewer without authoring context. Name the models that
-wrote or reviewed the pull request, with their versions, by ID or by
-the name their tool shows.
+for a fresh reviewer without authoring context. The evidence pass in
+[real-behaviour.md](real-behaviour.md) is a review too.
+
+**A decision or a design** chooses what to build or how, where a wrong
+choice is costly to undo:
+
+- the design of a feature, a subsystem or a format;
+- a choice between approaches that touch shared invariants or several
+  subsystems;
+- whether a draft's design still fits after main has moved, or whether
+  to finish, rewrite or drop it;
+- the next step when an investigation stalls;
+- a call a coordinator would otherwise take to the maintainer.
+
+Give these to a top reasoning model: Claude Fable, ChatGPT Astra,
+Carbon or Muse Wonder. That is what those models are for, and using
+one for such a call needs no approval. Brief it with the question, the
+options, the evidence and the rules that apply, and ask for a
+recommendation with its reasons. The agent that needs the decision asks
+for it; a worker that hits one tells its coordinator, which asks. Put
+the outcome in the pull request or the issue, with the model that
+gave it.
+
+Name the models that wrote, reviewed or decided for the pull request,
+with their versions, by ID or by the name their tool shows.
 
 ## Briefing a probe subagent
 
