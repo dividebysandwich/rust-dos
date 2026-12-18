@@ -855,7 +855,7 @@ GoHome returned hr=0x00000000
 before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "res://C:\u005CWINDOWS\u005CSYSTEM\u005CSHDOCLC.DLL/dnserror.htm#file://C:\u005CWBFAIL\u005Cnosuch.htm" Name hr=0x00000000 text(21 units, fnv1a=8F711131)
 -- pump
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
-E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com/" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
@@ -888,9 +888,9 @@ E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(61 unit
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(-1)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(18 units, fnv1a=4B3F1F41)
-E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com"
-  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.msn.com" Name hr=0x00000000 text(18 units, fnv1a=4B3F1F41)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(19 units, fnv1a=84BA501E)
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com/"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 text(19 units, fnv1a=84BA501E)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(21 units, fnv1a=8F711131)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(79 units, fnv1a=BA040CB0)
@@ -898,18 +898,18 @@ E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 1000000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com"
-  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com" Name hr=0x00000000 text(18 units, fnv1a=4B3F1F41)
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.msn.com/"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 text(19 units, fnv1a=84BA501E)
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 583300 [1]vt=0x0003 1000000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- DocumentComplete(self) seen; settling
 -- pump end
-after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com" Name hr=0x00000000 text(18 units, fnv1a=4B3F1F41)
-8d LocationURL hr=0x00000000 "http://www.msn.com" units: 0068 0074 0074 0070 003A 002F 002F 0077 0077 0077 002E 006D 0073 006E 002E 0063 006F 006D
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 text(19 units, fnv1a=84BA501E)
+8d LocationURL hr=0x00000000 "http://www.msn.com/" units: 0068 0074 0074 0070 003A 002F 002F 0077 0077 0077 002E 006D 0073 006E 002E 0063 006F 006D 002F
 8d get_Document hr=0x80004001 disp(NULL)
 === 8e GoSearch
 GoSearch returned hr=0x00000000
-before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com" Name hr=0x00000000 text(18 units, fnv1a=4B3F1F41)
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.msn.com/" Name hr=0x00000000 text(19 units, fnv1a=84BA501E)
 -- pump
 E2 {msg} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
 E2 {msg} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
@@ -966,10 +966,10 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "http://www.mic
 8e get_Document hr=0x80004001 disp(NULL)
 8f before HKCU\...\Main "Start Page": type=1 text(18 units, fnv1a=4B3F1F41)
 8f before HKCU\...\Main "Search Page": type=1 text(59 units, fnv1a=589516C7)
-8f before HKLM\...\Main "Start Page": open error 2
-8f before HKLM\...\Main "Search Page": open error 2
-8f before HKLM\...\Main "Default_Page_URL": open error 2
-8f before HKLM\...\Main "Default_Search_URL": open error 2
+8f before HKLM\...\Main "Start Page": type=1 text(96 units, fnv1a=EB67B16D)
+8f before HKLM\...\Main "Search Page": type=1 text(59 units, fnv1a=589516C7)
+8f before HKLM\...\Main "Default_Page_URL": type=1 text(18 units, fnv1a=4B3F1F41)
+8f before HKLM\...\Main "Default_Search_URL": type=1 text(59 units, fnv1a=589516C7)
 set "Start Page" -> 0
 set "Search Page" -> 0
 === 8f GoHome
@@ -1068,10 +1068,10 @@ delete "Start Page" -> 0
 delete "Search Page" -> 0
 8g after deleting HKCU\...\Main "Start Page": query error 2
 8g after deleting HKCU\...\Main "Search Page": query error 2
-8g after deleting HKLM\...\Main "Start Page": open error 2
-8g after deleting HKLM\...\Main "Search Page": open error 2
-8g after deleting HKLM\...\Main "Default_Page_URL": open error 2
-8g after deleting HKLM\...\Main "Default_Search_URL": open error 2
+8g after deleting HKLM\...\Main "Start Page": type=1 text(96 units, fnv1a=EB67B16D)
+8g after deleting HKLM\...\Main "Search Page": type=1 text(59 units, fnv1a=589516C7)
+8g after deleting HKLM\...\Main "Default_Page_URL": type=1 text(18 units, fnv1a=4B3F1F41)
+8g after deleting HKLM\...\Main "Default_Search_URL": type=1 text(59 units, fnv1a=589516C7)
 === 8g GoHome
 GoHome returned hr=0x00000000
 before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBFAIL/search.htm" Name hr=0x00000000 "search"
@@ -1346,6 +1346,8 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 -- no DocumentComplete(self) within 15000 ms
 -- pump end
 after: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000000 "about:blank" Name hr=0x00000000 "about:blank"
