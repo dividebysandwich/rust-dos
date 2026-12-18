@@ -3666,14 +3666,13 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 }
 
 /// A second thread of the program in front activates a window that the
-/// main thread's window owns, and it comes to the foreground; its own
-/// unowned window, made visible, is active in its queue but stays
-/// behind. Windows 98 SE does both in fixtures/probe-thread-msgbox, where
-/// the unowned window is an overlapped one and not a popup. F1
-/// Championship Season 2000's setup opens its last message boxes so,
-/// and they waited for a click instead of Enter.
+/// main thread's window owns, and it comes to the foreground. Its own
+/// unowned window, made visible after that, comes to the foreground too.
+/// Windows 98 SE does both in fixtures/probe-thread-msgbox (`msgbox.c`
+/// and `created.c`). F1 Championship Season 2000's setup opens its last
+/// message boxes so, and they waited for a click instead of Enter.
 #[test]
-fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
+fn a_second_thread_takes_the_foreground_for_an_owned_window() {
     let names: &[&str] = &[
         "CreateWindowExA",
         "GetForegroundWindow",
@@ -3761,7 +3760,7 @@ fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
         // An unowned window of its own, made visible.
         create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
         a.mov(esi, eax)?;
-        check(a, "GetForegroundWindow", Some(MAIN), 0x08)?;
+        check(a, "GetForegroundWindow", None, 0x08)?;
         check(a, "GetActiveWindow", None, 0x10)?;
         a.mov(dword_ptr(l.at(RESULT)), ebx)?;
         a.mov(dword_ptr(l.at(DONE)), 1)?;
@@ -3792,7 +3791,7 @@ fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
     let (code, _) = run("second_thread_foreground", image);
     assert_eq!(
         code, 0x1F,
-        "bits: owned in front and active, main back, unowned behind and active"
+        "bits: owned in front and active, main back, unowned in front and active"
     );
 }
 

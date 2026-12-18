@@ -2301,28 +2301,6 @@ fn other_thread_in_front(cpu: &Cpu) -> bool {
         && queue_pid(cpu, foreground) == pid
 }
 
-/// Whether showing `hwnd`, an unowned top-level window of the running
-/// thread's queue, leaves it behind the foreground, active in its queue:
-/// on Windows 98 SE a second thread of the program in front shows its own
-/// unowned windows so, whether they are made visible or shown with
-/// ShowWindow, while a window that the foreground window owns comes in
-/// front (fixtures/probe-thread-msgbox). Owned windows that the
-/// foreground window doesn't own weren't probed, and keep main's rule.
-/// A newly started program's windows come in front all the same. So, as
-/// on main, does any window while the foreground queue has no active
-/// window and none on its way, which `may_take_foreground` lets any
-/// thread take; the probe didn't try that case.
-pub(super) fn shown_behind(cpu: &Cpu, hwnd: u32) -> bool {
-    let state = &cpu.bus.win32.user;
-    let foreground = state.input.foreground;
-    let in_front = state.foreground_window() != 0 || activation_pending(state, foreground);
-    state.window_queue(hwnd) == current_queue(cpu)
-        && state.window(hwnd).is_some_and(|w| w.owner == 0)
-        && other_thread_in_front(cpu)
-        && in_front
-        && launcher_foreground(cpu, hwnd) == 0
-}
-
 /// SetActiveWindow(hwnd): the window that was active. Only a window of
 /// the running thread's queue can be activated. A background queue
 /// stays behind unless the program has just started, no queue is in
