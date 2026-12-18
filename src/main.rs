@@ -430,6 +430,8 @@ fn main() -> Result<ExitCode, String> {
     // Keys pressed on the machine and not released yet: their scan codes
     // and whether they have the E0 prefix.
     let mut held: HashMap<Scancode, (u8, bool)> = HashMap::new();
+    // The keys the debug server's host keyboard holds (`/api/host/keys`).
+    let mut host_keys_held: Vec<Scancode> = Vec::new();
     // What the hotkeys did, over the picture, and whether the machine is
     // paused (Alt+Pause).
     let mut osd = Osd::new();
@@ -800,7 +802,14 @@ fn main() -> Result<ExitCode, String> {
         // the first frame of the program steering again would be armed
         // again as the frame ends.
         auto_capture.steering(cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns()));
-        for mut event in event_pump.poll_iter() {
+        // The debug server's host keyboard (`/api/host/keys`): its key
+        // events come before the host's, as if typed on its keyboard.
+        let mut host_key_events = Vec::new();
+        while let Some(request) = dbg.next_host_keys_request() {
+            let result = input::host_key_events(&request.held, &mut host_keys_held, display.window().id());
+            dbg.host_keys_done(request, result.map(|events| host_key_events.extend(events)));
+        }
+        for mut event in host_key_events.into_iter().chain(event_pump.poll_iter()) {
             // The sdl3 crate's Keycode is an enum of SDL's named keys, and
             // a key whose character has no name there (ü, ß, ù, ², a dead
             // key) comes with none. The key still goes to the machine by

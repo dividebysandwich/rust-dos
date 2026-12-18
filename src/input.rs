@@ -117,6 +117,71 @@ pub(crate) fn release_input(
     }
 }
 
+/// The debug server's host keyboard (`/api/host/keys`): the key events
+/// that take it from holding `held` to holding the keys named in `names`
+/// (SDL's scan code names), for the window's event loop to take as a
+/// player's. The keys let go come up first, then the others go down,
+/// each with the modifiers held after it.
+pub(crate) fn host_key_events(
+    names: &[String],
+    held: &mut Vec<Scancode>,
+    window_id: u32,
+) -> Result<Vec<sdl3::event::Event>, String> {
+    let mut wanted = Vec::new();
+    for name in names {
+        let scancode = Scancode::from_name(name).ok_or_else(|| format!("unknown key '{name}'"))?;
+        if !wanted.contains(&scancode) {
+            wanted.push(scancode);
+        }
+    }
+    let mods = |held: &[Scancode]| {
+        held.iter().fold(Mod::NOMOD, |mods, scancode| {
+            mods | match scancode {
+                Scancode::LShift => Mod::LSHIFTMOD,
+                Scancode::RShift => Mod::RSHIFTMOD,
+                Scancode::LCtrl => Mod::LCTRLMOD,
+                Scancode::RCtrl => Mod::RCTRLMOD,
+                Scancode::LAlt => Mod::LALTMOD,
+                Scancode::RAlt => Mod::RALTMOD,
+                _ => Mod::NOMOD,
+            }
+        })
+    };
+    let keycode = |scancode| Keycode::from_scancode(scancode, sdl3::sys::keycode::SDL_Keymod(0), true);
+    let mut events = Vec::new();
+    for scancode in held.clone() {
+        if !wanted.contains(&scancode) {
+            held.retain(|&s| s != scancode);
+            events.push(sdl3::event::Event::KeyUp {
+                timestamp: 0,
+                window_id,
+                keycode: keycode(scancode),
+                scancode: Some(scancode),
+                keymod: mods(held),
+                repeat: false,
+                which: 0,
+                raw: 0,
+            });
+        }
+    }
+    for scancode in wanted {
+        if !held.contains(&scancode) {
+            held.push(scancode);
+            events.push(sdl3::event::Event::KeyDown {
+                timestamp: 0,
+                window_id,
+                keycode: keycode(scancode),
+                scancode: Some(scancode),
+                keymod: mods(held),
+                repeat: false,
+                which: 0,
+                raw: 0,
+            });
+        }
+    }
+    Ok(events)
+}
+
 /// Caps Lock and Num Lock as the host's keyboard has them.
 pub(crate) fn sync_locks(cpu: &mut Cpu, mods: Mod) {
     // A booted system's BIOS keeps its own locks, from the keys.
@@ -326,6 +391,41 @@ fn virtual_button_index(mask: u32, button: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::virtual_button_index;
+
+    /// `/api/host/keys` goes from the keys held to those named: the keys
+    /// let go come up before the others go down, each with the modifiers
+    /// held after it, so Alt+F11 reaches the hotkeys as Alt+F11.
+    #[test]
+    fn host_keys_come_up_then_go_down_with_their_modifiers() {
+        use sdl3::event::Event;
+        use sdl3::keyboard::{Mod, Scancode};
+        let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let mut held = Vec::new();
+        let events = super::host_key_events(&names(&["Right", "Left Alt", "F11"]), &mut held, 1).unwrap();
+        let downs: Vec<_> = events
+            .iter()
+            .map(|e| match e {
+                Event::KeyDown { scancode: Some(s), keymod, .. } => (*s, *keymod),
+                e => panic!("{e:?}"),
+            })
+            .collect();
+        assert_eq!(
+            downs,
+            [(Scancode::Right, Mod::NOMOD), (Scancode::LAlt, Mod::LALTMOD), (Scancode::F11, Mod::LALTMOD)]
+        );
+        let events = super::host_key_events(&names(&["F11"]), &mut held, 1).unwrap();
+        let ups: Vec<_> = events
+            .iter()
+            .map(|e| match e {
+                Event::KeyUp { scancode: Some(s), keymod, .. } => (*s, *keymod),
+                e => panic!("{e:?}"),
+            })
+            .collect();
+        assert_eq!(ups, [(Scancode::Right, Mod::LALTMOD), (Scancode::LAlt, Mod::NOMOD)]);
+        assert_eq!(held, [Scancode::F11]);
+        assert!(super::host_key_events(&names(&["Nonesuch"]), &mut held, 1).is_err());
+        assert_eq!(held, [Scancode::F11], "a bad name changes nothing");
+    }
 
     #[test]
     fn virtual_buttons_number_the_mask_bits() {

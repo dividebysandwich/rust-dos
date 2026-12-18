@@ -103,6 +103,7 @@ fn router(state: AppState) -> Router {
         .route("/api/input", axum::routing::delete(input_clear))
         .route("/api/input/{kind}", post(input_post))
         .route("/api/host/pad", post(host_pad_post).delete(host_pad_delete))
+        .route("/api/host/keys", post(host_keys_post))
         .route("/api/drive", get(drives))
         .route("/api/drive/swap", post(swap_images))
         .route("/api/drive/sync", post(sync_shared))
@@ -1283,6 +1284,22 @@ async fn host_pad_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
 /// Unplug the virtual host gamepad.
 async fn host_pad_delete(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::HostPad { held: None }, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostKeysBody {
+    /// The keys held, by SDL's scan code names; the others are let go.
+    held: Vec<String>,
+}
+
+/// Hold these keys of the host's keyboard, and let go of the others held
+/// through here: the window takes them as a player's, the emulator's
+/// hotkeys (Alt+F11's rewind) included.
+async fn host_keys_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let body: HostKeysBody =
+        serde_json::from_slice(&body).map_err(|e| bad(format!("bad body: {e}")))?;
+    s.call_json(Cmd::HostKeys { held: body.held }, DEFAULT_TIMEOUT).await
 }
 
 async fn input_clear(State(s): State<AppState>) -> ApiResult {
@@ -2914,6 +2931,8 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
   POST /api/host/pad     {"held":["select","start"]}  plug in an SDL virtual gamepad on
                          the host and hold these inputs ([gamepad] names), the rest let go
   DELETE /api/host/pad   unplug it; docs/llm-debugging.md ("A host gamepad")
+  POST /api/host/keys    {"held":["Left Alt","F11"]}  the host's keyboard holds these keys
+                         (SDL scan code names), the rest let go; hotkeys too
 
 EXECUTION CONTROL
   resume, step, step_over, run, reboot and reboot_shell start an operation

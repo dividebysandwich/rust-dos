@@ -7,7 +7,7 @@ use serde_json::json;
 use super::journal::{Kind, OpState};
 use super::keys::{self, PcKey};
 use super::{
-    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, HostPadRequest, InputEvent, KeyAction,
+    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, HostKeysRequest, HostPadRequest, InputEvent, KeyAction,
     LowInput, MouseAction, Reply, UiInput,
 };
 use crate::config_ui::UiKey;
@@ -468,6 +468,22 @@ impl DebugHub {
                 "held": request.held.map_or_else(Vec::new, rust_dos::padmap::input_names),
             })),
             Err(e) => Reply::Error(500, format!("the virtual gamepad: {e}")),
+        };
+        self.answer(&request.ctx, request.reply, reply);
+    }
+
+    /// The next keys for the host's keyboard to hold (`/api/host/keys`),
+    /// for the front end to carry out and answer with `host_keys_done`.
+    pub fn next_host_keys_request(&mut self) -> Option<HostKeysRequest> {
+        (!self.host_keys_requests.is_empty()).then(|| self.host_keys_requests.remove(0))
+    }
+
+    /// The front end took `request`'s keys, or `result` says why it
+    /// couldn't.
+    pub fn host_keys_done(&mut self, request: HostKeysRequest, result: Result<(), String>) {
+        let reply = match result {
+            Ok(()) => Reply::Json(json!({"ok": true, "held": request.held})),
+            Err(e) => Reply::Error(400, e),
         };
         self.answer(&request.ctx, request.reply, reply);
     }

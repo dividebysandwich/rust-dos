@@ -325,6 +325,9 @@ impl DebugHub {
         for request in std::mem::take(&mut self.host_pad_requests) {
             self.answer(&request.ctx, request.reply, gone());
         }
+        for request in std::mem::take(&mut self.host_keys_requests) {
+            self.answer(&request.ctx, request.reply, gone());
+        }
         // Requests still queued get 503, the one that ended the front end's
         // last wait first, and the channel closes: one sent later fails at
         // once, and the server answers it with 503 too.

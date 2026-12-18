@@ -72,6 +72,12 @@ impl DebugHub {
                 self.host_pad_requests.push(HostPadRequest { held, ctx, reply: tx });
                 return;
             }
+            // Answered once the front end has taken the keys, or found a
+            // name it doesn't know.
+            Cmd::HostKeys { held } => {
+                self.host_keys_requests.push(super::HostKeysRequest { held, ctx, reply: tx });
+                return;
+            }
             Cmd::Screenshot { shader } => {
                 // Answered by the next capture_frame call.
                 self.frame_waiters.push((shader, ctx, tx));
@@ -220,7 +226,8 @@ impl DebugHub {
             | Cmd::LoadState { .. }
             | Cmd::Speed { .. }
             | Cmd::FpsCap { .. }
-            | Cmd::HostPad { .. } => {
+            | Cmd::HostPad { .. }
+            | Cmd::HostKeys { .. } => {
                 unreachable!("answered later, by `handle`'s arrangement")
             }
             Cmd::Quit => {
