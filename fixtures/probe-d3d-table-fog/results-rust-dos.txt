@@ -1,0 +1,403 @@
+DirectDrawCreate 00000000
+device Ramp Emulation: raster caps hardware 00000000, software 000161B1
+device RGB Emulation: raster caps hardware 00000000, software 000161B1
+device Direct3D HAL: raster caps hardware 003361B1, software 00000000
+EnumDevices 00000000
+Each line has the colours of four quads, with z and w of
+0.5 1, 0.5 1000, 0.25 1000, 0.25 1. The fog is black.
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  no projection matrix set
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a perspective projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+  TEXTUREPERSPECTIVE starts as 00000001: 00000000
+  GetTransform of the projection: 00000000
+    3F800000 00000000 00000000 00000000
+    00000000 3F800000 00000000 00000000
+    00000000 00000000 3F800000 00000000
+    00000000 00000000 00000000 3F800000
+  no projection matrix set
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a perspective projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+  TEXTUREPERSPECTIVE starts as 00000001: 00000000
+  GetTransform of the projection: 00000000
+    3F800000 00000000 00000000 00000000
+    00000000 3F800000 00000000 00000000
+    00000000 00000000 3F800000 00000000
+    00000000 00000000 00000000 3F800000
+  no projection matrix set
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a perspective projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+  TEXTUREPERSPECTIVE starts as 00000001: 00000000
+  GetTransform of the projection: 00000000
+    3F800000 00000000 00000000 00000000
+    00000000 3F800000 00000000 00000000
+    00000000 00000000 3F800000 00000000
+    00000000 00000000 00000000 3F800000
+  no projection matrix set
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a perspective projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  no projection matrix set
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  texture perspective off
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  the viewport set again 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity world matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity view matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  a perspective projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  the viewport set again 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  a projection matrix that halves x and y 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+  TEXTUREPERSPECTIVE starts as 00000001: 00000000
+  GetTransform of the projection: 00000000
+    3F800000 00000000 00000000 00000000
+    00000000 3F800000 00000000 00000000
+    00000000 00000000 3F800000 00000000
+    00000000 00000000 00000000 3F800000
+  no projection matrix set
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  texture perspective off
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  the viewport set again 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity world matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity view matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a perspective projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  the viewport set again 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a projection matrix that halves x and y 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+  TEXTUREPERSPECTIVE starts as 00000001: 00000000
+  GetTransform of the projection: 00000000
+    3F800000 00000000 00000000 00000000
+    00000000 3F800000 00000000 00000000
+    00000000 00000000 3F800000 00000000
+    00000000 00000000 00000000 3F800000
+  no projection matrix set
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  texture perspective off
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  the viewport set again 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity world matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity view matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a perspective projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  the viewport set again 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a projection matrix that halves x and y 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+  TEXTUREPERSPECTIVE starts as 00000001: 00000000
+  GetTransform of the projection: 00000000
+    3F800000 00000000 00000000 00000000
+    00000000 3F800000 00000000 00000000
+    00000000 00000000 3F800000 00000000
+    00000000 00000000 00000000 3F800000
+  no projection matrix set
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  texture perspective off
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  the viewport set again 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  an identity world matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  an identity view matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a perspective projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  the viewport set again 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  a projection matrix that halves x and y 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  its IDirect3DDevice2 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix through it 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+  its IDirect3DDevice1 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+  an identity projection matrix through it 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 0000 0000 0000 0000, draw 00000000
+    linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
+    exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
+    exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+done
