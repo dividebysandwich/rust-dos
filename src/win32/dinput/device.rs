@@ -1264,7 +1264,8 @@ pub fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Err(DIERR_ACQUIRED);
         }
         let (parent, event) = (d.parent, d.event);
-        let shape = objects::shape(cpu, kind);
+        let eight = is_eight(cpu, id);
+        let shape = objects::shape(cpu, kind, eight);
         *dev(cpu, id) = Device {
             event,
             ..Device::new(parent, kind, shape)

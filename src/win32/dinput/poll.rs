@@ -53,22 +53,22 @@ fn signal(cpu: &mut Cpu, events: &[u32]) {
 /// up on the keyboard: the acquired keyboards' data.
 pub fn key(cpu: &mut Cpu, scan: u8, extended: bool, down: bool) {
     let dik = scan & 0x7F | (extended as u8) << 7;
-    let Some(k) = objects::key_index(dik) else {
-        return;
-    };
     let time = now_ms(cpu);
     let s = state(cpu);
-    if !s
-        .devices_mut()
-        .any(|(_, d)| d.kind == KEYBOARD && d.acquired)
-    {
+    // The key's place among a keyboard device's keys, if it has the key.
+    let place = |d: &super::device::Device| {
+        (d.kind == KEYBOARD && d.acquired)
+            .then(|| objects::key_index(d.shape.1, dik))
+            .flatten()
+    };
+    if !s.devices_mut().any(|(_, d)| place(&*d).is_some()) {
         return;
     }
     let sequence = s.next_sequence();
     let data = if down { 0x80 } else { 0 };
     let mut events = Vec::new();
     for (_, d) in s.devices_mut() {
-        if d.kind == KEYBOARD && d.acquired {
+        if let Some(k) = place(&*d) {
             d.report(k, data, time, sequence);
             events.push(d.event);
         }

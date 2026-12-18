@@ -174,7 +174,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         t.set(V_AT, at + 1);
         // Any version before 8 gives the same DIDEVTYPE_ types.
         let version = if what == K_DEVICES_8 { 0x800 } else { 0x700 };
-        objects::instance(kind, objects::shape(cpu, kind), size, version, wide)
+        let shape = objects::shape(cpu, kind, what == K_DEVICES_8);
+        objects::instance(kind, shape, size, version, wide)
     } else {
         let (id, flags) = (t.var(V_DEVICE), t.var(V_FLAGS));
         let eight = is_eight(cpu, id);

@@ -64,11 +64,12 @@ fn joystick_guid(index: u32) -> Guid {
     guid(0x6F1D_2B71 + index, 0xD5A0, 0x11CF)
 }
 
-/// The keys of the keyboard, by their DIK codes: the 128 that
-/// DirectInput 8.0a and 9.0c give a PS/2 keyboard on Windows 98 SE, the
-/// 102nd key, the Brazilian keyboard's two, the power keys and the
-/// multimedia keys included (fixtures/probe-dinput-key-names). Windows
-/// 98 SE's own DirectX 6.1 has the same keys without the multimedia ones.
+/// The keys of the keyboard, by their DIK codes: the 128 that DirectX
+/// 8.0a and 9.0c give a PS/2 keyboard on Windows 98 SE, the 102nd key,
+/// the Brazilian keyboard's two (73h and 7Eh), the power keys and the
+/// multimedia keys included (fixtures/probe-dinput-key-names). DirectX
+/// 9.0c's DirectInput 8 leaves out the Brazilian keyboard's two, and
+/// Windows 98 SE's own DirectX 6.1 the multimedia keys.
 static KEYS: &[u8] = &[
     0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10,
     0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20,
@@ -210,9 +211,34 @@ fn key_name_8(dik: u8) -> Option<String> {
     })
 }
 
-/// The place among the keyboard's objects of the key `dik`.
-pub fn key_index(dik: u8) -> Option<usize> {
-    KEYS.iter().position(|&k| k == dik)
+/// The keys of the keyboard that states saved before W32 version 202
+/// have: an enhanced 101-key keyboard with the three Windows keys. A
+/// device keeps them, so the places that its data format and
+/// DIPROP_APPDATA saved stay those of the same keys.
+static OLD_KEYS: &[u8] = &[
+    0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10,
+    0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20,
+    0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30,
+    0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40,
+    0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50,
+    0x51, 0x52, 0x53, 0x57, 0x58, 0x9C, 0x9D, 0xB5, 0xB7, 0xB8, 0xC5, 0xC7, 0xC8, 0xC9, 0xCB, 0xCD,
+    0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xDB, 0xDC, 0xDD,
+];
+
+/// The keys of a keyboard device whose shape has `count` keys: 128,
+/// 126 without the Brazilian keyboard's two, or OLD_KEYS's 104.
+fn keys(count: u32) -> Vec<u8> {
+    match count as usize {
+        n if n == OLD_KEYS.len() => OLD_KEYS.to_vec(),
+        126 => KEYS.iter().copied().filter(|&k| k != 0x73 && k != 0x7E).collect(),
+        _ => KEYS.to_vec(),
+    }
+}
+
+/// The place of the key `dik` among the objects of a keyboard device
+/// whose shape has `count` keys.
+pub fn key_index(count: u32, dik: u8) -> Option<usize> {
+    keys(count).iter().position(|&k| k == dik)
 }
 
 /// An object of a device.
@@ -263,9 +289,9 @@ const JOYSTICK_AXES: [(Guid, u32, &str); 4] = [
 /// buttons).
 pub fn objects(kind: u32, shape: (u32, u32)) -> Vec<Obj> {
     match kind {
-        KEYBOARD => KEYS
-            .iter()
-            .map(|&k| make(GUID_KEY, k as u32, DIDFT_PSHBUTTON, k as u32, 0))
+        KEYBOARD => keys(shape.1)
+            .into_iter()
+            .map(|k| make(GUID_KEY, k as u32, DIDFT_PSHBUTTON, k as u32, 0))
             .collect(),
         MOUSE => {
             let mut list = vec![
@@ -354,10 +380,17 @@ pub fn kind_of(cpu: &Cpu, guid: &Guid, version: u32) -> Option<u32> {
         .find(|&k| instance_guid(k) == guid)
 }
 
-/// The axes and buttons of a device of `kind`, as it is now.
-pub fn shape(cpu: &Cpu, kind: u32) -> (u32, u32) {
+/// The axes and buttons of a device of `kind`, as it is now, made by
+/// DirectInput 8 if `eight`.
+pub fn shape(cpu: &Cpu, kind: u32, eight: bool) -> (u32, u32) {
     match kind {
-        KEYBOARD => (0, KEYS.len() as u32),
+        // DirectX 9.0c's DirectInput 8, under Windows 98 and 98 SE, has
+        // two keys fewer than 8.0a's, under Windows 95.
+        KEYBOARD => {
+            let version = crate::win32::version::current(cpu);
+            let nine = crate::win32::version::directx(version).file[1] >= 9;
+            (0, if eight && nine { 126 } else { KEYS.len() as u32 })
+        }
         MOUSE => (2, 3),
         _ => cpu.bus.joystick.shape((kind - JOYSTICK) as usize),
     }
@@ -637,19 +670,28 @@ mod tests {
     use super::*;
 
     /// The keyboard's keys and their names, against what DirectX 8.0a's
-    /// DirectInput gave on Windows 98 SE in
+    /// and 9.0c's DirectInput gave on Windows 98 SE in
     /// fixtures/probe-dinput-key-names: 128 keys, named by DirectInput's
     /// own names in DirectInput 5, as Heavy Gear II's bindings need, and
-    /// mostly by GetKeyNameText's in DirectInput 8. Taking
-    /// GetKeyNameText's in every version left the game's keypad and
-    /// arrows unbound.
+    /// mostly by GetKeyNameText's in DirectInput 8, where 9.0c has 126.
+    /// Taking GetKeyNameText's in every version left the game's keypad
+    /// and arrows unbound.
     #[test]
-    fn keys_are_named_as_directx_8_names_them() {
-        let log = include_str!(
-            "../../../fixtures/probe-dinput-key-names/results-win98se-dx8a-86box.txt"
-        );
-        let (five, eight) = log.split_once("DirectInput8Create 00000000").expect("both");
-        let five = &five[five.rfind("DirectInputCreateA").expect("version 5")..];
+    fn keys_are_named_as_directx_names_them() {
+        let logs = [
+            (
+                include_str!(
+                    "../../../fixtures/probe-dinput-key-names/results-win98se-dx8a-86box.txt"
+                ),
+                128,
+            ),
+            (
+                include_str!(
+                    "../../../fixtures/probe-dinput-key-names/results-win98se-dx9c-86box.txt"
+                ),
+                126,
+            ),
+        ];
         // "  enum instance 200 type 0000C804 ofs 200 "Up Arrow""
         let names = |part: &str| -> Vec<(u32, String)> {
             part.lines()
@@ -661,13 +703,24 @@ mod tests {
                 })
                 .collect()
         };
-        let keys = objects(KEYBOARD, (0, 0));
-        let ours = |eight: bool| -> Vec<(u32, String)> {
-            keys.iter().map(|o| (o.ofs, object_name(KEYBOARD, o, eight))).collect()
+        let ours = |count: u32, eight: bool| -> Vec<(u32, String)> {
+            objects(KEYBOARD, (0, count))
+                .iter()
+                .map(|o| (o.ofs, object_name(KEYBOARD, o, eight)))
+                .collect()
         };
-        assert_eq!(keys.len(), 128);
-        assert_eq!(ours(false), names(five));
-        assert_eq!(ours(true), names(eight));
+        for (log, count_8) in logs {
+            let (five, eight) = log.split_once("DirectInput8Create 00000000").expect("both");
+            let five = &five[five.rfind("DirectInputCreateA").expect("version 5")..];
+            assert_eq!(ours(128, false), names(five));
+            assert_eq!(ours(count_8, true), names(eight));
+        }
+        // A device of a state saved before W32 version 202 keeps its 104
+        // keys at their places.
+        let old = objects(KEYBOARD, (0, 104));
+        assert_eq!(old.len(), 104);
+        assert_eq!(key_index(104, 0xC8), Some(92));
+        assert_eq!(key_index(128, 0xC8), Some(104));
     }
 
     #[test]
