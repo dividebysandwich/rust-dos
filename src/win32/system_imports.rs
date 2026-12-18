@@ -1,11 +1,12 @@
 //! The DLLs each of Windows 98 SE's own DLLs imports, as their import
 //! tables list them, with DirectX 9.0c installed: the DirectX the
 //! built-in Windows reports under Windows 98 (version.rs). When a
-//! program loads one of them, Windows loads these first and runs their
-//! entry points before the DLL's, so they are in the process's module
-//! list, and what their entry points do (MSVCRT.DLL's unhandled
-//! exception filter, for one) happens. The loader does the same for the
-//! built-in DLLs that stand in for them (`loader::load_builtin`).
+//! program loads one of them, Windows loads these with it, so they are
+//! in the process's module list, and what their entry points do
+//! (MSVCRT.DLL's unhandled exception filter, for one) happens. The
+//! loader does the same for the built-in DLLs that stand in for them
+//! (`loader::load_builtin`). Which entry point runs first hasn't been
+//! probed.
 //!
 //! The names are those the probe in `fixtures/probe-system-imports`
 //! read from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
@@ -13,9 +14,15 @@
 //! imports, which Windows loads only when they are first called, are
 //! left out. A DLL that imports nothing (KERNEL32.DLL, IMM32.DLL), or
 //! that Windows 98 SE doesn't have (GLIDE2X.DLL, GLIDE3X.DLL,
-//! WING32.DLL), has no entry. Windows 95's DLLs import other sets, which
-//! haven't been read yet (#4102), so under Windows 95 the built-in DLLs
-//! load nothing more.
+//! WING32.DLL), has no entry. The table applies to Windows 98 SE alone:
+//! Windows 95's DLLs (#4102) and the first edition of Windows 98's,
+//! whose shell DLLs came with an older Internet Explorer, haven't been
+//! read, so under those the built-in DLLs load nothing more.
+
+/// Whether the table applies under `version`: Windows 98 SE's.
+pub(super) fn applies(version: crate::config::WindowsVersion) -> bool {
+    matches!(version, crate::config::WindowsVersion::Win98Se)
+}
 
 /// Each DLL and the DLLs it imports, by name, sorted by the DLL's name.
 static IMPORTS: &[(&str, &[&str])] = &[
