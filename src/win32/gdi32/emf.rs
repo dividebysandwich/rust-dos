@@ -994,7 +994,8 @@ impl Player {
                 let (usage, start, lines) = (u(64)?, u(68)?, u(72)?);
                 let (info, bits) = self.dib(record, 48, usage, Some(lines))?;
                 // The record has `lines` scan lines of the DIB, from
-                // `start` on.
+                // `start` on, and its header says so to StretchDIBits,
+                // which would read all of the DIB's.
                 let at = u(48)? as usize;
                 let wide = u(at)? != 12;
                 let height = if wide {
@@ -1003,9 +1004,11 @@ impl Player {
                     u(at + 4)? as i32 >> 16
                 };
                 let lines = lines.min(height.unsigned_abs()) as i32;
+                let band = lines.wrapping_mul(height.signum());
                 if wide {
-                    cpu.bus
-                        .guest_write_32(info + 8, lines.wrapping_mul(height.signum()) as u32);
+                    cpu.bus.guest_write_32(info + 8, band as u32);
+                } else {
+                    cpu.bus.guest_write_16(info + 6, band as u16);
                 }
                 // StretchDIBits counts the source rectangle from the DIB's
                 // bottom, and SetDIBitsToDevice a top-down DIB's from its

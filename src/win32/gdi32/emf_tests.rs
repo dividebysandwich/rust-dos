@@ -595,6 +595,31 @@ fn a_top_down_dibs_rows_count_from_its_top() {
     assert_eq!([m.pixel(10, 20), m.pixel(10, 21)], [RED, green]);
 }
 
+/// A SETDIBITSTODEVICE record has only the scan lines it draws, and with
+/// a BITMAPCOREHEADER too only those are read: the 32000 rows its header
+/// gives ran past the record, out of the program's memory, and the fault
+/// went to the program.
+#[test]
+fn a_core_dibs_record_reads_only_its_scan_lines() {
+    let mut m = Machine::new("core-lines");
+    // BITMAPCOREHEADER: 600 by 32000 pixels, 24 bits each, and its bottom
+    // scan line, green.
+    let header = [12, 600 | 32000 << 16, 1 | 24 << 16];
+    let row: Vec<u8> = [0, 0xFF, 0].repeat(600);
+    let row: Vec<u32> = row
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect();
+    let mut set = vec![0, 0, 50, 50, 10, 20, 0, 0, 1, 1, 76, 12, 88, 1800, 0, 0, 1];
+    set.extend(header);
+    set.extend(&row);
+    let data = metafile(&[(80, &set)]);
+    assert_eq!(m.play(&data, FULL), (OK, Some(([10, 20, 10, 20], 1))));
+    assert_eq!(m.pixel(10, 20), 0xFF00);
+}
+
 /// EXTCREATEFONTINDIRECTW's parameters for Arial 20 pixels high as
 /// object 1.
 fn arial_20() -> Vec<u32> {
