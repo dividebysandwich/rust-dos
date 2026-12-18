@@ -124,14 +124,45 @@ const C0: &str = "{265b75c0-4158-11d0-90f6-00c04fd497ea}";
 const P118: &str = "{118D6040-8494-11d2-BBFE-0060977B464C}";
 const P04A: &str = "{04AED800-8494-11d2-BBFE-0060977B464C}";
 const D0F: &str = "{D0FCA420-D3F5-11CF-B211-00AA004AE837}";
-const FOUND: &str = "Web site found. Waiting for reply...";
+/// The status text of a server found, while the control waits for its
+/// answer. The texts are ours; Windows sends its own words at the same
+/// places.
+const FOUND: &str = "Server located, awaiting its answer...";
 const DONE: &str = "Done";
+/// The empty page's address.
+pub(super) const BLANK: &str = "about:blank";
 /// The error page's address in its status texts.
 pub(super) const ERROR_PAGE: &str = "res://C:\\WINDOWS\\SYSTEM\\SHDOCLC.DLL/dnserror.htm";
 /// The title of the page shown for an address that can't be reached.
-pub(super) const CANNOT_FIND: &str = "Cannot find server";
-const PICTURES: &str = "(3 items remaining) Downloading picture \
-                        res://C:\\WINDOWS\\SYSTEM\\SHDOCLC.DLL/refresh.gif...";
+pub(super) const CANNOT_FIND: &str = "Address Not Reachable";
+/// The error page's picture that Windows reads last, and how many files
+/// are left then.
+const PICTURE: &str = "res://C:\\WINDOWS\\SYSTEM\\SHDOCLC.DLL/refresh.gif";
+const PICTURES_LEFT: i32 = 3;
+
+/// The status text of a picture being read, with `n` files left.
+fn pictures(n: i32, url: &str) -> Ev {
+    status(&format!("{n} files left. Fetching image {url}..."))
+}
+
+/// The status text of a download from `url` that starts.
+fn requesting(url: &str) -> Ev {
+    status(&format!("Requesting {url}..."))
+}
+
+/// The status text of the document from `url` being received.
+fn receiving(url: &str) -> Ev {
+    status(&format!("Receiving data from {url}..."))
+}
+
+/// The status text of a host name being looked up.
+fn looking_up(host: &str) -> String {
+    format!("Looking up {host}...")
+}
+
+/// The status text of the check for a proxy before the first network
+/// request.
+const PROXY: &str = "Checking how this PC connects to the network...";
 
 fn ev(kind: u32) -> Ev {
     Ev {
@@ -222,8 +253,9 @@ fn of_frame(frame: &str, e: Ev) -> Ev {
     }
 }
 
+/// The status text of the page at `url` being opened.
 fn opening(url: &str) -> Ev {
-    status(&format!("Opening page {url}..."))
+    status(&format!("Rendering {url}..."))
 }
 
 /// CSC_NAVIGATEBACK and CSC_NAVIGATEFORWARD, as Windows sends them
@@ -271,6 +303,9 @@ fn head(first: bool) -> Vec<Ev> {
 /// `events-win98se-86box.txt`). `first` is the control's first navigation,
 /// whose first part runs in Navigate (1a).
 pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
+    // about:blank (10a and 10b of `fail-win98se-86box.txt`) has no status
+    // of a found server and ends with other progress.
+    let blank = t.event_url.eq_ignore_ascii_case(BLANK);
     let mut v = head(first);
     v.push(text(PROPERTY, C1));
     v.push(before(&t.event_url, "", SELF));
@@ -278,13 +313,12 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
     if first {
         v.push(text(PROPERTY, D0F));
     }
-    v.push(status(FOUND));
-    v.push(progress(0, 10000));
-    v.push(status(&format!(
-        "Start downloading from site: {}",
-        t.status_url
-    )));
-    v.push(status(&format!("Downloading from site: {}", t.status_url)));
+    if !blank {
+        v.push(status(FOUND));
+        v.push(progress(0, 10000));
+    }
+    v.push(requesting(&t.status_url));
+    v.push(receiving(&t.status_url));
     v.push(ev(CHANGED));
     v.push(ev(DL_DONE));
     v.push(status(""));
@@ -387,8 +421,8 @@ fn status_url_of(event_url: &str) -> String {
 /// A network address, which can't be reached: the error page shows, and
 /// the address stays the control's (8a with Offline FALSE, 8b with TRUE,
 /// in `fail-win98se-86box.txt`). `detect` is the process's first
-/// address looked up online: only 8a says "Detecting proxy settings...",
-/// and GoHome and GoSearch (8d, 8e), online after it, don't.
+/// address looked up online: only 8a has the status text of the check for
+/// a proxy, and GoHome and GoSearch (8d, 8e), online after it, don't.
 pub(super) fn network_plan(
     url: &str,
     host: &str,
@@ -396,7 +430,7 @@ pub(super) fn network_plan(
     detect: bool,
     first: bool,
 ) -> Vec<Ev> {
-    let finding = format!("Finding site: {host}");
+    let finding = looking_up(host);
     let mut v = head(first);
     v.push(text(PROPERTY, C1));
     v.push(before(url, "", SELF));
@@ -406,7 +440,7 @@ pub(super) fn network_plan(
         v.push(command(-1));
         v.push(status(&finding));
         v.push(progress(100, 10000));
-        v.push(status("Detecting proxy settings..."));
+        v.push(status(PROXY));
     }
     v.push(status(&finding));
     v.push(progress(100, 10000));
@@ -416,10 +450,8 @@ pub(super) fn network_plan(
     v.push(progress(10000, 10000));
     properties(&mut v);
     v.push(ev(DL_BEGIN));
-    v.push(status(&format!(
-        "Start downloading from site: {ERROR_PAGE}"
-    )));
-    v.push(status(&format!("Downloading from site: {ERROR_PAGE}")));
+    v.push(requesting(ERROR_PAGE));
+    v.push(receiving(ERROR_PAGE));
     v.push(ev(CHANGED));
     v.push(ev(DL_DONE));
     v.push(status(""));
@@ -446,7 +478,7 @@ pub(super) fn network_plan(
         v.push(command(-1));
         v.push(text(TITLE, CANNOT_FIND));
     }
-    v.push(status(PICTURES));
+    v.push(pictures(PICTURES_LEFT, PICTURE));
     v.push(progress(583_300, 1_000_000));
     v.push(status(DONE));
     v.push(progress(-1, 1_000_000));
@@ -500,10 +532,8 @@ pub(super) fn missing_plan(
     v.push(text(PROPERTY, C1));
     v.push(before(error_url, "", SELF));
     v.push(ev(DL_BEGIN));
-    v.push(status(&format!(
-        "Start downloading from site: {ERROR_PAGE}"
-    )));
-    v.push(status(&format!("Downloading from site: {ERROR_PAGE}")));
+    v.push(requesting(ERROR_PAGE));
+    v.push(receiving(ERROR_PAGE));
     v.push(ev(CHANGED));
     v.push(ev(DL_DONE));
     v.push(status(""));
@@ -528,7 +558,7 @@ pub(super) fn missing_plan(
     v.push(text(TITLE, CANNOT_FIND));
     v.push(done(NAV_DONE, error_url, SELF));
     v.push(ev(CHANGED));
-    v.push(status(PICTURES));
+    v.push(pictures(PICTURES_LEFT, PICTURE));
     v.push(progress(583_300, 1_000_000));
     v.push(status(DONE));
     v.push(progress(1_000_000, 1_000_000));
@@ -611,11 +641,8 @@ pub(super) fn frame_plan(frame: &str, t: &Target, go: &str) -> Vec<Ev> {
     v.push(before(&t.event_url, frame, FRAME));
     v.push(ev(DL_BEGIN));
     v.push(status(FOUND));
-    v.push(status(&format!(
-        "Start downloading from site: {}",
-        t.status_url
-    )));
-    v.push(status(&format!("Downloading from site: {}", t.status_url)));
+    v.push(requesting(&t.status_url));
+    v.push(receiving(&t.status_url));
     v.push(ev(DL_DONE));
     v.push(status(""));
     v.push(status(""));
@@ -1371,10 +1398,10 @@ mod tests {
             "112 {265b75c1-4158-11d0-90f6-00c04fd497ea}",
             "250 C:\\WBEV\\page2.htm ",
             "106",
-            "102 Web site found. Waiting for reply...",
+            "102 Server located, awaiting its answer...",
             "108 0 10000",
-            "102 Start downloading from site: file://C:\\WBEV\\page2.htm",
-            "102 Downloading from site: file://C:\\WBEV\\page2.htm",
+            "102 Requesting file://C:\\WBEV\\page2.htm...",
+            "102 Receiving data from file://C:\\WBEV\\page2.htm...",
             "104",
             "102 ",
             "112 {265b75c0-4158-11d0-90f6-00c04fd497ea}",
@@ -1388,7 +1415,7 @@ mod tests {
             "105 2",
             "105 1",
             "102 ",
-            "102 Opening page file://C:\\WBEV\\page2.htm...",
+            "102 Rendering file://C:\\WBEV\\page2.htm...",
             "105 2",
             "105 1",
             "105 -1",
@@ -1510,19 +1537,19 @@ mod tests {
         );
         let right = of("right");
         assert_eq!(right[0], "250 C:\\r.htm right");
-        assert_eq!(&right[2..], ["252 C:\\r.htm", "102 Opening page file://C:\\WBEV\\page2.htm...", "259 C:\\r.htm"]);
+        assert_eq!(&right[2..], ["252 C:\\r.htm", "102 Rendering file://C:\\WBEV\\page2.htm...", "259 C:\\r.htm"]);
         let own = plan.iter().filter(|e| matches!(e.kind, NAV_DONE | DOC_DONE) && e.a == SELF);
         assert_eq!(own.count(), 2, "the frameset's own events name no frame");
     }
 
-    /// 8a and 8d: "Detecting proxy settings..." comes only the first time
-    /// an address is looked up online.
+    /// 8a and 8d: the status text of the check for a proxy comes only the
+    /// first time an address is looked up online.
     #[test]
     fn the_proxy_is_detected_once() {
         let url = "http://www.msn.com/";
         let has = |detect| {
             shown(&network_plan(url, "www.msn.com", true, detect, false))
-                .contains(&"102 Detecting proxy settings...".to_string())
+                .contains(&format!("102 {PROXY}"))
         };
         assert!(has(true));
         assert!(!has(false));

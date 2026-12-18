@@ -288,8 +288,8 @@ pub static CLASSES: &[com::Class] = &[
 pub(super) struct State {
     browsers: Vec<Option<WebBrowser>>,
     class_registered: bool,
-    /// An address was looked up online, after "Detecting proxy
-    /// settings..." (`fail-win98se-86box.txt`, 8a).
+    /// An address was looked up online, after the status text of the
+    /// check for a proxy (`fail-win98se-86box.txt`, 8a).
     proxy_detected: bool,
     /// The last number given to a control or to a list of its steps
     /// (`WebBrowser::serial`, `WebBrowser::event_gen`).
@@ -3189,19 +3189,23 @@ fn host_of(url: &str) -> String {
         .to_string()
 }
 
-/// The page shown for an address that can't be reached, titled as
-/// Windows' own is (`fail-win98se-86box.txt`, 8a to 8c), which programs
-/// read through LocationName. Its text is ours.
+/// The page shown for an address that can't be reached, with a title at
+/// the places Windows' own has one (`fail-win98se-86box.txt`, 8a to 8c),
+/// which programs read through LocationName. Its words are ours.
 fn error_page() -> Page {
-    let html = concat!(
-        "<html><head><title>Cannot find server</title></head>",
-        "<body bgcolor=\"#ffffff\" text=\"#000000\">",
-        "<font face=\"Arial\" size=\"3\"><b>Nothing to show here</b></font><br><br>",
-        "<font face=\"Arial\" size=\"2\">The page at this address could not be read.</font>",
-        "</body></html>",
+    let html = format!(
+        concat!(
+            "<html><head><title>{}</title></head>",
+            "<body bgcolor=\"#ffffff\" text=\"#000000\">",
+            "<font face=\"Arial\" size=\"3\"><b>Nothing to show here</b></font><br><br>",
+            "<font face=\"Arial\" size=\"2\">",
+            "The page at this address could not be read.</font>",
+            "</body></html>",
+        ),
+        events::CANNOT_FIND
     );
     Page {
-        raw_html: html.as_bytes().to_vec(),
+        raw_html: html.into_bytes(),
         ..Page::default()
     }
 }
