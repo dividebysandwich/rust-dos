@@ -668,10 +668,10 @@ impl ConfigUi {
 
     /// Whether the machine waits while the window is open: on every
     /// page with `pause_in_settings=all` (or `true`), and with
-    /// `not_mixer_stats` but for the Mixer and Stats pages, where it plays on to be heard and measured.
-    /// Space there runs or stops it (`runs_on_page`). A manual or a
-    /// launch's question over the page pauses it all the same; nothing
-    /// does with `false`.
+    /// `not_mixer_stats` but for the Mixer and Stats pages, where it
+    /// plays on to be heard and measured. Space there runs or stops it
+    /// (`runs_on_page`). A manual or a launch's question over the page
+    /// pauses it all the same; nothing does with `false`.
     pub fn pauses_machine(&self) -> bool {
         let over = self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some();
         self.open

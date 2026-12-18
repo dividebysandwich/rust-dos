@@ -762,7 +762,8 @@ fn pause_in_settings_is_all_by_default_and_for_true() {
         assert_eq!(again.pause_in_settings, pause, "{value} written as {written:?}");
     }
     let invalid = parse("[emulator]\npause_in_settings=some\n", Path::new("/cfg"), None);
-    let warned = |w: &String| w.contains("invalid pause_in_settings") && w.contains("not_mixer_stats");
+    let warned =
+        |w: &String| w.contains("invalid pause_in_settings") && w.contains("not_mixer_stats");
     assert!(invalid.warnings.iter().any(warned));
 }
 
