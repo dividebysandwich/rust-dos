@@ -14,11 +14,11 @@ use crate::win32::shims::win31::gdi_heap;
 use crate::win32::user32::{read_words, write_words};
 
 const BI_RGB: u32 = 0;
-const BI_RLE8: u32 = 1;
-const BI_RLE4: u32 = 2;
-const BI_BITFIELDS: u32 = 3;
+pub(super) const BI_RLE8: u32 = 1;
+pub(super) const BI_RLE4: u32 = 2;
+pub(super) const BI_BITFIELDS: u32 = 3;
 const DIB_RGB_COLORS: u32 = 0;
-const DIB_PAL_COLORS: u32 = 1;
+pub(super) const DIB_PAL_COLORS: u32 = 1;
 const CBM_INIT: u32 = 4;
 /// The most bytes a bitmap's pixels take.
 pub const MAX_BITS: usize = 64 << 20;

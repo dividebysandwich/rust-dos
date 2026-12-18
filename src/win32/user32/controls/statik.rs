@@ -572,6 +572,7 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 SS_BITMAP => paint_bitmap(cpu, hdc, r, brush, style, s.image),
                 SS_ENHMETAFILE => {
                     paint::fill(cpu, hdc, r, brush);
+                    gdi32::emf::draw(cpu, hdc, s.image, r);
                 }
                 SS_BLACKRECT..=SS_WHITEFRAME => paint_rect(cpu, hdc, r, style),
                 _ => paint_text(cpu, hwnd, hdc, r, brush, style),

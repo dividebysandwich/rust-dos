@@ -18,6 +18,9 @@ pub mod dither;
 pub mod draw;
 #[cfg(test)]
 mod draw_tests;
+pub mod emf;
+#[cfg(test)]
+mod emf_tests;
 #[cfg(test)]
 mod print_tests;
 pub mod fnt;
@@ -98,6 +101,7 @@ pub const OBJ_REGION: u32 = 8;
 pub const OBJ_METAFILE: u32 = 9;
 pub const OBJ_MEMDC: u32 = 10;
 pub const OBJ_EXTPEN: u32 = 11;
+pub const OBJ_ENHMETAFILE: u32 = 13;
 pub const OBJ_COLORSPACE: u32 = 14;
 
 /// Pen styles.
@@ -248,10 +252,14 @@ pub enum Kind {
     Bitmap { bitmap: Bitmap },
     Palette { palette: Palette },
     Region { region: Region },
-    Dc { dc: dc::Dc },
+    /// Boxed, as a DC is much larger than the other objects.
+    Dc { dc: Box<dc::Dc> },
     ColorSpace { data: Vec<u8> },
     /// A Windows metafile's records, header first (metafile.rs).
     MetaFile { data: Vec<u8> },
+    /// An enhanced metafile's records, header first, and the full path of
+    /// the file it was opened from, if it was (emf.rs).
+    EnhMetaFile { data: Vec<u8>, file: String },
 }
 
 impl Default for Kind {
@@ -288,6 +296,7 @@ impl Object {
             Kind::Dc { .. } => OBJ_DC,
             Kind::ColorSpace { .. } => OBJ_COLORSPACE,
             Kind::MetaFile { .. } => OBJ_METAFILE,
+            Kind::EnhMetaFile { .. } => OBJ_ENHMETAFILE,
         }
     }
 }
@@ -763,6 +772,11 @@ pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Kind::Dc { .. } = &object.kind {
         return Some(dc::delete(cpu, handle, "DeleteObject"));
     }
+    // Only DeleteEnhMetaFile deletes an enhanced metafile: Windows 98 SE
+    // fails without an error (fixtures/probe-enh-metafile).
+    if let Kind::EnhMetaFile { .. } = &object.kind {
+        return Some(FALSE);
+    }
     if dc::selected_anywhere(gdi(cpu), handle) {
         if let Some(o) = gdi(cpu).get_mut(handle) {
             o.deleted = true;
@@ -952,6 +966,10 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         Kind::ColorSpace { data } => data.clone(),
         Kind::Region { .. } | Kind::Dc { .. } | Kind::MetaFile { .. } => {
             set_error(cpu, ERROR_INVALID_HANDLE);
+            return Some(0);
+        }
+        Kind::EnhMetaFile { .. } => {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
             return Some(0);
         }
     };
@@ -1823,6 +1841,12 @@ static APIS: &[Api] = &[
     // (fixtures/probe-get-char-abc-widths-w). Disney's Magic Artist
     // Studio calls it as it lays out text.
     stdcall("GetCharABCWidthsW", 232, 4, not_implemented),
+    stdcall("GetEnhMetaFileA", 252, 1, emf::get_enh_meta_file),
+    stdcall("SetEnhMetaFileBits", 387, 2, emf::set_enh_meta_file_bits),
+    stdcall("GetEnhMetaFileBits", 253, 3, emf::get_enh_meta_file_bits),
+    stdcall("GetEnhMetaFileHeader", 256, 3, emf::get_enh_meta_file_header),
+    stdcall("PlayEnhMetaFile", 338, 3, emf::play_enh_meta_file),
+    stdcall("DeleteEnhMetaFile", 174, 1, emf::delete_enh_meta_file),
 ];
 
 crate::state_fields!(Pen {
@@ -1905,4 +1929,5 @@ super::state_variants!(Kind {
     Dc { dc },
     ColorSpace { data },
     MetaFile { data },
+    EnhMetaFile { data, file },
 });

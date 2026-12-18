@@ -1,0 +1,851 @@
+//! Enhanced metafiles: their handles, and what PlayEnhMetaFile draws.
+//! The expected pixels are Windows 98 SE's, from
+//! fixtures/probe-enh-metafile, whose metafiles these are: a frame of
+//! 100 by 100 pixels of a device of 640 by 400 pixels and 320 by 200 mm.
+
+use super::*;
+use crate::exec::{NoHook, run_batch};
+use rust_dos_pe::{self as pe, Builder};
+
+const BASE: u32 = 0x40_0000;
+/// The last error before a call that mustn't set one.
+const NO_ERROR: u32 = 0;
+const SRCCOPY: u32 = 0x00CC_0020;
+const PATCOPY: u32 = 0x00F0_0021;
+const RED: u32 = 0xFF;
+/// 1.0, as a record has it.
+const F1: u32 = 0x3F80_0000;
+
+/// A memory DC of 256 by 256 pixels, 24 bits each, in a Win32 program
+/// that only spins, and guest memory for the calls' arguments.
+struct Machine {
+    cpu: Box<Cpu>,
+    hdc: u32,
+    at: u32,
+}
+
+/// What the DC shows: the bounds of what isn't white, right and bottom
+/// inside, and how many pixels that is.
+type Shown = Option<([i32; 4], usize)>;
+
+const SIDE: i32 = 256;
+
+impl Machine {
+    fn new(test: &str) -> Machine {
+        let mut b = Builder::exe(BASE);
+        b.subsystem(pe::SUBSYSTEM_CONSOLE);
+        let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+        let code = b.section(".text", &[0xEB, 0xFE], flags);
+        b.entry(code);
+        let dir = crate::test_dir::path(&format!("emf-{test}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("T.EXE"), b.build()).unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(Default::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        for _ in 0..400 {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+            run_batch(&mut cpu, &mut NoHook, false);
+            if cpu.cr0 & 0x8000_0001 == 0x8000_0001 && cpu.eip() == BASE + code {
+                cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+                let at = crate::win32::ole32::task_alloc(&mut cpu, 0x1_0000);
+                assert_ne!(at, 0);
+                let mut m = Machine { cpu, hdc: 0, at };
+                m.hdc = m.call("CreateCompatibleDC", &[0]);
+                // BITMAPINFOHEADER: top down.
+                m.words(
+                    0,
+                    &[
+                        40,
+                        SIDE as u32,
+                        -SIDE as u32,
+                        24 << 16 | 1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ],
+                );
+                let bitmap = m.call("CreateDIBSection", &[m.hdc, at, 0, at + 64, 0, 0]);
+                assert_ne!(bitmap, 0);
+                m.call("SelectObject", &[m.hdc, bitmap]);
+                return m;
+            }
+        }
+        panic!("the program didn't start, at {:X}", cpu.eip());
+    }
+
+    /// GDI32's function `name` with `args`.
+    fn call(&mut self, name: &str, args: &[u32]) -> u32 {
+        let api = APIS
+            .iter()
+            .find(|a| a.name == name)
+            .unwrap_or_else(|| panic!("GDI32 has no {name}"));
+        assert_eq!(api.args as usize, args.len(), "{name}");
+        (api.handler)(&mut self.cpu, args).unwrap_or_else(|| panic!("{name} didn't return"))
+    }
+
+    /// The call's result and the last error after it.
+    fn result(&mut self, name: &str, args: &[u32]) -> (u32, u32) {
+        set_error(&mut self.cpu, NO_ERROR);
+        let r = self.call(name, args);
+        (r, crate::win32::last_error(&mut self.cpu))
+    }
+
+    /// Write `words` `offset` bytes into the scratch memory: their address.
+    fn words(&mut self, offset: u32, words: &[u32]) -> u32 {
+        for (i, &w) in words.iter().enumerate() {
+            self.cpu
+                .bus
+                .guest_write_32(self.at + offset + 4 * i as u32, w);
+        }
+        self.at + offset
+    }
+
+    /// SetEnhMetaFileBits of the metafile `data`.
+    fn load(&mut self, data: &[u32]) -> u32 {
+        let at = self.words(0x1000, data);
+        let h = self.call("SetEnhMetaFileBits", &[4 * data.len() as u32, at]);
+        assert_ne!(h, 0);
+        h
+    }
+
+    /// Play the metafile `data` into `target` on white: what
+    /// PlayEnhMetaFile returned and set, and what it shows.
+    fn play(&mut self, data: &[u32], target: [i32; 4]) -> ((u32, u32), Shown) {
+        let h = self.load(data);
+        let bits = self.cpu.bus.guest_read_32(self.at + 64);
+        let white = vec![0xFF; (3 * SIDE * SIDE) as usize];
+        self.cpu.bus.guest_write_bytes(bits, &white);
+        let rect = self.words(0x200, &target.map(|v| v as u32));
+        let result = self.result("PlayEnhMetaFile", &[self.hdc, h, rect]);
+        assert_eq!(self.call("DeleteEnhMetaFile", &[h]), 1);
+        (result, self.shown())
+    }
+
+    /// The color of the bitmap's pixel (`x`, `y`).
+    fn pixel(&mut self, x: i32, y: i32) -> u32 {
+        let bits = self.cpu.bus.guest_read_32(self.at + 64);
+        let at = bits + (3 * (y * SIDE + x)) as u32;
+        let [b, g, r] = [0, 1, 2].map(|i| self.cpu.bus.guest_read_8(at + i) as u32);
+        r | g << 8 | b << 16
+    }
+
+    fn shown(&mut self) -> Shown {
+        let mut area = [SIDE, SIDE, -1, -1];
+        let mut n = 0;
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                if self.pixel(x, y) != 0xFF_FFFF {
+                    area = [
+                        area[0].min(x),
+                        area[1].min(y),
+                        area[2].max(x),
+                        area[3].max(y),
+                    ];
+                    n += 1;
+                }
+            }
+        }
+        (n != 0).then_some((area, n))
+    }
+}
+
+/// An enhanced metafile of `records` (type, parameters), its frame
+/// `frame` in pixels of the recording device, with up to 3 objects.
+fn metafile_of(frame: [i32; 4], records: &[(u32, &[u32])]) -> Vec<u32> {
+    let mut data = vec![0u32; 25];
+    for &(kind, params) in records.iter().chain(&[(14, &[0, 16, 20][..])]) {
+        data.push(kind);
+        data.push(8 + 4 * params.len() as u32);
+        data.extend(params);
+    }
+    data[0] = 1;
+    data[1] = 100;
+    for (i, v) in frame.into_iter().enumerate() {
+        data[6 + i] = (50 * v) as u32;
+    }
+    data[10] = 0x464D_4520;
+    data[11] = 0x1_0000;
+    data[12] = 4 * data.len() as u32;
+    data[13] = records.len() as u32 + 2;
+    data[14] = 4;
+    (data[18], data[19], data[20], data[21]) = (640, 400, 320, 200);
+    data
+}
+
+fn metafile(records: &[(u32, &[u32])]) -> Vec<u32> {
+    metafile_of([0, 0, 100, 100], records)
+}
+
+/// The stock NULL_PEN and BLACK_BRUSH.
+const NULL_PEN: (u32, &[u32]) = (37, &[0x8000_0008]);
+const BLACK: (u32, &[u32]) = (37, &[0x8000_0004]);
+/// A square of 41 pixels with its corner at 10, 10.
+const SQUARE: (u32, &[u32]) = (43, &[10, 10, 51, 51]);
+const FULL: [i32; 4] = [0, 0, 100, 100];
+const TWICE: [i32; 4] = [0, 0, 200, 200];
+const OK: (u32, u32) = (1, 0);
+/// What PlayEnhMetaFile gives when a record failed.
+const FAILED: (u32, u32) = (0, 87);
+
+/// Two signed words as a record has a point.
+const fn point(x: i32, y: i32) -> u32 {
+    x as u16 as u32 | (y as u16 as u32) << 16
+}
+
+#[test]
+fn a_metafile_fills_the_rectangle_with_its_frame() {
+    let mut m = Machine::new("frame");
+    let square = metafile(&[NULL_PEN, BLACK, SQUARE]);
+    for (target, shown) in [
+        (FULL, ([10, 10, 50, 50], 1681)),
+        (TWICE, ([20, 20, 102, 102], 6889)),
+        ([0, 0, 50, 50], ([5, 5, 24, 24], 400)),
+        ([0, 0, 30, 30], ([3, 3, 14, 14], 144)),
+        ([0, 0, 150, 150], ([15, 15, 76, 76], 3844)),
+        ([0, 0, 221, 221], ([22, 22, 113, 113], 8464)),
+        ([20, 30, 320, 130], ([50, 40, 171, 80], 5002)),
+        // Right to left, and bottom to top.
+        ([100, 0, 0, 100], ([49, 10, 89, 50], 1681)),
+        ([0, 100, 100, 0], ([10, 49, 50, 89], 1681)),
+        ([200, 0, 0, 200], ([98, 20, 178, 102], 6723)),
+    ] {
+        assert_eq!(m.play(&square, target), (OK, Some(shown)), "{target:?}");
+    }
+    // Nothing to fill or no frame draws nothing, without an error.
+    assert_eq!(m.play(&square, [10, 10, 10, 50]), (OK, None));
+    let empty = metafile_of([5, 5, 5, 5], &[NULL_PEN, BLACK, SQUARE]);
+    assert_eq!(m.play(&empty, FULL), (OK, None));
+    let moved = metafile_of([5, 10, 105, 110], &[NULL_PEN, BLACK, SQUARE]);
+    assert_eq!(m.play(&moved, FULL), (OK, Some(([5, 0, 45, 40], 1681))));
+    // The DC's own mapping scales the rectangle.
+    let hdc = m.hdc;
+    m.call("SetMapMode", &[hdc, 8]);
+    m.call("SetWindowExtEx", &[hdc, 1, 1, 0]);
+    m.call("SetViewportExtEx", &[hdc, 2, 2, 0]);
+    m.call("SetViewportOrgEx", &[hdc, 7, 9, 0]);
+    assert_eq!(
+        m.play(&square, FULL),
+        (OK, Some(([27, 29, 109, 111], 6889)))
+    );
+}
+
+#[test]
+fn a_metafiles_own_mapping_and_world_transform_count() {
+    let mut m = Machine::new("mapping");
+    let hundreds: (u32, &[u32]) = (43, &[100, 100, 510, 510]);
+    let f = |v: f32| v.to_bits();
+    let down = |v: i32| -v as u32;
+    for (what, records, target, shown) in [
+        (
+            "MM_ANISOTROPIC",
+            vec![
+                (17, &[8][..]),
+                (9, &[1000, 1000]),
+                (11, &[100, 100]),
+                NULL_PEN,
+                BLACK,
+                hundreds,
+            ],
+            TWICE,
+            ([20, 20, 101, 101], 6724),
+        ),
+        (
+            "origins",
+            vec![(10, &[5, 5][..]), (12, &[20, 30]), NULL_PEN, BLACK, SQUARE],
+            TWICE,
+            ([50, 70, 132, 152], 6889),
+        ),
+        (
+            "MM_HIMETRIC",
+            vec![
+                (17, &[3][..]),
+                NULL_PEN,
+                BLACK,
+                (43, &[500, down(500), 2550, down(2550)]),
+            ],
+            FULL,
+            ([10, 10, 50, 50], 1681),
+        ),
+        (
+            "world scale 2, then moved by 10 before it",
+            vec![
+                (35, &[f(2.0), 0, 0, f(2.0), 0, 0][..]),
+                (36, &[F1, 0, 0, F1, f(10.0), f(10.0), 2]),
+                NULL_PEN,
+                BLACK,
+                SQUARE,
+            ],
+            FULL,
+            ([40, 40, 122, 122], 6889),
+        ),
+        (
+            "world scale 2, then moved by 10 after it",
+            vec![
+                (35, &[f(2.0), 0, 0, f(2.0), 0, 0][..]),
+                (36, &[F1, 0, 0, F1, f(10.0), f(10.0), 3]),
+                NULL_PEN,
+                BLACK,
+                SQUARE,
+            ],
+            FULL,
+            ([30, 30, 112, 112], 6889),
+        ),
+    ] {
+        let data = metafile(&records);
+        assert_eq!(m.play(&data, target), (OK, Some(shown)), "{what}");
+    }
+}
+
+#[test]
+fn the_programs_attributes_dont_count_and_come_back() {
+    let mut m = Machine::new("attributes");
+    let hdc = m.hdc;
+    let red = m.call("CreateSolidBrush", &[RED]);
+    m.call("SelectObject", &[hdc, red]);
+    m.call("SetROP2", &[hdc, 16]); // R2_WHITE
+    m.call("SetTextColor", &[hdc, RED]);
+    m.call("MoveToEx", &[hdc, 5, 20, 0]);
+    let level = m.call("SaveDC", &[hdc]);
+    // Default pen and brush: a white square in a black line.
+    let outline = metafile(&[SQUARE]);
+    assert_eq!(m.play(&outline, FULL), (OK, Some(([10, 10, 51, 51], 164))));
+    // Changes everything, and saves once more than it restores.
+    let changes = metafile(&[
+        (33, &[]),
+        (39, &[1, 0, 0xFF00, 0]),
+        (37, &[1]),
+        (17, &[8]),
+        (9, &[7, 7]),
+        (20, &[6]),
+        (24, &[0xFF00]),
+        (27, &[70, 80]),
+        (30, &[0, 0, 5, 5]),
+    ]);
+    assert_eq!(m.play(&changes, FULL), (OK, None));
+    // One state too many: the program's own saved state stays.
+    let restores = metafile(&[(34, &[-1i32 as u32]), NULL_PEN, BLACK, SQUARE]);
+    assert_eq!(
+        m.play(&restores, FULL),
+        (FAILED, Some(([10, 10, 50, 50], 1681)))
+    );
+    assert_eq!(m.call("SaveDC", &[hdc]), level + 1);
+    assert_eq!(m.call("GetCurrentObject", &[hdc, OBJ_BRUSH]), red);
+    assert_eq!(m.call("GetROP2", &[hdc]), 16);
+    assert_eq!(m.call("GetTextColor", &[hdc]), RED);
+    assert_eq!(m.call("GetMapMode", &[hdc]), 1);
+    let at = m.at;
+    m.call("GetCurrentPositionEx", &[hdc, at]);
+    assert_eq!(m.cpu.bus.guest_read_32(at), 5);
+    assert_eq!(m.cpu.bus.guest_read_32(at + 4), 20);
+}
+
+#[test]
+fn a_metafiles_clip_stays_in_the_programs() {
+    let mut m = Machine::new("clip");
+    let hdc = m.hdc;
+    let none: (u32, &[u32]) = (75, &[0, 5]);
+    let strip: (u32, &[u32]) = (75, &[48, 5, 32, 1, 1, 16, 0, 20, 100, 40, 0, 20, 100, 40]);
+    let plain = metafile(&[none, NULL_PEN, BLACK, SQUARE]);
+    let clipped = metafile(&[strip, NULL_PEN, BLACK, SQUARE]);
+    assert_eq!(
+        m.play(&clipped, TWICE),
+        (OK, Some(([20, 40, 102, 79], 3320)))
+    );
+    m.call("IntersectClipRect", &[hdc, 0, 0, 30, 200]);
+    assert_eq!(m.play(&plain, FULL), (OK, Some(([10, 10, 29, 50], 820))));
+    assert_eq!(m.play(&clipped, FULL), (OK, Some(([10, 20, 29, 39], 400))));
+    // Only the program's is left.
+    let at = m.at;
+    m.call("GetClipBox", &[hdc, at]);
+    let box_ = [0, 4, 8, 12].map(|i| m.cpu.bus.guest_read_32(at + i));
+    assert_eq!(box_, [0, 0, 30, 200]);
+}
+
+#[test]
+fn shapes_paths_and_regions_draw_as_on_windows_98() {
+    let mut m = Machine::new("shapes");
+    let triangle = [point(10, 10), point(60, 10), point(10, 60)];
+    let hole: Vec<u32> = [0, 0, 0, 0, 4]
+        .into_iter()
+        .chain([point(20, 20), point(41, 20), point(41, 41), point(20, 41)])
+        .collect();
+    let rgn = [48, 32, 1, 1, 16, 10, 10, 30, 30, 10, 10, 30, 30];
+    let with = |head: &[u32]| -> Vec<u32> { head.iter().chain(&rgn).copied().collect() };
+    let bounds = [10, 10, 30, 30];
+    let paint = with(&bounds);
+    let frame: Vec<u32> = bounds
+        .iter()
+        .chain(&[48, 1, 2, 3])
+        .chain(&rgn[1..])
+        .copied()
+        .collect();
+    let red: (u32, &[u32]) = (39, &[1, 0, RED, 0]);
+    let polygon = [&[0, 0, 0, 0, 3][..], &triangle].concat();
+    let open = [&[0, 0, 0, 0, 1, 3, 3][..], &triangle].concat();
+    let shut = [&[0, 0, 0, 0, 1, 4, 4][..], &triangle, &triangle[..1]].concat();
+    for (what, records, target, result, shown) in [
+        (
+            "a path's lines end before their last point",
+            vec![(27, &[0, 0][..]), (54, &[50, 30])],
+            TWICE,
+            OK,
+            Some(([0, 0, 99, 59], 100)),
+        ),
+        (
+            "halves round down where it shrinks",
+            vec![(27, &[1, 1][..]), (54, &[51, 1]), (54, &[51, 35])],
+            [0, 0, 50, 50],
+            OK,
+            Some(([0, 0, 25, 16], 42)),
+        ),
+        (
+            "a path as the clip",
+            vec![
+                (59, &[][..]),
+                (86, &hole),
+                (60, &[]),
+                (67, &[5]),
+                NULL_PEN,
+                BLACK,
+                SQUARE,
+            ],
+            FULL,
+            OK,
+            Some(([20, 20, 40, 40], 441)),
+        ),
+        (
+            "Windows 9x's paths take no rectangles",
+            vec![BLACK, (59, &[]), SQUARE, (60, &[]), (62, &[0, 0, 0, 0])],
+            FULL,
+            FAILED,
+            None,
+        ),
+        (
+            "polygons of 32-bit points",
+            vec![BLACK, (3, &[0, 0, 0, 0, 3, 10, 10, 60, 10, 10, 60])],
+            FULL,
+            FAILED,
+            None,
+        ),
+        (
+            "an open figure of PolyPolygon has no inside",
+            vec![red, (37, &[1]), NULL_PEN, (91, &open)],
+            FULL,
+            OK,
+            None,
+        ),
+        (
+            "PaintRgn",
+            vec![BLACK, (74, &paint)],
+            TWICE,
+            OK,
+            Some(([20, 20, 59, 59], 1600)),
+        ),
+        (
+            "FrameRgn, its frame scaled twice",
+            vec![red, (72, &frame)],
+            TWICE,
+            OK,
+            Some(([20, 20, 59, 59], 1216)),
+        ),
+        (
+            "a record with no path, and the one after it",
+            vec![(62, &[0, 0, 0, 0][..]), NULL_PEN, BLACK, SQUARE],
+            FULL,
+            FAILED,
+            Some(([10, 10, 50, 50], 1681)),
+        ),
+        (
+            "a record Windows doesn't know",
+            vec![(200, &[0][..]), NULL_PEN, BLACK, SQUARE],
+            FULL,
+            OK,
+            Some(([10, 10, 50, 50], 1681)),
+        ),
+    ] {
+        let data = metafile(&records);
+        assert_eq!(m.play(&data, target), (result, shown), "{what}");
+    }
+    for (what, record) in [("Polygon16", (86, &polygon[..])), ("closed", (91, &shut))] {
+        let (result, shown) = m.play(&metafile(&[BLACK, record]), FULL);
+        assert_eq!((result, shown.map(|s| s.0)), (OK, Some([10, 10, 60, 60])));
+        assert_eq!(m.pixel(20, 20), 0, "{what} is filled");
+    }
+}
+
+#[test]
+fn bitmaps_and_brushes_scale_with_the_frame() {
+    let mut m = Machine::new("bitmaps");
+    // A 24-bit DIB of 4 by 2 pixels, red below and blue above.
+    let header = [40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+    let rows = [
+        0x00FF_0000u32,
+        0x0000_FF00,
+        0x00FF_0000,
+        0x0000_00FF,
+        0xFF00_0000u32,
+        0x00FF_0000,
+    ];
+    let mut stretch = vec![0, 0, 50, 50, 10, 20, 0, 0, 4, 2, 80, 40, 120, 24, 0];
+    stretch.extend([SRCCOPY, 40, 60]);
+    stretch.extend(header);
+    stretch.extend(rows);
+    let data = metafile(&[(81, &stretch)]);
+    // Windows 98 SE leaves error 87 after a DIB it stretched, here 4 by
+    // 2 pixels to 40 by 60, and returns 1.
+    assert_eq!(
+        m.play(&data, FULL),
+        ((1, 87), Some(([10, 20, 49, 79], 2400))),
+        "StretchDIBits"
+    );
+    assert_ne!(m.pixel(30, 25), m.pixel(30, 75), "its two rows");
+    assert_eq!(m.play(&data, TWICE).1, Some(([20, 40, 99, 159], 9600)));
+    // Windows 98 SE draws none of a bitmap that is turned over.
+    assert_eq!(m.play(&data, [0, 100, 100, 0]), (OK, None));
+    // A header whose rows or color table are larger than the record's
+    // sizes for them fails, instead of drawing the memory after them.
+    for (what, header) in [
+        ("rows", [40, 1000, 1000, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]),
+        ("color table", [40, 4, 2, 8 << 16 | 1, 0, 0, 0, 0, 0, 0]),
+    ] {
+        let mut big = stretch[..18].to_vec();
+        big.extend(header);
+        big.extend(rows);
+        let data = metafile(&[(81, &big)]);
+        assert_eq!(m.play(&data, FULL), ((0, 87), None), "{what}");
+    }
+    // SetDIBitsToDevice of the same DIB at 10, 20: pixel for pixel it
+    // leaves no error, twice as large 87 (Windows 98 SE).
+    let mut set = vec![0, 0, 50, 50, 10, 20, 0, 0, 4, 2, 76, 40, 116, 24, 0, 0, 2];
+    set.extend(header);
+    set.extend(rows);
+    let data = metafile(&[(80, &set)]);
+    assert_eq!(m.play(&data, FULL), (OK, Some(([10, 20, 13, 21], 8))));
+    assert_eq!(
+        m.play(&data, TWICE),
+        ((1, 87), Some(([20, 40, 27, 43], 32)))
+    );
+    // On a bottom-up section or a bitmap of GDI's the same stretched
+    // DIBs leave no error, as Skipper & Skito's pictures played into a
+    // bottom-up section do (Windows 98 SE).
+    let stretched = metafile(&[(81, &stretch)]);
+    for bottom_up in [true, false] {
+        let hdc = m.call("CreateCompatibleDC", &[0]);
+        let bitmap = if bottom_up {
+            let info = m.words(0x300, &[40, 64, 64, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+            m.call("CreateDIBSection", &[hdc, info, 0, m.at + 0x380, 0, 0])
+        } else {
+            m.call("CreateCompatibleBitmap", &[hdc, 64, 64])
+        };
+        assert_ne!(bitmap, 0);
+        m.call("SelectObject", &[hdc, bitmap]);
+        for (what, data) in [("StretchDIBits", &stretched), ("SetDIBitsToDevice", &data)] {
+            let h = m.load(data);
+            let rect = m.words(0x200, &TWICE.map(|v| v as u32));
+            let played = m.result("PlayEnhMetaFile", &[hdc, h, rect]);
+            assert_eq!(played, OK, "{what}, bottom-up {bottom_up}");
+            m.call("DeleteEnhMetaFile", &[h]);
+        }
+        m.call("DeleteDC", &[hdc]);
+        m.call("DeleteObject", &[bitmap]);
+    }
+    // StretchBlt without a source, as the game's pages have their boxes.
+    let mut fill = vec![0, 0, 50, 50, 10, 10, 41, 41, PATCOPY, 0, 0];
+    fill.extend([F1, 0, 0, F1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    let data = metafile(&[(39, &[1, 0, RED, 0]), (37, &[1]), (77, &fill)]);
+    assert_eq!(m.play(&data, TWICE), (OK, Some(([20, 20, 101, 101], 6724))));
+    assert_eq!(m.pixel(60, 60), RED);
+}
+
+/// EXTCREATEFONTINDIRECTW's parameters for Arial 20 pixels high as
+/// object 1.
+fn arial_20() -> Vec<u32> {
+    let mut font = vec![1, -20i32 as u32, 0, 0, 0, 400, 0, 0];
+    let face: Vec<u16> = "Arial".encode_utf16().chain([0]).collect();
+    let mut face: Vec<u32> = face
+        .chunks(2)
+        .map(|c| c[0] as u32 | (c[1] as u32) << 16)
+        .collect();
+    face.resize(16 + 59, 0);
+    font.extend(face);
+    font
+}
+
+#[test]
+fn text_scales_with_the_frame() {
+    let mut m = Machine::new("text");
+    let font = arial_20();
+    // ExtTextOutW of "HHHH" with 18 units a character.
+    let hh = 0x48_0048;
+    let mut text = vec![0, 0, 99, 99, 1, F1, F1, 10, 10, 4, 76, 0, 0, 0, 0, 0, 84];
+    text.extend([hh, hh, 18, 18, 18, 18]);
+    let data = metafile(&[(82, &font), (37, &[1]), (18, &[1]), (84, &text)]);
+    // Windows 98 SE's boxes with its own Arial, whose H is as wide and
+    // as high as Liberation Sans's to a pixel.
+    for (target, want) in [
+        (FULL, [11, 14, 75, 28]),
+        (TWICE, [23, 27, 153, 55]),
+        ([0, 0, 200, 100], [23, 14, 153, 28]),
+        ([0, 0, 100, 200], [11, 27, 75, 55]),
+        // Turned over, the text stays upright.
+        ([0, 100, 100, 0], [11, 94, 75, 108]),
+    ] {
+        let (result, shown) = m.play(&data, target);
+        let got = shown.expect("text").0;
+        assert_eq!(result, OK, "{target:?}");
+        for (g, w) in got.into_iter().zip(want) {
+            assert!((g - w).abs() <= 2, "{target:?}: {got:?}, not {want:?}");
+        }
+    }
+}
+
+/// Skipper & Skito's text lines drifted right by up to 11 pixels on
+/// their printed pages, where each advance was rounded on its own.
+#[test]
+fn spaced_text_keeps_its_place_at_any_scale() {
+    let mut m = Machine::new("spaced");
+    // ExtTextOutW of 20 letters I, 7 units apart.
+    let mut text = vec![0, 0, 99, 99, 1, F1, F1, 10, 10, 20, 76, 0, 0, 0, 0, 0, 116];
+    text.extend([0x49_0049; 10]);
+    text.extend([7; 20]);
+    let font = arial_20();
+    let data = metafile(&[(82, &font), (37, &[1]), (84, &text)]);
+    // Windows 98 SE's right edges: 7 units are 7.28 pixels at 1.04 and
+    // 10.5 at 1.5, which rounded one by one gave 146 and 228.
+    for (side, right) in [(100, 146), (104, 151), (150, 219)] {
+        let (result, shown) = m.play(&data, [0, 0, side, side]);
+        assert_eq!(result, OK, "{side}");
+        let got = shown.expect("text").0[2];
+        assert!(
+            (got - right).abs() <= 1,
+            "{side}: right edge {got}, not {right}"
+        );
+    }
+}
+
+/// A text record without advances (offDx 0), which Windows 98 SE plays
+/// ("text without dx" in fixtures/probe-enh-metafile), plays at any
+/// length: one of 30 letters failed, as if its advances were there.
+#[test]
+fn text_without_advances_plays_at_any_length() {
+    let mut m = Machine::new("nodx");
+    // ExtTextOutA of 30 letters H at 10, 10, offDx 0.
+    let mut text = vec![0, 0, 99, 99, 1, F1, F1, 10, 10, 30, 76, 0, 0, 0, 0, 0, 0];
+    text.extend([0x4848_4848; 8]);
+    let font = arial_20();
+    let data = metafile(&[(82, &font), (37, &[1]), (83, &text)]);
+    let (result, shown) = m.play(&data, FULL);
+    assert_eq!(result, OK);
+    // Where Windows 98 SE starts the probe's 4 letters at 10, 10.
+    let [left, top, ..] = shown.expect("text").0;
+    assert!(
+        (left - 11).abs() <= 2 && (top - 14).abs() <= 2,
+        "{left}, {top}"
+    );
+}
+
+/// Windows 98 SE (fixtures/probe-enh-metafile, "ExtTextOutW II at 100,
+/// dx -40 10"): unscaled, a negative advance doesn't take the next
+/// character back; scaled by 1.5, it takes it 60 pixels right.
+#[test]
+fn a_negative_advance_never_moves_back() {
+    let mut m = Machine::new("backdx");
+    let (hdc, at) = (m.hdc, m.at);
+    let bits = m.cpu.bus.guest_read_32(at + 64);
+    let white = vec![0xFF; (3 * SIDE * SIDE) as usize];
+    let text = m.words(0x300, &[0x4949]);
+    let dx = m.words(0x320, &[-40i32 as u32, 10]);
+    let args = [hdc, 100, 10, 0, 0, text, 2, dx];
+    m.cpu.bus.guest_write_bytes(bits, &white);
+    assert_eq!(m.call("ExtTextOutA", &args), 1);
+    let [left, _, right, _] = m.shown().expect("text").0;
+    assert!(left >= 100 && right < 110, "{left}..{right}");
+    m.call("SetMapMode", &[hdc, 8]);
+    m.call("SetWindowExtEx", &[hdc, 100, 100, 0]);
+    m.call("SetViewportExtEx", &[hdc, 150, 150, 0]);
+    m.cpu.bus.guest_write_bytes(bits, &white);
+    assert_eq!(m.call("ExtTextOutA", &args), 1);
+    let [left, _, right, _] = m.shown().expect("text").0;
+    assert!((150..156).contains(&left), "{left}");
+    assert!((210..218).contains(&right), "{right}");
+    // Scaled on y only, it moves right by 40; mapped 1 to 1, not at all.
+    m.call("SetViewportExtEx", &[hdc, 100, 150, 0]);
+    m.cpu.bus.guest_write_bytes(bits, &white);
+    m.call("ExtTextOutA", &args);
+    let [left, _, right, _] = m.shown().expect("text").0;
+    assert!(
+        left >= 100 && (140..146).contains(&right),
+        "{left}..{right}"
+    );
+    m.call("SetViewportExtEx", &[hdc, 100, 100, 0]);
+    m.cpu.bus.guest_write_bytes(bits, &white);
+    m.call("ExtTextOutA", &args);
+    let [left, _, right, _] = m.shown().expect("text").0;
+    assert!(left >= 100 && right < 110, "{left}..{right}");
+}
+
+/// Windows 98 SE (fixtures/probe-enh-metafile, "path left open" and the
+/// two after it): playback gives the program's path back as it was.
+#[test]
+fn playback_keeps_the_programs_path() {
+    let mut m = Machine::new("path");
+    let hdc = m.hdc;
+    let line: [(u32, &[u32]); 3] = [(59, &[]), (27, &[10, 10]), (54, &[60, 60])];
+    // A path the metafile leaves open goes.
+    assert_eq!(m.play(&metafile(&line), FULL).0, OK);
+    assert_eq!(m.result("GetPath", &[hdc, 0, 0, 0]), (u32::MAX, 87));
+    assert_eq!(m.result("EndPath", &[hdc]).0, 0);
+    let black = m.call("GetStockObject", &[4]);
+    m.call("SelectObject", &[hdc, black]);
+    let rect = [hdc, 10, 10, 51, 51];
+    assert_eq!(m.call("Rectangle", &rect), 1);
+    assert!(m.shown().is_some(), "the rectangle went into a path");
+    // The program's open path stays as it was, and the metafile's
+    // shapes fail in it.
+    let program = |m: &mut Machine| {
+        m.call("BeginPath", &[hdc]);
+        m.call("MoveToEx", &[hdc, 5, 80, 0]);
+        m.call("LineTo", &[hdc, 95, 80]);
+    };
+    program(&mut m);
+    let square = metafile(&[NULL_PEN, BLACK, SQUARE]);
+    assert_eq!(m.play(&square, FULL), ((0, 87), None));
+    assert_eq!(m.call("EndPath", &[hdc]), 1);
+    assert_eq!(m.call("GetPath", &[hdc, 0, 0, 0]), 2);
+    program(&mut m);
+    let paths = metafile(&[line[0], line[1], (54, &[60, 10]), (60, &[]), (68, &[])]);
+    assert_eq!(m.play(&paths, FULL), (OK, None));
+    assert_eq!(m.call("EndPath", &[hdc]), 1);
+    assert_eq!(m.call("GetPath", &[hdc, 0, 0, 0]), 2);
+}
+
+/// Two of Skipper & Skito's worksheets have SETBKMODE 0 records, which
+/// failed their PlayEnhMetaFile.
+#[test]
+fn set_bk_mode_takes_any_mode() {
+    let mut m = Machine::new("bkmode");
+    let hdc = m.hdc;
+    // Windows 98 SE: the low word 2 is OPAQUE, anything else TRANSPARENT,
+    // and the old mode comes back.
+    for (mode, now) in [
+        (0, 1),
+        (3, 1),
+        (5, 1),
+        (0x1_0002, 2),
+        (0x1_0001, 1),
+        (u32::MAX, 1),
+    ] {
+        m.call("SetBkMode", &[hdc, 2]);
+        assert_eq!(
+            m.result("SetBkMode", &[hdc, mode]),
+            (2, NO_ERROR),
+            "{mode:X}"
+        );
+        assert_eq!(m.call("GetBkMode", &[hdc]), now, "{mode:X}");
+    }
+    let data = metafile(&[(18, &[0]), (18, &[0]), NULL_PEN, BLACK, SQUARE]);
+    assert_eq!(m.play(&data, FULL), (OK, Some(([10, 10, 50, 50], 41 * 41))));
+}
+
+#[test]
+fn handles_behave_as_on_windows_98() {
+    let mut m = Machine::new("handles");
+    let data = metafile(&[SQUARE]);
+    let size = 4 * data.len() as u32;
+    let h = m.load(&data);
+    let (hdc, at) = (m.hdc, m.at);
+    assert_eq!(m.call("GetObjectType", &[h]), OBJ_ENHMETAFILE);
+    // The header: 88 bytes or none.
+    m.words(0, &[0xCCCC_CCCC; 64]);
+    assert_eq!(m.result("GetEnhMetaFileHeader", &[h, 87, at]), (0, 0));
+    assert_eq!(m.cpu.bus.guest_read_32(at), 0xCCCC_CCCC);
+    assert_eq!(m.result("GetEnhMetaFileHeader", &[h, 108, at]), (88, 0));
+    assert_eq!(m.cpu.bus.guest_read_32(at + 84), 200);
+    assert_eq!(m.cpu.bus.guest_read_32(at + 88), 0xCCCC_CCCC);
+    // The bits: all or none.
+    assert_eq!(m.result("GetEnhMetaFileBits", &[h, 0, 0]), (size, 0));
+    assert_eq!(m.result("GetEnhMetaFileBits", &[h, 64, at]), (0, 87));
+    assert_eq!(m.result("GetEnhMetaFileBits", &[h, size, at]), (size, 0));
+    assert_eq!(m.cpu.bus.guest_read_32(at + 48), size);
+    // Only DeleteEnhMetaFile deletes it.
+    assert_eq!(m.result("GetObjectA", &[h, 64, at]), (0, 87));
+    assert_eq!(m.result("DeleteObject", &[h]), (0, 0));
+    assert_eq!(m.result("DeleteMetaFile", &[h]), (0, 87));
+    assert_eq!(m.call("GetObjectType", &[h]), OBJ_ENHMETAFILE);
+    let rect = m.words(0, &[0, 0, 100, 100]);
+    assert_eq!(m.result("PlayEnhMetaFile", &[hdc, h, 0]), (0, 13));
+    assert_eq!(m.result("PlayEnhMetaFile", &[hdc, 0, rect]), (0, 13));
+    assert_eq!(m.result("PlayEnhMetaFile", &[0, h, rect]), (0, 87));
+    assert_eq!(m.result("DeleteEnhMetaFile", &[h]), (1, 0));
+    assert_eq!(m.result("DeleteEnhMetaFile", &[h]), (0, 0));
+    let brush = m.call("CreateSolidBrush", &[RED]);
+    assert_eq!(m.result("DeleteEnhMetaFile", &[brush]), (0, 0));
+    assert_eq!(m.call("GetObjectType", &[brush]), OBJ_BRUSH);
+    // Fewer bytes than the header says make no metafile.
+    let bytes = m.words(0x1000, &data);
+    assert_eq!(m.result("SetEnhMetaFileBits", &[size - 4, bytes]), (0, 87));
+    // Too few for a header, or none, fail with error 87.
+    assert_eq!(m.result("SetEnhMetaFileBits", &[0, bytes]), (0, 87));
+    assert_eq!(m.result("SetEnhMetaFileBits", &[50, bytes]), (0, 87));
+}
+
+#[test]
+fn a_metafiles_file_stays_open_with_its_handle() {
+    let data: Vec<u8> = metafile(&[SQUARE])
+        .iter()
+        .flat_map(|w| w.to_le_bytes())
+        .collect();
+    let dir = crate::test_dir::path("emf-file");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("A.EMF"), &data).unwrap();
+    std::fs::write(
+        dir.join("B.EMF"),
+        "not a metafile, whatever its name says it is",
+    )
+    .unwrap();
+    let mut m = Machine::new("file");
+    let get = |m: &mut Machine, name: &str| {
+        let at = m.at;
+        m.cpu.bus.guest_write_bytes(at, name.as_bytes());
+        m.cpu.bus.guest_write_8(at + name.len() as u32, 0);
+        m.result("GetEnhMetaFileA", &[at])
+    };
+    assert_eq!(get(&mut m, "C:\\C.EMF"), (0, 2));
+    assert_eq!(get(&mut m, ""), (0, 161));
+    assert_eq!(get(&mut m, "C:\\B.EMF"), (0, 0));
+    let (h, _) = get(&mut m, "C:\\A.EMF");
+    assert_ne!(h, 0);
+    assert_eq!(m.call("GetEnhMetaFileBits", &[h, 0, 0]), data.len() as u32);
+    // Open for writing: a sharing violation until the handle goes.
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    let write = |m: &mut Machine, name: &str| {
+        crate::win32::kernel32::open_handle(&mut m.cpu, name, GENERIC_WRITE, 3, 3)
+    };
+    assert_eq!(write(&mut m, "C:\\A.EMF"), Err(32));
+    let delete =
+        |m: &mut Machine| crate::win32::kernel32::files::delete_file(&mut m.cpu, "C:\\A.EMF").err();
+    assert_eq!(delete(&mut m), Some(5));
+    assert!(write(&mut m, "C:\\B.EMF").is_ok(), "that file was closed");
+    assert_eq!(m.call("DeleteEnhMetaFile", &[h]), 1);
+    // On the clipboard, the metafile and its file go with EmptyClipboard.
+    let (h, _) = get(&mut m, "C:\\A.EMF");
+    assert_ne!(h, 0);
+    use crate::win32::user32::input as clip;
+    assert_eq!(clip::open_clipboard(&mut m.cpu, &[0]), Some(1));
+    let pid = gdi(&mut m.cpu).get(h).unwrap().pid;
+    assert_ne!(pid, 0);
+    assert_eq!(clip::set_clipboard_data(&mut m.cpu, &[14, h]), Some(h));
+    // It outlives the program that put it there.
+    super::process_ended(&mut m.cpu, pid);
+    assert_eq!(m.call("GetObjectType", &[h]), 13);
+    assert_eq!(delete(&mut m), Some(5));
+    assert_eq!(clip::empty_clipboard(&mut m.cpu, &[]), Some(1));
+    assert_eq!(m.call("GetObjectType", &[h]), 0);
+    assert_eq!(delete(&mut m), None);
+}

@@ -4037,9 +4037,30 @@ pub fn empty_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let clip = &mut user(cpu).clipboard;
-    clip.formats.clear();
+    let gone: Vec<u32> = clip
+        .formats
+        .drain(..)
+        .filter(|f| ENH_META_FILES.contains(&f.0))
+        .map(|f| f.1)
+        .collect();
     clip.owner = clip.open_hwnd;
+    for h in gone {
+        free_enh_meta_file(cpu, h);
+    }
     Some(TRUE)
+}
+
+/// CF_ENHMETAFILE and CF_DSPENHMETAFILE.
+const ENH_META_FILES: [u32; 2] = [14, 0x8E];
+
+/// The system owns the data put on the clipboard (SetClipboardData in
+/// the Platform SDK): an enhanced metafile outlives the program that put
+/// it there, and goes when the clipboard is emptied or the format is set
+/// again. One from GetEnhMetaFileA keeps its file open until then.
+fn free_enh_meta_file(cpu: &mut Cpu, handle: u32) {
+    if crate::win32::gdi32::emf::is_system_owned(cpu, handle) {
+        crate::win32::gdi32::emf::delete_enh_meta_file(cpu, &[handle]);
+    }
 }
 
 /// SetClipboardData(format, data).
@@ -4050,9 +4071,16 @@ pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     let clip = &mut user(cpu).clipboard;
-    match clip.formats.iter_mut().find(|f| f.0 == format) {
-        Some(f) => f.1 = data,
-        None => clip.formats.push((format, data)),
+    let old = match clip.formats.iter_mut().find(|f| f.0 == format) {
+        Some(f) => std::mem::replace(&mut f.1, data),
+        None => {
+            clip.formats.push((format, data));
+            0
+        }
+    };
+    if ENH_META_FILES.contains(&format) && old != data {
+        crate::win32::gdi32::emf::give_to_system(cpu, data);
+        free_enh_meta_file(cpu, old);
     }
     Some(if data == 0 { format } else { data })
 }

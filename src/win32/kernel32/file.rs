@@ -270,6 +270,9 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
 /// for writing (fixtures/probe-delete-running-program). The built-in
 /// DLLs aren't loaded from their files.
 ///
+/// The same goes for the file of a metafile GetEnhMetaFileA opened, until
+/// its handle is deleted (fixtures/probe-enh-metafile).
+///
 /// `name` is found as the call running now finds it, and a module's path,
 /// which has long names as GetModuleFileNameA gives it, as a long-name
 /// call finds it: a DOS call's "C:\PROGRA~1\GAME\GAME.EXE" is the file
@@ -287,6 +290,7 @@ pub(crate) fn loaded_module(cpu: &mut Cpu, name: &str) -> bool {
         .flat_map(|p| &p.modules)
         .filter(|m| m.flags & crate::win32::loader::BUILTIN == 0)
         .map(|m| &m.path)
+        .chain(crate::win32::gdi32::emf::files(&bus.win32.gdi))
         .peekable();
     if paths.peek().is_none() {
         return false;

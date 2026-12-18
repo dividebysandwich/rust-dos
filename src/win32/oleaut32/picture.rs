@@ -312,6 +312,9 @@ fn destroy(cpu: &mut Cpu, o: &Picture) {
         PICTYPE_METAFILE => {
             gdi32::metafile::delete_meta_file(cpu, &[o.handle]);
         }
+        PICTYPE_ENHMETAFILE => {
+            gdi32::emf::delete_enh_meta_file(cpu, &[o.handle]);
+        }
         PICTYPE_ICON => {
             user32::resource::destroy_icon(cpu, &[o.handle]);
         }
@@ -391,9 +394,18 @@ pub fn create_picture_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     user32::resource::icon(cpu, words[0]).map_or((0, 0), |i| (i.width, i.height));
                 set_icon(cpu, id, words[0], size);
             }
-            PICTYPE_NONE | PICTYPE_ENHMETAFILE => {
-                // An enhanced metafile's frame isn't read: the built-in
-                // GDI has no enhanced metafiles yet.
+            PICTYPE_ENHMETAFILE => {
+                // Its frame is its size, in HIMETRIC units.
+                let frame = gdi32::emf::frame(cpu, words[0]).unwrap_or_default();
+                let o = get(cpu, id);
+                o.kind = kind;
+                o.handle = words[0];
+                o.himetric = (
+                    frame.right.wrapping_sub(frame.left),
+                    frame.bottom.wrapping_sub(frame.top),
+                );
+            }
+            PICTYPE_NONE => {
                 let o = get(cpu, id);
                 o.kind = kind;
                 o.handle = words[0];
@@ -772,7 +784,7 @@ fn decode(cpu: &mut Cpu, id: usize, at: u32, len: u32, icon: (u32, u32)) -> u32 
         _ => {
             let emf = data.len() >= 44 && data[..4] == [1, 0, 0, 0] && &data[40..44] == b" EMF";
             let what = if emf {
-                "an enhanced metafile, which the built-in GDI hasn't yet"
+                "an enhanced metafile, which OLEAUT32 here doesn't load from a stream yet"
             } else {
                 "of a format it doesn't know"
             };
@@ -1198,11 +1210,12 @@ pub fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         PICTYPE_METAFILE => render_metafile(cpu, &o, hdc, dst, src),
         _ => {
-            cpu.bus.log_string(
-                "[W32] OLEAUT32: IPicture::Render of an enhanced metafile, which the \
-                 built-in GDI hasn't yet",
-            );
-            return Some(E_NOTIMPL);
+            // An enhanced metafile: the whole picture into the
+            // destination, and S_OK, as Wine's OLEPictureImpl_Render
+            // plays it; the source rectangle isn't used.
+            let [x, y, cx, cy] = dst.map(|v| v as i32);
+            let target = gdi32::Rect::new(x, y, x.wrapping_add(cx), y.wrapping_add(cy));
+            gdi32::emf::draw(cpu, hdc, o.handle, target);
         }
     }
     Some(S_OK)

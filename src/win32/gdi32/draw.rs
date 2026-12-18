@@ -738,7 +738,7 @@ const PT_BEZIERTO: u8 = 4;
 const PT_MOVETO: u8 = 6;
 
 /// Whether the DC is making a path: then what it draws goes there.
-fn in_path(dc: &Dc) -> bool {
+pub(super) fn in_path(dc: &Dc) -> bool {
     dc.path_state == PATH_OPEN
 }
 
@@ -1019,7 +1019,13 @@ pub fn rectangle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let r = shape_rect(&dc, args);
-    if in_path(&dc) {
+    rectangle_in(cpu, hdc, &dc, r)
+}
+
+/// Rectangle of the device rectangle `r`, on the DC `hdc`, which is
+/// `dc`.
+pub(super) fn rectangle_in(cpu: &mut Cpu, hdc: u32, dc: &Dc, r: Rect) -> Option<u32> {
+    if in_path(dc) {
         let f = vec![
             (r.left, r.top),
             (r.right - 1, r.top),
@@ -1144,8 +1150,13 @@ pub fn ellipse(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let r = shape_rect(&dc, args);
+    ellipse_in(cpu, hdc, &dc, r)
+}
+
+/// Ellipse of the device rectangle `r`.
+pub(super) fn ellipse_in(cpu: &mut Cpu, hdc: u32, dc: &Dc, r: Rect) -> Option<u32> {
     let points = ellipse_points(&r);
-    if in_path(&dc) {
+    if in_path(dc) {
         path_figures(cpu, hdc, &[points]);
         return Some(TRUE);
     }
@@ -1158,7 +1169,7 @@ pub fn ellipse(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The kinds of arcs.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ArcKind {
+pub(super) enum ArcKind {
     Arc,
     Pie,
     Chord,
@@ -1170,8 +1181,22 @@ fn arc_like(cpu: &mut Cpu, args: &[u32], kind: ArcKind) -> Option<u32> {
         return Some(FALSE);
     };
     let r = shape_rect(&dc, args);
-    let (x0, y0) = dc.to_device(args[5] as i32, args[6] as i32);
-    let (x1, y1) = dc.to_device(args[7] as i32, args[8] as i32);
+    let start = dc.to_device(args[5] as i32, args[6] as i32);
+    let end = dc.to_device(args[7] as i32, args[8] as i32);
+    arc_in(cpu, hdc, &dc, r, [start, end], kind)
+}
+
+/// Arc, Pie or Chord of the device rectangle `r`, from the first of the
+/// device points `ends` to the second.
+pub(super) fn arc_in(
+    cpu: &mut Cpu,
+    hdc: u32,
+    dc: &Dc,
+    r: Rect,
+    ends: [(i32, i32); 2],
+    kind: ArcKind,
+) -> Option<u32> {
+    let [(x0, y0), (x1, y1)] = ends;
     let clockwise = dc.attrs.arc_dir == 2;
     let a0 = angle_of(&r, x0, y0);
     let a1 = angle_of(&r, x1, y1);
@@ -1181,7 +1206,7 @@ fn arc_like(cpu: &mut Cpu, args: &[u32], kind: ArcKind) -> Option<u32> {
         let c = ((r.left + r.right - 1) / 2, (r.top + r.bottom - 1) / 2);
         points.push(c);
     }
-    if in_path(&dc) {
+    if in_path(dc) {
         if closed {
             path_figures(cpu, hdc, &[points]);
         } else {
@@ -1215,10 +1240,22 @@ pub fn round_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let r = shape_rect(&dc, args);
-    let ew = dc.width_to_device(args[5] as i32).min(r.width()).max(1);
+    round_rect_in(cpu, hdc, &dc, r, (args[5] as i32, args[6] as i32))
+}
+
+/// RoundRect of the device rectangle `r`, its corners' ellipse `corner`
+/// wide and high in logical units.
+pub(super) fn round_rect_in(
+    cpu: &mut Cpu,
+    hdc: u32,
+    dc: &Dc,
+    r: Rect,
+    corner: (i32, i32),
+) -> Option<u32> {
+    let ew = dc.width_to_device(corner.0).min(r.width()).max(1);
     let eh = {
         let (_, y0) = dc.to_device(0, 0);
-        let (_, y1) = dc.to_device(0, args[6] as i32);
+        let (_, y1) = dc.to_device(0, corner.1);
         (y1 - y0).abs().min(r.height()).max(1)
     };
     let quarter =
@@ -1240,7 +1277,7 @@ pub fn round_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Rect::new(r.right - ew, r.bottom - eh, r.right, r.bottom),
         3.0 * std::f64::consts::FRAC_PI_2,
     ));
-    if in_path(&dc) {
+    if in_path(dc) {
         path_figures(cpu, hdc, &[points]);
         return Some(TRUE);
     }
@@ -2402,7 +2439,10 @@ pub fn get_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = dc_of(cpu, hdc) else {
         return Some(-1i32 as u32);
     };
+    // Without a closed path, error 87 on Windows 98 SE, the path open
+    // or not there (fixtures/probe-enh-metafile, "GetPath with").
     if dc.path_state != PATH_CLOSED {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(-1i32 as u32);
     }
     let n = dc.path.len() as i32;

@@ -1242,12 +1242,14 @@ pub fn realize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// RealizePalette for the system's own drawing, which runs outside any
 /// call of the program's (as MCIAVI's drawing runs in a thread of its
-/// own): the top-level windows get WM_PALETTECHANGED in their queues.
+/// own) or can't call into it (an enhanced metafile's REALIZEPALETTE
+/// record, emf.rs): the top-level windows get WM_PALETTECHANGED in their
+/// queues. The printer leaves the system palette as it is.
 pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.window()) else {
         return;
     };
-    if !palette_device(cpu) {
+    if !palette_device(cpu) || super::print::is_printer_dc(cpu, hdc) {
         return;
     }
     let (changed, primary) = realize(cpu, hdc);
