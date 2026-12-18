@@ -36,9 +36,9 @@ last main before that, and the fix's branch repeats them at every stop.
 
 ### Results
 
-Build: #4586 at 741120ef6. Two runs from power-on, on this commit and
-on one before the evidence pass's changes, gave the same lines at every
-stop.
+Build: #4586 at 46197e77f. Runs from power-on on it and on four
+earlier commits of #4586, before and between its changes to the socket
+events, gave the same lines at every stop.
 
 These results replace those of b469c77ba, the last main before #3163.
 Since adc801cee the built-in WSOCK32 makes the game's UDP socket, as

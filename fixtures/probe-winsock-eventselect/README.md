@@ -97,11 +97,11 @@ section gave the same lines in every run.
   gives them no more (4e, 8b, 9b, 9f, 10a, 10f, 11a, 11b). The enum gives
   and clears only the recorded events the selection asks for (8d, 9g,
   10e): the others stay, hidden by events 0 or a narrower mask, and a
-  later select that asks for them gives them (11f, 12a to 12d), once,
-  though a recv reenabled FD_READ meanwhile (12e). What an async select
-  posts is recorded, FD_WRITE too (9d, 10j), and the enum doesn't post
-  again (10i). A recv that empties the queue takes FD_READ out of the
-  record (10c).
+  later select that asks for them gives them (11f, 12a to 12d), once: a
+  select of FD_READ after events 0 and a recv that left a datagram posts
+  one message (12e). What an async select posts is recorded, FD_WRITE too
+  (9d, 10j), and the enum doesn't post again (10i). A recv that empties
+  the queue takes FD_READ out of the record (10c).
 - FD_WRITE is given once in a socket's life, at the first select of
   either kind that asks for it; after that only the record gives it
   again (2, 8b, 9f, 10h, 11b).
@@ -123,6 +123,8 @@ section gave the same lines in every run.
 - `WSAEnumNetworkEvents` with a NULL structure leaves the record and
   the event as they were; with a handle that isn't an event it still
   writes and clears the record, and leaves the event set (9l).
+- Not probed: FD_READ hidden by a narrower mask, in place of events 0,
+  while a recv reenables it, and the same through WSOCK32 (#4611).
 - Not probed: a structure pointer that isn't NULL and can't be
   written, and whether Windows 98 SE writes more of WSANETWORKEVENTS
   than `lNetworkEvents` and the codes of the events given.
