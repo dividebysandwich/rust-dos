@@ -595,15 +595,17 @@ pub fn save_autoexec(path: &Path, autoexec: &[String]) -> Result<(), String> {
     replace_file(path, &encoding.encode(&with_autoexec(&original, autoexec)))
 }
 
-/// The key of a `[gamepad]` line, in lower case: None for a comment, a
-/// blank line or a line without `=`, which `parse` skips or warns about.
+/// The key of a `[gamepad]` line, in lower case, as `parse` reads it: None
+/// for a comment, a blank line or a line without `=`, which `parse` skips
+/// or warns about. A line with nothing before its `=` has the empty key,
+/// as `parse` has it: the editor saves that key with the others, and
+/// without its line here, each save would add another.
 fn gamepad_key(line: &str) -> Option<String> {
     let line = line.trim();
     if line.starts_with(['#', ';']) {
         return None;
     }
-    let key = line.split_once('=')?.0.trim();
-    (!key.is_empty()).then(|| key.to_ascii_lowercase())
+    Some(line.split_once('=')?.0.trim().to_ascii_lowercase())
 }
 
 /// `original` with `entries` (keys in lower case, each once) as the lines

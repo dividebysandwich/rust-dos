@@ -2594,3 +2594,13 @@ c=keen
     let cleared = with_gamepad(text, &pad_lines(&[("padmousespeed", "150")]));
     assert!(!cleared.lines().any(|l| l.to_ascii_lowercase().starts_with('x')), "{}", cleared);
 }
+
+/// `parse` reads a `[gamepad]` line with nothing before its `=` as the
+/// empty key, which the editor saves with the others: the line wasn't
+/// found again, and each save added another copy of it at the end.
+#[test]
+fn saving_a_gamepad_mapping_keeps_a_line_without_a_key_once() {
+    let text = "[gamepad]\n=stray\nb=space Jump\n";
+    let entries = parse(text, Path::new("/games"), None).game_pad;
+    assert_eq!(with_gamepad(text, &entries), text);
+}
