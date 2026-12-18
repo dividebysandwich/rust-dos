@@ -2969,10 +2969,9 @@ fn draw_icon_step(
         return false;
     };
     // At another size it drops rows and columns (COLORONCOLOR), whatever
-    // the DC's stretch mode: in the default BLACKONWHITE a shrink merges
-    // pixels, and a small icon drawn from a large one, such as a
-    // caption's, would come out darker. What Windows 98 SE's DrawIconEx
-    // does in each mode wasn't probed.
+    // the DC's stretch mode, as Windows 98 SE's DrawIconEx does in the
+    // DC's default BLACKONWHITE, where a shrink would merge them
+    // (fixtures/probe-enh-metafile, "DrawIconEx 32 to 16").
     let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, gdi32::dc::COLORONCOLOR]);
     let blt = |cpu: &mut Cpu, bitmap: u32, sy: i32, rop: u32| {
         let old = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);

@@ -1151,8 +1151,10 @@ fn stretched(cpu: &mut Cpu, h: u32, size: (i32, i32)) -> u32 {
 
 /// Set the memory DC `dc` that a copy of another size is drawn into to
 /// drop rows and columns (COLORONCOLOR): in a new DC's BLACKONWHITE a
-/// shrink merges pixels, and a smaller copy would come out darker. What
-/// Windows 98 SE's LoadImage and CopyImage do there wasn't probed.
+/// shrink merges pixels, and a smaller copy would come out darker.
+/// Windows 98 SE's CopyImage of an icon averages them instead
+/// (fixtures/probe-enh-metafile, "CopyImage 32 to 16"), a stretch GDI
+/// here doesn't have yet (#4574).
 fn stretched_dc(cpu: &mut Cpu, dc: u32) {
     gdi32::dc::set_stretch_blt_mode(cpu, &[dc, gdi32::dc::COLORONCOLOR]);
 }
