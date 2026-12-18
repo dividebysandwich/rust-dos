@@ -26,6 +26,7 @@ use super::{
     write_dwords, write_matrix,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com;
 
 /// What a handle names.
@@ -127,6 +128,10 @@ impl std::ops::DerefMut for Device {
     }
 }
 
+/// The W32 save-state version from which a device has whether
+/// SetTransform set its projection (`Drawn::projection_set`).
+pub const PROJECTION_SET_SAVED: u16 = 198;
+
 /// What a device's draws are made from: its states, textures,
 /// transforms, lights and viewport, and the surfaces it draws into.
 #[derive(Clone, Debug, Default)]
@@ -170,6 +175,10 @@ pub struct Drawn {
     pub textures: Vec<u32>,
     /// The transforms, by D3DTRANSFORMSTATETYPE.
     pub transforms: Vec<Matrix>,
+    /// Whether SetTransform set the projection. Before Direct3D 7, table
+    /// fog goes by w until it did (`Drawn::fog_by_w`). A matrix that an
+    /// execute buffer makes the projection doesn't count.
+    pub projection_set: Since<PROJECTION_SET_SAVED, bool>,
     /// The matrix handles execute buffers made the world, view and
     /// projection transform.
     pub bound: [u32; 3],
@@ -203,6 +212,19 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    /// Whether a card that can fog by z and by w fogs by w, with the
+    /// projection matrix `projection`: where w is the distance from the
+    /// eye, which Direct3D tells from the matrix' last column. A device
+    /// of a version before 7 starts with w and the identity, and takes
+    /// up the matrix once SetTransform gives it one. Microsoft's
+    /// reference rasterizer does so on Windows 98 SE
+    /// (`fixtures/probe-d3d-table-fog/`).
+    pub fn fog_by_w(&self, projection: &Matrix) -> bool {
+        let p = projection;
+        (self.version < 7 && !*self.projection_set)
+            || [p[3], p[7], p[11], p[15]] != [0.0, 0.0, 0.0, 1.0]
+    }
+
     /// `wrap` and `wrap_uv` from the render states.
     fn derive_wrap(&mut self) {
         let s = |r: u32| self.render.get(r as usize).copied().unwrap_or(0);
@@ -276,6 +298,7 @@ impl crate::savestate::State for Device {
         d.color_off.save(w);
         d.tnl.save(w);
         d.model.save(w);
+        d.projection_set.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -319,7 +342,8 @@ impl crate::savestate::State for Device {
         d.depth_bias.load(r)?;
         d.color_off.load(r)?;
         d.tnl.load(r)?;
-        d.model.load(r)
+        d.model.load(r)?;
+        d.projection_set.load(r)
     }
 }
 

@@ -76,9 +76,16 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
         CHANGE_TRANSFORM => {
             let at = c.a as usize;
             if let (Some(d), Ok(m)) = (get(cpu, id), <[u32; 16]>::try_from(&c.data[..]))
-                && d.transforms.get(at).is_some_and(|t| t.map(f32::to_bits) != m)
+                && let first = (at == 3 && !*d.projection_set)
+                && (first
+                    || d.transforms
+                        .get(at)
+                        .is_some_and(|t| t.map(f32::to_bits) != m))
             {
                 d.transforms[at] = m.map(f32::from_bits);
+                if first {
+                    *d.projection_set = true;
+                }
             }
         }
         CHANGE_VIEWPORT => {

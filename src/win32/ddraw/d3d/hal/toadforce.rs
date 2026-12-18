@@ -352,9 +352,9 @@ pub struct Kept {
     /// Whether the card transforms the vertices.
     lit: bool,
     /// What a bind takes from the pipeline's setup for screen vertices:
-    /// the viewport, and the projection's last column (`RS_FOG_BY_W`).
+    /// the viewport, and what table fog goes by (`RS_FOG_BY_W`).
     view_map: ViewMap,
-    by_w: [f32; 4],
+    by_w: bool,
     /// The whole setup, for vertices the card transforms, and
     /// OpenGL's part of their state.
     setup: Option<Box<Setup>>,
@@ -374,13 +374,6 @@ pub struct Kept {
 /// tests are, so that every draw of every test checks that no input of
 /// a bind changes without its stamp.
 const CHECK_KEPT: bool = cfg!(debug_assertions);
-
-/// The projection's last column, which says whether w is the distance
-/// from the eye.
-fn by_w(setup: &Setup) -> [f32; 4] {
-    let p = &setup.projection;
-    [p[3], p[7], p[11], p[15]]
-}
 
 /// What `stamp` gives for the surface `id` now, 0 for none.
 fn stamp_of(st: &super::super::super::State, id: u32) -> u32 {
@@ -403,7 +396,7 @@ fn kept(cpu: &mut Cpu, d: &Device, setup: &Setup, lit: bool, gl: Option<&Gl>) ->
         && k.pid == pid
         && k.lit == lit
         && k.view_map == setup.view_map
-        && k.by_w == by_w(setup)
+        && k.by_w == d.fog_by_w(&setup.projection)
         && (!lit || k.setup.as_deref() == Some(setup))
         && k.gl.as_deref() == gl
         && k
@@ -1104,12 +1097,7 @@ fn render_value(
         RS_COLORWRITEENABLE => 0xF,
         RS_BLENDOP if d.version != 8 => 1,
         RS_PIXEL_CENTRE => d.opengl as u32,
-        // Table fog goes by w when the projection gives a w that is
-        // the distance from the eye, as Direct3D decides it.
-        RS_FOG_BY_W => {
-            let p = &setup.projection;
-            ([p[3], p[7], p[11], p[15]] != [0.0, 0.0, 0.0, 1.0]) as u32
-        }
+        RS_FOG_BY_W => d.fog_by_w(&setup.projection) as u32,
         // Points come out of the pipeline as the card's own, a pixel
         // each.
         RS_POINTSIZE | RS_POINTSIZE_MIN | RS_POINTSIZE_MAX => def.reset,
@@ -1555,7 +1543,7 @@ fn bind_as(
         pid,
         lit: asked_lit,
         view_map: setup.view_map,
-        by_w: by_w(setup),
+        by_w: d.fog_by_w(&setup.projection),
         setup: asked_lit.then(|| Box::new(setup.clone())),
         gl: gl.map(|gl| Box::new(gl.clone())),
         copies,
@@ -2992,7 +2980,7 @@ mod tests {
             pid: 0,
             lit: false,
             view_map: ViewMap::default(),
-            by_w: [0.0; 4],
+            by_w: false,
             setup: None,
             gl: None,
             copies,

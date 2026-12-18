@@ -1232,6 +1232,7 @@ const DEV3_BEGIN_SCENE: u32 = 9;
 const DEV3_END_SCENE: u32 = 10;
 const DEV3_SET_CURRENT_VIEWPORT: u32 = 12;
 const DEV3_SET_RENDER_STATE: u32 = 22;
+const DEV3_SET_TRANSFORM: u32 = 25;
 const DEV3_DRAW_PRIMITIVE: u32 = 28;
 const VP3_CLEAR: u32 = 12;
 const VP3_CLEAR2: u32 = 20;
@@ -1336,9 +1337,10 @@ enum Step {
     Draw(Vec<Tl>),
     /// DrawPrimitive of another D3DPT_ type, such as a point or line list.
     Prims(u32, Vec<Tl>),
-    /// A method of the device (Direct3D 7) with numbers for arguments
-    /// and, after them, a pointer to words if there are any:
-    /// SetTransform, SetLight, SetMaterial, LightEnable.
+    /// A method of the device, by its place in the interface that the
+    /// scene draws through, with numbers for arguments and, after them,
+    /// a pointer to words if there are any: SetTransform, SetLight,
+    /// SetMaterial, LightEnable.
     Call(u32, Vec<u32>, Vec<u32>),
     /// DrawPrimitive of a triangle list of vertices that aren't
     /// transformed, laid out as the FVF: the words of all of them, and
@@ -4415,6 +4417,92 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
     assert_rgb(&p, 16, 16, [0, 255, 0], 0);
     assert_rgb(&p, 48, 16, [255, 255, 255], 0);
     assert_rgb(&p, 32, 48, [128, 255, 128], 12);
+}
+
+/// Table fog, linear from 0 to 1000, on two quads at depth 0.5 whose
+/// vertices have a w of 1 and of 500: by w it leaves the first white and
+/// fogs the second half green, by depth it leaves both white. Before
+/// Direct3D 7, a device goes by w until a program sets the projection,
+/// and then the matrix says: an identity means depth. From Direct3D 7 on
+/// the first matrix, an identity, counts already. Microsoft's reference
+/// rasterizer does this on Windows 98 SE
+/// (`fixtures/probe-d3d-table-fog/`). Panzer Commander sets no
+/// projection and draws its fog through IDirect3DDevice2 (#4403).
+#[test]
+fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
+    let at_w = |x: f32, w: f32| {
+        quad(x, 0.0, x + 32.0, 64.0, 0.5, WHITE)
+            .into_iter()
+            .map(|v| Tl { rhw: 1.0 / w, ..v })
+            .collect()
+    };
+    let set = |method: u32, transform: u32, w: [f32; 4]| {
+        let mut m = [0f32; 16];
+        (m[0], m[5], m[10]) = (1.0, 1.0, 1.0);
+        for i in 0..4 {
+            m[4 * i + 3] = w[i];
+        }
+        Step::Call(method, vec![transform], m.map(f32::to_bits).to_vec())
+    };
+    let (world, projection) = (1, 3);
+    let (affine, perspective) = ([0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0]);
+    let cases = [
+        ("fog6_none", Api::D3D6, vec![], true),
+        ("fog6_world", Api::D3D6, vec![(world, affine)], true),
+        (
+            "fog6_identity",
+            Api::D3D6,
+            vec![(projection, affine)],
+            false,
+        ),
+        (
+            "fog6_perspective",
+            Api::D3D6,
+            vec![(projection, perspective)],
+            true,
+        ),
+        // A matrix set after the first one counts too.
+        (
+            "fog6_identity_then_perspective",
+            Api::D3D6,
+            vec![(projection, affine), (projection, perspective)],
+            true,
+        ),
+        ("fog7_none", Api::D3D7, vec![], false),
+        (
+            "fog7_perspective",
+            Api::D3D7,
+            vec![(projection, perspective)],
+            true,
+        ),
+    ];
+    for (test, api, transforms, by_w) in cases {
+        let method = match api {
+            Api::D3D6 => DEV3_SET_TRANSFORM,
+            _ => DEV7_SET_TRANSFORM,
+        };
+        let mut steps: Vec<Step> = transforms
+            .into_iter()
+            .map(|(t, w)| set(method, t, w))
+            .collect();
+        steps.extend([
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0x00_FF00),
+            Step::State(RS_FOGTABLEMODE, 3),
+            Step::State(RS_FOGSTART, 0f32.to_bits()),
+            Step::State(RS_FOGEND, 1000f32.to_bits()),
+            Step::Draw(at_w(0.0, 1.0)),
+            Step::Draw(at_w(32.0, 500.0)),
+        ]);
+        let scene = Scene {
+            api,
+            ..toadforce_scene(steps)
+        };
+        let p = draw_scene_toadforce(test, &scene);
+        assert_rgb(&p, 16, 32, [255, 255, 255], 0);
+        let far = if by_w { 128 } else { 255 };
+        assert_rgb(&p, 48, 32, [far, 255, far], 12);
+    }
 }
 
 /// The render target's pixels after `scene` on a ToadForce, with the
