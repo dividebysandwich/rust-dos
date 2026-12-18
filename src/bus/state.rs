@@ -1550,7 +1550,7 @@ mod tests {
         (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
         (206, 0xFE16_D04A_0305_5A71), // Win16 resource references
         (207, 0x047B_4F9E_13C6_4228), // the values WebBrowser's PutProperty stored
-        (208, 0x9BB6_78C1_B66D_CB97), // sockets' WSAEventSelect
+        (208, 0xC956_BD0B_EA62_0397), // sockets' WSAEventSelect
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
