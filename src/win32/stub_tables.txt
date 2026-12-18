@@ -4305,6 +4305,8 @@ __WSAFDIsSet
 WSAAsyncGetHostByName
 WSAAsyncGetServByName
 WSACancelAsyncRequest
+WSAEventSelect
+WSAEnumNetworkEvents
 
 DLL MSIMG32.DLL
 vSetDdrawflag

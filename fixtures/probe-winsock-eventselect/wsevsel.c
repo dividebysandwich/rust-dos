@@ -1,0 +1,456 @@
+/* WSEVSEL.EXE: what Windows 98 SE's WS2_32 does for WSAEventSelect and
+   WSAEnumNetworkEvents on UDP sockets, for #4584 (Black & White's
+   multiplayer library calls WSAEventSelect at startup). Writes
+   C:\PRB\PRB.TXT, ending with a line "done". Needs no peer: it sends
+   over loopback. Each section runs in a thread of its own, which the
+   main thread gives up on after a time limit. Built without the C
+   runtime (build.cmd). */
+#include <winsock2.h>
+#include <windows.h>
+
+#pragma function(memset)
+void *memset(void *d, int c, size_t n)
+{
+    unsigned char *p = d;
+    while (n--)
+        *p++ = (unsigned char)c;
+    return d;
+}
+
+static HANDLE logf;
+static CRITICAL_SECTION logcs;
+
+static void P(const char *fmt, ...)
+{
+    char line[1024];
+    DWORD w;
+    int n;
+    va_list ap;
+    va_start(ap, fmt);
+    n = wvsprintfA(line, fmt, ap);
+    va_end(ap);
+    EnterCriticalSection(&logcs);
+    SetFilePointer(logf, 0, 0, FILE_END);
+    WriteFile(logf, line, n, &w, 0);
+    WriteFile(logf, "\r\n", 2, &w, 0);
+    FlushFileBuffers(logf);
+    LeaveCriticalSection(&logcs);
+}
+
+static int rv, ev;
+#define T(expr) (WSASetLastError(0), rv = (int)(expr), ev = WSAGetLastError(), rv)
+#define R(label) P("%s: ret %d err %d", label, rv, ev)
+
+static struct sockaddr_in sa(u_long addr, u_short port)
+{
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = addr;
+    a.sin_port = htons(port);
+    return a;
+}
+
+static SOCKET udp(void) { return socket(AF_INET, SOCK_DGRAM, 0); }
+
+static u_long LOOP;
+
+/* A socket bound to 127.0.0.1 on a port of its own; its port in *port. */
+static SOCKET bound(u_short *port)
+{
+    struct sockaddr_in a = sa(LOOP, 0);
+    int n = sizeof a;
+    SOCKET s = udp();
+    bind(s, (struct sockaddr *)&a, sizeof a);
+    getsockname(s, (struct sockaddr *)&a, &n);
+    *port = ntohs(a.sin_port);
+    return s;
+}
+
+static void send_to(SOCKET from, u_short port, int len)
+{
+    char b[64];
+    struct sockaddr_in a = sa(LOOP, port);
+    memset(b, 'x', sizeof b);
+    T(sendto(from, b, len, 0, (struct sockaddr *)&a, sizeof a));
+    if (rv != len)
+        P("  sendto ret %d err %d", rv, ev);
+}
+
+/* The event's state: set or not, by a wait of 0 ms (which resets an
+   auto-reset event that is set). */
+static const char *state(HANDLE e, DWORD ms)
+{
+    DWORD r = WaitForSingleObject(e, ms);
+    return r == WAIT_OBJECT_0 ? "set" : r == WAIT_TIMEOUT ? "not set" : "wait failed";
+}
+
+static void show_enum(const char *label, SOCKET s, HANDLE e)
+{
+    WSANETWORKEVENTS n;
+    int i;
+    memset(&n, 0xCC, sizeof n);
+    T(WSAEnumNetworkEvents(s, e, &n));
+    if (rv) {
+        R(label);
+        return;
+    }
+    P("%s: ret 0 events %08X", label, n.lNetworkEvents);
+    /* The probe fills the structure with CCh first: an entry still
+       CCCCCCCCh wasn't written. */
+    for (i = 0; i < FD_MAX_EVENTS; i++)
+        if (n.iErrorCode[i] != (int)0xCCCCCCCC)
+            P("%s: iErrorCode[%d] %d", label, i, n.iErrorCode[i]);
+}
+
+static int recv1(SOCKET s)
+{
+    char b[64];
+    return T(recv(s, b, sizeof b, 0));
+}
+
+/* ---- 1: argument checks ---- */
+
+static void t1(void)
+{
+    SOCKET s = udp();
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    HANDLE m = CreateMutexA(0, FALSE, 0);
+    u_long nb = 0;
+    WSANETWORKEVENTS n;
+    T(WSAEventSelect(0x1234, e, FD_READ));
+    R("1a bad socket");
+    T(WSAEventSelect(s, 0, FD_READ));
+    R("1b event 0, FD_READ");
+    T(WSAEventSelect(s, (HANDLE)0x1234, FD_READ));
+    R("1c event 0x1234, FD_READ");
+    T(WSAEventSelect(s, m, FD_READ));
+    R("1d a mutex, FD_READ");
+    T(WSAEventSelect(s, e, 0x400));
+    R("1e mask 400h");
+    T(WSAEventSelect(s, e, 0x80000000));
+    R("1f mask 80000000h");
+    T(WSAEventSelect(s, e, FD_ACCEPT | FD_CONNECT | FD_CLOSE | FD_OOB));
+    R("1g accept, connect, close and oob");
+    T(WSAEventSelect(s, 0, 0));
+    R("1h event 0, mask 0");
+    T(WSAEventSelect(s, e, FD_READ | FD_WRITE));
+    R("1i read and write");
+    T(ioctlsocket(s, FIONBIO, &nb));
+    R("1i then FIONBIO 0");
+    T(recv1(s));
+    R("1i then recv on the unbound socket");
+    T(WSAEnumNetworkEvents(0x1234, e, &n));
+    R("1j enum, bad socket");
+    T(WSAEnumNetworkEvents(s, e, 0));
+    R("1k enum, NULL events");
+    T(WSAEnumNetworkEvents(s, (HANDLE)0x1234, &n));
+    R("1l enum, event 0x1234");
+    T(WSAEnumNetworkEvents(s, m, &n));
+    R("1m enum, a mutex");
+    T(WSAEventSelect(s, e, 0));
+    R("1n mask 0");
+    T(ioctlsocket(s, FIONBIO, &nb));
+    R("1n then FIONBIO 0");
+    closesocket(s);
+    CloseHandle(e);
+    CloseHandle(m);
+}
+
+/* ---- 2: FD_WRITE ---- */
+
+static void t2(void)
+{
+    SOCKET s = udp(), b;
+    u_short port;
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    T(WSAEventSelect(s, e, FD_READ | FD_WRITE));
+    R("2a unbound, read and write");
+    P("2a event at once: %s", state(e, 0));
+    show_enum("2a enum", s, e);
+    P("2a event after the enum: %s", state(e, 0));
+    show_enum("2a enum again", s, e);
+    T(WSAEventSelect(s, e, FD_WRITE));
+    R("2b select write again");
+    P("2b event: %s", state(e, 0));
+    show_enum("2b enum with event 0", s, 0);
+    P("2b event after an enum with event 0: %s", state(e, 0));
+    ResetEvent(e);
+    b = bound(&port);
+    send_to(s, port, 4);
+    P("2c after a sendto: event %s", state(e, 0));
+    show_enum("2c enum", s, e);
+    T(WSAEventSelect(s, e, FD_READ));
+    R("2d select read only");
+    P("2d event: %s", state(e, 0));
+    show_enum("2d enum", s, e);
+    T(WSAEventSelect(b, e, FD_WRITE));
+    R("2e a bound socket, write");
+    P("2e event: %s", state(e, 0));
+    show_enum("2e enum", b, e);
+    closesocket(s);
+    closesocket(b);
+    CloseHandle(e);
+}
+
+/* ---- 3: FD_READ with an auto-reset event and no enum, as Black &
+   White does ---- */
+
+static void t3(void)
+{
+    u_short port;
+    SOCKET r = bound(&port), s = udp();
+    HANDLE e = CreateEventA(0, FALSE, FALSE, 0);
+    T(WSAEventSelect(r, e, FD_READ));
+    R("3a select read");
+    P("3a event: %s", state(e, 0));
+    send_to(s, port, 4);
+    P("3b after one datagram: %s", state(e, 1000));
+    send_to(s, port, 5);
+    P("3c after a second, no recv: %s", state(e, 300));
+    recv1(r);
+    R("3d recv");
+    P("3d after the recv, one left: %s", state(e, 300));
+    recv1(r);
+    R("3e recv");
+    P("3e after the second recv, none left: %s", state(e, 300));
+    recv1(r);
+    R("3f recv, nothing there");
+    P("3f event: %s", state(e, 300));
+    send_to(s, port, 6);
+    P("3g after a third datagram: %s", state(e, 1000));
+    send_to(s, port, 7);
+    Sleep(200);
+    P("3h after a fourth: %s", state(e, 0));
+    show_enum("3h enum", r, 0);
+    send_to(s, port, 8);
+    Sleep(200);
+    P("3i after a fifth, enum but no recv: %s", state(e, 0));
+    recv1(r);
+    R("3j recv");
+    P("3j after the recv, two left: %s", state(e, 300));
+    show_enum("3j enum", r, 0);
+    closesocket(r);
+    closesocket(s);
+    CloseHandle(e);
+}
+
+/* ---- 4: the record, with a manual-reset event and the enum ---- */
+
+static void t4(void)
+{
+    u_short port;
+    SOCKET r = bound(&port), s = udp();
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    send_to(s, port, 4);
+    Sleep(200);
+    T(WSAEventSelect(r, e, FD_READ));
+    R("4a select read with a datagram queued");
+    P("4a event: %s", state(e, 0));
+    show_enum("4a enum", r, e);
+    P("4a event after the enum: %s", state(e, 0));
+    recv1(r);
+    R("4b recv");
+    P("4b event: %s", state(e, 300));
+    show_enum("4b enum", r, e);
+    send_to(s, port, 5);
+    Sleep(200);
+    P("4c after a datagram: %s", state(e, 0));
+    T(WSAEventSelect(r, e, FD_READ));
+    R("4d select read again, before an enum");
+    P("4d event: %s", state(e, 0));
+    show_enum("4d enum", r, e);
+    T(WSAEventSelect(r, e, FD_READ | FD_WRITE));
+    R("4e select read and write, datagram still there");
+    P("4e event: %s", state(e, 0));
+    show_enum("4e enum", r, e);
+    recv1(r);
+    R("4f recv");
+    show_enum("4f enum", r, e);
+    closesocket(r);
+    closesocket(s);
+    CloseHandle(e);
+}
+
+/* ---- 5: cancelling, another event, closesocket ---- */
+
+static void t5(void)
+{
+    u_short port;
+    SOCKET r = bound(&port), s = udp();
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    HANDLE f = CreateEventA(0, TRUE, FALSE, 0);
+    T(WSAEventSelect(r, e, FD_READ));
+    R("5a select read");
+    T(WSAEventSelect(r, e, 0));
+    R("5b mask 0");
+    send_to(s, port, 4);
+    Sleep(200);
+    P("5b after a datagram: %s", state(e, 0));
+    show_enum("5b enum", r, e);
+    recv1(r);
+    R("5b recv");
+    T(WSAEventSelect(r, e, FD_READ));
+    R("5c select read on e");
+    T(WSAEventSelect(r, f, FD_READ));
+    R("5c select read on f");
+    send_to(s, port, 4);
+    Sleep(200);
+    P("5c after a datagram: e %s, f %s", state(e, 0), state(f, 0));
+    ResetEvent(e);
+    ResetEvent(f);
+    send_to(s, port, 4);
+    Sleep(200);
+    closesocket(r);
+    P("5d after closesocket with a datagram queued: f %s", state(f, 0));
+    closesocket(s);
+    CloseHandle(e);
+    CloseHandle(f);
+}
+
+/* ---- 6: WSAAsyncSelect and WSAEventSelect replace each other ---- */
+
+static int pumped(HWND w, UINT msg)
+{
+    MSG m;
+    int k = 0;
+    while (PeekMessageA(&m, w, msg, msg, PM_REMOVE))
+        k++;
+    return k;
+}
+
+static void t6(void)
+{
+    u_short port;
+    SOCKET r = bound(&port), s = udp();
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    HWND w = CreateWindowExA(0, "STATIC", "wsevsel", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+    T(WSAAsyncSelect(r, w, WM_USER + 1, FD_READ));
+    R("6a async select read");
+    T(WSAEventSelect(r, e, FD_READ));
+    R("6a then event select read");
+    send_to(s, port, 4);
+    Sleep(200);
+    P("6a after a datagram: event %s, %d messages", state(e, 0), pumped(w, WM_USER + 1));
+    recv1(r);
+    ResetEvent(e);
+    T(WSAAsyncSelect(r, w, WM_USER + 1, FD_READ));
+    R("6b async select read again");
+    send_to(s, port, 4);
+    Sleep(200);
+    P("6b after a datagram: event %s, %d messages", state(e, 0), pumped(w, WM_USER + 1));
+    show_enum("6b enum", r, e);
+    closesocket(r);
+    closesocket(s);
+    DestroyWindow(w);
+    CloseHandle(e);
+}
+
+/* ---- 7: what a select does to the event, and when it looks at the
+   datagrams already queued ---- */
+
+static void t7(void)
+{
+    u_short p1, p2, p3;
+    SOCKET r1 = bound(&p1), r2 = bound(&p2), r3 = bound(&p3), s = udp();
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    SetEvent(e);
+    T(WSAEventSelect(r1, e, FD_READ));
+    R("7a select read, event set before, nothing queued");
+    P("7a event: %s", state(e, 0));
+    SetEvent(e);
+    T(WSAEventSelect(r1, e, 0));
+    R("7b mask 0, event set before");
+    P("7b event: %s", state(e, 0));
+    ResetEvent(e);
+    T(WSAEventSelect(r2, e, FD_WRITE));
+    R("7c select write only");
+    show_enum("7c enum", r2, e);
+    send_to(s, p2, 4);
+    Sleep(200);
+    P("7c after a datagram: %s", state(e, 0));
+    T(WSAEventSelect(r2, e, FD_READ));
+    R("7c then select read, a datagram queued");
+    P("7c event: %s", state(e, 0));
+    show_enum("7c enum", r2, e);
+    T(WSAEventSelect(r3, e, FD_READ));
+    R("7d select read, nothing queued");
+    P("7d event: %s", state(e, 0));
+    T(WSAEventSelect(r3, e, 0));
+    R("7d mask 0");
+    send_to(s, p3, 4);
+    Sleep(200);
+    T(WSAEventSelect(r3, e, FD_READ));
+    R("7d select read again, a datagram queued");
+    P("7d event: %s", state(e, 0));
+    show_enum("7d enum", r3, e);
+    send_to(s, p3, 5);
+    Sleep(200);
+    P("7e after another datagram: %s", state(e, 0));
+    show_enum("7e enum", r3, e);
+    closesocket(r1);
+    closesocket(r2);
+    closesocket(r3);
+    closesocket(s);
+    CloseHandle(e);
+}
+
+/* ---- running the sections ---- */
+
+typedef void (*section_t)(void);
+static section_t cur;
+static DWORD WINAPI runner(LPVOID p)
+{
+    cur();
+    return 0;
+}
+
+static void run(const char *name, section_t f, DWORD limit)
+{
+    HANDLE th;
+    DWORD id;
+    P("== %s", name);
+    cur = f;
+    th = CreateThread(0, 0, runner, 0, 0, &id);
+    if (!th) {
+        P("%s: CreateThread failed", name);
+        return;
+    }
+    if (WaitForSingleObject(th, limit) == WAIT_TIMEOUT) {
+        P("%s: TIMEOUT after %u ms, thread left behind", name, limit);
+        TerminateThread(th, 1);
+    }
+    CloseHandle(th);
+}
+
+void start(void)
+{
+    WSADATA d;
+    HANDLE e;
+    WSANETWORKEVENTS n;
+    InitializeCriticalSection(&logcs);
+    CreateDirectoryA("C:\\PRB", 0);
+    logf = CreateFileA("C:\\PRB\\PRB.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS,
+                       FILE_ATTRIBUTE_NORMAL, 0);
+    P("wsevsel: WSAEventSelect probe");
+    P("GetVersion %08X", GetVersion());
+    e = CreateEventA(0, TRUE, FALSE, 0);
+    T(WSAEventSelect(0x1234, e, FD_READ));
+    R("0 before WSAStartup, select");
+    T(WSAEnumNetworkEvents(0x1234, e, &n));
+    R("0 before WSAStartup, enum");
+    CloseHandle(e);
+    T(WSAStartup(0x0202, &d));
+    R("main WSAStartup(0202)");
+    LOOP = inet_addr("127.0.0.1");
+    run("1 argument checks", t1, 20000);
+    run("2 FD_WRITE", t2, 20000);
+    run("3 FD_READ, auto-reset event, no enum", t3, 30000);
+    run("4 the record", t4, 30000);
+    run("5 cancelling and another event", t5, 20000);
+    run("6 WSAAsyncSelect", t6, 20000);
+    run("7 the event, and datagrams already queued", t7, 20000);
+    P("done");
+    CloseHandle(logf);
+    ExitProcess(0);
+}
