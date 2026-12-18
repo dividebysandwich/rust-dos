@@ -88,8 +88,9 @@ rust-dos-lock shared --name guest-probe-setupapi-cabinet -- \
   the cabinet has them and Win32Error 0, and the cabinet's path as the
   program gave it as the second parameter. For a file the callback
   answers FILEOP_DOIT with a target, FILEEXTRACTED follows, with that
-  target, the cabinet's path as the source, error 0, Flags 30h (the SDK
-  gives them no meaning here) and 0 as the second parameter.
+  target, the cabinet's path as the source, error 0, Flags that change
+  from run to run (30h, 34h: the SDK gives them no meaning here, and
+  the built-in one writes 30h) and 0 as the second parameter.
 - FILEOP_SKIP goes on to the next file with nothing extracted.
   FILEOP_ABORT ends the iteration, which returns FALSE with the
   callback's Win32Error as the last error. An error answered to
@@ -128,35 +129,46 @@ SetupIterateCabinet page says, where Windows 98 SE didn't return.
 
 The second round of the probe (steps 4 to 7) shows:
 
-- A file comes out with the attributes 20h whatever the cabinet gives
-  it, read-only included. A file that is there is replaced; a read-only
-  one ends the iteration with ERROR_ACCESS_DENIED, unchanged and
-  without FILEEXTRACTED.
-- Windows 98 SE doesn't clear the name buffer before FILEINCABINET, and
-  a callback that leaves it as it was (here no name) ends the iteration
-  with ERROR_FILE_NOT_FOUND. The built-in one clears it, and ends the
-  same way when it holds no name.
+- A file comes out with the attributes 20h for the two values the probe
+  gave it, 20h and 21h. A file that is there is opened for writing (the
+  probe's was the same file, so whether a longer one is cut short isn't
+  shown); a read-only one ends the iteration with ERROR_ACCESS_DENIED,
+  unchanged and without FILEEXTRACTED.
+- Windows 98 SE doesn't clear the name buffer before FILEINCABINET. A
+  callback that leaves it as it was ends the iteration with
+  ERROR_FILE_NOT_FOUND; the buffer then held three bytes left from the
+  stack, so that is a relative name that isn't there, and what an empty
+  name or a relative name of a file that can be made does isn't shown. The
+  built-in one clears it, ends the same way when it holds no name, and
+  writes a relative name into the current directory.
 - An answer to FILEINCABINET that is no FILEOP_ value extracts nothing,
   and the iteration returns TRUE with the last error 0. FILEOP_ABORT
   with Win32Error left at 0 also returns TRUE with the last error 0.
   The cabinet had one file, so whether either goes on to the next isn't
   shown; the built-in one goes on after the first and ends after the
   second.
-- A file of the LZX cabinet, and one in a block whose checksum is
-  wrong, isn't written: the callback hears FILEEXTRACTED with
-  ERROR_INVALID_DATA in Win32Error (and Flags that look like what was
-  on the stack), and the iteration then ends with ERROR_INVALID_DATA. A
-  cabinet cut short fails with ERROR_INVALID_DATA before any
+- A file of the LZX cabinet (a window of 2^18 bytes; other windows and
+  Quantum weren't probed), and one in a folder whose first block's
+  checksum is wrong, isn't written: the callback hears FILEEXTRACTED with
+  ERROR_INVALID_DATA in Win32Error (and Flags that look like what was on
+  the stack), and the iteration then ends with ERROR_INVALID_DATA. A
+  cabinet cut inside its header fails with ERROR_INVALID_DATA before any
   notification, and one in a folder that isn't there with
-  ERROR_FILE_NOT_FOUND.
-- SP_INF_INFORMATION's [Version] text has the lines with a key only,
-  and of each value its first field: `DriverVer = 07/01/2001, 5.1.0`
-  gives `07/01/2001`. A folder's number is put in (`%10%\X` gives
-  `C:\WINDOWS\X`), and a string that the INF file itself doesn't give
-  stays as it is, even one that an appended INF gives.
-- Searches 3 and 4 find an INF by its name in Windows' INF folder and
-  in the system folder; search 5 in the INF folder only. None finds one
-  by its full path, even into the INF folder.
+  ERROR_FILE_NOT_FOUND. Where a later block's checksum is wrong, a
+  checksum of 0, data blocks with a reserve and a cabinet cut inside its
+  data weren't probed; the built-in one expands the whole folder before
+  the first file, skips a sum of 0 and leaves the reserve out of the sum.
+- SP_INF_INFORMATION's [Version] text has the lines with a key only, and
+  of each value its first field: `DriverVer = 07/01/2001, 5.1.0` gives
+  `07/01/2001`. A folder's number is put in (`%10%\X` gives
+  `C:\WINDOWS\X`; the other numbers weren't probed), and a string that the
+  INF file itself doesn't give stays as it is, even one that an appended
+  INF gives.
+- Searches 3 and 4 find an INF by its name in Windows' INF folder and in
+  the system folder; search 5 in the INF folder only. Search 3 doesn't
+  find one by its full path, even into the INF folder; searches 4 and 5
+  with a path, and names with `/` or `:`, weren't probed, and the built-in
+  one fails them all with ERROR_FILE_NOT_FOUND.
 - The callback that answered FILEEXTRACTED with an error didn't get
   another notification, and SetupIterateCabinetA hadn't returned 60
   seconds later. Its Flags were 34h there, where every other
@@ -170,8 +182,8 @@ The two logs differ in these places:
   directory on both, but a program started from `WIN.INI`'s `run=` line
   gets its own folder as the current directory on Windows 98 SE and `C:\`
   on the built-in Windows (#4591);
-- the name buffer, which the built-in Windows clears, and the Flags of a
-  FILEEXTRACTED that reports an error, which are 30h there;
+- the name buffer, which the built-in Windows clears, and FILEEXTRACTED's
+  Flags, which are always 30h there;
 - the attributes of the file the probe made read-only, which keep the
   archive bit on the built-in Windows (SetFileAttributesA, #4603);
 - the searches for the INF in `C:\WINDOWS\INF`, which the built-in Windows

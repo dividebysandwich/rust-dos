@@ -1478,9 +1478,10 @@ const NOTIFY_CABINETINFO: u32 = 0x10;
 const NOTIFY_FILEINCABINET: u32 = 0x11;
 const NOTIFY_FILEEXTRACTED: u32 = 0x13;
 
-/// FILEPATHS_A's Flags in each FILEEXTRACTED notification on Windows 98
-/// SE (fixtures/probe-setupapi-cabinet). The SDK gives the field no
-/// meaning for this notification.
+/// FILEPATHS_A's Flags in each FILEEXTRACTED notification. Windows 98
+/// SE's were 30h in most of the probe's runs and 34h or what was on the
+/// stack in others (fixtures/probe-setupapi-cabinet): it seems not to set
+/// them. The SDK gives the field no meaning for this notification.
 const EXTRACTED_FLAGS: u32 = 0x30;
 
 const ERROR_PATH_NOT_FOUND: u32 = 3;
@@ -1658,7 +1659,8 @@ fn extract(cpu: &mut Cpu, t: &mut Task) -> Next {
         return cabinet_end(cpu, 0, ERROR_INVALID_DATA);
     };
     let target = read_text(cpu, t.scratch + C_TARGET).unwrap_or_default();
-    // Windows 98 SE ended with this when the callback gave no target.
+    // Windows 98 SE ended with this for a relative name that wasn't
+    // there; an empty name wasn't probed.
     if target.is_empty() {
         return cabinet_end(cpu, 0, ERROR_FILE_NOT_FOUND);
     }
@@ -1667,7 +1669,8 @@ fn extract(cpu: &mut Cpu, t: &mut Task) -> Next {
         Err(e) => {
             // Windows 98 SE tells the callback, with the error in
             // Win32Error, and then ends with it: for an LZX folder and
-            // for a block whose checksum is wrong.
+            // for a first block whose checksum is wrong. Quantum and the
+            // other LZX windows weren't probed.
             cpu.bus.log_string(&format!(
                 "[W32] SETUPAPI: a file of the cabinet can't be expanded ({e:?})"
             ));
@@ -1741,7 +1744,8 @@ pub fn cabinet_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             FILEOP_DOIT => extract(cpu, t),
             // FILEOP_ABORT ends the iteration with the callback's
             // Win32Error, and with TRUE when that is 0, as on Windows 98
-            // SE.
+            // SE; its probe aborted at the cabinet's last file, so that
+            // the iteration ends there is the SDK's word.
             FILEOP_ABORT => {
                 let error = cpu.bus.guest_read_32(t.scratch + C_FILE + 8);
                 cabinet_end(cpu, (error == 0) as u32, error)
