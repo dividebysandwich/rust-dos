@@ -174,7 +174,8 @@ Right change it, Enter lists its values or types one, F1 shows the help
 on it, and F2 saves the settings to the configuration file. With Num
 Lock off, the keypad's keys work as the keys printed under its digits:
 0 is Ins, the point Del, 8, 2, 4 and 6 the arrows, 7 Home, 1 End, 9
-Page Up and 3 Page Down. With Num Lock on, they type digits.
+Page Up and 3 Page Down. With Num Lock on, they type digits, as a
+Mac's keypad, which has no Num Lock, always does.
 
 With the gamepad, the D-pad or the left stick moves through the window,
 L and R change the page, and L2 and R2 scroll a page. The face buttons

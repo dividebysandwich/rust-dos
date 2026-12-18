@@ -283,7 +283,7 @@ impl HelpView {
             (Some((_, body)), _) => body.as_str().into(),
             (None, Some(keys)) if self.window_keys => {
                 let (body, title) = (self.topic.body.trim_end(), keys.title);
-                format!("{body}\n## {title}\n\n{}", keys.body.trim_start()).into()
+                format!("{body}\n\n## {title}\n\n{}", keys.body.trim_start()).into()
             }
             (None, _) => self.topic.body.into(),
         }
@@ -596,5 +596,17 @@ mod tests {
         let lines = layout("- abcdefghijklmnop qrs", 10);
         let texts: Vec<String> = lines.iter().map(text).collect();
         assert_eq!(texts, ["\u{2022} abcdefgh", "  ijklmnop", "  qrs"]);
+    }
+
+    /// The window's keys after a page's help stand apart from the page's
+    /// text, as a heading in a topic of its own does: a blank line above
+    /// their heading, which the text it ends doesn't run into.
+    #[test]
+    fn the_window_s_keys_follow_a_page_s_help_after_a_blank_line() {
+        let view = HelpView::on_page(topic("drives").unwrap());
+        let texts: Vec<String> = layout(&view.body(), 70).iter().map(text).collect();
+        let title = topic("window-keys").unwrap().title;
+        let at = texts.iter().position(|t| t == title).unwrap();
+        assert!(at > 0 && texts[at - 1].is_empty(), "{texts:?}");
     }
 }

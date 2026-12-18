@@ -66,11 +66,13 @@ pub(crate) fn play_remote_pad(
 /// says: with Num Lock off they are the keys printed under the digits,
 /// Ins, Del, the arrows, Home, End, Page Up and Down; with it on they
 /// type digits through text input and are none of the window's keys here.
+/// A Mac has no Num Lock: its keypad always types digits, while SDL's Num
+/// Lock flag stays off, so there the keypad's keys are never the window's.
 pub(crate) fn ui_key(keycode: Keycode, keymod: Mod) -> Option<UiKey> {
     let shift = keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD);
     let ctrl = keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) && !keymod.intersects(Mod::LALTMOD | Mod::RALTMOD);
     let keycode = match keycode {
-        _ if keymod.contains(Mod::NUMMOD) => keycode,
+        _ if cfg!(target_os = "macos") || keymod.contains(Mod::NUMMOD) => keycode,
         Keycode::Kp0 => Keycode::Insert,
         Keycode::KpPeriod => Keycode::Delete,
         Keycode::Kp1 => Keycode::End,
@@ -493,6 +495,7 @@ mod tests {
     /// digits; with it on, they type digits through text input, so they
     /// are none of the window's keys. A player found the keypad's Ins
     /// did nothing in the window when ui_key knew only the Insert key.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn the_keypad_without_num_lock_is_the_window_s_editing_keys() {
         let off = Mod::NOMOD;
@@ -519,6 +522,19 @@ mod tests {
         assert_eq!(ui_key(Keycode::Insert, Mod::NUMMOD), Some(UiKey::Insert));
     }
 
+    /// A Mac's keypad types its digits through text input whatever SDL's
+    /// Num Lock flag says, so none of its keys may also move or edit in
+    /// the window: typing 4 would move the cursor left as well.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mac_s_keypad_only_types() {
+        for key in [Keycode::Kp0, Keycode::Kp4, Keycode::Kp8, Keycode::KpPeriod] {
+            assert_eq!(ui_key(key, Mod::NOMOD), None, "{key:?}");
+            assert_eq!(ui_key(key, Mod::LCTRLMOD), None, "Ctrl+{key:?}");
+        }
+        assert_eq!(ui_key(Keycode::KpEnter, Mod::NOMOD), Some(UiKey::Enter));
+    }
+
     /// Ctrl with Left and Right, or with Page Up and Down, changes the
     /// page, from the keypad too; without Ctrl, Left and Right change the
     /// value selected and Page Up and Down scroll, as before.
@@ -529,8 +545,10 @@ mod tests {
         assert_eq!(ui_key(Keycode::PageUp, Mod::RCTRLMOD), Some(UiKey::PrevPage));
         assert_eq!(ui_key(Keycode::Right, ctrl), Some(UiKey::NextPage));
         assert_eq!(ui_key(Keycode::PageDown, ctrl), Some(UiKey::NextPage));
-        assert_eq!(ui_key(Keycode::Kp4, ctrl), Some(UiKey::PrevPage));
-        assert_eq!(ui_key(Keycode::Kp3, ctrl), Some(UiKey::NextPage));
+        if !cfg!(target_os = "macos") {
+            assert_eq!(ui_key(Keycode::Kp4, ctrl), Some(UiKey::PrevPage));
+            assert_eq!(ui_key(Keycode::Kp3, ctrl), Some(UiKey::NextPage));
+        }
         assert_eq!(ui_key(Keycode::Left, Mod::NOMOD), Some(UiKey::Left));
         assert_eq!(ui_key(Keycode::PageDown, Mod::NOMOD), Some(UiKey::PageDown));
         // Ctrl+Alt+Page Up is the fullscreen hotkey's.
