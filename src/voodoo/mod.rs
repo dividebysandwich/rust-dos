@@ -2790,7 +2790,6 @@ impl Voodoo {
             "gpu_read_rows_drawn": self.gpu_rows.borrow().drawn_rows,
             "gpu_read_rows_undrawn": self.gpu_rows.borrow().undrawn_rows,
             "gpu_only_jobs": self.gpu_only.get(),
-            "gpu_writes_ahead": self.gpu_writes_ahead.get(),
             "released_jobs": self.backlog.borrow().released,
             "counters_read": self.counters_read.get(),
             "software_picture": self.picture_wanted(),
@@ -2817,6 +2816,7 @@ impl Voodoo {
         v["write_runs"] = self.runs.into();
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
+        v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
         v
     }
 }

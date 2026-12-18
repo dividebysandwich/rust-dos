@@ -1149,7 +1149,8 @@ impl Voodoo {
     /// triangles, and read back for that, every triangle of the race was
     /// drawn in software as well (#4512).
     pub(crate) fn gpu_write_ahead(&self, start: u32, end: u32) -> bool {
-        if start % 2 != 0 || end % 2 != 0 || start >= end || !self.gpu_behind.get() {
+        let words = start.is_multiple_of(2) && end.is_multiple_of(2);
+        if !words || start >= end || !self.gpu_behind.get() {
             return false;
         }
         {
