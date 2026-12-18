@@ -38,9 +38,11 @@ functions returned. It tests:
    in records and through GDI's calls, `IPicture::Render` of a
    metafile, which pixels a stretch shows, and records and calls the
    review's evidence pass asked about;
-9. where `CreateEnhMetaFileA` is there, metafiles recorded by GDI
+9. with `/recorded` on its command line, metafiles recorded by GDI
    itself, played back. rust-dos doesn't record metafiles yet (#4197),
-   so it skips these.
+   and run after the other cases Windows 98 SE's guest hung in them,
+   after "recorded geometric pen" whatever case came next, so the run
+   in the results file leaves them out.
 
 `EMFPRB.EXE` was built with `build.sh` (MinGW-w64's i686 compiler,
 10-win32 20220113, in WSL Ubuntu 22.04), without the C library. It
@@ -135,7 +137,16 @@ committed with LF.
   screen's format. This fits every line but eight, `StretchBlt` shrinks
   across from one such bitmap to another, which the S3 ViRGE's display
   driver picks its own way. The probe reads a 16-bit bitmap's source
-  pixel k as k + 1 (k > 0), so those lines are 1 higher.
+  pixel k as k + 1 (k > 0), so those lines are 1 higher. A merging
+  shrink merges the source's values: an 8-bit DIB's indices 1 (red)
+  and 2 (green) give index 0 in `BLACKONWHITE` and 3 in `WHITEONBLACK`,
+  not black and yellow ("8-bit 1 2 1 2 to 1"), and a monochrome
+  bitmap's bits are merged before they become colors. Between two
+  monochrome bitmaps a shrink shows source pixel i * s / d and merges
+  those up to the next one's ("mono ... 1011 to 2 down"). A monochrome
+  bitmap stretched into a DIB section, larger or smaller, is black and
+  white whatever the DC's text and background colors; `BitBlt` at its
+  size takes those colors ("mono 1001").
 - **`SetDIBitsToDevice`** returns the scan lines it was given that are
   in both the source rectangle and the DIB, and counts a top-down
   DIB's source rectangle from the bottom; `StretchDIBits` returns the
@@ -149,18 +160,40 @@ committed with LF.
   turned; `STRETCHDIBITS` and `STRETCHBLT` turn the DIB and leave
   error 87, as for a stretch. A `STRETCHDIBITS` record without a DIB
   draws nothing, its pattern either. `WIDENPATH` makes a line's path
-  its pen's outline, which `FILLPATH` fills.
+  its pen's outline, which `FILLPATH` fills. With a `CreatePen` pen 1
+  wide and a geometric `ExtCreatePen` pen 1 wide `WidenPath` succeeds
+  (8 points for a line); with a pen 0 wide or a cosmetic `ExtCreatePen`
+  pen it fails without an error ("WidenPath, ..."). A
+  `SETDIBITSTODEVICE` record of an RLE8 DIB without a size is drawn and
+  leaves no error; a `BITBLT` record of one leaves 87, as every
+  `BITBLT` record on this target does.
+- **`StretchDIBits` called by a program** keeps 16 bits of its
+  destination: at x 0x7FFFFFF0, 32 wide, it draws the 16 columns from
+  -16 to 16 that are on the surface. Drawn at another size it leaves
+  error 87 here, as its record does.
+- **Icons at another size:** `DrawIconEx` of a 32 by 32 icon at 16 by
+  16 drops columns, in the DC's `BLACKONWHITE` too; a copy `CopyImage`
+  makes at 16 by 16 averages them (black and white columns give
+  7F7F7F).
 - **Records whose values don't fit in 16 bits:** `SETVIEWPORTEXTEX`
-  1000000, `SETVIEWPORTORGEX` -2000000000 and `OFFSETCLIPRGN` 40000
-  fail and change nothing; 30000 works.
+  and `SETWINDOWEXTEX` 1000000, `SETVIEWPORTORGEX` and
+  `SETWINDOWORGEX` -2000000000 and `OFFSETCLIPRGN` 40000 fail and
+  change nothing; 30000 works. Called by a program, the four mapping
+  calls keep the low 16 bits of each value and succeed: 1000000 is
+  16960 and -2000000000 is 27648. `CreateRectRgn` with a corner at
+  40000 or -40000 makes an empty region.
 - **A record's size:** 0 ends playback with error 87; 4, 10 (not a
   multiple of 4) and past the end of the metafile end it with error
-  1064. Neither that record nor the ones after it are drawn.
+  1064 (once 87, past the end). The records after it aren't drawn. The
+  record itself was drawn in some runs and not in others (sizes 4 and
+  10 in two of four, past the end in one), so a program can't count on
+  it; the emulator doesn't draw it.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
-- **`GetEnhMetaFileA`** gives the metafile its header's `nBytes`, fewer
-  than the file's (80) or more (5,000 past its end, with zeros after
-  the file's bytes).
+- **`GetEnhMetaFileA`** gives `GetEnhMetaFileBits` its header's
+  `nBytes`, fewer than the file's (80) or more (5,000 past its end,
+  with zeros after the file's bytes). A file longer than its `nBytes`
+  plays all its records, and its header is 88 bytes.
 - **Regions have 16-bit coordinates:** `OffsetRgn` cuts the offset to
   16 bits and wraps each coordinate: by 40000 a region at 0 goes to
   -25536, by 0x7FFF0000 nowhere, by 0x7FFFFFF0 to -16. `OffsetClipRgn`
@@ -168,7 +201,9 @@ committed with LF.
   30000, 40000 and 0x7FFFFFF0.
 - **The clipboard:** setting `CF_ENHMETAFILE` again deletes the
   metafile it had, even where `CF_DSPENHMETAFILE` has it too, and
-  `EmptyClipboard` deletes all of them. A file whose metafile is on the
+  `EmptyClipboard` deletes all of them. `CF_DSPENHMETAFILE` still gives
+  the deleted handle then, and a metafile made after it didn't get the
+  same handle, so `EmptyClipboard` left it alone. A file whose metafile is on the
   clipboard can't be deleted until then (error 5).
 - **`OpenFile` with `OF_DELETE`** of a file `GetEnhMetaFileA` has open
   returns 16, with error 5, and the file stays.
@@ -195,13 +230,23 @@ answer to go by:
 
 - a pixel more or less at the edges of a star, polygon, ellipse,
   rounded rectangle, arc, pie, chord, Bézier curve and wide-pen line,
-  and a widened line's round ends (830 pixels against 764);
+  and a widened line's round ends (830 pixels against 764) (#4571);
 - turned text (escapement), which the emulator draws level, and text
-  stretched unevenly or made wider, about a pixel off;
+  stretched unevenly or made wider, about a pixel off (#4572);
 - the right edge of a rectangle under `MM_ANISOTROPIC` without extents
-  on a reference device 600 mm wide, a pixel further right;
+  on a reference device 600 mm wide, a pixel further right (#4573);
 - the eight `StretchBlt` shrinks across between bitmaps of the screen's
   format, which the S3 ViRGE's display driver picks its own way;
+- `WidenPath`'s outline of a line, whose points the emulator makes
+  round (200 points against 8), though both fill the same pixels
+  (#4571);
+- `CopyImage` of an icon at another size, which the emulator makes by
+  dropping columns where Windows 98 SE averages them (#4574);
+- `IsClipboardFormatAvailable`'s TRUE, 142 on Windows 98 SE and 1 in the
+  emulator: the Platform SDK promises only a value that isn't 0;
+- `GetEnhMetaFileHeader` without a buffer, `SetEnhMetaFileBits` of 50
+  bytes and records of a bad size, where Windows 98 SE answered
+  differently between runs;
 - the `SETDIBITSTODEVICE` record of 600 by 32000 pixels, which Windows
   98 SE didn't come back from: the emulator draws nothing and plays on,
   as for a smaller one.
