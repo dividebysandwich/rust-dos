@@ -592,7 +592,7 @@ impl Mixer {
     /// Mix a source's stereo frame into `frame`, at its channel's gain,
     /// with its line-out and crossfeed, sending it to the effects, and note
     /// its peak.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn add(&mut self, frame: &mut MixFrame, peaks: &mut [f32; CHANNELS], channel: Channel, (l, r): (f32, f32)) {
         let i = channel.index();
         if let Some(history) = &mut self.history
@@ -765,7 +765,7 @@ impl Mixer {
 
     /// The mix of a frame: the sources with the reverb and chorus of what
     /// they sent, as the mixes have them, at the master volume. Notes the mix's peak.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn finish(&mut self, frame: MixFrame, peaks: &mut [f32; CHANNELS]) -> (f32, f32) {
         let (mut l, mut r) = frame.dry;
         if let Some(reverb) = &mut self.dsp.reverb {
