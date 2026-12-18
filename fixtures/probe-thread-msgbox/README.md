@@ -44,7 +44,8 @@ on the standard machine of `docs/guest-probes.md`.
 - **The second thread's unowned windows stay behind.** A box with no
   owner, and an unowned window made visible, activated or shown, is
   the active window of the second thread's queue, while the main
-  window keeps the foreground. Enter goes to the main window.
+  window keeps the foreground. Enter, pressed at the box with no
+  owner, goes to the main window.
 - When the box closes, the main window has the foreground again.
 - **With another program in front, the box came in front**, and
   Enter closed it. The change leaves this case as main has it, with the
@@ -55,9 +56,10 @@ on the standard machine of `docs/guest-probes.md`.
 SE's but for the case of another program in front.
 
 In `results-rust-dos-main.txt`, from rust-dos 5a8e47949, every box
-stayed behind the main window, active in its queue, with Enter going
-to the main window, and an owned window that SetActiveWindow activated
-did too. An unowned window made visible or shown took the foreground.
+stayed behind the window in front, active in its queue, with Enter
+going to that window, and an owned window that SetActiveWindow
+activated did too. An unowned window made visible or shown took the
+foreground.
 
 Build from this directory in an x86 Visual Studio tools prompt with
 `build.cmd`. Run it with `tools/guest_probe.py` as in
