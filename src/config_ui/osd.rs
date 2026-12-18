@@ -92,6 +92,12 @@ impl Osd {
         self.lasting = None;
     }
 
+    /// Show `text` until the next call, or nothing with None, and return
+    /// the lasting message it replaced, to put back afterwards.
+    pub fn replace_lasting(&mut self, text: Option<String>) -> Option<String> {
+        std::mem::replace(&mut self.lasting, text)
+    }
+
     /// A notification: `title` over `detail`, shown longer if `big`.
     pub fn notify(&mut self, title: impl Into<String>, detail: impl Into<String>, big: bool) {
         self.queued.push_back((title.into(), detail.into(), big));

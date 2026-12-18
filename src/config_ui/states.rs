@@ -18,6 +18,16 @@ pub struct SlotView {
     pub picture: Option<Frame>,
 }
 
+/// A save or load the States page waits to start until a frame has shown
+/// "please wait" (`Host::states_take_time`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct StateJob {
+    load: bool,
+    slot: u8,
+    /// A frame has drawn the message: the next `poll` starts it.
+    drawn: bool,
+}
+
 impl ConfigUi {
     /// The slots as the frontend has them now, with the slot the hotkeys
     /// use selected.
@@ -54,25 +64,57 @@ impl ConfigUi {
         }
         match key {
             UiKey::Enter if view.header.is_none() => self.error(format!("Slot {} is empty: Ins saves to it", view.slot)),
-            UiKey::Enter => match host.load_state(view.slot) {
-                Ok(message) => {
-                    self.close();
-                    self.notice = Some(message);
+            UiKey::Enter | UiKey::Insert => {
+                let job = StateJob { load: key == UiKey::Enter, slot: view.slot, drawn: false };
+                if host.states_take_time() {
+                    self.info(if job.load { "Loading, please wait" } else { "Saving, please wait" });
+                    self.state_job = Some(job);
+                } else {
+                    self.run_state_job(job, host);
                 }
-                Err(e) => self.error(format!("Slot {} can't be loaded: {}", view.slot, e)),
-            },
-            UiKey::Insert => match host.save_state(view.slot) {
-                Ok(message) => {
-                    self.refresh_states(host);
-                    self.info(message);
-                }
-                Err(e) => self.error(format!("Slot {} can't be saved: {}", view.slot, e)),
-            },
+            }
             UiKey::Delete if view.header.is_some() => {
                 self.confirm_delete = Some(self.row);
                 self.error(format!("Empty slot {}? Enter deletes its state, Esc keeps it", view.slot));
             }
             _ => {}
+        }
+    }
+
+    /// Load or save a slot, and say how it went.
+    fn run_state_job(&mut self, job: StateJob, host: &mut dyn Host) {
+        if job.load {
+            match host.load_state(job.slot) {
+                Ok(message) => {
+                    self.close();
+                    self.notice = Some(message);
+                }
+                Err(e) => self.error(format!("Slot {} can't be loaded: {}", job.slot, e)),
+            }
+        } else {
+            match host.save_state(job.slot) {
+                Ok(message) => {
+                    self.refresh_states(host);
+                    self.info(message);
+                }
+                Err(e) => self.error(format!("Slot {} can't be saved: {}", job.slot, e)),
+            }
+        }
+    }
+
+    /// The save or load waiting for its "please wait", once a frame has
+    /// shown it (`poll`).
+    pub(super) fn poll_state_job(&mut self, host: &mut dyn Host) {
+        if let Some(job) = self.state_job.filter(|job| job.drawn) {
+            self.state_job = None;
+            self.run_state_job(job, host);
+        }
+    }
+
+    /// A frame drew the window with the "please wait" of a save or load.
+    pub(super) fn state_job_drawn(&mut self) {
+        if let Some(job) = &mut self.state_job {
+            job.drawn = true;
         }
     }
 

@@ -272,6 +272,13 @@ pub trait Host {
     fn states_available(&self) -> bool {
         false
     }
+    /// Whether a save or load from the States page takes long enough to
+    /// say "please wait" in a frame of its own first: its call waits for
+    /// the next `ConfigUi::poll` after a frame drew the message. Only a
+    /// frontend that calls `poll` every frame says so.
+    fn states_take_time(&self) -> bool {
+        false
+    }
     /// The save state slots with a state in them, of the game playing or of
     /// the machine without one.
     fn states(&self) -> Vec<SlotView> {
