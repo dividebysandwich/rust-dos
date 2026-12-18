@@ -1,0 +1,52 @@
+GetVersion C0000A04
+MSVFW32: 1
+run 1, header no buffer: 0 err 0
+run 1, header of size 0, no buffer: 88 err 0
+set run 1, 1 bytes: 0 err 0 size 0
+set run 1, 8 bytes: 0 err 0 size 0
+set run 1, 50 bytes: 0 err 0 size 0
+set run 1, 87 bytes: 0 err 87 size 0
+run 1, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 1, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 1, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 1, a RECTANGLE record of size 0: 0 err 87 nothing
+run 2, header no buffer: 0 err 0
+run 2, header of size 0, no buffer: 88 err 0
+set run 2, 1 bytes: 0 err 0 size 0
+set run 2, 8 bytes: 0 err 0 size 0
+set run 2, 50 bytes: 0 err 0 size 0
+set run 2, 87 bytes: 0 err 87 size 0
+run 2, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 2, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 2, a RECTANGLE record of size 4096: 0 err 1064 nothing
+run 2, a RECTANGLE record of size 0: 0 err 87 nothing
+run 3, header no buffer: 0 err 0
+run 3, header of size 0, no buffer: 88 err 0
+set run 3, 1 bytes: 0 err 87 size 0
+set run 3, 8 bytes: 0 err 87 size 0
+set run 3, 50 bytes: 0 err 87 size 0
+set run 3, 87 bytes: 0 err 87 size 0
+run 3, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 3, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 3, a RECTANGLE record of size 4096: 0 err 1064 nothing
+run 3, a RECTANGLE record of size 0: 0 err 87 nothing
+run 4, header no buffer: 0 err 0
+run 4, header of size 0, no buffer: 88 err 0
+set run 4, 1 bytes: 0 err 87 size 0
+set run 4, 8 bytes: 0 err 87 size 0
+set run 4, 50 bytes: 0 err 87 size 0
+set run 4, 87 bytes: 0 err 87 size 0
+run 4, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 4, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 4, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 4, a RECTANGLE record of size 0: 0 err 87 nothing
+run 5, header no buffer: 0 err 0
+run 5, header of size 0, no buffer: 88 err 0
+set run 5, 1 bytes: 0 err 87 size 0
+set run 5, 8 bytes: 0 err 87 size 0
+set run 5, 50 bytes: 0 err 87 size 0
+set run 5, 87 bytes: 0 err 87 size 0
+run 5, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 5, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 5, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 5, a RECTANGLE record of size 0: 0 err 87 nothing

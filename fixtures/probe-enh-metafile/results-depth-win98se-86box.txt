@@ -1,5 +1,281 @@
 GetVersion C0000A04
 MSVFW32: 1
+run 1, header no buffer: 0 err 0
+run 1, header of size 0, no buffer: 88 err 0
+set run 1, 1 bytes: 0 err 0 size 0
+set run 1, 8 bytes: 0 err 0 size 0
+set run 1, 50 bytes: 0 err 0 size 0
+set run 1, 87 bytes: 0 err 87 size 0
+run 1, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 1, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 1, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 1, a RECTANGLE record of size 0: 0 err 87 nothing
+run 2, header no buffer: 0 err 0
+run 2, header of size 0, no buffer: 88 err 0
+set run 2, 1 bytes: 0 err 87 size 0
+set run 2, 8 bytes: 0 err 87 size 0
+set run 2, 50 bytes: 0 err 87 size 0
+set run 2, 87 bytes: 0 err 87 size 0
+run 2, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 2, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 2, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 2, a RECTANGLE record of size 0: 0 err 87 nothing
+run 3, header no buffer: 0 err 0
+run 3, header of size 0, no buffer: 88 err 0
+set run 3, 1 bytes: 0 err 87 size 0
+set run 3, 8 bytes: 0 err 87 size 0
+set run 3, 50 bytes: 0 err 87 size 0
+set run 3, 87 bytes: 0 err 87 size 0
+run 3, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 3, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 3, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 3, a RECTANGLE record of size 0: 0 err 87 nothing
+run 4, header no buffer: 0 err 0
+run 4, header of size 0, no buffer: 88 err 0
+set run 4, 1 bytes: 0 err 87 size 0
+set run 4, 8 bytes: 0 err 87 size 0
+set run 4, 50 bytes: 0 err 87 size 0
+set run 4, 87 bytes: 0 err 87 size 0
+run 4, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 4, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 4, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 4, a RECTANGLE record of size 0: 0 err 87 nothing
+run 5, header no buffer: 0 err 0
+run 5, header of size 0, no buffer: 88 err 0
+set run 5, 1 bytes: 0 err 87 size 0
+set run 5, 8 bytes: 0 err 87 size 0
+set run 5, 50 bytes: 0 err 87 size 0
+set run 5, 87 bytes: 0 err 87 size 0
+run 5, a RECTANGLE record of size 4: 0 err 1064 nothing
+run 5, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 5, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 5, a RECTANGLE record of size 0: 0 err 87 nothing
+API SetDIBitsToDevice bottom-up, ys 6 cy 2 start 0 lines 4: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FF00FF FFFF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 4 cy 4 start 0 lines 4: 0 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 7 cy 1 start 0 lines 2: -5 err 87, rows 16-31 00FFFF FF00FF FFFF00 0000FF 00FF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 2 start 4 lines 4: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 00FFFF FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 1 start 2 lines 6: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 0000FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 5 cy 3 start 0 lines 5: 0 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 5 cy 2 start 0 lines 4: -1 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 6 cy 1 start 0 lines 4: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FF00FF FFFF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 4 cy 2 start 0 lines 2: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF 0000FF 00FF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 7 cy 1 start 0 lines 6: -1 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 00FFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 5 cy 1 start 0 lines 3: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFF00 0000FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 1 start 4 lines 4: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 1 cy 1 start 4 lines 4: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 3 start 5 lines 3: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 008000 800000 00FFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 2 cy 1 start 5 lines 2: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 00FFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 2 start 6 lines 2: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 008000 800000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 1 cy 2 start 5 lines 3: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 800000 00FFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice bottom-up, ys 0 cy 1 start 7 lines 1: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 008000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 6 cy 2 start 0 lines 4: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFF00 FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 4 cy 4 start 0 lines 4: 0 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 7 cy 1 start 0 lines 2: -5 err 87, rows 16-31 0000FF FFFF00 FF00FF 00FFFF 800000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 2 start 4 lines 4: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 000000 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 1 start 2 lines 6: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 020000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 5 cy 3 start 0 lines 5: 0 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 5 cy 2 start 0 lines 4: -1 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 6 cy 1 start 0 lines 4: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFF00 FF00FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 4 cy 2 start 0 lines 2: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF 00FFFF 800000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 7 cy 1 start 0 lines 6: -1 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 0000FF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 5 cy 1 start 0 lines 3: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FF00FF 00FFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 1 start 4 lines 4: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 1 cy 1 start 4 lines 4: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 3 start 5 lines 3: 3 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 000000 040000 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 2 cy 1 start 5 lines 2: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 2 start 6 lines 2: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 040000 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 1 cy 2 start 5 lines 3: 2 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 040000 040000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+API SetDIBitsToDevice top-down, ys 0 cy 1 start 7 lines 1: 1 err 0, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF 000000 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+DeleteMetaFile of stock object 0: 0 err 0, type 2
+DeleteMetaFile of stock object 1: 0 err 87, type 2
+DeleteMetaFile of stock object 2: 0 err 0, type 2
+DeleteMetaFile of stock object 3: 0 err 87, type 2
+DeleteMetaFile of stock object 4: 0 err 0, type 2
+DeleteMetaFile of stock object 5: 0 err 87, type 2
+DeleteMetaFile of stock object 6: 0 err 0, type 1
+DeleteMetaFile of stock object 7: 0 err 87, type 1
+DeleteMetaFile of stock object 8: 0 err 0, type 1
+DeleteMetaFile of stock object 9: 0 err 87, type 1
+DeleteMetaFile of stock object 10: 0 err 87, type 6
+DeleteMetaFile of stock object 11: 0 err 87, type 6
+DeleteMetaFile of stock object 12: 0 err 87, type 6
+DeleteMetaFile of stock object 13: 0 err 87, type 6
+DeleteMetaFile of stock object 14: 0 err 87, type 6
+DeleteMetaFile of stock object 15: 0 err 0, type 5
+DeleteMetaFile of stock object 16: 0 err 87, type 6
+DeleteMetaFile of stock object 17: 0 err 87, type 6
+DeleteMetaFile of a region: 0 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 12 by 6: 2 err 0
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 12 by 6: 2 err 0
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 1: 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 2: 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 3: 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 4: 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 5: 31 31 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 6: 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 7: 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 8: 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 9: 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 10: 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 1: 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 2: 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 3: 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 4: 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 5: 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 6: 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 7: 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 8: 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 9: 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 10: 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 11: 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 12: 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 13: 31 31 31 31 31 31 31 31 31 31 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 14: 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 15: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 16: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 17: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 18: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 19: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 20: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 21: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 22: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 23: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 24: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 26: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 1: 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 2: 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 3: 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 4: 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 5: 31 31 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 6: 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 7: 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 8: 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 9: 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 10: 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 1: 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 2: 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 3: 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 4: 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 5: 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 6: 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 7: 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 8: 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 9: 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 10: 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 11: 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 12: 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 13: 31 31 31 31 31 31 31 31 31 31 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 14: 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 15: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 16: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 17: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 18: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 19: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 20: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 21: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 22: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 23: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 24: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 26: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+DrawDibDraw of a top-down DIB across 5 to 3: 1, FFFFFF 000000 000000 000000 FFFFFF
+DrawDibDraw of a top-down DIB across 5 to 5: 1, FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+DrawDibDraw of a top-down DIB across 5 to 7: 1, FFFFFF 000000 000000 000000 000000 000000 000000 000000 FFFFFF
+DrawDibDraw of a top-down DIB across 5 to 10: 1, FFFFFF 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 FFFFFF
+DrawDibDraw of a top-down DIB down 5 to 3: 1, FFFFFF 000000 000000 000000 FFFFFF
+DrawDibDraw of a top-down DIB down 5 to 5: 1, FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
+DrawDibDraw of a top-down DIB down 5 to 7: 1, FFFFFF 000000 000000 000000 000000 000000 000000 000000 FFFFFF
+DrawDibDraw of a top-down DIB down 5 to 10: 1, FFFFFF 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, 7 by 1 from 5 by 1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 302010 006040 200090 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, -7 by 1 from 5 by 1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 006040 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, 7 by 1 from -5 by 1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 302010 006040 200090 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, -7 by 1 from -5 by 1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 006040 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, 3 by 1 from 5 by 1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 200090 C08040 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, -3 by 1 from 5 by 1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 006040 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, 5 by -1 from 5 by 1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 006040 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, 5 by 1 from 5 by -1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 006040 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, 5 by -3 from 5 by 1: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 006040 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 FFFFFF FFFFFF
+DrawDibDraw of 5 by 1 at 20,40, 5 by 3 from 5 by -3: 1, row 40 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF 302010 006040 200090 603000 C08040 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF, at 20 rows 38-42 FFFFFF FFFFFF 302010 302010 302010
 bitmap values, SetDIBitsToDevice, GetPixel: 000000 000000 101010 101010 181818 181818 202020 202020 282828 282828 303030 303030 383838 383838 404040 404040 484848 484848 505050 505050 585858 585858 606060 606060 686868 686868 707070 707070 787878 787878 808080 808080 888888 888888 909090 909090 989898 989898 A0A0A0 A0A0A0 A8A8A8 A8A8A8 B0B0B0 B0B0B0 B8B8B8 B8B8B8 C0C0C0 C0C0C0 C8C8C8 C8C8C8 D0D0D0 D0D0D0 D8D8D8 D8D8D8 E0E0E0 E0E0E0 E8E8E8 E8E8E8 F0F0F0 F0F0F0 F8F8F8 F8F8F8 FFFFFF FFFFFF
 bitmap values, SetDIBitsToDevice, BitBlt to 24 bits: 000000 000000 0F0F0F 0F0F0F 101010 101010 1F1F1F 1F1F1F 202020 202020 2F2F2F 2F2F2F 303030 303030 3F3F3F 3F3F3F 404040 404040 4F4F4F 4F4F4F 505050 505050 5F5F5F 5F5F5F 606060 606060 6F6F6F 6F6F6F 707070 707070 7F7F7F 7F7F7F 808080 808080 8F8F8F 8F8F8F 909090 909090 9F9F9F 9F9F9F A0A0A0 A0A0A0 AFAFAF AFAFAF B0B0B0 B0B0B0 BFBFBF BFBFBF C0C0C0 C0C0C0 CFCFCF CFCFCF D0D0D0 D0D0D0 DFDFDF DFDFDF E0E0E0 E0E0E0 EFEFEF EFEFEF F0F0F0 F0F0F0 FFFFFF FFFFFF
 bitmap values, SetDIBitsToDevice, GetDIBits 24 bits: 000000 000000 0F0F0F 0F0F0F 101010 101010 1F1F1F 1F1F1F 202020 202020 2F2F2F 2F2F2F 303030 303030 3F3F3F 3F3F3F 404040 404040 4F4F4F 4F4F4F 505050 505050 5F5F5F 5F5F5F 606060 606060 6F6F6F 6F6F6F 707070 707070 7F7F7F 7F7F7F 808080 808080 8F8F8F 8F8F8F 909090 909090 9F9F9F 9F9F9F A0A0A0 A0A0A0 AFAFAF AFAFAF B0B0B0 B0B0B0 BFBFBF BFBFBF C0C0C0 C0C0C0 CFCFCF CFCFCF D0D0D0 D0D0D0 DFDFDF DFDFDF E0E0E0 E0E0E0 EFEFEF EFEFEF F0F0F0 F0F0F0 FFFFFF FFFFFF
@@ -632,6 +908,8 @@ sweep bitmap DrawDibDraw BLACKONWHITE down 13 to 38: 0 0 2 2 2 3 3 3 4 4 4 5 5 5
 sweep bitmap DrawDibDraw BLACKONWHITE across 13 to 39: 0 0 0 2 2 2 3 3 3 4 4 4 5 5 5 6 6 6 7 7 7 8 8 8 9 9 9 10 10 10 11 11 11 12 12 12 13 13 13
 sweep bitmap DrawDibDraw BLACKONWHITE down 13 to 39: 0 0 0 2 2 2 3 3 3 4 4 4 5 5 5 6 6 6 7 7 7 8 8 8 9 9 9 10 10 10 11 11 11 12 12 12 13 13 13
 ChangeDisplaySettings to 8 bits: 0, now 8
+DrawDibDraw of a 24-bit DIB into a bitmap on 8 bits: 1, system entries changed 236, messages 0, the DC's palette the default 1
+DrawDibDraw of a 24-bit DIB into a window on 8 bits: 1, system entries changed 0, messages 1, the DC's palette the default 1
 bitmap values, SetDIBitsToDevice, GetPixel: 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
 bitmap values, SetDIBitsToDevice, BitBlt to 24 bits: 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
 bitmap values, SetDIBitsToDevice, GetDIBits 24 bits: 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 C0C0C0 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
@@ -878,6 +1156,159 @@ API StretchDIBits into a window, 32 bits, 4 by 2 to -4 by 2: 2 err 87
 API StretchDIBits into a window, 32 bits, 4 by 2 to 5 by 2: 2 err 87
 API SetDIBitsToDevice into a window, 32 bits: 2 err 0
 API StretchDIBits of a top-down DIB into a window, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 12 by 6: 2 err 0
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 12 by 6: 2 err 0
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 1: 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 2: #333366 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 3: #336699 #003333 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 4: #336699 #336666 #003333 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 5: #336699 #333366 #333333 19 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 6: #336699 #336666 #003333 19 19 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 7: #336699 #333366 #333333 #003333 19 19 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 8: #336699 #336666 #333366 #333333 19 19 19 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 9: #336699 #333366 #336666 #003333 #333333 19 19 19 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 10: #336699 #336699 #333366 #336666 #003333 #333333 19 19 19 19
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 1: #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 2: #CCCCCC #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 3: #CCCCCC #CCCCCC #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 4: #CCCCCC #CCCCCC #CCCCCC #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 5: 19 #CCCCCC #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 6: #CCCCCC 19 #CCCCCC #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 7: 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 8: #CCCCCC 19 #CCCCCC #CCCCCC #CCCC99 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 9: 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 10: #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 11: 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 12: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 13: 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 14: #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 15: 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 16: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 17: 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 18: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 19: 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 20: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 21: 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 22: #CCCCCC 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 23: 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 24: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 25: 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 26: #CCCCCC 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 1: 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 2: #333366 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 3: #336699 #003333 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 4: #336699 #336666 #003333 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 5: #336699 #333366 #333333 19 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 6: #336699 #336666 #003333 19 19 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 7: #336699 #333366 #333333 #003333 19 19 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 8: #336699 #336666 #333366 #333333 19 19 19 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 9: #336699 #333366 #336666 #003333 #333333 19 19 19 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 10: #336699 #336699 #333366 #336666 #003333 #333333 19 19 19 19
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 1: #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 2: #CCCCCC #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 3: #CCCCCC #CCCCCC #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 4: #CCCCCC #CCCCCC #CCCCCC #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 5: 19 #CCCCCC #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 6: #CCCCCC 19 #CCCCCC #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 7: 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 8: #CCCCCC 19 #CCCCCC #CCCCCC #CCCC99 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 9: 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 10: #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 11: 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 12: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 13: 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 14: #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 15: 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 16: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 17: 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 18: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 19: 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 20: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 21: 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 22: #CCCCCC 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 23: 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 24: #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 25: 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 26: #CCCCCC 19 #CCCCCC 19 #CCCCCC 19 #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCCCC #CCCC99 #CCCCCC #CCCCCC #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC #999999 #CCCCCC
 screen bits a pixel: 8
 sweep bottom-up StretchDIBits COLORONCOLOR across 5 to 1: 4
 sweep bottom-up StretchDIBits COLORONCOLOR down 5 to 1: 4
@@ -3052,6 +3483,159 @@ API StretchDIBits into a window, 32 bits, 4 by 2 to -4 by 2: 2 err 87
 API StretchDIBits into a window, 32 bits, 4 by 2 to 5 by 2: 2 err 87
 API SetDIBitsToDevice into a window, 32 bits: 2 err 0
 API StretchDIBits of a top-down DIB into a window, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a top-down section, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 12 by 6: 2 err 0
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a bottom-up section, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 12 by 6: 2 err 0
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a bitmap, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 8 by 4: 2 err 0
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 4 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 8 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 16 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 24 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 4 by 2: 2 err 0
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 8 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 2 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 4 by -2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to -4 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 32 bits, 4 by 2 to 5 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into a monochrome bitmap, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 12 by 6: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by 2: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 4 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 16 by 8: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 9 by 4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by 5: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 3 by 1: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to 8 by -4: 2 err 87
+API StretchDIBits into the screen, 1 bit, 4 by 2 to -8 by 4: 2 err 87
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 1: 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 2: 4 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 3: 6 2 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 4: 6 4 2 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 5: 31 31 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 6: 6 4 2 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 7: 6 4 2 2 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 8: 6 4 4 2 31 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 9: 6 4 4 2 2 31 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 5 to 10: 6 6 4 4 2 2 31 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 1: 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 2: 25 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 3: 26 23 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 4: 27 25 23 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 5: 27 25 24 22 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 6: 27 26 25 23 22 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 7: 28 27 25 24 23 21 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 8: 28 27 26 25 23 23 21 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 9: 28 27 26 25 24 23 22 21 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 10: 28 27 27 25 25 24 23 22 21 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 11: 28 27 27 26 25 24 23 23 22 21 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 12: 28 27 27 26 25 25 24 23 23 22 21 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 13: 31 31 31 31 31 31 31 31 31 31 31 31 31
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 14: 28 27 27 26 25 25 24 23 23 22 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 15: 28 27 27 26 25 25 24 24 23 23 22 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 16: 28 27 27 26 25 25 25 24 23 23 23 22 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 17: 28 27 27 26 26 25 25 24 24 23 23 22 22 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 18: 28 27 27 27 26 25 25 25 24 23 23 23 22 21 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 19: 28 27 27 27 26 25 25 25 24 24 23 23 23 22 21 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 20: 28 27 27 27 26 26 25 25 25 24 23 23 23 22 22 21 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 21: 28 27 27 27 26 26 25 25 25 24 24 23 23 23 22 22 21 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 22: 28 27 27 27 27 26 25 25 25 25 24 23 23 23 23 22 21 21 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 23: 28 27 27 27 27 26 26 25 25 25 24 24 23 23 23 22 22 21 21 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 24: 28 27 27 27 27 26 26 25 25 25 25 24 23 23 23 23 22 22 21 21 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 25: 28 27 27 27 27 26 26 25 25 25 25 24 24 23 23 23 23 22 22 21 21 21 21 20 20
+sweep bottom-up DrawDibDraw COLORONCOLOR down top-down 13 to 26: 28 28 27 27 27 27 26 26 25 25 25 25 24 24 23 23 23 23 22 22 21 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 1: 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 2: 4 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 3: 6 2 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 4: 6 4 2 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 5: 31 31 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 6: 6 4 2 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 7: 6 4 2 2 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 8: 6 4 4 2 31 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 9: 6 4 4 2 2 31 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 5 to 10: 6 6 4 4 2 2 31 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 1: 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 2: 25 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 3: 26 23 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 4: 27 25 23 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 5: 27 25 24 22 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 6: 27 26 25 23 22 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 7: 28 27 25 24 23 21 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 8: 28 27 26 25 23 23 21 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 9: 28 27 26 25 24 23 22 21 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 10: 28 27 27 25 25 24 23 22 21 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 11: 28 27 27 26 25 24 23 23 22 21 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 12: 28 27 27 26 25 25 24 23 23 22 21 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 13: 31 31 31 31 31 31 31 31 31 31 31 31 31
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 14: 28 27 27 26 25 25 24 23 23 22 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 15: 28 27 27 26 25 25 24 24 23 23 22 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 16: 28 27 27 26 25 25 25 24 23 23 23 22 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 17: 28 27 27 26 26 25 25 24 24 23 23 22 22 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 18: 28 27 27 27 26 25 25 25 24 23 23 23 22 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 19: 28 27 27 27 26 25 25 25 24 24 23 23 23 22 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 20: 28 27 27 27 26 26 25 25 25 24 23 23 23 22 22 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 21: 28 27 27 27 26 26 25 25 25 24 24 23 23 23 22 22 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 22: 28 27 27 27 27 26 25 25 25 25 24 23 23 23 23 22 21 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 23: 28 27 27 27 27 26 26 25 25 25 24 24 23 23 23 22 22 21 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 24: 28 27 27 27 27 26 26 25 25 25 25 24 23 23 23 23 22 22 21 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 25: 28 27 27 27 27 26 26 25 25 25 25 24 24 23 23 23 23 22 22 21 21 21 21 20 20
+sweep bitmap DrawDibDraw COLORONCOLOR down top-down 13 to 26: 28 28 27 27 27 27 26 26 25 25 25 25 24 24 23 23 23 23 22 22 21 21 21 21 20 20
 screen bits a pixel: 24
 sweep bottom-up StretchDIBits COLORONCOLOR across 5 to 1: 4
 sweep bottom-up StretchDIBits COLORONCOLOR down 5 to 1: 4

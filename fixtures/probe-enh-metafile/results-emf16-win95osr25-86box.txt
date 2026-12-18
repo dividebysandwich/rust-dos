@@ -18,6 +18,12 @@ StretchDIBits clipped to 100,100-120,120, at 105,105, 8 by 4: 2 err 0 box 105,10
 STRETCHDIBITS record at 10,10, 8 by 4, played: 1 err 0 box 10,10-17,13 n 32
 STRETCHDIBITS record at 300,10, 8 by 4, played: 1 err 0 nothing
 STRETCHDIBITS record at 30000,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32760,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32764,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32767,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 40000,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 65546,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at -40000,10, 8 by 4, played: 1 err 0 nothing
 SetWindowExtEx -32768,10: 1 err 0, extent -32768,10
 SetViewportExtEx -32768,10: 1 err 0, extent -32768,10
 SetWindowExtEx 10,-32768: 1 err 0, extent 10,-32768
@@ -229,6 +235,27 @@ CreateRectRgn -65536,0-0,10: 1 kind 1 box 0,0-0,0
 CreateRectRgn 20,0--65536,10: 1 kind 2 box 0,0-20,10
 CreateRoundRectRgn 0,0--65536,10: 0 kind -1 box 0,0-0,0
 CreateEllipticRgn 0,0--65536,10: 0 kind -1 box 0,0-0,0
+CreatePolygonRgn to x 100: 1 kind 2 box 0,0-100,10
+CreatePolyPolygonRgn of 1 to x 100: 1 kind 2 box 0,0-100,10
+CreatePolyPolygonRgn of 2 to x 100: 1 kind 2 box 0,0-100,10
+CreatePolygonRgn to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolyPolygonRgn of 1 to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolyPolygonRgn of 2 to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolygonRgn to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolyPolygonRgn of 1 to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolyPolygonRgn of 2 to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolygonRgn to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolyPolygonRgn of 1 to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolyPolygonRgn of 2 to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolygonRgn to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolyPolygonRgn of 1 to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolyPolygonRgn of 2 to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolygonRgn to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolyPolygonRgn of 1 to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolyPolygonRgn of 2 to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolygonRgn to x -40000: 1 kind 2 box 0,0-25536,10
+CreatePolyPolygonRgn of 1 to x -40000: 1 kind 2 box 0,0-25536,10
+CreatePolyPolygonRgn of 2 to x -40000: 1 kind 2 box 0,0-25536,10
 StretchDIBits at 10,10, 4464 by 4: 2 err 0 box 10,10-255,13 n 984
 StretchDIBits at 10,10, 8 by 4464: 2 err 0 box 10,10-17,255 n 1968
 StretchDIBits at 10,10, 8191 by 4: 2 err 0 box 10,10-255,13 n 984
@@ -378,6 +405,7 @@ ChangeDisplaySettings to 8 bits: 0, now 8
 fill palette realized: 236
 four colours in the background: 6, PALETTEINDEX draws 000000 70558F 808080 C0C0C0 000000 FFFFFF 0000FF 808080, nearest index of 0x708090 7
   pens and SetPixel of PALETTEINDEX draw 000000/F5550A 70558F/F4550B 808080/F3550C C0C0C0/F2550D, PALETTERGB pens and SetPixel 000000/F5550A 70558F/F4550B 808080/F3550C C0C0C0/F2550D, PALETTERGB brushes 000000 70558F 808080 C0C0C0
+  in a bitmap of the screen's format: 0, brushes, pens/SetPixel 102030 102030/102030 405060 405060/405060 708090 708090/708090 A0B0C0 A0B0C0/A0B0C0
 fill palette realized: 0
 four colours in the background again: 0, PALETTEINDEX draws 000000 70558F 808080 C0C0C0 000000 FFFFFF 0000FF 808080, nearest index of 0x708090 7
   pens and SetPixel of PALETTEINDEX draw 000000/F5550A 70558F/F4550B 808080/F3550C C0C0C0/F2550D, PALETTERGB pens and SetPixel 000000/F5550A 70558F/F4550B 808080/F3550C C0C0C0/F2550D, PALETTERGB brushes 000000 70558F 808080 C0C0C0

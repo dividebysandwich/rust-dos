@@ -73,8 +73,12 @@ committed with LF.
 - **`SetEnhMetaFileBits`** takes a metafile with a wrong signature,
   type, version or record count and bytes past its end. It fails with
   error 87 for fewer bytes than `nBytes`, only the header or none.
-  With 1, 8, 50 or 87 bytes, less than a header, it fails too, with
-  error 87 (`repeats`).
+  With 1, 8, 50 or 87 bytes, less than a header, it fails too: with
+  error 87 for 87 bytes, and for 1, 8 and 50 with 87 in this log's
+  `repeats` but in 3 of the 10 runs of `EMFPRBD.EXE`'s two boots with
+  none (`results-depth-win98se-86box.txt` and
+  `results-depth-boot2-win98se-86box.txt`, "set run"). The emulator
+  leaves 87.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
   `DeleteEnhMetaFile`: until then it can't be written (error 32) or
   deleted (error 5), but it can be read. A file that isn't a metafile
@@ -207,9 +211,12 @@ committed with LF.
   end of the metafile ends it with error 1064, and the records after it
   aren't drawn. Whether the record itself is drawn varies, within a run
   too: in this log sizes 4 and 10 are drawn in the first case and not in
-  the five `repeats`, and past the end in all six (once with error 87);
-  another boot drew sizes 4 and 10 in all six and past the end in none.
-  The emulator draws the first kind and not the second.
+  the five `repeats`, and past the end in all six (once with error 87).
+  `EMFPRBD.EXE`'s two boots ran the `repeats` again: sizes 4 and 10
+  drawn in none of the 10 runs, past the end in 8 of them, five times
+  with error 87. The emulator draws the record past the end, with error
+  1064, and not the others, as 14 and 15 of these 16 runs did; 10 of
+  them left 1064.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
 - **`GetEnhMetaFileA`** gives `GetEnhMetaFileBits` its header's
@@ -224,7 +231,8 @@ committed with LF.
   leaves a clip of 0,0-10,10 where it was by 0x7FFF0000, and empty by
   30000, 40000 and 0x7FFFFFF0. `CreatePolygonRgn` cuts its points to 16
   bits: a square to x 40000 runs from -25536 to 0, one to 65546 from 0
-  to 10.
+  to 10. `CreatePolyPolygonRgn` does the same, of one polygon or two, on
+  Windows 98 SE and 95 (EMF16.EXE, "CreatePolyPolygonRgn of").
 - **The clipboard:** setting `CF_ENHMETAFILE` again deletes the
   metafile it had, even where `CF_DSPENHMETAFILE` has it too, and
   `EmptyClipboard` deletes all of them. `CF_DSPENHMETAFILE` still gives
@@ -242,13 +250,15 @@ first probe's answers raised. It writes `C:\EMFPRB\EMF16.TXT`.
 `results-emf16-win98se-86box.txt` is from Windows 98 SE and
 `results-emf16-win95osr25-86box.txt` from Windows 95 OSR2.5 (GetVersion
 C0000004) on the same machine; both say the same apart from error 87,
-which Windows 95 doesn't leave after a stretch.
+which Windows 95 doesn't leave after a stretch, and
+`ChangeDisplaySettings` back to 16 bits at the end, which returns 1
+(`DISP_CHANGE_RESTART`) on Windows 95 and 0 on 98 SE.
 
 - **Rectangle regions:** `CreateRectRgn` and `SetRectRgn` put the
   corners in order in 32 bits and then keep the low 16 bits of each, so
   0 to 131082 is 0 to 10. A rectangle the cut turns inside out is
   empty: 20 to 131082, 0 to -65526. `SetRectRgn` returns values such as
-  304 and 1380 that aren't 0.
+  1676 and 3468 that aren't 0 (`results-win98se-86box.txt`).
 - **Elliptic and round-rectangle regions** leave out their right and
   bottom edges, cut their coordinates to 16 bits and fail past limits
   that depend on their size, which the probe found by halving (the
@@ -264,11 +274,15 @@ which Windows 95 doesn't leave after a stretch.
   `SETWINDOWEXTEX` record of it fails with error 87 and still sets it:
   the square after it isn't drawn. The other three mapping records take
   -32768.
-- **`StretchDIBits` error 87** is left only where something of the DIB
-  shows: drawn off the surface or outside the clip region it leaves
-  none; the same goes for a `STRETCHDIBITS` record. Destinations
-  stretched too far (over 16381 wide or 8190 high from these small
-  sources) and some whose far edge passes 16 bits fail instead
+- **`StretchDIBits` error 87:** drawn at another size off the surface
+  or outside the clip region, it leaves none, and so does a
+  `STRETCHDIBITS` record; but a call whose far edge passes 32767 and
+  wraps over the surface leaves 87 though it draws nothing ("at
+  32767,10, 1 by 4"). A record's far edge doesn't wrap: at x 32760 to
+  32767, 8 wide, it leaves none ("STRETCHDIBITS record at 32764,10").
+  Destinations stretched too far (over 16382 wide from a source 1 wide
+  and 16381 from wider ones, over 8191 high from one 1 high and 8190
+  from one 2 high) and some whose far edge passes 16 bits fail instead
   (#4617).
 - **A palette in the background:** with a window's foreground palette
   holding every free entry of the 256-colour system palette, a palette
@@ -297,7 +311,15 @@ bitmap and into a bottom-up DIB section. Then it switches the desktop
 to 8, 24 and 32 bits with `ChangeDisplaySettings` and on each reads
 the greys back again, draws icons (not at 8), `StretchDIBits`' calls
 on every target and the sweeps. The S3 ViRGE has no 32-bit mode
-(`DISP_CHANGE_BADMODE`), so that pass repeats the 24-bit one.
+(`DISP_CHANGE_BADMODE`), so that pass is skipped. Before them, and
+again at 8 and 24 bits, it runs cases the evidence pass of #4509
+asked for: the first probe's `repeats`, `SetDIBitsToDevice` of rows
+the band doesn't have, `DeleteMetaFile` of every stock object,
+`StretchDIBits` into a monochrome bitmap and a DIB of 1 bit at more
+sizes, `DrawDibDraw` of a top-down DIB, and at 8 bits what
+`DrawDibDraw` does to the palettes. `results-depth-boot2-win98se-
+86box.txt` is the start of the same probe's log on another boot, up
+to the end of the `repeats`.
 
 - **Bitmaps of the 16-bit desktop** keep 5 bits of each channel, green
   too. `SetDIBitsToDevice` keeps a grey's top 5 bits, and `SetPixel`
@@ -323,6 +345,35 @@ on every target and the sweeps. The S3 ViRGE has no 32-bit mode
   into a bottom-up section or a bitmap. At its size it leaves none.
 - **`StretchBlt` shrinks across between bitmaps** of the 8-bit desktop
   pick their own way in the same eight cases as on the 16-bit one.
+- **`StretchDIBits` into a monochrome bitmap** leaves error 87 for a DIB
+  of any depth drawn at another size, but for a bottom-up DIB of 1 bit
+  drawn at twice its size; into a bottom-up section or a bitmap of the
+  screen's format, such a DIB leaves none at twice or three times its
+  size, and 87 at four times, at twice one way only or mirrored.
+- **`SetDIBitsToDevice` of rows the band doesn't have:** rows asked
+  for below the band start at it, drawn as far down from the
+  destination as they are from the DIB's top. Rows all above it cut the
+  height to 0 or less: the call fails with error 87 and returns that
+  height, and a height under 0 draws as many rows up from the
+  destination's row, reading the DIB past the band ("ys 7 cy 1 start 0
+  lines 2": -5, five rows).
+- **`DeleteMetaFile` of a stock object** leaves no error for the white,
+  grey and black brushes, the white and null pens and the default
+  palette (0, 2, 4, 6, 8 and 15), and error 87 for the others.
+  `GetStockObject(9)` gives a pen.
+- **`DrawDibDraw` of a top-down DIB** returns 1 and draws nothing at
+  the DIB's size; at another size it fills the destination with black on
+  the 16-bit desktop, and on the 8- and 24-bit ones draws a few pixels
+  that aren't the DIB's, then leaves the rest. The emulator draws the
+  DIB (#4635).
+- **`DrawDibDraw` doesn't mirror:** a destination of a negative width
+  or height is drawn at the source's, and a source of a negative width
+  or height is the whole DIB ("DrawDibDraw of 5 by 1 at 20,40").
+- **`DrawDibDraw` on the 8-bit desktop** of a 24-bit DIB into a bitmap
+  changes the system palette's 236 free entries and posts no
+  `WM_PALETTECHANGED`; into a window, with the palette already there, it
+  changes none and the window gets one message. The DC's palette is the
+  default one again after it.
 
 `EMFPRBP.EXE` (`-DPRINTER_ONLY`, `results-printer-win98se-86box.txt`)
 installs the HP LaserJet Series II driver from Windows 98 SE's own
@@ -381,15 +432,20 @@ answer to go by:
 - `IsClipboardFormatAvailable`'s TRUE, 142 on Windows 98 SE, and
   `SetRectRgn`'s, such as 1740, where the emulator gives 1: the
   Platform SDK promises only a value that isn't 0;
-- the records of a bad size and the header without a buffer, which
-  Windows 98 SE answers differently from boot to boot (above);
+- the records of a bad size, `SetEnhMetaFileBits` of fewer bytes than a
+  header and the header without a buffer, which Windows 98 SE answers
+  differently from run to run (above);
+- `GetStockObject(9)`, a pen on Windows 98 SE and 0 in the emulator
+  (#4636);
 - the `SETDIBITSTODEVICE` record of 600 by 32000 pixels, which Windows
   98 SE didn't come back from: the emulator draws nothing and plays on,
   as for a smaller one.
 
 `EMFPRBD.EXE` matches on the 16- and 8-bit desktops but for the 16-bit
 bitmaps' values, `SetPixel`'s colours on the 8-bit desktop
-(#4624) and the eight `StretchBlt` shrinks. The emulator
+(#4624), the eight `StretchBlt` shrinks, `DrawDibDraw` of a top-down
+DIB (#4635), `GetStockObject(9)` and the answers that vary
+from run to run. The emulator
 has no 24-bit desktop, and the S3 ViRGE no 32-bit one, so those passes
 don't compare. `EMFPRBP.EXE` runs on the emulator's own printer, which
 has no `AddPrinterDriverA` and prints in colour to a PDF rather than

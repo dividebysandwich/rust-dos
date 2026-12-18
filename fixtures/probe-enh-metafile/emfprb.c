@@ -3923,6 +3923,264 @@ static int set_depth(int bits)
 
 /* DrawDib into the targets of sweep_targets on this desktop, then the
  * palette and the sweeps on desktops of 8, 24 and 32 bits. */
+/* StretchDIBits into a monochrome bitmap, and a bottom-up DIB of 1 bit
+ * at sizes other than twice its own, into each kind of target: where
+ * error 87 is left. From the evidence pass of #4509. */
+static void stretch_more(void)
+{
+    static const char *targets[5] = {"a top-down section", "a bottom-up section", "a bitmap",
+                                     "a monochrome bitmap", "the screen"};
+    static DWORD header[10 + 256] = {40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    static const int sizes[][2] = {{4, 2}, {8, 4}, {2, 1}, {4, -2}, {-4, 2}, {5, 2}};
+    static const int ones[][2] = {{12, 6}, {8, 2}, {4, 4}, {16, 8}, {9, 4}, {8, 5}, {3, 1},
+                                  {8, -4}, {-8, 4}};
+    static BYTE pixels[64];
+    BITMAPINFO bi;
+    HDC target, other, screen;
+    HBITMAP made = 0;
+    HGDIOBJ old = 0;
+    void *b;
+    char what[120];
+    int t, i, d, k;
+    DWORD err;
+    for (i = 0; i < 64; i++)
+        pixels[i] = (BYTE)(i * 37);
+    for (i = 0; i < 256; i++)
+        header[10 + i] = i * 0x010101;
+    for (t = 0; t < 5; t++) {
+        target = dc;
+        other = 0;
+        screen = GetDC(0);
+        if (t == 1) {
+            memset(&bi, 0, sizeof bi);
+            bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+            bi.bmiHeader.biWidth = 100;
+            bi.bmiHeader.biHeight = 100;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 24;
+            other = target = CreateCompatibleDC(0);
+            made = CreateDIBSection(other, &bi, DIB_RGB_COLORS, &b, 0, 0);
+        } else if (t == 2 || t == 3) {
+            other = target = CreateCompatibleDC(screen);
+            made = t == 2 ? CreateCompatibleBitmap(screen, 100, 100)
+                          : CreateBitmap(100, 100, 1, 1, 0);
+        } else if (t == 4)
+            target = screen;
+        if (other)
+            old = SelectObject(other, made);
+        if (t == 3)
+            for (d = 0; d < 6; d++) {
+                static const int depths[6] = {1, 4, 8, 16, 24, 32};
+                header[3] = depths[d] << 16 | 1;
+                header[8] = depths[d] <= 8 ? 1 << depths[d] : 0;
+                for (i = 0; i < (int)(sizeof sizes / sizeof *sizes); i++) {
+                    SetLastError(0);
+                    k = StretchDIBits(target, 10, 10, sizes[i][0], sizes[i][1], 0, 0, 4, 2,
+                                      pixels, (BITMAPINFO *)header, DIB_RGB_COLORS, SRCCOPY);
+                    err = GetLastError();
+                    put("API StretchDIBits into %s, %d bits, 4 by 2 to %d by %d: %d err %lu",
+                        targets[t], depths[d], sizes[i][0], sizes[i][1], k, err);
+                }
+            }
+        header[3] = 1 << 16 | 1;
+        header[8] = 2;
+        for (i = 0; i < (int)(sizeof ones / sizeof *ones); i++) {
+            SetLastError(0);
+            k = StretchDIBits(target, 10, 10, ones[i][0], ones[i][1], 0, 0, 4, 2, pixels,
+                              (BITMAPINFO *)header, DIB_RGB_COLORS, SRCCOPY);
+            err = GetLastError();
+            wsprintfA(what, "API StretchDIBits into %s, 1 bit, 4 by 2 to %d by %d", targets[t],
+                      ones[i][0], ones[i][1]);
+            put("%s: %d err %lu", what, k, err);
+        }
+        if (other) {
+            SelectObject(other, old);
+            DeleteObject(made);
+            DeleteDC(other);
+        }
+        ReleaseDC(0, screen);
+    }
+    header[3] = 24 << 16 | 1;
+    header[8] = 0;
+}
+
+/* DrawDibDraw of a top-down DIB, into a bottom-up section and a bitmap
+ * of the screen's format, in COLORONCOLOR. */
+static void draw_dib_top_down(void)
+{
+    static const int sources[2] = {5, 13};
+    DWORD header[10] = {40, 100, 100, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    void *ubits;
+    HDC to = CreateCompatibleDC(dc);
+    HBITMAP up = CreateDIBSection(dc, (BITMAPINFO *)header, DIB_RGB_COLORS, &ubits, 0, 0);
+    HBITMAP ddb = screen_bitmap(100, 100);
+    HGDIOBJ was;
+    char what[80];
+    int t, i, d;
+    if (!draw_dib_draw)
+        return;
+    SetStretchBltMode(to, COLORONCOLOR);
+    for (t = 0; t < 2; t++) {
+        was = SelectObject(to, t ? ddb : up);
+        for (i = 0; i < 2; i++)
+            for (d = 1; d <= 2 * sources[i]; d++) {
+                wsprintfA(what, "sweep %s DrawDibDraw COLORONCOLOR down top-down",
+                          t ? "bitmap" : "bottom-up");
+                sweep_into(to, 2, what, sources[i], d, 1, 1);
+            }
+        SelectObject(to, was);
+    }
+    DeleteObject(up);
+    DeleteObject(ddb);
+    DeleteDC(to);
+}
+
+/* DrawDibDraw of a top-down DIB of 5 pixels, each pixel's colour in
+ * full, and the pixels just past the destination. */
+static void draw_dib_top_down_colours(void)
+{
+    static DWORD pixels[8];
+    DWORD header[10] = {40, 1, -5, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    void *ubits;
+    DWORD sh[10] = {40, 100, 100, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    HDC to = CreateCompatibleDC(dc);
+    HBITMAP up = CreateDIBSection(dc, (BITMAPINFO *)sh, DIB_RGB_COLORS, &ubits, 0, 0);
+    HGDIOBJ was = SelectObject(to, up);
+    HANDLE hdd;
+    char line[300];
+    int i, d, dir, k;
+    static const int ds[4] = {3, 5, 7, 10};
+    if (!draw_dib_draw)
+        return;
+    for (i = 0; i < 5; i++)
+        pixels[i] = 0x102030 * (i + 1);
+    for (dir = 0; dir < 2; dir++)
+        for (d = 0; d < 4; d++) {
+            header[1] = dir ? 1 : 5;
+            header[2] = dir ? -5 : -1;
+            PatBlt(to, 0, 0, 100, 100, WHITENESS);
+            hdd = draw_dib_open();
+            k = dir ? draw_dib_draw(hdd, to, 40, 10, 1, ds[d], (BITMAPINFOHEADER *)header, pixels,
+                                    0, 0, 1, 5, 0)
+                    : draw_dib_draw(hdd, to, 10, 40, ds[d], 1, (BITMAPINFOHEADER *)header, pixels,
+                                    0, 0, 5, 1, 0);
+            draw_dib_close(hdd);
+            GdiFlush();
+            wsprintfA(line, "DrawDibDraw of a top-down DIB %s 5 to %d: %d,", dir ? "down" : "across",
+                      ds[d], k);
+            for (i = -1; i <= ds[d]; i++)
+                wsprintfA(line + lstrlenA(line), " %06lX",
+                          GetPixel(to, dir ? 40 : 10 + i, dir ? 10 + i : 40));
+            put("%s", line);
+        }
+    /* A bottom-up DIB drawn mirrored: a destination or a source of a
+     * negative width or height. */
+    header[1] = 5;
+    header[2] = 1;
+    for (d = 0; d < 10; d++) {
+        static const int cases[10][4] = {{7, 1, 5, 1},   {-7, 1, 5, 1}, {7, 1, -5, 1},
+                                         {-7, 1, -5, 1}, {3, 1, 5, 1},  {-3, 1, 5, 1},
+                                         {5, -1, 5, 1},  {5, 1, 5, -1}, {5, -3, 5, 1},
+                                         {5, 3, 5, -3}};
+        PatBlt(to, 0, 0, 100, 100, WHITENESS);
+        hdd = draw_dib_open();
+        k = draw_dib_draw(hdd, to, 20, 40, cases[d][0], cases[d][1], (BITMAPINFOHEADER *)header,
+                          pixels, 0, 0, cases[d][2], cases[d][3], 0);
+        draw_dib_close(hdd);
+        GdiFlush();
+        wsprintfA(line, "DrawDibDraw of 5 by 1 at 20,40, %d by %d from %d by %d: %d, row 40", cases[d][0],
+                  cases[d][1], cases[d][2], cases[d][3], k);
+        for (i = 10; i <= 30; i++)
+            wsprintfA(line + lstrlenA(line), " %06lX", GetPixel(to, i, 40));
+        wsprintfA(line + lstrlenA(line), ", at 20 rows 38-42");
+        for (i = 38; i <= 42; i++)
+            wsprintfA(line + lstrlenA(line), " %06lX", GetPixel(to, 20, i));
+        put("%s", line);
+    }
+    SelectObject(to, was);
+    DeleteObject(up);
+    DeleteDC(to);
+}
+
+/* On the 8-bit desktop: what DrawDibDraw of a 24-bit DIB does to the
+ * system palette, the DC's palette and the windows' WM_PALETTECHANGED,
+ * drawn into a bitmap of the screen's format and into a window. */
+static void draw_dib_palette(void)
+{
+    static DWORD pixels[16 * 16];
+    DWORD header[10] = {40, 16, 16, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    PALETTEENTRY before[256], after[256];
+    HWND w = probe_window();
+    HDC screen = GetDC(0), to, wdc = GetDC(w);
+    HBITMAP ddb = CreateCompatibleBitmap(screen, 100, 100);
+    HGDIOBJ was;
+    HANDLE hdd;
+    int t, i, changed, k;
+    for (i = 0; i < 256; i++)
+        pixels[i] = (DWORD)i * 0x00030507 & 0xFFFFFF;
+    to = CreateCompatibleDC(screen);
+    was = SelectObject(to, ddb);
+    for (t = 0; t < 2; t++) {
+        HDC on = t ? wdc : to;
+        pump();
+        palette_changed = 0;
+        GetSystemPaletteEntries(screen, 0, 256, before);
+        hdd = draw_dib_open();
+        k = draw_dib_draw(hdd, on, 0, 0, 64, 64, (BITMAPINFOHEADER *)header, pixels, 0, 0, 16, 16,
+                          0);
+        draw_dib_close(hdd);
+        pump();
+        GetSystemPaletteEntries(screen, 0, 256, after);
+        for (i = 0, changed = 0; i < 256; i++)
+            changed += before[i].peRed != after[i].peRed || before[i].peGreen != after[i].peGreen ||
+                       before[i].peBlue != after[i].peBlue;
+        put("DrawDibDraw of a 24-bit DIB into %s on 8 bits: %d, system entries changed %d, "
+            "messages %d, the DC's palette the default %d",
+            t ? "a window" : "a bitmap", k, changed, palette_changed,
+            GetCurrentObject(on, OBJ_PAL) == GetStockObject(DEFAULT_PALETTE));
+    }
+    SelectObject(to, was);
+    DeleteObject(ddb);
+    DeleteDC(to);
+    ReleaseDC(w, wdc);
+    ReleaseDC(0, screen);
+}
+
+/* SetDIBitsToDevice of bands whose rows all lie off the destination,
+ * and DeleteMetaFile of other stock objects. */
+static void band_more(void)
+{
+    static const DWORD cases[][4] = {{6, 2, 0, 4}, {4, 4, 0, 4}, {7, 1, 0, 2}, {0, 2, 4, 4},
+                                     {0, 1, 2, 6}, {5, 3, 0, 5}, {5, 2, 0, 4}, {6, 1, 0, 4},
+                                     {4, 2, 0, 2}, {7, 1, 0, 6}, {5, 1, 0, 3}, {0, 1, 4, 4},
+                                     {1, 1, 4, 4}, {0, 3, 5, 3}, {2, 1, 5, 2}, {0, 2, 6, 2},
+                                     {1, 2, 5, 3}, {0, 1, 7, 1}};
+    char what[120];
+    HRGN r;
+    int i, t, k;
+    for (t = 0; t < 2; t++)
+        for (i = 0; i < (int)(sizeof cases / sizeof *cases); i++) {
+            wsprintfA(what, "API SetDIBitsToDevice %s, ys %lu cy %lu start %lu lines %lu",
+                      t ? "top-down" : "bottom-up", cases[i][0], cases[i][1], cases[i][2],
+                      cases[i][3]);
+            set_band(what, t, cases[i][0], cases[i][1], cases[i][2], cases[i][3]);
+        }
+    for (i = 0; i <= 19; i++) {
+        HGDIOBJ o = GetStockObject(i);
+        if (!o)
+            continue;
+        SetLastError(0);
+        k = DeleteMetaFile((HMETAFILE)o);
+        put("DeleteMetaFile of stock object %d: %d err %lu, type %lu", i, k, GetLastError(),
+            GetObjectType(o));
+    }
+    r = CreateRectRgn(0, 0, 10, 10);
+    SetLastError(0);
+    k = DeleteMetaFile((HMETAFILE)r);
+    put("DeleteMetaFile of a region: %d err %lu", k, GetLastError());
+    DeleteObject(r);
+}
+
 static void depth_tests(void)
 {
     static const int depths[3] = {8, 24, 32};
@@ -3939,10 +4197,14 @@ static void depth_tests(void)
         /* The palettes at 8 bits run with the printer's cases
          * (-DPRINTER_ONLY): here, after the sweeps, Windows 98 SE's guest
          * stopped answering in them. */
+        if (depths[i] == 8)
+            draw_dib_palette();
         if (depths[i] != 8)
             icon_tests();
         bitmap_values();
         stretch_calls();
+        stretch_more();
+        draw_dib_top_down();
         sweep_targets();
     }
     target_ways = 2;
@@ -3990,6 +4252,11 @@ void start(void)
 #endif
 #ifdef DEPTH_ONLY
     load_draw_dib();
+    repeats();
+    band_more();
+    stretch_more();
+    draw_dib_top_down();
+    draw_dib_top_down_colours();
     bitmap_values();
     depth_tests();
     put("done");

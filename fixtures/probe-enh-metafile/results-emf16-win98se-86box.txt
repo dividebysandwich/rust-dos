@@ -18,6 +18,12 @@ StretchDIBits clipped to 100,100-120,120, at 105,105, 8 by 4: 2 err 87 box 105,1
 STRETCHDIBITS record at 10,10, 8 by 4, played: 1 err 87 box 10,10-17,13 n 32
 STRETCHDIBITS record at 300,10, 8 by 4, played: 1 err 0 nothing
 STRETCHDIBITS record at 30000,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32760,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32764,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32767,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 40000,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 65546,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at -40000,10, 8 by 4, played: 1 err 0 nothing
 SetWindowExtEx -32768,10: 1 err 0, extent -32768,10
 SetViewportExtEx -32768,10: 1 err 0, extent -32768,10
 SetWindowExtEx 10,-32768: 1 err 0, extent 10,-32768
@@ -229,6 +235,27 @@ CreateRectRgn -65536,0-0,10: 1 kind 1 box 0,0-0,0
 CreateRectRgn 20,0--65536,10: 1 kind 2 box 0,0-20,10
 CreateRoundRectRgn 0,0--65536,10: 0 kind -1 box 0,0-0,0
 CreateEllipticRgn 0,0--65536,10: 0 kind -1 box 0,0-0,0
+CreatePolygonRgn to x 100: 1 kind 2 box 0,0-100,10
+CreatePolyPolygonRgn of 1 to x 100: 1 kind 2 box 0,0-100,10
+CreatePolyPolygonRgn of 2 to x 100: 1 kind 2 box 0,0-100,10
+CreatePolygonRgn to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolyPolygonRgn of 1 to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolyPolygonRgn of 2 to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolygonRgn to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolyPolygonRgn of 1 to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolyPolygonRgn of 2 to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolygonRgn to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolyPolygonRgn of 1 to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolyPolygonRgn of 2 to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolygonRgn to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolyPolygonRgn of 1 to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolyPolygonRgn of 2 to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolygonRgn to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolyPolygonRgn of 1 to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolyPolygonRgn of 2 to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolygonRgn to x -40000: 1 kind 2 box 0,0-25536,10
+CreatePolyPolygonRgn of 1 to x -40000: 1 kind 2 box 0,0-25536,10
+CreatePolyPolygonRgn of 2 to x -40000: 1 kind 2 box 0,0-25536,10
 StretchDIBits at 10,10, 4464 by 4: 2 err 87 box 10,10-255,13 n 984
 StretchDIBits at 10,10, 8 by 4464: 2 err 87 box 10,10-17,255 n 1968
 StretchDIBits at 10,10, 8191 by 4: 2 err 87 box 10,10-255,13 n 984

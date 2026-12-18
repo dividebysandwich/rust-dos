@@ -80,6 +80,7 @@ static void regions(void)
     static const LONG places[] = {1000, 2000, 4000, 4096, 8000, 8192, 10000, 16000, 16384,
                                   20000, 30000, -1000, -8192, -16384, -30000};
     static const LONG cuts[] = {98314, 131082, -65526, -131062, 196618, -98294, 65536, -65536};
+    static const LONG polys[] = {100, 32767, 32768, 40000, 65546, 70000, -40000};
     char what[120];
     LONG v;
     int i;
@@ -111,6 +112,23 @@ static void regions(void)
         box_of(what, CreateRoundRectRgn(0, 0, v, 10, 4, 4));
         wsprintfA(what, "CreateEllipticRgn 0,0-%ld,10", v);
         box_of(what, CreateEllipticRgn(0, 0, v, 10));
+    }
+    for (i = 0; i < (int)(sizeof polys / sizeof *polys); i++) {
+        /* A square to x v, and the same square twice as two polygons. */
+        static POINT pts[8];
+        static const INT counts[2] = {4, 4};
+        int j;
+        v = polys[i];
+        for (j = 0; j < 8; j += 4) {
+            pts[j].x = 0, pts[j].y = 0, pts[j + 1].x = v, pts[j + 1].y = 0;
+            pts[j + 2].x = v, pts[j + 2].y = 10, pts[j + 3].x = 0, pts[j + 3].y = 10;
+        }
+        wsprintfA(what, "CreatePolygonRgn to x %ld", v);
+        box_of(what, CreatePolygonRgn(pts, 4, WINDING));
+        wsprintfA(what, "CreatePolyPolygonRgn of 1 to x %ld", v);
+        box_of(what, CreatePolyPolygonRgn(pts, counts, 1, WINDING));
+        wsprintfA(what, "CreatePolyPolygonRgn of 2 to x %ld", v);
+        box_of(what, CreatePolyPolygonRgn(pts, counts, 2, WINDING));
     }
 }
 
@@ -612,8 +630,9 @@ static void errors(void)
     }
     SelectClipRgn(dc, 0);
     DeleteObject(clip);
-    for (i = 0; i < 3; i++) {
-        static const LONG xs[] = {10, 300, 30000};
+    for (i = 0; i < 9; i++) {
+        /* At 32764 and over, the far edge passes 32767. */
+        static const LONG xs[] = {10, 300, 30000, 32760, 32764, 32767, 40000, 65546, -40000};
         dib_record(xs[i]);
     }
     SetMapMode(dc, MM_ANISOTROPIC);
