@@ -564,6 +564,13 @@ which image each protection needs and how to make it.
   Explorer's time, such as the Windows Media Audio runtime: its files,
   registry values and INI lines. Its device installer and GenInstallEx,
   which DirectX's own setups call, aren't there.
+- **DirectX 9.0c's setup.** The built-in Windows has its own DirectX,
+  so a game needs nothing that DXSETUP.EXE installs, but many games'
+  installers run it, and some stop when it fails. Its checks of
+  its cabinets (WINTRUST.DLL) and its extraction of them (SETUPAPI.DLL)
+  work, but its dxupdate.dll plugin needs SETUPAPI's SetupCopyOEMInfA
+  and device-information functions, which aren't written, and the setup
+  ends with "An internal system error occurred" (#4590).
 - **Functions not written yet.** A program that calls one stops with a
   message naming it. Please
   [open an issue](https://github.com/dividebysandwich/rust-dos/issues)

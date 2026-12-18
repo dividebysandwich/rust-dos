@@ -1047,6 +1047,7 @@ dependencies = [
  "libloading",
  "md-5",
  "memchr",
+ "miniz_oxide 0.9.1",
  "oxideav-core",
  "oxideav-indeo",
  "oxideav-mp2",
